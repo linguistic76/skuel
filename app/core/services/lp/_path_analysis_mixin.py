@@ -17,7 +17,10 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from core.constants import LpKnowledgeScopeComplexity
+from core.models.pathways.learning_path import LearningPath
+from core.ports.curriculum_protocols import LpOperations
 from core.ports.query_types import LpPracticeGap
+from core.services.base_analytics_service import BaseAnalyticsService
 from core.services.ps.ps_intelligence_service import (
     missing_practice_domains,
     practice_completeness_from_summary,
@@ -27,7 +30,6 @@ from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
     from core.models.type_hints import UserUID
-    from core.ports.curriculum_protocols import LpOperations
     from core.ports.query_types import (
         LpBlockerAnalysis,
         LpPathRecommendation,
@@ -73,18 +75,17 @@ def _build_practice_recommendations(total_steps: int, gaps: list[LpPracticeGap])
     return recommendations
 
 
-class _PathAnalysisMixin:
+class _PathAnalysisMixin(BaseAnalyticsService[LpOperations, LearningPath]):
     """
     Path validation, blocker, scope, and practice-gap analysis for
     LpIntelligenceService.
 
-    Declares class-level attributes used by these methods so mypy
-    resolves them without runtime cost.
+    Inherits the analytics base its host is built on, so the attributes and
+    helpers these methods read carry the base's types; it declares only what
+    its host sets beyond the base.
     """
 
-    # Populated by LpIntelligenceService.__init__ / BaseAnalyticsService
-    backend: LpOperations
-    logger: Any
+    # Populated by LpIntelligenceService.__init__
     ps_intelligence: PsIntelligenceService | None
 
     # ========================================================================

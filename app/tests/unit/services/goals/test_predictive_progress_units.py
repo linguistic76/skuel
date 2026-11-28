@@ -41,8 +41,9 @@ from core.utils.zone_context import current_zone
 
 _USER = "user_test_goal_predictive_units"
 
-# The helpers under test are pure; a bare mixin instance is enough.
-_MIXIN = _PredictiveMixin()
+# The helpers under test are pure; an instance built without the analytics base's
+# __init__, which requires a backend, is enough.
+_MIXIN = _PredictiveMixin.__new__(_PredictiveMixin)
 
 
 def _goal(

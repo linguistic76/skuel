@@ -18,6 +18,7 @@ from core.models.graph.path_aware_types import HabitCrossContext
 from core.models.habit.habit import Habit
 from core.models.habit.habit_dto import HabitDTO
 from core.ports.domain_protocols import HabitsOperations
+from core.services.base_analytics_service import BaseAnalyticsService
 from core.services.habits._adherence import enrich_habit_with_adherence
 from core.services.intelligence import (
     MetricsCalculator,
@@ -28,24 +29,14 @@ from core.utils.decorators import requires_graph_intelligence
 from core.utils.result_simplified import Result
 
 
-class _BehavioralSignalsMixin:
+class _BehavioralSignalsMixin(BaseAnalyticsService[HabitsOperations, Habit]):
     """
     Performance, knowledge reinforcement, and goal support methods for
     HabitsIntelligenceService.
 
-    Declares class-level attributes used by these methods so mypy
-    resolves them without runtime cost.
+    Inherits the analytics base its host is built on, so the attributes and
+    helpers these methods read carry the base's types.
     """
-
-    # Populated by HabitsIntelligenceService.__init__
-    backend: HabitsOperations
-    relationships: Any
-    cross_domain_query: Any
-    insight_store: Any
-    logger: Any
-    # Provided by BaseAnalyticsService via multiple inheritance on the composed service.
-    _analyze_entity_with_typed_context: Any
-    _to_domain_model: Any
 
     @requires_graph_intelligence("analyze_habit_performance")
     async def analyze_habit_performance(

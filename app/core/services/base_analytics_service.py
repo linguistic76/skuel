@@ -44,6 +44,7 @@ from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
     from core.services.infrastructure.graph_intelligence_service import GraphIntelligenceService
+    from core.services.relationships import UnifiedRelationshipService
 
 # Generic type vars
 B = TypeVar("B")  # Backend operations protocol
@@ -111,7 +112,10 @@ class BaseAnalyticsService(Generic[B, T]):
         self,
         backend: B,
         graph_intel: GraphIntelligenceService | None = None,
-        relationship_service: Any | None = None,
+        # boundary: service-registry — one analytics base serves every domain, and the
+        # factories build each domain's relationship service as
+        # UnifiedRelationshipService[Any, Any, Any].
+        relationship_service: UnifiedRelationshipService[Any, Any, Any] | None = None,
         event_bus: Any | None = None,
         insight_store: Any | None = None,
     ) -> None:

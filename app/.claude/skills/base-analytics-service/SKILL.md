@@ -53,6 +53,13 @@ The mixin files sit beside the service in its package (`core/services/{domain}/`
 repeat across packages — `tasks._AnalyticsMixin` and `goals._AnalyticsMixin` are different
 classes. When to extract one: [SERVICE_DECOMPOSITION_RULE.md](/docs/patterns/SERVICE_DECOMPOSITION_RULE.md).
 
+A domain mixin inherits the analytics base its host is built on —
+`class _AnalyticsMixin(BaseAnalyticsService[GoalsOperations, Goal])` — so `self.backend`,
+`self.relationships`, `self.logger` and the base's helpers carry the base's types, and it
+declares only what its host sets beyond the base (`progress`, `_knowledge_analyzer`). The
+shared `_CoreIntelligenceMixin[T]` serves every domain, so it names no domain's base and
+declares `relationships` itself.
+
 The second type parameter is the domain's own model. The first is the backend protocol:
 the Activity services name their `*Operations` protocol; KU and PS use
 `BackendOperations[Ku]` / `BackendOperations[PathStep]`; LP uses `LpOperations`.
@@ -98,7 +105,7 @@ class BaseAnalyticsService(Generic[B, T]):
 | Attribute | Purpose | In use |
 |-----------|---------|--------|
 | `_service_name` | Logger name: `skuel.analytics.{_service_name}`; falls back to the class name | All eleven. The nine per-domain values are `"{domain}.intelligence"` (`"tasks.intelligence"`, `"ku.intelligence"`); the shared two are `"knowledge.activity_intelligence"` and `"knowledge_health"`. |
-| `_require_relationships` | `True` makes `__init__` raise `ValueError` without a relationship service | Goals, Habits, Choices |
+| `_require_relationships` | `True` makes `__init__` raise `ValueError` without a relationship service | Tasks, Goals, Habits, Choices, Principles |
 
 There is no `_require_graph_intel` and no `_event_handlers` ClassVar. A service that
 subscribes to an event does so in `services_bootstrap/_event_wiring.py`, like every other
@@ -119,7 +126,7 @@ def __init__(
     self,
     backend: B,
     graph_intel: GraphIntelligenceService | None = None,
-    relationship_service: Any | None = None,  # boundary: UnifiedRelationshipService, params vary per domain
+    relationship_service: UnifiedRelationshipService[Any, Any, Any] | None = None,  # boundary: service-registry
     event_bus: Any | None = None,  # boundary: EventBusOperations
     insight_store: Any | None = None,  # boundary: InsightStore
 ) -> None: ...

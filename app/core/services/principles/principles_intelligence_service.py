@@ -67,6 +67,11 @@ class PrinciplesIntelligenceService(
     # Service name for hierarchical logging
     _service_name = "principles.intelligence"
 
+    # Relationships are REQUIRED: alignment, adherence trends, conflict analysis, impact
+    # and adoption read the principle's edges through the relationship service, so those
+    # reads assert one and BaseAnalyticsService refuses to construct without it.
+    _require_relationships = True
+
     def __init__(
         self,
         backend: PrinciplesOperations,
@@ -80,7 +85,7 @@ class PrinciplesIntelligenceService(
         Args:
             backend: Backend for principle operations
             graph_intel: GraphIntelligenceService for pure Cypher analytics
-            relationship_service: UnifiedRelationshipService for specialized relationship queries
+            relationship_service: UnifiedRelationshipService for the principle's edges (REQUIRED)
             insight_store: For persisting event-driven insights (optional)
         """
         super().__init__(

@@ -63,10 +63,14 @@ def _make_event_handler(backend=None):
 
 
 def _make_intelligence_service(backend=None):
-    """Create TasksIntelligenceService with mocked backend."""
+    """Create TasksIntelligenceService with a mocked backend and relationship service.
+
+    TasksIntelligenceService declares _require_relationships = True, so construction
+    refuses without a relationship service.
+    """
     if backend is None:
         backend = _make_backend()
-    return TasksIntelligenceService(backend=backend)
+    return TasksIntelligenceService(backend=backend, relationship_service=MagicMock())
 
 
 class TestLearnFromCompletion:

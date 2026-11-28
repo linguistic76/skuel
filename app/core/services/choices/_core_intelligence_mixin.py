@@ -32,6 +32,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from core.constants import ConfidenceLevel
+from core.models.choice.choice import Choice
+from core.ports.domain_protocols import ChoicesOperations
+from core.services.base_analytics_service import BaseAnalyticsService
 from core.services.intelligence._core_intelligence_mixin import (
     _CoreIntelligenceMixin as _SharedCoreMixin,
 )
@@ -43,24 +46,15 @@ if TYPE_CHECKING:
         ChoiceImpactAnalysis,
         DecisionIntelligence,
     )
-    from core.services.relationships import UnifiedRelationshipService
 
 
-class _CoreIntelligenceMixin(_SharedCoreMixin):
+class _CoreIntelligenceMixin(_SharedCoreMixin, BaseAnalyticsService[ChoicesOperations, Choice]):
     """
     Core + decision intelligence for ChoicesIntelligenceService.
 
-    Declares class-level attributes used by these methods so mypy
-    resolves them without runtime cost.
+    Inherits the analytics base its host is built on, so the attributes and
+    helpers these methods read carry the base's types.
     """
-
-    # Populated by ChoicesIntelligenceService.__init__ (stores relationship_service).
-    # Stays optional to match BaseAnalyticsService's own `relationship_service: Any | None`
-    # parameter; the runtime guarantee is _require_relationships = True on the service,
-    # which refuses the construction. Sites that need the narrowing assert on it.
-    relationships: UnifiedRelationshipService[Any, Any, Any] | None
-    # Provided by BaseAnalyticsService via multiple inheritance on the composed service.
-    _analyze_entity_with_typed_context: Any
 
     @requires_graph_intelligence("get_decision_intelligence")
     async def get_decision_intelligence(

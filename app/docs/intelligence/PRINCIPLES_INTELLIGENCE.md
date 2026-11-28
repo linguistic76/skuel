@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-13
+updated: 2026-11-28
 ---
 
 # PrinciplesIntelligenceService - Cross-Domain Principle Alignment & Conflict Detection
@@ -676,16 +676,14 @@ POST /api/principles/assess-alignment
 ### Inherited Infrastructure
 
 **Fail-Fast Validation:**
+- `_require_relationships = True` — construction without a relationship service raises `ValueError`
 
 **Standard Attributes:**
 - `self.backend` - PrinciplesOperations (REQUIRED)
 - `self.graph_intel` - GraphIntelligenceService (REQUIRED for graph methods)
-- `self.relationships` - UnifiedRelationshipService (REQUIRED for alignment/conflict analysis)
-- `self.embeddings` - OpenAIEmbeddingsService (not currently used)
-- `self.llm` - LLMService (not currently used)
+- `self.relationships` - UnifiedRelationshipService (REQUIRED - `_require_relationships = True`)
 
 **Domain-Specific Attributes:**
-- `self.context_service` - CrossDomainContextService for typed context retrieval (Phase 3)
 - `self.relationships` - UnifiedRelationshipService backing the inherited mechanism-B `get_with_context` (registry-sourced graph context)
 
 **Logging:**

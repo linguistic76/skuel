@@ -28,14 +28,17 @@ key/shape mismatch (a silent empty list); the guard must run against real Cypher
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, cast
+from unittest.mock import Mock
 
 import pytest
 
 from core.models.event.event import Event
 from core.models.relationship_registry import EVENTS_CONFIG
+from core.ports.domain_protocols import EventsOperations
 from core.services.base_analytics_service import BaseAnalyticsService
 from core.services.events._core_intelligence_mixin import _CoreIntelligenceMixin
+from core.services.infrastructure.graph_intelligence_service import GraphIntelligenceService
 from core.services.relationships.unified_relationship_service import UnifiedRelationshipService
 from core.utils.result_simplified import Result
 from tests.helpers.production_backends import build_production_backends
@@ -73,9 +76,10 @@ class _EventIntelHarness(_CoreIntelligenceMixin, BaseAnalyticsService):
     truthy (the ``@requires_graph_intelligence`` guard is its sole reader)."""
 
     def __init__(self, backend: _FakeEventBackend, relationships: Any) -> None:
-        self.backend = backend
+        # Only the one read above is reached; the rest of EventsOperations is not.
+        self.backend = cast("EventsOperations", backend)
         self.relationships = relationships
-        self.graph_intel = object()
+        self.graph_intel = Mock(spec=GraphIntelligenceService)
 
 
 def _harness(rel_backend, event_uid: str, *, quality: int | None = 4) -> _EventIntelHarness:

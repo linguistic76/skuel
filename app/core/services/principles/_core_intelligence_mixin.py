@@ -17,36 +17,33 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md,
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from core.models.enums.principle_enums import PrincipleStrength
+from core.models.principle.principle import Principle
 from core.models.type_hints import UserUID
+from core.ports.domain_protocols import PrinciplesOperations
 from core.ports.query_types import PrinciplePerformanceAnalytics
+from core.services.base_analytics_service import BaseAnalyticsService
 from core.services.intelligence._core_intelligence_mixin import (
     _CoreIntelligenceMixin as _SharedCoreMixin,
 )
 from core.services.whole_set_read import find_all_by
 from core.utils.result_simplified import Result
 
-if TYPE_CHECKING:
-    from core.models.principle.principle import Principle
-    from core.ports.domain_protocols import PrinciplesOperations
 
-
-class _CoreIntelligenceMixin(_SharedCoreMixin):
+class _CoreIntelligenceMixin(
+    _SharedCoreMixin, BaseAnalyticsService[PrinciplesOperations, Principle]
+):
     """
     Protocol bridge + graph context for PrinciplesIntelligenceService.
 
     ``get_with_context`` (mechanism B) is inherited from the shared
     ``_CoreIntelligenceMixin``; this mixin adds the protocol bridge methods.
 
-    Declares class-level attributes used by these methods so mypy
-    resolves them without runtime cost.
+    Inherits the analytics base its host is built on, so the attributes and
+    helpers these methods read carry the base's types.
     """
-
-    # Populated by PrinciplesIntelligenceService.__init__
-    backend: PrinciplesOperations
-    logger: Any
 
     # ========================================================================
     # ROUTE FACTORY PROTOCOL METHODS (IntelligenceOperations, PerformanceAnalyticsOperations)

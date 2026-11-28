@@ -19,6 +19,8 @@ from typing import TYPE_CHECKING, Any
 from core.constants import QueryLimit
 from core.models.enums import EntityStatus
 from core.models.task.task import Task
+from core.ports.domain_protocols import TasksOperations
+from core.services.base_analytics_service import BaseAnalyticsService
 from core.services.tasks.task_relationships import TASK_KNOWLEDGE_KEYS, TaskRelationships
 from core.services.tasks_types import KnowledgePatternAnalysis
 from core.services.whole_set_read import find_all_by
@@ -29,25 +31,23 @@ from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
     from core.models.type_hints import UserUID
-    from core.ports.domain_protocols import TasksOperations
+    from core.services.tasks.task_knowledge_analyzer import TaskKnowledgeAnalyzer
 
 
-class _ProductivityMixin:
+class _ProductivityMixin(BaseAnalyticsService[TasksOperations, Task]):
     """
     Analytics engine methods for TasksIntelligenceService.
 
     Delegates to TaskKnowledgeAnalyzer for pattern detection, priority calculation,
     insight generation, and mastery tracking.
 
-    Declares class-level attributes used by these methods so mypy
-    resolves them without runtime cost.
+    Inherits the analytics base its host is built on, so the attributes and
+    helpers these methods read carry the base's types; it declares only what
+    its host sets beyond the base.
     """
 
     # Populated by TasksIntelligenceService.__init__
-    backend: TasksOperations
-    logger: Any
-    _knowledge_analyzer: Any
-    relationships: Any
+    _knowledge_analyzer: TaskKnowledgeAnalyzer
 
     async def analyze_learning_patterns(
         self, user_uid: UserUID, timeframe_days: int = 30
@@ -122,6 +122,7 @@ class _ProductivityMixin:
         # One sel_category batch for the tasks being scored — the per-task scorer
         # would otherwise issue one lookup per task. The uids the scorer reads (what
         # each task applies, owner-linked or inferred), over the tasks it scores.
+        assert self.relationships is not None  # _require_relationships = True
         rels_list = await gather_bounded(
             TaskRelationships.fetch(task.uid, self.relationships) for task in tasks_to_prioritize
         )
@@ -217,8 +218,9 @@ class _ProductivityMixin:
         Backend: batch_get_related_uids, once per key
         """
         knowledge_by_task: dict[str, set[str]] = {task.uid: set() for task in tasks}
-        if not tasks or self.relationships is None:
+        if not tasks:
             return Result.ok(knowledge_by_task)
+        assert self.relationships is not None  # _require_relationships = True
 
         task_uids = list(knowledge_by_task)
         reads = await asyncio.gather(
@@ -256,6 +258,7 @@ class _ProductivityMixin:
         if not tasks:
             return Result.ok([])
 
+        assert self.relationships is not None  # _require_relationships = True
         rels_list = await gather_bounded(
             TaskRelationships.fetch(task.uid, self.relationships) for task in tasks
         )
@@ -315,6 +318,7 @@ class _ProductivityMixin:
                 }
             )
 
+        assert self.relationships is not None  # _require_relationships = True
         rels_list = await gather_bounded(
             TaskRelationships.fetch(task.uid, self.relationships) for task in all_tasks
         )

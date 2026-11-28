@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-08
+updated: 2026-11-28
 ---
 
 # TasksIntelligenceService - Behavioral & Performance Intelligence
@@ -377,11 +377,12 @@ POST /api/tasks/assess-productivity
 ### Inherited Infrastructure
 
 **Fail-Fast Validation:**
+- `_require_relationships = True` — construction without a relationship service raises `ValueError`
 
 **Standard Attributes:**
 - `self.backend` - TasksOperations (REQUIRED)
 - `self.graph_intel` - GraphIntelligenceService (optional, validated on use)
-- `self.relationships` - UnifiedRelationshipService (optional)
+- `self.relationships` - UnifiedRelationshipService (REQUIRED - `_require_relationships = True`)
 - `self.event_bus` - EventBus (optional)
 
 **NOTE:** Analytics services explicitly DO NOT have `embeddings` or `llm` attributes. This is intentional - they work without AI dependencies.

@@ -211,26 +211,22 @@ class _AlignmentIntelligenceMixin(BaseAnalyticsService[PrinciplesOperations, Pri
         # self.relationships is the UnifiedRelationshipService — get_related_uids takes
         # (method_key, entity_uid). The keys below are PRINCIPLES_CONFIG method keys, not
         # raw RelationshipName values + direction (that is the backend signature).
-        if self.relationships:
-            # Goals this principle supports (SUPPORTS_GOAL)
-            goals_result = await self.relationships.get_related_uids(
-                "supported_goals", principle.uid
-            )
-            if goals_result.is_ok and goals_result.value:
-                for goal_uid in goals_result.value:
-                    evidence.append(f"Goal '{goal_uid}' embodies this principle")
-                    total_score += 0.75  # MOSTLY_ALIGNED score
-                    count += 1
+        assert self.relationships is not None  # _require_relationships = True
+        # Goals this principle supports (SUPPORTS_GOAL)
+        goals_result = await self.relationships.get_related_uids("supported_goals", principle.uid)
+        if goals_result.is_ok and goals_result.value:
+            for goal_uid in goals_result.value:
+                evidence.append(f"Goal '{goal_uid}' embodies this principle")
+                total_score += 0.75  # MOSTLY_ALIGNED score
+                count += 1
 
-            # Get habits inspired by this principle (INSPIRES_HABIT)
-            habits_result = await self.relationships.get_related_uids(
-                "inspired_habits", principle.uid
-            )
-            if habits_result.is_ok and habits_result.value:
-                for habit_uid in habits_result.value:
-                    evidence.append(f"Habit '{habit_uid}' practices this principle")
-                    total_score += 0.75  # MOSTLY_ALIGNED score
-                    count += 1
+        # Get habits inspired by this principle (INSPIRES_HABIT)
+        habits_result = await self.relationships.get_related_uids("inspired_habits", principle.uid)
+        if habits_result.is_ok and habits_result.value:
+            for habit_uid in habits_result.value:
+                evidence.append(f"Habit '{habit_uid}' practices this principle")
+                total_score += 0.75  # MOSTLY_ALIGNED score
+                count += 1
 
         # Calculate average score
         avg_score = total_score / count if count > 0 else 0.25  # Unknown if no connected entities
@@ -306,15 +302,8 @@ class _AlignmentIntelligenceMixin(BaseAnalyticsService[PrinciplesOperations, Pri
         start_date = end_date - timedelta(days=days)
 
         # Step 3: Get adherence statistics from graph
-        if self.relationships is None:
-            return Result.fail(
-                Errors.system(
-                    message="relationship service not available",
-                    operation="calculate_adherence",
-                )
-            )
-
-        context_result = await self.relationships.get_cross_domain_context(principle_uid)
+        assert self.relationships is not None  # _require_relationships = True
+        context_result = await self.relationships.get_cross_domain_context(principle.uid)
         if context_result.is_error:
             return Result.fail(context_result)
 

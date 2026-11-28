@@ -290,7 +290,10 @@ class TestFiguresCountEveryRow:
         assert stats["completed"] == SEEDED_COMPLETED_TASKS
 
     async def test_task_performance_analytics(self, neo4j_driver, seeded):
-        intelligence = TasksIntelligenceService(backend=_backend(neo4j_driver, "tasks"))
+        backend = _backend(neo4j_driver, "tasks")
+        intelligence = TasksIntelligenceService(
+            backend=backend, relationship_service=_relationships(backend, "tasks")
+        )
 
         result = await intelligence.get_performance_analytics(USER, period_days=30)
 
@@ -302,7 +305,10 @@ class TestFiguresCountEveryRow:
 
     async def test_task_trend_counts_completed_tasks(self, neo4j_driver, seeded):
         """The trend's rate is the metrics' rate: both count COMPLETED tasks."""
-        intelligence = TasksIntelligenceService(backend=_backend(neo4j_driver, "tasks"))
+        backend = _backend(neo4j_driver, "tasks")
+        intelligence = TasksIntelligenceService(
+            backend=backend, relationship_service=_relationships(backend, "tasks")
+        )
 
         result = await intelligence.get_performance_analytics(USER, period_days=30)
 
