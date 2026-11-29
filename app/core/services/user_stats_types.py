@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from core.models.user.user import User
     from core.services.user import UserContext
 
 
@@ -159,8 +160,8 @@ class ProfileHubData:
     - recommendations: AI-generated suggestions
     """
 
-    user: Any  # User type - avoid circular import
-    context: Any  # UserContext - avoid circular import, use TYPE_CHECKING
+    user: User
+    context: UserContext
     domain_stats: DomainStatsAggregate
     overall_metrics: OverallMetrics
     recent_activities: list[dict[str, Any]]
@@ -169,7 +170,7 @@ class ProfileHubData:
 
     @staticmethod
     def from_context(
-        user: Any,
+        user: User,
         context: UserContext,
         recent_activities: list[dict[str, Any]],
         recommendations: list[dict[str, str]],

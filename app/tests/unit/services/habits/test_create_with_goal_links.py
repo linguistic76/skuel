@@ -17,8 +17,11 @@ from core.services.habits._orchestration_mixin import _OrchestrationMixin
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
+    from structlog.typing import FilteringBoundLogger
+
     from core.models.habit.habit_request import HabitCreateRequest
     from core.services.goals_service import GoalsService
+    from core.services.habits.habits_core_service import HabitsCoreService
 
 HABIT_UID = "habit_0123456789abcdef"
 OWN_GOAL = "goal_aaaaaaaaaaaaaaaa"
@@ -49,9 +52,12 @@ class _Goals:
 
 def _host(goals: _Goals) -> _OrchestrationMixin:
     host = _OrchestrationMixin()
-    host.core = _Core()
+    host.core = cast("HabitsCoreService", _Core())
     host.goals_service = cast("GoalsService", goals)
-    host.logger = logging.getLogger("test.habits.create_with_goal_links")
+    # A stdlib logger answers the same warning call and is what caplog captures.
+    host.logger = cast(
+        "FilteringBoundLogger", logging.getLogger("test.habits.create_with_goal_links")
+    )
     return host
 
 

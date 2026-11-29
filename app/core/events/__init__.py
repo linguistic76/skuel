@@ -54,6 +54,7 @@ References:
 """
 
 from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 from structlog.typing import FilteringBoundLogger
 
@@ -237,6 +238,9 @@ from core.events.user_events import (
     UserDeleted,
 )
 
+if TYPE_CHECKING:
+    from core.ports.infrastructure_protocols import EventBusOperations
+
 # Public API
 #
 # Flat and alphabetical, deliberately. The former comment-delimited groupings had
@@ -405,7 +409,9 @@ def get_event_class(event_type: str) -> type[BaseEvent] | None:
 
 
 async def publish_event(
-    event_bus, event: BaseEvent, logger: FilteringBoundLogger | None = None
+    event_bus: EventBusOperations | None,
+    event: BaseEvent,
+    logger: FilteringBoundLogger | None = None,
 ) -> bool:
     """
     Publish an event with proper warning if event bus is not configured.

@@ -20,6 +20,7 @@ from core.models.enums import AttendanceStatus, RecurrencePattern
 from core.models.event.event import Event
 from core.models.event.event_dto import EventDTO
 from core.models.relationship_names import RelationshipName
+from core.models.type_hints import EntityUID, UserUID
 from core.services.mixins.link_edge_guard import (
     GOAL_FAR_END,
     HABIT_FAR_END,
@@ -31,14 +32,17 @@ from core.services.mixins.link_edge_guard import (
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
+    from structlog.typing import FilteringBoundLogger
+
     from core.models.event.event_request import (
         AddAttendeeRequest,
         EventCreateRequest,
         RemoveAttendeeRequest,
     )
-    from core.models.type_hints import UserUID
     from core.ports.domain_protocols import EventsOperations
+    from core.ports.infrastructure_protocols import EventBusOperations
     from core.services.events.events_core_service import EventsCoreService
+    from core.services.relationships import UnifiedRelationshipService
     from core.services.user import UserContext
 
 
@@ -58,10 +62,11 @@ class _OrchestrationMixin:
     # Populated by EventsService.__init__ / BaseService
     backend: EventsOperations
     core: EventsCoreService
-    relationships: Any
-    event_bus: Any
-    logger: Any
-    get_event: Any  # delegation method on EventsService
+    # boundary: service-registry — the facade holds the relationship service the
+    # factory builds as UnifiedRelationshipService[Any, Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any, Any]
+    event_bus: EventBusOperations | None
+    logger: FilteringBoundLogger
 
     # ========================================================================
     # GRAPH RELATIONSHIPS — Cross-domain linking
@@ -130,7 +135,9 @@ class _OrchestrationMixin:
         (``KNOWLEDGE_CREDIT_EDGES``).
         """
         result = await self.relationships.create_relationships_batch(
-            event_uid, {"knowledge": knowledge_uids}, far_ends={"knowledge": KNOWLEDGE_FAR_END}
+            EntityUID(event_uid),
+            {"knowledge": knowledge_uids},
+            far_ends={"knowledge": KNOWLEDGE_FAR_END},
         )
         if result.is_error:
             return Result.fail(result)

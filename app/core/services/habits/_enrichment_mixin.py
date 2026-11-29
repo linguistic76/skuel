@@ -18,6 +18,9 @@ from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
     from core.models.habit.habit import Habit
+    from core.ports.query_types import HabitPerformanceAnalytics
+    from core.services.habits.habits_intelligence_service import HabitsIntelligenceService
+    from core.services.relationships import UnifiedRelationshipService
 
 
 def _consistency_trend(avg_consistency: float | None) -> str:
@@ -36,8 +39,10 @@ class _EnrichmentMixin:
     """
 
     # Populated by HabitsService.__init__
-    intelligence: Any
-    relationships: Any
+    intelligence: HabitsIntelligenceService
+    # boundary: service-registry — the facade holds the relationship service the
+    # factory builds as UnifiedRelationshipService[Any, Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any, Any]
 
     # ========================================================================
     # ANALYTICS - Delegates to HabitsIntelligenceService
@@ -67,7 +72,7 @@ class _EnrichmentMixin:
 
     async def get_habits_summary_analytics(
         self, user_uid: UserUID, period_days: int = 30
-    ) -> Result[dict[str, Any]]:
+    ) -> Result[HabitPerformanceAnalytics]:
         """
         Get summary analytics for all user habits.
 

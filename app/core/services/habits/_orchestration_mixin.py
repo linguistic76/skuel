@@ -20,12 +20,16 @@ from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, NEO4J_EXCEPTI
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
+    from structlog.typing import FilteringBoundLogger
+
     from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType
     from core.models.enums.goal_enums import HabitEssentiality
     from core.models.habit.habit import Habit
     from core.models.habit.habit_request import HabitCreateRequest
     from core.ports.domain_protocols import HabitsOperations
     from core.services.goals_service import GoalsService
+    from core.services.habits.habits_core_service import HabitsCoreService
+    from core.services.relationships import UnifiedRelationshipService
     from core.services.user import UserContext
 
 
@@ -39,10 +43,12 @@ class _OrchestrationMixin:
 
     # Populated by HabitsService.__init__ / BaseService
     backend: HabitsOperations
-    core: Any
-    relationships: Any
+    core: HabitsCoreService
+    # boundary: service-registry — the facade holds the relationship service the
+    # factory builds as UnifiedRelationshipService[Any, Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any, Any]
     goals_service: GoalsService | None
-    logger: Any
+    logger: FilteringBoundLogger
 
     # ========================================================================
     # ORCHESTRATION METHODS (cross-domain coordination)

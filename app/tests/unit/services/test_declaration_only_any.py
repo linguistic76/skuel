@@ -4,11 +4,14 @@ A class-body annotation with no value declares an attribute other code assigns: 
 a mixin is composed into, the constructor of a dataclass. Declared ``Any``, no read of the
 attribute is checked. The census reads the syntax tree of every module under
 ``core/services/`` for that shape, ``x: Any`` and ``x: Any | None``, and holds it to the
-sites ``STILL_ANY`` names: the facade mixins, the dataclass fields and the relationship
-service's mixins. The domain analytics mixins inherit ``BaseAnalyticsService[Ops, Model]``;
-neither they nor the shared ``_CoreIntelligenceMixin`` declares ``Any``.
+sites ``STILL_ANY`` names: the two ``CommonSubServices`` slots the activity registry fills
+with ``Any`` (``event_handler``, ``learning``). Each carries a ``# boundary:`` tag, on its
+line or on the comment lines directly above it. A facade mixin names its host's type for
+what it reads, the relationship service's mixins name the shell's, and the dataclass
+fields name their values' types.
 
-A site leaves ``STILL_ANY`` when it is typed; a new site is a failure.
+A site leaves ``STILL_ANY`` when it is typed; a new site is a failure, and so is a site
+left ``Any`` without its tag.
 """
 
 from __future__ import annotations
@@ -21,50 +24,8 @@ CORE_SERVICES = APP / "core" / "services"
 
 STILL_ANY = frozenset(
     {
-        "core/services/activity_domain_config.py::ActivityDomainConfig.relationship_config",
         "core/services/activity_domain_config.py::CommonSubServices.event_handler",
         "core/services/activity_domain_config.py::CommonSubServices.learning",
-        "core/services/choices/_option_management_mixin.py::_OptionManagementMixin.core",
-        "core/services/choices/choices_types.py::ChoiceImpactAnalysis.choice",
-        "core/services/choices/choices_types.py::DecisionIntelligence.choice",
-        "core/services/curriculum_domain_config.py::CurriculumCommonSubServices.core",
-        "core/services/curriculum_domain_config.py::CurriculumCommonSubServices.search",
-        "core/services/events/_orchestration_mixin.py::_OrchestrationMixin.event_bus",
-        "core/services/events/_orchestration_mixin.py::_OrchestrationMixin.get_event",
-        "core/services/events/_orchestration_mixin.py::_OrchestrationMixin.logger",
-        "core/services/events/_orchestration_mixin.py::_OrchestrationMixin.relationships",
-        "core/services/events/_scheduling_mixin.py::_SchedulingMixin.get_event",
-        "core/services/events/_scheduling_mixin.py::_SchedulingMixin.logger",
-        "core/services/events/_scheduling_mixin.py::_SchedulingMixin.search",
-        "core/services/goals/_orchestration_mixin.py::_OrchestrationMixin.logger",
-        "core/services/goals/_orchestration_mixin.py::_OrchestrationMixin.relationships",
-        "core/services/habits/_completion_mixin.py::_CompletionMixin.completions",
-        "core/services/habits/_completion_mixin.py::_CompletionMixin.core",
-        "core/services/habits/_completion_mixin.py::_CompletionMixin.logger",
-        "core/services/habits/_enrichment_mixin.py::_EnrichmentMixin.intelligence",
-        "core/services/habits/_enrichment_mixin.py::_EnrichmentMixin.relationships",
-        "core/services/habits/_orchestration_mixin.py::_OrchestrationMixin.core",
-        "core/services/habits/_orchestration_mixin.py::_OrchestrationMixin.logger",
-        "core/services/habits/_orchestration_mixin.py::_OrchestrationMixin.relationships",
-        "core/services/principles/_embodiment_mixin.py::_EmbodimentMixin.logger",
-        "core/services/principles/_embodiment_mixin.py::_EmbodimentMixin.relationships",
-        "core/services/principles/_enrichment_mixin.py::_EnrichmentMixin.alignment",
-        "core/services/principles/_enrichment_mixin.py::_EnrichmentMixin.core",
-        "core/services/principles/_enrichment_mixin.py::_EnrichmentMixin.intelligence",
-        "core/services/principles/_enrichment_mixin.py::_EnrichmentMixin.logger",
-        "core/services/principles/_enrichment_mixin.py::_EnrichmentMixin.search",
-        "core/services/principles/_gravity_mixin.py::_GravityMixin.logger",
-        "core/services/principles/_gravity_mixin.py::_GravityMixin.relationships",
-        "core/services/relationships/_batch_operations_mixin.py::BatchOperationsMixin.logger",
-        "core/services/relationships/_intelligence_mixin.py::IntelligenceMixin._domain",
-        "core/services/relationships/_intelligence_mixin.py::IntelligenceMixin.graph_intel",
-        "core/services/relationships/_intelligence_mixin.py::IntelligenceMixin.logger",
-        "core/services/relationships/_intelligence_mixin.py::IntelligenceMixin.semantic_helper",
-        "core/services/relationships/_ordered_relationships_mixin.py::OrderedRelationshipsMixin.logger",
-        "core/services/tasks/_orchestration_mixin.py::_OrchestrationMixin.get_task",
-        "core/services/tasks/_orchestration_mixin.py::_OrchestrationMixin.relationships",
-        "core/services/user_stats_types.py::ProfileHubData.context",
-        "core/services/user_stats_types.py::ProfileHubData.user",
     }
 )
 
@@ -123,6 +84,79 @@ def test_core_services_declares_any_only_at_the_named_sites() -> None:
     assert problems(census(), STILL_ANY) == []
 
 
+def boundary_tagged(source: str, cls: str, attribute: str) -> bool:
+    """Does ``cls.attribute``'s declaration carry ``# boundary:``?
+
+    On the declaration's own line, or on the run of comment lines directly above it.
+    """
+    lines = source.splitlines()
+    for node in ast.walk(ast.parse(source)):
+        if not (isinstance(node, ast.ClassDef) and node.name == cls):
+            continue
+        for statement in node.body:
+            if (
+                isinstance(statement, ast.AnnAssign)
+                and isinstance(statement.target, ast.Name)
+                and statement.target.id == attribute
+            ):
+                row = statement.lineno - 1
+                if "# boundary:" in lines[row]:
+                    return True
+                row -= 1
+                while row >= 0 and lines[row].lstrip().startswith("#"):
+                    if "# boundary:" in lines[row]:
+                        return True
+                    row -= 1
+                return False
+    raise LookupError(f"{cls}.{attribute}")
+
+
+def untagged(sites: frozenset[str]) -> list[str]:
+    """The sites named ``path::Class.attribute`` whose declaration carries no tag."""
+    found: list[str] = []
+    for site in sorted(sites):
+        path, _, qualified = site.partition("::")
+        cls, _, attribute = qualified.partition(".")
+        if not boundary_tagged((APP / path).read_text(), cls, attribute):
+            found.append(site)
+    return found
+
+
+def test_every_site_left_any_carries_a_boundary_tag() -> None:
+    assert untagged(STILL_ANY) == []
+
+
+def unannotated_parameters(source: str, function: str) -> list[str]:
+    """The parameters of ``function`` with no annotation, or annotated ``Any``."""
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.AsyncFunctionDef | ast.FunctionDef) and node.name == function:
+            return [
+                arg.arg
+                for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)
+                if arg.annotation is None or _declares_any(arg.annotation)
+            ]
+    raise LookupError(function)
+
+
+def test_publish_event_types_the_bus_its_callers_hand_it() -> None:
+    """A typed ``event_bus`` declaration is checked at a read only through a typed parameter.
+
+    The events orchestration mixin's readers pass ``self.event_bus`` to ``publish_event``;
+    with that parameter unannotated, mypy accepts any value there.
+    """
+    source = (APP / "core" / "events" / "__init__.py").read_text()
+    assert unannotated_parameters(source, "publish_event") == []
+
+
+def test_control_an_unannotated_or_any_parameter_is_found() -> None:
+    source = """
+from typing import Any
+
+async def publish_event(event_bus, event: object, logger: Any = None, *, tag) -> bool: ...
+"""
+    assert unannotated_parameters(source, "publish_event") == ["event_bus", "logger", "tag"]
+
+
 # ---------------------------------------------------------------------------
 # Controls: each shape the census reads and each it leaves alone
 # ---------------------------------------------------------------------------
@@ -165,6 +199,37 @@ def test_control_each_declaration_shape_is_found() -> None:
 
 def test_control_other_annotations_are_not_declarations_of_any() -> None:
     assert declaration_only_any(_NOT_DECLARATIONS, "control.py") == set()
+
+
+_TAGS = """
+from typing import Any
+
+class Host:
+    inline: Any  # boundary: service-registry
+    # boundary: service-registry — the reason runs on
+    # over two lines.
+    above: Any
+    # A comment that names no boundary.
+    untagged: Any
+    after_untagged: Any
+    # boundary: separated from the declaration by a blank line
+
+    gap: Any
+"""
+
+
+def test_control_a_tag_on_the_line_or_directly_above_counts_and_no_other() -> None:
+    tagged = {
+        attribute: boundary_tagged(_TAGS, "Host", attribute)
+        for attribute in ("inline", "above", "untagged", "after_untagged", "gap")
+    }
+    assert tagged == {
+        "inline": True,
+        "above": True,
+        "untagged": False,
+        "after_untagged": False,
+        "gap": False,
+    }
 
 
 def test_control_a_new_site_and_a_stale_entry_both_fail() -> None:

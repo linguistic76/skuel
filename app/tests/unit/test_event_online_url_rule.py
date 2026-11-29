@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 from datetime import date, time, timedelta
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -43,6 +44,9 @@ from core.services.events._scheduling_mixin import _SchedulingMixin
 from core.services.events.events_core_service import EventsCoreService
 from core.utils.result_simplified import Result
 from tests.helpers.status_guarded_backend import StatusGuardedWriteRecorder, guarded_backend
+
+if TYPE_CHECKING:
+    from core.ports.infrastructure_protocols import EventBusOperations
 
 USER = "user_online_url"
 EVENT = "event_online_url"
@@ -282,7 +286,7 @@ class _OrchestrationHost(_OrchestrationMixin):
         self.backend = MagicMock()
         self.backend.create = AsyncMock(side_effect=_echo)
         self.core = EventsCoreService(self.backend)
-        self.event_bus = _RecordingBus()
+        self.event_bus = cast("EventBusOperations", _RecordingBus())
         self.logger = MagicMock()
 
 

@@ -25,6 +25,8 @@ from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
+    from structlog.typing import FilteringBoundLogger
+
     from core.models.enums.neo_labels import NeoLabel
     from core.models.relationship_registry import DomainRelationshipConfig
 
@@ -47,7 +49,7 @@ class OrderedRelationshipsMixin[Ops: BackendOperations]:
     # Provided by UnifiedRelationshipService.__init__ — declared for mypy
     config: DomainRelationshipConfig
     backend: Ops
-    logger: Any
+    logger: FilteringBoundLogger
 
     @with_error_handling("reorder_relationships", error_type="database", uid_param="entity_uid")
     async def reorder_relationships(

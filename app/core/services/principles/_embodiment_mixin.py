@@ -13,13 +13,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from core.models.type_hints import UserUID
+from core.models.type_hints import EntityUID, UserUID
 from core.services.whole_set_read import find_all_by
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
+    from structlog.typing import FilteringBoundLogger
+
     from core.ports.domain_protocols import PrinciplesOperations
     from core.services.principles.principles_core_service import PrinciplesCoreService
+    from core.services.relationships import UnifiedRelationshipService
 
 
 class _EmbodimentMixin:
@@ -33,8 +36,10 @@ class _EmbodimentMixin:
     # Populated by PrinciplesService.__init__
     core: PrinciplesCoreService
     backend: PrinciplesOperations
-    relationships: Any
-    logger: Any
+    # boundary: service-registry — the facade holds the relationship service the
+    # factory builds as UnifiedRelationshipService[Any, Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any, Any]
+    logger: FilteringBoundLogger
 
     # ========================================================================
     # PRINCIPLE EXPRESSIONS — Inline list on Principle entity
@@ -117,7 +122,7 @@ class _EmbodimentMixin:
     ) -> Result[dict[str, Any]]:
         """Calculate how well user's actions align with stated principle."""
         # Get the principle and its cross-domain context
-        context_result = await self.relationships.get_cross_domain_context(principle_uid)
+        context_result = await self.relationships.get_cross_domain_context(EntityUID(principle_uid))
         if context_result.is_error:
             return context_result
         return Result.ok(

@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import structlog
-from structlog.typing import FilteringBoundLogger, Processor
+from structlog.typing import FilteringBoundLogger, Processor, WrappedLogger
 
 # ============================================================================
 # CONTEXT VARIABLES
@@ -173,7 +173,7 @@ def setup_logging(level: str = "INFO", json_format: bool = True) -> None:
 
 
 def add_request_context(
-    _logger: Any, _method_name: str, event_dict: MutableMapping[str, Any]
+    _logger: WrappedLogger, _method_name: str, event_dict: MutableMapping[str, Any]
 ) -> MutableMapping[str, Any]:
     """Copy the per-request correlation ID into every log entry.
 

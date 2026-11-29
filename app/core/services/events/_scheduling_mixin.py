@@ -10,11 +10,13 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from core.models.event.event import Event
     from core.models.event.event_request import (
         CheckConflictsRequest,
@@ -24,6 +26,7 @@ if TYPE_CHECKING:
     from core.models.type_hints import EntityUID
     from core.ports.domain_protocols import EventsOperations
     from core.services.events.events_core_service import EventsCoreService
+    from core.services.events.events_search_service import EventsSearchService
 
 
 class _SchedulingMixin:
@@ -37,9 +40,8 @@ class _SchedulingMixin:
     # Populated by EventsService.__init__ / BaseService
     backend: EventsOperations
     core: EventsCoreService
-    search: Any
-    logger: Any
-    get_event: Any  # delegation method on EventsService
+    search: EventsSearchService
+    get_event: Callable[[str], Awaitable[Result[Event]]]  # delegation method on EventsService
 
     async def get_recurring_events(self, request: GetRecurringEventsRequest) -> Result[list[Event]]:
         """

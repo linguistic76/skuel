@@ -11,11 +11,11 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from core.models.enums.principle_enums import PrincipleLinkType
 from core.models.relationship_registry import SUPPORTS_GOAL_LINK_PROPERTIES
-from core.models.type_hints import Neo4jProperties
+from core.models.type_hints import EntityUID, Neo4jProperties
 from core.services.mixins.link_edge_guard import (
     CHOICE_FAR_END,
     GOAL_FAR_END,
@@ -25,6 +25,11 @@ from core.services.mixins.link_edge_guard import (
     LinkFarEnd,
 )
 from core.utils.result_simplified import Result
+
+if TYPE_CHECKING:
+    from structlog.typing import FilteringBoundLogger
+
+    from core.services.relationships import UnifiedRelationshipService
 
 
 class _GravityMixin:
@@ -36,8 +41,10 @@ class _GravityMixin:
     """
 
     # Populated by PrinciplesService.__init__
-    relationships: Any
-    logger: Any
+    # boundary: service-registry — the facade holds the relationship service the
+    # factory builds as UnifiedRelationshipService[Any, Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any, Any]
+    logger: FilteringBoundLogger
 
     # The PRINCIPLES_CONFIG relationship method key each link type writes and reads
     # through. One map for create_principle_link (write) and get_principle_links
@@ -141,7 +148,7 @@ class _GravityMixin:
         """
         if link_type is not None:
             uids_result = await self.relationships.get_related_uids(
-                self._LINK_TYPE_MAP[link_type], principle_uid
+                self._LINK_TYPE_MAP[link_type], EntityUID(principle_uid)
             )
             if uids_result.is_error:
                 return Result.fail(uids_result)
@@ -152,7 +159,9 @@ class _GravityMixin:
         # No filter — get all link types
         all_links: list[dict[str, Any]] = []
         for each_type, config_key in self._LINK_TYPE_MAP.items():
-            uids_result = await self.relationships.get_related_uids(config_key, principle_uid)
+            uids_result = await self.relationships.get_related_uids(
+                config_key, EntityUID(principle_uid)
+            )
             if uids_result.is_error:
                 continue  # Skip failed queries, return what we can
             all_links.extend(

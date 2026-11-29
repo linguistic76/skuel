@@ -673,13 +673,26 @@ class LpSubServices:
 
 **Problem:** Facade files (500-900 lines) mix delegation methods with domain-specific logic (option management, relationship linking, analytics enrichment). Hard to navigate and inconsistent across domains.
 
-**Solution:** Extract related groups of facade methods into `_*_mixin.py` files within the domain package. The facade inherits from the mixins — public API is unchanged, but methods are organized by concern. Mixins declare class-level attributes for the facade members they read (populated by the facade `__init__`) — `backend` and `core` typed against their protocol or class where SKUEL023 reaches them, the rest `Any`.
+**Solution:** Extract related groups of facade methods into `_*_mixin.py` files within the domain package. The facade inherits from the mixins — public API is unchanged, but methods are organized by concern. Mixins declare class-level attributes for the facade members they read (populated by the facade `__init__`), each typed as what the facade holds there, imported under `TYPE_CHECKING`: a sub-service names its class, `logger` is `FilteringBoundLogger`, `relationships` is `UnifiedRelationshipService[Any, Any, Any]` (`# boundary: service-registry` — the factories build it that way), and a facade method the mixin calls is a `Callable` (`get_task: Callable[[str], Awaitable[Result[Task]]]`), which mypy then holds the facade's own method to.
 
 **Pattern:**
 ```python
 # core/services/choices/_option_management_mixin.py
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from core.utils.result_simplified import Result
+
+if TYPE_CHECKING:
+    from core.models.choice.choice import Choice
+    from core.models.choice.choice_request import ChoiceOptionRequest
+    from core.services.choices.choices_core_service import ChoicesCoreService
+
+
 class _OptionManagementMixin:
-    core: Any  # populated by ChoicesService.__init__
+    # Populated by ChoicesService.__init__
+    core: ChoicesCoreService
 
     async def add_option(self, choice_uid: str, option: ChoiceOptionRequest) -> Result[Choice]:
         return await self.core.add_option(choice_uid=choice_uid, option=option)
@@ -707,7 +720,7 @@ class ChoicesService(
 
 **Key rules:**
 - Mixin files are prefixed with `_` (private, not exported from `__init__.py`)
-- Each mixin declares the facade attributes it reads (`backend` / `core` typed where SKUEL023 reaches them, the rest `Any`)
+- Each mixin declares the facade attributes it reads, typed as the facade holds them, and only those: a declaration no method of the mixin reads is deleted (`tests/unit/services/test_mixin_declarations_are_read.py`), and no facade mixin declares a bare `Any` (`tests/unit/services/test_declaration_only_any.py`)
 - The facade's `__init__` populates those attributes — no `__init__` in mixins
 - Public API unchanged — callers don't know about the decomposition
 - **Shared `_CoreIntelligenceMixin[T]`:** `core/services/intelligence/_core_intelligence_mixin.py` owns the `get_with_context()` delegation, routing through `self.relationships.get_with_context` (mechanism B — edge vocabulary from `DomainRelationshipConfig.cross_domain_relationship_types`; the `GraphContextLoader`/`self.context_loader` path was deleted in #241). Generic in the domain model so subclasses get `Result[tuple[T, GraphContext]]` for free. Tasks, Goals, Habits, PS, LP, and KU intelligence services inherit it directly; Events, Choices, and Principles keep a per-package wrapper only because they add real domain methods (performance/decision/alignment lenses). The domain-named aliases (`get_goal_with_context`, etc.) were deleted in the tasks bloat campaign — generic `get_with_context` is the one path.

@@ -13,6 +13,7 @@ predicate to that link's readings (``semantic_types``); the filter finds the ent
 link holds one of the asked predicates.
 """
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -172,7 +173,7 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
     async def find_by_semantic_filter(
         self,
         target_uid: str,
-        semantic_types: list[SemanticRelationshipType],
+        semantic_types: Sequence[SemanticRelationshipType],
         user_uid: UserUID,
         min_confidence: float = 0.8,
         direction: str = "incoming",
@@ -191,7 +192,7 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
 
         Args:
             target_uid: Target entity UID to filter by (usually Knowledge UID),
-            semantic_types: List of semantic relationship types to match,
+            semantic_types: The semantic relationship types to match,
             user_uid: The viewer — the target may be shared content, so only
                 entities this user owns are returned,
             min_confidence: Minimum confidence threshold (0.0-1.0),

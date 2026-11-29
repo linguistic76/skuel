@@ -1,10 +1,10 @@
 ---
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # Any Usage Policy
 
-*Last updated: 2026-07-28*
+*Last updated: 2026-11-29*
 
 SKUEL treats `Any` as a last resort, not a default. Every use of `Any` must belong to one
 of the three categories below. Unlabelled `Any` annotations are technical debt and should
@@ -18,7 +18,7 @@ These are `Any` uses that exist out of habit or because no one got around to typ
 They provide no value and actively undermine type safety.
 
 **Examples of Category A (now fixed):**
-- `logger: Any` — Should be `FilteringBoundLogger` (`structlog.typing`), the type `get_logger` returns (every logger in the app and its scripts comes from it)
+- `logger: Any` — Should be `FilteringBoundLogger` (`structlog.typing`), the type `get_logger` returns (every logger in the app and its scripts comes from it; `tests/unit/test_logger_type.py` refuses a logger annotated `Any`)
 - `driver: Any` (concrete `__init__` parameter) — Should be `neo4j.AsyncDriver`
 - `prometheus_metrics: Any` — Should be `PrometheusMetrics | None`
 - `services: Any` (in route factories) — Should be `Services | None`
