@@ -25,15 +25,14 @@ Usage:
         domain="principles",
         backend=backend,
         graph_intel=graph_intel,
+        activity_knowledge_intelligence=activity_knowledge_intelligence,
         event_bus=event_bus,
     )
     self.core = common.core
     self.search = common.search
     self.relationships = common.relationships
     self.intelligence = common.intelligence  # None for every domain but Principles
-
-Created: January 2026
-Reason: Consolidate repetitive facade initialization (~480 lines reduction)
+    self.knowledge_intelligence = common.knowledge_intelligence
 """
 
 from dataclasses import dataclass
@@ -50,6 +49,7 @@ from core.models.relationship_registry import (
 
 # Domain configs (direct from registry — no intermediate translation)
 from core.ports.base_protocols import BackendOperations
+from core.ports.intelligence_protocols import KnowledgeIntelligenceOperations
 from core.services.choices import ChoicesCoreService, ChoicesSearchService
 from core.services.choices.choice_event_handler_service import ChoiceEventHandlerService
 from core.services.choices.choices_learning_service import ChoicesLearningService
@@ -233,7 +233,7 @@ class CommonSubServices(Generic[T_Core, T_Search, T_Intelligence]):
         self.search = common.search  # typed as PrinciplesSearchOperations
         self.intelligence = common.intelligence  # PrinciplesIntelligenceService | None
 
-    ``event_handler``, ``learning``, and ``knowledge_intelligence`` stay ``Any``
+    ``event_handler`` and ``learning`` stay ``Any``
     for now — parametrizing every slot would require five more type vars with
     marginal benefit; the two most-called slots (``core``, ``search``) are
     where silent-cast bugs would hurt most.
@@ -241,7 +241,7 @@ class CommonSubServices(Generic[T_Core, T_Search, T_Intelligence]):
     ``core``, ``search``, ``relationships``, ``event_handler`` and ``learning`` are
     always built. ``intelligence`` is None for a domain whose config declares no
     ``intelligence_class`` (its facade builds its own); ``knowledge_intelligence`` is
-    None unless passed to the factory.
+    the shared instance the facade passes in (typed non-optional).
     """
 
     core: T_Core
@@ -250,7 +250,7 @@ class CommonSubServices(Generic[T_Core, T_Search, T_Intelligence]):
     intelligence: T_Intelligence | None
     event_handler: Any
     learning: Any
-    knowledge_intelligence: Any  # None unless passed via activity_knowledge_intelligence
+    knowledge_intelligence: KnowledgeIntelligenceOperations
 
 
 def create_common_sub_services(
@@ -262,9 +262,9 @@ def create_common_sub_services(
     # *Operations backend, verified by deliberate break.
     backend: BackendOperations[Any],
     graph_intel: Any,
+    activity_knowledge_intelligence: KnowledgeIntelligenceOperations,
     event_bus: Any = None,
     insight_store: Any = None,
-    activity_knowledge_intelligence: Any = None,
 ) -> CommonSubServices[Any, Any, Any]:
     """
     Factory function to create common sub-services for Activity Domain facades.
@@ -275,15 +275,15 @@ def create_common_sub_services(
         domain: Domain name ("tasks", "goals", "habits", "events", "choices", "principles")
         backend: Domain backend operations (protocol-typed)
         graph_intel: GraphIntelligenceService for analytics
+        activity_knowledge_intelligence: Shared knowledge intelligence (required).
+            Passed through to CommonSubServices.knowledge_intelligence unchanged.
         event_bus: Event bus for domain events (optional)
         insight_store: InsightStore for persisting event-driven insights (optional)
-        activity_knowledge_intelligence: Shared knowledge intelligence singleton (optional).
-            Passed through to CommonSubServices.knowledge_intelligence unchanged.
 
     Returns:
         CommonSubServices dataclass. ``intelligence`` is built only for a domain whose
-        config declares an ``intelligence_class``; every other slot but
-        ``knowledge_intelligence`` is always built.
+        config declares an ``intelligence_class``; ``knowledge_intelligence`` is the one
+        passed in; every other slot is always built.
         Callers annotate with the three-arg generic for type safety:
 
             common: CommonSubServices[
@@ -294,8 +294,8 @@ def create_common_sub_services(
         common: CommonSubServices[
             PrinciplesCoreService, PrinciplesSearchOperations, PrinciplesIntelligenceService
         ] = create_common_sub_services(
-            "principles", backend, graph_intel, event_bus, insight_store,
-            activity_knowledge_intelligence=knowledge_intelligence,
+            "principles", backend, graph_intel, activity_knowledge_intelligence,
+            event_bus, insight_store,
         )
         assert common.intelligence is not None  # the principles config declares its class
         self.core = common.core                  # PrinciplesCoreService

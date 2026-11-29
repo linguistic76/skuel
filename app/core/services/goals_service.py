@@ -556,9 +556,9 @@ class GoalsService(
         backend: GoalsOperations,
         graph_intel: GraphIntelligenceService,
         cross_domain_query: CrossDomainQueryService,
+        activity_knowledge_intelligence: KnowledgeIntelligenceOperations,
         event_bus: EventBusOperations | None = None,
         insight_store: InsightStore | None = None,
-        activity_knowledge_intelligence: KnowledgeIntelligenceOperations | None = None,
         ai_service: GoalsAIService | None = None,
     ) -> None:
         """
@@ -567,15 +567,13 @@ class GoalsService(
         Args:
             backend: Protocol-based backend for goal operations
             graph_intel: GraphIntelligenceService for pure Cypher analytics (REQUIRED)
+            activity_knowledge_intelligence: Shared knowledge intelligence the four
+                knowledge methods delegate to (REQUIRED)
             event_bus: Event bus for publishing domain events (optional)
 
         Note:
-            Context invalidation now happens via event-driven architecture.
-            Goal events trigger user_service.invalidate_context() in bootstrap.
-
-        Migration Note (v3.2.0 - December 2025):
-            Made graph_intel REQUIRED - relationship service needs it.
-            Fail-fast at construction, not at method call.
+            Context invalidation is event-driven: goal events trigger
+            user_service.invalidate_context() (services_bootstrap/_event_wiring.py).
         """
         super().__init__(backend, "goals")
         self.event_bus = event_bus
@@ -626,7 +624,7 @@ class GoalsService(
         # Event-driven handlers from factory
         self.event_handler: GoalEventHandlerService = common.event_handler
 
-        # January 2026: Scheduling service for capacity and timeline management
+        # Scheduling service for capacity and timeline management
         # Holds core so its create door runs through THE create primitive
         # (events, embedding request, guarded link edges) instead of backend dicts.
         self.scheduling = GoalsSchedulingService(
@@ -643,16 +641,13 @@ class GoalsService(
         )
 
         # Knowledge intelligence (shared singleton — domain-agnostic)
-        self.knowledge_intelligence = common.knowledge_intelligence  # always passed by bootstrap
+        self.knowledge_intelligence = common.knowledge_intelligence
 
         self.logger.info(
             "GoalsService facade initialized with 10 sub-services: "
             "core, search, progress, learning, scheduling, planning, relationships, "
             "intelligence, event_handler, knowledge_intelligence"
         )
-
-    # Note: Backend access uses inherited BaseService._backend property
-    # Custom backend property removed November 2025 - was unnecessary indirection
 
     # Note: Orchestration methods provided by _OrchestrationMixin
 

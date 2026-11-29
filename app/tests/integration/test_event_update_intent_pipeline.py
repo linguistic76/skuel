@@ -42,6 +42,7 @@ from core.models.sentinels import UNSET
 from core.services.events.events_core_service import EventsCoreService
 from core.services.events_service import EventsService
 from core.services.mixins.link_edge_guard import GOAL_FAR_END, HABIT_FAR_END
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
 
@@ -76,6 +77,7 @@ class TestEventUpdateIntentPipeline:
             backend=events_backend,
             graph_intel=Mock(),
             cross_domain_query=AsyncMock(),
+            activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
             event_bus=event_bus,
         )
 

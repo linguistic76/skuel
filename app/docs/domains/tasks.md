@@ -1,7 +1,7 @@
 ---
 title: Tasks Domain
 created: 2025-12-04
-updated: 2026-11-12
+updated: 2026-11-29
 status: current
 category: domains
 tags:
@@ -68,7 +68,7 @@ class TasksService(BaseService[TasksOperations, Task]):
     scheduling: TasksSchedulingService
     relationships: UnifiedRelationshipService
     intelligence: TasksIntelligenceService  # incl. _DualTrackMixin — assess_productivity_dual_track (ADR-030)
-    knowledge_intelligence: ActivityKnowledgeIntelligenceService  # shared singleton
+    knowledge_intelligence: KnowledgeIntelligenceOperations  # the shared ActivityKnowledgeIntelligenceService
     event_handler: TaskEventHandlerService
     ai: TasksAIService | None  # FULL tier only
 

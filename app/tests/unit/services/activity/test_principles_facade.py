@@ -17,6 +17,7 @@ from core.services.principles_service import PrinciplesService
 from core.utils.result_simplified import Errors, Result
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -47,6 +48,7 @@ def principles_service(mock_backend: Mock, mock_graph_intel: Mock) -> Principles
         backend=mock_backend,
         graph_intel=mock_graph_intel,
         cross_domain_query=AsyncMock(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=None,
     )
     # Replace sub-services with AsyncMocks AFTER construction

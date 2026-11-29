@@ -72,6 +72,7 @@ from core.models.update_contracts import GuardedRecompute, GuardedWritePlan, Sta
 from core.services.choices.choices_core_service import ChoicesCoreService
 from core.services.choices_service import ChoicesService
 from core.utils.result_simplified import Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 USER_UID = "user:parity"
 
@@ -172,6 +173,7 @@ def facade(backend: StubChoicesBackend, event_bus: InMemoryEventBus) -> ChoicesS
         backend=backend,
         graph_intel=_Inert(),
         cross_domain_query=_Inert(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=event_bus,
     )
 

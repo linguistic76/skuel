@@ -3,9 +3,10 @@
 Provides the 4 KnowledgeIntelligenceOperations delegation methods shared
 by all 6 Activity Domain facades (Tasks, Goals, Habits, Events, Choices,
 Principles). Each facade delegates to a shared ActivityKnowledgeIntelligenceService
-singleton via self.knowledge_intelligence.
+singleton via self.knowledge_intelligence, which its constructor requires.
 
-Extracted April 2026 to eliminate 24 identical methods (4 x 6 facades).
+The four are staged: no route, Askesis tool or service calls them
+(``_FACADE_KNOWLEDGE_DELEGATION`` in scripts/detect_bloat.py).
 """
 
 from __future__ import annotations

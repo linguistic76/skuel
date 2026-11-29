@@ -627,9 +627,9 @@ class EventsService(
         backend: EventsOperations,
         graph_intel: GraphIntelligenceService,
         cross_domain_query: CrossDomainQueryService,
+        activity_knowledge_intelligence: KnowledgeIntelligenceOperations,
         event_bus: EventBusOperations | None = None,
         insight_store: InsightStore | None = None,
-        activity_knowledge_intelligence: KnowledgeIntelligenceOperations | None = None,
         ai_service: EventsAIService | None = None,
     ) -> None:
         """
@@ -639,6 +639,8 @@ class EventsService(
             backend: Protocol-based backend for event operations
             graph_intel: GraphIntelligenceService for pure Cypher analytics (REQUIRED)
             cross_domain_query: CrossDomainQueryService for batch cross-domain reads (REQUIRED)
+            activity_knowledge_intelligence: Shared knowledge intelligence the four
+                knowledge methods delegate to (REQUIRED)
             event_bus: Event bus for publishing domain events (optional)
         """
         super().__init__(backend, "events")
@@ -687,16 +689,13 @@ class EventsService(
         self.event_handler: EventEventHandlerService = common.event_handler
 
         # Knowledge intelligence (shared singleton — domain-agnostic)
-        self.knowledge_intelligence = common.knowledge_intelligence  # always passed by bootstrap
+        self.knowledge_intelligence = common.knowledge_intelligence
 
         self.logger.info(
             "EventsService facade initialized with 10 sub-services: "
             "core, search, habits, learning, progress, scheduling, relationships, "
             "event_handler, intelligence, knowledge_intelligence"
         )
-
-    # Note: Backend access uses inherited BaseService._backend property
-    # Custom backend property removed November 2025 - was unnecessary indirection
 
     # ========================================================================
     # EXPLICIT DELEGATIONS

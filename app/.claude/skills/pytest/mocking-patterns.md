@@ -114,6 +114,12 @@ service = create_tasks_service_for_testing(backend=my_backend)
 # graph_intel, event_bus, backend_behavior — a TasksService facade.
 ```
 
+Building an Activity facade directly (`TasksService(...)`, `GoalsService(...)`, …) needs its
+required `activity_knowledge_intelligence`. Pass `UnconsultedKnowledgeIntelligence()`
+(`tests/helpers/knowledge_intelligence_stand_in.py`): each of its methods records the call and
+raises, so a test that consults it fails at the call. `create_tasks_service_for_testing` passes
+it for you; the integration `services` fixture builds the real `ActivityKnowledgeIntelligenceService`.
+
 ## LLM and embeddings doubles — keep the real shape
 
 `tests/fixtures/llm_doubles.py`:

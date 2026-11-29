@@ -344,9 +344,9 @@ class TasksService(
         backend: TasksOperations,
         cross_domain_query: CrossDomainQueryService,
         graph_intel: GraphIntelligenceService,
+        activity_knowledge_intelligence: KnowledgeIntelligenceOperations,
         event_bus: EventBusOperations | None = None,
         insight_store: InsightStore | None = None,
-        activity_knowledge_intelligence: KnowledgeIntelligenceOperations | None = None,
         ai_service: TasksAIService | None = None,
     ) -> None:
         """
@@ -356,14 +356,11 @@ class TasksService(
             backend: Protocol-based backend for task operations
             cross_domain_query: Cross-domain query service (REQUIRED)
             graph_intel: GraphIntelligenceService for pure Cypher analytics (REQUIRED)
+            activity_knowledge_intelligence: Shared knowledge intelligence the four
+                knowledge methods delegate to (REQUIRED)
             event_bus: Event bus for publishing domain events (optional)
             insight_store: For persisting event-driven insights (optional)
-            activity_knowledge_intelligence: Shared knowledge intelligence singleton (optional)
             ai_service: Optional AI service — None when INTELLIGENCE_TIER=core (optional)
-
-        Migration Note (2026-04-22):
-            Made graph_intel REQUIRED — TasksIntelligenceService construction needs it.
-            Fail-fast at construction, not at method call. Matches Goals v3.2.0.
         """
         super().__init__(backend, "tasks")
 
@@ -393,7 +390,7 @@ class TasksService(
         # TaskUpdated), so the facade publishes the invalidation event itself.
         self.event_bus = event_bus
 
-        # Intelligence service now uses BaseAnalyticsService (no AI dependencies)
+        # Intelligence is a BaseAnalyticsService (no AI dependencies)
         # See ADR-030 for the intelligence layer separation
         self.intelligence: TasksIntelligenceService = TasksIntelligenceService(
             backend=backend,
@@ -419,12 +416,12 @@ class TasksService(
         self.event_handler: TaskEventHandlerService = common.event_handler
 
         # Knowledge intelligence (shared singleton — domain-agnostic)
-        self.knowledge_intelligence = common.knowledge_intelligence  # always passed by bootstrap
+        self.knowledge_intelligence = common.knowledge_intelligence
 
         self.logger.info(
-            "TasksService facade initialized with 9 sub-services: "
+            "TasksService facade initialized with 10 sub-services: "
             "core, search, progress, scheduling, planning, learning, relationships, "
-            "intelligence, event_handler"
+            "intelligence, event_handler, knowledge_intelligence"
         )
 
     # ========================================================================

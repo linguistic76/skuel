@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # PrinciplesIntelligenceService - Cross-Domain Principle Alignment & Conflict Detection
@@ -702,10 +702,9 @@ self.logger.info("Message")  # Logs to: skuel.intelligence.principles.intelligen
 principles_service = PrinciplesService(
     backend=principles_backend,
     graph_intel=graph_intelligence,
-    embeddings_service=embeddings_service,
-    llm_service=llm_service,
+    cross_domain_query=cross_domain_query,
+    activity_knowledge_intelligence=activity_knowledge_intelligence,
     event_bus=event_bus,
-    user_service=user_service,
 )
 
 # Access via .intelligence attribute

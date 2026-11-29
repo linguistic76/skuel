@@ -22,6 +22,7 @@ from core.models.update_contracts import StatusWriteGuard
 from core.services.principles.principles_core_service import PrinciplesCoreService
 from core.services.principles_service import PrinciplesService
 from core.utils.result_simplified import ErrorCategory, Errors, Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 from tests.helpers.seed_uids import seed_user_uid
 from tests.helpers.status_guarded_backend import StatusGuardedWriteRecorder, guarded_backend
 
@@ -48,7 +49,11 @@ def _core(
 
 def _facade(core: PrinciplesCoreService) -> PrinciplesService:
     service = PrinciplesService(
-        backend=Mock(), graph_intel=Mock(), cross_domain_query=AsyncMock(), event_bus=None
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
+        backend=Mock(),
+        graph_intel=Mock(),
+        cross_domain_query=AsyncMock(),
+        event_bus=None,
     )
     service.core = core
     return service

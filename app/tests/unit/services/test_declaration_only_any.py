@@ -23,7 +23,6 @@ STILL_ANY = frozenset(
     {
         "core/services/activity_domain_config.py::ActivityDomainConfig.relationship_config",
         "core/services/activity_domain_config.py::CommonSubServices.event_handler",
-        "core/services/activity_domain_config.py::CommonSubServices.knowledge_intelligence",
         "core/services/activity_domain_config.py::CommonSubServices.learning",
         "core/services/choices/_option_management_mixin.py::_OptionManagementMixin.core",
         "core/services/choices/choices_types.py::ChoiceImpactAnalysis.choice",

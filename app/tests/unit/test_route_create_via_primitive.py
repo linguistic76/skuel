@@ -52,6 +52,7 @@ from core.models.task.task import Task
 from core.models.task.task_request import TaskCreateRequest, TaskUpdateRequest
 from core.services.tasks_service import TasksService
 from core.utils.result_simplified import Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 from tests.helpers.route_collector import RegisteredHandlers, route_collector
 
 USER_UID = "user_test"  # what FactoryRequest's session carries
@@ -321,6 +322,7 @@ class TestRouteDoorCarriesLinkFields:
             backend=backend,
             cross_domain_query=_Inert(),
             graph_intel=_Inert(),
+            activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
             event_bus=bus,
         )
 

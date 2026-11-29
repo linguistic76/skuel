@@ -296,6 +296,19 @@ _TASKS_LEARNING_RELEVANCE = PlannedEntry(
     "(name-collision masked, so by hand)",
     since=date(2026, 11, 28),
 )
+# Registered by hand: each name is also defined on the shared knowledge service and its
+# protocol, so vulture cannot attribute a call to these definitions.
+_FACADE_KNOWLEDGE_DELEGATION = PlannedEntry(
+    Readiness.DELAYED,
+    "the Shared Signal consultation surface (SHARED_SIGNAL_PATTERN.md): the four "
+    "knowledge methods every Activity facade inherits from "
+    "KnowledgeIntelligenceDelegationMixin, each a one-line delegation to the facade's "
+    "required knowledge_intelligence. No route, Askesis tool or service calls a facade's "
+    "knowledge methods; the shared service's one live consumer, ProgressReportGenerator, "
+    "holds it directly. A route or an Askesis tool that consults a facade wires them "
+    "(name-collision masked, so by hand)",
+    since=date(2026, 11, 29),
+)
 _HABITS_INSIGHTS = PlannedEntry(
     Readiness.DELAYED,
     "habit analytics/AI insight surface staged; wire an insights UI or Askesis consumer",
@@ -883,6 +896,19 @@ PLANNED_METHODS: dict[str, PlannedEntry] = {
         "(2026-10-03). No caller: wiring it waits on a retention design (what counts "
         "as revisiting a Ku, how retention decays from mastered_at)",
         since=date(2026, 10, 3),
+    ),
+    # --- Activity facades: the shared knowledge signal's consultation surface ---
+    "core/services/mixins/knowledge_intelligence_mixin.py::get_knowledge_suggestions": (
+        _FACADE_KNOWLEDGE_DELEGATION
+    ),
+    "core/services/mixins/knowledge_intelligence_mixin.py::generate_knowledge_from_entities": (
+        _FACADE_KNOWLEDGE_DELEGATION
+    ),
+    "core/services/mixins/knowledge_intelligence_mixin.py::get_knowledge_prerequisites": (
+        _FACADE_KNOWLEDGE_DELEGATION
+    ),
+    "core/services/mixins/knowledge_intelligence_mixin.py::get_learning_opportunities": (
+        _FACADE_KNOWLEDGE_DELEGATION
     ),
     # --- Shared BaseService mixins (campaign 16) ---
     "core/services/mixins/relationship_operations_mixin.py::add_prerequisite": (

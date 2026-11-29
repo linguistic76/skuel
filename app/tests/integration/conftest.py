@@ -727,11 +727,21 @@ async def services(neo4j_driver, production_backends):
 
     cross_domain_query = CrossDomainQueryService(production_backends["cross_domain_backend"])
 
+    # The one knowledge intelligence every activity facade is handed, built as the
+    # composition root builds it.
+    from core.services.knowledge import ActivityKnowledgeIntelligenceService
+
+    activity_knowledge_intelligence = ActivityKnowledgeIntelligenceService(
+        backend=production_backends["activity_entity_backend"],
+        graph_intel=mock_graph_intel,
+    )
+
     # Create Choices service (requires graph_intel + cross_domain_query)
     choices_service = ChoicesService(
         backend=choices_backend,
         graph_intel=mock_graph_intel,
         cross_domain_query=cross_domain_query,
+        activity_knowledge_intelligence=activity_knowledge_intelligence,
     )
 
     # Create Principles service (requires graph_intel + cross_domain_query)
@@ -739,6 +749,7 @@ async def services(neo4j_driver, production_backends):
         backend=principles_backend,
         graph_intel=mock_graph_intel,
         cross_domain_query=cross_domain_query,
+        activity_knowledge_intelligence=activity_knowledge_intelligence,
     )
 
     # Create PS service (used by LP service)
@@ -765,6 +776,7 @@ async def services(neo4j_driver, production_backends):
         backend=tasks_backend,
         cross_domain_query=cross_domain_query,
         graph_intel=mock_graph_intel,
+        activity_knowledge_intelligence=activity_knowledge_intelligence,
     )
 
     # Create Goals service (requires graph_intel + cross_domain_query)
@@ -772,6 +784,7 @@ async def services(neo4j_driver, production_backends):
         backend=goals_backend,
         graph_intel=mock_graph_intel,
         cross_domain_query=cross_domain_query,
+        activity_knowledge_intelligence=activity_knowledge_intelligence,
     )
 
     # Create Events service (requires graph_intel + cross_domain_query)
@@ -779,6 +792,7 @@ async def services(neo4j_driver, production_backends):
         backend=events_backend,
         graph_intel=mock_graph_intel,
         cross_domain_query=cross_domain_query,
+        activity_knowledge_intelligence=activity_knowledge_intelligence,
     )
 
     # Create Users service (inject the UserContextQueryExecutor for context building)

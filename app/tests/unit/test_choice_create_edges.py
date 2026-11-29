@@ -48,6 +48,7 @@ from core.models.relationship_registry import CHOICES_CONFIG
 from core.services.choices.choices_core_service import ChoicesCoreService
 from core.services.choices_service import ChoicesService
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 USER_UID = "user:choice-edges"
 OTHER_USER = "user:someone-else"
@@ -201,6 +202,7 @@ def facade(backend: StubBackend, event_bus: InMemoryEventBus) -> ChoicesService:
         backend=backend,
         graph_intel=_Inert(),
         cross_domain_query=_Inert(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=event_bus,
     )
 

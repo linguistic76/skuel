@@ -321,9 +321,9 @@ class ChoicesService(
         backend: ChoicesOperations,
         graph_intel: GraphIntelligenceService,
         cross_domain_query: CrossDomainQueryService,
+        activity_knowledge_intelligence: KnowledgeIntelligenceOperations,
         event_bus: EventBusOperations | None = None,
         insight_store: InsightStore | None = None,
-        activity_knowledge_intelligence: KnowledgeIntelligenceOperations | None = None,
         ai_service: ChoicesAIService | None = None,
     ) -> None:
         """
@@ -333,16 +333,14 @@ class ChoicesService(
             backend: Protocol-based backend for choice operations
             graph_intel: GraphIntelligenceService for pure Cypher analytics (REQUIRED)
             cross_domain_query: CrossDomainQueryService for cross-domain reads (REQUIRED)
+            activity_knowledge_intelligence: Shared knowledge intelligence the four
+                knowledge methods delegate to (REQUIRED)
             event_bus: Event bus for publishing domain events (optional)
             insight_store: InsightStore for persisting event-driven insights (optional)
 
         Note:
-            Context invalidation now happens via event-driven architecture.
-            Choice operations trigger domain events which invalidate context.
-
-        Migration Note (v2.1.0 - December 2025):
-            Made graph_intel REQUIRED - relationship service needs it.
-            Fail-fast at construction, not at method call.
+            Context invalidation is event-driven: choice events trigger
+            user_service.invalidate_context() (services_bootstrap/_event_wiring.py).
         """
         super().__init__(backend, "choices")
 
@@ -388,16 +386,13 @@ class ChoicesService(
         self.event_handler: ChoiceEventHandlerService = common.event_handler
 
         # Knowledge intelligence (shared singleton — domain-agnostic)
-        self.knowledge_intelligence = common.knowledge_intelligence  # always passed by bootstrap
+        self.knowledge_intelligence = common.knowledge_intelligence
 
         self.logger.info(
             "ChoicesService facade initialized with 7 sub-services: "
             "core, search, learning, relationships, intelligence, "
             "event_handler, knowledge_intelligence"
         )
-
-    # Note: Backend access uses inherited BaseService._backend property
-    # Custom backend property removed November 2025 - was unnecessary indirection
 
     # ========================================================================
     # CORE CRUD OPERATIONS - Delegate to ChoicesCoreService

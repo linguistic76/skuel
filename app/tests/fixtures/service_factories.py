@@ -12,7 +12,12 @@ Design Philosophy:
 
 Pattern:
     # Production
-    service = TasksService(backend=backend, driver=driver, ...)
+    service = TasksService(
+        backend=backend,
+        cross_domain_query=cross_domain_query,
+        graph_intel=graph_intel,
+        activity_knowledge_intelligence=activity_knowledge_intelligence,
+    )
 
     # Tests
     service = create_tasks_service_for_testing(
@@ -21,18 +26,13 @@ Pattern:
 
 This ensures tests stay in sync with production composition while
 maintaining the ability to mock specific behaviors for testing.
-
-Migration Notes (November 8, 2025):
-- Implements Option C from TEST_LEARNING_SUMMARY.md
-- Replaces pattern of injecting mock sub-services
-- Aligns with SKUEL fail-fast philosophy
-- First implementation targets MOC service (26 failing tests)
 """
 
 from typing import Any
 from unittest.mock import AsyncMock, Mock
 
 from core.utils.result_simplified import Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 # ============================================================================
 # MOCK HELPERS - Reusable mock creation
@@ -207,6 +207,7 @@ def create_tasks_service_for_testing(
 
     Args:
         backend: Optional mock backend (created if not provided)
+        cross_domain_query: Optional cross-domain query service (an AsyncMock if not provided)
         graph_intel: Optional graph intelligence service
         event_bus: Optional event bus
         backend_behavior: Optional behavior customization for backend
@@ -215,7 +216,7 @@ def create_tasks_service_for_testing(
         TasksService instance with mocked dependencies
 
     Usage:
-        # Simple: Use defaults (all optional services are None)
+        # Simple: mock backend and cross-domain queries, unconsulted knowledge intelligence
         service = create_tasks_service_for_testing()
 
         # Custom backend behavior
@@ -224,8 +225,8 @@ def create_tasks_service_for_testing(
         )
 
     Notes:
-        - TasksService has many optional intelligence services
-        - For unit tests, leaving these as None is fine
+        - The facade requires a knowledge intelligence; this passes
+          UnconsultedKnowledgeIntelligence, which raises if a test consults it
         - For integration tests, provide real or more complete mocks
     """
     from core.services.tasks_service import TasksService
@@ -243,6 +244,7 @@ def create_tasks_service_for_testing(
         backend=backend,
         cross_domain_query=cross_domain_query,
         graph_intel=graph_intel,
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=event_bus,
     )
 

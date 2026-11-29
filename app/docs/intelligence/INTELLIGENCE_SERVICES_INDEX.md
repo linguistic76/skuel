@@ -1,6 +1,6 @@
 ---
 title: Intelligence Services - Master Index
-updated: 2026-11-13
+updated: 2026-11-29
 category: intelligence
 status: current
 related_skills:
@@ -549,9 +549,9 @@ All Activity and Curriculum domain services create intelligence internally:
 # Tasks example
 tasks_service = TasksService(
     backend=tasks_backend,
+    cross_domain_query=cross_domain_query,
     graph_intel=graph_intelligence,
-    embeddings_service=embeddings_service,
-    llm_service=llm_service,
+    activity_knowledge_intelligence=activity_knowledge_intelligence,
 )
 
 # Access intelligence
@@ -637,7 +637,7 @@ uv run python -m pytest tests/integration/intelligence/ -k "test_predict_goal_su
 - Behavioral insights (completion time, procrastination, peak productivity)
 - Performance analytics (completion rates, trends, duration calibration via ADR-048)
 - Cross-domain context categorization (unique semantic grouping)
-- Knowledge intelligence extracted to shared `ActivityKnowledgeIntelligenceService` and wired back via `self.knowledge_intelligence`
+- Knowledge intelligence lives on the shared `ActivityKnowledgeIntelligenceService`, held as `self.knowledge_intelligence`
 
 **Goals:**
 - Progress forecasting with velocity metrics

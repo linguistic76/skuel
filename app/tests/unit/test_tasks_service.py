@@ -28,6 +28,7 @@ from core.services.mixins.link_edge_guard import (
 )
 from core.services.tasks_service import TaskEdgeIntent, TasksService
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 
 async def _owned_by_nobody(uids: list[str]) -> Result[dict[str, list[str]]]:
@@ -115,6 +116,7 @@ async def test_create_task_succeeds(mock_tasks_backend, mock_cross_domain_query,
         backend=mock_tasks_backend,
         cross_domain_query=mock_cross_domain_query,
         graph_intel=mock_graph_intel,
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=None,  # Simplified - no event bus for basic test
     )
 
@@ -142,6 +144,7 @@ async def test_no_event_bus_doesnt_crash(
         backend=mock_tasks_backend,
         cross_domain_query=mock_cross_domain_query,
         graph_intel=mock_graph_intel,
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=None,  # No event bus
     )
 
@@ -166,6 +169,7 @@ async def test_event_publishing_failure_doesnt_break_operation(
         backend=mock_tasks_backend,
         cross_domain_query=mock_cross_domain_query,
         graph_intel=mock_graph_intel,
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=mock_event_bus,
     )
 
@@ -195,6 +199,7 @@ def tasks_service_with_mocked_subservices(
         backend=mock_tasks_backend,
         cross_domain_query=mock_cross_domain_query,
         graph_intel=mock_graph_intel,
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=None,
     )
     service.core = AsyncMock()

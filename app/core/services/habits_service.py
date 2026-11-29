@@ -548,9 +548,9 @@ class HabitsService(
         graph_intel: GraphIntelligenceService,
         completions_backend: BackendOperations[HabitCompletion],
         cross_domain_query: CrossDomainQueryService,
+        activity_knowledge_intelligence: KnowledgeIntelligenceOperations,
         event_bus: EventBusOperations | None = None,
         insight_store: InsightStore | None = None,
-        activity_knowledge_intelligence: KnowledgeIntelligenceOperations | None = None,
         ai_service: HabitsAIService | None = None,
     ) -> None:
         """
@@ -560,19 +560,14 @@ class HabitsService(
             backend: Protocol-based backend for habit operations (REQUIRED)
             graph_intel: GraphIntelligenceService for pure Cypher analytics (REQUIRED)
             completions_backend: Backend for habit completion tracking (REQUIRED)
+            activity_knowledge_intelligence: Shared knowledge intelligence the four
+                knowledge methods delegate to (REQUIRED)
             event_bus: Event bus for publishing domain events (optional)
             insight_store: InsightStore for persisting event-driven insights (optional)
 
         Note:
-            Context invalidation now happens via event-driven architecture.
-            Habit events trigger user_service.invalidate_context() in bootstrap.
-
-        Migration Note (v2.2.0 - December 2025):
-            Made graph_intel REQUIRED - relationship service needs it.
-            Fail-fast at construction, not at method call.
-
-        Migration Note (January 2026 - Fail-Fast):
-            Made completions_backend REQUIRED - no graceful degradation.
+            Context invalidation is event-driven: habit events trigger
+            user_service.invalidate_context() (services_bootstrap/_event_wiring.py).
         """
         super().__init__(backend, "habits")
 
@@ -615,7 +610,7 @@ class HabitsService(
         )
 
         # Knowledge intelligence (shared singleton — domain-agnostic)
-        self.knowledge_intelligence = common.knowledge_intelligence  # always passed by bootstrap
+        self.knowledge_intelligence = common.knowledge_intelligence
 
         # Completion tracking service (REQUIRED - fail-fast) - create before progress
         self.completions = HabitsCompletionService(
@@ -631,7 +626,7 @@ class HabitsService(
         )
         self.learning: HabitsLearningService = common.learning
 
-        # Planning and scheduling services (January 2026)
+        # Planning and scheduling services
         self.planning = HabitsPlanningService(
             backend=backend,
             relationship_service=self.relationships,
@@ -648,12 +643,11 @@ class HabitsService(
         # Event-driven handler service from factory
         self.event_handler: HabitEventHandlerService = common.event_handler
 
-        # Pattern recognition (March 2026) — relationships service fills
+        # Pattern recognition — the relationships service fills
         # system_contribution from SUPPORTS_GOAL edges (graph truth)
         self.patterns = HabitsPatternService(
             habits_core=self.core, relationships=self.relationships
         )
-        # HabitsGoalAnalyticsService shelved (2026-03-28)
 
         # Cross-domain dependency — post-wired in bootstrap
         self.goals_service: GoalsService | None = None
@@ -663,9 +657,6 @@ class HabitsService(
             "core, search, progress, learning, planning, scheduling, relationships, "
             "intelligence, event_handler, completions, patterns, knowledge_intelligence"
         )
-
-    # Note: Backend access uses inherited BaseService._backend property
-    # Custom backend property removed November 2025 - was unnecessary indirection
 
     # ========================================================================
     # HIERARCHY DELEGATIONS

@@ -118,11 +118,12 @@ def create_tasks_api_routes(
   domain-specific dependency (Tasks: `event_bus`; Goals: `progress_service`; Habits, Choices,
   Events: `cross_domain_query`).
 - `event_handler`, `learning` — always.
-- `knowledge_intelligence` — passed through from `activity_knowledge_intelligence`.
+- `knowledge_intelligence` — passed through from `activity_knowledge_intelligence`, which the
+  facade's constructor requires.
 
 ```python
-def __init__(self, backend, graph_intel, cross_domain_query, event_bus=None,
-             insight_store=None, activity_knowledge_intelligence=None, ai_service=None):
+def __init__(self, backend, graph_intel, cross_domain_query, activity_knowledge_intelligence,
+             event_bus=None, insight_store=None, ai_service=None):
     super().__init__(backend, "events")
 
     common: CommonSubServices[
@@ -131,9 +132,9 @@ def __init__(self, backend, graph_intel, cross_domain_query, event_bus=None,
         domain="events",
         backend=backend,
         graph_intel=graph_intel,
+        activity_knowledge_intelligence=activity_knowledge_intelligence,
         event_bus=event_bus,
         insight_store=insight_store,
-        activity_knowledge_intelligence=activity_knowledge_intelligence,
     )
     self.core = common.core
     self.search = common.search
