@@ -124,7 +124,6 @@ class LpService:
         event_bus: EventBusOperations | None = None,
         progress_backend: Any | None = None,
         user_service: Any | None = None,
-        ai_service: LpAIService | None = None,
     ) -> None:
         """
         Initialize facade with sub-services via factory.
@@ -146,7 +145,6 @@ class LpService:
             event_bus: Event bus for publishing domain events (optional)
             progress_backend: UserProgress backend for learning state analysis (optional)
             user_service: UserService for UserContext access (optional)
-            ai_service: Optional LpAIService for AI features (ADR-030 separation)
         """
         # FAIL-FAST: Required dependencies
         if not backend:
@@ -192,7 +190,8 @@ class LpService:
         self.ku_service = ku_service
         self.graph_intel = graph_intel
         self.event_bus = event_bus
-        self.ai: LpAIService | None = ai_service
+        # None until _wire_ai_services sets it (FULL tier only, ADR-043)
+        self.ai: LpAIService | None = None
         self.logger = logger
 
         logger.info(

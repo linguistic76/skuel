@@ -551,7 +551,6 @@ class HabitsService(
         activity_knowledge_intelligence: KnowledgeIntelligenceOperations,
         event_bus: EventBusOperations | None = None,
         insight_store: InsightStore | None = None,
-        ai_service: HabitsAIService | None = None,
     ) -> None:
         """
         Initialize enhanced habits service with specialized sub-services.
@@ -571,8 +570,8 @@ class HabitsService(
         """
         super().__init__(backend, "habits")
 
-        # Optional AI service (ADR-030: AI features are optional)
-        self.ai: HabitsAIService | None = ai_service
+        # None until _wire_ai_services sets it (FULL tier only, ADR-043)
+        self.ai: HabitsAIService | None = None
 
         self.graph_intel = graph_intel
         self.cross_domain_query = cross_domain_query

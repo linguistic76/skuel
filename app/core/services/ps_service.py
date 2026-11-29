@@ -157,7 +157,6 @@ class PsService:
         backend: PsOperations | None = None,
         graph_intel: Any = None,
         event_bus: Any = None,
-        ai_service: PsAIService | None = None,
         ku_backend: KuOperations | None = None,
         chunking_service: Any | None = None,
         user_service: Any | None = None,
@@ -172,7 +171,6 @@ class PsService:
                 REQUIRED; `None` only so the fail-fast raise below can report it.
             graph_intel: GraphIntelligenceService (REQUIRED)
             event_bus: Event bus for domain events (optional)
-            ai_service: Optional PsAIService for AI features
             ku_backend: Ku backend for substance metric operations (optional)
             chunking_service: Chunking service for RAG (optional)
             user_service: UserService for UserContext access (optional)
@@ -245,8 +243,8 @@ class PsService:
         self.user_service = user_service
         self.graph_intel = graph_intel
 
-        # Optional AI service
-        self.ai: PsAIService | None = ai_service
+        # None until _wire_ai_services sets it (FULL tier only, ADR-043)
+        self.ai: PsAIService | None = None
 
         self.logger = logger
         logger.debug("PsService facade initialized with 12 sub-services")

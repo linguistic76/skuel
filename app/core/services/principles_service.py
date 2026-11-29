@@ -520,7 +520,6 @@ class PrinciplesService(
         activity_knowledge_intelligence: KnowledgeIntelligenceOperations,
         event_bus: EventBusOperations | None = None,
         insight_store: InsightStore | None = None,
-        ai_service: PrinciplesAIService | None = None,
     ) -> None:
         """
         Initialize enhanced principles service with specialized sub-services.
@@ -538,8 +537,8 @@ class PrinciplesService(
 
         self.graph_intel = graph_intel
         self.event_bus = event_bus
-        # Optional AI service (ADR-030: AI features are optional)
-        self.ai: PrinciplesAIService | None = ai_service
+        # None until _wire_ai_services sets it (FULL tier only, ADR-043)
+        self.ai: PrinciplesAIService | None = None
         self.logger = get_logger("skuel.services.principles")
         self.alignment_cache: dict[str, AlignmentAssessment] = {}
 

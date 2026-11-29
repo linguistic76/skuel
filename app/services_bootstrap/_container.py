@@ -45,7 +45,6 @@ if TYPE_CHECKING:
     from core.services.insight.insight_store import InsightStore
     from core.services.interaction.interaction_service import InteractionService
     from core.services.journal import JournalBatchService, JournalService
-    from core.services.knowledge import ActivityKnowledgeIntelligenceService
     from core.services.ku_service import KuService
     from core.services.lp_service import LpService
     from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
@@ -144,9 +143,6 @@ class Services:
     ku: KuService | None = None  # KuService (atomic knowledge units)
     resource: ResourceService | None = (
         None  # ResourceService (curated content — books, talks, films)
-    )
-    activity_knowledge_intelligence: ActivityKnowledgeIntelligenceService | None = (
-        None  # Knowledge intelligence for all 6 activity domains (March 2026)
     )
     # adaptive_sel removed — absorbed into PsService.adaptive (February 2026)
     # cross_domain (AdaptiveLpCrossDomainService) removed with the GraphQL fold —
