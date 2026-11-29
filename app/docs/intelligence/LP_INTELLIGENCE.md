@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-24
+updated: 2026-11-28
 ---
 
 # LpIntelligenceService - Learning State & Content Intelligence
@@ -779,8 +779,6 @@ result = await lp_intelligence.search_by_content_features(
 - `self.backend` - Primary backend (optional)
 - `self.graph_intel` - GraphIntelligenceService (optional)
 - `self.relationships` - UnifiedRelationshipService (optional)
-- `self.embeddings` - OpenAIEmbeddingsService (optional)
-- `self.llm` - LLMService (optional)
 - `self.event_bus` - EventBus (optional)
 
 **LP-Specific Attributes:**

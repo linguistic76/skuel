@@ -13,30 +13,26 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from core.models.principle.principle import Principle
 from core.models.type_hints import UserUID
+from core.ports.domain_protocols import PrinciplesOperations
+from core.services.base_analytics_service import BaseAnalyticsService
 from core.services.intelligence import MetricsCalculator, RecommendationEngine
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import requires_graph_intelligence
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
     from core.models.principle.choice_outcomes import PrincipleChoiceOutcomes
-    from core.models.principle.principle import Principle
-    from core.ports.domain_protocols import PrinciplesOperations
 
 
-class _InfluenceMixin:
+class _InfluenceMixin(BaseAnalyticsService[PrinciplesOperations, Principle]):
     """
     Influence and impact methods for PrinciplesIntelligenceService.
 
-    Declares class-level attributes used by these methods so mypy
-    resolves them without runtime cost.
+    Inherits the analytics base its host is built on, so the attributes and
+    helpers these methods read carry the base's types.
     """
-
-    # Populated by PrinciplesIntelligenceService.__init__
-    backend: PrinciplesOperations
-    relationships: Any
-    logger: Any
 
     # ========================================================================
     # CONFLICT ANALYSIS
@@ -92,13 +88,7 @@ class _InfluenceMixin:
         medium_severity = 0
         low_severity = 0
 
-        if self.relationships is None:
-            return Result.fail(
-                Errors.system(
-                    message="relationship service not available",
-                    operation="detect_conflicts",
-                )
-            )
+        assert self.relationships is not None  # _require_relationships = True
 
         # The goals each principle supports directly (its own SUPPORTS_GOAL edges);
         # a goal two hops out belongs to the principle in between.
@@ -259,6 +249,7 @@ class _InfluenceMixin:
         from core.services.principles.principle_relationships import PrincipleRelationships
 
         # Use fetch() for fast parallel UID fetching
+        assert self.relationships is not None  # _require_relationships = True
         rels = await PrincipleRelationships.fetch(principle_uid, self.relationships)
 
         # Quick impact calculation based on relationship counts
@@ -312,6 +303,7 @@ class _InfluenceMixin:
         """
         from core.services.principles.principle_relationships import PrincipleRelationships
 
+        assert self.relationships is not None  # _require_relationships = True
         rels_result = await PrincipleRelationships.fetch_many(principle_uids, self.relationships)
         if rels_result.is_error:
             return Result.fail(rels_result)

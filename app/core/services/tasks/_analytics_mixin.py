@@ -15,6 +15,9 @@ from typing import TYPE_CHECKING, Any
 
 from core.models.enums import Priority
 from core.models.enums.entity_enums import EntityStatus
+from core.models.task.task import Task
+from core.ports.domain_protocols import TasksOperations
+from core.services.base_analytics_service import BaseAnalyticsService
 from core.services.intelligence import (
     PatternAnalyzer,
     RecommendationEngine,
@@ -28,9 +31,7 @@ from core.utils.zone_context import current_zone
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from core.models.task.task import Task
     from core.models.type_hints import UserUID
-    from core.ports.domain_protocols import TasksOperations
     from core.ports.query_types import (
         TaskLearningState,
         TaskOptimizationOpportunity,
@@ -65,17 +66,13 @@ def _extract_completion_hour(task: Any) -> int | None:
     return hour_of(task.completed_at, current_zone()) if task.completed_at else None
 
 
-class _AnalyticsMixin:
+class _AnalyticsMixin(BaseAnalyticsService[TasksOperations, Task]):
     """
     Behavioral and performance analytics for TasksIntelligenceService.
 
-    Declares class-level attributes used by these methods so mypy
-    resolves them without runtime cost.
+    Inherits the analytics base its host is built on, so the attributes and
+    helpers these methods read carry the base's types.
     """
-
-    # Populated by TasksIntelligenceService.__init__
-    backend: TasksOperations
-    logger: Any
 
     async def get_behavioral_insights(
         self, user_uid: UserUID, period_days: int = 90

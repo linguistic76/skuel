@@ -107,6 +107,11 @@ class TasksIntelligenceService(
     # Service name for hierarchical logging
     _service_name = "tasks.intelligence"
 
+    # Relationships are REQUIRED: knowledge-aware priorities, learning metrics and the
+    # knowledge insights read the task's edges through the relationship service, so
+    # those reads assert one and BaseAnalyticsService refuses to construct without it.
+    _require_relationships = True
+
     def __init__(
         self,
         backend: TasksOperations,
@@ -121,7 +126,7 @@ class TasksIntelligenceService(
         Args:
             backend: Tasks backend operations (protocol)
             graph_intel: Graph intelligence service (infrastructure only)
-            relationship_service: UnifiedRelationshipService for specialized relationship queries
+            relationship_service: UnifiedRelationshipService for the task's edges (REQUIRED)
             event_bus: Event bus for publishing events (optional)
             insight_store: For persisting event-driven insights (optional)
 

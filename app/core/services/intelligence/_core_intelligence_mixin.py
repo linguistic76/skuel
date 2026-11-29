@@ -46,7 +46,6 @@ class _CoreIntelligenceMixin[T]:
     # (Ops, Model, DtoType) params are genuinely heterogeneous across the 9 domains
     # that inherit this mixin, so they cannot be pinned here (Any Usage Policy, Category C).
     relationships: UnifiedRelationshipService[Any, Any, Any] | None
-    logger: Any
 
     @requires_graph_intelligence("get_with_context")
     async def get_with_context(self, uid: str, depth: int = 2) -> Result[tuple[T, GraphContext]]:

@@ -17,7 +17,10 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
 from core.constants import QueryLimit, SatisfactionScale
+from core.models.choice.choice import Choice
 from core.models.type_hints import UserUID
+from core.ports.domain_protocols import ChoicesOperations
+from core.services.base_analytics_service import BaseAnalyticsService
 from core.services.whole_set_read import warn_if_capped
 from core.utils.result_simplified import Result
 from core.utils.sort_functions import get_domain_choice_count, get_principle_frequency_rank
@@ -25,12 +28,7 @@ from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
-    from structlog.typing import FilteringBoundLogger
-
-    from core.models.choice.choice import Choice
-    from core.ports.domain_protocols import ChoicesOperations
     from core.services.choices.choice_relationships import ChoiceRelationships
-    from core.services.relationships import UnifiedRelationshipService
 
 
 def mean_of_recorded(values: list[float]) -> float | None:
@@ -42,29 +40,13 @@ def mean_of_recorded(values: list[float]) -> float | None:
     return sum(values) / len(values) if values else None
 
 
-class _AnalyticsMixin:
+class _AnalyticsMixin(BaseAnalyticsService[ChoicesOperations, Choice]):
     """
     Decision pattern analytics methods for ChoicesIntelligenceService.
 
-    Declares class-level attributes used by these methods so mypy
-    resolves them without runtime cost.
+    Inherits the analytics base its host is built on, so the attributes and
+    helpers these methods read carry the base's types.
     """
-
-    # Populated by ChoicesIntelligenceService.__init__
-    backend: ChoicesOperations
-    # Optional in the type, never None at runtime: ChoicesIntelligenceService declares
-    # _require_relationships = True, so BaseAnalyticsService.__init__ refuses to construct
-    # without one. The annotation stays optional only because the base assigns it from its
-    # own `relationship_service: Any | None` parameter — narrowing it here conflicts with
-    # that base definition. Reads below assert, per `choices_service.py`'s existing idiom.
-    # boundary: service-registry — the three type parameters cannot be narrowed here. The
-    # value is produced by create_common_sub_services (activity_domain_config.py:330), which
-    # returns UnifiedRelationshipService[Any, Any, Any] for all six activity domains, and is
-    # stored via ChoicesIntelligenceService.__init__'s equally-parameterised argument.
-    # Declaring the attribute narrower than what is assigned to it would assert a type
-    # nothing checks; narrowing for real means re-parameterising the shared factory.
-    relationships: UnifiedRelationshipService[Any, Any, Any] | None
-    logger: FilteringBoundLogger
 
     async def _fetch_choice_relationships(self, choice_uid: str) -> ChoiceRelationships:
         """Relationship container for one choice — the callable form the batch paths need."""

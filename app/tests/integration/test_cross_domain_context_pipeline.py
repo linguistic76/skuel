@@ -20,7 +20,7 @@ guard must run against real Cypher.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import Mock
 
 import pytest
@@ -44,6 +44,8 @@ from tests.helpers.seed_uids import seed_owner, seed_user_uid
 
 if TYPE_CHECKING:
     from neo4j import AsyncSession
+
+    from core.ports.domain_protocols import ChoicesOperations
 
 
 def _bucket_uids(raw: dict[str, Any], *names: str) -> set[str]:
@@ -373,7 +375,8 @@ class _ChoiceIntelHarness(ChoiceCoreIntelMixin, BaseAnalyticsService):
     ``@requires_graph_intelligence`` guard is its sole reader)."""
 
     def __init__(self, backend: _FakeChoiceBackend, relationships: Any) -> None:
-        self.backend = backend
+        # Only the one read above is reached; the rest of ChoicesOperations is not.
+        self.backend = cast("ChoicesOperations", backend)
         self.relationships = relationships
         self.graph_intel = Mock(spec=GraphIntelligenceService)
 

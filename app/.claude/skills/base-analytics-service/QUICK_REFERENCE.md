@@ -76,7 +76,7 @@ class BaseAnalyticsService(Generic[B, T]):
         self,
         backend: B,
         graph_intel: GraphIntelligenceService | None = None,
-        relationship_service: Any | None = None,  # boundary: UnifiedRelationshipService, params vary per domain
+        relationship_service: UnifiedRelationshipService[Any, Any, Any] | None = None,  # boundary: service-registry
         event_bus: Any | None = None,  # boundary: EventBusOperations
         insight_store: Any | None = None,  # boundary: InsightStore
     ) -> None: ...

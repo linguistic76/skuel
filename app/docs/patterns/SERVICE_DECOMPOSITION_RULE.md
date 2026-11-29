@@ -154,14 +154,19 @@ re-open a row only if the file itself starts causing pain.
 
 ## Mixin Class Template
 
+A mixin's host decides its shape. A facade mixin declares the facade attributes its methods
+read, each with the type the facade gives it; an intelligence mixin inherits the analytics
+base its host is built on and declares only what the host sets beyond that base.
+
+### Facade mixin — host `{Domain}Service`
+
 ```python
 """
-{Theme} Mixin — {Domain}IntelligenceService / {Domain}Service
-==============================================================
+{Theme} Mixin — {Domain}Service
+===============================
 
 {One-sentence summary of what this mixin provides}.
 
-Part of {domain}_intelligence_service.py / {domain}_service.py decomposition (April 2026).
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
@@ -174,18 +179,36 @@ class _{Theme}Mixin:
     """
 
     # Populated by {Domain}Service.__init__ / BaseService.
-    # `backend` takes the HOST's `core/ports` protocol, never `Any` — the mixin does
-    # not own the object, but it does call through it, and `Any` leaves every one of
-    # those calls unchecked. Resolve the host by import, not by class name (four
-    # different `_AnalyticsMixin` classes exist). Scope B, Aug 2026: the 27 remaining
-    # `backend: Any` mixins were retyped or, where they never touched `self.backend`,
-    # deleted outright — declare it only if the mixin actually uses it.
+    # Each attribute names the type its host gives it, never `Any`: the mixin does not
+    # own the object, but it calls through it, and `Any` leaves every one of those calls
+    # unchecked. `backend` takes the host's `core/ports` protocol. Resolve the host by
+    # import, not by class name (four different `_AnalyticsMixin` classes exist), and
+    # declare only what the mixin's methods read.
     backend: {Domain}Operations
+    core: {Domain}CoreService
     logger: FilteringBoundLogger  # structlog.typing — what get_logger returns
-    # ... other attributes used by the mixin methods
 
-    # Facade-method hook — type it precisely, never Any: an async facade
-    # method satisfies a Callable[..., Awaitable[...]] declaration, so calls
-    # from the mixin stay fully checked (established on PR #899, Codex P2)
+    # Facade-method hook: an async facade method satisfies a Callable[..., Awaitable[...]]
+    # declaration, so calls from the mixin stay checked against the facade's signature.
     get_entity: Callable[[EntityUID], Awaitable[Result[Entity | None]]]
 ```
+
+### Intelligence mixin — host `{Domain}IntelligenceService`
+
+```python
+class _{Theme}Mixin(BaseAnalyticsService[{Domain}Operations, {Model}]):
+    """
+    {Theme} for {Domain}IntelligenceService.
+
+    Inherits the analytics base its host is built on, so the attributes and
+    helpers these methods read carry the base's types; it declares only what
+    its host sets beyond the base.
+    """
+
+    # Populated by {Domain}IntelligenceService.__init__
+    progress: {Domain}ProgressService | None
+```
+
+`self.relationships` is optional on the base. A service whose reads need one sets
+`_require_relationships = True`, so its constructor refuses a missing one, and each such read
+narrows it with `assert self.relationships is not None  # _require_relationships = True`.

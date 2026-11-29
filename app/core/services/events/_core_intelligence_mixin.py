@@ -13,6 +13,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from core.models.enums import EntityStatus
+from core.models.event.event import Event
+from core.ports.domain_protocols import EventsOperations
+from core.services.base_analytics_service import BaseAnalyticsService
 from core.services.intelligence import calculate_event_performance_metrics
 from core.services.intelligence._core_intelligence_mixin import (
     _CoreIntelligenceMixin as _SharedCoreMixin,
@@ -20,11 +23,10 @@ from core.services.intelligence._core_intelligence_mixin import (
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
-    from core.models.event.event import Event
     from core.models.graph.path_aware_types import EventCrossContext
 
 
-class _CoreIntelligenceMixin(_SharedCoreMixin):
+class _CoreIntelligenceMixin(_SharedCoreMixin, BaseAnalyticsService[EventsOperations, Event]):
     """
     Event context retrieval and performance analysis for EventsIntelligenceService.
 
@@ -32,16 +34,9 @@ class _CoreIntelligenceMixin(_SharedCoreMixin):
     ``_CoreIntelligenceMixin``; this mixin adds event performance
     analysis methods.
 
-    Declares class-level attributes used by these methods so mypy
-    resolves them without runtime cost.
+    Inherits the analytics base its host is built on, so the attributes and
+    helpers these methods read carry the base's types.
     """
-
-    # Populated by EventsIntelligenceService.__init__
-    graph_intel: Any
-    relationships: Any
-    logger: Any
-    # Provided by BaseAnalyticsService via multiple inheritance on the composed service.
-    _analyze_entity_with_typed_context: Any
 
     async def analyze_event_performance(self, uid: str) -> Result[dict[str, Any]]:
         """

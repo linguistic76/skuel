@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-24
+updated: 2026-11-28
 ---
 
 # EventsIntelligenceService - Cross-Domain Impact Analysis & Schedule Optimization
@@ -421,7 +421,8 @@ POST /api/events/assess-engagement
 **NOTE:** Analytics services do NOT have `embeddings` or `llm` attributes - they work without AI dependencies (ADR-030).
 
 **Domain-Specific Attributes:**
-- `self.context_service` - CrossDomainContextService for typed context retrieval (Phase 3)
+- `self.cross_domain_query` - CrossDomainQueryService for cross-domain reads
+- `self._knowledge_analyzer` - KnowledgePatternAnalyzer
 
 **Logging:**
 ```python

@@ -12,6 +12,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from core.models.event.event import Event
+from core.ports.domain_protocols import EventsOperations
+from core.services.base_analytics_service import BaseAnalyticsService
 from core.services.events._habit_links import enrich_events_with_habit_links
 from core.services.intelligence import RecommendationEngine
 from core.services.whole_set_read import find_all_by
@@ -21,23 +24,20 @@ from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
     from core.models.type_hints import FilterParams, UserUID
-    from core.ports.domain_protocols import EventsOperations
     from core.services.cross_domain.cross_domain_query_service import CrossDomainQueryService
 
 
-class _AnalyticsMixin:
+class _AnalyticsMixin(BaseAnalyticsService[EventsOperations, Event]):
     """
     Batch event analysis and scheduling recommendations for EventsIntelligenceService.
 
-    Declares class-level attributes used by these methods so mypy
-    resolves them without runtime cost.
+    Inherits the analytics base its host is built on, so the attributes and
+    helpers these methods read carry the base's types; it declares only what
+    its host sets beyond the base.
     """
 
     # Populated by EventsIntelligenceService.__init__
-    backend: EventsOperations
-    relationships: Any
     cross_domain_query: CrossDomainQueryService | None
-    logger: Any
 
     async def analyze_upcoming_events(
         self, user_uid: UserUID, days_ahead: int = 7

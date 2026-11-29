@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-24
+updated: 2026-11-28
 ---
 
 # GoalsIntelligenceService - Progress Forecasting & Predictive Analytics
@@ -726,12 +726,9 @@ POST /api/goals/assess-progress
 - `self.backend` - GoalsOperations (REQUIRED)
 - `self.graph_intel` - GraphIntelligenceService (REQUIRED for graph methods)
 - `self.relationships` - UnifiedRelationshipService (REQUIRED - `_require_relationships = True`)
-- `self.embeddings` - OpenAIEmbeddingsService (not currently used)
-- `self.llm` - LLMService (not currently used)
 
 **Domain-Specific Attributes:**
 - `self.progress` - GoalsProgressService for velocity calculations
-- `self.context_service` - CrossDomainContextService for typed context retrieval (Phase 3)
 - `self.relationships` - UnifiedRelationshipService backing the inherited mechanism-B `get_with_context` (registry-sourced graph context)
 
 **Logging:**
