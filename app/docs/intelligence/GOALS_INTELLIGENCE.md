@@ -646,14 +646,14 @@ DualTrackResult[ProgressLevel](
 
     # SYSTEM-CALCULATED (Action) — 30% done where the timeline expects 55%
     system_level=ProgressLevel.SLOW,
-    system_score=0.55,
+    system_score=0.545,  # 30 ÷ 55
     system_evidence=(
         "Current progress: 30%",
         "Expected progress: 55%",
     ),
 
     # GAP ANALYSIS
-    perception_gap=0.20,
+    perception_gap=0.205,  # 0.75 − 0.545
     gap_direction="user_higher",
 
     # INSIGHTS
@@ -683,10 +683,17 @@ class ProgressLevel(StrEnum):         # core/models/enums/activity_enums.py
 ```
 
 **System Metrics Used** (`_calculate_system_progress`, `goals/_dual_track_mixin.py`):
-- The goal's progress percentage, against the progress its timeline expects (the share of
-  the days from `start_date` to `target_date` already gone; 50% when either date is unset)
-- Its status: paused scores ×0.7, cancelled ×0.2
-- Overdue: ×0.7 past the target date
+
+`score = min(progress ÷ expected × status factor, 1.0)`, then ×0.7 when the goal is overdue,
+then `ProgressLevel.from_score(score)`
+- progress: the goal's progress percentage
+- expected: the share of the days from `start_date` to `target_date` already gone, as a
+  percentage (50 when either date is unset); when expected is 0 or less (the start date has
+  not passed), `progress ÷ expected` is 1.0 if the goal has any progress and 0.5 if it has none
+- status factor: paused 0.7, cancelled 0.2, otherwise 1.0
+- overdue: past the target date
+
+The example above: `min(30 ÷ 55 × 1.0, 1.0) = 0.545` → SLOW.
 
 **Example:**
 ```python

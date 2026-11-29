@@ -400,7 +400,7 @@ DualTrackResult[ConsistencyLevel](
 
     # SYSTEM-CALCULATED (Action)
     system_level=ConsistencyLevel.BUILDING,
-    system_score=0.56,
+    system_score=0.56,  # 0.6 × 0.6 + 0.1 + 0.1
     system_evidence=(
         "Success rate: 60%",
         "Current streak: 8 days",
@@ -441,9 +441,14 @@ class ConsistencyLevel(StrEnum):      # core/models/enums/activity_enums.py
 ```
 
 **System Metrics Used** (`_calculate_system_consistency`, `habits/_dual_track_mixin.py`), on the habit with its derived adherence:
-- Success rate, weighted 0.6 (a habit with no rate yet is scored without it, at least 0.5)
-- Current streak: +0.2 at 21 days or more, +0.1 at 7 or more, −0.1 when broken after completions
-- Fewer than five completions: at least 0.5 (early stage)
+
+`score = min(1.0, success_rate × 0.6 + streak term + 0.1)`, then `ConsistencyLevel.from_score(score)`
+- `success_rate`: the habit's derived rate; its term is 0 while the habit has no rate yet
+- streak term: +0.2 at a current streak of 21 days or more, +0.1 at 7 or more, −0.1 when the
+  streak is 0 after completions, otherwise 0
+- a floor of 0.5 while the habit has no rate yet, or has fewer than five completions (early stage)
+
+The example above: `0.6 × 0.6 + 0.1 (an 8-day streak) + 0.1 = 0.56` → BUILDING.
 
 **Example:**
 ```python
