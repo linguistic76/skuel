@@ -20,10 +20,12 @@ pre-fix code returns 0.0 for *any* seeding — there is no seeding that distingu
 That also means "assert non-zero" is enough here, unlike the window bug in the sibling
 file, whose failure mode was an over-return that "assert non-empty" would have passed.
 
-Two tests are not RED, and both exist to stop the others being satisfied by a constant:
-``test_unlinked_user_still_reports_zero`` (a real 0.0 must stay 0.0) and
-``test_service_refuses_to_construct_without_relationships`` (a 0.0 that is really a
-missing dependency must never be reported as an answer at all).
+One test is not RED, and it exists to stop the others being satisfied by a constant:
+``test_unlinked_user_still_reports_zero`` (a real 0.0 must stay 0.0). A 0.0 that is
+really a missing dependency is never reported as an answer: the service is built on
+``BaseRelationshipAnalyticsService``, whose constructor takes the relationship service
+with no default and a type that admits no ``None``
+(``tests/unit/services/test_analytics_relationships_required.py``).
 
 The seeding carries four controls, one per way a fix can be wrong:
 
@@ -250,29 +252,6 @@ class TestChoicesAlignmentMetrics:
         assert links[NON_PRINCIPLE] == [], "a habit or PathStep informer read as a principle"
         assert links[PRINCIPLE_ONLY] == [P1]
         assert links[BARE] == []
-
-    async def test_service_refuses_to_construct_without_relationships(self, neo4j_driver):
-        """No relationship service is a wiring bug, and it is caught at construction.
-
-        The parameter has no default, so MyPy refuses a typed caller that omits it; an
-        untyped one that passes ``None`` meets ``BaseAnalyticsService``'s refusal here.
-
-        Every metric this service reports is a graph read, so without the relationship
-        service each one returns an empty result indistinguishable from a real zero — the
-        defect this module was rewritten to remove. `_require_relationships = True` makes
-        `BaseAnalyticsService` refuse the construction, rather than letting four methods
-        each invent their own degraded answer.
-
-        Failing here rather than at read time also matters because
-        `analyze_learning_patterns` is route-reachable (`GET /api/choices/knowledge-patterns`):
-        a read-time raise would turn a mis-wired service into a 500 on a live route.
-        """
-        backend = build_production_backends(neo4j_driver)["choices_backend"]
-
-        with pytest.raises(ValueError, match="requires relationship_service"):
-            ChoicesIntelligenceService(
-                backend=backend, relationship_service=None, cross_domain_query=None
-            )
 
     async def test_unlinked_user_still_reports_zero(self, intelligence, neo4j_driver):
         """A choice with no edges reports 0.0 — the fix must not manufacture alignment."""

@@ -21,12 +21,16 @@ Analytics services explicitly DO NOT use:
 This allows the app to function fully without any LLM dependencies.
 
 Usage:
-    class TasksIntelligenceService(BaseAnalyticsService[TasksOperations, Task]):
+    class TasksIntelligenceService(BaseRelationshipAnalyticsService[TasksOperations, Task]):
         _service_name = "tasks.intelligence"
 
         async def get_performance_analytics(self, user_uid: UserUID) -> Result[dict]:
             # Pure graph queries and Python calculations
             ...
+
+A service whose reads need a relationship service is built on
+BaseRelationshipAnalyticsService, which requires one; any other is built on
+BaseAnalyticsService, which takes one optionally.
 """
 
 from collections.abc import Awaitable, Callable
@@ -61,12 +65,13 @@ class BaseAnalyticsService(Generic[B, T]):
 
     Class Attributes:
         _service_name: Override for hierarchical logger name (e.g., "tasks.intelligence")
-        _require_relationships: If True, fail if relationships not provided (default: False)
 
     Instance Attributes:
         backend: Domain operations protocol (REQUIRED)
         graph_intel: GraphIntelligenceService for context (optional but recommended)
-        relationships: UnifiedRelationshipService for relationships (optional)
+        relationships: UnifiedRelationshipService for relationships (optional here; a
+            service whose reads need one is built on BaseRelationshipAnalyticsService,
+            which requires it)
         logger: Logger instance
 
     Architectural Invariant (enforced by ``__setattr__``; ``__slots__`` names the
@@ -89,9 +94,6 @@ class BaseAnalyticsService(Generic[B, T]):
 
     # Service name for hierarchical logging
     _service_name: ClassVar[str | None] = None
-
-    # Set to True if relationships service is required for this domain
-    _require_relationships: ClassVar[bool] = False
 
     def __setattr__(self, name: str, value: Any) -> None:
         """
@@ -125,13 +127,13 @@ class BaseAnalyticsService(Generic[B, T]):
         Args:
             backend: Domain operations protocol (REQUIRED)
             graph_intel: For graph context retrieval (optional)
-            relationship_service: For relationship queries (optional)
+            relationship_service: For relationship queries (optional; required by
+                BaseRelationshipAnalyticsService)
             event_bus: For event publishing/subscription (optional)
             insight_store: For persisting event-driven insights (optional)
 
         Raises:
             ValueError: If backend is None (FAIL-FAST architecture)
-            ValueError: If _require_relationships is True but service not provided
 
         NOTE: No embeddings_service or llm_service parameters - this is intentional.
         Analytics services work without AI.
@@ -155,13 +157,6 @@ class BaseAnalyticsService(Generic[B, T]):
         # Logger initialization
         service_name = self._service_name or self.__class__.__name__
         self.logger = get_logger(f"skuel.analytics.{service_name}")
-
-        # Validate required services if specified by subclass
-        if self._require_relationships and not self.relationships:
-            raise ValueError(
-                f"{self.__class__.__name__} requires relationship_service. "
-                "Set _require_relationships = False to make it optional."
-            )
 
     # ========================================================================
     # EVENT HANDLING
@@ -592,3 +587,53 @@ class BaseAnalyticsService(Generic[B, T]):
         )
         if store_result.is_error:
             self.logger.warning(f"Failed to persist dual-track check-in for {uid}: {store_result}")
+
+
+class BaseRelationshipAnalyticsService(BaseAnalyticsService[B, T]):
+    """
+    Base class for an analytics service whose reads need a relationship service.
+
+    The constructor takes ``relationship_service`` with no default and a type that admits
+    no ``None``, and ``relationships`` is declared the same way. MyPy therefore refuses a
+    typed caller that leaves the service out or passes ``None``, and every read of
+    ``self.relationships`` in a class built on this base is checked against the service
+    itself — no read needs a ``None`` guard. Choices, Goals, Habits, Principles and Tasks
+    intelligence are built on it, and so are those of their domain mixins that read
+    ``self.relationships``. The shared mechanism-B mixin, ahead of the analytics base
+    in each per-domain intelligence service's MRO, declares no ``relationships`` and
+    reads it through a read-only protocol.
+
+    A service whose reads work without one stays on ``BaseAnalyticsService``, whose
+    ``relationships`` admits ``None``.
+    """
+
+    # boundary: service-registry — one base serves five domains, and the factories build
+    # each domain's relationship service as UnifiedRelationshipService[Any, Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any, Any]
+
+    def __init__(
+        self,
+        backend: B,
+        # boundary: service-registry
+        relationship_service: UnifiedRelationshipService[Any, Any, Any],
+        graph_intel: GraphIntelligenceService | None = None,
+        event_bus: Any | None = None,  # boundary: EventBusOperations, as on the base
+        insight_store: Any | None = None,  # boundary: InsightStore, as on the base
+    ) -> None:
+        """
+        Initialize an analytics service that reads through a relationship service.
+
+        Args:
+            backend: Domain operations protocol (REQUIRED)
+            relationship_service: The domain's UnifiedRelationshipService (REQUIRED)
+            graph_intel: For graph context retrieval (optional)
+            event_bus: For event publishing/subscription (optional)
+            insight_store: For persisting event-driven insights (optional)
+        """
+        super().__init__(
+            backend=backend,
+            graph_intel=graph_intel,
+            relationship_service=relationship_service,
+            event_bus=event_bus,
+            insight_store=insight_store,
+        )

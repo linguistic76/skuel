@@ -19,7 +19,7 @@ class TasksIntelligenceService(
     _AnalyticsMixin,           # behavioral + performance analytics
     _ProductivityMixin,        # TaskKnowledgeAnalyzer delegation
     _DualTrackMixin,           # assess_productivity_dual_track (ADR-030)
-    BaseAnalyticsService["TasksOperations", Task],
+    BaseRelationshipAnalyticsService["TasksOperations", Task],
 ):
     """Shell: __init__ + get_performance_analytics + get_domain_insights only."""
 ```
@@ -376,13 +376,15 @@ POST /api/tasks/assess-productivity
 
 ### Inherited Infrastructure
 
-**Fail-Fast Validation:**
-- `_require_relationships = True` — construction without a relationship service raises `ValueError`
+**Required relationship service:**
+- Built on `BaseRelationshipAnalyticsService` — the constructor takes `relationship_service`
+  with no default and a type that admits no `None`, so MyPy refuses a caller that leaves it
+  out or passes `None`
 
 **Standard Attributes:**
 - `self.backend` - TasksOperations (REQUIRED)
 - `self.graph_intel` - GraphIntelligenceService (optional, validated on use)
-- `self.relationships` - UnifiedRelationshipService (REQUIRED - `_require_relationships = True`)
+- `self.relationships` - UnifiedRelationshipService (REQUIRED — never `None`, typed by `BaseRelationshipAnalyticsService`)
 - `self.event_bus` - EventBus (optional)
 
 **NOTE:** Analytics services explicitly DO NOT have `embeddings` or `llm` attributes. This is intentional - they work without AI dependencies.
@@ -436,6 +438,7 @@ This categorization enables rich UI experiences without coupling backend logic t
 ```python
 from unittest.mock import Mock
 from core.services.tasks.tasks_intelligence_service import TasksIntelligenceService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 
 # Create mock services
 backend = Mock()
@@ -451,7 +454,7 @@ service = TasksIntelligenceService(
 
 # Verify initialization
 assert service._service_name == "tasks.intelligence"
-assert service._require_relationships is True
+assert isinstance(service, BaseRelationshipAnalyticsService)
 assert service.backend == backend
 assert service.graph_intel == graph_intel
 assert service.relationships == relationships

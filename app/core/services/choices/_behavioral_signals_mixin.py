@@ -32,7 +32,7 @@ from core.models.enums.activity_enums import DecisionQualityLevel
 from core.models.shared.dual_track import DualTrackResult
 from core.models.type_hints import UserUID
 from core.ports.domain_protocols import ChoicesOperations
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.whole_set_read import find_all_by
 from core.utils.result_simplified import Result
 from core.utils.timestamp_helpers import day_of, today_in
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from core.services.cross_domain import CrossDomainQueryService
 
 
-class _BehavioralSignalsMixin(BaseAnalyticsService[ChoicesOperations, Choice]):
+class _BehavioralSignalsMixin(BaseRelationshipAnalyticsService[ChoicesOperations, Choice]):
     """
     Dual-track assessment, principle analysis, and ZPD behavioral signals.
 
@@ -181,7 +181,6 @@ class _BehavioralSignalsMixin(BaseAnalyticsService[ChoicesOperations, Choice]):
             evidence.append(f"Average outcome quality: {avg_outcome_quality:.0%}")
 
         # Calculate principle alignment via relationships.
-        assert self.relationships is not None  # _require_relationships = True
         principle_aligned_count = 0
         for choice in decided[:10]:  # Sample first 10 for efficiency
             # Service get_related_uids takes (method_key, uid). "informing_principles" is

@@ -40,7 +40,7 @@ from core.models.enums import RecurrencePattern
 from core.models.goal.goal import Goal
 from core.models.habit.habit import Habit
 from core.models.relationship_registry import GOALS_CONFIG
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.goals._analytics_mixin import _AnalyticsMixin
 from core.services.goals.goals_progress_service import GoalsProgressService
 from core.services.habits.habits_completion_service import HabitsCompletionService
@@ -74,8 +74,8 @@ def rel_backend(neo4j_driver):
     return build_production_backends(neo4j_driver)["goals_backend"]
 
 
-class _GoalIntelHarness(_AnalyticsMixin, BaseAnalyticsService):
-    """Mirrors the real service composition (mixin + BaseAnalyticsService) so the migrated
+class _GoalIntelHarness(_AnalyticsMixin, BaseRelationshipAnalyticsService):
+    """Mirrors the real service composition (mixin + BaseRelationshipAnalyticsService) so the
     methods can reach ``_analyze_entity_with_typed_context``. ``graph_intel`` only needs to be
     truthy (the ``@requires_graph_intelligence`` guard is its sole reader)."""
 
@@ -747,7 +747,6 @@ async def test_goal_dashboard_dedupes_multipath_knowledge_at_depth2(
     svc = _harness(rel_backend)
 
     # Sanity: the raw bucket DOES carry the duplicate (proves dedup is load-bearing).
-    assert svc.relationships is not None
     raw = await svc.relationships.get_cross_domain_context(dup_goal, depth=2, min_confidence=0.7)
     assert raw.is_ok, raw
     dup_count = sum(1 for k in raw.value["required_knowledge"] if k["uid"] == dup_ku)

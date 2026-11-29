@@ -685,11 +685,12 @@ suppressions.
 **Inherited-generic sub-check (Scope D, 2026-08):** the two checks above both
 need the class to write ``backend`` down somewhere. This one catches the class
 that writes nothing: it inherits ``backend: B`` from ``BaseService`` /
-``BaseAIService`` / ``BaseAnalyticsService`` / ``BasePlanningService`` and
-parameterised that ``B`` as ``Any`` — or left the base bare, which makes every
-parameter ``Any``. Five services in ``core/`` were in this state (23 unchecked
-calls). ⚠ Annotating the ``__init__`` parameter does NOT fix it: the attribute's
-declared type comes from the base and an assignment never redeclares it, so
+``BaseAIService`` / ``BaseAnalyticsService`` / ``BaseRelationshipAnalyticsService`` /
+``BasePlanningService`` and parameterised that ``B`` as ``Any`` — or left the
+base bare, which makes every parameter ``Any``. Five services in ``core/`` were
+in this state (23 unchecked calls). ⚠ Annotating the ``__init__`` parameter does
+NOT fix it: the attribute's declared type comes from the base and an assignment
+never redeclares it, so
 ``def __init__(self, backend: SomeOps)`` on a bare ``BaseService`` reads as fixed
 and checks nothing (four of the five had exactly that shape). A class-body
 ``backend: SomeOps`` in the subclass *does* narrow, and the trigger stands down
@@ -1800,6 +1801,7 @@ class SkuelLinter:
         "BaseService": "core.services.base_service",
         "BaseAIService": "core.services.base_ai_service",
         "BaseAnalyticsService": "core.services.base_analytics_service",
+        "BaseRelationshipAnalyticsService": "core.services.base_analytics_service",
         "BasePlanningService": "core.services.base_planning_service",
     }
 
@@ -6206,9 +6208,10 @@ class SkuelLinter:
         ``Any`` — the same hole as writing it out, and the shape two of the five
         Scope D services actually had.
 
-        The *first* argument specifically: all four bases put the backend there
+        The *first* argument specifically: every tracked base puts the backend there
         (``BaseService[B, T, U]``, ``BaseAIService[B, T]``,
-        ``BaseAnalyticsService[B, T]``, ``BasePlanningService[BackendT, EntityT]``).
+        ``BaseAnalyticsService[B, T]``, ``BaseRelationshipAnalyticsService[B, T]``,
+        ``BasePlanningService[BackendT, EntityT]``).
         """
         if isinstance(base, ast.Name):
             return (base.id in generic_bases, None)
@@ -6251,8 +6254,9 @@ class SkuelLinter:
         one catches the class that writes nothing down at all: it never assigns and
         never declares ``backend``, it *inherits* ``backend: B`` from
         ``BaseService`` / ``BaseAIService`` / ``BaseAnalyticsService`` /
-        ``BasePlanningService``, and it parameterised that ``B`` as ``Any`` — or left
-        the base bare, which means the same thing. Every ``self.backend.<method>()``
+        ``BaseRelationshipAnalyticsService`` / ``BasePlanningService``, and it
+        parameterised that ``B`` as ``Any`` — or left the base bare, which means the
+        same thing. Every ``self.backend.<method>()``
         in such a class is unchecked exactly as completely as in the other two shapes,
         and neither of them could see it. Five services in ``core/`` were in this
         state (23 unchecked calls); typing them surfaced live defects, including a

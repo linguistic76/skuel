@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-13
+updated: 2026-11-29
 ---
 
 # Placeholder Parameter Index
@@ -273,9 +273,10 @@ method key. The writer names neither. `PrinciplesService.create_principle_link` 
 invisible to a name grep** — to rule out a writer, search the *dispatch table*, not the identifier.
 
 A failed relationship read propagates as an error `Result` rather than degrading to 0.0, and
-`ChoicesIntelligenceService` now declares `_require_relationships = True` (as habits and goals
-intelligence already did), so the service cannot be constructed without the sub-service that reads
-these edges. A 0% alignment that is really a missing dependency is the defect this row describes.
+`ChoicesIntelligenceService` is built on `BaseRelationshipAnalyticsService` (as Habits, Goals,
+Principles and Tasks intelligence are), so it takes the sub-service that reads these edges with no
+default and a type that admits no `None`. A 0% alignment that is really a missing dependency is the
+defect this row describes.
 
 ### E2 — Goal-achievement recommendations (`FUTURE-IMPL-*`)
 

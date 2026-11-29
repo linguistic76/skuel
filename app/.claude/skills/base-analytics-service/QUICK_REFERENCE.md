@@ -70,7 +70,6 @@ from core.utils.result_simplified import Errors, Result
 ```python
 class BaseAnalyticsService(Generic[B, T]):
     _service_name: ClassVar[str | None] = None
-    _require_relationships: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -80,7 +79,24 @@ class BaseAnalyticsService(Generic[B, T]):
         event_bus: Any | None = None,  # boundary: EventBusOperations
         insight_store: Any | None = None,  # boundary: InsightStore
     ) -> None: ...
+
+
+class BaseRelationshipAnalyticsService(BaseAnalyticsService[B, T]):
+    relationships: UnifiedRelationshipService[Any, Any, Any]  # boundary: service-registry
+
+    def __init__(
+        self,
+        backend: B,
+        relationship_service: UnifiedRelationshipService[Any, Any, Any],  # boundary: service-registry
+        graph_intel: GraphIntelligenceService | None = None,
+        event_bus: Any | None = None,  # boundary: EventBusOperations
+        insight_store: Any | None = None,  # boundary: InsightStore
+    ) -> None: ...
 ```
+
+A service whose reads need a relationship service (Tasks, Goals, Habits, Choices, Principles)
+is built on `BaseRelationshipAnalyticsService`: no default, no `None`, and `self.relationships`
+is the service itself at every read.
 
 ---
 

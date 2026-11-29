@@ -27,7 +27,7 @@ from core.models.goal.goal import Goal
 from core.models.type_hints import UserUID
 from core.ports.domain_protocols import GoalsOperations
 from core.ports.query_types import GoalPerformanceAnalytics
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.goals._analytics_mixin import _AnalyticsMixin
 from core.services.goals._dual_track_mixin import _DualTrackMixin
 from core.services.goals._predictive_mixin import _PredictiveMixin
@@ -96,12 +96,13 @@ class GoalsIntelligenceService(
     _AnalyticsMixin,
     _PredictiveMixin,
     _DualTrackMixin,
-    BaseAnalyticsService[GoalsOperations, Goal],
+    BaseRelationshipAnalyticsService[GoalsOperations, Goal],
 ):
     """
     Graph intelligence service for goals using pure Cypher graph intelligence.
 
-    NOTE: This service extends BaseAnalyticsService (ADR-030) and has NO AI dependencies.
+    NOTE: This service extends BaseRelationshipAnalyticsService (ADR-024): it is built
+    with a relationship service, never without one, and has NO AI dependencies.
     It uses pure graph queries and Python calculations - no LLM or embeddings.
 
     Handles:
@@ -113,9 +114,6 @@ class GoalsIntelligenceService(
 
     # Service name for hierarchical logging
     _service_name = "goals.intelligence"
-
-    # Relationships are REQUIRED for this service
-    _require_relationships = True
 
     def __init__(
         self,
@@ -264,12 +262,8 @@ class GoalsIntelligenceService(
         if entities_result.is_error:
             return Result.fail(entities_result)
 
-        service = self.relationships
-
         async def _fetch_goal_rels(uid: str) -> GoalRelationships:
-            if service:
-                return await GoalRelationships.fetch(uid, service)
-            return GoalRelationships.empty()
+            return await GoalRelationships.fetch(uid, self.relationships)
 
         return await self._knowledge_analyzer.analyze_learning_patterns(
             entities_result.value, _fetch_goal_rels, timeframe_days

@@ -327,7 +327,7 @@ class TasksIntelligenceService(
     _AnalyticsMixin,          # get_behavioral_insights(user_uid, period_days=90), ...
     _ProductivityMixin,
     _DualTrackMixin,          # assess_productivity_dual_track (ADR-030)
-    BaseAnalyticsService["TasksOperations", Task],
+    BaseRelationshipAnalyticsService["TasksOperations", Task],
 ):
     _service_name = "tasks.intelligence"
 ```

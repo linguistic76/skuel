@@ -1,6 +1,6 @@
 ---
 title: "ADR-024: BaseIntelligenceService Migration (now BaseAnalyticsService)"
-updated: 2026-09-15
+updated: 2026-11-29
 status: accepted
 category: decisions
 tags: [adr, decisions, intelligence-services, base-class, facade-pattern, intelligence-operations-protocol, analytics, ai-separation]
@@ -12,7 +12,7 @@ related_skills: [base-ai-service, base-analytics-service]
 
 **Status:** Accepted (Architecture Update January 18, 2026)
 
-**Date:** 2026-01-06 (Initial), 2026-01-08 (Extended to Curriculum Domains), 2026-01-17 (IntelligenceOperations Protocol), 2026-01-18 (Analytics/AI Separation), 2026-01-19 (Naming Convention Documented)
+**Date:** 2026-01-06 (Initial), 2026-01-08 (Extended to Curriculum Domains), 2026-01-17 (IntelligenceOperations Protocol), 2026-01-18 (Analytics/AI Separation), 2026-01-19 (Naming Convention Documented), 2026-11-29 (Required relationship service as a type)
 
 ---
 
@@ -62,6 +62,32 @@ The naming reflects a semantic distinction:
 - `*AIService` = LLM/embeddings features (OPTIONAL) - the enhancement layer
 
 All 10 domain intelligence services correctly extend `BaseAnalyticsService` - the name "Intelligence" describes what users get (actionable insights), while `BaseAnalyticsService` describes how it's implemented (graph queries + Python).
+
+## Amendment (2026-11-29): a required relationship service is a type
+
+A service whose reads need a relationship service is built on
+`BaseRelationshipAnalyticsService[B, T]` (`core/services/base_analytics_service.py`), which
+extends `BaseAnalyticsService[B, T]`. Its constructor takes `relationship_service` with no
+default and a type that admits no `None`, and it declares
+`relationships: UnifiedRelationshipService[Any, Any, Any]`. MyPy refuses a typed caller that
+leaves the service out or passes `None`, and checks every read of `self.relationships` in a class
+built on it against the service itself.
+
+Tasks, Goals, Habits, Choices and Principles intelligence are built on it, with those of their
+domain mixins that read `self.relationships`. Events, KU, PS, LP and the two shared analytics services
+stay on `BaseAnalyticsService`, whose `relationship_service` and `relationships` stay optional.
+
+That type replaces three mechanisms: the `_require_relationships` class flag, the base's
+`ValueError` for a flagged service built without the service, and an
+`assert self.relationships is not None` at each read to narrow the base's optional attribute.
+None of the three exists. Nothing refuses at runtime: an untyped caller's `None` meets an
+`AttributeError` at the first read, and every app writer is typed.
+
+The shared mechanism-B `_CoreIntelligenceMixin` declares no `relationships` attribute — it sits
+ahead of every analytics base in its hosts' MRO, so a declaration there would be the one MyPy reads at every host —
+and its `get_with_context` reads the attribute through a read-only protocol self-type that a host
+on either base satisfies. `tests/unit/services/test_analytics_relationships_required.py` holds the
+signatures, the attribute, the mixin and the absence of the three.
 
 ---
 
@@ -369,7 +395,7 @@ Created comprehensive intelligence service documentation (January 2026):
 - **Complete architecture unification** - All 9 domain intelligence services now extend BaseIntelligenceService
 - **Consistent initialization pattern** - All services follow same structure
 - **Standardized logging** with hierarchical names (e.g., `skuel.services.tasks.intelligence`, `skuel.services.ku.intelligence`)
-- **Fail-fast validation** built into base class via `_require_relationships`
+- **Fail-fast validation** built into base class via `_require_relationships` (retired: a required relationship service is the type of `BaseRelationshipAnalyticsService` — see [Amendment (2026-11-29)](#amendment-2026-11-29-a-required-relationship-service-is-a-type))
 - **Easier testing** - Mock base class behavior once
 - **Clear extension points** - Domain-specific code clearly separated from boilerplate
 - **Comprehensive documentation** - 10 intelligence service guides + master index (January 2026)

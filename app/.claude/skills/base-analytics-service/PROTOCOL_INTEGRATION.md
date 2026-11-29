@@ -225,9 +225,10 @@ See the [domain-route-config](../domain-route-config/SKILL.md) skill.
 
 ## Adding a Domain
 
-1. Write the service: `_CoreIntelligenceMixin[Model]` first, then
-   `BaseAnalyticsService[BackendProtocol, Model]`. Give it `get_domain_insights`, and — for a
-   user-owned domain — `get_performance_analytics`.
+1. Write the service: `_CoreIntelligenceMixin[Model]` first, then the analytics base —
+   `BaseRelationshipAnalyticsService[BackendProtocol, Model]` when its reads need the
+   relationship service, `BaseAnalyticsService[BackendProtocol, Model]` when they do not. Give it
+   `get_domain_insights`, and — for a user-owned domain — `get_performance_analytics`.
 2. Build it where the facade is built and store it on the facade's `intelligence` slot.
 3. Pass both `graph_intel` and the domain's relationship service (`relationship_service`).
    `get_with_context` returns a failed `Result` without either, so the generated context route
@@ -242,16 +243,15 @@ model and backend protocol:
 ```python
 class WidgetIntelligenceService(
     _CoreIntelligenceMixin[Widget],
-    BaseAnalyticsService[WidgetOperations, Widget],
+    BaseRelationshipAnalyticsService[WidgetOperations, Widget],
 ):
     _service_name = "widgets.intelligence"
-    _require_relationships = True
 
     def __init__(
         self,
         backend: WidgetOperations,
         # boundary: service-registry
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],  # no default: flag set
+        relationship_service: UnifiedRelationshipService[Any, Any, Any],  # no default, no None
         graph_intel: GraphIntelligenceService | None = None,
     ) -> None:
         super().__init__(

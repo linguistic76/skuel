@@ -32,7 +32,7 @@ import pytest
 
 from core.models.relationship_registry import PRINCIPLES_CONFIG
 from core.ports.domain_protocols import PrinciplesOperations
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.infrastructure.graph_intelligence_service import GraphIntelligenceService
 from core.services.principles._alignment_intelligence_mixin import _AlignmentIntelligenceMixin
 from core.services.relationships.unified_relationship_service import UnifiedRelationshipService
@@ -59,8 +59,8 @@ def rel_backend(neo4j_driver):
     return build_production_backends(neo4j_driver)["principles_backend"]
 
 
-class _PrincipleIntelHarness(_AlignmentIntelligenceMixin, BaseAnalyticsService):
-    """Mirrors the real service composition (mixin + BaseAnalyticsService) so the migrated
+class _PrincipleIntelHarness(_AlignmentIntelligenceMixin, BaseRelationshipAnalyticsService):
+    """Mirrors the real service composition (mixin + BaseRelationshipAnalyticsService) so the
     method can reach ``_analyze_entity_with_typed_context``. ``graph_intel`` only needs to be
     truthy (the ``@requires_graph_intelligence`` guard is its sole reader)."""
 
@@ -279,7 +279,6 @@ async def test_principle_alignment_dedupes_multipath_habit_at_depth2(
     svc = _harness(rel_backend)
 
     # Sanity: the raw bucket DOES carry the duplicate (proves dedup is load-bearing).
-    assert svc.relationships is not None
     raw = await svc.relationships.get_cross_domain_context(dup_prin, depth=2, min_confidence=0.7)
     assert raw.is_ok, raw
     dup_count = sum(1 for h in raw.value["inspired_habits"] if h["uid"] == dup_habit)

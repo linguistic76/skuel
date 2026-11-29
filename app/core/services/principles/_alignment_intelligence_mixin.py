@@ -20,7 +20,7 @@ from core.models.principle.principle import Principle
 from core.models.shared.dual_track import DualTrackResult
 from core.models.type_hints import UserUID
 from core.ports.domain_protocols import PrinciplesOperations
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.intelligence import (
     MetricsCalculator,
     PatternAnalyzer,
@@ -38,7 +38,9 @@ from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 
 
-class _AlignmentIntelligenceMixin(BaseAnalyticsService[PrinciplesOperations, Principle]):
+class _AlignmentIntelligenceMixin(
+    BaseRelationshipAnalyticsService[PrinciplesOperations, Principle]
+):
     """
     Alignment assessment methods for PrinciplesIntelligenceService.
 
@@ -211,7 +213,6 @@ class _AlignmentIntelligenceMixin(BaseAnalyticsService[PrinciplesOperations, Pri
         # self.relationships is the UnifiedRelationshipService — get_related_uids takes
         # (method_key, entity_uid). The keys below are PRINCIPLES_CONFIG method keys, not
         # raw RelationshipName values + direction (that is the backend signature).
-        assert self.relationships is not None  # _require_relationships = True
         # Goals this principle supports (SUPPORTS_GOAL)
         goals_result = await self.relationships.get_related_uids("supported_goals", principle.uid)
         if goals_result.is_ok and goals_result.value:
@@ -302,7 +303,6 @@ class _AlignmentIntelligenceMixin(BaseAnalyticsService[PrinciplesOperations, Pri
         start_date = end_date - timedelta(days=days)
 
         # Step 3: Get adherence statistics from graph
-        assert self.relationships is not None  # _require_relationships = True
         context_result = await self.relationships.get_cross_domain_context(principle.uid)
         if context_result.is_error:
             return Result.fail(context_result)

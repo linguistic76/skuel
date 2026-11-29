@@ -55,7 +55,7 @@ from core.ports.query_types import (
     TaskPerformanceAnalytics,
     TaskPerformanceMetrics,
 )
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.infrastructure.graph_intelligence_service import GraphIntelligenceService
 from core.services.infrastructure.prerequisite_checker import build_learning_requirements
 from core.services.intelligence import (
@@ -85,7 +85,7 @@ class TasksIntelligenceService(
     _AnalyticsMixin,
     _ProductivityMixin,
     _DualTrackMixin,
-    BaseAnalyticsService["TasksOperations", Task],
+    BaseRelationshipAnalyticsService["TasksOperations", Task],
 ):
     """
     Task-specific intelligence service (graph-based, no AI).
@@ -99,6 +99,9 @@ class TasksIntelligenceService(
     Domain-agnostic knowledge intelligence was extracted to
     ActivityKnowledgeIntelligenceService (March 2026).
 
+    Built on BaseRelationshipAnalyticsService (ADR-024): it is constructed with a
+    relationship service, never without one.
+
     NOTE: This service does NOT use AI (LLM/embeddings).
     All methods are pure graph queries + Python calculations.
     For AI-powered features, see TasksAIService.
@@ -106,11 +109,6 @@ class TasksIntelligenceService(
 
     # Service name for hierarchical logging
     _service_name = "tasks.intelligence"
-
-    # Relationships are REQUIRED: knowledge-aware priorities, learning metrics and the
-    # knowledge insights read the task's edges through the relationship service, so
-    # those reads assert one and BaseAnalyticsService refuses to construct without it.
-    _require_relationships = True
 
     def __init__(
         self,
@@ -142,9 +140,9 @@ class TasksIntelligenceService(
             insight_store=insight_store,
         )
 
-        # TaskKnowledgeAnalyzer owned here — requires relationship_service
-        # (BaseAnalyticsService stores relationship_service as self.relationships);
-        # graph_intel feeds sel_category resolution for cross-domain grouping.
+        # TaskKnowledgeAnalyzer owned here — it reads the task's edges through the same
+        # relationship service the base holds as self.relationships; graph_intel feeds
+        # sel_category resolution for cross-domain grouping.
         self._knowledge_analyzer = TaskKnowledgeAnalyzer(
             relationship_service=relationship_service, graph_intel=graph_intel
         )

@@ -393,8 +393,8 @@ insight = await tasks_service.ai.generate_task_insight(uid)
 ### An AI dependency on an analytics service
 
 ```python
-# WRONG - BaseAnalyticsService raises AttributeError
-class TasksIntelligenceService(BaseAnalyticsService[...]):
+# WRONG - BaseAnalyticsService (and so BaseRelationshipAnalyticsService) raises AttributeError
+class TasksIntelligenceService(BaseRelationshipAnalyticsService[...]):
     def __init__(self, backend, llm_service):
         self.llm = llm_service
 ```

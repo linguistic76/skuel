@@ -1,15 +1,23 @@
-"""An analytics service that needs a relationship service cannot be built without one.
+"""An analytics service that needs a relationship service holds one by its type.
 
-``assert self.relationships is not None  # _require_relationships = True`` narrows the
-base's optional ``relationships`` at a read. The assert holds only because the service sets
-``_require_relationships = True``, and that flag is held from both sides:
+``BaseRelationshipAnalyticsService`` takes ``relationship_service`` with no default and a
+type that admits no ``None``, and declares ``relationships`` the same way. MyPy therefore
+refuses a typed caller that leaves the service out or passes ``None``, and checks every
+read of ``self.relationships`` in a class built on that base against the service itself.
+That type is the one mechanism: no read asserts the attribute, and no class flag asks the
+base to refuse a construction.
 
-- its constructor takes ``relationship_service`` with no default and a type that admits no
-  ``None``, so MyPy refuses a typed caller that leaves it out or passes ``None``;
-- ``BaseAnalyticsService.__init__`` refuses the ``None`` an untyped caller can still pass.
+Held here:
 
-Every analytics service whose own class or mixins hold that assert is held here to setting
-the flag, and every service that sets the flag to that constructor and that refusal.
+- no ``assert self.relationships is not None`` and no ``_require_relationships`` under
+  ``core/``;
+- the relationship base and every service built on it take the parameter with no default
+  and a type admitting no ``None``, and the base's attribute admits no ``None``;
+- the shared mechanism-B mixin declares no ``relationships`` attribute. It sits ahead of
+  every analytics base in its hosts' MRO, so a declaration there would be the one MyPy
+  reads at every host, and a ``| None`` one would clash with the relationship base's;
+- ``TaskKnowledgeAnalyzer`` takes its relationship service the same way;
+- the factory slot that builds Principles intelligence names the service's type.
 """
 
 from __future__ import annotations
@@ -18,127 +26,146 @@ import importlib
 import inspect
 import pkgutil
 import re
-from annotationlib import Format
+from annotationlib import Format, get_annotations
+from collections.abc import Mapping
 from operator import attrgetter
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import Mock
 
 import core.services
 from core.services.activity_domain_config import _IntelligenceFactory
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import (
+    BaseAnalyticsService,
+    BaseRelationshipAnalyticsService,
+)
+from core.services.intelligence._core_intelligence_mixin import _CoreIntelligenceMixin
+from core.services.tasks.task_knowledge_analyzer import TaskKnowledgeAnalyzer
 
 if TYPE_CHECKING:
     from core.services.relationships import UnifiedRelationshipService
 
-ASSERT = "assert self.relationships is not None  # _require_relationships = True"
+APP_ROOT = Path(__file__).resolve().parents[3]
 
-# boundary: service-registry — the services differ in their (Ops, Model) parameters.
-AnalyticsClass = type[BaseAnalyticsService[Any, Any]]
+RETIRED = ("assert self.relationships is not None", "_require_relationships")
+
+# The intelligence services whose reads need a relationship service.
+REQUIRING = {
+    "ChoicesIntelligenceService",
+    "GoalsIntelligenceService",
+    "HabitsIntelligenceService",
+    "PrinciplesIntelligenceService",
+    "TasksIntelligenceService",
+}
 
 _ADMITS_NONE = re.compile(r"\bNone\b|\bOptional\[")
 
 
-def _subclasses(cls: AnalyticsClass) -> set[AnalyticsClass]:
-    found: set[AnalyticsClass] = set()
-    for sub in cls.__subclasses__():
-        found |= {sub} | _subclasses(sub)
+def core_sources() -> dict[str, str]:
+    """Every Python source under ``core/``, keyed by its path from the app root."""
+    return {
+        str(path.relative_to(APP_ROOT)): path.read_text(encoding="utf-8")
+        for path in sorted((APP_ROOT / "core").rglob("*.py"))
+    }
+
+
+def retired_mechanisms(sources: Mapping[str, str]) -> list[str]:
+    """``path:line`` of every line that spells a retired mechanism."""
+    return [
+        f"{path}:{number}"
+        for path, text in sources.items()
+        for number, line in enumerate(text.splitlines(), start=1)
+        if any(spelling in line for spelling in RETIRED)
+    ]
+
+
+def _subclasses(cls: type) -> set[type]:
+    found: set[type] = set()
+    subclass: type
+    for subclass in cls.__subclasses__():
+        found |= {subclass} | _subclasses(subclass)
     return found
 
 
-def analytics_services() -> list[AnalyticsClass]:
-    """Every service built on ``BaseAnalyticsService`` in ``core/services/``, mixins left out."""
+def relationship_services() -> list[type]:
+    """Every service built on the relationship base in ``core/services/``, mixins left out."""
     for module in pkgutil.walk_packages(core.services.__path__, "core.services."):
         importlib.import_module(module.name)
     services = [
         cls
-        for cls in _subclasses(BaseAnalyticsService)
+        for cls in _subclasses(BaseRelationshipAnalyticsService)
         if cls.__module__.startswith("core.services.") and not cls.__name__.startswith("_")
     ]
     return sorted(services, key=attrgetter("__qualname__"))
 
 
-def requiring_services() -> list[AnalyticsClass]:
-    """The analytics services that set ``_require_relationships = True``."""
-    return [service for service in analytics_services() if service._require_relationships]
-
-
-def _source(cls: type) -> str:
-    try:
-        return inspect.getsource(cls)
-    except OSError, TypeError:  # a built-in class has no source
-        return ""
-
-
-def _parameters(service: AnalyticsClass) -> dict[str, inspect.Parameter]:
+def _parameters(cls: type) -> dict[str, inspect.Parameter]:
     # STRING never evaluates an annotation, so a TYPE_CHECKING-only name stays readable.
-    return dict(inspect.signature(service.__init__, annotation_format=Format.STRING).parameters)
+    return dict(inspect.signature(cls.__init__, annotation_format=Format.STRING).parameters)
 
 
-def asserting_without_the_flag(services: list[AnalyticsClass]) -> list[str]:
-    """The services one of whose classes asserts the relationship service, flag unset."""
-    return [
-        service.__name__
-        for service in services
-        if not service._require_relationships
-        and any(ASSERT in _source(cls) for cls in service.__mro__)
-    ]
-
-
-def optional_for_the_caller(services: list[AnalyticsClass]) -> list[str]:
-    """The flagged services whose constructor lets a caller leave the service out or pass None."""
+def optional_for_the_caller(classes: list[type]) -> list[str]:
+    """The classes whose constructor lets a caller leave the relationship service out or
+    pass ``None``."""
     named = []
-    for service in services:
-        if not service._require_relationships:
-            continue
-        parameter = _parameters(service).get("relationship_service")
+    for cls in classes:
+        parameter = _parameters(cls).get("relationship_service")
         if (
             parameter is None
             or parameter.default is not inspect.Parameter.empty
             or parameter.annotation is inspect.Parameter.empty
             or _ADMITS_NONE.search(str(parameter.annotation))
         ):
-            named.append(service.__name__)
+            named.append(cls.__name__)
     return named
 
 
-def built_with_none(services: list[AnalyticsClass]) -> list[str]:
-    """The services that construct with ``relationship_service=None`` and every other
-    required argument a stand-in."""
+def optional_attribute(classes: list[type]) -> list[str]:
+    """The classes that do not declare ``relationships`` with a type admitting no ``None``."""
     named = []
-    for service in services:
-        arguments: dict[str, object] = {
-            name: Mock()
-            for name, parameter in _parameters(service).items()
-            if name != "self"
-            and parameter.default is inspect.Parameter.empty
-            and parameter.kind in (parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY)
-        }
-        arguments["relationship_service"] = None
-        try:
-            service(**arguments)
-        except ValueError as refusal:
-            assert "requires relationship_service" in str(refusal), refusal
-            continue
-        named.append(service.__name__)
+    for cls in classes:
+        annotation = get_annotations(cls, format=Format.STRING).get("relationships")
+        if annotation is None or _ADMITS_NONE.search(str(annotation)):
+            named.append(cls.__name__)
     return named
 
 
-def test_a_service_whose_reads_assert_a_relationship_service_requires_one() -> None:
-    services = analytics_services()
-    assert services, "found no analytics service"
-    assert asserting_without_the_flag(services) == []
+def declaring_relationships(classes: list[type]) -> list[str]:
+    """The classes whose own body declares or sets ``relationships``."""
+    return [
+        cls.__name__
+        for cls in classes
+        if "relationships" in get_annotations(cls, format=Format.STRING)
+        or "relationships" in vars(cls)
+    ]
 
 
-def test_a_service_that_requires_one_takes_it_with_no_default() -> None:
-    services = requiring_services()
-    assert services, "found no analytics service that requires a relationship service"
-    assert optional_for_the_caller(services) == []
+def test_no_read_asserts_the_service_and_no_class_flag_asks_for_it() -> None:
+    sources = core_sources()
+    assert sources, "found no source under core/"
+    assert retired_mechanisms(sources) == []
 
 
-def test_a_service_that_requires_one_refuses_an_explicit_none() -> None:
-    services = requiring_services()
-    assert services, "found no analytics service that requires a relationship service"
-    assert built_with_none(services) == []
+def test_the_services_that_need_one_are_built_on_the_relationship_base() -> None:
+    assert {cls.__name__ for cls in relationship_services()} >= REQUIRING
+
+
+def test_the_base_and_every_service_on_it_take_the_service_with_no_default() -> None:
+    services = relationship_services()
+    assert services, "found no service on the relationship base"
+    assert optional_for_the_caller([BaseRelationshipAnalyticsService, *services]) == []
+
+
+def test_the_base_declares_a_relationships_attribute_that_admits_no_none() -> None:
+    assert optional_attribute([BaseRelationshipAnalyticsService]) == []
+
+
+def test_the_shared_mechanism_b_mixin_declares_no_relationships_attribute() -> None:
+    assert declaring_relationships([_CoreIntelligenceMixin]) == []
+
+
+def test_the_task_knowledge_analyzer_takes_the_service_with_no_default() -> None:
+    assert optional_for_the_caller([TaskKnowledgeAnalyzer]) == []
 
 
 def test_the_factory_slot_types_the_relationship_service_it_passes() -> None:
@@ -151,18 +178,14 @@ def test_the_factory_slot_types_the_relationship_service_it_passes() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Controls: each check names exactly the classes built to fail it
+# Controls: each check names exactly the cases built to fail it
 # ---------------------------------------------------------------------------
 
-
-class _ReadsWithoutTheFlag(BaseAnalyticsService[object, object]):
-    async def read(self) -> None:
-        assert self.relationships is not None  # _require_relationships = True
+# boundary: service-registry
+_A_DEFAULT_SERVICE = cast("UnifiedRelationshipService[Any, Any, Any]", Mock())
 
 
-class _ReadsWithTheFlag(BaseAnalyticsService[object, object]):
-    _require_relationships = True
-
+class _TakesIt(BaseRelationshipAnalyticsService[object, object]):
     def __init__(
         self,
         backend: object,
@@ -171,17 +194,16 @@ class _ReadsWithTheFlag(BaseAnalyticsService[object, object]):
     ) -> None:
         super().__init__(backend=backend, relationship_service=relationship_service)
 
-    async def read(self) -> None:
-        assert self.relationships is not None  # _require_relationships = True
+
+class _InheritsTheBaseConstructor(BaseRelationshipAnalyticsService[object, object]):
+    pass
 
 
-class _FlagOverTheBaseConstructor(BaseAnalyticsService[object, object]):
-    _require_relationships = True
+class _OnTheOptionalBase(BaseAnalyticsService[object, object]):
+    pass
 
 
-class _FlagWithAnOptionalType(BaseAnalyticsService[object, object]):
-    _require_relationships = True
-
+class _WithAnOptionalType(BaseRelationshipAnalyticsService[object, object]):
     def __init__(
         self,
         backend: object,
@@ -191,13 +213,7 @@ class _FlagWithAnOptionalType(BaseAnalyticsService[object, object]):
         super().__init__(backend=backend, relationship_service=relationship_service)
 
 
-# boundary: service-registry
-_A_DEFAULT_SERVICE = cast("UnifiedRelationshipService[Any, Any, Any]", Mock())
-
-
-class _FlagWithADefault(BaseAnalyticsService[object, object]):
-    _require_relationships = True
-
+class _WithADefault(BaseRelationshipAnalyticsService[object, object]):
     def __init__(
         self,
         backend: object,
@@ -207,45 +223,71 @@ class _FlagWithADefault(BaseAnalyticsService[object, object]):
         super().__init__(backend=backend, relationship_service=relationship_service)
 
 
-class _FlagWithoutTheParameter(BaseAnalyticsService[object, object]):
-    _require_relationships = True
-
+class _WithoutTheParameter(BaseRelationshipAnalyticsService[object, object]):
     def __init__(self, backend: object) -> None:
         super().__init__(backend=backend, relationship_service=_A_DEFAULT_SERVICE)
 
 
-class _FlagWithAnUntypedParameter(BaseAnalyticsService[object, object]):
-    _require_relationships = True
-
+class _WithAnUntypedParameter(BaseRelationshipAnalyticsService[object, object]):
     def __init__(self, backend: object, relationship_service) -> None:
         super().__init__(backend=backend, relationship_service=relationship_service)
 
 
-def test_control_a_service_asserting_without_the_flag_is_named() -> None:
-    assert asserting_without_the_flag([_ReadsWithoutTheFlag, _ReadsWithTheFlag]) == [
-        "_ReadsWithoutTheFlag"
-    ]
+class _NarrowsTheAttribute:
+    # boundary: service-registry
+    relationships: UnifiedRelationshipService[Any, Any, Any]
 
 
-def test_control_a_flagged_constructor_a_caller_can_skip_is_named() -> None:
+class _WidensTheAttribute:
+    # boundary: service-registry
+    relationships: UnifiedRelationshipService[Any, Any, Any] | None
+
+
+class _SetsTheAttribute:
+    relationships = None
+
+
+class _DeclaresNothing:
+    pass
+
+
+def test_control_a_retired_spelling_is_named_by_path_and_line() -> None:
+    sources = {
+        "core/a.py": "x = 1\n        assert self.relationships is not None  # flagged\n",
+        "core/b.py": "    _require_relationships = True\n",
+        "core/c.py": "assert self.relationships\nrelationships = None\n",
+    }
+    assert retired_mechanisms(sources) == ["core/a.py:2", "core/b.py:1"]
+
+
+def test_control_a_constructor_a_caller_can_skip_is_named() -> None:
     assert optional_for_the_caller(
         [
-            _FlagOverTheBaseConstructor,
-            _FlagWithAnOptionalType,
-            _FlagWithADefault,
-            _FlagWithoutTheParameter,
-            _FlagWithAnUntypedParameter,
-            _ReadsWithTheFlag,
-            _ReadsWithoutTheFlag,
+            _TakesIt,
+            _InheritsTheBaseConstructor,
+            _OnTheOptionalBase,
+            _WithAnOptionalType,
+            _WithADefault,
+            _WithoutTheParameter,
+            _WithAnUntypedParameter,
         ]
     ) == [
-        "_FlagOverTheBaseConstructor",
-        "_FlagWithAnOptionalType",
-        "_FlagWithADefault",
-        "_FlagWithoutTheParameter",
-        "_FlagWithAnUntypedParameter",
+        "_OnTheOptionalBase",
+        "_WithAnOptionalType",
+        "_WithADefault",
+        "_WithoutTheParameter",
+        "_WithAnUntypedParameter",
     ]
 
 
-def test_control_a_service_without_the_flag_builds_with_none() -> None:
-    assert built_with_none([_ReadsWithoutTheFlag, _ReadsWithTheFlag]) == ["_ReadsWithoutTheFlag"]
+def test_control_an_attribute_that_admits_none_or_is_missing_is_named() -> None:
+    assert optional_attribute([_NarrowsTheAttribute, _WidensTheAttribute, _DeclaresNothing]) == [
+        "_WidensTheAttribute",
+        "_DeclaresNothing",
+    ]
+
+
+def test_control_a_class_that_declares_or_sets_the_attribute_is_named() -> None:
+    assert declaring_relationships(
+        [_NarrowsTheAttribute, _WidensTheAttribute, _SetsTheAttribute, _DeclaresNothing]
+    ) == ["_NarrowsTheAttribute", "_WidensTheAttribute", "_SetsTheAttribute"]

@@ -254,7 +254,7 @@ TasksService (Facade)
     │   └─ Methods: create_relationship(key, …), get_related_uids(key, uid), get_with_context()
     │
     ├─ self.intelligence: TasksIntelligenceService
-    │   ├─ Extends: BaseAnalyticsService[TasksOperations, Task] + 4 mixins
+    │   ├─ Extends: BaseRelationshipAnalyticsService[TasksOperations, Task] + 4 mixins
     │   ├─ Responsibility: Task-specific analytics (behavioral, performance, cross-domain context,
     │   │                  dual-track productivity via _DualTrackMixin)
     │   ├─ Methods: get_behavioral_insights(), get_performance_analytics(), get_domain_insights(),
@@ -639,7 +639,7 @@ Routes / Application Code
 │   ├─ tasks_progress_service.py      (extends BaseService)
 │   ├─ tasks_scheduling_service.py    (extends BaseService)
 │   ├─ tasks_planning_service.py      (extends BaseService)
-│   ├─ tasks_intelligence_service.py  (extends BaseAnalyticsService)
+│   ├─ tasks_intelligence_service.py  (extends BaseRelationshipAnalyticsService)
 │   └─ tasks_ai_service.py            (extends BaseAIService)
 │
 ├─ tasks_service.py                   (facade — uses tasks/ sub-services)

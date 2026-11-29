@@ -78,10 +78,9 @@ class RecordingBackend:
 
 
 def make_service(backend: RecordingBackend) -> ChoicesIntelligenceService:
-    # ChoicesIntelligenceService declares _require_relationships = True, so construction
-    # refuses a missing relationship service. These tests never reach a relationship read
-    # (RecordingBackend returns no choices, so each method exits through `if not choices:`)
-    # — the stub only has to satisfy the constructor's fail-fast check.
+    # ChoicesIntelligenceService takes its relationship service with no default. These
+    # tests never reach a relationship read (RecordingBackend returns no choices, so each
+    # method exits through `if not choices:`) — the stub only has to fill the parameter.
     return ChoicesIntelligenceService(
         backend=backend, cross_domain_query=None, relationship_service=MagicMock()
     )

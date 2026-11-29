@@ -25,7 +25,7 @@ from core.models.habit.learning_state import habit_learning_state
 from core.models.type_hints import UserUID
 from core.ports.domain_protocols import HabitsOperations
 from core.ports.query_types import HabitPerformanceAnalytics
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.habits._adherence import (
     adherence_readings,
     enrich_habit_with_adherence,
@@ -53,12 +53,13 @@ class HabitsIntelligenceService(
     _CoreIntelligenceMixin,
     _BehavioralSignalsMixin,
     _DualTrackMixin,
-    BaseAnalyticsService[HabitsOperations, Habit],
+    BaseRelationshipAnalyticsService[HabitsOperations, Habit],
 ):
     """
     Pure Cypher graph intelligence service for habits.
 
-    NOTE: This service extends BaseAnalyticsService (ADR-030) and has NO AI dependencies.
+    NOTE: This service extends BaseRelationshipAnalyticsService (ADR-024): it is built
+    with a relationship service, never without one, and has NO AI dependencies.
     It uses pure graph queries and Python calculations - no LLM or embeddings.
 
     Responsibilities:
@@ -71,9 +72,6 @@ class HabitsIntelligenceService(
 
     # Service name for hierarchical logging
     _service_name = "habits.intelligence"
-
-    # Relationships are REQUIRED for this service
-    _require_relationships = True
 
     def __init__(
         self,
@@ -287,12 +285,8 @@ class HabitsIntelligenceService(
         if entities_result.is_error:
             return Result.fail(entities_result)
 
-        service = self.relationships
-
         async def _fetch_habit_rels(uid: str) -> HabitRelationships:
-            if service:
-                return await HabitRelationships.fetch(uid, service)
-            return HabitRelationships.empty()
+            return await HabitRelationships.fetch(uid, self.relationships)
 
         return await self._knowledge_analyzer.analyze_learning_patterns(
             entities_result.value, _fetch_habit_rels, timeframe_days

@@ -20,7 +20,7 @@ from core.constants import QueryLimit
 from core.models.enums import EntityStatus
 from core.models.task.task import Task
 from core.ports.domain_protocols import TasksOperations
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.tasks.task_relationships import TASK_KNOWLEDGE_KEYS, TaskRelationships
 from core.services.tasks_types import KnowledgePatternAnalysis
 from core.services.whole_set_read import find_all_by
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from core.services.tasks.task_knowledge_analyzer import TaskKnowledgeAnalyzer
 
 
-class _ProductivityMixin(BaseAnalyticsService[TasksOperations, Task]):
+class _ProductivityMixin(BaseRelationshipAnalyticsService[TasksOperations, Task]):
     """
     Analytics engine methods for TasksIntelligenceService.
 
@@ -122,7 +122,6 @@ class _ProductivityMixin(BaseAnalyticsService[TasksOperations, Task]):
         # One sel_category batch for the tasks being scored — the per-task scorer
         # would otherwise issue one lookup per task. The uids the scorer reads (what
         # each task applies, owner-linked or inferred), over the tasks it scores.
-        assert self.relationships is not None  # _require_relationships = True
         rels_list = await gather_bounded(
             TaskRelationships.fetch(task.uid, self.relationships) for task in tasks_to_prioritize
         )
@@ -220,7 +219,6 @@ class _ProductivityMixin(BaseAnalyticsService[TasksOperations, Task]):
         knowledge_by_task: dict[str, set[str]] = {task.uid: set() for task in tasks}
         if not tasks:
             return Result.ok(knowledge_by_task)
-        assert self.relationships is not None  # _require_relationships = True
 
         task_uids = list(knowledge_by_task)
         reads = await asyncio.gather(
@@ -258,7 +256,6 @@ class _ProductivityMixin(BaseAnalyticsService[TasksOperations, Task]):
         if not tasks:
             return Result.ok([])
 
-        assert self.relationships is not None  # _require_relationships = True
         rels_list = await gather_bounded(
             TaskRelationships.fetch(task.uid, self.relationships) for task in tasks
         )
@@ -318,7 +315,6 @@ class _ProductivityMixin(BaseAnalyticsService[TasksOperations, Task]):
                 }
             )
 
-        assert self.relationships is not None  # _require_relationships = True
         rels_list = await gather_bounded(
             TaskRelationships.fetch(task.uid, self.relationships) for task in all_tasks
         )

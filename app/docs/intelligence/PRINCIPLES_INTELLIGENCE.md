@@ -6,7 +6,7 @@ updated: 2026-11-29
 
 ## Overview
 
-**Architecture:** Extends `BaseAnalyticsService[PrinciplesOperations, Principle]` with 3 focused mixins (April 2026)
+**Architecture:** Extends `BaseRelationshipAnalyticsService[PrinciplesOperations, Principle]` with 3 focused mixins (April 2026)
 **Location:** `/core/services/principles/principles_intelligence_service.py` (shell)
 **Service Name:** `principles.intelligence`
 
@@ -675,13 +675,15 @@ POST /api/principles/assess-alignment
 
 ### Inherited Infrastructure
 
-**Fail-Fast Validation:**
-- `_require_relationships = True` — construction without a relationship service raises `ValueError`
+**Required relationship service:**
+- Built on `BaseRelationshipAnalyticsService` — the constructor takes `relationship_service`
+  with no default and a type that admits no `None`, so MyPy refuses a caller that leaves it
+  out or passes `None`
 
 **Standard Attributes:**
 - `self.backend` - PrinciplesOperations (REQUIRED)
 - `self.graph_intel` - GraphIntelligenceService (REQUIRED for graph methods)
-- `self.relationships` - UnifiedRelationshipService (REQUIRED - `_require_relationships = True`)
+- `self.relationships` - UnifiedRelationshipService (REQUIRED — never `None`, typed by `BaseRelationshipAnalyticsService`)
 
 **Domain-Specific Attributes:**
 - `self.relationships` - UnifiedRelationshipService backing the inherited mechanism-B `get_with_context` (registry-sourced graph context)

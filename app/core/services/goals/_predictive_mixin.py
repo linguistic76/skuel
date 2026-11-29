@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 
 from core.models.goal.goal import Goal
 from core.ports.domain_protocols import GoalsOperations
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.intelligence import (
     MetricsCalculator,
     RecommendationEngine,
@@ -98,7 +98,7 @@ def _progress_percent(goal: Goal) -> float:
     return min(100.0, max(0.0, percent))
 
 
-class _PredictiveMixin(BaseAnalyticsService[GoalsOperations, Goal]):
+class _PredictiveMixin(BaseRelationshipAnalyticsService[GoalsOperations, Goal]):
     """
     Predictive analytics for GoalsIntelligenceService.
 
@@ -138,7 +138,6 @@ class _PredictiveMixin(BaseAnalyticsService[GoalsOperations, Goal]):
         # Get supporting habits (from graph relationships)
         from core.services.goals.goal_relationships import GoalRelationships
 
-        assert self.relationships is not None  # _require_relationships = True
         rels = await GoalRelationships.fetch(goal_uid, self.relationships)
 
         habits: list[Habit] = []
@@ -230,7 +229,6 @@ class _PredictiveMixin(BaseAnalyticsService[GoalsOperations, Goal]):
         # GRAPH-NATIVE: Fetch goal relationships from graph
         from core.services.goals.goal_relationships import GoalRelationships
 
-        assert self.relationships is not None  # _require_relationships = True
         rels = await GoalRelationships.fetch(goal_uid, self.relationships)
 
         analyses = []
@@ -348,7 +346,6 @@ class _PredictiveMixin(BaseAnalyticsService[GoalsOperations, Goal]):
         # Fetch relationships from graph
         from core.services.goals.goal_relationships import GoalRelationships
 
-        assert self.relationships is not None  # _require_relationships = True
         rels = await GoalRelationships.fetch(goal_uid, self.relationships)
 
         # Apply adjustments to habits (in memory only)

@@ -209,8 +209,8 @@ class TestDomainPatternsRefuseAnUnknownDomain:
             )
 
         backend = build_production_backends(neo4j_driver)["choices_backend"]
-        # Required since ChoicesIntelligenceService declares _require_relationships = True.
-        # This class does not exercise a graph read, but the constructor refuses without it.
+        # The constructor takes the relationship service with no default. This class does
+        # not exercise a graph read, but construction is the production shape.
         relationships: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
             backend=backend,
             config=ACTIVITY_DOMAIN_CONFIGS["choices"].relationship_config,

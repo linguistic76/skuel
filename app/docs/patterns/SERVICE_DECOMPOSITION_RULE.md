@@ -35,10 +35,11 @@ The shell `{domain}_intelligence_service.py` becomes a thin import + delegation 
 
 ```python
 class TasksIntelligenceService(
-    _CoreIntelligenceMixin,   # context retrieval + cross-domain categorization
+    _CoreIntelligenceMixin,   # context retrieval (mechanism B)
     _AnalyticsMixin,          # behavioral + performance analytics
     _ProductivityMixin,       # analytics engine methods
-    BaseAnalyticsService["TasksOperations", Task],
+    _DualTrackMixin,          # productivity dual-track assessment
+    BaseRelationshipAnalyticsService["TasksOperations", Task],
 ):
     """Shell: __init__ + protocol methods only."""
 ```
@@ -209,7 +210,8 @@ class _{Theme}Mixin(BaseAnalyticsService[{Domain}Operations, {Model}]):
     progress: {Domain}ProgressService | None
 ```
 
-`self.relationships` is optional on the base. A service whose reads need one sets
-`_require_relationships = True` and takes `relationship_service` with no default, so MyPy
-refuses a caller that leaves it out and its constructor refuses an untyped caller's `None`; each
-such read narrows it with `assert self.relationships is not None  # _require_relationships = True`.
+`self.relationships` is optional on `BaseAnalyticsService`. A mixin whose reads need one, and
+its host, are built on `BaseRelationshipAnalyticsService[{Domain}Operations, {Model}]` instead:
+its constructor takes `relationship_service` with no default and a type that admits no `None`,
+and its `relationships` admits no `None`, so MyPy refuses a caller that leaves the service out
+and every read is checked against the service itself.

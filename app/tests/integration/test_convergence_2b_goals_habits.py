@@ -96,16 +96,6 @@ async def test_habits_delegation_routes_to_mechanism_b_without_recursion():
     svc.backend.get_habit_window_completions.assert_awaited_once()
 
 
-@pytest.mark.asyncio
-async def test_delegation_fails_cleanly_without_relationship_service():
-    svc = GoalsIntelligenceService.__new__(GoalsIntelligenceService)
-    svc.graph_intel = MagicMock()
-    svc.logger = MagicMock()
-    svc.relationships = None
-    res = await svc.get_with_context("g")
-    assert res.is_error, "missing relationship_service must be an error, not a recursion/crash"
-
-
 # ============================================================================
 # Registry-sourced traversal through mechanism B (live Neo4j)
 # ============================================================================
