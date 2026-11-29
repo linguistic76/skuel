@@ -1,6 +1,6 @@
 ---
 title: Error Handling Decorators - DRY Pattern Guide
-updated: 2026-11-28
+updated: 2026-11-29
 category: patterns
 related_skills:
 - result-pattern
@@ -319,7 +319,6 @@ Keep manual try-except for:
 | system_service | ✅ Complete | 3 methods |
 | **Preserved (Legitimate Patterns)** | | |
 | llm_service | ✅ Preserved | External API calls |
-| ai_service | ✅ Preserved | External API calls |
 | embeddings_service | ✅ Preserved | OpenAI API calls |
 | transcription_service | ✅ Preserved | Deepgram API calls via DeepgramAdapter |
 | services_bootstrap/_system_health | ✅ Preserved | Health checks (composition root) |

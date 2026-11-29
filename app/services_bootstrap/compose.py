@@ -771,11 +771,11 @@ async def compose_services(
         # NOTE: Askesis service now created in after intelligence_factory is available
         # This eliminates post-construction wiring (January 2026 architecture evolution)
 
-        # Wire AI services into domain facades (ADR-030: Two-Tier Intelligence)
+        # Wire AI services into domain facades (ADR-024, ADR-043)
         _wire_ai_services(
             llm_service=llm_service,
             embeddings_service=embeddings_service,
-            _activity_services=activity_services,
+            activity_services=activity_services,
             learning_services=learning_services,
         )
 
@@ -1600,7 +1600,6 @@ async def compose_services(
             # Curriculum
             ku=learning_services["atomic_ku_service"],
             resource=resource_service,
-            activity_knowledge_intelligence=activity_knowledge_intelligence,
             # Content
             content_enrichment=content_enrichment,
             report_mastery=report_mastery_service,  # Explicit mastery propagation

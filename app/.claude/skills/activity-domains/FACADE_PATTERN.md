@@ -123,7 +123,7 @@ def create_tasks_api_routes(
 
 ```python
 def __init__(self, backend, graph_intel, cross_domain_query, activity_knowledge_intelligence,
-             event_bus=None, insight_store=None, ai_service=None):
+             event_bus=None, insight_store=None):
     super().__init__(backend, "events")
 
     common: CommonSubServices[
@@ -150,6 +150,8 @@ def __init__(self, backend, graph_intel, cross_domain_query, activity_knowledge_
     self.event_handler = common.event_handler
     self.learning = common.learning
     self.knowledge_intelligence = common.knowledge_intelligence
+    # None until _wire_ai_services (services_bootstrap/_ai_wiring.py) sets it, FULL tier only
+    self.ai: EventsAIService | None = None
 
     # Domain-specific sub-services
     self.habits = EventsHabitIntegrationService(backend=backend, core=self.core, event_bus=event_bus)

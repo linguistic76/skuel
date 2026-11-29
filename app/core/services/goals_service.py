@@ -559,7 +559,6 @@ class GoalsService(
         activity_knowledge_intelligence: KnowledgeIntelligenceOperations,
         event_bus: EventBusOperations | None = None,
         insight_store: InsightStore | None = None,
-        ai_service: GoalsAIService | None = None,
     ) -> None:
         """
         Initialize enhanced goals service with specialized sub-services.
@@ -578,8 +577,8 @@ class GoalsService(
         super().__init__(backend, "goals")
         self.event_bus = event_bus
 
-        # Optional AI service (ADR-030: AI features are optional)
-        self.ai: GoalsAIService | None = ai_service
+        # None until _wire_ai_services sets it (FULL tier only, ADR-043)
+        self.ai: GoalsAIService | None = None
 
         self.graph_intel = graph_intel
         self.cross_domain_query = cross_domain_query

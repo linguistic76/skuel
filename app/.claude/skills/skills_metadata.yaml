@@ -440,7 +440,7 @@ skills:
 
   - name: base-ai-service
     description: BaseAIService for AI/LLM features (optional)
-    last_reviewed: "2026-11-02"
+    last_reviewed: "2026-11-29"
     foundation: [base-analytics-service]
     dependencies: [base-analytics-service, python, result-pattern]
     library_package: openai

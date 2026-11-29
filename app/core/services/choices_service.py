@@ -324,7 +324,6 @@ class ChoicesService(
         activity_knowledge_intelligence: KnowledgeIntelligenceOperations,
         event_bus: EventBusOperations | None = None,
         insight_store: InsightStore | None = None,
-        ai_service: ChoicesAIService | None = None,
     ) -> None:
         """
         Initialize enhanced choices service with specialized sub-services.
@@ -347,8 +346,8 @@ class ChoicesService(
         self.graph_intel = graph_intel
         self.cross_domain_query = cross_domain_query
         self.event_bus = event_bus
-        # Optional AI service (ADR-030: AI features are optional)
-        self.ai: ChoicesAIService | None = ai_service
+        # None until _wire_ai_services sets it (FULL tier only, ADR-043)
+        self.ai: ChoicesAIService | None = None
         self.logger = get_logger("skuel.services.choices")
 
         # Initialize core/search/relationships/event_handler/learning/

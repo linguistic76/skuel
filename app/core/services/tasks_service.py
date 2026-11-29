@@ -347,7 +347,6 @@ class TasksService(
         activity_knowledge_intelligence: KnowledgeIntelligenceOperations,
         event_bus: EventBusOperations | None = None,
         insight_store: InsightStore | None = None,
-        ai_service: TasksAIService | None = None,
     ) -> None:
         """
         Initialize enhanced tasks service with specialized sub-services.
@@ -360,12 +359,11 @@ class TasksService(
                 knowledge methods delegate to (REQUIRED)
             event_bus: Event bus for publishing domain events (optional)
             insight_store: For persisting event-driven insights (optional)
-            ai_service: Optional AI service — None when INTELLIGENCE_TIER=core (optional)
         """
         super().__init__(backend, "tasks")
 
-        # Optional AI service (ADR-030: AI features are optional)
-        self.ai: TasksAIService | None = ai_service
+        # None until _wire_ai_services sets it (FULL tier only, ADR-043)
+        self.ai: TasksAIService | None = None
 
         # Use factory for core, search, relationships, event_handler, learning, and
         # knowledge_intelligence. intelligence needs domain-specific parameters —

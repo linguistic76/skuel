@@ -118,6 +118,8 @@ facade.ai = TasksAIService(
 ps_ai = PsAIService(..., vector_search=vector_search_service)
 ```
 
+- No facade constructor takes an AI service: each facade starts with `.ai = None`, and this
+  function is the only code that puts one in the slot (`tests/unit/services/test_facade_ai_slot.py`).
 - All three present → all eight are built and set on their facade's `.ai`.
 - Any missing → none is built. It is all or nothing. `compose_services` builds all three in
   FULL or raises (`compose.py`, `_learning_services.py`) and none in CORE, so the guard

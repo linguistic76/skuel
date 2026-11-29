@@ -18,7 +18,7 @@ APP = Path(__file__).resolve().parents[3]
 FACTORY = APP / "services_bootstrap" / "_activity_services.py"
 TYPED_SET = APP / "core" / "services" / "activity_services.py"
 TREES = ("core", "services_bootstrap")
-SET_PARAMETERS = frozenset({"activity_services", "_activity_services"})
+SET_PARAMETERS = frozenset({"activity_services"})
 
 
 def _factory() -> ast.FunctionDef:

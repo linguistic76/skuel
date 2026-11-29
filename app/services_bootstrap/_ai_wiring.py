@@ -16,11 +16,13 @@ logger = get_logger("skuel.bootstrap")
 def _wire_ai_services(
     llm_service: LLMService | None,
     embeddings_service: EmbeddingsService | None,
-    _activity_services: ActivityServices,
+    activity_services: ActivityServices,
     learning_services: LearningServices,
 ) -> None:
     """Create and wire AI services into domain facades (ADR-024: Two-Tier Intelligence).
 
+    The only code that puts an AI service in the eight facades' ``.ai``: no facade
+    constructor takes one, so each holds None from construction until this sets it.
     Every facade's ``.ai`` stays None if LLM, embeddings or vector search is
     unavailable — the curriculum pair rank through the vector index.
     """
@@ -48,7 +50,7 @@ def _wire_ai_services(
             "choices": ChoicesAIService,
             "principles": PrinciplesAIService,
         }[domain_key]
-        facade = _activity_services[domain_key]
+        facade = activity_services[domain_key]
         facade.ai = ai_cls(
             backend=facade.core.backend,
             llm_service=llm_service,
