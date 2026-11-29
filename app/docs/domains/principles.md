@@ -220,7 +220,7 @@ class PrinciplesIntelligenceService(
     _CoreIntelligenceMixin,          # protocol bridges + graph context
     _AlignmentIntelligenceMixin,     # alignment assessment, dual-track, adherence trends
     _InfluenceMixin,                 # conflict detection, impact metrics, choice guidance
-    BaseAnalyticsService[PrinciplesOperations, Principle],
+    BaseRelationshipAnalyticsService[PrinciplesOperations, Principle],
 ):
 ```
 

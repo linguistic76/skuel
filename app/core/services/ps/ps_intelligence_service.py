@@ -95,7 +95,7 @@ class PsIntelligenceService(
     """
     Intelligence service for PathSteps.
 
-    NOTE: This service extends BaseAnalyticsService (ADR-030) and has NO AI dependencies.
+    NOTE: This service extends BaseAnalyticsService (ADR-024) and has NO AI dependencies.
     It uses pure graph queries and Python calculations - no LLM or embeddings.
 
     Provides:

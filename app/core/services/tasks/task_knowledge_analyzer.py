@@ -96,7 +96,9 @@ class TaskKnowledgeAnalyzer:
 
     def __init__(
         self,
-        relationship_service: UnifiedRelationshipService | None = None,
+        # boundary: service-registry — the Tasks relationship service, built as
+        # UnifiedRelationshipService[Any, Any, Any] like every domain's.
+        relationship_service: UnifiedRelationshipService[Any, Any, Any],
         graph_intel: GraphIntelligenceService | None = None,
     ) -> None:
         self.logger = get_logger("skuel.analytics.knowledge")
@@ -120,12 +122,9 @@ class TaskKnowledgeAnalyzer:
             Result[list[LearningPattern]] sorted by (confidence, frequency) desc.
         """
         try:
-            service = self.relationship_service
 
             async def _fetch_task_rels(uid: str) -> TaskRelationships:
-                if service:
-                    return await TaskRelationships.fetch(uid, service)
-                return TaskRelationships.empty()
+                return await TaskRelationships.fetch(uid, self.relationship_service)
 
             generic_result = await self._generic_analyzer.analyze_learning_patterns(
                 tasks, _fetch_task_rels, timeframe_days, complexity_fn=_task_complexity_score
@@ -206,10 +205,7 @@ class TaskKnowledgeAnalyzer:
             Result[KuAwarePriority] with weighted composite score.
         """
         try:
-            if self.relationship_service:
-                rels = await TaskRelationships.fetch(task.uid, self.relationship_service)
-            else:
-                rels = TaskRelationships.empty()
+            rels = await TaskRelationships.fetch(task.uid, self.relationship_service)
 
             base_priority = self._calculate_base_priority_score(task)
             knowledge_enhancement = self._calculate_knowledge_enhancement_score(
@@ -411,7 +407,7 @@ class TaskKnowledgeAnalyzer:
     async def _detect_mastery_validation_patterns(self, tasks: list[Task]) -> list[LearningPattern]:
         """Detect tasks that explicitly validate knowledge mastery."""
         patterns: list[LearningPattern] = []
-        if not tasks or not self.relationship_service:
+        if not tasks:
             return patterns
 
         rels_list = await gather_bounded(
@@ -668,8 +664,8 @@ class TaskKnowledgeAnalyzer:
         return rationale
 
     async def _fetch_rels_by_task(self, tasks: list[Task]) -> dict[str, TaskRelationships]:
-        """Each task's relationships, a bounded number of reads in flight; empty without a service."""
-        if not tasks or not self.relationship_service:
+        """Each task's relationships, a bounded number of reads in flight; empty for no tasks."""
+        if not tasks:
             return {}
         rels_list = await gather_bounded(
             TaskRelationships.fetch(t.uid, self.relationship_service) for t in tasks

@@ -6,7 +6,7 @@ updated: 2026-11-29
 
 ## Overview
 
-**Architecture:** Extends `BaseAnalyticsService[ChoicesOperations, Choice]`
+**Architecture:** Extends `BaseRelationshipAnalyticsService[ChoicesOperations, Choice]`
 **Location:** `/core/services/choices/choices_intelligence_service.py` (shell ~170 lines)
 **Service Name:** `choices.intelligence`
 
@@ -178,7 +178,7 @@ if result.is_ok:
 
 **Dependencies:**
 - ChoicesOperations backend (REQUIRED)
-- UnifiedRelationshipService (REQUIRED - uses `_require_relationships = True`)
+- UnifiedRelationshipService (REQUIRED — the service is built on `BaseRelationshipAnalyticsService`)
 - Uses CrossDomainContextService for typed context retrieval (Phase 3)
 - Uses PathAwareAnalyzer for cascade impact calculation (Phase 4)
 
@@ -708,14 +708,17 @@ async def get_zpd_behavioral_signals(
 
 ### Inherited Infrastructure
 
-ChoicesIntelligenceService extends `BaseAnalyticsService[ChoicesOperations, Choice]` for graph analytics WITHOUT AI dependencies (ADR-030).
+ChoicesIntelligenceService extends `BaseRelationshipAnalyticsService[ChoicesOperations, Choice]` — the `BaseAnalyticsService` that requires a relationship service — for graph analytics WITHOUT AI dependencies (ADR-024).
 
 **Architecture Enforcement:**
 - `__slots__` guard prevents llm/embeddings attributes (see BaseAnalyticsService lines 70-100)
 - Analytics services work WITHOUT AI - pure graph queries and Python calculations only
 - AI features go in separate BaseAIService subclasses (not used for Choices)
 
-**Fail-Fast Validation:**
+**Required relationship service:**
+- Built on `BaseRelationshipAnalyticsService` — the constructor takes `relationship_service`
+  with no default and a type that admits no `None`, so MyPy refuses a caller that leaves it
+  out or passes `None`
 
 **Standard Attributes (from BaseAnalyticsService):**
 - `self.backend` - ChoicesOperations (REQUIRED)

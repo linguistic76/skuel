@@ -17,7 +17,7 @@ from core.models.goal.goal_dto import GoalDTO
 from core.models.graph.path_aware_types import GoalCrossContext
 from core.models.habit.adherence import adherence_window_days
 from core.ports.domain_protocols import GoalsOperations
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.goals.dashboard_figures import (
     habit_support_adherence,
     habit_support_contribution,
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from core.services.user.unified_user_context import UserContext
 
 
-class _AnalyticsMixin(BaseAnalyticsService[GoalsOperations, Goal]):
+class _AnalyticsMixin(BaseRelationshipAnalyticsService[GoalsOperations, Goal]):
     """
     Progress dashboard and learning requirements for GoalsIntelligenceService.
 
@@ -121,7 +121,6 @@ class _AnalyticsMixin(BaseAnalyticsService[GoalsOperations, Goal]):
         # GRAPH-NATIVE: Fetch relationships from graph (for additional knowledge requirements)
         from core.services.goals.goal_relationships import GoalRelationships
 
-        assert self.relationships is not None  # _require_relationships = True
         rels = await GoalRelationships.fetch(uid, self.relationships)
 
         # Extract supporting activities — read UIDs off the path-aware entities.

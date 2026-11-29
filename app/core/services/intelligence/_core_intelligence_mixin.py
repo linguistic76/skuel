@@ -23,7 +23,7 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md,
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from core.utils.decorators import requires_graph_intelligence
 from core.utils.result_simplified import Errors, Result
@@ -33,22 +33,38 @@ if TYPE_CHECKING:
     from core.services.relationships import UnifiedRelationshipService
 
 
+class _HoldsRelationships(Protocol):
+    """What ``get_with_context`` reads from its host: the relationship service, read only.
+
+    Read only, so a host whose ``relationships`` admits no ``None`` (one built on
+    ``BaseRelationshipAnalyticsService``) satisfies it as well as one whose attribute does
+    (one built on ``BaseAnalyticsService``).
+    """
+
+    # boundary: service-registry — the hosts span nine domains, each with its own
+    # relationship service parameters.
+    @property
+    def relationships(self) -> UnifiedRelationshipService[Any, Any, Any] | None: ...
+
+
 class _CoreIntelligenceMixin[T]:
     """
     Shared `get_with_context()` for intelligence services (mechanism B).
 
     Generic in the domain model so subclasses get a typed return:
     `_CoreIntelligenceMixin[PathStep]` → `Result[tuple[PathStep, GraphContext]]`.
+
+    Declares no ``relationships`` attribute: it sits ahead of every analytics base in its
+    hosts' MRO, so a declaration here would be the one MyPy reads at every host. Each
+    host's analytics base types it — admitting ``None`` on ``BaseAnalyticsService``, not
+    on ``BaseRelationshipAnalyticsService`` — and ``get_with_context`` reads it through
+    ``_HoldsRelationships``. Its ``None`` check serves the hosts on the optional base.
     """
 
-    # Populated by BaseAnalyticsService.__init__ (stores relationship_service).
-    # boundary: this shared base is domain-agnostic — the relationship service's
-    # (Ops, Model, DtoType) params are genuinely heterogeneous across the 9 domains
-    # that inherit this mixin, so they cannot be pinned here (Any Usage Policy, Category C).
-    relationships: UnifiedRelationshipService[Any, Any, Any] | None
-
     @requires_graph_intelligence("get_with_context")
-    async def get_with_context(self, uid: str, depth: int = 2) -> Result[tuple[T, GraphContext]]:
+    async def get_with_context(
+        self: _HoldsRelationships, uid: str, depth: int = 2
+    ) -> Result[tuple[T, GraphContext]]:
         """
         Get entity with full graph context via mechanism B (registry-sourced).
 

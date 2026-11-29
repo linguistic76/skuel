@@ -33,32 +33,46 @@ For the AI side see [base-ai-service](../base-ai-service/SKILL.md).
 
 ## The Subclasses
 
-Eleven classes extend the base.
+Eleven classes extend the base. Five of them extend it through
+`BaseRelationshipAnalyticsService[B, T]` (same module), the base for a service whose reads need
+a relationship service: its constructor takes `relationship_service` with no default and a type
+that admits no `None`, and it declares `relationships` the same way (see
+[Dependency Guards](#dependency-guards)).
 
 ### Nine per-domain services
 
-| Domain | Service | Bases before `BaseAnalyticsService[...]` |
-|--------|---------|------------------------------------------|
-| Tasks | `TasksIntelligenceService` | `_CoreIntelligenceMixin`, `_AnalyticsMixin`, `_ProductivityMixin`, `_DualTrackMixin` |
-| Goals | `GoalsIntelligenceService` | `_CoreIntelligenceMixin`, `_AnalyticsMixin`, `_PredictiveMixin`, `_DualTrackMixin` |
-| Habits | `HabitsIntelligenceService` | `_CoreIntelligenceMixin`, `_BehavioralSignalsMixin`, `_DualTrackMixin` |
-| Events | `EventsIntelligenceService` | `_CoreIntelligenceMixin` (events wrapper), `_AnalyticsMixin`, `_BehavioralSignalsMixin` |
-| Choices | `ChoicesIntelligenceService` | `_CoreIntelligenceMixin` (choices wrapper), `_AnalyticsMixin`, `_BehavioralSignalsMixin` |
-| Principles | `PrinciplesIntelligenceService` | `_CoreIntelligenceMixin` (principles wrapper), `_AlignmentIntelligenceMixin`, `_InfluenceMixin` |
-| KU | `KuIntelligenceService` | `_CoreIntelligenceMixin[Ku]` |
-| PS | `PsIntelligenceService` | `_CoreIntelligenceMixin[PathStep]` |
-| LP | `LpIntelligenceService` | `_CoreIntelligenceMixin[LearningPath]`, `_PathAnalysisMixin` |
+| Domain | Service | Analytics base | Bases before it |
+|--------|---------|----------------|-----------------|
+| Tasks | `TasksIntelligenceService` | `BaseRelationshipAnalyticsService` | `_CoreIntelligenceMixin`, `_AnalyticsMixin`, `_ProductivityMixin`, `_DualTrackMixin` |
+| Goals | `GoalsIntelligenceService` | `BaseRelationshipAnalyticsService` | `_CoreIntelligenceMixin`, `_AnalyticsMixin`, `_PredictiveMixin`, `_DualTrackMixin` |
+| Habits | `HabitsIntelligenceService` | `BaseRelationshipAnalyticsService` | `_CoreIntelligenceMixin`, `_BehavioralSignalsMixin`, `_DualTrackMixin` |
+| Events | `EventsIntelligenceService` | `BaseAnalyticsService` | `_CoreIntelligenceMixin` (events wrapper), `_AnalyticsMixin`, `_BehavioralSignalsMixin` |
+| Choices | `ChoicesIntelligenceService` | `BaseRelationshipAnalyticsService` | `_CoreIntelligenceMixin` (choices wrapper), `_AnalyticsMixin`, `_BehavioralSignalsMixin` |
+| Principles | `PrinciplesIntelligenceService` | `BaseRelationshipAnalyticsService` | `_CoreIntelligenceMixin` (principles wrapper), `_AlignmentIntelligenceMixin`, `_InfluenceMixin` |
+| KU | `KuIntelligenceService` | `BaseAnalyticsService` | `_CoreIntelligenceMixin[Ku]` |
+| PS | `PsIntelligenceService` | `BaseAnalyticsService` | `_CoreIntelligenceMixin[PathStep]` |
+| LP | `LpIntelligenceService` | `BaseAnalyticsService` | `_CoreIntelligenceMixin[LearningPath]`, `_PathAnalysisMixin` |
 
 The mixin files sit beside the service in its package (`core/services/{domain}/`). Mixin names
 repeat across packages — `tasks._AnalyticsMixin` and `goals._AnalyticsMixin` are different
 classes. When to extract one: [SERVICE_DECOMPOSITION_RULE.md](/docs/patterns/SERVICE_DECOMPOSITION_RULE.md).
 
 A domain mixin inherits the analytics base its host is built on —
-`class _AnalyticsMixin(BaseAnalyticsService[GoalsOperations, Goal])` — so `self.backend`,
-`self.relationships`, `self.logger` and the base's helpers carry the base's types, and it
-declares only what its host sets beyond the base (`progress`, `_knowledge_analyzer`). The
-shared `_CoreIntelligenceMixin[T]` serves every domain, so it names no domain's base and
-declares `relationships` itself.
+`class _AnalyticsMixin(BaseRelationshipAnalyticsService[GoalsOperations, Goal])` — so
+`self.backend`, `self.relationships`, `self.logger` and the base's helpers carry the base's
+types, and it declares only what its host sets beyond the base (`progress`,
+`_knowledge_analyzer`). A mixin of one of the five that reads no relationship service (each
+`_DualTrackMixin`, `tasks._AnalyticsMixin`, `habits._BehavioralSignalsMixin`, the Choices and
+Principles core wrappers) stays on `BaseAnalyticsService`; its host lists the relationship base,
+so the host's MRO holds both. The Events, KU, PS and LP mixins stay on `BaseAnalyticsService`
+with their hosts.
+
+The shared `_CoreIntelligenceMixin[T]` serves every domain, so it names no domain's base and
+**declares no `relationships` attribute**. It sits ahead of every analytics base in its hosts'
+MRO, so a declaration there would be the one MyPy reads at every host, and a `| None` one would clash
+with the relationship base's. Its `get_with_context` reads the attribute through a read-only
+protocol self-type (`self: _HoldsRelationships`, whose `relationships` property admits `None`),
+which a host on either base satisfies.
 
 The second type parameter is the domain's own model. The first is the backend protocol:
 the Activity services name their `*Operations` protocol; KU and PS use
@@ -99,15 +113,15 @@ class BaseAnalyticsService(Generic[B, T]):
     __slots__ = ("backend", "event_bus", "graph_intel", "insight_store", "logger", "relationships")
 
     _service_name: ClassVar[str | None] = None
-    _require_relationships: ClassVar[bool] = False
 ```
 
 | Attribute | Purpose | In use |
 |-----------|---------|--------|
 | `_service_name` | Logger name: `skuel.analytics.{_service_name}`; falls back to the class name | All eleven. The nine per-domain values are `"{domain}.intelligence"` (`"tasks.intelligence"`, `"ku.intelligence"`); the shared two are `"knowledge.activity_intelligence"` and `"knowledge_health"`. |
-| `_require_relationships` | `True` makes `__init__` raise `ValueError` without a relationship service | Tasks, Goals, Habits, Choices, Principles |
 
-There is no `_require_graph_intel` and no `_event_handlers` ClassVar. A service that
+There is no class flag for a required dependency — a required relationship service is the
+relationship base's type, not a ClassVar — and no `_require_graph_intel` or `_event_handlers`
+ClassVar. A service that
 subscribes to an event does so in `services_bootstrap/_event_wiring.py`, like every other
 subscriber.
 
@@ -138,21 +152,20 @@ def __init__(
 
 ### A subclass constructor
 
-Subclass signatures differ — each takes what its methods need. A service that sets
-`_require_relationships = True` (Tasks, Goals, Habits, Choices, Principles) takes
+Subclass signatures differ — each takes what its methods need. A service on
+`BaseRelationshipAnalyticsService` (Tasks, Goals, Habits, Choices, Principles) takes
 `relationship_service` right after `backend`, with no default and a type that admits no `None`,
-so MyPy refuses a caller that leaves it out or passes `None`. Habits also requires a
-`CrossDomainQueryService` and takes no event bus:
+as the relationship base's own constructor does, so MyPy refuses a caller that leaves it out or
+passes `None`. Habits also requires a `CrossDomainQueryService` and takes no event bus:
 
 ```python
 class HabitsIntelligenceService(
     _CoreIntelligenceMixin,
     _BehavioralSignalsMixin,
     _DualTrackMixin,
-    BaseAnalyticsService[HabitsOperations, Habit],
+    BaseRelationshipAnalyticsService[HabitsOperations, Habit],
 ):
     _service_name = "habits.intelligence"
-    _require_relationships = True
 
     def __init__(
         self,
@@ -172,8 +185,8 @@ class HabitsIntelligenceService(
         self.cross_domain_query = cross_domain_query
 ```
 
-Call `super().__init__()` first: it validates the backend, stores the services, creates the
-logger and, when the class sets `_require_relationships`, refuses a missing relationship service.
+Call `super().__init__()` first: it validates the backend, stores the services and creates the
+logger.
 
 `CrossDomainQueryService` takes a `CrossDomainBackendOperations` backend. No Cypher is written
 in `core/` (SKUEL021).
@@ -184,7 +197,7 @@ in `core/` (SKUEL021).
 |-----------|------|---------------|
 | `self.backend` | `B` | no |
 | `self.graph_intel` | `GraphIntelligenceService` | yes |
-| `self.relationships` | `UnifiedRelationshipService` | yes, unless `_require_relationships` |
+| `self.relationships` | `UnifiedRelationshipService` | yes on `BaseAnalyticsService`; no on `BaseRelationshipAnalyticsService` |
 | `self.event_bus` | event bus | yes |
 | `self.insight_store` | `InsightStore` | yes |
 | `self.logger` | logger | no |
@@ -206,17 +219,23 @@ the facade makes.
 
 There are no `_require_*()` guard methods. Three mechanisms exist:
 
-**1. Class attribute — refuse to construct.**
+**1. Type — a service whose reads need a relationship service is built on
+`BaseRelationshipAnalyticsService`.**
 
 ```python
-_require_relationships = True
+class _AnalyticsMixin(BaseRelationshipAnalyticsService[GoalsOperations, Goal]):
+    async def _read(self, uid: str) -> GoalRelationships:
+        return await GoalRelationships.fetch(uid, self.relationships)  # never None here
 ```
 
-The class that sets it also takes `relationship_service` with no default (see
-[A subclass constructor](#a-subclass-constructor)): MyPy refuses a typed caller that leaves it
-out or passes `None`, and the flag's `ValueError` is what an untyped caller's `None` meets.
-`tests/unit/services/test_analytics_relationships_required.py` holds the flag, the signature
-and the refusal together.
+Its constructor takes `relationship_service` with no default and a type that admits no `None`,
+and it declares `relationships: UnifiedRelationshipService[Any, Any, Any]`, so MyPy refuses a
+typed caller that leaves the service out or passes `None` and checks every read against the
+service itself: no read asserts the attribute and no read guards it. Nothing refuses at runtime
+— an untyped caller's `None` meets an `AttributeError` at the first read; every app writer is
+typed. `tests/unit/services/test_analytics_relationships_required.py` holds the base's and each
+service's signature, the attribute, the shared mixin's lack of a declaration, and the absence of
+the retired assert and class flag under `core/`.
 
 **2. Decorator — return `Result.fail` when `graph_intel` is missing.**
 
@@ -239,11 +258,10 @@ if self.relationships is None:
     )
 ```
 
-A service with `_require_relationships = True` narrows the Optional for mypy with
-`assert self.relationships is not None` — the constructor has already guaranteed it. The
-attribute is the base's — set from the base's own optional `relationship_service` parameter —
-and stays `| None` for the services that do not set the flag, so a mixin's read still needs
-the assert.
+This check is for a class on `BaseAnalyticsService`, whose `relationships` admits `None` — the
+shared `_CoreIntelligenceMixin`'s `get_with_context` keeps it for the Events, KU, PS and LP
+hosts, and `_analyze_entity_with_typed_context` on the base keeps it for the same reason. A
+class on the relationship base needs neither.
 
 ---
 

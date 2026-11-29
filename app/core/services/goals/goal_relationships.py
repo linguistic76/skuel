@@ -74,11 +74,6 @@ class GoalRelationships:
             dataclass_type=cls,
         )
 
-    @classmethod
-    def empty(cls) -> GoalRelationships:
-        """Create empty GoalRelationships (for testing or new goals)."""
-        return cls()
-
     def has_any_knowledge(self) -> bool:
         """Check if goal has any knowledge connections."""
         return len(self.required_knowledge_uids) > 0

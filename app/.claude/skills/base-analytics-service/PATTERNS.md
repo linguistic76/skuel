@@ -231,7 +231,7 @@ class TasksIntelligenceService(
     _AnalyticsMixin,
     _ProductivityMixin,
     _DualTrackMixin,
-    BaseAnalyticsService["TasksOperations", Task],
+    BaseRelationshipAnalyticsService["TasksOperations", Task],
 ):
     _service_name = "tasks.intelligence"
 ```
@@ -239,10 +239,12 @@ class TasksIntelligenceService(
 A mixin in this shape:
 
 - inherits the analytics base its host is built on
-  (`class _ProductivityMixin(BaseAnalyticsService[TasksOperations, Task])`), so mypy checks its
-  body against the base's attributes, and declares only what the host sets beyond the base;
+  (`class _ProductivityMixin(BaseRelationshipAnalyticsService[TasksOperations, Task])`), so mypy
+  checks its body against the base's attributes, and declares only what the host sets beyond
+  the base; a mixin that reads no relationship service may stay on `BaseAnalyticsService`
+  (`class _DualTrackMixin(BaseAnalyticsService[TasksOperations, Task])`);
 - defines no `__init__`;
-- is listed before `BaseAnalyticsService` in the bases.
+- is listed before the analytics base in the bases.
 
 Line counts are advisory; coherence decides. See
 [SERVICE_DECOMPOSITION_RULE.md](/docs/patterns/SERVICE_DECOMPOSITION_RULE.md).

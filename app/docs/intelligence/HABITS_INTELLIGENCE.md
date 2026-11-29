@@ -6,7 +6,7 @@ updated: 2026-11-29
 
 ## Overview
 
-**Architecture:** Extends `BaseAnalyticsService[HabitsOperations, Habit]` via mixin decomposition (April 2026)
+**Architecture:** Extends `BaseRelationshipAnalyticsService[HabitsOperations, Habit]` via mixin decomposition (April 2026)
 **Location:** `/core/services/habits/` — 4 files:
 
 | File | Contents |
@@ -158,7 +158,7 @@ if result.is_ok:
 
 **Dependencies:**
 - HabitsOperations backend (REQUIRED)
-- UnifiedRelationshipService (REQUIRED - `_require_relationships = True`)
+- UnifiedRelationshipService (REQUIRED — the service is built on `BaseRelationshipAnalyticsService`)
 - Uses the canonical typed reader `get_cross_domain_context_typed` via
   `BaseAnalyticsService._analyze_entity_with_typed_context` (path-aware context)
 - Uses `calculate_habit_integration_metrics()` for habit-integration metrics
@@ -492,12 +492,15 @@ POST /habits/dual-track/results
 
 ### Inherited Infrastructure
 
-**Fail-Fast Validation:**
+**Required relationship service:**
+- Built on `BaseRelationshipAnalyticsService` — the constructor takes `relationship_service`
+  with no default and a type that admits no `None`, so MyPy refuses a caller that leaves it
+  out or passes `None`
 
 **Standard Attributes:**
 - `self.backend` - HabitsOperations (REQUIRED)
 - `self.graph_intel` - GraphIntelligenceService (REQUIRED for graph methods)
-- `self.relationships` - UnifiedRelationshipService (REQUIRED - `_require_relationships = True`)
+- `self.relationships` - UnifiedRelationshipService (REQUIRED — never `None`, typed by `BaseRelationshipAnalyticsService`)
 
 **Domain-Specific Attributes:**
 - `self.relationships` - UnifiedRelationshipService backing the inherited mechanism-B `get_with_context` (registry-sourced graph context)
@@ -638,22 +641,24 @@ class HabitCrossContext:
 ```python
 from unittest.mock import Mock
 from core.services.habits.habits_intelligence_service import HabitsIntelligenceService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 
 # Create mock services
 backend = Mock()
 graph_intel = Mock()
 relationships = Mock()
 
-# Instantiate service
+# Instantiate service — relationship_service and cross_domain_query are required
 service = HabitsIntelligenceService(
     backend=backend,
+    relationship_service=relationships,
+    cross_domain_query=Mock(),
     graph_intel=graph_intel,
-    relationship_service=relationships
 )
 
 # Verify initialization
 assert service._service_name == "habits.intelligence"
-assert service._require_relationships is True
+assert isinstance(service, BaseRelationshipAnalyticsService)
 assert service.backend == backend
 assert service.graph_intel == graph_intel
 assert service.relationships == relationships

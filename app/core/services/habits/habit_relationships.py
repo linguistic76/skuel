@@ -60,11 +60,6 @@ class HabitRelationships:
             dataclass_type=cls,
         )
 
-    @classmethod
-    def empty(cls) -> HabitRelationships:
-        """Create empty HabitRelationships (for testing or new habits)."""
-        return cls()
-
     def has_goal_support(self) -> bool:
         """Check if habit supports any goals."""
         return len(self.linked_goal_uids) > 0

@@ -25,7 +25,7 @@ from core.constants import ConfidenceLevel
 from core.models.choice.choice import Choice
 from core.models.type_hints import UserUID
 from core.ports.query_types import ChoicePerformanceAnalytics
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.choices._analytics_mixin import _AnalyticsMixin
 from core.services.choices._behavioral_signals_mixin import _BehavioralSignalsMixin
 from core.services.choices._core_intelligence_mixin import _CoreIntelligenceMixin
@@ -44,12 +44,13 @@ class ChoicesIntelligenceService(
     _CoreIntelligenceMixin,
     _AnalyticsMixin,
     _BehavioralSignalsMixin,
-    BaseAnalyticsService["ChoicesOperations", Choice],
+    BaseRelationshipAnalyticsService["ChoicesOperations", Choice],
 ):
     """
     Pure Cypher graph intelligence queries for choices.
 
-    NOTE: This service extends BaseAnalyticsService (ADR-030) and has NO AI dependencies.
+    NOTE: This service extends BaseRelationshipAnalyticsService (ADR-024): it is built
+    with a relationship service, never without one, and has NO AI dependencies.
     It uses pure graph queries and Python calculations - no LLM or embeddings.
 
     Responsibilities:
@@ -61,14 +62,6 @@ class ChoicesIntelligenceService(
 
     # Service name for hierarchical logging
     _service_name = "choices.intelligence"
-
-    # Relationships are REQUIRED for this service — principle and goal alignment,
-    # decision complexity and learning patterns are all graph reads, and without the
-    # relationship service each returns an empty result indistinguishable from a real
-    # zero. Failing at construction keeps that a wiring bug rather than a silent 0%
-    # (or a 500 on the live /api/choices learning-patterns route). Tasks, Goals, Habits
-    # and Principles intelligence declare it too.
-    _require_relationships = True
 
     def __init__(
         self,

@@ -85,10 +85,9 @@ class RecordingBackend:
 
 
 def make_service(backend: RecordingBackend) -> GoalsIntelligenceService:
-    # GoalsIntelligenceService declares _require_relationships = True, so construction
-    # refuses a missing relationship service. get_performance_analytics never reaches a
-    # relationship read — it is backend fetch plus pure Python — so the stub only has to
-    # satisfy the constructor's fail-fast check.
+    # GoalsIntelligenceService takes its relationship service with no default.
+    # get_performance_analytics never reaches a relationship read — it is backend fetch
+    # plus pure Python — so the stub only has to fill the parameter.
     return GoalsIntelligenceService(backend=backend, relationship_service=MagicMock())
 
 

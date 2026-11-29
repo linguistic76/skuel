@@ -71,22 +71,23 @@ For implementation guidance, see:
 
 ## Architecture Pattern
 
-All domain intelligence services follow the `BaseAnalyticsService` pattern (ADR-024) — 11 subclasses in total (see Overview). Services >350 lines are decomposed into focused mixins:
+All domain intelligence services follow the `BaseAnalyticsService` pattern (ADR-024) — 11 subclasses in total (see Overview); the five whose reads need a relationship service (Tasks, Goals, Habits, Choices, Principles) extend it through `BaseRelationshipAnalyticsService`, which requires one. Services >350 lines are decomposed into focused mixins:
 
 ```python
 # Compact service (≤350 lines) — single inheritance
-class HabitsIntelligenceService(BaseAnalyticsService["HabitsOperations", Habit]):
-    _service_name = "habits.analytics"
+class KnowledgeHealthService(BaseAnalyticsService[KnowledgeHealthOperations, Ku]):
+    _service_name = "knowledge_health"
 
-    def __init__(self, backend, graph_intel, ...):
-        super().__init__(backend, graph_intel, ...)
+    def __init__(self, backend, coverage=None):
+        super().__init__(backend=backend)
 
 # Decomposed service (>350 lines) — shell + mixin files in same package directory
 class TasksIntelligenceService(
-    _CoreIntelligenceMixin,    # domain wrapper (inherits generic _CoreIntelligenceMixin[Task] + aliases)
+    _CoreIntelligenceMixin,    # shared get_with_context (mechanism B)
     _AnalyticsMixin,           # behavioral + performance analytics
     _ProductivityMixin,        # analytics engine methods
-    BaseAnalyticsService["TasksOperations", Task],
+    _DualTrackMixin,           # assess_productivity_dual_track
+    BaseRelationshipAnalyticsService["TasksOperations", Task],
 ):
     """Shell: __init__ + protocol methods only."""
 
@@ -516,11 +517,11 @@ from core.services.intelligence import (
 
 All domain intelligence services (except UserContext) inherit from `BaseAnalyticsService`:
 
-**Dependency Checks:** the constructor raises `ValueError` only for a missing `backend`
-(and for a missing `relationship_service` when the subclass sets `_require_relationships = True`).
-A subclass that sets the flag — Tasks, Goals, Habits, Choices, Principles — takes
-`relationship_service` with no default, so MyPy refuses a typed caller that leaves it out or
-passes `None`; the `ValueError` is what an untyped caller's `None` meets.
+**Dependency Checks:** the constructor raises `ValueError` only for a missing `backend`.
+A service whose reads need a relationship service — Tasks, Goals, Habits, Choices, Principles —
+is built on `BaseRelationshipAnalyticsService`, which takes `relationship_service` with no
+default and a type that admits no `None` and declares `relationships` the same way, so MyPy
+refuses a typed caller that leaves it out or passes `None` and no read needs a `None` guard.
 A method that needs an optional collaborator guards inline and returns a failure, never raises
 (`_CoreIntelligenceMixin.get_with_context` is the shared shape):
 ```python

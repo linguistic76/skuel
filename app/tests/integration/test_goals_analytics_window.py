@@ -157,8 +157,8 @@ def _intelligence(neo4j_driver) -> GoalsIntelligenceService:
         config=ACTIVITY_DOMAIN_CONFIGS["goals"].relationship_config,
         graph_intel=None,
     )
-    # _require_relationships = True, so the constructor refuses without this. The method
-    # under test reads no edges, but construction must be the production shape.
+    # The constructor takes the relationship service with no default. The method under
+    # test reads no edges, but construction must be the production shape.
     return GoalsIntelligenceService(backend=backend, relationship_service=relationships)
 
 

@@ -6,7 +6,7 @@ updated: 2026-11-29
 
 ## Overview
 
-**Architecture:** Extends `BaseAnalyticsService[GoalsOperations, Goal]`
+**Architecture:** Extends `BaseRelationshipAnalyticsService[GoalsOperations, Goal]`
 **Location:** `/core/services/goals/goals_intelligence_service.py` (shell ~100 lines)
 **Service Name:** `goals.intelligence`
 
@@ -200,7 +200,7 @@ if result.is_ok:
 
 **Dependencies:**
 - GoalsOperations backend (REQUIRED)
-- UnifiedRelationshipService (REQUIRED - uses `_require_relationships = True`)
+- UnifiedRelationshipService (REQUIRED — the service is built on `BaseRelationshipAnalyticsService`)
 - Uses the canonical typed reader `get_cross_domain_context_typed` via
   `BaseAnalyticsService._analyze_entity_with_typed_context` (path-aware context)
 - Uses `calculate_goal_progress_metrics()` for goal-support metrics
@@ -734,12 +734,15 @@ POST /goals/dual-track/results
 
 ### Inherited Infrastructure
 
-**Fail-Fast Validation:**
+**Required relationship service:**
+- Built on `BaseRelationshipAnalyticsService` — the constructor takes `relationship_service`
+  with no default and a type that admits no `None`, so MyPy refuses a caller that leaves it
+  out or passes `None`
 
 **Standard Attributes:**
 - `self.backend` - GoalsOperations (REQUIRED)
 - `self.graph_intel` - GraphIntelligenceService (REQUIRED for graph methods)
-- `self.relationships` - UnifiedRelationshipService (REQUIRED - `_require_relationships = True`)
+- `self.relationships` - UnifiedRelationshipService (REQUIRED — never `None`, typed by `BaseRelationshipAnalyticsService`)
 
 **Domain-Specific Attributes:**
 - `self.progress` - GoalsProgressService for velocity calculations
@@ -850,6 +853,7 @@ uv run python -m pytest tests/integration/test_goals_analytics_pipeline.py -v
 ```python
 from unittest.mock import Mock
 from core.services.goals.goals_intelligence_service import GoalsIntelligenceService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 
 # Create mock services
 backend = Mock()
@@ -865,7 +869,7 @@ service = GoalsIntelligenceService(
 
 # Verify initialization
 assert service._service_name == "goals.intelligence"
-assert service._require_relationships is True
+assert isinstance(service, BaseRelationshipAnalyticsService)
 assert service.backend == backend
 assert service.graph_intel == graph_intel
 assert service.relationships == relationships

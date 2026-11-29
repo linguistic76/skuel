@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 from core.models.principle.principle import Principle
 from core.models.type_hints import UserUID
 from core.ports.domain_protocols import PrinciplesOperations
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.knowledge.knowledge_pattern_analyzer import KnowledgePatternAnalyzer
 from core.services.principles._alignment_intelligence_mixin import _AlignmentIntelligenceMixin
 from core.services.principles._core_intelligence_mixin import _CoreIntelligenceMixin
@@ -44,12 +44,13 @@ class PrinciplesIntelligenceService(
     _CoreIntelligenceMixin,
     _AlignmentIntelligenceMixin,
     _InfluenceMixin,
-    BaseAnalyticsService[PrinciplesOperations, Principle],
+    BaseRelationshipAnalyticsService[PrinciplesOperations, Principle],
 ):
     """
     Pure Cypher graph intelligence for principles.
 
-    NOTE: This service extends BaseAnalyticsService (ADR-030) and has NO AI dependencies.
+    NOTE: This service extends BaseRelationshipAnalyticsService (ADR-024): it is built
+    with a relationship service, never without one, and has NO AI dependencies.
     It uses pure graph queries and Python calculations - no LLM or embeddings.
 
     Event-driven handlers (strength changes, reflections, conflicts) are in
@@ -66,11 +67,6 @@ class PrinciplesIntelligenceService(
 
     # Service name for hierarchical logging
     _service_name = "principles.intelligence"
-
-    # Relationships are REQUIRED: alignment, adherence trends, conflict analysis, impact
-    # and adoption read the principle's edges through the relationship service, so those
-    # reads assert one and BaseAnalyticsService refuses to construct without it.
-    _require_relationships = True
 
     def __init__(
         self,
@@ -107,12 +103,8 @@ class PrinciplesIntelligenceService(
         if entities_result.is_error:
             return Result.fail(entities_result)
 
-        service = self.relationships
-
         async def _fetch_principle_rels(uid: str) -> PrincipleRelationships:
-            if service:
-                return await PrincipleRelationships.fetch(uid, service)
-            return PrincipleRelationships.empty()
+            return await PrincipleRelationships.fetch(uid, self.relationships)
 
         return await self._knowledge_analyzer.analyze_learning_patterns(
             entities_result.value, _fetch_principle_rels, timeframe_days

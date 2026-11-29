@@ -20,7 +20,7 @@ from core.constants import QueryLimit, SatisfactionScale
 from core.models.choice.choice import Choice
 from core.models.type_hints import UserUID
 from core.ports.domain_protocols import ChoicesOperations
-from core.services.base_analytics_service import BaseAnalyticsService
+from core.services.base_analytics_service import BaseRelationshipAnalyticsService
 from core.services.whole_set_read import warn_if_capped
 from core.utils.result_simplified import Result
 from core.utils.sort_functions import get_domain_choice_count, get_principle_frequency_rank
@@ -40,7 +40,7 @@ def mean_of_recorded(values: list[float]) -> float | None:
     return sum(values) / len(values) if values else None
 
 
-class _AnalyticsMixin(BaseAnalyticsService[ChoicesOperations, Choice]):
+class _AnalyticsMixin(BaseRelationshipAnalyticsService[ChoicesOperations, Choice]):
     """
     Decision pattern analytics methods for ChoicesIntelligenceService.
 
@@ -52,7 +52,6 @@ class _AnalyticsMixin(BaseAnalyticsService[ChoicesOperations, Choice]):
         """Relationship container for one choice — the callable form the batch paths need."""
         from core.services.choices.choice_relationships import ChoiceRelationships
 
-        assert self.relationships is not None  # _require_relationships = True
         return await ChoiceRelationships.fetch(choice_uid, self.relationships)
 
     async def get_quick_decision_metrics(self, choice_uid: str) -> Result[dict[str, Any]]:
@@ -183,7 +182,6 @@ class _AnalyticsMixin(BaseAnalyticsService[ChoicesOperations, Choice]):
         """
         from core.services.choices.choice_relationships import ChoiceRelationships
 
-        assert self.relationships is not None  # _require_relationships = True
         rels_result = await ChoiceRelationships.fetch_many(choice_uids, self.relationships)
         if rels_result.is_error:
             return Result.fail(rels_result)
@@ -253,8 +251,9 @@ class _AnalyticsMixin(BaseAnalyticsService[ChoicesOperations, Choice]):
         Returns ``(principle_uids_by_choice, goal_uids_by_choice)``. Every requested UID
         is a key; a choice with no such edge maps to an empty list. A failed read propagates
         as an error rather than degrading to empty links, because an empty result is
-        indistinguishable from a user who links nothing. (The service cannot be constructed
-        without a relationship service — see ``_require_relationships``.)
+        indistinguishable from a user who links nothing. (The service is built on
+        ``BaseRelationshipAnalyticsService``, so it holds a relationship service, never
+        ``None``.)
 
         Every read is batched — one query each, ``UNWIND`` over the UID list — because the
         callers work over a whole ``days`` window. The per-choice shape costs 3N queries;
@@ -272,7 +271,6 @@ class _AnalyticsMixin(BaseAnalyticsService[ChoicesOperations, Choice]):
 
         Backend: UniversalNeo4jBackend.batch_get_related_uids
         """
-        assert self.relationships is not None  # _require_relationships = True
         informed_by = await self.relationships.batch_get_related_uids(
             "informing_principles", choice_uids
         )
