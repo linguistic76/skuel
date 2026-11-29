@@ -269,7 +269,7 @@ which emits (executed, verbatim):
 ```cypher
 MATCH (s:Entity {uid: $subject})
 MATCH (o:Entity {uid: $object})
-SET s.uid = s.uid, o.uid = o.uid
+FOREACH (n IN CASE WHEN s.uid < o.uid THEN [s, o] ELSE [o, s] END | SET n.uid = n.uid)
 MERGE (s)-[r:REQUIRES_KNOWLEDGE]->(o)
 ON CREATE SET r += {confidence: $meta_confidence, strength: $meta_strength, created_at: $meta_created_at, source: $meta_source}
 SET r.confidence = $meta_confidence,
@@ -286,8 +286,14 @@ is **added to** the readings, never set over them: a hand-written
 same edge type wrote. The merge identity is the pair and the edge type, so a reading
 written where the owner's link already is lands on that link — the write sets only the
 readings and `confidence` there, and the metadata is the creating write's. The endpoints'
-write locks are taken before the link is read (`SET x.uid = x.uid`), so two concurrent
-readings onto one pair are serialised and neither is lost. Only the edge is merged: the
+write locks are taken before the link is read (`SET n.uid = n.uid`), the lower uid first
+whichever way the link runs, so semantic writes onto one pair run one at a time in either
+direction: without the locks, concurrent `MERGE`s each take shared locks and upgrade them and
+deadlock, and locked subject-then-object a write `a → b` and one `b → a` deadlock too — an
+auto-commit statement answers a deadlock as an error, losing the refused writes' readings
+(`tests/integration/test_semantic_writer_one_link.py`). The order is the semantic writer's
+own: the owner's link write locks its anchor first and grounding its entity first, so it does
+not order a semantic write against those. Only the edge is merged: the
 endpoints are `MATCH`ed as `:Entity`, so a uid that names nothing writes nothing and returns
 no row (a `MERGE` on the endpoints would create a bare node for it — neo4j-cypher-patterns
 SKILL.md § 0).

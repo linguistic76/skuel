@@ -179,10 +179,18 @@ def build_semantic_merge(
     the latest write's — and leaves every other property as it was.
 
     Both endpoints are ``MATCH``ed as ``:Entity`` and their write locks taken before the link is
-    read (``SET x.uid = x.uid``), so two writes onto one pair are serialised and neither's
-    reading is lost to the other's read of the set. A triple whose endpoint is absent writes
-    nothing and returns no row; the caller reads the empty result as not found. The edge type
-    and the metadata keys are validated identifiers before interpolation.
+    read (``SET n.uid = n.uid``) — the lower uid first, whichever way the link runs — so
+    semantic writes onto one pair run one at a time, in either direction. Without the locks,
+    each write's ``MERGE`` takes shared locks on the pair and upgrades them, and concurrent
+    writes deadlock; locked in subject-then-object order, a write ``a → b`` and one ``b → a``
+    take the two locks in opposite orders and deadlock the same way. An auto-commit statement
+    answers a deadlock as an error, so either loses the refused writes' readings. The order is
+    this writer's own: the owner's link write locks its anchor first
+    (``build_guarded_link_query``) and grounding the entity it grounds
+    (``KnowledgeGroundingBackend``), so a semantic write running beside one of those on the
+    same pair is not ordered by it. A triple whose endpoint is absent writes nothing and
+    returns no row; the caller reads the empty result as not found. The edge type and the
+    metadata keys are validated identifiers before interpolation.
 
     Args:
         triple: The semantic triple (subject-predicate-object + metadata)
@@ -202,7 +210,7 @@ def build_semantic_merge(
     cypher = f"""
     MATCH (s:Entity {{uid: $subject}})
     MATCH (o:Entity {{uid: $object}})
-    SET s.uid = s.uid, o.uid = o.uid
+    FOREACH (n IN CASE WHEN s.uid < o.uid THEN [s, o] ELSE [o, s] END | SET n.uid = n.uid)
     MERGE (s)-[r:{rel_label}]->(o)
     ON CREATE SET r += {{{created}}}
     SET r.confidence = $meta_confidence,

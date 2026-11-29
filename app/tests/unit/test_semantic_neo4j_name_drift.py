@@ -12,6 +12,7 @@ See: docs/roadmap/semantic-relationship-layer.md
 
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 from pathlib import Path
@@ -71,8 +72,26 @@ class TestSemanticToNeo4jNameDrift:
 
 
 APP = Path(__file__).resolve().parents[2]
-SINGULAR_PROPERTY = re.compile(r"\.semantic_type\b|\bsemantic_type\s*:\s*['\"$\[]")
-"""The retired one-predicate edge property, read (``r.semantic_type``) or written (``{semantic_type: …}``)."""
+SINGULAR_READ = re.compile(r"\.semantic_type\b")
+"""Cypher reading the retired one-predicate edge property: ``r.semantic_type``."""
+SINGULAR_WRITE = re.compile(r"\bsemantic_type\s*:\s*['\"$\[]")
+"""Cypher writing it, in a map: ``{semantic_type: …}``."""
+SINGULAR_PROPERTY = re.compile(f"{SINGULAR_READ.pattern}|{SINGULAR_WRITE.pattern}")
+"""Either: what no statement a builder emits may contain."""
+
+
+def _string_lines(source: str) -> list[tuple[int, str]]:
+    """Each line of every string literal in a Python module (Cypher, docstrings, f-string parts).
+
+    A Python attribute read (``request.semantic_type``) is code, not a string, and is not here.
+    """
+    lines: list[tuple[int, str]] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            lines.extend(
+                (node.lineno + offset, line) for offset, line in enumerate(node.value.splitlines())
+            )
+    return lines
 
 
 class TestSemanticPrecisionPreserved:
@@ -133,11 +152,14 @@ class TestSemanticPrecisionPreserved:
         assert fp["semantic_type_value"] == "skill:develops_skill"
 
     def test_no_tracked_file_reads_or_writes_the_retired_singular_property(self) -> None:
-        """A link's readings are ``semantic_types``; nothing reads or writes ``semantic_type``.
+        """A link's readings are ``semantic_types``; no Cypher reads or writes ``semantic_type``.
 
         Read over every tracked source, test, script, doc and skill: Cypher that reads
         ``r.semantic_type`` or writes ``{semantic_type: …}`` would match no edge any writer
-        stores (or store one no reader reads), and silently.
+        stores (or store one no reader reads), and silently. In a Python module the read half
+        is looked for in its string literals — where its Cypher, docstrings and f-string
+        parts are — so a Python attribute of that name (a request field a door reads) is not
+        a hit; the write half, and every other file, is read line by line.
         """
         listed = subprocess.run(
             ["git", "ls-files", "-z", "--", "*.py", "*.cypher", "*.md", "*.yaml"],
@@ -147,15 +169,30 @@ class TestSemanticPrecisionPreserved:
             text=True,
         ).stdout.split("\0")
         this_file = Path(__file__).resolve()
-        hits = []
+        hits: list[str] = []
         for name in filter(None, listed):
             path = APP / name
             if path.resolve() == this_file or not path.exists():
                 continue
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-                if SINGULAR_PROPERTY.search(line):
-                    hits.append(f"{name}:{number}: {line.strip()}")
+            text = path.read_text(encoding="utf-8")
+            numbered = list(enumerate(text.splitlines(), 1))
+            reads = _string_lines(text) if name.endswith(".py") else numbered
+            hits.extend(
+                f"{name}:{n}: {line.strip()}" for n, line in reads if SINGULAR_READ.search(line)
+            )
+            hits.extend(
+                f"{name}:{n}: {line.strip()}" for n, line in numbered if SINGULAR_WRITE.search(line)
+            )
         assert len(listed) > 500, "the census read no tracked files"
-        assert not hits, "the retired singular property is still read or written:\n" + "\n".join(
-            hits
+        assert not hits, (
+            "the retired singular edge property is still read (x.semantic_type, in Cypher, a "
+            "docstring or a doc) or written ({semantic_type: …}): a link's readings are "
+            "semantic_types —\n" + "\n".join(sorted(set(hits)))
         )
+
+    def test_the_census_reads_cypher_strings_and_not_python_attributes(self) -> None:
+        """The read half's Python scope: a string literal hits, an attribute read does not."""
+        cypher = 'q = "MATCH ()-[r]->() WHERE r.semantic_type = $p"\n'
+        attribute = "predicate = request.semantic_type\n"
+        assert [line for _, line in _string_lines(cypher) if SINGULAR_READ.search(line)]
+        assert not [line for _, line in _string_lines(attribute) if SINGULAR_READ.search(line)]

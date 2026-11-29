@@ -11,6 +11,7 @@ predicate filter, and a reader with no filter reads it by its edge type.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -187,6 +188,60 @@ async def test_a_link_with_no_readings_answers_no_predicate_filter(services: Ser
         KU, USER, min_confidence=0.5, semantic_types=[S.APPLIES_KNOWLEDGE_TO]
     )
     assert found.is_ok and found.value == []
+
+
+# Concurrency. The semantic writer locks the pair's two nodes — the lower uid first — before
+# it reads the link, so its writes onto one pair run one at a time in either direction.
+# Without the locks concurrent writes deadlock (each MERGE takes shared locks and upgrades);
+# locked subject-then-object, a write a → b and one b → a deadlock the same way. Either way the
+# refused writes answer an error and their readings are lost. Rounds repeat because a
+# deadlock is likely, not certain, in any one round. The lock orders only semantic writes:
+# the owner's link write locks its anchor first and grounding its entity first.
+RACE_ROUNDS = 5
+RELATED_PREDICATES = [p for p in S if p.to_neo4j_name() is RelationshipName.RELATED_TO]
+
+
+async def _related(services: Services, a: str, b: str) -> list[list[str]]:
+    edges = await _edges(services, a, RelationshipName.RELATED_TO, b)
+    return [edge.get("semantic_types", []) for edge in edges]
+
+
+async def test_concurrent_readings_onto_one_pair_are_all_held(services: Services) -> None:
+    habits = services.habits
+    assert habits is not None
+    rels = habits.relationships
+    predicates = RELATED_PREDICATES[:20]
+    for round_ in range(RACE_ROUNDS):
+        a = await _habit(services, f"{MARK} race {round_} a")
+        b = await _habit(services, f"{MARK} race {round_} b")
+        written = await asyncio.gather(
+            *(rels.create_semantic_relationship(a, b, p, 0.9) for p in predicates)
+        )
+        refused = [w.expect_error().message for w in written if w.is_error]
+        assert not refused, (round_, refused[:2])
+        [readings] = await _related(services, a, b)
+        assert len(readings) == len(set(readings)) == len(predicates), (round_, readings)
+        assert set(readings) == {p.value for p in predicates}
+
+
+async def test_opposite_direction_writes_onto_one_pair_do_not_deadlock(
+    services: Services,
+) -> None:
+    habits = services.habits
+    assert habits is not None
+    rels = habits.relationships
+    forward, backward = RELATED_PREDICATES[:5], RELATED_PREDICATES[5:10]
+    for round_ in range(RACE_ROUNDS):
+        a = await _habit(services, f"{MARK} both ways {round_} a")
+        b = await _habit(services, f"{MARK} both ways {round_} b")
+        written = await asyncio.gather(
+            *(rels.create_semantic_relationship(a, b, p, 0.9) for p in forward),
+            *(rels.create_semantic_relationship(b, a, p, 0.9) for p in backward),
+        )
+        refused = [w.expect_error().message for w in written if w.is_error]
+        assert not refused, (round_, refused[:2])
+        assert [set(r) for r in await _related(services, a, b)] == [{p.value for p in forward}]
+        assert [set(r) for r in await _related(services, b, a)] == [{p.value for p in backward}]
 
 
 async def test_the_vector_boost_reads_each_reading_and_an_unread_edge_by_its_type(
