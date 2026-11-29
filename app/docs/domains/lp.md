@@ -1,7 +1,7 @@
 ---
 title: LP (Learning Path) Domain
 created: 2025-12-04
-updated: 2026-11-24
+updated: 2026-11-29
 status: current
 category: domains
 tags:
@@ -47,10 +47,12 @@ LpService coordinates 5 sub-services:
 ```python
 from core.services.lp_service import LpService
 
-# In services_bootstrap/compose.py
+# In services_bootstrap/_learning_services.py (_create_learning_services)
 lp_service = LpService(
     backend=lp_backend,
     ps_service=ps_service,           # REQUIRED - for step reads
+    ku_service=ps_service,           # PsService handles curriculum content
+    progress_service=user_progress,
     graph_intel=graph_intelligence,  # REQUIRED
     event_bus=event_bus,
     progress_backend=progress_backend,

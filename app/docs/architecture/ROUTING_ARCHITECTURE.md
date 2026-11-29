@@ -23,71 +23,63 @@ This document provides a detailed explanation of how **Routes**, **Services**, a
 
 ```
 ┌────────────────────────────────────────────────────────────────────┐
-│                         USER REQUEST                               │
-│                    (HTTP POST /api/tasks)                          │
+│                            USER REQUEST                            │
+│                    HTTP POST /api/tasks/create                     │
 └───────────────────────────────┬────────────────────────────────────┘
                                 │
                                 ▼
 ┌────────────────────────────────────────────────────────────────────┐
-│                      INBOUND LAYER                                 │
+│                           INBOUND LAYER                            │
 │  Location: /adapters/inbound/                                      │
-│                                                                     │
-│  ┌──────────────────────────────────────────────────────────────┐ │
-│  │ tasks_routes.py (Factory - 2K)                               │ │
-│  │   ↓ Receives Services container                              │ │
-│  │   ↓ Extracts tasks_service                                   │ │
-│  │   ↓ Passes to API creation                                   │ │
-│  └──────────────────────────────────────────────────────────────┘ │
-│                                │                                    │
-│  ┌──────────────────────────────────────────────────────────────┐ │
-│  │ tasks_api.py (API Endpoints - 20K)                           │ │
-│  │   @rt("/api/tasks", methods=["POST"])                        │ │
-│  │   @boundary_handler()                                        │ │
-│  │   async def create_task_route(request):                      │ │
-│  │       # 1. Parse & validate (Pydantic)                       │ │
-│  │       # 2. Convert to DTO                                    │ │
-│  │       # 3. Call service                                      │ │
-│  │       # 4. Return Result[T]                                  │ │
-│  └──────────────────────────────────────────────────────────────┘ │
+│                                                                    │
+│  ┌───────────────────────────────────────────────────────────────┐ │
+│  │ tasks_routes.py: TASKS_CONFIG → register_domain_routes        │ │
+│  │   ↓ CRUDRouteFactory registers the create door                │ │
+│  │                                                               │ │
+│  │ route_factories/crud_route_factory.py — the create door       │ │
+│  │   rt("/api/tasks/create", methods=["POST"])                   │ │
+│  │   async def create(request) -> Result[Task]:                  │ │
+│  │       # 1. require_authenticated_user (401)                   │ │
+│  │       # 2. parse_body → TaskCreateRequest (400)               │ │
+│  │       # 3. tasks_service.create_task(request, user_uid)       │ │
+│  │       # 4. boundary_handler: Result → JSON, 201               │ │
+│  └───────────────────────────────────────────────────────────────┘ │
 └───────────────────────────────┬────────────────────────────────────┘
                                 │
                                 ▼
 ┌────────────────────────────────────────────────────────────────────┐
-│                       SERVICE LAYER                                │
+│                           SERVICE LAYER                            │
 │  Location: /core/services/                                         │
-│                                                                     │
-│  ┌──────────────────────────────────────────────────────────────┐ │
-│  │ tasks_service.py (Business Logic)                            │ │
+│                                                                    │
+│  ┌───────────────────────────────────────────────────────────────┐ │
+│  │ tasks_service.py → tasks/tasks_core_service.py                │ │
 │  │                                                               │ │
-│  │   class TasksService:                                        │ │
-│  │       def __init__(self, backend: TaskOperations):           │ │
-│  │           self.backend = backend  # Protocol interface!      │ │
+│  │   class TasksService:   # facade, built with                  │ │
+│  │       backend: TasksOperations   # a core/ports protocol      │ │
 │  │                                                               │ │
-│  │       async def create_task(dto) -> Result[Task]:            │ │
-│  │           # 1. Business validation                           │ │
-│  │           # 2. Call backend via protocol                     │ │
-│  │           # 3. Return Result[Task]                           │ │
-│  └──────────────────────────────────────────────────────────────┘ │
+│  │       async def create_task(task_request, user_uid)           │ │
+│  │           # 1. a task has an owner (400 without one)          │ │
+│  │           # 2. Task.from_request → the frozen Task            │ │
+│  │           # 3. self.backend.create, link edges, TaskCreated   │ │
+│  └───────────────────────────────────────────────────────────────┘ │
 └───────────────────────────────┬────────────────────────────────────┘
                                 │
                                 ▼
 ┌────────────────────────────────────────────────────────────────────┐
-│                     PERSISTENCE LAYER                              │
+│                         PERSISTENCE LAYER                          │
 │  Location: /adapters/persistence/neo4j/                            │
-│                                                                     │
-│  ┌──────────────────────────────────────────────────────────────┐ │
-│  │ backends/ (Data Access — 9 cluster files)             │ │
+│                                                                    │
+│  ┌───────────────────────────────────────────────────────────────┐ │
+│  │ backends/activity_backends.py                                 │ │
 │  │                                                               │ │
-│  │   class TasksBackend(                                        │ │
-│  │       UniversalNeo4jBackend[Task],                           │ │
-│  │       TasksOperations  # Implements protocol!                │ │
-│  │   ):                                                          │ │
-│  │       async def create(dto) -> Result[Task]:                 │ │
-│  │           # 1. Convert DTO to Cypher query                   │ │
-│  │           # 2. Execute Neo4j query                           │ │
-│  │           # 3. Map result to domain model                    │ │
-│  │           # 4. Return Result[Task]                           │ │
-│  └──────────────────────────────────────────────────────────────┘ │
+│  │   class TasksBackend(_HierarchyMixin,                         │ │
+│  │                      UniversalNeo4jBackend[Task]):            │ │
+│  │       # create(entity) is inherited (_crud_mixin.py):         │ │
+│  │       # 1. to_neo4j_node(task) → node properties              │ │
+│  │       # 2. one statement: the node + its OWNS edge            │ │
+│  │       # 3. from_neo4j_node → the Task written                 │ │
+│  │       # 4. Result[Task]                                       │ │
+│  └───────────────────────────────────────────────────────────────┘ │
 └───────────────────────────────┬────────────────────────────────────┘
                                 │
                                 ▼
@@ -278,112 +270,93 @@ class TasksCoreService(
         return result
 ```
 
-#### Step 5: Backend Layer (universal_backend.py)
+#### Step 5: Backend Layer (TasksBackend → UniversalNeo4jBackend)
 
-> **Note (March 2026):** The code below shows the historical per-domain backend pattern (pre-January 2026). The current architecture uses `UniversalNeo4jBackend[T]` — a single generic backend (shell + 6 focused mixin files) that dynamically handles all domains via Python introspection. Domain subclasses (`TasksBackend`) add only domain-specific relationship Cypher; generic CRUD/search is fully automatic. See `/docs/patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md` and `/docs/patterns/BACKEND_OPERATIONS_ISP.md`.
+`TasksBackend` (`adapters/persistence/neo4j/backends/activity_backends.py`) is
+`UniversalNeo4jBackend[Task]` plus the Cypher only tasks need (`_HierarchyMixin`, a few reads);
+it has no `create` of its own. The composition root builds it with `NeoLabel.TASK`, `Task` and
+`base_label=NeoLabel.ENTITY` (`services_bootstrap/_backends.py`), so each node it creates carries
+both labels. The service's `self.backend.create(task)` runs the generic create:
 
 ```python
-# File: /adapters/persistence/neo4j/universal_backend.py
-# HISTORICAL EXAMPLE — current pattern is 100% dynamic via UniversalNeo4jBackend[T]
+# File: /adapters/persistence/neo4j/_crud_mixin.py (excerpt)
 
-from adapters.persistence.neo4j.universal_neo4j_backend import UniversalNeo4jBackend
-from core.ports.domain_protocols import TaskOperations
-from core.utils.error_boundary import safe_backend_operation
-
-class TasksUniversalBackend(UniversalNeo4jBackend, TaskOperations):
-    """
-    Universal backend implements TaskOperations protocol.
-    """
-
-    def __init__(self, driver):
-        super().__init__(
-            driver=driver,
-            node_label="Task",      # Neo4j node label
-            uid_prefix="task"       # UID prefix
+class _CrudMixin[T: DomainModelProtocol]:
+    async def _create_node(
+        self,
+        entity: T,
+        operation: str,
+        match_clause: str = "",
+        extra_cypher: str = "",
+        params: dict[str, Any] | None = None,
+        failure_message: str | None = None,
+    ) -> Result[T]:
+        # The task's fields as node properties: a value a read would refuse is refused
+        # here, and the edge-backed fields (parent_uid, ...) stay off the node
+        node_data = to_neo4j_node(entity, self.entity_class)
+        ...  # compose Step 6's statement: the node, and its owner's OWNS edge
+        record = await self._run_single(
+            query, {"props": node_data, **owns_params, **(params or {})}
         )
+        ...  # no record: the owner is no User, Result.fail(Errors.database(...))
+        created = from_neo4j_node(dict(record["n"]), self.entity_class)
+        ...
+        return Result.ok(created)
 
-    @safe_backend_operation("create_task")
-    async def create(self, dto: TaskDTO) -> Result[Task]:
-        """
-        Data access layer.
-        Executes Neo4j query and maps result to domain model.
-        """
-        # 1. Build Cypher query
-        cypher = """
-        CREATE (t:Task {
-            uid: $uid,
-            title: $title,
-            due_date: $due_date,
-            priority: $priority,
-            created_at: datetime(),
-            updated_at: datetime()
-        })
-        RETURN t
-        """
-
-        # 2. Execute query
-        params = {
-            "uid": dto.uid,
-            "title": dto.title,
-            "due_date": dto.due_date.isoformat() if dto.due_date else None,
-            "priority": dto.priority
-        }
-
-        result = await self.execute_query(cypher, params)
-
-        # 3. Map Neo4j result to domain model
-        if not result:
-            return Result.fail(Errors.database(
-                "Failed to create task",
-                operation="create"
-            ))
-
-        node = result[0]["t"]
-        task = Task.from_node(node)  # Domain model
-
-        # 4. Return Result[Task]
-        return Result.ok(task)
+    @safe_backend_operation("create")
+    async def create(self, entity: T) -> Result[T]:
+        return await self._create_node(entity, "create")
 ```
 
 #### Step 6: Neo4j Database
 
-```cypher
-// Query executed in Neo4j:
-CREATE (t:Task {
-  uid: "task_abc123",
-  title: "Learn Python decorators",
-  due_date: "2030-10-10",
-  priority: "high",
-  created_at: datetime(),
-  updated_at: datetime()
-})
-RETURN t
+The statement Step 5 sends for a task with an owner. It is one statement, so the node and its
+owner edge are written together or not at all:
 
-// Result stored as graph node
+```cypher
+MATCH (owner:User {uid: $owns_owner_uid})
+CREATE (n:Entity:Task)
+SET n = $props
+MERGE (owner)-[owns:OWNS]->(n)
+ON CREATE SET
+    owns.created_at = $owns_timestamp,
+    owns.last_accessed = $owns_timestamp,
+    owns.access_count = 0,
+    owns.is_active = true
+RETURN n
 ```
+
+`$props` is Step 5's `node_data`. For Step 1's request it holds the three fields the request
+sent, what `Task.from_request` set (`uid`, `user_uid`, `entity_type`; Step 4) and every other
+field at its default (`status` `draft`, the timestamps, ...). A field whose value is `None`
+rides in `$props` as a null, and `SET n = $props` stores no property for it.
 
 #### Step 7: Response Flow Back
 
-```python
-# Backend returns: Result.ok(Task(...))
-#     ↓
-# Service returns: Result.ok(Task(...))
-#     ↓
-# Route returns: Result.ok(Task(...))
-#     ↓
-# @boundary_handler converts to HTTP response:
-#     {
-#         "success": true,
-#         "data": {
-#             "uid": "task_abc123",
-#             "title": "Learn Python decorators",
-#             "due_date": "2030-10-10",
-#             "priority": "high",
-#             "created_at": "2025-10-02T10:30:00Z"
-#         }
-#     }
-# HTTP Status: 201 Created
 ```
+TasksBackend.create        → Result.ok(Task)   the node, read back as a Task
+TasksCoreService           → writes the request's link edges (none here), publishes TaskCreated
+TasksService.create_task   → Result.ok(Task)
+the create door (Step 3)   → returns the Result unchanged
+boundary_handler           → JSONResponse(the task), HTTP 201
+```
+
+The body is the task itself, every field but its embedding, with no envelope around it. Abridged:
+
+```json
+{
+  "uid": "task_3f9a0c41d2e87b65",
+  "title": "Learn Python decorators",
+  "due_date": "2030-10-10",
+  "priority": "high",
+  "status": "draft",
+  "entity_type": "task",
+  "user_uid": "user_0123456789abcdef",
+  "visibility": "private"
+}
+```
+
+A refused request answers `error.to_client_dict()` at the status its category maps to (Step 3).
 
 ---
 
@@ -909,17 +882,96 @@ async def complete_task_route(request: Request) -> Result[Task]:
 
 #### Testing Routes (Fast, No DB)
 
+A route test calls the handler a factory registers. `route_collector()`
+(`tests/helpers/route_collector.py`) collects the handlers without an app, and a stand-in
+request carries what the create door reads: a session, the CSRF cookie and header, a JSON
+body. `tests/unit/test_route_create_via_primitive.py` drives the same door this way.
+
 ```python
-def test_create_task_route():
-    # Mock service
-    mock_service = Mock()
-    mock_service.create_task.return_value = Result.ok(Task(...))
+import json
+from types import SimpleNamespace
+from unittest.mock import create_autospec
 
-    # Test route with mock
-    result = await create_task_route(mock_request, mock_service)
+import pytest
+from starlette.exceptions import HTTPException
 
-    assert result.is_success()
-    assert mock_service.create_task.called
+from adapters.inbound.route_factories.crud_route_factory import CRUDRouteFactory
+from core.models.task.task import Task
+from core.models.task.task_request import TaskCreateRequest, TaskUpdateRequest
+from core.services.tasks_service import TasksService
+from core.utils.result_simplified import Result
+from tests.helpers.route_collector import route_collector
+
+USER_UID = "user_0123456789abcdef"
+TASK_UID = "task_0123456789abcdef"
+
+
+class FactoryRequest:
+    """What a factory handler reads off a request: a session, CSRF, a JSON body."""
+
+    def __init__(self, body: dict, *, signed_in: bool = True) -> None:
+        self.method = "POST"
+        self._body = body
+        self.session = {"user_uid": USER_UID} if signed_in else {}
+        self.cookies = {"csrf_token": "tok"}
+        self.headers = {"X-CSRF-Token": "tok", "content-type": "application/json"}
+        self.query_params: dict[str, str] = {}
+        self.url = SimpleNamespace(path="/api/tasks/create")
+        self.state = SimpleNamespace()
+
+    async def json(self) -> dict:
+        return self._body
+
+    async def body(self) -> bytes:
+        return json.dumps(self._body).encode()
+
+
+def create_door(service):
+    """The create handler a CRUD factory registers with TASKS_CONFIG's schemas and binding."""
+    rt, handlers = route_collector()
+    CRUDRouteFactory(
+        service=service,
+        domain_name="tasks",
+        create_schema=TaskCreateRequest,
+        update_schema=TaskUpdateRequest,
+        uid_prefix="task",
+        request_create_method="create_task",
+    ).register_routes(rt)
+    return handlers["/api/tasks/create", "POST"]
+
+
+async def test_the_create_door_hands_the_request_and_its_owner_to_the_service():
+    service = create_autospec(TasksService, instance=True)
+    service.create_task.return_value = Result.ok(
+        Task(uid=TASK_UID, title="Learn Python decorators", user_uid=USER_UID)
+    )
+
+    response = await create_door(service)(FactoryRequest({"title": "Learn Python decorators"}))
+
+    assert response.status_code == 201
+    assert json.loads(response.body)["uid"] == TASK_UID
+    request, user_uid = service.create_task.await_args.args
+    assert request == TaskCreateRequest(title="Learn Python decorators")
+    assert user_uid == USER_UID
+
+
+async def test_a_body_the_request_model_refuses_is_400_before_the_service():
+    service = create_autospec(TasksService, instance=True)
+
+    response = await create_door(service)(FactoryRequest({"title": ""}))
+
+    assert response.status_code == 400
+    service.create_task.assert_not_awaited()
+
+
+async def test_no_session_is_401_before_the_body_is_read():
+    service = create_autospec(TasksService, instance=True)
+
+    with pytest.raises(HTTPException) as refused:  # an app answers it as the 401
+        await create_door(service)(FactoryRequest({"title": ""}, signed_in=False))
+
+    assert refused.value.status_code == 401
+    service.create_task.assert_not_awaited()
 ```
 
 #### Testing Services (Medium, Protocol Mocks)

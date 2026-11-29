@@ -9,22 +9,13 @@ related_docs: []
 ---
 # Graph Access Patterns Guide
 
-**Version**: 2.1
-**Date**: February 18, 2026 (intent-sourcing updated June 2026)
 **Status**: Official Architecture Guide
 
-> **Updated — intent is now registry-sourced (mechanism B, #241/#243).** The model-suggested
-> bridge `Entity.get_suggested_query_intent() -> QueryIntent` is **deleted**. A `QueryIntent` is no
-> longer chosen by a domain-model method; the edge vocabulary for cross-domain context comes from
-> `DomainRelationshipConfig.cross_domain_relationship_types` (the registry, single source of truth). The
-> canonical reader is the inherited `_CoreIntelligenceMixin.get_with_context()` →
-> `UnifiedRelationshipService.get_with_context`; a non-registry caller passes an explicit
-> `QueryIntent` to `GraphIntelligenceService.query_with_intent` (slice from
-> `cross_domain_backend._INTENT_EDGE_SETS`). **Pattern 1 (graph-aware model UID fields) and Pattern 2
-> (`query_with_intent` traversal) are both still valid** — only the model→intent method is gone. The
-> code examples below that call `get_suggested_query_intent()` illustrate the *retired* bridge; use a
-> direct `QueryIntent` or `get_with_context()` instead. See
-> `/docs/roadmap/intent-traversal-registry-convergence.md`.
+A relationship reaches code one of two ways. A few relationship facts are stored on the entity's
+node as properties, and the model carries them (Pattern 1). Every other relationship is an edge,
+and only a graph read returns it (Pattern 2). Which one applies is a fact about the field, not a
+choice: `RELATIONSHIP_SKIP_FIELDS` (`adapters/persistence/neo4j/neo4j_mapper.py`) keeps a model's
+edge-backed fields off the node.
 
 ---
 ## Related Skills
@@ -35,199 +26,147 @@ For implementation guidance, see:
 
 ## Overview
 
-SKUEL uses **two complementary graph access patterns** for optimal performance and functionality:
+1. **Pattern 1: Properties on the entity** — a stored field such as `source_path_step_uid`, read
+   off the model with no query
+2. **Pattern 2: Graph reads** — an edge, read by a graph query: the context reader
+   `get_with_context`, `GraphIntelligenceService.query_with_intent` / `get_entity_context`, or a
+   relationship service's keyed reads
 
-1. **Pattern 1: Graph-Aware Models** - Relationship UIDs stored in domain models
-2. **Pattern 2: Graph-Native Queries** - Cypher traversal via GraphIntelligenceService
-
-**Both patterns are essential and should be used together based on the use case.**
-
-**Architectural Principle:** Models never generate Cypher strings — that knowledge lives in `adapters.persistence.neo4j.query.graph_traversal` and the persistence adapter. The *intent* (which edge types a cross-domain query traverses) is **registry-sourced** from `DomainRelationshipConfig.cross_domain_relationship_types` (as of #241/#243 — it is no longer expressed by a domain-model method).
+**Architectural Principle:** Models never generate Cypher strings. That lives in the persistence
+adapter (`adapters/persistence/neo4j/`). The edge types a cross-domain read follows come from the
+registry, `DomainRelationshipConfig.cross_domain_relationship_types`.
 
 ---
 
 ## Quick Decision Tree
 
 ```
-┌─────────────────────────────────────┐
-│   Need to access relationships?    │
-└──────────────┬──────────────────────┘
+┌──────────────────────────────────────┐
+│   Need a relationship of an entity?  │
+└──────────────┬───────────────────────┘
                │
                ▼
     ┌──────────────────────┐
-    │  Is it direct/       │ YES → Pattern 1 (UIDs)
-    │  single-hop?         │       Fast, instant, type-safe
+    │  Is it a property    │ YES → Pattern 1 (the field)
+    │  the node stores?    │       instant, no query
+    └──────┬───────────────┘
+           │ NO — it is an edge
+           ▼
+    ┌──────────────────────┐
+    │  One entity's own    │ YES → Pattern 2: a keyed read
+    │  links of one kind?  │       (relationships.get_related_uids)
     └──────┬───────────────┘
            │ NO
            ▼
     ┌──────────────────────┐
-    │  Need multi-hop      │ YES → Pattern 2 (Queries)
-    │  or cross-domain?    │       Deep traversal, analytics
-    └──────┬───────────────┘
-           │ NO
-           ▼
-    ┌──────────────────────┐
-    │  For validation      │ YES → Pattern 1 (UIDs)
-    │  or business logic?  │       Pre-save checks, instant
-    └──────┬───────────────┘
-           │ NO
-           ▼
-    ┌──────────────────────┐
-    │  For analytics or    │ YES → Pattern 2 (Queries)
-    │  intelligence?       │       Complex analysis
+    │  Its neighborhood,   │ YES → Pattern 2: get_with_context
+    │  across domains?     │       (registry edges) or a lens
     └──────────────────────┘
 ```
 
 ---
 
-## Pattern 1: Graph-Aware Models
+## Pattern 1: Properties on the Entity
 
 ### What It Is
 
-Domain models store relationship UIDs as **immutable fields**:
+A relationship fact the node stores. The six Activity models carry `source_path_step_uid`, the
+step an engaged activity was spawned from; the PathStep engagement stamps it at spawn
+(`core/services/ps_engagement/_spawn_orchestrator.py`). The model's module docstring lists its
+stored links ("Cross-domain links (1): source_path_step_uid", `core/models/habit/habit.py`).
 
-```python
-@dataclass(frozen=True)
-class Ku:
-    """Unified domain model with graph-aware relationships."""
-
-    uid: str
-    title: str
-
-    # Graph-aware relationship fields
-    parent_uid: str | None = None
-    scheduled_event_uid: str | None = None
-    source_path_step_uid: str | None = None
-```
+⚠ **An edge-backed field is not Pattern 1.** `Task.parent_uid`, `reinforces_habit_uid` and
+`contributes_to_goal_uids` are create input: the create path turns each into an edge, and the
+mapper never writes them to the node. A task read back has `parent_uid=None` whatever its parent;
+its parent is a graph read, `tasks_service.get_parent_task(task_uid)`.
 
 ### When to Use
 
-✅ **Use Pattern 1 when you need**:
+✅ **Use Pattern 1 when the fact is a stored field**:
 
-1. **Direct relationship checks** (is there a parent?)
-2. **Fast validation** (pre-save, permission checks)
-3. **Business logic** (model methods without DB access)
-4. **Simple queries** (`find_by(parent_uid=x)`)
-5. **Type safety** (IDE autocomplete, mypy validation)
-6. **UI display** (showing direct connections)
-
-### Advantages
-
-| Benefit | Description |
-|---------|-------------|
-| **Performance** | O(1) access - no DB query needed |
-| **Type Safety** | Strongly typed with `str \| None` and `tuple[str, ...]` |
-| **Validation** | Pre-save checks without DB round-trip |
-| **Business Logic** | Model methods can check relationships instantly |
-| **Simplicity** | Straightforward code, easy to understand |
+1. **Instant checks** (did this habit come from a path step?)
+2. **Simple queries** (`find_all_by(source_path_step_uid=...)`)
+3. **Business logic** (model properties without DB access)
+4. **Type safety** (IDE autocomplete, mypy validation)
 
 ### Code Examples
 
-#### Example 1: Instant Relationship Checks
+#### Example 1: Instant Relationship Check
 
 ```python
-# No DB query needed - instant check
-def is_pinned(ku: Ku) -> bool:
-    """Check if the entity is pinned to a scheduled event."""
-    return ku.scheduled_event_uid is not None
+# File: /core/models/habit/habit.py (excerpt)
 
-# Instant parent check
-if ku.parent_uid:
-    print(f"This is a child of {ku.parent_uid}")
+class Habit(UserOwnedEntity):
+    @property
+    def is_from_path_step(self) -> bool:
+        """Check if this habit originated from a path step."""
+        return self.source_path_step_uid is not None
 ```
 
-#### Example 2: Simple Queries
+`Event.is_from_path_step` is the same property.
+
+#### Example 2: Simple Query
 
 ```python
-# Single query - find all subtasks
-subtasks = await backend.find_by(parent_uid=parent_uid)
+# File: /core/services/tasks/tasks_search_service.py (excerpt)
 
-# Single query - find entities pinned to an event
-pinned = await backend.find_by(scheduled_event_uid=event_uid)
+class TasksSearchService:
+    async def get_tasks_for_path_step(self, step_uid: str, user_uid: UserUID) -> Result[list[Task]]:
+        result = await find_all_by(
+            self.backend,
+            self.logger,
+            "Tasks for a path step",
+            source_path_step_uid=step_uid,
+            user_uid=user_uid,
+        )
+        if result.is_error:
+            return result
+        step_tasks = self._to_domain_models(result.value, TaskDTO, Task)
+        ...
+        return Result.ok(step_tasks)
 ```
+
+A path step is shared content, so the read is scoped to the viewer as well.
 
 #### Example 3: Pre-Save Validation
 
-```python
-async def create_task(self, task_request: TaskCreateRequest) -> Result[Ku]:
-    """Create task with instant validation."""
-
-    # Pattern 1: Instant validation (no DB query)
-    if (
-        task_request.due_date
-        and task_request.scheduled_date
-        and task_request.scheduled_date > task_request.due_date
-    ):
-        return Result.fail(Errors.validation(
-            "Scheduled after its due date", field="scheduled_date"
-        ))
-
-    # Create entity
-    result = await self.backend.create(ku)
-    return result
-```
-
-#### Example 4: Business Logic Methods
+A rule over the entity's own fields needs no read. The request model holds it, so a bad request is
+refused before any service runs:
 
 ```python
-@dataclass(frozen=True)
-class Ku:
-    parent_uid: str | None = None
-    scheduled_event_uid: str | None = None
-    source_path_step_uid: str | None = None
+# File: /core/models/task/task_request.py (excerpt)
 
-    @property
-    def is_from_path_step(self) -> bool:
-        """Check if this entity originated from a path step."""
-        return self.source_path_step_uid is not None
+class TaskCreateRequest(CreateRequestBase):
+    @model_validator(mode="after")
+    def validate_due_after_scheduled(self) -> TaskCreateRequest:
+        """Due date must not be before scheduled date."""
+        if self.due_date and self.scheduled_date and self.due_date < self.scheduled_date:
+            raise ValueError("Due date cannot be before scheduled date")
+        return self
 ```
 
 ---
 
-## Pattern 2: Graph-Native Queries
+## Pattern 2: Graph Reads
 
 ### What It Is
 
-Complex graph queries using **GraphIntelligenceService** and the shared
-`_CoreIntelligenceMixin.get_with_context`, where the **registry** (the domain config)
-supplies the edge vocabulary and infrastructure builds the Cypher (mechanism B):
-
-```python
-# Mechanism B (registry-sourced): the intelligence service delegates to its
-# UnifiedRelationshipService, which sources edges from the domain config's
-# cross_domain_relationship_types — no model-suggested intent, no per-service wiring.
-entity, context = (await self.relationships.get_with_context(uid, depth=2)).value
-
-# An explicit-intent traversal is still available for callers that want a specific lens:
-context = await graph_intelligence.query_with_intent(
-    domain=Domain.TASKS,
-    node_uid=uid,
-    intent=QueryIntent.PREREQUISITE,
-    depth=2,
-)
-```
+An edge is read by a query that infrastructure builds. The cross-domain reader is
+`get_with_context`, inherited by every Activity and curriculum intelligence service from
+`_CoreIntelligenceMixin`: it delegates to the domain's `UnifiedRelationshipService`, which
+traverses the registry's edge types for the domain. For an explicit lens, a caller passes a
+`QueryIntent` to `GraphIntelligenceService.query_with_intent`.
+[INTENT_BASED_TRAVERSAL](INTENT_BASED_TRAVERSAL.md) describes the engine.
 
 ### When to Use
 
 ✅ **Use Pattern 2 when you need**:
 
-1. **Multi-hop traversal** (prerequisites of prerequisites...)
-2. **Cross-domain analysis** (Task → Knowledge → Goal chains)
-3. **Hidden connections** (inferred relationships, patterns)
-4. **Analytics** (impact scores, relationship strength)
+1. **Any edge** (a parent, a goal a task contributes to, the knowledge it applies)
+2. **Multi-hop traversal** (prerequisites of prerequisites)
+3. **Cross-domain context** (Task → Knowledge → Goal)
+4. **Analytics** (scores over an entity's links)
 5. **Intelligence features** (Askesis context, recommendations)
-6. **Semantic queries** (REQUIRES_THEORETICAL_UNDERSTANDING)
-
-### Advantages
-
-| Benefit | Description |
-|---------|-------------|
-| **Deep Traversal** | Multi-hop relationships (N levels deep) |
-| **Cross-Domain** | Traverse Task → Knowledge → Goal seamlessly |
-| **Discovery** | Find hidden connections and patterns |
-| **Analytics** | Compute impact scores, relationship strength |
-| **Intelligence** | Rich context for AI/ML features |
-| **Semantic** | Type-aware relationship traversal |
 
 ### Architectural Separation
 
@@ -237,290 +176,109 @@ The **registry** supplies the edge vocabulary, infrastructure **builds queries**
 |---------------|----------|---------|
 | Source edge vocabulary | `DomainRelationshipConfig.cross_domain_relationship_types` | Registry single source of truth |
 | Build Cypher query | `semantic_queries.build_domain_context_with_paths()` | THE shared incident-edge-attributed producer (both graph readers); returns the center's owner's nodes and shared content only (published, under an owned center) |
-| Execute query | `GraphIntelligenceService.query_with_intent()` | Runs against Neo4j; intent slice from `cross_domain_backend._INTENT_EDGE_SETS` for non-registry callers |
-| Orchestrate flow | `_CoreIntelligenceMixin.get_with_context()` → `UnifiedRelationshipService.get_with_context()` | Combines all steps (mechanism B) |
+| Execute query | `GraphIntelligenceService.query_with_intent()` | Runs against Neo4j; with no `relationship_types`, the intent's edge list from `cross_domain_backend._INTENT_EDGE_SETS` |
+| Orchestrate flow | `_CoreIntelligenceMixin.get_with_context()` → `UnifiedRelationshipService.get_with_context()` | Reads the entity, then its registry-sourced context |
 
 This separation means domain models have zero Cypher dependencies — if the persistence layer changed from Neo4j to PostgreSQL, the domain models wouldn't need to change.
 
 ### Code Examples
 
-#### Example 1: Multi-Hop Dependencies
+#### Example 1: Cross-Domain Context
 
 ```python
-async def get_full_dependency_tree(self, task_uid: str) -> Result[dict]:
-    """Get complete dependency tree (3 levels deep)."""
+from core.models.enums import Domain
+from core.utils.result_simplified import Result
 
-    task_result = await self.backend.get(task_uid)
-    if task_result.is_error:
-        return task_result
+# The registry's edges for Tasks (TASKS_CONFIG.cross_domain_relationship_types), two hops
+result = await tasks_service.intelligence.get_with_context(task_uid, depth=2)
+if result.is_error:
+    return Result.fail(result)
 
-    task = task_result.value
-
-    # Pattern 2: Deep traversal via infrastructure
-    context_result = await self.graph_intelligence.query_with_intent(
-        domain=Domain.TASKS,
-        node_uid=task.uid,
-        intent=QueryIntent.PREREQUISITE,
-        depth=3
-    )
-
-    if context_result.is_error:
-        return context_result
-
-    context = context_result.value
-    return Result.ok({
-        'dependency_tree': context.all_nodes,
-        'total_depth': context.max_depth_reached,
-        'domains_involved': context.domains_involved
-    })
+task, context = result.value
+knowledge = context.get_nodes_by_domain(Domain.KNOWLEDGE)  # the Kus it reaches
+summary = context.get_summary()  # the counts, the domains involved, the depth reached
 ```
 
-#### Example 2: Completion Impact Analysis
+`GraphContext` (`core/models/graph_context.py`) holds `all_nodes`, `all_relationships`,
+`total_nodes`, `total_relationships`, `domains_involved` and `max_depth_reached`.
+
+#### Example 2: An Explicit Lens
 
 ```python
-async def analyze_completion_impact(self, task_uid: str) -> Result[dict]:
-    """Analyze what happens when task completes."""
+from core.models.enums import Domain
+from core.models.query_types import QueryIntent
 
-    task_result = await self.backend.get(task_uid)
-    if task_result.is_error:
-        return task_result
-
-    task = task_result.value
-
-    # Pattern 2: Cross-domain impact via graph intelligence
-    impact_result = await self.graph_intelligence.query_with_intent(
-        domain=Domain.TASKS,
-        node_uid=task.uid,
-        intent=QueryIntent.HIERARCHICAL,
-        depth=2
-    )
-
-    if impact_result.is_error:
-        return impact_result
-
-    impact = impact_result.value
-    return Result.ok({
-        'immediate_impact': {
-            'event': task.scheduled_event_uid,
-        },
-        'ripple_effects': impact.downstream_impacts,
-        'cross_domain_effects': impact.cross_domain_impacts,
-    })
+# PREREQUISITE follows REQUIRES_KNOWLEDGE / PREREQUISITE_FOR / ENABLES, three hops
+context_result = await graph_intel.query_with_intent(
+    domain=Domain.TASKS,
+    node_uid=task_uid,
+    intent=QueryIntent.PREREQUISITE,
+    depth=3,
+)
 ```
 
-#### Example 3: Knowledge Context for Askesis
+No caller selects a lens today: the context reader sends the registry's edges.
+
+#### Example 3: Knowledge Around a Center, for Askesis
 
 ```python
-async def get_task_context_for_askesis(
-    self,
-    task_uid: str,
-    include_deep_context: bool = True
-) -> Result[dict]:
-    """Get rich context for Askesis chatbot."""
+# File: /core/services/askesis/context_relevance_engine.py (excerpt)
 
-    # Pattern 1: Get task with direct relationships (single query)
-    task_result = await self.backend.get(task_uid)
-    if task_result.is_error:
-        return task_result
-
-    task = task_result.value
-
-    context = {
-        'task': task.to_dto().to_dict(),
-        'direct_relationships': {
-            'parent': task.parent_uid,
-            'event': task.scheduled_event_uid,
-        }
-    }
-
-    if not include_deep_context:
-        return Result.ok(context)
-
-    # Pattern 2: pass an explicit QueryIntent; infrastructure builds the query.
-    # (Cross-domain context callers should prefer get_with_context() — registry-sourced.)
-    graph_context_result = await self.graph_intelligence.query_with_intent(
-        domain=Domain.TASKS,
-        node_uid=task.uid,
-        intent=QueryIntent.RELATIONSHIP,
-        depth=2
-    )
-
-    if graph_context_result.is_error:
-        return graph_context_result
-
-    graph_context = graph_context_result.value
-    context.update({
-        'graph_context': {
-            'total_relationships': graph_context.total_relationships,
-            'domains_involved': graph_context.domains_involved,
-        }
-    })
-
-    return Result.ok(context)
-```
-
-#### Example 4: Cross-Domain Analytics
-
-```python
-async def analyze_learning_path(self, user_uid: UserUID) -> Result[dict]:
-    """Analyze user's learning path with cross-domain insights."""
-
-    # Pattern 1: Get user's active tasks (simple query)
-    tasks = await self.backend.find_by(
-        user_uid=user_uid,
-        status=EntityStatus.ACTIVE
-    )
-
-    analytics = {
-        'total_tasks': len(tasks),
-        'learning_tasks': sum(1 for t in tasks if t.source_path_step_uid),
-    }
-
-    # Pattern 2: Deep cross-domain analysis via infrastructure
-    learning_insights = []
-    for task in [t for t in tasks if t.source_path_step_uid]:
-        context_result = await self.graph_intelligence.query_with_intent(
-            domain=Domain.TASKS,
-            node_uid=task.uid,
-            intent=QueryIntent.RELATIONSHIP,
-            depth=3
+class ContextRelevanceEngine:
+    async def _published_knowledge_around(self, center_uid: str) -> Result[list[_ReachedKnowledge]]:
+        context_result = await self.graph_intel.get_entity_context(
+            EntityUID(center_uid), GraphDepth.DIRECT
         )
-
-        if context_result.is_ok:
-            context = context_result.value
-            learning_insights.append({
-                'task_uid': task.uid,
-                'knowledge_depth': context.total_nodes,
-            })
-
-    analytics['learning_insights'] = learning_insights
-    return Result.ok(analytics)
+        ...
 ```
+
+`get_entity_context` follows every edge type (`QueryIntent.RELATIONSHIP`). A read repeated for many
+entities runs a bounded number at once with `gather_bounded`, as
+`ActivityKnowledgeIntelligenceService.discover_learning_opportunities` does.
 
 ---
 
 ## Using Both Patterns Together
 
-The patterns are **complementary** - use them together for optimal results.
+### Example: Knowledge Impact of a Task
 
-### Example 1: Task Creation with Smart Validation
-
-```python
-async def create_task_with_validation(
-    self,
-    task_request: TaskCreateRequest
-) -> Result[Ku]:
-    """Create task using both patterns for comprehensive validation."""
-
-    # ========================================
-    # Pattern 1: Quick instant validations
-    # ========================================
-
-    # Instant check - no DB query
-    if (
-        task_request.due_date
-        and task_request.scheduled_date
-        and task_request.scheduled_date > task_request.due_date
-    ):
-        return Result.fail(Errors.validation(
-            "Scheduled after its due date", field="scheduled_date"
-        ))
-
-    # ========================================
-    # Pattern 2: Deep graph validations
-    # ========================================
-
-    # Only do deep validation if task has knowledge requirements
-    if task_request.source_path_step_uid:
-        context_result = await self.graph_intelligence.query_with_intent(
-            domain=Domain.CURRICULUM,
-            node_uid=task_request.source_path_step_uid,
-            intent=QueryIntent.PREREQUISITE,
-            depth=2
-        )
-
-        if context_result.is_ok and not context_result.value.all_prerequisites_available():
-            return Result.fail(
-                Errors.business("prerequisites_unmet", "Learning step has unmet prerequisites")
-            )
-
-    # ========================================
-    # Create task
-    # ========================================
-    result = await self.backend.create(ku)
-    return result
-```
-
-### Example 2: Cross-Domain Context (mechanism B — canonical)
+The task's own fields (Pattern 1) and the knowledge it links, read from its edges (Pattern 2).
+This method is staged: no door calls it yet (`PLANNED_METHODS`, `scripts/detect_bloat.py`).
 
 ```python
-# Canonical cross-domain context: get_with_context() is inherited from
-# _CoreIntelligenceMixin[T]. The edge vocabulary is registry-sourced from
-# DomainRelationshipConfig.cross_domain_relationship_types — no model method chooses an intent.
-async def get_smart_context(self, uid: str) -> Result[tuple[Entity, GraphContext]]:
-    """Registry-sourced cross-domain context (mechanism B)."""
-    return await self.get_with_context(uid, depth=2)
+# File: /core/services/tasks/_orchestration_mixin.py (excerpt)
+
+class _OrchestrationMixin:
+    async def analyze_task_knowledge_impact(self, task_uid: str) -> Result[dict[str, Any]]:
+        ...
+        task_result = await self.get_task(task_uid)
+        if task_result.is_error:
+            return Result.fail(task_result)
+
+        task = task_result.value
+
+        # GRAPH-NATIVE: Fetch relationship data from graph
+        rels = await TaskRelationships.fetch(task.uid, self.relationships)
+
+        knowledge_uids = rels.get_combined_knowledge_uids()
+        impact_analysis = {
+            "task_uid": task.uid,
+            "title": task.title,
+            "knowledge_complexity_score": task.calculate_knowledge_complexity(knowledge_uids),
+            "learning_impact_score": task.calculate_learning_impact(knowledge_uids),
+            "is_knowledge_bridge": task.is_knowledge_bridge(),
+            "validates_mastery": task.validates_knowledge_mastery(),
+            "combined_knowledge_uids": knowledge_uids,
+        }
+
+        return Result.ok(impact_analysis)
 ```
 
-For a **non-registry** caller that needs a specific lens, pass an explicit `QueryIntent`
-to the engine directly (the model no longer suggests one):
+### Depth on Demand
 
-```python
-async def get_explicit_context(self, uid: str) -> Result[dict]:
-    entity_result = await self.backend.get(uid)
-    if entity_result.is_error:
-        return entity_result
-    entity = entity_result.value
-
-    # Pattern 2: explicit intent → infrastructure builds the query.
-    # Slice resolved from cross_domain_backend._INTENT_EDGE_SETS.
-    return await self.graph_intelligence.query_with_intent(
-        domain=self.domain,
-        node_uid=entity.uid,
-        intent=QueryIntent.RELATIONSHIP,
-        depth=2,
-    )
-```
-
-### Example 3: Progressive Complexity
-
-```python
-async def get_dependencies(
-    self,
-    uid: str,
-    depth: str = 'shallow'  # 'shallow', 'medium', 'deep'
-) -> Result[dict]:
-    """Progressive complexity based on user needs."""
-
-    # Pattern 1: Always start with direct relationships (instant)
-    entity_result = await self.backend.get(uid)
-    if entity_result.is_error:
-        return entity_result
-    entity = entity_result.value
-
-    result = {
-        'parent': entity.parent_uid,
-        'event': entity.scheduled_event_uid,
-    }
-
-    # Shallow: Just direct relationships (Pattern 1 only)
-    if depth == 'shallow':
-        return Result.ok(result)
-
-    # Medium/Deep: Graph traversal via infrastructure (Pattern 2)
-    traversal_depth = 2 if depth == 'medium' else 4
-    context_result = await self.graph_intelligence.query_with_intent(
-        domain=self.domain,
-        node_uid=uid,
-        intent=QueryIntent.PREREQUISITE,
-        depth=traversal_depth
-    )
-
-    if context_result.is_ok:
-        result['dependency_tree'] = context_result.value.nodes
-
-    return Result.ok(result)
-```
+A reader that goes deeper takes `depth`. The `/api/{domain}/context` route reads it from the query
+string (default `GraphDepth.NEIGHBORHOOD`; below `GraphDepth.DIRECT` a 400, above
+`GraphDepth.MAXIMUM` the cap) and passes it to `get_with_context(uid, depth)`.
 
 ---
 
@@ -528,22 +286,14 @@ async def get_dependencies(
 
 | Use Case | Pattern | Why |
 |----------|---------|-----|
-| Check if entity has parent | **P1** | Instant check, no DB query |
-| Find all children | **P1** | Simple query, single hop |
-| Validate relationships before save | **P1** | Fast pre-save check |
-| Display card with direct links | **P1** | UI needs direct connections only |
-| Model business logic method | **P1** | Model can decide without DB |
-| Get full dependency tree | **P2** | Multi-hop traversal needed |
-| Analyze completion impact | **P2** | Cross-domain effects |
-| Find hidden knowledge connections | **P2** | Inferred relationships |
-| Askesis chatbot context | **P2** | Rich, deep context needed |
-| Learning path analytics | **P2** | Cross-domain analytics |
-| Relationship strength scoring | **P2** | Graph-wide analysis |
-| Get practice opportunities | **P2** | Semantic graph query |
-| Task creation validation (quick) | **P1** | Pre-save, instant |
-| Task creation validation (deep) | **P2** | Multi-hop prerequisite check |
-| Dashboard entity counts | **P1** | Simple aggregations |
-| Dashboard impact analysis | **P2** | Deep analytics |
+| Did this habit come from a path step? | **P1** | `source_path_step_uid` is stored |
+| A learner's tasks from one step | **P1** | One query on a stored field |
+| A rule over the entity's own fields | **P1** | The request model, before any read |
+| A task's parent or subtasks | **P2** | `HAS_SUBTASK` is an edge |
+| The goals a task contributes to | **P2** | `CONTRIBUTES_TO_GOAL` is an edge |
+| Cross-domain context | **P2** | `get_with_context`, registry edges |
+| Askesis knowledge around a center | **P2** | `get_entity_context` |
+| Knowledge impact of a task | **P1 + P2** | Its fields and its knowledge edges |
 
 ---
 
@@ -553,179 +303,26 @@ When reviewing code that accesses relationships, ask:
 
 ### Pattern 1 Usage
 
-- [ ] Is this a direct relationship check?
-- [ ] Does the model already have the UID field?
+- [ ] Is the field stored on the node (not in `RELATIONSHIP_SKIP_FIELDS`)?
 - [ ] Would a DB query be unnecessary overhead?
 - [ ] Is this for validation or business logic?
-- [ ] Is type safety important here?
 
-**If YES to most** → Pattern 1 is correct
+**If YES to all** → Pattern 1 is correct
 
 ### Pattern 2 Usage
 
-- [ ] Does this need multi-hop traversal?
-- [ ] Is this cross-domain analysis?
-- [ ] Are hidden connections needed?
-- [ ] Is this for analytics or intelligence?
-- [ ] Does this need semantic relationships?
-- [ ] Does the model express intent, with infrastructure building the query?
+- [ ] Is the relationship an edge?
+- [ ] Does this need multi-hop traversal or cross-domain context?
+- [ ] Do the edge types come from the registry, or from an explicit `QueryIntent`?
 
-**If YES to most** → Pattern 2 is correct
+**If YES** → Pattern 2 is correct
 
 ### Anti-Patterns
 
-- [ ] Using graph query for single-hop check (use Pattern 1)
-- [ ] Doing DB query when model already has UID (use Pattern 1)
-- [ ] Trying to traverse N-hops with only UIDs (use Pattern 2)
-- [ ] Missing deep validation for critical operations (use Pattern 2)
-- [ ] Not using model fields to optimize query intent (combine patterns)
+- [ ] Reading an edge-backed field off a read entity (`task.parent_uid` is always `None`)
+- [ ] A graph query for a fact the node stores (use Pattern 1)
+- [ ] A query per entity in a loop where one read serves them all
 - [ ] Domain model generating Cypher strings (move to infrastructure)
-
----
-
-## Pattern Annotations (Code Convention)
-
-### Docstring Pattern Badges
-
-Use **pattern badges** in docstrings to document which pattern(s) a method uses:
-
-| Badge | Meaning | When to Use |
-|-------|---------|-------------|
-| `[P1]` | Pattern 1 only | Method uses only relationship UIDs |
-| `[P2]` | Pattern 2 only | Method uses only graph queries |
-| `[P1 + P2]` | Both patterns | Method uses both patterns together |
-
-### Annotation Format
-
-**Pattern 1 Methods**:
-```python
-async def check_prerequisites(self, ku: Ku) -> bool:
-    """
-    [P1] Check if entity has a path step source.
-
-    Pattern 1 (Graph-Aware Models): Instant check using relationship UIDs.
-    For deep prerequisite analysis, use Pattern 2 via GraphIntelligenceService.
-    """
-    return ku.source_path_step_uid is not None
-```
-
-**Pattern 2 Methods**:
-```python
-async def analyze_dependencies(self, uid: str, depth: int = 3) -> Result[dict]:
-    """
-    [P2] Analyze full dependency tree.
-
-    Pattern 2 (Graph-Native Queries): Multi-hop traversal via GraphIntelligenceService.
-    Model expresses intent, infrastructure builds Cypher.
-    For direct relationship checks, use Pattern 1 model fields.
-    """
-    context_result = await self.graph_intelligence.query_with_intent(
-        domain=self.domain,
-        node_uid=uid,
-        intent=QueryIntent.PREREQUISITE,
-        depth=depth
-    )
-    return context_result
-```
-
-**Combined Pattern Methods**:
-```python
-async def create_with_validation(self, request: TaskCreateRequest) -> Result[Ku]:
-    """
-    [P1 + P2] Create entity with comprehensive validation.
-
-    Pattern 1: Quick instant validations (pre-save, no DB)
-    Pattern 2: Deep multi-hop prerequisite chain validation via infrastructure
-    """
-    # Pattern 1 validation
-    if request.parent_uid:
-        ...  # Instant check
-
-    # Pattern 2 validation
-    context = await self.graph_intelligence.query_with_intent(...)
-```
-
-### Domain Model Annotations
-
-Domain models express **intent**, not queries:
-
-```python
-@dataclass(frozen=True)
-class Ku:
-    """
-    Unified domain model with graph-aware relationships.
-
-    ## Graph Access Patterns
-
-    **Pattern 1 (Graph-Aware Models)**: Direct relationship UIDs
-    - Fields: parent_uid, scheduled_event_uid, source_path_step_uid
-    - Use for: Instant checks, validation, simple queries
-
-    **Pattern 2 (Graph-Native Queries)**: Graph intelligence via services
-    - Reader: get_with_context() (mechanism B) — registry-sourced edge vocabulary
-    - Infrastructure builds HOW (Cypher generation in graph_traversal module)
-    - Use for: Multi-hop traversal, cross-domain analysis, Askesis context
-    """
-    uid: str
-    title: str
-    parent_uid: str | None = None         # Pattern 1 field
-    scheduled_event_uid: str | None = None # Pattern 1 field
-```
-
-### Code Review Pattern Badges
-
-When reviewing pull requests, use pattern badges in review comments:
-
-```markdown
-**[P1]** This should use model UIDs instead of a graph query:
-- Current: `context = await graph_intelligence.query_with_intent(uid, depth=1)`
-- Suggested: `has_parent = ku.parent_uid is not None`
-
-**[P2]** This needs multi-hop traversal, not just UIDs:
-- Current: Looping through UIDs with N+1 queries
-- Suggested: `await graph_intelligence.query_with_intent(node_uid=uid, intent=QueryIntent.PREREQUISITE, depth=3)`
-
-**[P1 + P2]** Good pattern integration! Quick check followed by deep analysis.
-```
-
-### Example: Fully Annotated Service Method
-
-```python
-class TasksService:
-    async def get_with_context(
-        self,
-        uid: str,
-        depth: int = 2
-    ) -> Result[tuple[Ku, GraphContext]]:
-        """
-        [P1 + P2] Get task with full graph context.
-
-        Pattern 1: direct relationship UID fields for instant checks
-        Pattern 2: registry-sourced traversal via GraphIntelligenceService
-
-        This achieves 8-10x performance improvement over sequential queries.
-        """
-        # Pattern 1: Get entity with direct relationships
-        entity_result = await self.backend.get(uid)
-        if entity_result.is_error:
-            return entity_result
-
-        entity = entity_result.value
-
-        # Pattern 2: registry-sourced intent (or pass an explicit QueryIntent for a
-        # non-registry lens). Infrastructure builds and executes the query.
-        graph_context_result = await self.graph_intel.query_with_intent(
-            domain=Domain.TASKS,
-            node_uid=uid,
-            intent=QueryIntent.RELATIONSHIP,
-            depth=depth
-        )
-
-        if graph_context_result.is_error:
-            return graph_context_result
-
-        return Result.ok((entity, graph_context_result.value))
-```
 
 ---
 
@@ -734,47 +331,21 @@ class TasksService:
 ### Pattern 1 Performance
 
 **Optimal for**:
-- Instant checks (O(1) - no DB query)
-- Simple queries (1 DB query, single table)
-- High-frequency operations (API responses, UI updates)
+- Instant checks (no DB query)
+- Simple queries (one query on a stored property)
 - Validation (pre-save, no round-trip)
 
-**Not suitable for**:
-- Multi-hop traversal (would need N queries)
-- Cross-domain analysis (need joins/traversal)
-- Hidden connection discovery (UIDs don't show inferred links)
+**Not suitable for**: anything stored as an edge.
 
 ### Pattern 2 Performance
 
 **Optimal for**:
-- Complex graph queries (single optimized query vs N queries)
-- Cross-domain analysis (single traversal vs multiple joins)
-- Analytics (aggregate across graph efficiently)
-- Rare but important operations (detailed analysis, AI features)
+- Multi-hop traversal (one query instead of a query per hop)
+- Cross-domain context (one traversal)
+- Analytics over an entity's links
 
-**Not suitable for**:
-- High-frequency checks (DB query overhead)
-- Simple direct relationships (unnecessary complexity)
-- Pre-save validation (adds latency)
-
-### Optimization Strategy
-
-**Hot Path** (high frequency):
-```python
-# Use Pattern 1 - instant, no DB overhead
-if ku.parent_uid is not None:
-    return "Entity has parent"
-```
-
-**Cold Path** (low frequency, high value):
-```python
-# Use Pattern 2 - comprehensive but slower
-context = await graph_intelligence.query_with_intent(
-    domain=Domain.TASKS, node_uid=uid,
-    intent=QueryIntent.RELATIONSHIP, depth=3
-)
-return context
-```
+**Costs**: a graph query per read; a read repeated for many entities runs a bounded number at once
+(`gather_bounded`).
 
 ---
 
@@ -782,102 +353,66 @@ return context
 
 ### From Pattern 1 to Pattern 2
 
-If you find yourself doing multiple Pattern 1 queries in a loop, consider Pattern 2:
+A field the mapper skips is not on the node. A read entity carries one only where its read derives
+it from the edge (a task's `contributes_to_goal_uid`, by `enrich_with_goal_links`), and no read
+derives `parent_uid`:
 
-**Anti-pattern** (N+1 queries):
 ```python
-# Bad: Multiple DB queries in a loop
-for uid in entity.related_uids:
-    related = await self.backend.get(uid)
-    for nested_uid in related.related_uids:
-        nested = await self.backend.get(nested_uid)
+# Bad: parent_uid is an edge, never on the node, so this is always None
+parent_uid = task.parent_uid
 ```
 
-**Better** (single graph query):
 ```python
-# Good: Single graph query via infrastructure
-context = await self.graph_intelligence.query_with_intent(
-    domain=self.domain,
-    node_uid=entity.uid,
-    intent=QueryIntent.PREREQUISITE,
-    depth=3
-)
-# Returns entire tree in one query
+# Good: the edge, read
+parent_result = await tasks_service.get_parent_task(task.uid)
 ```
 
 ### From Pattern 2 to Pattern 1
 
-If you find yourself doing complex queries for simple checks, use Pattern 1:
+A graph query for a fact the node stores:
 
-**Anti-pattern** (unnecessary graph query):
 ```python
-# Bad: Complex query for simple check
-context = await graph_intelligence.query_with_intent(
-    domain=Domain.TASKS, node_uid=uid, intent=QueryIntent.HIERARCHICAL, depth=1
-)
-has_parent = len(context.parents) > 0
-```
-
-**Better** (instant check):
-```python
-# Good: Instant model check
-has_parent = ku.parent_uid is not None
+# Good: the stored field, no query
+from_step = habit.is_from_path_step
 ```
 
 ---
 
 ## FAQ
 
-### Q: When should I add a new UID field vs. using queries?
+### Q: When should I add a new UID field vs. using an edge?
 
-**A:** Add UID field (Pattern 1) if:
-- Relationship is **direct and frequently accessed**
-- You need **instant validation** or business logic
-- It's a **1:1 or 1:many direct relationship**
-
-Use queries only (Pattern 2) if:
-- Relationship is **inferred or computed**
-- Only needed for **analytics/intelligence**
-- Traversal is **complex or semantic**
+**A:** An edge, unless the fact is a stamp the entity carries for life and reads constantly, as
+`source_path_step_uid` is. The graph-native rule is that a relationship is an edge: a field kept
+on the model for create input belongs in `RELATIONSHIP_SKIP_FIELDS`, and the create path writes
+the edge.
 
 ### Q: Can I mix both patterns in the same method?
 
-**A:** Yes! This is encouraged. Use Pattern 1 for quick checks, then Pattern 2 for deep analysis when needed.
-
-```python
-# Pattern 1: Quick check
-if ku.parent_uid is None:
-    return Result.ok("Can start immediately")
-
-# Pattern 2: Deep analysis if needed (explicit intent; or use get_with_context())
-context = await self.graph_intelligence.query_with_intent(
-    domain=self.domain, node_uid=ku.uid,
-    intent=QueryIntent.PREREQUISITE, depth=2
-)
-return Result.ok(context)
-```
+**A:** Yes: `analyze_task_knowledge_impact` (above) scores a task from its fields and from the
+knowledge edges it reads.
 
 ### Q: How do I decide query depth for Pattern 2?
 
-**A:** Use business rules:
+**A:** Use the `GraphDepth` constants (`core/constants.py`):
 
-- **Depth 1**: Immediate neighbors only
-- **Depth 2**: Neighbors + their neighbors (most common)
-- **Depth 3**: Three hops (comprehensive analysis)
-- **Depth 4+**: Rare, for full graph analysis
-
-**Default to depth=2** unless you have a specific reason for more or less.
+- **`DIRECT` (1)**: Immediate neighbors only
+- **`NEIGHBORHOOD` (2)**: Neighbors + their neighbors — `get_with_context`'s default
+- **`DEFAULT` (3)**: Rich context
+- **`PREREQUISITE_CHAIN` (5)**: Prerequisite chains
+- **`MAXIMUM` (10)**: The cap the context route accepts
 
 ### Q: Should domain models build Cypher queries?
 
-**A:** No. The *intent* (which edge types to traverse) is registry-sourced from `DomainRelationshipConfig.cross_domain_relationship_types`; a non-registry caller passes a `QueryIntent` enum explicitly. Infrastructure (`graph_traversal.build_graph_context_query()`, `GraphIntelligenceService`) translates intent into Cypher. This keeps the core free of persistence technology dependencies. (The former model method `get_suggested_query_intent()` was deleted in #241.)
+**A:** No. The edge types come from the registry (`DomainRelationshipConfig.cross_domain_relationship_types`)
+or from a `QueryIntent` a caller passes, and infrastructure turns them into Cypher
+(`build_domain_context_with_paths`, run by `GraphIntelligenceService.query_with_intent`). This keeps
+the core free of persistence technology dependencies.
 
 ### Q: What if a relationship doesn't exist in the model?
 
-**A:** Check if it should:
-- If it's **direct and frequently used** → Add to model (Pattern 1)
-- If it's **inferred or rare** → Use queries only (Pattern 2)
-- If it's **cross-domain** → Definitely Pattern 2
+**A:** Then it is an edge, read by Pattern 2. A new relationship is an edge and a registry entry
+(`core/models/relationship_registry.py`), not a model field.
 
 ### Q: How do I test Pattern 2 code?
 
@@ -940,8 +475,7 @@ async def test_task_context_traverses_the_registry_vocabulary(mock_graph_intelli
 
 ## Related Documentation
 
-- **Query Infrastructure**: `/adapters/persistence/neo4j/query/graph_traversal.py` (Pure Cypher query builder)
-- **Graph Intelligence**: `/core/services/infrastructure/graph_intelligence_service.py` (`query_with_intent`); cross-domain reader `core/services/intelligence/_core_intelligence_mixin.py` (`get_with_context`, mechanism B)
-- **Domain Models**: `/core/models/ku/ku.py` (Unified Ku model)
+- **Query Infrastructure**: `/adapters/persistence/neo4j/query/cypher/semantic_queries.py` (`build_domain_context_with_paths`, the context producer); `/adapters/persistence/neo4j/cross_domain_backend.py` (`_INTENT_EDGE_SETS`)
+- **Graph Intelligence**: `/core/services/infrastructure/graph_intelligence_service.py` (`query_with_intent`, `get_entity_context`); cross-domain reader `core/services/intelligence/_core_intelligence_mixin.py` (`get_with_context`)
+- **The skipped fields**: `/adapters/persistence/neo4j/neo4j_mapper.py` (`RELATIONSHIP_SKIP_FIELDS`)
 - **CLAUDE.md**: Section on "Search & Query Architecture"
-

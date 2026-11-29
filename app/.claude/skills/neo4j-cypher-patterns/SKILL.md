@@ -571,5 +571,5 @@ This skill has no prerequisites. It is a foundational pattern.
 
 - `/docs/patterns/query_architecture.md` - Query architecture documentation
 - `/docs/patterns/CYPHER_VS_APOC_STRATEGY.md` - Why APOC is not in the product runtime
-- `/docs/patterns/GRAPH_ACCESS_PATTERNS.md` - Registry-sourced cross-domain context (mechanism B)
+- `/docs/patterns/GRAPH_ACCESS_PATTERNS.md` - A stored property vs an edge read: which relationships a model carries, and `get_with_context` for the rest
 - `/core/models/relationship_names.py` - RelationshipName enum (source of truth)

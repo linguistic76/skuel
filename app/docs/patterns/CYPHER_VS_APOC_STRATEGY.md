@@ -1,6 +1,6 @@
 ---
 title: 'Pure Cypher vs APOC: Strategic Decision Guide'
-updated: 2026-10-23
+updated: 2026-11-29
 status: current
 category: patterns
 tags: [apoc, cypher, patterns, strategy]
@@ -77,8 +77,7 @@ runtime.
 > automated gate — only the server allowlist would still permit it, and only for that one
 > namespace. Nothing in the product calls APOC today, so treat any such call as a
 > deliberate architectural reversal requiring review, not as a permitted default.
-> This is the one APOC gap with no automated control; `CODE_REVIEW_CHECKLIST.md` carries
-> it as a manual check.
+> This is the one APOC gap with no automated control: nothing checks it.
 
 ---
 
