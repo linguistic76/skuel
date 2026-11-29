@@ -75,6 +75,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
     from core.ports.infrastructure_protocols import EventBusOperations
+    from core.services.infrastructure.graph_intelligence_service import GraphIntelligenceService
     from core.services.user.unified_user_context import UserContext
 
 
@@ -132,7 +133,7 @@ class UnifiedRelationshipService[
         self,
         backend: Ops,
         config: DomainRelationshipConfig,
-        graph_intel: Any | None = None,
+        graph_intel: GraphIntelligenceService | None = None,
         event_bus: EventBusOperations | None = None,
     ) -> None:
         """

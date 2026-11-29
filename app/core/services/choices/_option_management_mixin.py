@@ -10,13 +10,14 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
     from core.models.choice.choice import Choice
     from core.models.choice.choice_request import ChoiceEvaluationRequest, ChoiceOptionRequest
+    from core.services.choices.choices_core_service import ChoicesCoreService
 
 
 class _OptionManagementMixin:
@@ -28,7 +29,7 @@ class _OptionManagementMixin:
     """
 
     # Populated by ChoicesService.__init__
-    core: Any
+    core: ChoicesCoreService
 
     # ========================================================================
     # OPTION MANAGEMENT - Delegate to ChoicesCoreService

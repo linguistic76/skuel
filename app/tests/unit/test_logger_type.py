@@ -9,12 +9,16 @@ scripts) comes from it: a ``logging.getLogger`` logger skips the structlog proce
 ``logging.getLogger`` call in those trees is ``core/utils/logging.py``'s, which sets third-party
 namespaces' levels.
 
-Two other names would type-check a SKUEL logger wrongly and are held out of the tree here:
+Three other annotations would type-check a SKUEL logger wrongly and are held out of the tree
+here:
 
 - ``logging.Logger`` refuses the keyword fields of a structured call and admits calls the
   structlog logger lacks.
 - ``structlog.BoundLogger`` resolves every log method through ``__getattr__`` to ``Any``, so no
   log call through it is checked.
+- ``Any`` (or ``Any | None``) on a logger name checks no call through it. The one logger-named
+  argument that is any logger at all, a structlog processor's first, takes structlog's own name
+  for it, ``WrappedLogger``.
 
 A ``# type: ignore`` on a logger assignment hides a wrong declaration; the tree holds none.
 
@@ -49,6 +53,7 @@ _BOUND_LOGGER = re.compile(r"\bBoundLogger\b")
 _STDLIB_LOGGER = re.compile(r"\blogging\.Logger\b")
 _BARE_LOGGER = re.compile(r"\bLogger\b")
 _LOGGER_NAME = re.compile(r"^_?(event_)?(logger|log)$")
+_ANY = frozenset({"Any", "typing.Any", "Any | None", "None | Any"})
 
 
 def _imports_stdlib_logger_name(tree: ast.Module) -> bool:
@@ -93,13 +98,14 @@ def _annotations(tree: ast.Module) -> list[tuple[int, str, str]]:
 
 
 def false_logger_annotations(source: str, rel_path: str) -> list[str]:
-    """Annotations naming ``structlog.BoundLogger`` or a stdlib ``Logger``."""
+    """Annotations naming ``structlog.BoundLogger`` or a stdlib ``Logger``, and ``Any`` on a logger."""
     tree = ast.parse(source)
     bare_is_stdlib = _imports_stdlib_logger_name(tree)
     hits: list[str] = []
     for line, name, text in _annotations(tree):
         stdlib = _STDLIB_LOGGER.search(text) or (bare_is_stdlib and _BARE_LOGGER.search(text))
-        if _BOUND_LOGGER.search(text) or stdlib:
+        typed_any = _LOGGER_NAME.match(name) is not None and text in _ANY
+        if _BOUND_LOGGER.search(text) or stdlib or typed_any:
             hits.append(f"{rel_path}:{line} {name}: {text}")
     return hits
 
@@ -263,16 +269,27 @@ class Host:
     other: Logger
 
 def helper(log: structlog.BoundLogger, event_logger: Logger | None = None) -> None: ...
+
+class Mixin:
+    logger: Any
+
+def processor(_logger: Any | None, name: str) -> None: ...
 """
 
 _TRUE_TYPES = """
 from structlog.typing import FilteringBoundLogger
 from core.services.whole_set_read import WarningLogger
 
+from structlog.typing import WrappedLogger
+from typing import Any
+
 class Host:
     logger: FilteringBoundLogger
+    payload: Any
 
 def helper(logger: FilteringBoundLogger | None, w: WarningLogger) -> None: ...
+
+def processor(_logger: WrappedLogger, _method_name: Any, event_dict: Any) -> None: ...
 """
 
 
@@ -283,6 +300,8 @@ def test_control_false_types_are_flagged() -> None:
         "other: Logger",
         "log: structlog.BoundLogger",
         "event_logger: Logger | None",
+        "logger: Any",
+        "_logger: Any | None",
     ]
 
 

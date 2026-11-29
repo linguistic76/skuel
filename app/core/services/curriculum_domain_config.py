@@ -83,8 +83,8 @@ class CurriculumCommonSubServices(Generic[T_Intelligence]):
         self.intelligence = common.intelligence # MyPy knows this is KuIntelligenceService
     """
 
-    core: Any
-    search: Any
+    core: KuCoreService
+    search: KuSearchService
     relationships: UnifiedRelationshipService
     intelligence: T_Intelligence
 

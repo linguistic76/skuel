@@ -16,10 +16,13 @@ from typing import TYPE_CHECKING, Any
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
+    from structlog.typing import FilteringBoundLogger
+
     from core.models.goal.goal import Goal
     from core.models.goal.goal_request import GoalCreateRequest
     from core.services.goals.goals_core_service import GoalsCoreService
     from core.services.goals_types import GoalFeasibilityAssessment
+    from core.services.relationships import UnifiedRelationshipService
     from core.services.user import UserContext
 
 
@@ -33,8 +36,10 @@ class _OrchestrationMixin:
 
     # Populated by GoalsService.__init__ / BaseService
     core: GoalsCoreService
-    relationships: Any
-    logger: Any
+    # boundary: service-registry — the facade holds the relationship service the
+    # factory builds as UnifiedRelationshipService[Any, Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any, Any]
+    logger: FilteringBoundLogger
 
     async def create_goal_with_context(
         self, goal_data: GoalCreateRequest, user_context: UserContext

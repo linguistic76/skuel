@@ -8,12 +8,12 @@ Provides:
     batch_get_related_uids: Get related UIDs for multiple entities
 
 Requires on concrete class:
-    config, backend, logger (set by UnifiedRelationshipService.__init__)
+    config, backend (set by UnifiedRelationshipService.__init__)
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from core.ports.base_protocols import BackendOperations
 from core.services.relationships._keyed_read import resolve_keyed_read
@@ -21,6 +21,8 @@ from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from core.models.relationship_registry import DomainRelationshipConfig
 
 
@@ -33,19 +35,17 @@ class BatchOperationsMixin[Ops: BackendOperations]:
     Requires on concrete class:
         config: DomainRelationshipConfig
         backend: Protocol-based backend
-        logger: Logger instance
     """
 
     # Provided by UnifiedRelationshipService.__init__ — declared for mypy
     config: DomainRelationshipConfig
     backend: Ops
-    logger: Any
 
     @with_error_handling("batch_get_related_uids", error_type="database")
     async def batch_get_related_uids(
         self,
         relationship_key: str,
-        entity_uids: list[str],
+        entity_uids: Sequence[str],
     ) -> Result[dict[str, list[str]]]:
         """
         Get related entity UIDs for multiple entities in a single query.
@@ -69,7 +69,7 @@ class BatchOperationsMixin[Ops: BackendOperations]:
             return Result.ok({})
 
         return await self.backend.batch_get_related_uids(
-            entity_uids=entity_uids,
+            entity_uids=list(entity_uids),
             relationship_type=read.value.spec.relationship,
             direction=read.value.spec.direction,
             properties=read.value.properties,

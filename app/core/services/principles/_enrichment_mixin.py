@@ -10,10 +10,18 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from core.models.type_hints import UserUID
 from core.utils.result_simplified import Result
+
+if TYPE_CHECKING:
+    from structlog.typing import FilteringBoundLogger
+
+    from core.services.principles.principles_alignment_service import (
+        PrinciplesAlignmentService,
+    )
+    from core.services.principles.principles_core_service import PrinciplesCoreService
 
 
 class _EnrichmentMixin:
@@ -25,11 +33,9 @@ class _EnrichmentMixin:
     """
 
     # Populated by PrinciplesService.__init__
-    core: Any
-    search: Any
-    alignment: Any
-    intelligence: Any
-    logger: Any
+    core: PrinciplesCoreService
+    alignment: PrinciplesAlignmentService
+    logger: FilteringBoundLogger
 
     # ========================================================================
     # ANALYTICS

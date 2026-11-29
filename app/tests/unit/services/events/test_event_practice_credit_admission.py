@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -20,6 +21,9 @@ from core.models.event.event_request import EventCreateRequest
 from core.services.events._orchestration_mixin import _OrchestrationMixin
 from core.services.events.events_core_service import EventsCoreService
 from core.utils.result_simplified import Errors, Result
+
+if TYPE_CHECKING:
+    from core.ports.infrastructure_protocols import EventBusOperations
 
 USER = "user_1"
 KU = "ku.a"
@@ -72,7 +76,10 @@ class _Host(_OrchestrationMixin):
         self.mock.get_published_uids_batch = AsyncMock(
             return_value=Result.ok(frozenset({KU, STEP, TASK}))
         )
-        self.event_bus = _Bus()
+        # The fake kept under its own name: the mixin types ``event_bus`` as the
+        # protocol, which has no ``published``.
+        self.bus = _Bus()
+        self.event_bus = cast("EventBusOperations", self.bus)
         self.logger = MagicMock()
 
 
@@ -102,7 +109,7 @@ async def test_only_admitted_knowledge_is_credited_once_each() -> None:
     )
 
     assert result.is_ok, result
-    assert _credited(host.event_bus) == [KU, STEP]
+    assert _credited(host.bus) == [KU, STEP]
     host.mock.get_owner_uids_batch.assert_awaited_once()
 
 
@@ -114,7 +121,7 @@ async def test_a_failed_endpoint_read_credits_nothing_and_still_creates_the_even
     result = await host.create_event_with_context(_request(KU, STEP), context)
 
     assert result.is_ok, result
-    assert _credited(host.event_bus) == []
+    assert _credited(host.bus) == []
 
 
 @pytest.mark.asyncio
@@ -125,5 +132,5 @@ async def test_no_knowledge_reads_nothing() -> None:
     result = await host.create_event_with_context(_request(), context)
 
     assert result.is_ok, result
-    assert _credited(host.event_bus) == []
+    assert _credited(host.bus) == []
     host.mock.get_owner_uids_batch.assert_not_awaited()

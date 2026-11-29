@@ -20,12 +20,16 @@ from core.utils.timestamp_helpers import as_stored_clock, day_of, local_day_boun
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
+    from structlog.typing import FilteringBoundLogger
+
     from core.models.habit.habit_request import (
         DeleteHabitReminderRequest,
         SetHabitReminderRequest,
         TrackHabitRequest,
         UntrackHabitRequest,
     )
+    from core.services.habits.habits_completion_service import HabitsCompletionService
+    from core.services.habits.habits_core_service import HabitsCoreService
 
 
 class _CompletionMixin:
@@ -37,9 +41,9 @@ class _CompletionMixin:
     """
 
     # Populated by HabitsService.__init__
-    core: Any
-    completions: Any
-    logger: Any
+    core: HabitsCoreService
+    completions: HabitsCompletionService
+    logger: FilteringBoundLogger
 
     # ========================================================================
     # COMPLETION TRACKING - Delegate to HabitsCompletionService

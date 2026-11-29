@@ -194,6 +194,12 @@ class _{Theme}Mixin:
     get_entity: Callable[[EntityUID], Awaitable[Result[Entity | None]]]
 ```
 
+Two tests hold both rules under `core/services/`, each against the sites it names:
+`tests/unit/services/test_declaration_only_any.py` refuses any other declaration typed `Any` or
+`Any | None` (the two it names are `CommonSubServices` slots, each tagged `# boundary:`), and
+`tests/unit/services/test_mixin_declarations_are_read.py` refuses any other declaration no
+method of its mixin reads (the five it names are in the ADR-031 `BaseService` mixin family).
+
 ### Intelligence mixin — host `{Domain}IntelligenceService`
 
 ```python

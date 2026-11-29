@@ -27,12 +27,19 @@ from core.utils.decorators import requires_graph_intelligence, with_error_handli
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
+    from structlog.typing import FilteringBoundLogger
+
     from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType
+    from core.models.enums import Domain
     from core.models.graph_context import GraphContext
     from core.models.protocols import DomainModelProtocol
     from core.models.relationship_registry import (
         DomainRelationshipConfig,
         UnifiedRelationshipDefinition,
+    )
+    from core.services.infrastructure.graph_intelligence_service import GraphIntelligenceService
+    from core.services.infrastructure.semantic_relationship_linker import (
+        SemanticRelationshipLinker,
     )
     from core.services.relationships.path_aware_factory import CrossContext
 
@@ -138,10 +145,12 @@ class IntelligenceMixin[Ops: BackendOperations]:
     # Provided by UnifiedRelationshipService.__init__ — declared for mypy
     config: DomainRelationshipConfig
     backend: Ops
-    logger: Any
-    graph_intel: Any | None
-    semantic_helper: Any | None
-    _domain: Any
+    logger: FilteringBoundLogger
+    graph_intel: GraphIntelligenceService | None
+    # boundary: service-registry — the shell builds the linker over its own Model and
+    # DTO, and every factory builds the shell as UnifiedRelationshipService[Any, Any, Any].
+    semantic_helper: SemanticRelationshipLinker[Any, Any] | None
+    _domain: Domain
 
     def _context_to_domain_model(self, data: Any) -> Any:
         """Provided by shell — converts raw data to domain model."""

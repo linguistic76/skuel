@@ -45,6 +45,7 @@ from core.models.relationship_registry import (
     HABITS_CONFIG,
     PRINCIPLES_CONFIG,
     TASKS_CONFIG,
+    DomainRelationshipConfig,
 )
 
 # Domain configs (direct from registry — no intermediate translation)
@@ -152,7 +153,7 @@ class ActivityDomainConfig:
     learning_class: _LearningFactory
 
     # Relationship config
-    relationship_config: Any
+    relationship_config: DomainRelationshipConfig
 
     # Domain metadata
     domain_name: str
@@ -229,11 +230,8 @@ class CommonSubServices(Generic[T_Core, T_Search, T_Intelligence]):
     """
     Container for common sub-services created by the factory.
 
-    Generic over T_Core, T_Search, and T_Intelligence to preserve concrete
-    service/protocol types — so wiring mismatches (e.g., the registry returning
-    the wrong class for a given domain key) are caught by mypy.
-
-    Facades annotate the full three-arg form:
+    Generic over T_Core, T_Search, and T_Intelligence so a facade states the types it
+    reads from the container. Facades annotate the full three-arg form:
 
         common: CommonSubServices[
             PrinciplesCoreService, PrinciplesSearchOperations, PrinciplesIntelligenceService
@@ -242,10 +240,12 @@ class CommonSubServices(Generic[T_Core, T_Search, T_Intelligence]):
         self.search = common.search  # typed as PrinciplesSearchOperations
         self.intelligence = common.intelligence  # PrinciplesIntelligenceService | None
 
-    ``event_handler`` and ``learning`` stay ``Any``
-    for now — parametrizing every slot would require five more type vars with
-    marginal benefit; the two most-called slots (``core``, ``search``) are
-    where silent-cast bugs would hurt most.
+    The annotation is a statement, not a check: the factory returns
+    ``CommonSubServices[Any, Any, Any]`` because every registry slot returns ``Any``,
+    so mypy accepts any annotation here. A slot refuses a class the factory cannot
+    construct, not another domain's class registered under this key.
+    ``event_handler`` and ``learning`` are ``Any`` for the same reason; each facade
+    names the type it reads them as.
 
     ``core``, ``search``, ``relationships``, ``event_handler`` and ``learning`` are
     always built. ``intelligence`` is None for a domain whose config declares no
@@ -257,8 +257,8 @@ class CommonSubServices(Generic[T_Core, T_Search, T_Intelligence]):
     search: T_Search
     relationships: UnifiedRelationshipService
     intelligence: T_Intelligence | None
-    event_handler: Any
-    learning: Any
+    event_handler: Any  # boundary: service-registry — the registry slot returns Any
+    learning: Any  # boundary: service-registry — the registry slot returns Any
     knowledge_intelligence: KnowledgeIntelligenceOperations
 
 

@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from core.utils.result_simplified import Result
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from core.models.task.task import Task
+    from core.services.relationships import UnifiedRelationshipService
 
 
 class _OrchestrationMixin:
     """Orchestration methods for TasksService."""
 
-    relationships: Any
-    get_task: Any  # Provided by TasksService facade
+    # boundary: service-registry — the facade holds the relationship service the
+    # factory builds as UnifiedRelationshipService[Any, Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any, Any]
+    get_task: Callable[[str], Awaitable[Result[Task]]]  # Provided by TasksService facade
 
     async def analyze_task_knowledge_impact(self, task_uid: str) -> Result[dict[str, Any]]:
         """

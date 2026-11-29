@@ -13,7 +13,10 @@ Pattern:
 """
 
 from dataclasses import dataclass, field, fields
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from core.models.choice.choice import Choice
 
 
 @dataclass(frozen=True)
@@ -149,7 +152,7 @@ class DecisionIntelligence:
         graph_context: Graph context with path-aware intelligence
     """
 
-    choice: Any
+    choice: Choice
     context: DecisionContext
     impact: DecisionImpact
     decision_analysis: DecisionAnalysis
@@ -248,7 +251,7 @@ class ChoiceImpactAnalysis:
         graph_context: Graph context with path-aware intelligence
     """
 
-    choice: Any
+    choice: Choice
     impact_summary: ImpactSummary
     domain_impact: DomainImpactBreakdown
     risk_assessment: RiskAssessment
