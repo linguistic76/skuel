@@ -1,6 +1,6 @@
 ---
 title: UnifiedRelationshipService - Configuration-Driven Relationships
-updated: 2026-11-24
+updated: 2026-11-29
 category: patterns
 related_skills:
 - base-analytics-service
@@ -521,23 +521,45 @@ rule replaced.
 ### Semantic Operations
 
 ```python
-# Create a semantic relationship
-await service.create_semantic_relationship(
-    "task.123",
-    "ku.python",
-    semantic_type=SemanticRelationshipType.APPLIES_KNOWLEDGE,
+from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType
+
+# Write a semantic relationship: edge type APPLIES_KNOWLEDGE, predicate cross:applies_knowledge_to
+await tasks_service.relationships.create_semantic_relationship(
+    task_uid,
+    "ku.python.functions",
+    semantic_type=SemanticRelationshipType.APPLIES_KNOWLEDGE_TO,
     confidence=0.9,
     notes="seen in code review",
 )
 
-# Entities connected to a target by confident semantic edges
-rels = await service.find_by_semantic_filter(
-    "ku.python",
+# The user's tasks connected to the Ku by confident semantic edges
+tasks = await tasks_service.relationships.find_by_semantic_filter(
+    "ku.python.functions",
     user_uid,
     min_confidence=0.8,
-    semantic_types=[SemanticRelationshipType.APPLIES_KNOWLEDGE],
+    semantic_types=[SemanticRelationshipType.APPLIES_KNOWLEDGE_TO],
 )
 ```
+
+#### What a semantic edge carries
+
+`create_semantic_relationship` hands the write to the service's `SemanticRelationshipLinker`
+(`core/services/infrastructure/semantic_relationship_linker.py`), which writes one edge:
+
+- **Type:** `semantic_type.to_neo4j_name()`, a `RelationshipName`. The mapping is many-to-one, and
+  the predicate's name is often not the edge's: `REQUIRES_THEORETICAL_UNDERSTANDING` →
+  `REQUIRES_KNOWLEDGE`, `BUILDS_MENTAL_MODEL` → `RELATED_TO`, `APPLIES_KNOWLEDGE_TO` →
+  `APPLIES_KNOWLEDGE`. A predicate's name is no `RelationshipName` member, so an edge of that type
+  is outside the graph contract (SKUEL030 flags one written in persistence-layer Cypher).
+- **Properties:** `semantic_type` (the precise predicate, e.g. `cross:applies_knowledge_to`),
+  `confidence`, `strength` (1.0), `source`, `created_at`, and `notes` when given.
+- **Provenance:** `source` is the domain's tag, `{domain}_service_explicit` (e.g.
+  `tasks_service_explicit`).
+
+The write merges on the pair and the edge type. Linking a pair again revises its edge, and so
+does a second predicate that maps onto the same edge type between the same pair: it replaces the
+first one's `semantic_type`. `build_semantic_merge` (`query/cypher/semantic_queries.py`) would
+keep the two as two edges, because `semantic_type` is part of its merge, but no writer calls it.
 
 ### Cross-Domain Context
 

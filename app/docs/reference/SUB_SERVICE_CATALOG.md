@@ -127,10 +127,14 @@ tasks_result = await search.get_tasks_for_goal(goal_uid, user_uid)
 
 **Example:**
 ```python
-# analyze_task_learning_metrics lives on TasksIntelligenceService (April 2026:
-# TasksLearningMetricsService retired, methods folded into _productivity_mixin).
-metrics_result = await tasks_service.analyze_task_learning_metrics(user_uid)
+# The user's task analytics over the last 30 days — what GET /api/tasks/analytics returns
+analytics_result = await tasks_service.intelligence.get_performance_analytics(user_uid, period_days=30)
 ```
+
+`analyze_task_learning_metrics()` and `generate_task_knowledge_insights()` (`tasks/_productivity_mixin.py`)
+take no user: their one parameter is a placeholder the body ignores, and each reads a page of tasks
+across every user (`backend.list`, no owner). Both are staged (`PLANNED_METHODS`, `scripts/detect_bloat.py`), and no door calls them.
+They must be scoped to a user before anything calls them.
 
 ---
 
@@ -719,9 +723,8 @@ result = await tasks.scheduling.create_task_with_context(
 ### Pattern: Graph Analytics
 
 ```python
-# TasksIntelligenceService — learning-metrics methods are on the intelligence
-# service since the April 2026 symmetry refactor.
-metrics_result = await tasks.intelligence.analyze_task_learning_metrics(user_uid)
+# TasksIntelligenceService — the analytics read is the user's own tasks
+analytics_result = await tasks.intelligence.get_performance_analytics(user_uid, period_days=30)
 ```
 
 **Pure Cypher analytics:**

@@ -540,82 +540,122 @@ result = result.map_error(lambda e: ErrorContext(
 
 ## Testing Patterns
 
-### Unit Test - Success Case
+### Unit Test Setup
+
+The four tests below share this setup: put them in one module with it, under `tests/unit/`
+(`asyncio_mode = "auto"` in `pyproject.toml` runs an `async def` test without a marker).
 
 ```python
+from unittest.mock import AsyncMock, Mock
+
 import pytest
-from unittest.mock import AsyncMock
+from pydantic import ValidationError
+
+from core.models.task.task import Task
+from core.models.task.task_request import TaskCreateRequest
+from core.models.type_hints import UserUID
+from core.ports.curriculum_protocols import PsIntelligenceBackendOperations
+from core.ports.domain_protocols import TasksOperations
+from core.services.ps.ps_prerequisite_gate import PREREQUISITES_UNMET_RULE, PsPrerequisiteGate
+from core.services.tasks.tasks_core_service import TasksCoreService
+from core.utils.result_simplified import ErrorCategory, Errors, Result
+
+USER_UID = UserUID("user_0123456789abcdef")
+
+
+async def _stored(task: Task) -> Result[Task]:
+    """Hand back the task the backend was given, as the real one returns the node it wrote."""
+    return Result.ok(task)
+
 
 @pytest.fixture
 def mock_backend():
-    return AsyncMock()
+    backend = Mock(spec=TasksOperations)
+    backend.create = AsyncMock(side_effect=_stored)
+    return backend
+
 
 @pytest.fixture
 def service(mock_backend):
     return TasksCoreService(backend=mock_backend)
+```
 
+### Unit Test - Success Case
+
+```python
 async def test_create_task_success(service, mock_backend):
-    # Arrange
-    request = TaskCreateRequest(title="Test Task")
-    user_uid = "user-123"
-    mock_backend.find_by.return_value = Result.ok([])  # No existing
-    mock_backend.create.return_value = Result.ok(True)
+    result = await service.create_task(TaskCreateRequest(title="Test Task"), USER_UID)
 
-    # Act
-    result = await service.create_task(request, user_uid)
-
-    # Assert
     assert result.is_ok
     assert result.value.title == "Test Task"
-    mock_backend.create.assert_called_once()
+    assert result.value.user_uid == USER_UID
+    mock_backend.create.assert_awaited_once()
 ```
 
 ### Unit Test - Validation Error
 
 ```python
-async def test_create_task_empty_title(service):
-    request = TaskCreateRequest(title="")
-    user_uid = "user-123"
-
-    result = await service.create_task(request, user_uid)
+async def test_create_task_without_an_owner(service, mock_backend):
+    result = await service.create_task(TaskCreateRequest(title="Test Task"), UserUID(""))
 
     assert result.is_error
-    assert result.error.category == ErrorCategory.VALIDATION
-    assert "title" in result.error.details.get("field", "")
+    error = result.expect_error()
+    assert error.category == ErrorCategory.VALIDATION
+    assert error.details["field"] == "user_uid"
+    mock_backend.create.assert_not_awaited()  # refused before the backend
+
+
+def test_an_empty_title_never_reaches_the_service():
+    # The request model refuses it at the boundary; the route answers 400
+    with pytest.raises(ValidationError):
+        TaskCreateRequest(title="")
 ```
 
 ### Unit Test - Business Rule Violation
 
-```python
-async def test_create_task_duplicate_title(service, mock_backend):
-    request = TaskCreateRequest(title="Existing Task")
-    user_uid = "user-123"
-    mock_backend.find_by.return_value = Result.ok([
-        Task(uid="task-1", title="Existing Task")
-    ])
+A BUSINESS refusal is a rule the domain states. Task creation has none; the path-step
+prerequisite gate is one. It refuses a learner a step whose prerequisites they have not mastered:
 
-    result = await service.create_task(request, user_uid)
+```python
+async def test_a_step_with_an_unmastered_prerequisite_is_refused():
+    backend = Mock(spec=PsIntelligenceBackendOperations)
+    backend.is_published_step = AsyncMock(return_value=Result.ok(True))
+    backend.fetch_prerequisite_statuses = AsyncMock(
+        return_value=Result.ok(
+            [
+                {
+                    "uid": "ps.python.functions",
+                    "title": "Functions",
+                    "domain": "curriculum",
+                    "entity_type": "path_step",
+                    "distance": 1,
+                    "completed": False,
+                }
+            ]
+        )
+    )
+
+    result = await PsPrerequisiteGate(backend).admit(USER_UID, "ps.python.decorators")
 
     assert result.is_error
-    assert result.error.category == ErrorCategory.BUSINESS
-    assert result.error.code == "task_title_unique"
+    error = result.expect_error()
+    assert error.category == ErrorCategory.BUSINESS
+    assert error.details["rule"] == PREREQUISITES_UNMET_RULE
+    assert error.details["unmet_uids"] == ["ps.python.functions"]
 ```
 
 ### Unit Test - Database Error Propagation
 
 ```python
 async def test_create_task_database_error(service, mock_backend):
-    request = TaskCreateRequest(title="Test Task")
-    user_uid = "user-123"
-    mock_backend.find_by.return_value = Result.ok([])
-    mock_backend.create.return_value = Result.fail(
-        Errors.database("create", "Connection timeout")
+    mock_backend.create = AsyncMock(
+        return_value=Result.fail(Errors.database("create", "Connection timeout"))
     )
 
-    result = await service.create_task(request, user_uid)
+    result = await service.create_task(TaskCreateRequest(title="Test Task"), USER_UID)
 
     assert result.is_error
-    assert result.error.category == ErrorCategory.DATABASE
+    assert result.expect_error().category == ErrorCategory.DATABASE
 ```
 
 ### Integration Test

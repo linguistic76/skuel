@@ -1,6 +1,6 @@
 ---
 title: Documentation Index
-updated: 2026-11-24
+updated: 2026-11-29
 status: current
 category: index
 tags: [index, navigation, documentation]
@@ -383,7 +383,6 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 
 | Document | Description |
 |----------|-------------|
-| [Code Review Checklist - Phase 7.3](reference/CODE_REVIEW_CHECKLIST.md) | |
 | [Placeholder Parameter Index](reference/PLACEHOLDER_INDEX.md) | |
 | [Protocol Reference Guide](reference/PROTOCOL_REFERENCE.md) | |
 | [Search Models Reference](reference/models/SEARCH_MODELS.md) | |
