@@ -58,6 +58,7 @@ import pytest_asyncio
 from neo4j import AsyncDriver
 
 from adapters.persistence.neo4j.neo4j_schema_manager import Neo4jSchemaManager
+from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType
 from core.models.enums import EntityType, PublicationState
 from core.models.enums.metadata_enums import SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
@@ -224,8 +225,11 @@ CREATE (ku_bridge:Entity:Ku {uid: $ku_bridge, entity_type: 'ku', title: 'Bridge 
 CREATE (ku_far:Entity:Ku {uid: $ku_far_draft, entity_type: 'ku', title: 'Far draft KU',
                           domain: 'creative', created_at: '2026-01-01',
                           publication_state: 'draft', aliases: ['gate probe far']})
-CREATE (ku_shared)-[:RELATED_TO {confidence: 0.9}]->(ku_bridge)
-CREATE (ku_far)-[:RELATED_TO {confidence: 0.9}]->(ku_bridge)
+// The RELATED_TO edges around ku_shared hold a semantic reading (cross:related_to) as
+// the semantic writer stores one, so the path step semantic reads reach a published Ku
+// (ku_bridge), drafts one hop out (ku_d, ku_draft_only) and a draft two hops out (ku_far).
+CREATE (ku_shared)-[:RELATED_TO {confidence: 0.9, semantic_types: ['cross:related_to']}]->(ku_bridge)
+CREATE (ku_far)-[:RELATED_TO {confidence: 0.9, semantic_types: ['cross:related_to']}]->(ku_bridge)
 
 // find_learning_recommendations opens on the user's MASTERED set; with no
 // such edge the first MATCH yields nothing and the whole query is empty.
@@ -243,8 +247,8 @@ CREATE (lp_enrolled:Entity:LearningPath {uid: $lp_draft_enrolled,
 CREATE (u)-[:IN_PROGRESS]->(s_prog)
 CREATE (u)-[:ENROLLED_IN]->(lp_enrolled)
 
-CREATE (ku_shared)-[:RELATED_TO {confidence: 0.9}]->(ku_d)
-CREATE (ku_shared)-[:RELATED_TO {confidence: 0.9}]->(ku_draft_only)
+CREATE (ku_shared)-[:RELATED_TO {confidence: 0.9, semantic_types: ['cross:related_to']}]->(ku_d)
+CREATE (ku_shared)-[:RELATED_TO {confidence: 0.9, semantic_types: ['cross:related_to']}]->(ku_draft_only)
 CREATE (ku_d)-[:PREREQUISITE_FOR]->(ku_shared)
 CREATE (ku_d)-[:BLOCKS]->(ku_shared)
 CREATE (ku_shared)-[:ALTERNATIVE_TO]->(ku_d)
@@ -661,6 +665,26 @@ def build_surfaces(driver: AsyncDriver) -> dict[tuple[str, str], SurfaceCall]:
             "_SemanticMixin.discover_semantic_bridges",
         ): partial(ps.discover_semantic_bridges, KU_SHARED, None, LIMIT),
         (
+            "adapters.persistence.neo4j._semantic_mixin",
+            "_SemanticMixin.query_relationships_by_type",
+        ): partial(
+            ps.query_relationships_by_type,
+            KU_SHARED,
+            RelationshipName.RELATED_TO.value,
+            "outgoing",
+            SemanticRelationshipType.RELATED_TO.value,
+        ),
+        (
+            "adapters.persistence.neo4j._semantic_mixin",
+            "_SemanticMixin.query_semantic_neighborhood",
+        ): partial(
+            ps.query_semantic_neighborhood,
+            KU_SHARED,
+            [SemanticRelationshipType.RELATED_TO],
+            2,
+            0.0,
+        ),
+        (
             "adapters.persistence.neo4j._lp_progress_mixin",
             "_LpProgressMixin.get_paths_aligned_with_goal",
         ): partial(lp.get_paths_aligned_with_goal, GOAL, LIMIT),
@@ -970,6 +994,8 @@ _COVERED_KEYS = (
         "ExerciseBackend.get_ps_exercises_with_status",
     ),
     ("adapters.persistence.neo4j._semantic_mixin", "_SemanticMixin.discover_semantic_bridges"),
+    ("adapters.persistence.neo4j._semantic_mixin", "_SemanticMixin.query_relationships_by_type"),
+    ("adapters.persistence.neo4j._semantic_mixin", "_SemanticMixin.query_semantic_neighborhood"),
     (
         "adapters.persistence.neo4j._lp_progress_mixin",
         "_LpProgressMixin.get_paths_aligned_with_goal",

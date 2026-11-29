@@ -18,6 +18,7 @@ from adapters.persistence.neo4j.query.cypher import (
     build_publication_clause,
     build_search_visibility_clause,
 )
+from adapters.persistence.neo4j.query.cypher.semantic_queries import build_readings_or_edge_type
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import SearchVisibility
 from core.utils.logging import get_logger
@@ -135,16 +136,23 @@ class VectorSearchBackend:
     async def get_semantic_relationships(
         self, entity_uid: str, context_uids: list[str]
     ) -> Result[list[dict[str, Any]]]:
-        """Get semantic relationships between entity and context UIDs."""
+        """What each link from the entity to a context node means, with its confidence and strength.
+
+        One row per reading of each confident link (``semantic_types``), each carrying the
+        link's confidence and strength; a link holding no reading is one row named by its
+        edge type.
+        """
+        meanings = build_readings_or_edge_type("r")
         return await self._executor.execute_query(
-            """
-            MATCH (entity:Entity {uid: $entity_uid})
+            f"""
+            MATCH (entity:Entity {{uid: $entity_uid}})
             MATCH (context:Entity)
             WHERE context.uid IN $context_uids
             MATCH (entity)-[r]->(context)
             WHERE r.confidence IS NOT NULL
+            UNWIND {meanings} AS relationship_type
             RETURN
-                COALESCE(r.semantic_type, type(r)) as relationship_type,
+                relationship_type,
                 r.confidence as confidence,
                 COALESCE(r.strength, 1.0) as strength
             """,

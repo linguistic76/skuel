@@ -177,8 +177,9 @@ rel_pattern = "|".join(
 `REQUIRES_THEORETICAL_UNDERSTANDING` is **not** a `RelationshipName` member, so writing
 it as an edge type produces a relationship outside the graph contract that ordinary
 semantic queries never traverse (and SKUEL030 flags it in persistence Cypher). The
-collapse is made non-lossy by the `semantic_type` **property**, which is part of the
-MERGE identity so two predicates sharing one bucket stay distinct.
+collapse is made non-lossy by the link's **readings**: the pair has one edge of the
+bucket's type, and its `semantic_types` property holds every predicate written onto it,
+so two predicates sharing one bucket are two readings of one link, each still findable.
 
 In practice you do not assemble the pattern yourself — the `build_*` functions take the
 enum members and emit both the query and its parameters. Each call below was executed
@@ -189,22 +190,30 @@ from adapters.persistence.neo4j.query import (
     build_prerequisite_chain,
     build_semantic_context,
 )
+from adapters.persistence.neo4j.query.cypher import (
+    build_far_node_clause,
+    build_publication_clause,
+)
 from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType
 
-# Neighbourhood context around a node
+# Neighbourhood around a curriculum node: every node past it published shared content
+shared, shared_params = build_far_node_clause("hop", "[]")
+published, published_params = build_publication_clause("hop")
 query, params = build_semantic_context(
-    node_uid="ku.python_basics",
+    node_uid="ku.python-basics",
     semantic_types=[
         SemanticRelationshipType.REQUIRES_THEORETICAL_UNDERSTANDING,
         SemanticRelationshipType.BUILDS_MENTAL_MODEL,
     ],
     depth=2,
+    hop_scope=f"{shared} AND {published}",
 )
-# params → {"uid", "semantic_type_values", "min_confidence"}
+# params → {"uid", "semantic_type_values", "min_confidence"}; the gate's own
+# parameter ({"publication_draft"}) rides in shared_params / published_params
 
 # Transitive prerequisites, confidence-gated
 query, params = build_prerequisite_chain(
-    node_uid="ku.async_python",
+    node_uid="ku.async-python",
     semantic_types=[SemanticRelationshipType.REQUIRES_THEORETICAL_UNDERSTANDING],
     depth=3,
     min_confidence=0.7,
@@ -217,7 +226,7 @@ never an interpolated string. Relationship *types* are validated against the enu
 they reach the pattern (SKUEL030), which is why they may be inlined while every value
 stays a `$parameter`.
 
-**The 42 (`def build_*` at module level, measured 2026-10-10) are not uniform — the ones below do not fit that shape.** Check the signature before
+**The 48 (`def build_*` at module level in `query/cypher/`, measured 2026-11-29) are not uniform — the ones below do not fit that shape.** Check the signature before
 unpacking:
 
 | Function | Returns | Why it differs |
@@ -226,14 +235,18 @@ unpacking:
 | `build_search_visibility_clause` | `tuple[str, dict[str, str]] \| None` | **Returns `None`** when no scoping applies; `query, params = ...` raises `TypeError` |
 | `build_publication_clause` | `tuple[str, dict[str, str]]` | Clause builder — composes *into* a query |
 | `build_knowledge_read_clause` | `tuple[str, Neo4jProperties]` | Clause builder |
+| `build_holds_any_reading` / `build_holds_reading` | `str` | A WHERE predicate over a link's readings; the caller supplies the named `$parameter` |
+| `build_readings_or_edge_type` | `str` | A list expression — the link's readings, or its edge type when it holds none |
 
 The others return `tuple[str, dict[str, Neo4jValue]]`. The clause and fragment
 builders are *composition helpers*: they produce a piece of a query, and calling one
 where a full query is expected yields Cypher that does not parse.
 
-**Do not hand-author the write.** Relationship writes go through `build_semantic_merge()`,
-which resolves the edge type, validates it as a safe identifier, and puts `semantic_type`
-in the MERGE pattern so the write is idempotent *per predicate*:
+**Do not hand-author the write.** A semantic reading is written by `build_semantic_merge()`,
+the one semantic writer (backend: `merge_semantic_edge`, which registry-validates the pair
+first). It resolves the edge type, validates it and every metadata key as a safe
+identifier, merges the pair's one link of that type, and adds the predicate to the link's
+`semantic_types` — once, in the order first written:
 
 ```python
 from adapters.persistence.neo4j.query import build_semantic_merge
@@ -243,9 +256,9 @@ from core.infrastructure.relationships.semantic_relationships import (
 
 query, params = build_semantic_merge(
     SemanticTriple(
-        subject="task.learn_async",
+        subject="task_3f9a0c41d2e87b65",
         predicate=SemanticRelationshipType.REQUIRES_THEORETICAL_UNDERSTANDING,
-        object="ku.python_basics",
+        object="ku.python-basics",
         metadata=RelationshipMetadata(confidence=0.95, source="tasks_service_explicit"),
     )
 )
@@ -256,18 +269,28 @@ which emits (executed, verbatim):
 ```cypher
 MATCH (s:Entity {uid: $subject})
 MATCH (o:Entity {uid: $object})
-MERGE (s)-[r:REQUIRES_KNOWLEDGE {semantic_type: $semantic_type}]->(o)
-ON CREATE SET r = {confidence: $confidence, strength: $strength, created_at: $created_at, source: $source, semantic_type: $semantic_type}
-ON MATCH SET r += {confidence: $confidence, strength: $strength, created_at: $created_at, source: $source, semantic_type: $semantic_type}
-RETURN r.semantic_type AS semantic_type
+SET s.uid = s.uid, o.uid = o.uid
+MERGE (s)-[r:REQUIRES_KNOWLEDGE]->(o)
+ON CREATE SET r += {confidence: $meta_confidence, strength: $meta_strength, created_at: $meta_created_at, source: $meta_source}
+SET r.confidence = $meta_confidence,
+    r.semantic_types = CASE WHEN $predicate IN coalesce(r.semantic_types, [])
+                            THEN r.semantic_types
+                            ELSE coalesce(r.semantic_types, []) + $predicate END
+RETURN r.semantic_types AS semantic_types, r.confidence AS confidence,
+       r.source AS source, r.notes AS notes
 ```
 
-Note the edge type is `REQUIRES_KNOWLEDGE`, not the predicate name, and that
-`semantic_type` appears **inside the MERGE pattern** — a hand-written
-`MERGE (a)-[r:...]->(b)` that omits it silently merges two distinct predicates onto one
-edge. Only the edge is merged: the endpoints are `MATCH`ed as `:Entity`, so a uid that
-names nothing writes nothing and returns no row (a `MERGE` on the endpoints would create
-a bare node for it — neo4j-cypher-patterns SKILL.md § 0).
+Note the edge type is `REQUIRES_KNOWLEDGE`, not the predicate name, and that the predicate
+is **added to** the readings, never set over them: a hand-written
+`SET r.semantic_types = [$predicate]` would drop every reading another predicate of the
+same edge type wrote. The merge identity is the pair and the edge type, so a reading
+written where the owner's link already is lands on that link — the write sets only the
+readings and `confidence` there, and the metadata is the creating write's. The endpoints'
+write locks are taken before the link is read (`SET x.uid = x.uid`), so two concurrent
+readings onto one pair are serialised and neither is lost. Only the edge is merged: the
+endpoints are `MATCH`ed as `:Entity`, so a uid that names nothing writes nothing and returns
+no row (a `MERGE` on the endpoints would create a bare node for it — neo4j-cypher-patterns
+SKILL.md § 0).
 
 ---
 

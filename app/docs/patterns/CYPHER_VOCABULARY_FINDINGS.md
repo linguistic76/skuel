@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-16
+updated: 2026-11-29
 ---
 
 # Cypher Vocabulary Findings (SKUEL030 introduction sweep, 2026-07-19)
@@ -574,15 +574,17 @@ unexercised — data absence, not dead vocabulary; cf. `TRAINS_KU` in §8's less
 
 **Resolution (roadmap Phase 1):** `to_neo4j_name()` now returns a
 `RelationshipName` (the coarse edge bucket) via the 81-member
-`SEMANTIC_TO_RELATIONSHIP_NAME` map; the precise namespaced predicate is preserved
-as the `semantic_type` edge property in `build_semantic_merge`. A semantic type
-can no longer emit unregistered vocabulary, by construction. `EXTENDS_PATTERN` /
-`DEEPENS_UNDERSTANDING` both collapse to `RELATED_TO`, so the reader at `:80` was
-repointed to `RELATED_TO` and both `SKUEL030_BASELINE` pairs are deleted (the
-baseline is now empty). Delete/query-by-type gained a `semantic_type` filter so
-the collapse does not turn a targeted delete into "delete every `RELATED_TO`
-between these two nodes." Guarded by `tests/unit/test_semantic_neo4j_name_drift.py`;
-round-tripped against the live graph (write → read → precise delete → survivor).
+`SEMANTIC_TO_RELATIONSHIP_NAME` map, and the precise namespaced predicate is kept on
+the edge. A semantic type can no longer emit unregistered vocabulary, by construction.
+`EXTENDS_PATTERN` / `DEEPENS_UNDERSTANDING` both collapse to `RELATED_TO`, so the reader at
+`:80` was repointed to `RELATED_TO` and both `SKUEL030_BASELINE` pairs are deleted (the
+baseline is now empty). Guarded by `tests/unit/test_semantic_neo4j_name_drift.py`.
+
+**Today:** the admin door above is retired (ADR-091) and the delete-by-type path with it.
+The semantic writer is `build_semantic_merge` (reached through the semantic linker): a
+predicate is a reading of the pair's one link of its edge type, kept in the edge's
+`semantic_types`, and every read that narrows by predicate reads the readings — so two
+predicates collapsing onto `RELATED_TO` are two readings of one link, each still findable.
 
 ---
 

@@ -1134,9 +1134,9 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
     },
     "docs/patterns/CYPHER_VOCABULARY_FINDINGS.md": {
         (476, "FULFILLS_GOAL"): Allow(_links_arc),
-        (910, "ASSIGNS_TASK"): Allow(_step_templates),
-        (910, "BUILDS_HABIT"): Allow(_step_templates),
-        (911, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
+        (912, "ASSIGNS_TASK"): Allow(_step_templates),
+        (912, "BUILDS_HABIT"): Allow(_step_templates),
+        (913, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
     },
     "docs/roadmap/done/activity-links-arc.md": {
         (24, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),

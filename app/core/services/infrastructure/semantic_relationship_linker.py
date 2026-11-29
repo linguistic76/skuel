@@ -2,22 +2,15 @@
 Semantic Relationship Linker - Generic Semantic Operations Pattern
 ===================================================================
 
-Eliminates duplication across relationship services by providing generic
-implementations for semantic relationship operations.
+One generic implementation of the two semantic relationship operations every
+relationship service offers — the write (``create_semantic_relationship``) and the
+predicate filter (``find_by_semantic_filter``) — so each domain's semantic methods are
+thin delegations to it.
 
-**The Problem:**
-All relationship services (Habits, Goals, Tasks, Choices, Principles, Events)
-had identical per-domain implementations of semantic relationship methods:
-- create_semantic_X_relationship() (~40 lines each)
-- find_X_by_semantic_filter() (~45 lines each)
-
-**The Solution:**
-Single generic helper that handles the common pattern; each relationship
-service's semantic methods are thin delegations to it.
-
-(The semantic-context READ surface — get_with_semantic_context — was deleted
-in the tasks bloat campaign after its last facade caller went; the typed
-reader ``get_cross_domain_context_typed`` is the live context lens.)
+A semantic predicate is a reading of the link it maps onto: the pair's one edge of the
+predicate's ``RelationshipName``, the owner's link when there is one. The write adds the
+predicate to that link's readings (``semantic_types``); the filter finds the entities whose
+link holds one of the asked predicates.
 """
 
 from datetime import datetime
@@ -26,13 +19,14 @@ from typing import Any
 from core.infrastructure.relationships.semantic_relationships import (
     RelationshipMetadata,
     SemanticRelationshipType,
+    SemanticTriple,
 )
 from core.models.enums import Domain
+from core.models.enums.neo_labels import NeoLabel
 from core.models.protocols.domain_model_protocol import DomainModelProtocol, DTOProtocol
 from core.models.type_hints import UserUID
 from core.ports.base_protocols import BackendOperations
 from core.services.base_service import BaseService
-from core.services.relationship_builder import relate
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 
@@ -93,14 +87,17 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
         notes: str | None = None,
     ) -> Result[dict[str, Any]]:
         """
-        Generic implementation of create_semantic_X_relationship() pattern.
+        Write one semantic reading: the predicate onto the pair's link of its edge type.
 
-        Handles the complete semantic relationship creation flow:
-        1. Create relationship metadata with source tag
-        2. Call backend create_semantic_relationship
-        3. Return structured response with semantic triple
+        The link is the pair's one edge of ``semantic_type.to_neo4j_name()`` — the owner's
+        link when there is one, created otherwise — and the predicate joins its readings once.
+        On an existing link the write sets the readings and the confidence (one per link,
+        the latest write's) and leaves its other properties; a new link takes this write's
+        metadata (``source`` is this service's tag).
 
-        Generic implementation for all domains via UnifiedRelationshipService.
+        Backend: ``merge_semantic_edge`` (``build_semantic_merge``), which validates the pair
+        against the registry as ``create_relationship`` does. The far end's owner and
+        publication are not checked here: a door that reaches this admits the far end first.
 
         Args:
             from_uid: Source entity UID,
@@ -113,16 +110,18 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
             Result containing:
             - from_uid: Source entity UID
             - to_uid: Target entity UID
-            - semantic_type: Relationship type value
-            - confidence: Confidence score
-            - source: Source tag
-            - notes: Optional notes
+            - semantic_type: The predicate this call wrote
+            - semantic_types: The link's readings after the write
+            - confidence: The link's confidence (this write's)
+            - source: The source tag of the write that created the link (None when the
+              link was another writer's)
+            - notes: The notes the link holds (the creating write's)
 
         Example:
             ```python
             # Usage example:
             async def create_semantic_skill_relationship(
-                self, habit_uid, knowledge_uid, semantic_type, ConfidenceLevel.HIGH, notes=None
+                self, habit_uid, knowledge_uid, semantic_type, confidence=0.9, notes=None
             ):
                 return await self.semantic_helper.create_semantic_relationship(
                     from_uid=habit_uid,
@@ -138,7 +137,6 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
             f"(type={semantic_type.value}, confidence={confidence})"
         )
 
-        # Step 1: Create metadata with domain-specific source tag
         metadata = RelationshipMetadata(
             confidence=confidence,
             source=self.source_tag,
@@ -146,45 +144,28 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
             notes=notes,
             created_at=datetime.now(),
         )
-
-        # Step 2: Write the edge. `to_neo4j_name()` supplies the coarse
-        # RelationshipName edge type; `semantic_type` in the properties preserves
-        # the precise namespaced predicate so the many-to-one collapse loses
-        # nothing (roadmap Phase 1).
-        #
-        # add_relationship MERGEs on (from, TYPE, to) and updates properties, so
-        # re-linking the same pair with new confidence/notes revises the edge
-        # instead of forking a second one — the idempotence every other writer in
-        # the codebase already has.
-        metadata_props = metadata.to_neo4j_properties()
-        metadata_props["semantic_type"] = semantic_type.value
-
-        result = await (
-            relate(self.backend, from_uid)
-            .via(semantic_type.to_neo4j_name())
-            .to(to_uid)
-            .with_properties(**metadata_props)
-            .create()
+        written = await self.backend.merge_semantic_edge(
+            SemanticTriple(
+                subject=from_uid, predicate=semantic_type, object=to_uid, metadata=metadata
+            )
         )
+        if written.is_error:
+            return Result.fail(written)
+        link = written.value
 
-        if result.is_error:
-            return Result.fail(result)
-
-        # Step 3: Construct the semantic triple for the response (the write
-        # returns bool, not a triple).
         self.logger.info(
-            f"Created semantic relationship: {from_uid} -[{semantic_type.value}]-> {to_uid}"
+            f"Wrote semantic reading: {from_uid} -[{semantic_type.value}]-> {to_uid} "
+            f"(readings={link['semantic_types']})"
         )
-
-        # Return structured response (compatible with existing consumers)
         return Result.ok(
             {
                 "from_uid": from_uid,
                 "to_uid": to_uid,
                 "semantic_type": semantic_type.value,
-                "confidence": confidence,
-                "source": self.source_tag,
-                "notes": notes,
+                "semantic_types": link["semantic_types"],
+                "confidence": link["confidence"],
+                "source": link["source"],
+                "notes": link["notes"],
             }
         )
 
@@ -244,20 +225,22 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
 
         # Step 1: Build semantic filter query.
         # The pattern carries the coarse RelationshipName edge type(s) (deduped —
-        # many predicates collapse onto one); the precise predicates are passed
-        # separately so the backend filters by r.semantic_type and does not return
-        # other semantic types that share the same edge (roadmap Phase 1).
+        # many predicates map onto one); the precise predicates are passed
+        # separately so the backend reads them among each link's readings and does
+        # not return a link that holds only other predicates of the same edge type.
         rel_types = "|".join(sorted({str(st.to_neo4j_name()) for st in semantic_types}))
         semantic_type_values = [st.value for st in semantic_types]
         label = self.model_class.__name__
 
-        # Build direction pattern
+        # Build direction pattern. The target carries its label so the backend's
+        # ``target.uid`` anchor is an index seek.
+        target = f"(target:{NeoLabel.ENTITY.value})"
         if direction == "incoming":
-            pattern = f"(n:{label})-[r:{rel_types}]->(target)"
+            pattern = f"(n:{label})-[r:{rel_types}]->{target}"
         elif direction == "outgoing":
-            pattern = f"(n:{label})<-[r:{rel_types}]-(target)"
+            pattern = f"(n:{label})<-[r:{rel_types}]-{target}"
         else:  # both
-            pattern = f"(n:{label})-[r:{rel_types}]-(target)"
+            pattern = f"(n:{label})-[r:{rel_types}]-{target}"
 
         # Step 2: Execute query to get entity UIDs via typed backend method
         result = await self.backend.find_uids_by_semantic_filter(

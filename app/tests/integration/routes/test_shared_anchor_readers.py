@@ -261,7 +261,7 @@ async def test_the_semantic_filter_returns_the_viewers_entities(
     skuel_app: FastHTMLApp, graph: AsyncDriver
 ) -> None:
     backend = skuel_app.state.services.habits.core.backend
-    pattern = f"(n:Habit)-[r:{RelationshipName.REINFORCES_KNOWLEDGE.value}]->(target)"
+    pattern = f"(n:Habit)-[r:{RelationshipName.REINFORCES_KNOWLEDGE.value}]->(target:Entity)"
 
     callers = await backend.find_uids_by_semantic_filter(
         pattern=pattern, target_uid=KU, min_confidence=0.5, user_uid=CALLER

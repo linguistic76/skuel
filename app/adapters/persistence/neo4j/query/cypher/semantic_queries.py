@@ -2,11 +2,21 @@
 Semantic Queries - Knowledge Graph Semantic Relationships
 ==========================================================
 
-Cypher query builders for semantic relationship traversal, prerequisite chains,
-and cross-domain knowledge bridges.
+Cypher query builders for semantic relationship writes and reads: the one semantic
+writer, traversal, prerequisite chains and cross-domain knowledge bridges.
+
+A semantic predicate (``SemanticRelationshipType``) is a reading of a link. The link is the
+pair's one edge of the predicate's ``RelationshipName`` (``to_neo4j_name()``) — the owner's
+link when there is one — and its readings are the edge's ``semantic_types``: every predicate
+written onto it, each once, in the order first written. Many predicates map onto one edge
+type, so a read that narrows by predicate reads the readings, never the edge type alone; an
+edge holding no reading (a link no semantic write reached) matches no predicate.
 
 Methods:
-- build_semantic_context: Semantic knowledge context with confidence filtering
+- build_semantic_merge: THE semantic writer — one link per pair and edge type, readings added
+- build_holds_any_reading / build_holds_reading: the predicate a narrowed read composes
+- build_readings_or_edge_type: a link's readings, or its edge type when it holds none
+- build_semantic_context: Semantic neighbourhood with confidence filtering
 - build_domain_context_with_paths: Cross-domain context with path metadata
 - build_prerequisite_chain: Transitive prerequisite discovery
 - build_semantic_traversal: Shortest path using semantic relationships
@@ -15,7 +25,7 @@ Methods:
 - build_semantic_filter_query: Filter nodes by semantic relationship presence
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from adapters.persistence.neo4j._backend_helpers import direction_clause
 from core.models.enums.neo_labels import NeoLabel
@@ -30,14 +40,50 @@ if TYPE_CHECKING:
         SemanticTriple,
     )
 
+SEMANTIC_TYPES_PROPERTY: Final = "semantic_types"
+"""The edge property holding a link's readings: each predicate written onto it, once, in write order."""
+
+
+def build_holds_any_reading(rel_alias: str, values_param: str) -> str:
+    """The predicate that the link ``rel_alias`` holds one of the readings in ``$values_param``.
+
+    An edge with no readings holds none, so it is no answer to a narrowed read.
+    """
+    validate_identifier(rel_alias, context="relationship alias")
+    validate_identifier(values_param, context="parameter name")
+    return (
+        f"any(reading IN coalesce({rel_alias}.{SEMANTIC_TYPES_PROPERTY}, []) "
+        f"WHERE reading IN ${values_param})"
+    )
+
+
+def build_holds_reading(rel_alias: str, value_param: str) -> str:
+    """The predicate that the link ``rel_alias`` holds the one reading ``$value_param``."""
+    validate_identifier(rel_alias, context="relationship alias")
+    validate_identifier(value_param, context="parameter name")
+    return f"${value_param} IN coalesce({rel_alias}.{SEMANTIC_TYPES_PROPERTY}, [])"
+
+
+def build_readings_or_edge_type(rel_alias: str) -> str:
+    """A list expression: the link's readings, or ``[type(rel)]`` when it holds none.
+
+    For a reader with no predicate filter that reports what each link means — a link no
+    semantic write reached is read by its edge type.
+    """
+    validate_identifier(rel_alias, context="relationship alias")
+    readings = f"{rel_alias}.{SEMANTIC_TYPES_PROPERTY}"
+    return (
+        f"CASE WHEN size(coalesce({readings}, [])) = 0 THEN [type({rel_alias})] ELSE {readings} END"
+    )
+
 
 def _coarse_alternation(semantic_types: list[SemanticRelationshipType]) -> str:
     """Deduped RelationshipName alternation for the edge pattern (the coarse bucket).
 
-    Since roadmap Phase 1, many semantic predicates collapse onto one
-    RelationshipName, so the raw join would repeat names (``RELATED_TO|RELATED_TO``);
-    dedupe them. Precision is restored by ``_semantic_values`` + an
-    ``r.semantic_type IN $...`` filter, NOT by the edge type alone.
+    Many semantic predicates map onto one RelationshipName, so the raw join would repeat
+    names (``RELATED_TO|RELATED_TO``); dedupe them. Precision comes from
+    ``_semantic_values`` read against the link's readings (``build_holds_any_reading``),
+    NOT from the edge type alone.
     """
     return "|".join(sorted({st.to_neo4j_name() for st in semantic_types}))
 
@@ -45,11 +91,11 @@ def _coarse_alternation(semantic_types: list[SemanticRelationshipType]) -> str:
 def _semantic_values(
     semantic_types: list[SemanticRelationshipType],
 ) -> list[str | int | float]:
-    """The precise namespaced predicate values, for ``r.semantic_type IN $...`` filtering.
+    """The precise namespaced predicate values a narrowed read looks for among the readings.
 
-    Without this filter, a request for one semantic type would match every predicate
-    that collapsed onto the same coarse edge (roadmap Phase 1). See the callers.
-    Typed as the ``Neo4jValue`` list member so the param dicts stay ``Neo4jValue``.
+    Without them, a request for one semantic type would match every link of the edge type
+    it maps onto. Typed as the ``Neo4jValue`` list member so the param dicts stay
+    ``Neo4jValue``.
     """
     values: list[str | int | float] = [st.value for st in semantic_types]
     return values
@@ -60,50 +106,50 @@ def build_semantic_context(
     semantic_types: list[SemanticRelationshipType],
     depth: int = 2,
     min_confidence: float = 0.0,
+    *,
+    hop_scope: str,
 ) -> tuple[str, dict[str, Neo4jValue]]:
     """
-    Build pure Cypher query for semantic knowledge context.
+    Build the semantic neighbourhood of a node: what its readings reach, ``depth`` hops out.
 
-    Generates optimized Cypher that:
-    - Uses query planner optimization
-    - Benefits from indexes
-    - Gets cached by Neo4j
-    - Has type-safe semantic types
-    - No APOC black box
+    A path runs only over links holding one of ``semantic_types`` among their readings, each
+    at least ``min_confidence``, and only through nodes ``hop_scope`` admits: the caller's
+    WHERE fragment over the variable ``hop``, applied to every node on the path past the
+    center (the node the caller named is exempt). The center is excluded from its own
+    neighbourhood. One row, ``center_uid`` and ``semantic_context`` — one entry per path to a
+    neighbour, with the depth it was reached at, its links' mean confidence, their edge types
+    and their readings — or no row when nothing is reached.
 
     Args:
         node_uid: Starting node UID
         semantic_types: List of semantic relationship types to traverse
         depth: Maximum traversal depth (default 2)
         min_confidence: Minimum confidence score filter (default 0.0)
+        hop_scope: WHERE fragment over ``hop`` that every node past the center must pass
 
     Returns:
         Tuple of (cypher_query, parameters)
     """
-    # Coarse edge alternation + precise semantic_type filter (roadmap Phase 1):
-    # the pattern narrows to the collapsed RelationshipName(s); the filter narrows
-    # to the exact predicates requested, so a RELATED_TO edge of a different
-    # semantic type is not returned.
     rel_pattern = _coarse_alternation(semantic_types)
+    holds = build_holds_any_reading("rel", "semantic_type_values")
 
     cypher = f"""
     MATCH (center:Entity {{uid: $uid}})
-    OPTIONAL MATCH path = (center)-[r:{rel_pattern}*1..{depth}]-(related)
-    WITH center, related, path, relationships(path) as rels,
-         [rel in relationships(path) | rel.confidence] as confidences,
-         length(path) as path_length
-    WHERE related IS NOT NULL
-      AND all(c in confidences WHERE c >= $min_confidence)
-      AND all(rel in rels WHERE rel.semantic_type IN $semantic_type_values)
+    MATCH path = (center)-[:{rel_pattern}*1..{depth}]-(related)
+    WHERE related <> center
+      AND all(rel IN relationships(path) WHERE rel.confidence >= $min_confidence AND {holds})
+      AND all(hop IN nodes(path)[1..] WHERE {hop_scope})
+    WITH center, related, path, relationships(path) AS rels
     RETURN
-        center.uid as center_uid,
+        center.uid AS center_uid,
         collect(DISTINCT {{
             uid: related.uid,
             title: related.title,
-            depth: path_length,
-            avg_confidence: reduce(sum = 0.0, c in confidences | sum + c) / size(confidences),
-            relationship_types: [rel in rels | type(rel)]
-        }}) as semantic_context
+            depth: length(path),
+            avg_confidence: reduce(sum = 0.0, rel IN rels | sum + rel.confidence) / size(rels),
+            relationship_types: [rel IN rels | type(rel)],
+            readings: [rel IN rels | rel.{SEMANTIC_TYPES_PROPERTY}]
+        }}) AS semantic_context
     """
 
     parameters: dict[str, Neo4jValue] = {
@@ -119,55 +165,60 @@ def build_semantic_merge(
     triple: SemanticTriple,
 ) -> tuple[str, dict[str, Neo4jValue]]:
     """
-    Build the MERGE query + params that persist a single semantic triple.
+    Build THE semantic write: the pair's one link of the predicate's type, the predicate added.
 
-    Only the edge is merged. Both endpoints are ``MATCH``ed as ``:Entity`` —
-    a ``MERGE`` on a uid would CREATE a bare node for a uid that names
-    nothing. A triple whose endpoint is absent therefore writes nothing and
-    returns no row; the caller reads the empty result as not found.
+    The merge identity is the pair and the edge type (``to_neo4j_name()``), so a predicate
+    written between a pair that already has a link of that type — the owner's link, or one an
+    earlier predicate made — is a reading of that link, not a second edge beside it. The
+    predicate joins the link's ``semantic_types`` once: written again it keeps its first place,
+    so the readings are the predicates in the order first written, each once.
 
-    The relationship label is sourced from the ``SemanticRelationshipType``
-    enum (a closed vocabulary) and validated as a safe identifier before
-    interpolation; the triple's metadata is written as edge properties.
+    When the write creates the link, the triple's metadata is its properties (confidence,
+    strength, created_at, and source / temporal validity / evidence / notes when given). On a
+    link that already exists it sets the readings and ``confidence`` — one confidence per link,
+    the latest write's — and leaves every other property as it was.
+
+    Both endpoints are ``MATCH``ed as ``:Entity`` and their write locks taken before the link is
+    read (``SET x.uid = x.uid``), so two writes onto one pair are serialised and neither's
+    reading is lost to the other's read of the set. A triple whose endpoint is absent writes
+    nothing and returns no row; the caller reads the empty result as not found. The edge type
+    and the metadata keys are validated identifiers before interpolation.
 
     Args:
         triple: The semantic triple (subject-predicate-object + metadata)
 
     Returns:
-        Tuple of (cypher_query, parameters)
+        Tuple of (cypher_query, parameters). The row is the link's ``semantic_types``,
+        ``confidence``, ``source`` and ``notes`` after the write.
     """
     rel_label = triple.predicate.to_neo4j_name()
     validate_identifier(rel_label, "relationship type")
 
-    # RelationshipName owns the edge type (the coarse bucket); the precise
-    # namespaced predicate is preserved as the `semantic_type` property so the
-    # many-to-one to_neo4j_name() collapse is non-lossy and the two intra-enum
-    # collisions (cross:related_to vs moc:related_to, concept:child_of vs
-    # moc:child_of) stay distinguishable. See the semantic-relationship-layer
-    # roadmap Phase 1.
-    #
-    # `semantic_type` is part of the MERGE IDENTITY, not just a SET property: two
-    # distinct predicates that collapse onto the same RelationshipName (e.g.
-    # learn:extends_pattern and learn:deepens_understanding, both -> RELATED_TO)
-    # must coexist as two edges between the same pair, else the second write
-    # would match the first coarse edge and overwrite its meaning — leaving the
-    # delete/query-by-semantic_type path unable to find the first. The metadata
-    # then updates only the edge with THIS predicate.
     props = triple.metadata.to_neo4j_properties()
-    props["semantic_type"] = triple.predicate.value
-    props_str = ", ".join(f"{k}: ${k}" for k in props)
+    for key in props:
+        validate_identifier(key, "edge property")
+    created = ", ".join(f"{key}: $meta_{key}" for key in props)
 
     cypher = f"""
     MATCH (s:Entity {{uid: $subject}})
     MATCH (o:Entity {{uid: $object}})
-    MERGE (s)-[r:{rel_label} {{semantic_type: $semantic_type}}]->(o)
-    ON CREATE SET r = {{{props_str}}}
-    ON MATCH SET r += {{{props_str}}}
-    RETURN r.semantic_type AS semantic_type
+    SET s.uid = s.uid, o.uid = o.uid
+    MERGE (s)-[r:{rel_label}]->(o)
+    ON CREATE SET r += {{{created}}}
+    SET r.confidence = $meta_confidence,
+        r.semantic_types = CASE WHEN $predicate IN coalesce(r.semantic_types, [])
+                                THEN r.semantic_types
+                                ELSE coalesce(r.semantic_types, []) + $predicate END
+    RETURN r.semantic_types AS semantic_types, r.confidence AS confidence,
+           r.source AS source, r.notes AS notes
     """
 
-    parameters: dict[str, Neo4jValue] = {"subject": triple.subject, "object": triple.object}
-    parameters.update(props)
+    parameters: dict[str, Neo4jValue] = {
+        "subject": triple.subject,
+        "object": triple.object,
+        "predicate": triple.predicate.value,
+    }
+    parameters.update({f"meta_{key}": value for key, value in props.items()})
 
     return cypher, parameters
 
@@ -365,18 +416,18 @@ def build_prerequisite_chain(
     rel_pattern = _coarse_alternation(semantic_types)
 
     # The root check and the per-edge filter both narrow to the exact requested
-    # predicates via r.semantic_type, not just the collapsed edge type (Phase 1).
+    # predicates among each link's readings, not just the edge type.
     cypher = f"""
     MATCH (target:Entity {{uid: $uid}})
     MATCH path = (target)<-[rs:{rel_pattern}*1..{depth}]-(prereq)
     WHERE NOT EXISTS {{
           MATCH (prereq)<-[rp:{rel_pattern}]-()
-          WHERE rp.semantic_type IN $semantic_type_values
+          WHERE {build_holds_any_reading("rp", "semantic_type_values")}
       }}
       AND all(r IN rs WHERE
           coalesce(r.confidence, 1.0) >= $min_confidence
           AND coalesce(r.strength, 1.0) >= $min_strength
-          AND r.semantic_type IN $semantic_type_values
+          AND {build_holds_any_reading("r", "semantic_type_values")}
       )
     WITH prereq, path, relationships(path) as chain
     RETURN
@@ -429,7 +480,7 @@ def build_semantic_traversal(
     MATCH path = shortestPath(
         (start)-[r:{rel_pattern}*1..{max_depth}]-(end)
     )
-    WHERE all(rel IN relationships(path) WHERE rel.semantic_type IN $semantic_type_values)
+    WHERE all(rel IN relationships(path) WHERE {build_holds_any_reading("rel", "semantic_type_values")})
     WITH path, relationships(path) as rels
     RETURN
         [n in nodes(path) | {{
@@ -482,7 +533,7 @@ def build_hierarchical_context(
 
     // Get parents
     OPTIONAL MATCH parent_path = (center)-[pr:{parent_pattern}*1..{depth}]->(parent)
-    WHERE all(rel IN relationships(parent_path) WHERE rel.semantic_type IN $parent_type_values)
+    WHERE all(rel IN relationships(parent_path) WHERE {build_holds_any_reading("rel", "parent_type_values")})
     WITH center, collect(DISTINCT {{
         uid: parent.uid,
         title: parent.title,
@@ -492,7 +543,7 @@ def build_hierarchical_context(
 
     // Get children
     OPTIONAL MATCH child_path = (center)<-[cr:{child_pattern}*1..{depth}]-(child)
-    WHERE all(rel IN relationships(child_path) WHERE rel.semantic_type IN $child_type_values)
+    WHERE all(rel IN relationships(child_path) WHERE {build_holds_any_reading("rel", "child_type_values")})
     WITH center, parents, collect(DISTINCT {{
         uid: child.uid,
         title: child.title,
@@ -544,7 +595,7 @@ def build_cross_domain_bridges(
     MATCH path = shortestPath(
         (a)-[r:{rel_pattern}*1..5]-(b)
     )
-    WHERE all(rel IN relationships(path) WHERE rel.semantic_type IN $semantic_type_values)
+    WHERE all(rel IN relationships(path) WHERE {build_holds_any_reading("rel", "semantic_type_values")})
     // Carry a, b through the projection — the RETURN reads them (they were
     // dropped by this WITH before, an unreachable-but-invalid pre-existing bug).
     WITH a, b, path, relationships(path) as rels, nodes(path) as nodes
@@ -599,12 +650,12 @@ def build_semantic_filter_query(
     # Build direction pattern (the connected node is anonymous — RETURN only reads n/r)
     pattern = f"(n:{label}){direction_clause(direction, 'r', rel_name)}(other)"
 
-    # Coarse edge type + precise semantic_type filter (Phase 1): the requested
-    # predicate may share its RelationshipName with others, so match by property.
+    # Edge type + the precise predicate among the link's readings: the requested
+    # predicate may share its RelationshipName with others.
     cypher = f"""
     MATCH {pattern}
     WHERE r.confidence >= $min_confidence
-      AND r.semantic_type = $semantic_type_value
+      AND {build_holds_reading("r", "semantic_type_value")}
     WITH n, r, count(*) as rel_count
     RETURN
         n.uid as uid,

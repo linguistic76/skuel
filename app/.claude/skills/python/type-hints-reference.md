@@ -163,16 +163,16 @@ class Writer(Generic[T_contra]):
 
 ## Protocol Types
 
-SKUEL's attribute protocols (`HasUID`, `HasScore`, `HasCreatedAt`, …) live in the
+SKUEL's attribute protocols (`HasTitle`, `HasScore`, `HasCreatedAt`, …) live in the
 "Attribute Protocols" section of `core/ports/base_protocols.py` — they replace `hasattr()`
 (SKUEL011).
 
 ```python
 from typing import Protocol, runtime_checkable
 
-class HasUID(Protocol):
-    """Protocol for entities with UID"""
-    uid: str
+class HasScore(Protocol):
+    """Protocol for objects with a score"""
+    score: float
 
 class Closeable(Protocol):
     """Protocol for closeable resources"""
@@ -184,8 +184,8 @@ class Serializable(Protocol):
     def to_dict(self) -> dict: ...
 
 # Usage
-def process(entity: HasUID) -> str:
-    return entity.uid
+def process(entity: HasScore) -> float:
+    return entity.score
 
 if isinstance(obj, Serializable):
     data = obj.to_dict()

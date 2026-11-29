@@ -277,6 +277,22 @@ SURFACES: tuple[Surface, ...] = (
         "Ranks the KU corpus by hub score — discovery over everything.",
     ),
     Surface(
+        "adapters.persistence.neo4j._semantic_mixin",
+        "_SemanticMixin.query_relationships_by_type",
+        Disposition.GATED,
+        "A path step's links holding one reading (GET /api/path-steps/relationships). "
+        "The step the caller named is exempt; the far end is NAMED (uid and title), "
+        "so it must be published shared content — a draft is withheld.",
+    ),
+    Surface(
+        "adapters.persistence.neo4j._semantic_mixin",
+        "_SemanticMixin.query_semantic_neighborhood",
+        Disposition.GATED,
+        "The semantic neighbourhood of a path step (GET /api/path-steps/related, "
+        "/recommendations?type=related). Gates every hop past the named step: a draft "
+        "is withheld, and so is what is reached only through one.",
+    ),
+    Surface(
         "adapters.persistence.neo4j._traversal_mixin",
         "_TraversalMixin.find_uids_by_semantic_filter",
         Disposition.USER_STATE,

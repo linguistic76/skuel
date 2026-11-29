@@ -198,9 +198,9 @@ class SemanticRelationshipType(StrEnum):
         Authority rule (semantic-relationship-layer roadmap, Phase 1):
         ``RelationshipName`` owns every string that reaches Neo4j. Each
         semantic type maps to exactly one ``RelationshipName`` (the coarse
-        edge bucket); the precise namespaced predicate is preserved as the
-        ``semantic_type`` edge property at write time (``build_semantic_merge``),
-        so this many-to-one collapse is non-lossy. A semantic type can never
+        edge bucket); the precise namespaced predicate is kept as a reading in
+        the edge's ``semantic_types`` at write time (``build_semantic_merge``, the
+        one semantic writer), so this many-to-one collapse is non-lossy. A semantic type can never
         emit unregistered vocabulary again, by construction.
 
         See: ``SEMANTIC_TO_RELATIONSHIP_NAME``, ``docs/roadmap/semantic-relationship-layer.md``.
@@ -253,15 +253,16 @@ class SemanticRelationshipType(StrEnum):
 # The annotation layer over RelationshipName (roadmap Phase 1). Every one of the
 # 81 SemanticRelationshipType members maps to exactly ONE RelationshipName -- the
 # coarse edge bucket that reaches Neo4j. The precise namespaced predicate
-# survives as the `semantic_type` edge property (see build_semantic_merge), so
-# this many-to-one collapse loses nothing the graph needs.
+# survives as a reading in the edge's `semantic_types` (see build_semantic_merge,
+# the one semantic writer), so this many-to-one collapse loses nothing the graph
+# needs: two predicates of one edge type are two readings of one link.
 #
 # Mapping discipline:
 #   - Name-aligned or direction-unambiguous  -> the matching semantic edge
 #     (COMPLEMENTS -> COMPLEMENTARY_TO, CHAINS_WITH -> STACKS_WITH,
 #      OCCURS_BEFORE -> PRECEDES, PARENT_MOC_OF -> HAS_CHILD, ...).
 #   - Ambiguous or directionally risky       -> RELATED_TO (the coarse bucket).
-#     RELATED_TO is deliberate, not a gap: the `semantic_type` property carries
+#     RELATED_TO is deliberate, not a gap: the reading in `semantic_types` carries
 #     the exact meaning, so an unverifiable coarse direction is never asserted.
 # Guarded by the drift test tests/unit/test_semantic_neo4j_name_drift.py -- a new
 # member with no entry here raises KeyError, and every value must be a

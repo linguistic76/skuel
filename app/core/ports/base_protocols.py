@@ -51,6 +51,7 @@ if TYPE_CHECKING:
 
     from structlog.typing import FilteringBoundLogger
 
+    from core.infrastructure.relationships.semantic_relationships import SemanticTriple
     from core.models.enums import SearchVisibility
     from core.models.enums.neo_labels import NeoLabel
     from core.models.link_write_contracts import GuardedLinkOutcome, GuardedLinkWrite
@@ -67,6 +68,7 @@ if TYPE_CHECKING:
     from core.ports.query_types import (
         PrerequisiteChainRow,
         RelationshipRow,
+        SemanticLinkRow,
         TraversalNodeRow,
     )
     from core.utils.result_simplified import Result as ResultType
@@ -221,13 +223,6 @@ class GraphContextNode(TypedDict, total=False):
 # ============================================================================
 # Attribute Protocols (USED: type checking in services)
 # ============================================================================
-
-
-@runtime_checkable
-class HasUID(Protocol):
-    """Protocol for objects with a UID."""
-
-    uid: str
 
 
 @runtime_checkable
@@ -879,6 +874,16 @@ class RelationshipCrudOperations(Protocol):
 
         Returns:
             Result[bool]: True if relationship was created/updated
+        """
+        ...
+
+    async def merge_semantic_edge(self, triple: SemanticTriple) -> ResultType[SemanticLinkRow]:
+        """Write one semantic reading onto the pair's link of the predicate's edge type.
+
+        One link per pair and edge type: the predicate joins the link's readings once (the
+        owner's link, when there is one, keeps its own properties; ``confidence`` is the
+        latest write's). The pair is registry-validated as ``add_relationship`` validates it.
+        Returns the link as the write left it.
         """
         ...
 
@@ -1613,7 +1618,6 @@ __all__ = [
     "HasSeverity",
     "HasStrategy",
     # Entity Attribute Protocols - Core (6)
-    "HasUID",
     "HasUpdated",
     "HasUpdatedAt",
     "HasUsage",

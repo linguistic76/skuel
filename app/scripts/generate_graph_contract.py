@@ -55,6 +55,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 from cypher_vocabulary import load_vocabulary  # type: ignore[import-not-found]
 from lint_skuel import SkuelLinter  # type: ignore[import-not-found]
 
+from adapters.persistence.neo4j.query.cypher.semantic_queries import SEMANTIC_TYPES_PROPERTY
 from core.infrastructure.relationships.semantic_relationships import RelationshipMetadata
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
@@ -282,10 +283,11 @@ def sanctioned_semantic_edge_properties() -> list[str]:
     """The typed base edge-property vocabulary a semantic edge may carry.
 
     Derived from the single writer (``build_semantic_merge``), which persists
-    ``RelationshipMetadata.to_neo4j_properties()`` plus the ``semantic_type``
-    predicate (roadmap Phase 1). Sourcing the set from the metadata dataclass
-    itself keeps the contract in lockstep with the writer: a new *typed* metadata
-    field drifts this artifact instead of going silently unsanctioned. The probe
+    ``RelationshipMetadata.to_neo4j_properties()`` when it creates a link and adds
+    the predicate to the link's readings (``SEMANTIC_TYPES_PROPERTY``). Sourcing
+    the set from the metadata dataclass and the writer's own property name keeps
+    the contract in lockstep with the writer: a new *typed* metadata field drifts
+    this artifact instead of going silently unsanctioned. The probe
     populates every optional field so no conditionally-emitted key is missed
     (``to_neo4j_properties`` omits falsy source/temporal/evidence/notes).
 
@@ -305,7 +307,7 @@ def sanctioned_semantic_edge_properties() -> list[str]:
         evidence=["registry"],
         notes="registry",
     )
-    return sorted(set(probe.to_neo4j_properties()) | {"semantic_type"})
+    return sorted(set(probe.to_neo4j_properties()) | {SEMANTIC_TYPES_PROPERTY})
 
 
 # =============================================================================
@@ -467,8 +469,8 @@ def render_contract() -> str:
     lines.append("")
     lines.append("# Sanctioned edge-property vocabulary for semantic edges (roadmap Phase 2).")
     lines.append("# `properties` = the typed base set build_semantic_merge writes: every typed")
-    lines.append("# RelationshipMetadata field plus semantic_type (the precise")
-    lines.append("# SemanticRelationshipType predicate, Phase 1). NOT hard-closed —")
+    lines.append("# RelationshipMetadata field plus semantic_types (the link's readings — each")
+    lines.append("# SemanticRelationshipType predicate written onto it, once). NOT hard-closed —")
     lines.append("# RelationshipMetadata also carries a free-form `properties` map merged")
     lines.append("# verbatim (open_extension below), so a consumer must not treat this set as")
     lines.append("# exhaustive once custom props are written. Per-config `semantic_types:`")

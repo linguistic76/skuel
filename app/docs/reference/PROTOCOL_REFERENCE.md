@@ -1,6 +1,6 @@
 ---
 title: Protocol Reference Guide
-updated: 2026-11-09
+updated: 2026-11-29
 status: current
 category: reference
 tags: [protocol, reference]
@@ -85,23 +85,6 @@ value = get_enum_value(priority)  # Works for Priority.HIGH or "high"
 
 ---
 
-### HasUID
-**Purpose:** Objects with a unique identifier
-
-```python
-@runtime_checkable
-class HasUID(Protocol):
-    uid: str
-```
-
-**Usage:**
-```python
-if isinstance(obj, HasUID):
-    print(f"Entity: {obj.uid}")
-```
-
----
-
 ### HasTitle
 **Purpose:** Objects with a readable title — the bound on `EntityLookup[T]`
 
@@ -114,8 +97,9 @@ class HasTitle(Protocol):
 
 ⚠️ **Read-only on purpose.** A bare `title: str` declares a *settable* member, and
 no frozen domain dataclass satisfies that — bound that way, every `Entity` subtype
-is rejected with `must be a subtype of "HasTitle"`. The mutable-attribute sibling
-`HasUID` predates this and would fail the same way if used as a type-parameter bound. Declare new attribute protocols read-only unless a
+is rejected with `must be a subtype of "HasTitle"`. The mutable-attribute siblings
+(`HasScore`, `HasCreatedAt`, …) predate this and would fail the same way if used as a
+type-parameter bound. Declare new attribute protocols read-only unless a
 consumer genuinely assigns.
 
 ---

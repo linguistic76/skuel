@@ -237,14 +237,17 @@ class _TraversalMixin:
 
         ``pattern`` carries the coarse RelationshipName edge type(s); pass
         ``semantic_type_values`` (the precise namespaced predicates) to narrow to
-        the exact semantic types requested rather than everything that collapsed
-        onto the same edge (roadmap Phase 1).
+        the links holding one of them among their readings, rather than every link
+        of the edge type. A link holding no reading answers no narrowed read.
 
         The target may be shared content (a Ku every learner links to), so the
         entities returned are ``user_uid``'s own (``build_search_visibility_clause``,
         OWNER_ONLY) — a null ``user_uid`` matches nothing.
         """
         from adapters.persistence.neo4j.query.cypher import build_search_visibility_clause
+        from adapters.persistence.neo4j.query.cypher.semantic_queries import (
+            build_holds_any_reading,
+        )
 
         owned = build_search_visibility_clause(
             SearchVisibility.OWNER_ONLY, entity_alias="n", has_user=True
@@ -256,7 +259,8 @@ class _TraversalMixin:
         WHERE target.uid = $target_uid
           AND {owner_clause}
           AND r.confidence >= $min_confidence
-          AND ($semantic_type_values IS NULL OR r.semantic_type IN $semantic_type_values)
+          AND ($semantic_type_values IS NULL
+               OR {build_holds_any_reading("r", "semantic_type_values")})
         RETURN DISTINCT n.uid as uid
         """
         params = {

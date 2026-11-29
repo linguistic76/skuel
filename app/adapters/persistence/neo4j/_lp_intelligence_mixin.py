@@ -86,13 +86,13 @@ class _LpIntelligenceMixin:
             SemanticRelationshipType.REQUIRES_CONCEPTUAL_FOUNDATION,
             SemanticRelationshipType.BUILDS_ON_FOUNDATION,
         ]
-        # All four collapse onto REQUIRES_KNOWLEDGE (roadmap Phase 1), so dedupe.
-        # NO semantic_type filter here on purpose: this validates the ACTUAL
+        # All four map onto REQUIRES_KNOWLEDGE, so dedupe.
+        # NO reading filter here on purpose: this validates the ACTUAL
         # prerequisite structure of the path, which is the ingestion-written
-        # REQUIRES_KNOWLEDGE edge (no semantic_type property). Filtering by the
+        # REQUIRES_KNOWLEDGE edge (it holds no semantic_types). Filtering by the
         # four semantic predicates would exclude those real edges and re-empty the
         # query — the opposite of the intent. This is prerequisite structure, not
-        # a semantic-type-scoped traversal.
+        # a reading-scoped traversal.
         rel_pattern = "|".join(sorted({str(st.to_neo4j_name()) for st in prerequisite_types}))
         carry_clause = f"{carry}, " if carry else ""
         return f"""
