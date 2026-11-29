@@ -1219,10 +1219,11 @@ Reused by multiple `score_<domain>` functions. Each returns a `ComponentScore` w
 
 | Config Field | Default | Purpose |
 |-------------|---------|---------|
-| `date_field` | `None` | Column driving `get_upcoming` / `get_overdue` (e.g., `target_date` for Goals, `decision_deadline` for Choices) |
+| `date_field` | `"created_at"` | Column driving `get_upcoming` / `get_overdue` (e.g., `target_date` for Goals, `decision_deadline` for Choices) |
 | `temporal_exclude_statuses` | `("completed", "failed", "cancelled", "archived")` | The 4 `EntityStatus.is_terminal()` values — excludes finished entities |
 | `temporal_secondary_sort` | `None` | Optional secondary ORDER BY (e.g., Events use `"start_time"`) |
-| `completed_statuses` | `("completed",)` | Excluded from `get_active` — Goals extend this with `"cancelled"` |
+
+`completed_statuses` (default `()`) is not read by these three: it is what `get_user_items_in_range()` leaves out unless `include_completed` is set.
 
 **Domains using base TimeQueryMixin (no override):** Tasks, Goals, Events, Choices
 **Domains with custom override:** Habits (frequency-based windows), Principles (90-day review threshold via `is_active` flag)

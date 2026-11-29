@@ -1,6 +1,6 @@
 ---
 title: SearchService Pattern for Activity Domains
-updated: 2026-11-22
+updated: 2026-11-29
 category: patterns
 related_skills:
 - base-analytics-service
@@ -129,7 +129,7 @@ async def get_by_status(self, status: str, limit: int = 100) -> Result[list[Prin
 - Domain-specific enum mapping (e.g., Principles map Domain → PrincipleCategory)
 - Fundamentally different temporal semantics (e.g., Habits override `get_upcoming`/`get_overdue`/`get_active` for frequency-based logic)
 
-**Temporal queries (get_upcoming / get_overdue / get_active):** The base `TimeQueryMixin` implementation works for most domains via `DomainConfig` fields — `date_field` (the column driving upcoming/overdue), `temporal_exclude_statuses` (defaults to 4 terminal statuses), `temporal_secondary_sort` (e.g., `"start_time"` for Events), and `completed_statuses` (defaults to `("completed",)`, Goals extend to `("completed", "cancelled")`). Only override when the domain has fundamentally different semantics (Habits use frequency windows computed from `last_completed` + `recurrence_pattern`; Principles express "overdue" as "past the 90-day review threshold" and "active" via the `is_active` flag).
+**Temporal queries (get_upcoming / get_overdue / get_active):** The base `TimeQueryMixin` implementation works for most domains via `DomainConfig` fields — `date_field` (the column driving upcoming/overdue), `temporal_exclude_statuses` (defaults to 4 terminal statuses), and `temporal_secondary_sort` (e.g., `"start_time"` for Events); `completed_statuses` is read by `get_user_items_in_range`, not by these three. Only override when the domain has fundamentally different semantics (Habits use frequency windows computed from `last_completed` + `recurrence_pattern`; Principles express "overdue" as "past the 90-day review threshold" and "active" via the `is_active` flag).
 
 ## Graph-Aware Search (January 2026)
 

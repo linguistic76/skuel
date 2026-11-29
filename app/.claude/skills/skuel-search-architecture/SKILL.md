@@ -183,7 +183,7 @@ result = await search_router.advanced_search(request)   # Result[UnifiedSearchRe
 
 Do not describe `/search` results as priority-ranked: `faceted_search` builds no `UserContext` and runs no ranking pass, and on the two routes that return `SearchResultItem`s the `priority_score` stays at its 0.0 default.
 
-**Config-driven temporal queries** (live): `TimeQueryMixin.get_upcoming()` / `get_overdue()` / `get_active()` read `DomainConfig.date_field`, `temporal_exclude_statuses` (default: the `EntityStatus.is_terminal()` values), `temporal_secondary_sort`, `completed_statuses`. Habits and Principles override all three (frequency windows / review threshold); the other four Activity domains use the base.
+**Config-driven temporal queries** (live): `TimeQueryMixin.get_upcoming()` / `get_overdue()` / `get_active()` read `DomainConfig.date_field`, `temporal_exclude_statuses` (default: the `EntityStatus.is_terminal()` values), `temporal_secondary_sort`; `completed_statuses` is read by `get_user_items_in_range`, not by these three. Habits and Principles override all three (frequency windows / review threshold); the other four Activity domains use the base.
 
 ## Search Index Foundation (Bootstrap)
 

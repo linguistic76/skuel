@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import date
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, ClassVar
 from unittest.mock import AsyncMock, Mock
@@ -107,7 +108,6 @@ class ConcreteTestService(BaseService["BackendOperations[MockModel]", MockModel]
     _dto_class = MockDTO
     _model_class = MockModel
     _search_fields: ClassVar[list[str]] = ["title", "description"]
-    _completed_statuses: ClassVar[list[str]] = ["completed", "archived"]
 
 
 class SharedContentService(BaseService["BackendOperations[MockModel]", MockModel]):
@@ -229,13 +229,86 @@ class TestInitialization:
         """Search fields read from class attribute."""
         assert service._search_fields == ["title", "description"]
 
-    def test_completed_statuses_from_class_attribute(self, service):
-        """Completed statuses read from class attribute."""
-        assert service._completed_statuses == ["completed", "archived"]
-
     def test_service_name_defaults_to_class_name(self, service):
         """Service name defaults to class name."""
         assert "ConcreteTestService" in service.service_name
+
+
+# ============================================================================
+# TESTS: Time Query Configuration
+# ============================================================================
+
+
+class TimeQueryConfiguredService(BaseService["BackendOperations[MockModel]", MockModel]):
+    """A service whose DomainConfig names its date field and both excluded-status sets."""
+
+    _config = DomainConfig(
+        dto_class=MockDTO,
+        model_class=MockModel,
+        date_field="due_date",
+        completed_statuses=("done",),
+        temporal_exclude_statuses=("ended",),
+    )
+
+
+class RecordingTimeBackend:
+    """Answers each time-query read with no rows and records the arguments it was sent."""
+
+    def __init__(self) -> None:
+        self.calls: dict[str, dict[str, object]] = {}
+
+    async def user_activity_range_raw(self, **kwargs: object) -> Result[list[object]]:
+        self.calls["range"] = kwargs
+        return Result.ok([])
+
+    async def upcoming_raw(self, **kwargs: object) -> Result[list[object]]:
+        self.calls["upcoming"] = kwargs
+        return Result.ok([])
+
+    async def overdue_raw(self, **kwargs: object) -> Result[list[object]]:
+        self.calls["overdue"] = kwargs
+        return Result.ok([])
+
+    async def active_raw(self, **kwargs: object) -> Result[list[object]]:
+        self.calls["active"] = kwargs
+        return Result.ok([])
+
+
+class TestTimeQueriesReadDomainConfig:
+    """Each time query takes its date field and its excluded statuses from DomainConfig."""
+
+    @pytest.fixture
+    def backend(self) -> RecordingTimeBackend:
+        return RecordingTimeBackend()
+
+    @pytest.fixture
+    def time_service(self, backend: RecordingTimeBackend) -> TimeQueryConfiguredService:
+        return TimeQueryConfiguredService(backend=backend)
+
+    async def test_a_range_read_excludes_the_completed_statuses(self, time_service, backend):
+        await time_service.get_user_items_in_range("user_probe", date(2026, 1, 1), date(2026, 2, 1))
+
+        assert backend.calls["range"]["date_field"] == "due_date"
+        assert backend.calls["range"]["exclude_statuses"] == ["done"]
+
+    async def test_a_range_read_including_completed_excludes_nothing(self, time_service, backend):
+        await time_service.get_user_items_in_range(
+            "user_probe", date(2026, 1, 1), date(2026, 2, 1), include_completed=True
+        )
+
+        assert backend.calls["range"]["exclude_statuses"] == []
+
+    async def test_upcoming_overdue_and_active_exclude_the_temporal_statuses(
+        self, time_service, backend
+    ):
+        await time_service.get_upcoming(7, "user_probe")
+        await time_service.get_overdue("user_probe")
+        await time_service.get_active("user_probe")
+
+        assert backend.calls["upcoming"]["date_field"] == "due_date"
+        assert backend.calls["overdue"]["date_field"] == "due_date"
+        for query in ("upcoming", "overdue", "active"):
+            assert backend.calls[query]["exclude_statuses"] == ["ended"], query
 
 
 # ============================================================================

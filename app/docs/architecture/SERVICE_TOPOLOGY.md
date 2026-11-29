@@ -177,7 +177,7 @@ BaseService[B: BackendOperations, T: DomainModelProtocol]
     ├─ ConversionHelpersMixin      ← Foundation (no dependencies)
     │   └─ Methods: _to_domain_model(), _to_domain_models(), _validate_required_user_uid()
     │
-    ├─ CrudOperationsMixin          ← Depends on ConversionHelpersMixin
+    ├─ CrudOperationsMixin          ← Foundation (no dependencies)
     │   └─ Methods: create(), get(), update(), delete(), list()
     │                verify_ownership(), get_for_user(), update_for_user()
     │
@@ -185,7 +185,7 @@ BaseService[B: BackendOperations, T: DomainModelProtocol]
     │   └─ Methods: search(), get_by_status(), get_by_category()
     │                search_by_tags(), get_by_relationship()
     │
-    ├─ RelationshipOperationsMixin  ← Depends on ConversionHelpersMixin
+    ├─ RelationshipOperationsMixin  ← No mixin dependency
     │   └─ Methods: add_relationship(), get_relationships(), traverse()
     │                get_prerequisites(), get_enables()
     │
@@ -201,14 +201,14 @@ BaseService[B: BackendOperations, T: DomainModelProtocol]
 ```
 mixins/
   conversion_helpers_mixin.py    (no dependencies)
-  crud_operations_mixin.py       (uses conversion_helpers)
+  crud_operations_mixin.py       (no dependencies)
   search_operations_mixin.py     (uses conversion_helpers)
-  relationship_operations_mixin.py (uses conversion_helpers)
+  relationship_operations_mixin.py (no dependencies)
   time_query_mixin.py            (uses conversion_helpers)
   context_operations_mixin.py    (uses crud_operations)
 ```
 
-**Key Insight:** `ConversionHelpersMixin` is the foundation — 4 of 6 mixins depend on it directly.
+**Key Insight:** `ConversionHelpersMixin` is the foundation of the row readers — `SearchOperationsMixin` and `TimeQueryMixin` convert through it.
 
 ---
 

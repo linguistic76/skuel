@@ -42,24 +42,15 @@ if TYPE_CHECKING:
 
 class ConversionHelpersMixin[B: BackendOperations, T: DomainModelProtocol]:
     """
-    Mixin providing DTO conversion and result handling helpers.
+    Mixin providing DTO conversion and validation helpers.
 
     These methods handle the common patterns of:
-    - Converting between backend data and domain models
-    - Ensuring non-null results from optional returns
+    - Converting backend data to domain models, through the DTO and model
+      classes each call is given
     - Validating required fields
-    - Creating entities with automatic conversion
 
-    Required attributes from composing class:
-        backend: B - Backend implementation
-        _model_class: type[T] - Domain model class
-        _dto_class: type[DTOProtocol] - DTO class for conversion
+    It reads no attribute of the composing class.
     """
-
-    # Type hints for attributes that must be provided by composing class
-    backend: B
-    _model_class: type[T] | None
-    _dto_class: type[DTOProtocol] | None
 
     # ========================================================================
     # DTO CONVERSION HELPERS - DRY PRINCIPLE

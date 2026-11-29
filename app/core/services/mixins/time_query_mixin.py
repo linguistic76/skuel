@@ -18,7 +18,7 @@ PROVIDES (Methods for Calendar/Scheduling):
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from core.models.protocols import DomainModelProtocol, DTOProtocol
 from core.models.type_hints import UserUID
@@ -47,8 +47,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         config_lookup_label: str - LABEL_CONFIGS registry key (e.g., "Task", "PathStep"),
             used for domain-specific logs.
         service_name: str - For error messages
-        _date_field: str - Date field for range queries
-        _completed_statuses: list[str] - Statuses to exclude
         _dto_class: type[DTOProtocol] - DTO class
         _model_class: type[T] - Domain model class
         _to_domain_models: Conversion method
@@ -59,8 +57,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
     backend: B
     logger: FilteringBoundLogger
     service_name: str
-    _date_field: str
-    _completed_statuses: ClassVar[list[str]]
     _dto_class: type[DTOProtocol] | None
     _model_class: type[T] | None
 
@@ -170,12 +166,10 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         date_field: str | builtins.list[str] | None = None,
     ) -> Result[builtins.list[T]]:
         """
-        Get user's items in date range - unified implementation using class attributes.
+        Get user's items in date range, configured by the service's DomainConfig.
 
-        **CONSOLIDATED (November 27, 2025):** This method replaces the duplicate
-        implementations that existed in each domain service. Domains now configure
-        behavior via class attributes (_date_field, _completed_statuses, etc.)
-        instead of overriding this method.
+        The range is matched on ``date_field``; ``completed_statuses`` are left out
+        unless ``include_completed`` is set.
 
         Args:
             user_uid: User identifier

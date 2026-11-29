@@ -53,9 +53,6 @@ class EventsSchedulingService(BaseService["EventsOperations", Event]):
         completed_statuses=(EntityStatus.COMPLETED.value,),
     )
 
-    # Configure BaseService
-    _date_field = "event_date"
-
     def __init__(self, backend: EventsOperations, core: EventsCoreService, event_bus=None) -> None:
         """
         Initialize scheduling service.

@@ -131,7 +131,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 | `get_active` | `(user_uid: UserUID, limit: int = 100) -> Result[builtins.list[T]]` | Get user's active (non-terminal) entities. |
 | `get_overdue` | `(user_uid: UserUID \| None = None, limit: int = 100) -> Result[builtins.list[T]]` | Get entities past their due date. |
 | `get_upcoming` | `(days_ahead: int = 7, user_uid: UserUID \| None = None, limit: int = 100) -> Result[builtins.list[T]]` | Get entities upcoming within specified number of days. |
-| `get_user_items_in_range` | `(user_uid: UserUID, start_date: date, end_date: date, include_completed: bool = False, date_field: str \| builtins.list[str] \| None = None) -> Result[builtins.list[T]]` | Get user's items in date range - unified implementation using class attributes. |
+| `get_user_items_in_range` | `(user_uid: UserUID, start_date: date, end_date: date, include_completed: bool = False, date_field: str \| builtins.list[str] \| None = None) -> Result[builtins.list[T]]` | Get user's items in date range, configured by the service's DomainConfig. |
 | `get_user_items_in_range_base` | `(user_uid: UserUID, start_date: date, end_date: date, date_field: str \| builtins.list[str], dto_class: type[DTOProtocol], model_class: type[T], exclude_statuses: builtins.list[str] \| None = None) -> Result[builtins.list[T]]` | Generic user items in date range query - DRY principle. |
 
 ---
