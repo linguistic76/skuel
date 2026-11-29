@@ -30,16 +30,9 @@ class PsCoreService(BaseService["PsOperations", PathStep]):
 
 ## Pattern: PathStep Organization (Non-Linear Navigation)
 
-Any PathStep can organize other PathSteps via `ORGANIZES` relationships. There is no `MocService` — this is `PsOrganizationService` (a sub-service of `PsService`; the facade delegates every method). Its reads and `organize` take a PathStep subject and return shared-curriculum entities only; other edges (PathStep → Ku, a personal `moc: true` map) are authored in the vault:
+Any PathStep can organize other PathSteps via `ORGANIZES` relationships. There is no `MocService` — this is `PsOrganizationService` (a sub-service of `PsService`; the facade delegates every method). It only reads: each method that takes a subject takes a PathStep, and what it reads back is shared curriculum only. Every `ORGANIZES` edge a PathStep holds is authored in the content vault — the step's `organizes:` frontmatter, or the body links of a `moc: true` file (`/docs/patterns/UNIFIED_INGESTION_GUIDE.md` § MOC files); the app writes no curriculum edge (ADR-091):
 
 ```python
-# Create non-linear structure — both uids must be PathSteps
-await ps_service.organization.organize(
-    parent_uid="ps.mindfulness.foundations",
-    child_uid="ps.mindfulness.breath-awareness-basics",
-    order=1,
-)
-
 # Navigate the structure
 children = await ps_service.organization.get_organized_children("ps.mindfulness.foundations")
 view = await ps_service.organization.get_organization_view("ps.mindfulness.foundations", max_depth=3)

@@ -365,87 +365,96 @@ alignment_score = min(10.0, goal_count × 2.0 × rate)   # None with no rate
 
 ### Method 5: assess_consistency_dual_track() (ADR-030)
 
-**Purpose:** Compare user's self-assessed habit consistency with system-measured consistency metrics, generating perception gap analysis and personalized insights.
+**Purpose:** Compare the user's self-assessed consistency with one habit to the consistency the system measures on it, generating perception gap analysis and personalized insights.
 
 **Signature:**
 ```python
 async def assess_consistency_dual_track(
     self,
+    habit_uid: str,
     user_uid: UserUID,
     user_consistency_level: ConsistencyLevel,
     user_evidence: str,
     user_reflection: str | None = None,
-    period_days: int = 30,
 ) -> Result[DualTrackResult[ConsistencyLevel]]:
 ```
 
 **Parameters:**
+- `habit_uid` (str) - The habit assessed
 - `user_uid` (str) - User identifier
 - `user_consistency_level` (ConsistencyLevel) - User's self-assessed consistency level
 - `user_evidence` (str) - User's evidence for their assessment
 - `user_reflection` (str, optional) - User's optional reflection
-- `period_days` (int, default=30) - Period to analyze for system calculation
 
 **Returns:**
 ```python
 DualTrackResult[ConsistencyLevel](
-    entity_uid="user_5f2c8e1a9b3d7046",
-    entity_type="consistency_assessment",
+    entity_uid="habit_8c2e5a90d14f7b36",
+    entity_type="habit",
 
     # USER-DECLARED (Vision)
-    user_level=ConsistencyLevel.VERY_CONSISTENT,
-    user_score=0.875,
-    user_evidence="I maintain my habits every day",
-    user_reflection="I'm very disciplined with my routines",
+    user_level=ConsistencyLevel.ROCK_SOLID,
+    user_score=1.0,
+    user_evidence="I never miss my morning reading",
+    user_reflection="I'm very disciplined with this routine",
 
     # SYSTEM-CALCULATED (Action)
-    system_level=ConsistencyLevel.MOSTLY_CONSISTENT,
-    system_score=0.68,
+    system_level=ConsistencyLevel.BUILDING,
+    system_score=0.56,
     system_evidence=(
-        "Average completion rate: 68%",
-        "Streak health: 72%",
-        "Average streak length: 8.5 days",
-        "Active habit ratio: 80%",
+        "Success rate: 60%",
+        "Current streak: 8 days",
+        "Best streak: 14 days",
+        "Building momentum (7+ day streak)",
     ),
 
     # GAP ANALYSIS
-    perception_gap=0.195,
+    perception_gap=0.44,
     gap_direction="user_higher",
 
     # INSIGHTS
-    insights=("Self-assessment exceeds measured consistency by ~20%",),
-    recommendations=("Focus on maintaining streaks", "Review habits at risk"),
+    insights=(
+        "Your self-assessment is more positive than your habit data suggests (gap: 44%). "
+        "Consider: Are you remembering completions that weren't tracked?",
+        "This significant gap may indicate memory bias - we often remember doing things "
+        "more consistently than we actually did. The data helps ground our perception.",
+    ),
+    recommendations=(
+        "Trust the data - it provides an objective view of your consistency.",
+        "Consider setting reminders to help bridge the gap between intention and action.",
+    ),
 )
 ```
 
 **ConsistencyLevel Enum:**
 ```python
-class ConsistencyLevel(str, Enum):
-    VERY_CONSISTENT = "very_consistent"     # 0.85+
-    MOSTLY_CONSISTENT = "mostly_consistent"  # 0.70-0.85
-    SOMEWHAT_CONSISTENT = "somewhat_consistent"  # 0.50-0.70
-    INCONSISTENT = "inconsistent"           # 0.30-0.50
-    VERY_INCONSISTENT = "very_inconsistent"  # <0.30
+class ConsistencyLevel(StrEnum):      # core/models/enums/activity_enums.py
+    ROCK_SOLID = "rock_solid"      # to_score 1.0;  from_score >= 0.9
+    CONSISTENT = "consistent"      # 0.8;           >= 0.7
+    BUILDING = "building"          # 0.6;           >= 0.5
+    INCONSISTENT = "inconsistent"  # 0.35;          >= 0.25
+    STRUGGLING = "struggling"      # 0.15;          below
 
     def to_score(self) -> float: ...
     @classmethod
-    def from_score(cls, score: float) -> "ConsistencyLevel": ...
+    def from_score(cls, score: float) -> ConsistencyLevel: ...
 ```
 
-**System Metrics Used:**
-- Average completion rate across all habits
-- Streak health (current streaks vs best streaks)
-- Average streak length in days
-- Active habit ratio (active habits / total habits)
+**System Metrics Used** (`_calculate_system_consistency`, `habits/_dual_track_mixin.py`), on the habit with its derived adherence:
+- Success rate, weighted 0.6 (a habit with no rate yet is scored without it, at least 0.5)
+- Current streak: +0.2 at 21 days or more, +0.1 at 7 or more, −0.1 when broken after completions
+- Fewer than five completions: at least 0.5 (early stage)
 
 **Example:**
 ```python
+from core.models.enums.activity_enums import ConsistencyLevel
+
 result = await habits_service.intelligence.assess_consistency_dual_track(
+    habit_uid=habit.uid,
     user_uid="user_5f2c8e1a9b3d7046",
-    user_consistency_level=ConsistencyLevel.VERY_CONSISTENT,
-    user_evidence="I maintain my habits every day",
-    user_reflection="I'm very disciplined with my routines",
-    period_days=30,
+    user_consistency_level=ConsistencyLevel.ROCK_SOLID,
+    user_evidence="I never miss my morning reading",
+    user_reflection="I'm very disciplined with this routine",
 )
 
 if result.is_ok:
@@ -461,12 +470,14 @@ if result.is_ok:
 
 **Dependencies:**
 - HabitsOperations backend (REQUIRED)
-- Uses `BaseAnalyticsService._dual_track_assessment()` template
+- Uses `BaseAnalyticsService._dual_track_assessment()` template, which stores each
+  assessment as a check-in on the habit (`dual_track_checkins`)
 
-**API Endpoint:**
+**Route:** the habit detail page's Self-Assessment section,
 ```
-POST /api/habits/assess-consistency
+POST /habits/dual-track/results
 ```
+(`adapters/inbound/activity_ui_factory.py`).
 
 **See:** [ADR-030: Dual-Track Assessment Pattern](../decisions/ADR-030-dual-track-assessment-pattern.md)
 

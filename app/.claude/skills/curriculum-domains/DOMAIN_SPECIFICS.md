@@ -62,8 +62,9 @@ await ps_service.intelligence.get_with_context(uid)
 # Calculate substance for user (a RICH UserContext — build_rich())
 await ps_service.intelligence.calculate_user_substance(ps_uid, user_context)
 
-# Non-linear organization (MOC pattern) — PathStep subjects only
-await ps_service.organization.organize(parent_uid, child_uid, order=1)
+# Non-linear organization (MOC pattern) — PathStep subjects only. A PathStep's
+# ORGANIZES edges are authored in the content vault (`organizes:` frontmatter, or
+# `moc: true` body links); the app writes none, and these read them.
 await ps_service.organization.get_organized_children(parent_uid)
 await ps_service.organization.get_organization_view(parent_uid, max_depth=3)
 await ps_service.organization.find_organizers(ps_uid)   # Multiple parents possible

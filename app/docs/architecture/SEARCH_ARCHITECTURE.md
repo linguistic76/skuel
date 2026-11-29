@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-11-27
+updated: 2026-11-29
 status: current
 category: architecture
 tags:
@@ -1031,7 +1031,7 @@ await lp_service.search.get_aligned_with_goal("goal_learn-python_xyz")  # staged
 
 # KU (Knowledge Units)
 await ku_service.search.search("meditation", limit=50)
-await ku_service.search.graph_aware_faceted_search(request, user_uid, driver)
+await ku_service.search.graph_aware_faceted_search(request, user_uid)  # request: a SearchRequest
 ```
 
 ---

@@ -291,7 +291,7 @@ result = await events_service.link_event_to_habit(
 ```python
 result = await events_service.search.get_upcoming(
     user_uid=user_uid,
-    days=7,
+    days_ahead=7,
 )
 upcoming_events = result.value
 ```

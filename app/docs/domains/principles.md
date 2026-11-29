@@ -1,7 +1,7 @@
 ---
 title: Principles Domain
 created: 2025-12-04
-updated: 2026-11-12
+updated: 2026-11-29
 status: current
 category: domains
 tags: [principles, activity-domain, domain, reflections, planning]
@@ -423,14 +423,18 @@ result = await principles_service.record_principle_reflection(
 ### Get Alignment Trend
 
 ```python
-result = await principles_service.get_alignment_trend(
+# How the activity that expresses the principle has moved over the window
+result = await principles_service.get_principle_adherence_trends(
     principle_uid=principle.uid,
-    user_uid=user_uid,
     days=30,
 )
-trend = result.value
-print(f"Trend: {trend.trend_direction}, Avg: {trend.average_alignment}")
+trends = result.value["trends"]
+print(f"Trend: {trends['trajectory']}, {trends['average_weekly_activities']:.1f} a week")
 ```
+
+The direction of the reflections themselves — whether the last two dated entries in the
+principle's alignment history rose, fell or held — is each `ContextualPrinciple`'s
+`alignment_trend` (`get_principles_needing_attention_for_user`, above).
 
 ### Assess Goal Alignment
 

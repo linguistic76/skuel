@@ -120,12 +120,14 @@ else:
 
 **Question:** "How do I search for Tasks?"
 
-**Answer:** Use the facade's search method:
+**Answer:** Use the facade's `search` sub-service for text search, and the facade's own
+filter methods:
 
 ```python
-# Text search (user_uid scopes to current user for Activity Domains)
+# Text search (user_uid scopes to current user for Activity Domains).
+# `tasks_service.search` is the TasksSearchService, not a method.
 user_uid = require_authenticated_user(request)
-result = await tasks_service.search("meditation", limit=10, user_uid=user_uid)
+result = await tasks_service.search.search("meditation", limit=10, user_uid=user_uid)
 
 # Filter by status
 from core.models.enums.entity_enums import EntityStatus
@@ -281,12 +283,12 @@ What do I want to do?
 │     Example: tasks_service.create_task()
 │
 ├─ Search or filter?
-│  └─ Use: facade search method (delegates to search)
-│     Example: tasks_service.search("query")
+│  └─ Use: the search sub-service, or a facade filter method
+│     Example: tasks_service.search.search("query", user_uid=user_uid)
 │
 ├─ Analyze or get insights?
 │  └─ Use: facade intelligence method (delegates to intelligence)
-│     Example: tasks_service.analyze_task_learning_metrics(user_uid)
+│     Example: tasks_service.generate_task_insights(user_uid)
 │
 ├─ Complete or track progress?
 │  └─ Use: facade progress method (delegates to progress)
@@ -677,6 +679,12 @@ uv run mypy core/services/mixins/*.py
 **Try this:** Create a Goal, link it to a KU, complete it, and analyze the results.
 
 ```python
+from datetime import timedelta
+
+from core.models.goal.goal_request import GoalCreateRequest
+from core.utils.timestamp_helpers import today_in
+from core.utils.zone_context import current_zone
+
 # 1. Create a goal
 goal_result = await goals_service.create_goal(
     GoalCreateRequest(title="Learn SKUEL Architecture", target_date=today_in(current_zone()) + timedelta(days=30)),
@@ -688,18 +696,15 @@ goal = goal_result.value
 await goals_service.link_goal_to_knowledge(
     goal_uid=goal.uid,
     knowledge_uid="ku.graph-databases",
-    knowledge_score_required=0.8,
+    proficiency_required="advanced",
 )
 
-# 3. Complete the goal
-await goals_service.complete_goal_with_cascade(
-    goal_uid=goal.uid,
-    user_context=user_context,
-)
+# 3. Complete the goal (GoalAchieved is published; its subscribers do the rest)
+await goals_service.complete_goal(goal.uid)
 
 # 4. Analyze
-metrics_result = await goals_service.analyze_goal_metrics(user_uid="user_5f2c8e1a9b3d7046")
-print(metrics_result.value)
+dashboard_result = await goals_service.get_goal_progress_dashboard(goal.uid)
+print(dashboard_result.value)
 ```
 
 **Expected time:** 10 minutes

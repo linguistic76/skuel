@@ -143,8 +143,8 @@ result = await lp_service.intelligence.validate_path_prerequisites(lp_uid)
 ```python
 # Behind the unauthenticated PathStep API: a PathStep subject (ps_core.get()) and
 # shared-curriculum results only — a personal `moc: true` map is never read here.
-# A PathStep → Ku or UserEntry-map edge is authored in the vault (`moc: true`).
-await ps_service.organize(parent_ps_uid, child_ps_uid, order=1)  # both must be PathSteps
+# A PathStep's ORGANIZES edges are authored in the content vault (`organizes:`
+# frontmatter or `moc: true` body links); the app writes none, and these read them.
 await ps_service.get_organized_children(parent_ps_uid)
 await ps_service.find_organizers(entity_uid)  # Multiple parents possible
 ```

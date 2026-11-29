@@ -34,7 +34,7 @@ The universal ownership edge and the sharing model (ADR-038).
 | `TRAINS_KU` | PathStep | Ku | Path step trains atomic Ku |
 | `CONTAINS_KNOWLEDGE` | PathStep | Ku | Step covers knowledge (coexists with USES_KU) |
 | `HAS_EXERCISE` | PathStep | Exercise | Curriculum loop anchor (dual-written with `Exercise.path_step_uid`) |
-| `ORGANIZES` | Entity | Entity | MOC hierarchy (`order` prop — the API `organize` and `moc: true` links write `order` only) — MOC is emergent, not a label |
+| `ORGANIZES` | Entity | Entity | MOC hierarchy (`order` prop — written by ingestion only: `organizes:` frontmatter and `moc: true` links) — MOC is emergent, not a label |
 | `CITES_RESOURCE` | PathStep / Ku | Resource | Curriculum cites reference material (`context` prop) |
 
 ```cypher

@@ -611,87 +611,93 @@ if result.is_ok:
 
 ### Method 9: assess_progress_dual_track() (ADR-030)
 
-**Purpose:** Compare user's self-assessed goal progress with system-measured progress metrics, generating perception gap analysis and personalized insights.
+**Purpose:** Compare the user's self-assessed progress on one goal with the progress the system measures on it, generating perception gap analysis and personalized insights.
 
 **Signature:**
 ```python
 async def assess_progress_dual_track(
     self,
+    goal_uid: str,
     user_uid: UserUID,
     user_progress_level: ProgressLevel,
     user_evidence: str,
     user_reflection: str | None = None,
-    period_days: int = 30,
 ) -> Result[DualTrackResult[ProgressLevel]]:
 ```
 
 **Parameters:**
+- `goal_uid` (str) - The goal assessed
 - `user_uid` (str) - User identifier
 - `user_progress_level` (ProgressLevel) - User's self-assessed progress level
 - `user_evidence` (str) - User's evidence for their assessment
 - `user_reflection` (str, optional) - User's optional reflection
-- `period_days` (int, default=30) - Period to analyze for system calculation
 
 **Returns:**
 ```python
 DualTrackResult[ProgressLevel](
-    entity_uid="user_5f2c8e1a9b3d7046",
-    entity_type="progress_assessment",
+    entity_uid="goal_3f9a1c27b8e04d65",
+    entity_type="goal",
 
     # USER-DECLARED (Vision)
-    user_level=ProgressLevel.ON_TRACK,
-    user_score=0.70,
-    user_evidence="I'm making steady progress on my goals",
-    user_reflection="Feeling confident about reaching my targets",
+    user_level=ProgressLevel.STEADY,
+    user_score=0.75,
+    user_evidence="I'm making steady progress on this goal",
+    user_reflection="Feeling confident about reaching my target",
 
-    # SYSTEM-CALCULATED (Action)
-    system_level=ProgressLevel.SLIGHTLY_BEHIND,
+    # SYSTEM-CALCULATED (Action) — 30% done where the timeline expects 55%
+    system_level=ProgressLevel.SLOW,
     system_score=0.55,
     system_evidence=(
-        "Milestone completion: 45%",
-        "Goals on track: 50%",
-        "Habit support: 62%",
-        "Consistency: 58%",
+        "Current progress: 30%",
+        "Expected progress: 55%",
     ),
 
     # GAP ANALYSIS
-    perception_gap=0.15,
+    perception_gap=0.20,
     gap_direction="user_higher",
 
     # INSIGHTS
-    insights=("Self-assessment is higher than measured progress",),
-    recommendations=("Focus on milestone completion", "Strengthen habit support"),
+    insights=(
+        "Your self-assessment is more optimistic than the metrics suggest (gap: 20%). "
+        "Consider: Are there recent setbacks not reflected in your perception?",
+    ),
+    recommendations=(
+        "Review your goal milestones and update progress tracking.",
+        "Break down remaining work into smaller, trackable tasks.",
+    ),
 )
 ```
 
 **ProgressLevel Enum:**
 ```python
-class ProgressLevel(str, Enum):
-    AHEAD = "ahead"                      # 0.85+
-    ON_TRACK = "on_track"                # 0.70-0.85
-    SLIGHTLY_BEHIND = "slightly_behind"  # 0.50-0.70
-    BEHIND = "behind"                    # 0.30-0.50
-    AT_RISK = "at_risk"                  # <0.30
+class ProgressLevel(StrEnum):         # core/models/enums/activity_enums.py
+    ON_TRACK = "on_track"      # to_score 1.0;  from_score >= 0.85
+    STEADY = "steady"          # 0.75;          >= 0.6
+    SLOW = "slow"              # 0.5;           >= 0.4
+    STALLED = "stalled"        # 0.25;          >= 0.2
+    REGRESSING = "regressing"  # 0.1;           below
 
     def to_score(self) -> float: ...
     @classmethod
-    def from_score(cls, score: float) -> "ProgressLevel": ...
+    def from_score(cls, score: float) -> ProgressLevel: ...
 ```
 
-**System Metrics Used:**
-- Milestone completion percentage
-- Goals on track percentage
-- Habit support (average habit consistency for goal-supporting habits)
-- Overall consistency score
+**System Metrics Used** (`_calculate_system_progress`, `goals/_dual_track_mixin.py`):
+- The goal's progress percentage, against the progress its timeline expects (the share of
+  the days from `start_date` to `target_date` already gone; 50% when either date is unset)
+- Its status: paused scores ×0.7, cancelled ×0.2
+- Overdue: ×0.7 past the target date
 
 **Example:**
 ```python
+from core.models.enums.activity_enums import ProgressLevel
+
 result = await goals_service.intelligence.assess_progress_dual_track(
+    goal_uid=goal.uid,
     user_uid="user_5f2c8e1a9b3d7046",
-    user_progress_level=ProgressLevel.ON_TRACK,
-    user_evidence="I'm making steady progress on my goals",
-    user_reflection="Feeling confident about reaching my targets",
-    period_days=30,
+    user_progress_level=ProgressLevel.STEADY,
+    user_evidence="I'm making steady progress on this goal",
+    user_reflection="Feeling confident about reaching my target",
 )
 
 if result.is_ok:
@@ -704,13 +710,14 @@ if result.is_ok:
 
 **Dependencies:**
 - GoalsOperations backend (REQUIRED)
-- UnifiedRelationshipService (REQUIRED for habit support calculation)
-- Uses `BaseAnalyticsService._dual_track_assessment()` template
+- Uses `BaseAnalyticsService._dual_track_assessment()` template, which stores each
+  assessment as a check-in on the goal (`dual_track_checkins`)
 
-**API Endpoint:**
+**Route:** the goal detail page's Self-Assessment section,
 ```
-POST /api/goals/assess-progress
+POST /goals/dual-track/results
 ```
+(`adapters/inbound/activity_ui_factory.py`).
 
 **See:** [ADR-030: Dual-Track Assessment Pattern](../decisions/ADR-030-dual-track-assessment-pattern.md)
 
@@ -743,6 +750,8 @@ self.logger.info("Message")  # Logs to: skuel.intelligence.goals.intelligence
 ### Facade Access
 
 ```python
+from core.services.goals_service import GoalsService
+
 # GoalsService creates intelligence internally
 goals_service = GoalsService(
     backend=goals_backend,
@@ -754,8 +763,8 @@ goals_service = GoalsService(
 
 # Access via .intelligence attribute
 result = await goals_service.intelligence.predict_goal_success(
-    goal_uid="goal_001",
-    habits_service=habits_service
+    goal_uid=goal.uid,
+    lookback_days=30,
 )
 ```
 
