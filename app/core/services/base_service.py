@@ -568,20 +568,15 @@ class BaseService(
         return config.get_entity_type_value()
 
     # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (Class Attributes or DomainConfig)
+    # DOMAIN-SPECIFIC CONFIGURATION
     # ========================================================================
-    # Services can configure behavior via:
-    # 1. DomainConfig object
-    # 2. Individual class attributes (backward compatible)
+    # A service is configured by its DomainConfig (``_config``). ``__init__`` copies
+    # its ``dto_class``, ``model_class`` and ``prerequisite_relationships`` onto
+    # ``_dto_class``, ``_model_class`` and ``_prerequisite_relationships`` below; the
+    # time queries read their date field and excluded statuses from it directly.
 
-    # Optional DomainConfig object - takes priority when set
+    # The service's DomainConfig
     _config: ClassVar[Any] = None
-
-    # Date field used for date range queries (e.g., "due_date", "target_date", "created_at")
-    _date_field: str = "created_at"
-
-    # Status values to exclude when include_completed=False
-    _completed_statuses: ClassVar[list[str]] = []
 
     # DTO class for conversion - subclasses MUST override
     _dto_class: type[DTOProtocol] | None = None

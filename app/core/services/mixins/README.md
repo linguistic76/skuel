@@ -1,5 +1,5 @@
 # BaseService Mixins
-*Last updated: 2026-01-29*
+*Last updated: 2026-11-30*
 
 ## Overview
 
@@ -31,7 +31,7 @@ Foundation Layer (No Dependencies):
         ▼                                     ▼
 Service Layer (Depends on Foundation):
 ├── SearchOperationsMixin      ← ConversionHelpersMixin (_to_domain_models)
-├── RelationshipOperationsMixin ← ConversionHelpersMixin (_records_to_domain_models)
+├── RelationshipOperationsMixin (no mixin dependency)
 ├── TimeQueryMixin             ← ConversionHelpersMixin (_to_domain_models)
 └── ContextOperationsMixin     ← CrudOperationsMixin (get)
 ```
@@ -48,13 +48,13 @@ Service Layer (Depends on Foundation):
 **Dependencies:** None (foundational)
 
 **Key Methods:**
-- `_to_domain_model(dto)` - Single DTO → Domain model
-- `_to_domain_models(dtos)` - Bulk DTO → Domain models
-- `_from_domain_model(model)` - Domain model → DTO
-- `_records_to_domain_models(records)` - Neo4j records → Domain models
-- `_ensure_exists(result)` - Convert `Result[T | None]` → `Result[T]`
+- `_to_domain_model(data, dto_class, model_class)` - Backend data → Domain model
+- `_to_domain_models(data_list, dto_class, model_class)` - Bulk backend data → Domain models
+- `_validate_required_user_uid(user_uid, operation)` - `Result.fail` when `user_uid` is missing
 
-**Used By:** SearchOperationsMixin, RelationshipOperationsMixin, TimeQueryMixin
+It reads no attribute of the composing class: each call is given the DTO and model classes.
+
+**Used By:** SearchOperationsMixin, TimeQueryMixin, HierarchyReadMixin (outside BaseService), and services converting their own reads
 
 **File:** `conversion_helpers_mixin.py`
 
@@ -116,7 +116,7 @@ Service Layer (Depends on Foundation):
 ### 4. RelationshipOperationsMixin
 **Responsibility:** Graph relationship management and prerequisite traversal
 
-**Dependencies:** ConversionHelpersMixin (`_records_to_domain_models`)
+**Dependencies:** None
 
 **Key Methods:**
 
@@ -146,9 +146,11 @@ Service Layer (Depends on Foundation):
 - `get_overdue(user_uid)` - Items past due date
 - `get_active(user_uid)` - Non-terminal items for user
 
-**Configuration:**
-- Uses `DomainConfig.date_field` to determine which date field to query
-- Uses `DomainConfig.completed_statuses` to exclude completed items
+**Configuration** (all read from `DomainConfig`):
+- `date_field` - the date the range, upcoming and overdue queries filter on
+- `completed_statuses` - left out of `get_user_items_in_range` unless `include_completed`
+- `temporal_exclude_statuses` - left out of `get_upcoming`, `get_overdue`, `get_active`
+- `temporal_secondary_sort` - second sort key of `get_upcoming`, `get_overdue`
 
 **File:** `time_query_mixin.py`
 
@@ -227,11 +229,11 @@ search_fields = service.search_fields  # Reads from cls._config
 
 | Mixin | DomainConfig Fields |
 |-------|---------------------|
-| ConversionHelpersMixin | `dto_class`, `model_class` |
+| ConversionHelpersMixin | (none - each call is given the DTO and model classes) |
 | CrudOperationsMixin | (none - uses validation hooks) |
 | SearchOperationsMixin | `search_fields`, `search_order_by`, `category_field`, `graph_enrichment_patterns`, `search_visibility` |
 | RelationshipOperationsMixin | `prerequisite_relationships` |
-| TimeQueryMixin | `date_field`, `completed_statuses` |
+| TimeQueryMixin | `dto_class`, `model_class`, `date_field`, `completed_statuses`, `temporal_exclude_statuses`, `temporal_secondary_sort` |
 | ContextOperationsMixin | `content_field`, `prerequisite_relationships` |
 
 ---
@@ -370,7 +372,7 @@ class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
 ### Key Design Decisions
 
 1. **Why ConversionHelpersMixin is foundational:**
-   - Every mixin needs to convert backend data → domain models
+   - The mixins that read rows (Search, TimeQuery) convert backend data → domain models through it
    - Making it foundational avoids circular dependencies
 
 2. **Why CrudOperationsMixin is separate:**

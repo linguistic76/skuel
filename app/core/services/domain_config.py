@@ -4,24 +4,8 @@ Domain Configuration Dataclass
 
 Centralized configuration for BaseService behavior.
 
-This module consolidates the 18 class attributes previously scattered
-across individual service classes into a single, type-safe dataclass.
+A service sets one, as the class attribute ``_config``:
 
-**ONE PATH FORWARD (January 2026):**
-DomainConfig is THE ONLY configuration source for BaseService.
-
-**Before (scattered class attributes):**
-```python
-class TasksSearchService(BaseService):
-    _dto_class = TaskDTO
-    _model_class = Task
-    _search_fields = ["title", "description"]
-    _date_field = "due_date"
-    _completed_statuses = [EntityStatus.COMPLETED.value]
-    # ... 13 more attributes scattered across the class
-```
-
-**After (single configuration object):**
 ```python
 class TasksSearchService(BaseService):
     _config = create_activity_domain_config(
@@ -39,14 +23,9 @@ class TasksSearchService(BaseService):
 - ✅ Easy to compare configurations across domains
 - ✅ Centralized validation in DomainConfig.__post_init__
 - ✅ Factory functions for Activity and Curriculum domains
-- ✅ No dual configuration system - DomainConfig is THE path
-
-**Migration Status (January 2026):**
-- ✅ All services migrated to DomainConfig (19 core + 6 search = 25 services)
-- ✅ Class attribute fallback removed from _get_config_value()
 
 See Also:
-    - /core/services/base_service.py - Uses DomainConfig exclusively
+    - /core/services/base_service.py - Reads it (``_get_config_value``)
     - /core/models/relationship_registry.py - THE single source of truth for relationships
     - /docs/migrations/BASESERVICE_IMPROVEMENTS_2026-01-29.md - Migration guide
 """

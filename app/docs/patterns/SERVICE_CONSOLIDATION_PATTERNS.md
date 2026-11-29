@@ -60,33 +60,9 @@ Never promote a capability only one domain uses into a common sub-service. Never
 
 **Status:** ✅ Production (January 2026)
 
-Consolidates 18 class attributes into a single, immutable configuration object.
-
-### The Problem
-
-Before DomainConfig, each service defined 18+ class attributes:
+A service's configuration is one immutable object, set as the class attribute `_config`.
 
 ```python
-# OLD PATTERN - ~15 lines per service
-class TasksSearchService(BaseService):
-    _dto_class = TaskDTO
-    _model_class = Task
-    _search_fields = ["title", "description"]
-    _search_order_by = "created_at"
-    _date_field = "due_date"
-    _completed_statuses = ("completed",)
-    _category_field = "category"
-    _graph_enrichment_patterns = [...]  # 5 tuples
-    _prerequisite_relationships = [...]
-    _enables_relationships = [...]
-    _user_ownership_relationship = "OWNS"
-    # ... more attributes
-```
-
-### The Solution
-
-```python
-# NEW PATTERN - 1 config object
 from core.services.domain_config import create_activity_domain_config
 
 class TasksSearchService(BaseService[TasksOperations, Task]):
@@ -98,6 +74,8 @@ class TasksSearchService(BaseService[TasksOperations, Task]):
         completed_statuses=("completed",),
     )
 ```
+
+The time queries read their date field and excluded statuses from it: `get_user_items_in_range` filters on `date_field` and leaves out `completed_statuses` unless asked to include them; `get_upcoming` and `get_overdue` filter on `date_field`, and they and `get_active` leave out `temporal_exclude_statuses`. No class attribute sets their date field or excluded statuses.
 
 ### Factory Functions
 

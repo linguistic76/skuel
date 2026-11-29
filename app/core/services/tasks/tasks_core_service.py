@@ -792,9 +792,8 @@ class TasksCoreService(
         items, _ = result.value
         return Result.ok(items)
 
-    # get_user_items_in_range() is now inherited from BaseService
-    # Configured via class attributes: _date_field, _completed_statuses, _dto_class, _model_class
-    # CONSOLIDATED (November 27, 2025) - Removed 40 lines of duplicate code
+    # get_user_items_in_range() comes from TimeQueryMixin, configured by ``_config``'s
+    # date_field and completed_statuses.
 
     # ========================================================================
     # UPDATE OPERATIONS
