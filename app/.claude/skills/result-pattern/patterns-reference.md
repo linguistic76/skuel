@@ -198,37 +198,56 @@ class TasksIntelligenceService:
 ### Standard CRUD Routes
 
 ```python
+from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.boundary import boundary_handler
+from adapters.inbound.csrf import csrf_protected
+from adapters.inbound.fasthtml_types import Request
+from adapters.inbound.form_helpers import parse_body
+from core.models.task.task import Task
+from core.models.task.task_request import TaskCreateRequest, TaskUpdateRequest
+from core.utils.result_simplified import Result
+
 
 def create_task_routes(rt, services):
 
-    @rt("/api/tasks")
+    @rt("/api/tasks", methods=["POST"])
+    @csrf_protected
     @boundary_handler(success_status=201)
-    async def create_task(request):
+    async def create_task(request: Request) -> Result[Task]:
         user_uid = require_authenticated_user(request)
-        data = await read_json_body(request)
-        request_obj = TaskCreateRequest(**data)
-        return await services.tasks.create_task(request_obj, user_uid)
+        parsed = await parse_body(request, TaskCreateRequest)  # a malformed body → 400
+        if parsed.is_error:
+            return Result.fail(parsed)
+        return await services.tasks.create_task(parsed.value, user_uid)
 
     @rt("/api/tasks/{uid}")
     @boundary_handler()
-    async def get_task(request, uid: str):
+    async def get_task(request: Request, uid: str) -> Result[Task]:
         user_uid = require_authenticated_user(request)
-        return await services.tasks.get_task(uid, user_uid)
+        return await services.tasks.get_for_user(uid, user_uid)  # another user's → 404
 
-    @rt("/api/tasks/{uid}", methods=["PUT"])
+    @rt("/api/tasks/{uid}/update", methods=["POST"])
+    @csrf_protected
     @boundary_handler()
-    async def update_task(request, uid: str):
+    async def update_task(request: Request, uid: str) -> Result[Task]:
         user_uid = require_authenticated_user(request)
-        updates = await read_json_body(request)
-        return await services.tasks.update_task(uid, updates, user_uid)
+        parsed = await parse_body(request, TaskUpdateRequest)
+        if parsed.is_error:
+            return Result.fail(parsed)
+        return await services.tasks.update_for_user(uid, parsed.value.to_intent(), user_uid)
 
-    @rt("/api/tasks/{uid}", methods=["DELETE"])
+    @rt("/api/tasks/{uid}/delete", methods=["POST"])
+    @csrf_protected
     @boundary_handler()
-    async def delete_task(request, uid: str):
+    async def delete_task(request: Request, uid: str) -> Result[bool]:
         user_uid = require_authenticated_user(request)
-        return await services.tasks.delete_task(uid, user_uid)
+        return await services.tasks.delete_for_user(uid, user_uid)
 ```
+
+The `*_for_user` doors check ownership before they read or write, so a uid the caller
+does not own answers "not found" (`/docs/patterns/OWNERSHIP_VERIFICATION.md`). `get_task`, `update_task`
+and `delete_task` on the facade take no `user_uid`: they are the unchecked doors, for a
+caller that has verified the owner already.
 
 ### Search Routes
 
@@ -243,15 +262,28 @@ async def search_tasks(request):
     )
     if limit.is_error:
         return Result.fail(limit)  # malformed or below 1 → 400; above 100 → 100
-    return await services.tasks.search.search(query, user_uid, limit.value)
+    return await services.tasks.search.search(query, limit=limit.value, user_uid=user_uid)
 ```
 
 ### Bulk Operation Routes
 
+A bulk write is one ownership-verified door per uid, so another user's uid is refused
+alone and the rest still go — as `POST /api/{domain}/bulk-delete` does for goals, habits,
+events, choices and principles (`adapters/inbound/hierarchy_route_factory.py`):
+
 ```python
+from adapters.inbound.auth import require_authenticated_user
+from adapters.inbound.boundary import boundary_handler
+from adapters.inbound.csrf import csrf_protected
+from adapters.inbound.fasthtml_types import Request
+from adapters.inbound.form_helpers import read_json_body
+from core.utils.result_simplified import Errors, Result
+
+
 @rt("/api/tasks/bulk-delete", methods=["POST"])
+@csrf_protected
 @boundary_handler()
-async def bulk_delete_tasks(request):
+async def bulk_delete_tasks(request: Request) -> Result[dict[str, int | list[str]]]:
     user_uid = require_authenticated_user(request)
     data = await read_json_body(request)
     uids = data.get("uids", [])
@@ -261,7 +293,14 @@ async def bulk_delete_tasks(request):
             Errors.validation("No task UIDs provided", field="uids")
         )
 
-    return await services.tasks.batch_delete(uids, user_uid)
+    deleted, refused = 0, []
+    for uid in uids:
+        result = await services.tasks.delete_for_user(uid, user_uid)
+        if result.is_error:
+            refused.append(uid)
+        else:
+            deleted += 1
+    return Result.ok({"deleted_count": deleted, "refused": refused})
 ```
 
 ---
@@ -582,6 +621,10 @@ async def test_create_task_database_error(service, mock_backend):
 ### Integration Test
 
 ```python
+from core.models.task.task_request import TaskCreateRequest, TaskUpdateRequest
+from core.utils.result_simplified import ErrorCategory
+
+
 async def test_task_lifecycle(services, test_user):
     # Create
     create_result = await services.tasks.create_task(
@@ -592,28 +635,28 @@ async def test_task_lifecycle(services, test_user):
     task = create_result.value
 
     # Read
-    get_result = await services.tasks.get_task(task.uid, test_user.uid)
+    get_result = await services.tasks.get_for_user(task.uid, test_user.uid)
     assert get_result.is_ok
     assert get_result.value.title == "Integration Test"
 
     # Update
-    update_result = await services.tasks.update_task(
+    update_result = await services.tasks.update_for_user(
         task.uid,
-        {"title": "Updated Title"},
+        TaskUpdateRequest(title="Updated Title").to_intent(),
         test_user.uid
     )
     assert update_result.is_ok
+    assert update_result.value.title == "Updated Title"
 
     # Delete
-    delete_result = await services.tasks.delete_task(task.uid, test_user.uid)
+    delete_result = await services.tasks.delete_for_user(task.uid, test_user.uid)
     assert delete_result.is_ok
 
     # Verify deleted
-    verify_result = await services.tasks.get_task(task.uid, test_user.uid)
+    verify_result = await services.tasks.get_for_user(task.uid, test_user.uid)
     assert verify_result.is_error
     assert verify_result.error.category == ErrorCategory.NOT_FOUND
 ```
-
 ---
 
 ## Backend Decorator Pattern

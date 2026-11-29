@@ -770,7 +770,7 @@ RelationshipName.REVISES_EXERCISE        # RevisedExercise → Exercise
 
 | Phase | Service | Protocol | Backend | Key Methods |
 |-------|---------|----------|---------|-------------|
-| **Substrate: PathStep** | `PsService` (concrete facade) | `PsOperations` (the backend port) | `PsBackend` | CRUD, KU composition (`USES_KU`), learning state (VIEWED/IN_PROGRESS/MASTERED), `organize` / `get_organized_children` |
+| **Substrate: PathStep** | `PsService` (concrete facade) | `PsOperations` (the backend port) | `PsBackend` | reads (the vault writes every PathStep and its `USES_KU` / `ORGANIZES` edges, ADR-091), learning state (VIEWED/IN_PROGRESS/MASTERED), `get_organized_children` / `find_organizers` |
 | **Phase 1: Exercise** | `ExerciseService` | `ExerciseOperations` | `ExerciseBackend` | reads only (the vault writes exercises, ADR-091 S4): `get_exercise_for_user`, `get_exercise_for_submission`, `get_student_exercises_with_status`, `get_required_knowledge_for_user`, `get_exercises_for_curriculum` |
 | **RevisedExercise** | `RevisedExerciseService` | `RevisedExerciseOperations` (reads only — every consumer holds it) | `RevisedExerciseBackend` | `get`, `get_by_report_uid`, `list_for_student`, `get_revision_chain`; written only by `TeacherReviewService.request_revision` |
 | **UserEntry** | `UserEntryService` (concrete facade — routes inject the class, no route-facing protocol) | backend port `UserEntryOperations` | `UserEntryBackend` | `create_entry`, `get_entry`, `list_for_user`, `update_processed_content`, `delete_entry` (sharing via `UnifiedSharingService`, not the backend) |

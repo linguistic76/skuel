@@ -1,7 +1,7 @@
 ---
 title: Habits Domain
 created: 2025-12-04
-updated: 2026-11-13
+updated: 2026-11-29
 status: current
 category: domains
 tags:
@@ -417,22 +417,27 @@ missing field), and a regression test pins all three reads to `user_uid` scoping
 
 ### Link Habit to Goal
 
+The link is written from the goal's side, into the goal's habit system:
+
 ```python
-result = await habits_service.link_habit_to_goal(
+from core.models.enums.goal_enums import HabitEssentiality
+
+result = await goals_service.link_goal_to_habit(
+    goal_uid=goal.uid,
     habit_uid=habit.uid,
-    goal_uid="goal.read-24-books",
-    essentiality="essential",  # essential, critical, supporting, optional
+    essentiality=HabitEssentiality.ESSENTIAL,  # ESSENTIAL, CRITICAL, SUPPORTING, OPTIONAL
 )
 ```
 
 ### Get Habit Stacking Recommendations
 
 ```python
-result = await habits_service.intelligence.get_stacking_recommendations(
-    habit_uid=habit.uid,
-)
-recommendations = result.value
-# Returns habits that could be "stacked" before/after this habit
+# FULL tier: the model's ideas for what to stack before or after this habit.
+# `.ai` is None at CORE; the analytics answer there is suggest_habit_stacking (below).
+if habits_service.ai is not None:
+    result = await habits_service.ai.suggest_habit_stack(habit.uid)
+    recommendations = result.value["stacking_suggestions"]
+    # Each: {"before": ..., "after": ..., "reason": ...}
 ```
 
 ### Get Prioritized Habits for Today (Planning Service)

@@ -168,65 +168,66 @@ This document provides a detailed explanation of how **Routes**, **Services**, a
 #### Step 1: HTTP Request Arrives
 
 ```
-POST /api/tasks
+POST /api/tasks/create
 Content-Type: application/json
 
 {
   "title": "Learn Python decorators",
-  "due_date": "2025-10-10",
+  "due_date": "2030-10-10",
   "priority": "high"
 }
 ```
 
 #### Step 2: Route Factory (tasks_routes.py)
 
+`TASKS_CONFIG` (§ DomainRouteConfig Pattern below) names the facade and the request
+models, and `register_domain_routes` builds the CRUD, query and intelligence doors from
+it. Its `request_create_method` binds the create door to the facade's request door:
+
 ```python
-# File: /adapters/inbound/tasks_routes.py
+# File: /adapters/inbound/tasks_routes.py (excerpt)
 
-def create_tasks_routes(rt, services):
-    """
-    Factory receives services container from bootstrap.
-    Services container already has:
-    - services.tasks = TasksService(TasksBackend(...))
-    """
-    tasks_service = services.tasks  # Extract service
-
-    # Wire API routes
-    api_routes = create_tasks_api_routes(rt, tasks_service)
-
-    return api_routes
+TASKS_CONFIG = create_activity_domain_route_config(
+    domain_name="tasks",
+    primary_service_attr="tasks",          # services.tasks — the composed TasksService
+    create_schema=TaskCreateRequest,
+    update_schema=TaskUpdateRequest,
+    request_create_method="create_task",   # POST /api/tasks/create → TasksService.create_task
+    ...
+)
 ```
 
-#### Step 3: API Route (tasks_api.py)
+#### Step 3: API Route (the CRUD factory's create door)
+
+What `CRUDRouteFactory` registers for `POST /api/tasks/create`
+(`adapters/inbound/route_factories/crud_route_factory.py`), written out by hand:
 
 ```python
-# File: /adapters/inbound/tasks_api.py
-
-from core.models.task.task_request import TaskCreateRequest
-from core.models.task.task_dto import TaskDTO
+from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.boundary import boundary_handler
+from adapters.inbound.csrf import csrf_protected
+from adapters.inbound.fasthtml_types import Request
+from adapters.inbound.form_helpers import parse_body
+from core.models.task.task import Task
+from core.models.task.task_request import TaskCreateRequest
+from core.utils.result_simplified import Result
 
-@rt("/api/tasks", methods=["POST"])
-@boundary_handler()  # Auto-converts Result[T] to HTTP response
-async def create_task_route(request):
-    # 1. Parse JSON body
-    body = await read_json_body(request)
+@rt("/api/tasks/create", methods=["POST"])
+@csrf_protected
+@boundary_handler(success_status=201)  # Auto-converts Result[T] to HTTP response
+async def create_task_route(request: Request) -> Result[Task]:
+    # 1. Who is asking — 401 without a session, before the body is read
+    user_uid = require_authenticated_user(request)
 
-    # 2. Validate with Pydantic (Tier 1)
-    task_request = TaskCreateRequest.model_validate(body)
+    # 2. Parse and validate with Pydantic (Tier 1) — a malformed body is a 400
+    parsed = await parse_body(request, TaskCreateRequest)
+    if parsed.is_error:
+        return Result.fail(parsed)
 
-    # 3. Convert to DTO (Tier 2)
-    task_dto = TaskDTO(
-        uid=UIDGenerator.generate_random_uid("task"),
-        title=task_request.title,
-        due_date=task_request.due_date,
-        priority=task_request.priority
-    )
+    # 3. Call the service with the request and its owner; the service builds the task
+    result = await tasks_service.create_task(parsed.value, user_uid)
 
-    # 4. Call service
-    result = await tasks_service.create_task(task_dto)
-
-    # 5. Return Result[T]
+    # 4. Return Result[T]
     # @boundary_handler converts to HTTP response:
     #   - Result.ok(task) → JSONResponse(task) at the success status (200 unless
     #     boundary_handler(success_status=...) names another)
@@ -235,44 +236,45 @@ async def create_task_route(request):
     return result
 ```
 
-#### Step 4: Service Layer (tasks_service.py)
+#### Step 4: Service Layer (tasks_service.py → tasks_core_service.py)
 
 ```python
-# File: /core/services/tasks_service.py
+# File: /core/services/tasks_service.py — the facade delegates to its core sub-service
 
-from core.ports.domain_protocols import TaskOperations
-from core.models.task.task import Task
-from core.utils.result_simplified import Result, Errors
+class TasksService(
+    _OrchestrationMixin,
+    KnowledgeIntelligenceDelegationMixin,
+    BaseService["TasksOperations", Task, TaskUpdateIntent],
+):
+    async def create_task(self, task_request: TaskCreateRequest, user_uid: UserUID) -> Result[Task]:
+        return await self.core.create_task(task_request, user_uid)
 
-class TasksService:
-    def __init__(self, backend: TaskOperations):
-        """
-        Backend is injected as protocol interface.
-        Service doesn't know concrete backend implementation!
-        """
-        if not backend:
-            raise ValueError("Tasks backend is required")
-        self.backend = backend
 
-    async def create_task(self, dto: TaskDTO) -> Result[Task]:
-        """Business logic layer."""
-        # 1. Business validation
-        if not dto.title:
-            return Result.fail(Errors.validation(
-                "Title is required",
-                field="title"
-            ))
+# File: /core/services/tasks/tasks_core_service.py — the business logic
 
-        if dto.due_date and dto.due_date < today_in(current_zone()):
-            return Result.fail(Errors.validation(
-                "Due date must be in the future",
-                field="due_date"
-            ))
+class TasksCoreService(
+    HierarchyReadMixin["TasksOperations", Task],
+    BaseService["TasksOperations", Task, TaskUpdateIntent],
+):
+    async def create_task(self, task_request: TaskCreateRequest, user_uid: UserUID) -> Result[Task]:
+        # 1. Business validation — a task has an owner
+        validation = self._validate_required_user_uid(user_uid, "task creation")
+        if validation.is_error:
+            return Result.fail(validation)
 
-        # 2. Call backend via protocol interface
-        result = await self.backend.create(dto)
+        # 2. The request becomes the frozen domain model (Tier 3)
+        task_draft = Task.from_request(task_request, user_uid=user_uid)
 
-        # 3. Propagate result — @boundary_handler converts to HTTP
+        # 3. Persist through the backend protocol (self.backend is a core/ports protocol),
+        #    write the request's link edges, publish TaskCreated
+        result = await self._create_with_links(
+            task_draft,
+            progress_weight=task_request.progress_weight,
+            request=task_request,
+        )
+        if result.is_error:
+            return result
+        ...  # log the knowledge links written
         return result
 ```
 
@@ -350,7 +352,7 @@ class TasksUniversalBackend(UniversalNeo4jBackend, TaskOperations):
 CREATE (t:Task {
   uid: "task_abc123",
   title: "Learn Python decorators",
-  due_date: "2025-10-10",
+  due_date: "2030-10-10",
   priority: "high",
   created_at: datetime(),
   updated_at: datetime()
@@ -375,7 +377,7 @@ RETURN t
 #         "data": {
 #             "uid": "task_abc123",
 #             "title": "Learn Python decorators",
-#             "due_date": "2025-10-10",
+#             "due_date": "2030-10-10",
 #             "priority": "high",
 #             "created_at": "2025-10-02T10:30:00Z"
 #         }

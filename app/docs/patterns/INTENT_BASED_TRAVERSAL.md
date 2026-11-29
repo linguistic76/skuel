@@ -1,6 +1,6 @@
 ---
 title: Intent-Based Graph Traversal
-updated: 2026-10-11
+updated: 2026-11-29
 category: patterns
 related_skills: []
 related_docs:
@@ -287,26 +287,23 @@ There is **no** bespoke per-domain "analysis method" (`get_goal_achievement_anal
 ### Getting an entity with its graph context
 
 ```python
-# Mechanism A — Goals facade convenience method. Goes through GraphContextLoader, which applies
-# entity.get_suggested_query_intent() == EXPLORATORY → an unfiltered neighbourhood (LIMIT 100).
-result = await goals_service.get_goal_with_context(uid="goal.123", depth=2)
+from core.utils.result_simplified import Result
 
-# Mechanism B — config-sourced intent. Applies GOALS_CONFIG.default_context_intent (GOAL_ACHIEVEMENT),
-# so the GOAL_ACHIEVEMENT edge filter is used. Pass intent=... to use an intent_mappings override.
-# (This is also exactly what the Tasks *facade* method does — TasksService.get_task_with_context
-#  delegates here, applying PREREQUISITE — whereas the Goals facade above does not.)
-result = await goals_service.relationships.get_with_context(uid="goal.123", depth=2)
+# The one path (mechanism B) — each Activity and curriculum intelligence service reads
+# through the shared _CoreIntelligenceMixin.get_with_context, which delegates to
+# relationships.get_with_context: GOALS_CONFIG.default_context_intent (GOAL_ACHIEVEMENT)
+# with the registry's edge vocabulary.
+result = await goals_service.intelligence.get_with_context(goal.uid, depth=2)
+
+# The same read, one layer down; pass intent=... to use an intent_mappings override.
+result = await goals_service.relationships.get_with_context(uid=goal.uid, depth=2)
 
 if result.is_error:
-    return handle_error(result)
+    return Result.fail(result)
 goal, context = result.value
-# context.entities      — related nodes (filtered by the applied intent, or all within depth on A/C)
-# context.relationships — edge data
+# context.all_nodes         — related nodes, filtered by the applied intent
+# context.all_relationships — edge data
 ```
-
-> The two calls return **different** neighbourhoods today. For Choices/Principles, mechanism A returns
-> an unfiltered set and mechanism B returns the (near-empty) `HIERARCHICAL` set — neither surfaces their
-> real edges. See the defect note above and the convergence roadmap.
 
 ## Benefits (of the generic traversal engine as wired)
 

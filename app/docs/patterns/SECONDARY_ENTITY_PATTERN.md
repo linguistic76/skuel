@@ -1,6 +1,6 @@
 ---
 title: Secondary Entity Pattern
-updated: 2026-10-25
+updated: 2026-11-29
 category: patterns
 related_skills: []
 related_docs:
@@ -218,13 +218,13 @@ class PrinciplesService(BaseService[PrinciplesOperations, Principle]):
         )
 ```
 
-Access via facade: `principles_service.reflection.save_reflection(...)`
+Access via the facade, on the live instance: `habits_service.completions.record_completion(habit_uid=habit.uid, user_uid=user_uid)`.
 
-> **The Principles example is illustrative, not live.** `PrinciplesReflectionService` was
-> **shelved on 2026-03-28** (`core/services/principles/__init__.py:21,50`), four days after
-> this doc was last updated — `principles_service.reflection` does not exist today. The
-> shape is still the pattern; `HabitsCompletionService` (`habits_service.completions`) is
-> the live instance of it.
+> **The Principles example is illustrative, not live.** `PrinciplesReflectionService` is
+> not built (`core/services/principles/__init__.py` lists it shelved), so
+> `principles_service` has no `reflection` attribute; the backend for its nodes is still
+> composed (`reflection_backend`, `services_bootstrap/_backends.py`). The shape is still the
+> pattern; `HabitsCompletionService` (`habits_service.completions`) is the live instance of it.
 
 ---
 

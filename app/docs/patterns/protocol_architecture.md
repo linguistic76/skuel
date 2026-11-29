@@ -1,6 +1,6 @@
 ---
 title: Protocol-Based Architecture
-updated: 2026-11-23
+updated: 2026-11-29
 category: patterns
 related_skills:
 - python
@@ -211,18 +211,21 @@ Following "One Path Forward", unused and dead protocols have been removed:
 **Current approach:** All 9 facade services have explicit `async def` delegation methods. MyPy sees them natively. No parallel protocol file needed.
 
 ```python
-# Current pattern (February 2026)
-class TasksService(BaseService[TasksOperations, Task]):
+# core/services/tasks_service.py (excerpt)
+class TasksService(
+    _OrchestrationMixin,
+    KnowledgeIntelligenceDelegationMixin,
+    BaseService["TasksOperations", Task, TaskUpdateIntent],
+):
     core: TasksCoreService
-    search: TasksSearchService
     intelligence: TasksIntelligenceService
 
-    # Explicit delegation — MyPy-native
-    async def create_task(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.core.create_task(*args, **kwargs)
+    # Explicit delegation, typed — MyPy-native
+    async def create_task(self, task_request: TaskCreateRequest, user_uid: UserUID) -> Result[Task]:
+        return await self.core.create_task(task_request, user_uid)
 
-    async def search_tasks(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.search.search(*args, **kwargs)
+    async def get_active(self, user_uid: UserUID, limit: int = 100) -> Result[list[Task]]:
+        return await self.search.get_active(user_uid, limit)
 ```
 
 **Route files import the concrete service class:**
@@ -230,7 +233,11 @@ class TasksService(BaseService[TasksOperations, Task]):
 ```python
 from typing import TYPE_CHECKING
 
-from adapters.inbound.fasthtml_types import RouteDecorator
+from adapters.inbound.auth import require_authenticated_user
+from adapters.inbound.boundary import boundary_handler
+from adapters.inbound.fasthtml_types import Request, RouteDecorator
+from core.models.task.task import Task
+from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
     from core.services.tasks_service import TasksService
@@ -239,8 +246,11 @@ def create_tasks_api_routes(
     rt: RouteDecorator,
     tasks_service: TasksService,  # Concrete class, not protocol
 ) -> None:
-    await tasks_service.schedule_task(...)  # ✓ Type-safe (method is explicit)
-    await tasks_service.get_ready_to_work_on(...)  # ✓ Type-safe
+    @rt("/api/tasks/active")
+    @boundary_handler()
+    async def active_tasks(request: Request) -> Result[list[Task]]:
+        user_uid = require_authenticated_user(request)
+        return await tasks_service.get_active(user_uid, limit=20)  # ✓ Type-safe (method is explicit)
 ```
 
 **Affected services:** `TasksService`, `GoalsService`, `HabitsService`, `EventsService`, `ChoicesService`, `PrinciplesService`, `KuService`, `PsService`, `LpService`
