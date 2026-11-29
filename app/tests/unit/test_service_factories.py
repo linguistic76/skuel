@@ -8,7 +8,9 @@ from core.utils.result_simplified import Result
 from tests.fixtures.service_factories import (
     create_mock_backend,
     create_mock_backend_for_base_service,
+    create_tasks_service_for_testing,
 )
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 
 @pytest.mark.asyncio
@@ -33,3 +35,9 @@ async def test_base_service_factory_scripts_an_unlisted_method_the_same_way() ->
 
     assert isinstance(backend.text_search_raw, AsyncMock)
     assert (await backend.text_search_raw("q", ("title",))).value == []
+
+
+def test_the_tasks_facade_factory_builds_with_a_knowledge_intelligence() -> None:
+    service = create_tasks_service_for_testing()
+
+    assert isinstance(service.knowledge_intelligence, UnconsultedKnowledgeIntelligence)

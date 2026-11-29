@@ -88,6 +88,7 @@ from core.services.conversion_service import ConversionServiceV2
 from core.services.events.events_core_service import EventsCoreService
 from core.services.events_service import EventsService
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 USER_UID = "user:event-edges"
 OTHER_USER = "user:someone-else"
@@ -235,6 +236,7 @@ def facade(backend: StubBackend, event_bus: InMemoryEventBus) -> EventsService:
         backend=backend,
         graph_intel=_Inert(),
         cross_domain_query=_Inert(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=event_bus,
     )
 

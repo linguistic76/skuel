@@ -14,6 +14,7 @@ from core.models.habit.habit import Habit
 from core.services.habits_service import HabitsService
 from core.services.mixins.link_edge_guard import KNOWLEDGE_FAR_END, PRINCIPLE_FAR_END
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -56,6 +57,7 @@ def habits_service(
         graph_intel=mock_graph_intel,
         completions_backend=mock_completions_backend,
         cross_domain_query=AsyncMock(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=None,
     )
     # Replace sub-services with AsyncMocks AFTER construction

@@ -11,6 +11,7 @@ import pytest
 from core.services.choices_service import ChoicesService
 from core.services.mixins.link_edge_guard import GOAL_FAR_END, HABIT_FAR_END, PRINCIPLE_FAR_END
 from core.utils.result_simplified import Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -41,6 +42,7 @@ def choices_service(mock_backend: Mock, mock_graph_intel: Mock) -> ChoicesServic
         backend=mock_backend,
         graph_intel=mock_graph_intel,
         cross_domain_query=MagicMock(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=None,
     )
     # Replace sub-services with AsyncMocks AFTER construction

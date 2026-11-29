@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-12
+updated: 2026-11-29
 ---
 
 # ChoicesIntelligenceService - Decision Support & Impact Analysis
@@ -754,10 +754,9 @@ self.logger.info("Message")  # Logs to: skuel.intelligence.choices.intelligence
 choices_service = ChoicesService(
     backend=choices_backend,
     graph_intel=graph_intelligence,
-    embeddings_service=embeddings_service,
-    llm_service=llm_service,
+    cross_domain_query=cross_domain_query,
+    activity_knowledge_intelligence=activity_knowledge_intelligence,
     event_bus=event_bus,
-    user_service=user_service,
 )
 
 # Access via .intelligence attribute

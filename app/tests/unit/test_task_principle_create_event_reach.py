@@ -95,6 +95,7 @@ from core.services.principles_service import PrinciplesService
 from core.services.tasks.tasks_core_service import TasksCoreService
 from core.services.tasks_service import TasksService
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 USER_UID = "user:reach"
 
@@ -235,6 +236,7 @@ def tasks_facade(tasks_backend: StubBackend, event_bus: InMemoryEventBus) -> Tas
         backend=tasks_backend,
         cross_domain_query=_Inert(),
         graph_intel=_Inert(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=event_bus,
     )
 
@@ -262,6 +264,7 @@ def principles_facade(
         backend=principles_backend,
         graph_intel=_Inert(),
         cross_domain_query=_Inert(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=event_bus,
     )
 

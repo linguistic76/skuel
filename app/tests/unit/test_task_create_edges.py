@@ -130,6 +130,7 @@ from core.services.tasks.tasks_scheduling_service import TasksSchedulingService
 from core.services.tasks_service import TasksService
 from core.services.user import UserContext
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 USER_UID = "user:edges"
 OTHER_USER = "user:someone-else"
@@ -306,6 +307,7 @@ def facade(backend: StubBackend, event_bus: InMemoryEventBus) -> TasksService:
         backend=backend,
         cross_domain_query=_Inert(),
         graph_intel=_Inert(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=event_bus,
     )
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # EventsIntelligenceService - Cross-Domain Impact Analysis & Schedule Optimization
@@ -441,6 +441,7 @@ events_service = EventsService(
     backend=events_backend,
     graph_intel=graph_intelligence,
     cross_domain_query=cross_domain_query,
+    activity_knowledge_intelligence=activity_knowledge_intelligence,
     event_bus=event_bus,
 )
 

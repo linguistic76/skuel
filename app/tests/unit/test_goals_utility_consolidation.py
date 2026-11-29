@@ -25,6 +25,7 @@ import pytest
 
 from core.services.goals.goals_core_service import GoalsCoreService
 from core.services.goals_service import GoalsService
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 # ============================================================================
 # HELPERS
@@ -51,6 +52,7 @@ def _make_goals_service() -> GoalsService:
         backend=mock_backend,
         graph_intel=mock_graph_intel,
         cross_domain_query=AsyncMock(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
     )
 
 

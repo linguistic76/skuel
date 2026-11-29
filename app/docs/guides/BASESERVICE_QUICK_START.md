@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-08
+updated: 2026-11-29
 ---
 
 # BaseService Quick Start Guide
@@ -419,18 +419,19 @@ class TasksService(BaseService[TasksOperations, Task]):
             domain="tasks",
             backend=backend,
             graph_intel=graph_intel,
+            activity_knowledge_intelligence=activity_knowledge_intelligence,  # required
             event_bus=event_bus,
             insight_store=insight_store,
-            activity_knowledge_intelligence=activity_knowledge_intelligence,
         )
 
         self.core = common.core                        # TasksCoreService
         self.search = common.search                    # TasksSearchService
         self.relationships = common.relationships      # UnifiedRelationshipService
-        self.intelligence = common.intelligence        # TasksIntelligenceService
         self.event_handler = common.event_handler      # TaskEventHandlerService
         self.learning = common.learning                # TasksLearningService
         self.knowledge_intelligence = common.knowledge_intelligence  # shared singleton
+        # common.intelligence is None here: Tasks' config names no intelligence_class,
+        # so the facade builds TasksIntelligenceService itself
 ```
 
 **Eliminates:** ~80 lines of repetitive initialization code

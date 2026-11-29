@@ -38,6 +38,7 @@ from core.services.relationships.unified_relationship_service import (
     UnifiedRelationshipService,
 )
 from core.services.user import UserContext
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
 
@@ -98,6 +99,7 @@ async def events_service(events_backend, event_bus):
         backend=events_backend,
         graph_intel=_Inert(),
         cross_domain_query=_Inert(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=event_bus,
     )
 

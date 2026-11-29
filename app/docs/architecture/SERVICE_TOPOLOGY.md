@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-08
+updated: 2026-11-29
 ---
 
 # Service Architecture: File Organization & Topology
@@ -259,8 +259,8 @@ TasksService (Facade)
     │   │                  dual-track productivity via _DualTrackMixin)
     │   ├─ Methods: get_behavioral_insights(), get_performance_analytics(), get_domain_insights(),
     │   │           assess_productivity_dual_track() (ADR-030, #259)
-    │   └─ NOTE: Knowledge methods extracted to ActivityKnowledgeIntelligenceService (March 2026).
-    │           TasksProductivityService was shelved 2026-03-28 — dual-track lives in _dual_track_mixin.py
+    │   └─ NOTE: Knowledge methods live on the shared ActivityKnowledgeIntelligenceService;
+    │           dual-track lives in _dual_track_mixin.py
     │
     └─ self.event_handler: TaskEventHandlerService
         ├─ Extends: N/A (standalone service)
@@ -306,8 +306,10 @@ Activity Domain Facades (6 total)
 **Pattern:** All 6 domains share the same 7 common sub-services: the factory builds core, search,
 relationships, event_handler and learning for every domain, intelligence for the domain whose config
 names a class (Principles; the other five facades build their own), and passes knowledge_intelligence
-through. The shape is uniform — no domain opts out. `KnowledgeIntelligenceDelegationMixin` remains for the 4
-delegation method shortcuts but is no longer the wiring path for `knowledge_intelligence`. Cross-domain reads spanning 2+ domain labels go through `CrossDomainQueryService` (`core/services/cross_domain/`), injected as a constructor dependency into facades that need it (Goals, Habits, Choices, Principles). Activity domain stat computation centralized in `core/utils/activity_stats.py` (April 2026).
+through — the shared instance every facade's constructor requires (`activity_knowledge_intelligence`).
+The shape is uniform — no domain opts out. `KnowledgeIntelligenceDelegationMixin` holds the 4
+delegation methods that read it; they are staged, with no caller yet (`PLANNED_METHODS` in
+`scripts/detect_bloat.py`). Cross-domain reads spanning 2+ domain labels go through `CrossDomainQueryService` (`core/services/cross_domain/`), injected as a constructor dependency into facades that need it (Goals, Habits, Choices, Principles). Activity domain stat computation lives in `core/utils/activity_stats.py`.
 
 The shared `knowledge_intelligence` wiring is the first production realization of the [Shared Signal pattern](../patterns/SHARED_SIGNAL_PATTERN.md) — one singleton producer, narrow protocol, delegation mixin on every Activity Domain facade.
 
@@ -693,9 +695,9 @@ create_common_sub_services(
     domain="events",
     backend=backend,
     graph_intel=graph_intel,
+    activity_knowledge_intelligence=activity_knowledge_intelligence,  # required
     event_bus=event_bus,
     insight_store=insight_store,
-    activity_knowledge_intelligence=activity_knowledge_intelligence,
 )
     │
     ▼
@@ -727,7 +729,7 @@ CommonSubServices[EventsCoreService, EventsSearchOperations, EventsIntelligenceS
     ├─ intelligence: None
     ├─ event_handler: EventEventHandlerService
     ├─ learning: EventsLearningService
-    └─ knowledge_intelligence: ActivityKnowledgeIntelligenceService
+    └─ knowledge_intelligence: KnowledgeIntelligenceOperations (the shared ActivityKnowledgeIntelligenceService)
 ```
 
 **Benefits:**
@@ -735,7 +737,8 @@ CommonSubServices[EventsCoreService, EventsSearchOperations, EventsIntelligenceS
 - Centralized configuration via `ACTIVITY_DOMAIN_CONFIGS` registry
 - Generic type parameters for core, search and intelligence
 - core, search, relationships, event_handler and learning are always built, so a facade reads them
-  without a `None` check; intelligence is `None` for the five domains whose facades build their own
+  without a `None` check; intelligence is `None` for the five domains whose facades build their own;
+  knowledge_intelligence is non-optional — the facade's constructor requires it
 
 ---
 

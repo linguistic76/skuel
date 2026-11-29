@@ -123,6 +123,7 @@ from core.services.goals_service import GoalsService
 from core.services.habits.habits_core_service import HabitsCoreService
 from core.services.habits_service import HabitsService
 from core.utils.result_simplified import Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 from tests.helpers.run_clock import RUN_TODAY
 
 pytestmark = pytest.mark.usefixtures("held_run_clock")
@@ -278,6 +279,7 @@ def goal_facade(goal_backend: StubBackend, event_bus: InMemoryEventBus) -> Goals
         backend=goal_backend,
         graph_intel=_Inert(),
         cross_domain_query=_Inert(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=event_bus,
     )
 
@@ -857,6 +859,7 @@ def habit_facade(habit_backend: StubBackend, event_bus: InMemoryEventBus) -> Hab
         graph_intel=_Inert(),
         completions_backend=_Inert(),
         cross_domain_query=_Inert(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=event_bus,
     )
 

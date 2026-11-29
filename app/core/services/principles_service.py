@@ -517,9 +517,9 @@ class PrinciplesService(
         backend: PrinciplesOperations,
         graph_intel: GraphIntelligenceService,
         cross_domain_query: CrossDomainQueryService,
+        activity_knowledge_intelligence: KnowledgeIntelligenceOperations,
         event_bus: EventBusOperations | None = None,
         insight_store: InsightStore | None = None,
-        activity_knowledge_intelligence: KnowledgeIntelligenceOperations | None = None,
         ai_service: PrinciplesAIService | None = None,
     ) -> None:
         """
@@ -529,6 +529,8 @@ class PrinciplesService(
             backend: Protocol-based backend for principle operations
             graph_intel: GraphIntelligenceService for pure Cypher analytics (REQUIRED)
             cross_domain_query: CrossDomainQueryService for graph-derived alignment (REQUIRED)
+            activity_knowledge_intelligence: Shared knowledge intelligence the four
+                knowledge methods delegate to (REQUIRED)
             event_bus: Event bus for publishing domain events (optional)
             insight_store: InsightStore for persisting event-driven insights (optional)
         """
@@ -567,7 +569,7 @@ class PrinciplesService(
         )
         self.learning: PrinciplesLearningService = common.learning
 
-        # Planning sub-service (January 2026 - context-aware recommendations)
+        # Planning sub-service (context-aware recommendations)
         self.planning = PrinciplesPlanningService(
             backend=backend,
             relationship_service=self.relationships,
@@ -577,10 +579,10 @@ class PrinciplesService(
         self.event_handler: PrincipleEventHandlerService = common.event_handler
 
         # Knowledge intelligence (shared singleton — domain-agnostic)
-        self.knowledge_intelligence = common.knowledge_intelligence  # always passed by bootstrap
+        self.knowledge_intelligence = common.knowledge_intelligence
 
         self.logger.info(
-            "PrinciplesService facade initialized with 8 sub-services: "
+            "PrinciplesService facade initialized with 9 sub-services: "
             "core, search, alignment, learning, relationships, intelligence, "
             "planning, event_handler, knowledge_intelligence"
         )

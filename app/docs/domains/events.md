@@ -1,7 +1,7 @@
 ---
 title: Events Domain
 created: 2025-12-04
-updated: 2026-11-24
+updated: 2026-11-29
 status: current
 category: domains
 tags: [events, scheduling-domain, integration-domain, domain]
@@ -68,7 +68,7 @@ class EventsService(BaseService[EventsOperations, Event]):
     relationships: UnifiedRelationshipService
     event_handler: EventEventHandlerService
     intelligence: EventsIntelligenceService
-    knowledge_intelligence: ActivityKnowledgeIntelligenceService  # shared singleton
+    knowledge_intelligence: KnowledgeIntelligenceOperations  # the shared ActivityKnowledgeIntelligenceService
 
     # Explicit delegation — MyPy-native, no mixin needed
     async def get_event(self, *args: Any, **kwargs: Any) -> Any:

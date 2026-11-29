@@ -16,6 +16,7 @@ from core.models.enums.goal_enums import HabitEssentiality
 from core.services.goals_service import GoalsService
 from core.services.mixins.link_edge_guard import HABIT_FAR_END, KNOWLEDGE_FAR_END, PRINCIPLE_FAR_END
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -55,6 +56,7 @@ def goals_service(mock_backend: Mock, mock_graph_intel: Mock) -> GoalsService:
         backend=mock_backend,
         graph_intel=mock_graph_intel,
         cross_domain_query=AsyncMock(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
         event_bus=None,
     )
     # Replace sub-services with AsyncMocks AFTER construction

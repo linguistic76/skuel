@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-12
+updated: 2026-11-29
 ---
 
 # Sub-Service Responsibility Catalog
@@ -198,7 +198,7 @@ result = await rels.create_relationship(
 
 **Wiring:** Created once in `services_bootstrap/compose.py`, injected into all 6 Activity Domain facades as `self.knowledge_intelligence`. NOT a per-domain instance — one shared singleton. The 4 delegation methods are provided by `KnowledgeIntelligenceDelegationMixin` (`core/services/mixins/`) — facades inherit it instead of repeating the methods.
 
-**Access:** Via any Activity Domain facade — `service.get_knowledge_suggestions(user_uid)`
+**Access:** Via any Activity Domain facade — `service.get_knowledge_suggestions(user_uid)`. The four facade methods are staged: nothing calls them yet (`PLANNED_METHODS`); `ProgressReportGenerator` holds the service directly.
 
 ---
 
@@ -576,9 +576,9 @@ common = create_common_sub_services(
     domain="tasks",
     backend=backend,
     graph_intel=graph_intel,
+    activity_knowledge_intelligence=activity_knowledge_intelligence,  # required
     event_bus=event_bus,
     insight_store=insight_store,                                      # optional
-    activity_knowledge_intelligence=activity_knowledge_intelligence,  # optional
 )
 
 self.core = common.core
@@ -592,7 +592,7 @@ self.knowledge_intelligence = common.knowledge_intelligence  # the passed-in sin
 
 `core`, `search`, `relationships`, `event_handler` and `learning` are always built.
 `intelligence` is built only for a domain whose config names an `intelligence_class` (Principles);
-`knowledge_intelligence` is whatever the caller passed.
+`knowledge_intelligence` is the shared instance the facade passes in — its constructor requires one.
 
 **When to use:**
 - Implementing new facade services

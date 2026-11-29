@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # GoalsIntelligenceService - Progress Forecasting & Predictive Analytics
@@ -747,11 +747,9 @@ self.logger.info("Message")  # Logs to: skuel.intelligence.goals.intelligence
 goals_service = GoalsService(
     backend=goals_backend,
     graph_intel=graph_intelligence,
-    embeddings_service=embeddings_service,
-    llm_service=llm_service,
-    progress_service=progress_service,
+    cross_domain_query=cross_domain_query,
+    activity_knowledge_intelligence=activity_knowledge_intelligence,
     event_bus=event_bus,
-    user_service=user_service,
 )
 
 # Access via .intelligence attribute
