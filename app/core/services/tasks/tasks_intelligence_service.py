@@ -14,7 +14,7 @@ Architecture: Shell delegates to focused mixins (graph context retrieval —
   _dual_track_mixin.py           — assess_productivity_dual_track (ADR-030 perception gap)
 
 Created: Original November 2025
-Updated: January 2026 - Migrated to BaseAnalyticsService (ADR-030)
+Updated: January 2026 - Migrated to BaseAnalyticsService (ADR-024)
 Updated: April 2026 - Decomposed into focused mixins
 Updated: April 2026 - Absorbed TasksLearningMetricsService (symmetry refactor):
   its two methods were task-level analytics mis-labeled as a "learning" service;

@@ -52,7 +52,7 @@ class KuIntelligenceService(
     """
     Intelligence service for atomic Knowledge Units.
 
-    Extends BaseAnalyticsService (ADR-030) — NO AI dependencies.
+    Extends BaseAnalyticsService (ADR-024) — NO AI dependencies.
     Pure graph queries and Python calculations.
 
     Provides:

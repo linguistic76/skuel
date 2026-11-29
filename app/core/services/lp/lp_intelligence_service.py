@@ -71,7 +71,7 @@ class LpIntelligenceService(
     """
     Unified Learning Path Intelligence Service.
 
-    NOTE: This service extends BaseAnalyticsService (ADR-030) and has NO AI dependencies.
+    NOTE: This service extends BaseAnalyticsService (ADR-024) and has NO AI dependencies.
     It uses pure graph queries and Python calculations - no LLM or embeddings.
 
     Extends BaseAnalyticsService to follow unified analytics architecture

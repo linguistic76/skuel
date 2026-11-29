@@ -44,7 +44,7 @@ class EventsIntelligenceService(
     """
     Graph intelligence service for events using pure Cypher graph intelligence.
 
-    NOTE: This service extends BaseAnalyticsService (ADR-030) and has NO AI dependencies.
+    NOTE: This service extends BaseAnalyticsService (ADR-024) and has NO AI dependencies.
     It uses pure graph queries and Python calculations - no LLM or embeddings.
 
     Handles:
