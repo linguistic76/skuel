@@ -250,7 +250,7 @@ class PsSearchService(BaseService["PsOperations", PathStep]):
 | `user_ownership_relationship` | `RelationshipName.OWNS` | `None` for shared curriculum — derives `PUBLIC` |
 | `search_visibility` / `read_visibility` | `None` → derived | Explicit for `OWNER_OR_AUDIENCE` (UserEntry read) |
 | `ownership_property` | `"user_uid"` | The property the OWNER_ONLY clause filters on (Group declares `owner_uid`) |
-| `completed_statuses` | `()` | Excluded from `get_active` |
+| `completed_statuses` | `()` | Left out of `get_user_items_in_range` unless `include_completed` (`get_active` leaves out `temporal_exclude_statuses`) |
 
 **Trade-offs**:
 - `create_activity_domain_config()` keeps the OWNS ownership → `OWNER_ONLY`
