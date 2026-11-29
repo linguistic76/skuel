@@ -866,12 +866,14 @@ from core.services.choices.choices_intelligence_service import ChoicesIntelligen
 backend = Mock()
 graph_intel = Mock()
 relationships = Mock()
+cross_domain_query = Mock()
 
-# Instantiate service
+# Instantiate service — relationship_service and cross_domain_query are required
 service = ChoicesIntelligenceService(
     backend=backend,
+    relationship_service=relationships,
+    cross_domain_query=cross_domain_query,
     graph_intel=graph_intel,
-    relationship_service=relationships
 )
 
 # Verify initialization

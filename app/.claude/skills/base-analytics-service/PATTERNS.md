@@ -238,9 +238,9 @@ class TasksIntelligenceService(
 
 A mixin in this shape:
 
-- declares the attributes it reads as annotations (`backend: TasksOperations`,
-  `relationships: UnifiedRelationshipService[Any, Any, Any] | None  # boundary: domain-generic
-  params`) so mypy can check its body;
+- inherits the analytics base its host is built on
+  (`class _ProductivityMixin(BaseAnalyticsService[TasksOperations, Task])`), so mypy checks its
+  body against the base's attributes, and declares only what the host sets beyond the base;
 - defines no `__init__`;
 - is listed before `BaseAnalyticsService` in the bases.
 

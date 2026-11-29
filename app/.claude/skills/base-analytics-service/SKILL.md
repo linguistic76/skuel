@@ -138,8 +138,11 @@ def __init__(
 
 ### A subclass constructor
 
-Subclass signatures differ — each takes what its methods need. Tasks mirrors the base; Habits
-requires the relationship service and a `CrossDomainQueryService` and takes no event bus:
+Subclass signatures differ — each takes what its methods need. A service that sets
+`_require_relationships = True` (Tasks, Goals, Habits, Choices, Principles) takes
+`relationship_service` right after `backend`, with no default and a type that admits no `None`,
+so MyPy refuses a caller that leaves it out or passes `None`. Habits also requires a
+`CrossDomainQueryService` and takes no event bus:
 
 ```python
 class HabitsIntelligenceService(
@@ -154,7 +157,8 @@ class HabitsIntelligenceService(
     def __init__(
         self,
         backend: HabitsOperations,
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],  # boundary: domain-generic params
+        # boundary: service-registry
+        relationship_service: UnifiedRelationshipService[Any, Any, Any],
         cross_domain_query: CrossDomainQueryService,
         graph_intel: GraphIntelligenceService | None = None,
         insight_store: InsightStore | None = None,
@@ -169,7 +173,7 @@ class HabitsIntelligenceService(
 ```
 
 Call `super().__init__()` first: it validates the backend, stores the services, creates the
-logger and registers event handlers.
+logger and, when the class sets `_require_relationships`, refuses a missing relationship service.
 
 `CrossDomainQueryService` takes a `CrossDomainBackendOperations` backend. No Cypher is written
 in `core/` (SKUEL021).
@@ -208,6 +212,12 @@ There are no `_require_*()` guard methods. Three mechanisms exist:
 _require_relationships = True
 ```
 
+The class that sets it also takes `relationship_service` with no default (see
+[A subclass constructor](#a-subclass-constructor)): MyPy refuses a typed caller that leaves it
+out or passes `None`, and the flag's `ValueError` is what an untyped caller's `None` meets.
+`tests/unit/services/test_analytics_relationships_required.py` holds the flag, the signature
+and the refusal together.
+
 **2. Decorator — return `Result.fail` when `graph_intel` is missing.**
 
 ```python
@@ -230,7 +240,10 @@ if self.relationships is None:
 ```
 
 A service with `_require_relationships = True` narrows the Optional for mypy with
-`assert self.relationships is not None` — the constructor has already guaranteed it.
+`assert self.relationships is not None` — the constructor has already guaranteed it. The
+attribute is the base's — set from the base's own optional `relationship_service` parameter —
+and stays `| None` for the services that do not set the flag, so a mixin's read still needs
+the assert.
 
 ---
 

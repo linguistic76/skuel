@@ -115,8 +115,9 @@ class TasksIntelligenceService(
     def __init__(
         self,
         backend: TasksOperations,
+        # boundary: service-registry
+        relationship_service: UnifiedRelationshipService[Any, Any, Any],
         graph_intel: GraphIntelligenceService | None = None,
-        relationship_service: UnifiedRelationshipService[Any, Any, Any] | None = None,
         event_bus: Any | None = None,
         insight_store: Any | None = None,
     ) -> None:
@@ -125,8 +126,8 @@ class TasksIntelligenceService(
 
         Args:
             backend: Tasks backend operations (protocol)
-            graph_intel: Graph intelligence service (infrastructure only)
             relationship_service: UnifiedRelationshipService for the task's edges (REQUIRED)
+            graph_intel: Graph intelligence service (infrastructure only)
             event_bus: Event bus for publishing events (optional)
             insight_store: For persisting event-driven insights (optional)
 

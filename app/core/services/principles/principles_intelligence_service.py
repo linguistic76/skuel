@@ -75,8 +75,9 @@ class PrinciplesIntelligenceService(
     def __init__(
         self,
         backend: PrinciplesOperations,
+        # boundary: service-registry
+        relationship_service: UnifiedRelationshipService[Any, Any, Any],
         graph_intel=None,
-        relationship_service: UnifiedRelationshipService[Any, Any, Any] | None = None,
         insight_store: Any | None = None,
     ) -> None:
         """
@@ -84,8 +85,8 @@ class PrinciplesIntelligenceService(
 
         Args:
             backend: Backend for principle operations
-            graph_intel: GraphIntelligenceService for pure Cypher analytics
             relationship_service: UnifiedRelationshipService for the principle's edges (REQUIRED)
+            graph_intel: GraphIntelligenceService for pure Cypher analytics
             insight_store: For persisting event-driven insights (optional)
         """
         super().__init__(
