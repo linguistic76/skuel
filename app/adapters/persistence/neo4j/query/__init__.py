@@ -44,13 +44,14 @@ Usage Examples:
         {'priority': 'high', 'due_date__gte': today_in(current_zone())}
     )
 
-    # Semantic relationship traversal
+    # Semantic neighbourhood: what a node's readings reach, through nodes hop_scope admits
     from adapters.persistence.neo4j.query import build_semantic_context
 
     query, params = build_semantic_context(
-        node_uid="ku.python_basics",
+        node_uid="ku.python-basics",
         semantic_types=[SemanticRelationshipType.REQUIRES_THEORETICAL_UNDERSTANDING],
-        GraphDepth.NEIGHBORHOOD
+        depth=GraphDepth.NEIGHBORHOOD,
+        hop_scope="coalesce(hop.publication_state, 'published') <> 'draft'",
     )
 
     # Graph context traversal (Pure Cypher variable-length patterns)

@@ -34,6 +34,7 @@ from core.ports.query_types import (
     PrerequisiteChainNode,
     PsUserSubstanceResult,
     RootOrganizerResult,
+    SemanticReadingRow,
 )
 from core.services.ps.ps_prerequisite_gate import PREREQUISITE_GATE_DEPTH
 from core.services.ps_service import PsService
@@ -143,8 +144,12 @@ def create_path_steps_api_routes(
     @boundary_handler()
     async def get_step_relationships_route(
         request: Request, uid: str
-    ) -> Result[list[dict[str, Any]]]:
-        """Get relationships for a path step."""
+    ) -> Result[list[SemanticReadingRow]]:
+        """The path step's links holding one reading (``type``, a predicate value).
+
+        A missing or unknown ``type`` is a 400, a uid that names no path step a 404; the
+        far ends are published shared content.
+        """
         params = dict(request.query_params)
         relationship_type = params.get("type")
 
@@ -175,7 +180,7 @@ def create_path_steps_api_routes(
     @rt("/api/path-steps/related")
     @boundary_handler()
     async def find_related_steps_route(request: Request, uid: str) -> Result[list[PathStep]]:
-        """Find path steps related to the given one."""
+        """The published path steps in this one's semantic neighbourhood, nearest first."""
         params = dict(request.query_params)
         similarity_threshold = parse_float_param_strict(
             params.get("threshold"), "threshold", default=0.7, min_val=0.0, max_val=1.0

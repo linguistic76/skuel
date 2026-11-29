@@ -181,12 +181,13 @@ class TestCypherBuildersSemantic:
             semantic_types=[mock_type1, mock_type2],
             depth=2,
             min_confidence=0.8,
+            hop_scope="true",
         )
 
         assert "MATCH (center:Entity {uid: $uid})" in query
         # _coarse_alternation dedupes + sorts for deterministic output (Phase 1).
         assert "BUILDS_MENTAL_MODEL|REQUIRES_THEORETICAL_UNDERSTANDING" in query
-        assert "c >= $min_confidence" in query
+        assert "rel.confidence >= $min_confidence" in query
         assert params["uid"] == "ku.python_basics"
         assert params["min_confidence"] == 0.8
 
@@ -414,7 +415,7 @@ class TestEdgeCases:
 
         # Depth 0 should still work but match no paths
         query, _params = build_semantic_context(
-            node_uid="ku.test", semantic_types=[mock_type], depth=0
+            node_uid="ku.test", semantic_types=[mock_type], depth=0, hop_scope="true"
         )
 
         # Should generate valid query even with depth=0
@@ -432,7 +433,7 @@ class TestEdgeCases:
             semantic_types.append(mock_type)
 
         query, _params = build_semantic_context(
-            node_uid="ku.test", semantic_types=semantic_types, depth=2
+            node_uid="ku.test", semantic_types=semantic_types, depth=2, hop_scope="true"
         )
 
         # All types should be in the relationship pattern
@@ -495,11 +496,11 @@ class TestEdgeCases:
         mock_type.to_neo4j_name.return_value = "REQUIRES"
 
         query, params = build_semantic_context(
-            node_uid="ku.test", semantic_types=[mock_type], min_confidence=0.0
+            node_uid="ku.test", semantic_types=[mock_type], min_confidence=0.0, hop_scope="true"
         )
 
         assert params["min_confidence"] == 0.0
-        assert "c >= $min_confidence" in query
+        assert "rel.confidence >= $min_confidence" in query
 
     def test_max_confidence_semantic(self):
         """Test semantic query with 1.0 confidence threshold."""
@@ -509,7 +510,7 @@ class TestEdgeCases:
         mock_type.to_neo4j_name.return_value = "REQUIRES"
 
         _query, params = build_semantic_context(
-            node_uid="ku.test", semantic_types=[mock_type], min_confidence=1.0
+            node_uid="ku.test", semantic_types=[mock_type], min_confidence=1.0, hop_scope="true"
         )
 
         assert params["min_confidence"] == 1.0
@@ -543,7 +544,11 @@ class TestEdgeCases:
 
         # Create semantic context with valid type
         query, params = build_semantic_context(
-            node_uid="ku.test", semantic_types=[valid_type], depth=2, min_confidence=0.5
+            node_uid="ku.test",
+            semantic_types=[valid_type],
+            depth=2,
+            min_confidence=0.5,
+            hop_scope="true",
         )
 
         assert "VALID_TYPE" in query

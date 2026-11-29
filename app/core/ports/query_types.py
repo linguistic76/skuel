@@ -2496,6 +2496,37 @@ class RelationshipRow(TypedDict):
     properties: Neo4jProperties
 
 
+class SemanticLinkRow(TypedDict):
+    """The link a semantic write left, as ``merge_semantic_edge`` reads it back.
+
+    One link per pair and edge type; ``semantic_types`` its readings (each predicate written
+    onto it, once, in write order), ``confidence`` the latest write's. ``source`` and
+    ``notes`` are the write that created the link's — ``None`` on a link another writer made.
+    """
+
+    semantic_types: list[str]
+    confidence: float
+    source: str | None
+    notes: str | None
+
+
+class SemanticReadingRow(TypedDict):
+    """One link of a path step's that holds a given reading, as its relationships door names it.
+
+    ``subject_uid`` → ``object_uid`` is the link; ``predicate`` the reading asked for;
+    ``target_title`` the far end's title. ``confidence`` and ``strength`` are the link's
+    (1.0 where the link stores none); ``notes`` the write that created it, when it gave any.
+    """
+
+    subject_uid: str
+    predicate: str
+    object_uid: str
+    target_title: str | None
+    confidence: float
+    strength: float
+    notes: str | None
+
+
 class TraversalNodeRow(TypedDict, total=False):
     """Single node row from ``traverse()``.
 
@@ -4721,6 +4752,8 @@ __all__ = [
     "AlignmentDimensions",
     # Lateral Relationship Backend Result Types
     "LateralRelationshipRow",
+    "SemanticLinkRow",
+    "SemanticReadingRow",
     "SiblingRow",
     "CousinRow",
     "BlockingChainRow",

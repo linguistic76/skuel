@@ -24,7 +24,7 @@ Requires on concrete class:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal, Required, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, Required, TypedDict, cast
 
 from adapters.persistence.neo4j._backend_helpers import direction_clause
 from adapters.persistence.neo4j.endpoint_queries import (
@@ -54,8 +54,10 @@ if TYPE_CHECKING:
     from neo4j import AsyncDriver, AsyncManagedTransaction, Record
     from structlog.typing import FilteringBoundLogger
 
+    from core.infrastructure.relationships.semantic_relationships import SemanticTriple
     from core.models.link_write_contracts import GuardedLinkWrite
     from core.ports.base_protocols import Direction
+    from core.ports.query_types import SemanticLinkRow
 
 
 class _LinkRefusedError(Exception):
@@ -611,6 +613,47 @@ class _RelationshipCrudMixin[T: DomainModelProtocol]:
 
         self.logger.debug(f"Created relationship: {from_uid} --[{relationship_type}]-> {to_uid}")
         return Result.ok(True)
+
+    @safe_backend_operation("merge_semantic_edge")
+    async def merge_semantic_edge(self, triple: SemanticTriple) -> Result[SemanticLinkRow]:
+        """Write one semantic reading onto the pair's link, through ``build_semantic_merge``.
+
+        The pair is validated as ``create_relationship`` validates it — both endpoints read
+        from the database, the edge type (``to_neo4j_name()``) checked against the registry
+        for the source's domain and the target's label against the spec — and then the one
+        semantic write runs: the pair's one link of that type, the predicate added to its
+        readings. The registry is the whole check: the far end's owner and publication are
+        not read here (a door that writes one admits the far end first).
+
+        Returns:
+            The link as the write left it, or not-found when an endpoint names nothing
+        """
+        from adapters.persistence.neo4j.query.cypher.semantic_queries import build_semantic_merge
+
+        relationship_type = triple.predicate.to_neo4j_name()
+        labels_result = await self._get_node_labels(triple.subject, triple.object)
+        if labels_result.is_error:
+            return Result.fail(labels_result)
+        source_labels, target_labels = labels_result.value
+        diagnosis = self._validate_relationship_pair(
+            relationship_type, source_labels, target_labels
+        )
+        if diagnosis is not None:
+            return Result.fail(
+                self._pair_diagnosis_to_error(
+                    diagnosis, triple.subject, relationship_type, target_labels
+                )
+            )
+
+        query, params = build_semantic_merge(triple)
+        records = await self._run_records(query, params)
+        if not records:
+            return Result.fail(
+                Errors.not_found(
+                    "Entity", triple.subject, reason="an endpoint was removed before the write"
+                )
+            )
+        return Result.ok(cast("SemanticLinkRow", records[0]))
 
     @safe_backend_operation("create_extracted_from_links")
     async def create_extracted_from_links(

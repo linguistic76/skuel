@@ -20,9 +20,20 @@ from typing import Any
 from core.infrastructure.relationships.semantic_relationships import (
     SemanticRelationshipType,
 )
+from core.ports.query_types import SemanticReadingRow
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+
+
+def _nearest_first(entry: dict[str, Any]) -> tuple[int, float, str, str]:  # boundary: driver row
+    """Order a neighbourhood: nearest first, then the more confident, then by title and uid."""
+    return (
+        int(entry["depth"]),
+        -float(entry["avg_confidence"]),
+        str(entry.get("title") or ""),
+        str(entry["uid"]),
+    )
 
 
 class PsSemanticService:
@@ -60,10 +71,17 @@ class PsSemanticService:
         min_confidence: float = 0.0,
     ) -> Result[dict[str, Any]]:
         """
-        Get the semantic neighborhood of a path step.
+        Get the semantic neighbourhood of a path step.
 
-        Returns all semantically related units within the specified depth,
-        optionally filtered by relationship types and confidence threshold.
+        What the step's readings reach within ``depth`` hops, over links holding one of
+        ``semantic_types`` (every predicate when none is given) at ``min_confidence`` or
+        above. Every node past the step is published shared content (the backend's scope).
+        ``neighbors`` are the path steps reached (uid and title), nearest first, each once;
+        ``relationships`` are the paths to every node reached (path steps, Kus and the rest):
+        the node's uid, the depth, the mean confidence of its links, their edge types and
+        their readings.
+
+        Backend: PsBackend.query_semantic_neighborhood (``build_semantic_context``).
 
         Args:
             uid: Path step UID,
@@ -72,63 +90,53 @@ class PsSemanticService:
             min_confidence: Minimum confidence threshold (0.0-1.0)
 
         Returns:
-            Result containing semantic neighborhood data with nodes and relationships
+            Result containing the neighbourhood, or not-found when ``uid`` is no path step
         """
-        # Verify source unit exists
         source_result = await self.repo.get(uid)
         if not source_result.is_ok or not source_result.value:
             return Result.fail(Errors.not_found("PathStep", uid))
 
-        # None means "include all semantic relationship types"
         resolved_types = (
             semantic_types if semantic_types is not None else list(SemanticRelationshipType)
         )
-
-        # Execute query via backend
         results = await self.repo.query_semantic_neighborhood(
             uid, resolved_types, depth, min_confidence
         )
-
-        # Check for query errors
         if results.is_error:
             return Result.fail(results)
 
-        # Process results into neighborhood structure
-        neighbors = []
+        reached = [
+            entry
+            for row in results.value
+            for entry in row.get("semantic_context") or []
+            if entry and entry.get("uid")
+        ]
+        reached.sort(key=_nearest_first)
+
+        neighbors: list[dict[str, str]] = []
         relationships = []
-        seen_uids = {uid}  # Track to avoid duplicates
+        seen_uids = {uid}
+        for entry in reached:
+            relationships.append(
+                {
+                    "uid": entry["uid"],
+                    "depth": entry["depth"],
+                    "confidence": entry["avg_confidence"],
+                    "relationship_types": entry["relationship_types"],
+                    "readings": entry["readings"],
+                }
+            )
+            if entry["uid"] in seen_uids:
+                continue
+            seen_uids.add(entry["uid"])
+            step = await self.repo.get(entry["uid"])
+            if step.is_ok and step.value:
+                neighbors.append({"uid": step.value.uid, "title": step.value.title})
 
-        for record in results.value:
-            # Extract neighbor node
-            neighbor_data = record.get("neighbor")
-            if neighbor_data:
-                neighbor_uid = neighbor_data.get("uid")
-                if neighbor_uid and neighbor_uid not in seen_uids:
-                    seen_uids.add(neighbor_uid)
-
-                    # Get full DTO from repo
-                    dto_result = await self.repo.get(neighbor_uid)
-                    if dto_result.is_ok and dto_result.value:
-                        neighbors.append(dto_result.value)
-
-            # Extract relationship
-            rel_data = record.get("relationship")
-            if rel_data:
-                relationships.append(
-                    {
-                        "type": rel_data.get("type", "UNKNOWN"),
-                        "confidence": rel_data.get("confidence", 1.0),
-                        "strength": rel_data.get("strength", 1.0),
-                        "source": rel_data.get("source"),
-                        "notes": rel_data.get("notes"),
-                    }
-                )
-
-        # Build neighborhood context
         neighborhood = {
             "central_uid": uid,
             "depth": depth,
-            "neighbors": [n.to_dict() for n in neighbors],
+            "neighbors": neighbors,
             "relationships": relationships,
             "total_neighbors": len(neighbors),
             "total_relationships": len(relationships),
@@ -149,9 +157,14 @@ class PsSemanticService:
     @with_error_handling("get_relationships_by_type", error_type="database", uid_param="uid")
     async def get_relationships_by_type(
         self, uid: str, predicate: SemanticRelationshipType, direction: str = "outgoing"
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[SemanticReadingRow]]:
         """
-        Get all relationships of a specific type for a path step.
+        The path step's links holding one reading, in the direction asked.
+
+        Every link of the predicate's edge type that holds ``predicate`` among its readings;
+        its far end is published shared content (the backend's scope).
+
+        Backend: PsBackend.query_relationships_by_type
 
         Args:
             uid: Path step UID,
@@ -159,40 +172,35 @@ class PsSemanticService:
             direction: "outgoing", "incoming", or "both"
 
         Returns:
-            Result containing list of relationships with metadata
+            Result containing one row per link, or not-found when ``uid`` is no path step
         """
-        # Verify unit exists
         source_result = await self.repo.get(uid)
         if not source_result.is_ok or not source_result.value:
             return Result.fail(Errors.not_found("PathStep", uid))
 
-        rel_name = predicate.to_neo4j_name()
-
         results = await self.repo.query_relationships_by_type(
-            uid, rel_name, direction, semantic_type=predicate.value
+            uid, predicate.to_neo4j_name(), direction, predicate=predicate.value
         )
-
-        # Check for query errors
         if results.is_error:
             return Result.fail(results)
 
-        relationships = []
+        relationships: list[SemanticReadingRow] = []
         for record in results.value:
             target_data = record.get("target")
             rel_data = record.get("r")
-
-            if target_data and rel_data:
-                relationships.append(
-                    {
-                        "subject_uid": record.get("subject_uid"),
-                        "predicate": predicate.value,
-                        "object_uid": record.get("object_uid"),
-                        "target_title": target_data.get("title"),
-                        "confidence": rel_data.get("confidence", 1.0),
-                        "strength": rel_data.get("strength", 1.0),
-                        "notes": rel_data.get("notes"),
-                    }
+            if not target_data or rel_data is None:
+                continue
+            relationships.append(
+                SemanticReadingRow(
+                    subject_uid=str(record.get("subject_uid")),
+                    predicate=predicate.value,
+                    object_uid=str(record.get("object_uid")),
+                    target_title=target_data.get("title"),
+                    confidence=float(rel_data.get("confidence", 1.0)),
+                    strength=float(rel_data.get("strength", 1.0)),
+                    notes=rel_data.get("notes"),
                 )
+            )
 
         self.logger.debug(
             f"Found {len(relationships)} {direction} {predicate.value} relationships for {uid}"

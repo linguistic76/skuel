@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from adapters.persistence.neo4j._backend_helpers import _validate_rel_name, direction_clause
 from adapters.persistence.neo4j.query.cypher import (
+    build_far_node_clause,
     build_knowledge_read_clause,
     build_publication_clause,
 )
@@ -66,42 +67,63 @@ class _SemanticMixin:
         depth: int,
         min_confidence: float,
     ) -> Result[list[Neo4jProperties]]:
-        """Query semantic neighborhood using build_semantic_context helper."""
-        from adapters.persistence.neo4j.query import build_semantic_context
+        """The semantic neighbourhood of a curriculum node, as ``build_semantic_context`` reads it.
 
+        Every node on a path past the one named is published shared content: a user's entity
+        holding a reading onto the node is not curriculum and is not reached, and a draft is
+        unnamed, with what is reached only through it. The node named is exempt — the caller
+        named it.
+        """
+        from adapters.persistence.neo4j.query.cypher.semantic_queries import (
+            build_semantic_context,
+        )
+
+        shared, shared_params = build_far_node_clause("hop", "[]")
+        published, published_params = build_publication_clause("hop")
         query, params = build_semantic_context(
             node_uid=uid,
             semantic_types=semantic_types,
             depth=depth,
             min_confidence=min_confidence,
+            hop_scope=f"{shared} AND {published}",
         )
-        return await self.execute_query(query, params)
+        return await self.execute_query(query, {**params, **shared_params, **published_params})
 
     async def query_relationships_by_type(
         self,
         uid: str,
         rel_name: str,
         direction: Literal["outgoing", "incoming", "both"] = "both",
-        semantic_type: str | None = None,
+        predicate: str | None = None,
     ) -> Result[list[Neo4jProperties]]:
-        """Find relationships by type and direction for an entity.
+        """The links of a curriculum node of one edge type, narrowed to one reading when given.
 
-        ``rel_name`` is the coarse ``RelationshipName`` edge type; pass
-        ``semantic_type`` to narrow to a single precise predicate that collapsed
-        onto it (roadmap Phase 1).
+        ``rel_name`` is the coarse ``RelationshipName`` edge type; pass ``predicate`` to keep
+        only the links holding that reading among their ``semantic_types`` (a link holding
+        none is no answer then). The far end is published shared content: a user's entity
+        and a draft are not named. Each row is ``target`` and ``r`` (both property maps) and
+        the link's ``subject_uid`` / ``object_uid``.
         """
+        from adapters.persistence.neo4j.query.cypher.semantic_queries import build_holds_reading
+
         _validate_rel_name(rel_name)
-        pattern = f"(source){direction_clause(direction, 'r', rel_name)}(target)"
+        shared, shared_params = build_far_node_clause("target", "[]")
+        published, published_params = build_publication_clause("target")
 
         query = f"""
-        MATCH {pattern}
-        WHERE source.uid = $uid
-          AND ($semantic_type IS NULL OR r.semantic_type = $semantic_type)
-        RETURN target, r,
-               startNode(r).uid as subject_uid,
-               endNode(r).uid as object_uid
+        MATCH (source:Entity {{uid: $uid}})
+        MATCH (source){direction_clause(direction, "r", rel_name)}(target)
+        WHERE ($predicate IS NULL OR {build_holds_reading("r", "predicate")})
+          AND {shared}
+          AND {published}
+        RETURN properties(target) AS target, properties(r) AS r,
+               startNode(r).uid AS subject_uid,
+               endNode(r).uid AS object_uid
+        ORDER BY target.title, target.uid
         """
-        return await self.execute_query(query, {"uid": uid, "semantic_type": semantic_type})
+        return await self.execute_query(
+            query, {"uid": uid, "predicate": predicate, **shared_params, **published_params}
+        )
 
     async def discover_semantic_bridges(
         self, uid: str, target_domain: str | None, limit: int

@@ -87,26 +87,35 @@ class TestSemanticNeighborhood:
             side_effect=lambda uid: Result.ok(make_ku_dto(uid, f"Unit {uid}"))
         )
 
-        # Mock backend method returns neighbors - wrapped in Result.ok()
+        # The row the neighbourhood statement returns (build_semantic_context): the center
+        # and its neighbours, each with the depth it was reached at.
         service.repo.query_semantic_neighborhood = AsyncMock(
             return_value=Result.ok(
                 [
                     {
-                        "neighbor": {"uid": "ku.neighbor.1", "title": "Neighbor 1"},
-                        "relationship": {
-                            "type": "REQUIRES_THEORETICAL_UNDERSTANDING",
-                            "confidence": 0.9,
-                            "strength": 0.8,
-                        },
-                    },
-                    {
-                        "neighbor": {"uid": "ku.neighbor.2", "title": "Neighbor 2"},
-                        "relationship": {
-                            "type": "BUILDS_MENTAL_MODEL",
-                            "confidence": 0.85,
-                            "strength": 0.9,
-                        },
-                    },
+                        "center_uid": "ku.test.1",
+                        "semantic_context": [
+                            {
+                                "uid": "ku.neighbor.2",
+                                "title": "Neighbor 2",
+                                "depth": 2,
+                                "avg_confidence": 0.85,
+                                "relationship_types": ["RELATED_TO", "RELATED_TO"],
+                                "readings": [
+                                    ["learn:builds_mental_model"],
+                                    ["learn:builds_mental_model"],
+                                ],
+                            },
+                            {
+                                "uid": "ku.neighbor.1",
+                                "title": "Neighbor 1",
+                                "depth": 1,
+                                "avg_confidence": 0.9,
+                                "relationship_types": ["REQUIRES_KNOWLEDGE"],
+                                "readings": [["learn:requires_theoretical_understanding"]],
+                            },
+                        ],
+                    }
                 ]
             )
         )
@@ -127,6 +136,15 @@ class TestSemanticNeighborhood:
         assert neighborhood["depth"] == 2
         assert neighborhood["total_neighbors"] == 2
         assert neighborhood["total_relationships"] == 2
+        # Nearest first, each neighbour once.
+        assert [n["uid"] for n in neighborhood["neighbors"]] == ["ku.neighbor.1", "ku.neighbor.2"]
+        assert neighborhood["relationships"][0] == {
+            "uid": "ku.neighbor.1",
+            "depth": 1,
+            "confidence": 0.9,
+            "relationship_types": ["REQUIRES_KNOWLEDGE"],
+            "readings": [["learn:requires_theoretical_understanding"]],
+        }
 
     @pytest.mark.asyncio
     async def test_get_semantic_neighborhood_with_type_filter(self, service):

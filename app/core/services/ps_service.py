@@ -34,7 +34,6 @@ from core.models.enums import EntityStatus
 from core.models.enums.curriculum_enums import PublicationState, StepRecommendationType
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
-from core.ports.base_protocols import HasUID
 from core.ports.query_types import (
     ListContext,
     NousSubtopicPair,
@@ -43,6 +42,7 @@ from core.ports.query_types import (
     PsEngagementCountsRow,
     PsUserSubstanceResult,
     RootOrganizerResult,
+    SemanticReadingRow,
     StepApplicationsResult,
     StepLearningSequenceResult,
     StepSubstance,
@@ -537,8 +537,12 @@ class PsService:
 
     async def get_step_relationships(
         self, uid: str, relationship_type: str | None = None
-    ) -> Result[list[dict[str, Any]]]:
-        """Get relationships for a path step."""
+    ) -> Result[list[SemanticReadingRow]]:
+        """The path step's outgoing links holding one reading (``relationship_type``, a predicate).
+
+        A missing or unknown predicate is a validation error; the far ends are published
+        shared content.
+        """
         if not relationship_type:
             return Result.fail(
                 Errors.validation(
@@ -560,22 +564,17 @@ class PsService:
     async def find_related_steps(
         self, uid: str, similarity_threshold: float = 0.7, limit: int = 10
     ) -> Result[list[PathStep]]:
-        """Find related path steps via semantic neighborhood."""
+        """The published path steps in this one's semantic neighbourhood, two hops out.
+
+        Nearest first, each once, the first ``limit`` of them; a Ku or another node the
+        readings reach takes no place. Not-found when ``uid`` is no path step.
+        """
         neighborhood_result = await self.semantic.get_semantic_neighborhood(
             uid=uid, depth=2, min_confidence=similarity_threshold
         )
         if neighborhood_result.is_error:
             return Result.fail(neighborhood_result)
-        neighborhood = neighborhood_result.value
-        related_uids: list[str] = []
-        if isinstance(neighborhood, dict):
-            for nodes in neighborhood.values():
-                if isinstance(nodes, list):
-                    for node in nodes[:limit]:
-                        if isinstance(node, dict) and "uid" in node:
-                            related_uids.append(node["uid"])
-                        elif isinstance(node, HasUID):
-                            related_uids.append(node.uid)
+        related_uids = [str(step["uid"]) for step in neighborhood_result.value["neighbors"]]
         many_result = await self.core.backend.get_many(related_uids[:limit])
         if many_result.is_error:
             return Result.fail(many_result)

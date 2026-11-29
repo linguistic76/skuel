@@ -110,12 +110,12 @@ class APIConfig:
 
 
 def _default_relationship_type_weights() -> dict[str, float]:
-    # Keyed by the namespaced SemanticRelationshipType value (the `semantic_type`
-    # edge property), not the coarse RelationshipName edge type. Since Phase 1 of
-    # the semantic-relationship-layer roadmap, many semantic predicates collapse
-    # onto one RelationshipName (e.g. several onto RELATED_TO); the precise
-    # predicate survives only in `semantic_type`, so weight tuning must key on it.
-    # get_semantic_relationships returns COALESCE(r.semantic_type, type(r)).
+    # Keyed by the namespaced SemanticRelationshipType value (a reading in the
+    # edge's `semantic_types`), not the coarse RelationshipName edge type: many
+    # semantic predicates map onto one RelationshipName (several onto RELATED_TO),
+    # and the precise predicate survives only as a reading, so weight tuning must
+    # key on it. get_semantic_relationships returns one row per reading, and the
+    # edge type for a link holding none.
     return {
         # Learning domain - high importance
         "learn:requires_theoretical_understanding": 1.0,

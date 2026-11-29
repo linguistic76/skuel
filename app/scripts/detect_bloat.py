@@ -270,6 +270,23 @@ _HABITS_SCHED_CREATE = PlannedEntry(
     "creates habits with capacity checks",
     since=date(2026, 6, 10),
 )
+# The semantic-reading writes (the four domains' create_semantic_*_relationship →
+# SemanticRelationshipLinker → merge_semantic_edge): what a door must handle before
+# it reaches one, measured on the writer.
+_SEMANTIC_DOOR_PRECONDITIONS = (
+    "Before a door reaches it: (a) a reading written before the owner's link makes that "
+    "link's write answer created=False (write_link), so the link is never credited; "
+    "(b) a reading laid onto a grounding-inferred edge is deleted with it by the grounding "
+    "removal door, which logs the reading's confidence as calibration data; (c) the write "
+    "checks registry labels only (merge_semantic_edge), not the far end's owner or "
+    "publication, so the door admits the far end through the link-edge guard"
+)
+_HABITS_SEMANTIC = PlannedEntry(
+    Readiness.DELAYED,
+    "semantic habit→Ku/skill reading staged; wire a semantic-link route/UI. "
+    + _SEMANTIC_DOOR_PRECONDITIONS,
+    since=date(2026, 6, 10),
+)
 _HABITS_ORCHESTRATION = PlannedEntry(
     Readiness.DELAYED,
     "goal/Ku/principle orchestration surface staged; wire link + skill routes "
@@ -408,6 +425,12 @@ _CHOICES_GRAVITY = PlannedEntry(
     "goal/habit/principle link surface staged; wire link routes/UI or fold into relationship routes",
     since=date(2026, 6, 11),
 )
+_CHOICES_SEMANTIC = PlannedEntry(
+    Readiness.DELAYED,
+    "semantic choice→Ku reading staged; wire a semantic-link route/UI or fold into "
+    "relationship routes. " + _SEMANTIC_DOOR_PRECONDITIONS,
+    since=date(2026, 6, 11),
+)
 _CHOICES_QUICK_METRICS = PlannedEntry(
     Readiness.DELAYED,
     "fast-path decision screening staged (ChoiceRelationships.fetch-based quick metrics, "
@@ -426,8 +449,9 @@ _CHOICES_DECISION_PATTERNS = PlannedEntry(
 # deliberate decision — each reason names the wiring that completes it.
 _GOALS_GRAVITY = PlannedEntry(
     Readiness.DELAYED,
-    "Ku/principle link surface staged (link_goal_to_habit is the LIVE essentiality "
-    "write path); wire link routes/UI or fold into relationship routes",
+    "semantic goal→Ku reading staged (link_goal_to_knowledge is the LIVE goal→Ku link, "
+    "link_goal_to_habit the LIVE essentiality write path); wire a semantic-link route/UI "
+    "or fold into relationship routes. " + _SEMANTIC_DOOR_PRECONDITIONS,
     since=date(2026, 6, 11),
 )
 # Activity links arc (2026-10): a principle's support of a goal is unlinked at the
@@ -514,7 +538,7 @@ _TASKS_GRAVITY = PlannedEntry(
     "(link_task_to_knowledge / link_task_to_prerequisite_knowledge, called by "
     "GoalTaskGenerator for the tasks POST /goals/generate-tasks and "
     "POST /api/context/goal/tasks create); wire a semantic-link route/UI or fold into "
-    "relationship routes",
+    "relationship routes. " + _SEMANTIC_DOOR_PRECONDITIONS,
     since=date(2026, 6, 11),
 )
 _PS_SEMANTIC_INFER = PlannedEntry(
@@ -938,7 +962,7 @@ PLANNED_METHODS: dict[str, PlannedEntry] = {
         _HABITS_ORCHESTRATION
     ),
     "core/services/habits/_orchestration_mixin.py::create_semantic_skill_relationship": (
-        _HABITS_ORCHESTRATION
+        _HABITS_SEMANTIC
     ),
     "core/services/habits/_orchestration_mixin.py::find_habits_developing_knowledge": (
         _HABITS_ORCHESTRATION
@@ -1014,7 +1038,7 @@ PLANNED_METHODS: dict[str, PlannedEntry] = {
     ),
     # --- Choices: gravity links (inlined from _relationship_mixin into facade) ---
     "core/services/choices_service.py::link_choice_to_habit": _CHOICES_GRAVITY,
-    "core/services/choices_service.py::create_semantic_choice_relationship": _CHOICES_GRAVITY,
+    "core/services/choices_service.py::create_semantic_choice_relationship": _CHOICES_SEMANTIC,
     "core/services/choices_service.py::unlink_choice_from_principle": _CHOICE_PRINCIPLE_UNLINK,
     # --- Choices: fast-path decision screening ---
     "core/services/choices/_analytics_mixin.py::get_quick_decision_metrics": (

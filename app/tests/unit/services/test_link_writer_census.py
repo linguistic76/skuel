@@ -40,6 +40,7 @@ _WRITER_METHODS = {
     "write_applied_knowledge",
     "write_applies_knowledge",
     "add_relationship",
+    "merge_semantic_edge",
 }
 _BUILDER = "relate"
 _GUARDS = {

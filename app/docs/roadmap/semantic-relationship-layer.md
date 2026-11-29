@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-06
+updated: 2026-11-29
 ---
 
 # Semantic Relationship Layer — Development Roadmap
@@ -33,7 +33,7 @@ The layer is **wired and consumed** — this is not dead code:
 
 | Consumer | Role |
 |---|---|
-| `core/services/infrastructure/semantic_relationship_linker.py` | Cross-domain semantic linking (`.via(semantic_type.to_neo4j_name())`) |
+| `core/services/infrastructure/semantic_relationship_linker.py` | Cross-domain semantic linking (writes through `merge_semantic_edge` → `build_semantic_merge`) |
 | `core/services/ps/ps_semantic_service.py` | PathStep semantic operations |
 | `adapters/persistence/neo4j/_semantic_mixin.py` | Backend semantic traversals |
 | `adapters/persistence/neo4j/query/cypher/semantic_queries.py` | Query builders incl. `create_semantic_relationship` (write path) |
@@ -76,11 +76,13 @@ The precondition for everything else: one edge name, one owner. **Shipped.**
   `SEMANTIC_TO_RELATIONSHIP_NAME` map (name-aligned/direction-clear → the matching
   semantic edge; ambiguous → `RELATED_TO`, the coarse bucket). No semantic type can emit
   unregistered vocabulary again, by construction.
-- ✅ **Precision preserved as an edge property**, not lost to the collapse: `build_semantic_merge`
-  (and the linker's `add_relationship` path — the fluent `.relate()` builder it used until
-  PR2b, Aug 2026) write `semantic_type: "learn:extends_pattern"`.
-  This also disambiguates the two intra-enum collisions and gives Phases 3–4 a real
-  substrate. Delete/query-by-type gained a `semantic_type` filter to stay precise.
+- ✅ **Precision preserved on the edge**, not lost to the collapse. As built today: a
+  predicate is a *reading* of the pair's one link of its edge type, and the link's
+  `semantic_types` holds every reading written onto it (`build_semantic_merge`, the one
+  semantic writer, reached through the linker's `merge_semantic_edge`). Two predicates
+  collapsing onto one edge type are two readings of one link, each findable — this also
+  disambiguates the two intra-enum collisions and gives Phases 3–4 a real substrate. Every
+  read that narrows by predicate reads the readings.
 - ✅ Drift test: `tests/unit/test_semantic_neo4j_name_drift.py`.
 - ✅ Closed the SKUEL030 baseline entirely (§9's two pairs); `test_lint_skuel.py`'s
   baseline fixture rewritten to inject a synthetic entry.
@@ -89,10 +91,9 @@ The precondition for everything else: one edge name, one owner. **Shipped.**
 the admin route `POST /api/path-steps/relationships` (retired by ADR-091, 2026-10) reached
 `build_semantic_merge`, so the semantic layer was a *second emitter*, not dead code. That strengthens the
 case for Phase 2 (register the edges) and Phase 4 (reason over them): the write path is
-real, only unexercised (0 live rows). The `semantic_type` property Phase 1 introduced is
-the natural key for the registry work in Phase 2 and the confidence-weighted traversal in
-Phase 4 — both should key on it, not on the coarse `RelationshipName`. Sequence 2→3→4 still
-holds.
+real, only unexercised (0 live rows). The readings (`semantic_types`) are the natural key
+for the registry work in Phase 2 and the confidence-weighted traversal in Phase 4 — both
+should key on them, not on the coarse `RelationshipName`. Sequence 2→3→4 still holds.
 
 ### Phase 2 — Register semantic edges declaratively — ✅ DONE (2026-07-21, PR #744)
 
@@ -111,9 +112,9 @@ a small, consumed slice.
 
 **Part A — annotate loop edges (`FULFILLS_EXERCISE` ⇒ `learn:provides_practical_application`,
 etc.) — DEFERRED into Phase 4.** No consumer exists today:
-- All four loop edges are written as plain `MERGE`/`CREATE`, no `semantic_type`, never
+- All four loop edges are written as plain `MERGE`/`CREATE`, no readings, never
   through `build_semantic_merge` (`_user_entry_lifecycle_mixin.py`; `exercise_backends.py`).
-  Zero live edges carry a `semantic_type` property.
+  Zero live edges carry a reading.
 - The only loop-edge *reader*, ZPD Step 6, traverses `FULFILLS_EXERCISE` **structurally**
   (a join to `APPLIES_KNOWLEDGE`) — it never reads the edge's meaning. No reasoner consumes
   loop-edge semantics.
@@ -122,7 +123,7 @@ etc.) — DEFERRED into Phase 4.** No consumer exists today:
   reads it. Preferred mechanism when that day comes: a **static curated map**
   `RelationshipName → SemanticRelationshipType` (loop edges only — the inverse of the
   many-to-one `SEMANTIC_TO_RELATIONSHIP_NAME` is one-to-many and useless), consulted by the
-  reasoner. Write `semantic_type` onto the edge itself only if a Cypher filter needs it.
+  reasoner. Write a reading onto the edge itself only if a Cypher filter needs it.
 
 **Part B — "let ZPD consume `is_blocking` instead of the hardcoded edge list" — DECLINED
 as a regression. A de-hardcoding refactor shipped instead.** The premise was wrong twice:
@@ -156,7 +157,7 @@ AND verified data*) re-derived all three bullets from the **live code + running 
 Result: every bullet is both **consumer-gated** and **data-gated** today. The vocabulary +
 property + write-path substrate is fully staged and already threaded through several
 graceful-degradation readers — what is missing everywhere is a *reasoner* consumer and any
-`semantic_type` **data**. None of the three has a slice that is simultaneously consumed,
+reading **data**. None of the three has a slice that is simultaneously consumed,
 data-backed, and net-new-valuable, so consumption is **deferred until a product feature creates
 demand** (staged ≠ abandoned — One Path Forward). The three Phase-4 *consumption* surfaces
 (Askesis namespace-prefix retrieval, `get_inverse()` consumption, semantic-confidence ranking)
@@ -175,19 +176,21 @@ the `SemanticSimilarityQueries` / `ProgressiveLearningQueries` modules (ranking 
 `create_user_relationships` were deleted as caller-less in the G13 dead-builders PR (#1524).
 
 **The data gate (measured against the running graph, 2026-07-21):**
-- **0 live edges carry `semantic_type`.** The whole semantic write path is live-but-unexercised.
+- **0 live edges carry a reading** (re-measured 2026-11-29: still 0, and no edge carries the
+  writer's `strength` or `notes` either). The whole semantic write path is unexercised.
 - `confidence` lives entirely on **analog** edges — `APPLIES_KNOWLEDGE`(57), `ENABLES`(26),
   `RELATED_TO`(12), `COMPLEMENTARY_TO`(4), `SIMILAR_TO`(3), `PREREQUISITE_FOR`(3),
   `EXACERBATED_BY`(1) — **none** written by `build_semantic_merge`.
 
 **Bullet A — Askesis namespace-scoped retrieval — DEFERRED (no consumer, no data).**
-- Askesis reads nothing semantic: zero `semantic_type` / `SemanticRelationshipType` /
+- Askesis reads nothing semantic: zero `semantic_types` / `SemanticRelationshipType` /
   `find_by_semantic_filter` hits under `core/services/askesis`. This is net-new consumer wiring.
 - The *existing* `find_by_semantic_filter` (live via `choices_api` →
   `find_choices_aligned_with_principle`; the habits twin is unreached-by-route; both take the
   viewer and return that user's entities only) is
-  **exact-value-set** filtering — `r.semantic_type IN config.semantic_types` (`_traversal_mixin.py`
-  `find_uids_by_semantic_filter`) — **not** namespace-**prefix** scoping (`learn:*`, `concept:*`).
+  **exact-value-set** filtering — a link holding one of `config.semantic_types` among its readings
+  (`_traversal_mixin.py` `find_uids_by_semantic_filter`) — **not** namespace-**prefix** scoping
+  (`learn:*`, `concept:*`). The choices route reads edges only a staged writer could write.
   Over the 0-row graph it returns empty. "Namespace-scoped retrieval" as worded is a different,
   net-new capability with no caller.
 
@@ -210,21 +213,29 @@ readers, no data).**
   is correct; it simply has no data and no distinct ranking consumer. Bullet C as worded would
   either duplicate the analog case or rank an empty set.
 
-**A reinforcing discovery — the substrate already degrades gracefully.** `semantic_type` is
-*already* read by several **live** paths that all handle the 0-row case correctly:
-`vector_search_backend.py` (`COALESCE(r.semantic_type, type(r))`), the choices filter
-(`find_uids_by_semantic_filter`), and the `get_relationships_by_type` query-by-type path behind
-`GET /api/path-steps/relationships`. Its curriculum **write** path is gone: ADR-091 retired the
-admin `POST` on the same endpoint with the delete-by-type path behind it, so a semantic edge
-between path steps is authored in the content vault, and `build_semantic_merge` (the triple
-writer) has no production caller until a vault door states a `semantic_type`. **That door has to bring the publication gate with it:** `query_relationships_by_type` (`GET /api/path-steps/relationships`) and `build_semantic_context` (`GET /api/path-steps/related`) compose no `build_publication_clause` and name a draft once an edge with a `semantic_type` exists; the transitive one gates every hop, as `build_prerequisite_chain_query` does. So the vocabulary is not merely staged — its read side is threaded
-through real readers. The gap is exclusively **a reasoner consumer + data**, not plumbing.
+**A reinforcing discovery — the substrate already degrades gracefully.** The readings are
+*already* read by several **live** paths, and an edge holding none is no answer to a
+predicate filter and is read by its edge type where no filter applies:
+`vector_search_backend.py` (`get_semantic_relationships`, one row per reading), the choices
+filter (`find_uids_by_semantic_filter`), and the PathStep doors
+`GET /api/path-steps/relationships` (`query_relationships_by_type`) and
+`GET /api/path-steps/related` / `/recommendations?type=related` (`query_semantic_neighborhood`
+→ `build_semantic_context`). Both PathStep reads name published shared content only — the
+neighbourhood gates every hop, as `build_prerequisite_chain_query` does — and are measured by
+the publication-gate output invariant. Their curriculum **write** path is gone: ADR-091
+retired the admin `POST` on the same endpoint, so a semantic edge between path steps is
+authored in the content vault, and `build_semantic_merge` (the one semantic writer, reached
+today only through the staged `create_semantic_*` facade methods) has no vault caller until a
+vault door states a reading. So the vocabulary is not merely staged — its read side is
+threaded through real readers. The gap is exclusively **a reasoner consumer + data**, not
+plumbing.
 
 **Net — what unblocks Phase 4 consumption (do these *together*, not before):**
 - A real product feature that reads semantic meaning (an Askesis `concept:`-structure surface, or a
   confidence-**ranked** recommendation UI), wired end-to-end with graceful degradation.
-- Real `semantic_type` data — either the admin write route gets exercised, or an
-  ingestion/enrichment path emits semantic edges.
+- Real reading data — a door onto the staged `create_semantic_*` writes (its preconditions
+  are in their `PLANNED_METHODS` reasons), or an ingestion/enrichment path that writes
+  readings through `build_semantic_merge`.
 - **Part A of Phase 3 rides along here**: when a reasoner needs loop-edge meaning, add the curated
   static `RelationshipName → SemanticRelationshipType` map (loop edges only) **and its first reader**
   in the same change — never the map alone.

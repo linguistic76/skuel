@@ -143,16 +143,23 @@ def test_label_semantic_types_are_valid_predicates() -> None:
 
 
 def test_semantic_edge_properties_match_the_write_path() -> None:
-    """The declared property set equals the TYPED base build_semantic_merge emits.
+    """The declared property set is what build_semantic_merge, the one semantic writer, writes.
 
-    build_semantic_merge writes RelationshipMetadata.to_neo4j_properties() plus
-    the semantic_type predicate. Re-deriving the expectation from the metadata
-    dataclass here (not from the render) catches a generator hand-edited to
-    diverge from the writer — a new typed metadata field must appear in both or
-    fail. The free-form `properties` map is intentionally excluded from the
-    declared set (it is unbounded); the open_extension block below is where the
-    contract stays honest about it.
+    It writes RelationshipMetadata.to_neo4j_properties() when it creates a link and adds the
+    predicate to the link's semantic_types. The expectation is read off the writer's own
+    statement for a fully-populated triple (not off the render), so a writer that stops
+    writing a key, or starts writing one the contract does not name, fails here. The
+    free-form `properties` map is intentionally excluded from the declared set (it is
+    unbounded); the open_extension block below is where the contract stays honest about it.
     """
+    import re
+
+    from adapters.persistence.neo4j.query.cypher.semantic_queries import build_semantic_merge
+    from core.infrastructure.relationships.semantic_relationships import (
+        SemanticRelationshipType,
+        SemanticTriple,
+    )
+
     document = yaml.safe_load(render_contract())
     emitted = set(document["semantic_edge_properties"]["properties"])
 
@@ -163,11 +170,27 @@ def test_semantic_edge_properties_match_the_write_path() -> None:
         evidence=["registry"],
         notes="registry",
     )
-    expected = set(probe.to_neo4j_properties()) | {"semantic_type"}
+    cypher, _ = build_semantic_merge(
+        SemanticTriple(
+            subject="a",
+            predicate=SemanticRelationshipType.EXTENDS_PATTERN,
+            object="b",
+            metadata=probe,
+        )
+    )
+    created = re.search(r"ON CREATE SET r \+= \{([^}]*)\}", cypher)
+    assert created, "the writer sets no metadata when it creates a link"
+    written = set(re.findall(r"(\w+): \$", created.group(1))) | set(
+        re.findall(r"\br\.(\w+)\s*=", cypher)
+    )
 
-    assert emitted == expected, (
-        "semantic_edge_properties drifted from RelationshipMetadata's write path: "
-        f"contract has {emitted - expected} extra, missing {expected - emitted}"
+    assert written == set(probe.to_neo4j_properties()) | {"semantic_types"}, (
+        "build_semantic_merge no longer writes every typed metadata field plus the readings: "
+        f"{sorted(written)}"
+    )
+    assert emitted == written, (
+        "semantic_edge_properties drifted from the writer: "
+        f"contract has {emitted - written} extra, missing {written - emitted}"
     )
     # The generator's own helper must agree with the writer too.
     assert emitted == set(sanctioned_semantic_edge_properties())

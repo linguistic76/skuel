@@ -718,7 +718,7 @@ class PsOperations(
         depth: int,
         min_confidence: float,
     ) -> Result[list[dict[str, Any]]]:  # boundary: variable-depth graph traversal
-        """Query semantic neighborhood."""
+        """A curriculum node's semantic neighbourhood: published shared content, every hop."""
         ...
 
     async def query_relationships_by_type(
@@ -726,9 +726,12 @@ class PsOperations(
         uid: str,
         rel_name: str,
         direction: Literal["outgoing", "incoming", "both"] = "both",
-        semantic_type: str | None = None,
+        predicate: str | None = None,
     ) -> Result[list[dict[str, Any]]]:  # boundary: returns target node + rel properties
-        """Find relationships by type and direction."""
+        """A curriculum node's links of one edge type, narrowed to one reading when given.
+
+        The far end is published shared content.
+        """
         ...
 
     async def discover_semantic_bridges(

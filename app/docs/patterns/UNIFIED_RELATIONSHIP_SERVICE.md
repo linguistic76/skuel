@@ -544,22 +544,31 @@ tasks = await tasks_service.relationships.find_by_semantic_filter(
 #### What a semantic edge carries
 
 `create_semantic_relationship` hands the write to the service's `SemanticRelationshipLinker`
-(`core/services/infrastructure/semantic_relationship_linker.py`), which writes one edge:
+(`core/services/infrastructure/semantic_relationship_linker.py`), whose backend runs the one
+semantic writer, `build_semantic_merge` (`query/cypher/semantic_queries.py`), after checking the
+pair against the registry. A predicate is a *reading* of a link:
 
-- **Type:** `semantic_type.to_neo4j_name()`, a `RelationshipName`. The mapping is many-to-one, and
-  the predicate's name is often not the edge's: `REQUIRES_THEORETICAL_UNDERSTANDING` →
-  `REQUIRES_KNOWLEDGE`, `BUILDS_MENTAL_MODEL` → `RELATED_TO`, `APPLIES_KNOWLEDGE_TO` →
-  `APPLIES_KNOWLEDGE`. A predicate's name is no `RelationshipName` member, so an edge of that type
-  is outside the graph contract (SKUEL030 flags one written in persistence-layer Cypher).
-- **Properties:** `semantic_type` (the precise predicate, e.g. `cross:applies_knowledge_to`),
-  `confidence`, `strength` (1.0), `source`, `created_at`, and `notes` when given.
-- **Provenance:** `source` is the domain's tag, `{domain}_service_explicit` (e.g.
-  `tasks_service_explicit`).
+- **The link:** the pair's one edge of `semantic_type.to_neo4j_name()`, a `RelationshipName`. The
+  mapping is many-to-one, and the predicate's name is often not the edge's:
+  `REQUIRES_THEORETICAL_UNDERSTANDING` → `REQUIRES_KNOWLEDGE`, `BUILDS_MENTAL_MODEL` → `RELATED_TO`,
+  `APPLIES_KNOWLEDGE_TO` → `APPLIES_KNOWLEDGE`. A predicate's name is no `RelationshipName` member,
+  so an edge of that type is outside the graph contract (SKUEL030 flags one written in
+  persistence-layer Cypher). When the pair already has a link of that type — the owner's own
+  (`link_task_to_knowledge`), or one an earlier predicate made — the reading is written onto it.
+- **Readings:** `semantic_types`, each predicate written onto the link, once, in the order first
+  written. Two predicates of one edge type between one pair are one edge holding both, and
+  `find_by_semantic_filter` finds the entity by either.
+- **Properties:** a write that creates the link sets `confidence`, `strength` (1.0), `source` (the
+  domain's tag, `{domain}_service_explicit`, e.g. `tasks_service_explicit`), `created_at`, and
+  `notes` when given. A write onto an existing link sets the readings and `confidence` — one per
+  link, the latest write's — and leaves every other property as it was: the owner's link keeps
+  its own.
+- **No reading:** a link no semantic write reached holds no `semantic_types`. A predicate filter
+  does not return it; a reader with no filter (the vector boost) reads it by its edge type.
 
-The write merges on the pair and the edge type. Linking a pair again revises its edge, and so
-does a second predicate that maps onto the same edge type between the same pair: it replaces the
-first one's `semantic_type`. `build_semantic_merge` (`query/cypher/semantic_queries.py`) would
-keep the two as two edges, because `semantic_type` is part of its merge, but no writer calls it.
+The write answers `semantic_type` (the predicate this call wrote) and the link's `confidence`,
+with the link as it left it under `triple` — its `semantic_types`, and the `source` and `notes`
+it holds (`None` on a link another writer made).
 
 ### Cross-Domain Context
 

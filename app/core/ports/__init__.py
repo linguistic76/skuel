@@ -83,7 +83,6 @@ from .base_protocols import (
     HasSeverity,
     HasStrategy,
     # Entity Attribute Protocols - Core (6)
-    HasUID,
     HasUpdated,
     HasUpdatedAt,
     HasUsage,
@@ -335,7 +334,6 @@ __all__ = [
     "HasSeverity",
     "HasStrategy",
     # ========== ENTITY ATTRIBUTE PROTOCOLS (6) ==========
-    "HasUID",
     "HasUpdated",
     "HasUpdatedAt",
     "HasUsage",
