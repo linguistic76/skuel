@@ -163,7 +163,7 @@ class TestChoicesAlignmentMetrics:
         # exercises the production label pair and the production registry config.
         backend = build_production_backends(neo4j_driver)["choices_backend"]
         # boundary: service-registry — mirrors the parameterisation the composition root
-        # produces (activity_domain_config.py:330); annotated because mypy cannot infer the
+        # produces (``create_common_sub_services``); annotated because mypy cannot infer the
         # type arguments from these constructor arguments.
         relationships: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
             backend=backend,
@@ -254,6 +254,9 @@ class TestChoicesAlignmentMetrics:
     async def test_service_refuses_to_construct_without_relationships(self, neo4j_driver):
         """No relationship service is a wiring bug, and it is caught at construction.
 
+        The parameter has no default, so MyPy refuses a typed caller that omits it; an
+        untyped one that passes ``None`` meets ``BaseAnalyticsService``'s refusal here.
+
         Every metric this service reports is a graph read, so without the relationship
         service each one returns an empty result indistinguishable from a real zero — the
         defect this module was rewritten to remove. `_require_relationships = True` makes
@@ -261,13 +264,15 @@ class TestChoicesAlignmentMetrics:
         each invent their own degraded answer.
 
         Failing here rather than at read time also matters because
-        `analyze_learning_patterns` is route-reachable (`choices_api.py:191`): a read-time
-        raise would turn a mis-wired service into a 500 on a live route.
+        `analyze_learning_patterns` is route-reachable (`GET /api/choices/knowledge-patterns`):
+        a read-time raise would turn a mis-wired service into a 500 on a live route.
         """
         backend = build_production_backends(neo4j_driver)["choices_backend"]
 
         with pytest.raises(ValueError, match="requires relationship_service"):
-            ChoicesIntelligenceService(backend=backend, cross_domain_query=None)
+            ChoicesIntelligenceService(
+                backend=backend, relationship_service=None, cross_domain_query=None
+            )
 
     async def test_unlinked_user_still_reports_zero(self, intelligence, neo4j_driver):
         """A choice with no edges reports 0.0 — the fix must not manufacture alignment."""

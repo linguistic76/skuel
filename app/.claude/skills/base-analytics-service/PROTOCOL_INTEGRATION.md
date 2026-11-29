@@ -247,6 +247,17 @@ class WidgetIntelligenceService(
     _service_name = "widgets.intelligence"
     _require_relationships = True
 
+    def __init__(
+        self,
+        backend: WidgetOperations,
+        # boundary: service-registry
+        relationship_service: UnifiedRelationshipService[Any, Any, Any],  # no default: flag set
+        graph_intel: GraphIntelligenceService | None = None,
+    ) -> None:
+        super().__init__(
+            backend=backend, graph_intel=graph_intel, relationship_service=relationship_service
+        )
+
     async def get_performance_analytics(
         self, user_uid: UserUID, period_days: int = 30
     ) -> Result[WidgetPerformanceAnalytics]:  # a TypedDict in core/ports/query_types.py

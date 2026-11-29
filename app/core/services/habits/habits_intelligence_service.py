@@ -78,6 +78,7 @@ class HabitsIntelligenceService(
     def __init__(
         self,
         backend: HabitsOperations,
+        # boundary: service-registry
         relationship_service: UnifiedRelationshipService[Any, Any, Any],
         cross_domain_query: CrossDomainQueryService,
         graph_intel=None,
@@ -88,13 +89,14 @@ class HabitsIntelligenceService(
 
         Args:
             backend: Protocol-based backend for habit operations,
+            relationship_service: UnifiedRelationshipService for the habit's edges (REQUIRED)
+            cross_domain_query: CrossDomainQueryService for cross-domain reads (REQUIRED)
             graph_intel: GraphIntelligenceService for pure Cypher analytics,
-            relationship_service: UnifiedRelationshipService for specialized relationship queries (REQUIRED)
             insight_store: InsightStore for persisting event-driven insights (optional)
 
         Note:
-            Context invalidation now happens via event-driven architecture.
-            Habit events trigger user_service.invalidate_context() in bootstrap.
+            Context invalidation happens through the event bus: habit events trigger
+            user_service.invalidate_context() (services_bootstrap/_event_wiring.py).
         """
         super().__init__(
             backend=backend,

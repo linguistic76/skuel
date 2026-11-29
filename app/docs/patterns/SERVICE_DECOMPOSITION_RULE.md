@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # Service Decomposition Rule
@@ -210,5 +210,6 @@ class _{Theme}Mixin(BaseAnalyticsService[{Domain}Operations, {Model}]):
 ```
 
 `self.relationships` is optional on the base. A service whose reads need one sets
-`_require_relationships = True`, so its constructor refuses a missing one, and each such read
-narrows it with `assert self.relationships is not None  # _require_relationships = True`.
+`_require_relationships = True` and takes `relationship_service` with no default, so MyPy
+refuses a caller that leaves it out and its constructor refuses an untyped caller's `None`; each
+such read narrows it with `assert self.relationships is not None  # _require_relationships = True`.

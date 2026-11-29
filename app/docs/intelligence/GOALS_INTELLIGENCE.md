@@ -840,11 +840,11 @@ backend = Mock()
 graph_intel = Mock()
 relationships = Mock()
 
-# Instantiate service
+# Instantiate service — relationship_service is required (no default)
 service = GoalsIntelligenceService(
     backend=backend,
+    relationship_service=relationships,
     graph_intel=graph_intel,
-    relationship_service=relationships
 )
 
 # Verify initialization

@@ -86,6 +86,9 @@ T_Intelligence = TypeVar("T_Intelligence")  # Intelligence service type
 #
 # The parameter ``Any``s mirror the factory's own signature; narrowing them is a
 # separate concern and was measured to buy nothing (see the arc contract, D11).
+# ``_IntelligenceFactory.relationship_service`` is the exception: the factory builds
+# that value itself, typed, and the class registered there requires it, so the slot
+# names the type and MyPy checks the class accepts what the factory passes.
 # The returns are tier C: a narrower ``BaseService[Any, Any]`` was tried first and
 # rejects all 6 core services and both event handlers (8 errors; the same probe with
 # ``-> Any`` is clean), because the slots hold unrelated concrete classes and the
@@ -102,7 +105,13 @@ class _SearchFactory(Protocol):
 
 class _IntelligenceFactory(Protocol):
     def __call__(
-        self, *, backend: Any, graph_intel: Any, relationship_service: Any, insight_store: Any
+        self,
+        *,
+        # boundary: service-registry
+        backend: Any,
+        graph_intel: Any,
+        relationship_service: UnifiedRelationshipService[Any, Any, Any],
+        insight_store: Any,
     ) -> Any:  # boundary: service-registry
         ...
 

@@ -518,6 +518,9 @@ All domain intelligence services (except UserContext) inherit from `BaseAnalytic
 
 **Dependency Checks:** the constructor raises `ValueError` only for a missing `backend`
 (and for a missing `relationship_service` when the subclass sets `_require_relationships = True`).
+A subclass that sets the flag — Tasks, Goals, Habits, Choices, Principles — takes
+`relationship_service` with no default, so MyPy refuses a typed caller that leaves it out or
+passes `None`; the `ValueError` is what an untyped caller's `None` meets.
 A method that needs an optional collaborator guards inline and returns a failure, never raises
 (`_CoreIntelligenceMixin.get_with_context` is the shared shape):
 ```python

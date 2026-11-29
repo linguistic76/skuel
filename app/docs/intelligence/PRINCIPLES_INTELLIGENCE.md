@@ -812,11 +812,11 @@ backend = Mock()
 graph_intel = Mock()
 relationships = Mock()
 
-# Instantiate service
+# Instantiate service — relationship_service is required (no default)
 service = PrinciplesIntelligenceService(
     backend=backend,
+    relationship_service=relationships,
     graph_intel=graph_intel,
-    relationship_service=relationships
 )
 
 # Verify initialization
@@ -824,8 +824,6 @@ assert service._service_name == "principles.intelligence"
 assert service.backend == backend
 assert service.graph_intel == graph_intel
 assert service.relationships == relationships
-assert service.entity_label == "Entity"  # Neo4j base-label for multi-label matching
-assert service.config_lookup_label == "Principle"  # LABEL_CONFIGS registry key
 ```
 
 ---

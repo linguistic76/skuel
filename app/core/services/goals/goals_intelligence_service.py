@@ -120,8 +120,9 @@ class GoalsIntelligenceService(
     def __init__(
         self,
         backend: GoalsOperations,
+        # boundary: service-registry
+        relationship_service: UnifiedRelationshipService[Any, Any, Any],
         graph_intel=None,
-        relationship_service: UnifiedRelationshipService[Any, Any, Any] | None = None,
         progress_service: GoalsProgressService | None = None,
         insight_store: InsightStore | None = None,
     ) -> None:
@@ -130,8 +131,8 @@ class GoalsIntelligenceService(
 
         Args:
             backend: Protocol-based backend for goal operations,
+            relationship_service: UnifiedRelationshipService for the goal's edges (REQUIRED)
             graph_intel: GraphIntelligenceService for graph intelligence queries,
-            relationship_service: UnifiedRelationshipService for fetching (REQUIRED) goal relationships
             progress_service: GoalsProgressService for velocity calculations
             insight_store: For persisting event-driven insights (optional)
         """

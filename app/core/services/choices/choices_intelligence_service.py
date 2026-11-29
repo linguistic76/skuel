@@ -66,16 +66,17 @@ class ChoicesIntelligenceService(
     # decision complexity and learning patterns are all graph reads, and without the
     # relationship service each returns an empty result indistinguishable from a real
     # zero. Failing at construction keeps that a wiring bug rather than a silent 0%
-    # (or a 500 on the live /api/choices learning-patterns route). Matches habits and
-    # goals intelligence, which already declare it.
+    # (or a 500 on the live /api/choices learning-patterns route). Tasks, Goals, Habits
+    # and Principles intelligence declare it too.
     _require_relationships = True
 
     def __init__(
         self,
         backend: ChoicesOperations,
+        # boundary: service-registry
+        relationship_service: UnifiedRelationshipService[Any, Any, Any],
         cross_domain_query: CrossDomainQueryService,
         graph_intel=None,
-        relationship_service: UnifiedRelationshipService[Any, Any, Any] | None = None,
         insight_store: InsightStore | None = None,
     ) -> None:
         """
@@ -83,9 +84,9 @@ class ChoicesIntelligenceService(
 
         Args:
             backend: Protocol-based backend for choice operations (Choice model)
+            relationship_service: UnifiedRelationshipService for the choice's edges (REQUIRED)
             cross_domain_query: CrossDomainQueryService for cross-domain reads (REQUIRED)
             graph_intel: GraphIntelligenceService for pure Cypher analytics,
-            relationship_service: UnifiedRelationshipService for specialized relationship queries
             insight_store: InsightStore for persisting event-driven insights (optional)
         """
         super().__init__(

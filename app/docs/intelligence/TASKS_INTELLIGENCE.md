@@ -437,20 +437,24 @@ This categorization enables rich UI experiences without coupling backend logic t
 from unittest.mock import Mock
 from core.services.tasks.tasks_intelligence_service import TasksIntelligenceService
 
-# Create mock backend
+# Create mock services
 backend = Mock()
 graph_intel = Mock()
+relationships = Mock()
 
-# Instantiate service
+# Instantiate service — relationship_service is required (no default)
 service = TasksIntelligenceService(
     backend=backend,
-    graph_intel=graph_intel
+    relationship_service=relationships,
+    graph_intel=graph_intel,
 )
 
 # Verify initialization
 assert service._service_name == "tasks.intelligence"
+assert service._require_relationships is True
 assert service.backend == backend
 assert service.graph_intel == graph_intel
+assert service.relationships == relationships
 ```
 
 ---
