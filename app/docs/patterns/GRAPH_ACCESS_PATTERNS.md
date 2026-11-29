@@ -1,6 +1,6 @@
 ---
 title: Graph Access Patterns Guide
-updated: 2026-10-10
+updated: 2026-11-29
 category: patterns
 related_skills:
 - pytest
@@ -881,24 +881,58 @@ return Result.ok(context)
 
 ### Q: How do I test Pattern 2 code?
 
-**A:** Mock the GraphIntelligenceService:
+**A:** Mock the GraphIntelligenceService and assert the traversal the code asked for. The
+canonical Pattern 2 reader, `get_with_context()`, reaches it through the domain's
+relationship service with the registry's edge vocabulary:
 
 ```python
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from core.models.enums import Domain
+from core.models.graph_context import GraphContext
+from core.models.relationship_registry import TASKS_CONFIG
+from core.models.task.task import Task
+from core.ports.domain_protocols import TasksOperations
+from core.services.infrastructure.graph_intelligence_service import GraphIntelligenceService
+from core.services.tasks_service import TasksService
+from core.utils.result_simplified import Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
+
+TASK_UID = "task_0123456789abcdef"
+
+
 @pytest.fixture
 def mock_graph_intelligence():
     mock = AsyncMock(spec=GraphIntelligenceService)
-    mock.query_with_intent.return_value = Result.ok(create_mock_graph_context(...))
+    mock.query_with_intent.return_value = Result.ok(
+        Mock(spec=GraphContext, total_nodes=0, total_relationships=0)
+    )
     return mock
 
-async def test_analyze_impact(mock_graph_intelligence):
-    service = TasksService(backend=mock_backend, graph_intelligence=mock_graph_intelligence)
-    result = await service.analyze_completion_impact("task_uid")
 
-    mock_graph_intelligence.query_with_intent.assert_called_once_with(
+async def test_task_context_traverses_the_registry_vocabulary(mock_graph_intelligence):
+    backend = Mock(spec=TasksOperations)
+    backend.get.return_value = Result.ok(
+        Task(uid=TASK_UID, title="Draft the report", user_uid="user_0123456789abcdef")
+    )
+    service = TasksService(
+        backend=backend,
+        cross_domain_query=AsyncMock(),
+        graph_intel=mock_graph_intelligence,
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
+    )
+
+    result = await service.intelligence.get_with_context(TASK_UID)
+
+    assert result.is_ok
+    mock_graph_intelligence.query_with_intent.assert_awaited_once_with(
         domain=Domain.TASKS,
-        node_uid="task_uid",
-        intent=QueryIntent.HIERARCHICAL,
-        depth=2
+        node_uid=TASK_UID,
+        intent=TASKS_CONFIG.default_context_intent,
+        depth=2,
+        relationship_types=TASKS_CONFIG.cross_domain_relationship_types,
     )
 ```
 

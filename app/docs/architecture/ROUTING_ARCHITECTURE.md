@@ -1,6 +1,6 @@
 ---
 title: "SKUEL Routing Architecture: Routes, Services, and Persistence"
-updated: 2026-11-13
+updated: 2026-11-29
 status: current
 category: architecture
 tags: [architecture, routing, security]
@@ -923,37 +923,64 @@ def test_create_task_route():
 #### Testing Services (Medium, Protocol Mocks)
 
 ```python
-def test_tasks_service_validation():
+from unittest.mock import AsyncMock, Mock
+
+from core.models.task.task_request import TaskCreateRequest
+from core.models.type_hints import UserUID
+from core.ports.domain_protocols import TasksOperations
+from core.services.tasks_service import TasksService
+from core.utils.result_simplified import ErrorCategory
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
+
+
+async def test_tasks_service_refuses_a_task_with_no_owner():
     # Mock backend (protocol)
-    mock_backend = Mock(TaskOperations)
+    mock_backend = Mock(spec=TasksOperations)
 
-    # Create service with mock
-    service = TasksService(backend=mock_backend)
+    # Create the facade with every dependency it requires; none is consulted here
+    service = TasksService(
+        backend=mock_backend,
+        cross_domain_query=AsyncMock(),
+        graph_intel=AsyncMock(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
+    )
 
-    # Test validation
-    result = await service.create_task(TaskDTO(title=""))
+    # Test validation: the title passes the request model, the missing owner fails the service
+    result = await service.create_task(TaskCreateRequest(title="Draft the report"), UserUID(""))
 
     assert result.is_error
-    assert result.error.category == "VALIDATION"
+    assert result.expect_error().category == ErrorCategory.VALIDATION
     assert not mock_backend.create.called  # Validation failed before backend
 ```
+
+An empty title is refused earlier, by the request model: `TaskCreateRequest(title="")` raises
+Pydantic's `ValidationError`, which the create route answers as a 400 before the service runs
+([API_VALIDATION_PATTERNS](../patterns/API_VALIDATION_PATTERNS.md)).
 
 #### Testing Backends (Slow, Needs DB)
 
 ```python
-async def test_tasks_backend_integration(production_backends):
+from core.models.task.task import Task
+from tests.helpers.seed_uids import seed_user_uid
+
+
+async def test_tasks_backend_integration(production_backends, clean_neo4j, ensure_test_users):
     # The composition root's TasksBackend over the test container
-    # (tests/integration/conftest.py — every test backend comes from create_all_backends)
+    # (tests/integration/conftest.py — every test backend comes from create_all_backends;
+    # clean_neo4j deletes every node but the users and the migration record, before and
+    # after the test)
     backend = production_backends["tasks_backend"]
+    task = Task(
+        uid="task_0123456789abcdef",
+        title="Test Task",
+        user_uid=seed_user_uid("test_integration"),  # a user ensure_test_users seeds
+    )
 
     # Test real database operation
-    result = await backend.create(task)  # a Task domain model
+    result = await backend.create(task)
 
     assert result.is_ok
     assert result.value.title == "Test Task"
-
-    # Cleanup
-    await cleanup_test_data(driver)
 ```
 
 ---

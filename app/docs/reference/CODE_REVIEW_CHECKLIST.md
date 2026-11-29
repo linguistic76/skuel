@@ -1,6 +1,6 @@
 ---
 title: Code Review Checklist - Phase 7.3
-updated: 2026-09-27
+updated: 2026-11-29
 status: current
 category: reference
 tags: [checklist, code, reference, review]
@@ -364,22 +364,40 @@ class TasksService:
 
 **Example:**
 ```python
-# tests/unit/test_tasks_service.py
+from unittest.mock import AsyncMock, Mock
+
+from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType
+from core.models.relationship_names import RelationshipName
+from core.ports.domain_protocols import TasksOperations
+from core.services.tasks_service import TasksService
+from core.utils.result_simplified import Result
+from tests.helpers.knowledge_intelligence_stand_in import UnconsultedKnowledgeIntelligence
+
+
 async def test_create_semantic_knowledge_relationship():
-    """Verify Pattern 1 implementation."""
-    mock_backend = MockTaskBackend()
-    service = TasksService(backend=mock_backend)
+    """Verify Pattern 2: the edge carries its semantic type and its confidence."""
+    mock_backend = Mock(spec=TasksOperations)
+    mock_backend.add_relationship.return_value = Result.ok(True)
+    service = TasksService(
+        backend=mock_backend,
+        cross_domain_query=AsyncMock(),
+        graph_intel=AsyncMock(),
+        activity_knowledge_intelligence=UnconsultedKnowledgeIntelligence(),
+    )
 
     result = await service.create_semantic_knowledge_relationship(
-        task_uid="task.123",
-        knowledge_uid="ku_python_abc",
+        task_uid="task_0123456789abcdef",
+        knowledge_uid="ku.python.functions",
         semantic_type=SemanticRelationshipType.APPLIES_KNOWLEDGE_TO,
         confidence=0.9,
     )
 
     assert result.is_ok
-    assert 'knowledge_units' in result.value
-    assert 'complexity_score' in result.value
+    assert result.value["semantic_type"] == SemanticRelationshipType.APPLIES_KNOWLEDGE_TO.value
+    edge = mock_backend.add_relationship.await_args.kwargs
+    assert edge["relationship_type"] == RelationshipName.APPLIES_KNOWLEDGE  # the coarse edge
+    assert edge["properties"]["semantic_type"] == "cross:applies_knowledge_to"  # the precise one
+    assert edge["properties"]["confidence"] == 0.9
 ```
 
 ---
