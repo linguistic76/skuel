@@ -109,7 +109,11 @@ navigated from `/learning-paths`), and so are Exercise, RevisedExercise and
 UserEntry. The scope narrows the REQUEST, not just the dropdown, because a
 filter-only removal would leave an unfiltered search still returning rows no
 facet could reach. `/explore` and `/explore/library` share `faceted_search` and
-are untouched by it — they send their own `entity_types`.
+are untouched by it — they send their own `entity_types`. The library declares
+its scope at its entry point the same way: `LIBRARY_ENTITY_TYPES`
+(`adapters/inbound/explore_ui.py`, Ku + PathStep). Its type facet reads a word
+through `EntityType.from_string` and admits only those two types; a blank word is
+both, and any other word is a bare 400 before any search runs.
 
 **See:** [`docs/roadmap/done/search-facet-redesign.md`](../roadmap/done/search-facet-redesign.md)
 — the closure record for the arc that set this scope.
@@ -339,9 +343,11 @@ surfaces as responsible for the skip. Only `user_entry` had one, by name, in
 `faceted_search`. An anonymous single-domain faceted call for any *other*
 OWNER_ONLY domain declined at `_graph_aware_domain_search` (correctly), fell
 through to `_simple_domain_search`, and reached `search()` with no scope —
-returning every user's rows. `/api/explore/search` resolves its raw `?type=`
+returning every user's rows. `/api/explore/search` resolved its raw `?type=`
 param through `EntityType.from_string` with no catalog whitelist and serves
-anonymous callers, so `?type=revised_exercise` reached it. `_simple_domain_search`
+anonymous callers, so `?type=revised_exercise` reached it; that door reads its
+type facet against its catalog, `LIBRARY_ENTITY_TYPES`, and refuses any other type
+with a 400. `_simple_domain_search`
 compounded it by taking no `user_uid` at all, dropping the scope for
 authenticated callers too. Both are fixed; the by-name `user_entry` guard in
 `faceted_search` stays as the loud refusal at the entry point.

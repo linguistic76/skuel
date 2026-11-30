@@ -262,7 +262,7 @@ class TestLibraryUnchanged:
         ps = _graph_aware_service([{"uid": "ps_1", "title": "P", "_domain": "path_step"}])
         router = SearchRouter(ku=ku, ps=ps, event_bus=None)
 
-        request = _library_search_request("breath", "", "", LIBRARY_DEFAULT_SORT, 0)
+        request = _library_search_request("breath", None, "", LIBRARY_DEFAULT_SORT, 0)
         result = await router.faceted_search(request, user_uid=None)
 
         assert result.is_ok

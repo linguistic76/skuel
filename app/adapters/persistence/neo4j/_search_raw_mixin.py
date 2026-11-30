@@ -427,7 +427,7 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         #
         # PUBLIC composes here too: it has no ownership predicate but still
         # carries the publication gate, and this is the FACETED path behind
-        # /api/explore/search for Ku/PathStep/LearningPath. Skipping it listed
+        # /api/explore/search for Ku/PathStep. Skipping it listed
         # draft curriculum in the primary catalogue while search and the
         # listing withheld it (Codex #1006).
         where_clauses = ["1=1"]
