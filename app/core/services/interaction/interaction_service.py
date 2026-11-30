@@ -47,7 +47,6 @@ class InteractionService(BaseService[InteractionBackendOperations, Interaction])
     _config = DomainConfig(
         dto_class=InteractionDTO,
         model_class=Interaction,
-        entity_label="Entity",
         search_fields=("interaction_type", "target_uid"),
         search_order_by="created_at",
         user_ownership_relationship=RelationshipName.OWNS,

@@ -15,7 +15,6 @@ class TasksCoreService(BaseService[TasksOperations, Task, TaskUpdateIntent]):
         model_class=Task,
         date_field="due_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
-        entity_label="Entity",
     )
 ```
 
@@ -29,7 +28,6 @@ class TasksCoreService(BaseService[TasksOperations, Task, TaskUpdateIntent]):
 | `category_field` | Field for categorization | `"category"` |
 | `search_fields` | Fields for text search | `("title", "description")` |
 | `search_order_by` | Default sort field | `"created_at"` |
-| `entity_label` | Neo4j base label | `"Entity"` |
 | `config_lookup_label` | `LABEL_CONFIGS` key (must exist, else `ValueError`) | `model_class.__name__` |
 | `temporal_secondary_sort` | Secondary sort for `get_upcoming` / `get_overdue` (Events: `"start_time"`) | `None` |
 

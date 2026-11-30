@@ -258,8 +258,7 @@ Every mixin but ConversionHelpersMixin also names the domain through `config_loo
 onto `_dto_class`, `_model_class` and `_prerequisite_relationships`; every other field is
 read from the config itself. No class attribute stands in for a config field
 (`tests/unit/services/test_base_service_declares_no_config_twin.py`), and a `BaseService`
-method reads every field but `entity_label`, which that census names with the reason it
-stays (`tests/unit/services/test_domain_config_fields_are_read.py`).
+method reads every field, none exempt (`tests/unit/services/test_domain_config_fields_are_read.py`).
 
 ---
 

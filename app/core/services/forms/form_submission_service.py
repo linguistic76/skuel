@@ -43,7 +43,6 @@ class FormSubmissionService(BaseService[FormSubmissionBackendOperations, FormSub
     _config = DomainConfig(
         dto_class=FormSubmissionDTO,
         model_class=FormSubmission,
-        entity_label="Entity",
         search_fields=("title", "processed_content"),
         search_order_by="created_at",
         user_ownership_relationship=RelationshipName.OWNS,

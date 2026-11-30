@@ -76,7 +76,6 @@ class ContentEnrichmentService(BaseService[UserEntryOperations, UserEntry]):
     _config = DomainConfig(
         dto_class=EntityDTO,
         model_class=Entity,
-        entity_label="Entity",
         search_fields=("title", "content", "processed_content"),
         search_order_by="created_at",
         user_ownership_relationship=RelationshipName.OWNS,  # User-owned content

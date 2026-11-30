@@ -63,7 +63,6 @@ class RelationshipOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
     Required attributes from composing class:
         backend: B - Backend implementation
         logger: FilteringBoundLogger - For debug logging
-        entity_label: str - Neo4j base-label for Cypher matching (e.g., "Entity", "Ku")
         config_lookup_label: str - LABEL_CONFIGS registry key (e.g., "Task", "PathStep"),
             used for domain-specific error messages and entity_type metadata.
         _prerequisite_relationships: tuple[RelationshipName, ...] - Relationship
@@ -75,12 +74,6 @@ class RelationshipOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
     backend: B
     logger: FilteringBoundLogger
     _prerequisite_relationships: tuple[RelationshipName, ...]
-
-    @property
-    @abstractmethod
-    def entity_label(self) -> str:
-        """Neo4j base-label (e.g., ``"Entity"``, ``"Ku"``) - provided by composing class."""
-        ...
 
     @property
     @abstractmethod

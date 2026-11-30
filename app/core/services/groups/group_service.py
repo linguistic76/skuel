@@ -49,7 +49,6 @@ class GroupService(BaseService[GroupBackendOperations, Group]):
     _config = DomainConfig(
         dto_class=GroupDTO,
         model_class=Group,
-        entity_label="Group",
         search_fields=("name", "description"),
         search_order_by="created_at",
         user_ownership_relationship=RelationshipName.OWNS,
@@ -75,11 +74,6 @@ class GroupService(BaseService[GroupBackendOperations, Group]):
         self.event_bus = event_bus
         self.logger = logger
         logger.info("GroupService initialized")
-
-    @property
-    def entity_label(self) -> str:
-        """Return the graph label for Group entities."""
-        return "Group"
 
     # ========================================================================
     # OWNERSHIP VERIFICATION (Group uses owner_uid, not user_uid)

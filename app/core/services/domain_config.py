@@ -62,12 +62,10 @@ class DomainConfig:
         model_class: The domain model class (e.g., Task)
 
     Optional Fields (with sensible defaults):
-        entity_label: Neo4j base-label for Cypher matching (e.g., "Entity", "Ku").
-            Auto-inferred from ``model_class.__name__`` as a last resort.
-        config_lookup_label: LABEL_CONFIGS registry key (e.g., "Task", "PathStep").
-            Defaults to ``model_class.__name__``. Distinct from ``entity_label``:
-            the registry key identifies the domain, the Neo4j label identifies
-            how to match in Cypher.
+        config_lookup_label: The domain's name and LABEL_CONFIGS registry key (e.g.,
+            "Task", "PathStep"). Defaults to ``model_class.__name__``. What a domain's
+            Cypher matches is not configured here: it is the label its backend is built
+            with.
         date_field: Field for date range queries (default: "created_at")
         completed_statuses: Status values indicating completion
         search_fields: Fields for text search (default: ["title", "description"])
@@ -109,10 +107,7 @@ class DomainConfig:
     dto_class: type[DTOProtocol]
     model_class: type[DomainModelProtocol]
 
-    # Entity Identity
-    entity_label: str | None = (
-        None  # Neo4j base-label for multi-label Cypher matching (e.g., "Entity" or "Ku")
-    )
+    # Domain identity
     config_lookup_label: str | None = None  # LABEL_CONFIGS registry key (e.g., "Task", "PathStep")
 
     # Date Range Queries
@@ -177,7 +172,7 @@ class DomainConfig:
         # Validate: search_fields should not be empty
         if not self.search_fields or len(self.search_fields) == 0:
             raise ValueError(
-                f"DomainConfig for {self.get_entity_label()}: search_fields cannot be empty. "
+                f"DomainConfig for {self._domain_name()}: search_fields cannot be empty. "
                 f"Provide at least one field for text search."
             )
 
@@ -186,7 +181,7 @@ class DomainConfig:
         # non-identifier here can only be a typo or an injection attempt.
         if not self.ownership_property.isidentifier():
             raise ValueError(
-                f"DomainConfig for {self.get_entity_label()}: ownership_property "
+                f"DomainConfig for {self._domain_name()}: ownership_property "
                 f"{self.ownership_property!r} is not a valid identifier."
             )
 
@@ -196,7 +191,7 @@ class DomainConfig:
         # Shared items are discovered on the Shared page, not by search.
         if self.search_visibility is SearchVisibility.OWNER_OR_AUDIENCE:
             raise ValueError(
-                f"DomainConfig for {self.get_entity_label()}: OWNER_OR_AUDIENCE is a "
+                f"DomainConfig for {self._domain_name()}: OWNER_OR_AUDIENCE is a "
                 "read_visibility, never a search_visibility (ADR-088 §5)."
             )
 
@@ -205,13 +200,13 @@ class DomainConfig:
             self.prerequisite_relationships, tuple
         ):
             raise TypeError(
-                f"DomainConfig for {self.get_entity_label()}: prerequisite_relationships must be a tuple, "
+                f"DomainConfig for {self._domain_name()}: prerequisite_relationships must be a tuple, "
                 f"got {type(self.prerequisite_relationships).__name__}"
             )
 
         if self.graph_enrichment_patterns and not isinstance(self.graph_enrichment_patterns, tuple):
             raise TypeError(
-                f"DomainConfig for {self.get_entity_label()}: graph_enrichment_patterns must be a tuple, "
+                f"DomainConfig for {self._domain_name()}: graph_enrichment_patterns must be a tuple, "
                 f"got {type(self.graph_enrichment_patterns).__name__}"
             )
 
@@ -243,18 +238,12 @@ class DomainConfig:
             return self.read_visibility
         return self.get_search_visibility()
 
-    def get_entity_label(self) -> str:
-        """
-        Get Neo4j base-label for Cypher matching.
+    def _domain_name(self) -> str:
+        """The domain a refusal names: ``config_lookup_label``, else the model class's name.
 
-        Returns:
-            Neo4j label (e.g., "Entity", "Ku")
+        The same name ``BaseService.config_lookup_label`` answers for a configured service.
         """
-        if self.entity_label:
-            return self.entity_label
-        if self.model_class:
-            return self.model_class.__name__
-        return "Entity"
+        return self.config_lookup_label or self.model_class.__name__
 
     def get_entity_type_value(self) -> str:
         """
@@ -302,7 +291,6 @@ def create_activity_domain_config(
     category_field: str = "category",
     search_fields: tuple[str, ...] | None = None,
     search_order_by: str | None = None,
-    entity_label: str | None = None,
     config_lookup_label: str | None = None,
     temporal_secondary_sort: str | None = None,
 ) -> DomainConfig:
@@ -321,11 +309,8 @@ def create_activity_domain_config(
         category_field: Field for category filtering
         search_fields: Fields for text search (default: ["title", "description"])
         search_order_by: Default sort field (default: "created_at")
-        entity_label: Neo4j base-label for multi-label Cypher matching. Defaults to
-            ``"Entity"`` for the unified :Entity scheme.
         config_lookup_label: LABEL_CONFIGS registry key. Defaults to ``model_class.__name__``
-            (e.g., ``"Task"``). This is the domain-specific key — distinct from ``entity_label``,
-            which is the Neo4j base-label.
+            (e.g., ``"Task"``).
         temporal_secondary_sort: Secondary sort field for get_upcoming/get_overdue
             (e.g., "start_time" for Events)
 
@@ -335,7 +320,6 @@ def create_activity_domain_config(
     Raises:
         ValueError: If entity not found in required registries
     """
-    entity_label = entity_label or "Entity"
     config_lookup_label = config_lookup_label or model_class.__name__
 
     # FAIL-FAST: Validate lookup key exists in unified registry
@@ -348,7 +332,6 @@ def create_activity_domain_config(
     return DomainConfig(
         dto_class=dto_class,
         model_class=model_class,
-        entity_label=entity_label,
         config_lookup_label=config_lookup_label,
         date_field=date_field,
         completed_statuses=completed_statuses,
@@ -369,7 +352,6 @@ def create_curriculum_domain_config(
     category_field: str = "domain",
     user_ownership_relationship: RelationshipName | None = None,
     prerequisite_relationships: tuple[RelationshipName, ...] | None = None,
-    entity_label: str | None = None,
     config_lookup_label: str | None = None,
 ) -> DomainConfig:
     """
@@ -387,8 +369,6 @@ def create_curriculum_domain_config(
         category_field: Field for category filtering (default: "domain")
         user_ownership_relationship: Ownership relationship type (default: None for shared)
         prerequisite_relationships: Override relationship types for prerequisites (default: from registry)
-        entity_label: Neo4j base-label for Cypher matching (defaults to ``"Entity"``,
-            or ``"Ku"`` for Ku which has its own Neo4j label).
         config_lookup_label: LABEL_CONFIGS registry key. Defaults to ``model_class.__name__``
             (e.g., ``"PathStep"``, ``"LearningPath"``, ``"Ku"``).
 
@@ -398,7 +378,6 @@ def create_curriculum_domain_config(
     Raises:
         ValueError: If entity not found in registries when using defaults
     """
-    entity_label = entity_label or "Entity"
     config_lookup_label = config_lookup_label or model_class.__name__
 
     # FAIL-FAST: Validate lookup key exists in unified registry
@@ -418,7 +397,6 @@ def create_curriculum_domain_config(
     return DomainConfig(
         dto_class=dto_class,
         model_class=model_class,
-        entity_label=entity_label,
         config_lookup_label=config_lookup_label,
         search_fields=search_fields or ("title", "description"),
         search_order_by=search_order_by,

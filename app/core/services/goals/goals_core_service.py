@@ -331,7 +331,6 @@ class GoalsCoreService(
         model_class=Goal,
         date_field="target_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
-        entity_label="Entity",
     )
     # ========================================================================
     # DOMAIN-SPECIFIC VALIDATION HOOKS

@@ -1,6 +1,6 @@
 ---
 title: "ADR-056: Service-Layer Label Split — entity_label + config_lookup_label"
-updated: 2026-09-15
+updated: 2026-11-30
 status: current
 category: decisions
 tags: [adr, decisions, service-layer, domain-config, neo4j, registry]
@@ -12,7 +12,7 @@ related_skills: [activity-domains]
 
 # ADR-056: Service-Layer Label Split — `entity_label` + `config_lookup_label`
 
-**Status:** Accepted
+**Status:** Accepted (amended 2026-11-30: `DomainConfig.entity_label` retired)
 **Date:** 2026-04-21
 **Related:**
 [ADR-026 Unified Relationship Registry](ADR-026-unified-relationship-registry.md),
@@ -147,4 +147,27 @@ a sentinel like `"Entity"` that would silently re-introduce the old alias behavi
   is the newest entry in the mixin-contract surface area documented
   there.
 - In-repo skill record: `.claude/skills/activity-domains/SKILL.md`
-  § "Two labels, two jobs" — quick reference for new-domain setup.
+  § "The domain's name and the Cypher label" — quick reference for new-domain setup.
+
+## Amendment (2026-11-30): `DomainConfig.entity_label` retired
+
+**Ruled by Mike, 2026-11-30.**
+
+- **The split stands; `config_lookup_label` keeps its job.** It is the domain's name: the
+  `LABEL_CONFIGS` key a factory checks, the resource a not-found error names, the domain in the
+  mixins' log lines and the target label of `get_by_relationship`.
+- **The Cypher-label job is the backend's.** Each backend is built with its own label (and, for
+  a domain entity, the `Entity` base label) where it is constructed
+  (`services_bootstrap/_backends.py`, e.g.
+  `TasksBackend(driver, NeoLabel.TASK, Task, base_label=NeoLabel.ENTITY)`), and that label is
+  what its Cypher matches. The mixins delegate every query to typed backend methods, so none of
+  them puts `entity_label` into Cypher: measured on `30105fda1`, 45 of 45 configs wrote it
+  (`"Entity"` 42, `"Ku"` 2, `"Group"` 1) and no `BaseService` method read it.
+- **Retired with it:** both factories' `entity_label` parameter; `BaseService.entity_label` and
+  the abstract declarations of it on the search, time-query and relationship mixins; the
+  `GroupService` and `UnifiedRelationshipService` overrides; the `BaseServiceInterface` member.
+  `DomainRelationshipConfig.entity_label`, the relationship registry's own field, is unchanged.
+- **Nothing a service answers changes.** `config_lookup_label`'s last fallback, for a service
+  with neither a config nor a model class, is the class name less its service suffix: the value
+  the retired property gave it. `DomainConfig`'s refusals name the domain by
+  `config_lookup_label`, else `model_class.__name__`.

@@ -68,10 +68,9 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
     Required attributes from composing class:
         backend: B - Backend implementation
         logger: FilteringBoundLogger - For debug logging
-        entity_label: str - the DomainConfig's Neo4j base label (e.g., "Entity", "Ku"); no
-            method here reads it — the backend's own label decides what Cypher matches
-        config_lookup_label: str - LABEL_CONFIGS registry key (e.g., "Task", "PathStep").
-            Used for domain-specific target_label filters and log/_domain strings.
+        config_lookup_label: str - the domain's name (e.g., "Task", "PathStep"): the
+            target_label filter of get_by_relationship and the log lines. What Cypher
+            matches is the backend's own label.
         service_name: str - For error messages
         search_fields: tuple[str, ...] - Fields to search (DomainConfig-resolved property)
         search_order_by: str - Default sort field (DomainConfig-resolved property)
@@ -90,12 +89,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
     service_name: str
     _dto_class: type[DTOProtocol] | None
     _model_class: type[T] | None
-
-    @property
-    @abstractmethod
-    def entity_label(self) -> str:
-        """Neo4j base-label (e.g., ``"Entity"``, ``"Ku"``) - provided by composing class."""
-        ...
 
     @property
     @abstractmethod

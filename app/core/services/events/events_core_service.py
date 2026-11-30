@@ -122,7 +122,6 @@ class EventsCoreService(
     _config = create_activity_domain_config(
         dto_class=EventDTO,
         model_class=Event,
-        entity_label="Entity",
         date_field="event_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
     )

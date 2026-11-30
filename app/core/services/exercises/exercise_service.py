@@ -84,7 +84,6 @@ class ExerciseService(BaseService[ExerciseBackendOperations, Exercise]):
     _config = DomainConfig(
         dto_class=ExerciseDTO,
         model_class=Exercise,
-        entity_label="Entity",
         search_fields=("title", "instructions"),
         search_order_by="created_at",
         # Curriculum: no user owns an exercise (ADR-091 S2), so its visibility

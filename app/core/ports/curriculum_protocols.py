@@ -68,12 +68,14 @@ This aligns with Activity domain patterns per CLAUDE.md.
 
 Usage
 -----
-    from core.ports import CurriculumOperations, PsOperations
+    from core.ports import PsOperations
 
     class PsCoreService(BaseService[PsOperations, PathStep]):
-        @property
-        def entity_label(self) -> str:
-            return "Entity"
+        _config = create_curriculum_domain_config(
+            dto_class=PathStepDTO,
+            model_class=PathStep,
+            search_fields=("title", "intent", "description"),
+        )
 
 See Also
 --------

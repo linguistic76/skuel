@@ -71,7 +71,6 @@ class LpSearchService(BaseService["LpOperations", LearningPath]):
     _config = create_curriculum_domain_config(
         dto_class=LearningPathDTO,
         model_class=LearningPath,
-        entity_label="Entity",
         search_fields=("title", "description"),  # LP: name→title, goal→description
         search_order_by="updated_at",
     )

@@ -150,7 +150,7 @@ class UnifiedRelationshipService[
         if not backend:
             raise ValueError(f"{config.entity_label} backend is required")
 
-        # The relationship config: the entity_label property and _get_config_value read it
+        # The relationship config: _get_config_value reads it
         self.config = config
 
         logger_name = f"{config.domain.value}.relationships"
@@ -183,11 +183,6 @@ class UnifiedRelationshipService[
             f"semantic_helper={'enabled' if config.use_semantic_helper else 'disabled'}, "
             f"graph_intel={'enabled' if graph_intel else 'disabled'}"
         )
-
-    @property
-    def entity_label(self) -> str:
-        """Return the graph label for this domain's entities."""
-        return self.config.entity_label
 
     def _get_config_value(self, attr_name: str, default: Any = None) -> Any:
         """

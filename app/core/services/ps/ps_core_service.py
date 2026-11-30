@@ -67,7 +67,6 @@ class PsCoreService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
         dto_class=PathStepDTO,
         model_class=PathStep,
-        entity_label="Entity",
         search_fields=("title", "intent", "description"),  # PS-specific fields
         search_order_by="updated_at",
         category_field="nous",  # NOUS topic membership (array — `has` semantics)

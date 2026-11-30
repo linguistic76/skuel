@@ -136,14 +136,13 @@ class PsSearchService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
         dto_class=PathStepDTO,
         model_class=PathStep,
-        entity_label="Entity",
         search_fields=("title", "intent", "description"),
         search_order_by="updated_at",
         category_field="nous",
     )   # user_ownership_relationship=None
 ```
 
-Ku sets `entity_label="Ku"`.
+What each domain's Cypher matches is the label its backend is built with, not a config field: each backend carries its own label (`NeoLabel.KU`, `NeoLabel.PATH_STEP`, `NeoLabel.LEARNING_PATH`) with the `Entity` base label (`services_bootstrap/_backends.py`).
 
 ## Per-User Data in Curriculum
 

@@ -15,14 +15,13 @@ class PsCoreService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
         dto_class=PathStepDTO,
         model_class=PathStep,
-        entity_label="Entity",
         search_fields=("title", "intent", "description"),
         search_order_by="updated_at",
         category_field="nous",  # NOUS topic membership (array — `has` semantics)
     )
 ```
 
-**Key difference from Activity Domains:** `create_curriculum_domain_config` leaves `user_ownership_relationship` at `None` — curriculum content is shared. Ku passes `entity_label="Ku"`.
+**Key difference from Activity Domains:** `create_curriculum_domain_config` leaves `user_ownership_relationship` at `None` — curriculum content is shared.
 
 ---
 

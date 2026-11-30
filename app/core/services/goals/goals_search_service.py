@@ -68,7 +68,6 @@ class GoalsSearchService(BaseService[GoalsOperations, Goal]):
         date_field="target_date",
         completed_statuses=(EntityStatus.COMPLETED.value, EntityStatus.CANCELLED.value),
         category_field="domain",  # Goals use 'domain' field for categorization
-        entity_label="Entity",
     )
 
     # Inherited from BaseService (December 2025):
