@@ -56,14 +56,16 @@ listed in [HISTORY_IN_CODE.md](../tools/HISTORY_IN_CODE.md) § What `date` leave
 **Measured 2026-11-30** on `02433a0a9`: `./dev history-in-code core/services` counts 516
 lines in 191 files (pr_tag 3 · pr_ref 87 · date 344 · phrase 89), where the ISO form alone
 counted 285 in 101 (date 113). None of the 231 lines the month-name form adds carries
-another category, so they join the queue rather than overlap it. Row 3d registered the
-shape with a full-month grep — 208 lines in 124 files — and the reader's 231 differ from it
-by three shapes: 24 lines with a day between month and year and 1 abbreviated month that
-the grep missed, and the 2 in `core/services/mixins/README.md`, which are Markdown
-(`./dev history-in-code --docs core/services` reads them). Over the whole default scope the
-form adds 397 lines; a hand-classified sample of 70, one line per file, held 70 of history,
-and reading all 398 month-name lines found 4 that are not — a report period's label format
-(`core/utils/report_periods.py`), the date-format false positive the tool doc lists.
+another category, so they join the queue rather than overlap it. The composition-root sweep
+(#1747) registered the shape here with a full-month grep — 208 lines in 124 files — and the
+reader's 231 differ from it by three shapes: 24 lines with a day between month and year and
+1 abbreviated month that the grep missed, and the 2 in `core/services/mixins/README.md`,
+which are Markdown (`./dev history-in-code --docs core/services` reads them). Over the whole
+default scope 398 prose lines carry a month-name date and the form adds 397 of them to the
+count, the other one already counted for its `phrase` ("were removed in January 2026"); a
+hand-classified sample of 70, one line per file, held 70 of history, and reading all 398
+found 4 that are not — a report period's label format (`core/utils/report_periods.py`), the
+date-format false positive the tool doc lists.
 
 A month name inside a string or a log message is never read. This lists every month-name
 line of a `core/services` `.py` file that the finder does not count; it printed nothing on
