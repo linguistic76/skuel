@@ -15,16 +15,12 @@ from typing import cast
 import pytest
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
-from core.config.credential_store import get_credential
-from core.config.intelligence_tier import IntelligenceTier
 from core.ports.filtered_context_protocols import FilteredContextProvider
 from core.services.user.unified_user_context import RichUserContext
 from tests.helpers.seed_uids import seed_user_uid
+from tests.integration._app_boot import NEEDS_THE_APP
 
-pytestmark = pytest.mark.skipif(
-    IntelligenceTier.from_env().ai_enabled and not get_credential("OPENAI_API_KEY"),
-    reason="FULL tier cannot bootstrap without OPENAI_API_KEY — run with INTELLIGENCE_TIER=core",
-)
+pytestmark = NEEDS_THE_APP
 
 _ACTIVITY_DOMAINS = {"tasks", "goals", "habits", "events", "choices", "principles"}
 

@@ -30,6 +30,10 @@ from adapters.persistence.neo4j.graph_driver import (
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
 from tests.helpers.production_backends import build_ingestion_service, build_production_backends
 from tests.helpers.seed_uids import seed_owner, seed_user_uid
+
+# Whether the app can boot on this run's tier: the one read of the credential store, after
+# collection; every test that boots the app carries NEEDS_THE_APP or NEEDS_LIVE_AI.
+from tests.integration._app_boot import pytest_collection_modifyitems  # noqa: F401
 from tests.integration._container_lifecycle import bounded_neo4j_container
 
 # The graph census: what each test wrote that the graph's invariants refuse — a uid

@@ -23,14 +23,13 @@ import pytest_asyncio
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
-from core.config.credential_store import get_credential
-from core.config.intelligence_tier import IntelligenceTier
 from core.models.entity import Entity
 from core.models.enums.neo_labels import NeoLabel
 from core.models.link_write_contracts import GuardedLinkWrite
 from core.models.relationship_names import RelationshipName
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
+from tests.integration._app_boot import NEEDS_THE_APP
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -39,10 +38,7 @@ if TYPE_CHECKING:
 
 pytestmark = [
     pytest.mark.asyncio(loop_scope="session"),
-    pytest.mark.skipif(
-        IntelligenceTier.from_env().ai_enabled and not get_credential("OPENAI_API_KEY"),
-        reason="FULL tier cannot bootstrap without OPENAI_API_KEY — run with INTELLIGENCE_TIER=core",
-    ),
+    NEEDS_THE_APP,
 ]
 
 MARK = "zzzguardedlink"

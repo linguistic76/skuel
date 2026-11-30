@@ -27,8 +27,6 @@ from adapters.inbound.auth.session import set_current_user
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
 from adapters.inbound.fasthtml_types import FastHTMLApp, Request
 from adapters.inbound.route_factories.route_helpers import REFUSAL_HEADER
-from core.config.credential_store import get_credential
-from core.config.intelligence_tier import IntelligenceTier
 from core.models.enums.entity_enums import _ENTITY_TYPE_ALIASES, EntityType
 from core.orchestrator.search_router import SearchRouter
 from tests.helpers.seed_uids import seed_user_uid
@@ -39,6 +37,7 @@ from tests.integration._activity_link_rig import (
     sync_vault_exercises,
     wipe,
 )
+from tests.integration._app_boot import NEEDS_THE_APP
 from ui.explore.cards import render_explore_search_panel
 
 if TYPE_CHECKING:
@@ -53,10 +52,7 @@ if TYPE_CHECKING:
 
 pytestmark = [
     pytest.mark.asyncio(loop_scope="session"),
-    pytest.mark.skipif(
-        IntelligenceTier.from_env().ai_enabled and not get_credential("OPENAI_API_KEY"),
-        reason="FULL tier cannot bootstrap without OPENAI_API_KEY — run with INTELLIGENCE_TIER=core",
-    ),
+    NEEDS_THE_APP,
 ]
 
 MARK = "zzzlibtype"

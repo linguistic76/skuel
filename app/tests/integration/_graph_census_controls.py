@@ -9,13 +9,10 @@ the two fixtures, ``control_graph`` (the shared container's) and ``control_app_g
 
 from collections.abc import AsyncIterator
 
-import pytest
 import pytest_asyncio
 from neo4j import AsyncDriver
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
-from core.config.credential_store import get_credential
-from core.config.intelligence_tier import IntelligenceTier
 from tests.helpers.seed_uids import seed_user_uid
 
 MARK = "zzzgraphcensuscontrol"
@@ -25,11 +22,6 @@ STRAY = f"task.{MARK}-stray"  # fits, and holds a status no EntityStatus names
 UNTITLED = f"task.{MARK}-untitled"  # fits, and holds no title, which a Task requires
 KEYED = f"task.{MARK}-keyed"  # fits, reads, and holds a key no Task field names
 OWNER = seed_user_uid("graph_census_control")  # owns every control task
-
-NEEDS_THE_APP = pytest.mark.skipif(
-    IntelligenceTier.from_env().ai_enabled and not get_credential("OPENAI_API_KEY"),
-    reason="FULL tier cannot bootstrap without OPENAI_API_KEY — run with INTELLIGENCE_TIER=core",
-)
 
 
 async def write(driver: AsyncDriver, query: str) -> None:

@@ -49,8 +49,6 @@ from starlette.responses import PlainTextResponse
 from adapters.inbound.auth.session import set_current_user
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
 from adapters.inbound.fasthtml_types import FastHTMLApp, Request
-from core.config.credential_store import get_credential
-from core.config.intelligence_tier import IntelligenceTier
 from core.models.enums import PrincipleLinkType, PublicationState, RecurrencePattern
 from core.models.type_hints import EntityUID, UserUID
 from core.services.mixins.link_edge_guard import (
@@ -62,13 +60,11 @@ from core.utils.result_simplified import ErrorCategory
 from tests.helpers.activity_seeds import declared_fields
 from tests.helpers.lateral_routes_client import without_timestamp
 from tests.helpers.seed_uids import seed_user_uid
+from tests.integration._app_boot import NEEDS_THE_APP
 
 pytestmark = [
     pytest.mark.asyncio(loop_scope="session"),
-    pytest.mark.skipif(
-        IntelligenceTier.from_env().ai_enabled and not get_credential("OPENAI_API_KEY"),
-        reason="FULL tier cannot bootstrap without OPENAI_API_KEY — run with INTELLIGENCE_TIER=core",
-    ),
+    NEEDS_THE_APP,
 ]
 
 CALLER = seed_user_uid("nb2b_caller")

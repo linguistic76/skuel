@@ -20,8 +20,8 @@ held strict.
 import pytest
 from neo4j import AsyncDriver
 
+from tests.integration._app_boot import NEEDS_THE_APP
 from tests.integration._graph_census_controls import (
-    NEEDS_THE_APP,
     write,
     write_a_clean_task,
     write_a_stray,

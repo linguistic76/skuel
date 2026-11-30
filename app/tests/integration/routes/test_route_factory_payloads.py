@@ -35,11 +35,10 @@ from adapters.inbound.route_factories.lateral_route_factory import (
     LateralDeletedPayload,
     SiblingsPayload,
 )
-from core.config.credential_store import get_credential
-from core.config.intelligence_tier import IntelligenceTier
 from core.ports.query_types import DerivedSiblingItem, EntityHierarchy, LateralRelationshipItem
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import create, signed_in_client
+from tests.integration._app_boot import NEEDS_THE_APP
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -48,10 +47,7 @@ if TYPE_CHECKING:
 
 pytestmark = [
     pytest.mark.asyncio(loop_scope="session"),
-    pytest.mark.skipif(
-        IntelligenceTier.from_env().ai_enabled and not get_credential("OPENAI_API_KEY"),
-        reason="FULL tier cannot bootstrap without OPENAI_API_KEY — run with INTELLIGENCE_TIER=core",
-    ),
+    NEEDS_THE_APP,
 ]
 
 MARK = "zzzrfpay"

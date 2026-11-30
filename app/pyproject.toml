@@ -556,7 +556,9 @@ markers = [
     "reads_real_settings: a test of get_settings() itself, which sets the environment it reads — the unit tier's refusal of the real config (tests/unit/conftest.py) is lifted for it",
     "outside_uid_grammar(reason, static_only=False): writes a uid outside the uid grammar on purpose — the integration graph census does not fail it (tests/integration/_graph_census.py); static_only=True when that census never sees the uid, which the static census then holds (tests/unit/test_integration_seed_uids.py)",
     "stores_unreadable_value(reason): writes a stored value no read of its node can read on purpose — the integration graph census does not fail it (tests/integration/_graph_census.py); on a module or class it covers every test in it",
-    "stores_undeclared_key(reason): writes a stored key that is neither a field nor registered node state of its node's class on purpose — the integration graph census does not fail it (tests/integration/_graph_census.py); on a module or class it covers every test in it"
+    "stores_undeclared_key(reason): writes a stored key that is neither a field nor registered node state of its node's class on purpose — the integration graph census does not fail it (tests/integration/_graph_census.py); on a module or class it covers every test in it",
+    "needs_the_app: boots the app (takes skuel_app) — skipped at the FULL tier when OPENAI_API_KEY is not configured; the run ends when the credential store cannot be read (tests/integration/_app_boot.py, imported as NEEDS_THE_APP)",
+    "needs_live_ai: needs the FULL tier and OPENAI_API_KEY (the live Askesis tests) — skipped at CORE or when the key is not configured; the run ends when the credential store cannot be read (tests/integration/_app_boot.py, imported as NEEDS_LIVE_AI)"
 ]
 
 # Async test configuration

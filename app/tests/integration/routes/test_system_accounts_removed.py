@@ -23,10 +23,9 @@ import pytest
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
 from adapters.inbound.fasthtml_types import FastHTMLApp
 from adapters.inbound.rate_limit import reset_buckets_for_testing
-from core.config.credential_store import get_credential
-from core.config.intelligence_tier import IntelligenceTier
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import _app, signed_in_client
+from tests.integration._app_boot import NEEDS_THE_APP
 
 if TYPE_CHECKING:
     from neo4j import AsyncDriver
@@ -36,10 +35,7 @@ pytestmark = [
     pytest.mark.outside_uid_grammar(
         "names the retired user_system account to show no door creates it", static_only=True
     ),
-    pytest.mark.skipif(
-        IntelligenceTier.from_env().ai_enabled and not get_credential("OPENAI_API_KEY"),
-        reason="FULL tier cannot bootstrap without OPENAI_API_KEY — run with INTELLIGENCE_TIER=core",
-    ),
+    NEEDS_THE_APP,
 ]
 
 MARK = "zzzsysacct"

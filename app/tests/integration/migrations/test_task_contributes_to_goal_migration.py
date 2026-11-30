@@ -44,8 +44,6 @@ import pytest_asyncio
 from structlog.testing import capture_logs
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
-from core.config.credential_store import get_credential
-from core.config.intelligence_tier import IntelligenceTier
 from core.models.enums.entity_enums import EntityType
 from core.services.ingestion.authored_edges import authored_edge_fingerprint
 from core.services.ingestion.config import ENTITY_CONFIGS
@@ -57,6 +55,7 @@ from tests.integration._activity_link_rig import (
     write_edge,
     write_vault_file,
 )
+from tests.integration._app_boot import NEEDS_THE_APP
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -724,14 +723,13 @@ RECONCILE_MARK = "zzztctgrec"
 async def app_client(
     skuel_app: FastHTMLApp,
 ) -> AsyncIterator[httpx.AsyncClient]:
-    if IntelligenceTier.from_env().ai_enabled and not get_credential("OPENAI_API_KEY"):
-        pytest.skip("FULL tier cannot bootstrap without OPENAI_API_KEY")
     async with signed_in_client(
         skuel_app, seed_user_uid(f"{RECONCILE_MARK}"), RECONCILE_MARK
     ) as client:
         yield client
 
 
+@NEEDS_THE_APP
 class TestReconcile:
     async def test_the_reconciler_finds_a_stale_goal_closes_it_and_then_finds_nothing(
         self, skuel_app: FastHTMLApp, app_client

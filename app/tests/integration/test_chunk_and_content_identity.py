@@ -38,6 +38,7 @@ from core.services.entity_chunking_service import EntityChunkingService
 from core.utils.result_simplified import Result
 from core.utils.uid_grammar import UidVerdict, classify
 from tests.helpers.production_backends import build_production_backends
+from tests.integration._app_boot import NEEDS_THE_APP
 
 pytestmark = [pytest.mark.asyncio(loop_scope="session"), pytest.mark.integration]
 
@@ -288,6 +289,7 @@ class TestReadersStartAtTheEntity:
         assert await parents(OTHER_STEP) == {OTHER_STEP}
 
 
+@NEEDS_THE_APP
 class TestChunkUidConstraints:
     async def test_the_app_constrains_chunk_uids_and_a_re_chunk_passes(
         self, skuel_app: FastHTMLApp

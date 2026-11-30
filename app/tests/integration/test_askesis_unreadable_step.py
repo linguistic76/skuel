@@ -18,17 +18,13 @@ import pytest
 import pytest_asyncio
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
-from core.config.credential_store import get_credential
-from core.config.intelligence_tier import IntelligenceTier
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
 from tests.helpers.production_backends import build_ingestion_service
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import signed_in_client
+from tests.integration._app_boot import NEEDS_LIVE_AI
 
-pytestmark = pytest.mark.skipif(
-    not get_credential("OPENAI_API_KEY") or not IntelligenceTier.from_env().ai_enabled,
-    reason="Requires OPENAI_API_KEY (env or keychain) and INTELLIGENCE_TIER=full for Askesis tests",
-)
+pytestmark = NEEDS_LIVE_AI
 
 _MARK = "askesis-unopened-step"
 _UNREADABLE = "ps.test.unopened-noticing"
