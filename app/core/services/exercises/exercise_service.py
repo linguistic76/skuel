@@ -156,9 +156,7 @@ class ExerciseService(BaseService[ExerciseBackendOperations, Exercise]):
 
         Backend: UniversalNeo4jBackend.get_visible_to_user
         """
-        result = await self.backend.get_visible_to_user(
-            uid, user_uid, self._config.get_read_visibility()
-        )
+        result = await self.backend.get_visible_to_user(uid, user_uid, self.read_visibility)
         if result.is_error:
             return Result.fail(result)
         if result.value is None:

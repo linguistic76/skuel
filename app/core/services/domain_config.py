@@ -24,7 +24,7 @@ class TasksSearchService(BaseService):
 - ✅ Factory functions for Activity and Curriculum domains
 
 See Also:
-    - /core/services/base_service.py - Reads it (``_get_config_value``)
+    - /core/services/base_service.py - Reads it (``_get_config_cls``, field by field)
     - /core/models/relationship_registry.py - THE single source of truth for relationships
     - /docs/migrations/BASESERVICE_IMPROVEMENTS_2026-01-29.md - Migration guide
 """

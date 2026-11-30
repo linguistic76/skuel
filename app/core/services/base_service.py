@@ -102,7 +102,7 @@ See Also:
 from __future__ import annotations
 
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar, cast
+from typing import TYPE_CHECKING, ClassVar, Generic, TypeVar, cast
 
 # Import protocols for type constraints and runtime validation
 from core.models.enums import SearchVisibility
@@ -110,6 +110,7 @@ from core.models.protocols import DomainModelProtocol, DTOProtocol
 from core.models.type_hints import EntityUID, UserUID
 from core.models.update_contracts import RawChanges, SupportsToChanges
 from core.ports import BackendOperations
+from core.services.domain_config import DomainConfig
 from core.services.mixins import (
     ContextOperationsMixin,
     ConversionHelpersMixin,
@@ -197,15 +198,13 @@ class BaseService(
 
         # Sync DomainConfig values onto the instance so mixins that read
         # self._dto_class / self._model_class / self._prerequisite_relationships
-        # see the configured values. Without this, services configured via
-        # _config (the modern pattern) fall through to the class-level defaults
-        # at runtime — prerequisite traversal silently no-ops on the empty default.
+        # see the configured values. Without this, a configured service would fall
+        # through to the class-level defaults at runtime, and prerequisite traversal
+        # would silently no-op on the empty default.
         config = self._get_config_cls()
         if config is not None:
-            if getattr(config, "dto_class", None) is not None:
-                self._dto_class = config.dto_class
-            if getattr(config, "model_class", None) is not None:
-                self._model_class = config.model_class
+            self._dto_class = config.dto_class
+            self._model_class = self._configured_model_class(config)
             if config.prerequisite_relationships:
                 self._prerequisite_relationships = config.prerequisite_relationships
 
@@ -213,35 +212,43 @@ class BaseService(
         self.logger.debug(f"{self.service_name} initialized with BackendOperations backend")
 
     # ========================================================================
-    # CONFIGURATION ACCESS (January 2026 - Class-Level)
+    # CONFIGURATION ACCESS
     # ========================================================================
 
     @classmethod
-    def _get_config_cls(cls) -> Any:
+    def _get_config_cls(cls) -> DomainConfig | None:
         """
         Get class-level configuration.
 
         Returns the DomainConfig for this service class, or None if not configured.
         This is a CLASS-LEVEL constant shared by all instances of the same service class.
 
-        Design Note:
-            Configuration is defined once at class definition time and is immutable.
-            All instances of the same service class share the exact same _config object.
-            This method makes class-level access explicit and semantically correct.
+        Every read of a setting is an attribute of the returned config, so mypy checks
+        the field's name; with no config each reader answers its own no-config value.
 
         Returns:
             DomainConfig | None: The service's configuration, or None if not configured
 
         Example:
-            config = TasksService._get_config_cls()
-            if config:
-                print(config.search_fields) # ('title', 'description')
+            config = TasksSearchService._get_config_cls()
+            if config is not None:
+                assert config.search_fields == ("title", "description")
 
         See Also:
-            /docs/patterns/DOMAIN_CONFIG_PATTERN.md - Configuration patterns
+            /docs/patterns/CONFIGURATION_DRIVEN_SERVICE_ARCHITECTURE.md - How a service reads it
             /core/services/domain_config.py - DomainConfig definition
         """
         return cls._config
+
+    def _configured_model_class(self, config: DomainConfig) -> type[T]:
+        """The config's model class, as this service's model type.
+
+        ``_config`` is a ``ClassVar``, which cannot carry the class's type parameter, so
+        mypy types ``config.model_class`` as any domain model. The service class that
+        declares ``_config`` names the same class as its ``T``; this is the one place the
+        two are joined.
+        """
+        return cast("type[T]", config.model_class)
 
     # ========================================================================
     # DOMAIN-SPECIFIC CONTRACT (from DomainConfig, inferred without one)
@@ -279,34 +286,8 @@ class BaseService(
                 return class_name[: -len(suffix)]
         return class_name
 
-    def _get_config_value(self, attr_name: str, default: Any = None) -> Any:
-        """
-        Get configuration value from DomainConfig.
-
-        DomainConfig is THE configuration source: no class attribute is consulted.
-
-        Args:
-            attr_name: Attribute name (e.g., "dto_class", "search_fields")
-            default: Default value if not found in config
-
-        Returns:
-            Configuration value from DomainConfig or default
-
-        Raises:
-            AttributeError: If attr_name doesn't exist in DomainConfig (developer error)
-        """
-        # DomainConfig is THE source of truth (class-level access)
-        config = self._get_config_cls()
-        if config:
-            value = getattr(config, attr_name, None)
-            if value is not None:
-                return value
-
-        # Fallback to default if not in config
-        return default
-
     # ========================================================================
-    # CONFIGURATION PROPERTY WRAPPERS (January 2026 - Standardization)
+    # CONFIGURATION PROPERTY WRAPPERS
     # ========================================================================
 
     @cached_property
@@ -314,73 +295,56 @@ class BaseService(
         """
         Get the DTO class from DomainConfig.
 
-        **OPTIMIZATION (2026-01-31):** Cached property for 50-100x faster access.
-
         Returns:
             DTO class, or None when the service has no DomainConfig
         """
-        return self._get_config_value("dto_class")
+        config = self._get_config_cls()
+        return config.dto_class if config is not None else None
 
     @cached_property
     def model_class(self) -> type[T] | None:
         """
         Get the domain model class from DomainConfig.
 
-        **OPTIMIZATION (2026-01-31):** Cached property for 50-100x faster access.
-
         Returns:
             Domain model class, or None when the service has no DomainConfig
         """
-        return self._get_config_value("model_class")
+        config = self._get_config_cls()
+        return self._configured_model_class(config) if config is not None else None
 
     @cached_property
     def search_fields(self) -> tuple[str, ...]:
         """
         Get search fields from DomainConfig.
 
-        **OPTIMIZATION (2026-01-31):** Cached property for 50-100x faster access.
-        **TYPE CONSISTENCY (2026-01-31):** Returns tuple (immutable, no conversion overhead).
-
-        Priority:
-            1. _config.search_fields (DomainConfig)
-            2. ("title", "description") (default)
-
         Returns:
-            Tuple of field names for text search
+            The config's search fields, or ``("title", "description")`` when there is no
+            DomainConfig
         """
-        return self._get_config_value("search_fields", ("title", "description"))
+        config = self._get_config_cls()
+        return config.search_fields if config is not None else ("title", "description")
 
     @cached_property
     def search_order_by(self) -> str:
         """
         Get the search sort field from DomainConfig.
 
-        **OPTIMIZATION (2026-01-31):** Cached property for 50-100x faster access.
-
-        Priority:
-            1. _config.search_order_by (DomainConfig)
-            2. "created_at" (default)
-
         Returns:
-            Field name for ordering search results
+            The config's sort field, or ``"created_at"`` when there is no DomainConfig
         """
-        return self._get_config_value("search_order_by", "created_at")
+        config = self._get_config_cls()
+        return config.search_order_by if config is not None else "created_at"
 
     @cached_property
     def category_field(self) -> str:
         """
         Get category field from DomainConfig.
 
-        **OPTIMIZATION (2026-01-31):** Cached property for 50-100x faster access.
-
-        Priority:
-            1. _config.category_field (DomainConfig)
-            2. "category" (default)
-
         Returns:
-            Field name for category filtering
+            The config's category field, or ``"category"`` when there is no DomainConfig
         """
-        return self._get_config_value("category_field", "category")
+        config = self._get_config_cls()
+        return config.category_field if config is not None else "category"
 
     @cached_property
     def graph_enrichment_patterns(
@@ -396,7 +360,8 @@ class BaseService(
         Returns:
             The config's patterns, or ``()`` when it sets none or there is no DomainConfig
         """
-        return self._get_config_value("graph_enrichment_patterns", ())
+        config = self._get_config_cls()
+        return config.graph_enrichment_patterns if config is not None else ()
 
     @cached_property
     def search_visibility(self) -> SearchVisibility:
@@ -487,7 +452,7 @@ class BaseService(
     # the mixins read; every other setting is read from the config itself.
 
     # The service's DomainConfig
-    _config: ClassVar[Any] = None
+    _config: ClassVar[DomainConfig | None] = None
 
     # The config's DTO class, copied by __init__
     _dto_class: type[DTOProtocol] | None = None

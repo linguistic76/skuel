@@ -162,10 +162,11 @@ EXERCISE_CONFIG = DomainConfig(
 
 ## How a Service Reads Its Config
 
-- `_get_config_cls()` (a classmethod) returns the class's `_config`, or `None` when it has
-  none.
-- `_get_config_value(name, default)` returns the config's field, or `default` when there is
-  no config or the field is `None`. The time queries read their fields this way.
+- `_get_config_cls()` (a classmethod) returns the class's `_config`, typed
+  `DomainConfig | None`: `None` when the class has none.
+- Every read of a field is an attribute of that config (`config.date_field`), so mypy checks
+  the name: a misspelt or retired field is a type error. With no config, each read answers
+  its own value ([§ Without a config](#without-a-config)).
 - Config-resolved properties answer the rest: `search_fields`, `search_order_by`,
   `category_field`, `graph_enrichment_patterns`, `search_visibility`, `read_visibility`,
   `ownership_property`, `entity_type_value`, `config_lookup_label`, `dto_class`,
@@ -205,9 +206,10 @@ assert service._prerequisite_relationships == tuple(
 | `_content_field` | The entity field `get_with_content` reads before it falls back to the body on the entity's `:Content` subtree. `BaseService` sets `"content"`, and no class under `core/` overrides it. |
 | `_dto_class`, `_model_class`, `_prerequisite_relationships` | Instance copies `__init__` writes from the config. A class body never sets them. |
 
-`UnifiedRelationshipService` is the one `BaseService` subclass with no `DomainConfig`: it
-overrides `_get_config_value` to read the `DomainRelationshipConfig` it is constructed with,
-and sets `_dto_class` and `_model_class` from it.
+`UnifiedRelationshipService` is the one `BaseService` subclass with no `DomainConfig`: its
+`dto_class` and `model_class` properties answer from the `DomainRelationshipConfig` it is
+constructed with, it sets `_dto_class` and `_model_class` from it, and every other
+config-resolved value is the no-config one.
 
 ---
 
