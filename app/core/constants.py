@@ -460,7 +460,7 @@ class EmbeddingGeometry:
     #                     `enable_semantic_boost` plus `context_uids`; no route
     #                     sets either flag.
     #
-    # Every member has a decided reader audience (`VectorIndexAudience.for_label`),
+    # Every member has a decided reader audience (`IndexReadAudience.for_label`),
     # and a domain's label the audience its domain declares — held by
     # tests/unit/services/test_vector_read_audience.py.
     #

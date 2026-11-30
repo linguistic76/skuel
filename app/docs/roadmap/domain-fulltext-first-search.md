@@ -1,6 +1,6 @@
 ---
 title: "Domain-level fulltext-first text search (D1(b) follow-on)"
-updated: 2026-10-13
+updated: 2026-11-30
 status: "ruled deferred (twice)"
 registered: 2026-08-16
 ruled: 2026-08-25
@@ -50,11 +50,11 @@ The follow-on, in rough order of value:
 - **`text_search_raw` goes fulltext-first with CONTAINS fallback** — the one backend text
   primitive behind the service-layer `SearchOperationsMixin.search()` (the backend has no
   `search` of its own), so every caller of domain search becomes index-backed and the
-  "Cypher-first search foundation" claim true. Requires threading each domain's
-  `SearchVisibility` into the fulltext Cypher (OWNER_ONLY domains need `user_uid` scoping the
-  current label-wide fulltext path does not have — the reason this half was split off). The
-  gating helpers (`NeoLabel.fulltext_index_name`, `escape_lucene_query`, the
-  publication-gated `query_fulltext_index`) already exist.
+  "Cypher-first search foundation" claim true. The fulltext door already scopes a read to
+  its reader by the label's audience (`VectorSearchBackend.query_fulltext_index`,
+  `IndexReadAudience`: published nodes of a shared label, the reader's own nodes of an
+  OWNER_ONLY one, refused with no reader), and the naming and escaping helpers
+  (`NeoLabel.fulltext_index_name`, `escape_lucene_query`) exist.
 - **CORE-tier text story** — fulltext needs no embeddings, so a fulltext-only rung (skip the
   vector half) would give CORE-tier relevance-ranked search too. Decide whether that lives in
   `text_search_raw` (above) or as a CORE branch of the SearchRouter rung.

@@ -184,28 +184,35 @@ chunked type is scoped by construction. `retrieve_scoped_chunks(user_uid=…)`
 passes none. The canon vault draw (`owner_uid`) narrows further; it does not
 replace the viewer. ADR-085 gap **G8** (found and closed 2026-08-30).
 
-### Entity vector reads compose the same clause, decided by label
+### Entity index reads compose the same clause, decided by label
 
-A vector index is per label and answers the nodes nearest the query, whoever owns
-them. Every entity vector read through `Neo4jVectorSearchService` reaches one
-chokepoint, `VectorSearchBackend.query_vector_index`, and its audience is the
-label's — `VectorIndexAudience.for_label`, read off the same `EntityType` authority:
+A vector or fulltext index is per label and answers the nodes that match, whoever
+owns them. Every entity index read through `Neo4jVectorSearchService` reaches one of
+three `VectorSearchBackend` doors — the vector door `query_vector_index`, its fulltext
+twin `query_fulltext_index`, and `get_node_embedding`, the anchor of a
+similar-to-this-node read — and its audience is the label's: `IndexReadAudience.for_label`,
+read off the same `EntityType` authority:
 
-| Label | Audience | Predicate |
-|---|---|---|
-| Ku, PathStep, LearningPath | `SHARED` | `build_search_visibility_clause(PUBLIC, entity_alias="node")` — published nodes, any reader; one pass of `k = limit` |
-| Task, Goal (any user-owned label) | `OWNER_ONLY` | `build_search_visibility_clause(OWNER_ONLY, entity_alias="node")` — the reader's own nodes |
-| `Entity` | `PER_ROW` | the chunk read's split, on the node (`_per_row_audience_clause`): published shared content, plus the reader's own user-owned rows; no reader → the shared content alone; a node with no `entity_type` passes neither half |
-| ContentChunk, ReferenceChunk | `CHUNK` | the publication predicate alone; their audience is their own reads' |
+| Label | Audience | Vector and fulltext doors | Anchor (a by-uid read) |
+|---|---|---|---|
+| Ku, PathStep, LearningPath (any shared label) | `SHARED` | `build_search_visibility_clause(PUBLIC)` — published nodes, any reader | no predicate — a draft anchor is read (ADR-085 §2) |
+| Task, Goal (any user-owned label) | `OWNER_ONLY` | `build_search_visibility_clause(OWNER_ONLY)` — the reader's own nodes | the reader's own node |
+| `Entity` | `PER_ROW` | the chunk read's split, on the node: published shared content, plus the reader's own user-owned rows (never `private`); no reader → the shared content alone; a node with no `entity_type` passes neither half | the same split, without the publication gate |
+| ContentChunk, ReferenceChunk | `CHUNK` | the publication predicate alone; their audience is their own reads' | no predicate |
 
-The service passes the reader (`viewer_uid`, or `learning_aware_search`'s
-`user_uid`) and refuses an owner-only read with no reader before it embeds or
-queries — as `SearchRouter.search()` refuses an unscoped owner-only search. A read
-whose audience drops rows asks the index for a widening pool (10, 40, 160 × `limit`)
-until `limit` survive. A domain label's audience agrees with its domain's
-`search_visibility`, and a label added to `EmbeddingGeometry.INDEX_LABELS` with no
-decided audience fails `tests/unit/services/test_vector_read_audience.py`; the reads
-over real indexes with two users are `tests/integration/test_vector_read_audience.py`.
+The service passes the reader (`viewer_uid`, or `learning_aware_search`'s `user_uid`)
+and refuses, before it embeds or queries, an owner-only read with no reader — as
+`SearchRouter.search()` refuses an unscoped owner-only search. An anchor the reader
+may not read answers exactly as a uid that names nothing (not found). A vector read whose audience drops rows asks the index for a
+widening pool (10, 40, 160 × `limit`) until `limit` survive, since the index answers
+its nearest nodes before the filter; a fulltext read needs none — the procedure
+answers every match, so its one pass filters all of them before `LIMIT`. A domain
+label's audience agrees with its domain's `search_visibility` for every label a
+vector or fulltext index is built over (FormTemplate excepted by name: its OWNER_ONLY
+is `DomainConfig`'s default, and the model is shared content with no `user_uid`), and a
+label added to either with no decided audience fails
+`tests/unit/services/test_vector_read_audience.py`; the reads over real indexes with
+two users are `tests/integration/test_vector_read_audience.py`.
 
 ### Facet vocabularies scope by the same DECLARATION, through a different builder
 
@@ -692,7 +699,7 @@ scope (`NeoLabel.from_domain(entity_type)`), and only the labels in
 falls through to standard search without saying so — see
 [../roadmap/deferred-work.md](../roadmap/deferred-work.md) § Label-Generic Vector Rung
 Has No Index for Most Domains. Both modes read as the request's user: Task and Goal
-answer that user's own nodes (§ Ownership Scoping → *Entity vector reads*).
+answer that user's own nodes (§ Ownership Scoping → *Entity index reads*).
 
 **Entry point:** both modes run inside `SearchRouter.advanced_search()`, on a request
 that sets `enable_learning_aware`, or `enable_semantic_boost` with `context_uids`
@@ -880,7 +887,7 @@ Measured limits of the fulltext half (Neo4j 2026.06.0):
 | Condition | Why |
 |-----------|-----|
 | `entity_type` in `{ku, path_step, learning_path}` | The explicit curriculum allowlist |
-| `search_visibility is PUBLIC` (live read) | The rung calls `hybrid_search` with no reader, and its fulltext half is **label-wide** — it composes no `user_uid` — so an OWNER_ONLY domain reaching it would return every user's nodes |
+| `search_visibility is PUBLIC` (live read) | The rung calls `hybrid_search` with no reader: over an OWNER_ONLY domain that call is refused (§ Ownership Scoping → *Entity index reads*), so the rung would rank nothing there |
 | `self._vector_search is not None` | FULL tier only — the vector half needs embeddings (D3) |
 | non-empty `query_text` | Nothing to rank |
 
@@ -889,11 +896,12 @@ a domain's `SearchVisibility` changing, and the live read alone would admit any 
 domain the arc never reviewed. **Exercise is not in the allowlist** — admitting it is
 left to the D1(b) follow-on in `docs/roadmap/deferred-work.md`.
 
-**Publication gating:** `VectorSearchBackend.query_fulltext_index` composes
-`build_publication_clause` exactly as its vector twin does — hybrid search reads both
-doors, and an ungated fulltext half would resurface drafts the vector half withholds
-(the Codex #1006 class). Registered in `scripts/publication_gate_registry.py` and
-measured in both directions by `test_publication_gate_output_invariant.py`.
+**Publication gating:** `VectorSearchBackend.query_fulltext_index` composes the same
+audience as its vector twin (`_audience_clause`; for a shared label the publication
+predicate) — hybrid search reads both doors, and an ungated fulltext half would
+resurface drafts the vector half withholds. Registered in
+`scripts/publication_gate_registry.py` and measured in both directions by
+`test_publication_gate_output_invariant.py`.
 
 **Score normalization:** RRF emits 0.001–0.05 while every other rung emits ~0–1, and
 `UnifiedSearchResult.get_top_results` compares combined scores ACROSS domains — so

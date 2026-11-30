@@ -17,7 +17,7 @@ from core.ports.query_types import SemanticSearchChunkResult
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
-    from core.models.enums.metadata_enums import VectorIndexAudience
+    from core.models.enums.metadata_enums import IndexReadAudience
     from core.models.enums.neo_labels import NeoLabel
     from core.models.type_hints import FilterParams
 
@@ -33,12 +33,12 @@ class VectorSearchBackendOperations(Protocol):
         embedding: list[float],
         min_score: float,
         *,
-        audience: VectorIndexAudience,
+        audience: IndexReadAudience,
         viewer_uid: str | None,
     ) -> Result[list[dict[str, Any]]]:
         """The nodes nearest ``embedding`` in an entity vector index that the reader may see.
 
-        ``audience`` is the label's (``VectorIndexAudience.for_label``) and decides
+        ``audience`` is the label's (``IndexReadAudience.for_label``) and decides
         the scope: published shared content, the viewer's own nodes, or each row by
         its ``entity_type`` on the mixed ``Entity`` index. ``viewer_uid`` is the
         reading user; an owner-only read with ``None`` matches nothing.
@@ -46,12 +46,32 @@ class VectorSearchBackendOperations(Protocol):
         ...
 
     async def get_node_embedding(
-        self, label: NeoLabel, uid: str
-    ) -> Result[list[dict[str, Any]]]: ...
+        self,
+        label: NeoLabel,
+        uid: str,
+        *,
+        audience: IndexReadAudience,
+        viewer_uid: str | None,
+    ) -> Result[list[dict[str, Any]]]:
+        """The stored embedding of the node ``uid`` names, when the reader may read it by uid.
+
+        No publication gate (a by-uid read); an owner-only label's node only for its
+        owner. A node the reader may not read answers no row, as a missing uid does.
+        """
+        ...
 
     async def query_fulltext_index(
-        self, index_name: str, query_text: str, limit: int
-    ) -> Result[list[dict[str, Any]]]: ...
+        self,
+        index_name: str,
+        query_text: str,
+        limit: int,
+        *,
+        audience: IndexReadAudience,
+        viewer_uid: str | None,
+    ) -> Result[list[dict[str, Any]]]:
+        """The nodes a full-text index matches that the reader may see — the same
+        audience decision as ``query_vector_index``."""
+        ...
 
     async def get_semantic_relationships(
         self, entity_uid: str, context_uids: list[str]

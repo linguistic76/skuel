@@ -1,12 +1,14 @@
 """
-A vector read answers its reader's rows, over real Task, Goal and Entity indexes
+An index read answers its reader's rows, over real Task, Goal and Entity indexes
 ================================================================================
 
-A vector index is per label and answers the nodes nearest the query whoever owns
-them; the Task, Goal and Entity indexes hold every user's activities. Each
-vector-index query through ``Neo4jVectorSearchService`` is scoped to its reader at the
-one entity chokepoint (``VectorSearchBackend.query_vector_index``), by the label's audience
-(``VectorIndexAudience``). Measured here with two users:
+A vector or fulltext index is per label and answers the nodes that match whoever owns
+them; the Task, Goal and Entity indexes hold every user's activities. Each index read
+through ``Neo4jVectorSearchService`` — the vector door
+(``VectorSearchBackend.query_vector_index``), its fulltext twin
+(``query_fulltext_index``) and the anchor of a similar-to-this-node read
+(``get_node_embedding``) — is scoped to its reader by the label's audience
+(``IndexReadAudience``). Measured here with two users:
 
 - user B owns the nearest rows in every index — twelve tasks (more than the reads'
   ``LIMIT``), a goal, an entry — and user A three tasks and a goal further off;
@@ -16,8 +18,10 @@ one entity chokepoint (``VectorSearchBackend.query_vector_index``), by the label
 - the whole-corpus Entity index answers published shared content to anyone, and a
   user's own rows to that user alone;
 - A's rows are found though B's are nearer and more numerous than ``LIMIT``: the
-  index answers its nearest nodes before the reader filter, so the read widens its
-  candidate pool.
+  vector index answers its nearest nodes before the reader filter, so the read widens
+  its candidate pool; the fulltext procedure answers every match, so its one pass
+  filters all of them before ``LIMIT``;
+- an anchor the reader may not read answers exactly as a uid that names nothing.
 
 The query embedding is e0 for every text; each node's vector sets its distance.
 """
@@ -31,8 +35,10 @@ from unittest.mock import AsyncMock
 import pytest
 import pytest_asyncio
 
+from adapters.persistence.neo4j.neo4j_schema_manager import Neo4jSchemaManager
 from core.config.unified_config import VectorSearchConfig
 from core.constants import EmbeddingGeometry
+from core.models.enums.neo_labels import NeoLabel
 from core.models.type_hints import UserUID
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from core.utils.result_simplified import ErrorCategory, Result
@@ -77,8 +83,15 @@ OWNED_BY = {
 }
 
 
+def _title(uid: str, owner: UserUID | None) -> str:
+    """Every title matches the fulltext query ``plans``; B's match it three times."""
+    return ("plans plans plans " if owner == OWNER else "plans ") + uid
+
+
 @pytest_asyncio.fixture
 async def seeded(neo4j_driver: AsyncDriver, clean_neo4j: None) -> AsyncIterator[None]:
+    synced = await Neo4jSchemaManager(neo4j_driver).sync_fulltext_indexes()
+    assert synced.is_ok, synced
     async with neo4j_driver.session() as session:
         for label in ("Task", "Goal", "Entity", "Ku"):
             await session.run(
@@ -101,7 +114,7 @@ async def seeded(neo4j_driver: AsyncDriver, clean_neo4j: None) -> AsyncIterator[
             await session.run(
                 f"""
                 CREATE (n:Entity:{label} {{uid: $uid}})
-                SET n.title = $uid, n.entity_type = $entity_type, n.status = 'active',
+                SET n.title = $title, n.entity_type = $entity_type, n.status = 'active',
                     n.embedding = $embedding
                 FOREACH (_ IN CASE WHEN $owner IS NULL THEN [] ELSE [1] END |
                     SET n.user_uid = $owner)
@@ -112,6 +125,7 @@ async def seeded(neo4j_driver: AsyncDriver, clean_neo4j: None) -> AsyncIterator[
                 FOREACH (_ IN CASE WHEN u IS NULL THEN [] ELSE [1] END | MERGE (u)-[:OWNS]->(n))
                 """,
                 uid=uid,
+                title=_title(uid, owner),
                 entity_type=entity_type,
                 owner=owner,
                 state=state,
@@ -189,6 +203,19 @@ async def _similar_to_own_node(vs: Neo4jVectorSearchService, label: str, reader:
     )
 
 
+async def _hybrid(vs: Neo4jVectorSearchService, label: str, reader: UserUID) -> Hits:
+    result = await vs.hybrid_search(
+        label, "plans", limit=LIMIT, min_rrf_score=0.0, viewer_uid=reader
+    )
+    if result.is_error:
+        return Result.fail(result)
+    return Result.ok([dict(hit) for hit in result.value])
+
+
+async def _fulltext(vs: Neo4jVectorSearchService, label: str, reader: UserUID) -> Hits:
+    return await vs._fulltext_search(label, "plans", limit=LIMIT, viewer_uid=reader)
+
+
 WALLED_READS: dict[str, Read] = {
     "find_similar_by_vector": _by_vector,
     "find_similar_by_text": _by_text,
@@ -198,6 +225,8 @@ WALLED_READS: dict[str, Read] = {
     "find_similar_by_text_with_metrics": _with_metrics,
     "find_cross_domain_similar": _cross_domain,
     "find_similar_to_node": _similar_to_own_node,
+    "hybrid_search": _hybrid,
+    "fulltext half": _fulltext,
 }
 
 
@@ -253,9 +282,12 @@ async def test_an_owner_only_read_with_no_reader_is_refused(
         await vs.semantic_enhanced_search(label, "plans", limit=LIMIT),
         await vs.find_similar_to_node(label, min(OWNED_BY[OWNER]), limit=LIMIT),
     ]
+    hybrid = await vs.hybrid_search(label, "plans", limit=LIMIT)
 
     assert all(r.is_error for r in refusals), refusals
     assert {r.expect_error().category for r in refusals} == {ErrorCategory.VALIDATION}
+    assert hybrid.is_error
+    assert hybrid.expect_error().category is ErrorCategory.VALIDATION
 
 
 async def test_the_entity_index_answers_shared_content_and_the_readers_own_rows(
@@ -284,3 +316,49 @@ async def test_the_readers_rows_are_found_beneath_more_numerous_nearer_rows(
     )
 
     assert as_reader == {uid for uid in OWNED_BY[READER] if uid.startswith("task.")}
+
+
+async def test_the_fulltext_read_finds_the_readers_matches_beneath_more_numerous_better_ones(
+    neo4j_driver: AsyncDriver, seeded: None
+) -> None:
+    """B's twelve tasks match ``plans`` three times and outrank A's three: read raw,
+    the ``LIMIT`` best are all B's — and the reader's one pass still answers all of
+    A's, because the procedure answers every match before the filter and ``LIMIT``."""
+    async with neo4j_driver.session() as session:
+        result = await session.run(
+            "CALL db.index.fulltext.queryNodes($index, 'plans') YIELD node "
+            "RETURN node.uid AS uid LIMIT $limit",
+            index=NeoLabel.fulltext_index_name(NeoLabel.TASK),
+            limit=LIMIT,
+        )
+        best = {record["uid"] async for record in result}
+    vs = _service(neo4j_driver)
+
+    as_reader = _uids(await vs._fulltext_search("Task", "plans", limit=LIMIT, viewer_uid=READER))
+
+    assert best <= OWNED_BY[OWNER]
+    assert as_reader == {uid for uid in OWNED_BY[READER] if uid.startswith("task.")}
+
+
+@pytest.mark.parametrize("label", ["Task", "Goal"])
+async def test_an_anchor_the_reader_may_not_read_answers_as_a_uid_that_names_nothing(
+    neo4j_driver: AsyncDriver, seeded: None, label: str
+) -> None:
+    vs = _service(neo4j_driver)
+    anchor = min(uid for uid in OWNED_BY[OWNER] if uid.startswith(label.lower()))
+
+    # The control: the owner anchors on their own node and gets its neighbours.
+    as_owner = await vs.find_similar_to_node(label, anchor, limit=LIMIT, viewer_uid=OWNER)
+    assert as_owner.is_ok, as_owner
+    foreign = await vs.find_similar_to_node(label, anchor, limit=LIMIT, viewer_uid=READER)
+    async with neo4j_driver.session() as session:
+        await session.run("MATCH (n:Entity {uid: $uid}) DETACH DELETE n", uid=anchor)
+    missing = await vs.find_similar_to_node(label, anchor, limit=LIMIT, viewer_uid=READER)
+
+    assert foreign.is_error and missing.is_error
+
+    def answer(result: Hits) -> tuple[object, ...]:
+        error = result.expect_error()
+        return (error.category, error.code, error.message, error.details, error.user_message)
+
+    assert answer(foreign) == answer(missing)

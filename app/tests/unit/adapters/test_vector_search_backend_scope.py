@@ -23,7 +23,8 @@ from unittest.mock import Mock
 import pytest
 
 from core.models.enums.entity_enums import EntityType
-from core.models.enums.metadata_enums import VectorIndexAudience
+from core.models.enums.metadata_enums import IndexReadAudience
+from core.models.enums.neo_labels import NeoLabel
 from core.utils.result_simplified import Result
 from tests.helpers.production_backends import build_production_backends
 
@@ -303,7 +304,7 @@ _NODE_PUBLISHED = "node.publication_state IS NULL OR node.publication_state <> $
 
 
 async def _entity_read(
-    audience: VectorIndexAudience, viewer_uid: str | None, rows: int = 5
+    audience: IndexReadAudience, viewer_uid: str | None, rows: int = 5
 ) -> _FakeExecutor:
     executor = _FakeExecutor(rows=rows)
     backend = build_production_backends(Mock(), executor)["vector_search_backend"]
@@ -314,13 +315,10 @@ async def _entity_read(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("audience", [VectorIndexAudience.SHARED, VectorIndexAudience.CHUNK])
-async def test_a_shared_read_is_the_publication_gate_in_one_pass(
-    audience: VectorIndexAudience,
-) -> None:
+async def test_a_shared_read_is_the_publication_gate_in_one_pass() -> None:
     # Shared content is read for any reader: the publication predicate, no owner
     # predicate, one pass of k = limit — whoever the viewer is.
-    executor = await _entity_read(audience, viewer_uid="user_1", rows=0)
+    executor = await _entity_read(IndexReadAudience.SHARED, viewer_uid="user_1", rows=0)
 
     assert len(executor.queries) == 1
     cypher, params = executor.queries[-1]
@@ -333,7 +331,7 @@ async def test_a_shared_read_is_the_publication_gate_in_one_pass(
 
 @pytest.mark.asyncio
 async def test_an_owner_only_read_is_the_viewers_own_rows() -> None:
-    executor = await _entity_read(VectorIndexAudience.OWNER_ONLY, viewer_uid="user_1")
+    executor = await _entity_read(IndexReadAudience.OWNER_ONLY, viewer_uid="user_1")
 
     cypher, params = executor.queries[-1]
     assert "(node.user_uid = $user_uid)" in cypher
@@ -345,7 +343,7 @@ async def test_an_owner_only_read_is_the_viewers_own_rows() -> None:
 @pytest.mark.asyncio
 async def test_an_owner_only_read_with_no_viewer_matches_nothing() -> None:
     # The fail-closed convention: the predicate is emitted on a null parameter.
-    executor = await _entity_read(VectorIndexAudience.OWNER_ONLY, viewer_uid=None)
+    executor = await _entity_read(IndexReadAudience.OWNER_ONLY, viewer_uid=None)
 
     cypher, params = executor.queries[-1]
     assert "(node.user_uid = $user_uid)" in cypher
@@ -354,13 +352,13 @@ async def test_an_owner_only_read_with_no_viewer_matches_nothing() -> None:
 
 @pytest.mark.asyncio
 async def test_the_entity_index_is_read_per_row_like_the_chunk_index() -> None:
-    with_viewer = await _entity_read(VectorIndexAudience.PER_ROW, viewer_uid="user_1")
+    with_viewer = await _entity_read(IndexReadAudience.PER_ROW, viewer_uid="user_1")
     cypher, params = with_viewer.queries[-1]
     assert f"({_ENTITY_SHARED_HALF} AND ({_NODE_PUBLISHED})) OR ({_ENTITY_OWNED_HALF}" in cypher
     assert params["user_uid"] == "user_1"
     assert params["user_owned_types"] == sorted(t.value for t in EntityType if t.is_user_owned())
 
-    without_viewer = await _entity_read(VectorIndexAudience.PER_ROW, viewer_uid=None)
+    without_viewer = await _entity_read(IndexReadAudience.PER_ROW, viewer_uid=None)
     cypher, params = without_viewer.queries[-1]
     assert _ENTITY_SHARED_HALF in cypher
     assert "$user_uid" not in cypher
@@ -368,12 +366,68 @@ async def test_the_entity_index_is_read_per_row_like_the_chunk_index() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("audience", [VectorIndexAudience.OWNER_ONLY, VectorIndexAudience.PER_ROW])
+@pytest.mark.parametrize("audience", [IndexReadAudience.OWNER_ONLY, IndexReadAudience.PER_ROW])
 async def test_a_filtering_read_widens_its_candidate_pool_until_limit_survive(
-    audience: VectorIndexAudience,
+    audience: IndexReadAudience,
 ) -> None:
     underfilled = await _entity_read(audience, viewer_uid="user_1", rows=0)
     assert [p["candidate_limit"] for _, p in underfilled.queries] == [50, 200, 800]
 
     filled = await _entity_read(audience, viewer_uid="user_1", rows=5)
     assert [p["candidate_limit"] for _, p in filled.queries] == [50]
+
+
+async def _fulltext_read(audience: IndexReadAudience, viewer_uid: str | None) -> _FakeExecutor:
+    executor = _FakeExecutor(rows=0)
+    backend = build_production_backends(Mock(), executor)["vector_search_backend"]
+    await backend.query_fulltext_index(
+        "x_fulltext_idx", "q", 5, audience=audience, viewer_uid=viewer_uid
+    )
+    return executor
+
+
+@pytest.mark.asyncio
+async def test_the_fulltext_door_reads_the_same_audience_in_one_pass() -> None:
+    shared = await _fulltext_read(IndexReadAudience.SHARED, viewer_uid="user_1")
+    cypher, params = shared.queries[-1]
+    assert f"WHERE ({_NODE_PUBLISHED})" in cypher
+    assert set(params) == {"index_name", "query_text", "limit", "publication_draft"}
+
+    owner = await _fulltext_read(IndexReadAudience.OWNER_ONLY, viewer_uid="user_1")
+    cypher, params = owner.queries[-1]
+    assert "WHERE (node.user_uid = $user_uid)" in cypher
+    assert params["user_uid"] == "user_1"
+    assert len(owner.queries) == 1  # the procedure answers every match: no widening
+
+    per_row = await _fulltext_read(IndexReadAudience.PER_ROW, viewer_uid=None)
+    cypher, params = per_row.queries[-1]
+    assert _ENTITY_SHARED_HALF in cypher
+    assert "$user_uid" not in cypher
+
+
+async def _anchor_read(audience: IndexReadAudience, viewer_uid: str | None) -> _FakeExecutor:
+    executor = _FakeExecutor(rows=1)
+    backend = build_production_backends(Mock(), executor)["vector_search_backend"]
+    await backend.get_node_embedding(
+        NeoLabel.TASK, "task.a.one", audience=audience, viewer_uid=viewer_uid
+    )
+    return executor
+
+
+@pytest.mark.asyncio
+async def test_the_anchor_is_a_by_uid_read_of_the_readers_audience() -> None:
+    # Shared: no predicate at all — a draft anchor is read (ADR-085 §2).
+    shared = await _anchor_read(IndexReadAudience.SHARED, viewer_uid="user_1")
+    cypher, params = shared.queries[-1]
+    assert "WHERE" not in cypher
+    assert params == {"uid": "task.a.one"}
+
+    owner = await _anchor_read(IndexReadAudience.OWNER_ONLY, viewer_uid="user_1")
+    cypher, params = owner.queries[-1]
+    assert "WHERE (source.user_uid = $user_uid)" in cypher
+    assert params["user_uid"] == "user_1"
+
+    per_row = await _anchor_read(IndexReadAudience.PER_ROW, viewer_uid="user_1")
+    cypher, _ = per_row.queries[-1]
+    assert "(NOT source.entity_type IN $user_owned_types) OR" in cypher
+    assert "publication_state" not in cypher

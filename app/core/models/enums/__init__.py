@@ -114,6 +114,7 @@ from .metadata_enums import (
     ErrorSeverity,
     GuidanceMode,
     HealthStatus,
+    IndexReadAudience,
     Intent,
     MessageRole,
     Personality,
@@ -123,7 +124,6 @@ from .metadata_enums import (
     SeverityLevel,
     SystemConstants,
     TrendDirection,
-    VectorIndexAudience,
     Visibility,
 )
 
@@ -273,7 +273,7 @@ __all__ = [
     "ResponseTone",
     "SELCategory",
     "SearchVisibility",
-    "VectorIndexAudience",
+    "IndexReadAudience",
     "SubmissionModality",
     "SeverityLevel",
     "PublicationState",

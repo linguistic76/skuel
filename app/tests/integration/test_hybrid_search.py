@@ -19,6 +19,7 @@ import pytest
 from core.config.unified_config import VectorSearchConfig
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.seed_uids import seed_user_uid
 
 
 @pytest.fixture
@@ -201,7 +202,10 @@ async def test_hybrid_search_entity_specific_thresholds_for_vector(
     """Test hybrid search uses entity-specific thresholds for vector input search."""
     # Backend returns empty (fixture default) — we just exercise both entity types
     result_ku = await vector_search_service.hybrid_search(label="Entity", query_text="test")
-    result_task = await vector_search_service.hybrid_search(label="Task", query_text="test")
+    # A Task read is its reader's own (an owner-only label is refused with no reader).
+    result_task = await vector_search_service.hybrid_search(
+        label="Task", query_text="test", viewer_uid=seed_user_uid("hybrid_reader")
+    )
 
     assert result_ku.is_ok
     assert result_task.is_ok

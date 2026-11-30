@@ -22,7 +22,7 @@ from fasthtml.common import to_xml
 
 from adapters.inbound.learning_loop_routes import create_learning_loop_detail_routes
 from core.config.unified_config import VectorSearchConfig
-from core.models.enums.metadata_enums import VectorIndexAudience
+from core.models.enums.metadata_enums import IndexReadAudience
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from core.utils.result_simplified import Errors, Result
 from tests.helpers.route_collector import route_collector
@@ -135,7 +135,7 @@ async def test_find_related_concepts_uses_node_to_node_threshold_and_limit() -> 
         config.related_concepts_limit + 1,
         [0.1] * 4,
         config.ku_similar_min_score,
-        audience=VectorIndexAudience.SHARED,
+        audience=IndexReadAudience.SHARED,
         viewer_uid=None,
     )
 

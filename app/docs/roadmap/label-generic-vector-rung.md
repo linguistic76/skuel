@@ -48,19 +48,22 @@ no Task or Goal index and returns none of the other user's rows.
 
 ## Every read the rung makes is its reader's
 
-The rung hands the request's user to the vector service, and the one entity vector
-chokepoint (`VectorSearchBackend.query_vector_index`) scopes every read by the
-audience of the label it searches (`VectorIndexAudience`): Task and Goal answer the
-reading user's own nodes, and a read of either with no reader is refused before any
-query (`tests/integration/test_vector_read_audience.py`). So whatever wires the rung
-later, it does not read another user's rows.
+The rung hands the request's user to the vector service, and every entity index
+door — the vector door (`VectorSearchBackend.query_vector_index`), its fulltext twin
+and the anchor of a similar-to-this-node read — scopes its read by the audience of
+the label it searches (`IndexReadAudience`): Task and Goal answer the reading user's
+own nodes, and a read of either with no reader is refused before any query
+(`tests/integration/test_vector_read_audience.py`). So whatever wires the rung later,
+it does not read another user's rows.
 
 The owner filter applies to the `k` nearest nodes the index answers, so another
 user's nearer rows can crowd the reader's out: with twelve of another user's tasks
 nearer than the reader's three, one pass at `k = 10` returns none of the three and
 `k = 20` all three. An owner-scoped read therefore widens its candidate pool the way
 the chunk read does — 10, 40, then 160 × `limit` — until `limit` rows survive; past
-that ceiling a read under-fills.
+that ceiling a read under-fills. The fulltext twin needs no widening: the fulltext
+procedure answers every match, so the owner filter runs over all of them before
+`LIMIT` — with the same twelve better matches, one pass returns the reader's three.
 
 **Filtered vector search is measured and not adopted.** Neo4j 2026.07 answers an
 index declared `WITH [n.user_uid]` through the Cypher 25 `SEARCH … WHERE

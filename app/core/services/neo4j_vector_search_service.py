@@ -24,7 +24,7 @@ from operator import itemgetter
 from typing import TYPE_CHECKING, Any, Final
 
 from core.config.unified_config import VectorSearchConfig
-from core.models.enums.metadata_enums import VectorIndexAudience
+from core.models.enums.metadata_enums import IndexReadAudience
 from core.models.enums.neo_labels import NeoLabel
 from core.models.semantic import SearchMetrics
 from core.models.type_hints import EntityUID, FilterParams, UserUID
@@ -94,18 +94,18 @@ class Neo4jVectorSearchService:
         return 1.0 / (self.config.rrf_k + 1)
 
     @staticmethod
-    def _admit(label: str, viewer_uid: UserUID | None) -> Result[VectorIndexAudience]:
+    def _admit(label: str, viewer_uid: UserUID | None) -> Result[IndexReadAudience]:
         """The audience of a vector read of ``label``, or its refusal.
 
         Refused: a label with no decided audience, and an owner-only label read
         with no viewer — as ``SearchRouter.search()`` refuses an unscoped search of
         an owner-only domain.
         """
-        audience = VectorIndexAudience.for_label(label)
+        audience = IndexReadAudience.for_label(label)
         if audience is None:
             return Result.fail(
                 Errors.validation(
-                    f"No reader audience is decided for the {label} vector index",
+                    f"No reader audience is decided for the {label} indexes",
                     field="label",
                     value=label,
                 )
@@ -113,7 +113,7 @@ class Neo4jVectorSearchService:
         if audience.requires_viewer() and viewer_uid is None:
             return Result.fail(
                 Errors.validation(
-                    f"A vector read of {label} answers its reader's own nodes and needs the reader",
+                    f"A read of {label} answers its reader's own nodes and needs the reader",
                     field="viewer_uid",
                 )
             )
@@ -131,7 +131,7 @@ class Neo4jVectorSearchService:
         """
         Find the nodes nearest ``embedding`` in ``label``'s vector index that the reader may see.
 
-        The label decides the audience (``VectorIndexAudience.for_label``): a shared
+        The label decides the audience (``IndexReadAudience.for_label``): a shared
         label answers its published nodes to anyone; an owner-only label answers
         the viewer's own nodes, and a read without a viewer is refused before any
         query; ``Entity`` answers published shared content plus the viewer's own
@@ -284,8 +284,8 @@ class Neo4jVectorSearchService:
             query_embedding: Pre-computed embedding of `query_text`. Supply it when
                 fanning one query across several labels — otherwise each call
                 re-embeds the same text through the uncached embeddings service.
-            viewer_uid: The reader the vector half is scoped to
-                (``find_similar_by_vector``)
+            viewer_uid: The reading user both halves are scoped to — required for an
+                owner-only label, whose read without one is refused before any query
 
         Returns:
             Result containing list of {node, score, matched_vector,
@@ -299,6 +299,9 @@ class Neo4jVectorSearchService:
             ...     for item in result.value:
             ...         print(f"{item['node']['title']}: {item['score']}")
         """
+        admitted = self._admit(label, viewer_uid)
+        if admitted.is_error:
+            return Result.fail(admitted)
         # Use config defaults
         if limit is None:
             limit = self.config.default_limit
@@ -339,7 +342,7 @@ class Neo4jVectorSearchService:
 
         # Step 2: Full-text search (no min_score - fulltext scores are different scale)
         fulltext_results = await self._fulltext_search(
-            label=label, query_text=query_text, limit=limit * 2
+            label=label, query_text=query_text, limit=limit * 2, viewer_uid=viewer_uid
         )
 
         if fulltext_results.is_error:
@@ -406,20 +409,28 @@ class Neo4jVectorSearchService:
         return Result.ok(final_results)
 
     async def _fulltext_search(
-        self, label: str, query_text: str, limit: int
+        self,
+        label: str,
+        query_text: str,
+        limit: int,
+        *,
+        viewer_uid: UserUID | None = None,
     ) -> Result[list[dict[str, Any]]]:
         """
-        Full-text search using Neo4j full-text indexes.
+        Full-text search using Neo4j full-text indexes, scoped to the reader.
 
-        Internal method used by hybrid_search. User input is Lucene-escaped
+        Internal method used by hybrid_search. The label decides the audience as
+        it does for ``find_similar_by_vector`` (``VectorSearchBackend.query_fulltext_index``),
+        and a refused read is refused before any query. User input is Lucene-escaped
         here — ``queryNodes`` parses its argument as a Lucene query, so a raw
         ``+``/``(``/``"`` is a parse error rather than a search.
 
         Args:
-            label: Node label (e.g., "Entity", "Task", "Goal") — comes from
+            label: Node label (e.g., "Ku", "PathStep", "Task") — comes from
                 config/enum derivation, never user input
             query_text: Search query
             limit: Max results to return
+            viewer_uid: The reading user — required for an owner-only label
 
         Returns:
             Result containing list of {node, score} dicts sorted by relevance.
@@ -428,13 +439,19 @@ class Neo4jVectorSearchService:
 
         Raises:
             ValueError: label is not a NeoLabel member. Fail-fast by design —
-                an unknown label is a coding error, and the old flat
-                ``label.lower()`` derivation turned it into a silent no-op.
+                an unknown label is a coding error, never a silent no-op.
         """
+        admitted = self._admit(label, viewer_uid)
+        if admitted.is_error:
+            return Result.fail(admitted)
         index_name = NeoLabel.fulltext_index_name(label)
 
         result = await self.backend.query_fulltext_index(
-            index_name, escape_lucene_query(query_text), limit
+            index_name,
+            escape_lucene_query(query_text),
+            limit,
+            audience=admitted.value,
+            viewer_uid=viewer_uid,
         )
 
         if result.is_error:
@@ -922,9 +939,12 @@ class Neo4jVectorSearchService:
         """
         Find nodes similar to a specific node.
 
-        The neighbours are scoped to the reader as ``find_similar_by_vector``
-        scopes them; an owner-only label with no viewer is refused before the
-        source is read.
+        The source and its neighbours are scoped to the reader: the source is read
+        by uid (``VectorSearchBackend.get_node_embedding`` — no publication gate,
+        and an owner-only label's node only for its owner, so another user's node
+        answers not-found as a missing uid does), the neighbours as
+        ``find_similar_by_vector`` scopes them. An owner-only label with no viewer
+        is refused before the source is read.
 
         Args:
             label: Node label (e.g., "Ku", "PathStep", "Task", "Entity")
@@ -946,7 +966,9 @@ class Neo4jVectorSearchService:
             min_score = self.config.get_min_score_for_entity(label)
         if not NeoLabel.is_valid(label):
             return Result.fail(Errors.validation(f"Invalid Neo4j label: {label}", field="label"))
-        result = await self.backend.get_node_embedding(NeoLabel(label), uid)
+        result = await self.backend.get_node_embedding(
+            NeoLabel(label), uid, audience=admitted.value, viewer_uid=viewer_uid
+        )
 
         if result.is_error:
             self.logger.error(f"Failed to get source embedding: {result.error}")

@@ -1,7 +1,7 @@
 """A vector read's audience is decided by its label, and the reader rides every index query.
 
 - **The pin.** Every label that carries a vector index (``EmbeddingGeometry.INDEX_LABELS``)
-  has a decided audience (``VectorIndexAudience.for_label``), and a label that is a
+  has a decided audience (``IndexReadAudience.for_label``), and a label that is a
   domain's agrees with that domain's declared ``DomainConfig.search_visibility``: the
   audience comes from the ``EntityType`` authority, the declaration from the services,
   and this holds the two together. A label added to the tuple with no decided audience,
@@ -21,6 +21,7 @@ from __future__ import annotations
 import dataclasses
 import importlib
 import pkgutil
+import sys
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -28,11 +29,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import core.services
+from adapters.persistence.neo4j import neo4j_schema_manager as schema_manager
 from core.config.unified_config import VectorSearchConfig
 from core.constants import EmbeddingGeometry
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
-from core.models.enums.metadata_enums import SearchVisibility, VectorIndexAudience
+from core.models.enums.metadata_enums import IndexReadAudience, SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.search_request import SearchRequest
 from core.orchestrator.search_router import SearchRouter
@@ -83,29 +85,54 @@ def _declarations() -> dict[EntityType, set[tuple[SearchVisibility, str]]]:
     return declared
 
 
+# FormTemplate's search declaration is DomainConfig's default — an ``OWNS``
+# ownership relationship derives OWNER_ONLY — not one its service makes: the
+# service and the model call it shared content with no ``user_uid``, so an owner
+# clause would match no FormTemplate for any reader. Its index reads are SHARED,
+# as the EntityType authority says. Held exact: once the two agree, the exemption
+# itself is a finding.
+DECLARATION_EXEMPT: dict[str, str] = {
+    "FormTemplate": "its OWNER_ONLY is DomainConfig's default, not a declaration",
+}
+
+
+def _indexed_labels() -> list[tuple[str, str]]:
+    """Every label a search index is built over, with the kind of index — read live."""
+    vector = [(label, "vector") for label in EmbeddingGeometry.INDEX_LABELS]
+    fulltext = [(label.value, "fulltext") for label, _ in schema_manager.FULLTEXT_INDEX_DEFINITIONS]
+    return vector + fulltext
+
+
 def _audience_findings() -> list[str]:
     """Each indexed label with no decided audience, or one its domain declares otherwise.
 
-    An owner-only label's owner clause is ``build_search_visibility_clause``'s default
-    property, ``user_uid``; a domain that scopes on another property disagrees too.
+    Both populations are read: the vector index labels and the fulltext index
+    labels. An owner-only label's owner clause is ``build_search_visibility_clause``'s
+    default property, ``user_uid``; a domain that scopes on another property
+    disagrees too.
     """
     declared = _declarations()
     domain_of = {NeoLabel.from_entity_type(t).value: t for t in EntityType}
     findings: list[str] = []
-    for label in EmbeddingGeometry.INDEX_LABELS:
-        audience = VectorIndexAudience.for_label(label)
+    for label, index in _indexed_labels():
+        audience = IndexReadAudience.for_label(label)
         if audience is None:
-            findings.append(f"{label}: no audience is decided for its vector index")
+            findings.append(f"{label}: no audience is decided for its {index} index")
             continue
         entity_type = domain_of.get(label)
         if entity_type is None:
             continue
         declarations = declared.get(entity_type, set())
+        agrees = declarations == {(audience.search_visibility(), "user_uid")}
+        if label in DECLARATION_EXEMPT:
+            if agrees:
+                findings.append(f"{label}: exempt, yet its domain agrees — drop the exemption")
+            continue
         if not declarations:
             findings.append(f"{label}: no service declares a search visibility for it")
-        elif declarations != {(audience.search_visibility(), "user_uid")}:
+        elif not agrees:
             findings.append(
-                f"{label}: its vector audience is {audience.value} on user_uid, its domain "
+                f"{label}: its {index} audience is {audience.value} on user_uid, its domain "
                 f"declares {sorted(f'{v.value} on {p}' for v, p in declarations)}"
             )
     return findings
@@ -125,36 +152,62 @@ def test_the_pin_reads_a_label_added_to_the_index_tuple_with_no_audience(
     assert _audience_findings() == ["Invoice: no audience is decided for its vector index"]
 
 
-def test_the_pin_reads_a_label_whose_domain_declares_another_audience(
+def test_the_pin_reads_the_fulltext_population_and_its_one_disagreement(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # FormTemplate is not user-owned by the EntityType authority, while its service
-    # declares OWNER_ONLY: given a vector index, the two would disagree.
-    monkeypatch.setattr(
-        EmbeddingGeometry, "INDEX_LABELS", (*EmbeddingGeometry.INDEX_LABELS, "FormTemplate")
-    )
+    # Without its exemption, FormTemplate — a fulltext label — is the live
+    # disagreement: SHARED by the EntityType authority, OWNER_ONLY by its default.
+    monkeypatch.setattr(sys.modules[__name__], "DECLARATION_EXEMPT", {})
 
     findings = _audience_findings()
 
     assert len(findings) == 1
-    assert findings[0].startswith("FormTemplate: its vector audience is shared on user_uid")
+    assert findings[0].startswith("FormTemplate: its fulltext audience is shared on user_uid")
+
+
+def test_the_pin_reads_a_stale_exemption(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = IndexReadAudience.for_label
+
+    def form_template_owner_only(label: str) -> IndexReadAudience | None:
+        return IndexReadAudience.OWNER_ONLY if label == "FormTemplate" else real(label)
+
+    monkeypatch.setattr(IndexReadAudience, "for_label", form_template_owner_only)
+
+    assert _audience_findings() == [
+        "FormTemplate: exempt, yet its domain agrees — drop the exemption"
+    ]
 
 
 def test_the_indexed_labels_have_the_audiences_this_pr_rests_on() -> None:
     audiences = {
-        label: VectorIndexAudience.for_label(label) for label in EmbeddingGeometry.INDEX_LABELS
+        label: IndexReadAudience.for_label(label) for label in EmbeddingGeometry.INDEX_LABELS
     }
 
     assert audiences == {
-        "Entity": VectorIndexAudience.PER_ROW,
-        "ContentChunk": VectorIndexAudience.CHUNK,
-        "ReferenceChunk": VectorIndexAudience.CHUNK,
-        "Ku": VectorIndexAudience.SHARED,
-        "PathStep": VectorIndexAudience.SHARED,
-        "LearningPath": VectorIndexAudience.SHARED,
-        "Task": VectorIndexAudience.OWNER_ONLY,
-        "Goal": VectorIndexAudience.OWNER_ONLY,
+        "Entity": IndexReadAudience.PER_ROW,
+        "ContentChunk": IndexReadAudience.CHUNK,
+        "ReferenceChunk": IndexReadAudience.CHUNK,
+        "Ku": IndexReadAudience.SHARED,
+        "PathStep": IndexReadAudience.SHARED,
+        "LearningPath": IndexReadAudience.SHARED,
+        "Task": IndexReadAudience.OWNER_ONLY,
+        "Goal": IndexReadAudience.OWNER_ONLY,
     }
+
+
+def test_the_fulltext_labels_have_the_audiences_this_pr_rests_on() -> None:
+    audiences = {
+        label.value: IndexReadAudience.for_label(label.value)
+        for label, _ in schema_manager.FULLTEXT_INDEX_DEFINITIONS
+    }
+
+    shared = {"Ku", "PathStep", "LearningPath", "Exercise", "FormTemplate"}
+    assert {
+        label for label, audience in audiences.items() if audience is IndexReadAudience.SHARED
+    } == shared
+    assert {
+        label for label, audience in audiences.items() if audience is IndexReadAudience.OWNER_ONLY
+    } == set(audiences) - shared
 
 
 # ---------------------------------------------------------------------------
@@ -193,6 +246,9 @@ async def _call(
     if method == "find_similar_by_text_with_metrics":
         result, _ = await service.find_similar_by_text_with_metrics(label, "q", viewer_uid=viewer)
         return result
+    if method == "hybrid_search":
+        hybrid = await service.hybrid_search(label, "q", viewer_uid=viewer)
+        return Result.fail(hybrid) if hybrid.is_error else Result.ok(list(hybrid.value))
     raise AssertionError(method)
 
 
@@ -203,6 +259,7 @@ _REFUSABLE = (
     "semantic_enhanced_search(context)",
     "find_similar_to_node",
     "find_similar_by_text_with_metrics",
+    "hybrid_search",
 )
 
 
@@ -219,6 +276,7 @@ async def test_an_owner_only_read_with_no_reader_is_refused_before_any_query(
     assert result.is_error
     assert result.expect_error().category is ErrorCategory.VALIDATION
     backend.query_vector_index.assert_not_awaited()
+    backend.query_fulltext_index.assert_not_awaited()
     backend.get_node_embedding.assert_not_awaited()
     embed.assert_not_awaited()
 
@@ -239,13 +297,13 @@ async def test_a_label_with_no_decided_audience_is_refused() -> None:
 @pytest.mark.parametrize(
     ("label", "audience"),
     [
-        ("Task", VectorIndexAudience.OWNER_ONLY),
-        ("Entity", VectorIndexAudience.PER_ROW),
-        ("Ku", VectorIndexAudience.SHARED),
+        ("Task", IndexReadAudience.OWNER_ONLY),
+        ("Entity", IndexReadAudience.PER_ROW),
+        ("Ku", IndexReadAudience.SHARED),
     ],
 )
 async def test_every_read_hands_its_reader_and_its_labels_audience_to_the_chokepoint(
-    method: str, label: str, audience: VectorIndexAudience
+    method: str, label: str, audience: IndexReadAudience
 ) -> None:
     service, backend, _ = _service()
 
@@ -264,7 +322,7 @@ async def test_a_shared_label_needs_no_reader() -> None:
 
     assert result.is_ok
     assert backend.query_vector_index.await_args.kwargs == {
-        "audience": VectorIndexAudience.SHARED,
+        "audience": IndexReadAudience.SHARED,
         "viewer_uid": None,
     }
 
@@ -281,12 +339,14 @@ async def test_learning_aware_search_reads_as_its_user(label: str) -> None:
 
 
 @pytest.mark.asyncio
-async def test_hybrid_search_hands_its_reader_to_the_vector_half() -> None:
+async def test_hybrid_search_hands_its_reader_to_both_halves() -> None:
     service, backend, _ = _service()
 
     await service.hybrid_search("Task", "q", viewer_uid=READER)
     await service.hybrid_search("Task", "q", query_embedding=[0.1], viewer_uid=READER)
 
+    reader = {"audience": IndexReadAudience.OWNER_ONLY, "viewer_uid": READER}
+    assert [c.kwargs for c in backend.query_fulltext_index.await_args_list] == [reader, reader]
     assert [c.kwargs["viewer_uid"] for c in backend.query_vector_index.await_args_list] == [
         READER,
         READER,
@@ -302,7 +362,7 @@ async def test_a_cross_domain_read_answers_a_refused_label_with_nothing() -> Non
     assert result.is_ok
     assert result.value == {"Task": [], "Ku": []}
     assert [c.kwargs["audience"] for c in backend.query_vector_index.await_args_list] == [
-        VectorIndexAudience.SHARED
+        IndexReadAudience.SHARED
     ]
 
 
@@ -336,3 +396,36 @@ async def test_the_search_rung_reads_as_the_requests_user(
     reader = call.kwargs.get("viewer_uid", call.kwargs.get("user_uid"))
     assert reader == READER
     assert call.kwargs["label"] == NeoLabel.TASK.value
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("label", "audience"),
+    [
+        ("Task", IndexReadAudience.OWNER_ONLY),
+        ("Entity", IndexReadAudience.PER_ROW),
+        ("Ku", IndexReadAudience.SHARED),
+    ],
+)
+async def test_the_anchor_is_read_as_its_reader(label: str, audience: IndexReadAudience) -> None:
+    service, backend, _ = _service()
+
+    await service.find_similar_to_node(label, "task.a.one", viewer_uid=READER)
+
+    assert backend.get_node_embedding.await_args.kwargs == {
+        "audience": audience,
+        "viewer_uid": READER,
+    }
+
+
+@pytest.mark.asyncio
+async def test_an_anchor_the_reader_may_not_read_answers_as_a_missing_one() -> None:
+    # The backend answers no row for both: a uid that names nothing, and another
+    # user's node — the service cannot tell them apart, and says not-found.
+    service, backend, _ = _service()
+    backend.get_node_embedding = AsyncMock(return_value=Result.ok([]))
+
+    result = await service.find_similar_to_node("Task", "task.b.one", viewer_uid=READER)
+
+    assert result.is_error
+    assert result.expect_error().category is ErrorCategory.NOT_FOUND
