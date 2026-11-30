@@ -394,7 +394,11 @@ class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
     # Declare dependencies
     @abstractmethod
     def _to_domain_models(
-        self, data_list: builtins.list[Any], dto_class: type[DTOProtocol], model_class: type[T]
+        self,
+        # boundary: mirrors ConversionHelpersMixin._to_domain_models — a row is a dict, a DTO or an object with a __dict__
+        data_list: builtins.list[Any],
+        dto_class: type[DTOProtocol],
+        model_class: type[T],
     ) -> builtins.list[T]:
         """Provided by ConversionHelpersMixin."""
         ...
