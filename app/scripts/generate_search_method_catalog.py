@@ -75,7 +75,7 @@ ARTIFACT_PATH = PROJECT_ROOT / "docs" / "reference" / "SEARCH_SERVICE_METHODS.md
 
 # The nine search services parameterise BaseService with nine different backend
 # protocols and models; the catalog reads only what every one of them shares
-# (``_config``, ``_graph_enrichment_patterns``, the MRO), so neither parameter narrows.
+# (``_config``, the MRO), so neither parameter narrows.
 SearchServiceClass = type[BaseService[Any, Any]]  # boundary: heterogeneous-class-introspection
 
 
@@ -264,7 +264,7 @@ def _config_lines(cls: SearchServiceClass) -> list[str]:
     owner = config.user_ownership_relationship
     ownership = f"`{owner.value}` edge" if owner is not None else "none (shared content)"
     prerequisites = ", ".join(f"`{rel.value}`" for rel in config.prerequisite_relationships)
-    enrichment = cls._graph_enrichment_patterns
+    enrichment = config.graph_enrichment_patterns
     enrichment_text = (
         f"{len(enrichment)} patterns" if enrichment else "none — results carry no `_graph_context`"
     )
@@ -275,7 +275,7 @@ def _config_lines(cls: SearchServiceClass) -> list[str]:
         f"- **Date field:** `{config.date_field}`",
         f"- **Ownership:** {ownership}",
         f"- **Prerequisite edges:** {prerequisites or 'none'}",
-        f"- **Graph enrichment (`_graph_enrichment_patterns`):** {enrichment_text}",
+        f"- **Graph enrichment (`graph_enrichment_patterns`):** {enrichment_text}",
     ]
 
 

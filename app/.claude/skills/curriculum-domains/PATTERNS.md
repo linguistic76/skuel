@@ -16,11 +16,9 @@ class PsCoreService(BaseService["PsOperations", PathStep]):
         dto_class=PathStepDTO,
         model_class=PathStep,
         entity_label="Entity",
-        domain_name="ps",
         search_fields=("title", "intent", "description"),
         search_order_by="updated_at",
         category_field="nous",  # NOUS topic membership (array — `has` semantics)
-        content_field="description",
     )
 ```
 

@@ -83,7 +83,6 @@ class EventsSearchService(BaseService["EventsOperations", Event]):
         dto_class=EventDTO,
         model_class=Event,
         entity_label="Entity",
-        domain_name="events",
         date_field="event_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
         search_order_by="event_date",  # Events ordered by event date, not created_at
@@ -365,13 +364,6 @@ class EventsSearchService(BaseService["EventsOperations", Event]):
             user_uid=user_uid,
             limit=limit,
         )
-
-    # ========================================================================
-    # GRAPH-AWARE FACETED SEARCH
-    # ========================================================================
-    # graph_aware_faceted_search() is inherited from BaseService. This service sets no
-    # _graph_enrichment_patterns, so its results carry no graph-enrichment context.
-    # See: BaseService.graph_aware_faceted_search() for implementation
 
     # ========================================================================
     # INTELLIGENT SEARCH

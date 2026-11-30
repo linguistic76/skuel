@@ -14,7 +14,7 @@ parent/child dicts via ``hierarchy_query_raw``.
 
 REQUIRES (Mixin Dependencies, provided at runtime via BaseService MRO):
     - backend: B (a HierarchicalBackendOperations — CRUD + get_*_raw)
-    - _dto_class / _model_class: the configured conversion classes
+    - _dto_class / _model_class: the DomainConfig's conversion classes, copied at init
     - _to_domain_model: from ConversionHelpersMixin
 
 Scoped to hierarchy-capable services only: its backend bound is
@@ -55,10 +55,9 @@ class HierarchyReadMixin[B: HierarchicalBackendOperations, T: DomainModelProtoco
     def _ensure_conversion_classes(self) -> Result[tuple[type[DTOProtocol], type[T]]]:
         """Return the configured ``(dto_class, model_class)``, narrowed non-None.
 
-        Both are synced from ``DomainConfig`` at init and validated by
-        ``_validate_configuration``; a ``None`` here is a configuration bug for a
-        conversion-capable domain, surfaced as a validation failure instead of an
-        ``AttributeError`` deeper in the call.
+        Both are copied from the service's ``DomainConfig`` by ``BaseService.__init__``;
+        a ``None`` here is a service with no DomainConfig, surfaced as a validation
+        failure instead of an ``AttributeError`` deeper in the call.
         """
         dto_class = self._dto_class
         model_class = self._model_class

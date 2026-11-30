@@ -20,7 +20,7 @@ Part of LpService decomposition (October 24, 2025)
 **Architecture (January 2026 Unified):**
 - Extends BaseService[LpOperations, Lp] for unified infrastructure
 - All Cypher queries delegated to LpBackend methods (typed via LpOperations)
-- Class attributes match unified domain conventions
+- Configured by its DomainConfig, like every BaseService domain
 """
 
 from __future__ import annotations
@@ -63,10 +63,8 @@ class LpCoreService(BaseService["LpOperations", LearningPath]):
         dto_class=LearningPathDTO,
         model_class=LearningPath,
         entity_label="Entity",
-        domain_name="lp",
         search_fields=("title", "description"),  # LP: name→title, goal→description
         search_order_by="updated_at",
-        content_field="description",  # LP goal mapped to Entity description
     )
 
     def __init__(self, backend: LpOperations) -> None:

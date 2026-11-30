@@ -56,7 +56,6 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
     _config = create_activity_domain_config(
         dto_class=TaskDTO,
         model_class=Task,
-        domain_name="tasks",
         date_field="due_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
         entity_label="Entity",
@@ -317,13 +316,6 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
 
         self.logger.debug(f"Found {len(tasks)} assigned tasks for user {user_uid}")
         return Result.ok(tasks)
-
-    # ========================================================================
-    # GRAPH-AWARE FACETED SEARCH
-    # ========================================================================
-    # graph_aware_faceted_search() is inherited from BaseService. This service sets no
-    # _graph_enrichment_patterns, so its results carry no graph-enrichment context.
-    # See: BaseService.graph_aware_faceted_search() for implementation
 
     # ========================================================================
     # INTELLIGENT SEARCH

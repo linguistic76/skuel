@@ -1,7 +1,7 @@
 ---
 title: KU (Knowledge Unit) Domain
 created: 2025-12-04
-updated: 2026-11-14
+updated: 2026-11-30
 status: current
 category: domains
 tags:
@@ -214,19 +214,17 @@ in `core/services/knowledge/user_substance.py` and nowhere else (the table below
 Both `KuCoreService` and `KuSearchService` extend `BaseService`:
 
 ```python
-class KuCoreService(BaseService["BackendOperations[Ku]", Ku]):
-    _dto_class = Ku
-    _model_class = Ku
-    _user_ownership_relationship = None  # Shared curriculum content
-    ...
-
 class KuSearchService(BaseService["BackendOperations[Ku]", Ku]):
-    _dto_class = Ku
-    _model_class = Ku
-    _search_fields = ["title", "content", "description"]
-    _user_ownership_relationship = None  # Shared content
-    ...
+    _config = create_curriculum_domain_config(
+        dto_class=KuDTO,
+        model_class=Ku,
+        search_fields=("title", "description"),
+        category_field="nous",  # NOUS topic membership (array — `has` semantics)
+        entity_label="Ku",
+    )  # user_ownership_relationship=None: shared curriculum content
 ```
+
+`KuCoreService` carries the same config; all its configuration lives there.
 
 ## Service Pattern
 

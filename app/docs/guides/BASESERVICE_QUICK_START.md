@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # BaseService Quick Start Guide
@@ -592,7 +592,6 @@ from core.services.domain_config import create_activity_domain_config
 _config = create_activity_domain_config(
     dto_class=TaskDTO,
     model_class=Task,
-    domain_name="tasks",
     date_field="due_date",
     completed_statuses=("completed",),
 )
@@ -607,7 +606,6 @@ from core.services.domain_config import create_curriculum_domain_config
 _config = create_curriculum_domain_config(
     dto_class=PathStepDTO,
     model_class=PathStep,
-    domain_name="ps",
     search_fields=("title", "intent", "description"),
 )
 ```

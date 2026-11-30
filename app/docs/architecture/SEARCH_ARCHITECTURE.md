@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-11-29
+updated: 2026-11-30
 status: current
 category: architecture
 tags:
@@ -1010,7 +1010,6 @@ class PsSearchService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
         dto_class=PathStepDTO,
         model_class=PathStep,
-        domain_name="ps",
         search_fields=("title", "intent", "description"),
         category_field="nous",  # NOUS topic membership (array — `has` semantics)
     )
@@ -1095,25 +1094,21 @@ Key design: **query text is OPTIONAL** — filter-only search is valid, end to e
 
 ## Domain-Specific Graph Search
 
-A search result's `_graph_context` is built by `graph_aware_faceted_search` from the service's
-own `_graph_enrichment_patterns`. Only `ExerciseService` and `RevisedExerciseService` set them; the
-six Activity search services set none, so a Task, Goal, Habit, Event, Choice or Principle result
-carries no `_graph_context`. The Activity rows below are the keys their `DomainConfig` computes from
-the relationship registry (`graph_enrichment_patterns`), a field nothing reads today (registered in
-[Activity Links Arc — Registered Residuals](../roadmap/activity-links-registered-residuals.md) § Search enrichment).
+A search result's `_graph_context` is built by `graph_aware_faceted_search` from its domain's
+`DomainConfig.graph_enrichment_patterns`: for each pattern, the uid and title of every one-hop
+neighbour, under the pattern's context name. Two configs set patterns; every other domain's
+results carry no `_graph_context`:
 
 | Domain | Graph Context Fields |
 |--------|---------------------|
-| KU | prerequisites, enables, supporting_goals |
-| Tasks | applied_knowledge, contributing_goals, blocked_by |
-| Goals | required_knowledge, contributing_tasks, contributing_events, celebrating_events, affecting_choices, sub_goals |
-| Habits | reinforced_knowledge, supported_goals |
-| Events | applied_knowledge, supported_goals, celebrated_goals |
-| Choices | informed_by_knowledge, informing_principles, informing_habits |
-| Principles | grounding_knowledge, supported_goals, informed_choices |
-| Exercise | required_knowledge, for_groups, submissions (incoming) |
-| RevisedExercise | responds_to_feedback, revises_exercise, submissions (incoming) |
-| Submission | fulfills_exercise, reports_received (incoming) |
+| Exercise | required_knowledge, submissions (incoming) |
+| RevisedExercise | responds_to_feedback, revises_exercise, submissions (incoming, `FULFILLS_EXERCISE` or `FULFILLS_REVISED_EXERCISE`) |
+
+The neighbours carry no ownership or publication wall: an Exercise result lists every
+submission's title, whoever wrote it. `generate_graph_enrichment(label)` derives a domain's
+patterns from the relationship registry; no config uses it, and the wall is the first step of
+wiring any. Measured blockers and the paths that reach these two:
+[Activity Links Arc — Registered Residuals](../roadmap/activity-links-registered-residuals.md) § Search enrichment.
 
 ---
 

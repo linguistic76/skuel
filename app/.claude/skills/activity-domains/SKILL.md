@@ -33,7 +33,7 @@ The 6 Activity Domains share one shape — seven common sub-services: `core`, `s
 Each service surfaces **two** label attributes via `DomainConfig`, with distinct responsibilities:
 
 1. **`entity_label`** — Neo4j base-label for multi-label Cypher matching. All 6 Activity Domains set this to `"Entity"` (matches `:Entity:Task`, `:Entity:Habit`, … via the unified `:Entity` base label). Curriculum domains similarly use `"Entity"` (PathStep, LearningPath, Exercise, RevisedExercise) or `"Ku"`.
-2. **`config_lookup_label`** — key for `LABEL_CONFIGS` registry lookup. Defaults to `model_class.__name__` (`"Task"`, `"Goal"`, `"Habit"`, …) and is used by `context_operations_mixin.get_with_context()` to fetch the domain-specific `DomainRelationshipConfig`. Also used by factory functions (`create_activity_domain_config`, `create_curriculum_domain_config`) to generate `graph_enrichment_patterns` and `prerequisite_relationships`.
+2. **`config_lookup_label`** — key for `LABEL_CONFIGS` registry lookup. Defaults to `model_class.__name__` (`"Task"`, `"Goal"`, `"Habit"`, …) and is read by the not-found errors, the target label of `get_by_relationship` and the service logs. Also used by the factory functions (`create_activity_domain_config`, `create_curriculum_domain_config`) to generate `prerequisite_relationships`.
 
 Each Activity Domain has its own `LABEL_CONFIGS` entry, and both factories (`create_activity_domain_config`, `create_curriculum_domain_config`) raise `ValueError` if the `config_lookup_label` is missing from `LABEL_CONFIGS`. Decision record: [ADR-056 Service-Layer Label Split](../../../docs/decisions/ADR-056-service-layer-label-split.md).
 

@@ -43,12 +43,13 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
     Required attributes from composing class:
         backend: B - Backend implementation
         logger: FilteringBoundLogger - For debug logging
-        entity_label: str - Neo4j base-label for Cypher matching (e.g., "Entity", "Ku")
+        entity_label: str - the DomainConfig's Neo4j base label (e.g., "Entity", "Ku"); no
+            method here reads it — the backend's own label decides what Cypher matches
         config_lookup_label: str - LABEL_CONFIGS registry key (e.g., "Task", "PathStep"),
             used for domain-specific logs.
         service_name: str - For error messages
-        _dto_class: type[DTOProtocol] - DTO class
-        _model_class: type[T] - Domain model class
+        _dto_class: type[DTOProtocol] - the config's DTO class, copied by BaseService.__init__
+        _model_class: type[T] - the config's model class, copied by BaseService.__init__
         _to_domain_models: Conversion method
         _get_config_value: Config accessor method
     """
@@ -184,14 +185,14 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         Returns:
             Result containing list of domain model instances
         """
-        dto_class = self._get_config_value("dto_class")
-        model_class = self._get_config_value("model_class")
+        dto_class = self._dto_class
+        model_class = self._model_class
 
         if dto_class is None or model_class is None:
             return Result.fail(
                 Errors.system(
                     message=f"{self.service_name} must configure dto_class and model_class "
-                    "via DomainConfig or class attributes",
+                    "in its DomainConfig",
                     operation="get_user_items_in_range",
                 )
             )
@@ -245,7 +246,8 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         if self._dto_class is None or self._model_class is None:
             return Result.fail(
                 Errors.system(
-                    message=f"{self.service_name} must configure _dto_class and _model_class",
+                    message=f"{self.service_name} must configure dto_class and model_class "
+                    "in its DomainConfig",
                     operation="get_upcoming",
                 )
             )
@@ -298,7 +300,8 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         if self._dto_class is None or self._model_class is None:
             return Result.fail(
                 Errors.system(
-                    message=f"{self.service_name} must configure _dto_class and _model_class",
+                    message=f"{self.service_name} must configure dto_class and model_class "
+                    "in its DomainConfig",
                     operation="get_overdue",
                 )
             )
@@ -346,7 +349,8 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         if self._dto_class is None or self._model_class is None:
             return Result.fail(
                 Errors.system(
-                    message=f"{self.service_name} must configure _dto_class and _model_class",
+                    message=f"{self.service_name} must configure dto_class and model_class "
+                    "in its DomainConfig",
                     operation="get_active",
                 )
             )

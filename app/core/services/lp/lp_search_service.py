@@ -44,10 +44,10 @@ class LpSearchService(BaseService["LpOperations", LearningPath]):
     SearchRouter and unified search infrastructure.
 
     Inherited Methods (from BaseService):
-    - search(query, limit) - Text search on _search_fields
+    - search(query, limit) - Text search on the config's search_fields
     - get_by_relationship(related_uid, relationship_type, direction)
     - get_by_status(status, limit) - Filter by status
-    - graph_aware_faceted_search(request) - Rich graph context search
+    - graph_aware_faceted_search(request) - Faceted search (its config sets no enrichment patterns)
     - get_with_content(uid) - Entity with full content
     - get_prerequisites(uid, depth) - Prerequisite chain
     - get_enables(uid, depth) - What this enables
@@ -72,10 +72,8 @@ class LpSearchService(BaseService["LpOperations", LearningPath]):
         dto_class=LearningPathDTO,
         model_class=LearningPath,
         entity_label="Entity",
-        domain_name="lp",
         search_fields=("title", "description"),  # LP: name→title, goal→description
         search_order_by="updated_at",
-        content_field="description",  # LP goal mapped to Entity description
     )
 
     def __init__(self, backend: LpOperations) -> None:

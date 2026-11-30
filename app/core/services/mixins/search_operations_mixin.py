@@ -37,7 +37,7 @@ and skips a key the model lacks.
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from core.models.enums import EntityStatus, SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
@@ -68,7 +68,8 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
     Required attributes from composing class:
         backend: B - Backend implementation
         logger: FilteringBoundLogger - For debug logging
-        entity_label: str - Neo4j base-label for Cypher matching (e.g., "Entity", "Ku")
+        entity_label: str - the DomainConfig's Neo4j base label (e.g., "Entity", "Ku"); no
+            method here reads it — the backend's own label decides what Cypher matches
         config_lookup_label: str - LABEL_CONFIGS registry key (e.g., "Task", "PathStep").
             Used for domain-specific target_label filters and log/_domain strings.
         service_name: str - For error messages
@@ -77,11 +78,10 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         category_field: str - Field for categorization (DomainConfig-resolved property)
         search_visibility: SearchVisibility - Scoping declaration (DomainConfig-resolved property)
         ownership_property: str - OWNER_ONLY scoping property (DomainConfig-resolved property)
-        _dto_class: type[DTOProtocol] - DTO class
-        _model_class: type[T] - Domain model class
-        _graph_enrichment_patterns: tuple - Graph enrichment config
+        graph_enrichment_patterns: tuple - faceted-result neighbours (DomainConfig-resolved property)
+        _dto_class: type[DTOProtocol] - the config's DTO class, copied by BaseService.__init__
+        _model_class: type[T] - the config's model class, copied by BaseService.__init__
         _to_domain_models: Conversion method
-        _get_config_value: Config accessor method
     """
 
     # Type hints for attributes that must be provided by composing class
@@ -90,9 +90,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
     service_name: str
     _dto_class: type[DTOProtocol] | None
     _model_class: type[T] | None
-    _graph_enrichment_patterns: ClassVar[
-        tuple[tuple[str, str, str] | tuple[str, str, str, str], ...]
-    ]
 
     @property
     @abstractmethod
@@ -121,30 +118,32 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
     @property
     @abstractmethod
     def category_field(self) -> str:
-        """DomainConfig-resolved category field — provided by composing class.
-
-        The old raw ``_category_field`` class attribute bypassed DomainConfig —
-        domains configuring ``category_field`` via config (e.g. Goals ``"domain"``)
-        were silently ignored by category queries.
-        """
+        """DomainConfig-resolved category field (e.g. Goals ``"domain"``) — provided by composing class."""
         ...
 
     @property
     @abstractmethod
     def search_fields(self) -> tuple[str, ...]:
-        """DomainConfig-resolved search fields — provided by composing class.
-
-        Same bug class as ``category_field``: the raw ``_search_fields``
-        class attribute bypassed DomainConfig, so domains configuring custom
-        fields (e.g. UserEntry ``content``/``processed_content``) silently
-        searched only the ``("title", "description")`` default.
-        """
+        """DomainConfig-resolved search fields (e.g. UserEntry ``content``/``processed_content``)
+        — provided by composing class."""
         ...
 
     @property
     @abstractmethod
     def search_order_by(self) -> str:
         """DomainConfig-resolved sort field — provided by composing class."""
+        ...
+
+    @property
+    @abstractmethod
+    def graph_enrichment_patterns(
+        self,
+    ) -> tuple[tuple[str, str, str] | tuple[str, str, str, str], ...]:
+        """DomainConfig-resolved faceted-search enrichment patterns — provided by composing class.
+
+        Each is ``(relationship, target_label, context_name[, direction])``; empty for
+        every domain whose config sets none.
+        """
         ...
 
     @property
@@ -175,11 +174,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         """Conversion method - provided by ConversionHelpersMixin."""
         ...
 
-    @abstractmethod
-    def _get_config_value(self, attr_name: str, default: Any = None) -> Any:
-        """Config accessor - must be provided by composing class."""
-        ...
-
     # ========================================================================
     # CONFIGURATION VALIDATION
     # ========================================================================
@@ -203,7 +197,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
             return Result.fail(
                 Errors.validation(
                     message=f"{self.service_name} is not configured for search operations. "
-                    "Set _dto_class and _model_class via DomainConfig or class attributes.",
+                    "Set dto_class and model_class in the service's DomainConfig.",
                     field="configuration",
                     user_message="Search is not available for this entity type",
                 )
@@ -258,7 +252,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         User-scoped title/description search with optional UID exclusions.
 
         Wraps ``search()`` (which already respects ``user_uid`` and the
-        configured ``_search_fields``) and post-filters excluded UIDs.
+        configured ``search_fields``) and post-filters excluded UIDs.
 
         Args:
             query: Search string (case-insensitive).
@@ -267,7 +261,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
             exclude: UIDs to filter out of the result.
 
         Returns:
-            Result containing matching entities sorted by ``_search_order_by`` desc.
+            Result containing matching entities sorted by ``search_order_by`` desc.
         """
         exclude = exclude or set()
         fetch_limit = limit + len(exclude)
@@ -292,7 +286,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
             user_uid: Optional user UID to scope results to owner
 
         Returns:
-            Result containing matching entities sorted by _search_order_by DESC
+            Result containing matching entities sorted by search_order_by DESC
         """
         if not query:
             return Result.fail(Errors.validation(message="Search query is required", field="query"))
@@ -463,25 +457,17 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
                 Errors.validation(message="At least one tag is required", field="tags")
             )
 
-        dto_class = self._get_config_value("dto_class")
-        model_class = self._get_config_value("model_class")
-        search_order_by = self._get_config_value("search_order_by", "created_at")
-
-        if dto_class is None or model_class is None:
-            return Result.fail(
-                Errors.system(
-                    message=f"{self.service_name} must configure dto_class and model_class "
-                    "via DomainConfig or class attributes to use search_by_tags()",
-                    operation="search_by_tags",
-                )
-            )
+        config_result = self._ensure_configured_for_search()
+        if config_result.is_error:
+            return Result.fail(config_result)
+        dto_class, model_class = config_result.value
 
         result = await self.backend.array_any_match_raw(
             "tags",
             tags,
             match_all=match_all,
             limit=limit,
-            order_by=search_order_by,
+            order_by=self.search_order_by,
             order_desc=True,
             user_uid=user_uid,
             visibility=self.search_visibility,
@@ -569,8 +555,8 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         1. Visibility scoping per the domain's search_visibility declaration
            (OWNER_ONLY: ownership MATCH; PUBLIC: the publication gate only)
         2. Property filters from request.to_property_filters()
-        3. Text search on _search_fields
-        4. Graph pattern enrichment from _graph_enrichment_patterns
+        3. Text search on search_fields
+        4. Graph pattern enrichment from graph_enrichment_patterns
         5. Relationship filters from request.to_relationship_filters()
         6. Tag facet (tags_contain ANY/ALL), sort (SearchSortOrder), offset
 
@@ -618,7 +604,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
             user_uid,
             search_fields=self.search_fields,
             search_order_by=self.search_order_by,
-            graph_enrichment_patterns=self._graph_enrichment_patterns,
+            graph_enrichment_patterns=self.graph_enrichment_patterns,
             property_filters=property_filters,
             query_text=query_text,
             relationship_filters=relationship_filters,
@@ -643,7 +629,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
             result_dict["_domain"] = self.entity_type_value
 
             graph_context: dict[str, Any] = {}
-            for pattern in self._graph_enrichment_patterns:
+            for pattern in self.graph_enrichment_patterns:
                 context_name = pattern[2]
                 context_list = record.get(f"{context_name}_list", [])
                 filtered_list = [

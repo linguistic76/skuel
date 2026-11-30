@@ -77,7 +77,6 @@ class ChoicesSearchService(BaseService["ChoicesOperations", Choice]):
     _config = create_activity_domain_config(
         dto_class=ChoiceDTO,
         model_class=Choice,
-        domain_name="choices",
         date_field="decision_deadline",
         completed_statuses=(EntityStatus.COMPLETED.value,),
     )
@@ -212,13 +211,6 @@ class ChoicesSearchService(BaseService["ChoicesOperations", Choice]):
         return Result.ok(choices)
 
     # get_by_category() and list_user_categories() - inherited from BaseService
-
-    # ========================================================================
-    # GRAPH-AWARE FACETED SEARCH
-    # ========================================================================
-    # graph_aware_faceted_search() is inherited from BaseService. This service sets no
-    # _graph_enrichment_patterns, so its results carry no graph-enrichment context.
-    # See: BaseService.graph_aware_faceted_search() for implementation
 
     # ========================================================================
     # INTELLIGENT SEARCH

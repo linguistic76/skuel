@@ -1,6 +1,6 @@
 ---
 title: SearchService Pattern for Activity Domains
-updated: 2026-11-29
+updated: 2026-11-30
 category: patterns
 related_skills:
 - base-analytics-service
@@ -82,7 +82,7 @@ class DomainSearchOperations(Protocol[T]):
 
 | Method | Purpose | Configuration |
 |--------|---------|---------------|
-| `search()` | Text search on configurable fields | `_search_fields`, `_search_order_by` |
+| `search()` | Text search on configurable fields | DomainConfig `search_fields`, `search_order_by` |
 | `get_by_relationship()` | Graph traversal queries | Uses `_dto_class`, `_model_class` |
 | `get_by_status()` | Filter by status field | Generic implementation |
 | `get_by_category()` | Filter by category field | Uses DomainConfig `category_field` |
@@ -90,24 +90,21 @@ class DomainSearchOperations(Protocol[T]):
 | `get_prerequisites()` | Traverse prerequisite chains | Uses `_prerequisite_relationships` |
 | `get_enables()` | Traverse enables chains | Walks the same `_prerequisite_relationships` edges, incoming |
 
-### Class Attributes for Configuration
+### Configuration lives in DomainConfig
 
 ```python
 class GoalsSearchService(BaseService[GoalsOperations, Goal]):
-    # Required for all inherited methods
-    _dto_class = GoalDTO
-    _model_class = Goal
-
-    # Optional overrides (defaults shown)
-    _search_fields = ["title", "description"]  # Fields for text search
-    _search_order_by = "created_at"            # Sort order for results
-    # category_field is DomainConfig-only (the raw _category_field class attribute
-    # was deleted 2026-06-10 — it silently bypassed DomainConfig)
-
-    # Prerequisite chains are NOT class attributes: BaseService.__init__ syncs
-    # _prerequisite_relationships (tuple[RelationshipName, ...]) from DomainConfig,
-    # which reads the domain's prerequisite_relationship_names declaration in
-    # core/models/relationship_registry.py.
+    _config = create_activity_domain_config(
+        dto_class=GoalDTO,
+        model_class=Goal,
+        date_field="target_date",
+        # Optional overrides (defaults shown)
+        search_fields=("title", "description"),  # Fields for text search
+        search_order_by="created_at",            # Sort order for results
+    )
+    # BaseService.__init__ copies dto_class, model_class and prerequisite_relationships
+    # onto _dto_class, _model_class and _prerequisite_relationships; every other setting
+    # is read from the config. No class attribute stands in for a config field.
 ```
 
 ### When to Override
@@ -181,7 +178,6 @@ not change routed search (that gap made principles unfindable by `statement`).
 _config = create_activity_domain_config(
     dto_class=PrincipleDTO,
     model_class=Principle,
-    domain_name="principles",
     search_fields=("title", "statement", "description"),
 )
 ```
@@ -360,10 +356,11 @@ SearchRouter (uses _GRAPH_AWARE_DOMAINS — all 12 searchable domains):
 - Visibility scoping per each domain's `DomainConfig.search_visibility` (`OWNER_ONLY` / `PUBLIC`) via `build_search_visibility_clause()`
 - Property filters from SearchRequest
 - **SearchRequest graph patterns** (`ready_to_learn`, `supports_goals`, etc.)
-- Graph pattern enrichment with domain-specific relationships
-- `_graph_context` field with relationship summaries
+- Graph pattern enrichment from the config's `graph_enrichment_patterns`: a `_graph_context`
+  field on each result for the two domains whose configs set patterns (Exercise,
+  RevisedExercise); none on the other ten
 
-**BaseService Configuration:** all configuration lives on **DomainConfig** (the single source of truth) — `graph_enrichment_patterns`, `user_ownership_relationship` (None for shared content → `SearchVisibility.PUBLIC`), `search_fields`, etc. The old per-class `_user_ownership_relationship` / `_graph_enrichment_patterns` ClassVars are gone.
+**BaseService Configuration:** all configuration lives on **DomainConfig** (the single source of truth) — `graph_enrichment_patterns` (set by Exercise and RevisedExercise only), `user_ownership_relationship` (None for shared content → `SearchVisibility.PUBLIC`), `search_fields`, etc. No class attribute stands in for a config field.
 
 ## Curriculum Domain Search Services
 

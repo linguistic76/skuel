@@ -27,7 +27,6 @@ from typing import TYPE_CHECKING, Any
 
 from core.models.protocols import DomainModelProtocol, DTOProtocol
 from core.models.type_hints import UserUID
-from core.ports import BackendOperations
 from core.utils.dto_converters import (
     to_domain_model as _to_domain_model_fn,
 )
@@ -40,7 +39,7 @@ if TYPE_CHECKING:
     import builtins
 
 
-class ConversionHelpersMixin[B: BackendOperations, T: DomainModelProtocol]:
+class ConversionHelpersMixin[T: DomainModelProtocol]:
     """
     Mixin providing DTO conversion and validation helpers.
 

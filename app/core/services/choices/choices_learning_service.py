@@ -43,7 +43,6 @@ class ChoicesLearningService(BaseService["ChoicesOperations", Choice]):
     _config = create_activity_domain_config(
         dto_class=ChoiceDTO,
         model_class=Choice,
-        domain_name="choices",
         date_field="decision_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
     )

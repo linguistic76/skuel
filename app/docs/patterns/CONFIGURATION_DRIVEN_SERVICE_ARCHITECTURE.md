@@ -1,6 +1,6 @@
 ---
 title: Configuration-Driven Service Architecture
-updated: 2026-10-25
+updated: 2026-11-30
 category: patterns
 related_skills:
 - base-analytics-service
@@ -56,7 +56,6 @@ class TasksSearchService(BaseService[TasksOperations, Task]):
     _config = create_activity_domain_config(
         dto_class=TaskDTO,
         model_class=Task,
-        domain_name="tasks",
         date_field="due_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
     )
@@ -82,7 +81,6 @@ class TasksSearchService(BaseService[TasksOperations, Task]):
     _config = create_activity_domain_config(
         dto_class=TaskDTO,                 # Required: DTO class
         model_class=Task,                  # Required: Domain model class
-        domain_name="tasks",               # Required: Logger name
         date_field="due_date",             # Optional: Default "created_at"
         completed_statuses=(EntityStatus.COMPLETED.value,),
         category_field="category",         # Optional: Default "category"
@@ -100,7 +98,6 @@ class PsSearchService(BaseService[BackendOperations[Ls], Ls]):
     _config = create_curriculum_domain_config(
         dto_class=LsDTO,
         model_class=Ls,
-        domain_name="ps",
         search_fields=("title", "description", "content"),
         category_field="domain",           # Curriculum uses "domain"
         # user_ownership_relationship=None automatically set (shared content)
@@ -123,12 +120,12 @@ onto the service instance.
 ### Graph Enrichment Configuration
 
 ```python
-    # Graph enrichment patterns for faceted search
-    _graph_enrichment_patterns: ClassVar[list[tuple[str, str, str, str]]] = [
+    # Graph enrichment patterns for faceted search: a DomainConfig field, passed in _config
+    graph_enrichment_patterns=(
         # (relationship_type, target_label, context_field, direction)
         ("CONTAINS_KNOWLEDGE", "Ku", "knowledge_units", "outgoing"),
         ("HAS_STEP", "Lp", "learning_paths", "incoming"),
-    ]
+    ),
 ```
 
 ---
@@ -147,9 +144,7 @@ class PsSearchService(BaseService["BackendOperations[Ls]", Ls]):
     _dto_class = PathStepDTO
     _model_class = Ls
 
-    # Search
-    _search_fields: ClassVar[list[str]] = ["title", "intent", "description"]
-    _search_order_by: str = "updated_at"
+    # Search: search_fields / search_order_by are DomainConfig fields, set in _config
 
     # Ownership (None = shared curriculum content)
     _user_ownership_relationship: ClassVar[str | None] = None
@@ -158,12 +153,7 @@ class PsSearchService(BaseService["BackendOperations[Ls]", Ls]):
     _content_field: str = "description"
     # (prerequisite relationships come from DomainConfig / the relationship registry)
 
-    # Graph enrichment
-    _graph_enrichment_patterns: ClassVar[list[tuple[str, str, str, str]]] = [
-        ("CONTAINS_KNOWLEDGE", "Ku", "knowledge_units", "outgoing"),
-        ("HAS_STEP", "Lp", "learning_paths", "incoming"),
-        ("REQUIRES_STEP", "Ls", "prerequisites", "outgoing"),
-    ]
+    # Graph enrichment: DomainConfig.graph_enrichment_patterns (the PathStep config sets none)
 ```
 
 ---
@@ -183,13 +173,12 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
     _config = create_activity_domain_config(
         dto_class=TaskDTO,
         model_class=Task,
-        domain_name="tasks",
         date_field="due_date",
         completed_statuses=("completed",),
     )
 
     # Additional configuration if needed
-    # _search_fields = ["title", "description", "notes"]  # Override default
+    # search_fields=("title", "description", "notes") in the factory call overrides the default
 ```
 
 ---
@@ -231,7 +220,7 @@ entity = await service.get_with_content(uid)
 
 ### Graph-Aware Search
 
-Enabled when `_graph_enrichment_patterns` is configured:
+Enabled when the config's `graph_enrichment_patterns` is set (Exercise, RevisedExercise):
 
 ```python
 # Search with graph context in results

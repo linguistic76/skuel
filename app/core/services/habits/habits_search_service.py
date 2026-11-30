@@ -81,7 +81,6 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
         dto_class=HabitDTO,
         model_class=Habit,
         entity_label="Entity",
-        domain_name="habits",
         date_field="created_at",  # Habits don't have due_date, use created_at
         completed_statuses=(EntityStatus.COMPLETED.value,),
         category_field="habit_category",  # Habits store category as 'habit_category'
@@ -530,13 +529,6 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
         active_habits = self._to_domain_models(result.value, HabitDTO, Habit)
         self.logger.debug(f"Found {len(active_habits)} active habits for user {user_uid}")
         return Result.ok(active_habits)
-
-    # ========================================================================
-    # GRAPH-AWARE FACETED SEARCH
-    # ========================================================================
-    # graph_aware_faceted_search() is inherited from BaseService. This service sets no
-    # _graph_enrichment_patterns, so its results carry no graph-enrichment context.
-    # See: BaseService.graph_aware_faceted_search() for implementation
 
     # ========================================================================
     # INTELLIGENT SEARCH

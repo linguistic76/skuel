@@ -185,7 +185,6 @@ class EventsService(
     _config = create_activity_domain_config(
         dto_class=EventDTO,
         model_class=Event,
-        domain_name="events",
         date_field="event_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
     )

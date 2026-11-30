@@ -85,7 +85,6 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
     _config = create_activity_domain_config(
         dto_class=PrincipleDTO,
         model_class=Principle,
-        domain_name="principles",
         date_field="created_at",
         completed_statuses=(),  # Principles don't have completion status
         search_fields=("title", "statement", "description"),
@@ -95,7 +94,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
     # ========================================================================
     # DOMAIN SEARCH OPERATIONS PROTOCOL IMPLEMENTATION
     # ========================================================================
-    # search() - inherited from BaseService using _dto_class, _model_class, _search_fields
+    # search() - inherited from BaseService using _dto_class, _model_class and the config's search_fields
 
     @with_error_handling("get_by_status", error_type="database")
     async def get_by_status(
@@ -423,13 +422,6 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
 
         self.logger.debug(f"Found {len(principles)} principles related to {principle_uid}")
         return Result.ok(principles)
-
-    # ========================================================================
-    # GRAPH-AWARE FACETED SEARCH
-    # ========================================================================
-    # graph_aware_faceted_search() is inherited from BaseService. This service sets no
-    # _graph_enrichment_patterns, so its results carry no graph-enrichment context.
-    # See: BaseService.graph_aware_faceted_search() for implementation
 
     # ========================================================================
     # INTELLIGENT SEARCH
