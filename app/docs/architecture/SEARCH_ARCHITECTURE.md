@@ -395,7 +395,8 @@ response = await search_router.faceted_search(request, user_uid)
      (`OWNER_ONLY`: ownership MATCH; `PUBLIC`: the publication gate only)
    - Property filters from `SearchRequest`
    - Graph pattern filters (`ready_to_learn`, `supports_goals`, etc.)
-4. Enriches results with `_graph_context` (prerequisites, enables, relationships, learning state)
+4. Attaches `_graph_context` (one-hop neighbours) for the two domains whose configs set
+   enrichment patterns — Exercise, RevisedExercise; see § Domain-Specific Graph Search
 
 **UI Mapping:** "Graph Relationships" sidebar section — Ready to Learn, Builds on Mastered, In Active Path, Supports Goals, Builds on Habits, Applied Recently, Aligned with Principles, Next Logical Step
 
@@ -408,7 +409,7 @@ request = SearchRequest(
     supports_goals=True,
 )
 response = await search_router.faceted_search(request, user_uid)
-# Results include _graph_context with relationship summaries
+# A Task result carries no _graph_context: the Task config sets no enrichment patterns
 ```
 
 ---
@@ -431,8 +432,8 @@ response = await search_router.faceted_search(request, user_uid)
 - NOT part of any search query — `SearchRouter` never builds a `UserContext`,
   so searching stays fast and adds no MEGA-QUERY latency
 - Search gets its per-user awareness a cheaper way: the graph-relationship
-  filters and `_graph_context` enrichment reference `$user_uid` directly
-  inside each domain's own Cypher (see the walkthrough below)
+  filters reference `$user_uid` directly inside each domain's own Cypher
+  (see the walkthrough below)
 - `build_rich(user_uid, window="30d")` extends MEGA-QUERY with activity
   window data — again for intelligence features, not search
 
@@ -517,15 +518,14 @@ WHERE 1=1
       }
   }
 
-// 4. Graph enrichment: pull related nodes so the result card can show
-//    "Graph Context" badges without extra round trips. One OPTIONAL MATCH
-//    per pattern registered for the domain in relationship_registry.py
-//    (Task has ~18 — one shown here).
-OPTIONAL MATCH (entity)-[:APPLIES_KNOWLEDGE]->(applied_knowledge:Entity)
+// 4. Graph enrichment: one OPTIONAL MATCH per pattern in the domain's
+//    DomainConfig.graph_enrichment_patterns. The Task config sets none, so a
+//    Task search has no such clause; an Exercise search adds, for example:
+//    OPTIONAL MATCH (entity)-[:REQUIRES_KNOWLEDGE]->(required_knowledge:Entity)
+//    with collect(DISTINCT {required_knowledge_uid: ..., required_knowledge_title: ...})
+//    in the RETURN.
 
-RETURN entity,
-       collect(DISTINCT {applied_knowledge_uid: applied_knowledge.uid,
-                         applied_knowledge_title: applied_knowledge.title}) as applied_knowledge_list
+RETURN entity
 LIMIT $limit
 ```
 
