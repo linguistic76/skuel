@@ -583,8 +583,8 @@ class PsSearchService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
         dto_class=PathStepDTO,
         model_class=PathStep,
-        search_fields=("title", "description"),
-        category_field="domain",
+        search_fields=("title", "intent", "description"),
+        category_field="nous",  # NOUS topic membership
     )
 ```
 
@@ -592,7 +592,7 @@ class PsSearchService(BaseService["PsOperations", PathStep]):
 
 ### Shared Content Model
 
-Curriculum Domains use `_user_ownership_relationship = None`:
+Curriculum Domains' configs carry `user_ownership_relationship=None` (the curriculum factory's default), so their search visibility is `PUBLIC`:
 - Content is shared (no per-user OWNS relationship)
 - Same KU, PS, LP available to all users
 - User progress tracked separately via LEARNING, MASTERED relationships

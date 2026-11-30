@@ -765,10 +765,10 @@ DomainConfig dataclass
     ├─ search_fields: ("title", "description")   ← Default from factory
     ├─ search_order_by: "created_at"             ← Default from factory
     ├─ category_field: "category"                ← Default from factory
-    ├─ user_ownership_relationship: "OWNS"       ← Default from Activity factory
+    ├─ user_ownership_relationship: OWNS         ← Set by the Activity factory
     ├─ date_field: "due_date"                    ← Provided
     ├─ completed_statuses: ("completed",)        ← Provided
-    └─ ... (14+ more fields)
+    └─ ... (the rest of DomainConfig's fields)
     │
     ▼
 BaseService._get_config_value("search_fields")
@@ -784,7 +784,7 @@ BaseService._get_config_value("search_fields")
 
 ### Key Architectural Patterns
 
-1. **Mixin Composition** — 7 focused mixins provide 100+ methods to `BaseService`
+1. **Mixin Composition** — 6 focused mixins provide 100+ methods to `BaseService`
 2. **Facade Pattern** — 1 facade per domain delegates to 7–14 specialized sub-services
 3. **Explicit Delegation** — Facade services have explicit `async def` delegation methods (not dynamic generation)
 4. **Factory Pattern** — `create_common_sub_services()` builds the common sub-services for every Activity Domain from the registry: core/search/relationships/event_handler/learning always, intelligence where the domain's config names a class, knowledge_intelligence passed through. The shared shape is the contract for interconnectivity — see `.claude/skills/activity-domains/SKILL.md` § "Harmony Without Over-Generalization".

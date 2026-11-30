@@ -13,7 +13,7 @@ related_docs:
 
 # Service Consolidation Patterns
 
-Nine patterns to reduce boilerplate in SKUEL services. Includes the explicit delegation pattern (February 2026) that replaced FacadeDelegationMixin, saving 2,422 lines across all 9 facade services. Patterns 7-9 added April 2026.
+Eight patterns to reduce boilerplate in SKUEL services, among them the explicit delegation methods every facade uses (§ 3). Every sample on this page runs as written.
 
 ## Quick Start
 
@@ -29,7 +29,7 @@ For hands-on implementation:
 
 ---
 
-**Migration Status:** ✅ **100% Complete** (January 2026) - All 34 BaseService subclasses migrated to DomainConfig across all domains (Activity: 25, Curriculum: 2, Content: 3, Assignments: 3, Infrastructure: 1). See [Migration Guide](../migrations/DOMAINCONFIG_MIGRATION_COMPLETE.md).
+**History:** the services' move onto `DomainConfig` is recorded in the [migration record](../migrations/DOMAINCONFIG_MIGRATION_COMPLETE.md).
 
 ---
 
@@ -58,19 +58,27 @@ Never promote a capability only one domain uses into a common sub-service. Never
 
 ## 1. DomainConfig Dataclass
 
-**Status:** ✅ Production (January 2026)
+**Status:** ✅ Production
 
-A service's configuration is one immutable object, set as the class attribute `_config`.
+A service's configuration is one immutable `DomainConfig`, set as the class attribute `_config`
+and read by the six `BaseService` mixins. Its fields (with their defaults and readers), the two
+factories, how a service reads its config, and what stays a class attribute:
+[CONFIGURATION_DRIVEN_SERVICE_ARCHITECTURE.md](CONFIGURATION_DRIVEN_SERVICE_ARCHITECTURE.md).
 
 ```python
+from core.models.enums import EntityStatus
+from core.models.task.task import Task
+from core.models.task.task_dto import TaskDTO
+from core.services.base_service import BaseService
 from core.services.domain_config import create_activity_domain_config
 
-class TasksSearchService(BaseService[TasksOperations, Task]):
+
+class TasksSearchService(BaseService["TasksOperations", Task]):
     _config = create_activity_domain_config(
         dto_class=TaskDTO,
         model_class=Task,
         date_field="due_date",
-        completed_statuses=("completed",),
+        completed_statuses=(EntityStatus.COMPLETED.value,),
     )
 ```
 
@@ -82,91 +90,110 @@ Use the appropriate factory for your domain type:
 
 | Factory | Use For | Key Difference |
 |---------|---------|----------------|
-| `create_activity_domain_config()` | Tasks, Goals, Habits, Events, Choices, Principles | `user_ownership_relationship="OWNS"` |
-| `create_curriculum_domain_config()` | KU, PS, LP, MOC | `user_ownership_relationship=None` (shared content) |
+| `create_activity_domain_config()` | Tasks, Goals, Habits, Events, Choices, Principles | `user_ownership_relationship=RelationshipName.OWNS` (search is `OWNER_ONLY`) |
+| `create_curriculum_domain_config()` | Ku, PathStep, LearningPath | `user_ownership_relationship=None` unless passed (search is `PUBLIC`) |
+
+A service outside both families builds `DomainConfig` directly: the Exercise, RevisedExercise, UserEntry, Group, Interaction, FormTemplate, FormSubmission and `ContentEnrichmentService` services.
 
 ### Activity Domain Factory
 
 ```python
+from core.models.task.task import Task
+from core.models.task.task_dto import TaskDTO
 from core.services.domain_config import create_activity_domain_config
 
 _config = create_activity_domain_config(
-    dto_class=TaskDTO,              # Required: DTO class
-    model_class=Task,               # Required: Domain model class
-    date_field="due_date",          # Optional: Default "created_at"
+    dto_class=TaskDTO,  # Required: DTO class
+    model_class=Task,  # Required: Domain model class
+    date_field="due_date",  # Optional: Default "created_at"
     completed_statuses=("completed",),  # Optional: Status values for completion
-    category_field="category",      # Optional: Default "category"
+    category_field="category",  # Optional: Default "category"
     search_fields=("title", "description"),  # Optional: Default ("title", "description")
-    search_order_by="created_at",   # Optional: Default "created_at"
+    search_order_by="created_at",  # Optional: Default "created_at"
 )
 ```
 
 ### Curriculum Domain Factory
 
 ```python
+from core.models.pathways.path_step import PathStep
+from core.models.pathways.path_step_dto import PathStepDTO
 from core.services.domain_config import create_curriculum_domain_config
 
 _config = create_curriculum_domain_config(
-    dto_class=CurriculumDTO,
-    model_class=Curriculum,
-    search_fields=("title", "content", "description"),  # PathStep has more searchable fields
-    search_order_by="updated_at",   # Curriculum sorts by update time
-    category_field="domain",        # Curriculum uses 'domain' not 'category'
+    dto_class=PathStepDTO,
+    model_class=PathStep,
+    search_fields=("title", "intent", "description"),  # PathStep searches its intent too
+    category_field="nous",  # PathStep groups by NOUS topic (the factory's default is "domain")
 )
+assert _config.search_order_by == "updated_at"  # the curriculum factory's default
 ```
 
 ### DomainConfig Fields Reference
 
-| Field | Type | Default | Purpose |
-|-------|------|---------|---------|
-| `dto_class` | `type` | Required | DTO class for this domain |
-| `model_class` | `type` | Required | Domain model class |
-| `entity_label` | `str \| None` | Auto-inferred | Neo4j base-label for multi-label Cypher matching (e.g., `"Entity"`, `"Ku"`) |
-| `config_lookup_label` | `str \| None` | `model_class.__name__` | `LABEL_CONFIGS` registry key (e.g., `"Task"`, `"PathStep"`). Split from `entity_label` on 2026-04-21 — separates Neo4j-match concerns from registry-lookup concerns |
-| `date_field` | `str` | `"created_at"` | Field for date range queries |
-| `completed_statuses` | `tuple[str, ...]` | `()` | Status values indicating completion |
-| `search_fields` | `tuple[str, ...]` | `("title", "description")` | Fields for text search |
-| `search_order_by` | `str` | `"created_at"` | Default sort field |
-| `category_field` | `str` | `"category"` | Field for category filtering |
-| `graph_enrichment_patterns` | `tuple[...]` | `()` | One-hop neighbours each faceted-search result carries as `_graph_context`; set by Exercise and RevisedExercise only |
-| `user_ownership_relationship` | `str \| None` | `"OWNS"` | Ownership relationship (None for shared) |
-| `prerequisite_relationships` | `tuple[RelationshipName, ...]` | Auto from registry | Prerequisite relationship types (synced onto the service by `BaseService.__init__`) |
+One table, beside the fields' readers: [CONFIGURATION_DRIVEN_SERVICE_ARCHITECTURE.md § DomainConfig](CONFIGURATION_DRIVEN_SERVICE_ARCHITECTURE.md#domainconfig).
 
 ### Accessing Config Values in BaseService
 
-BaseService reads the config through `_get_config_value()` (no class attribute is consulted) and the config-resolved properties; `__init__` copies `dto_class`, `model_class` and `prerequisite_relationships` onto `_dto_class`, `_model_class` and `_prerequisite_relationships`:
+`BaseService` reads the config through `_get_config_value()` (no class attribute is consulted) and the config-resolved properties; `__init__` copies `dto_class`, `model_class` and `prerequisite_relationships` onto `_dto_class`, `_model_class` and `_prerequisite_relationships`:
 
 ```python
-# Inside a service method
-dto_class = self._get_config_value("dto_class")
-search_fields = self._get_config_value("search_fields")
+from unittest.mock import Mock
+
+from core.services.tasks.tasks_search_service import TasksSearchService
+
+service = TasksSearchService(backend=Mock())
+
+assert service._get_config_value("date_field") == "due_date"
+assert service.search_fields == ("title", "description")  # a config-resolved property
 ```
 
 ---
 
 ## 2. BaseService Mixin Decomposition
 
-Decomposes the monolithic BaseService into 7 focused mixins following Single Responsibility Principle.
+`BaseService` is composed of six focused mixins, one concern each (Single Responsibility Principle).
 
 **Decision context:** See [ADR-031](../decisions/ADR-031-baseservice-mixin-decomposition.md) for the full decomposition rationale.
 
 ### The Problem
 
-BaseService had grown to 2,973 lines handling CRUD, search, graph traversal, ownership, progress tracking, and context enrichment - violating SRP and making changes risky for all 6 Activity Domains.
+When ADR-031 was decided, `BaseService` had grown to 2,973 lines handling CRUD, search, graph traversal, ownership, progress tracking, and context enrichment - violating SRP and making changes risky for all 6 Activity Domains. ADR-031 split it into seven mixins; the user-progress mixin it listed is no longer one of them.
 
 ### The Solution
 
+The class statement of `core/services/base_service.py` (its body elided). Old-style type variables let the update type `U` carry a default, so a service names two type arguments unless it has an update intent of its own:
+
 ```python
-# BaseService now inherits from 7 focused mixins
-class BaseService[B: BackendOperations, T: DomainModelProtocol](
-    ConversionHelpersMixin[T],         # DTO conversion, result handling
-    CrudOperationsMixin[B, T],          # create, get, update, delete, ownership
-    SearchOperationsMixin[B, T],        # search, filtering, graph-aware search
+from typing import Generic, TypeVar
+
+from core.models.protocols import DomainModelProtocol
+from core.models.update_contracts import RawChanges, SupportsToChanges
+from core.ports import BackendOperations
+from core.services.mixins import (
+    ContextOperationsMixin,
+    ConversionHelpersMixin,
+    CrudOperationsMixin,
+    RelationshipOperationsMixin,
+    SearchOperationsMixin,
+    TimeQueryMixin,
+)
+
+B = TypeVar("B", bound=BackendOperations)
+T = TypeVar("T", bound=DomainModelProtocol)
+U = TypeVar("U", bound=SupportsToChanges, default=RawChanges)
+
+
+class BaseService(
+    ConversionHelpersMixin[T],  # DTO conversion, result handling
+    CrudOperationsMixin[B, T, U],  # create, get, update, delete, ownership
+    SearchOperationsMixin[B, T],  # search, filtering, graph-aware search
     RelationshipOperationsMixin[B, T],  # graph relationships, prerequisites
-    TimeQueryMixin[B, T],               # date range queries, due_soon, overdue
-    ContextOperationsMixin[B, T],       # get_with_content
+    TimeQueryMixin[B, T],  # date range, upcoming, overdue, active
+    ContextOperationsMixin[B, T],  # get_with_content
+    Generic[B, T, U],
 ):
-    """Unified base service - now composed of focused mixins."""
+    """Unified base service, composed of focused mixins."""
 ```
 
 ### Mixin Responsibilities
@@ -182,23 +209,22 @@ class BaseService[B: BackendOperations, T: DomainModelProtocol](
 
 ### Fail-Fast Philosophy
 
-All mixins follow SKUEL's fail-fast philosophy - no fallback paths:
+All mixins follow SKUEL's fail-fast philosophy - no fallback paths. A method that would convert rows and finds no DTO or model class answers an error naming them, never a second read path:
 
 ```python
-# CORRECT - fail-fast when not configured (TimeQueryMixin.get_upcoming)
-if self._dto_class is None or self._model_class is None:
-    return Result.fail(
-        Errors.system(
-            message=f"{self.service_name} must configure _dto_class and _model_class",
-            operation="get_upcoming",
-        )
-    )
+from unittest.mock import Mock
 
-# WRONG - graceful degradation (removed)
-# if get_user_entities:
-#     return await get_user_entities(...)
-# else:
-#     # Fallback path - DELETED
+from core.services.base_service import BaseService
+
+
+class Unconfigured(BaseService):
+    """No DomainConfig: no DTO or model class to convert rows with."""
+
+
+result = await Unconfigured(Mock()).get_active("user_0123456789abcdef")
+
+assert result.is_error
+assert "must configure dto_class and model_class" in result.expect_error().message
 ```
 
 ### Benefits
@@ -210,15 +236,23 @@ if self._dto_class is None or self._model_class is None:
 
 ### Usage
 
-Services continue to extend BaseService unchanged:
+A service extends `BaseService` and declares its config; every mixin method comes with it:
 
 ```python
+from core.models.enums import EntityStatus
+from core.models.task.task import Task
+from core.models.task.task_dto import TaskDTO
 from core.services.base_service import BaseService
+from core.services.domain_config import create_activity_domain_config
 
-class TasksCoreService(BaseService[TasksOperations, Task]):
-    _dto_class = TaskDTO
-    _model_class = Task
-    # All mixin methods available via inheritance
+
+class TasksCoreService(BaseService["TasksOperations", Task]):
+    _config = create_activity_domain_config(
+        dto_class=TaskDTO,
+        model_class=Task,
+        date_field="due_date",
+        completed_statuses=(EntityStatus.COMPLETED.value,),
+    )
 ```
 
 ---
@@ -233,23 +267,25 @@ All 9 facade services use explicit `async def` delegation methods — MyPy-nativ
 
 ### The Solution
 
-```python
-from typing import Any
+Two of `TasksService`'s delegations (`core/services/tasks_service.py`), each typed as the sub-service method it calls:
 
-class TasksService(BaseService[TasksOperations, Task]):
+```python
+from core.models.task.task import Task
+from core.models.type_hints import UserUID
+from core.services.base_service import BaseService
+from core.services.tasks.tasks_core_service import TasksCoreService
+from core.utils.result_simplified import Result
+
+
+class TasksService(BaseService["TasksOperations", Task]):
     core: TasksCoreService
-    search: TasksSearchService
-    intelligence: TasksIntelligenceService
 
     # Explicit delegation — MyPy-native, no mixin needed
-    async def create_task(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.core.create_task(*args, **kwargs)
+    async def get_task(self, task_uid: str) -> Result[Task]:
+        return await self.core.get_task(task_uid)
 
-    async def get_task(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.core.get_task(*args, **kwargs)
-
-    async def search_tasks(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.search.search(*args, **kwargs)
+    async def get_user_tasks(self, user_uid: UserUID) -> Result[list[Task]]:
+        return await self.core.get_user_tasks(user_uid)
 ```
 
 ### How It Works
@@ -260,38 +296,44 @@ class TasksService(BaseService[TasksOperations, Task]):
 
 ### Route Files Use Concrete Class Types
 
+A route factory names the facade class itself. The signature of `create_tasks_api_routes` (`adapters/inbound/tasks_api.py`):
+
 ```python
-# Before (deleted)
-if TYPE_CHECKING:
-    from core.ports.facade_protocols import TasksFacadeProtocol
+from typing import TYPE_CHECKING
 
-def create_tasks_api_routes(rt, tasks_service: "TasksFacadeProtocol", ...):
-    ...
-
-# After (current)
 if TYPE_CHECKING:
+    from adapters.inbound.fasthtml_types import RouteDecorator
+    from core.ports import ConnectionFetchOperations
+    from core.services.goals_service import GoalsService
+    from core.services.tasks.task_grounding_service import TaskGroundingService
     from core.services.tasks_service import TasksService
 
-def create_tasks_api_routes(rt, tasks_service: "TasksService", ...):
-    ...
+
+def create_tasks_api_routes(
+    rt: RouteDecorator,
+    tasks_service: TasksService,
+    goals_service: GoalsService,
+    connection_fetch_backend: ConnectionFetchOperations,
+    grounding_service: TaskGroundingService | None = None,
+) -> None:
+    """Register Tasks API routes."""
 ```
 
 ### Underscore Prefix Convention
 
 Parameters with underscore prefix (e.g., `_filters`, `_domain_filter`) indicate **placeholders for future implementation**:
 
-```python
-async def get_learning_opportunities(
-    self, _filters: dict[str, Any] | None = None
-) -> Result[list[dict[str, Any]]]:
-    """
-    Get learning opportunities.
+`UserContext.get_stalled_goals` (`core/services/user/unified_user_context.py`) takes a threshold it does not read yet:
 
-    Args:
-        _filters: Placeholder for future filtering capability (not yet implemented)
-    """
-    # Currently discovers all opportunities - filtering will be added later
-    ...
+```python
+def get_stalled_goals(self, _threshold_days: int = 14) -> list[str]:
+    """Get goals with no recent progress"""
+    # Simplified version based on low progress
+    return [
+        uid
+        for uid in self.active_goal_uids
+        if self.goal_progress.get(uid, 0) < 0.1  # Less than 10% progress
+    ]
 ```
 
 **Convention meaning:**
@@ -300,23 +342,47 @@ async def get_learning_opportunities(
 
 ### Custom Logic Methods
 
-For methods requiring orchestration across sub-services, write the logic directly:
+For methods requiring orchestration across sub-services, write the logic directly. `TasksService.link_task_to_knowledge` reads through `core`, writes through `relationships`, and announces only a link its write created:
 
 ```python
-class TasksService(BaseService[TasksOperations, Task]):
+from core.models.task.task import Task
+from core.services.base_service import BaseService
+from core.services.mixins.link_edge_guard import KNOWLEDGE_FAR_END
+from core.services.relationships import UnifiedRelationshipService
+from core.services.tasks.tasks_core_service import TasksCoreService
+from core.utils.result_simplified import Result
 
-    # Simple delegation
-    async def get_task(self, *args: Any, **kwargs: Any) -> Any:
-        return await self.core.get_task(*args, **kwargs)
 
-    # Custom logic (not a delegation — orchestrates multiple sub-services)
-    async def create_task(self, data: dict, user_uid: UserUID) -> Result[Task]:
-        if not data.get("title"):
-            return Result.fail(Errors.validation("Title required"))
-        result = await self.core.create_task(data, user_uid)
-        if result.is_ok:
-            await self._send_notification(result.value)
-        return result
+class TasksService(BaseService["TasksOperations", Task]):
+    core: TasksCoreService
+    relationships: UnifiedRelationshipService
+
+    # Custom logic (not a delegation — orchestrates two sub-services)
+    async def link_task_to_knowledge(
+        self,
+        task_uid: str,
+        knowledge_uid: str,
+        knowledge_score_required: float = 0.8,
+        is_learning_opportunity: bool = False,
+    ) -> Result[bool]:
+        task = await self.core.get_task(task_uid)
+        if task.is_error:
+            return Result.fail(task)
+        created = await self.relationships.write_link(
+            "knowledge",
+            task_uid,
+            knowledge_uid,
+            {
+                "knowledge_score_required": knowledge_score_required,
+                "is_learning_opportunity": is_learning_opportunity,
+            },
+            far_end=KNOWLEDGE_FAR_END,
+        )
+        if created.is_error:
+            return Result.fail(created)
+        if created.value:
+            await self.core.publish_knowledge_applied(task.value, [knowledge_uid])
+        return Result.ok(True)
 ```
 
 ### Benefits
@@ -330,102 +396,81 @@ class TasksService(BaseService[TasksOperations, Task]):
 
 ## 4. Relationship Registry
 
-Centralized source of truth for graph enrichment patterns.
+`core/models/relationship_registry.py` is the single source of truth for relationship definitions: one `DomainRelationshipConfig` per domain it covers, holding its `UnifiedRelationshipDefinition`s, keyed by Neo4j label in `LABEL_CONFIGS`. `UnifiedRelationshipService` consumes a domain's config directly.
 
-### The Problem
+### Generated values for a DomainConfig
 
-Graph enrichment patterns were scattered across services:
-
-```python
-# OLD - each service defined its own patterns
-class TasksSearchService(BaseService):
-    _graph_enrichment_patterns = [
-        ("APPLIES_KNOWLEDGE", "Ku", "applied_knowledge", "outgoing"),
-        ("CONTRIBUTES_TO_GOAL", "Goal", "contributing_goals", "outgoing"),
-        # ...
-    ]
-
-class GoalsSearchService(BaseService):
-    _graph_enrichment_patterns = [
-        # Similar patterns, different service
-    ]
-```
-
-### The Solution
+Two generator functions, keyed by label, turn a domain's definitions into values a `DomainConfig` can carry:
 
 ```python
+from core.models.relationship_names import RelationshipName
 from core.models.relationship_registry import (
     generate_graph_enrichment,
     generate_prerequisite_relationships,
 )
 
-# Look up patterns for a domain
-task_patterns = generate_graph_enrichment("Task")
-task_prerequisites = generate_prerequisite_relationships("Task")
+task_prerequisites = generate_prerequisite_relationships("Task")  # list[RelationshipName]
+task_patterns = generate_graph_enrichment("Task")  # list[tuple[str, str, str, str]]
 
-# Or use helper functions
-patterns = get_graph_enrichment("Task")
+assert all(isinstance(rel, RelationshipName) for rel in task_prerequisites)
+assert all(len(pattern) == 4 for pattern in task_patterns)
 ```
 
-### Registry Structure
-
-**Location:** `/core/models/relationship_registry.py`
-
-Two generator functions, keyed by entity label:
-
-```python
-from core.models.relationship_registry import (
-    generate_graph_enrichment,           # -> list[tuple[str, str, str, str]]
-    generate_prerequisite_relationships, # -> list[RelationshipName]
-)
-```
+- `generate_prerequisite_relationships` is live: both factories call it, so a factory-built config carries its domain's prerequisite types (`DomainConfig.prerequisite_relationships`, which `BaseService.__init__` copies onto the service).
+- `generate_graph_enrichment` is staged: no config uses it. Faceted search reads `DomainConfig.graph_enrichment_patterns`, which only the Exercise and RevisedExercise configs set, written by hand. The neighbours a generated pattern reaches carry no ownership or publication wall, and the wall comes first: [activity-links-registered-residuals.md](../roadmap/activity-links-registered-residuals.md) § Search enrichment.
 
 ### Graph Enrichment Pattern Format
 
 ```python
-# Format: (relationship_type, target_label, context_field_name, direction)
-("APPLIES_KNOWLEDGE", "Ku", "applied_knowledge", "outgoing")
+# Format: (relationship_type, target_label, context_name[, direction])
+("APPLIES_KNOWLEDGE", "Entity", "applied_knowledge", "outgoing")
 ```
 
 | Field | Purpose |
 |-------|---------|
 | `relationship_type` | The Neo4j relationship type |
 | `target_label` | The Neo4j label of related nodes |
-| `context_field_name` | Name in `_graph_context` response |
-| `direction` | `"outgoing"`, `"incoming"`, or `"both"` |
+| `context_name` | The key in `_graph_context` (and `<context_name>_count`) |
+| `direction` | `"outgoing"`, `"incoming"`, or `"both"`; a three-element pattern is outgoing |
 
-### Supported Domains
+### Which Labels the Registry Holds
 
-| Domain | Entity Label | Graph Patterns | Prerequisites | Enables |
-|--------|--------------|----------------|---------------|---------|
-| Tasks | `"Task"` | 5 | 2 | 2 |
-| Goals | `"Goal"` | 6 | 2 | 1 |
-| Habits | `"Habit"` | 4 | 1 | 1 |
-| Events | `"Event"` | 3 | 1 | 1 |
-| Choices | `"Choice"` | 3 | 1 | 1 |
-| Principles | `"Principle"` | 4 | 1 | 3 |
-| KU | `"Ku"` | 6 | 1 | 1 |
-| PS | `"Ls"` | 3 | 2 | 1 |
-| LP | `"Lp"` | 3 | 2 | 1 |
+Every key of `LABEL_CONFIGS`, read from the registry rather than copied here (a copied table goes stale):
+
+```python
+from core.models.relationship_registry import LABEL_CONFIGS, generate_graph_enrichment
+
+for label, config in LABEL_CONFIGS.items():
+    print(
+        label,
+        len(generate_graph_enrichment(label)),  # one-hop patterns (staged)
+        len(config.prerequisite_relationship_names),
+        len(config.enables_relationship_names),
+    )
+```
+
 ### Adding New Relationships
 
 To add a new relationship pattern:
 
-1. Add the relationship to the domain's `DomainRelationshipConfig` in `/core/models/relationship_registry.py`
+1. Add a `UnifiedRelationshipDefinition` to the domain's `DomainRelationshipConfig.relationships` tuple in `/core/models/relationship_registry.py`
 2. Use `RelationshipName` enum — add a new enum value if needed
 
+A definition as `TASKS_CONFIG` holds it:
+
 ```python
-# In relationship_registry.py — add to domain config
-TASKS_CONFIG = DomainRelationshipConfig(
-    relationships=[
-        ...,
-        UnifiedRelationshipSpec(
-            relationship=RelationshipName.NEW_RELATIONSHIP,
-            target_label="TargetLabel",
-            direction="outgoing",
-            context_field="field_name",
-        ),
-    ],
+from core.models.relationship_names import RelationshipName
+from core.models.relationship_registry import UnifiedRelationshipDefinition
+
+UnifiedRelationshipDefinition(
+    RelationshipName.APPLIES_KNOWLEDGE,
+    "Entity",  # target_label
+    "outgoing",  # direction
+    "applied_knowledge",  # context_field_name
+    "knowledge",  # method_key
+    use_confidence=True,
+    yaml_field_path="connections.applies_knowledge",
+    page_heading="Knowledge this task applies",
 )
 ```
 
@@ -449,109 +494,122 @@ Domain-specific factory functions in `/core/services/curriculum_domain_config.py
 
 ```python
 from core.services.curriculum_domain_config import (
-    create_ps_sub_services,
-    create_lp_sub_services,
-    PsSubServices,
     LpSubServices,
+    PsSubServices,
+    create_lp_sub_services,
+    create_ps_sub_services,
 )
 ```
 
 ### PS Factory
 
-```python
-# In PsService.__init__
-from core.services.curriculum_domain_config import create_ps_sub_services
+The call `PsService.__init__` makes (`core/services/ps_service.py`), here on stand-ins (`Mock()`) for the backends and services the composition root passes it:
 
-subs = create_ps_sub_services(
+```python
+from unittest.mock import Mock
+
+from core.services.curriculum_domain_config import PsSubServices, create_ps_sub_services
+from core.services.ps.ps_progress_service import PsProgressService
+
+backend, graph_intel, ps_intelligence_backend = Mock(), Mock(), Mock()
+event_bus = None
+
+subs: PsSubServices = create_ps_sub_services(
     backend=backend,
-    _chunking_service=chunking_service,
+    _chunking_service=None,
     graph_intel=graph_intel,
     event_bus=event_bus,
-    _executor=executor,
-    user_service=user_service,
-    _vector_search_service=vector_search_service,
-    _embeddings_service=embeddings_service,
+    user_service=None,
+    _vector_search_service=None,
+    _embeddings_service=None,
     ps_intelligence_backend=ps_intelligence_backend,
 )
 
-# Assign sub-services from factory result
-self.core = subs.core
-self.search = subs.search
-self.graph = subs.graph
-self.semantic = subs.semantic
-self.practice = subs.practice
-self.mastery = subs.mastery
-self.relationships = subs.relationships
-self.intelligence = subs.intelligence
-self.adaptive = subs.adaptive
-self.application_discovery = subs.application_discovery
-self.context_service = subs.context_service
-self.organization = subs.organization
-
-# Built in the facade, outside the factory
-self.progress = PsProgressService(backend=backend, event_bus=event_bus)
+# PsService assigns each of the 12 slots (self.core = subs.core, ..., self.organization =
+# subs.organization) and builds progress itself, outside the factory:
+progress = PsProgressService(backend=backend, event_bus=event_bus)
 ```
 
 **Creation Order (the factory's fixed sequence):**
 1. `UnifiedRelationshipService` (needed by intelligence)
 2. `PsIntelligenceService` (takes `relationships`)
-3. `PsCoreService` (backend + event bus only)
+3. `PsCoreService` (backend only)
 4. `PsSearchService`, `PsGraphService`, `PsSemanticService` (takes `intelligence`), `PsPracticeService`, `PsMasteryService`, `PsAdaptiveService`, `PsApplicationDiscoveryService`, `PsContextService`, `PsOrganizationService` (takes `core`)
 
 ### KU — Generic Factory
 
 KU uses `create_curriculum_sub_services()` for 4 standard sub-services:
 
+The call `KuService.__init__` makes, on stand-ins:
+
 ```python
-# In KuService.__init__
+from unittest.mock import Mock
+
 from core.services.curriculum_domain_config import (
     CurriculumCommonSubServices,
     create_curriculum_sub_services,
 )
+from core.services.ku.ku_intelligence_service import KuIntelligenceService
 
 common: CurriculumCommonSubServices[KuIntelligenceService] = create_curriculum_sub_services(
-    backend=backend,
-    graph_intel=graph_intel,
-    event_bus=event_bus,
+    backend=Mock(),
+    graph_intel=Mock(),
+    event_bus=None,
 )
-self.core = common.core
-self.search = common.search  # sub-service ATTRIBUTE — what SearchRouter resolves
-self.relationships = common.relationships
-self.intelligence = common.intelligence
+# KuService assigns common.core, common.search (the sub-service ATTRIBUTE SearchRouter
+# resolves), common.relationships and common.intelligence to the same-named attributes.
 ```
 
 ### LP Factory
 
+The call `LpService.__init__` makes, on stand-ins (the real `ps_service` is the composition root's `PsService`):
+
 ```python
-# In LpService.__init__
-from core.services.curriculum_domain_config import create_lp_sub_services
+from unittest.mock import Mock
 
-subs = create_lp_sub_services(
-    backend=backend,
-    ps_service=ps_service,  # Cross-domain dependency
-    graph_intel=graph_intel,
-    event_bus=event_bus,
-    progress_backend=progress_backend,
-    user_service=user_service,
+from core.services.curriculum_domain_config import LpSubServices, create_lp_sub_services
+
+subs: LpSubServices = create_lp_sub_services(
+    backend=Mock(),
+    ps_service=Mock(),  # Cross-domain dependency
+    graph_intel=Mock(),
+    event_bus=None,
+    progress_backend=None,
+    user_service=None,
 )
-
-# Assign sub-services from factory result
-self.core = subs.core
-self.search = subs.search
-self.relationships = subs.relationships
-self.intelligence = subs.intelligence
-self.progress = subs.progress
+# LpService assigns subs.core, subs.search, subs.relationships, subs.intelligence and
+# subs.progress to the same-named attributes.
 ```
 
-**Creation Order (handles cross-domain dependency):**
-1. `LpBackend` (shared by all sub-services, created in composition root)
-2. `LpSearchService`, `UnifiedRelationshipService`
-3. `LpCoreService` (requires `ps_service`)
-4. `LpProgressService`, `LpIntelligenceService`
+**Creation Order (handles cross-domain dependency):** the `LpBackend` all five share is built in the composition root; then
+1. `LpSearchService`, `UnifiedRelationshipService`
+2. `LpCoreService` (backend only)
+3. `LpProgressService`
+4. `LpIntelligenceService` (reads `ps_service.intelligence`)
 
 ### Factory Return Types
 
 ```python
+from dataclasses import dataclass
+
+from core.services.lp.lp_core_service import LpCoreService
+from core.services.lp.lp_intelligence_service import LpIntelligenceService
+from core.services.lp.lp_progress_service import LpProgressService
+from core.services.lp.lp_search_service import LpSearchService
+from core.services.ps.ps_adaptive_service import PsAdaptiveService
+from core.services.ps.ps_application_discovery_service import PsApplicationDiscoveryService
+from core.services.ps.ps_context_service import PsContextService
+from core.services.ps.ps_core_service import PsCoreService
+from core.services.ps.ps_graph_service import PsGraphService
+from core.services.ps.ps_intelligence_service import PsIntelligenceService
+from core.services.ps.ps_mastery_service import PsMasteryService
+from core.services.ps.ps_organization_service import PsOrganizationService
+from core.services.ps.ps_practice_service import PsPracticeService
+from core.services.ps.ps_search_service import PsSearchService
+from core.services.ps.ps_semantic_service import PsSemanticService
+from core.services.relationships import UnifiedRelationshipService
+
+
 @dataclass
 class PsSubServices:
     core: PsCoreService
@@ -669,7 +727,13 @@ class _OptionManagementMixin:
     async def add_option(self, choice_uid: str, option: ChoiceOptionRequest) -> Result[Choice]:
         return await self.core.add_option(choice_uid=choice_uid, option=option)
 
-# core/services/choices_service.py
+# core/services/choices_service.py (its runtime imports)
+from core.models.choice.choice import Choice
+from core.models.choice.choice_update_intent import ChoiceUpdateIntent
+from core.services.base_service import BaseService
+from core.services.mixins import KnowledgeIntelligenceDelegationMixin
+
+
 class ChoicesService(
     _OptionManagementMixin,
     KnowledgeIntelligenceDelegationMixin,
