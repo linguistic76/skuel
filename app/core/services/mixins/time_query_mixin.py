@@ -31,6 +31,8 @@ if TYPE_CHECKING:
 
     from structlog.typing import FilteringBoundLogger
 
+    from core.services.domain_config import DomainConfig
+
 
 class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
     """
@@ -49,7 +51,8 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         _dto_class: type[DTOProtocol] - the config's DTO class, copied by BaseService.__init__
         _model_class: type[T] - the config's model class, copied by BaseService.__init__
         _to_domain_models: Conversion method
-        _get_config_value: Config accessor method
+        _get_config_cls: the service's DomainConfig, or None; each setting is read as an
+            attribute of it, with the reader's own value when there is no config
     """
 
     # Type hints for attributes that must be provided by composing class
@@ -72,9 +75,10 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         """Conversion method - provided by ConversionHelpersMixin."""
         ...
 
+    @classmethod
     @abstractmethod
-    def _get_config_value(self, attr_name: str, default: Any = None) -> Any:
-        """Config accessor - must be provided by composing class."""
+    def _get_config_cls(cls) -> DomainConfig | None:
+        """The service's DomainConfig, or None - provided by composing class."""
         ...
 
     # ========================================================================
@@ -189,11 +193,12 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
                 )
             )
 
-        completed_statuses = self._get_config_value("completed_statuses", [])
+        config = self._get_config_cls()
+        completed_statuses = config.completed_statuses if config is not None else ()
         exclude_statuses = [] if include_completed else list(completed_statuses)
 
         if date_field is None:
-            date_field = self._get_config_value("date_field", "created_at")
+            date_field = config.date_field if config is not None else "created_at"
 
         return await self.get_user_items_in_range_base(
             user_uid=user_uid,
@@ -226,7 +231,8 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         Returns:
             Result containing upcoming entities, sorted by date
         """
-        date_field = self._get_config_value("date_field", "created_at")
+        config = self._get_config_cls()
+        date_field = config.date_field if config is not None else "created_at"
 
         if date_field == "created_at":
             self.logger.debug(
@@ -244,7 +250,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
                 )
             )
 
-        exclude_statuses = list(self._get_config_value("temporal_exclude_statuses", []))
+        exclude_statuses = list(config.temporal_exclude_statuses) if config is not None else []
 
         result = await self.backend.upcoming_raw(
             date_field=date_field,
@@ -252,7 +258,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
             exclude_statuses=exclude_statuses if exclude_statuses else None,
             user_uid=user_uid,
             limit=limit,
-            secondary_sort_field=self._get_config_value("temporal_secondary_sort"),
+            secondary_sort_field=config.temporal_secondary_sort if config is not None else None,
         )
         if result.is_error:
             return Result.fail(result)
@@ -280,7 +286,8 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         Returns:
             Result containing overdue entities, sorted by how overdue
         """
-        date_field = self._get_config_value("date_field", "created_at")
+        config = self._get_config_cls()
+        date_field = config.date_field if config is not None else "created_at"
 
         if date_field == "created_at":
             self.logger.debug(
@@ -298,14 +305,14 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
                 )
             )
 
-        exclude_statuses = list(self._get_config_value("temporal_exclude_statuses", []))
+        exclude_statuses = list(config.temporal_exclude_statuses) if config is not None else []
 
         result = await self.backend.overdue_raw(
             date_field=date_field,
             exclude_statuses=exclude_statuses if exclude_statuses else None,
             user_uid=user_uid,
             limit=limit,
-            secondary_sort_field=self._get_config_value("temporal_secondary_sort"),
+            secondary_sort_field=config.temporal_secondary_sort if config is not None else None,
         )
         if result.is_error:
             return Result.fail(result)
@@ -347,7 +354,8 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
                 )
             )
 
-        exclude_statuses = list(self._get_config_value("temporal_exclude_statuses", []))
+        config = self._get_config_cls()
+        exclude_statuses = list(config.temporal_exclude_statuses) if config is not None else []
 
         result = await self.backend.active_raw(
             user_uid=user_uid,

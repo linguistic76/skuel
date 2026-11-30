@@ -337,7 +337,7 @@ async def test_tasks_search_integration(clean_neo4j, production_backends):
 2. **Minimal Dependencies:** Prefer depending on foundational mixins only
 3. **Document Dependencies:** Use REQUIRES/PROVIDES sections in docstring
 4. **Type Parameters:** A mixin takes the type parameters its declarations use — `[B: BackendOperations, T: DomainModelProtocol]` for one that reads `backend`, `[T: DomainModelProtocol]` for `ConversionHelpersMixin`, which reads none
-5. **Configuration:** Read the service's `DomainConfig` through `self._get_config_value()` or the config-resolved properties
+5. **Configuration:** Read a field of the service's `DomainConfig` as an attribute of `self._get_config_cls()` (`DomainConfig | None`, so mypy checks the name), or through the config-resolved properties
 
 ### Template
 

@@ -46,6 +46,7 @@ core/services/relationships/
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from core.events import EntityLinksChanged, publish_event
@@ -150,7 +151,8 @@ class UnifiedRelationshipService[
         if not backend:
             raise ValueError(f"{config.entity_label} backend is required")
 
-        # The relationship config: _get_config_value reads it
+        # The relationship config: this service has no DomainConfig, and its DTO and
+        # model classes come from here (dto_class / model_class below)
         self.config = config
 
         logger_name = f"{config.domain.value}.relationships"
@@ -184,28 +186,15 @@ class UnifiedRelationshipService[
             f"graph_intel={'enabled' if graph_intel else 'disabled'}"
         )
 
-    def _get_config_value(self, attr_name: str, default: Any = None) -> Any:
-        """
-        Get configuration value from DomainRelationshipConfig.
+    @cached_property
+    def dto_class(self) -> type[DTOProtocol] | None:
+        """The relationship config's DTO class: this service has no DomainConfig."""
+        return self.config.dto_class
 
-        Overrides BaseService._get_config_value() to use DomainRelationshipConfig
-        instead of DomainConfig.
-
-        Args:
-            attr_name: Attribute name (e.g., "dto_class", "model_class")
-            default: Default value if not found
-
-        Returns:
-            Configuration value from RelationshipConfig or default
-        """
-        # Check RelationshipConfig (instance config)
-        if getattr(self, "config", None):
-            value = getattr(self.config, attr_name, None)
-            if value is not None:
-                return value
-
-        # Fallback to parent implementation (checks class-level _config)
-        return super()._get_config_value(attr_name, default)
+    @cached_property
+    def model_class(self) -> type[Model] | None:
+        """The relationship config's model class: this service has no DomainConfig."""
+        return self.config.model_class
 
     # =========================================================================
     # ENTITY CONVERSION

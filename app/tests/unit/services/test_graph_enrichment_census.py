@@ -113,7 +113,9 @@ def test_each_graph_aware_config_carries_its_decided_patterns(
         RevisedExerciseService: REVISED_EXERCISE_PATTERNS,
     }.get(service, ())
 
-    assert service._get_config_cls().graph_enrichment_patterns == expected
+    config = service._get_config_cls()
+    assert config is not None
+    assert config.graph_enrichment_patterns == expected
 
 
 class _RecordingBackend:
@@ -137,7 +139,9 @@ async def test_the_faceted_search_passes_the_configs_patterns(
     backend = _RecordingBackend()
     instance = service.__new__(service)
     BaseService.__init__(instance, backend)
-    patterns = service._get_config_cls().graph_enrichment_patterns
+    config = service._get_config_cls()
+    assert config is not None
+    patterns = config.graph_enrichment_patterns
 
     result = await instance.graph_aware_faceted_search(
         SearchRequest(query_text="x"), "user_00000000000000aa"

@@ -771,7 +771,7 @@ DomainConfig dataclass
     └─ ... (the rest of DomainConfig's fields)
     │
     ▼
-BaseService._get_config_value("search_fields")
+BaseService.search_fields   (reads config.search_fields)
     └─ Returns: ("title", "description")
        Used by: SearchOperationsMixin.search()
 ```

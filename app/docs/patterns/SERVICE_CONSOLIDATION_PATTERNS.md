@@ -135,7 +135,7 @@ One table, beside the fields' readers: [CONFIGURATION_DRIVEN_SERVICE_ARCHITECTUR
 
 ### Accessing Config Values in BaseService
 
-`BaseService` reads the config through `_get_config_value()` (no class attribute is consulted) and the config-resolved properties; `__init__` copies `dto_class`, `model_class` and `prerequisite_relationships` onto `_dto_class`, `_model_class` and `_prerequisite_relationships`:
+`BaseService` reads each field as an attribute of the typed config `_get_config_cls()` returns (`DomainConfig | None`; no class attribute is consulted, and mypy checks every field name) and through the config-resolved properties; `__init__` copies `dto_class`, `model_class` and `prerequisite_relationships` onto `_dto_class`, `_model_class` and `_prerequisite_relationships`:
 
 ```python
 from unittest.mock import Mock
@@ -144,7 +144,9 @@ from core.services.tasks.tasks_search_service import TasksSearchService
 
 service = TasksSearchService(backend=Mock())
 
-assert service._get_config_value("date_field") == "due_date"
+config = service._get_config_cls()
+assert config is not None
+assert config.date_field == "due_date"
 assert service.search_fields == ("title", "description")  # a config-resolved property
 ```
 

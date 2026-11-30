@@ -261,6 +261,10 @@ def _matrix() -> list[str]:
 
 def _config_lines(cls: SearchServiceClass) -> list[str]:
     config = cls._config
+    if config is None:
+        raise TypeError(
+            f"{cls.__name__} has no DomainConfig: the catalog lists configured services"
+        )
     owner = config.user_ownership_relationship
     ownership = f"`{owner.value}` edge" if owner is not None else "none (shared content)"
     prerequisites = ", ".join(f"`{rel.value}`" for rel in config.prerequisite_relationships)
