@@ -188,17 +188,18 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
 
    Two hand-written patterns are live without one. `ExerciseService`'s config lists every
    submission's uid and title under `submissions`, whoever wrote it; `RevisedExerciseService`'s
-   lists the entries that answer a revision. No route names either type to the faceted search,
-   whose four callers are `/api/explore/search` and `/explore/library/content` (the library's two
-   types, item 28), `/search/results` (narrowed to its page's seven types by
-   `scope_to_search_page`) and `intelligent_search` (the six Activity domains, by `domain`). One
-   error path still reaches the Exercise search: when an Activity domain's graph-aware search
-   fails, `faceted_search` falls through to the cross-domain sweep, and a request that names its
-   domain by `domain` carries no `entity_types`, so a filtered one (`intelligent_search` sets a
-   priority) sweeps every searchable domain but UserEntry; `intelligent_search` files the sweep's
-   rows under the domain that failed. No response carries the neighbour list: the library card
-   reads no `_graph_context`, and the one renderer that does is the search page's card. It is
-   fetched, held server-side and dropped — one renderer change away from a disclosure.
+   lists the entries that answer a revision. No caller names either type to the faceted search. It
+   has five: `/api/explore/search` and `/explore/library/content` (the library's two types,
+   item 28), `/search/results` (narrowed to its page's seven types by `scope_to_search_page`),
+   `intelligent_search` (the six Activity domains, by `domain`), and the offline script
+   `scripts/eval_chunk_retrieval.py` (Ku and PathStep, no user). One error path still reaches the
+   Exercise search: when an Activity domain's graph-aware search fails, `faceted_search` falls
+   through to the cross-domain sweep, and a request that names its domain by `domain` carries no
+   `entity_types`, so a filtered one (`intelligent_search` sets a priority) sweeps every
+   searchable domain but UserEntry; `intelligent_search` files the sweep's rows under the domain
+   that failed. No response carries the neighbour list: the library card reads no
+   `_graph_context`, and the one renderer that does is the search page's card. It is fetched, held
+   server-side and dropped — one renderer change away from a disclosure.
    `tests/unit/services/test_graph_enrichment_census.py` holds that exactly these two configs
    carry patterns.
 4. ~~`DomainConfig.graph_enrichment_patterns` is computed from the registry for every Activity
