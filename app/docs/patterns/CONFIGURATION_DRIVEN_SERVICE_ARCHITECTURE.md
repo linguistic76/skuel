@@ -11,13 +11,13 @@ related_docs:
 ---
 # Configuration-Driven Service Architecture
 
-How SKUEL services use DomainConfig for unified, type-safe configuration.
+How a `BaseService` subclass is configured: one frozen `DomainConfig`, set as the class
+attribute `_config`, which the six mixins read. Every sample on this page runs as written.
 
-**Decision context:** See [ADR-023](../decisions/ADR-023-curriculum-baseservice-migration.md) for the unification decision.
+**Decision context:** [ADR-023](../decisions/ADR-023-curriculum-baseservice-migration.md)
+(curriculum services moved onto `BaseService`) and
+[ADR-025](../decisions/ADR-025-service-consolidation-patterns.md) (the consolidation patterns).
 
-**Migration Status:** ✅ **100% Complete** (January 2026) - All services migrated to DomainConfig.
-
----
 ## Related Skills
 
 For implementation guidance, see:
@@ -25,299 +25,318 @@ For implementation guidance, see:
 
 ## Core Principle
 
-**Configuration over inheritance** - Services opt-in to features via DomainConfig, not by inheriting from specialized base classes.
-
-### Evolution: From Two Base Classes → Class Attributes → DomainConfig
-
-**Phase 1 (Before 2025):** Two separate base classes
-```python
-# Activity domains used BaseService
-class TasksSearchService(BaseService[TasksOperations, Task]): ...
-
-# Curriculum domains used CurriculumBaseService (819 lines of separate code)
-class PsSearchService(CurriculumBaseService[PsOperations, Ls]): ...
-```
-
-**Phase 2 (2025):** Unified BaseService with class attributes
-```python
-# ALL domains use BaseService with class attributes
-class TasksSearchService(BaseService[TasksOperations, Task]):
-    _dto_class = TaskDTO
-    _model_class = Task
-    # ... 15 more scattered attributes
-```
-
-**Phase 3 (January 2026):** DomainConfig - THE path
-```python
-from core.services.domain_config import create_activity_domain_config
-
-# ALL domains use BaseService with DomainConfig
-class TasksSearchService(BaseService[TasksOperations, Task]):
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
-```
+**Configuration over inheritance.** What makes one domain's generic service different from
+another's — the DTO and model its rows convert through, the fields a text search reads, the
+date a time query filters on, who may see a search result — is a value in its `DomainConfig`,
+not a method on a domain-specific base class. A domain's service extends `BaseService`,
+declares its `_config`, and adds only the methods that are its own.
 
 ---
 
-## DomainConfig Architecture
+## What a Service Declares
 
-### Factory Functions (One Path Forward)
-
-| Factory | Use For | Key Settings |
-|---------|---------|--------------|
-| `create_activity_domain_config()` | Tasks, Goals, Habits, Events, Choices, Principles | `user_ownership_relationship="OWNS"` |
-| `create_curriculum_domain_config()` | KU, PS, LP, MOC | `user_ownership_relationship=None` (shared) |
-
-### Activity Domain Configuration
+One class attribute, `_config`, built by one of the two factories (or, outside their two
+families, directly; see § The Two Factories). Modelled on
+`core/services/tasks/tasks_search_service.py`:
 
 ```python
-from core.services.domain_config import create_activity_domain_config
-
-class TasksSearchService(BaseService[TasksOperations, Task]):
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,                 # Required: DTO class
-        model_class=Task,                  # Required: Domain model class
-        date_field="due_date",             # Optional: Default "created_at"
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-        category_field="category",         # Optional: Default "category"
-        search_fields=("title", "description"),  # Optional
-        search_order_by="created_at",      # Optional
-    )
-```
-
-### Curriculum Domain Configuration
-
-```python
-from core.services.domain_config import create_curriculum_domain_config
-
-class PsSearchService(BaseService[BackendOperations[Ls], Ls]):
-    _config = create_curriculum_domain_config(
-        dto_class=LsDTO,
-        model_class=Ls,
-        search_fields=("title", "description", "content"),
-        category_field="domain",           # Curriculum uses "domain"
-        # user_ownership_relationship=None automatically set (shared content)
-    )
-```
-
-### Curriculum Features (Opt-In)
-
-```python
-    # Content field for full-text (default: "content")
-    _content_field: str = "description"
-```
-
-Prerequisite relationship types are not authored per class: `DomainConfig
-.prerequisite_relationships` (`tuple[RelationshipName, ...]`) is generated from
-the domain's `prerequisite_relationship_names` declaration in
-`core/models/relationship_registry.py`, and `BaseService.__init__` syncs it
-onto the service instance.
-
-### Graph Enrichment Configuration
-
-```python
-    # Graph enrichment patterns for faceted search: a DomainConfig field, passed in _config
-    graph_enrichment_patterns=(
-        # (relationship_type, target_label, context_field, direction)
-        ("CONTAINS_KNOWLEDGE", "Ku", "knowledge_units", "outgoing"),
-        ("HAS_STEP", "Lp", "learning_paths", "incoming"),
-    ),
-```
-
----
-
-## Complete Example: Curriculum Search Service
-
-```python
-from core.services.base_service import BaseService
-from core.models.ls.ls import Ls
-from core.models.ls.ls_dto import PathStepDTO
-
-class PsSearchService(BaseService["BackendOperations[Ls]", Ls]):
-    """Path Step search service - uses BaseService with curriculum configuration."""
-
-    # Required
-    _dto_class = PathStepDTO
-    _model_class = Ls
-
-    # Search: search_fields / search_order_by are DomainConfig fields, set in _config
-
-    # Ownership (None = shared curriculum content)
-    _user_ownership_relationship: ClassVar[str | None] = None
-
-    # Curriculum features (opt-in)
-    _content_field: str = "description"
-    # (prerequisite relationships come from DomainConfig / the relationship registry)
-
-    # Graph enrichment: DomainConfig.graph_enrichment_patterns (the PathStep config sets none)
-```
-
----
-
-## Complete Example: Activity Search Service
-
-```python
-from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+from core.models.enums import EntityStatus
 from core.models.task.task import Task
 from core.models.task.task_dto import TaskDTO
+from core.services.base_service import BaseService
+from core.services.domain_config import create_activity_domain_config
+
 
 class TasksSearchService(BaseService["TasksOperations", Task]):
-    """Task search service - uses DomainConfig factory for configuration."""
-
-    # Use factory for Activity Domain configuration
     _config = create_activity_domain_config(
         dto_class=TaskDTO,
         model_class=Task,
         date_field="due_date",
-        completed_statuses=("completed",),
+        completed_statuses=(EntityStatus.COMPLETED.value,),
     )
-
-    # Additional configuration if needed
-    # search_fields=("title", "description", "notes") in the factory call overrides the default
 ```
+
+The config is built once, when the class is defined, and every instance shares it. A
+service sets nothing else for the mixins to read: no class attribute stands in for a config
+field (`tests/unit/services/test_base_service_declares_no_config_twin.py`).
 
 ---
 
-## Methods Enabled by Configuration
+## DomainConfig
 
-### Ownership Methods
+`DomainConfig` (`core/services/domain_config.py`) is a frozen dataclass. Each field, its
+default, and what in `BaseService` reads it, found by driving the public methods that
+`tests/unit/services/test_domain_config_fields_are_read.py` drives (the six mixins' reads and
+`get_visible_to_user`) on a config that records each read:
 
-Enabled when `_user_ownership_relationship` is set:
+| Field | Default | Read by |
+|-------|---------|---------|
+| `dto_class` | required | `__init__`, which copies it to `_dto_class`; the search and time-query methods that return domain models convert rows through the copy |
+| `model_class` | required | `__init__` (copied to `_model_class`); the `entity_type_value` property, the `_domain` stamp on a faceted result |
+| `entity_label` | `None` (both factories set `"Entity"`) | the `entity_label` property; no `BaseService` method (`tests/unit/services/test_domain_config_fields_are_read.py` names it, with its reason) |
+| `config_lookup_label` | `None`, read as `model_class.__name__` | the `config_lookup_label` property: the `LABEL_CONFIGS` key, the resource named in a not-found error and in log lines, and the target label of `get_by_relationship` |
+| `date_field` | `"created_at"` | `get_user_items_in_range`, `get_upcoming`, `get_overdue` |
+| `completed_statuses` | `()` | `get_user_items_in_range` (left out unless `include_completed`) |
+| `search_fields` | `("title", "description")` | `search`, `search_for_user`, `search_connected_to`, `graph_aware_faceted_search` |
+| `search_order_by` | `"created_at"` | the same four, plus `search_by_tags` and `search_array_field` |
+| `category_field` | `"category"` | `get_by_category`, `list_user_categories`, `list_all_categories` |
+| `graph_enrichment_patterns` | `()` | `graph_aware_faceted_search` (the `_graph_context` of each result) |
+| `user_ownership_relationship` | `RelationshipName.OWNS` | `DomainConfig.get_search_visibility()`, which derives the search visibility from it: set means `OWNER_ONLY`, `None` means `PUBLIC` |
+| `search_visibility` | `None`, derived | `search`, `search_for_user`, `search_connected_to`, `search_by_tags`, `search_array_field`, `get_by_relationship`, `graph_aware_faceted_search`, `get_visible_to_user` |
+| `read_visibility` | `None`, the search visibility | `get_visible_to_user` |
+| `ownership_property` | `"user_uid"` | the owner arm of the visibility clause, in the same eight methods |
+| `temporal_exclude_statuses` | `("completed", "failed", "cancelled", "archived")` | `get_upcoming`, `get_overdue`, `get_active` |
+| `temporal_secondary_sort` | `None` | `get_upcoming`, `get_overdue` |
+| `prerequisite_relationships` | `()` | `__init__` (copied to `_prerequisite_relationships`); `get_prerequisites`, `get_enables` and `add_prerequisite` read the copy |
+
+`__post_init__` refuses a config whose `search_fields` is empty, whose `ownership_property`
+is not a Python identifier (it is interpolated into Cypher as one), whose `search_visibility`
+is `OWNER_OR_AUDIENCE` (a read audience, never a search one), or whose
+`prerequisite_relationships` or `graph_enrichment_patterns` is not a tuple.
+
+---
+
+## The Two Factories
+
+| Factory | What it fixes | Used by |
+|---------|---------------|---------|
+| `create_activity_domain_config()` | `user_ownership_relationship=RelationshipName.OWNS`; `prerequisite_relationships` from the relationship registry | the six Activity domains' facades and sub-services |
+| `create_curriculum_domain_config()` | `user_ownership_relationship=None` (so search is `PUBLIC`) unless passed; `search_order_by="updated_at"`, `category_field="domain"` unless passed; `prerequisite_relationships` from the registry unless passed | the Ku, PathStep and LearningPath core and search services |
+
+Both default `config_lookup_label` to `model_class.__name__` and refuse a label that is not a
+key of `LABEL_CONFIGS` (`core/models/relationship_registry.py`), and both take the
+prerequisite types from that registry entry's `prerequisite_relationship_names`. A domain
+outside both families builds its `DomainConfig` directly: the Exercise, RevisedExercise,
+UserEntry, Group, Interaction, FormTemplate, FormSubmission and `ContentEnrichmentService`
+services. Such a config has prerequisite types only if it passes them.
+
+A curriculum service, modelled on `core/services/ps/ps_search_service.py`:
 
 ```python
-# Verifies user owns the entity
-await service.verify_ownership(uid, user_uid)
+from core.models.pathways.path_step import PathStep
+from core.models.pathways.path_step_dto import PathStepDTO
+from core.services.base_service import BaseService
+from core.services.domain_config import create_curriculum_domain_config
 
-# Get with ownership check
-await service.get_for_user(uid, user_uid)
 
-# Update with ownership check
-await service.update_for_user(uid, updates, user_uid)
-
-# Delete with ownership check
-await service.delete_for_user(uid, user_uid)
+class PsSearchService(BaseService["PsOperations", PathStep]):
+    _config = create_curriculum_domain_config(
+        dto_class=PathStepDTO,
+        model_class=PathStep,
+        search_fields=("title", "intent", "description"),
+        category_field="nous",  # NOUS topic membership (array: `has` semantics)
+    )
 ```
 
-### Curriculum Methods
-
-Enabled when `_prerequisite_relationships` / `_content_field` are configured:
-
-```python
-# Prerequisite chain traversal
-prerequisites = await service.get_prerequisites(uid, depth=3)
-
-# What this entity enables
-enables = await service.get_enables(uid, depth=3)
-
-# Entity with content
-entity = await service.get_with_content(uid)
-```
-
-### Graph-Aware Search
-
-Enabled when the config's `graph_enrichment_patterns` is set (Exercise, RevisedExercise):
+A config built directly, modelled on `core/services/exercises/exercise_service.py`
+(curriculum owned by no user, with the two enrichment patterns its faceted results carry):
 
 ```python
-# Search with graph context in results
-results = await service.graph_aware_faceted_search(
-    query="python",
-    user_uid=user_uid,
-    filters={"status": "active"},
+from core.models.enums.neo_labels import NeoLabel
+from core.models.exercises.exercise import Exercise
+from core.models.exercises.exercise_dto import ExerciseDTO
+from core.models.relationship_names import RelationshipName
+from core.services.domain_config import DomainConfig
+
+EXERCISE_CONFIG = DomainConfig(
+    dto_class=ExerciseDTO,
+    model_class=Exercise,
+    search_fields=("title", "instructions"),
+    user_ownership_relationship=None,
+    graph_enrichment_patterns=(
+        (RelationshipName.REQUIRES_KNOWLEDGE.value, NeoLabel.ENTITY.value, "required_knowledge"),
+        (
+            RelationshipName.FULFILLS_EXERCISE.value,
+            NeoLabel.ENTITY.value,
+            "submissions",
+            "incoming",
+        ),
+    ),
 )
-# Results include _graph_context field with relationship summaries
 ```
 
 ---
 
-## Facade Pattern with Shared Backend
+## How a Service Reads Its Config
 
-Facades receive one backend — built in `create_all_backends`
-(`services_bootstrap/_backends.py`), never by the facade — and share it with their
-sub-services:
+- `_get_config_cls()` (a classmethod) returns the class's `_config`, or `None` when it has
+  none.
+- `_get_config_value(name, default)` returns the config's field, or `default` when there is
+  no config or the field is `None`. The time queries read their fields this way.
+- Config-resolved properties answer the rest: `search_fields`, `search_order_by`,
+  `category_field`, `graph_enrichment_patterns`, `search_visibility`, `read_visibility`,
+  `ownership_property`, `entity_type_value`, `config_lookup_label`, `dto_class`,
+  `model_class`. Each is a `cached_property`.
+- `__init__` copies three fields onto the instance — `dto_class` to `_dto_class`,
+  `model_class` to `_model_class`, `prerequisite_relationships` to
+  `_prerequisite_relationships` — and the mixins read those copies.
+
+A mixin reads the config through these and never through a class attribute of its own
+(`core/services/mixins/README.md` § Creating New Mixins). Read from a constructed service:
 
 ```python
-class PsService:
-    """Path Step facade - receives the composition root's PsBackend."""
+from unittest.mock import Mock
 
-    def __init__(self, backend: PsOperations | None = None, ..., event_bus=None):
-        # ONE backend instance, injected (backends["ps_backend"]), shared by
-        # every sub-service the factory builds
-        subs: PsSubServices = create_ps_sub_services(backend=backend, event_bus=event_bus, ...)
-        self.core = subs.core
-        self.search = subs.search
+from core.models.enums import SearchVisibility
+from core.models.pathways.path_step_dto import PathStepDTO
+from core.models.relationship_registry import generate_prerequisite_relationships
+from core.services.ps.ps_search_service import PsSearchService
 
-    # Explicit delegation methods
-    async def get_step(self, step_uid: str) -> Result[PathStep | None]:
-        return await self.core.get_step(step_uid)
+service = PsSearchService(backend=Mock())
 
-    async def search_steps(self, query: str, limit: int = 50) -> Result[list[Any]]:
-        return await self.search.search(query=query, limit=limit)
+assert service.search_fields == ("title", "intent", "description")
+assert service.search_order_by == "updated_at"  # the curriculum factory's default
+assert service.search_visibility is SearchVisibility.PUBLIC  # derived: no ownership relationship
+assert service._dto_class is PathStepDTO  # the copy __init__ wrote
+assert service._prerequisite_relationships == tuple(
+    generate_prerequisite_relationships("PathStep")
+)
 ```
+
+### What stays a class attribute, and why
+
+| Attribute | Why it is not a config field |
+|-----------|------------------------------|
+| `_config` | It is the config. A `ClassVar` shared by every instance. |
+| `_service_name` | The logger name, when a subclass wants a hierarchical one (`"goals.progress"`); `__init__`'s `service_name` argument wins over it, and the class name is the fallback. It configures logging, not the mixins. |
+| `_content_field` | The entity field `get_with_content` reads before it falls back to the body on the entity's `:Content` subtree. `BaseService` sets `"content"`, and no class under `core/` overrides it. |
+| `_dto_class`, `_model_class`, `_prerequisite_relationships` | Instance copies `__init__` writes from the config. A class body never sets them. |
+
+`UnifiedRelationshipService` is the one `BaseService` subclass with no `DomainConfig`: it
+overrides `_get_config_value` to read the `DomainRelationshipConfig` it is constructed with,
+and sets `_dto_class` and `_model_class` from it.
 
 ---
 
-## Migration: From Domain-Specific Base Class
+## What the Configuration Drives
 
-If you have a domain-specific base class, migrate to configuration:
+### Search
 
-### Before (Domain-Specific Base)
+The text, tag, array and relationship searches and the faceted search compose their
+scoping from `search_visibility` and `ownership_property`
+([SEARCH_ARCHITECTURE.md](../architecture/SEARCH_ARCHITECTURE.md) § Ownership Scoping): an
+`OWNER_ONLY` domain answers only the caller's own rows, and a `PUBLIC` domain answers
+published shared content to anyone. `search()` takes the caller as `user_uid`; on an
+`OWNER_ONLY` domain a call without one matches nothing.
+
+### Graph-aware faceted search
+
+`graph_aware_faceted_search(request, user_uid)` takes a `SearchRequest` and the caller (or
+`None`, which only a `PUBLIC` domain accepts). Each result is the entity's properties plus a
+`_domain` stamp; a domain whose config sets `graph_enrichment_patterns` adds a
+`_graph_context` with, per pattern, the one-hop neighbours and their count. Only the
+Exercise and RevisedExercise configs set patterns, so no other domain's results carry
+`_graph_context`. Run here on a stand-in backend that answers one exercise:
 
 ```python
-class CurriculumBaseService(BaseService[B, T]):
-    """Specialized base for curriculum domains."""
+from unittest.mock import AsyncMock, Mock
 
-    async def get_prerequisites(self, uid, depth): ...
-    async def get_enables(self, uid, depth): ...
-    # 819 lines of specialized code
+from core.models.search_request import SearchRequest
+from core.services.exercises.exercise_service import ExerciseService
+from core.utils.result_simplified import Result
 
-class PsSearchService(CurriculumBaseService[PsOperations, Ls]):
-    pass
+backend = Mock()
+backend.faceted_search_raw = AsyncMock(
+    return_value=Result.ok(
+        [
+            {
+                "entity": {"uid": "exercise.reflect", "title": "Reflect"},
+                "required_knowledge_list": [
+                    {
+                        "required_knowledge_uid": "ku.mind.attention",
+                        "required_knowledge_title": "Attention",
+                    }
+                ],
+                "submissions_list": [],
+            }
+        ]
+    )
+)
+service = ExerciseService(backend)
+
+result = await service.graph_aware_faceted_search(SearchRequest(query_text="reflect"), None)
+
+[row] = result.value
+assert row["_domain"] == "exercise"
+assert row["_graph_context"]["required_knowledge_count"] == 1
+assert row["_graph_context"]["submissions"] == []
 ```
 
-### After (Configuration)
+The patterns' neighbours carry no ownership or publication wall; the registered blockers
+to giving any other domain patterns are in
+[activity-links-registered-residuals.md](../roadmap/activity-links-registered-residuals.md)
+§ Search enrichment.
+
+### Ownership-verified CRUD
+
+`verify_ownership`, `get_for_user`, `update_for_user` and `delete_for_user` are on every
+`BaseService`. No config field enables them: they read the entity's own `user_uid` (or a
+Group's `owner_uid`) and answer not-found when it is not the caller's. A type with neither
+field (Ku, LearningPath, Exercise) answers a system error.
+
+### Prerequisites
+
+`get_prerequisites(uid, depth)`, `get_enables(uid, depth)` and
+`add_prerequisite(entity_uid, prerequisite_uid)` walk the `_prerequisite_relationships`
+copy. A domain with none gets an empty list from the two reads and a business error
+(`prerequisites_not_supported`) from the write.
+
+### Content
+
+`get_with_content(uid)` returns the entity with its body: the field `_content_field` names,
+when the entity has a value there, and otherwise the body on its `:Content` subtree
+(`backend.get_content`).
+
+### Time queries
+
+`get_user_items_in_range`, `get_upcoming`, `get_overdue` and `get_active` read `date_field`,
+`completed_statuses`, `temporal_exclude_statuses` and `temporal_secondary_sort`. A domain
+whose `date_field` is `"created_at"` gets an empty list from `get_upcoming` and
+`get_overdue`: a creation date has no upcoming. Habits and Principles override the three
+temporal reads.
+
+### Without a config
+
+A service with no `_config` still constructs (the backend is the one required argument),
+and fails closed: search visibility defaults to `OWNER_ONLY`; the searches, `get_by_status`,
+`get_all_for_user`, `get_by_category`, `get_user_items_in_range` and `get_active` answer an
+error naming the missing configuration; and `get_upcoming` and `get_overdue` answer an empty
+list, because the date field falls back to `"created_at"`.
 
 ```python
-# CurriculumBaseService DELETED
+from unittest.mock import Mock
 
-class PsSearchService(BaseService[BackendOperations[Ls], Ls]):
-    _config = create_curriculum_domain_config(...)  # prerequisites from the registry
-    _user_ownership_relationship = None
+from core.models.enums import SearchVisibility
+from core.services.base_service import BaseService
+
+
+class Unconfigured(BaseService):
+    """No _config: nothing to convert rows with."""
+
+
+service = Unconfigured(Mock())
+
+assert service.search_visibility is SearchVisibility.OWNER_ONLY
+result = await service.search("anything", user_uid="user_0123456789abcdef")
+assert result.is_error  # "... is not configured for search operations"
 ```
 
 ---
 
-## Code Reduction
+## History
 
-The unified architecture achieved significant code reduction:
-
-| Deleted | Lines |
-|---------|-------|
-| CurriculumBaseService | 819 |
-| ps_backend.py wrapper | 590 |
-| lp_backend.py wrapper | 748 |
-| moc_backend.py wrapper | 679 |
-| Unused protocols | ~200 |
-| **Total** | **~3,000+ lines** |
-
----
-
-## Benefits
-
-1. **One pattern to understand** - All services use BaseService
-2. **Cross-domain features** - Any domain can use curriculum methods
-3. **Opt-in complexity** - Simple domains stay simple
-4. **IDE support** - Class attributes are IDE-visible
-5. **Type safety** - Generic typing preserved
+Curriculum services once extended a separate `CurriculumBaseService`; ADR-023 moved them
+onto `BaseService` and records what that deleted
+([ADR-023](../decisions/ADR-023-curriculum-baseservice-migration.md)). Services once set their
+configuration as class attributes; the migration onto `DomainConfig` replaced them
+([DOMAINCONFIG_MIGRATION_COMPLETE.md](../migrations/DOMAINCONFIG_MIGRATION_COMPLETE.md)).
 
 ---
 
 ## See Also
 
-- **Decision context:** [ADR-023](../decisions/ADR-023-curriculum-baseservice-migration.md)
-- **DomainConfig pattern:** `/docs/patterns/SERVICE_CONSOLIDATION_PATTERNS.md`
-- **Protocol architecture:** `/docs/patterns/protocol_architecture.md`
+- **The mixins that read the config:** `/core/services/mixins/README.md`
+- **Every method they provide:** [BASESERVICE_METHOD_INDEX.md](../reference/BASESERVICE_METHOD_INDEX.md) (generated)
+- **Consolidation patterns:** [SERVICE_CONSOLIDATION_PATTERNS.md](SERVICE_CONSOLIDATION_PATTERNS.md)
+- **Search scoping:** [SEARCH_ARCHITECTURE.md](../architecture/SEARCH_ARCHITECTURE.md)
+- **Protocol architecture:** [protocol_architecture.md](protocol_architecture.md)

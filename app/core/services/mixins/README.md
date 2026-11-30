@@ -1,20 +1,42 @@
 # BaseService Mixins
-*Last updated: 2026-11-29*
+*Last updated: 2026-11-30*
 
 ## Overview
 
-BaseService is composed from **6 focused mixins** following the Single Responsibility Principle (SRP). Each mixin provides a cohesive set of related operations.
+BaseService is composed from **6 focused mixins** following the Single Responsibility Principle (SRP). Each mixin provides a cohesive set of related operations. Every sample in this file runs as written.
+
+The class statement of `/core/services/base_service.py` (its body elided). Old-style type variables let the update type `U` carry a default:
 
 ```python
-class BaseService[B: BackendOperations, T: DomainModelProtocol](
+from typing import Generic, TypeVar
+
+from core.models.protocols import DomainModelProtocol
+from core.models.update_contracts import RawChanges, SupportsToChanges
+from core.ports import BackendOperations
+from core.services.mixins import (
+    ContextOperationsMixin,
+    ConversionHelpersMixin,
+    CrudOperationsMixin,
+    RelationshipOperationsMixin,
+    SearchOperationsMixin,
+    TimeQueryMixin,
+)
+
+B = TypeVar("B", bound=BackendOperations)
+T = TypeVar("T", bound=DomainModelProtocol)
+U = TypeVar("U", bound=SupportsToChanges, default=RawChanges)
+
+
+class BaseService(
     ConversionHelpersMixin[T],
-    CrudOperationsMixin[B, T],
+    CrudOperationsMixin[B, T, U],
     SearchOperationsMixin[B, T],
     RelationshipOperationsMixin[B, T],
     TimeQueryMixin[B, T],
     ContextOperationsMixin[B, T],
+    Generic[B, T, U],
 ):
-    """Unified base service for the 6 Activity Domains (Task, Goal, Habit, Event, Choice, Principle)."""
+    """Unified base service class for all SKUEL entities."""
 ```
 
 ---
@@ -36,7 +58,7 @@ Service Layer (Depends on Foundation):
 └── ContextOperationsMixin     ← CrudOperationsMixin (get)
 ```
 
-**Key Insight:** ConversionHelpersMixin and CrudOperationsMixin are **foundational** - they have no dependencies and are used by all other mixins.
+**Key Insight:** ConversionHelpersMixin and CrudOperationsMixin are **foundational** - they depend on no other mixin. SearchOperationsMixin and TimeQueryMixin use ConversionHelpersMixin; ContextOperationsMixin uses CrudOperationsMixin; RelationshipOperationsMixin uses neither.
 
 ---
 
@@ -72,12 +94,12 @@ It reads no attribute of the composing class: each call is given the DTO and mod
 - `get(uid)` - Get entity by UID
 - `update(uid, updates)` - Update entity
 - `delete(uid, cascade)` - Delete entity
-- `list(filters, limit, offset)` - List with pagination
+- `list(limit, offset, filters, ...)` - List with pagination
 
 *Ownership-Verified CRUD (Multi-Tenant Security):*
 - `verify_ownership(uid, user_uid)` - Verify entity ownership
 - `get_for_user(uid, user_uid)` - Get only if owned
-- `update_for_user(uid, user_uid, updates)` - Update only if owned
+- `update_for_user(uid, updates, user_uid)` - Update only if owned
 - `delete_for_user(uid, user_uid)` - Delete only if owned
 
 **Used By:** ContextOperationsMixin
@@ -95,19 +117,19 @@ It reads no attribute of the composing class: each call is given the DTO and mod
 
 *Text Search:*
 - `search(query, limit, user_uid)` - Full-text search across configured fields
-- `search_by_tags(tags, user_uid)` - Filter by tag array
-- `search_array_field(field, values)` - Generic array field search
+- `search_by_tags(tags, match_all, limit, user_uid)` - Filter by tag array
+- `search_array_field(field, value, limit, user_uid)` - Generic array field search
 
 *Graph Search:*
-- `get_by_relationship(rel_type, target_uid)` - Get entities via relationship
-- `search_connected_to(target_uid, rel_type)` - Search + graph traversal
-- `graph_aware_faceted_search(filters, include_context)` - Unified faceted search
+- `get_by_relationship(related_uid, relationship_type, direction, user_uid)` - Get entities via relationship
+- `search_connected_to(query, related_uid, relationship_type, direction, limit, user_uid)` - Search + graph traversal
+- `graph_aware_faceted_search(request, user_uid)` - Unified faceted search over a `SearchRequest`
 
 *Filtering:*
-- `get_by_status(status, user_uid)` - Filter by status
-- `get_by_category(category, user_uid)` - Filter by category
+- `get_by_status(status, limit, user_uid)` - Filter by status
+- `get_by_category(category, user_uid, limit)` - Filter by category
 - `list_user_categories(user_uid)` - List unique categories for user
-- `count(filters)` - Count matching entities
+- `count(**filters)` - Count matching entities
 
 **File:** `search_operations_mixin.py`
 
@@ -123,13 +145,13 @@ It reads no attribute of the composing class: each call is given the DTO and mod
 *Core Relationships:*
 - `add_relationship(from_uid, rel_type: RelationshipName, to_uid, properties)` - Create edge (delegates to `relate(...)`; the enum is required, there is no string form)
 - `get_relationships(uid, rel_type, direction)` - Get all relationships
-- `traverse(start_uid, rel_patterns, depth)` - Graph traversal
+- `traverse(start_uid, rel_pattern, max_depth, include_properties)` - Graph traversal
 
 *Prerequisite Operations:*
 - `get_prerequisites(uid)` - Get prerequisite entities (configured via DomainConfig)
 - `get_enables(uid)` - Get entities this enables (inverse of prerequisites)
 - `add_prerequisite(uid, prerequisite_uid)` - Add prerequisite relationship
-- `get_hierarchy(uid, depth)` - Get hierarchical structure
+- `get_hierarchy(uid)` - Get hierarchical structure
 
 **File:** `relationship_operations_mixin.py`
 
@@ -157,7 +179,7 @@ It reads no attribute of the composing class: each call is given the DTO and mod
 ---
 
 ### 6. ContextOperationsMixin
-**Responsibility:** Graph context retrieval and enrichment
+**Responsibility:** Content retrieval: an entity with its full body
 
 **Dependencies:** CrudOperationsMixin (`get`)
 
@@ -176,18 +198,7 @@ It reads no attribute of the composing class: each call is given the DTO and mod
 
 ### How Mixins Work Together
 
-```python
-# Example: search() method flow
-async def search(query: str) -> Result[list[Task]]:
-    # 1. SearchOperationsMixin.search()
-    result = await self.backend.text_search_raw(query, self.search_fields, limit=limit, ...)
-
-    # 2. Uses ConversionHelpersMixin._to_domain_models()
-    entities = self._to_domain_models(result.value, TaskDTO, Task)
-
-    # 3. Returns domain models
-    return Result.ok(entities)
-```
+`search()` shows the flow. `SearchOperationsMixin.search` asks the backend for rows (`self.backend.text_search_raw(query, self.search_fields, ...)`, the fields read from the config), converts them with `self._to_domain_models(rows, dto_class, model_class)` — ConversionHelpersMixin's — and returns the domain models.
 
 **Key Insight:** Mixins access each other's methods via `self.*` - Python's MRO (Method Resolution Order) ensures the right method is called.
 
@@ -195,28 +206,37 @@ async def search(query: str) -> Result[list[Task]]:
 
 ## Configuration via DomainConfig
 
-Mixins read configuration from `DomainConfig` via BaseService properties.
+Mixins read configuration from `DomainConfig` via BaseService properties. The fields, the two factories and what each setting drives: `/docs/patterns/CONFIGURATION_DRIVEN_SERVICE_ARCHITECTURE.md`.
 
-**Class-Level Configuration (January 2026):**
-`_config` is a **class-level constant** (`ClassVar`) shared by all instances:
+**Class-Level Configuration:**
+`_config` is a **class-level constant** shared by all instances:
 
 ```python
-class TasksSearchService(BaseService[TasksOperations, Task]):
-    _config: ClassVar[DomainConfig] = create_activity_domain_config(
+from unittest.mock import Mock
+
+from core.models.enums import EntityStatus
+from core.models.task.task import Task
+from core.models.task.task_dto import TaskDTO
+from core.services.base_service import BaseService
+from core.services.domain_config import create_activity_domain_config
+
+
+class TasksSearchService(BaseService["TasksOperations", Task]):
+    _config = create_activity_domain_config(
         dto_class=TaskDTO,
         model_class=Task,
         date_field="due_date",  # Used by TimeQueryMixin
         completed_statuses=(EntityStatus.COMPLETED.value,),  # Used by TimeQueryMixin
         search_fields=("title", "description"),  # Used by SearchOperationsMixin
-        prerequisite_relationships=(...),  # Used by RelationshipOperationsMixin
-    )
+    )  # prerequisite_relationships: from the relationship registry, for RelationshipOperationsMixin
+
 
 # Access via classmethod (explicit)
 config = TasksSearchService._get_config_cls()
 
 # Or via instance properties (reads class-level config internally)
-service = TasksSearchService(backend=backend)
-search_fields = service.search_fields  # Reads from cls._config
+service = TasksSearchService(backend=Mock())
+assert service.search_fields == config.search_fields  # Reads from cls._config
 ```
 
 **Key Design:** All instances of a service class share the **same immutable `_config` object**. Configuration is defined once at class definition time and never changes per instance.
@@ -231,6 +251,8 @@ search_fields = service.search_fields  # Reads from cls._config
 | RelationshipOperationsMixin | `prerequisite_relationships` (the copy `__init__` writes) |
 | TimeQueryMixin | `dto_class`, `model_class` (the copies `__init__` writes), `date_field`, `completed_statuses`, `temporal_exclude_statuses`, `temporal_secondary_sort` |
 | ContextOperationsMixin | (none - reads the entity field the service's `_content_field` names, `"content"`) |
+
+Every mixin but ConversionHelpersMixin also names the domain through `config_lookup_label` (the config's field, or `model_class.__name__`) in its errors and log lines, and `get_by_relationship` matches on it as the target label.
 
 `BaseService.__init__` copies `dto_class`, `model_class` and `prerequisite_relationships`
 onto `_dto_class`, `_model_class` and `_prerequisite_relationships`; every other field is
@@ -277,18 +299,33 @@ async def test_search():
 
 ### Integration Testing via BaseService
 
-For integration tests, use actual BaseService instances:
+For integration tests, use an actual service on the composition root's backend (the integration conftest's `production_backends`, built by `create_all_backends`). Tasks are owner-only, so the search names its user; another user's search finds nothing:
 
 ```python
+from core.models.enums import EntityStatus
+from core.models.task.task import Task
 from core.services.tasks import TasksSearchService
+from tests.helpers.seed_uids import seed_user_uid
 
-async def test_tasks_search_integration():
-    backend = UniversalNeo4jBackend[Task](driver, "Task", Task)
-    service = TasksSearchService(backend=backend)
+OWNER = seed_user_uid("test_123")  # User nodes the conftest's ensure_test_users creates
+STRANGER = seed_user_uid("test_456")
 
-    # All 6 mixins available
-    result = await service.search("urgent tasks")
-    assert result.is_ok
+
+async def test_tasks_search_integration(clean_neo4j, production_backends):
+    service = TasksSearchService(backend=production_backends["tasks_backend"])
+    task = Task(
+        uid="task.mixins-readme-urgent",
+        user_uid=OWNER,
+        title="Urgent report",
+        status=EntityStatus.ACTIVE,
+    )
+    assert (await service.create(task)).is_ok  # CrudOperationsMixin
+
+    mine = await service.search("urgent", user_uid=OWNER)  # SearchOperationsMixin
+    theirs = await service.search("urgent", user_uid=STRANGER)
+
+    assert [found.uid for found in mine.value] == ["task.mixins-readme-urgent"]
+    assert theirs.value == []
 ```
 
 ---
@@ -326,12 +363,18 @@ Methods:
 """
 
 from __future__ import annotations
-from typing import TYPE_CHECKING
-from core.models.protocols import DomainModelProtocol
+
+import builtins
+from abc import abstractmethod
+from typing import TYPE_CHECKING, Any
+
+from core.models.protocols import DomainModelProtocol, DTOProtocol
 from core.ports import BackendOperations
+from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
     from structlog.typing import FilteringBoundLogger
+
 
 class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
     """
@@ -349,18 +392,22 @@ class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
     logger: FilteringBoundLogger
 
     # Declare dependencies
-    def _to_domain_models(self, dtos, dto_class, model_class):
+    @abstractmethod
+    def _to_domain_models(
+        self, data_list: builtins.list[Any], dto_class: type[DTOProtocol], model_class: type[T]
+    ) -> builtins.list[T]:
         """Provided by ConversionHelpersMixin."""
-        raise NotImplementedError
+        ...
 
-    async def get(self, uid: str):
+    @abstractmethod
+    async def get(self, uid: str) -> Result[T]:
         """Provided by CrudOperationsMixin."""
-        raise NotImplementedError
+        ...
 
     # Implement methods
-    async def my_method(self, arg: str) -> Result[T]:
+    async def my_method(self, uid: str) -> Result[T]:
         """Method implementation."""
-        ...
+        return await self.get(uid)
 ```
 
 ---
@@ -368,7 +415,7 @@ class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
 ## Migration History
 
 ### January 2026: Mixin Decomposition
-- **Before:** Monolithic 625-line `base_service.py`
+- **Before:** Monolithic `base_service.py` (2,973 lines, as ADR-031 records)
 - **After:** focused mixins, one concern each
 - **Rationale:** Single Responsibility Principle, improved testability
 
@@ -396,7 +443,7 @@ class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
 - **Configuration:** `/core/services/domain_config.py`
 - **Quick Start:** `/docs/guides/BASESERVICE_QUICK_START.md`
 - **Method Index:** `/docs/reference/BASESERVICE_METHOD_INDEX.md`
-- **Architecture Review:** `/docs/architecture/BASESERVICE_ARCHITECTURE_REVIEW.md`
+- **Configuration doc:** `/docs/patterns/CONFIGURATION_DRIVEN_SERVICE_ARCHITECTURE.md`
 
 ---
 

@@ -88,6 +88,9 @@ is no longer such a caller: UserEntry is off its result scope (below), and the
 live, on the profile hub, once that search is built.
 
 ```python
+from core.models.enums.entity_enums import EntityType
+from core.orchestrator.search_router import SearchRouter
+
 _SEARCHABLE_DOMAINS: frozenset[EntityType] = frozenset({
     # Activity (6)
     EntityType.TASK, EntityType.GOAL, EntityType.HABIT,
@@ -97,6 +100,7 @@ _SEARCHABLE_DOMAINS: frozenset[EntityType] = frozenset({
     # Learning Loop (3)
     EntityType.EXERCISE, EntityType.REVISED_EXERCISE, EntityType.USER_ENTRY,
 })
+assert _SEARCHABLE_DOMAINS == SearchRouter._SEARCHABLE_DOMAINS  # a SearchRouter class attribute
 ```
 
 **`_SEARCHABLE_DOMAINS` is what the ROUTER can search, not what a surface does.**
@@ -406,9 +410,12 @@ the page's whole result set, scoped per-user for the OWNER_ONLY half — see § 
 Scoping → *Facet vocabularies*.
 
 ```python
+from core.models.enums import Domain, SELCategory
+from core.models.search_request import SearchRequest
+
 request = SearchRequest(
     query_text="meditation",
-    domain=Domain.KNOWLEDGE,
+    domain=Domain.KNOWLEDGE,  # "knowledge" routes to the simple Ku search
     sel_category=SELCategory.SELF_AWARENESS,
 )
 response = await search_router.faceted_search(request, user_uid)
@@ -426,18 +433,22 @@ response = await search_router.faceted_search(request, user_uid)
 
 **How it Works:**
 1. `SearchRouter` routes to `_graph_aware_domain_search()` (checks `_GRAPH_AWARE_DOMAINS`)
-2. Domain service executes `graph_aware_faceted_search(request, user_uid, driver)`
+2. Domain service executes `graph_aware_faceted_search(request, user_uid)`
 3. Builds Cypher with:
    - Visibility scoping per the domain's `SearchVisibility` declaration
-     (`OWNER_ONLY`: ownership MATCH; `PUBLIC`: the publication gate only)
+     (`OWNER_ONLY`: the owner predicate on `ownership_property`; `PUBLIC`: the publication
+     gate only), composed by `build_search_visibility_clause`
    - Property filters from `SearchRequest`
    - Graph pattern filters (`ready_to_learn`, `supports_goals`, etc.)
 4. Attaches `_graph_context` (one-hop neighbours) for the two domains whose configs set
    enrichment patterns — Exercise, RevisedExercise; see § Domain-Specific Graph Search
 
-**UI Mapping:** "Graph Relationships" sidebar section — Ready to Learn, Builds on Mastered, In Active Path, Supports Goals, Builds on Habits, Applied Recently, Aligned with Principles, Next Logical Step
+**UI Mapping:** "Graph Relationships" sidebar section — Ready to learn, Builds on known, In active path, Supports goals, Builds on habits, Applied recently, Aligned with values, Next logical step (`ui/search/components.py` `_relationship_checkboxes`)
 
 ```python
+from core.models.enums import Domain
+from core.models.search_request import SearchRequest
+
 # Graph-aware with relationship filters
 request = SearchRequest(
     query_text="python",
@@ -500,7 +511,7 @@ SearchRouter.faceted_search(request, user_uid)      ← THE public entry point
        │    │     → _graph_aware_domain_search()
        │    │       → BaseService.graph_aware_faceted_search()
        │    │         → backend.faceted_search_raw()   ← builds the Cypher
-       │    │           (ownership MATCH + property filters + text search
+       │    │           (owner predicate + property filters + text search
        │    │            + relationship-filter fragments + enrichment)
        │    ├─ YES, otherwise → _simple_domain_search()  (text search)
        │    └─ NO → _cross_domain_search()  (sweeps eligible domains)
@@ -511,7 +522,7 @@ SearchRouter.faceted_search(request, user_uid)      ← THE public entry point
        │
        └─► SearchResponse
              - results (each stamped with _domain; _graph_context on the
-               graph-aware path)
+               graph-aware path, for Exercise and RevisedExercise only)
              - total / limit / offset (the page window; `total` = rows in this
                page — search is top-N, no match-set count; #555 ruled DROP)
              - search_time_ms (shown in the results header)
@@ -607,6 +618,8 @@ NONE → VIEWED → IN_PROGRESS → MASTERED
 Ku has native two-tier learning state on `KuBackend` (no PsService dependency):
 
 ```python
+ku_uid = "ku.mind.attention"
+
 # Two-tier learning state (Ku-native, via KuService -> KuBackend)
 await ku_service.mark_as_studying(user_uid, ku_uid)   # IN_PROGRESS
 await ku_service.mark_as_understood(user_uid, ku_uid)  # MASTERED (self-reported, score=0.7)
@@ -621,35 +634,44 @@ Three filters in `SearchRequest` let users find content by learning state:
 
 | Filter | Field | Cypher Pattern |
 |--------|-------|----------------|
-| Not Yet Viewed | `not_yet_viewed=True` | `NOT EXISTS { (user)-[:VIEWED\|IN_PROGRESS\|MASTERED]->(ku) }` |
+| Not Yet Viewed | `not_yet_viewed=True` | `NOT EXISTS { (user)-[:VIEWED\|IN_PROGRESS\|MASTERED]->(entity) }` |
 | In Progress | `viewed_not_mastered=True` | `EXISTS { VIEWED\|IN_PROGRESS } AND NOT EXISTS { MASTERED }` |
-| Ready to Review | `ready_to_review=True` | `EXISTS { MASTERED }` with spaced-repetition timing |
+| Ready to Review | `ready_to_review=True` | `EXISTS { MASTERED }` whose `mastered_at` is at least 30 days ago |
+
+Each is a fragment in `relationship_filter_fragments.py`, anchored on the searched `(entity)`.
 
 ### Learning State in Results
 
-Graph-aware search returns learning state in `_graph_context`:
+No search writes a learning state into `_graph_context`. `graph_aware_faceted_search` builds
+that key from its domain's `graph_enrichment_patterns` alone: per pattern, the neighbours under
+the pattern's context name and their `<name>_count` (§ Domain-Specific Graph Search).
 
-```python
-{
-    "_graph_context": {
-        "prerequisites": [...],
-        "enables": [...],
-        "learning_state": "mastered",     # "in_progress" | "viewed" | "not_started"
-        "has_viewed": True,
-        "has_mastered": True,
-        "view_count": 5,
-    }
-}
-```
+`learning_aware_search` (`core/services/neo4j_vector_search_service.py`) computes a learning
+state per result: it stamps each vector result with
+`learning_state` — `"mastered"`, `"in_progress"`, `"viewed"` or `"none"` — beside the boost it
+applied. Inside `advanced_search`, `SearchRouter._create_match_reason` puts the state's label
+("Already mastered", "Currently learning", "Previously viewed", "Not started") into the
+result's `match_reason`, and no route builds a learning-aware request (§ Semantic Search →
+*Entry point*). Its other callers, the user-context hub's `daily_planning.py` and
+`learning_intelligence.py`, read each result's node and not its state. So no response
+carries either.
 
 ### UI Badges
 
-| State | Badge | CSS Class |
-|-------|-------|-----------|
-| Mastered | ✅ Mastered | `badge-success` |
-| In Progress | 📖 Learning | `badge-info` |
-| Studying | 📖 Studying | `badge-warning` |
-| Not Started | *(no badge)* | — |
+The `/search` result card's `_render_graph_context` (`ui/search/components.py`) draws a
+learning badge from `_graph_context["learning_state"]`:
+
+| `learning_state` | Badge | Variant |
+|------------------|-------|---------|
+| `"mastered"` | ✅ Mastered | `BadgeT.success` |
+| `"in_progress"` | 📖 Learning | `BadgeT.info` |
+| `"viewed"` | 👁️ Viewed, with `(Nx)` when `view_count` is above 1 | `BadgeT.ghost` |
+| absent, or any other value | *(no badge)* | — |
+
+No result carries that key (above), so the card draws no learning badge. The same renderer
+reads `prerequisites`, `enables`, `supporting_goals` and `prerequisites_met`; no configured
+pattern produces those names, and `/search` scopes its requests to the six Activity domains
+and Ku (`scope_to_search_page`), whose configs set no patterns.
 
 ---
 
@@ -662,10 +684,12 @@ Semantic search integrates SKUEL's graph relationship infrastructure (60+ relati
 **1. Semantic-Enhanced Search** — boosts results based on semantic relationships
 
 ```python
+from core.models.search_request import SearchRequest
+
 request = SearchRequest(
     query_text="python programming",
     enable_semantic_boost=True,
-    context_uids=["ku_python-basics_abc", "ku_functions_xyz"],
+    context_uids=["ku.programming.python-basics", "ku.programming.functions"],
 )
 # SearchRouter calls: vector_search.semantic_enhanced_search(...)
 ```
@@ -680,6 +704,8 @@ request = SearchRequest(
 **2. Learning-Aware Search** — personalizes based on user's learning progress
 
 ```python
+from core.models.search_request import SearchRequest
+
 request = SearchRequest(
     query_text="python programming",
     enable_learning_aware=True,
@@ -801,27 +827,27 @@ prefer_unmastered: bool = True          # Set False for review mode
 ### Configuration (`VectorSearchConfig` in `unified_config.py`)
 
 ```python
-semantic_boost_weight: float = 0.3        # 30% semantic, 70% vector
-semantic_boost_enabled: bool = True
+from core.config.unified_config import VectorSearchConfig
 
-relationship_type_weights: dict[str, float] = {
-    "REQUIRES_THEORETICAL_UNDERSTANDING": 1.0,
-    "REQUIRES_PRACTICAL_APPLICATION": 0.9,
-    "REQUIRES_CONCEPTUAL_FOUNDATION": 0.9,
-    "BUILDS_MENTAL_MODEL": 0.8,
-    "PROVIDES_FOUNDATION_FOR": 0.8,
-    "BLOCKS_UNTIL_COMPLETE": 1.0,
-    "ENABLES_START_OF": 0.9,
-    "APPLIES_KNOWLEDGE_TO": 0.8,
-    "RELATED_TO": 0.5,
-    "ANALOGOUS_TO": 0.6,
-}
+config = VectorSearchConfig()
 
-learning_state_boost_mastered: float = -0.2       # -20%
-learning_state_boost_in_progress: float = 0.1    # +10%
-learning_state_boost_viewed: float = 0.0          # neutral
-learning_state_boost_not_started: float = 0.15   # +15%
+assert config.semantic_boost_weight == 0.3  # 30% semantic, 70% vector
+assert config.semantic_boost_enabled is True
+
+# Keyed by the namespaced semantic predicate (a reading in an edge's semantic_types),
+# not by the coarse RelationshipName; an unlisted predicate weighs 0.5
+assert config.get_relationship_weight("learn:requires_theoretical_understanding") == 1.0
+assert config.get_relationship_weight("task:blocks_until_complete") == 1.0
+assert config.get_relationship_weight("cross:applies_knowledge_to") == 0.8
+assert config.get_relationship_weight("an:unlisted_predicate") == 0.5
+
+assert config.learning_state_boost_mastered == -0.2  # -20%
+assert config.learning_state_boost_in_progress == 0.1  # +10%
+assert config.learning_state_boost_viewed == 0.0  # neutral
+assert config.learning_state_boost_not_started == 0.15  # +15%
 ```
+
+The full weight table is `_default_relationship_type_weights()` in the same module.
 
 **Tuning guidance:**
 - Raise `semantic_boost_weight` (0.4–0.5) if results feel too generic
@@ -1019,6 +1045,8 @@ curriculum (ruled 2026-07-06). Membership is authored in vault YAML as a
 | `nous` | array of topic slugs, e.g. `["body", "self-awareness"]` | NOUS topic membership (multi-topic; empty = deliberately unassigned per the rawness principle) |
 
 ```python
+from core.models.search_request import SearchRequest
+
 # Search "breath" within the Body topic
 request = SearchRequest(
     query_text="breath",
@@ -1046,9 +1074,15 @@ present, so "topic only, Type = All" filters correctly.
 
 ## Search Services Architecture
 
-All search services extend `BaseService[Backend, Model]` with `DomainConfig`. Activity domains use `create_activity_domain_config()`; curriculum domains use `create_curriculum_domain_config()`.
+All search services extend `BaseService[Backend, Model]` with `DomainConfig`. Activity domains use `create_activity_domain_config()`; curriculum domains use `create_curriculum_domain_config()`; Exercise, RevisedExercise and UserEntry build `DomainConfig` directly. How a service declares and reads its config: [CONFIGURATION_DRIVEN_SERVICE_ARCHITECTURE.md](../patterns/CONFIGURATION_DRIVEN_SERVICE_ARCHITECTURE.md).
 
 ```python
+from core.models.pathways.path_step import PathStep
+from core.models.pathways.path_step_dto import PathStepDTO
+from core.services.base_service import BaseService
+from core.services.domain_config import create_curriculum_domain_config
+
+
 class PsSearchService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
         dto_class=PathStepDTO,
@@ -1063,17 +1097,20 @@ class PsSearchService(BaseService["PsOperations", PathStep]):
 **Key per-domain methods:**
 
 ```python
+from core.models.search_request import SearchRequest
+
 # PS (Path Steps)
 await ps_service.search.search("python basics", limit=50)
-await ps_service.search.get_standalone_steps()
+await ps_service.search.get_standalone_steps()  # staged, PLANNED
 
 # LP (Learning Paths)
 await lp_service.search.search("machine learning", limit=50)
-await lp_service.search.get_aligned_with_goal("goal_learn-python_xyz")  # staged, PLANNED
+await lp_service.search.get_aligned_with_goal("goal_0123456789abcdef")  # staged, PLANNED
 
 # KU (Knowledge Units)
 await ku_service.search.search("meditation", limit=50)
-await ku_service.search.graph_aware_faceted_search(request, user_uid)  # request: a SearchRequest
+request = SearchRequest(query_text="meditation")
+await ku_service.search.graph_aware_faceted_search(request, user_uid)
 ```
 
 ---
@@ -1084,13 +1121,23 @@ Search routes wire through `DomainRouteConfig` with the router as the primary
 service:
 
 ```python
+from adapters.inbound import search_routes
+from adapters.inbound.route_factories import DomainRouteConfig
+from adapters.inbound.search_routes import create_search_api_routes
+
 # adapters/inbound/search_routes.py
 SEARCH_CONFIG = DomainRouteConfig(
     domain_name="search",
     primary_service_attr="search_router",
-    api_factory=create_search_api_routes,   # search_router: "SearchRouter"
-    api_related_services={"ku_service": "ku", ...},
+    api_factory=create_search_api_routes,  # search_router: "SearchRouter"
+    api_related_services={
+        "ku_service": "ku",
+        "intelligence_tier": "intelligence_tier",
+        "user_service": "user",
+    },
 )
+
+assert SEARCH_CONFIG == search_routes.SEARCH_CONFIG
 ```
 
 The router itself is an application orchestrator
@@ -1104,7 +1151,7 @@ user/vector-search/event-bus, each read from the same-named `Services` field.
 |-------|--------|-------------------|
 | `/search/results` | GET | `faceted_search(SearchRequest, user_uid)` |
 | `/api/search/unified` | POST | `advanced_search(SearchRequest)` |
-| `/api/search/intelligent` | GET | `intelligent_search(q, limit)` — NL query with semantic filter extraction |
+| `/api/search/intelligent` | GET | `intelligent_search(q, user_uid, limit)` — NL query with semantic filter extraction |
 
 ---
 
@@ -1158,10 +1205,11 @@ wiring any. Measured blockers and the paths that reach these two:
 ## Personalization — What Actually Runs
 
 Search personalization is **query-time, not ranking-time** on the `/search`
-path: the per-user awareness lives inside the Cypher itself (ownership MATCH,
-relationship-filter fragments referencing `$user_uid`, `_graph_context`
-enrichment). `faceted_search()` builds no `UserContext` and runs no ranking
-pass — that keeps the search box fast.
+path: the per-user awareness lives inside the Cypher itself (the owner predicate
+and the relationship-filter fragments referencing `$user_uid`; the `_graph_context`
+enrichment, set only by the Exercise and RevisedExercise configs, reads no user).
+`faceted_search()` builds no `UserContext` and runs no ranking pass — that keeps
+the search box fast.
 
 Context-based scoring is staged. `intelligent_search()` and `advanced_search()`
 call `SearchRouter._score_results()`, which applies the unified per-domain
@@ -1200,44 +1248,49 @@ The same scorers back `SearchRouter._score_results()` — cross-domain search an
 
 ### Canonical Service Shape
 
+Modelled on `GoalsSearchService.get_prioritized` (`core/services/goals/goals_search_service.py`):
+
 ```python
+from core.models.enums import EntityStatus
+from core.models.goal.goal import Goal
+from core.models.goal.goal_dto import GoalDTO
 from core.models.search.scoring import score_goal
+from core.services.base_service import BaseService
+from core.services.user import UserContext
 from core.services.whole_set_read import find_all_by
+from core.utils.decorators import with_error_handling
+from core.utils.result_simplified import Result
 from core.utils.sort_functions import get_result_score
 
-@with_error_handling("get_prioritized", error_type="database")
-async def get_prioritized(
-    self, user_context: UserContext, limit: int = 10
-) -> Result[list[Goal]]:
-    # A ranking cut to `limit` must see the whole candidate set, not a 100-row page
-    result = await find_all_by(
-        self.backend, self.logger, "Goal prioritization", user_uid=user_context.user_uid
-    )
-    if result.is_error:
-        return Result.fail(result)
 
-    entities = self._to_domain_models(result.value, GoalDTO, Goal)
-    entities = [e for e in entities if <domain terminal filter>]
+class GoalsSearchService(BaseService["GoalsOperations", Goal]):
+    @with_error_handling("get_prioritized", error_type="database")
+    async def get_prioritized(
+        self, user_context: UserContext, limit: int = 10
+    ) -> Result[list[Goal]]:
+        # A ranking cut to `limit` must see the whole candidate set, not a 100-row page;
+        # the read keeps only the domain's live entities (a Goal: ACTIVE)
+        result = await find_all_by(
+            self.backend,
+            self.logger,
+            "Goal prioritization",
+            user_uid=user_context.user_uid,
+            status=EntityStatus.ACTIVE.value,
+        )
+        if result.is_error:
+            return Result.fail(result)
 
-    scored = [(e, score_goal(e, user_context).total) for e in entities]
-    scored.sort(key=get_result_score, reverse=True)
-    return Result.ok([e for e, _ in scored[:limit]])
+        goals = self._to_domain_models(result.value, GoalDTO, Goal)
+        scored = [(goal, score_goal(goal, user_context).total) for goal in goals]
+        scored.sort(key=get_result_score, reverse=True)
+        return Result.ok([goal for goal, _ in scored[:limit]])
 ```
 
 ### Component Weights by Domain
 
 Each `score_<domain>` combines `ComponentScore`s with weights summing to 1.0. `PriorityScore.total` is the weighted sum; `PriorityScore.explain()` and `.components` expose the breakdown for debugging.
 
-| Domain | Primary components (weights) |
-|--------|-----------------------------|
-| **Task** | Deadline 0.25, Priority 0.15, Goal alignment 0.15, Streak protection 0.15, Knowledge alignment 0.10, Learning alignment 0.10, Context alignment 0.10 |
-| **Goal** | Deadline 0.25, Priority 0.20, Progress momentum 0.25, Context alignment 0.15, Learning alignment 0.15 |
-| **Habit** | Streak protection 0.30, Priority 0.15, Context alignment 0.20, Goal alignment 0.15, Learning alignment 0.20 |
-| **Event** | Deadline 0.30, Goal alignment 0.20, Streak protection 0.20, Event-type bonus 0.15, Context alignment 0.15 |
-| **Choice** | Deadline 0.30, Priority 0.25, High-stakes 0.20, Complexity 0.15, Context alignment 0.10 |
-| **Principle** | Strength 0.30, Review need 0.25, Alignment health 0.20, Actionability 0.25 |
-
-Actual weights live in `core/models/search/scoring.py` — check the source when tuning.
+Each scorer states its components and weights inline in `core/models/search/scoring.py` — a `ComponentScore(component=ScoringComponent..., weight=...)` per component, under a `# <component> (weight: N)` comment. Read and tune them there.
 
 ### Shared Component Helpers
 

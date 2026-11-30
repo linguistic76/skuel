@@ -1,7 +1,7 @@
 ---
 title: LP (Learning Path) Domain
 created: 2025-12-04
-updated: 2026-11-29
+updated: 2026-11-30
 status: current
 category: domains
 tags:
@@ -73,16 +73,15 @@ await lp_service.intelligence.get_next_adaptive_step(step_uid, user_uid)  # stag
 Both LpCoreService and LpSearchService extend `BaseService` (January 2026 alignment with PS pattern):
 
 ```python
-class LpCoreService(BaseService["LpOperations", Lp]):
-    _dto_class = LpDTO
-    _model_class = Lp
-    _user_ownership_relationship = None  # Shared curriculum content
-    # Type-narrowed to LpOperations (July 2026) — retired the attr-defined
-    # ignores that the generic BackendOperations[Lp] forced on every
-    # get_path_with_steps()/list_all_paths_with_steps()/… call
+class LpCoreService(BaseService["LpOperations", LearningPath]):
+    _config = create_curriculum_domain_config(
+        dto_class=LearningPathDTO,
+        model_class=LearningPath,
+    )  # user_ownership_relationship=None (the curriculum factory's default): shared content
+    # Typed LpOperations, so get_path_with_steps()/list_all_paths_with_steps()/… type-check
     ...
 
-class LpSearchService(BaseService["LpOperations", Lp]):
+class LpSearchService(BaseService["LpOperations", LearningPath]):
     _config = create_curriculum_domain_config(...)
     # Type-narrowed to LpOperations (April 2026) — gives access to
     # domain-specific backend methods like get_paths_aligned_with_goal()
