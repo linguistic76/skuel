@@ -767,11 +767,6 @@ class BaseServiceInterface(
 
     # Additional BaseService-specific attributes/methods
     @property
-    def entity_label(self) -> str:
-        """Return the graph label for entities (e.g., 'Task', 'Goal')."""
-        ...
-
-    @property
     def service_name(self) -> str:
         """Return the service name for logging (e.g., 'tasks', 'goals')."""
         ...

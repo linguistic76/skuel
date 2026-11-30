@@ -73,7 +73,6 @@ default, and what in `BaseService` reads it, found by driving the public methods
 |-------|---------|---------|
 | `dto_class` | required | `__init__`, which copies it to `_dto_class`; the search and time-query methods that return domain models convert rows through the copy |
 | `model_class` | required | `__init__` (copied to `_model_class`); the `entity_type_value` property, the `_domain` stamp on a faceted result |
-| `entity_label` | `None` (both factories set `"Entity"`) | the `entity_label` property; no `BaseService` method (`tests/unit/services/test_domain_config_fields_are_read.py` names it, with its reason) |
 | `config_lookup_label` | `None`, read as `model_class.__name__` | the `config_lookup_label` property: the `LABEL_CONFIGS` key, the resource named in a not-found error and in log lines, and the target label of `get_by_relationship` |
 | `date_field` | `"created_at"` | `get_user_items_in_range`, `get_upcoming`, `get_overdue` |
 | `completed_statuses` | `()` | `get_user_items_in_range` (left out unless `include_completed`) |
@@ -92,7 +91,11 @@ default, and what in `BaseService` reads it, found by driving the public methods
 `__post_init__` refuses a config whose `search_fields` is empty, whose `ownership_property`
 is not a Python identifier (it is interpolated into Cypher as one), whose `search_visibility`
 is `OWNER_OR_AUDIENCE` (a read audience, never a search one), or whose
-`prerequisite_relationships` or `graph_enrichment_patterns` is not a tuple.
+`prerequisite_relationships` or `graph_enrichment_patterns` is not a tuple. Each refusal
+names the domain by `config_lookup_label`, else `model_class.__name__`.
+
+The label a domain's backend matches its nodes by is not a config field: it is the label the
+backend is built with (`services_bootstrap/_backends.py`).
 
 ---
 

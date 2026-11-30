@@ -28,19 +28,18 @@ The 6 Activity Domains share one shape — seven common sub-services: `core`, `s
 
 **Never** promote a capability only one domain uses into a common sub-service. **Never** push a genuinely domain-specific concern into a shared sub-service to save a file. The seven common services earn their universality by actually being universal; the domain-specific services earn their specialness by actually being specific.
 
-### Two labels, two jobs — `entity_label` + `config_lookup_label`
+### The domain's name and the Cypher label
 
-Each service surfaces **two** label attributes via `DomainConfig`, with distinct responsibilities:
+A service names its domain through `DomainConfig.config_lookup_label`: the key for the `LABEL_CONFIGS` registry lookup. It defaults to `model_class.__name__` (`"Task"`, `"Goal"`, `"Habit"`, …) and is read by the not-found errors, the target label of `get_by_relationship` and the service logs. The factory functions (`create_activity_domain_config`, `create_curriculum_domain_config`) also use it to generate `prerequisite_relationships`.
 
-1. **`entity_label`** — Neo4j base-label for multi-label Cypher matching. All 6 Activity Domains set this to `"Entity"` (matches `:Entity:Task`, `:Entity:Habit`, … via the unified `:Entity` base label). Curriculum domains similarly use `"Entity"` (PathStep, LearningPath, Exercise, RevisedExercise) or `"Ku"`.
-2. **`config_lookup_label`** — key for `LABEL_CONFIGS` registry lookup. Defaults to `model_class.__name__` (`"Task"`, `"Goal"`, `"Habit"`, …) and is read by the not-found errors, the target label of `get_by_relationship` and the service logs. Also used by the factory functions (`create_activity_domain_config`, `create_curriculum_domain_config`) to generate `prerequisite_relationships`.
+What a domain's Cypher matches is not configured on the service: it is the label its backend is built with (`services_bootstrap/_backends.py`, e.g. `TasksBackend(driver, NeoLabel.TASK, Task, base_label=NeoLabel.ENTITY)`, the `Task` label with the `Entity` base label).
 
-Each Activity Domain has its own `LABEL_CONFIGS` entry, and both factories (`create_activity_domain_config`, `create_curriculum_domain_config`) raise `ValueError` if the `config_lookup_label` is missing from `LABEL_CONFIGS`. Decision record: [ADR-056 Service-Layer Label Split](../../../docs/decisions/ADR-056-service-layer-label-split.md).
+Each Activity Domain has its own `LABEL_CONFIGS` entry, and both factories raise `ValueError` if the `config_lookup_label` is missing from `LABEL_CONFIGS`. Decision record: [ADR-056 Service-Layer Label Split](../../../docs/decisions/ADR-056-service-layer-label-split.md) and its 2026-11-30 amendment.
 
 **When building a new domain:**
-- Set `entity_label="Entity"` (or `"Ku"`) — the Neo4j base label.
 - Let `config_lookup_label` default to `model_class.__name__`, or pass it explicitly if your model name diverges from the registry key.
 - Ensure `LABEL_CONFIGS` has an entry keyed by your `config_lookup_label` before calling the factory.
+- Build the backend with the domain's label and `base_label=NeoLabel.ENTITY`.
 
 ## The 6 Activity Domains
 

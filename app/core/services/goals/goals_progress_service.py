@@ -521,7 +521,6 @@ class GoalsProgressService(BaseService[GoalsOperations, Goal]):
         model_class=Goal,
         date_field="target_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
-        entity_label="Entity",
     )
 
     # Service name for hierarchical logging

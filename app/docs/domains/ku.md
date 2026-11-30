@@ -220,7 +220,6 @@ class KuSearchService(BaseService["BackendOperations[Ku]", Ku]):
         model_class=Ku,
         search_fields=("title", "description"),
         category_field="nous",  # NOUS topic membership (array — `has` semantics)
-        entity_label="Ku",
     )  # user_ownership_relationship=None: shared curriculum content
 ```
 

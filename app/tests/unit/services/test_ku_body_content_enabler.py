@@ -86,10 +86,6 @@ class _Host(ContextOperationsMixin):
         self.logger = logging.getLogger("test.get_with_content")
 
     @property
-    def entity_label(self) -> str:
-        return "Entity"
-
-    @property
     def config_lookup_label(self) -> str:
         return "Ku"
 

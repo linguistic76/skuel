@@ -1857,7 +1857,6 @@ def test_live_properties_and_handlers_never_flagged(live_methods):
     # reads and by-reference handler registration are attribute accesses.
     flagged = {f.subject for f in live_methods.findings}
     for name in [
-        "entity_label",
         "config_lookup_label",
         "search_fields",
         "category_field",

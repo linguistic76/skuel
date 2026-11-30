@@ -248,58 +248,20 @@ class BaseService(
     # ========================================================================
 
     @cached_property
-    def entity_label(self) -> str:
-        """
-        Return the Neo4j base-label for multi-label Cypher matching.
-
-        For the unified :Entity scheme, this is ``"Entity"`` for all domain entities
-        (Tasks, Goals, Habits, …, PathSteps). Standalone entities like Ku and Finance
-        override this to their own Neo4j label.
-
-        For the **registry-lookup key** (domain-specific: ``"Task"``, ``"Goal"``, …),
-        use :attr:`config_lookup_label` instead.
-
-        Priority:
-            1. _config.entity_label (from DomainConfig)
-            2. _config.model_class.__name__ (from DomainConfig)
-            3. _model_class.__name__ (a service with no DomainConfig)
-            4. Class name minus "Service" suffix (fallback)
-        """
-        # Priority 1: DomainConfig.entity_label
-        config = self._get_config_cls()
-        if config and config.entity_label:
-            return config.entity_label
-
-        # Priority 2: DomainConfig.model_class
-        if config and config.model_class:
-            return config.model_class.__name__
-
-        # Priority 3: Infer from _model_class.__name__
-        if self._model_class is not None:
-            return self._model_class.__name__
-
-        # Priority 4: Fallback to class name manipulation
-        class_name = self.__class__.__name__
-        # Remove common suffixes
-        for suffix in ("CoreService", "SearchService", "IntelligenceService", "Service"):
-            if class_name.endswith(suffix):
-                return class_name[: -len(suffix)]
-        return class_name
-
-    @cached_property
     def config_lookup_label(self) -> str:
         """
-        Return the LABEL_CONFIGS registry key for this service.
+        Return the name of the service's domain (``"Task"``, ``"Goal"``, ``"PathStep"``, …).
 
-        Distinct from :attr:`entity_label` (the Neo4j base-label). The lookup label is
-        the domain-specific key (``"Task"``, ``"Goal"``, ``"PathStep"``, …) used by
-        ``context_operations_mixin`` to fetch the ``DomainRelationshipConfig``.
+        The name the mixins put into not-found errors and log lines, and the target label
+        of ``get_by_relationship``; a factory-built config is checked to be a
+        ``LABEL_CONFIGS`` key. What a domain's Cypher matches is not this: it is the label
+        its backend is built with.
 
         Priority:
             1. _config.config_lookup_label (from DomainConfig)
             2. _config.model_class.__name__
             3. _model_class.__name__ (a service with no DomainConfig)
-            4. entity_label (last-resort fallback)
+            4. The class name less its service suffix (neither of the above)
         """
         config = self._get_config_cls()
         if config and config.config_lookup_label:
@@ -311,7 +273,11 @@ class BaseService(
         if self._model_class is not None:
             return self._model_class.__name__
 
-        return self.entity_label
+        class_name = self.__class__.__name__
+        for suffix in ("CoreService", "SearchService", "IntelligenceService", "Service"):
+            if class_name.endswith(suffix):
+                return class_name[: -len(suffix)]
+        return class_name
 
     def _get_config_value(self, attr_name: str, default: Any = None) -> Any:
         """

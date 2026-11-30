@@ -41,13 +41,6 @@ class TestPsSearchServiceInitialization:
 
         assert service.backend == backend
 
-    def test_entity_label_is_entity(self):
-        """Test that entity_label returns 'Entity' (multi-label base)."""
-        backend = MagicMock()
-        service = PsSearchService(backend=backend)
-
-        assert service.entity_label == "Entity"
-
     def test_class_attributes_configured_correctly(self):
         """Test that class attributes are configured for PS (PathStep) via DomainConfig."""
         backend = MagicMock()

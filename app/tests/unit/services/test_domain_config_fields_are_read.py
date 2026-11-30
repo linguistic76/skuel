@@ -6,7 +6,7 @@ service whose config records every field read (a ``DomainConfig`` subclass, so i
 methods count as readers too), drives ``BaseService.__init__`` and every public method of
 the six mixins on a recording backend, and lists each field nothing read. The
 config-resolved properties are not read directly: a field only a property reads, and no
-method reads through it, is unread.
+method reads through it, is unread. No field is exempt.
 """
 
 from __future__ import annotations
@@ -29,14 +29,13 @@ from core.utils.result_simplified import Result
 
 FIELDS = tuple(field.name for field in dataclasses.fields(DomainConfig))
 
-#: Fields no ``BaseService`` method reads, each with why it stays.
-UNREAD_BY_METHODS: dict[str, str] = {
-    "entity_label": (
-        "No BaseService method reads it: what a domain's Cypher matches is its backend's own "
-        "label, set where the backend is built. ADR-056 defines this field as the label the "
-        "mixin layer matches on; it stays while that decision stands."
-    ),
-}
+
+@dataclasses.dataclass(frozen=True)
+class _ConfigWithAnUnreadField(DomainConfig):
+    """The control's config: one field more than ``DomainConfig``, which no method reads."""
+
+    unread: str = "set, and read by nothing"
+
 
 UID = "task_00000000000000a1"
 USER = "user_00000000000000aa"
@@ -62,19 +61,21 @@ class _RecordingBackend:
         return method
 
 
-def _recording_config(reads: set[str]) -> DomainConfig:
-    """A config whose values take every branch that reads a field."""
+def _recording_config(
+    reads: set[str], config_class: type[DomainConfig] = DomainConfig
+) -> DomainConfig:
+    """A ``config_class`` whose values take every branch that reads a field."""
+    fields = {field.name for field in dataclasses.fields(config_class)}
 
-    class _Recording(DomainConfig):
-        def __getattribute__(self, name: str) -> Any:  # boundary: every attribute, any type
-            if name in FIELDS and object.__getattribute__(self, "__dict__").get("_recording"):
-                reads.add(name)
-            return object.__getattribute__(self, name)
+    def recorded_read(self: DomainConfig, name: str) -> Any:  # boundary: any attribute
+        if name in fields and object.__getattribute__(self, "__dict__").get("_recording"):
+            reads.add(name)
+        return object.__getattribute__(self, name)
 
-    config = _Recording(
+    recording = type("_Recording", (config_class,), {"__getattribute__": recorded_read})
+    config = recording(
         dto_class=TaskDTO,
         model_class=Task,
-        entity_label="Entity",
         config_lookup_label="Task",
         date_field="due_date",
         completed_statuses=("completed",),
@@ -156,16 +157,23 @@ async def test_every_domain_config_field_has_a_reader() -> None:
     reads: set[str] = set()
     await _drive(_recording_config(reads))
 
-    assert sorted(set(FIELDS) - reads - set(UNREAD_BY_METHODS)) == []
+    assert sorted(set(FIELDS) - reads) == []
 
 
 @pytest.mark.asyncio
-async def test_the_exemption_is_exact() -> None:
-    """Control: without the exemption, the census names exactly the exempt fields."""
+async def test_the_census_names_a_field_nothing_reads() -> None:
+    """Control: on a config with one field no method reads, the census names that field
+    alone, and stops naming it once something reads it."""
     reads: set[str] = set()
-    await _drive(_recording_config(reads))
+    config = _recording_config(reads, _ConfigWithAnUnreadField)
+    assert isinstance(config, _ConfigWithAnUnreadField)
+    await _drive(config)
 
-    assert sorted(set(FIELDS) - reads) == sorted(UNREAD_BY_METHODS)
+    every_field = {field.name for field in dataclasses.fields(_ConfigWithAnUnreadField)}
+    assert sorted(every_field - reads) == ["unread"]
+
+    _ = config.unread
+    assert sorted(every_field - reads) == []
 
 
 @pytest.mark.asyncio

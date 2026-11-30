@@ -51,7 +51,6 @@ class FormTemplateService(BaseService[FormTemplateBackendOperations, FormTemplat
     _config = DomainConfig(
         dto_class=FormTemplateDTO,
         model_class=FormTemplate,
-        entity_label="Entity",
         search_fields=("title", "instructions"),
         search_order_by="created_at",
     )

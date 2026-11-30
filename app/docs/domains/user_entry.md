@@ -1,7 +1,7 @@
 ---
 title: UserEntry Domain
 created: 2026-09-01
-updated: 2026-11-08
+updated: 2026-11-30
 status: current
 category: domains
 tags: [user-entry, learning-loop, domain]
@@ -297,7 +297,6 @@ empty success to a misprogrammed caller.
 | `search_fields` | `title`, `content`, `processed_content`, `original_filename` |
 | `search_order_by` | `created_at` |
 | `category_field` | `pipeline` |
-| `entity_label` | `Entity` |
 
 ## Privacy
 

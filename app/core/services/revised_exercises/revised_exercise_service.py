@@ -43,7 +43,6 @@ class RevisedExerciseService(BaseService[RevisedExerciseBackendOperations, Revis
     _config = DomainConfig(
         dto_class=RevisedExerciseDTO,
         model_class=RevisedExercise,
-        entity_label="Entity",
         search_fields=("title", "instructions"),
         search_order_by="created_at",
         user_ownership_relationship=RelationshipName.OWNS,

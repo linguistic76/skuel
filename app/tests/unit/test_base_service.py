@@ -220,9 +220,30 @@ class TestInitialization:
         service = ConcreteTestService(backend=mock_backend)
         assert service.backend == mock_backend
 
-    def test_entity_label_auto_inferred(self, service):
-        """Entity label auto-inferred from _model_class."""
-        assert service.entity_label == "MockModel"
+    def test_config_lookup_label_without_a_config_is_the_model_class(self, service):
+        """A service with no DomainConfig names its domain by its model class."""
+        assert service.config_lookup_label == "MockModel"
+
+    @pytest.mark.parametrize(
+        ("class_name", "label"),
+        [
+            ("WidgetsCoreService", "Widgets"),
+            ("WidgetsSearchService", "Widgets"),
+            ("WidgetsIntelligenceService", "Widgets"),
+            ("WidgetsService", "Widgets"),
+            ("Widgets", "Widgets"),
+        ],
+    )
+    def test_config_lookup_label_without_config_or_model_is_the_class_name(
+        self, mock_backend, class_name, label
+    ):
+        """With neither a DomainConfig nor a model class, the class name less its service
+        suffix names the domain."""
+        service_class = type(class_name, (ConcreteTestService,), {"_model_class": None})
+        assert issubclass(service_class, ConcreteTestService)
+
+        assert service_class._get_config_cls() is None
+        assert service_class(backend=mock_backend).config_lookup_label == label
 
     def test_service_name_defaults_to_class_name(self, service):
         """Service name defaults to class name."""

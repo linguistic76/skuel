@@ -58,7 +58,6 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
         model_class=Task,
         date_field="due_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
-        entity_label="Entity",
     )
 
     def __init__(self, backend: TasksOperations) -> None:

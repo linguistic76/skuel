@@ -595,10 +595,10 @@ _config = create_activity_domain_config(
     date_field="due_date",
     completed_statuses=("completed",),
 )
-# entity_label defaults to "Entity" (Neo4j base-label for multi-label Cypher);
 # config_lookup_label defaults to model_class.__name__ ("Task") — the
-# LABEL_CONFIGS registry key. Override either explicitly if your model name
-# diverges from the registry key.
+# LABEL_CONFIGS registry key. Pass it explicitly if your model name diverges
+# from the registry key. What the domain's Cypher matches is the label its
+# backend is built with, not a config field.
 
 # Curriculum Domains (KU, PS, LP)
 from core.services.domain_config import create_curriculum_domain_config

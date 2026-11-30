@@ -39,7 +39,6 @@ class KuSearchService(BaseService[KuOperations, Ku]):
         # stays content-bearing for embeddings, not keyword search — don't re-add.
         search_fields=("title", "description"),
         category_field="nous",  # NOUS topic membership (array — `has` semantics)
-        entity_label="Ku",
     )
 
     async def nous_subtopic_pairs(self) -> Result[list[NousSubtopicPair]]:

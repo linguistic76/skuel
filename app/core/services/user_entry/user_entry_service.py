@@ -142,7 +142,6 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
     _config = DomainConfig(
         dto_class=UserEntryDTO,
         model_class=UserEntry,
-        entity_label="Entity",
         search_fields=("title", "content", "processed_content", "original_filename"),
         search_order_by="created_at",
         category_field="pipeline",
