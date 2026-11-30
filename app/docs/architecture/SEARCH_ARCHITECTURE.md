@@ -651,10 +651,13 @@ state per result: it stamps each vector result with
 `learning_state` — `"mastered"`, `"in_progress"`, `"viewed"` or `"none"` — beside the boost it
 applied. Inside `advanced_search`, `SearchRouter._create_match_reason` puts the state's label
 ("Already mastered", "Currently learning", "Previously viewed", "Not started") into the
-result's `match_reason`, and no route builds a learning-aware request (§ Semantic Search →
-*Entry point*). Its other callers, the user-context hub's `daily_planning.py` and
-`learning_intelligence.py`, read each result's node and not its state. So no response
-carries either.
+result's `match_reason`, but no route sends `advanced_search` a learning-aware request:
+`/api/search/unified`, its one route, binds no `enable_learning_aware`, and the `/search` page
+reads its Learning-aware checkbox into a request that `faceted_search`, the strategy on its
+path, never reads (§ Semantic Search → *Entry point*). Its other callers, the user-context
+hub's `daily_planning.py` and `learning_intelligence.py`, read each result's node (and
+`learning_intelligence.py` its boosted `score`), never its `learning_state`. So no response
+carries a result's learning state or its label.
 
 ### UI Badges
 
@@ -736,7 +739,7 @@ answer that user's own nodes (§ Ownership Scoping → *Entity index reads*).
 
 **Entry point:** both modes run inside `SearchRouter.advanced_search()`, on a request
 that sets `enable_learning_aware`, or `enable_semantic_boost` with `context_uids`
-(`has_semantic_boost()` requires both). **No route builds such a request:** the
+(`has_semantic_boost()` requires both). **No route sends `advanced_search` such a request:** the
 `/api/search/unified` endpoint, `advanced_search`'s one route, binds no flag and no
 `context_uids`, and the HTML `/search` page runs `faceted_search`, where the
 Semantic-boost checkbox drives the body-chunk fold below and the Learning-aware and
