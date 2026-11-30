@@ -111,11 +111,15 @@ class _FlakyIndex(Neo4jVectorSearchService):
         embedding: list[float],
         limit: int | None = None,
         min_score: float | None = None,
+        *,
+        viewer_uid: UserUID | None = None,
     ) -> Result[list[dict[str, object]]]:
         if self.failures_left:
             self.failures_left -= 1
             return Result.fail(Errors.database("vector_search", "the index is unavailable"))
-        return await super().find_similar_by_vector(label, embedding, limit, min_score)
+        return await super().find_similar_by_vector(
+            label, embedding, limit, min_score, viewer_uid=viewer_uid
+        )
 
 
 @dataclass

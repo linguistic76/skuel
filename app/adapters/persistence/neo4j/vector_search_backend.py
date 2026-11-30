@@ -2,10 +2,9 @@
 Vector Search Backend
 ======================
 
-Backend for Neo4j vector index queries and full-text search.
-Does NOT extend UniversalNeo4jBackend — takes a Neo4jQueryExecutor directly.
-
-Migrates 5 execute_query calls from Neo4jVectorSearchService.
+Backend for Neo4j vector index queries and full-text search — the persistence
+half of Neo4jVectorSearchService. Does NOT extend UniversalNeo4jBackend — takes a
+Neo4jQueryExecutor directly.
 
 See: /docs/patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md
 """
@@ -20,7 +19,7 @@ from adapters.persistence.neo4j.query.cypher import (
 )
 from adapters.persistence.neo4j.query.cypher.semantic_queries import build_readings_or_edge_type
 from core.models.enums.entity_enums import EntityType
-from core.models.enums.metadata_enums import SearchVisibility
+from core.models.enums.metadata_enums import SearchVisibility, VectorIndexAudience
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
 
@@ -33,13 +32,15 @@ if TYPE_CHECKING:
     from core.ports.query_types import SemanticSearchChunkResult
 
 
-# Chunk search post-filters AFTER the vector index ranks by score (Neo4j 5.26
-# has no pre-filtered vector search), so higher-scoring out-of-scope chunks can
-# crowd out valid in-scope ones. Widen the candidate pool through this schedule
-# until `limit` in-scope chunks survive — early-exit for well-populated scopes,
-# ceiling (last step) for narrow ones. EVERY chunk query is scoped (the
-# visibility clause below is unconditional), so there is no unscoped
-# single-pass variant. Superseded by pre-filtered vector search at scale.
+# A scoped vector read post-filters AFTER the index ranks by score — the index
+# answers its k nearest nodes, then the audience predicate drops the rows that
+# are not the reader's — so higher-scoring out-of-scope nodes can crowd out
+# in-scope ones. Widen the candidate pool through this schedule (multiples of
+# `limit`) until `limit` in-scope rows survive: early exit for a well-populated
+# scope, the last step the ceiling for a narrow one. Every chunk query is scoped,
+# and so is every entity read whose audience filters rows
+# (`VectorIndexAudience.filters_rows`). Superseded by pre-filtered vector search
+# at scale.
 _CANDIDATE_SCHEDULE: tuple[int, ...] = (10, 40, 160)
 
 # The chunk index mixes parents of two audiences: shared curriculum (Ku /
@@ -60,39 +61,103 @@ class VectorSearchBackend:
         self._executor = executor
 
     async def query_vector_index(
-        self, index_name: str, limit: int, embedding: list[float], min_score: float
+        self,
+        index_name: str,
+        limit: int,
+        embedding: list[float],
+        min_score: float,
+        *,
+        audience: VectorIndexAudience,
+        viewer_uid: str | None,
     ) -> Result[list[dict[str, Any]]]:
-        """Query a Neo4j vector index for similar nodes, excluding draft curriculum.
+        """Query an entity vector index for the nodes nearest ``embedding`` that the reader may see.
 
-        THE vector-discovery chokepoint — gating here covers every similarity
-        surface at once rather than per-caller. The related-concepts chips on
-        /explore/{ku,ps}/{uid} filtered on score alone, so a draft-marked Ku or
-        PathStep surfaced with its title, UID and a direct link — discoverable
-        despite the contract that drafts stay unlisted (Codex #1006).
+        THE entity vector-discovery chokepoint: every similarity surface over an
+        entity label reads through here, so the audience is composed once
+        (``_vector_audience_clause``, from ``build_search_visibility_clause``):
 
-        The predicate is NULL-tolerant, so it is inert for every non-curriculum
-        vector (Goal/Task/UserEntry nodes carry no ``publication_state``) and for
-        the pre-``publication_state`` corpus. It withholds only what an author
-        explicitly marked draft.
+        - ``SHARED`` (Ku, PathStep, LearningPath): published nodes —
+          ``build_search_visibility_clause(PUBLIC)``, the publication predicate.
+          A draft-marked node is withheld (the related-concepts chips on
+          /explore/{ku,ps}/{uid} are one surface this keeps a draft off). One
+          pass of ``k = limit``.
+        - ``OWNER_ONLY`` (Task, Goal, ...): the reader's own nodes —
+          ``build_search_visibility_clause(OWNER_ONLY)`` with ``viewer_uid``.
+          A ``None`` viewer is a null predicate and matches nothing.
+        - ``PER_ROW`` (Entity): each node by its ``entity_type`` — published
+          shared content, and the viewer's own user-owned nodes
+          (``_per_row_audience_clause``, the rule the chunk read applies).
+        - ``CHUNK``: the publication predicate alone, as for ``SHARED``.
+
+        A read whose audience filters rows (``filters_rows``) asks the index for
+        a widening pool (``_CANDIDATE_SCHEDULE`` x ``limit``) until ``limit``
+        rows survive, since the index answers its nearest nodes before the
+        filter.
         """
-        published, published_params = build_publication_clause("node")
-        return await self._executor.execute_query(
-            f"""
+        # boundary: Cypher parameters — a name, numbers, a vector, the clause's own
+        params: dict[str, Any] = {
+            "index_name": index_name,
+            "limit": limit,
+            "embedding": embedding,
+            "min_score": min_score,
+        }
+        predicate = self._vector_audience_clause(audience, params, viewer_uid)
+        if not audience.filters_rows():
+            return await self._executor.execute_query(
+                f"""
             // Vector similarity search using native index
             CALL db.index.vector.queryNodes($index_name, $limit, $embedding)
             YIELD node, score
-            WHERE score >= $min_score AND {published}
+            WHERE score >= $min_score AND {predicate}
             RETURN node, score
             ORDER BY score DESC
             """,
-            {
-                "index_name": index_name,
-                "limit": limit,
-                "embedding": embedding,
-                "min_score": min_score,
-                **published_params,
-            },
-        )
+                params,
+            )
+        cypher = f"""
+            // Vector similarity search over a widening candidate pool, scoped to its reader
+            CALL db.index.vector.queryNodes($index_name, $candidate_limit, $embedding)
+            YIELD node, score
+            WHERE score >= $min_score AND {predicate}
+            RETURN node, score
+            ORDER BY score DESC
+            LIMIT $limit
+            """
+        last: Result[list[dict[str, Any]]] = Result.ok([])  # boundary: raw Neo4j rows
+        for multiplier in _CANDIDATE_SCHEDULE:
+            params["candidate_limit"] = limit * multiplier
+            last = await self._executor.execute_query(cypher, params)
+            if last.is_error or len(last.value) >= limit:
+                break
+        return last
+
+    @staticmethod
+    def _vector_audience_clause(
+        audience: VectorIndexAudience,
+        params: dict[str, Any],  # boundary: Cypher parameters, added to in place
+        viewer_uid: str | None,
+    ) -> str:
+        """Compose the WHERE fragment on ``node`` that scopes a vector read to ``audience``.
+
+        Every branch is a shared builder's output — this method decides which
+        applies, it authors no predicate of its own. Adds the parameters the
+        fragment references to ``params``.
+        """
+        if audience is VectorIndexAudience.PER_ROW:
+            return _per_row_audience_clause("node", params, viewer_uid)
+        if audience is VectorIndexAudience.CHUNK:
+            published, published_params = build_publication_clause("node")
+            params.update(published_params)
+            return published
+        visibility = audience.search_visibility()
+        clause = build_search_visibility_clause(visibility, entity_alias="node", has_user=True)
+        if clause is None:
+            raise RuntimeError(f"{audience!r} produced no audience predicate")
+        fragment, clause_params = clause
+        params.update(clause_params)
+        if audience.requires_viewer():
+            params["user_uid"] = viewer_uid
+        return fragment
 
     async def get_node_embedding(self, label: NeoLabel, uid: str) -> Result[list[dict[str, Any]]]:
         """Get the embedding vector for a specific node."""
@@ -228,7 +293,7 @@ class VectorSearchBackend:
             "chunk_types": chunk_types,
             "parent_uid": parent_uid,
         }
-        scope_clauses: list[str] = [self._chunk_visibility_clause(params, viewer_uid)]
+        scope_clauses: list[str] = [_per_row_audience_clause("parent", params, viewer_uid)]
         # Owner scope (canon P3): OWNS edge on the parent + the hard private
         # exclusion. Ordered ahead of the facet clauses so the cheap edge
         # check prunes before property comparisons.
@@ -290,45 +355,6 @@ class VectorSearchBackend:
             )
         return cast("Result[list[SemanticSearchChunkResult]]", last)
 
-    @staticmethod
-    def _chunk_visibility_clause(params: dict[str, Any], viewer_uid: str | None) -> str:
-        """Compose the audience predicate on the chunk's owning ``parent``.
-
-        Two halves, split by whether the parent's EntityType is user-owned:
-        curriculum parents pass when published; user-owned parents pass only
-        for their owner (and never when ``private``). Both halves are the
-        shared builders — this method decides WHICH applies to a row, it
-        authors no predicate of its own. Adds the parameters it references
-        to ``params``; the owner half is emitted only with a viewer.
-        """
-        params["user_owned_types"] = list(_USER_OWNED_ENTITY_TYPE_VALUES)
-        curriculum = build_search_visibility_clause(
-            SearchVisibility.PUBLIC, entity_alias="parent", has_user=False
-        )
-        # PUBLIC with the publication gate always yields a fragment — the
-        # None branch is for a domain that declares nothing; raise loudly
-        # rather than silently drop the gate if that contract ever changes.
-        if curriculum is None:
-            raise RuntimeError("PUBLIC visibility produced no publication predicate")
-        published, published_params = curriculum
-        params.update(published_params)
-        curriculum_half = f"(NOT parent.entity_type IN $user_owned_types AND {published})"
-        if viewer_uid is None:
-            return curriculum_half
-        owned = build_search_visibility_clause(
-            SearchVisibility.OWNER_ONLY, entity_alias="parent", has_user=True
-        )
-        if owned is None:
-            raise RuntimeError("OWNER_ONLY visibility with a user produced no predicate")
-        owner_predicate, owner_params = owned
-        params.update(owner_params)
-        params["user_uid"] = viewer_uid
-        owned_half = (
-            f"(parent.entity_type IN $user_owned_types AND {owner_predicate}"
-            " AND coalesce(parent.private, false) = false)"
-        )
-        return f"({curriculum_half} OR {owned_half})"
-
     async def get_learning_states_batch(
         self, user_uid: str, ku_uids: list[str]
     ) -> Result[list[dict[str, Any]]]:
@@ -349,3 +375,50 @@ class VectorSearchBackend:
             """,
             {"user_uid": user_uid, "ku_uids": ku_uids},
         )
+
+
+def _per_row_audience_clause(
+    alias: str,
+    params: dict[str, Any],  # boundary: Cypher parameters, added to in place
+    viewer_uid: str | None,
+) -> str:
+    """Compose the audience predicate on ``alias`` for an index that mixes two audiences.
+
+    The content-chunk index (on the chunk's owning ``parent``) and the ``Entity``
+    vector index (on the ``node`` itself) each hold shared content beside
+    user-owned rows, so the audience is decided per row by its ``entity_type``
+    against the ``EntityType`` authority (``_USER_OWNED_ENTITY_TYPE_VALUES``):
+    shared content passes when published; a user-owned row passes only for its
+    owner (and never when ``private``). A row with no ``entity_type`` passes
+    neither half. Both halves are the shared builders — this function decides
+    WHICH applies to a row, it authors no predicate of its own. Adds the
+    parameters it references to ``params``; the owner half is emitted only with
+    a viewer, so no viewer means the shared half alone.
+    """
+    params["user_owned_types"] = list(_USER_OWNED_ENTITY_TYPE_VALUES)
+    shared = build_search_visibility_clause(
+        SearchVisibility.PUBLIC, entity_alias=alias, has_user=False
+    )
+    # PUBLIC with the publication gate always yields a fragment — the None
+    # branch is for a domain that declares nothing; raise loudly rather than
+    # silently drop the gate if that contract ever changes.
+    if shared is None:
+        raise RuntimeError("PUBLIC visibility produced no publication predicate")
+    published, published_params = shared
+    params.update(published_params)
+    shared_half = f"(NOT {alias}.entity_type IN $user_owned_types AND {published})"
+    if viewer_uid is None:
+        return shared_half
+    owned = build_search_visibility_clause(
+        SearchVisibility.OWNER_ONLY, entity_alias=alias, has_user=True
+    )
+    if owned is None:
+        raise RuntimeError("OWNER_ONLY visibility with a user produced no predicate")
+    owner_predicate, owner_params = owned
+    params.update(owner_params)
+    params["user_uid"] = viewer_uid
+    owned_half = (
+        f"({alias}.entity_type IN $user_owned_types AND {owner_predicate}"
+        f" AND coalesce({alias}.private, false) = false)"
+    )
+    return f"({shared_half} OR {owned_half})"

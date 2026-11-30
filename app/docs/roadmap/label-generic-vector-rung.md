@@ -1,10 +1,10 @@
 ---
 title: "Label-Generic Vector Rung Has No Index for Most Domains"
-updated: 2026-10-11
+updated: 2026-11-30
 status: "open — a search-design decision, not a config change"
 registered: 2026-09-10
-trigger: "Next touch of the /search semantic rung, or the first report that 'Semantic boost' does nothing"
-check: "grep the labels EmbeddingGeometry.INDEX_LABELS holds against the domains SearchRouter.advanced_search can scope to — every domain outside the tuple degrades silently"
+trigger: "The first route that sets `enable_learning_aware`, or `enable_semantic_boost` with `context_uids`, on a request `SearchRouter.advanced_search` runs"
+check: "grep the labels EmbeddingGeometry.INDEX_LABELS holds against the domains SearchRouter.advanced_search can scope to — every domain outside the tuple degrades silently; and grep the SearchRequest builders of advanced_search's callers for either flag"
 ---
 
 # Label-Generic Vector Rung Has No Index for Most Domains
@@ -22,31 +22,72 @@ label = neo_label.value
 # → index_name = f"{label.lower()}_embedding_idx"
 ```
 
-It runs when a request satisfies `has_semantic_boost()` or
-`has_learning_aware()`, and the two reach it by different doors:
+## No route reaches the rung
 
-- **Learning-aware** is `enable_learning_aware` alone. It is a checkbox in
-  `ui/search/components.py`, wired through `adapters/inbound/search_routes.py`
-  into `SearchRequest`, and the route supplies the `user_uid` the branch
-  requires — so it is reachable from the HTML `/search` form for **any domain in
-  scope**.
-- **Semantic boost** also needs `context_uids`, which the HTML form never
-  supplies (`SEARCH_ARCHITECTURE.md` records this), so that half arrives only
-  through the `/api/search/unified` JSON endpoint.
+The rung runs only inside `SearchRouter.advanced_search`, on a request that
+satisfies `has_semantic_boost()` (`enable_semantic_boost` **and** a non-empty
+`context_uids`) or `has_learning_aware()` (`enable_learning_aware`). No route
+builds such a request:
 
-Either way the rung can ask for any of the twelve searchable domains, while
-`EmbeddingGeometry.INDEX_LABELS` holds eight.
+- **`/search/results`** reads the Semantic-boost, Learning-aware and Prefer-new-content
+  checkboxes into its `SearchRequest`, then runs `faceted_search`, which never
+  calls the rung. On that page **Learning-aware** and **Prefer new content** change
+  nothing, for any domain. **Semantic boost** does one thing: when the request's
+  scope holds Ku, it folds lesson-body hits from the content-chunk index into the
+  results ([SEARCH_ARCHITECTURE.md](../architecture/SEARCH_ARCHITECTURE.md) § Body-Chunk
+  Semantic Layer); for the six activity types it changes nothing.
+- **`POST /api/search/unified`**, the one route that runs `advanced_search`, builds
+  its request from eight named parameters — query, entity types, the graph filter's
+  three, tags, tag mode, limit — and none of them is a flag or `context_uids`.
 
-**Habit, Choice, Principle, Event, Exercise, RevisedExercise and UserEntry have
-no per-label vector index.** For those domains the query returns nothing, the
-rung falls through to standard search, and the user sees a toggle that is on and
-doing nothing. It is graceful, silent, and indistinguishable from "the semantic
-search found no better ordering".
+A crawl of the bootstrapped app as one user, with another user's rows seeded
+nearest in every index — every GET read route with each seeded uid, the search page's
+flag combinations, and every `entity_types` word of the unified API with both flags
+and `context_uids` sent in the JSON body, a form body and the query string — reads
+no Task or Goal index and returns none of the other user's rows.
+
+## Every read the rung makes is its reader's
+
+The rung hands the request's user to the vector service, and the one entity vector
+chokepoint (`VectorSearchBackend.query_vector_index`) scopes every read by the
+audience of the label it searches (`VectorIndexAudience`): Task and Goal answer the
+reading user's own nodes, and a read of either with no reader is refused before any
+query (`tests/integration/test_vector_read_audience.py`). So whatever wires the rung
+later, it does not read another user's rows.
+
+The owner filter applies to the `k` nearest nodes the index answers, so another
+user's nearer rows can crowd the reader's out: with twelve of another user's tasks
+nearer than the reader's three, one pass at `k = 10` returns none of the three and
+`k = 20` all three. An owner-scoped read therefore widens its candidate pool the way
+the chunk read does — 10, 40, then 160 × `limit` — until `limit` rows survive; past
+that ceiling a read under-fills.
+
+**Filtered vector search is measured and not adopted.** Neo4j 2026.07 answers an
+index declared `WITH [n.user_uid]` through the Cypher 25 `SEARCH … WHERE
+node.user_uid = $viewer` clause exactly — the reader's three of three, with twelve
+nearer rows, no hit lost. It is not the chokepoint's mechanism because it needs the
+Task and Goal (and Entity) vector indexes recreated with the filter property (the
+bootstrap's index sync is `IF NOT EXISTS`, so a live graph needs a drop, a recreate
+and a repopulation), its support on AuraDB Free is unverified, and the Entity index's
+per-row rule — `entity_type`, a NULL-tolerant `publication_state`, an `OR` — may not
+be expressible in an in-index `WHERE`. It is the shape to take when one user's share
+of an index falls below what the widening reaches.
+
+## Most domains the rung can ask for have no index
+
+The rung can ask for any of the eleven domains `advanced_search` admits to it
+(every searchable domain but UserEntry, which it excludes), while
+`EmbeddingGeometry.INDEX_LABELS` holds eight labels, five of them domains'.
+
+**Habit, Choice, Principle, Event, Exercise and RevisedExercise have no per-label
+vector index.** For those the query errors, the rung falls through to the domain's
+text search, and a caller that set a flag sees it do nothing. It is graceful, silent,
+and indistinguishable from "the semantic search found no better ordering".
 
 ## Why this is a design decision, not a config change
 
 The obvious fix — add the missing labels to `INDEX_LABELS` — is wrong twice
-over. It is seven more vector indexes on an AuraDB Free instance under a node
+over. It is six more vector indexes on an AuraDB Free instance under a node
 cap, and it is redundant: every one of those nodes is already `:Entity`, already
 carries `embedding`, and is already in `entity_embedding_idx`. Per-label indexes
 buy a narrower scan, not a different answer.
@@ -59,7 +100,8 @@ the type predicate without breaking the score normalization
 `learning_aware_search`'s guard, which admits `LEARNING_STATE_LABELS` (`Ku`,
 `PathStep`) and searches anything else without the boost — `Entity` included,
 since the hub's learning-aware callers name every hit as a Ku and the
-`Entity` index holds every user's rows.
+`Entity` index holds every user's rows (a read of it answers published shared
+content plus the reader's own rows).
 
 ## What was ruled here already
 

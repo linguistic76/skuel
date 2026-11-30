@@ -8,6 +8,9 @@ and system-wide configuration.
 
 from enum import StrEnum
 
+from core.models.enums.entity_enums import EntityType
+from core.models.enums.neo_labels import NeoLabel
+
 # ============================================================================
 # USER & INTERACTION
 # ============================================================================
@@ -308,6 +311,68 @@ class SearchVisibility(StrEnum):
     PUBLIC = "public"
     OWNER_ONLY = "owner_only"
     OWNER_OR_AUDIENCE = "owner_or_audience"
+
+
+class VectorIndexAudience(StrEnum):
+    """Who may read the nodes a label's vector index answers — decided by the label.
+
+    A vector index is per label, and the reader sees whatever the index's nearest
+    nodes are, so the audience of a vector read is a fact about the label it
+    searches: the same rule the chunk read applies per parent
+    (``EntityType.is_user_owned()``), read off the ``EntityType`` the label names.
+
+    SHARED: shared content (Ku, PathStep, LearningPath) — published nodes, for
+        any reader; the ``PUBLIC`` search declaration.
+    OWNER_ONLY: a user-owned label (Task, Goal, ...) — the reading user's own
+        nodes; the ``OWNER_ONLY`` search declaration. A read with no reading user
+        is refused.
+    PER_ROW: ``Entity`` — the whole-corpus index, where every user's activities
+        and entries sit beside the curriculum. Each node is read by its
+        ``entity_type``: published shared content for any reader, a user-owned
+        node for its owner only; with no reading user, the shared content alone.
+    CHUNK: ``ContentChunk`` / ``ReferenceChunk`` — not entities; their audience
+        is decided at their own reads (``semantic_search_chunks``, the reference
+        adapter). Through the entity door they get the publication predicate and
+        nothing else.
+
+    See: /docs/architecture/SEARCH_ARCHITECTURE.md § Ownership Scoping
+    """
+
+    SHARED = "shared"
+    OWNER_ONLY = "owner_only"
+    PER_ROW = "per_row"
+    CHUNK = "chunk"
+
+    @classmethod
+    def for_label(cls, label: str) -> VectorIndexAudience | None:
+        """The audience of ``label``'s vector index; ``None`` when none is decided."""
+        if label == NeoLabel.ENTITY.value:
+            return cls.PER_ROW
+        if label in (NeoLabel.CONTENT_CHUNK.value, NeoLabel.REFERENCE_CHUNK.value):
+            return cls.CHUNK
+        for entity_type in EntityType:
+            if NeoLabel.from_entity_type(entity_type).value == label:
+                return cls.OWNER_ONLY if entity_type.is_user_owned() else cls.SHARED
+        return None
+
+    def requires_viewer(self) -> bool:
+        """True when a read of this audience must name its reading user."""
+        return self is VectorIndexAudience.OWNER_ONLY
+
+    def filters_rows(self) -> bool:
+        """True when the audience drops rows the index answers that another reader would get.
+
+        Such a read asks the index for a widening pool of nearest nodes until
+        ``limit`` survive (the index answers its ``k`` nearest before any filter).
+        """
+        return self in (VectorIndexAudience.OWNER_ONLY, VectorIndexAudience.PER_ROW)
+
+    def search_visibility(self) -> SearchVisibility | None:
+        """The search declaration this audience is, for a label that is a domain's."""
+        return {
+            VectorIndexAudience.SHARED: SearchVisibility.PUBLIC,
+            VectorIndexAudience.OWNER_ONLY: SearchVisibility.OWNER_ONLY,
+        }.get(self)
 
 
 # ============================================================================

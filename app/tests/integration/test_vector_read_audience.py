@@ -1,0 +1,286 @@
+"""
+A vector read answers its reader's rows, over real Task, Goal and Entity indexes
+================================================================================
+
+A vector index is per label and answers the nodes nearest the query whoever owns
+them; the Task, Goal and Entity indexes hold every user's activities. Each
+vector-index query through ``Neo4jVectorSearchService`` is scoped to its reader at the
+one entity chokepoint (``VectorSearchBackend.query_vector_index``), by the label's audience
+(``VectorIndexAudience``). Measured here with two users:
+
+- user B owns the nearest rows in every index — twelve tasks (more than the reads'
+  ``LIMIT``), a goal, an entry — and user A three tasks and a goal further off;
+- every walled read, called by A, answers A's own rows and none of B's; the same
+  call by B answers B's rows (the control: the index is populated and answers);
+- an owner-only read with no reader is refused;
+- the whole-corpus Entity index answers published shared content to anyone, and a
+  user's own rows to that user alone;
+- A's rows are found though B's are nearer and more numerous than ``LIMIT``: the
+  index answers its nearest nodes before the reader filter, so the read widens its
+  candidate pool.
+
+The query embedding is e0 for every text; each node's vector sets its distance.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING, Any
+from unittest.mock import AsyncMock
+
+import pytest
+import pytest_asyncio
+
+from core.config.unified_config import VectorSearchConfig
+from core.constants import EmbeddingGeometry
+from core.models.type_hints import UserUID
+from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
+from core.utils.result_simplified import ErrorCategory, Result
+from tests.fixtures.llm_doubles import embeddings_double
+from tests.helpers.production_backends import build_production_backends
+from tests.helpers.seed_uids import seed_user_uid
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
+    from neo4j import AsyncDriver
+
+pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+
+READER = seed_user_uid("vra_reader")
+OWNER = seed_user_uid("vra_owner")
+LIMIT = 5
+DIM = EmbeddingGeometry.DIMENSION
+
+
+def _vector(second: float) -> list[float]:
+    vector = [0.0] * DIM
+    vector[0], vector[1] = 1.0, second
+    return vector
+
+
+QUERY = _vector(0.0)
+
+# uid, labels, entity_type, owner, publication_state, distance from the query.
+# B's rows are the nearest in every index that holds them.
+SEEDS: list[tuple[str, str, str, UserUID | None, str | None, float]] = [
+    *[(f"task.vra.owner-{i:02d}", "Task", "task", OWNER, None, 0.01 * (i + 1)) for i in range(12)],
+    ("goal.vra.owner", "Goal", "goal", OWNER, None, 0.01),
+    ("ue.vra.owner", "UserEntry", "user_entry", OWNER, None, 0.005),
+    *[(f"task.vra.reader-{i}", "Task", "task", READER, None, 0.5 + 0.05 * i) for i in range(3)],
+    ("goal.vra.reader", "Goal", "goal", READER, None, 0.5),
+    ("ku.vra.published", "Ku", "ku", None, "published", 0.6),
+    ("ku.vra.draft", "Ku", "ku", None, "draft", 0.02),
+]
+OWNED_BY = {
+    owner: {uid for uid, _, _, who, _, _ in SEEDS if who == owner} for owner in (READER, OWNER)
+}
+
+
+@pytest_asyncio.fixture
+async def seeded(neo4j_driver: AsyncDriver, clean_neo4j: None) -> AsyncIterator[None]:
+    async with neo4j_driver.session() as session:
+        for label in ("Task", "Goal", "Entity", "Ku"):
+            await session.run(
+                f"""
+                CREATE VECTOR INDEX {label.lower()}_embedding_idx IF NOT EXISTS
+                FOR (n:{label}) ON (n.embedding)
+                OPTIONS {{indexConfig: {{
+                    `vector.dimensions`: {DIM},
+                    `vector.similarity_function`: 'cosine'
+                }}}}
+                """
+            )
+        await session.run(
+            "UNWIND $users AS uid MERGE (u:User {uid: uid}) SET u.title = uid",
+            users=[READER, OWNER],
+        )
+        for uid, label, entity_type, owner, state, distance in SEEDS:
+            # The writer's shape: label, entity_type, and an owner as both the
+            # ``user_uid`` property and the ``:OWNS`` edge.
+            await session.run(
+                f"""
+                CREATE (n:Entity:{label} {{uid: $uid}})
+                SET n.title = $uid, n.entity_type = $entity_type, n.status = 'active',
+                    n.embedding = $embedding
+                FOREACH (_ IN CASE WHEN $owner IS NULL THEN [] ELSE [1] END |
+                    SET n.user_uid = $owner)
+                FOREACH (_ IN CASE WHEN $state IS NULL THEN [] ELSE [1] END |
+                    SET n.publication_state = $state)
+                WITH n
+                OPTIONAL MATCH (u:User {{uid: $owner}})
+                FOREACH (_ IN CASE WHEN u IS NULL THEN [] ELSE [1] END | MERGE (u)-[:OWNS]->(n))
+                """,
+                uid=uid,
+                entity_type=entity_type,
+                owner=owner,
+                state=state,
+                embedding=_vector(distance),
+            )
+        await session.run("CALL db.awaitIndexes(120)")
+    yield
+    async with neo4j_driver.session() as session:
+        await session.run(
+            "MATCH (u:User) WHERE u.uid IN $users DETACH DELETE u", users=[READER, OWNER]
+        )
+
+
+def _service(driver: AsyncDriver) -> Neo4jVectorSearchService:
+    return Neo4jVectorSearchService(
+        backend=build_production_backends(driver)["vector_search_backend"],
+        embeddings_service=embeddings_double(AsyncMock(return_value=Result.ok(QUERY))),
+        config=VectorSearchConfig(),
+    )
+
+
+def _uids(result: Hits) -> set[str]:
+    assert result.is_ok, result
+    return {str(hit["node"]["uid"]) for hit in result.value}
+
+
+# boundary: the service's raw vector hits — {node: Neo4j property map, score}
+Hits = Result[list[dict[str, Any]]]
+Read = Callable[[Neo4jVectorSearchService, str, UserUID], Awaitable[Hits]]
+
+
+async def _by_vector(vs: Neo4jVectorSearchService, label: str, reader: UserUID) -> Hits:
+    return await vs.find_similar_by_vector(label, QUERY, limit=LIMIT, viewer_uid=reader)
+
+
+async def _by_text(vs: Neo4jVectorSearchService, label: str, reader: UserUID) -> Hits:
+    return await vs.find_similar_by_text(label, "plans", limit=LIMIT, viewer_uid=reader)
+
+
+async def _semantic(vs: Neo4jVectorSearchService, label: str, reader: UserUID) -> Hits:
+    return await vs.semantic_enhanced_search(label, "plans", limit=LIMIT, viewer_uid=reader)
+
+
+async def _semantic_in_context(vs: Neo4jVectorSearchService, label: str, reader: UserUID) -> Hits:
+    context = sorted(OWNED_BY[reader])[:1]
+    return await vs.semantic_enhanced_search(
+        label, "plans", context_uids=context, limit=LIMIT, viewer_uid=reader
+    )
+
+
+async def _learning_aware(vs: Neo4jVectorSearchService, label: str, reader: UserUID) -> Hits:
+    return await vs.learning_aware_search(label, "plans", user_uid=reader, limit=LIMIT)
+
+
+async def _with_metrics(vs: Neo4jVectorSearchService, label: str, reader: UserUID) -> Hits:
+    result, _ = await vs.find_similar_by_text_with_metrics(
+        label, "plans", limit=LIMIT, viewer_uid=reader
+    )
+    return result
+
+
+async def _cross_domain(vs: Neo4jVectorSearchService, label: str, reader: UserUID) -> Hits:
+    result = await vs.find_cross_domain_similar(
+        QUERY, [label], limit_per_label=LIMIT, viewer_uid=reader
+    )
+    if result.is_error:
+        return Result.fail(result)
+    return Result.ok(result.value[label])
+
+
+async def _similar_to_own_node(vs: Neo4jVectorSearchService, label: str, reader: UserUID) -> Hits:
+    anchor = next(uid for uid in sorted(OWNED_BY[reader]) if uid.startswith(label.lower()))
+    return await vs.find_similar_to_node(
+        label, anchor, limit=LIMIT, exclude_self=False, viewer_uid=reader
+    )
+
+
+WALLED_READS: dict[str, Read] = {
+    "find_similar_by_vector": _by_vector,
+    "find_similar_by_text": _by_text,
+    "semantic_enhanced_search": _semantic,
+    "semantic_enhanced_search(context)": _semantic_in_context,
+    "learning_aware_search": _learning_aware,
+    "find_similar_by_text_with_metrics": _with_metrics,
+    "find_cross_domain_similar": _cross_domain,
+    "find_similar_to_node": _similar_to_own_node,
+}
+
+
+async def test_the_indexes_answer_every_seeded_node(
+    neo4j_driver: AsyncDriver, seeded: None
+) -> None:
+    """The instrument: read raw, each index answers every seeded node of its label —
+    so a row a read does not return was withheld by the read's scope."""
+    expected = {
+        "Task": {uid for uid, label, *_ in SEEDS if label == "Task"},
+        "Goal": {uid for uid, label, *_ in SEEDS if label == "Goal"},
+        "Entity": {uid for uid, *_ in SEEDS},
+    }
+    async with neo4j_driver.session() as session:
+        for label, uids in expected.items():
+            result = await session.run(
+                "CALL db.index.vector.queryNodes($index, 50, $q) YIELD node RETURN node.uid AS uid",
+                index=f"{label.lower()}_embedding_idx",
+                q=QUERY,
+            )
+            answered = {record["uid"] async for record in result}
+            assert uids <= answered, label
+
+
+@pytest.mark.parametrize("label", ["Task", "Goal"])
+@pytest.mark.parametrize("read", list(WALLED_READS))
+async def test_an_owner_only_read_answers_its_readers_rows_alone(
+    neo4j_driver: AsyncDriver, seeded: None, read: str, label: str
+) -> None:
+    vs = _service(neo4j_driver)
+
+    as_reader = _uids(await WALLED_READS[read](vs, label, READER))
+    as_owner = _uids(await WALLED_READS[read](vs, label, OWNER))
+
+    # The control first: through the same call in the same run, each user's own
+    # rows come back, so the index is populated and answering.
+    assert as_reader & OWNED_BY[READER], f"{read} over {label}: A's own rows missing"
+    assert as_owner & OWNED_BY[OWNER], f"{read} over {label}: B's own rows missing"
+    # The wall.
+    assert not as_reader & OWNED_BY[OWNER], f"{read} over {label}: A got B's rows"
+    assert not as_owner & OWNED_BY[READER], f"{read} over {label}: B got A's rows"
+
+
+@pytest.mark.parametrize("label", ["Task", "Goal"])
+async def test_an_owner_only_read_with_no_reader_is_refused(
+    neo4j_driver: AsyncDriver, seeded: None, label: str
+) -> None:
+    vs = _service(neo4j_driver)
+
+    refusals = [
+        await vs.find_similar_by_vector(label, QUERY, limit=LIMIT),
+        await vs.find_similar_by_text(label, "plans", limit=LIMIT),
+        await vs.semantic_enhanced_search(label, "plans", limit=LIMIT),
+        await vs.find_similar_to_node(label, min(OWNED_BY[OWNER]), limit=LIMIT),
+    ]
+
+    assert all(r.is_error for r in refusals), refusals
+    assert {r.expect_error().category for r in refusals} == {ErrorCategory.VALIDATION}
+
+
+async def test_the_entity_index_answers_shared_content_and_the_readers_own_rows(
+    neo4j_driver: AsyncDriver, seeded: None
+) -> None:
+    vs = _service(neo4j_driver)
+
+    as_reader = _uids(await vs.find_similar_by_vector("Entity", QUERY, limit=10, viewer_uid=READER))
+    as_owner = _uids(await vs.find_similar_by_vector("Entity", QUERY, limit=20, viewer_uid=OWNER))
+    no_reader = _uids(await vs.find_similar_by_vector("Entity", QUERY, limit=10))
+
+    assert as_reader == OWNED_BY[READER] | {"ku.vra.published"}
+    assert as_owner == OWNED_BY[OWNER] | {"ku.vra.published"}
+    assert no_reader == {"ku.vra.published"}
+
+
+async def test_the_readers_rows_are_found_beneath_more_numerous_nearer_rows(
+    neo4j_driver: AsyncDriver, seeded: None
+) -> None:
+    """B's twelve tasks are nearer than A's three and outnumber ``LIMIT``: the
+    ``LIMIT`` nearest are all B's, and A's three are found by widening the pool."""
+    vs = _service(neo4j_driver)
+
+    as_reader = _uids(
+        await vs.find_similar_by_vector("Task", QUERY, limit=LIMIT, viewer_uid=READER)
+    )
+
+    assert as_reader == {uid for uid in OWNED_BY[READER] if uid.startswith("task.")}

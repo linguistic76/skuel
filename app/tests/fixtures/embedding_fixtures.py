@@ -125,7 +125,7 @@ def mock_vector_search_service():
 
     service = MagicMock()
 
-    async def find_similar_by_vector(label, embedding, limit=10, min_score=0.7):
+    async def find_similar_by_vector(label, embedding, limit=10, min_score=0.7, *, viewer_uid=None):
         """Mock vector similarity search."""
         # Return mock similar nodes
         similar = [
@@ -142,12 +142,14 @@ def mock_vector_search_service():
         ]
         return Result.ok(similar)
 
-    async def find_similar_by_text(label, text, limit=10, min_score=0.7):
+    async def find_similar_by_text(label, text, limit=10, min_score=0.7, *, viewer_uid=None):
         """Mock text-based similarity search."""
         # Reuse vector search logic (would normally embed text first)
         return await find_similar_by_vector(label, [], limit, min_score)
 
-    async def find_similar_to_node(label, uid, limit=10, min_score=0.7, exclude_self=True):
+    async def find_similar_to_node(
+        label, uid, limit=10, min_score=0.7, exclude_self=True, *, viewer_uid=None
+    ):
         """Mock node-to-node similarity search."""
         similar = await find_similar_by_vector(
             label, [], limit + 1 if exclude_self else limit, min_score
@@ -164,7 +166,9 @@ def mock_vector_search_service():
 
         return Result.ok(results)
 
-    async def find_cross_domain_similar(embedding, labels, limit_per_label=5, min_score=0.7):
+    async def find_cross_domain_similar(
+        embedding, labels, limit_per_label=5, min_score=0.7, *, viewer_uid=None
+    ):
         """Mock cross-domain similarity search."""
         results = {}
 
@@ -267,12 +271,12 @@ def mock_vector_search_unavailable():
 
     service = MagicMock()
 
-    async def find_similar_by_vector(label, embedding, limit=10, min_score=0.7):
+    async def find_similar_by_vector(label, embedding, limit=10, min_score=0.7, *, viewer_uid=None):
         return Result.fail(
             {"error": "database", "operation": "vector_search", "message": "Vector index not found"}
         )
 
-    async def find_similar_by_text(label, text, limit=10, min_score=0.7):
+    async def find_similar_by_text(label, text, limit=10, min_score=0.7, *, viewer_uid=None):
         return Result.fail(
             {
                 "error": "unavailable",
@@ -281,7 +285,9 @@ def mock_vector_search_unavailable():
             }
         )
 
-    async def find_similar_to_node(label, uid, limit=10, min_score=0.7, exclude_self=True):
+    async def find_similar_to_node(
+        label, uid, limit=10, min_score=0.7, exclude_self=True, *, viewer_uid=None
+    ):
         return Result.fail(
             {
                 "error": "not_found",

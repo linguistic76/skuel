@@ -2201,11 +2201,13 @@ class SearchRouter:
         """
         Execute semantic-enhanced or learning-aware vector search.
 
-        Uses Neo4jVectorSearchService to perform context-aware or personalized search.
-        Falls back gracefully if vector search is unavailable.
+        Uses Neo4jVectorSearchService to perform context-aware or personalized search,
+        both scoped to the request's user (an owner-only domain answers that user's
+        own nodes). Falls back gracefully if vector search is unavailable, refused,
+        or finds nothing.
 
         Args:
-            entity_type: Target EntityType or NonKuDomain (currently only Ku supported for learning-aware)
+            entity_type: Target EntityType or NonKuDomain (the learning-state boost applies to Ku and PathStep)
             request: SearchRequest with semantic/learning-aware flags
             limit: Max results per domain
 
@@ -2243,6 +2245,7 @@ class SearchRouter:
                     text=request.query_text,
                     context_uids=request.context_uids,
                     limit=limit,
+                    viewer_uid=request.user_uid,
                 )
             elif request.has_learning_aware():
                 # Learning-aware search (personalized)

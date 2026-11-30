@@ -184,6 +184,29 @@ chunked type is scoped by construction. `retrieve_scoped_chunks(user_uid=…)`
 passes none. The canon vault draw (`owner_uid`) narrows further; it does not
 replace the viewer. ADR-085 gap **G8** (found and closed 2026-08-30).
 
+### Entity vector reads compose the same clause, decided by label
+
+A vector index is per label and answers the nodes nearest the query, whoever owns
+them. Every entity vector read through `Neo4jVectorSearchService` reaches one
+chokepoint, `VectorSearchBackend.query_vector_index`, and its audience is the
+label's — `VectorIndexAudience.for_label`, read off the same `EntityType` authority:
+
+| Label | Audience | Predicate |
+|---|---|---|
+| Ku, PathStep, LearningPath | `SHARED` | `build_search_visibility_clause(PUBLIC, entity_alias="node")` — published nodes, any reader; one pass of `k = limit` |
+| Task, Goal (any user-owned label) | `OWNER_ONLY` | `build_search_visibility_clause(OWNER_ONLY, entity_alias="node")` — the reader's own nodes |
+| `Entity` | `PER_ROW` | the chunk read's split, on the node (`_per_row_audience_clause`): published shared content, plus the reader's own user-owned rows; no reader → the shared content alone; a node with no `entity_type` passes neither half |
+| ContentChunk, ReferenceChunk | `CHUNK` | the publication predicate alone; their audience is their own reads' |
+
+The service passes the reader (`viewer_uid`, or `learning_aware_search`'s
+`user_uid`) and refuses an owner-only read with no reader before it embeds or
+queries — as `SearchRouter.search()` refuses an unscoped owner-only search. A read
+whose audience drops rows asks the index for a widening pool (10, 40, 160 × `limit`)
+until `limit` survive. A domain label's audience agrees with its domain's
+`search_visibility`, and a label added to `EmbeddingGeometry.INDEX_LABELS` with no
+decided audience fails `tests/unit/services/test_vector_read_audience.py`; the reads
+over real indexes with two users are `tests/integration/test_vector_read_audience.py`.
+
 ### Facet vocabularies scope by the same DECLARATION, through a different builder
 
 ⚠️ **Not a third enforcement mechanism, and worth understanding why not.** The tag
@@ -668,11 +691,16 @@ scope (`NeoLabel.from_domain(entity_type)`), and only the labels in
 `EmbeddingGeometry.INDEX_LABELS` have one. A domain outside it returns nothing and
 falls through to standard search without saying so — see
 [../roadmap/deferred-work.md](../roadmap/deferred-work.md) § Label-Generic Vector Rung
-Has No Index for Most Domains.
+Has No Index for Most Domains. Both modes read as the request's user: Task and Goal
+answer that user's own nodes (§ Ownership Scoping → *Entity vector reads*).
 
-**Entry point:** both modes above run through `SearchRouter.advanced_search()` — the
-`/api/search/unified` JSON endpoint — and `has_semantic_boost()` requires
-`context_uids` (a relationship anchor the HTML `/search` form never supplies).
+**Entry point:** both modes run inside `SearchRouter.advanced_search()`, on a request
+that sets `enable_learning_aware`, or `enable_semantic_boost` with `context_uids`
+(`has_semantic_boost()` requires both). **No route builds such a request:** the
+`/api/search/unified` endpoint, `advanced_search`'s one route, binds no flag and no
+`context_uids`, and the HTML `/search` page runs `faceted_search`, where the
+Semantic-boost checkbox drives the body-chunk fold below and the Learning-aware and
+Prefer-new-content checkboxes change nothing.
 
 ### Body-Chunk Semantic Layer (`/search` UI)
 
@@ -852,7 +880,7 @@ Measured limits of the fulltext half (Neo4j 2026.06.0):
 | Condition | Why |
 |-----------|-----|
 | `entity_type` in `{ku, path_step, learning_path}` | The explicit curriculum allowlist |
-| `search_visibility is PUBLIC` (live read) | `hybrid_search` is **label-wide** — it composes no `user_uid`, so an OWNER_ONLY domain reaching it would return every user's nodes |
+| `search_visibility is PUBLIC` (live read) | The rung calls `hybrid_search` with no reader, and its fulltext half is **label-wide** — it composes no `user_uid` — so an OWNER_ONLY domain reaching it would return every user's nodes |
 | `self._vector_search is not None` | FULL tier only — the vector half needs embeddings (D3) |
 | non-empty `query_text` | Nothing to rank |
 
@@ -1293,7 +1321,7 @@ several enum values — needs a different contract here, not a wider option list
 | Primary | Type · Nous · Sub-topic · Sort | `entity_type`→`entity_types` · `nous` · `nous_subtopic` · `sort_order`→`SearchSortOrder` | § UI Mapping under *Simple Search* — the two scope facets and why they are mutually exclusive |
 | Advanced — Learning Progress | Not Yet Viewed · In Progress · Ready to Review | `not_yet_viewed` · `viewed_not_mastered` · `ready_to_review`, checkbox strings → bools | § Learning Progress Filters |
 | Advanced — Graph Relationships | 8 checkboxes | `ready_to_learn`, `builds_on_mastered`, … → bools | § UI Mapping under *Graph-Aware Search* |
-| Advanced — Semantic Search | Semantic boost · Learning-aware · Prefer new content | `enable_semantic_boost` · `enable_learning_aware` · `prefer_unmastered` → bools | § Body-Chunk Semantic Layer, § Semantic Search |
+| Advanced — Semantic Search | Semantic boost · Learning-aware · Prefer new content | `enable_semantic_boost` · `enable_learning_aware` · `prefer_unmastered` → bools | § Body-Chunk Semantic Layer (Semantic boost); Learning-aware and Prefer new content are read into the request and read by no strategy on this page (§ Semantic Search → *Entry point*) |
 | Advanced — Tags | Tag facet | `tags` (CSV) → `tags_contain` (list) | § Ownership Scoping → *Facet vocabularies* (its vocabulary spans every domain the page returns, per-user scoped) |
 | Advanced — Context (Tier 2) | status · priority, and per-type frequency · event type · urgency · strength; in knowledge mode SEL category · learning level · content type · educational level | `status`/`priority` and the four knowledge ones → same-named enum fields; the four domain-specific ones → `extended_facets` | § UI Mapping under *Simple Search* |
 

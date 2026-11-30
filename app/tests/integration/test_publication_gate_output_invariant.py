@@ -865,21 +865,25 @@ UNMEASURABLE: dict[tuple[str, str], str] = {
     ),
     (
         "adapters.persistence.neo4j.vector_search_backend",
-        "VectorSearchBackend.query_vector_index",
+        "VectorSearchBackend._vector_audience_clause",
     ): (
-        "requires a populated Neo4j vector index and an embedding, neither of "
-        "which the CORE-tier test container provides"
+        "composes into query_vector_index, which requires a populated Neo4j vector "
+        "index and an embedding, neither of which the CORE-tier test container "
+        "provides. The draft-withholding invariant IS measured on seeded indexes by "
+        "tests/integration/test_curriculum_similarity_drafts.py and "
+        "tests/integration/test_vector_read_audience.py"
     ),
     (
         "adapters.persistence.neo4j.vector_search_backend",
-        "VectorSearchBackend._chunk_visibility_clause",
+        "_per_row_audience_clause",
     ): (
-        "composes into semantic_search_chunks, which needs a populated chunk "
-        "vector index and a query embedding — the same gap as its vector twin "
-        "above; calling it here on an empty index would read vacuously clean. "
-        "The draft-withholding invariant IS measured end-to-end, on a seeded "
-        "index, by tests/integration/test_chunk_retrieval_visibility.py::"
-        "test_draft_curriculum_and_private_notes_never_surface"
+        "composes into semantic_search_chunks and the Entity vector read, which "
+        "need a populated vector index and a query embedding — the same gap as "
+        "the vector clause above; calling them here on an empty index would read "
+        "vacuously clean. The draft-withholding invariant IS measured end-to-end, "
+        "on seeded indexes, by tests/integration/test_chunk_retrieval_visibility.py::"
+        "test_draft_curriculum_and_private_notes_never_surface and "
+        "tests/integration/test_vector_read_audience.py"
     ),
 }
 

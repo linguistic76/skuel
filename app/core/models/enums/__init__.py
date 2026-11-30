@@ -123,6 +123,7 @@ from .metadata_enums import (
     SeverityLevel,
     SystemConstants,
     TrendDirection,
+    VectorIndexAudience,
     Visibility,
 )
 
@@ -272,6 +273,7 @@ __all__ = [
     "ResponseTone",
     "SELCategory",
     "SearchVisibility",
+    "VectorIndexAudience",
     "SubmissionModality",
     "SeverityLevel",
     "PublicationState",

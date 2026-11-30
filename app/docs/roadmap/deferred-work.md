@@ -149,7 +149,7 @@ renders them as a table in Obsidian, and a session derives the same table with
 
 ## Label-Generic Vector Rung Has No Index for Most Domains
 
-[Label-Generic Vector Rung Has No Index for Most Domains](label-generic-vector-rung.md) — `/search`'s Semantic-boost and Learning-aware toggles silently do nothing for seven domains that have no per-label vector index; the fix is the `Entity` index plus an `entity_type` filter, not seven more indexes.
+[Label-Generic Vector Rung Has No Index for Most Domains](label-generic-vector-rung.md) — The semantic / learning-aware search rung has no route that reaches it, and asks for six domains that have no per-label vector index; the shape the case file describes is the `Entity` index plus an `entity_type` filter, not six more indexes.
 
 ## SEL Journey Fragments — staged behind a surface not yet designed
 

@@ -24,6 +24,7 @@ from operator import itemgetter
 from typing import TYPE_CHECKING, Any, Final
 
 from core.config.unified_config import VectorSearchConfig
+from core.models.enums.metadata_enums import VectorIndexAudience
 from core.models.enums.neo_labels import NeoLabel
 from core.models.semantic import SearchMetrics
 from core.models.type_hints import EntityUID, FilterParams, UserUID
@@ -92,25 +93,63 @@ class Neo4jVectorSearchService:
         """
         return 1.0 / (self.config.rrf_k + 1)
 
+    @staticmethod
+    def _admit(label: str, viewer_uid: UserUID | None) -> Result[VectorIndexAudience]:
+        """The audience of a vector read of ``label``, or its refusal.
+
+        Refused: a label with no decided audience, and an owner-only label read
+        with no viewer — as ``SearchRouter.search()`` refuses an unscoped search of
+        an owner-only domain.
+        """
+        audience = VectorIndexAudience.for_label(label)
+        if audience is None:
+            return Result.fail(
+                Errors.validation(
+                    f"No reader audience is decided for the {label} vector index",
+                    field="label",
+                    value=label,
+                )
+            )
+        if audience.requires_viewer() and viewer_uid is None:
+            return Result.fail(
+                Errors.validation(
+                    f"A vector read of {label} answers its reader's own nodes and needs the reader",
+                    field="viewer_uid",
+                )
+            )
+        return Result.ok(audience)
+
     async def find_similar_by_vector(
         self,
         label: str,
         embedding: list[float],
         limit: int | None = None,
         min_score: float | None = None,
+        *,
+        viewer_uid: UserUID | None = None,
     ) -> Result[list[dict[str, Any]]]:
         """
-        Find similar nodes using vector index.
+        Find the nodes nearest ``embedding`` in ``label``'s vector index that the reader may see.
+
+        The label decides the audience (``VectorIndexAudience.for_label``): a shared
+        label answers its published nodes to anyone; an owner-only label answers
+        the viewer's own nodes, and a read without a viewer is refused before any
+        query; ``Entity`` answers published shared content plus the viewer's own
+        rows. Backend: ``VectorSearchBackend.query_vector_index``.
 
         Args:
-            label: Node label (e.g., "Entity", "Task", "Goal")
+            label: Node label (e.g., "Ku", "PathStep", "Task", "Entity")
             embedding: Query embedding vector
             limit: Max results to return (uses config default if None)
             min_score: Minimum similarity score 0-1 (uses entity-specific threshold if None)
+            viewer_uid: The reading user — required for an owner-only label
 
         Returns:
             Result containing list of {node, score} dicts sorted by similarity
         """
+        admitted = self._admit(label, viewer_uid)
+        if admitted.is_error:
+            return Result.fail(admitted)
         # Use config defaults and entity-specific thresholds
         if limit is None:
             limit = self.config.default_limit
@@ -118,7 +157,14 @@ class Neo4jVectorSearchService:
             min_score = self.config.get_min_score_for_entity(label)
         index_name = f"{label.lower()}_embedding_idx"
 
-        result = await self.backend.query_vector_index(index_name, limit, embedding, min_score)
+        result = await self.backend.query_vector_index(
+            index_name,
+            limit,
+            embedding,
+            min_score,
+            audience=admitted.value,
+            viewer_uid=viewer_uid,
+        )
 
         if result.is_error:
             self.logger.error(f"Vector search failed: {result.error}")
@@ -141,29 +187,41 @@ class Neo4jVectorSearchService:
         text: str,
         limit: int | None = None,
         min_score: float | None = None,
+        *,
+        viewer_uid: UserUID | None = None,
     ) -> Result[list[dict[str, Any]]]:
         """
         Find similar nodes by generating embedding from text.
 
         Uses config defaults and entity-specific thresholds.
 
-        Convenience method that combines embedding generation + vector search.
+        Convenience method that combines embedding generation + vector search,
+        scoped to the reader as ``find_similar_by_vector`` scopes it; a refused
+        read is refused before the text is embedded.
 
         Args:
-            label: Node label (e.g., "Entity", "Task", "Goal")
+            label: Node label (e.g., "Ku", "PathStep", "Task", "Entity")
             text: Query text to embed and search
             limit: Max results to return
             min_score: Minimum similarity score (0-1)
+            viewer_uid: The reading user — required for an owner-only label
 
         Returns:
             Result containing list of {node, score} dicts sorted by similarity
         """
+        admitted = self._admit(label, viewer_uid)
+        if admitted.is_error:
+            return Result.fail(admitted)
         embedding_result = await self.embed_query(text)
         if embedding_result.is_error:
             return Result.fail(embedding_result)
 
         return await self.find_similar_by_vector(
-            label=label, embedding=embedding_result.value, limit=limit, min_score=min_score
+            label=label,
+            embedding=embedding_result.value,
+            limit=limit,
+            min_score=min_score,
+            viewer_uid=viewer_uid,
         )
 
     async def embed_query(self, text: str) -> Result[list[float]]:
@@ -202,6 +260,8 @@ class Neo4jVectorSearchService:
         limit: int | None = None,
         min_rrf_score: float | None = None,
         query_embedding: list[float] | None = None,
+        *,
+        viewer_uid: UserUID | None = None,
     ) -> Result[list[HybridSearchHit]]:
         """
         Hybrid search combining vector similarity and full-text search.
@@ -224,6 +284,8 @@ class Neo4jVectorSearchService:
             query_embedding: Pre-computed embedding of `query_text`. Supply it when
                 fanning one query across several labels — otherwise each call
                 re-embeds the same text through the uncached embeddings service.
+            viewer_uid: The reader the vector half is scoped to
+                (``find_similar_by_vector``)
 
         Returns:
             Result containing list of {node, score, matched_vector,
@@ -254,11 +316,19 @@ class Neo4jVectorSearchService:
         entity_min_score = self.config.get_min_score_for_entity(label)
         if query_embedding is not None:
             vector_results = await self.find_similar_by_vector(
-                label=label, embedding=query_embedding, limit=limit * 2, min_score=entity_min_score
+                label=label,
+                embedding=query_embedding,
+                limit=limit * 2,
+                min_score=entity_min_score,
+                viewer_uid=viewer_uid,
             )
         else:
             vector_results = await self.find_similar_by_text(
-                label=label, text=query_text, limit=limit * 2, min_score=entity_min_score
+                label=label,
+                text=query_text,
+                limit=limit * 2,
+                min_score=entity_min_score,
+                viewer_uid=viewer_uid,
             )
 
         if vector_results.is_error:
@@ -460,6 +530,8 @@ class Neo4jVectorSearchService:
         context_uids: list[str] | None = None,
         limit: int | None = None,
         min_score: float | None = None,
+        *,
+        viewer_uid: UserUID | None = None,
     ) -> Result[list[dict[str, Any]]]:
         """
         Vector search enhanced with semantic relationship boosting.
@@ -486,6 +558,8 @@ class Neo4jVectorSearchService:
                          (e.g., current learning path KUs, active tasks)
             limit: Max results to return (uses config default if None)
             min_score: Minimum similarity score before boosting (uses entity-specific if None)
+            viewer_uid: The reading user the candidates are scoped to
+                (``find_similar_by_vector``) — required for an owner-only label
 
         Returns:
             Result containing list of {node, score} dicts sorted by enhanced relevance
@@ -509,13 +583,13 @@ class Neo4jVectorSearchService:
         if not self.config.semantic_boost_enabled:
             # Fall back to standard vector search if boosting disabled
             return await self.find_similar_by_text(
-                label=label, text=text, limit=limit, min_score=min_score
+                label=label, text=text, limit=limit, min_score=min_score, viewer_uid=viewer_uid
             )
 
         if not context_uids:
             # No context provided - fall back to standard vector search
             return await self.find_similar_by_text(
-                label=label, text=text, limit=limit, min_score=min_score
+                label=label, text=text, limit=limit, min_score=min_score, viewer_uid=viewer_uid
             )
 
         # Use config defaults
@@ -526,7 +600,7 @@ class Neo4jVectorSearchService:
 
         # Step 1: Perform initial vector search (fetch 2x limit for better coverage)
         vector_results = await self.find_similar_by_text(
-            label=label, text=text, limit=limit * 2, min_score=min_score
+            label=label, text=text, limit=limit * 2, min_score=min_score, viewer_uid=viewer_uid
         )
 
         if vector_results.is_error:
@@ -654,7 +728,8 @@ class Neo4jVectorSearchService:
                 kind, and published (``VectorSearchBackend.query_vector_index``).
                 Any other label is searched without the boost.
             text: Query text to embed and search
-            user_uid: User's UID for learning state lookup
+            user_uid: The reading user — whose learning states boost the hits, and
+                the viewer every read is scoped to (``find_similar_by_vector``)
             prefer_unmastered: If True, applies boosts as above. If False, inverts
                               boosts to prioritize mastered content (useful for review)
             limit: Max results to return (uses config default if None)
@@ -688,7 +763,7 @@ class Neo4jVectorSearchService:
                 label,
             )
             return await self.find_similar_by_text(
-                label=label, text=text, limit=limit, min_score=min_score
+                label=label, text=text, limit=limit, min_score=min_score, viewer_uid=user_uid
             )
 
         # Use config defaults
@@ -699,7 +774,7 @@ class Neo4jVectorSearchService:
 
         # Step 1: Perform initial vector search (fetch 2x limit for better coverage)
         vector_results = await self.find_similar_by_text(
-            label=label, text=text, limit=limit * 2, min_score=min_score
+            label=label, text=text, limit=limit * 2, min_score=min_score, viewer_uid=user_uid
         )
 
         if vector_results.is_error:
@@ -841,20 +916,30 @@ class Neo4jVectorSearchService:
         limit: int | None = None,
         min_score: float | None = None,
         exclude_self: bool = True,
+        *,
+        viewer_uid: UserUID | None = None,
     ) -> Result[list[dict[str, Any]]]:
         """
         Find nodes similar to a specific node.
 
+        The neighbours are scoped to the reader as ``find_similar_by_vector``
+        scopes them; an owner-only label with no viewer is refused before the
+        source is read.
+
         Args:
-            label: Node label (e.g., "Entity", "Task", "Goal")
+            label: Node label (e.g., "Ku", "PathStep", "Task", "Entity")
             uid: UID of source node
             limit: Max results to return (uses config default if None)
             min_score: Minimum similarity score (uses entity-specific threshold if None)
             exclude_self: Exclude source node from results
+            viewer_uid: The reading user — required for an owner-only label
 
         Returns:
             Result containing list of {node, score} dicts sorted by similarity
         """
+        admitted = self._admit(label, viewer_uid)
+        if admitted.is_error:
+            return Result.fail(admitted)
         if limit is None:
             limit = self.config.default_limit
         if min_score is None:
@@ -888,6 +973,7 @@ class Neo4jVectorSearchService:
             embedding=source_embedding,
             limit=limit + 1 if exclude_self else limit,
             min_score=min_score,
+            viewer_uid=viewer_uid,
         )
 
         if similar_result.is_error:
@@ -910,17 +996,22 @@ class Neo4jVectorSearchService:
         labels: list[str],
         limit_per_label: int | None = None,
         min_score: float | None = None,
+        *,
+        viewer_uid: UserUID | None = None,
     ) -> Result[dict[str, list[dict[str, Any]]]]:
         """
         Find similar nodes across multiple domains/labels.
 
-        Uses entity-specific thresholds for each label.
+        Uses entity-specific thresholds for each label, and scopes each label's
+        read to the reader as ``find_similar_by_vector`` does; a refused label
+        answers an empty list.
 
         Args:
             embedding: Query embedding vector
             labels: List of node labels to search (e.g., ["Entity", "Task", "Goal"])
             limit_per_label: Max results per label (uses config default if None)
             min_score: Minimum similarity score — overrides entity-specific if provided
+            viewer_uid: The reading user — required for an owner-only label
 
         Returns:
             Result containing dict mapping label -> list of {node, score} dicts
@@ -936,7 +1027,11 @@ class Neo4jVectorSearchService:
             )
 
             search_result = await self.find_similar_by_vector(
-                label=label, embedding=embedding, limit=limit_per_label, min_score=label_min_score
+                label=label,
+                embedding=embedding,
+                limit=limit_per_label,
+                min_score=label_min_score,
+                viewer_uid=viewer_uid,
             )
 
             if search_result.is_ok:
@@ -955,16 +1050,19 @@ class Neo4jVectorSearchService:
         text: str,
         limit: int | None = None,
         min_score: float | None = None,
+        *,
+        viewer_uid: UserUID | None = None,
     ) -> tuple[Result[list[dict[str, Any]]], SearchMetrics | None]:
         """
         Find similar nodes by text with metrics tracking.
 
-        Wrapper around find_similar_by_text that collects performance metrics.
+        Wrapper around find_similar_by_text that collects performance metrics;
+        `viewer_uid` is passed straight through.
         """
         start_time = time.perf_counter()
 
         result = await self.find_similar_by_text(
-            label=label, text=text, limit=limit, min_score=min_score
+            label=label, text=text, limit=limit, min_score=min_score, viewer_uid=viewer_uid
         )
 
         latency_ms = (time.perf_counter() - start_time) * 1000
@@ -993,12 +1091,15 @@ class Neo4jVectorSearchService:
         limit: int | None = None,
         min_rrf_score: float | None = None,
         query_embedding: list[float] | None = None,
+        *,
+        viewer_uid: UserUID | None = None,
     ) -> tuple[Result[list[HybridSearchHit]], SearchMetrics | None]:
         """
         Hybrid search with metrics tracking.
 
         Wrapper around hybrid_search that collects performance metrics.
-        `query_embedding` is passed straight through — see `hybrid_search`.
+        `query_embedding` and `viewer_uid` are passed straight through — see
+        `hybrid_search`.
         """
         start_time = time.perf_counter()
 
@@ -1009,6 +1110,7 @@ class Neo4jVectorSearchService:
             limit=limit,
             min_rrf_score=min_rrf_score,
             query_embedding=query_embedding,
+            viewer_uid=viewer_uid,
         )
 
         latency_ms = (time.perf_counter() - start_time) * 1000
