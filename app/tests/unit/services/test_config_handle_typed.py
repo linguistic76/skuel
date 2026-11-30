@@ -9,7 +9,7 @@ default, which reads the same as "not configured".
 The census scans every module under ``core/`` for the shapes such a lookup takes, each held
 by a planted sample below:
 
-1. a method named ``_get_config_value`` (the accessor that took a field's name);
+1. a method named ``_get_config_value``;
 2. ``getattr`` / ``hasattr`` / ``setattr`` / ``delattr`` with a string constant naming a
    ``DomainConfig`` field, on any object;
 3. a call to a function or method whose name contains ``config`` or ``cfg``, with a positional
@@ -28,11 +28,12 @@ from __future__ import annotations
 import ast
 import dataclasses
 import inspect
+import operator
 import re
 from datetime import date
 from pathlib import Path
 from typing import Any, ClassVar
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -205,7 +206,7 @@ RELATIONSHIP_CONFIGS = sorted(
         for name, value in vars(relationship_registry).items()
         if isinstance(value, DomainRelationshipConfig)
     ),
-    key=lambda item: item[0],
+    key=operator.itemgetter(0),
 )
 
 
@@ -246,31 +247,16 @@ class _NoConfigService(BaseService[Any, Task]):  # boundary: the recording backe
     """No ``DomainConfig``; the instance carries the two classes, as a relationship service's does."""
 
 
-class _RecordingTimeBackend:
-    """Answers each time-query read with no rows and records the arguments it was sent."""
-
-    def __init__(self) -> None:
-        self.calls: dict[str, dict[str, object]] = {}
-
-    async def user_activity_range_raw(self, **kwargs: object) -> Result[list[object]]:
-        self.calls["range"] = kwargs
-        return Result.ok([])
-
-    async def upcoming_raw(self, **kwargs: object) -> Result[list[object]]:
-        self.calls["upcoming"] = kwargs
-        return Result.ok([])
-
-    async def overdue_raw(self, **kwargs: object) -> Result[list[object]]:
-        self.calls["overdue"] = kwargs
-        return Result.ok([])
-
-    async def active_raw(self, **kwargs: object) -> Result[list[object]]:
-        self.calls["active"] = kwargs
-        return Result.ok([])
+def _time_query_backend() -> Mock:
+    """A backend whose four time-query reads answer no rows; each records what it was sent."""
+    backend = Mock()
+    for read in ("user_activity_range_raw", "upcoming_raw", "overdue_raw", "active_raw"):
+        setattr(backend, read, AsyncMock(return_value=Result.ok([])))
+    return backend
 
 
 def test_a_service_with_no_config_answers_the_no_config_properties() -> None:
-    service = _NoConfigService(backend=_RecordingTimeBackend())
+    service = _NoConfigService(backend=Mock())
 
     assert service._get_config_cls() is None
     assert service.dto_class is None
@@ -286,7 +272,7 @@ async def test_a_service_with_no_config_sends_the_no_config_time_query_arguments
     """With no config the date field is ``created_at`` and nothing is excluded, which
     is not ``DomainConfig``'s default: a configured service leaves its terminal
     statuses out of the temporal reads unless its config says otherwise."""
-    backend = _RecordingTimeBackend()
+    backend = _time_query_backend()
     service = _NoConfigService(backend=backend)
     service._dto_class = TaskDTO
     service._model_class = Task
@@ -296,9 +282,11 @@ async def test_a_service_with_no_config_sends_the_no_config_time_query_arguments
     overdue = await service.get_overdue("user_probe")
     await service.get_active("user_probe")
 
-    assert _typed(backend.calls["range"]["date_field"]) == (str, "created_at")
-    assert _typed(backend.calls["range"]["exclude_statuses"]) == (list, [])
+    range_read = backend.user_activity_range_raw.await_args.kwargs
+    assert _typed(range_read["date_field"]) == (str, "created_at")
+    assert _typed(range_read["exclude_statuses"]) == (list, [])
     assert upcoming.value == [] and overdue.value == []
-    assert "upcoming" not in backend.calls and "overdue" not in backend.calls
-    assert backend.calls["active"]["exclude_statuses"] is None
+    backend.upcoming_raw.assert_not_awaited()
+    backend.overdue_raw.assert_not_awaited()
+    assert backend.active_raw.await_args.kwargs["exclude_statuses"] is None
     assert DomainConfig(dto_class=TaskDTO, model_class=Task).temporal_exclude_statuses
