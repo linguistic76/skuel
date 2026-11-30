@@ -1,10 +1,10 @@
 ---
 title: "History-in-Code Sweep — the finder is built, the sweep is the queue"
-updated: 2026-09-22
+updated: 2026-11-30
 status: "sweep queue"
 registered: 2026-09-03
 trigger: "ride-along on any PR that opens a listed file, or a dedicated small sweep when Mike schedules one"
-check: "./dev history-in-code --top 20 --verbose (code) and ./dev history-in-code --docs [PATH] (prose) — re-run, never paste"
+check: "./dev history-in-code --top 20 --verbose (code) and ./dev history-in-code --docs [PATH] (prose); month-name dates, which the finder does not count: git grep -c -E '(January|February|March|April|May|June|July|August|September|October|November|December) 20[0-9]{2}' -- core/services/ — re-run, never paste"
 ---
 
 # History-in-Code Sweep — the finder is built, the sweep is the queue
@@ -45,6 +45,33 @@ example dates), `ingestion_tracker.py` 12 — the queue's head.
 Not registered in `detect_bloat.py` — a script is outside bloat scope. `docs/tools/HEALTH_CHECKS.md`
 gains no line: the finder is not a health check and not in the janitor, by the anti-goal.
 
+## Month-name dates — the shape the finder does not count
+
+The finder's `date` category matches ISO dates only (`2026-08`, `2026-08-06`), so a note
+dated by month name — `(January 2026)`, `(Phase 4 — May 2026)` — is outside its queue. It is
+the same class and the same sweep, found by one grep instead:
+
+```bash
+git grep -c -E '(January|February|March|April|May|June|July|August|September|October|November|December) 20[0-9]{2}' -- core/services/
+```
+
+The grep reads every line, strings included, and counts a full month name directly before a
+year — a day between them or an abbreviated month (`Dec 2025`) is outside it, so its count is
+a floor. **Measured 2026-11-30** (on `ec81741e4` plus the composition-root sweep): 208 lines
+in 124 files under `core/services/`, two of them in `core/services/mixins/README.md`; the same
+day `services_bootstrap/` and `core/services/lp_service.py` measure zero on both shapes. None
+of the 208 carries one of the finder's four categories, so they and the finder's 285
+`core/services/` hits do not overlap — the two queues add. This prints `0`, and a line
+carrying both shapes counts 1:
+
+```bash
+git grep -h -E '(January|February|March|April|May|June|July|August|September|October|November|December) 20[0-9]{2}' -- core/services/ \
+  | uv run python -c "import sys; sys.path.insert(0, 'scripts'); from history_in_code import classify; print(sum(1 for line in sys.stdin if classify(line.strip().lstrip('#').strip())))"
+```
+
+Teaching the finder this shape is ruled as its own change (Mike, 2026-11-30); until it lands,
+the sweep reads both outputs.
+
 ## The prose half — `--docs`
 
 The same census over Markdown ([HISTORY_IN_CODE.md](../tools/HISTORY_IN_CODE.md) § `--docs`):
@@ -66,4 +93,5 @@ the fiction sweep is finished
 instruments share one vocabulary: `route_claims` imports `history_in_code.classify` rather than
 carrying a token list of its own.
 
-Counts move with every PR, so this file records none — run the command.
+Counts move with every PR: the dated figures above are each day's measure, not the queue —
+run the commands.

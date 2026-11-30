@@ -3,8 +3,8 @@
 Registers the component health checkers on the ``SystemService`` instance that
 ``compose_services()`` built. This is bootstrap wiring, not domain logic: it takes
 the ``Services`` container itself and reaches the Neo4j driver directly, so it
-belongs beside the rest of the composition root rather than in ``core/services/``
-(where it authored a raw Cypher probe on a raw session above the ADR-044 boundary).
+belongs beside the rest of the composition root rather than in ``core/services/``,
+where its raw Cypher probe on a raw session would sit above the ADR-044 boundary.
 
 Called once from ``scripts/dev/bootstrap.py`` during route wiring, after
 ``compose_services()`` and before ``create_system_routes()``.

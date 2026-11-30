@@ -115,8 +115,7 @@ class Services:
     """
     Type-safe service container with protocol-based dependencies.
 
-    This replaces the complex DIContainer with a plain dataclass.
-    Services are created once during bootstrap and stored here.
+    A plain dataclass: services are created once during bootstrap and stored here.
     All route-required services are included with proper protocol types.
     """
 
@@ -144,9 +143,6 @@ class Services:
     resource: ResourceService | None = (
         None  # ResourceService (curated content — books, talks, films)
     )
-    # adaptive_sel removed — absorbed into PsService.adaptive (February 2026)
-    # cross_domain (AdaptiveLpCrossDomainService) removed with the GraphQL fold —
-    # its only consumer was the discover_cross_domain resolver.
 
     # Content services
     content_enrichment: ContentEnrichmentService | None = None
@@ -166,13 +162,12 @@ class Services:
         None  # RevisedExerciseService - Four-phase learning loop revision cycle
     )
 
-    # General-purpose forms (March 2026)
+    # General-purpose forms
     form_templates: FormTemplateOperations | None = None
     form_submissions: FormSubmissionOperations | None = None
 
-    # Batch transcription service (Tier 1: audio → txt).
-    # Tier 2 (BatchProcessingService) retired with ADR-054 Commit 6a — the
-    # LLM-driven txt→md path lives inside UserEntryProcessingService now.
+    # Batch transcription service (audio → txt). The LLM-driven txt→md path is
+    # UserEntryProcessingService's (ADR-054).
     batch_transcription: BatchTranscriptionService | None = None
 
     # Sharing (cross-domain)
@@ -180,8 +175,8 @@ class Services:
         None  # UnifiedSharingService - Cross-domain sharing and visibility control
     )
 
-    # UserEntry (ADR-054) — unified user-authored content facade.
-    # Replaces the legacy submission + journal services.
+    # UserEntry (ADR-054) — the one facade for user-authored content (submissions
+    # and journals).
     user_entry: UserEntryService | None = None
     user_entry_processor: UserEntryProcessingService | None = None
     entry_sharing: EntrySharingService | None = None  # Share / Stop sharing door (ADR-088)
@@ -196,8 +191,6 @@ class Services:
     notifications: NotificationService | None = None  # NotificationService - in-app notifications
 
     # System services
-    # Note: sync field REMOVED (January 2026) - use unified_ingestion instead
-    # Note: events moved to Activity Domains section above
     calendar: CalendarServiceOperations | None = (
         None  # CalendarService - unified calendar aggregation
     )
@@ -215,17 +208,14 @@ class Services:
     user: UserService | None = None  # Facade — concrete type per CLAUDE.md
     user_relationships: UserRelationshipOperations | None = None
     graph_auth: GraphAuthOperations | None = None  # GraphAuthService - graph-native authentication
-    context: UserContextOperations | None = (
-        None  # UserContextService - context-aware intelligence (NEW: 2025-11-18)
-    )
+    context: UserContextOperations | None = None  # UserContextService - context-aware intelligence
     context_intelligence: UserContextIntelligenceFactory | None = None
 
-    # Consolidated Learning Services (V4)
+    # Learning services — progress, learning paths, path steps
     user_progress: UserProgressService | None = None
-    # Note: unified_progress DELETED (January 2026) - use user_progress or UserContextBuilder
     lp: LpService | None = None  # LpService - All path management
     ps: PsService | None = None  # PsService - Dedicated path step management
-    # PS+Activity Templates lifecycle facade (Phase 4 — May 2026)
+    # PS+Activity Templates lifecycle facade
     # Owns 3 transitions: engage/complete/abandon over PS templates.
     ps_engagement: PsEngagementService | None = None
 
@@ -238,8 +228,9 @@ class Services:
     event_templates: ActivityTemplateOperations | None = None
     choice_templates: ActivityTemplateOperations | None = None
     principle_templates: ActivityTemplateOperations | None = None
-    # ZPD service — Zone of Proximal Development (March 2026)
-    # Created when INTELLIGENCE_TIER=FULL. None when CORE or curriculum graph < 3 KUs.
+    # ZPD service — Zone of Proximal Development
+    # Created when INTELLIGENCE_TIER=FULL, None in CORE; with fewer than 3 KUs in the
+    # curriculum graph it returns an empty assessment.
     # See: core/services/zpd/zpd_service.py, docs/roadmap/done/zpd-service-architecture.md
     zpd_service: ZPDOperations | None = None
 
@@ -258,13 +249,11 @@ class Services:
     # Event-driven intelligence
     insight_store: InsightStore | None = None
 
-    # Note: choices moved to Activity Domains section above
-
     # Unified Ingestion Service (ADR-014: Merged MD + YAML ingestion)
     unified_ingestion: IngestionOperations | None = (
         None  # UnifiedIngestionService - handles both MD and YAML for all entity types
     )
-    # Batch chunk regeneration (Phase 2, May 2026) — admin tool for rechunking
+    # Batch chunk regeneration — admin tool for rechunking
     # existing :Content when CHUNKING_ALGORITHM_VERSION changes. event_bus is
     # wired only in FULL tier; CORE tier gets a regen-only instance.
     batch_chunking_service: BatchChunkingService | None = None
@@ -272,9 +261,7 @@ class Services:
     # The Destination - LifePath (Domain #14)
     # "Everything flows toward the life path"
     # Vision capture + alignment measurement + recommendations
-    lifepath: LifePathOperations | None = (
-        None  # LifePathService - Vision→Action bridge (January 2026)
-    )
+    lifepath: LifePathOperations | None = None  # LifePathService - Vision→Action bridge
 
     # Analytics services (meta-service, not a domain)
     analytics: AnalyticsService | None = None
@@ -282,12 +269,11 @@ class Services:
         None  # CrossDomainAnalyticsService - Event-driven analytics
     )
 
-    # Search infrastructure (One Path Forward, January 2026)
+    # Search infrastructure
     # Concrete class like the other orchestrator fields — the router IS the contract.
     search_router: SearchRouter | None = None  # THE path for all search
 
     # Orchestration services
-    # Note: principles moved to Activity Domains section above
     goal_task_generator: GoalTaskGeneratorOperations | None = (
         None  # GoalTaskGenerator - Auto-generate tasks from goals
     )
@@ -296,7 +282,7 @@ class Services:
     )
     # Orchestrators (Application Layer)
     admin_orchestrator: AdminOrchestrator | None = None
-    # Prerequisite-edge suggestion queue (Discovery Analytics PR 4) — admin surface
+    # Prerequisite-edge suggestion queue — admin surface
     prereq_suggestions: PrereqSuggestionService | None = None
     # Ku grounding — entries: post-sync pass + removal route; tasks: on each stored
     # embedding (EmbeddingStored) + removal route
@@ -331,10 +317,10 @@ class Services:
     # Background workers
     embedding_worker: EmbeddingBackgroundWorker | None = None
 
-    # Progress report generation (February 2026)
+    # Progress report generation
     progress_report_generator: ProgressReportGenerator | None = None
 
-    # Activity report + review queue (March 2026 refactor: ActivityReviewService split)
+    # Activity report + review queue
     activity_report: ActivityReportService | None = None
     review_queue: ReviewQueueService | None = None
 
