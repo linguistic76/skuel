@@ -734,17 +734,22 @@ SURFACES: tuple[Surface, ...] = (
     ),
     Surface(
         "adapters.persistence.neo4j.vector_search_backend",
-        "VectorSearchBackend.query_vector_index",
+        "_audience_clause",
         Disposition.GATED,
-        "THE vector-discovery chokepoint — gating here covers every similarity "
-        "surface at once rather than per-caller.",
+        "The audience of the entity index doors (VectorSearchBackend."
+        "query_vector_index and its fulltext twin query_fulltext_index), decided "
+        "by the label: gating here covers every similarity and hybrid surface at "
+        "once rather than per-caller — a shared label's drafts are withheld, an "
+        "owner-only label answers its reader's own nodes.",
     ),
     Surface(
         "adapters.persistence.neo4j.vector_search_backend",
-        "VectorSearchBackend.query_fulltext_index",
-        Disposition.GATED,
-        "The fulltext half of hybrid search — an ungated fulltext door would "
-        "resurface drafts the vector gate withholds (Codex #1006 class).",
+        "_anchor_audience_clause",
+        Disposition.ANCHORED,
+        "The anchor of a similar-to-this-node read (VectorSearchBackend."
+        "get_node_embedding): the caller named the node, so a draft anchor is "
+        "read; only the audience is scoped — an owner-only label's node for its "
+        "owner. Its neighbours are read through _audience_clause, gated.",
     ),
     Surface(
         "adapters.persistence.neo4j._learning_state_mixin",
@@ -763,12 +768,13 @@ SURFACES: tuple[Surface, ...] = (
     ),
     Surface(
         "adapters.persistence.neo4j.vector_search_backend",
-        "VectorSearchBackend._chunk_visibility_clause",
+        "_per_row_audience_clause",
         Disposition.GATED,
-        "The body-chunk (RAG) audience clause, composed on EVERY chunk query: "
-        "a curriculum parent must be published, a user-owned parent must be "
-        "the viewer's (ADR-085 G8). An ungated chunk door would let a draft "
-        "PathStep's body re-enter /search and Askesis through the Digital layer.",
+        "The per-row audience clause of an index that mixes shared content with "
+        "user-owned rows — composed on EVERY chunk query (on the chunk's parent) "
+        "and on every Entity vector read: shared content must be published, a "
+        "user-owned row must be the viewer's (ADR-085 G8). Without it a draft "
+        "PathStep's body would re-enter /search and Askesis through the Digital layer.",
     ),
 )
 

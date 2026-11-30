@@ -35,6 +35,7 @@ async def test_semantic_enhanced_search_with_relationships(
             """
             CREATE (k1:Entity:Ku {
                 uid: 'ku.python-basics',
+                entity_type: 'ku',
                 title: 'Python Basics',
                 description: 'Introduction to Python programming',
                 embedding: $embedding,
@@ -50,6 +51,7 @@ async def test_semantic_enhanced_search_with_relationships(
             """
             CREATE (k2:Entity:Ku {
                 uid: 'ku.python-advanced',
+                entity_type: 'ku',
                 title: 'Advanced Python',
                 description: 'Advanced Python programming concepts',
                 embedding: $embedding,
@@ -138,6 +140,7 @@ async def test_learning_aware_search_with_states(
             """
             CREATE (k1:Entity:Ku {
                 uid: 'ku.mastered-topic',
+                entity_type: 'ku',
                 title: 'Mastered Topic',
                 description: 'A topic the user has mastered',
                 embedding: $embedding,
@@ -153,6 +156,7 @@ async def test_learning_aware_search_with_states(
             """
             CREATE (k2:Entity:Ku {
                 uid: 'ku.new-topic',
+                entity_type: 'ku',
                 title: 'New Topic',
                 description: 'A topic the user has not started',
                 embedding: $embedding,
@@ -227,6 +231,7 @@ async def test_semantic_boost_multiple_relationships(
             """
             CREATE (k1:Entity:Ku {
                 uid: 'ku.context1',
+                entity_type: 'ku',
                 title: 'Context 1',
                 embedding: $embedding
             })
@@ -239,6 +244,7 @@ async def test_semantic_boost_multiple_relationships(
             """
             CREATE (k2:Entity:Ku {
                 uid: 'ku.context2',
+                entity_type: 'ku',
                 title: 'Context 2',
                 embedding: $embedding
             })
@@ -252,6 +258,7 @@ async def test_semantic_boost_multiple_relationships(
             """
             CREATE (k3:Entity:Ku {
                 uid: 'ku.target',
+                entity_type: 'ku',
                 title: 'Target KU',
                 description: 'Has multiple relationships',
                 embedding: $embedding
@@ -320,6 +327,7 @@ async def test_performance_semantic_enhanced_search(
                 f"""
                 CREATE (k:Entity:Ku {{
                     uid: 'ku.test-{i}',
+                    entity_type: 'ku',
                     title: 'Test KU {i}',
                     description: 'Test knowledge unit {i}',
                     embedding: $embedding
@@ -389,6 +397,7 @@ async def test_performance_learning_aware_search(
                 f"""
                 CREATE (k:Entity:Ku {{
                     uid: 'ku.perf-{i}',
+                    entity_type: 'ku',
                     title: 'Performance Test KU {i}',
                     embedding: $embedding
                 }})
@@ -459,6 +468,7 @@ async def test_graceful_degradation_no_vector_index(
         result = await session.run("""
             CREATE (k:Entity:Ku {
                 uid: 'ku.no-index',
+                entity_type: 'ku',
                 title: 'No Vector Index',
                 description: 'KU without embedding'
             })
@@ -505,16 +515,19 @@ async def test_end_to_end_semantic_discovery_workflow(
             """
             CREATE (k1:Entity:Ku {
                 uid: 'ku.python-basics',
+                entity_type: 'ku',
                 title: 'Python Basics',
                 embedding: $emb1
             })
             CREATE (k2:Entity:Ku {
                 uid: 'ku.python-intermediate',
+                entity_type: 'ku',
                 title: 'Python Intermediate',
                 embedding: $emb2
             })
             CREATE (k3:Entity:Ku {
                 uid: 'ku.python-advanced',
+                entity_type: 'ku',
                 title: 'Python Advanced',
                 embedding: $emb3
             })

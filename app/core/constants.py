@@ -441,25 +441,34 @@ class EmbeddingGeometry:
     # sync (services_bootstrap/compose.py) and by
     # scripts/create_vector_indexes.py.
     #
-    # Each member and its reader:
-    #   Entity          — cross-domain semantic search (daily planning, learning
-    #                     intelligence); covers every domain node via multi-label
-    #   ContentChunk    — RAG chunk retrieval (SearchRouter, Askesis)
+    # Each member and its readers:
+    #   Entity          — the whole-corpus index (every domain node, via
+    #                     multi-label); no production read names it today
+    #   ContentChunk    — RAG chunk retrieval (SearchRouter, Askesis, the vault draw)
     #   ReferenceChunk  — canon reference-book retrieval, own index, deliberately
     #                     invisible to SearchRouter
-    #   Ku / PathStep   — node→node "Related concepts" on the explore detail pages
-    #   LearningPath    — the SearchRouter hybrid rung's vector half
-    #   Task / Goal     — reached by the label-generic semantic / learning-aware
-    #                     rung (`SearchRouter._semantic_or_learning_search`), whose
+    #   Ku / PathStep   — node→node "Related concepts" on the explore detail pages,
+    #                     the PathStep similar door, the hub's learning source and
+    #                     knowledge grounding (Ku), the SearchRouter hybrid rung
+    #   LearningPath    — the SearchRouter hybrid rung's vector half, the
+    #                     LearningPath similar door
+    #   Task / Goal     — the label-generic semantic / learning-aware rung
+    #                     (`SearchRouter._semantic_or_learning_search`), whose
     #                     label is `NeoLabel.from_domain(entity_type)` for whatever
-    #                     domain the request scopes to
+    #                     domain the request scopes to. It runs only under
+    #                     `advanced_search` with `enable_learning_aware`, or
+    #                     `enable_semantic_boost` plus `context_uids`; no route
+    #                     sets either flag.
     #
-    # ⚠ That last rung can ask for a label NOT in this tuple — Habit, Choice,
-    # Principle, Event, Exercise and UserEntry are all reachable through it and
-    # have no per-label index, so the `/search` "Semantic boost" and
-    # "Learning-aware" toggles degrade to standard search for them without
-    # saying so. This tuple is what EXISTS, not a set anyone chose; closing the
-    # gap is a search-design decision, registered in
+    # Every member has a decided reader audience (`IndexReadAudience.for_label`),
+    # and a domain's label the audience its domain declares — held by
+    # tests/unit/services/test_vector_read_audience.py.
+    #
+    # ⚠ That rung can ask for a label NOT in this tuple — Habit, Choice,
+    # Principle, Event, Exercise and RevisedExercise have no per-label index, so
+    # for them the read errors and the rung falls through to the domain's text
+    # search without saying so. This tuple is what EXISTS, not a set anyone
+    # chose; closing the gap is a search-design decision, registered in
     # docs/roadmap/deferred-work.md § Label-Generic Vector Rung Has No Index for
     # Most Domains. Until it is taken, do not narrow this tuple: a label removed
     # here is a rung that silently stops working.

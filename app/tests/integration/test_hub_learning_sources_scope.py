@@ -27,7 +27,6 @@ from unittest.mock import AsyncMock, MagicMock, create_autospec
 import pytest
 
 from core.config.unified_config import VectorSearchConfig
-from core.models.enums.neo_labels import NeoLabel
 from core.services.choices_service import ChoicesService
 from core.services.events_service import EventsService
 from core.services.exercises.exercise_service import ExerciseService
@@ -148,20 +147,23 @@ def _hub(vector_search: Neo4jVectorSearchService) -> UserContextIntelligence:
 
 
 async def test_the_index_admits_every_seeded_node_as_a_perfect_match(
-    neo4j_driver: AsyncDriver, clean_neo4j: None, mock_embeddings_service: Any
+    neo4j_driver: AsyncDriver, clean_neo4j: None
 ) -> None:
-    """The instrument: the whole-corpus index returns all three, so a node the hub
-    does not return was withheld by the hub's own scoping, not by the vector."""
+    """The instrument: the whole-corpus index itself answers all three, user B's task
+    among them, so a node the hub does not return was withheld by the hub's own
+    scoping, not by the vector. Read raw: every vector-index query through the vector
+    service is scoped to its reader (``VectorSearchBackend.query_vector_index``)."""
     await _seed(neo4j_driver)
 
-    hits = await _vector_search(neo4j_driver, mock_embeddings_service).find_similar_by_text(
-        label=NeoLabel.ENTITY.value, text="anything", limit=10
-    )
+    async with neo4j_driver.session() as session:
+        result = await session.run(
+            "CALL db.index.vector.queryNodes('entity_embedding_idx', 10, $embedding) "
+            "YIELD node RETURN node.uid AS uid",
+            embedding=EMBEDDING,
+        )
+        uids = {record["uid"] async for record in result}
 
-    assert hits.is_ok, hits
-    uids = {hit["node"]["uid"] for hit in hits.value}
-    assert {FOREIGN_TASK, PUBLISHED_KU} <= uids
-    assert DRAFT_KU not in uids  # the publication gate, at the vector chokepoint
+    assert {FOREIGN_TASK, PUBLISHED_KU, DRAFT_KU} <= uids
 
 
 async def test_method_one_offers_the_published_ku_and_never_another_user_s_task(

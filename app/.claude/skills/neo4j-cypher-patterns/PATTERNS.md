@@ -596,9 +596,9 @@ the same instant differing only in storage type and asserts the bounded `find_by
 | Atomic multi-entity creation | Domain backend in `backends/` | `EntryReportBackend.create_report_and_revised_exercise()` — single Cypher creates EntryReport + RevisedExercise + all relationships |
 | PS-specific Cypher | 5 PsBackend mixins (`_organizes_mixin.py`, `_learning_state_mixin.py`, `_semantic_mixin.py`, `_knowledge_context_mixin.py`, `_adaptive_mixin.py`) | `_LearningStateMixin.mark_mastered()`, `_OrganizesMixin.get_organized_children()` |
 | Cross-domain aggregation | `adapters/persistence/neo4j/user_context_queries.py` (`RICH_CONTEXT_STATEMENTS`, one plan-cached statement per read family), `CrossDomainBackend` | The MEGA-QUERY; `CrossDomainQueryService`'s targeted reads |
-| Vector index calls | `VectorSearchBackend` in `vector_search_backend.py` (infrastructure, FULL tier only) | `db.index.vector.queryNodes()` |
+| Vector index calls | `VectorSearchBackend` in `vector_search_backend.py` (infrastructure, FULL tier only; each entity read scoped to its reader by the label's `IndexReadAudience`, a chunk label refused) | `db.index.vector.queryNodes()` |
 | Fulltext index creation | `neo4j_schema_manager.py` (bootstrap, always) | `sync_fulltext_indexes()` — 14 domains, names from `NeoLabel.fulltext_index_name()` |
-| Fulltext index calls | `VectorSearchBackend` in `vector_search_backend.py` (publication-gated, like its vector twin) | `db.index.fulltext.queryNodes()` |
+| Fulltext index calls | `VectorSearchBackend` in `vector_search_backend.py` (scoped to its reader by the label's `IndexReadAudience`, like its vector twin) | `db.index.fulltext.queryNodes()` |
 | Query generation | `query/cypher/` `build_*` functions, `UnifiedQueryBuilder` | Builds Cypher by design (the `query_builders/` optimizer / template registry were deleted) |
 | Generic hierarchy | `_HierarchyMixin` (shared by 6 Activity backends) | `get_children_raw()`, `create_hierarchy_relationship()` |
 | JSON property utilities | `core/utils/neo4j_props.py` | `parse_neo4j_json()`, `deserialize_json_fields()` |

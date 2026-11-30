@@ -60,7 +60,7 @@ from neo4j import AsyncDriver
 from adapters.persistence.neo4j.neo4j_schema_manager import Neo4jSchemaManager
 from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType
 from core.models.enums import EntityType, PublicationState
-from core.models.enums.metadata_enums import SearchVisibility
+from core.models.enums.metadata_enums import IndexReadAudience, SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.pathways.path_step import PathStep
 from core.models.relationship_names import RelationshipName
@@ -716,14 +716,21 @@ def build_surfaces(driver: AsyncDriver) -> dict[tuple[str, str], SurfaceCall]:
             "adapters.persistence.neo4j.cross_domain_backend",
             "CrossDomainBackend.find_similar_knowledge",
         ): partial(xd.find_similar_knowledge, KU_SHARED, 0.0, LIMIT),
-        # The fulltext half of hybrid search. Unlike its vector twin (UNMEASURABLE
-        # — needs an embedding this container has no model for), Lucene ranks the
-        # seeded titles directly: "ku" matches Shared KU, Draft KU and Far draft KU,
-        # so the withheld pair is a real, measurable delta.
+        # The entity index doors' audience, measured through the fulltext door.
+        # Unlike the vector door (needs an embedding this container has no model
+        # for), Lucene ranks the seeded titles directly: "ku" matches Shared KU,
+        # Draft KU and Far draft KU, so the withheld pair is a real, measurable delta.
         (
             "adapters.persistence.neo4j.vector_search_backend",
-            "VectorSearchBackend.query_fulltext_index",
-        ): partial(vs.query_fulltext_index, NeoLabel.fulltext_index_name(NeoLabel.KU), "ku", LIMIT),
+            "_audience_clause",
+        ): partial(
+            vs.query_fulltext_index,
+            NeoLabel.fulltext_index_name(NeoLabel.KU),
+            "ku",
+            LIMIT,
+            audience=IndexReadAudience.SHARED,
+            viewer_uid=None,
+        ),
     }
 
 
@@ -865,21 +872,15 @@ UNMEASURABLE: dict[tuple[str, str], str] = {
     ),
     (
         "adapters.persistence.neo4j.vector_search_backend",
-        "VectorSearchBackend.query_vector_index",
+        "_per_row_audience_clause",
     ): (
-        "requires a populated Neo4j vector index and an embedding, neither of "
-        "which the CORE-tier test container provides"
-    ),
-    (
-        "adapters.persistence.neo4j.vector_search_backend",
-        "VectorSearchBackend._chunk_visibility_clause",
-    ): (
-        "composes into semantic_search_chunks, which needs a populated chunk "
-        "vector index and a query embedding — the same gap as its vector twin "
-        "above; calling it here on an empty index would read vacuously clean. "
-        "The draft-withholding invariant IS measured end-to-end, on a seeded "
-        "index, by tests/integration/test_chunk_retrieval_visibility.py::"
-        "test_draft_curriculum_and_private_notes_never_surface"
+        "composes into semantic_search_chunks and the Entity vector read, which "
+        "need a populated vector index and a query embedding — the same gap as "
+        "the vector clause above; calling them here on an empty index would read "
+        "vacuously clean. The draft-withholding invariant IS measured end-to-end, "
+        "on seeded indexes, by tests/integration/test_chunk_retrieval_visibility.py::"
+        "test_draft_curriculum_and_private_notes_never_surface and "
+        "tests/integration/test_vector_read_audience.py"
     ),
 }
 
@@ -1021,7 +1022,7 @@ _COVERED_KEYS = (
     ),
     (
         "adapters.persistence.neo4j.vector_search_backend",
-        "VectorSearchBackend.query_fulltext_index",
+        "_audience_clause",
     ),
 )
 
