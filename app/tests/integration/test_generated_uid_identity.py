@@ -25,6 +25,7 @@ from core.models.group.group import default_group_uid
 from core.models.user_entry.user_entry import periodic_note_uid
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
+from tests.integration._app_boot import NEEDS_THE_APP
 
 if TYPE_CHECKING:
     from neo4j import AsyncDriver
@@ -47,6 +48,7 @@ async def _rows(
         return [record async for record in result]
 
 
+@NEEDS_THE_APP
 class TestUidConstraints:
     async def test_every_uid_label_outside_entity_and_user_is_constrained(
         self, skuel_app: FastHTMLApp

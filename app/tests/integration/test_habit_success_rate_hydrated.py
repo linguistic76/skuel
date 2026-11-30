@@ -55,6 +55,7 @@ from core.services.user.user_context_builder import UserContextBuilder
 from core.utils.zone_context import current_zone
 from tests.helpers.run_clock import RUN_TODAY
 from tests.helpers.seed_uids import seed_user_uid
+from tests.integration._app_boot import NEEDS_THE_APP
 
 pytestmark = pytest.mark.usefixtures("held_run_clock")
 
@@ -261,6 +262,7 @@ def _rate(value: float | None) -> object:
 
 @pytest.mark.asyncio(loop_scope="session")
 @pytest.mark.integration
+@NEEDS_THE_APP
 class TestEveryHabitReadCarriesTheDerivedRate:
     async def test_the_context_derives_the_ruled_rates(self, services: _Composed) -> None:
         """The reference every read below is held to — and the ruled values."""

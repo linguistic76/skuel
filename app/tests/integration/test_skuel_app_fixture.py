@@ -22,14 +22,10 @@ import pytest
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
 from adapters.persistence.neo4j.graph_driver import open_async_driver
-from core.config.credential_store import get_credential
-from core.config.intelligence_tier import IntelligenceTier
+from tests.integration._app_boot import NEEDS_THE_APP
 from tests.integration._neo4j_pin import NEO4J_SERVER_VERSION, running_kernel_version
 
-pytestmark = pytest.mark.skipif(
-    IntelligenceTier.from_env().ai_enabled and not get_credential("OPENAI_API_KEY"),
-    reason="FULL tier cannot bootstrap without OPENAI_API_KEY — run with INTELLIGENCE_TIER=core",
-)
+pytestmark = NEEDS_THE_APP
 
 _MARKER_UID = "skuel.app-fixture-probe"
 

@@ -3,36 +3,20 @@ Integration test for Askesis RAG pipeline wiring.
 
 Tests that all RAG dependencies are properly wired in bootstrap.
 
-NOTE: These tests require:
-1. OPENAI_API_KEY environment variable (or encrypted credential)
-2. Running Neo4j instance
-
-Tests are automatically skipped if credentials are missing.
+NOTE: These tests need Docker (the app's testcontainer) and, through ``NEEDS_LIVE_AI``, the
+FULL tier with OPENAI_API_KEY configured (keychain or environment); without them they skip.
 """
 
 import pytest
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
-from core.config.credential_store import get_credential
-from core.config.intelligence_tier import IntelligenceTier
-
-# Skip condition: requires OPENAI_API_KEY (env or keychain) and FULL tier for Askesis
-_has_openai_key = bool(get_credential("OPENAI_API_KEY"))
-_tier = IntelligenceTier.from_env()
-_skip_without_credentials = pytest.mark.skipif(
-    not _has_openai_key or not _tier.ai_enabled,
-    reason="Requires OPENAI_API_KEY (env or keychain) and INTELLIGENCE_TIER=full for Askesis tests",
-)
+from tests.integration._app_boot import NEEDS_LIVE_AI
 
 
-@_skip_without_credentials
+@NEEDS_LIVE_AI
 @pytest.mark.asyncio
 async def test_askesis_service_wiring(skuel_app: FastHTMLApp):
-    """Test that askesis service is created with all RAG dependencies.
-
-    NOTE: Requires running Neo4j instance. If this test fails with connection
-    errors, ensure Neo4j is running: docker start neo4j
-    """
+    """Test that askesis service is created with all RAG dependencies."""
 
     # Get services from bootstrapped app
     services = skuel_app.state.services
@@ -90,7 +74,7 @@ async def test_askesis_service_wiring(skuel_app: FastHTMLApp):
     print("   - answer_user_question: Available")
 
 
-@_skip_without_credentials
+@NEEDS_LIVE_AI
 @pytest.mark.asyncio
 async def test_askesis_answer_method_signature(skuel_app: FastHTMLApp):
     """Test that answer_user_question has correct signature.
@@ -115,7 +99,7 @@ async def test_askesis_answer_method_signature(skuel_app: FastHTMLApp):
     print(f"   Parameters: {params}")
 
 
-@_skip_without_credentials
+@NEEDS_LIVE_AI
 @pytest.mark.asyncio
 async def test_askesis_rag_pipeline_end_to_end(skuel_app: FastHTMLApp, enrolled_user_with_lp):
     """End-to-end test of RAG pipeline for user enrolled in a Learning Path.

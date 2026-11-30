@@ -30,6 +30,7 @@ tests/
 │   ├── conftest.py             # the shared container, the app's own container, skuel_app, backends, services
 │   ├── _container_lifecycle.py # bounded_neo4j_container(): pinned image, JVM sized, Ryuk ACK
 │   ├── _neo4j_pin.py           # reads the image tag from infrastructure/docker-compose.yml
+│   ├── _app_boot.py            # NEEDS_THE_APP / NEEDS_LIVE_AI: the one credential read, after collection
 │   ├── routes/ relationships/ cross_domain/ user_entry/ migrations/ golden/ probes/ e2e/
 │   └── test_*.py
 ├── unit/                       # Mock-based, no Docker — parallel (./dev test-unit)

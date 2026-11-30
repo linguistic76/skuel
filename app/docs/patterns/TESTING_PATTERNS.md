@@ -1,6 +1,6 @@
 ---
 title: Testing Patterns
-updated: 2026-11-23
+updated: 2026-11-30
 category: patterns
 related_skills:
 - pytest
@@ -445,6 +445,7 @@ def test_cascade_delete_removes_relationships():
 | `tests/conftest.py` | Root pytest configuration |
 | `tests/unit/conftest.py` | The unit tier reads no configuration — a real `get_settings()` read fails the test |
 | `tests/integration/conftest.py` | Integration test fixtures |
+| `tests/integration/_app_boot.py` | `NEEDS_THE_APP` / `NEEDS_LIVE_AI` — a test that boots the app carries one; the credential store is read once, after collection |
 | `tests/integration/test_user_entity_tracking.py` | User relationship tests |
 | `tests/integration/test_yaml_roundtrip.py` | Ingestion roundtrip tests |
 | `tests/unit/scripts/test_lint_skuel.py` | SKUEL linter unit tests |

@@ -5,10 +5,8 @@ Tests the complete RAG pipeline:
 - HTTP validation (sync TestClient — no DB needed)
 - RAG pipeline success, entity extraction, semantic search (async — direct service calls)
 
-NOTE: These tests require:
-1. Running Neo4j instance
-2. OPENAI_API_KEY environment variable (for full app bootstrap)
-3. HF_API_TOKEN environment variable (for embeddings)
+NOTE: These tests need Docker (the app's testcontainer) and, through ``NEEDS_LIVE_AI``, the
+FULL tier with OPENAI_API_KEY configured (keychain or environment); without them they skip.
 
 LIVE-LATENCY NOTE: these tests exercise the live OpenAI API end-to-end, so they
 can fail transiently (network, rate limits, nondeterministic LLM output). The
@@ -28,17 +26,10 @@ Askesis regression.
 import pytest
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
-from core.config.credential_store import get_credential
-from core.config.intelligence_tier import IntelligenceTier
+from tests.integration._app_boot import NEEDS_LIVE_AI
 
-# Skip if OPENAI_API_KEY not available (env or keychain) or INTELLIGENCE_TIER != full.
-# Askesis requires FULL tier — no degraded mode.
-_has_openai_key = bool(get_credential("OPENAI_API_KEY"))
-_tier = IntelligenceTier.from_env()
-pytestmark = pytest.mark.skipif(
-    not _has_openai_key or not _tier.ai_enabled,
-    reason="Requires OPENAI_API_KEY (env or keychain) and INTELLIGENCE_TIER=full for Askesis tests",
-)
+# Askesis requires the FULL tier and OPENAI_API_KEY — no degraded mode.
+pytestmark = NEEDS_LIVE_AI
 
 
 async def _embeddings_available(skuel_app: FastHTMLApp) -> bool:

@@ -21,8 +21,9 @@ from adapters.persistence.neo4j.user_backend import UserBackend
 from core.models.user import create_user
 from core.utils.result_simplified import ErrorCategory
 from tests.helpers.production_backends import build_production_backends
+from tests.integration._app_boot import NEEDS_THE_APP
 
-pytestmark = [pytest.mark.asyncio(loop_scope="session"), pytest.mark.integration]
+pytestmark = [pytest.mark.asyncio(loop_scope="session"), pytest.mark.integration, NEEDS_THE_APP]
 
 MARK = "zzuniq"
 NAME = f"{MARK}name"
