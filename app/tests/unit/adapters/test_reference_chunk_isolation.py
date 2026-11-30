@@ -10,12 +10,27 @@ the index name is absent, and that the chunk vector query still targets only
 
 If a future edit wires canon into SearchRouter or the shared chunk query, one of
 these assertions fails — the deliberate omission is the isolation guarantee.
+
+A name search cannot see an index name the code COMPUTES: the entity door
+(``VectorSearchBackend.query_vector_index``) derives ``{label}_embedding_idx`` from
+whatever label it is handed, so the canon index is one label away from it. That
+door refuses the label instead (``IndexReadAudience.CHUNK``), and the last two
+tests hold the refusal at the service and at the backend.
 """
 
 from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, Mock
+
+import pytest
 
 import adapters.persistence.neo4j.vector_search_backend as vsb_module
 import core.orchestrator.search_router as router_module
+from core.models.enums.metadata_enums import IndexReadAudience
+from core.models.enums.neo_labels import NeoLabel
+from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
+from core.utils.result_simplified import ErrorCategory, Result
+from tests.helpers.production_backends import build_production_backends
 
 REFERENCE_INDEX = "referencechunk_embedding_idx"
 CONTENT_INDEX = "contentchunk_embedding_idx"
@@ -100,3 +115,62 @@ def test_scoped_branch_stays_adapter_only() -> None:
             f"{name} now references ReferenceChunk — canon chunks must stay "
             "invisible outside the reference adapter."
         )
+
+
+@pytest.mark.asyncio
+async def test_the_entity_door_refuses_the_reference_label_before_any_query() -> None:
+    """Through the service: every read that reaches the entity door refuses the label."""
+    backend = MagicMock()
+    for name in ("query_vector_index", "query_fulltext_index", "get_node_embedding"):
+        setattr(backend, name, AsyncMock(return_value=Result.ok([])))
+    embed = AsyncMock(return_value=Result.ok([0.1]))
+    embeddings = MagicMock()
+    embeddings.create_embedding = embed
+    service = Neo4jVectorSearchService(backend, embeddings)
+    label = NeoLabel.REFERENCE_CHUNK.value
+
+    refusals = [
+        await service.find_similar_by_vector(label, [0.1]),
+        await service.find_similar_by_text(label, "q"),
+        await service.find_similar_to_node(label, "refchunk.any"),
+    ]
+    hybrid = await service.hybrid_search(label, "q")
+
+    assert {r.expect_error().category for r in refusals} == {ErrorCategory.VALIDATION}
+    assert hybrid.expect_error().category is ErrorCategory.VALIDATION
+    assert (await service.find_cross_domain_similar([0.1], [label])).value == {label: []}
+    for name in ("query_vector_index", "query_fulltext_index", "get_node_embedding"):
+        getattr(backend, name).assert_not_awaited()
+    embed.assert_not_awaited()
+
+
+class _RecordingExecutor:
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    # boundary: cypher-params — mirrors the executor's own signature
+    async def execute_query(self, query: str, params: dict[str, Any] | None = None) -> Result[Any]:
+        self.queries.append(query)
+        return Result.ok([])
+
+
+@pytest.mark.asyncio
+async def test_the_backend_door_refuses_the_reference_label_with_its_computed_index_name() -> None:
+    """At the backend: handed the computed canon index name, no query runs."""
+    executor = _RecordingExecutor()
+    backend = build_production_backends(Mock(), executor)["vector_search_backend"]
+    audience = IndexReadAudience.for_label(NeoLabel.REFERENCE_CHUNK.value)
+    assert audience is IndexReadAudience.CHUNK
+
+    vector = await backend.query_vector_index(
+        REFERENCE_INDEX, 5, [0.1], 0.0, audience=audience, viewer_uid=None
+    )
+    fulltext = await backend.query_fulltext_index(
+        "referencechunk_fulltext_idx", "q", 5, audience=audience, viewer_uid=None
+    )
+    anchor = await backend.get_node_embedding(
+        NeoLabel.REFERENCE_CHUNK, "refchunk.any", audience=audience, viewer_uid=None
+    )
+
+    assert all(r.is_error for r in (vector, fulltext, anchor))
+    assert executor.queries == []

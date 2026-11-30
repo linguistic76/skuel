@@ -198,12 +198,13 @@ read off the same `EntityType` authority:
 | Ku, PathStep, LearningPath (any shared label) | `SHARED` | `build_search_visibility_clause(PUBLIC)` — published nodes, any reader | no predicate — a draft anchor is read (ADR-085 §2) |
 | Task, Goal (any user-owned label) | `OWNER_ONLY` | `build_search_visibility_clause(OWNER_ONLY)` — the reader's own nodes | the reader's own node |
 | `Entity` | `PER_ROW` | the chunk read's split, on the node: published shared content, plus the reader's own user-owned rows (never `private`); no reader → the shared content alone; a node with no `entity_type` passes neither half | the same split, without the publication gate |
-| ContentChunk, ReferenceChunk | `CHUNK` | the publication predicate alone; their audience is their own reads' | no predicate |
+| ContentChunk, ReferenceChunk | `CHUNK` | refused — each has its own walled reader | refused |
 
 The service passes the reader (`viewer_uid`, or `learning_aware_search`'s `user_uid`)
 and refuses, before it embeds or queries, an owner-only read with no reader — as
-`SearchRouter.search()` refuses an unscoped owner-only search. An anchor the reader
-may not read answers exactly as a uid that names nothing (not found). A vector read whose audience drops rows asks the index for a
+`SearchRouter.search()` refuses an unscoped owner-only search — and every read of a
+chunk label. An anchor the reader may not read answers exactly as a uid that names
+nothing (not found). A vector read whose audience drops rows asks the index for a
 widening pool (10, 40, 160 × `limit`) until `limit` survive, since the index answers
 its nearest nodes before the filter; a fulltext read needs none — the procedure
 answers every match, so its one pass filters all of them before `LIMIT`. A domain

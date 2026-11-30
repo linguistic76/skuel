@@ -1,19 +1,20 @@
-"""A vector read's audience is decided by its label, and the reader rides every index query.
+"""An index read's audience is decided by its label, and the reader rides every index query.
 
-- **The pin.** Every label that carries a vector index (``EmbeddingGeometry.INDEX_LABELS``)
-  has a decided audience (``IndexReadAudience.for_label``), and a label that is a
-  domain's agrees with that domain's declared ``DomainConfig.search_visibility``: the
-  audience comes from the ``EntityType`` authority, the declaration from the services,
-  and this holds the two together. A label added to the tuple with no decided audience,
-  or one whose domain declares otherwise, fails it.
-- **The refusal.** An owner-only label read with no reader is refused before the text
-  is embedded and before any query, as ``SearchRouter.search()`` refuses an unscoped
-  search of an owner-only domain.
-- **The threading.** Each public read hands the reader to the vector-index chokepoint
-  (``VectorSearchBackend.query_vector_index``), and the search rung hands it the
-  request's user.
+- **The pin.** Every label a vector or fulltext index is built over
+  (``EmbeddingGeometry.INDEX_LABELS``, ``FULLTEXT_INDEX_DEFINITIONS``) has a decided
+  audience (``IndexReadAudience.for_label``), and a label that is a domain's agrees with
+  that domain's declared ``DomainConfig.search_visibility``: the audience comes from the
+  ``EntityType`` authority, the declaration from the services, and this holds the two
+  together. A label added with no decided audience, or one whose domain declares
+  otherwise, fails it; the one named exemption fails it once it agrees.
+- **The refusal.** An owner-only label read with no reader, and any read of a chunk
+  label, is refused before the text is embedded and before any query, as
+  ``SearchRouter.search()`` refuses an unscoped search of an owner-only domain.
+- **The threading.** Each public read hands the reader to the entity index doors
+  (``VectorSearchBackend.query_vector_index``, ``query_fulltext_index``,
+  ``get_node_embedding``), and the search rung hands it the request's user.
 
-The reads over a real index, with two users, are ``tests/integration/test_vector_read_audience.py``.
+The reads over real indexes, with two users, are ``tests/integration/test_vector_read_audience.py``.
 """
 
 from __future__ import annotations
@@ -279,6 +280,38 @@ async def test_an_owner_only_read_with_no_reader_is_refused_before_any_query(
     backend.query_fulltext_index.assert_not_awaited()
     backend.get_node_embedding.assert_not_awaited()
     embed.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("label", ["ContentChunk", "ReferenceChunk"])
+@pytest.mark.parametrize("method", _REFUSABLE)
+async def test_a_chunk_label_is_refused_at_the_entity_door_before_any_query(
+    method: str, label: str
+) -> None:
+    # Each chunk index has its own walled reader; the entity door refuses both,
+    # whoever the reader is.
+    service, backend, embed = _service()
+
+    result = await _call(service, method, label, READER)
+
+    assert result.is_error
+    assert result.expect_error().category is ErrorCategory.VALIDATION
+    backend.query_vector_index.assert_not_awaited()
+    backend.query_fulltext_index.assert_not_awaited()
+    backend.get_node_embedding.assert_not_awaited()
+    embed.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_cross_domain_read_answers_a_chunk_label_with_nothing() -> None:
+    service, backend, _ = _service()
+
+    result = await service.find_cross_domain_similar(
+        [0.1], ["ContentChunk", "ReferenceChunk"], viewer_uid=READER
+    )
+
+    assert result.value == {"ContentChunk": [], "ReferenceChunk": []}
+    backend.query_vector_index.assert_not_awaited()
 
 
 @pytest.mark.asyncio

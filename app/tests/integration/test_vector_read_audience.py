@@ -21,7 +21,8 @@ through ``Neo4jVectorSearchService`` — the vector door
   vector index answers its nearest nodes before the reader filter, so the read widens
   its candidate pool; the fulltext procedure answers every match, so its one pass
   filters all of them before ``LIMIT``;
-- an anchor the reader may not read answers exactly as a uid that names nothing.
+- an anchor the reader may not read answers exactly as a uid that names nothing;
+- a chunk label is refused at the entity door, though its index answers the chunk.
 
 The query embedding is e0 for every text; each node's vector sets its distance.
 """
@@ -362,3 +363,61 @@ async def test_an_anchor_the_reader_may_not_read_answers_as_a_uid_that_names_not
         return (error.category, error.code, error.message, error.details, error.user_message)
 
     assert answer(foreign) == answer(missing)
+
+
+async def test_a_chunk_label_is_refused_at_the_entity_door_though_its_index_answers(
+    neo4j_driver: AsyncDriver, seeded: None
+) -> None:
+    """Each chunk index has its own walled reader (``semantic_search_chunks`` — held by
+    ``test_chunk_retrieval_visibility.py`` — and the canon reference adapter); the entity
+    door refuses both labels whoever asks."""
+    manager = Neo4jSchemaManager(neo4j_driver)
+    for label in (NeoLabel.CONTENT_CHUNK, NeoLabel.REFERENCE_CHUNK):
+        created = await manager.create_vector_index(label)
+        assert created.is_ok, created
+    async with neo4j_driver.session() as session:
+        await session.run(
+            """
+            MATCH (e:Entity {uid: 'ue.vra.owner'})
+            CREATE (e)-[:HAS_CONTENT]->(c:Content {uid: 'content.vra.owner'})
+            CREATE (c)-[:HAS_CHUNK]->(ch:ContentChunk {uid: 'chunk.vra.owner',
+                    text: 'plans', chunk_type: 'explanation', chunk_index: 0})
+            WITH ch CALL db.create.setNodeVectorProperty(ch, 'embedding', $e)
+            """,
+            e=QUERY,
+        )
+        await session.run(
+            """
+            CREATE (r:Entity:Resource {uid: 'resource.vra.book', title: 'A book',
+                    entity_type: 'resource', status: 'active'})
+            CREATE (r)-[:HAS_REFERENCE_CHUNK {sequence: 0}]->(ch:ReferenceChunk {
+                    uid: 'refchunk.vra.one', text: 'plans'})
+            WITH ch CALL db.create.setNodeVectorProperty(ch, 'embedding', $e)
+            """,
+            e=QUERY,
+        )
+        await session.run("CALL db.awaitIndexes(120)")
+        answered: set[str] = set()
+        for index in ("contentchunk_embedding_idx", "referencechunk_embedding_idx"):
+            result = await session.run(
+                "CALL db.index.vector.queryNodes($index, 10, $q) YIELD node RETURN node.uid AS uid",
+                index=index,
+                q=QUERY,
+            )
+            answered |= {record["uid"] async for record in result}
+    # The instrument: each chunk index answers its chunk.
+    assert {"chunk.vra.owner", "refchunk.vra.one"} <= answered
+    vs = _service(neo4j_driver)
+
+    for chunk_label in (NeoLabel.CONTENT_CHUNK.value, NeoLabel.REFERENCE_CHUNK.value):
+        for reader in (OWNER, READER):
+            refusals = [
+                await vs.find_similar_by_vector(chunk_label, QUERY, viewer_uid=reader),
+                await vs.find_similar_by_text(chunk_label, "plans", viewer_uid=reader),
+                await vs.find_similar_to_node(chunk_label, "chunk.vra.owner", viewer_uid=reader),
+            ]
+            hybrid = await vs.hybrid_search(chunk_label, "plans", viewer_uid=reader)
+            assert {r.expect_error().category for r in refusals} == {ErrorCategory.VALIDATION}
+            assert hybrid.expect_error().category is ErrorCategory.VALIDATION
+            cross = await vs.find_cross_domain_similar(QUERY, [chunk_label], viewer_uid=reader)
+            assert cross.value == {chunk_label: []}

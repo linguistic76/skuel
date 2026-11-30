@@ -333,10 +333,9 @@ class IndexReadAudience(StrEnum):
         ``entity_type``: published shared content for any reader, a user-owned
         node for its owner only (never when ``private``); with no reading user,
         the shared content alone.
-    CHUNK: ``ContentChunk`` / ``ReferenceChunk`` — not entities; their audience
-        is decided at their own reads (``semantic_search_chunks``, the reference
-        adapter). Through the entity door they get the publication predicate and
-        nothing else.
+    CHUNK: ``ContentChunk`` / ``ReferenceChunk`` — not entities. Each has its own
+        walled reader (``semantic_search_chunks``, the reference adapter), so a
+        read of either through the entity door is refused.
 
     See: /docs/architecture/SEARCH_ARCHITECTURE.md § Ownership Scoping
     """
@@ -361,6 +360,10 @@ class IndexReadAudience(StrEnum):
     def requires_viewer(self) -> bool:
         """True when a read of this audience must name its reading user."""
         return self is IndexReadAudience.OWNER_ONLY
+
+    def has_own_reader(self) -> bool:
+        """True when the label is read only through its own walled reader, never the entity door."""
+        return self is IndexReadAudience.CHUNK
 
     def filters_rows(self) -> bool:
         """True when the audience drops rows the index answers that another reader would get.

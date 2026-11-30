@@ -13,15 +13,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from adapters.persistence.neo4j.query.cypher import (
-    build_publication_clause,
-    build_search_visibility_clause,
-)
+from adapters.persistence.neo4j.query.cypher import build_search_visibility_clause
 from adapters.persistence.neo4j.query.cypher.semantic_queries import build_readings_or_edge_type
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import IndexReadAudience, SearchVisibility
 from core.utils.logging import get_logger
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import Errors, Result
 
 logger = get_logger(__name__)
 
@@ -30,6 +27,7 @@ if TYPE_CHECKING:
     from core.models.enums.neo_labels import NeoLabel
     from core.models.type_hints import FilterParams
     from core.ports.query_types import SemanticSearchChunkResult
+    from core.utils.result_simplified import ErrorContext
 
 
 # A scoped vector read post-filters AFTER the index ranks by score — the index
@@ -87,14 +85,16 @@ class VectorSearchBackend:
         - ``PER_ROW`` (Entity): each node by its ``entity_type`` — published
           shared content, and the viewer's own user-owned nodes
           (``_per_row_audience_clause``, the rule the chunk read applies).
-        - ``CHUNK`` (the two chunk labels): the publication predicate alone,
-          as for ``SHARED``.
+        - ``CHUNK`` (the two chunk labels): refused before any query — each has
+          its own walled reader.
 
         A read whose audience filters rows (``filters_rows``) asks the index for
         a widening pool (``_CANDIDATE_SCHEDULE`` x ``limit``) until ``limit``
         rows survive, since the index answers its nearest nodes before the
         filter.
         """
+        if audience.has_own_reader():
+            return Result.fail(_own_reader_refusal(index_name))
         # boundary: Cypher parameters — a name, numbers, a vector, the clause's own
         params: dict[str, Any] = {
             "index_name": index_name,
@@ -147,8 +147,11 @@ class VectorSearchBackend:
         forbidden by uid) and a shared label's node is read for anyone. An
         owner-only label's node is read only for its owner; ``Entity`` reads each
         node by its ``entity_type``. A node the reader may not read answers no
-        row, as a uid that names nothing does. ``CHUNK`` reads as ``SHARED``.
+        row, as a uid that names nothing does. ``CHUNK`` is refused before any
+        query.
         """
+        if audience.has_own_reader():
+            return Result.fail(_own_reader_refusal(str(label)))
         # Label is validated by the service layer (comes from config, not user input)
         # boundary: Cypher parameters — the uid and the clause's own
         params: dict[str, Any] = {"uid": uid}
@@ -175,14 +178,16 @@ class VectorSearchBackend:
 
         The fulltext twin of ``query_vector_index``, with the same audience
         decision (``_audience_clause``): published nodes of a shared label, the
-        reader's own nodes of an owner-only label, ``Entity`` per row. Hybrid
-        search reads both doors, so an ungated
+        reader's own nodes of an owner-only label, ``Entity`` per row; ``CHUNK``
+        refused before any query. Hybrid search reads both doors, so an ungated
         fulltext path would resurface what the vector door withholds.
 
         One pass: the fulltext procedure answers every matching node, so the
         audience predicate filters all of them before ``LIMIT`` and no reader's
         match is crowded out.
         """
+        if audience.has_own_reader():
+            return Result.fail(_own_reader_refusal(index_name))
         # boundary: Cypher parameters — a name, the query, a number, the clause's own
         params: dict[str, Any] = {
             "index_name": index_name,
@@ -381,6 +386,15 @@ class VectorSearchBackend:
         )
 
 
+def _own_reader_refusal(index: str) -> ErrorContext:
+    """The refusal of a chunk index read through the entity door."""
+    return Errors.validation(
+        f"{index} is read through its own walled reader, not the entity door",
+        field="label",
+        value=index,
+    )
+
+
 def _audience_clause(
     audience: IndexReadAudience,
     params: dict[str, Any],  # boundary: Cypher parameters, added to in place
@@ -393,12 +407,10 @@ def _audience_clause(
     A discovery read, so a shared label's draft is withheld. Every branch is a
     shared builder's output — this function decides which applies, it authors no
     predicate of its own. Adds the parameters the fragment references to
-    ``params``. ``CHUNK`` gets the publication predicate alone.
+    ``params``. ``CHUNK`` has no audience here — its reads are refused first.
     """
-    if audience is IndexReadAudience.CHUNK:
-        published, published_params = build_publication_clause(alias)
-        params.update(published_params)
-        return published
+    if audience.has_own_reader():
+        raise ValueError(f"{audience!r} is read through its own walled reader")
     if audience is IndexReadAudience.PER_ROW:
         return _per_row_audience_clause(alias, params, viewer_uid)
     clause = build_search_visibility_clause(
@@ -423,10 +435,12 @@ def _anchor_audience_clause(
     A by-uid read (ADR-085 §2): the caller named the node, so no publication gate
     — a shared label's node needs no predicate (``None``), and a draft anchor is
     read. An owner-only label's node is read for its owner alone; on ``Entity``,
-    a shared row for anyone and a user-owned row for its owner. ``CHUNK`` reads as
-    ``SHARED``.
+    a shared row for anyone and a user-owned row for its owner. ``CHUNK`` has no
+    audience here — its reads are refused first.
     """
-    if audience in (IndexReadAudience.SHARED, IndexReadAudience.CHUNK):
+    if audience.has_own_reader():
+        raise ValueError(f"{audience!r} is read through its own walled reader")
+    if audience is IndexReadAudience.SHARED:
         return None
     owned = build_search_visibility_clause(
         SearchVisibility.OWNER_ONLY, entity_alias="source", has_user=True

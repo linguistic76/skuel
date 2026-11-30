@@ -40,8 +40,9 @@ class VectorSearchBackendOperations(Protocol):
 
         ``audience`` is the label's (``IndexReadAudience.for_label``) and decides
         the scope: published shared content, the viewer's own nodes, or each row by
-        its ``entity_type`` on the mixed ``Entity`` index. ``viewer_uid`` is the
-        reading user; an owner-only read with ``None`` matches nothing.
+        its ``entity_type`` on the mixed ``Entity`` index; a chunk label is refused.
+        ``viewer_uid`` is the reading user; an owner-only read with ``None`` matches
+        nothing.
         """
         ...
 

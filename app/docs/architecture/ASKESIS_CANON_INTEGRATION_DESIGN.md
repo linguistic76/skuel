@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-30
+updated: 2026-11-30
 ---
 
 # Askesis × Canon — PS-Scoped Readings in Socratic Guidance
@@ -96,7 +96,7 @@ the walled and owner-scoped indexes. See [ADR-077](../decisions/ADR-077-askesis-
 ## 2. What is already true (verified, so we don't reinvent or misdiagnose)
 
 - **The retrieval capability is domain-agnostic and callable.** `CanonRetrievalService.retrieve(query_text, *, limit, min_score) -> Result[CanonContext]` (`core/services/canon/canon_retrieval_service.py:49`) embeds the query and reads the walled index behind the `ReferenceChunkSearchOperations` port. It takes **no scope argument today** — it always searches the whole shelf.
-- **The read is the only door to the wall.** `Neo4jReferenceChunkAdapter.search_reference_chunks(query_embedding, limit, threshold)` (`:168`) is the *sole* reader of `referencechunk_embedding_idx`. Isolation is frozen by `tests/unit/adapters/test_reference_chunk_isolation.py` (SearchRouter + `VectorSearchBackend` must never name the index).
+- **The read is the only door to the wall.** `Neo4jReferenceChunkAdapter.search_reference_chunks(query_embedding, limit, threshold)` (`:168`) is the *sole* reader of `referencechunk_embedding_idx`. Isolation is frozen by `tests/unit/adapters/test_reference_chunk_isolation.py`: SearchRouter + `VectorSearchBackend` must never name the index, and the entity index doors — which derive an index name from the label they are handed — refuse the `ReferenceChunk` label (`IndexReadAudience.CHUNK`).
 - **Chunks carry their own embedding vector.** `ReferenceChunk.embedding` is set on the node by the shared embedding worker (verified live: `resource.hypermedia-systems` = 105 chunks, **105 embedded**). This is what makes a *scoped* exact-cosine query possible without the global index.
 - **Askesis already has the scope in hand.** `PsBundle.resources: tuple[Resource, ...]` is built per-question from the CITES_RESOURCE traversal. The set of `resource.uid` there **is** the retrieval scope — no new traversal needed for phase 1.
 - **Askesis is FULL-tier only.** `services.askesis is None` in CORE; `/api/askesis/ask` returns 403 below MEMBER (ADR-043). Canon is likewise FULL-only, fail-soft. The tiers already agree.

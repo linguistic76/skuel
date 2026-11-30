@@ -97,15 +97,24 @@ class Neo4jVectorSearchService:
     def _admit(label: str, viewer_uid: UserUID | None) -> Result[IndexReadAudience]:
         """The audience of a vector read of ``label``, or its refusal.
 
-        Refused: a label with no decided audience, and an owner-only label read
-        with no viewer — as ``SearchRouter.search()`` refuses an unscoped search of
-        an owner-only domain.
+        Refused: a label with no decided audience; a chunk label, which has its
+        own walled reader (``find_similar_chunks_by_text``, the canon reference
+        adapter); and an owner-only label read with no viewer — as
+        ``SearchRouter.search()`` refuses an unscoped search of an owner-only domain.
         """
         audience = IndexReadAudience.for_label(label)
         if audience is None:
             return Result.fail(
                 Errors.validation(
                     f"No reader audience is decided for the {label} indexes",
+                    field="label",
+                    value=label,
+                )
+            )
+        if audience.has_own_reader():
+            return Result.fail(
+                Errors.validation(
+                    f"{label} is read through its own walled reader, not the entity door",
                     field="label",
                     value=label,
                 )
@@ -135,7 +144,8 @@ class Neo4jVectorSearchService:
         label answers its published nodes to anyone; an owner-only label answers
         the viewer's own nodes, and a read without a viewer is refused before any
         query; ``Entity`` answers published shared content plus the viewer's own
-        rows. Backend: ``VectorSearchBackend.query_vector_index``.
+        rows; a chunk label is refused (each chunk index has its own walled
+        reader). Backend: ``VectorSearchBackend.query_vector_index``.
 
         Args:
             label: Node label (e.g., "Ku", "PathStep", "Task", "Entity")

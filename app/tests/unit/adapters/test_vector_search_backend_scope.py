@@ -377,6 +377,26 @@ async def test_a_filtering_read_widens_its_candidate_pool_until_limit_survive(
     assert [p["candidate_limit"] for _, p in filled.queries] == [50]
 
 
+@pytest.mark.asyncio
+async def test_a_chunk_label_is_refused_at_every_entity_door_before_any_query() -> None:
+    executor = _FakeExecutor(rows=5)
+    backend = build_production_backends(Mock(), executor)["vector_search_backend"]
+    chunk = IndexReadAudience.CHUNK
+
+    results = [
+        await backend.query_vector_index(
+            "contentchunk_embedding_idx", 5, [0.1], 0.7, audience=chunk, viewer_uid="user_1"
+        ),
+        await backend.query_fulltext_index("x_idx", "q", 5, audience=chunk, viewer_uid="user_1"),
+        await backend.get_node_embedding(
+            NeoLabel.CONTENT_CHUNK, "chunk.a", audience=chunk, viewer_uid="user_1"
+        ),
+    ]
+
+    assert all(r.is_error for r in results)
+    assert executor.queries == []
+
+
 async def _fulltext_read(audience: IndexReadAudience, viewer_uid: str | None) -> _FakeExecutor:
     executor = _FakeExecutor(rows=0)
     backend = build_production_backends(Mock(), executor)["vector_search_backend"]
