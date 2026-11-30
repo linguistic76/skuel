@@ -1,6 +1,6 @@
 ---
 title: History-in-Code Finder
-updated: 2026-09-20
+updated: 2026-11-30
 status: current
 category: tools
 tags: [docstrings, comments, signal, maintenance, advisory]
@@ -82,8 +82,9 @@ applies to prose about code. The route-claim scanner (`./dev health-claims`,
 on a line that also carries one of these signals is a retelling, and this census is
 the queue that reads it.
 
-Measured on `c4c0b26fb` (2026-09-19): 2317 lines in 363 of 474 files (pr_tag 171 ·
-pr_ref 544 · date 1423 · phrase 502); re-measure with `./dev history-in-code --docs`.
+Measured 2026-11-30 on `02433a0a9` plus the month-name form of `date`: 2989 lines in 365
+of 483 files (pr_tag 164 · pr_ref 536 · date 2168 · phrase 482); re-measure with
+`./dev history-in-code --docs`.
 
 ## Signals
 
@@ -94,10 +95,23 @@ this order.
 |----------|---------|---------|
 | `pr_tag` | an arc-internal tag: `PR-3`, `(PR #1241` | `(ADR-087 PR-4) gave this site …` |
 | `pr_ref` | a bare PR number, 3–4 digits, not inside a path or a word | `… (Codex #608).` |
-| `date` | `2026-08` or `2026-08-06` | `SHELVED (2026-03-28)` |
+| `date` | ISO, `2026-08` or `2026-08-06`; or a month name — full or abbreviated, in any case — before a 20xx year, with a day between or none: `January 2026`, `Nov 2025`, `JANUARY 2026`, `October 24, 2025` | `SHELVED (2026-03-28)` · `Created: January 2026` |
 | `phrase` | used to · no longer · formerly · previously · was/were deleted · was/were removed · stopped ‹verb›ing · fixed/since/until 20xx | `It used to hold module-name strings` |
 
 `ADR-074` is not a signal — a pointer at the record is the sanctioned form.
+
+### What `date` leaves
+
+- A year with no month name before it: `(2025)` or `Q3 2026`. The default scope's prose
+  holds one of the first (a paper citation in a docstring example) and two of the second
+  (a period label's format), none of them history.
+- A month name with no year after it: `ships in May`.
+- A month name in a string, an f-string or a log message — the reader's rule, not the
+  pattern's: what is never read is never counted. The grep that reads every line, strings
+  included, is in the sweep's case file
+  ([history-in-code-sweep.md](../roadmap/history-in-code-sweep.md) § Month-name dates).
+- A Markdown file inside a code directory (`core/services/mixins/README.md`): the code
+  reader walks `.py` files, and the file is `--docs`'s, through its directory or its path.
 
 ## Not flagged, by design
 
@@ -113,7 +127,8 @@ this order.
 ## Known false positives — reported on purpose
 
 - A docstring that documents a **real date-typed field or a date format**
-  (`completion_date: YYYY-MM-DD, e.g. 2026-08-06`), and DSL example timestamps
+  (`completion_date: YYYY-MM-DD, e.g. 2026-08-06`; a report period's label,
+  `"September 2026"`, in `core/utils/report_periods.py`), and DSL example timestamps
   (`core/services/dsl/activity_dsl_parser.py` is the exemplar — most of its `date` hits
   are `@when(2025-11-27T09:30)` examples, a few are real history).
 - The lowercase `used to` mid-sentence in the utilized sense (`the metrics used to curate
