@@ -26,6 +26,7 @@ import pytest
 from core.models.enums import EntityStatus
 from core.models.enums.entity_enums import EntityType
 from core.models.relationship_names import RelationshipName
+from core.models.search.filter_enums import SearchSortOrder
 from core.models.search_request import SearchRequest
 from core.models.task.task import Task
 from core.orchestrator.search_router import SearchRouter
@@ -266,12 +267,13 @@ async def test_faceted_no_user_fails_closed_for_user_owned_domains(
        ``entity.user_uid = $user_uid`` predicate is null on a null parameter
        and matches no row (``test_faceted_null_user_fails_closed``).
 
-    Floor 2 was missing: an anonymous single-domain faceted call fell through
+    Without floor 2, an anonymous single-domain faceted call would fall through
     ``_graph_aware_domain_search`` → ``_simple_domain_search`` (no "tasks"
     entry) → ``_cross_domain_search`` → the scored text sweep → ``search()``
-    with no uid → no ownership clause → every user's rows. See
-    ``test_anonymous_library_route_request_cannot_read_user_owned_rows`` for
-    the public route that reached it.
+    with no uid → no ownership clause → every user's rows. The public library
+    door refuses a ``type`` outside its catalog before it reaches the router
+    (``routes/test_library_search_type.py``); this holds the router for any
+    caller that does reach it.
     """
     await _seed_users_and_group(neo4j_driver)
     await _seed_tasks(neo4j_driver, tasks_service)
@@ -283,38 +285,27 @@ async def test_faceted_no_user_fails_closed_for_user_owned_domains(
 
 
 @pytest.mark.asyncio
-async def test_anonymous_library_route_request_cannot_read_user_owned_rows(
+async def test_faceted_sweep_no_user_fails_closed_for_user_owned_domains(
     clean_neo4j, neo4j_driver, tasks_service, search_router
 ) -> None:
-    """The reachability half: /api/explore/search builds this request from ?type=.
+    """The same anonymous request with an explicit sort yields nothing either.
 
-    ``_library_search_request`` resolves the raw ``type`` query param through
-    ``EntityType.from_string`` with no catalog whitelist, so ``?type=task``
-    yields ``entity_types=[TASK]`` — and that route serves anonymous callers
-    (``user_uid = ... if is_authenticated(request) else None``). Building the
-    request the way the route does keeps this honest about what is reachable
-    rather than asserting on a hand-made SearchRequest.
-
-    ⚠️ This particular shape was ALREADY safe and stays green with the
-    ``search()`` gate removed: the library clamps sort away from RELEVANCE, so
-    the request lands on ``_faceted_sweep``, which has its own anonymous gate.
-    It is kept as a route-shaped floor, not as the leak repro. The reachable
-    leak went through a domain that ``_simple_domain_search`` maps —
-    ``?type=revised_exercise`` — and is pinned without a database in
-    ``test_search_router_registry.py::
-    TestOwnerOnlySearchScopeGate::test_anonymous_faceted_single_domain_never_queries_unscoped``.
+    A sort other than relevance sends the cross-domain fallback to
+    ``_faceted_sweep`` rather than the scored text sweep. Three floors hold it:
+    ``_faceted_sweep`` skips every domain that is not PUBLIC for a caller with no
+    user; the domain's ``graph_aware_faceted_search`` refuses one; and the
+    faceted query's ``entity.user_uid = $user_uid`` predicate is null on a null
+    parameter (floor 3 above). Any one alone yields nothing; this holds the
+    outcome over a real graph.
     """
-    from adapters.inbound.explore_ui import _library_search_request
-
     await _seed_users_and_group(neo4j_driver)
     created = await _seed_tasks(neo4j_driver, tasks_service)
 
-    request = _library_search_request("Aurora", "task", "", "created_desc", 0)
-    assert EntityType.TASK.value in [str(t) for t in request.entity_types], (
-        "guard the premise: ?type=task must still resolve to the TASK domain, "
-        "otherwise this test stops covering the route it names"
+    request = SearchRequest(
+        query_text="Aurora",
+        entity_types=[EntityType.TASK],
+        sort_order=SearchSortOrder.CREATED_DESC,
     )
-
     result = await search_router.faceted_search(request, user_uid=None)
     assert result.is_ok, result.expect_error()
     uids = {r.get("uid") for r in result.value.results}

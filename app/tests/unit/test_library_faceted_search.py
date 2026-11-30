@@ -17,7 +17,8 @@ closed four faceted-path gaps in the process:
 5. Tag vocabulary — ``SearchRouter.tag_frequencies`` Ku+PS aggregation
    (count-summed, most-used first) + the alphabetical ``list_tags`` shape
    derived from it, and the panel's visible/overflow chip split.
-6. Route mapping — the library panel's form params onto SearchRequest.
+6. Route mapping — the library panel's form params onto SearchRequest, and
+   the type facet read against the catalog.
 """
 
 from __future__ import annotations
@@ -28,7 +29,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fasthtml.common import to_xml
 
-from adapters.inbound.explore_ui import _library_cards, _library_search_request
+from adapters.inbound.explore_ui import (
+    LIBRARY_ENTITY_TYPES,
+    _library_cards,
+    _library_search_request,
+    _read_library_type,
+)
 from core.models.enums import SearchVisibility
 from core.models.enums.entity_enums import EntityType
 from core.models.search.filter_enums import SearchSortOrder
@@ -426,25 +432,66 @@ class TestSearchPanelTagChips:
 # ============================================================================
 
 
+class TestReadLibraryType:
+    """The type facet names a catalog type or none; any other word is refused."""
+
+    @pytest.mark.parametrize("blank", ["", "   "])
+    def test_blank_is_no_choice(self, blank: str) -> None:
+        read = _read_library_type(blank)
+        assert read.is_ok
+        assert read.value is None
+
+    @pytest.mark.parametrize(
+        ("word", "entity_type"),
+        [
+            ("ku", EntityType.KU),
+            ("ps", EntityType.PATH_STEP),
+            ("path_step", EntityType.PATH_STEP),
+            ("Path-Step", EntityType.PATH_STEP),
+            ("knowledge", EntityType.KU),
+        ],
+    )
+    def test_a_word_naming_a_catalog_type_reads_as_its_canonical_member(
+        self, word: str, entity_type: EntityType
+    ) -> None:
+        read = _read_library_type(word)
+        assert read.is_ok
+        assert read.value is entity_type
+
+    @pytest.mark.parametrize(
+        "entity_type", [member for member in EntityType if member not in LIBRARY_ENTITY_TYPES]
+    )
+    def test_every_other_entity_type_is_refused(self, entity_type: EntityType) -> None:
+        read = _read_library_type(entity_type.value)
+        assert read.is_error
+        assert read.expect_error().details["field"] == "type"
+
+    @pytest.mark.parametrize("word", ["ex", "nonsense", "lp"])
+    def test_a_word_naming_no_catalog_type_is_refused(self, word: str) -> None:
+        assert _read_library_type(word).is_error
+
+
 class TestLibrarySearchRequest:
     def test_all_types_browse_defaults(self) -> None:
-        request = _library_search_request("", "", "", SearchSortOrder.CREATED_DESC.value, 0)
+        request = _library_search_request("", None, "", SearchSortOrder.CREATED_DESC.value, 0)
         assert request.query_text is None
-        assert len(request.entity_types) == 2
+        assert request.entity_types == [member.value for member in LIBRARY_ENTITY_TYPES]
         assert request.tags_contain is None
         assert request.get_sort_order() is SearchSortOrder.CREATED_DESC
         assert request.limit == LIBRARY_PAGE_SIZE
         assert request.offset == 0
 
-    def test_ps_alias_resolves_at_boundary(self) -> None:
-        request = _library_search_request("", "ps", "", SearchSortOrder.CREATED_DESC.value, 0)
+    def test_one_type_narrows_to_its_canonical_value(self) -> None:
+        request = _library_search_request(
+            "", EntityType.PATH_STEP, "", SearchSortOrder.CREATED_DESC.value, 0
+        )
         assert request.entity_types == [EntityType.PATH_STEP.value]
 
     def test_tag_and_title_sort_and_offset(self) -> None:
         # The library speaks canonical SearchSortOrder values (title_asc), not
         # the former "title" shorthand.
         request = _library_search_request(
-            "breath", "ku", "yoga", SearchSortOrder.TITLE_ASC.value, 24
+            "breath", EntityType.KU, "yoga", SearchSortOrder.TITLE_ASC.value, 24
         )
         assert request.query_text == "breath"
         assert request.tags_contain == ["yoga"]
@@ -452,7 +499,7 @@ class TestLibrarySearchRequest:
         assert request.offset == 24
 
     def test_unknown_sort_falls_back_to_newest(self) -> None:
-        request = _library_search_request("", "", "", "bogus", 0)
+        request = _library_search_request("", None, "", "bogus", 0)
         assert request.get_sort_order() is SearchSortOrder.CREATED_DESC
 
     def test_relevance_sort_clamped_to_newest(self) -> None:
@@ -460,7 +507,7 @@ class TestLibrarySearchRequest:
         # text query it drops into SearchRouter's non-pageable scored sweep and
         # starves the grid. The route clamps it back to the browse default so a
         # crafted ?sort=relevance can't reopen that hole (Codex #778).
-        request = _library_search_request("breath", "", "", SearchSortOrder.RELEVANCE.value, 0)
+        request = _library_search_request("breath", None, "", SearchSortOrder.RELEVANCE.value, 0)
         assert request.get_sort_order() is SearchSortOrder.CREATED_DESC
 
 

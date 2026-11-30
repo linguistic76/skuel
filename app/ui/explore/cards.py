@@ -65,11 +65,12 @@ def render_explore_card(
 
     # Type pill.
     #
-    # ⚠ TWO-WAY BY DESIGN, AND A TRAP IF THE CATALOG WIDENS. `_library_search_request`
-    # (adapters/inbound/explore_ui.py) scopes /explore/library to [KU, PATH_STEP], so
-    # "not Ku" IS PathStep here. Add a third type to that scope and every row of it
-    # renders as a mislabelled "Path Step" card with a dead detail link — LearningPaths
-    # live at /lp/{uid}, not /explore/ps/{uid}, and nothing would fail loudly.
+    # ⚠ TWO-WAY BY DESIGN, AND A TRAP IF THE CATALOG WIDENS. `LIBRARY_ENTITY_TYPES`
+    # (adapters/inbound/explore_ui.py) is the /explore/library catalog, [KU, PATH_STEP],
+    # and its search door refuses a `type` naming anything else, so "not Ku" IS
+    # PathStep here. Add a third type to that tuple and every row of it renders as a
+    # mislabelled "Path Step" card with a dead detail link — LearningPaths live at
+    # /lp/{uid}, not /explore/ps/{uid}, and nothing would fail loudly.
     #
     # The fix is available rather than new: `entity_detail_href`
     # (ui/patterns/entity_links.py) already maps every entity_type to its route

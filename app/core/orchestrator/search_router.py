@@ -708,10 +708,9 @@ class SearchRouter:
             # build_search_visibility_clause emits NO ownership predicate for
             # OWNER_ONLY when there is no user (its docstring names external
             # surfaces as responsible for the fail-closed skip). This is that
-            # skip. Without it an unscoped call returns EVERY user's rows, and
-            # callers reach here holding a None uid by more than one route:
-            # anonymous /api/explore/search with a user-owned ?type=, and any
-            # internal caller that forgets to forward the scope.
+            # skip. Without it an unscoped call would return EVERY user's rows
+            # to any caller that reaches here with no user: an anonymous
+            # surface, or an internal caller that forgets to forward the scope.
             #
             # Refusing (rather than returning empty) keeps the fault visible to
             # the caller; every aggregate caller — search_domains,

@@ -312,21 +312,19 @@ class TestOwnerOnlySearchScopeGate:
 
     @pytest.mark.asyncio
     async def test_anonymous_faceted_single_domain_never_queries_unscoped(self) -> None:
-        """The production-reachable shape: an anonymous single-domain faceted call.
+        """An anonymous single-domain faceted call for an OWNER_ONLY domain.
 
-        ``/api/explore/search`` serves anonymous callers and resolves its raw
-        ``?type=`` param through ``EntityType.from_string`` with no catalog
-        whitelist, so ``?type=revised_exercise`` reaches
-        ``faceted_search(request, user_uid=None)`` for an OWNER_ONLY domain.
-        There, ``_graph_aware_domain_search`` correctly declines (anonymous +
-        non-PUBLIC) and hands off to ``_simple_domain_search`` — which mapped
-        ``revised_exercises`` to a real EntityType and called ``search()``
-        without any scope. Every teacher's revised exercises, to a logged-out
-        caller.
+        ``faceted_search(request, user_uid=None)`` over ``revised_exercise``:
+        ``_graph_aware_domain_search`` declines (anonymous + non-PUBLIC) and
+        hands off to ``_simple_domain_search``, which maps ``revised_exercises``
+        to a real EntityType and calls ``search()``. Without the gate that call
+        would carry no scope — every teacher's revised exercises, to a
+        logged-out caller. The public library door refuses such a ``type``
+        before it reaches the router (``/api/explore/search`` reads its type
+        facet against its catalog); this gate holds for any caller that does.
 
-        ``user_entry`` never had this hole: ``faceted_search`` guards it by
-        name at the entry point. The gate under test is the general form of
-        that guard.
+        ``user_entry`` is also guarded by name at ``faceted_search``'s entry
+        point. The gate under test is the general form of that guard.
 
         Asserted on the stub's call log, not just on the returned rows: an
         empty response is the right answer for several wrong reasons, but a

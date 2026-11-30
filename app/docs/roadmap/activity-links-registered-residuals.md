@@ -188,12 +188,18 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
 
    Two hand-written patterns are live without one. `ExerciseService`'s config lists every
    submission's uid and title under `submissions`, whoever wrote it; `RevisedExerciseService`'s
-   lists the entries that answer a revision. A route runs both searches:
-   `/api/explore/search?type=exercise` reaches the Exercise faceted search for an anonymous
-   caller, and `?type=revised_exercise` the RevisedExercise one for a signed-in caller (item 28).
-   No response carries the result: the library card reads no `_graph_context`, and the one
-   renderer that does is the search page's card, which that route does not use. The neighbour
-   list is fetched, held server-side and dropped — one renderer change away from a disclosure.
+   lists the entries that answer a revision. No caller names either type to the faceted search. It
+   has five: `/api/explore/search` and `/explore/library/content` (the library's two types,
+   item 28), `/search/results` (narrowed to its page's seven types by `scope_to_search_page`),
+   `intelligent_search` (the six Activity domains, by `domain`), and the offline script
+   `scripts/eval_chunk_retrieval.py` (Ku and PathStep, no user). One error path still reaches the
+   Exercise search: when an Activity domain's graph-aware search fails, `faceted_search` falls
+   through to the cross-domain sweep, and a request that names its domain by `domain` carries no
+   `entity_types`, so a filtered one (`intelligent_search` sets a priority) sweeps every
+   searchable domain but UserEntry; `intelligent_search` files the sweep's rows under the domain
+   that failed. No response carries the neighbour list: the library card reads no
+   `_graph_context`, and the one renderer that does is the search page's card. It is fetched, held
+   server-side and dropped — one renderer change away from a disclosure.
    `tests/unit/services/test_graph_enrichment_census.py` holds that exactly these two configs
    carry patterns.
 4. ~~`DomainConfig.graph_enrichment_patterns` is computed from the registry for every Activity
@@ -204,8 +210,16 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
    their configs; the two factories set none, so every other domain's results carry no
    `_graph_context`, as before. `generate_graph_enrichment` stays, staged, behind item 3's wall.
    Registered by PR 3.
-28. `/api/explore/search` passes its `type` query parameter through `EntityType.from_string`
-    without limiting it to the catalog's two types (Ku, PathStep), so a hand-typed `?type=exercise`
-    or `?type=revised_exercise` runs that domain's faceted search: the path that reaches item 3's
-    two live patterns (and renders exercises as library cards) — `adapters/inbound/explore_ui.py:113`,
-    handler `explore_search` (`:172`). Registered 2026-11-30.
+28. ~~`/api/explore/search` passes its `type` query parameter through `EntityType.from_string`
+    without limiting it to the catalog's two types (Ku, PathStep), so a hand-typed
+    `?type=exercise` or `?type=revised_exercise` runs that domain's faceted search: the path that
+    reaches item 3's two live patterns (and renders exercises as library cards) —
+    `adapters/inbound/explore_ui.py:113`, handler `explore_search` (`:172`).~~ Registered
+    2026-11-30. Answered 2026-11-30: the door reads `type` against `LIBRARY_ENTITY_TYPES`
+    (`_read_library_type`). Blank is both types; a word `from_string` resolves to Ku or PathStep
+    is that type; any other word, or one naming no type, is a bare 400 and no search runs.
+    Measured through the route before the fix, the same hole held for more words than the exercise
+    pair: `lp` listed a learning path anonymously, and a signed-in caller's `task`, `goal` and
+    `user_entry` listed their own rows, each as a "Path Step" card whose link found nothing; no
+    word reached another user's row or a draft. The words the panel mints (blank, `ku`, `ps`) list
+    what they listed. Held by `tests/integration/routes/test_library_search_type.py`.

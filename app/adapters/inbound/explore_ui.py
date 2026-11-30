@@ -30,11 +30,12 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from adapters.inbound.auth import is_authenticated, require_authenticated_user
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
 from adapters.inbound.route_factories import parse_int_param_strict, refuse_malformed
-from core.models.enums.entity_enums import EntityType
+from core.models.enums.entity_enums import EntityType, NonKuDomain
 from core.models.enums.learning_enums import LearningLevel
 from core.models.search.filter_enums import SearchSortOrder
 from core.models.search_request import SearchRequest
 from core.utils.logging import get_logger
+from core.utils.result_simplified import Errors, Result
 from ui.layouts.base_page import HtmlDocument
 
 if TYPE_CHECKING:
@@ -91,9 +92,40 @@ def _library_sort_order(sort: str) -> SearchSortOrder:
     return parsed if parsed.value in LIBRARY_SORT_VALUES else SearchSortOrder(LIBRARY_DEFAULT_SORT)
 
 
+# What /explore/library lists: the catalog's two types. The type facet narrows to
+# one of them and nothing else (`_read_library_type`), so every row the library
+# renders is a Ku or a PathStep — the two-way pill in `render_explore_card`
+# (ui/explore/cards.py) holds for each one.
+LIBRARY_ENTITY_TYPES: tuple[EntityType, ...] = (EntityType.KU, EntityType.PATH_STEP)
+
+
+def _read_library_type(value: str) -> Result[EntityType | None]:
+    """Read the library's ``type`` word: one of the catalog's types, or no choice.
+
+    Blank is no choice — the whole catalog. Any other word resolves through
+    ``EntityType.from_string`` (aliases are input-only: the panel mints ``ku`` and
+    ``ps``) and must name a type in ``LIBRARY_ENTITY_TYPES``. A word naming any
+    other type, or no type at all, is a validation error — the door answers it
+    with a bare 400 rather than searching a domain the catalog does not carry.
+    """
+    if not value.strip():
+        return Result.ok(None)
+    entity_type = EntityType.from_string(value)
+    if entity_type not in LIBRARY_ENTITY_TYPES:
+        return Result.fail(
+            Errors.validation(
+                "type must be one of: "
+                + ", ".join(catalog_type.value for catalog_type in LIBRARY_ENTITY_TYPES),
+                field="type",
+                value=value,
+            )
+        )
+    return Result.ok(entity_type)
+
+
 def _library_search_request(
     q: str,
-    type_filter: str,
+    entity_type: EntityType | None,
     tag: str,
     sort: str,
     offset: int,
@@ -103,16 +135,15 @@ def _library_search_request(
 ) -> SearchRequest:
     """Map the library panel's form params onto THE canonical SearchRequest.
 
-    Empty type = the whole catalog (Ku + PathStep); "ku"/"ps" resolve through
-    EntityType.from_string (aliases are input-only). An active tag chip becomes
+    ``entity_type`` is the type facet as ``_read_library_type`` read it; ``None``
+    is the whole catalog (``LIBRARY_ENTITY_TYPES``). An active tag chip becomes
     an exact-match tags facet. NOUS topic / sub-topic and learning level are
     graph-derived curriculum facets that filter Ku/PathStep via array-membership
     (SearchRequest.to_property_filters). Sort is clamped to the catalog
     vocabulary (_library_sort_order) — no relevance path.
     """
-    entity_type = EntityType.from_string(type_filter) if type_filter else None
-    entity_types: list[Any] = (
-        [entity_type] if entity_type else [EntityType.KU, EntityType.PATH_STEP]
+    entity_types: list[EntityType | NonKuDomain] = (
+        [entity_type] if entity_type else list(LIBRARY_ENTITY_TYPES)
     )
     return SearchRequest(
         query_text=q.strip() or None,
@@ -182,7 +213,9 @@ def create_explore_api_routes(
         """One library page of bare cards (+ Load-more sentinel) for HTMX swap.
 
         ``offset`` is read from the query string. The Load-more sentinel mints it,
-        so one that does not read (or is negative) is a bare 400.
+        so one that does not read (or is negative) is a bare 400. ``type`` is the
+        panel's type facet: blank is the whole catalog, and a word that names no
+        type in ``LIBRARY_ENTITY_TYPES`` is a bare 400 (``_read_library_type``).
 
         The catalog query runs through SearchRouter.faceted_search (One Path
         Forward) — Neo4j-side text/tag/type/nous/level filtering, sort, and
@@ -196,9 +229,12 @@ def create_explore_api_routes(
         if offset_read.is_error:
             return refuse_malformed(offset_read.expect_error())
         offset = offset_read.value
+        type_read = _read_library_type(type)
+        if type_read.is_error:
+            return refuse_malformed(type_read.expect_error())
 
         search_request = _library_search_request(
-            q, type, tag, sort, offset, nous, nous_subtopic, learning_level
+            q, type_read.value, tag, sort, offset, nous, nous_subtopic, learning_level
         )
         result = await search_router.faceted_search(search_request, user_uid)
         if result.is_error:
@@ -388,7 +424,7 @@ def create_explore_ui_routes(
         """
         user_uid = require_authenticated_user(request) if is_authenticated(request) else None
 
-        search_request = _library_search_request("", "", tag, LIBRARY_DEFAULT_SORT, 0)
+        search_request = _library_search_request("", None, tag, LIBRARY_DEFAULT_SORT, 0)
         result = await search_router.faceted_search(search_request, user_uid)
         if result.is_error:
             logger.error(f"Library content load failed: {result.error}")
