@@ -329,7 +329,6 @@ class GoalsCoreService(
     _config = create_activity_domain_config(
         dto_class=GoalDTO,
         model_class=Goal,
-        domain_name="goals",
         date_field="target_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
         entity_label="Entity",

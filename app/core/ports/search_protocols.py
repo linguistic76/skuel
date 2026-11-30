@@ -144,7 +144,7 @@ class DomainSearchOperations(Protocol[T]):
             exclude: UIDs to filter out of the result.
 
         Returns:
-            Result containing matching entities sorted by ``_search_order_by`` desc.
+            Result containing matching entities sorted by ``search_order_by`` desc.
         """
         ...
 

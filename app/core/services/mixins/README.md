@@ -7,7 +7,7 @@ BaseService is composed from **6 focused mixins** following the Single Responsib
 
 ```python
 class BaseService[B: BackendOperations, T: DomainModelProtocol](
-    ConversionHelpersMixin[B, T],
+    ConversionHelpersMixin[T],
     CrudOperationsMixin[B, T],
     SearchOperationsMixin[B, T],
     RelationshipOperationsMixin[B, T],
@@ -162,14 +162,11 @@ It reads no attribute of the composing class: each call is given the DTO and mod
 **Dependencies:** CrudOperationsMixin (`get`)
 
 **Key Methods:**
-- `get_with_content(uid)` - Get entity with full content loaded
-- `get_with_context(uid, depth)` - Get entity with graph neighborhood
-- `_basic_get_with_context(uid, depth)` - Fallback for entities not in registry
+- `get_with_content(uid)` - Get entity with full content loaded: the entity field the
+  service's `_content_field` names (`"content"`) when it is set, otherwise the body on its `:Content` subtree
 
 **Use Cases:**
-- Intelligence services need entities with related context
-- Routes returning rich entity views
-- Dashboard components showing entity + connections
+- The Ku and PathStep reading pages (`ExploreOrchestrator.get_ku_with_content` / `get_ps_with_content`)
 
 **File:** `context_operations_mixin.py`
 
@@ -208,9 +205,8 @@ class TasksSearchService(BaseService[TasksOperations, Task]):
     _config: ClassVar[DomainConfig] = create_activity_domain_config(
         dto_class=TaskDTO,
         model_class=Task,
-        domain_name="tasks",
         date_field="due_date",  # Used by TimeQueryMixin
-        completed_statuses=(KuStatus.COMPLETED.value,),  # Used by TimeQueryMixin
+        completed_statuses=(EntityStatus.COMPLETED.value,),  # Used by TimeQueryMixin
         search_fields=("title", "description"),  # Used by SearchOperationsMixin
         prerequisite_relationships=(...),  # Used by RelationshipOperationsMixin
     )
@@ -231,10 +227,17 @@ search_fields = service.search_fields  # Reads from cls._config
 |-------|---------------------|
 | ConversionHelpersMixin | (none - each call is given the DTO and model classes) |
 | CrudOperationsMixin | (none - uses validation hooks) |
-| SearchOperationsMixin | `search_fields`, `search_order_by`, `category_field`, `graph_enrichment_patterns`, `search_visibility` |
-| RelationshipOperationsMixin | `prerequisite_relationships` |
-| TimeQueryMixin | `dto_class`, `model_class`, `date_field`, `completed_statuses`, `temporal_exclude_statuses`, `temporal_secondary_sort` |
-| ContextOperationsMixin | `content_field`, `prerequisite_relationships` |
+| SearchOperationsMixin | `dto_class`, `model_class` (the copies `__init__` writes), `search_fields`, `search_order_by`, `category_field`, `graph_enrichment_patterns`, `search_visibility` (from `user_ownership_relationship`), `ownership_property` |
+| RelationshipOperationsMixin | `prerequisite_relationships` (the copy `__init__` writes) |
+| TimeQueryMixin | `dto_class`, `model_class` (the copies `__init__` writes), `date_field`, `completed_statuses`, `temporal_exclude_statuses`, `temporal_secondary_sort` |
+| ContextOperationsMixin | (none - reads the entity field the service's `_content_field` names, `"content"`) |
+
+`BaseService.__init__` copies `dto_class`, `model_class` and `prerequisite_relationships`
+onto `_dto_class`, `_model_class` and `_prerequisite_relationships`; every other field is
+read from the config itself. No class attribute stands in for a config field
+(`tests/unit/services/test_base_service_declares_no_config_twin.py`), and a `BaseService`
+method reads every field but `entity_label`, which that census names with the reason it
+stays (`tests/unit/services/test_domain_config_fields_are_read.py`).
 
 ---
 
@@ -242,34 +245,34 @@ search_fields = service.search_fields  # Reads from cls._config
 
 ### Unit Testing Individual Mixins
 
-Each mixin can be tested in isolation by creating a minimal mock BaseService:
+Test a mixin through a minimal `BaseService` subclass on a mock backend. Its `DomainConfig`
+is the whole configuration the mixins read:
 
 ```python
-from core.services.mixins import SearchOperationsMixin
+from unittest.mock import AsyncMock, Mock
 
-class MockService(SearchOperationsMixin):
-    """Minimal service for testing SearchOperationsMixin."""
+from core.models.task.task import Task
+from core.models.task.task_dto import TaskDTO
+from core.services.base_service import BaseService
+from core.services.domain_config import DomainConfig
+from core.utils.result_simplified import Result
 
-    def __init__(self, backend):
-        self.backend = backend
-        self.logger = get_logger("test")
-        self.entity_label = "Entity"  # Neo4j base-label for Cypher matching
-        self.config_lookup_label = "TestEntity"  # LABEL_CONFIGS registry key
-        self._dto_class = TestDTO
-        self._model_class = TestModel
-        self._search_fields = ["title", "description"]
 
-    def _to_domain_models(self, dtos, dto_class, model_class):
-        # Provide required dependency from ConversionHelpersMixin
-        return [model_class(**dto.dict()) for dto in dtos]
+class SearchProbe(BaseService):
+    """A minimal service: the mixins read everything from its DomainConfig."""
 
-# Test
+    _config = DomainConfig(dto_class=TaskDTO, model_class=Task, search_fields=("title",))
+
+
 async def test_search():
-    mock_backend = Mock(spec=BackendOperations)
-    service = MockService(mock_backend)
+    backend = Mock()
+    backend.text_search_raw = AsyncMock(return_value=Result.ok([]))
+    service = SearchProbe(backend)
 
-    result = await service.search("test query")
+    result = await service.search("test query", user_uid="user_0000000000000001")
+
     assert result.is_ok
+    assert backend.text_search_raw.call_args.args[1] == ("title",)
 ```
 
 ### Integration Testing via BaseService
@@ -297,8 +300,8 @@ async def test_tasks_search_integration():
 1. **Single Responsibility:** Each mixin should have ONE cohesive purpose
 2. **Minimal Dependencies:** Prefer depending on foundational mixins only
 3. **Document Dependencies:** Use REQUIRES/PROVIDES sections in docstring
-4. **Type Parameters:** All mixins use `[B: BackendOperations, T: DomainModelProtocol]`
-5. **Configuration:** Access config via `self._get_config_value()` or properties
+4. **Type Parameters:** A mixin takes the type parameters its declarations use — `[B: BackendOperations, T: DomainModelProtocol]` for one that reads `backend`, `[T: DomainModelProtocol]` for `ConversionHelpersMixin`, which reads none
+5. **Configuration:** Read the service's `DomainConfig` through `self._get_config_value()` or the config-resolved properties
 
 ### Template
 

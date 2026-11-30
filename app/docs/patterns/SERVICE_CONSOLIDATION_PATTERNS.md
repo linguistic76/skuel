@@ -1,6 +1,6 @@
 ---
 title: Service Consolidation Patterns
-updated: 2026-11-29
+updated: 2026-11-30
 category: patterns
 related_skills:
 - base-analytics-service
@@ -69,7 +69,6 @@ class TasksSearchService(BaseService[TasksOperations, Task]):
     _config = create_activity_domain_config(
         dto_class=TaskDTO,
         model_class=Task,
-        domain_name="tasks",
         date_field="due_date",
         completed_statuses=("completed",),
     )
@@ -94,7 +93,6 @@ from core.services.domain_config import create_activity_domain_config
 _config = create_activity_domain_config(
     dto_class=TaskDTO,              # Required: DTO class
     model_class=Task,               # Required: Domain model class
-    domain_name="tasks",            # Required: Used for logger name
     date_field="due_date",          # Optional: Default "created_at"
     completed_statuses=("completed",),  # Optional: Status values for completion
     category_field="category",      # Optional: Default "category"
@@ -111,11 +109,9 @@ from core.services.domain_config import create_curriculum_domain_config
 _config = create_curriculum_domain_config(
     dto_class=CurriculumDTO,
     model_class=Curriculum,
-    domain_name="path_step",
     search_fields=("title", "content", "description"),  # PathStep has more searchable fields
     search_order_by="updated_at",   # Curriculum sorts by update time
     category_field="domain",        # Curriculum uses 'domain' not 'category'
-    content_field="content",        # Field containing main content
 )
 ```
 
@@ -127,20 +123,18 @@ _config = create_curriculum_domain_config(
 | `model_class` | `type` | Required | Domain model class |
 | `entity_label` | `str \| None` | Auto-inferred | Neo4j base-label for multi-label Cypher matching (e.g., `"Entity"`, `"Ku"`) |
 | `config_lookup_label` | `str \| None` | `model_class.__name__` | `LABEL_CONFIGS` registry key (e.g., `"Task"`, `"PathStep"`). Split from `entity_label` on 2026-04-21 — separates Neo4j-match concerns from registry-lookup concerns |
-| `service_name` | `str \| None` | Auto-inferred | Logger name prefix |
 | `date_field` | `str` | `"created_at"` | Field for date range queries |
 | `completed_statuses` | `tuple[str, ...]` | `()` | Status values indicating completion |
 | `search_fields` | `tuple[str, ...]` | `("title", "description")` | Fields for text search |
 | `search_order_by` | `str` | `"created_at"` | Default sort field |
 | `category_field` | `str` | `"category"` | Field for category filtering |
-| `graph_enrichment_patterns` | `tuple[...]` | Auto from registry | Relationship patterns |
+| `graph_enrichment_patterns` | `tuple[...]` | `()` | One-hop neighbours each faceted-search result carries as `_graph_context`; set by Exercise and RevisedExercise only |
 | `user_ownership_relationship` | `str \| None` | `"OWNS"` | Ownership relationship (None for shared) |
 | `prerequisite_relationships` | `tuple[RelationshipName, ...]` | Auto from registry | Prerequisite relationship types (synced onto the service by `BaseService.__init__`) |
-| `content_field` | `str` | `"content"` | Main content field |
 
 ### Accessing Config Values in BaseService
 
-BaseService uses `_get_config_value()` to access config with fallback to class attributes:
+BaseService reads the config through `_get_config_value()` (no class attribute is consulted) and the config-resolved properties; `__init__` copies `dto_class`, `model_class` and `prerequisite_relationships` onto `_dto_class`, `_model_class` and `_prerequisite_relationships`:
 
 ```python
 # Inside a service method
@@ -165,7 +159,7 @@ BaseService had grown to 2,973 lines handling CRUD, search, graph traversal, own
 ```python
 # BaseService now inherits from 7 focused mixins
 class BaseService[B: BackendOperations, T: DomainModelProtocol](
-    ConversionHelpersMixin[B, T],      # DTO conversion, result handling
+    ConversionHelpersMixin[T],         # DTO conversion, result handling
     CrudOperationsMixin[B, T],          # create, get, update, delete, ownership
     SearchOperationsMixin[B, T],        # search, filtering, graph-aware search
     RelationshipOperationsMixin[B, T],  # graph relationships, prerequisites

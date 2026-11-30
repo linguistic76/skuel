@@ -150,8 +150,7 @@ class UnifiedRelationshipService[
         if not backend:
             raise ValueError(f"{config.entity_label} backend is required")
 
-        # Store configuration BEFORE calling super().__init__()
-        # (needed by entity_label property during validation)
+        # The relationship config: the entity_label property and _get_config_value read it
         self.config = config
 
         logger_name = f"{config.domain.value}.relationships"

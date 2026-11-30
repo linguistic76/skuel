@@ -1,6 +1,6 @@
 ---
 title: Protocol-Based Architecture
-updated: 2026-11-29
+updated: 2026-11-30
 category: patterns
 related_skills:
 - python
@@ -619,7 +619,7 @@ Each mixin includes a verification block that MyPy checks at compile time:
 ```python
 # core/services/mixins/conversion_helpers_mixin.py
 
-class ConversionHelpersMixin[B, T]:
+class ConversionHelpersMixin[T]:
     def _to_domain_model(self, data: Any, dto_class: type, model_class: type[T]) -> T:
         return _to_domain_model_fn(data, dto_class, model_class)
     # ... other methods
@@ -631,7 +631,7 @@ if TYPE_CHECKING:
     from core.ports.base_service_interface import ConversionOperations
 
     # MyPy verifies structural compatibility - fails if signatures don't match
-    _protocol_check: type[ConversionOperations[Any]] = ConversionHelpersMixin  # type: ignore[type-arg]
+    _protocol_check: type[ConversionOperations[Any]] = ConversionHelpersMixin
 ```
 
 **How It Works:**

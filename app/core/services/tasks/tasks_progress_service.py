@@ -50,7 +50,6 @@ class TasksProgressService(BaseService["TasksOperations", Task]):
     _config = create_activity_domain_config(
         dto_class=TaskDTO,
         model_class=Task,
-        domain_name="tasks",
         date_field="due_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
         entity_label="Entity",

@@ -74,7 +74,6 @@ class PsSearchService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
         dto_class=PathStepDTO,
         model_class=PathStep,
-        domain_name="ps",
         search_fields=("title", "intent", "description"),
         category_field="nous",  # NOUS topic membership (array — `has` semantics)
     )
@@ -84,7 +83,6 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
     _config = create_activity_domain_config(
         dto_class=TaskDTO,
         model_class=Task,
-        domain_name="tasks",
         date_field="due_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
     )
@@ -234,7 +232,7 @@ A per-vocabulary count is not a per-facet count (a sub-topic *word* may appear o
 
 ## UserContext and Search
 
-SearchRouter and the BaseService search services are independent of `UserContext`: `faceted_search` builds none and consumes no MEGA-QUERY output. Search gets its per-user awareness inside the Cypher (`$user_uid` in the ownership predicate, the relationship-filter fragments, `_graph_context` enrichment). The one `UserContext` touch is `_peek_capacity_warnings` → `UserService.peek_cached_context` (cache-hit-only, never builds).
+SearchRouter and the BaseService search services are independent of `UserContext`: `faceted_search` builds none and consumes no MEGA-QUERY output. Search gets its per-user awareness inside the Cypher (`$user_uid` in the ownership predicate and the relationship-filter fragments; the `_graph_context` enrichment, set only by the Exercise and RevisedExercise configs, reads no user). The one `UserContext` touch is `_peek_capacity_warnings` → `UserService.peek_cached_context` (cache-hit-only, never builds).
 
 ```python
 context = await builder.build(user_uid)          # the user's current state (UserContextBuilder)

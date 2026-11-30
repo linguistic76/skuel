@@ -1,6 +1,6 @@
 ---
 title: "Activity Links Arc — Registered Residuals"
-updated: 2026-11-13
+updated: 2026-11-30
 status: "registered"
 registered: "2026-10-04 to 2026-10-08 (the censuses of Activity Links arc PRs 1c–5)"
 trigger: "the next touch of the subsystem an item names (each item carries its file and line), or the quarterly review walk"
@@ -162,18 +162,50 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
 
 ## 7. Search enrichment
 
-3. Search enrichment (`_search_raw_mixin.py`'s graph-enrichment matches, built from each registry
-   definition's type, far label and direction) composes no far-node wall, so a search result's
-   `_graph_context` would list the node at the far end of an edge whoever owns it and whether or
-   not it is published, and it carries no edge-property filter, so a goal's `essential_habits` /
-   `critical_habits` / `optional_habits` enrichment would list every supporting habit — latent, see
-   item 4 — `adapters/persistence/neo4j/_search_raw_mixin.py:497`. Registered by PR 2.
-4. `DomainConfig.graph_enrichment_patterns` is computed from the registry
-   (`generate_graph_enrichment`) for every Activity and curriculum config, and nothing reads it:
-   the faceted search reads the service's own `_graph_enrichment_patterns`, which defaults to `()`
-   and which no Activity search service sets, so an Activity search result carries no
-   `_graph_context` from the registry. **Wire it or delete it** —
-   `core/services/mixins/search_operations_mixin.py:623`; `core/services/base_service.py:603`;
-   `core/services/domain_config.py:156,254`. Registered by PR 3. (`docs/architecture/SEARCH_ARCHITECTURE.md`
-   records the same; `docs/reference/SEARCH_SERVICE_METHODS.md` shows each service's
-   `_graph_enrichment_patterns`, read from the class.)
+3. Search enrichment (`_search_raw_mixin.py`'s graph-enrichment matches, one `OPTIONAL MATCH` per
+   pattern) composes no wall: a result's `_graph_context` lists the node at the far end of each
+   edge whoever owns it and whether or not it is published, and carries no edge-property filter,
+   so a goal's `essential_habits` / `critical_habits` / `optional_habits` would each list every
+   supporting habit — `adapters/persistence/neo4j/_search_raw_mixin.py:483-497`. Registered by
+   PR 2. Measured 2026-11-30, with each domain's registry patterns set in-process:
+   - Ownership: on a seeded graph, an anonymous PathStep search listed another user's private
+     task (`applied_in_tasks`) and goal (`required_by_goals`, `dependents`) by title.
+   - Publication: the same search listed a draft Ku and a draft step; on the live graph the Ku
+     rows listed 9 draft steps, PathStep 4, LearningPath 2. `build_far_node_clause` alone does not
+     close this: under a shared anchor (a Ku, a step) it keeps every shared node, drafts included.
+   - Cost: planning a never-seen enriched statement took ~7.0 s for PathStep (24 patterns) and
+     ~3.5 s for Task (15), against a ~0.6 s round trip; the statement interpolates `LIMIT` and
+     `SKIP` as literals (`:517-518`), so every new page depth, page size and filter combination is
+     planned again, and the enrichment runs on every matched node before the page is cut. A
+     page-first statement with one pattern comprehension per pattern listed the same neighbours
+     and planned in ~1.1 s.
+   - Display: no page reads a generated context name. The one renderer of `_graph_context`, the
+     search page's card (`ui/search/components.py` `_render_graph_context`), receives only the
+     search page's seven types, none of which generates a name it reads.
+
+   **The wall is the first step of wiring any domain's enrichment**: an ownership wall and the
+   publication clause on every neighbour, before a config carries a registry pattern.
+
+   Two hand-written patterns are live without one. `ExerciseService`'s config lists every
+   submission's uid and title under `submissions`, whoever wrote it; `RevisedExerciseService`'s
+   lists the entries that answer a revision. A route runs both searches:
+   `/api/explore/search?type=exercise` reaches the Exercise faceted search for an anonymous
+   caller, and `?type=revised_exercise` the RevisedExercise one for a signed-in caller (item 28).
+   No response carries the result: the library card reads no `_graph_context`, and the one
+   renderer that does is the search page's card, which that route does not use. The neighbour
+   list is fetched, held server-side and dropped — one renderer change away from a disclosure.
+   `tests/unit/services/test_graph_enrichment_census.py` holds that exactly these two configs
+   carry patterns.
+4. ~~`DomainConfig.graph_enrichment_patterns` is computed from the registry for every Activity
+   and curriculum config, and nothing reads it: the faceted search reads the service's own
+   `_graph_enrichment_patterns`. **Wire it or delete it.**~~ Answered 2026-11-30: neither wired
+   nor deleted. The faceted search reads the config field (`BaseService.graph_enrichment_patterns`);
+   the class attribute is gone; Exercise and RevisedExercise carry their patterns, unchanged, on
+   their configs; the two factories set none, so every other domain's results carry no
+   `_graph_context`, as before. `generate_graph_enrichment` stays, staged, behind item 3's wall.
+   Registered by PR 3.
+28. `/api/explore/search` passes its `type` query parameter through `EntityType.from_string`
+    without limiting it to the catalog's two types (Ku, PathStep), so a hand-typed `?type=exercise`
+    or `?type=revised_exercise` runs that domain's faceted search: the path that reaches item 3's
+    two live patterns (and renders exercises as library cards) — `adapters/inbound/explore_ui.py:113`,
+    handler `explore_search` (`:172`). Registered 2026-11-30.

@@ -13,7 +13,6 @@ class TasksCoreService(BaseService[TasksOperations, Task, TaskUpdateIntent]):
     _config = create_activity_domain_config(
         dto_class=TaskDTO,
         model_class=Task,
-        domain_name="tasks",
         date_field="due_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
         entity_label="Entity",
@@ -25,7 +24,6 @@ class TasksCoreService(BaseService[TasksOperations, Task, TaskUpdateIntent]):
 |-----------|---------|---------|
 | `dto_class` | DTO for serialization | Required |
 | `model_class` | Domain model class | Required |
-| `domain_name` | Domain identifier | Required |
 | `date_field` | Date field for time queries | `"created_at"` |
 | `completed_statuses` | Terminal statuses | `()` |
 | `category_field` | Field for categorization | `"category"` |
@@ -35,7 +33,7 @@ class TasksCoreService(BaseService[TasksOperations, Task, TaskUpdateIntent]):
 | `config_lookup_label` | `LABEL_CONFIGS` key (must exist, else `ValueError`) | `model_class.__name__` |
 | `temporal_secondary_sort` | Secondary sort for `get_upcoming` / `get_overdue` (Events: `"start_time"`) | `None` |
 
-The factory also sets `user_ownership_relationship=RelationshipName.OWNS` and derives `graph_enrichment_patterns` and `prerequisite_relationships` from the relationship registry.
+The factory also sets `user_ownership_relationship=RelationshipName.OWNS` and derives `prerequisite_relationships` from the relationship registry. It sets no `graph_enrichment_patterns`: an Activity search result carries no `_graph_context`.
 
 ## Event Publishing
 

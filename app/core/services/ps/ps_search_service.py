@@ -45,10 +45,10 @@ class PsSearchService(BaseService["PsOperations", PathStep]):
     SearchRouter and unified search infrastructure.
 
     Inherited Methods (from BaseService):
-    - search(query, limit) - Text search on _search_fields
+    - search(query, limit) - Text search on the config's search_fields
     - get_by_relationship(related_uid, relationship_type, direction)
     - get_by_status(status, limit) - Filter by StepStatus
-    - graph_aware_faceted_search(request) - Rich graph context search
+    - graph_aware_faceted_search(request) - Faceted search (its config sets no enrichment patterns)
     - get_with_content(uid) - Entity with full content
     - get_prerequisites(uid, depth) - Prerequisite chain
     - get_enables(uid, depth) - What this enables
@@ -71,11 +71,9 @@ class PsSearchService(BaseService["PsOperations", PathStep]):
         dto_class=PathStepDTO,
         model_class=PathStep,
         entity_label="Entity",
-        domain_name="ps",
         search_fields=("title", "intent", "description"),  # PS-specific fields
         search_order_by="updated_at",
         category_field="nous",  # NOUS topic membership (array — `has` semantics)
-        content_field="description",  # PS stores content in description
     )
 
     def __init__(self, backend: PsOperations) -> None:

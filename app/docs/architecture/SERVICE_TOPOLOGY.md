@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # Service Architecture: File Organization & Topology
@@ -753,7 +753,6 @@ TasksSearchService
     │   _config = create_activity_domain_config(
     │       dto_class=TaskDTO,
     │       model_class=Task,
-    │       domain_name="tasks",
     │       date_field="due_date",
     │       completed_statuses=("completed",),
     │   )

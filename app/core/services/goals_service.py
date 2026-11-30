@@ -224,7 +224,6 @@ class GoalsService(
     _config = create_activity_domain_config(
         dto_class=GoalDTO,
         model_class=Goal,
-        domain_name="goals",
         date_field="target_date",
         completed_statuses=(EntityStatus.COMPLETED.value, EntityStatus.CANCELLED.value),
         category_field="domain",  # Goals use 'domain' field for categorization

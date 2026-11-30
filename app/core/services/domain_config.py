@@ -11,7 +11,6 @@ class TasksSearchService(BaseService):
     _config = create_activity_domain_config(
         dto_class=TaskDTO,
         model_class=Task,
-        domain_name="tasks",
         date_field="due_date",
         completed_statuses=(EntityStatus.COMPLETED.value,),
     )
@@ -43,7 +42,6 @@ from core.models.protocols.domain_model_protocol import (
 from core.models.relationship_names import RelationshipName
 from core.models.relationship_registry import (
     LABEL_CONFIGS,
-    generate_graph_enrichment,
     generate_prerequisite_relationships,
 )
 
@@ -70,13 +68,15 @@ class DomainConfig:
             Defaults to ``model_class.__name__``. Distinct from ``entity_label``:
             the registry key identifies the domain, the Neo4j label identifies
             how to match in Cypher.
-        service_name: Logger name prefix (e.g., "tasks.search")
         date_field: Field for date range queries (default: "created_at")
         completed_statuses: Status values indicating completion
         search_fields: Fields for text search (default: ["title", "description"])
         search_order_by: Default sort field (default: "created_at")
         category_field: Field for category filtering (default: "category")
-        graph_enrichment_patterns: Relationship patterns for graph context
+        graph_enrichment_patterns: The one-hop neighbours each faceted-search result
+            carries as ``_graph_context`` — ``(relationship, target_label, context_name[,
+            direction])``. Set by the services whose results carry them (Exercise,
+            RevisedExercise); the factories set none.
         user_ownership_relationship: Relationship type for ownership (None for shared)
         ownership_property: Node property the OWNER_ONLY clause filters on
             (default "user_uid"; Group declares "owner_uid")
@@ -90,17 +90,14 @@ class DomainConfig:
         from core.models.task.task import Task
         from core.models.task.task_dto import TaskDTO
         from core.models.relationship_registry import (
-            generate_graph_enrichment,
             generate_prerequisite_relationships,
         )
 
         TASKS_CONFIG = DomainConfig(
             dto_class=TaskDTO,
             model_class=Task,
-            service_name="tasks.search",
             date_field="due_date",
             completed_statuses=("completed",),
-            graph_enrichment_patterns=tuple(generate_graph_enrichment("Task")),
             prerequisite_relationships=tuple(
                 generate_prerequisite_relationships("Task")
             ),
@@ -117,7 +114,6 @@ class DomainConfig:
         None  # Neo4j base-label for multi-label Cypher matching (e.g., "Entity" or "Ku")
     )
     config_lookup_label: str | None = None  # LABEL_CONFIGS registry key (e.g., "Task", "PathStep")
-    service_name: str | None = None  # Logger name prefix
 
     # Date Range Queries
     date_field: str = "created_at"
@@ -128,8 +124,9 @@ class DomainConfig:
     search_order_by: str = "created_at"
     category_field: str = "category"
 
-    # Graph-Aware Search
-    graph_enrichment_patterns: tuple[tuple[str, str, str, str], ...] = ()
+    # Graph-Aware Search: the neighbours graph_aware_faceted_search attaches to each
+    # result. A pattern without a direction is outgoing.
+    graph_enrichment_patterns: tuple[tuple[str, str, str] | tuple[str, str, str, str], ...] = ()
     user_ownership_relationship: RelationshipName | None = (
         RelationshipName.OWNS
     )  # None for shared content (KU)
@@ -169,7 +166,6 @@ class DomainConfig:
 
     # Prerequisites & Curriculum
     prerequisite_relationships: tuple[RelationshipName, ...] = ()
-    content_field: str = "content"
 
     def __post_init__(self) -> None:
         """
@@ -301,7 +297,6 @@ class DomainConfig:
 def create_activity_domain_config(
     dto_class: type[Any],
     model_class: type[Any],
-    domain_name: str,
     date_field: str = "created_at",
     completed_statuses: tuple[str, ...] = (),
     category_field: str = "category",
@@ -314,14 +309,13 @@ def create_activity_domain_config(
     """
     Factory for creating Activity Domain configurations.
 
-    Uses centralized relationship registry for graph patterns.
+    Prerequisite relationships come from the relationship registry.
 
     **FAIL-FAST (2026-01-31):** Validates entity exists in all registries at configuration time.
 
     Args:
         dto_class: The DTO class
         model_class: The domain model class
-        domain_name: Domain name (e.g., "tasks", "goals")
         date_field: Field for date queries
         completed_statuses: Status values indicating completion
         category_field: Field for category filtering
@@ -356,13 +350,11 @@ def create_activity_domain_config(
         model_class=model_class,
         entity_label=entity_label,
         config_lookup_label=config_lookup_label,
-        service_name=f"{domain_name}.search",
         date_field=date_field,
         completed_statuses=completed_statuses,
         category_field=category_field,
         search_fields=search_fields or ("title", "description"),
         search_order_by=search_order_by or "created_at",
-        graph_enrichment_patterns=tuple(generate_graph_enrichment(config_lookup_label)),
         prerequisite_relationships=tuple(generate_prerequisite_relationships(config_lookup_label)),
         user_ownership_relationship=RelationshipName.OWNS,
         temporal_secondary_sort=temporal_secondary_sort,
@@ -372,11 +364,9 @@ def create_activity_domain_config(
 def create_curriculum_domain_config(
     dto_class: type[Any],
     model_class: type[Any],
-    domain_name: str,
     search_fields: tuple[str, ...] | None = None,
     search_order_by: str = "updated_at",
     category_field: str = "domain",
-    content_field: str = "content",
     user_ownership_relationship: RelationshipName | None = None,
     prerequisite_relationships: tuple[RelationshipName, ...] | None = None,
     entity_label: str | None = None,
@@ -392,11 +382,9 @@ def create_curriculum_domain_config(
     Args:
         dto_class: The DTO class
         model_class: The domain model class
-        domain_name: Domain name (e.g., "ku", "ps", "lp")
         search_fields: Fields for text search (default: ["title", "description"])
         search_order_by: Default sort field (default: "updated_at" for curriculum)
         category_field: Field for category filtering (default: "domain")
-        content_field: Field containing main content (default: "content")
         user_ownership_relationship: Ownership relationship type (default: None for shared)
         prerequisite_relationships: Override relationship types for prerequisites (default: from registry)
         entity_label: Neo4j base-label for Cypher matching (defaults to ``"Entity"``,
@@ -432,12 +420,9 @@ def create_curriculum_domain_config(
         model_class=model_class,
         entity_label=entity_label,
         config_lookup_label=config_lookup_label,
-        service_name=f"{domain_name}.search",
         search_fields=search_fields or ("title", "description"),
         search_order_by=search_order_by,
         category_field=category_field,
-        content_field=content_field,
-        graph_enrichment_patterns=tuple(generate_graph_enrichment(config_lookup_label)),
         prerequisite_relationships=final_prerequisite_relationships,
         user_ownership_relationship=user_ownership_relationship,
     )

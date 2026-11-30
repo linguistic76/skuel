@@ -13,7 +13,7 @@ it writes none.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from core.constants import ExerciseTimeEstimate
 from core.models.enums.neo_labels import NeoLabel
@@ -91,18 +91,22 @@ class ExerciseService(BaseService[ExerciseBackendOperations, Exercise]):
         # derives to PUBLIC — every exercise is shared content, and a draft is
         # unlisted by the publication gate.
         user_ownership_relationship=None,
-    )
-
-    # Graph enrichment for graph_aware_faceted_search (SearchRouter integration)
-    _graph_enrichment_patterns: ClassVar[
-        tuple[tuple[str, str, str] | tuple[str, str, str, str], ...]
-    ] = (
-        (RelationshipName.REQUIRES_KNOWLEDGE.value, NeoLabel.ENTITY.value, "required_knowledge"),
-        (
-            RelationshipName.FULFILLS_EXERCISE.value,
-            NeoLabel.ENTITY.value,
-            "submissions",
-            "incoming",
+        # The neighbours graph_aware_faceted_search attaches to each result. The
+        # incoming `submissions` neighbours have no ownership wall: whoever wrote a
+        # submission, its uid and title are in the result (registered:
+        # docs/roadmap/activity-links-registered-residuals.md § 7).
+        graph_enrichment_patterns=(
+            (
+                RelationshipName.REQUIRES_KNOWLEDGE.value,
+                NeoLabel.ENTITY.value,
+                "required_knowledge",
+            ),
+            (
+                RelationshipName.FULFILLS_EXERCISE.value,
+                NeoLabel.ENTITY.value,
+                "submissions",
+                "incoming",
+            ),
         ),
     )
 

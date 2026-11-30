@@ -1,6 +1,6 @@
 ---
 title: "ADR-031: BaseService Mixin Decomposition"
-updated: 2026-11-28
+updated: 2026-11-30
 status: current
 category: decisions
 tags: [adr, decisions, baseservice, mixin, srp, decomposition]
@@ -60,7 +60,7 @@ Decompose `BaseService` into 7 focused mixins using Python's multiple inheritanc
 ```python
 # NEW ARCHITECTURE - BaseService inherits from 7 mixins
 class BaseService[B: BackendOperations, T: DomainModelProtocol](
-    ConversionHelpersMixin[B, T],      # DTO conversion, result handling
+    ConversionHelpersMixin[T],         # DTO conversion, result handling
     CrudOperationsMixin[B, T],          # create, get, update, delete, ownership
     SearchOperationsMixin[B, T],        # search, filtering, graph-aware search
     RelationshipOperationsMixin[B, T],  # graph relationships, prerequisites

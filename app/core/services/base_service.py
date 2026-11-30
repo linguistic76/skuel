@@ -137,7 +137,7 @@ U = TypeVar("U", bound=SupportsToChanges, default=RawChanges)
 
 
 class BaseService(
-    ConversionHelpersMixin[B, T],
+    ConversionHelpersMixin[T],
     CrudOperationsMixin[B, T, U],
     SearchOperationsMixin[B, T],
     RelationshipOperationsMixin[B, T],
@@ -212,52 +212,6 @@ class BaseService(
         # Log initialization
         self.logger.debug(f"{self.service_name} initialized with BackendOperations backend")
 
-        # Early validation: fail-fast on missing configuration
-        self._validate_configuration()
-
-    # ========================================================================
-    # CONFIGURATION VALIDATION
-    # ========================================================================
-
-    def _validate_configuration(self) -> None:
-        """
-        Validate service configuration at initialization time.
-
-        Fail-fast philosophy: catch configuration errors immediately at startup
-        rather than during runtime when methods are called.
-
-        Raises:
-            ValueError: If critical configuration is missing or invalid
-        """
-        # Validate: entity_label is resolvable
-        try:
-            _ = self.entity_label
-        except (AttributeError, NotImplementedError):  # fmt: skip
-            raise ValueError(
-                f"{self.service_name}: entity_label not configured. "
-                "Set _entity_label class attribute or provide _config with entity_label."
-            ) from None
-
-        # Validate: search-enabled services have required configuration
-        # Check if service defines _search_fields (indicates search capability)
-        if getattr(self.__class__, "_search_fields", None) is not None:
-            dto_class = self._get_config_value("dto_class")
-            model_class = self._get_config_value("model_class")
-
-            if dto_class is None:
-                self.logger.warning(
-                    f"{self.service_name}: Search enabled but dto_class not configured. "
-                    "Search operations will fail at runtime. "
-                    "Set via DomainConfig or _dto_class class attribute."
-                )
-
-            if model_class is None:
-                self.logger.warning(
-                    f"{self.service_name}: Search enabled but model_class not configured. "
-                    "Search operations will fail at runtime. "
-                    "Set via DomainConfig or _model_class class attribute."
-                )
-
     # ========================================================================
     # CONFIGURATION ACCESS (January 2026 - Class-Level)
     # ========================================================================
@@ -290,13 +244,8 @@ class BaseService(
         return cls._config
 
     # ========================================================================
-    # DOMAIN-SPECIFIC CONTRACT (Auto-Inferred with Override)
+    # DOMAIN-SPECIFIC CONTRACT (from DomainConfig, inferred without one)
     # ========================================================================
-
-    # Optional: Override entity label if different from model class name
-    # Set to a string like "Expense" if the Neo4j label differs from _model_class.__name__
-    _entity_label: ClassVar[str | None] = None
-    _config_lookup_label: ClassVar[str | None] = None
 
     @cached_property
     def entity_label(self) -> str:
@@ -312,29 +261,24 @@ class BaseService(
 
         Priority:
             1. _config.entity_label (from DomainConfig)
-            2. _entity_label class attribute (explicit override)
-            3. _config.model_class.__name__ (from DomainConfig)
-            4. _model_class.__name__ (auto-inferred)
-            5. Class name minus "Service" suffix (fallback)
+            2. _config.model_class.__name__ (from DomainConfig)
+            3. _model_class.__name__ (a service with no DomainConfig)
+            4. Class name minus "Service" suffix (fallback)
         """
         # Priority 1: DomainConfig.entity_label
         config = self._get_config_cls()
         if config and config.entity_label:
             return config.entity_label
 
-        # Priority 2: Explicit _entity_label class attribute
-        if self._entity_label:
-            return self._entity_label
-
-        # Priority 3: DomainConfig.model_class
+        # Priority 2: DomainConfig.model_class
         if config and config.model_class:
             return config.model_class.__name__
 
-        # Priority 4: Infer from _model_class.__name__
+        # Priority 3: Infer from _model_class.__name__
         if self._model_class is not None:
             return self._model_class.__name__
 
-        # Priority 5: Fallback to class name manipulation
+        # Priority 4: Fallback to class name manipulation
         class_name = self.__class__.__name__
         # Remove common suffixes
         for suffix in ("CoreService", "SearchService", "IntelligenceService", "Service"):
@@ -353,17 +297,13 @@ class BaseService(
 
         Priority:
             1. _config.config_lookup_label (from DomainConfig)
-            2. _config_lookup_label class attribute (explicit override)
-            3. _config.model_class.__name__
-            4. _model_class.__name__
-            5. entity_label (last-resort fallback)
+            2. _config.model_class.__name__
+            3. _model_class.__name__ (a service with no DomainConfig)
+            4. entity_label (last-resort fallback)
         """
         config = self._get_config_cls()
         if config and config.config_lookup_label:
             return config.config_lookup_label
-
-        if self._config_lookup_label:
-            return self._config_lookup_label
 
         if config and config.model_class:
             return config.model_class.__name__
@@ -377,8 +317,7 @@ class BaseService(
         """
         Get configuration value from DomainConfig.
 
-        **ONE PATH FORWARD (January 2026):**
-        DomainConfig is THE configuration source. Class attribute fallback removed.
+        DomainConfig is THE configuration source: no class attribute is consulted.
 
         Args:
             attr_name: Attribute name (e.g., "dto_class", "search_fields")
@@ -407,41 +346,31 @@ class BaseService(
     @cached_property
     def dto_class(self) -> type[DTOProtocol] | None:
         """
-        Get DTO class from config or class attribute.
+        Get the DTO class from DomainConfig.
 
         **OPTIMIZATION (2026-01-31):** Cached property for 50-100x faster access.
 
-        Priority:
-            1. _config.dto_class (DomainConfig)
-            2. _dto_class (class attribute)
-            3. None
-
         Returns:
-            DTO class or None if not configured
+            DTO class, or None when the service has no DomainConfig
         """
         return self._get_config_value("dto_class")
 
     @cached_property
     def model_class(self) -> type[T] | None:
         """
-        Get domain model class from config or class attribute.
+        Get the domain model class from DomainConfig.
 
         **OPTIMIZATION (2026-01-31):** Cached property for 50-100x faster access.
 
-        Priority:
-            1. _config.model_class (DomainConfig)
-            2. _model_class (class attribute)
-            3. None
-
         Returns:
-            Domain model class or None if not configured
+            Domain model class, or None when the service has no DomainConfig
         """
         return self._get_config_value("model_class")
 
     @cached_property
     def search_fields(self) -> tuple[str, ...]:
         """
-        Get search fields from config or class attribute.
+        Get search fields from DomainConfig.
 
         **OPTIMIZATION (2026-01-31):** Cached property for 50-100x faster access.
         **TYPE CONSISTENCY (2026-01-31):** Returns tuple (immutable, no conversion overhead).
@@ -458,7 +387,7 @@ class BaseService(
     @cached_property
     def search_order_by(self) -> str:
         """
-        Get search order by field from config or class attribute.
+        Get the search sort field from DomainConfig.
 
         **OPTIMIZATION (2026-01-31):** Cached property for 50-100x faster access.
 
@@ -486,6 +415,22 @@ class BaseService(
             Field name for category filtering
         """
         return self._get_config_value("category_field", "category")
+
+    @cached_property
+    def graph_enrichment_patterns(
+        self,
+    ) -> tuple[tuple[str, str, str] | tuple[str, str, str, str], ...]:
+        """
+        Get the faceted-search enrichment patterns from DomainConfig.
+
+        Each pattern names a one-hop neighbour ``graph_aware_faceted_search`` attaches
+        to every result as ``_graph_context``. Only the configs that set them carry
+        any (Exercise, RevisedExercise); every other domain's results carry none.
+
+        Returns:
+            The config's patterns, or ``()`` when it sets none or there is no DomainConfig
+        """
+        return self._get_config_value("graph_enrichment_patterns", ())
 
     @cached_property
     def search_visibility(self) -> SearchVisibility:
@@ -570,41 +515,25 @@ class BaseService(
     # ========================================================================
     # DOMAIN-SPECIFIC CONFIGURATION
     # ========================================================================
-    # A service is configured by its DomainConfig (``_config``). ``__init__`` copies
-    # its ``dto_class``, ``model_class`` and ``prerequisite_relationships`` onto
-    # ``_dto_class``, ``_model_class`` and ``_prerequisite_relationships`` below; the
-    # time queries read their date field and excluded statuses from it directly.
+    # A service is configured by its DomainConfig (``_config``): every setting lives
+    # there. ``__init__`` copies its ``dto_class``, ``model_class`` and
+    # ``prerequisite_relationships`` onto the three instance attributes below, which
+    # the mixins read; every other setting is read from the config itself.
 
     # The service's DomainConfig
     _config: ClassVar[Any] = None
 
-    # DTO class for conversion - subclasses MUST override
+    # The config's DTO class, copied by __init__
     _dto_class: type[DTOProtocol] | None = None
 
-    # Domain model class - subclasses MUST override
+    # The config's model class, copied by __init__
     _model_class: type[T] | None = None
-
-    # Search fields for text search - defaults to ("title", "description")
-    _search_fields: ClassVar[tuple[str, ...]] = ("title", "description")
-
-    # Order by field for search results
-    _search_order_by: str = "created_at"
-
-    # ========================================================================
-    # GRAPH-AWARE FACETED SEARCH CONFIGURATION (January 2026)
-    # ========================================================================
-
-    # Graph enrichment patterns for faceted search results
-    _graph_enrichment_patterns: ClassVar[
-        tuple[tuple[str, str, str] | tuple[str, str, str, str], ...]
-    ] = ()
 
     # ========================================================================
     # CURRICULUM/PREREQUISITE CONFIGURATION (January 2026 - Unified)
     # ========================================================================
 
-    # Prerequisite relationship type(s) to follow. Not ClassVar (like _dto_class):
-    # __init__ syncs the instance attribute from DomainConfig.
+    # The config's prerequisite relationship type(s), copied by __init__
     _prerequisite_relationships: tuple[RelationshipName, ...] = ()
 
     # Content field name - where content is stored

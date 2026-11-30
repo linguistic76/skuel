@@ -20,7 +20,7 @@ from core.models.relationship_registry import (
 # Pass config directly to relationship service
 service = UnifiedRelationshipService(backend=backend, config=TASKS_CONFIG)
 
-# Get graph enrichment for BaseService search
+# A domain's search-enrichment patterns, as its DomainConfig would carry them
 patterns = generate_graph_enrichment("Task")
 ```
 
@@ -249,7 +249,7 @@ class UnifiedRelationshipDefinition:
     page_heading: str | None = None
 
     def to_graph_enrichment_tuple(self) -> tuple[str, str, str, str]:
-        """Generate graph enrichment pattern tuple for BaseService._graph_enrichment_patterns."""
+        """Generate this definition's pattern tuple for ``DomainConfig.graph_enrichment_patterns``."""
         return (
             self.relationship.value,
             self.target_label,
@@ -2431,7 +2431,10 @@ def get_lateral_spec(rel_type: RelationshipName) -> LateralRelationshipSpec | No
 
 def generate_graph_enrichment(entity_label: str) -> list[tuple[str, str, str, str]]:
     """
-    Generate graph enrichment patterns for BaseService._graph_enrichment_patterns.
+    Generate a domain's patterns for ``DomainConfig.graph_enrichment_patterns``.
+
+    No config carries them: the neighbours they reach have no ownership or publication
+    wall, and the wall comes first (docs/roadmap/activity-links-registered-residuals.md § 7).
 
     Args:
         entity_label: Neo4j node label (e.g., "Task", "PathStep")

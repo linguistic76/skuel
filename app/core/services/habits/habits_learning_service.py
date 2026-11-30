@@ -48,7 +48,6 @@ class HabitsLearningService(BaseService[HabitsOperations, Habit]):
         dto_class=HabitDTO,
         model_class=Habit,
         entity_label="Entity",
-        domain_name="habits",
         date_field="created_at",
         completed_statuses=(EntityStatus.ARCHIVED.value,),
     )

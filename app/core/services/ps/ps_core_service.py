@@ -20,7 +20,7 @@ Part of PsService decomposition (October 24, 2025)
 **Architecture (January 2026 Unified):**
 - Extends BaseService[BackendOperations[PathStep], PathStep] for unified infrastructure
 - Uses specialized Cypher queries for knowledge relationships
-- Class attributes match unified domain conventions
+- Configured by its DomainConfig, like every BaseService domain
 - Uses PsBackend methods for graph-native operations
 """
 
@@ -68,11 +68,9 @@ class PsCoreService(BaseService["PsOperations", PathStep]):
         dto_class=PathStepDTO,
         model_class=PathStep,
         entity_label="Entity",
-        domain_name="ps",
         search_fields=("title", "intent", "description"),  # PS-specific fields
         search_order_by="updated_at",
         category_field="nous",  # NOUS topic membership (array — `has` semantics)
-        content_field="description",  # PS stores content in description field
     )
 
     def __init__(self, backend: PsOperations) -> None:

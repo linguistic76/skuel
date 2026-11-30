@@ -15,8 +15,6 @@ against the RevisedExercise via FULFILLS_EXERCISE (anchored to the root
 Exercise) plus FULFILLS_REVISED_EXERCISE.
 """
 
-from typing import ClassVar
-
 from core.models.enums.neo_labels import NeoLabel
 from core.models.exercises.revised_exercise import RevisedExercise
 from core.models.exercises.revised_exercise_dto import RevisedExerciseDTO
@@ -49,27 +47,25 @@ class RevisedExerciseService(BaseService[RevisedExerciseBackendOperations, Revis
         search_fields=("title", "instructions"),
         search_order_by="created_at",
         user_ownership_relationship=RelationshipName.OWNS,
-    )
-
-    # Graph enrichment for graph_aware_faceted_search (SearchRouter integration)
-    _graph_enrichment_patterns: ClassVar[
-        tuple[tuple[str, str, str] | tuple[str, str, str, str], ...]
-    ] = (
-        (
-            RelationshipName.RESPONDS_TO_REPORT.value,
-            NeoLabel.ENTITY.value,
-            "responds_to_feedback",
-        ),
-        (RelationshipName.REVISES_EXERCISE.value, NeoLabel.ENTITY.value, "revises_exercise"),
-        # A turn-in against a revision reaches it by FULFILLS_REVISED_EXERCISE
-        # (its FULFILLS_EXERCISE anchors on the root exercise); one whose
-        # original is gone reaches it by FULFILLS_EXERCISE. One union pattern
-        # collects both.
-        (
-            f"{RelationshipName.FULFILLS_EXERCISE.value}|{RelationshipName.FULFILLS_REVISED_EXERCISE.value}",
-            NeoLabel.ENTITY.value,
-            "submissions",
-            "incoming",
+        # The neighbours graph_aware_faceted_search attaches to each result; they
+        # have no ownership wall (docs/roadmap/activity-links-registered-residuals.md § 7).
+        graph_enrichment_patterns=(
+            (
+                RelationshipName.RESPONDS_TO_REPORT.value,
+                NeoLabel.ENTITY.value,
+                "responds_to_feedback",
+            ),
+            (RelationshipName.REVISES_EXERCISE.value, NeoLabel.ENTITY.value, "revises_exercise"),
+            # A turn-in against a revision reaches it by FULFILLS_REVISED_EXERCISE
+            # (its FULFILLS_EXERCISE anchors on the root exercise); one whose
+            # original is gone reaches it by FULFILLS_EXERCISE. One union pattern
+            # collects both.
+            (
+                f"{RelationshipName.FULFILLS_EXERCISE.value}|{RelationshipName.FULFILLS_REVISED_EXERCISE.value}",
+                NeoLabel.ENTITY.value,
+                "submissions",
+                "incoming",
+            ),
         ),
     )
 

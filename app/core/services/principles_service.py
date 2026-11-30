@@ -204,7 +204,6 @@ class PrinciplesService(
     _config = create_activity_domain_config(
         dto_class=PrincipleDTO,
         model_class=Principle,
-        domain_name="principles",
         date_field="created_at",
         completed_statuses=(),  # Principles don't have completion status
         search_fields=("title", "statement", "description"),

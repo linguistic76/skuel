@@ -65,7 +65,6 @@ class GoalsSearchService(BaseService[GoalsOperations, Goal]):
     _config = create_activity_domain_config(
         dto_class=GoalDTO,
         model_class=Goal,
-        domain_name="goals",
         date_field="target_date",
         completed_statuses=(EntityStatus.COMPLETED.value, EntityStatus.CANCELLED.value),
         category_field="domain",  # Goals use 'domain' field for categorization
@@ -125,13 +124,6 @@ class GoalsSearchService(BaseService[GoalsOperations, Goal]):
 
     # get_by_category() - inherited from BaseService (uses category_field = "domain")
     # list_user_categories() - inherited from BaseService (uses category_field = "domain")
-
-    # ========================================================================
-    # GRAPH-AWARE FACETED SEARCH
-    # ========================================================================
-    # graph_aware_faceted_search() is inherited from BaseService. This service sets no
-    # _graph_enrichment_patterns, so its results carry no graph-enrichment context.
-    # See: BaseService.graph_aware_faceted_search() for implementation
 
     # ========================================================================
     # INTELLIGENT SEARCH

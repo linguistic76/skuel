@@ -24,7 +24,7 @@ import json
 from dataclasses import dataclass
 from datetime import date
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, Mock
 
 if TYPE_CHECKING:
@@ -107,7 +107,6 @@ class ConcreteTestService(BaseService["BackendOperations[MockModel]", MockModel]
 
     _dto_class = MockDTO
     _model_class = MockModel
-    _search_fields: ClassVar[list[str]] = ["title", "description"]
 
 
 class SharedContentService(BaseService["BackendOperations[MockModel]", MockModel]):
@@ -224,10 +223,6 @@ class TestInitialization:
     def test_entity_label_auto_inferred(self, service):
         """Entity label auto-inferred from _model_class."""
         assert service.entity_label == "MockModel"
-
-    def test_search_fields_from_class_attribute(self, service):
-        """Search fields read from class attribute."""
-        assert service._search_fields == ["title", "description"]
 
     def test_service_name_defaults_to_class_name(self, service):
         """Service name defaults to class name."""

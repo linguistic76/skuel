@@ -62,7 +62,6 @@ class PrinciplesCoreService(
     _config = create_activity_domain_config(
         dto_class=PrincipleDTO,
         model_class=Principle,
-        domain_name="principles",
         date_field="created_at",
         completed_statuses=(EntityStatus.ARCHIVED.value,),
     )

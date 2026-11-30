@@ -147,7 +147,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `due_date`
 - **Ownership:** `OWNS` edge
 - **Prerequisite edges:** `BLOCKED_BY`, `REQUIRES_TASK`
-- **Graph enrichment (`_graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -170,7 +170,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `target_date`
 - **Ownership:** `OWNS` edge
 - **Prerequisite edges:** `REQUIRES_KNOWLEDGE`, `DEPENDS_ON_GOAL`
-- **Graph enrichment (`_graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -187,7 +187,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `created_at`
 - **Ownership:** `OWNS` edge
 - **Prerequisite edges:** `REQUIRES_PREREQUISITE_HABIT`
-- **Graph enrichment (`_graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -213,7 +213,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `event_date`
 - **Ownership:** `OWNS` edge
 - **Prerequisite edges:** `REQUIRES_KNOWLEDGE`
-- **Graph enrichment (`_graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -235,7 +235,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `decision_deadline`
 - **Ownership:** `OWNS` edge
 - **Prerequisite edges:** `REQUIRES_KNOWLEDGE_FOR_DECISION`
-- **Graph enrichment (`_graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -254,7 +254,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `created_at`
 - **Ownership:** `OWNS` edge
 - **Prerequisite edges:** `GROUNDED_IN_KNOWLEDGE`
-- **Graph enrichment (`_graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -279,7 +279,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `created_at`
 - **Ownership:** none (shared content)
 - **Prerequisite edges:** none
-- **Graph enrichment (`_graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -298,7 +298,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `created_at`
 - **Ownership:** none (shared content)
 - **Prerequisite edges:** `REQUIRES_STEP`, `REQUIRES_KNOWLEDGE`
-- **Graph enrichment (`_graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -317,7 +317,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `created_at`
 - **Ownership:** none (shared content)
 - **Prerequisite edges:** `REQUIRES_KNOWLEDGE`, `REQUIRES_STEP`
-- **Graph enrichment (`_graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
