@@ -90,8 +90,7 @@ class LpService:
     """
     Facade for learning path management.
 
-    **January 2026 - LP Consolidation (ADR-031):**
-    Consolidated from 8 sub-services to 4:
+    Five sub-services:
     - Core: reads
     - Search: Discovery operations
     - Relationships: Path-step associations (via UnifiedRelationshipService)
@@ -132,9 +131,9 @@ class LpService:
         The backend, ps_service, and graph_intel are REQUIRED.
         Services run at full capacity or fail immediately at startup.
 
-        **January 2026 - Factory Pattern (Architecture Consistency Review):**
-        Uses create_lp_sub_services() factory for consistent initialization.
-        Factory handles cross-domain dependency: LpIntelligenceService reads ps_service.intelligence.
+        Builds its sub-services with the create_lp_sub_services() factory, which
+        also handles the cross-domain dependency: LpIntelligenceService reads
+        ps_service.intelligence.
 
         Args:
             backend: BackendOperations for LP entities (REQUIRED — created by composition root)
@@ -166,7 +165,7 @@ class LpService:
                 "cross-domain queries for curriculum domains."
             )
 
-        # Create all sub-services via factory (January 2026 - Architecture Consistency)
+        # Create all sub-services via the factory
         from core.services.curriculum_domain_config import create_lp_sub_services
 
         subs = create_lp_sub_services(
@@ -312,7 +311,7 @@ class LpService:
         return await self.ps_service.list_steps(path_uid, limit)
 
     # ============================================================================
-    # AGGREGATION METHODS — extracted from pathways_ui.py route handlers
+    # AGGREGATION METHODS — the pathways pages' reads (through PathwaysOrchestrator)
     # ============================================================================
 
     def _calculate_path_progress(
@@ -474,9 +473,8 @@ class LpService:
         user_progress: Any | None,
     ) -> Result[dict[str, Any]]:
         """Get learning analytics data from user's knowledge profile."""
-        # NOTE: "needs_review" / "struggling" keys removed (SKUEL030 tranche 3) —
-        # they counted UserKnowledgeProfile sets fed by writer-less
-        # :NEEDS_REVIEW / :STRUGGLING_WITH edge reads, so both were always 0.
+        # No "needs_review" / "struggling" keys: nothing writes a :NEEDS_REVIEW or
+        # :STRUGGLING_WITH edge, so there is no signal to count (see UserProgressBackend).
         analytics: dict[str, Any] = {
             "concepts_mastered": 0,
             "in_progress": 0,

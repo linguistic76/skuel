@@ -75,7 +75,7 @@ async def compose_services(
         neo4j_adapter: Database adapter (satisfies GraphPort) - REQUIRED,
         event_bus: Event bus adapter (optional, will create default if None),
         config: UnifiedConfig for accessing configuration (optional, will load if None)
-        prometheus_metrics: PrometheusMetrics for instrumentation (optional — January 2026)
+        prometheus_metrics: PrometheusMetrics for instrumentation (optional)
         metrics_cache: MetricsCache for performance tracking (optional)
 
     Returns:
@@ -209,7 +209,7 @@ async def compose_services(
         # Create vector indexes for semantic search (FULL tier only — ADR-043).
         # CORE tier has no embeddings, so vector indexes are unnecessary. At FULL
         # tier a missing vector index means db.index.vector.queryNodes() returns
-        # zero results — Askesis RAG silently degrades to graph-only (Gap #6).
+        # zero results — Askesis RAG silently degrades to graph-only.
         if tier.ai_enabled:
             vector_result = await schema_manager.sync_vector_indexes(
                 entity_labels=list(EmbeddingGeometry.INDEX_LABELS),
@@ -266,11 +266,11 @@ async def compose_services(
         # SCHEMA-CHANGE MONITORING (opt-in — NEO4J_SCHEMA_MONITORING)
         # ========================================================================
         # Baseline the schema-change detector against the schema we just synced,
-        # then start its background poll. On drift it invalidates the adapter's
-        # query-optimization caches (see core/services/schema_change_detector.py).
+        # then start its background poll. On drift it logs the change and records
+        # it in its migration history (see core/services/schema_change_detector.py).
         # OFF by default: CORE tier spins up no background workers
         # (docs/architecture/GRACEFUL_DEGRADATION_ARCHITECTURE.md). Non-fatal —
-        # monitoring is an optimization, never a correctness requirement.
+        # monitoring reports drift; no correctness depends on it.
         if config.database.schema_monitoring_enabled:
             interval = config.database.schema_monitoring_interval
             monitor_result = await neo4j_adapter.initialize_schema_monitoring(
@@ -339,13 +339,13 @@ async def compose_services(
         ps_backend = backends["ps_backend"]
         ku_backend = backends["ku_backend"]
         principles_backend = backends["principles_backend"]
-        # reflection_backend shelved (2026-03-28)
+        # reflection_backend: built, not unpacked — PrinciplesReflectionService is shelved
         choices_backend = backends["choices_backend"]
         progress_backend = backends["progress_backend"]
         user_entry_backend = backends["user_entry_backend"]
         activity_report_backend = backends["activity_report_backend"]
         askesis_backend = backends["askesis_backend"]
-        # Activity template backends (Phase 4 — PsEngagementService)
+        # Activity template backends (read by PsEngagementService)
         task_template_backend = backends["task_template_backend"]
         goal_template_backend = backends["goal_template_backend"]
         habit_template_backend = backends["habit_template_backend"]
@@ -382,12 +382,12 @@ async def compose_services(
         # User relationship backend (pinning, following, etc.)
         user_relationships = backends["user_relationship_backend"]
 
-        # Create graph-native authentication service (January 2026)
+        # Create graph-native authentication service
         # Sessions stored in Neo4j with bcrypt password hashing; reuses the
         # app-wide SessionBackend created above the startup cleanup
         from core.auth.graph_auth import GraphAuthService
 
-        # Email service for password reset (March 2026, tier-gated May 2026)
+        # Email service for password reset
         # Gated by EMAIL_ENABLED to match the embeddings pattern: opt-in via flag,
         # fail-fast on missing credential when opted in. Default off keeps local-dev
         # quiet. graph_auth handles email_service=None — password reset returns
@@ -423,17 +423,17 @@ async def compose_services(
         logger.info("✅ GraphAuthService created (graph-native authentication)")
 
         # Create user context service (context-aware intelligence)
-        # NOTE: UserContextBuilder now owns user resolution (Option A architecture, Nov 2025)
-        # This eliminates repetitive user lookup in every service method.
+        # UserContextBuilder resolves the user itself (through user_service), so its
+        # build() takes only a user_uid.
         #
-        # ONE builder (July 2026): UserService constructs THE app-wide
-        # UserContextBuilder in its __init__ (it needs user_service=self for user
-        # resolution — a true circular dependency, so the builder can't be built
-        # first and injected). Compose REUSES that instance everywhere. A second
-        # compose-level builder here previously shadowed it: _intelligence_hub
-        # post-wired zpd_service/ps_engagement onto the compose copy only, so
-        # UserService.get_rich_unified_context (the production daily-plan path)
-        # never ran the ZPD capstone — zpd_assessment was always None.
+        # ONE builder: UserService constructs THE app-wide UserContextBuilder in its
+        # __init__ (it needs user_service=self for user resolution — a true circular
+        # dependency, so the builder can't be built first and injected). Compose
+        # REUSES that instance everywhere: _intelligence_hub post-wires
+        # zpd_service/ps_engagement onto it, so a second compose-level builder would
+        # miss that wiring, and UserService.get_rich_unified_context (the production
+        # daily-plan path) would never run the ZPD capstone
+        # (tests/unit/services/test_user_context_builder_wiring.py holds it).
         from core.services.user import UserContextService
 
         context_builder = user_service.context_builder
@@ -498,8 +498,8 @@ async def compose_services(
         # ========================================================================
         # ACTIVITY DOMAIN SERVICES (6) - Unified creation
         # ========================================================================
-        # Cross-domain query service — graph-direct cross-domain reads
-        # (replaces the "fetch all of A, fetch all of B, loop in Python" pattern)
+        # Cross-domain query service — graph-direct cross-domain reads (one graph
+        # query, not "fetch all of A, fetch all of B, loop in Python")
         from core.services.cross_domain import CrossDomainQueryService
 
         cross_domain_query = CrossDomainQueryService(cross_domain_backend)
@@ -513,7 +513,7 @@ async def compose_services(
             goals_backend=goals_backend,
             choices_backend=choices_backend,
             principles_backend=principles_backend,
-            # reflection_backend removed — PrinciplesReflectionService shelved (2026-03-28)
+            # no reflection_backend: PrinciplesReflectionService is shelved
             graph_intelligence=graph_intelligence,
             cross_domain_query=cross_domain_query,
             event_bus=event_bus,
@@ -559,7 +559,6 @@ async def compose_services(
         logger.info("✅ Core services created (Finance + event bus wiring)")
 
         # Note: TranscriptionService is already created in core_services with Deepgram wiring
-        # Note: MarkdownSyncService DELETED (January 2026) - use UnifiedIngestionService
 
         # Create knowledge components using 100% dynamic backend pattern
         # IMPORTANT: chunking_service AND content_adapter must be created BEFORE
@@ -602,7 +601,7 @@ async def compose_services(
         # wired unconditionally, and every activity service
         # here holds the real bus at CORE too. Withholding it from ingestion
         # alone would make the vault door the single write path that does not
-        # cascade at $0 (Codex #1290).
+        # cascade at $0.
         from core.services.ingestion import UnifiedIngestionService
 
         unified_ingestion = UnifiedIngestionService(
@@ -616,12 +615,12 @@ async def compose_services(
             embeddings_enabled=tier.ai_enabled,
         )
 
-        # Batch chunk regeneration (Phase 2, May 2026) — admin tool used when
+        # Batch chunk regeneration — admin tool used when
         # CHUNKING_ALGORITHM_VERSION changes or chunks drift from their source.
         # event_bus is wired only in FULL tier; in CORE the embedding worker
         # isn't running, so publishing ChunkEmbeddingRequested would be a
         # queue-with-no-listener. CORE-tier regen produces fresh chunks; admins
-        # sweep embeddings separately via migrate_chunk_embeddings.py.
+        # fill their embeddings separately (./dev embed-backfill).
         from core.services.chunks.batch_chunking_service import BatchChunkingService
 
         batch_chunking_service = BatchChunkingService(
@@ -657,7 +656,7 @@ async def compose_services(
                 # Askesis's RAG LLMService routes through the multi-provider caller
                 # (chat_clients.caller): modern gpt-4o default, overridable per call —
                 # Claude becomes reachable the moment ANTHROPIC_API_KEY is wired, no
-                # code change. LLMService holds no SDK or credential (W1).
+                # code change. LLMService holds no SDK or credential (ADR-063).
                 chat_clients = create_chat_client()
                 llm_config = LLMConfig(
                     provider=LLMProvider.OPENAI,
@@ -691,7 +690,7 @@ async def compose_services(
         )
         logger.info("✅ Learning services created")
 
-        # Build template + engagement layer (Phase 4 — PS+Activity Templates).
+        # Build template + engagement layer (PS+Activity Templates).
         from services_bootstrap._template_services import _create_template_services
 
         template_services = _create_template_services(
@@ -718,7 +717,7 @@ async def compose_services(
         vector_search_service = learning_services["vector_search_service"]
 
         # ========================================================================
-        # CREATE BACKGROUND WORKERS (January 2026)
+        # CREATE BACKGROUND WORKERS
         # ========================================================================
 
         # Create embedding background worker (async embedding generation for all activity domains)
@@ -746,11 +745,11 @@ async def compose_services(
             logger.info("⏭️  Embedding background worker skipped (embeddings_service not available)")
 
         # ========================================================================
-        # CREATE LATERAL RELATIONSHIP SERVICES (January 2026)
+        # CREATE LATERAL RELATIONSHIP SERVICES
         # ========================================================================
         # Core lateral relationships infrastructure - foundational graph architecture
         # Enables explicit modeling of sibling, cousin, dependency, and semantic relationships
-        # across all 8 hierarchical domains (Tasks, Goals, Habits, Events, Choices, Principles, KU, PS, LP)
+        # across all 9 domains (Tasks, Goals, Habits, Events, Choices, Principles, KU, PS, LP)
 
         from core.services.lateral_relationships import LateralRelationshipService
 
@@ -768,8 +767,8 @@ async def compose_services(
         askesis_core_service = AskesisCoreService(backend=askesis_backend)
         logger.info("✅ Askesis core service created (CRUD operations)")
 
-        # NOTE: Askesis service now created in after intelligence_factory is available
-        # This eliminates post-construction wiring (January 2026 architecture evolution)
+        # The Askesis service is built in _create_intelligence_hub (below), once the
+        # intelligence factory exists; the SearchRouter is wired onto it after that.
 
         # Wire AI services into domain facades (ADR-024, ADR-043)
         _wire_ai_services(
@@ -957,9 +956,8 @@ async def compose_services(
         instruction_resolver = InstructionResolver()
         logger.info("✅ InstructionResolver created")
 
-        # Batch transcription service (Tier 1: audio → txt) — FULL tier only.
-        # Tier 2 (BatchProcessingService) retired with ADR-054 Commit 6a — the
-        # LLM-driven txt→md path now lives inside UserEntryProcessingService.
+        # Batch transcription service (audio → txt) — FULL tier only. The
+        # LLM-driven txt→md path is UserEntryProcessingService's (ADR-054).
         batch_transcription = None
         if core_services["deepgram_adapter"]:
             from core.services.transcription import BatchTranscriptionService
@@ -986,8 +984,8 @@ async def compose_services(
         )
         logger.info("✅ LearningLoopQueryService created (UserEntry read-side peer)")
 
-        # ADR-054 — UserEntry facade + processing dispatcher (the successor to
-        # the former submissions + journal services).
+        # ADR-054 — UserEntry facade + processing dispatcher: one service for
+        # submissions and journals.
         from core.services.user_entry import UserEntryProcessingService, UserEntryService
 
         user_entry_service = UserEntryService(
@@ -996,7 +994,7 @@ async def compose_services(
             interaction_service=interaction_service,
             event_bus=event_bus,
             group_service=group_service,
-            user_service=user_service,  # Role gate for visibility=PUBLIC (Finding 2)
+            user_service=user_service,  # Role gate for visibility=PUBLIC
         )
 
         # Create revised exercise service (four-phase learning loop)
@@ -1050,9 +1048,9 @@ async def compose_services(
             logger.info("⏭️  DSL bridge skipped (intelligence tier: CORE) — parser-only extraction")
 
         # Canon retrieval: draws curated book passages from the walled reference
-        # shelf to voice-infuse a summoned journal stage (Phase 3), and the
+        # shelf to voice-infuse a summoned journal stage, and the
         # user's own non-private vault notes via the owner-scoped content chunk
-        # index (canon P3 — two substrates, two ports, one contract). FULL tier
+        # index (two substrates, two ports, one contract). FULL tier
         # only — without embeddings there is no query vector, so it stays None
         # and the journal degrades to ungrounded. The reference adapter is NOT
         # wired into SearchRouter (that omission is the isolation guarantee).
@@ -1143,7 +1141,7 @@ async def compose_services(
         # extract_activities` periodic note auto-extracts its `- [ ]` lines into
         # Tasks on ingest (ADR-069). Same late-binding pattern as
         # `unified_ingestion.user_entry_service` above — `unified_ingestion` is
-        # built earlier (:588), the processor depends on it, so this closes the
+        # built earlier, the processor depends on it, so this closes the
         # cycle without a circular import.
         unified_ingestion.user_entry_processor = user_entry_processor
 
@@ -1176,9 +1174,10 @@ async def compose_services(
         _personal_owner = UserUID(config.vault.personal_vault_owner_uid)
 
         # Resources/ is the raw reference library (full book texts, no `type:`
-        # frontmatter) — DELIBERATELY walled, permanently (Arc D ruling
-        # 2026-07-03: descriptor-only). Resource nodes are ingested from small
-        # descriptor .md files elsewhere in the content vault (`Res/`); the raw
+        # frontmatter) — DELIBERATELY walled, permanently (Arc D ruling,
+        # descriptor-only: docs/roadmap/done/resources-reference-library.md).
+        # Resource nodes are ingested from small descriptor .md files elsewhere
+        # in the content vault (`Res/`); the raw
         # texts stay reference-only on disk. Full-text ingestion (bodies →
         # chunks → embeddings, one-Resource-many-files design) is a possible
         # later capability with its own design pass — do not remove this wall
@@ -1202,7 +1201,7 @@ async def compose_services(
         )
 
         # Personal-vault transport (ADR-075 Decision 6). Fail-fast on an
-        # unknown value; "filesystem" (default) keeps Stage 1 byte-for-byte.
+        # unknown value; "filesystem" (the default) is ADR-075's Stage 1.
         # The content vault above is server-local by definition and stays
         # filesystem regardless.
         _vault_transport = config.vault.validated_transport()
@@ -1215,7 +1214,8 @@ async def compose_services(
 
             The wall is fail-closed (knowledge/ + notes + je_pro doorway folders) and
             code-sourced — NOT read from the ambient SKUEL_VAULT_SYNC_ALLOWED_DIRS
-            env var, which used to shadow .env and silently wall off a folder.
+            env var: an exported value would shadow .env and could silently wall off
+            a folder.
 
             On the ``local_agent`` transport (ADR-075) the bridge speaks to the
             user's connected agent instead of the local disk, and ``root``
@@ -1235,7 +1235,7 @@ async def compose_services(
                 # Server-side top-level folder names scope the pull + its
                 # deletion sweep. A personal wall is always the doorway set:
                 # validate_roots() rejects any personal root that overlaps
-                # INGESTION_PATH (Kody #531, ADR-070 Decision 11).
+                # INGESTION_PATH (ADR-070 Decision 11).
                 allowed_folders = frozenset(
                     d.relative_to(resolved_root).parts[0]
                     for d in allowlist.allowed_dirs
@@ -1288,7 +1288,7 @@ async def compose_services(
         )
         # Give the ingestion mechanism the registry so the OWNER of USER_OWNED
         # entities is resolved from the vault a file lives in (by-path), identical
-        # across every ingest surface (dashboard / reconciler / script / watcher).
+        # across every ingest surface.
         unified_ingestion.vault_registry = vault_registry
         vault_reconciler = VaultReconciler(
             registry=vault_registry,
@@ -1374,8 +1374,7 @@ async def compose_services(
         )
         logger.info("✅ Orchestration services created")
 
-        # ADR-054: the former SubmissionsOrchestrator + JournalOrchestrator are retired.
-        # UserEntryOrchestrator is the sole facade for submissions + journals.
+        # UserEntryOrchestrator is the sole facade for submissions + journals (ADR-054).
         from core.orchestrator.user_entry_orchestrator import UserEntryOrchestrator
         from core.services.report import ReportRelationshipService
 
@@ -1440,7 +1439,7 @@ async def compose_services(
         )
         logger.info("✅ Admin Orchestrator created")
 
-        # Prerequisite-edge suggestions (Discovery Analytics PR 4) — read-only
+        # Prerequisite-edge suggestions — read-only
         # candidate backend; the queue shows each pair's ready Edge YAML for the
         # admin to copy into the vault, and writes nothing (ADR-091 N3).
         # Tier-independent construction: llm_service is None on CORE, where the
@@ -1553,7 +1552,7 @@ async def compose_services(
 
         # Post-wire goals_service into habits (cross-domain dependency)
         activity_services["habits"].goals_service = activity_services["goals"]
-        # HabitsGoalAnalyticsService shelved (2026-03-28)
+        # HabitsGoalAnalyticsService is shelved — no goal analytics to wire
         logger.info("✅ HabitsService wired with GoalsService")
 
         # Post-wire habits_service into goals intelligence (cross-domain dependency)
@@ -1609,15 +1608,13 @@ async def compose_services(
             form_templates=form_template_service,  # General-purpose form templates
             form_submissions=form_submission_service,  # User form submissions
             interaction_service=interaction_service,  # User Interaction Contract
-            # Batch transcription (Tier 1). Tier 2 BatchProcessingService retired
-            # in ADR-054 Commit 6a — lives inside UserEntryProcessingService now.
+            # Batch transcription (audio → txt); txt→md is UserEntryProcessingService's
             batch_transcription=batch_transcription,
             # Group & Teaching (ADR-040: Teacher exercise workflow)
             groups=group_service,
             teacher_review=teacher_review_service,
             # Notifications
             notifications=notification_service,
-            # Note: audio_service removed (Dec 2025) - use transcription service directly
             # Sharing
             sharing=unified_sharing_service,  # Cross-domain sharing and visibility control
             # UserEntry (ADR-054) — unified user-authored content
@@ -1627,13 +1624,12 @@ async def compose_services(
             vault_reconciler=vault_reconciler,
             # Progress report
             progress_report_generator=progress_generator,
-            # Activity report + review queue (March 2026 refactor)
+            # Activity report + review queue
             activity_report=activity_report_service,
             review_queue=review_queue_service,
             # System
-            # Note: sync field removed (January 2026) - use unified_ingestion
             unified_ingestion=unified_ingestion,  # ADR-014: Merged MD + YAML ingestion
-            batch_chunking_service=batch_chunking_service,  # Phase 2 admin tool
+            batch_chunking_service=batch_chunking_service,  # admin re-chunking tool
             calendar=calendar_service,
             system=system_service,
             admin_stats=admin_stats_service,
@@ -1642,23 +1638,22 @@ async def compose_services(
             # User management
             user=user_service,
             user_relationships=user_relationships,  # UserRelationshipBackend (pinning, following)
-            graph_auth=graph_auth,  # Graph-native authentication (January 2026)
-            context=context_service,  # Context-aware intelligence (NEW: 2025-11-18)
+            graph_auth=graph_auth,  # Graph-native authentication
+            context=context_service,  # Context-aware intelligence
             # Learning services
             user_progress=learning_services["user_progress"],
-            # unified_progress DELETED (January 2026) - use user_progress
             lp=learning_services["learning_paths"],  # ku, ps, lp short-name consistency
             ps=learning_services["ps"],  # ku, ps, lp short-name consistency
-            ps_engagement=template_services["ps_engagement"],  # PS+Activity lifecycle (Phase 4)
-            # PS+Activity Template CRUD services (Phase 5 — May 2026)
+            ps_engagement=template_services["ps_engagement"],  # PS+Activity lifecycle
+            # PS+Activity Template read services
             task_templates=template_services["task_templates"],
             goal_templates=template_services["goal_templates"],
             habit_templates=template_services["habit_templates"],
             event_templates=template_services["event_templates"],
             choice_templates=template_services["choice_templates"],
             principle_templates=template_services["principle_templates"],
-            askesis=None,  # Created in PHASE 4 after intelligence_factory (January 2026)
-            askesis_core=askesis_core_service,  # Priority 1.1: CRUD operations for Askesis AI
+            askesis=None,  # Set by _create_intelligence_hub, after the intelligence factory
+            askesis_core=askesis_core_service,  # CRUD operations for Askesis AI
             # Infrastructure
             graph_adapter=neo4j_adapter,
             event_bus=event_bus,
@@ -1669,7 +1664,7 @@ async def compose_services(
             uid_census_backend=backends["uid_census_backend"],  # graph-health poller
             stored_value_census_backend=backends["stored_value_census_backend"],  # same poller
             insight_store=insight_store,  # Event-driven insights
-            # GenAI services (Neo4j native - January 2026)
+            # Embeddings + vector search (ADR-068)
             embeddings_service=embeddings_service,
             vector_search_service=vector_search_service,
             # Background worker
@@ -1726,7 +1721,7 @@ async def compose_services(
         )
 
         # ========================================================================
-        # CREATE SEARCH ROUTER (One Path Forward, January 2026)
+        # CREATE SEARCH ROUTER
         # ========================================================================
         # SearchRouter = THE path for all search. No fallback needed.
         # Activity Domains → graph_aware_faceted_search()
@@ -1736,7 +1731,7 @@ async def compose_services(
 
         # Explicit DI: each keyword matches the Services field of the same name
         # (the invariant test_search_router_registry pins), so a container
-        # rename can no longer silently strand a domain out of search.
+        # rename cannot silently strand a domain out of search.
         search_router = SearchRouter(
             tasks=services.tasks,
             goals=services.goals,
@@ -1761,7 +1756,7 @@ async def compose_services(
         logger.info("✅ SearchRouter created (One Path Forward)")
 
         # Post-wire SearchRouter onto Askesis's ContextRetriever — chunk (RAG)
-        # retrieval flows through the router (Scoped Ask, PR2). Askesis is built
+        # retrieval flows through the router (Scoped Ask). Askesis is built
         # before the router (FULL tier only), so this is a post-construction wire.
         # services.askesis is protocol-typed (AskesisOperations); narrow to the
         # concrete facade to reach its internal context_retriever.
@@ -1781,7 +1776,7 @@ async def compose_services(
             "services.context_intelligence": services.context_intelligence,
             "services.search_router": services.search_router,
             "form_submission_service.sharing_service": form_submission_service.sharing_service,
-            # habits.goal_analytics shelved (2026-03-28)
+            # habits.goal_analytics: shelved, not wired
         }
         # Askesis is FULL-tier only (None in CORE) — only assert its wiring when present.
         if isinstance(services.askesis, AskesisService):

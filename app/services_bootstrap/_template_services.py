@@ -1,4 +1,4 @@
-"""Template + engagement service builder (Phases 4-5 of PS+Activity Templates).
+"""Template + engagement service builder (PS+Activity Templates).
 
 Holds the wiring for the 6 Activity Template read services and
 :class:`PsEngagementService`. Kept separate from
@@ -78,14 +78,12 @@ def _create_template_services(
 ) -> TemplateServices:
     """Construct the template + engagement layer.
 
-    Builds (Phase 5):
+    Builds:
     - 6 ``*TemplateService`` read services — one per Activity Template kind.
       Each reads the templates attached to a PathStep through the shared
       attachment backend and holds nothing else. Templates are vault-authored.
       The template backends go to the engagement service, which loads a
       PathStep's templates to spawn from them.
-
-    Builds (Phase 4):
     - ``ps_engagement``: PsEngagementService — 3-transition lifecycle facade.
     """
     from core.services.ps.ps_prerequisite_gate import PsPrerequisiteGate

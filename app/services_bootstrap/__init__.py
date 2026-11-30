@@ -1,8 +1,8 @@
 """SKUEL Service Bootstrap Package — composition root for all domain services.
 
-Decomposes the service wiring into domain-specific modules while maintaining
-a single entry point via compose_services(). All external callers continue
-to use ``from services_bootstrap import Services, compose_services``.
+The service wiring is split into domain-specific modules behind one entry
+point, compose_services(); callers import
+``from services_bootstrap import Services, compose_services``.
 
 Modules:
     _container.py         — Services dataclass + cleanup
@@ -10,6 +10,7 @@ Modules:
     _core_services.py     — Finance, Transcription, Orchestration, Advanced
     _activity_services.py — 6 Activity Domain facades
     _learning_services.py — PS, KU, LP, embeddings
+    _template_services.py — Activity Template read services + PsEngagementService
     _ai_wiring.py         — Conditional AI service wiring (FULL tier)
     _event_wiring.py      — 45+ event bus subscriptions
     _intelligence_hub.py  — UserContextIntelligence, ZPD, Askesis

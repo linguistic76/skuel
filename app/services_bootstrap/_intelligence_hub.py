@@ -98,7 +98,7 @@ def _create_intelligence_hub(
     context_builder.ps_engagement_service = services.ps_engagement
     logger.info("✅ PsEngagementService wired to UserContextBuilder (ADR-059)")
 
-    # ── ZPD Service (March 2026 — pedagogical core of Askesis) ──────────────
+    # ── ZPD Service (pedagogical core of Askesis) ───────────────────────────
     # Gated by INTELLIGENCE_TIER=FULL — requires behavioral signals from
     # choices + habits intelligence services.
     # Returns empty assessment (not an error) when curriculum graph < 3 KUs.
@@ -188,7 +188,7 @@ def _create_intelligence_hub(
     logger.info("✅ UserService wired with intelligence factory")
 
     # ── Askesis service — FULL tier only (no degraded mode) ─────────────────
-    # March 2026: Gated behind tier.ai_enabled — Askesis requires all AI deps
+    # Gated behind tier.ai_enabled — Askesis requires all AI deps
     if tier.ai_enabled:
         from core.services.askesis_citation_service import AskesisCitationService
         from core.services.askesis_factory import create_askesis_service

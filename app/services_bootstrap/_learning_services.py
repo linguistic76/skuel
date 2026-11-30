@@ -77,17 +77,14 @@ def _create_learning_services(
         except Exception as e:  # safety-net: surface FULL-tier embedding init failure loudly
             # Fail-fast per CLAUDE.md "Fail-Fast Dependency Philosophy": FULL tier promises
             # vector search to downstream services (Askesis, intelligence). Silently degrading
-            # leaves the system in a half-on state where Askesis exists but produces
-            # graph-only answers — exactly the silent fallback Gap #6 calls out.
+            # would leave the system in a half-on state where Askesis exists but produces
+            # graph-only answers.
             logger.error(f"FULL-tier embedding services failed to initialize: {e}")
             raise RuntimeError(
                 "FULL-tier bootstrap requires embedding services. "
                 "Set INTELLIGENCE_TIER=core to run without vector search, or fix the "
                 f"underlying init error: {e}"
             ) from e
-
-    # NOTE: LpIntelligenceService now created internally by LpService (January 2026)
-    # See LpService.__init__ for intelligence creation pattern (unified with other domains)
 
     # Create atomic Ku service (lightweight ontology/reference nodes)
     from core.services.ku_service import KuService
@@ -100,7 +97,6 @@ def _create_learning_services(
 
     # Create progress services
     user_progress = UserProgressService(backends["user_progress_backend"])
-    # Note: unified_progress DELETED (January 2026) - use user_progress or UserContextBuilder
 
     # Create path step service (PS operations)
     # PsBackend and PsIntelligenceBackend come from create_all_backends and are
@@ -120,7 +116,7 @@ def _create_learning_services(
     )
 
     # Create path service (LP operations - delegates PS operations to PsService)
-    # January 2026: Intelligence created internally (unified with other domains)
+    # LpService builds its own intelligence service, through its sub-service factory
     # Backend from create_all_backends — core services never import adapters
     learning_paths = LpService(
         backend=backends["lp_backend"],

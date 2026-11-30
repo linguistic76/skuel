@@ -616,9 +616,8 @@ def _wire_event_subscribers(
     )
     logger.info("✅ PrincipleEventHandlerService subscribed to PrincipleConflictRevealed")
 
-    # NOTE: MOC intelligence subscription removed (January 2026)
-    # MOC is Entity-based - intelligence operations happen through Entity ORGANIZES relationships
-    # MapOfContentUpdated event type is deprecated - MOC changes are Entity changes
+    # No MOC subscription: a MOC is any Entity with ORGANIZES edges, not a type of
+    # its own, so there is no MOC event to subscribe to.
 
     logger.info(
         "✅ Domain intelligence event subscriptions wired (8 handlers): "
