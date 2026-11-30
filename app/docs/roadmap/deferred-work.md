@@ -161,7 +161,7 @@ renders them as a table in Obsidian, and a session derives the same table with
 
 ## History-in-Code Sweep — the finder is built, the sweep is the queue
 
-[History-in-Code Sweep — the finder is built, the sweep is the queue](history-in-code-sweep.md) — The finder ships advisory over code AND prose (`--docs`); the queue is its output plus the month-name dates it does not count (one grep), worked one file or cluster per PR, the why moved to the record, never deleted.
+[History-in-Code Sweep — the finder is built, the sweep is the queue](history-in-code-sweep.md) — The finder ships advisory over code AND prose (`--docs`); the queue is its output, ISO and month-name dates alike, worked one file or cluster per PR, the why moved to the record, never deleted.
 
 ## Symbol Claims in Docs — the queue, and the instrument that would order it
 

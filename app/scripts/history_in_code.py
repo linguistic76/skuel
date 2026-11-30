@@ -39,7 +39,9 @@ it carries in this order):
 
 - ``pr_tag``   an arc-internal tag: ``PR-3``, ``(PR #1241``
 - ``pr_ref``   a bare PR number: ``#965`` (3–4 digits, not inside a path or a word)
-- ``date``     ``2026-08`` / ``2026-08-06``
+- ``date``     ``2026-08`` / ``2026-08-06``, or a month's name before a 20xx year —
+               full or abbreviated, in any case, a day between or none:
+               ``January 2026`` · ``Nov 2025`` · ``October 24, 2025``
 - ``phrase``   used to · no longer · formerly · previously · was/were deleted ·
                was/were removed · stopped ‹verb›ing · fixed/since/until 20xx
 
@@ -99,11 +101,26 @@ from markdown_fences import (  # type: ignore[import-not-found]
 # Tests and scripts/ are out: tests carry rationale legitimately, scripts are CLI prose.
 DEFAULT_SCOPE: tuple[str, ...] = ("core", "adapters", "ui", "services_bootstrap")
 
+# A month's name, full or abbreviated; the `date` pattern reads it in any case.
+MONTH_NAMES = (
+    "January|February|March|April|May|June|July|August|September|October|November|December"
+    "|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec"
+)
+
 # Order = dominance order: the first category a line carries names it.
 SIGNALS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("pr_tag", re.compile(r"\bPR-\d\b|\(PR #\d+")),
     ("pr_ref", re.compile(r"(?<![\w/])#\d{3,4}\b")),
-    ("date", re.compile(r"\b20\d\d-\d\d(?:-\d\d)?\b")),
+    (
+        "date",
+        # ISO, or a month's name before the year with a day between or none. The name
+        # ends at a word boundary and the year follows a space, so ``Maybe 2026`` and a
+        # bare ``(2025)`` are not dates.
+        re.compile(
+            r"\b20\d\d-\d\d(?:-\d\d)?\b"
+            rf"|\b(?i:{MONTH_NAMES})\.?(?: \d{{1,2}}(?:st|nd|rd|th)?,?)? 20\d\d\b"
+        ),
+    ),
     (
         "phrase",
         # Two grammar rulings inside the case-insensitive net: ``used to`` counts only

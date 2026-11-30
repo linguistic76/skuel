@@ -10,6 +10,7 @@ reported, a bad path is a usage error — are pinned so they remain decisions.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import textwrap
 from pathlib import Path
@@ -152,6 +153,161 @@ def test_date_typed_field_docstring_is_reported_by_design() -> None:
 
 def test_default_scope_excludes_tests_and_scripts() -> None:
     assert hic.DEFAULT_SCOPE == ("core", "adapters", "ui", "services_bootstrap")
+
+
+# ============================================================================
+# MONTH-NAME DATES — the `date` category's second form
+# ============================================================================
+
+# Each shape as the default scope carries it: a full month name, capitals, an
+# abbreviation with or without its period, a day between month and year (with or
+# without its comma or ordinal), and a day before the month.
+MONTH_NAME_DATES = [
+    "Created: January 2026",
+    "ARCHITECTURE DECISION (December 2025):",
+    "MAP OF CONTENT EVENTS - REMOVED JANUARY 2026",
+    "Base protocols - Core type contracts (ISP-compliant - streamlined Nov 2025)",
+    "USER SUBSTANCE & CONTEXTUAL EVALUATION (Migrated Jan. 2026)",
+    "Sept 2026 cleanup of the enum module",
+    "Implementation Date: October 24, 2025",
+    "CONTEXT-FIRST PATTERN HELPERS (November 26 2025)",
+    "Wired on November 27th, 2025",
+    "Measured 27 November 2025",
+]
+
+
+@pytest.mark.parametrize("line", MONTH_NAME_DATES)
+def test_a_month_name_date_is_a_date_hit_in_a_comment_and_a_docstring(line: str) -> None:
+    """Through the file reader: the comment comes from tokenize, the docstring from ast."""
+    hits = _hits(f'# {line}\ndef f():\n    """{line}"""\n')
+    assert [(h.lineno, h.kind, h.categories) for h in hits] == [
+        (1, "comment", ("date",)),
+        (3, "docstring", ("date",)),
+    ]
+
+
+# Shapes the category leaves: a year with no month, a month with no year, a quarter,
+# and a word that only begins with a month's name.
+NOT_A_MONTH_NAME_DATE = [
+    "Research: Smith et al. (2023) - Learning sequence analysis",
+    "the label of the specific period (Quarterly vs Q3 2026)",
+    "the weekly digest ships in May",
+    "Maybe 2026 is the year the index is split",
+    "Decimals 2025 places, rounded half even",
+]
+
+
+@pytest.mark.parametrize("line", NOT_A_MONTH_NAME_DATE)
+def test_a_year_without_a_month_name_before_it_is_not_a_date_hit(line: str) -> None:
+    assert _hits(f"# {line}\n") == []
+
+
+def test_a_month_name_date_on_a_pointer_line_is_not_a_hit() -> None:
+    """The pointer rule holds whatever date shape the record's title carries."""
+    hits = _hits(
+        '''
+        # See: docs/roadmap/done/x.md (January 2026)
+        # Backend: KuBackend.get_path_steps_using (Nov 2025)
+
+        def f():
+            """See: ADR-031 (October 24, 2025)"""
+        '''
+    )
+    assert hits == []
+
+
+def test_a_month_name_in_a_string_or_log_message_is_not_read() -> None:
+    hits = _hits(
+        """
+        LABEL = "September 2026"
+
+        def f(period):
+            logger.info(f"report for {period} (counted through Sep 12, 2026)")
+            return "Created: January 2026"
+        """
+    )
+    assert hits == []
+
+
+def test_a_month_name_date_and_a_phrase_on_one_line_count_once_each() -> None:
+    hits = _hits("# NOTE: MOC events were removed January 2026 (#1054)\n")
+    assert [h.categories for h in hits] == [("pr_ref", "date", "phrase")]
+
+
+def test_a_period_label_format_docstring_is_reported_by_design() -> None:
+    """The month-name twin of the date-typed-field false positive: listed, not
+    special-cased."""
+    hits = _hits(
+        '''
+        def label_through():
+            """The period as a sentence names it: "September 2026", or
+            "September 2026 so far (counted through Sep 12, 2026)" for a partial one."""
+        '''
+    )
+    assert [(h.lineno, h.categories) for h in hits] == [(3, ("date",)), (4, ("date",))]
+
+
+def test_markdown_prose_reads_a_month_name_date_and_leaves_the_fence() -> None:
+    doc = (
+        "# P\n\n### January 2026: Mixin Decomposition\n\n```python\n# Created: January 2026\n```\n"
+    )
+    report = hic.scan_markdown(doc, "probe.md")
+    assert [(h.lineno, h.kind, h.categories) for h in report.hits] == [(3, "prose", ("date",))]
+
+
+def test_cli_counts_month_name_dates_through_each_reader(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A directory under the code reader walks ``.py`` only, so a Markdown file beside
+    the code is ``--docs``'s to count."""
+    (tmp_path / "m.py").write_text(
+        '"""Part of the facade decomposition (April 2026)."""\n'
+        "# Created: January 2026\n"
+        'LABEL = "September 2026"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "README.md").write_text(
+        "# R\n\n### January 2026: Mixin Decomposition\n", encoding="utf-8"
+    )
+    assert hic.main(["--json", str(tmp_path)]) == 0
+    code = json.loads(capsys.readouterr().out)
+    assert (code["files_scanned"], code["total_hits"], code["by_category"]["date"]) == (1, 2, 2)
+    assert hic.main(["--json", "--docs", str(tmp_path)]) == 0
+    docs = json.loads(capsys.readouterr().out)
+    assert (docs["files_scanned"], docs["total_hits"], docs["by_category"]["date"]) == (1, 1, 1)
+
+
+TOOL_DOC = hic.ROOT / "docs" / "tools" / "HISTORY_IN_CODE.md"
+
+
+def _doc_section_forms(heading: str) -> list[str]:
+    """The backticked spans between ``heading`` and the next heading of the tool doc."""
+    lines = TOOL_DOC.read_text(encoding="utf-8").splitlines()
+    start = lines.index(heading) + 1
+    end = next(i for i in range(start, len(lines)) if lines[i].startswith("#"))
+    return re.findall(r"`([^`]+)`", "\n".join(lines[start:end]))
+
+
+def test_every_form_the_tool_docs_date_row_names_is_a_date_hit() -> None:
+    """The Signals table is the category's specification, so a shape it names and the
+    finder does not count fails here."""
+    row = next(
+        line
+        for line in TOOL_DOC.read_text(encoding="utf-8").splitlines()
+        if line.startswith("| `date` |")
+    )
+    name, *forms = re.findall(r"`([^`]+)`", row)
+    assert name == "date"
+    assert len(forms) >= 6, forms
+    for form in forms:
+        assert "date" in hic.classify(form), form
+
+
+def test_every_shape_the_tool_doc_says_date_leaves_is_left() -> None:
+    forms = _doc_section_forms("### What `date` leaves")
+    assert len(forms) >= 3, forms
+    for form in forms:
+        assert "date" not in hic.classify(form), form
 
 
 # ============================================================================
