@@ -184,8 +184,8 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
      search page's seven types, none of which carries a pattern. It reads three names,
      `prerequisites`, `enables` and `supporting_goals`, each in the item shape the search
      produces (a neighbour's title is `<name>_title`), and three keys no search computes:
-     `prerequisites_met`, `learning_state` and `view_count`. With no `prerequisites_met` its
-     prerequisites badge states the count and makes no met / required claim. Of the three
+     `prerequisites_met`, `learning_state` and `view_count`. Unless `prerequisites_met` is `True`
+     or `False`, its prerequisites badge states the count and makes no met / required claim. Of the three
      names only `prerequisites` is generated, by the PathStep registry's `REQUIRES_STEP`
      pattern; `enables` and `supporting_goals` by nothing. Exercise and RevisedExercise
      generate names it does not read

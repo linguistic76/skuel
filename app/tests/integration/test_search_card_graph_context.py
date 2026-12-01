@@ -127,7 +127,7 @@ async def test_a_step_with_a_prerequisite_draws_its_count_and_title_and_no_claim
     boxes = context_boxes(_card_html(hits))
 
     assert [[(badge.text, badge.title) for badge in box] for box in boxes] == [
-        [("1 prerequisites", "Breathing basics")]
+        [("1 prerequisite", "Breathing basics")]
     ]
 
 
