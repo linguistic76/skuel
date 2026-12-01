@@ -204,13 +204,12 @@ def _tag_chip(tag: str, active_tag: str, in_overflow: bool) -> FT:
 
 
 # The catalog's sort vocabulary — the SINGLE source for both the dropdown
-# options and the route's clamp. RELEVANCE is deliberately absent: for a
+# options and the door's read. RELEVANCE is deliberately absent: for a
 # cross-domain (All Types) text query it is the one sort that bypasses the
 # pageable faceted sweep for SearchRouter._cross_domain_search's scored text
-# sweep (capped at ~limit//6 minimal records, no offset), starving the card grid
-# (the hole PR #669 closed). The route clamps any non-catalog sort — including
-# the RELEVANCE that SearchSortOrder.from_string yields for empty/unknown values
-# — back to LIBRARY_DEFAULT_SORT, so a crafted ?sort=relevance can't reopen it.
+# sweep (capped at ~limit//6 minimal records, no offset), starving the card grid.
+# The door (`_read_library_sort`, adapters/inbound/explore_ui.py) refuses any sort
+# outside this vocabulary, RELEVANCE included, with a bare 400.
 LIBRARY_SORT_CHOICES: list[tuple[str, str]] = [
     (SearchSortOrder.CREATED_DESC.value, "Newest First"),
     (SearchSortOrder.CREATED_ASC.value, "Oldest First"),
@@ -220,10 +219,10 @@ LIBRARY_SORT_CHOICES: list[tuple[str, str]] = [
 LIBRARY_SORT_VALUES = frozenset(value for value, _ in LIBRARY_SORT_CHOICES)
 
 # The library's browse default when no explicit sort is chosen. Shared with the
-# route so the pre-selected <option> and the route param default can't drift —
-# otherwise the rendered control would say one thing while blank-browse requests
-# sent another (a NOUS/tag/Load-more interaction would serialize the browser's
-# first <option>). Must be one of LIBRARY_SORT_CHOICES.
+# door, whose read answers it for a blank sort, so the pre-selected <option> and a
+# request with no sort can't drift — otherwise the rendered control would say one
+# thing while blank-browse requests sent another (a NOUS/tag/Load-more interaction
+# would serialize the browser's first <option>). Must be one of LIBRARY_SORT_CHOICES.
 LIBRARY_DEFAULT_SORT = SearchSortOrder.CREATED_DESC.value
 
 # Every named control in the library facet bar. Used to build the NOUS
@@ -305,16 +304,17 @@ def render_explore_search_panel(
     """
     nous_topics = nous_topics or []
     nous_subtopics = nous_subtopics or []
+    # An option value is a machine channel: the canonical EntityType value.
     type_options = [
         Option("All Types", value=""),
-        Option("Ku", value="ku"),
-        Option("Path Step", value="ps"),
+        Option("Ku", value=EntityType.KU.value),
+        Option("Path Step", value=EntityType.PATH_STEP.value),
     ]
 
     # SORT options from the shared catalog vocabulary; the default
     # (LIBRARY_DEFAULT_SORT) is pre-selected so blank-browse interactions serialize
     # it rather than the browser's first <option>. RELEVANCE is excluded by
-    # construction (see LIBRARY_SORT_CHOICES); the route clamps it defensively.
+    # construction (see LIBRARY_SORT_CHOICES), and the door refuses it.
     sort_options = [
         Option(label, value=value, **({"selected": True} if value == LIBRARY_DEFAULT_SORT else {}))
         for value, label in LIBRARY_SORT_CHOICES

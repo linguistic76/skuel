@@ -117,7 +117,10 @@ are untouched by it — they send their own `entity_types`. The library declares
 its scope at its entry point the same way: `LIBRARY_ENTITY_TYPES`
 (`adapters/inbound/explore_ui.py`, Ku + PathStep). Its type facet reads a word
 through `EntityType.from_string` and admits only those two types; a blank word is
-both, and any other word is a bare 400 before any search runs.
+both, and any other word is a bare 400 before any search runs. Its sort and
+learning-level facets read the same way: a sort outside the four the panel offers
+(`relevance` included) or a word that is not a `LearningLevel` value is a bare 400; a
+blank sort is newest first, a blank level every level.
 
 **See:** [`docs/roadmap/done/search-facet-redesign.md`](../roadmap/done/search-facet-redesign.md)
 — the closure record for the arc that set this scope.
@@ -1192,6 +1195,12 @@ user/vector-search/event-bus, each read from the same-named `Services` field.
 | `/search/results` | GET | `faceted_search(SearchRequest, user_uid)` |
 | `/api/search/unified` | POST | `advanced_search(SearchRequest)` |
 | `/api/search/intelligent` | GET | `intelligent_search(q, user_uid, limit)` — NL query with semantic filter extraction |
+
+`/api/search/unified` reads `entity_types` as a comma-separated list: each word is any
+spelling `EntityType.from_string` or `NonKuDomain.from_string` reads (`ps`, `knowledge`,
+`lp` included), and the router receives its canonical value. A word that names no type
+(`tasks`, plural) is a 400 that names it, and no search runs; a blank list is the
+cross-domain sweep (every searchable domain but UserEntry).
 
 ---
 

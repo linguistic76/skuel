@@ -132,6 +132,34 @@ def scope_to_search_page(request: SearchRequest) -> SearchRequest:
     return request.model_copy(update={"entity_types": requested or in_scope})
 
 
+def _read_entity_types(value: str) -> Result[list[EntityType | NonKuDomain]]:
+    """Read ``POST /api/search/unified``'s ``entity_types``: a comma-separated list of types.
+
+    A blank list is no filter (the router's cross-domain sweep). Each word is
+    read by ``EntityType.from_string`` or ``NonKuDomain.from_string``, so any spelling
+    either accepts names its type (aliases are input-only: ``ps`` is ``path_step``). A
+    word neither reads (``tasks``, plural) names no type, and the list is refused with a
+    validation error naming every such word: a list is searched as written or not at all.
+    """
+    named: list[EntityType | NonKuDomain] = []
+    outside: list[str] = []
+    for word in split_csv(value):
+        entity_type = EntityType.from_string(word) or NonKuDomain.from_string(word)
+        if entity_type is None:
+            outside.append(word)
+        else:
+            named.append(entity_type)
+    if outside:
+        return Result.fail(
+            Errors.validation(
+                "entity_types names no entity type: " + ", ".join(outside),
+                field="entity_types",
+                value=", ".join(outside),
+            )
+        )
+    return Result.ok(named)
+
+
 # ============================================================================
 # API FACTORY
 # ============================================================================
@@ -404,7 +432,9 @@ def create_search_api_routes(
 
         Args:
             query: Text search query
-            entity_types: Comma-separated entity types (ku,task,goal,habit,event,choice,principle)
+            entity_types: Comma-separated entity types (ku,task,goal,habit,event,choice,
+                principle); any spelling ``EntityType.from_string`` or
+                ``NonKuDomain.from_string`` reads; blank for the cross-domain sweep
             connected_to: UID of entity to traverse from (graph filter)
             relationship: Relationship type name (e.g., ENABLES, REQUIRES_KNOWLEDGE)
             direction: outgoing, incoming, or both
@@ -414,8 +444,9 @@ def create_search_api_routes(
             limit: Total result limit (default 50; above 200 is 200) — the router
                 derives each domain's budget from it
 
-        A blank query, a direction outside the three, or a ``tags_match_all`` /
-        ``limit`` that does not read (or a ``limit`` below 1) is a 400.
+        A blank query, a direction outside the three, a ``tags_match_all`` /
+        ``limit`` that does not read (or a ``limit`` below 1), or an ``entity_types``
+        word that names no type (``_read_entity_types``) is a 400, and no search runs.
 
         Returns:
             {
@@ -461,15 +492,9 @@ def create_search_api_routes(
         if total_limit.is_error:
             return Result.fail(total_limit)
 
-        # Parse entity types
-        parsed_entity_types: list[EntityType | NonKuDomain] = []
-        if entity_types.strip():
-            for et_str in split_csv(entity_types):
-                parsed = EntityType.from_string(et_str) or NonKuDomain.from_string(et_str)
-                if parsed:
-                    parsed_entity_types.append(parsed)
-                else:
-                    logger.warning(f"Unknown entity type: {et_str}")
+        parsed_entity_types = _read_entity_types(entity_types)
+        if parsed_entity_types.is_error:
+            return Result.fail(parsed_entity_types)
 
         # Parse relationship
         parsed_relationship = None
@@ -489,7 +514,7 @@ def create_search_api_routes(
         # owner-only, exercises resolve curriculum/ownership/sharing.
         search_request = SearchRequest(
             query_text=query,
-            entity_types=parsed_entity_types,
+            entity_types=parsed_entity_types.value,
             connected_to_uid=connected_to,
             connected_relationship=parsed_relationship,
             connected_direction=cast("Literal['outgoing', 'incoming', 'both']", direction),

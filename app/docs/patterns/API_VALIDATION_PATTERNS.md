@@ -1,6 +1,6 @@
 ---
 title: API Validation Patterns
-updated: '2026-11-25'
+updated: '2026-12-01'
 category: patterns
 related_skills:
 - pydantic
@@ -1092,7 +1092,7 @@ the 400 example above from this very model.
 - Request models: `PinEntityRequest`, `ReorderPinsRequest` in `core/models/user_pins_request.py`
 
 **Search Routes** (`adapters/inbound/search_routes.py`):
-- Uses `split_csv()` for entity_types and tags parsing
+- Reads `POST /api/search/unified`'s `entity_types` through `_read_entity_types` (`split_csv()`, then each word an `EntityType` or `NonKuDomain`; a word naming no type is a 400) and its `tags` through `split_csv()`
 - Uses `SearchRequest.from_form_params()` — model-level classmethod handles 25+ form params
 
 **Analytics Summary API** (`adapters/inbound/analytics_summary_api.py`):

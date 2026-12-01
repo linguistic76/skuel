@@ -18,7 +18,7 @@ closed four faceted-path gaps in the process:
    (count-summed, most-used first) + the alphabetical ``list_tags`` shape
    derived from it, and the panel's visible/overflow chip split.
 6. Route mapping — the library panel's form params onto SearchRequest, and
-   the type facet read against the catalog.
+   the type and sort facets read against the panel's vocabularies.
 """
 
 from __future__ import annotations
@@ -33,10 +33,12 @@ from adapters.inbound.explore_ui import (
     LIBRARY_ENTITY_TYPES,
     _library_cards,
     _library_search_request,
+    _read_library_sort,
     _read_library_type,
 )
 from core.models.enums import SearchVisibility
 from core.models.enums.entity_enums import EntityType
+from core.models.enums.learning_enums import LearningLevel
 from core.models.search.filter_enums import SearchSortOrder
 from core.models.search_request import SearchRequest
 from core.models.type_hints import UserUID
@@ -45,7 +47,9 @@ from core.services.tasks.tasks_search_service import TasksSearchService
 from core.utils.result_simplified import Result
 from tests.helpers.faceted_capture import CapturedQuery, run_faceted
 from ui.explore.cards import (
+    LIBRARY_DEFAULT_SORT,
     LIBRARY_PAGE_SIZE,
+    LIBRARY_SORT_CHOICES,
     VISIBLE_TAG_CHIPS,
     render_explore_search_panel,
 )
@@ -523,44 +527,78 @@ class TestReadLibraryType:
         assert _read_library_type(word).is_error
 
 
+class TestReadLibrarySort:
+    """The sort facet names one of the panel's sorts or none; any other word is refused."""
+
+    @pytest.mark.parametrize("blank", ["", "   "])
+    def test_blank_is_the_browse_default(self, blank: str) -> None:
+        read = _read_library_sort(blank)
+        assert read.is_ok
+        assert read.value is SearchSortOrder(LIBRARY_DEFAULT_SORT)
+
+    @pytest.mark.parametrize("value", [value for value, _ in LIBRARY_SORT_CHOICES])
+    def test_every_offered_sort_reads_as_its_member(self, value: str) -> None:
+        read = _read_library_sort(value)
+        assert read.is_ok
+        assert read.value is SearchSortOrder(value)
+
+    @pytest.mark.parametrize(
+        "member",
+        [
+            member
+            for member in SearchSortOrder
+            if member.value not in {value for value, _ in LIBRARY_SORT_CHOICES}
+        ],
+    )
+    def test_every_other_sort_order_is_refused(self, member: SearchSortOrder) -> None:
+        # RELEVANCE among them: for an All-Types text query it drops into the
+        # router's non-pageable scored sweep and starves the card grid.
+        read = _read_library_sort(member.value)
+        assert read.is_error
+        assert read.expect_error().details == {"field": "sort", "value": member.value}
+
+    def test_relevance_is_among_the_refused(self) -> None:
+        assert _read_library_sort(SearchSortOrder.RELEVANCE.value).is_error
+
+    @pytest.mark.parametrize("word", ["bogus", "CREATED_DESC", " created_desc", "newest"])
+    def test_a_word_naming_no_offered_sort_is_refused(self, word: str) -> None:
+        error = _read_library_sort(word).expect_error()
+        assert error.message == "sort must be one of: " + ", ".join(
+            value for value, _ in LIBRARY_SORT_CHOICES
+        )
+
+
 class TestLibrarySearchRequest:
     def test_all_types_browse_defaults(self) -> None:
-        request = _library_search_request("", None, "", SearchSortOrder.CREATED_DESC.value, 0)
+        request = _library_search_request("", None, "", SearchSortOrder.CREATED_DESC, 0)
         assert request.query_text is None
         assert request.entity_types == [member.value for member in LIBRARY_ENTITY_TYPES]
         assert request.tags_contain is None
+        assert request.learning_level is None
         assert request.get_sort_order() is SearchSortOrder.CREATED_DESC
         assert request.limit == LIBRARY_PAGE_SIZE
         assert request.offset == 0
 
     def test_one_type_narrows_to_its_canonical_value(self) -> None:
         request = _library_search_request(
-            "", EntityType.PATH_STEP, "", SearchSortOrder.CREATED_DESC.value, 0
+            "", EntityType.PATH_STEP, "", SearchSortOrder.CREATED_DESC, 0
         )
         assert request.entity_types == [EntityType.PATH_STEP.value]
 
     def test_tag_and_title_sort_and_offset(self) -> None:
-        # The library speaks canonical SearchSortOrder values (title_asc), not
-        # the former "title" shorthand.
         request = _library_search_request(
-            "breath", EntityType.KU, "yoga", SearchSortOrder.TITLE_ASC.value, 24
+            "breath", EntityType.KU, "yoga", SearchSortOrder.TITLE_ASC, 24
         )
         assert request.query_text == "breath"
         assert request.tags_contain == ["yoga"]
         assert request.get_sort_order() is SearchSortOrder.TITLE_ASC
         assert request.offset == 24
 
-    def test_unknown_sort_falls_back_to_newest(self) -> None:
-        request = _library_search_request("", None, "", "bogus", 0)
-        assert request.get_sort_order() is SearchSortOrder.CREATED_DESC
-
-    def test_relevance_sort_clamped_to_newest(self) -> None:
-        # RELEVANCE parses cleanly but is NOT a catalog sort: for an All-Types
-        # text query it drops into SearchRouter's non-pageable scored sweep and
-        # starves the grid. The route clamps it back to the browse default so a
-        # crafted ?sort=relevance can't reopen that hole (Codex #778).
-        request = _library_search_request("breath", None, "", SearchSortOrder.RELEVANCE.value, 0)
-        assert request.get_sort_order() is SearchSortOrder.CREATED_DESC
+    def test_a_level_narrows_to_its_value(self) -> None:
+        request = _library_search_request(
+            "", None, "", SearchSortOrder.CREATED_DESC, 0, learning_level=LearningLevel.ADVANCED
+        )
+        assert request.learning_level == LearningLevel.ADVANCED.value
 
 
 class TestLibraryCards:
