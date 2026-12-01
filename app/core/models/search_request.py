@@ -682,7 +682,9 @@ class SearchRequest(BaseModel):
         not_yet_viewed: str | None = None,
         viewed_not_mastered: str | None = None,
         ready_to_review: str | None = None,
-        # Semantic search filters (checkbox strings)
+        # Semantic search filters (checkbox strings). Of the three, the /search page
+        # sends enable_semantic_boost alone: the learning-aware pair is read on
+        # advanced_search's path, not on faceted_search's, which that page runs.
         enable_semantic_boost: str | None = None,
         enable_learning_aware: str | None = None,
         prefer_unmastered: str | None = None,
@@ -694,7 +696,7 @@ class SearchRequest(BaseModel):
 
         Handles empty-string-to-None normalization, checkbox-to-bool conversion,
         entity type string parsing, and extended_facets assembly — all the
-        coercion that previously lived in the route handler.
+        coercion a form route would otherwise do itself.
         """
 
         def _none_if_empty(value: str | None) -> str | None:

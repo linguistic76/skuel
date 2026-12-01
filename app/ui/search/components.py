@@ -203,12 +203,10 @@ ALL_FILTER_NAMES = [
     "applied_in_tasks",
     "aligned_with_principles",
     "next_logical_step",
-    # Semantic enhancement toggles — part of the request like any other facet, so
-    # they must ride along on every re-fire (any filter change). Omitting
-    # them here silently dropped them whenever any other control triggered a search.
+    # The semantic-boost toggle is part of the request like any other facet, so it
+    # rides along on every re-fire (any filter change); a name missing here would
+    # be dropped whenever another control triggered the search.
     "enable_semantic_boost",
-    "enable_learning_aware",
-    "prefer_unmastered",
 ]
 
 
@@ -284,9 +282,9 @@ def _render_filter_panel(
 
     Layers:
       * Primary row — Type / Nous / Sub-topic / Sort, always visible.
-      * Advanced — learning-progress + graph-relationship + semantic checkboxes and the
-        Tier 2 context filters; toggled by ``More filters`` on desktop, always shown
-        inside the mobile drawer.
+      * Advanced — learning-progress + graph-relationship checkboxes, the semantic-boost
+        checkbox, and the Tier 2 context filters; toggled by ``More filters`` on desktop,
+        always shown inside the mobile drawer.
     """
     # Mobile: open-filters trigger (hidden on desktop, where the bar is inline)
     mobile_trigger = Div(
@@ -872,11 +870,15 @@ def _relationship_checkboxes() -> list[Any]:
 
 
 def _semantic_search_checkboxes() -> list[Any]:
-    """Semantic enhancement facets (embedding-boosted, learning-aware search)."""
+    """The Semantic Search group: the toggle that folds lesson-body hits into the results.
+
+    `faceted_search`, the page's search, reads `enable_semantic_boost`. The learning-aware
+    flags (`enable_learning_aware`, `prefer_unmastered`) are read on one search path,
+    `SearchRouter.advanced_search`'s, which this page does not run, so the page offers
+    neither.
+    """
     filters = [
         ("enable_semantic_boost", "Semantic boost"),
-        ("enable_learning_aware", "Learning-aware"),
-        ("prefer_unmastered", "Prefer new content"),
     ]
     return [_filter_checkbox(name, label, tight=True) for name, label in filters]
 

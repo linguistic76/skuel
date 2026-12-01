@@ -316,16 +316,19 @@ def create_search_api_routes(
         not_yet_viewed: str | None = None,
         viewed_not_mastered: str | None = None,
         ready_to_review: str | None = None,
-        # Semantic search filters
+        # Semantic search filter
         enable_semantic_boost: str | None = None,
-        enable_learning_aware: str | None = None,
-        prefer_unmastered: str | None = None,
     ) -> FT | Response:
         """Execute search and return HTML results. Requires authentication.
 
         ``limit`` is read from the query string (default 20; one that does not read,
         or is below 1, is a bare 400 — the search form never sends one; above 200
         is 200).
+
+        The handler binds the names the page sends (``ALL_FILTER_NAMES``) and reads
+        ``limit`` itself; it reads no other word of the query string. So a saved link
+        that carries ``enable_learning_aware`` or ``prefer_unmastered`` is answered as the
+        same link without it — ``faceted_search``, the search run here, reads neither.
         """
         user_uid = require_authenticated_user(request)
         limit_read = parse_int_param_strict(
@@ -373,8 +376,6 @@ def create_search_api_routes(
                 viewed_not_mastered=viewed_not_mastered,
                 ready_to_review=ready_to_review,
                 enable_semantic_boost=enable_semantic_boost,
-                enable_learning_aware=enable_learning_aware,
-                prefer_unmastered=prefer_unmastered,
                 limit=limit,
             )
         except ValueError as e:

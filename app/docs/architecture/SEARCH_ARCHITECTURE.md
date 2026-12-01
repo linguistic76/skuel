@@ -666,9 +666,9 @@ state per result: it stamps each vector result with
 applied. Inside `advanced_search`, `SearchRouter._create_match_reason` puts the state's label
 ("Already mastered", "Currently learning", "Previously viewed", "Not started") into the
 result's `match_reason`, but no route sends `advanced_search` a learning-aware request:
-`/api/search/unified`, its one route, binds no `enable_learning_aware`, and the `/search` page
-reads its Learning-aware checkbox into a request that `faceted_search`, the strategy on its
-path, never reads (§ Semantic Search → *Entry point*). Its other callers, the user-context
+`/api/search/unified`, its one route, binds no `enable_learning_aware`, and the `/search` page,
+which runs `faceted_search`, offers no learning-aware control (§ Semantic Search → *Entry
+point*). Its other callers, the user-context
 hub's `daily_planning.py` and `learning_intelligence.py`, read each result's node (and
 `learning_intelligence.py` its boosted `score`), never its `learning_state`. So no response
 carries a result's learning state or its label.
@@ -786,8 +786,10 @@ that sets `enable_learning_aware`, or `enable_semantic_boost` with `context_uids
 (`has_semantic_boost()` requires both). **No route sends `advanced_search` such a request:** the
 `/api/search/unified` endpoint, `advanced_search`'s one route, binds no flag and no
 `context_uids`, and the HTML `/search` page runs `faceted_search`, where the
-Semantic-boost checkbox drives the body-chunk fold below and the Learning-aware and
-Prefer-new-content checkboxes change nothing.
+Semantic-boost checkbox drives the body-chunk fold below. `faceted_search` reads neither
+learning-aware field, so the page draws no Learning-aware or Prefer-new-content control and
+`/search/results` binds neither: a link that carries one is answered as the same link
+without it (`tests/unit/test_search_page_sends_what_its_search_reads.py`).
 
 ### Body-Chunk Semantic Layer (`/search` UI)
 
@@ -1438,7 +1440,7 @@ several enum values — needs a different contract here, not a wider option list
 | Primary | Type · Nous · Sub-topic · Sort | `entity_type`→`entity_types` · `nous` · `nous_subtopic` · `sort_order`→`SearchSortOrder` | § UI Mapping under *Simple Search* — the two scope facets and why they are mutually exclusive |
 | Advanced — Learning Progress | Not Yet Viewed · In Progress · Ready to Review | `not_yet_viewed` · `viewed_not_mastered` · `ready_to_review`, checkbox strings → bools | § Learning Progress Filters |
 | Advanced — Graph Relationships | 8 checkboxes | `ready_to_learn`, `builds_on_mastered`, … → bools | § UI Mapping under *Graph-Aware Search* |
-| Advanced — Semantic Search | Semantic boost · Learning-aware · Prefer new content | `enable_semantic_boost` · `enable_learning_aware` · `prefer_unmastered` → bools | § Body-Chunk Semantic Layer (Semantic boost); Learning-aware and Prefer new content are read into the request and read by no strategy on this page (§ Semantic Search → *Entry point*) |
+| Advanced — Semantic Search | Semantic boost | `enable_semantic_boost` → bool | § Body-Chunk Semantic Layer; the page offers no learning-aware control (§ Semantic Search → *Entry point*) |
 | Advanced — Tags | Tag facet | `tags` (CSV) → `tags_contain` (list) | § Ownership Scoping → *Facet vocabularies* (its vocabulary spans every domain the page returns, per-user scoped) |
 | Advanced — Context (Tier 2) | status · priority, and per-type frequency · event type · urgency · strength; in knowledge mode SEL category · learning level · content type · educational level | `status`/`priority` and the four knowledge ones → same-named enum fields; the four domain-specific ones → `extended_facets` | § UI Mapping under *Simple Search* |
 
