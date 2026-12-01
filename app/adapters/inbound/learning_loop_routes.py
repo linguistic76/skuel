@@ -222,9 +222,9 @@ def create_learning_loop_detail_routes(
         if resources_result.is_ok and resources_result.value:
             resources = list(resources_result.value)
 
-        # Lesson body (:Content subtree) when the Ku has one; the frontmatter
-        # description remains the fallback for reference-only Kus.
-        content_html, _ = render_markdown_with_toc(ku_body or ku.description or "")
+        # The lesson body (:Content subtree) alone; the description is the page's
+        # lead (render_ku_detail_content), never a stand-in for a missing body.
+        content_html, _ = render_markdown_with_toc(ku_body or "")
 
         return render_ku_detail_content(
             ku=ku,
