@@ -100,7 +100,8 @@ documentation_metrics (push to main only)         gate ── "CI Gate" (require
   job runs at `INTELLIGENCE_TIER=core` with `SKUEL_CREDENTIAL_BACKEND=env`, so the
   `skuel_app` fixture bootstraps the whole app against its own testcontainer with
   no API key on the runner (the Askesis modules, which need FULL + a live key,
-  skip on their own gate).
+  carry the shared mark `NEEDS_LIVE_AI` from `tests/integration/_app_boot.py`,
+  which skips them at CORE).
 - **`smoke`** renders the unauthenticated pages and loads them in headless Chrome,
   failing if any never reaches idle (catches client-side render hangs / infinite
   JS loops that unit tests can't see). No server or Neo4j needed.

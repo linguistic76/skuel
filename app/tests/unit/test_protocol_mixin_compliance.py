@@ -378,7 +378,7 @@ def test_protocol_compliance_summary():
     Test suite summary and usage guide.
 
     What this test suite verifies:
-    1. All 7 mixins implement all protocol methods ✓
+    1. Each of the six mixins implements all its protocol's methods ✓
     2. Method signatures match between mixin and protocol ✓
     3. TYPE_CHECKING blocks exist for MyPy verification ✓
     4. All expected files exist ✓

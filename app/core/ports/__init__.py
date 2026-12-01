@@ -7,7 +7,7 @@ ISP-compliant design (refactored November 2025).
 
 Backend Protocol Hierarchy
 --------------------------
-BackendOperations[T] is THE full backend protocol, composed from 10 sub-protocols:
+BackendOperations[T] is THE full backend protocol, composed from nine sub-protocols:
 
     BackendOperations[T]  ← UniversalNeo4jBackend implements this
         ├── CrudOperations[T]                  (8 methods)
@@ -22,7 +22,7 @@ BackendOperations[T] is THE full backend protocol, composed from 10 sub-protocol
 
 Protocol Categories
 -------------------
-- Backend protocols: BackendOperations + 10 sub-protocols (ISP-compliant)
+- Backend protocols: BackendOperations + its nine sub-protocols (ISP-compliant)
 - Domain protocols: TasksOperations, GoalsOperations, etc. (inherit from BackendOperations)
 - Curriculum protocols: CurriculumOperations + PsOperations, LpOperations, KuOperations (Nov 2025, Apr 2026)
 - Search protocols: DomainSearchOperations, TasksSearchOperations, etc.
@@ -274,7 +274,7 @@ __all__ = [
     "AskesisStateAnalysisOperations",
     # ========== INFRASTRUCTURE PROTOCOLS (7) ==========
     "AsyncCloseable",
-    # Full protocol (composes all 7 sub-protocols)
+    # Full protocol (composes the nine sub-protocols)
     "BackendOperations",  # THE protocol for UniversalNeo4jBackend
     # ========== CALENDAR/SYSTEM/SERVICE PROTOCOLS (7 - February 2026) ==========
     "CalendarServiceOperations",

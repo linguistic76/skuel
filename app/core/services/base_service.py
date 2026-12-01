@@ -5,23 +5,29 @@ Unified Base Service - Relationship-Centric Architecture
 SKUEL's Entity Type Architecture - Service Foundation
 ------------------------------------------------------
 
-This module provides the base service class for all entity type services.
+This module provides the base service class for the entity type services.
 Core principle: Everything has relationships - that's what makes SKUEL
 powerful as a knowledge graph platform.
 
-**DECOMPOSED**: January 2026 - BaseService now inherits from 7 focused mixins
-following Single Responsibility Principle. See /core/services/mixins/ for details.
+BaseService is composed from the six mixins its class statement names, one
+concern each (Single Responsibility Principle); the method index below lists
+each one's public methods. See /core/services/mixins/ for details.
 
-ENTITY TYPES USING THIS BASE SERVICE (6)
------------------------------------------
+SERVICES USING THIS BASE SERVICE (examples)
+--------------------------------------------
 
-**Activity Services with BaseService (6):**
-    1. TasksService(BaseService[TasksOperations, Task])
-    2. GoalsService(BaseService[GoalsOperations, Goal])
-    3. HabitsService(BaseService[HabitsOperations, Habit])
-    4. EventsService(BaseService[EventsOperations, Event])
-    5. ChoicesService(BaseService[ChoicesOperations, Choice])
-    6. PrinciplesService(BaseService[PrinciplesOperations, Principle])
+**The Activity facades:**
+    1. TasksService(BaseService[TasksOperations, Task, TaskUpdateIntent])
+    2. GoalsService(BaseService[GoalsOperations, Goal, GoalUpdateIntent])
+    3. HabitsService(BaseService[HabitsOperations, Habit, HabitUpdateIntent])
+    4. EventsService(BaseService[EventsOperations, Event, EventUpdateIntent])
+    5. ChoicesService(BaseService[ChoicesOperations, Choice, ChoiceUpdateIntent])
+    6. PrinciplesService(BaseService[PrinciplesOperations, Principle, PrincipleUpdateIntent])
+
+Other subclasses include the Activity domains' core, search and learning
+sub-services, the Ku, PathStep and LearningPath core and search services,
+ExerciseService, RevisedExerciseService, UserEntryService, FormTemplateService,
+FormSubmissionService, GroupService and InteractionService.
 
 SERVICES NOT USING THIS BASE SERVICE (examples)
 -----------------------------------------
@@ -44,9 +50,9 @@ CROSS-CUTTING INFRASTRUCTURE
 
 **Foundation & Infrastructure (not domains):**
     1. UserContextBuilder - the cross-domain state snapshot
-    2. SearchOperations - Unified search
+    2. SearchRouter - Unified search
     3. AskesisService - Life context synthesis
-    4. Conversation - Turn-based chat interface
+    4. ConversationService - Discussion sessions and their turns
 
 MIXIN COMPOSITION — METHOD INDEX
 ---------------------------------
@@ -61,10 +67,11 @@ CrudOperationsMixin:
            _post_create, _post_update, _post_delete (async, post-op)
 
 SearchOperationsMixin:
-    search, get_by_relationship, search_connected_to, search_by_tags,
-    search_array_field, graph_aware_faceted_search, get_by_status,
-    get_all_for_user, get_by_category, list_user_categories,
-    list_all_categories, count
+    search, search_for_user, list_recent_for_user, get_by_relationship,
+    search_connected_to, search_by_tags, search_array_field,
+    graph_aware_faceted_search, get_by_status, get_all_for_user,
+    get_by_category, list_user_categories, list_all_categories,
+    tag_frequencies, count
 
 RelationshipOperationsMixin:
     add_relationship, get_relationships, traverse,
@@ -92,7 +99,7 @@ Documentation:
 
 See Also:
     /core/ports/base_service_interface.py - Complete interface (all mixins)
-    /core/models/shared_enums.py - Domain enum definitions
+    /core/models/enums/ - Domain enum definitions
     /core/ports/domain_protocols.py - Service interfaces
     /adapters/persistence/neo4j/universal_backend.py - Generic backend
     /adapters/persistence/neo4j/query/cypher/ - pure-Cypher build_* functions (modular package)
@@ -147,20 +154,16 @@ class BaseService(
     Generic[B, T, U],
 ):
     """
-    Unified base service class for all SKUEL entities.
+    Base service class for SKUEL's entity services.
 
     Type Parameters:
         B: Backend type (must implement BackendOperations protocol)
         T: Entity type (must implement DomainModelProtocol - has uid, timestamps, etc.)
+        U: Update type (a SupportsToChanges; RawChanges unless the subclass names
+           one, as each Activity facade names its frozen *UpdateIntent)
 
-    Core features (via mixins):
-    1. CRUD operations - everything needs create, read, update, delete
-    2. Relationship management - the heart of SKUEL
-    3. Content handling - many entities have content
-    4. Status/Progress tracking - universal concept
-    5. Validation patterns - consistent across all services
-
-    All services inherit from this single base.
+    Its mixins, one concern each: conversion helpers, CRUD (with the validation
+    hooks), search, relationships, time queries, content retrieval.
     """
 
     # Explicit type annotation for MyPy type inference through inheritance

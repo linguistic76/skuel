@@ -604,7 +604,8 @@ class Neo4jVectorSearchService:
             ...         print(f"{item['node']['title']}: {item['score']:.3f}")
 
         Performance:
-            - Adds ~30-50ms per search (1-2 graph queries for relationships)
+            - Reads ``2 * limit`` vector candidates, then one
+              ``get_semantic_relationships`` query per candidate
             - Recommended for interactive search (not background batch)
         """
         if not self.config.semantic_boost_enabled:
@@ -780,7 +781,8 @@ class Neo4jVectorSearchService:
             ...         print(f"{item['node']['title']}: {item['score']:.3f} ({state})")
 
         Performance:
-            - Adds ~20-30ms per search (1 batch query for learning states)
+            - Reads ``2 * limit`` vector candidates, then one
+              ``get_learning_states_batch`` query for all of them
             - Recommended for interactive "next steps" recommendations
         """
         if label not in LEARNING_STATE_LABELS:

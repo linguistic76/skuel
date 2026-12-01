@@ -1,6 +1,6 @@
 ---
 title: Authentication Patterns in SKUEL
-updated: '2026-11-20'
+updated: '2026-12-01'
 category: patterns
 related_skills: [security]
 related_docs: []
@@ -42,7 +42,10 @@ AUTHENTICATED (require_authenticated_user)
   All API mutation routes (POST, PUT, DELETE)
 
 ROLE-GATED
-  TEACHER+: create/edit curriculum (API routes)
+  TEACHER+: review and teaching (teaching_api.py, teaching_ui.py,
+            teaching_forms_ui.py, templates_ui.py), group membership
+            (groups_api.py), the teacher reads in exercises_api.py and
+            revised_exercises_api.py; no curriculum authoring (ADR-091)
   ADMIN:    user management, finance, admin dashboard
 ```
 
@@ -691,7 +694,7 @@ Quick reference for auth behavior across all route factories in `/adapters/inbou
 | Factory | Auth Required | Content Scope | Role Support | Use Case |
 |---------|--------------|---------------|--------------|----------|
 | **CRUDRouteFactory** (user-owned) | Always for create; configurable for read | `scope=ContentScope.USER_OWNED` | Optional | Tasks, Goals, Habits, Events, Choices, Principles |
-| **CRUDRouteFactory** (shared) | Create only | `scope=ContentScope.SHARED` | Optional | KU, LP, MOC (public read) |
+| **CRUDRouteFactory** (shared) | Create only, unless `require_role` gates reads too | `scope=ContentScope.SHARED` | Optional | FormTemplate (`require_role=UserRole.ADMIN`, its reads gated too); curriculum has no CRUD door (ADR-091) |
 | **create_activity_field_api_routes** | Always | Always USER_OWNED | No | inline status/priority card updates |
 | **CommonQueryRouteFactory** (mine) | Always | Implied via user_uid | No | by-status, by-category, user queries |
 | **CommonQueryRouteFactory** (admin) | Always | No | ADMIN required | Query any user's data |
@@ -709,10 +712,11 @@ factory = CRUDRouteFactory(
     scope=ContentScope.USER_OWNED  # Default - ownership verification via get_for_user()
 )
 
-# Curriculum domains - shared content
+# Shared content - FormTemplate, its one user (curriculum has no CRUD door, ADR-091)
 factory = CRUDRouteFactory(
-    service=ku_service,
-    scope=ContentScope.SHARED  # No ownership checks, auth optional for reads
+    service=form_templates_service,
+    scope=ContentScope.SHARED,  # No ownership checks
+    require_role=UserRole.ADMIN,
 )
 ```
 
@@ -721,9 +725,10 @@ factory = CRUDRouteFactory(
 - With `user_uid` param → requires ADMIN role to query other users
 
 **3. Role vs Scope:**
-- When `require_role` is set, `scope` is ignored
-- Role-based access disables ownership checks
-- Use for admin dashboards, teacher content creation
+- Orthogonal: `scope` decides ownership verification, `require_role` decides
+  authorization; each applies on its own
+- `require_role` is set by FormTemplate (`UserRole.ADMIN`) and Groups
+  (`UserRole.TEACHER`, `role_gates_reads=False`)
 
 **See:** Individual factory docstrings in `/adapters/inbound/route_factories/` for implementation details.
 

@@ -349,7 +349,7 @@ def require_teacher(user_service_getter: Callable[[], Any]):
     """
     Shortcut for @require_role(UserRole.TEACHER, ...).
 
-    Requires Teacher role for content creation.
+    Requires the TEACHER role or above (an ADMIN passes).
 
     Usage:
         ```python

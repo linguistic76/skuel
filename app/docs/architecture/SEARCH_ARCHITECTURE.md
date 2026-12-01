@@ -309,8 +309,7 @@ purpose.** `build_search_visibility_clause(OWNER_ONLY, has_user=False)` emits
 **no predicate at all**, so deriving `has_user` from `user_uid is not None`
 would turn a null uid into an unscoped query over every user's rows. Passing
 True always emits `entity.{ownership_property} = $user_uid`, which on a null
-parameter is a null predicate matching nothing — fail-closed (measured on the
-live engine: the null forms match 0 rows where a real uid matches 145).
+parameter is a null predicate matching nothing — fail-closed.
 
 This is one convention, not a per-surface judgement: `faceted_search_raw` and
 all five strategy builders (`build_text_search_query`,
@@ -700,7 +699,7 @@ registry's `prerequisites` pattern (one badge), and an Exercise search (no box).
 
 ## Semantic Search
 
-Semantic search integrates SKUEL's graph relationship infrastructure (60+ relationship types) with vector search for context-aware and personalized results.
+Semantic search integrates SKUEL's graph relationship infrastructure with vector search for context-aware and personalized results.
 
 ### Two Modes
 
@@ -769,8 +768,7 @@ Prefer-new-content checkboxes change nothing.
 
 **What it reaches:** Ku/PS ENTITY vectors are frontmatter-only by design (ADR-074 —
 title/summary/description); a lesson's **body prose** lives on `:ContentChunk` nodes
-(the `chunks_body_content` ingestion configs; 688 curriculum chunks — 308 Ku + 380 PS —
-of a 925-chunk corpus, 100% embedded, measured 2026-08-30 after the v2 re-chunk).
+(the `chunks_body_content` ingestion configs).
 Frontmatter text/faceted search cannot see that prose. The body-chunk layer is the one
 `/search` path that does.
 
@@ -779,12 +777,13 @@ its normal frontmatter/graph/faceted search, then — when the `enable_semantic_
 checkbox is on — folds in lesson-BODY hits:
 
 1. Embed the query, search `:ContentChunk` via `find_similar_chunks_by_text`
-   (`min_score = body_chunk_search_min_score`, default **0.68** — admits a matched
-   passage inside a long chunk (~0.70) while the off-topic noise ceiling floors ~0.66,
-   so the empty state still holds for gibberish). The search is **scoped to the active
-   facets** — `parent_filters = request.to_property_filters()` applies the same
-   nous/level/… membership to the chunk's owning Entity that the frontmatter path applies,
-   so a filtered `/search` (e.g. `nous=body`) never leaks lesson bodies from other topics.
+   (`min_score = body_chunk_search_min_score`, default **0.68** in `VectorSearchConfig`,
+   whose comment records how it was chosen: it admits a matched passage inside a long
+   chunk and stays above the off-topic noise, so the empty state still holds for
+   gibberish). The search is **scoped to the active facets** —
+   `parent_filters = request.to_property_filters()` applies the same nous/level/…
+   membership to the chunk's owning Entity that the frontmatter path applies, so a
+   filtered `/search` (e.g. `nous=body`) never leaks lesson bodies from other topics.
 2. Map each chunk to its owning Ku/PS Entity, **dedupe to the best-scoring chunk per
    parent** (a lesson is as relevant as its single most on-point passage), and drop
    parents already in the base results or outside the in-scope curriculum type.
@@ -816,8 +815,7 @@ no passage clears 0.68. `COMPLETED` with zero candidates is the HEALTHY empty ca
 **The fold appends; it never promotes.** Body parents are concatenated after every
 frontmatter result, and a parent already present from frontmatter is deduped out of the
 body list, keeping its frontmatter rank. So the single best-matching passage in the
-corpus cannot lift its parent above a weaker title match — measured 2026-08-30 for the
-query `breath`, where the #1 chunk parent (0.755) sits at merged rank 6.
+corpus cannot lift its parent above a weaker title match.
 
 **Code:** `SearchRouter._augment_with_body_chunks` /
 `_aggregate_body_chunk_parents` (pure, DB-free dedup) /
@@ -880,11 +878,10 @@ The full weight table is `_default_relationship_type_weights()` in the same modu
 
 ### Performance
 
-| Operation | Baseline | Semantic Enhanced | Learning Aware |
-|-----------|----------|------------------|----------------|
-| Vector search | 100–150ms | 130–200ms (+30–50ms) | 120–180ms (+20–30ms) |
-| Graph query | N/A | 20–30ms | 15–20ms |
-| Re-ranking | <5ms | <5ms | <5ms |
+Over a plain vector search of `limit`, semantic-enhanced search reads `2 × limit`
+candidates and then runs one `get_semantic_relationships` query per candidate;
+learning-aware search reads `2 × limit` candidates and one `get_learning_states_batch`
+query for all of them; both re-rank in Python (`neo4j_vector_search_service.py`).
 
 ### Graceful Degradation
 
@@ -924,13 +921,13 @@ persistence layer as the `find_by(field__contains=...)` filter operator
 (`query/cypher/crud_queries.py`) — a field filter on no search surface, and not what the
 fulltext rung would replace.
 
-Measured limits of the fulltext half (Neo4j 2026.06.0):
+Limits of the fulltext half:
 
-- **It does not stem.** `_create_fulltext_index` emits no `OPTIONS`, so all 14 indexes run
-  Neo4j's default `standard-no-stop-words` analyzer: `run` does not match "Running". An
-  `english` analyzer does stem, but `CREATE ... IF NOT EXISTS` matches on schema as well as
-  name and silently skips an existing index, so switching analyzers needs an explicit
-  DROP + recreate + reindex.
+- **It does not stem.** `_create_fulltext_index` emits no `OPTIONS`, so all 14 indexes
+  (`FULLTEXT_INDEX_DEFINITIONS`) run Neo4j's default `standard-no-stop-words` analyzer:
+  `run` does not match "Running". An `english` analyzer does stem, but
+  `CREATE ... IF NOT EXISTS` matches on schema as well as name and silently skips an
+  existing index, so switching analyzers needs an explicit DROP + recreate + reindex.
 - **It matches whole tokens, so it loses substring hits.** `photosyn` and `synthesis` each
   return nothing against a "Photosynthesis explained" title that `CONTAINS` matches. This is
   why the fallback below fires on a *thin* result and not only an empty one — the early
@@ -959,10 +956,10 @@ resurface drafts the vector half withholds. Registered in
 `scripts/publication_gate_registry.py` and measured in both directions by
 `test_publication_gate_output_invariant.py`.
 
-**Score normalization:** RRF emits 0.001–0.05 while every other rung emits ~0–1, and
-`UnifiedSearchResult.get_top_results` compares combined scores ACROSS domains — so
-hybrid scores are divided onto 0–1 at the mapping point. Without it, hybrid-ranked
-domains sink below `CONTAINS` domains in a mixed sweep.
+**Score normalization:** an RRF score never exceeds `max_rrf_score` (below) while every
+other rung emits ~0–1, and `UnifiedSearchResult.get_top_results` compares combined
+scores ACROSS domains — so hybrid scores are divided onto 0–1 at the mapping point.
+Without it, hybrid-ranked domains sink below `CONTAINS` domains in a mixed sweep.
 
 The divisor is `Neo4jVectorSearchService.max_rrf_score` = **1/(k+1)** — the theoretical
 ceiling, *not* the batch's own maximum. A document ranked first by both halves scores
@@ -1080,10 +1077,8 @@ request = SearchRequest(
 The topic vocabulary is **derived from the graph, never hardcoded**: the
 /search dropdown calls `KuService.list_nous_topics()` →
 `list_all_categories()` (distinct `nous` values, arrays UNWOUND per element).
-Each of the 11 topics has an anchor Ku that self-assigns its own topic, so
-the derived list is complete by construction. Current topics: stories,
-environment, intelligence, investment, words, relationships, social, body,
-exercises, self-management, self-awareness.
+Each topic has an anchor Ku that self-assigns its own topic, so the derived
+list is complete by construction.
 
 Filtering is membership-aware end-to-end: `to_property_filters()` emits the
 real `nous` property; `faceted_search_raw` renders scalar params with a
@@ -1317,14 +1312,14 @@ Each scorer states its components and weights inline in `core/models/search/scor
 
 ### Shared Component Helpers
 
-Reused by multiple `score_<domain>` functions. Each returns a `ComponentScore` with normalized `[0.0, 1.0]` value + rationale string:
+Called by the `score_<domain>` functions the table names (the calls in each scorer's body, `core/models/search/scoring.py`). Each returns a `ComponentScore` with normalized `[0.0, 1.0]` value + rationale string:
 
 | Helper | Inputs | Used by |
 |--------|--------|---------|
-| `score_deadline_proximity(target_date)` | Target date, today, urgent/soon day thresholds | Task, Goal, Event, Choice |
+| `score_deadline_proximity(target_date)` | Target date, today, urgent/soon day thresholds | Task, Goal, Choice |
 | `score_priority_level(priority)` | `Priority` member, or None | Task, Goal, Choice |
-| `score_goal_alignment(goal_uid, context.active_goal_uids)` | Foreign key + active set | Task, Goal, Event, Habit |
-| `score_streak_protection(habit_uid, context.habit_streaks, context.active_habit_uids)` | Habit UID + streak map | Task, Habit, Event |
+| `score_goal_alignment(goal_uid, context.active_goal_uids)` | Foreign key + active set | Task, Event |
+| `score_streak_protection(habit_uid, context.habit_streaks, context.active_habit_uids)` | Habit UID + streak map | Habit |
 | `score_progress_momentum(progress)` | Progress percentage | Goal |
 
 ### Config-Driven Temporal Queries (get_upcoming / get_overdue / get_active)
@@ -1445,10 +1440,15 @@ and educational-level controls it does.
 ### Performance Considerations
 
 - **Simple Search**: Use for high-volume, property-based queries
-- **Graph-Aware**: Use when relationship context adds value (+0ms to +50ms)
-- **Semantic search**: +30–50ms overhead — acceptable for interactive search
-- **Learning-aware**: +20–30ms overhead
-- **MEGA-QUERY**: Runs once per session, cached in UserContext
+- **Graph-Aware**: Use when relationship context adds value — still one
+  `faceted_search_raw` statement, the enrichment patterns inside it
+- **Semantic search**: one `get_semantic_relationships` query per candidate (§ Semantic
+  Search → Performance)
+- **Learning-aware**: one `get_learning_states_batch` query for all candidates
+- **MEGA-QUERY**: `get_rich_unified_context` builds it on a miss of the per-process
+  `UserContextCache`, which serves the built context until its `cache_ttl_seconds` passes
+  or an event about the user's state invalidates it; a direct
+  `UserContextBuilder.build_rich` call runs it uncached
 
 ### Extending Search
 

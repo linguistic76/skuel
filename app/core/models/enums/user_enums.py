@@ -60,15 +60,18 @@ class UserRole(StrEnum):
         REGISTERED < MEMBER < TEACHER < ADMIN
 
     Role descriptions:
-    - REGISTERED: Free trial with limited access (5 KUs, 1 LP, 10 tasks, etc.)
-    - MEMBER: Paid subscription with unlimited content consumption
-    - TEACHER: Member + can create/edit curriculum content (KU, LP, MOC)
+    - REGISTERED: Free trial; its AI features run at the CORE tier even on a FULL
+      system (``get_user_intelligence_tier``)
+    - MEMBER: Paid subscription; AI features at the system's tier
+    - TEACHER: Member + reviews submitted work (the exercises that name it, the
+      groups it owns); curriculum is authored in the content vault, not by a role
+      (ADR-091)
     - ADMIN: Teacher + can manage users and assign roles
     """
 
-    REGISTERED = "registered"  # Free trial, limited access
-    MEMBER = "member"  # Paid, full consumption
-    TEACHER = "teacher"  # Member + content creation
+    REGISTERED = "registered"  # Free trial, CORE-tier AI
+    MEMBER = "member"  # Paid, the system's AI tier
+    TEACHER = "teacher"  # Member + reviews submitted work
     ADMIN = "admin"  # Teacher + user management
 
     def get_badge_class(self) -> str:

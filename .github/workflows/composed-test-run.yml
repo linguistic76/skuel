@@ -93,7 +93,8 @@ jobs:
     # shape, copied from ci.yml's integration_tests: the `skuel_app` fixture
     # bootstraps the whole app against a testcontainer, and CORE is the tier
     # that boots with a graph and nothing else (no AI credential is read; the
-    # live Askesis modules skip on their own gate). The env credential backend
+    # live Askesis modules carry the shared mark NEEDS_LIVE_AI, which skips them
+    # at CORE). The env credential backend
     # is the headless shape — no keychain daemon on a runner; the fixture's
     # NEO4J_PASSWORD arrives through the environment.
     env:
