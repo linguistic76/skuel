@@ -22,76 +22,40 @@
 import re
 from collections.abc import Callable
 from datetime import date
-from pathlib import Path
 
 import pytest
 from fasthtml.common import Option, to_xml
 
+from tests.helpers.css_contrast import (
+    AA_TEXT,
+    APP_ROOT,
+    INPUT_CSS,
+    contrast,
+    hex_rgb,
+    hsl_rgb,
+    over,
+    theme_block,
+    theme_var,
+)
 from ui.components import Input, Select, TextArea
 from ui.patterns.error_banner import render_error_banner, render_inline_error
 from ui.today.page import _quick_add
 
-APP_ROOT = Path(__file__).resolve().parents[3]
-INPUT_CSS = (APP_ROOT / "static" / "css" / "input.css").read_text()
 STATUSES = ("error", "success", "warning", "info")
-AA_TEXT = 4.5
-
-
-def _block(selector: str) -> str:
-    match = re.search(
-        rf"^\s*{re.escape(selector)} \{{(.*?)^\s*\}}", INPUT_CSS, re.MULTILINE | re.DOTALL
-    )
-    assert match, f"no {selector} block in input.css"
-    return match.group(1)
-
-
-def _var(block: str, name: str) -> str:
-    match = re.search(rf"--{name}:\s*([^;]+);", block)
-    assert match, f"--{name} missing"
-    return match.group(1).strip()
-
-
-def _hex_rgb(value: str) -> tuple[float, float, float]:
-    h = value.lstrip("#")
-    return (int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255)
-
-
-def _hsl_rgb(value: str) -> tuple[float, float, float]:
-    hue, sat, light = (float(part.rstrip("%")) for part in value.split())
-    s, lum = sat / 100, light / 100
-    c = (1 - abs(2 * lum - 1)) * s
-    x = c * (1 - abs((hue / 60) % 2 - 1))
-    m = lum - c / 2
-    sector = int(hue // 60) % 6
-    r, g, b = [(c, x, 0), (x, c, 0), (0, c, x), (0, x, c), (x, 0, c), (c, 0, x)][sector]
-    return (r + m, g + m, b + m)
-
-
-def _luminance(rgb: tuple[float, float, float]) -> float:
-    def channel(c: float) -> float:
-        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-    r, g, b = (channel(c) for c in rgb)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def _contrast(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
-    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
-    return (hi + 0.05) / (lo + 0.05)
 
 
 def test_status_tokens_read_the_theme_variables() -> None:
-    theme = _block("@theme inline")
+    theme = theme_block("@theme inline")
     for status in STATUSES:
-        assert _var(theme, f"color-{status}") == f"var(--status-{status})"
+        assert theme_var(theme, f"color-{status}") == f"var(--status-{status})"
 
 
 @pytest.mark.parametrize("theme", [":root", ".dark"])
 @pytest.mark.parametrize("status", STATUSES)
 def test_status_text_is_aa_on_its_theme_background(theme: str, status: str) -> None:
-    block = _block(theme)
-    background = _hsl_rgb(_var(block, "background"))
-    ratio = _contrast(_hex_rgb(_var(block, f"status-{status}")), background)
+    block = theme_block(theme)
+    background = hsl_rgb(theme_var(block, "background"))
+    ratio = contrast(hex_rgb(theme_var(block, f"status-{status}")), background)
     assert ratio >= AA_TEXT, f"{theme} --status-{status} is {ratio:.2f}:1 on --background"
 
 
@@ -148,33 +112,26 @@ _SURFACE_PAIRS = [
 ]
 
 
-def _mix(
-    top: tuple[float, float, float], under: tuple[float, float, float], alpha: float
-) -> tuple[float, float, float]:
-    r, g, b = (alpha * t + (1 - alpha) * u for t, u in zip(top, under, strict=True))
-    return (r, g, b)
-
-
 @pytest.mark.parametrize("theme", [":root", ".dark"])
 @pytest.mark.parametrize(("text", "alpha", "surface"), _SURFACE_PAIRS)
 def test_surface_text_pairs_are_aa(theme: str, text: str, alpha: float, surface: str) -> None:
-    block = _block(theme)
-    under = _hsl_rgb(_var(block, surface))
-    ratio = _contrast(_mix(_hsl_rgb(_var(block, text)), under, alpha), under)
+    block = theme_block(theme)
+    under = hsl_rgb(theme_var(block, surface))
+    ratio = contrast(over(hsl_rgb(theme_var(block, text)), under, alpha), under)
     assert ratio >= AA_TEXT, f"{theme} {text}/{alpha} on {surface} is {ratio:.2f}:1"
 
 
 @pytest.mark.parametrize("theme", [":root", ".dark"])
 def test_a_card_panel_is_the_page_background(theme: str) -> None:
-    block = _block(theme)
-    assert _var(block, "card") == _var(block, "background")
+    block = theme_block(theme)
+    assert theme_var(block, "card") == theme_var(block, "background")
 
 
 @pytest.mark.parametrize("theme", [":root", ".dark"])
 def test_error_text_is_aa_on_a_faint_muted_well(theme: str) -> None:
-    block = _block(theme)
-    well = _mix(_hsl_rgb(_var(block, "muted")), _hsl_rgb(_var(block, "background")), 0.4)
-    ratio = _contrast(_hex_rgb(_var(block, "status-error")), well)
+    block = theme_block(theme)
+    well = over(hsl_rgb(theme_var(block, "muted")), hsl_rgb(theme_var(block, "background")), 0.4)
+    ratio = contrast(hex_rgb(theme_var(block, "status-error")), well)
     assert ratio >= AA_TEXT, f"{theme} --status-error is {ratio:.2f}:1 on muted/40"
 
 

@@ -1101,7 +1101,8 @@ def render_search_results(response: SearchResponse) -> FT:
     )
 
 
-def _render_result_card(result: dict) -> Any:
+# boundary: a search result is a raw node dict, its fields polymorphic by domain
+def _render_result_card(result: Mapping[str, Any]) -> FT:
     """
     Render a single search result card with calm design.
 
@@ -1147,10 +1148,9 @@ def _render_result_card(result: dict) -> Any:
         if context_element:
             card_body_items.append(context_element)
 
-    # Add footer with clean button — href resolved through THE canonical
-    # entity_type → detail-URL mapping. The old f"/{domain}/{uid}" template
-    # 404'd for every non-Activity domain (/ku/, /pathstep/, /exercise/ are
-    # not routes). No detail page → no button, same as shared_view.
+    # The footer links the result's detail page through entity_detail_href, the
+    # one entity_type → detail-URL mapping; a type with no detail page gets no
+    # button, as in shared_view.
     href = entity_detail_href(domain, uid)
     if href:
         card_body_items.append(
@@ -1168,15 +1168,27 @@ def _render_result_card(result: dict) -> Any:
     )
 
 
-# boundary: an enrichment item is the uid and title the search's statement collected
-def _neighbour_titles(context_name: str, neighbours: list[Mapping[str, Any]]) -> str:
+# boundary: a context's values are neighbour lists, counts, a flag and a state word
+def _neighbour_list(context: Mapping[str, Any], context_name: str) -> list[Any]:
+    """The neighbours listed under ``context_name``: [] when the context holds no list there."""
+    neighbours = context.get(context_name)
+    return neighbours if isinstance(neighbours, list) else []
+
+
+# boundary: a neighbour is the item the search's statement collected, of whatever shape it holds
+def _neighbour_titles(context_name: str, neighbours: list[Any]) -> str:
     """The neighbours' titles, comma-joined, read from the item shape the search produces.
 
     ``graph_aware_faceted_search`` lists each neighbour under a context name as
-    ``{"<name>_uid": ..., "<name>_title": ...}``; one with no title reads "Unknown".
+    ``{"<name>_uid": ..., "<name>_title": ...}``; a neighbour with no text title, or one
+    that is not a mapping, reads "Unknown".
     """
     title_key = f"{context_name}_title"
-    return ", ".join(neighbour.get(title_key) or "Unknown" for neighbour in neighbours)
+    titles = (
+        neighbour.get(title_key) if isinstance(neighbour, Mapping) else None
+        for neighbour in neighbours
+    )
+    return ", ".join(title if isinstance(title, str) and title else "Unknown" for title in titles)
 
 
 # boundary: a context's values are neighbour lists, counts, a flag and a state word
@@ -1187,17 +1199,19 @@ def _render_graph_context(context: Mapping[str, Any]) -> FT | None:
     Reads three context names, each a list of neighbours in the item shape the
     search produces (``_neighbour_titles``): ``prerequisites`` and ``enables``
     (a count, and up to three neighbours named in the badge's title) and
-    ``supporting_goals`` (a count, every goal named). The prerequisites badge
-    states the count; it claims "met" or "required" only when the context
-    carries ``prerequisites_met``. A learning badge reads ``learning_state``
-    (and ``view_count``).
+    ``supporting_goals`` (a count, every goal named). Each count reads "1 <noun>"
+    or "N <noun>s"; a name that holds no list draws no badge. The prerequisites
+    badge states the count; it claims "met" or "required" only when the context's
+    ``prerequisites_met`` is ``True`` or ``False``. A learning badge reads
+    ``learning_state``; a "viewed" one counts the views only when ``view_count``
+    is an int above 1.
 
     See: /docs/architecture/SEARCH_ARCHITECTURE.md § UI Badges (which of these
     keys any search produces)
     """
-    prerequisites = context.get("prerequisites", [])
-    enables = context.get("enables", [])
-    supporting_goals = context.get("supporting_goals", [])
+    prerequisites = _neighbour_list(context, "prerequisites")
+    enables = _neighbour_list(context, "enables")
+    supporting_goals = _neighbour_list(context, "supporting_goals")
 
     # Learning state (pedagogical tracking)
     learning_state = context.get("learning_state", "not_started")
@@ -1224,11 +1238,13 @@ def _render_graph_context(context: Mapping[str, Any]) -> FT | None:
             )
         )
     elif learning_state == "viewed":
-        view_count = context.get("view_count", 0)
+        view_count = context.get("view_count")
         items.append(
             Badge(
-                f"👁️ Viewed ({view_count}x)" if view_count > 1 else "👁️ Viewed",
-                variant=BadgeT.ghost,
+                f"👁️ Viewed ({view_count}x)"
+                if isinstance(view_count, int) and view_count > 1
+                else "👁️ Viewed",
+                variant=BadgeT.secondary,
                 cls="mr-1",
                 title="You have seen this content",
             )
@@ -1236,12 +1252,13 @@ def _render_graph_context(context: Mapping[str, Any]) -> FT | None:
     # Don't show badge for "not_started" - it's the default
 
     # Prerequisites: the count, and a met / required claim only when the context
-    # carries one; with no ``prerequisites_met`` the badge claims neither.
+    # carries a boolean ``prerequisites_met``; any other value claims neither.
     if prerequisites:
-        prereq_text = f"{len(prerequisites)} prerequisites"
+        count = len(prerequisites)
+        prereq_text = f"{count} {'prerequisite' if count == 1 else 'prerequisites'}"
         prereq_variant = BadgeT.outline
-        if "prerequisites_met" in context:
-            prerequisites_met = context["prerequisites_met"]
+        prerequisites_met = context.get("prerequisites_met")
+        if isinstance(prerequisites_met, bool):
             prereq_icon = "✓" if prerequisites_met else "⚠"
             prereq_variant = BadgeT.success if prerequisites_met else BadgeT.warning
             prereq_text = (
@@ -1259,10 +1276,11 @@ def _render_graph_context(context: Mapping[str, Any]) -> FT | None:
 
     # What it enables
     if enables:
+        count = len(enables)
         items.append(
             Badge(
-                f"→ Unlocks {len(enables)} topics",
-                variant=BadgeT.ghost,
+                f"→ Unlocks {count} {'topic' if count == 1 else 'topics'}",
+                variant=BadgeT.secondary,
                 cls="mr-1",
                 title=_neighbour_titles("enables", enables[:3]),
             )
@@ -1270,9 +1288,10 @@ def _render_graph_context(context: Mapping[str, Any]) -> FT | None:
 
     # Goal alignment
     if supporting_goals:
+        count = len(supporting_goals)
         items.append(
             Badge(
-                f"Supports {len(supporting_goals)} goals",
+                f"Supports {count} {'goal' if count == 1 else 'goals'}",
                 variant=BadgeT.primary,
                 cls="mr-1",
                 title=_neighbour_titles("supporting_goals", supporting_goals),

@@ -9,70 +9,28 @@ dark theme:
 - no two colours are closer than ``MIN_DELTA_E`` (CIE76, in CIE Lab) on either surface.
 """
 
-import colorsys
 import itertools
 import math
 import re
-from pathlib import Path
 
 import pytest
 
 from core.models.insight.persisted_insight import InsightType
 from core.utils.palette import ChartColor
+from tests.helpers.css_contrast import RGB, contrast, hex_rgb, linear, over, token
 
-INPUT_CSS = Path(__file__).resolve().parents[3] / "static" / "css" / "input.css"
 MIN_CONTRAST = 3.0
 MIN_DELTA_E = 20.0
 
-RGB = tuple[float, float, float]
-
-
-def _token(block_selector: str, name: str) -> RGB:
-    """An HSL-triplet token from a block of input.css, as sRGB 0-255."""
-    css = INPUT_CSS.read_text()
-    block = re.search(rf"\n  {re.escape(block_selector)} \{{(.*?)\n  \}}", css, re.DOTALL)
-    assert block, f"{block_selector} block not found in input.css"
-    value = re.search(rf"--{name}: ([\d.]+) ([\d.]+)% ([\d.]+)%;", block.group(1))
-    assert value, f"--{name} not found under {block_selector}"
-    hue, saturation, lightness = (float(part) for part in value.groups())
-    red, green, blue = colorsys.hls_to_rgb(hue / 360, lightness / 100, saturation / 100)
-    return (red * 255, green * 255, blue * 255)
-
-
-SURFACES = {"light": _token(":root", "card"), "dark": _token(".dark", "card")}
-
-
-def _hex(colour: str) -> RGB:
-    return (int(colour[1:3], 16), int(colour[3:5], 16), int(colour[5:7], 16))
+SURFACES = {"light": token(":root", "card"), "dark": token(".dark", "card")}
 
 
 def _drawn(colour: str, surface: RGB) -> RGB:
-    rgb = _hex(colour)
-    alpha = ChartColor.FILL_ALPHA
-    return (
-        rgb[0] * alpha + surface[0] * (1 - alpha),
-        rgb[1] * alpha + surface[1] * (1 - alpha),
-        rgb[2] * alpha + surface[2] * (1 - alpha),
-    )
-
-
-def _linear(channel: float) -> float:
-    channel /= 255
-    return channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
-
-
-def _luminance(rgb: RGB) -> float:
-    red, green, blue = (_linear(c) for c in rgb)
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-
-
-def _contrast(a: RGB, b: RGB) -> float:
-    high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
-    return (high + 0.05) / (low + 0.05)
+    return over(hex_rgb(colour), surface, ChartColor.FILL_ALPHA)
 
 
 def _lab(rgb: RGB) -> RGB:
-    red, green, blue = (_linear(c) for c in rgb)
+    red, green, blue = (linear(c) for c in rgb)
     x = (0.4124 * red + 0.3576 * green + 0.1805 * blue) / 0.95047
     y = 0.2126 * red + 0.7152 * green + 0.0722 * blue
     z = (0.0193 * red + 0.1192 * green + 0.9505 * blue) / 1.08883
@@ -97,9 +55,9 @@ def test_no_two_types_share_a_colour() -> None:
 def test_every_colour_reaches_3_to_1_on_the_chart_surface(theme: str) -> None:
     surface = SURFACES[theme]
     low = {
-        insight_type.value: round(_contrast(_drawn(insight_type.get_color(), surface), surface), 2)
+        insight_type.value: round(contrast(_drawn(insight_type.get_color(), surface), surface), 2)
         for insight_type in InsightType
-        if _contrast(_drawn(insight_type.get_color(), surface), surface) < MIN_CONTRAST
+        if contrast(_drawn(insight_type.get_color(), surface), surface) < MIN_CONTRAST
     }
     assert low == {}
 
@@ -120,5 +78,5 @@ def test_no_two_colours_are_close_on_the_chart_surface(theme: str) -> None:
 
 def test_the_surfaces_are_read_from_input_css() -> None:
     """The control: the light card is white and the dark card is #020817."""
-    assert tuple(round(c) for c in SURFACES["light"]) == (255, 255, 255)
-    assert tuple(round(c) for c in SURFACES["dark"]) == (2, 8, 23)
+    assert tuple(round(c * 255) for c in SURFACES["light"]) == (255, 255, 255)
+    assert tuple(round(c * 255) for c in SURFACES["dark"]) == (2, 8, 23)
