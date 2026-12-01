@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-17
+updated: 2026-12-01
 ---
 
 # Journal Privacy — What SKUEL Stores, Who Can See It, and Our Commitment
@@ -26,7 +26,7 @@ A saved chat is **never used to understand you**. It is not searched, embedded, 
 
 When you request an AI response, your text and a short summary of your active goals, tasks, and habits are sent to the configured AI model for that request only. The reply is shown to you and, unless you save the chat, discarded with the rest of the discussion; for an upload, the reply *is* the output file described above.
 
-**Synced notes are sent without a request.** When SKUEL's AI features are on, syncing your vault sends your knowledge notes and your activity notes — the periodic notes (daily, weekly, …) whose frontmatter says `pipeline: extract_activities` — to the AI provider: each note's title and text to make its embedding, and after the sync its title, its first 1,500 characters and the titles of up to eight lessons it resembles, so the AI model can judge which lessons the note engages. Those lessons appear as removable links under the note. A note marked `private: true` is neither embedded nor judged, and marking it takes back the lesson links SKUEL inferred from it (the ones you wrote with `@ku()` stay). The full list is in [How Your Content Is Used](how-your-content-is-used.md#what-a-vault-sync-sends-out).
+**Synced notes are sent without a request.** When SKUEL's AI features are on, syncing your vault sends your knowledge notes and your activity notes — the periodic notes (daily, weekly, …) whose frontmatter says `pipeline: extract_activities` — to the AI provider: each note's title and text to make its embedding, and after the sync its title, its first 1,500 characters and the titles of up to eight lessons it resembles, so the AI model can judge which lessons the note engages. Those lessons appear as removable links under the note. A note marked `private: true` is neither embedded nor judged, and marking it takes back the lesson links SKUEL inferred from it (the ones you wrote with `@ku()` stay). A note you mark while it is still waiting to be embedded is not sent; if its text was already on its way at that moment, the embedding that comes back is not kept. The full list is in [How Your Content Is Used](how-your-content-is-used.md#what-a-vault-sync-sends-out).
 
 ---
 
@@ -95,4 +95,4 @@ Until that is implemented, the protection rests on the combination of:
 
 ---
 
-*Last updated: 2026-10-17*
+*Last updated: 2026-12-01*

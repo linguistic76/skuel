@@ -218,10 +218,12 @@ On `Entity`, a user-owned row is read as its owner's, the `user_uid` the owner p
 
 - **A `private: true` note is withheld from every reader, its owner included.** The writers give a
   private note no vector: `UserEntryService`'s embedding publishes (on create and on both update
-  paths) skip it, and the vault re-sync that marks a note private removes its stored vector. The
-  gate is the read side for a vector that reaches a private note anyway (the embedding store does
-  not read `private`). The owner's own search of their notes is the `UserEntry` label's read
-  (`OWNER_ONLY`, no private gate), which answers the owner the private note.
+  paths) skip it, the vault re-sync that marks a note private removes its stored vector, the
+  embedding worker drops a request still waiting when the note is marked, and the embedding store
+  (`EmbeddingsBackend.store_embedding_metadata`) refuses a private note. The gate is the read side
+  for a vector set on a private note by a writer other than the store. The owner's own search of
+  their notes is the `UserEntry` label's read (`OWNER_ONLY`, no private gate), which answers the
+  owner the private note.
 - **A RevisedExercise is read as the teacher's**, the owner who sent it. Every search and index
   read of the type answers the teacher: its `search_visibility` and `read_visibility`
   (`OWNER_ONLY` on `user_uid`), its fulltext label read, and this split. The student it is

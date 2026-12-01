@@ -9,6 +9,12 @@ Architecture:
 - Batch processing: Processes entities in groups every 30-60s
 - Zero latency impact: User creation returns immediately
 - Graceful degradation: Errors don't block entity creation
+- A private note is never embedded (canon P3): a note can be marked
+  ``private: true`` after its request was queued, and the request still holds
+  its text, so each batch reads which of its notes (and chunk parents) are
+  private now or deleted — one read per batch, none for a batch with no note —
+  and drops their requests BEFORE generation, unretried. Fails CLOSED: when
+  that read fails, no note's text is sent that pass.
 - Content-hash idempotency (ADR-074 §8): stored embedding_text_hash (entities)
   / embedding_source_text (chunks) is checked BEFORE generation — unchanged
   text is skipped, so force re-ingests don't re-embed the corpus. Fails OPEN.
@@ -28,6 +34,9 @@ Retry policy (bounded — no infinite loops):
   error log (and a Prometheus `status="dropped"` count)
 - Re-queueing respects MAX_QUEUE_SIZE; overflow drops instead of growing
 - Storage failures (Neo4j-side) are not re-queued — they are logged and counted
+- A request dropped because its note is private or deleted, or whose store the
+  backend refused for a private note, is not re-queued and is not counted as a
+  failure
 
 Implementation:
 - Queue pending requests in memory (wrapped with an attempt counter)
@@ -44,8 +53,11 @@ Two run modes:
 
 import asyncio
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import TYPE_CHECKING, Any
 
+from core.models.enums.entity_enums import EntityType
+from core.models.enums.neo_labels import NeoLabel
 from core.models.type_hints import EntityUID
 
 if TYPE_CHECKING:
@@ -57,7 +69,7 @@ from core.events import ChunkEmbeddingRequested, ReferenceChunkEmbeddingRequeste
 from core.events.embedding_events import EmbeddingRequested, EmbeddingStored
 from core.events.embedding_publisher import EMBEDDING_EVENT_TYPES
 from core.ports.infrastructure_protocols import EventBusOperations
-from core.services.embeddings_service import EMBEDDING_VERSION
+from core.services.embeddings_service import EMBEDDING_VERSION, is_private_note_refusal
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
@@ -68,6 +80,19 @@ _EMBEDDING_EXCEPTIONS = (*NEO4J_EXCEPTIONS, ConnectionError, TimeoutError)
 MAX_GENERATION_ATTEMPTS = 5
 # Re-queue overflow guard — beyond this, failed requests drop instead of growing the queue.
 MAX_QUEUE_SIZE = 1000
+
+
+class _StoreOutcome(Enum):
+    """What became of one entity store."""
+
+    STORED = "stored"
+    REFUSED = "refused"  # the store refused a private note
+    FAILED = "failed"
+
+
+#: Chunk parents the worker asks about: a note, or a parent whose label the request
+#: does not carry. Every other parent (PathStep, Ku, a canon book) is never private.
+_CHUNK_PARENTS_TO_CHECK: frozenset[str | None] = frozenset({NeoLabel.USER_ENTRY.value, None})
 
 
 @dataclass
@@ -164,8 +189,9 @@ class EmbeddingBackgroundWorker:
         # "publishable" and "subscribed" the same fact, so a type that gains an
         # event class is subscribed by that alone.
         # UserEntry rides this loop like the rest — it is pipeline-scoped at the
-        # PUBLISHER (UserEntryService gates on Pipeline.grounds_knowledge), so
-        # everything that arrives here embeds.
+        # PUBLISHER (UserEntryService gates on Pipeline.grounds_knowledge and
+        # ``private``); a note marked private after its request was queued is
+        # dropped here, before generation (_drop_private_requests).
         for event_cls in EMBEDDING_EVENT_TYPES.values():
             self.event_bus.subscribe(event_cls, self._queue_request)
 
@@ -338,6 +364,12 @@ class EmbeddingBackgroundWorker:
         batch_start = time.time()
 
         try:
+            # A private note's text is never sent: drop the requests of notes
+            # marked private since they were queued.
+            batch = await self._drop_private_requests(batch)
+            if not batch:
+                return
+
             # Content-hash idempotency: drop requests whose stored embedding
             # already matches the event text BEFORE any generation spend — force
             # re-ingests publish for every re-processed file, changed or not.
@@ -355,6 +387,7 @@ class EmbeddingBackgroundWorker:
             )
 
             success_count = 0
+            refused_count = 0
             entity_type_stats: dict[str, dict[str, int]] = {}
             stored_events: list[EmbeddingRequested] = []
 
@@ -380,13 +413,16 @@ class EmbeddingBackgroundWorker:
                     self._retry_or_drop(pending, stats)
                     continue
 
-                stored = await self._store_embedding(
+                outcome = await self._store_embedding(
                     event.entity_uid, event.entity_type, result.value, event.embedding_text
                 )
-                if stored:
+                if outcome is _StoreOutcome.STORED:
                     success_count += 1
                     stats["success"] += 1
                     stored_events.append(event)
+                elif outcome is _StoreOutcome.REFUSED:
+                    # A private note: logged in _store_embedding, never re-queued
+                    refused_count += 1
                 else:
                     # Neo4j-side failure: logged in _store_embedding, not re-queued
                     stats["failed"] += 1
@@ -402,7 +438,7 @@ class EmbeddingBackgroundWorker:
                 )
 
             # Track internal metrics (backward compatibility)
-            failed_count = len(batch) - success_count
+            failed_count = len(batch) - success_count - refused_count
             self._total_processed += len(batch)
             self._total_success += success_count
             self._total_failed += failed_count
@@ -433,6 +469,48 @@ class EmbeddingBackgroundWorker:
             self._total_failed += len(batch)
             for pending in batch:
                 self._retry_or_drop(pending, {"failed": 0, "dropped": 0})
+
+    async def _drop_private_requests(self, batch: list[_PendingRequest]) -> list[_PendingRequest]:
+        """
+        Drop the requests of notes that are ``private: true`` now, or deleted, before generation.
+
+        A note's request is queued when the note is written and holds its text;
+        a note marked private later must not be embedded, nor its text sent
+        (canon P3). A note deleted since may have been marked private first, and
+        nothing can hold its vector, so its request is dropped too. One read
+        covers every note in the batch (``EmbeddingsService.withheld_note_uids``);
+        a batch with no note reads nothing. A dropped request is logged and never
+        re-queued.
+
+        Fails CLOSED: when the read fails, no note's text is sent this pass —
+        each note's request spends one attempt of the bounded retry
+        (``_retry_or_drop``) — and the rest of the batch proceeds.
+        """
+        note_uids = {
+            p.event.entity_uid for p in batch if p.event.entity_type == EntityType.USER_ENTRY.value
+        }
+        if not note_uids:
+            return batch
+
+        withheld = await self.embeddings_service.withheld_note_uids(note_uids)
+        if withheld.is_error:
+            held = [p for p in batch if p.event.entity_uid in note_uids]
+            self.logger.warning(
+                f"Could not read whether {len(held)} note(s) are private — their embedding "
+                f"requests wait for the next pass: {withheld.expect_error().message}"
+            )
+            for pending in held:
+                self._retry_or_drop(pending, {})
+            return [p for p in batch if p.event.entity_uid not in note_uids]
+
+        if not withheld.value:
+            return batch
+        kept = [p for p in batch if p.event.entity_uid not in withheld.value]
+        self.logger.info(
+            f"Dropped {len(batch) - len(kept)} embedding request(s) for private or deleted "
+            f"notes, text not sent: {sorted(withheld.value)}"
+        )
+        return kept
 
     async def _drop_fresh_requests(self, batch: list[_PendingRequest]) -> list[_PendingRequest]:
         """
@@ -523,7 +601,7 @@ class EmbeddingBackgroundWorker:
 
     async def _store_embedding(
         self, entity_uid: EntityUID, entity_type: str, embedding: list[float], text: str
-    ) -> bool:
+    ) -> _StoreOutcome:
         """
         Store embedding in Neo4j node with version tracking.
 
@@ -534,7 +612,8 @@ class EmbeddingBackgroundWorker:
             text: The embedded text (the service hashes it for freshness checks)
 
         Returns:
-            True if stored successfully, False otherwise
+            STORED; REFUSED when the store refused a private note (a note marked
+            private while its text was being embedded); FAILED otherwise
         """
         try:
             # Resolve the Neo4j label through the one shared map (the events
@@ -559,22 +638,28 @@ class EmbeddingBackgroundWorker:
                 text=text,
             )
 
+            if is_private_note_refusal(result):
+                self.logger.info(
+                    f"Not stored: {entity_type} {entity_uid} is a private note, which "
+                    "holds no vector"
+                )
+                return _StoreOutcome.REFUSED
             if result.is_error:
                 self.logger.warning(
                     f"Failed to store embedding for {entity_type} {entity_uid}: "
                     f"{result.expect_error().message}"
                 )
-                return False
+                return _StoreOutcome.FAILED
 
             self.logger.debug(f"Stored embedding for {entity_type} {entity_uid}")
-            return True
+            return _StoreOutcome.STORED
 
         except _EMBEDDING_EXCEPTIONS as e:
             self.logger.error(f"Failed to store embedding for {entity_uid}: {e}")
-            return False
+            return _StoreOutcome.FAILED
         except Exception as e:  # safety-net: catch unexpected errors
             self.logger.error(f"Failed to store embedding for {entity_uid}: {e}")
-            return False
+            return _StoreOutcome.FAILED
 
     async def _process_chunk_batch(self, batch: list[_PendingChunkRequest]) -> None:
         """
@@ -591,6 +676,9 @@ class EmbeddingBackgroundWorker:
         import time
 
         batch_start = time.time()
+        batch = await self._drop_private_chunk_requests(batch)
+        if not batch:
+            return
         total_chunks = sum(len(p.event.chunk_uids) for p in batch)
         self.logger.info(f"Processing {total_chunks} chunks from {len(batch)} parents")
 
@@ -670,6 +758,55 @@ class EmbeddingBackgroundWorker:
             f"✅ Generated {success_chunks}/{total_chunks} chunk embeddings "
             f"({skipped_chunks} skipped: text unchanged; took {batch_duration:.2f}s)"
         )
+
+    async def _drop_private_chunk_requests(
+        self, batch: list[_PendingChunkRequest]
+    ) -> list[_PendingChunkRequest]:
+        """
+        Drop the chunk requests whose parent is a ``private: true`` note now, or gone.
+
+        The chunk half of ``_drop_private_requests``: a note marked private (or
+        deleted) after its chunks were queued must not have their text sent. Only a
+        request whose
+        ``parent_label`` names a note, or names nothing, is asked about — one read
+        for the batch, none when no such request is in it. A canon request
+        (``ReferenceChunkEmbeddingRequested``) is never a note's. A dropped request
+        is logged and never re-queued.
+
+        Fails CLOSED, as the entity half does: when the read fails, those requests
+        spend one attempt of the bounded retry (``_retry_or_drop_chunks``) and the
+        rest of the batch proceeds.
+        """
+        asked = [
+            p
+            for p in batch
+            if isinstance(p.event, ChunkEmbeddingRequested)
+            and p.event.parent_label in _CHUNK_PARENTS_TO_CHECK
+        ]
+        if not asked:
+            return batch
+
+        withheld = await self.embeddings_service.withheld_note_uids(
+            {p.event.parent_uid for p in asked}
+        )
+        if withheld.is_error:
+            self.logger.warning(
+                f"Could not read whether {len(asked)} chunk parent(s) are private notes — "
+                f"their chunk requests wait for the next pass: {withheld.expect_error().message}"
+            )
+            for pending in asked:
+                self._retry_or_drop_chunks(pending)
+            held = {id(p) for p in asked}
+            return [p for p in batch if id(p) not in held]
+
+        dropped = {id(p) for p in asked if p.event.parent_uid in withheld.value}
+        if not dropped:
+            return batch
+        self.logger.info(
+            f"Dropped {len(dropped)} chunk embedding request(s) for private or deleted notes, "
+            f"text not sent: {sorted(withheld.value)}"
+        )
+        return [p for p in batch if id(p) not in dropped]
 
     async def _fresh_chunk_uids(self, pairs: list[tuple[str, str]], adapter: Any) -> set[str]:
         """

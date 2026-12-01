@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-17
+updated: 2026-12-01
 ---
 
 # How Your Content Is Used — SKUEL.app
@@ -66,7 +66,7 @@ When SKUEL's AI features are on (see [Intelligence tier](intelligence-tier.md)),
 - **Its title and text, to make its embedding** — the numeric fingerprint SKUEL uses to find related notes and lessons. A knowledge note's text is also sent in sections, for the journal companion to search. The text is sent again only when the note changes.
 - **Its title, its first 1,500 characters and the titles of up to eight lessons it most resembles**, after the sync, so the AI model can judge which of those lessons the note really engages. The lessons it judges you engaged appear as links under the note, each one removable.
 
-**`private: true` in a note's frontmatter keeps it out of both** — it is not embedded, not sent to judge lessons, and an embedding made before you marked it is removed on the next sync, together with the lesson links SKUEL inferred from it. A lesson you linked yourself with `@ku()` stays linked. A lesson unlinked this way is not linked to that note again if you later remove `private: true`; the note is otherwise judged afresh. A note you move to a pipeline other than `knowledge` or `extract_activities` is treated the same way. Other entries from your vault — a plain note, an exercise response — are neither embedded nor sent to judge lessons.
+**`private: true` in a note's frontmatter keeps it out of both** — it is not embedded, not sent to judge lessons, and an embedding made before you marked it is removed on the next sync, together with the lesson links SKUEL inferred from it. A lesson you linked yourself with `@ku()` stays linked. A lesson unlinked this way is not linked to that note again if you later remove `private: true`; the note is otherwise judged afresh. A note you move to a pipeline other than `knowledge` or `extract_activities` is treated the same way. A note you mark `private: true` while it is still waiting to be embedded is not sent; if its text was already on its way at that moment, the embedding that comes back is not kept. Other entries from your vault — a plain note, an exercise response — are neither embedded nor sent to judge lessons.
 
 An activity note that is not a periodic note is also sent, without its task lines, so the AI model can recognize the activities in it — `private: true` does not stop this. A periodic note is never sent for that: its tasks come only from its own checkbox lines and `@context()` markers.
 
@@ -120,4 +120,4 @@ SKUEL intends to close this gap with **field-level encryption**: encrypting sens
 
 ---
 
-*Last updated: 2026-10-17*
+*Last updated: 2026-12-01*

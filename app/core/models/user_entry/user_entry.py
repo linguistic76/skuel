@@ -146,7 +146,9 @@ class UserEntry(UserOwnedEntity):
     # =========================================================================
     pipeline: Pipeline = Pipeline.NONE  # Dispatch discriminator
     # ``private: true`` frontmatter — the note never holds a vector: no entity
-    # embedding (a stored one is removed on the re-sync that marks it), no
+    # embedding (a stored one is removed on the re-sync that marks it; the
+    # embedding worker drops a request still waiting when the note is marked,
+    # without sending its text, and the embedding store refuses a private note), no
     # :ContentChunk subtree, no knowledge grounding, plus a hard WHERE exclusion
     # in every companion-retrieval Cypher (canon P3) — and it cannot be shared: a
     # ``group:`` / ``user:`` / ``public`` audience on it is refused at every

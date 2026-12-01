@@ -204,7 +204,9 @@ class TestRegenerateChunks:
 
     @pytest.mark.anyio
     async def test_publishes_embedding_event_when_event_bus_provided(self) -> None:
-        rows = [{"uid": "ps:test:1", "body": "content", "format": "markdown"}]
+        rows = [
+            {"uid": "ue_test", "body": "content", "format": "markdown", "entity_label": "UserEntry"}
+        ]
         event_bus = MagicMock()
         event_bus.publish_async = AsyncMock()
 
@@ -221,6 +223,10 @@ class TestRegenerateChunks:
         assert result.is_ok
         # publish_event delegates to event_bus.publish_async()
         assert event_bus.publish_async.await_count >= 1
+        # The request names its parent's label, so the worker knows to ask whether
+        # the note is private before it sends the chunks.
+        published = event_bus.publish_async.await_args.args[0]
+        assert (published.parent_uid, published.parent_label) == ("ue_test", "UserEntry")
 
     @pytest.mark.anyio
     async def test_no_event_published_when_event_bus_none(self) -> None:
@@ -237,6 +243,26 @@ class TestRegenerateChunks:
         result = await service.regenerate_chunks()
         assert result.is_ok
         # No assertion on event_bus — it's None, can't be called.
+
+
+class TestRegenerationParentsAreEntities:
+    """A regenerated parent whose domain label the candidate read cannot name is published
+    with ``parent_label=None``; the embedding worker then asks about it by uid on the
+    ``:Entity`` label. Every candidate parent carries that label: the read binds it."""
+
+    @pytest.mark.anyio
+    async def test_candidates_are_read_as_entity_parents(self) -> None:
+        driver = _make_driver_returning([])
+        service = BatchChunkingService(
+            backend=build_production_backends(driver)["batch_chunking_backend"],
+            chunking_service=_make_chunking_service(success=True),
+            content_adapter=_make_adapter(success=True),
+        )
+        for force in (False, True):
+            result = await service.regenerate_chunks(force=force)
+            assert result.is_ok
+            query = driver.session.return_value.run.await_args.args[0]
+            assert "MATCH (parent:Entity)-[:HAS_CONTENT]->(c:Content)" in query
 
 
 class TestBatchDoorHonorsPerDomainParams:

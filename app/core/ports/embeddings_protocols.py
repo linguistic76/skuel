@@ -27,6 +27,10 @@ from core.utils.result_simplified import Result
 if TYPE_CHECKING:
     from core.models.enums.neo_labels import NeoLabel
 
+#: The business rule ``store_embedding_metadata`` refuses by: a ``private: true``
+#: note holds no vector (canon P3).
+PRIVATE_NOTE_REFUSAL = "private_note_holds_no_vector"
+
 
 @runtime_checkable
 class EmbeddingsBackendOperations(Protocol):
@@ -40,7 +44,13 @@ class EmbeddingsBackendOperations(Protocol):
         version: str,
         model: str,
         text_hash: str,
-    ) -> Result[list[dict[str, Any]]]: ...
+    ) -> Result[list[dict[str, Any]]]:
+        """Store a vector and its metadata on a node; a ``private: true`` note is refused."""
+        ...
+
+    async def get_withheld_note_uids(self, uids: list[str]) -> Result[set[str]]:
+        """The uids among ``uids`` naming a private note or no node, in one read."""
+        ...
 
     async def get_embedding_metadata(
         self, label: NeoLabel, uid: str

@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from core.events import ChunkEmbeddingRequested, TaskEmbeddingRequested
+from core.models.enums.neo_labels import NeoLabel
 from core.services.background.embedding_worker import (
     MAX_GENERATION_ATTEMPTS,
     MAX_QUEUE_SIZE,
@@ -188,6 +189,7 @@ async def test_chunk_request_drops_after_attempt_cap():
         chunk_uids=("chunk1", "chunk2"),
         chunk_texts=("a", "b"),
         requested_at=datetime.now(),
+        parent_label=NeoLabel.PATH_STEP.value,
     )
 
     worker._pending_chunk_requests = [_PendingChunkRequest(chunk_event)]
@@ -220,12 +222,14 @@ async def test_chunk_batchmates_survive_one_bad_parent():
         chunk_uids=("g1",),
         chunk_texts=("fine",),
         requested_at=datetime.now(),
+        parent_label=NeoLabel.PATH_STEP.value,
     )
     bad = ChunkEmbeddingRequested(
         parent_uid="ps:test:bad",
         chunk_uids=("b1",),
         chunk_texts=("bad",),
         requested_at=datetime.now(),
+        parent_label=NeoLabel.PATH_STEP.value,
     )
 
     await worker._process_chunk_batch([_PendingChunkRequest(bad), _PendingChunkRequest(good)])

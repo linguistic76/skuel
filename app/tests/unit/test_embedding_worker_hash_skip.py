@@ -25,6 +25,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from core.events import ChunkEmbeddingRequested, TaskEmbeddingRequested
+from core.models.enums.neo_labels import NeoLabel
 from core.services.background.embedding_worker import (
     EmbeddingBackgroundWorker,
     _PendingChunkRequest,
@@ -184,6 +185,7 @@ def _chunk_event(parent: str, uids: tuple, texts: tuple) -> ChunkEmbeddingReques
         chunk_uids=uids,
         chunk_texts=texts,
         requested_at=datetime.now(),
+        parent_label=NeoLabel.PATH_STEP.value,
     )
 
 

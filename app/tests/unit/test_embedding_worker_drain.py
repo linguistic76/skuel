@@ -22,6 +22,7 @@ import pytest
 
 from adapters.infrastructure.event_bus import InMemoryEventBus
 from core.events import ChunkEmbeddingRequested, EmbeddingStored, TaskEmbeddingRequested
+from core.models.enums.neo_labels import NeoLabel
 from core.services.background.embedding_worker import (
     MAX_GENERATION_ATTEMPTS,
     EmbeddingBackgroundWorker,
@@ -48,6 +49,7 @@ def _chunk_event(parent: str) -> ChunkEmbeddingRequested:
         chunk_uids=(f"{parent}:c1", f"{parent}:c2"),
         chunk_texts=("alpha", "beta"),
         requested_at=datetime.now(),
+        parent_label=NeoLabel.PATH_STEP.value,
     )
 
 

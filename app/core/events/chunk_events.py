@@ -30,12 +30,17 @@ class ChunkEmbeddingRequested(BaseEvent):
     Triggered after chunking during ingestion or batch regeneration.
     Worker processes in batches for efficiency. Carries no ownership
     attribution: chunks hang off parents whose nodes already carry ownership.
+
+    ``parent_label`` is the parent's domain label (a ``NeoLabel`` value), or
+    ``None`` when the publisher does not know it. The worker reads whether a
+    parent is a private note only for a ``UserEntry`` or unknown parent.
     """
 
     parent_uid: str  # The parent Entity uid (e.g., PathStep) whose chunks need embedding
     chunk_uids: tuple[str, ...]  # ContentChunk.chunk_id of each chunk, in sequence
     chunk_texts: tuple[str, ...]  # Context window for each chunk
     requested_at: datetime
+    parent_label: str | None
 
     event_type: ClassVar[str] = "chunk.embedding_requested"
 

@@ -99,9 +99,10 @@ async def publish_embedding_requested(
     """
     Build embedding text for a persisted entity and publish its refresh event.
 
-    Call AFTER the entity is persisted — the worker re-reads nothing; the
-    event carries the full embedding text, so publishing before persistence
-    would only risk storing an embedding on a node that never landed.
+    Call AFTER the entity is persisted — the event carries the full embedding
+    text and the worker re-reads no field of it (only whether a note is
+    ``private`` now), so publishing before persistence would only risk storing
+    an embedding on a node that never landed.
 
     Args:
         event_bus: Event bus (``None`` follows the ``publish_event`` contract:

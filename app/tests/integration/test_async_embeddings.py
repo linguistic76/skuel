@@ -101,7 +101,7 @@ class TestEmbeddingBackgroundWorker:
         """
         GIVEN: Background worker running
         WHEN: Publishing 10 embedding requests
-        THEN: Worker processes batch and stores embeddings in Neo4j
+        THEN: Worker processes the batch and stores each embedding through the store
         """
         # Mock embeddings service (worker generates per item via create_embedding)
         embeddings_service.create_embedding = AsyncMock(
@@ -138,6 +138,9 @@ class TestEmbeddingBackgroundWorker:
         assert embeddings_service.create_embedding.await_count == 10
         called_texts = {c.args[0] for c in embeddings_service.create_embedding.await_args_list}
         assert called_texts == {f"Test task {i}" for i in range(10)}
+        # Each reached the store, and the store's answer was read as stored.
+        assert embeddings_service.backend.store_embedding_metadata.await_count == 10
+        assert worker.get_metrics()["total_success"] == 10
 
         # Cleanup
         worker_task.cancel()

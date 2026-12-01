@@ -39,6 +39,7 @@ from core.events.embedding_publisher import (
     publish_embedding_requested,
 )
 from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.neo_labels import NeoLabel
 from core.models.ps_content.content_chunks import DEFAULT_CHUNKING_PARAMS
 from core.services.ingestion.config import ENTITY_CONFIGS
 from core.services.ingestion.unified_ingestion_service import UnifiedIngestionService
@@ -496,6 +497,31 @@ async def test_ingest_post_persist_publishes_entity_event_and_chunk_event():
     assert chunk_events[0].parent_uid == uid
     assert set(chunk_events[0].chunk_uids) == {c.chunk_id for c in content.chunks}
     assert len(chunk_events[0].chunk_texts) == len(chunk_events[0].chunk_uids)
+    # The request names its parent's label, so the worker never asks whether a
+    # PathStep is a private note.
+    assert chunk_events[0].parent_label == NeoLabel.PATH_STEP.value
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "parent_type",
+    [t for t, config in ENTITY_CONFIGS.items() if config.chunks_body_content]
+    + [EntityType.USER_ENTRY],
+    ids=lambda t: t.value,
+)
+async def test_the_chunk_step_names_the_label_of_every_parent_it_chunks(parent_type):
+    """Every parent the ingest chunk step chunks — the ``chunks_body_content`` types and
+    knowledge notes — is published with its label, never ``None``: the embedding worker
+    asks only about a note or a parent it cannot name."""
+    bus = _CapturingBus()
+    service = _chunking_service(bus, _FakeContentAdapter())
+
+    await service._chunk_entity_content(
+        "x.parent", _PS_BODY, "markdown", "x.md", DEFAULT_CHUNKING_PARAMS, parent_type=parent_type
+    )
+
+    (event,) = [e for e in bus.published if isinstance(e, ChunkEmbeddingRequested)]
+    assert event.parent_label == NeoLabel.from_entity_type(parent_type).value
 
 
 @pytest.mark.asyncio
@@ -551,7 +577,12 @@ async def test_chunk_step_default_clears_inline_body():
     service = _chunking_service(None, adapter)
 
     generated = await service._chunk_entity_content(
-        "ps.x", _PS_BODY, "markdown", "x.md", DEFAULT_CHUNKING_PARAMS
+        "ps.x",
+        _PS_BODY,
+        "markdown",
+        "x.md",
+        DEFAULT_CHUNKING_PARAMS,
+        parent_type=EntityType.PATH_STEP,
     )
     assert generated is True
     assert adapter.clear_inline_flags == [True]
@@ -571,6 +602,7 @@ async def test_chunk_step_preserve_entity_body_keeps_inline_content():
         "markdown",
         "x.md",
         DEFAULT_CHUNKING_PARAMS,
+        parent_type=EntityType.USER_ENTRY,
         preserve_entity_body=True,
     )
     assert generated is True
@@ -587,7 +619,12 @@ async def test_chunk_step_no_chunking_service_is_noop():
     service.content_adapter = None
 
     generated = await service._chunk_entity_content(
-        "ps.x", _PS_BODY, "markdown", "x.md", DEFAULT_CHUNKING_PARAMS
+        "ps.x",
+        _PS_BODY,
+        "markdown",
+        "x.md",
+        DEFAULT_CHUNKING_PARAMS,
+        parent_type=EntityType.PATH_STEP,
     )
     assert generated is False
     assert bus.published == []
@@ -607,7 +644,12 @@ async def test_chunk_step_empty_body_clears_content_subtree():
     service = _chunking_service(bus, adapter)
 
     generated = await service._chunk_entity_content(
-        "ps.cleared", "", "markdown", "x.md", DEFAULT_CHUNKING_PARAMS
+        "ps.cleared",
+        "",
+        "markdown",
+        "x.md",
+        DEFAULT_CHUNKING_PARAMS,
+        parent_type=EntityType.PATH_STEP,
     )
 
     assert generated is False
@@ -625,7 +667,12 @@ async def test_chunk_step_empty_body_clears_even_without_chunker():
     service.chunking = None
 
     generated = await service._chunk_entity_content(
-        "ps.cleared2", "", "markdown", "x.md", DEFAULT_CHUNKING_PARAMS
+        "ps.cleared2",
+        "",
+        "markdown",
+        "x.md",
+        DEFAULT_CHUNKING_PARAMS,
+        parent_type=EntityType.PATH_STEP,
     )
 
     assert generated is False
@@ -637,7 +684,7 @@ async def test_chunk_step_empty_body_without_adapter_is_noop():
     service = _chunking_service(None, None)
 
     generated = await service._chunk_entity_content(
-        "ps.x", "", "markdown", "x.md", DEFAULT_CHUNKING_PARAMS
+        "ps.x", "", "markdown", "x.md", DEFAULT_CHUNKING_PARAMS, parent_type=EntityType.PATH_STEP
     )
     assert generated is False
 

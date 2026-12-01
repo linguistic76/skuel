@@ -518,6 +518,7 @@ class UnifiedIngestionService:
         source_path: str,
         params: ChunkingParams,
         *,
+        parent_type: EntityType | NonKuDomain,
         preserve_entity_body: bool = False,
     ) -> bool:
         """
@@ -593,7 +594,9 @@ class UnifiedIngestionService:
             from datetime import datetime
 
             from core.events import ChunkEmbeddingRequested, publish_event
+            from core.models.enums.neo_labels import NeoLabel
 
+            parent_label = NeoLabel.from_domain(parent_type)
             await publish_event(
                 self.event_bus,
                 ChunkEmbeddingRequested(
@@ -601,6 +604,7 @@ class UnifiedIngestionService:
                     chunk_uids=tuple(c.chunk_id for c in content.chunks),
                     chunk_texts=tuple(c.context_window for c in content.chunks),
                     requested_at=datetime.now(),
+                    parent_label=parent_label.value if parent_label else None,
                 ),
                 self.logger,
             )
@@ -632,7 +636,12 @@ class UnifiedIngestionService:
         params = resolve_chunking_params(entity_type)
         for uid, source in chunk_sources.items():
             await self._chunk_entity_content(
-                uid, source.content, source.file_format, source.source_path, params
+                uid,
+                source.content,
+                source.file_format,
+                source.source_path,
+                params,
+                parent_type=entity_type,
             )
 
     async def _apply_primitive_parity(
@@ -1279,6 +1288,7 @@ class UnifiedIngestionService:
                     file_format,
                     str(file_path),
                     resolve_chunking_params(EntityType.USER_ENTRY),
+                    parent_type=EntityType.USER_ENTRY,
                     preserve_entity_body=True,
                 )
             return ue_result
@@ -1535,6 +1545,7 @@ class UnifiedIngestionService:
                 file_format,
                 str(file_path),
                 resolve_chunking_params(entity_type),
+                parent_type=entity_type,
             )
 
         # MOC edge pass (inline for the direct single-file door; the batch
