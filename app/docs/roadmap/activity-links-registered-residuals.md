@@ -1,6 +1,6 @@
 ---
 title: "Activity Links Arc — Registered Residuals"
-updated: 2026-11-30
+updated: 2026-12-01
 status: "registered"
 registered: "2026-10-04 to 2026-10-08 (the censuses of Activity Links arc PRs 1c–5)"
 trigger: "the next touch of the subsystem an item names (each item carries its file and line), or the quarterly review walk"
@@ -181,7 +181,15 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
      and planned in ~1.1 s.
    - Display: no page reads a generated context name. The one renderer of `_graph_context`, the
      search page's card (`ui/search/components.py` `_render_graph_context`), receives only the
-     search page's seven types, none of which generates a name it reads.
+     search page's seven types, none of which carries a pattern. It reads three names,
+     `prerequisites`, `enables` and `supporting_goals`, each in the item shape the search
+     produces (a neighbour's title is `<name>_title`), and three keys no search computes:
+     `prerequisites_met`, `learning_state` and `view_count`. With no `prerequisites_met` its
+     prerequisites badge states the count and makes no met / required claim. Of the three
+     names only `prerequisites` is generated, by the PathStep registry's `REQUIRES_STEP`
+     pattern; `enables` and `supporting_goals` by nothing. Exercise and RevisedExercise
+     generate names it does not read
+     ([SEARCH_ARCHITECTURE § UI Badges](../architecture/SEARCH_ARCHITECTURE.md#ui-badges)).
 
    **The wall is the first step of wiring any domain's enrichment**: an ownership wall and the
    publication clause on every neighbour, before a config carries a registry pattern.
