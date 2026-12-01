@@ -1168,19 +1168,36 @@ def _render_result_card(result: dict) -> Any:
     )
 
 
-def _render_graph_context(context: dict) -> Any | None:
-    """
-    Render graph relationship context.
+# boundary: an enrichment item is the uid and title the search's statement collected
+def _neighbour_titles(context_name: str, neighbours: list[Mapping[str, Any]]) -> str:
+    """The neighbours' titles, comma-joined, read from the item shape the search produces.
 
-    Clean, minimal badges showing:
-    - Learning state (viewed, in-progress, mastered)
-    - Prerequisites and what it enables
-    - Goal alignment
+    ``graph_aware_faceted_search`` lists each neighbour under a context name as
+    ``{"<name>_uid": ..., "<name>_title": ...}``; one with no title reads "Unknown".
+    """
+    title_key = f"{context_name}_title"
+    return ", ".join(neighbour.get(title_key) or "Unknown" for neighbour in neighbours)
+
+
+# boundary: a context's values are neighbour lists, counts, a flag and a state word
+def _render_graph_context(context: Mapping[str, Any]) -> FT | None:
+    """
+    Render a search result's ``_graph_context`` as badges.
+
+    Reads three context names, each a list of neighbours in the item shape the
+    search produces (``_neighbour_titles``): ``prerequisites`` and ``enables``
+    (a count, and up to three neighbours named in the badge's title) and
+    ``supporting_goals`` (a count, every goal named). The prerequisites badge
+    states the count; it claims "met" or "required" only when the context
+    carries ``prerequisites_met``. A learning badge reads ``learning_state``
+    (and ``view_count``).
+
+    See: /docs/architecture/SEARCH_ARCHITECTURE.md § UI Badges (which of these
+    keys any search produces)
     """
     prerequisites = context.get("prerequisites", [])
     enables = context.get("enables", [])
     supporting_goals = context.get("supporting_goals", [])
-    prerequisites_met = context.get("prerequisites_met", False)
 
     # Learning state (pedagogical tracking)
     learning_state = context.get("learning_state", "not_started")
@@ -1218,20 +1235,25 @@ def _render_graph_context(context: dict) -> Any | None:
         )
     # Don't show badge for "not_started" - it's the default
 
-    # Prerequisites status
+    # Prerequisites: the count, and a met / required claim only when the context
+    # carries one; with no ``prerequisites_met`` the badge claims neither.
     if prerequisites:
-        prereq_icon = "✓" if prerequisites_met else "⚠"
-        prereq_variant = BadgeT.success if prerequisites_met else BadgeT.warning
-        prereq_text = (
-            f"{len(prerequisites)} prerequisites {'met' if prerequisites_met else 'required'}"
-        )
+        prereq_text = f"{len(prerequisites)} prerequisites"
+        prereq_variant = BadgeT.outline
+        if "prerequisites_met" in context:
+            prerequisites_met = context["prerequisites_met"]
+            prereq_icon = "✓" if prerequisites_met else "⚠"
+            prereq_variant = BadgeT.success if prerequisites_met else BadgeT.warning
+            prereq_text = (
+                f"{prereq_icon} {prereq_text} {'met' if prerequisites_met else 'required'}"
+            )
 
         items.append(
             Badge(
-                f"{prereq_icon} {prereq_text}",
+                prereq_text,
                 variant=prereq_variant,
                 cls="mr-1",
-                title=", ".join(p.get("title", "Unknown") for p in prerequisites[:3]),
+                title=_neighbour_titles("prerequisites", prerequisites[:3]),
             )
         )
 
@@ -1242,7 +1264,7 @@ def _render_graph_context(context: dict) -> Any | None:
                 f"→ Unlocks {len(enables)} topics",
                 variant=BadgeT.ghost,
                 cls="mr-1",
-                title=", ".join(e.get("title", "Unknown") for e in enables[:3]),
+                title=_neighbour_titles("enables", enables[:3]),
             )
         )
 
@@ -1253,7 +1275,7 @@ def _render_graph_context(context: dict) -> Any | None:
                 f"Supports {len(supporting_goals)} goals",
                 variant=BadgeT.primary,
                 cls="mr-1",
-                title=", ".join(g.get("title", "Unknown") for g in supporting_goals),
+                title=_neighbour_titles("supporting_goals", supporting_goals),
             )
         )
 
