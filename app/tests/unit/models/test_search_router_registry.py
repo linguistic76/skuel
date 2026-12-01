@@ -23,7 +23,6 @@ import pytest
 from core.models.enums import SearchVisibility
 from core.models.enums.entity_enums import EntityType, NonKuDomain
 from core.models.ps_content.content_chunks import ContentChunkType
-from core.models.search.filter_enums import SearchSortOrder
 from core.models.search_request import SearchRequest
 from core.orchestrator.search_router import SearchRouter, UnifiedSearchResult
 from core.utils.result_simplified import Result
@@ -266,14 +265,34 @@ class _OwnerOnlySearchStub:
         return Result.ok([object()])
 
 
+class _OwnerOnlyGraphAwareStub:
+    """A wired, OWNER_ONLY-declaring graph-aware search service that records every call.
+
+    Answers any caller with a row, so a call that reaches it is visible in ``calls``.
+    """
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str | None, str | None]] = []
+
+    @property
+    def search_visibility(self) -> SearchVisibility:
+        return SearchVisibility.OWNER_ONLY
+
+    async def graph_aware_faceted_search(
+        self, request: SearchRequest, user_uid: str | None
+    ) -> Result[list[dict[str, Any]]]:  # boundary: the protocol's row, a raw node dict
+        self.calls.append((request.query_text, user_uid))
+        return Result.ok([{"uid": "rex.someone", "title": "R", "_domain": "revised_exercise"}])
+
+
 class TestOwnerOnlySearchScopeGate:
     """Unscoped OWNER_ONLY search must be refused, never leaked.
 
     UserEntry was the first domain to get this line (entries are private user
     content). It is not special: every OWNER_ONLY domain composes the same
-    ownership predicate, and ``build_search_visibility_clause`` emits NO
-    predicate without a user — so an unscoped call returns every user's rows
-    unless ``search()`` refuses first.
+    ownership predicate. ``search()`` refuses an unscoped call before the domain
+    is asked, so the fault stays visible; beneath it, every builder composes the
+    predicate on a null ``$user_uid``, which matches no row.
     """
 
     @pytest.mark.asyncio
@@ -315,22 +334,20 @@ class TestOwnerOnlySearchScopeGate:
         """An anonymous single-domain faceted call for an OWNER_ONLY domain.
 
         ``faceted_search(request, user_uid=None)`` over ``revised_exercise``:
-        ``_graph_aware_domain_search`` declines (anonymous + non-PUBLIC) and
-        hands off to ``_simple_domain_search``, which maps ``revised_exercises``
-        to a real EntityType and calls ``search()``. Without the gate that call
-        would carry no scope — every teacher's revised exercises, to a
-        logged-out caller. The public library door refuses such a ``type``
-        before it reaches the router (``/api/explore/search`` reads its type
-        facet against its catalog); this gate holds for any caller that does.
+        ``_graph_aware_domain_search``'s gate answers it with no rows and never
+        asks the domain, whose double answers any caller with a row. The public
+        library door refuses such a ``type`` before it reaches the router
+        (``/api/explore/search`` reads its type facet against its catalog); this
+        gate holds for any caller that does.
 
         ``user_entry`` is also guarded by name at ``faceted_search``'s entry
-        point. The gate under test is the general form of that guard.
+        point, with a refusal. The gate under test is the general form.
 
         Asserted on the stub's call log, not just on the returned rows: an
         empty response is the right answer for several wrong reasons, but a
         domain query issued with ``user_uid=None`` is unambiguous.
         """
-        stub = _OwnerOnlySearchStub()
+        stub = _OwnerOnlyGraphAwareStub()
         router = SearchRouter(revised_exercises=stub)
 
         result = await router.faceted_search(
@@ -348,34 +365,24 @@ class TestOwnerOnlySearchScopeGate:
 
     @pytest.mark.asyncio
     async def test_authenticated_faceted_single_domain_forwards_the_scope(self) -> None:
-        """Positive control, and the second half of the same defect.
+        """Positive control: a signed-in single-domain call asks the domain once,
+        carrying the caller's scope, and answers the domain's rows.
 
-        ``_simple_domain_search`` took no ``user_uid`` at all, so the scope was
-        dropped for authenticated callers too. Refusing unscoped searches
-        without also forwarding the scope would have turned that leak into an
-        owner seeing an empty page — fail-closed, but still wrong.
-
-        The explicit sort is load-bearing, not decoration: it makes
-        ``_cross_domain_search`` take the faceted sweep, which skips this
-        non-graph-aware stub. Without it the scored text sweep would issue a
-        second, correctly-scoped ``search()`` and the assertion below would
-        pass even with the scope still dropped upstream.
+        Refusing an unscoped search without forwarding the scope would turn the
+        refusal into an owner seeing an empty page — fail-closed, but still wrong.
         """
-        stub = _OwnerOnlySearchStub()
+        stub = _OwnerOnlyGraphAwareStub()
         router = SearchRouter(revised_exercises=stub)
 
         result = await router.faceted_search(
-            SearchRequest(
-                query_text="anything",
-                entity_types=[EntityType.REVISED_EXERCISE],
-                sort_order=SearchSortOrder.TITLE_ASC,
-            ),
+            SearchRequest(query_text="anything", entity_types=[EntityType.REVISED_EXERCISE]),
             user_uid="user_teacher",
             log_event=False,
         )
 
         assert result.is_ok, result.expect_error()
         assert stub.calls == [("anything", "user_teacher")]
+        assert [row["uid"] for row in result.value.results] == ["rex.someone"]
 
     @pytest.mark.asyncio
     async def test_cross_domain_sweep_excludes_user_entry(self, monkeypatch) -> None:

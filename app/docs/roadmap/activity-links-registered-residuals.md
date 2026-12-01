@@ -200,14 +200,14 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
    has five: `/api/explore/search` and `/explore/library/content` (the library's two types,
    item 28), `/search/results` (narrowed to its page's seven types by `scope_to_search_page`),
    `intelligent_search` (the six Activity domains, by `domain`), and the offline script
-   `scripts/eval_chunk_retrieval.py` (Ku and PathStep, no user). One error path still reaches the
-   Exercise search: when an Activity domain's graph-aware search fails, `faceted_search` falls
-   through to the cross-domain sweep, and a request that names its domain by `domain` carries no
-   `entity_types`, so a filtered one (`intelligent_search` sets a priority) sweeps every
-   searchable domain but UserEntry; `intelligent_search` files the sweep's rows under the domain
-   that failed. No response carries the neighbour list: the library card reads no
-   `_graph_context`, and the one renderer that does is the search page's card. It is fetched, held
-   server-side and dropped — one renderer change away from a disclosure.
+   `scripts/eval_chunk_retrieval.py` (Ku and PathStep, no user). A search that names one domain
+   answers that domain or its failure, so a failed Activity search reaches no other domain, and
+   a signed-out search naming an Activity domain answers no rows; neither reaches the Exercise
+   search. What reaches it is a faceted search naming exercises, or one naming no type with a
+   filter or no query (the faceted sweep) — no door sends either, and a reader's own such
+   search lists another user's submission there. No response carries the neighbour list: the
+   library card reads no `_graph_context`, and the one renderer that does is the search page's
+   card. It is fetched, held server-side and dropped — one renderer change away from a disclosure.
    `tests/unit/services/test_graph_enrichment_census.py` holds that exactly these two configs
    carry patterns.
 4. ~~`DomainConfig.graph_enrichment_patterns` is computed from the registry for every Activity

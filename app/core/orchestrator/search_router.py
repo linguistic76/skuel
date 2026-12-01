@@ -703,22 +703,19 @@ class SearchRouter:
                     )
                 )
 
-            # Fail-closed owner gate — THE chokepoint for the text strategy.
+            # Fail-closed owner gate — THE chokepoint for the text strategy, for
+            # every OWNER_ONLY domain (UserEntry included).
             #
-            # build_search_visibility_clause emits NO ownership predicate for
-            # OWNER_ONLY when there is no user (its docstring names external
-            # surfaces as responsible for the fail-closed skip). This is that
-            # skip. Without it an unscoped call would return EVERY user's rows
-            # to any caller that reaches here with no user: an anonymous
-            # surface, or an internal caller that forgets to forward the scope.
+            # build_search_visibility_clause emits no ownership predicate for an
+            # OWNER_ONLY domain asked with has_user=False, and its docstring names
+            # the external surfaces as responsible for the fail-closed skip. This
+            # is that skip. The text builder asks with has_user=True, so a null
+            # $user_uid matches no row beneath it as well.
             #
             # Refusing (rather than returning empty) keeps the fault visible to
-            # the caller; every aggregate caller — search_domains,
-            # _cross_domain_search, _simple_domain_search — already treats a
-            # failed domain result as "contributes nothing".
-            #
-            # UserEntry used to be special-cased here. It no longer needs to be:
-            # it is OWNER_ONLY like the rest, and the general rule covers it.
+            # the caller. An aggregate (search_domains, the cross-domain sweep)
+            # treats a failed domain as one that contributes nothing; a search
+            # that named one domain answers the failure.
             if user_uid is None and not self._admits_anonymous_search(search_service):
                 return Result.fail(
                     Errors.validation(
@@ -897,9 +894,17 @@ class SearchRouter:
         One Path Forward: All search flows through SearchRouter.
 
         Strategy:
-        1. Activity Domains (with user) → graph_aware_faceted_search()
-        2. Curriculum Domains → simple text search via domain service
-        3. Cross-domain (no domain) → aggregate from multiple domains
+        1. A request that names one domain — ``request.domain``, or one
+           searchable ``entity_types`` entry — answers that domain or its
+           failure. A graph-aware domain runs ``graph_aware_faceted_search()``
+           (an anonymous caller on a domain that is not PUBLIC gets an empty
+           answer); ``domain=knowledge`` runs the Ku text search. A failed
+           search is answered as the failure: no other strategy and no other
+           domain is tried.
+        2. Any other request — no domain named, several entity types, or a
+           ``domain`` value neither search carries — sweeps the domains its
+           ``entity_types`` name (all searchable domains but UserEntry when it
+           names none).
 
         Args:
             request: SearchRequest with query and facets
@@ -911,7 +916,7 @@ class SearchRouter:
         Example:
             request = SearchRequest(
                 query_text="meditation",
-                domain=Domain.HEALTH,
+                domain=Domain.HABITS,
             )
             result = await router.faceted_search(request, user_uid="user_5f2c8e1a9b3d7046")
         """
@@ -922,13 +927,14 @@ class SearchRouter:
         start_time = datetime.now()
 
         try:
-            # Route 1: Single domain specified — either request.domain or a
-            # single entity-type filter (the /search dropdown path)
+            # Route 1: one domain named — request.domain, or a single
+            # entity-type filter (the /search dropdown, the library's type).
+            # It answers that domain or its failure, and nothing else.
             domain_str = self._resolve_single_domain(request)
             response: Result[SearchResponse] | None = None
             if domain_str:
-                # Privacy line: refuse loudly rather than fall through to the
-                # sweep and return an empty success for a misprogrammed caller
+                # Privacy line: refuse loudly rather than answer an empty
+                # success, so a misprogrammed caller sees its own fault.
                 if domain_str == "user_entry" and user_uid is None:
                     return Result.fail(
                         Errors.validation(
@@ -937,19 +943,19 @@ class SearchRouter:
                         )
                     )
 
-                # Graph-aware domains → graph_aware_faceted_search. Anonymous
-                # callers are allowed through — the per-domain visibility gate
-                # inside _graph_aware_domain_search admits PUBLIC domains
-                # (Ku/PS/LP catalog browse) and bounces everything else to the
-                # fallback below (July 2026, /explore/library consolidation).
+                # Anonymous callers are allowed through: the visibility gate
+                # inside _graph_aware_domain_search runs a PUBLIC domain
+                # (Ku/PS/LP catalog browse) and answers any other with no rows.
                 if domain_str in self._GRAPH_AWARE_DOMAINS:
                     response = await self._graph_aware_domain_search(request, user_uid, domain_str)
-
-                # Curriculum or other domains → simple text search
-                if response is None:
+                else:
+                    # None only for a domain string neither search carries,
+                    # which Route 2 sweeps.
                     response = await self._simple_domain_search(request, domain_str, user_uid)
 
-            # Route 2: Cross-domain search (no single domain resolvable)
+            # Route 2: several entity types or none, or a domain value neither
+            # search carries — sweep the domains the request's entity_types
+            # name, or every searchable one but UserEntry.
             if response is None:
                 cross_results = await self._cross_domain_search(request, user_uid)
                 search_time = (datetime.now() - start_time).total_seconds() * 1000
@@ -1397,43 +1403,43 @@ class SearchRouter:
         request: SearchRequest,
         user_uid: UserUID | None,
         domain_str: str,
-    ) -> Result[SearchResponse] | None:
+    ) -> Result[SearchResponse]:
         """
-        Graph-aware search for domains that support graph_aware_faceted_search.
+        Search one graph-aware domain through its ``graph_aware_faceted_search``.
 
-        Works for both Activity Domains (Tasks, Goals, etc.) and Curriculum Domains (KU).
+        Serves the Activity, curriculum and learning-loop domains alike. The answer
+        is the domain's rows or the domain's failure; no other strategy and no
+        other domain runs in its place:
 
-        January 2026: Unified search architecture - One Path Forward.
-        Anonymous callers (user_uid=None) are admitted only for PUBLIC-visibility
-        domains; others fall back to the caller's next strategy (None return).
+        - an anonymous caller (``user_uid=None``) on a domain that is not PUBLIC
+          gets an empty answer, and the domain's search is never called;
+        - a router holding no graph-aware service for the domain answers not-found;
+        - a failed search answers its own error.
         """
-        from datetime import datetime
-
         from core.models.search_request import SearchResponse
 
         search_service = self._resolve_graph_aware_service(domain_str)
         if search_service is None:
-            return None
-        if user_uid is None and search_service.search_visibility is not SearchVisibility.PUBLIC:
-            return None
+            return Result.fail(Errors.not_found(resource="Search service", identifier=domain_str))
 
-        self.logger.debug(f"Graph-aware domain search: {domain_str}")
         start_time = datetime.now()
-
-        result = await search_service.graph_aware_faceted_search(
-            request=request,
-            user_uid=user_uid,
-        )
-
-        if result.is_error:
-            self.logger.warning(f"Graph-aware domain search failed: {result.error}")
-            return None
+        rows: list[dict[str, Any]] = []  # boundary: raw node dicts, fields polymorphic by domain
+        if user_uid is not None or search_service.search_visibility is SearchVisibility.PUBLIC:
+            self.logger.debug(f"Graph-aware domain search: {domain_str}")
+            result = await search_service.graph_aware_faceted_search(
+                request=request,
+                user_uid=user_uid,
+            )
+            if result.is_error:
+                self.logger.warning(f"Graph-aware domain search failed: {result.error}")
+                return Result.fail(result)
+            rows = result.value
 
         search_time = (datetime.now() - start_time).total_seconds() * 1000
         return Result.ok(
             SearchResponse(
-                results=result.value,
-                total=len(result.value),
+                results=rows,
+                total=len(rows),
                 limit=request.limit,
                 offset=request.offset,
                 query_text=request.query_text,
@@ -1450,34 +1456,21 @@ class SearchRouter:
         domain_str: str,
         user_uid: UserUID | None = None,
     ) -> Result[SearchResponse] | None:
-        """Simple text search for curriculum and other domains.
+        """Text search for a ``domain`` value the graph-aware set does not carry.
 
-        ``user_uid`` must be forwarded even though most domains routed here are
-        curriculum: the map below also carries OWNER_ONLY ``revised_exercise``
-        and ``user_entry``. Dropping the scope made those searches unscoped —
-        every teacher's revised exercises to any caller — and, once the
-        fail-closed gate in ``search()`` landed, would have turned an owner's
-        own results into an empty page instead.
+        ``faceted_search`` routes every graph-aware domain string to
+        ``_graph_aware_domain_search``, so this serves the ``Domain`` values outside
+        that set. Of those, ``knowledge`` names a domain: Ku, the platform-wide alias
+        (``EntityType.from_string``, ``Domain.KNOWLEDGE``'s synonyms). Its answer is
+        the Ku text search's rows or its failure. Any other value returns ``None``:
+        it names no domain this router searches, and ``faceted_search`` sweeps.
+
+        ``user_uid`` is forwarded so the domain's ``search_visibility`` declaration
+        decides what it means (PUBLIC ignores it).
         """
-        from datetime import datetime
-
         from core.models.search_request import SearchResponse
 
-        # Map domain string to EntityType. "knowledge" → KU matches the
-        # platform-wide alias (EntityType.from_string, Domain.KNOWLEDGE alias
-        # tuple) — the old PATH_STEP routing was an exclusion-era workaround
-        # (Kody, #536).
-        domain_to_entity = {
-            "knowledge": EntityType.KU,
-            "ku": EntityType.KU,
-            "lesson": EntityType.PATH_STEP,
-            "ps": EntityType.PATH_STEP,
-            "lp": EntityType.LEARNING_PATH,
-            "exercises": EntityType.EXERCISE,
-            "exercise": EntityType.EXERCISE,
-            "revised_exercises": EntityType.REVISED_EXERCISE,
-            "user_entry": EntityType.USER_ENTRY,
-        }
+        domain_to_entity = {"knowledge": EntityType.KU}
 
         entity_type = domain_to_entity.get(domain_str.lower())
         if entity_type is None:
@@ -1493,7 +1486,7 @@ class SearchRouter:
 
         if result.is_error:
             self.logger.warning(f"Simple domain search failed: {result.error}")
-            return None
+            return Result.fail(result)
 
         # Convert domain entities to dict format for SearchResponse
         results = [
@@ -1688,7 +1681,9 @@ class SearchRouter:
         domain), then routes each target domain through faceted_search so that
         user-owned Activity domains apply the ownership filter in the database
         query rather than post-hoc.  Curriculum/shared domains (KU, PS, LP) fall
-        back to the bare text-search path — they have no ownership filter.
+        back to the bare text-search path — they have no ownership filter. Each
+        target answers only its own rows, so a target whose search fails is left
+        out of the answer.
 
         Args:
             query: Natural language search query

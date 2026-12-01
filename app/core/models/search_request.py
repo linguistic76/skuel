@@ -25,10 +25,11 @@ Usage Example:
     # Search with domain filter
     request = SearchRequest(query_text="meditation", domain=Domain.KNOWLEDGE)
 
-    # Faceted search with multiple filters
+    # Faceted search with multiple filters (domain=KNOWLEDGE runs the Ku text
+    # search, which reads the query text alone; naming Ku by type applies them)
     request = SearchRequest(
         query_text="practice exercises",
-        domain=Domain.KNOWLEDGE,
+        entity_types=[EntityType.KU],
         sel_category=SELCategory.SELF_AWARENESS,
         learning_level=LearningLevel.BEGINNER,
     )
