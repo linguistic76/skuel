@@ -151,8 +151,9 @@ class UserEntry(UserOwnedEntity):
     # in every companion-retrieval Cypher (canon P3) — and it cannot be shared: a
     # ``group:`` / ``user:`` / ``public`` audience on it is refused at every
     # door, while a feedback request (``teachers`` / ``teacher:``) is still
-    # allowed (ADR-088 §1). Orthogonal to ``je_use`` (ingestion consent); the
-    # owner's own surfaces (/gradebook, search) still show private notes.
+    # allowed (ADR-088 §1). Orthogonal to ``je_use`` (ingestion consent). The
+    # owner's own reads still show the note — their entry list, /submissions/knowledge
+    # and the by-uid read; no door offers an owner a search of their entries.
     private: bool = False
     processing_started_at: datetime | None = None
     processing_completed_at: datetime | None = None

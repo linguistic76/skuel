@@ -72,7 +72,10 @@ sub-service as the `.search` *attribute* (same shape as `PsService`), which is
 what `_get_search_service` resolves.
 
 **Deliberate exclusions:**
-- **FormTemplate / FormSubmission** — searchable via their own domain services, not routed through `SearchRouter`.
+- **FormTemplate / FormSubmission** — not routed through `SearchRouter`. Each service carries the
+  search mixin's `search` under its own declaration: FormTemplate's is shared content (`PUBLIC` —
+  no owner), so its search answers any reader. No door calls either: the form-template routes are
+  admin CRUD (`get`, `list`), `/teaching/forms` lists, and no form route calls a service `search`.
 - **MOC** is emergent identity (any entity with `ORGANIZES` relationships), not an `EntityType`, and is not a standalone searchable domain.
 
 **UserEntry privacy line (July 2026):** entries hold private user content (journal
@@ -211,6 +214,22 @@ read off the same `EntityType` authority:
 | `Entity` | `PER_ROW` | the chunk read's split, on the node: published shared content, plus the reader's own user-owned rows (never `private`); no reader → the shared content alone; a node with no `entity_type` passes neither half | the same split, without the publication gate |
 | ContentChunk, ReferenceChunk | `CHUNK` | refused — each has its own walled reader | refused |
 
+On `Entity`, a user-owned row is read as its owner's, the `user_uid` the owner predicate names:
+
+- **A `private: true` note is withheld from every reader, its owner included.** The writers give a
+  private note no vector: `UserEntryService`'s embedding publishes (on create and on both update
+  paths) skip it, and the vault re-sync that marks a note private removes its stored vector. The
+  gate is the read side for a vector that reaches a private note anyway (the embedding store does
+  not read `private`). The owner's own search of their notes is the `UserEntry` label's read
+  (`OWNER_ONLY`, no private gate), which answers the owner the private note.
+- **A RevisedExercise is read as the teacher's**, the owner who sent it. Every search and index
+  read of the type answers the teacher: its `search_visibility` and `read_visibility`
+  (`OWNER_ONLY` on `user_uid`), its fulltext label read, and this split. The student it is
+  addressed to (`student_uid`, and the `SHARES_WITH {role: 'student'}` link the revision write
+  creates) reads it by uid through the route's own check — `/api/revised-exercises/view` and the
+  Submit page admit `student_uid` or the owner — and lists it through `list_for_student`
+  (`/api/revised-exercises/my-revisions`). No search or index read consults that link.
+
 The service passes the reader (`viewer_uid`, or `learning_aware_search`'s `user_uid`)
 and refuses, before it embeds or queries, an owner-only read with no reader — as
 `SearchRouter.search()` refuses an unscoped owner-only search — and every read of a
@@ -220,11 +239,10 @@ widening pool (10, 40, 160 × `limit`) until `limit` survive, since the index an
 its nearest nodes before the filter; a fulltext read needs none — the procedure
 answers every match, so its one pass filters all of them before `LIMIT`. A domain
 label's audience agrees with its domain's `search_visibility` for every label a
-vector or fulltext index is built over (FormTemplate excepted by name: its OWNER_ONLY
-is `DomainConfig`'s default, and the model is shared content with no `user_uid`), and a
-label added to either with no decided audience fails
-`tests/unit/services/test_vector_read_audience.py`; the reads over real indexes with
-two users are `tests/integration/test_vector_read_audience.py`.
+vector or fulltext index is built over, with no exemption, and a label added to either
+with no decided audience fails `tests/unit/services/test_vector_read_audience.py`; the
+reads over real indexes, the private note and the revision included, are
+`tests/integration/test_vector_read_audience.py`.
 
 ### Facet vocabularies scope by the same DECLARATION, through a different builder
 

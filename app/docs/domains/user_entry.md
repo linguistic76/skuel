@@ -1,7 +1,7 @@
 ---
 title: UserEntry Domain
 created: 2026-09-01
-updated: 2026-11-30
+updated: 2026-12-01
 status: current
 category: domains
 tags: [user-entry, learning-loop, domain]
@@ -311,9 +311,12 @@ same for a note that leaves the grounded pipelines): every `inferred`
 `grounding_rejected_ku_uids`, so a note marked public again is grounded afresh
 but never re-linked to those Kus; its `grounded_text_hash` is cleared. Links the
 owner named with `@ku` stay — the text holds them. No substance credit is taken
-back. It is orthogonal to `visibility`
-(sharing) and to `je_use` (ingestion consent) — the owner's own surfaces
-(`/gradebook`, search) still show private notes.
+back. A private note cannot be shared (a feedback request still can, ADR-088 §1),
+and it is orthogonal to `je_use` (ingestion consent). The owner's own reads still
+show it: their entry list (`GET /api/user-entries`), `/submissions/knowledge` and
+the by-uid read (`GET /api/user-entries/get`). No door offers an owner a search of
+their entries: `/search` and `POST /api/search/unified` leave UserEntry out, and
+`/api/explore/search` refuses it.
 
 Journal *sessions* are never stored at all (ADR-073); periodic notes are the one
 deliberate stored journal feature.
