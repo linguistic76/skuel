@@ -1,12 +1,16 @@
-"""Every ``DomainConfig`` field is read by ``BaseService`` when its public surface runs.
+"""Every ``DomainConfig`` field is read by ``BaseService`` when the census's reads run.
 
 A config field no method reads is configuration that never reaches its reader: a
 service sets it, a doc describes it, and nothing it does changes. The census builds one
 service whose config records every field read (a ``DomainConfig`` subclass, so its own
-methods count as readers too), drives ``BaseService.__init__`` and every public method of
-the six mixins on a recording backend, and lists each field nothing read. The
-config-resolved properties are not read directly: a field only a property reads, and no
-method reads through it, is unread. No field is exempt.
+methods count as readers too), drives ``BaseService.__init__`` and the reads ``_surface``
+names on a recording backend, and lists each field nothing read. Those reads are every
+public method of the search and time-query mixins (``get_user_items_in_range_base``
+through ``get_user_items_in_range``), the context mixin's ``get_with_content``, the CRUD
+mixin's ``get`` and ``list``, the relationship mixin's ``get_prerequisites``,
+``get_enables`` and ``get_hierarchy``, and ``get_visible_to_user``; no create, update or
+delete runs. The config-resolved properties are not read directly: a field only a
+property reads, and no method reads through it, is unread. No field is exempt.
 """
 
 from __future__ import annotations
@@ -97,7 +101,7 @@ def _recording_config(
 
 # boundary: the probe service runs on a stand-in backend; each method returns its own Result
 def _surface(service: BaseService[Any, Any]) -> dict[str, Callable[[], Awaitable[Any]]]:
-    """Every public method of the six BaseService mixins, called once."""
+    """The reads the census drives (the module docstring names them), each called once."""
     start, end = date(2026, 1, 1), date(2026, 2, 1)
     return {
         "search": lambda: service.search("x", user_uid=USER),
@@ -136,7 +140,7 @@ def _surface(service: BaseService[Any, Any]) -> dict[str, Callable[[], Awaitable
 
 
 async def _drive(config: DomainConfig) -> None:
-    """Build a service configured by ``config`` and run its whole public surface once."""
+    """Build a service configured by ``config`` and call each method ``_surface`` names once."""
 
     class _Probe(BaseService[Any, Task]):  # boundary: the stand-in backend has no protocol
         _config = config

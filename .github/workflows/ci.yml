@@ -945,7 +945,8 @@ jobs:
     # the whole app against a testcontainer. CORE tier is the tier that boots
     # with a graph and nothing else (ADR-043 — no AI credential is read), which
     # is exactly what a runner has; the tests that need FULL + a live key
-    # (Askesis) skip on their own gate. The env credential backend is the
+    # (Askesis) carry the shared mark NEEDS_LIVE_AI (tests/integration/_app_boot.py),
+    # which skips them at CORE. The env credential backend is the
     # headless shape (no keychain daemon to reach): the fixture's
     # NEO4J_PASSWORD arrives through the environment, same as the droplet's.
     env:

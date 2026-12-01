@@ -17,9 +17,9 @@ enforce:
    ``parse_enum_field`` read tolerance (#513) stays as belt-and-suspenders.
 
 Plus the invariant guard ruled in the design pass: after ingestion, zero
-user_uid-bearing Entities lack a matching OWNS edge — this keeps #513's two
-scoping mechanisms (edge-based faceted vs property-based strategies)
-equivalent without converging them.
+user_uid-bearing Entities lack a matching OWNS edge — the write-door invariant
+(``user_uid`` property == ``:OWNS`` owner) on which every search strategy's
+owner predicate and the edge readers such as ``get_user_entities`` agree.
 
 Requires: Docker running with Neo4j testcontainer.
 """
@@ -277,9 +277,9 @@ async def test_invariant_no_user_uid_bearing_entity_without_owns(
 ) -> None:
     """
     The divergence guard from the design ruling: user_uid property implies
-    :OWNS edge (for existing, non-system owners). This is what keeps #513's
-    edge-based faceted scoping and property-based strategy scoping
-    equivalent without converging the two mechanisms.
+    :OWNS edge (for existing, non-system owners). Every search strategy scopes
+    an owner-only domain by the property and the edge readers read the edge;
+    this keeps the two agreeing.
     """
     vault = tmp_path / "vault"
     vault.mkdir()

@@ -1,6 +1,6 @@
 ---
 title: User Architecture — User Model, Auth, Roles, and UserContext
-updated: 2026-11-15
+updated: 2026-12-01
 status: current
 category: architecture
 tags:
@@ -144,7 +144,7 @@ Four-tier system stored in `User.role` (Neo4j field):
 |------|-------|-----------------|
 | `REGISTERED` | 0 | Free trial — unlimited curriculum + activities |
 | `MEMBER` | 1 | Paid subscription — unlimited access |
-| `TEACHER` | 2 | Member + create/edit KU, PS, LP |
+| `TEACHER` | 2 | Member + reviews submitted work; curriculum is authored in the content vault (ADR-091) |
 | `ADMIN` | 3 | Teacher + user management, password reset |
 
 **Route protection:**

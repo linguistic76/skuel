@@ -16,7 +16,7 @@ not cover, not a fallback.
 Provides Neo4j-first, pure Cypher query capabilities to all domains:
 - Tasks, Events, Habits, Goals, Choices, Principles
 - Finance
-- KU, LS, LP, MOC (Curriculum)
+- Ku, PathStep, LearningPath, Exercise (Curriculum)
 - Search
 
 ## Key Components

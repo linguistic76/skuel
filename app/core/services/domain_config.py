@@ -357,9 +357,11 @@ def create_curriculum_domain_config(
     """
     Factory for creating Curriculum Domain configurations.
 
-    Curriculum domains (KU, PS, LP, MOC) are shared content without user ownership.
+    Its callers are the Ku, PathStep and LearningPath core and search services. Curriculum
+    is shared content: ``user_ownership_relationship`` stays ``None`` unless passed, so the
+    derived search visibility is ``PUBLIC``.
 
-    **FAIL-FAST (2026-01-31):** Validates entity exists in registries when using defaults.
+    **FAIL-FAST:** refuses a ``config_lookup_label`` that is not a ``LABEL_CONFIGS`` key.
 
     Args:
         dto_class: The DTO class
@@ -376,7 +378,7 @@ def create_curriculum_domain_config(
         Configured DomainConfig for the curriculum domain
 
     Raises:
-        ValueError: If entity not found in registries when using defaults
+        ValueError: If ``config_lookup_label`` is not a ``LABEL_CONFIGS`` key
     """
     config_lookup_label = config_lookup_label or model_class.__name__
 

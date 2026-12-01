@@ -6084,8 +6084,8 @@ class SkuelLinter:
         - otherwise → clean
 
         TypeVars need no exemption branch: ``backend: B`` on a generic base
-        (``BaseService[B, T, U]``, the seven mixins in core/services/mixins/,
-        ``BasePlanningService``'s ``BackendT``) extracts the name ``B`` / ``BackendT``,
+        (``BaseService[B, T, U]``, the mixins in core/services/mixins/ that declare
+        it, ``BasePlanningService``'s ``BackendT``) extracts the name ``B`` / ``BackendT``,
         which is not ``Any`` and so is already clean. A name-based exemption list
         would also have to avoid special-casing the literal ``B``, which is exactly
         the kind of vacuous branch this codebase deletes.

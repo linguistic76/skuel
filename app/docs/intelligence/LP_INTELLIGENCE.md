@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-28
+updated: 2026-12-01
 ---
 
 # LpIntelligenceService - Learning State & Content Intelligence
@@ -913,7 +913,7 @@ class MyContentAdapter(ContentAdapter):
         return self._content.title
 ```
 
-This allows any content type (KU, PS, LP, MOC, even external content) to be analyzed.
+This allows any content type (Ku, PathStep, LearningPath, even external content) to be analyzed.
 
 ---
 

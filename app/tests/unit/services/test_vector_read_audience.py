@@ -179,7 +179,7 @@ def test_the_pin_reads_a_stale_exemption(monkeypatch: pytest.MonkeyPatch) -> Non
     ]
 
 
-def test_the_indexed_labels_have_the_audiences_this_pr_rests_on() -> None:
+def test_the_vector_index_labels_have_exactly_these_audiences() -> None:
     audiences = {
         label: IndexReadAudience.for_label(label) for label in EmbeddingGeometry.INDEX_LABELS
     }
@@ -196,7 +196,7 @@ def test_the_indexed_labels_have_the_audiences_this_pr_rests_on() -> None:
     }
 
 
-def test_the_fulltext_labels_have_the_audiences_this_pr_rests_on() -> None:
+def test_a_fulltext_label_is_shared_for_curriculum_and_form_templates_else_owner_only() -> None:
     audiences = {
         label.value: IndexReadAudience.for_label(label.value)
         for label, _ in schema_manager.FULLTEXT_INDEX_DEFINITIONS

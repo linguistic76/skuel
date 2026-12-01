@@ -1,6 +1,6 @@
 ---
 title: Protocol Reference Guide
-updated: 2026-11-29
+updated: 2026-12-01
 status: current
 category: reference
 tags: [protocol, reference]
@@ -33,7 +33,7 @@ related: [ADR-025, ADR-027]
 | **Base Protocols** | `/core/ports/base_protocols.py` | Core types, backend operations |
 | **Conversion Protocols + Helpers** | `/core/utils/type_converters.py` | Duck-typed conversion (EnumLike, PydanticModel, HasToDict + get_enum_value/get_enum_attr_str/normalize_enum_str/finite_float) — import leaf, safe from anywhere |
 | **Domain Protocols** | `/core/ports/domain_protocols.py` | Domain service operations |
-| **Curriculum Protocols** | `/core/ports/curriculum_protocols.py` | KU, PS, LP, MOC operations |
+| **Curriculum Protocols** | `/core/ports/curriculum_protocols.py` | Ku, PathStep, LearningPath, Exercise and RevisedExercise operations |
 | **Askesis Protocols** | `/core/ports/askesis_protocols.py` | Cross-cutting intelligence + CRUD |
 | **UserEntry Protocols** | `/core/ports/user_entry_protocols.py` | UserEntry CRUD, lifecycle, assessment, content, organizes, processing (ADR-054 — replaced the deleted `submission_protocols.py`) |
 | **Grounding Protocols** | `/core/ports/grounding_protocols.py` | `KnowledgeGroundingBackendOperations` — the 4 statements of Ku grounding, one contract for entries and tasks (`KnowledgeGroundingService`) |

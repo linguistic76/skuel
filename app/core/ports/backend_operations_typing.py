@@ -194,7 +194,7 @@ BackendOperations[T] — full protocol for domain services:
     from core.ports import BackendOperations
 
     class TasksCoreService(BaseService[BackendOperations["Task"], Task]):
-        pass  # inherits all 7 mixin groups
+        pass  # inherits every BaseService mixin
 
 
 Passing to Route Factories
@@ -213,10 +213,12 @@ actually call. CRUD-only routes don't need GraphTraversalOperations.
 
 Why BackendOperations[T] Is the Default
 -----------------------------------------
-BaseService accepts BackendOperations[T] because its 7 mixins collectively
-use all 7 sub-protocols. Breaking the backend dependency into 7 separate
-constructor parameters would create noise without benefit. Use focused
-sub-protocols only when a service genuinely uses fewer than ~3 of the groups.
+BaseService accepts BackendOperations[T] because its mixins together call four
+of its sub-protocols: CrudOperations, EntitySearchOperations,
+RelationshipCrudOperations and GraphTraversalOperations. Breaking the backend
+dependency into one constructor parameter per sub-protocol would create noise
+without benefit. Use focused sub-protocols only when a service genuinely uses
+fewer than ~3 of the groups.
 
 Rule of thumb:
     - Uses 1-2 sub-protocol groups → depend on those sub-protocols

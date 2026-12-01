@@ -1,6 +1,6 @@
 ---
 title: Configuration-Driven Service Architecture
-updated: 2026-11-30
+updated: 2026-12-01
 category: patterns
 related_skills:
 - base-analytics-service
@@ -66,8 +66,10 @@ field (`tests/unit/services/test_base_service_declares_no_config_twin.py`).
 
 `DomainConfig` (`core/services/domain_config.py`) is a frozen dataclass. Each field, its
 default, and what in `BaseService` reads it, found by driving the public methods that
-`tests/unit/services/test_domain_config_fields_are_read.py` drives (the six mixins' reads and
-`get_visible_to_user`) on a config that records each read:
+`tests/unit/services/test_domain_config_fields_are_read.py` drives (every public method of the
+search and time-query mixins, `get_with_content`, `get` and `list`, `get_prerequisites`,
+`get_enables` and `get_hierarchy`, and `get_visible_to_user`; no write) on a config that
+records each read:
 
 | Field | Default | Read by |
 |-------|---------|---------|

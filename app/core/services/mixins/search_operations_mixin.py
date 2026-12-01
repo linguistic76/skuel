@@ -545,8 +545,10 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         Graph-aware faceted search - THE unified method for all domains.
 
         Combines:
-        1. Visibility scoping per the domain's search_visibility declaration
-           (OWNER_ONLY: ownership MATCH; PUBLIC: the publication gate only)
+        1. Visibility scoping per the domain's search_visibility declaration,
+           composed by ``build_search_visibility_clause``: OWNER_ONLY is the
+           predicate ``entity.<ownership_property> = $user_uid``, refused here
+           without a user; PUBLIC is the publication gate alone, with or without one
         2. Property filters from request.to_property_filters()
         3. Text search on search_fields
         4. Graph pattern enrichment from graph_enrichment_patterns
@@ -560,7 +562,8 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
                 catalog browse); OWNER_ONLY domains fail closed.
 
         Returns:
-            Result[list[dict]]: Results with _graph_context enrichment
+            Result[list[dict]]: One dict per entity, stamped ``_domain``; it carries
+            ``_graph_context`` when the config names ``graph_enrichment_patterns``
         """
         config_result = self._ensure_configured_for_search()
         if config_result.is_error:
