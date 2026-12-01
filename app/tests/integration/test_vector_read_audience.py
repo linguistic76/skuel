@@ -22,7 +22,10 @@ through ``Neo4jVectorSearchService`` — the vector door
   its candidate pool; the fulltext procedure answers every match, so its one pass
   filters all of them before ``LIMIT``;
 - an anchor the reader may not read answers exactly as a uid that names nothing;
-- a chunk label is refused at the entity door, though its index answers the chunk.
+- a chunk label is refused at the entity door, though its index answers the chunk;
+- a user-owned row is read as its owner's: a ``private: true`` note holding a vector is
+  withheld from its owner too (the owner's search, the ``UserEntry`` read, still answers it),
+  and a RevisedExercise answers the teacher who owns it, not the student it is addressed to.
 
 The query embedding is e0 for every text; each node's vector sets its distance.
 """
@@ -421,3 +424,134 @@ async def test_a_chunk_label_is_refused_at_the_entity_door_though_its_index_answ
             assert hybrid.expect_error().category is ErrorCategory.VALIDATION
             cross = await vs.find_cross_domain_similar(QUERY, [chunk_label], viewer_uid=reader)
             assert cross.value == {chunk_label: []}
+
+
+async def _raw_entity_index(driver: AsyncDriver) -> set[str]:
+    async with driver.session() as session:
+        result = await session.run(
+            "CALL db.index.vector.queryNodes('entity_embedding_idx', 50, $q) YIELD node "
+            "RETURN node.uid AS uid",
+            q=QUERY,
+        )
+        return {record["uid"] async for record in result}
+
+
+async def _store_vector(driver: AsyncDriver, label: NeoLabel, uid: str, distance: float) -> None:
+    """Store a vector the way the embedding worker stores one (``store_embedding_metadata``)."""
+    stored = await build_production_backends(driver)["embeddings_backend"].store_embedding_metadata(
+        label, uid, _vector(distance), "probe-version", "probe-model", f"hash-{uid}"
+    )
+    assert stored.is_ok and stored.value, stored
+    async with driver.session() as session:
+        await session.run("CALL db.awaitIndexes(120)")
+
+
+PRIVATE_NOTE = "ue.vra.owner-private"
+
+
+async def test_a_private_note_holding_a_vector_is_withheld_from_its_owner_by_the_entity_reads(
+    neo4j_driver: AsyncDriver, seeded: None
+) -> None:
+    """A ``private: true`` note holds no vector by its writers' rule; the Entity reads hold the
+    same line for a vector that reaches one anyway (here stored by the embedding worker's own
+    write): the note is withheld from every reader, its owner included. The owner's own search
+    is the ``UserEntry`` label's read, which answers the owner the private note."""
+    async with neo4j_driver.session() as session:
+        await session.run(
+            """
+            MATCH (u:User {uid: $owner})
+            CREATE (n:Entity:UserEntry {uid: $uid})
+            SET n.title = $title, n.entity_type = 'user_entry', n.status = 'active',
+                n.user_uid = $owner, n.pipeline = 'knowledge', n.private = true
+            MERGE (u)-[:OWNS]->(n)
+            """,
+            uid=PRIVATE_NOTE,
+            owner=OWNER,
+            title=_title(PRIVATE_NOTE, OWNER),
+        )
+    await _store_vector(neo4j_driver, NeoLabel.USER_ENTRY, PRIVATE_NOTE, 0.001)
+    # The instrument: the index answers the private note, nearest of all.
+    assert PRIVATE_NOTE in await _raw_entity_index(neo4j_driver)
+    vs = _service(neo4j_driver)
+
+    as_owner = _uids(await vs.find_similar_by_vector("Entity", QUERY, limit=20, viewer_uid=OWNER))
+    as_reader = _uids(await vs.find_similar_by_vector("Entity", QUERY, limit=20, viewer_uid=READER))
+    ordinary_anchor = await vs.find_similar_to_node(
+        "Entity", "ue.vra.owner", limit=LIMIT, viewer_uid=OWNER
+    )
+    private_anchor = await vs.find_similar_to_node(
+        "Entity", PRIVATE_NOTE, limit=LIMIT, viewer_uid=OWNER
+    )
+    owners_search = _uids(
+        await vs._fulltext_search("UserEntry", "plans", viewer_uid=OWNER, limit=20)
+    )
+    readers_search = _uids(
+        await vs._fulltext_search("UserEntry", "plans", viewer_uid=READER, limit=20)
+    )
+
+    # The control: the owner's ordinary note comes back through the same reads.
+    assert "ue.vra.owner" in as_owner
+    assert ordinary_anchor.is_ok, ordinary_anchor
+    # The rule.
+    assert PRIVATE_NOTE not in as_owner
+    assert PRIVATE_NOTE not in as_reader
+    assert private_anchor.is_error
+    assert private_anchor.expect_error().category is ErrorCategory.NOT_FOUND
+    # The owner's own search answers the owner the private note, and nobody else.
+    assert PRIVATE_NOTE in owners_search
+    assert PRIVATE_NOTE not in readers_search
+
+
+TEACHER, STUDENT = OWNER, READER
+STRANGER = seed_user_uid("vra_stranger")
+REVISION = "re.vra.revision"
+
+
+async def test_a_revision_is_read_as_its_owners_the_teachers_by_the_entity_reads(
+    neo4j_driver: AsyncDriver, seeded: None
+) -> None:
+    """A RevisedExercise is owned by the teacher who sent it (``user_uid`` and ``:OWNS``) and
+    addressed to one student (``student_uid``, and the ``SHARES_WITH {role: 'student'}`` link
+    the revision write creates). The Entity reads answer it as they answer every user-owned row:
+    to its owner, the teacher; the student and a stranger get nothing, and the student's anchor
+    on it answers not-found."""
+    async with neo4j_driver.session() as session:
+        await session.run("MERGE (u:User {uid: $uid}) SET u.title = $uid", uid=STRANGER)
+        # The revision write's shape: owner, addressee, the student's share link.
+        await session.run(
+            """
+            MATCH (teacher:User {uid: $teacher}), (student:User {uid: $student})
+            CREATE (re:Entity:RevisedExercise {uid: $uid})
+            SET re.title = 'Revision 1', re.entity_type = 'revised_exercise', re.status = 'draft',
+                re.user_uid = $teacher, re.student_uid = $student, re.revision_number = 1,
+                re.instructions = 'plans to revise'
+            MERGE (teacher)-[:OWNS]->(re)
+            CREATE (student)-[:SHARES_WITH {shared_at: datetime(), role: 'student'}]->(re)
+            """,
+            uid=REVISION,
+            teacher=TEACHER,
+            student=STUDENT,
+        )
+    try:
+        await _store_vector(neo4j_driver, NeoLabel.REVISED_EXERCISE, REVISION, 0.001)
+        # The instrument: the index answers the revision.
+        assert REVISION in await _raw_entity_index(neo4j_driver)
+        vs = _service(neo4j_driver)
+
+        read_by = {
+            who: _uids(await vs.find_similar_by_vector("Entity", QUERY, limit=20, viewer_uid=who))
+            for who in (TEACHER, STUDENT, STRANGER)
+        }
+        anchored_by = {
+            who: await vs.find_similar_to_node("Entity", REVISION, limit=LIMIT, viewer_uid=who)
+            for who in (TEACHER, STUDENT, STRANGER)
+        }
+
+        assert REVISION in read_by[TEACHER]
+        assert anchored_by[TEACHER].is_ok, anchored_by[TEACHER]
+        for who in (STUDENT, STRANGER):
+            assert REVISION not in read_by[who]
+            assert anchored_by[who].expect_error().category is ErrorCategory.NOT_FOUND
+    finally:
+        async with neo4j_driver.session() as session:
+            await session.run("MATCH (u:User {uid: $uid}) DETACH DELETE u", uid=STRANGER)

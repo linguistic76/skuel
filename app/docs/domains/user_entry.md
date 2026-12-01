@@ -1,7 +1,7 @@
 ---
 title: UserEntry Domain
 created: 2026-09-01
-updated: 2026-11-30
+updated: 2026-12-01
 status: current
 category: domains
 tags: [user-entry, learning-loop, domain]
@@ -283,14 +283,16 @@ silently disagree. `SearchRouter.search()` **refuses an unscoped call**: without
 a `user_uid` the visibility clause emits no ownership predicate, which would
 return every user's entries.
 
-UserEntry is additionally the one searchable domain **excluded from the cross-domain
-sweep** — a personal-content domain should not surface in an "everything" query, so it
-is filtered out of `faceted_search`'s eligible domains.
+UserEntry is additionally the one searchable domain **left out of the cross-domain
+sweeps** — a personal-content domain should not surface in an "everything" query:
+`faceted_search`'s unfiltered sweep skips it, and `advanced_search`
+(`POST /api/search/unified`) drops it even when the request names it.
 
-An **owner-scoped single-domain** request is supported and is the canonical UI path
-(the `/search` dropdown): `faceted_search` refuses `user_entry` only when `user_uid` is
-absent, and refuses loudly rather than falling through to the sweep and returning an
-empty success to a misprogrammed caller.
+An **owner-scoped single-domain** request is supported by the service:
+`faceted_search` with `user_entry` and the owner's uid answers the owner's entries,
+and refuses `user_entry` loudly when `user_uid` is absent rather than falling
+through to the sweep and returning an empty success to a misprogrammed caller. No
+door sends that request: the `/search` page scopes `user_entry` away (§ Privacy).
 
 | Config field | Value |
 |--------------|-------|
@@ -311,9 +313,12 @@ same for a note that leaves the grounded pipelines): every `inferred`
 `grounding_rejected_ku_uids`, so a note marked public again is grounded afresh
 but never re-linked to those Kus; its `grounded_text_hash` is cleared. Links the
 owner named with `@ku` stay — the text holds them. No substance credit is taken
-back. It is orthogonal to `visibility`
-(sharing) and to `je_use` (ingestion consent) — the owner's own surfaces
-(`/gradebook`, search) still show private notes.
+back. A private note cannot be shared (a feedback request still can, ADR-088 §1),
+and it is orthogonal to `je_use` (ingestion consent). The owner's own reads still
+show it: their entry list (`GET /api/user-entries`), `/submissions/knowledge` and
+the by-uid read (`GET /api/user-entries/get`). No door offers an owner a search of
+their entries: `/search` and `POST /api/search/unified` leave UserEntry out, and
+`/api/explore/search` refuses it.
 
 Journal *sessions* are never stored at all (ADR-073); periodic notes are the one
 deliberate stored journal feature.

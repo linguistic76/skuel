@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-11-24
+updated: 2026-12-01
 category: patterns
 related_skills: []
 related_docs:
@@ -265,16 +265,20 @@ The door does not silently drop authored frontmatter it understands:
   landing on the **same node**: this holds for authored/periodic uids and, via
   the path-keyed identity above, for uid-less notes too (before that fix a flip
   minted a fresh private node and the old public copy kept its chunks).
-  `APPLIES_KNOWLEDGE` grounding edges are deliberately **not** retracted on a
-  private flip — `private:` is a companion-*retrieval* opt-out, not an evidence
-  opt-out; ZPD grounding is owner-scoped signal about the owner's own learning.
-  The retraction surface is chunks (the canon retrieval substrate).
+  The same re-sync takes back the knowledge links grounding inferred from the
+  note: every `inferred` `APPLIES_KNOWLEDGE` edge is deleted and its Ku recorded
+  in `grounding_rejected_ku_uids`, so a note marked public again is grounded
+  afresh but never re-linked to those Kus (`UserEntryBackend.upsert`). A link the
+  owner named with `@ku` stays — the text holds it.
 - **Default retrievable:** an absent marker means the (knowledge-pipeline)
   note participates in companion grounding.
-- **Scope:** gates companion retrieval ONLY. Orthogonal to `audience`/
-  `visibility` (sharing) and `je_use` (ingestion consent); the owner's own
-  surfaces (`/gradebook`, `/submissions/knowledge`, search) still show
-  private notes.
+- **Scope:** it gates what the machine reads (the vector, chunks, grounding,
+  companion retrieval) and sharing: a private note cannot be shared (a
+  feedback request still can; § Optional field: `audience`). Orthogonal to
+  `je_use` (ingestion consent). The owner's own reads still show a private
+  note: their entry list (`GET /api/user-entries`), `/submissions/knowledge`
+  and the by-uid read (`GET /api/user-entries/get`). No door offers an owner a
+  search of their entries.
 - Must be a genuine YAML boolean — a quoted `"true"` **fails the file** (an
   authored privacy intent is never silently ignored).
 

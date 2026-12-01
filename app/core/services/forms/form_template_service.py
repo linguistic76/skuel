@@ -53,6 +53,8 @@ class FormTemplateService(BaseService[FormTemplateBackendOperations, FormTemplat
         model_class=FormTemplate,
         search_fields=("title", "instructions"),
         search_order_by="created_at",
+        # Shared content: no owner, so search and the by-uid read derive PUBLIC.
+        user_ownership_relationship=None,
     )
 
     def __init__(

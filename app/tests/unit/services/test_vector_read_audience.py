@@ -6,7 +6,7 @@
   that domain's declared ``DomainConfig.search_visibility``: the audience comes from the
   ``EntityType`` authority, the declaration from the services, and this holds the two
   together. A label added with no decided audience, or one whose domain declares
-  otherwise, fails it; the one named exemption fails it once it agrees.
+  otherwise, fails it; there is no exemption.
 - **The refusal.** An owner-only label read with no reader, and any read of a chunk
   label, is refused before the text is embedded and before any query, as
   ``SearchRouter.search()`` refuses an unscoped search of an owner-only domain.
@@ -22,7 +22,6 @@ from __future__ import annotations
 import dataclasses
 import importlib
 import pkgutil
-import sys
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -86,17 +85,6 @@ def _declarations() -> dict[EntityType, set[tuple[SearchVisibility, str]]]:
     return declared
 
 
-# FormTemplate's search declaration is DomainConfig's default — an ``OWNS``
-# ownership relationship derives OWNER_ONLY — not one its service makes: the
-# service and the model call it shared content with no ``user_uid``, so an owner
-# clause would match no FormTemplate for any reader. Its index reads are SHARED,
-# as the EntityType authority says. Held exact: once the two agree, the exemption
-# itself is a finding.
-DECLARATION_EXEMPT: dict[str, str] = {
-    "FormTemplate": "its OWNER_ONLY is DomainConfig's default, not a declaration",
-}
-
-
 def _indexed_labels() -> list[tuple[str, str]]:
     """Every label a search index is built over, with the kind of index — read live."""
     vector = [(label, "vector") for label in EmbeddingGeometry.INDEX_LABELS]
@@ -125,10 +113,6 @@ def _audience_findings() -> list[str]:
             continue
         declarations = declared.get(entity_type, set())
         agrees = declarations == {(audience.search_visibility(), "user_uid")}
-        if label in DECLARATION_EXEMPT:
-            if agrees:
-                findings.append(f"{label}: exempt, yet its domain agrees — drop the exemption")
-            continue
         if not declarations:
             findings.append(f"{label}: no service declares a search visibility for it")
         elif not agrees:
@@ -153,20 +137,9 @@ def test_the_pin_reads_a_label_added_to_the_index_tuple_with_no_audience(
     assert _audience_findings() == ["Invoice: no audience is decided for its vector index"]
 
 
-def test_the_pin_reads_the_fulltext_population_and_its_one_disagreement(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # Without its exemption, FormTemplate — a fulltext label — is the live
-    # disagreement: SHARED by the EntityType authority, OWNER_ONLY by its default.
-    monkeypatch.setattr(sys.modules[__name__], "DECLARATION_EXEMPT", {})
-
-    findings = _audience_findings()
-
-    assert len(findings) == 1
-    assert findings[0].startswith("FormTemplate: its fulltext audience is shared on user_uid")
-
-
-def test_the_pin_reads_a_stale_exemption(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_pin_reads_the_fulltext_population(monkeypatch: pytest.MonkeyPatch) -> None:
+    # FormTemplate has a fulltext index and no vector index: a disagreement on it can
+    # only be seen through the fulltext population.
     real = IndexReadAudience.for_label
 
     def form_template_owner_only(label: str) -> IndexReadAudience | None:
@@ -175,7 +148,8 @@ def test_the_pin_reads_a_stale_exemption(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(IndexReadAudience, "for_label", form_template_owner_only)
 
     assert _audience_findings() == [
-        "FormTemplate: exempt, yet its domain agrees — drop the exemption"
+        "FormTemplate: its fulltext audience is owner_only on user_uid, "
+        "its domain declares ['public on user_uid']"
     ]
 
 

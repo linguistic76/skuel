@@ -4,7 +4,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import to_neo4j_node
+from adapters.persistence.neo4j.query.cypher import build_search_visibility_clause
 from core.models.enums.entity_enums import EntityType
+from core.models.enums.metadata_enums import SearchVisibility
 from core.models.forms.form_template import FormTemplate
 from core.models.update_contracts import RawChanges
 from core.services.forms.form_template_service import FormTemplateService
@@ -249,3 +252,94 @@ class TestDelete:
         event = event_bus.publish_async.call_args[0][0]
         assert event.event_type == "form_template.deleted"
         assert event.template_uid == "ft_test_123"
+
+
+class _OneStoredTemplate:
+    """A backend over one stored FormTemplate that answers through the real audience predicate.
+
+    Each read composes its predicate with ``build_search_visibility_clause``, exactly as the
+    Neo4j backend does, and applies it to the stored node: a template carries no owner
+    property, so a predicate on that property matches it for no reader, and one without
+    it matches it for every reader. Records the visibility each read was handed.
+    """
+
+    def __init__(self, template: FormTemplate) -> None:
+        self.stored = to_neo4j_node(template, FormTemplate)
+        self.visibilities: list[SearchVisibility | None] = []
+
+    def _answers(
+        self, visibility: SearchVisibility | None, ownership_property: str, *, gate: bool
+    ) -> bool:
+        self.visibilities.append(visibility)
+        clause = build_search_visibility_clause(
+            visibility,
+            entity_alias="n",
+            has_user=True,
+            apply_publication_gate=gate,
+            ownership_property=ownership_property,
+        )
+        fragment = clause[0] if clause else ""
+        return f"n.{ownership_property}" not in fragment or ownership_property in self.stored
+
+    async def text_search_raw(
+        self,
+        query: str,
+        search_fields: tuple[str, ...],
+        *,
+        limit: int,
+        order_by: str,
+        order_desc: bool,
+        user_uid: str | None,
+        visibility: SearchVisibility | None,
+        ownership_property: str,
+    ) -> Result[list[dict[str, object]]]:
+        matched = any(query.lower() in str(self.stored.get(f, "")).lower() for f in search_fields)
+        answers = self._answers(visibility, ownership_property, gate=True)
+        return Result.ok([dict(self.stored)] if matched and answers else [])
+
+    async def get_visible_to_user(
+        self,
+        uid: str,
+        user_uid: str,
+        visibility: SearchVisibility | None,
+        ownership_property: str,
+    ) -> Result[FormTemplate | None]:
+        answers = self._answers(visibility, ownership_property, gate=False)
+        return Result.ok(_make_template() if uid == self.stored["uid"] and answers else None)
+
+
+class TestEveryReaderReadsATemplate:
+    """A FormTemplate is shared content (no ``user_uid``, ``EntityType.is_user_owned()``
+    False), so its service declares it shared: its own search and its by-uid audience read
+    answer an admin, a member and an anonymous caller alike."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("reader", ["user_admin0123456789", "user_member012345678", None])
+    async def test_the_service_search_answers_every_reader(self, reader: str | None) -> None:
+        backend = _OneStoredTemplate(_make_template(instructions="Rate the lesson"))
+        service = _make_service(backend=backend)
+
+        result = await service.search("rate the", user_uid=reader)
+
+        assert result.is_ok, result
+        assert [t.uid for t in result.value] == ["ft_test_123"]
+        assert backend.visibilities == [SearchVisibility.PUBLIC]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("reader", ["user_admin0123456789", "user_member012345678"])
+    async def test_the_by_uid_audience_read_answers_every_reader(self, reader: str) -> None:
+        backend = _OneStoredTemplate(_make_template())
+        service = _make_service(backend=backend)
+
+        result = await service.get_visible_to_user("ft_test_123", reader)
+
+        assert result.is_ok, result
+        assert result.value.uid == "ft_test_123"
+        assert backend.visibilities == [SearchVisibility.PUBLIC]
+
+    def test_the_declaration_is_shared_content(self) -> None:
+        config = FormTemplateService._config
+        assert config.user_ownership_relationship is None
+        assert config.get_search_visibility() is SearchVisibility.PUBLIC
+        assert config.get_read_visibility() is SearchVisibility.PUBLIC
+        assert not EntityType.FORM_TEMPLATE.is_user_owned()
