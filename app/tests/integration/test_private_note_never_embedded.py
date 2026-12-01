@@ -13,6 +13,12 @@ which records each text it is sent.
 - The worker reads which notes are private before it sends any text: the note
   marked private has neither its entity text nor its chunk texts sent, and holds no
   vector; the ordinary note in the same pass is sent and stored (the control).
+- A note deleted before the drain is read as withheld: one marked private and then
+  deleted sends nothing, and so does one deleted without being marked (no node could
+  hold its vector). A deleted Task, which the worker does not ask about, is sent and
+  not stored, as before.
+- A chunk request that names no parent label is read by its node: an existing parent
+  that is not a note is sent and stored.
 - The store refuses a private note whoever calls it: nothing is written, and the
   failure names the rule; the same call on an ordinary note stores its vector.
 - A store racing the re-sync that marks the note private never leaves a vector on it.
@@ -22,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, Mock
 
@@ -33,6 +40,8 @@ from adapters.persistence.neo4j.neo4j_content_adapter import Neo4jContentAdapter
 from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
 from adapters.vault.filesystem_adapter import FilesystemVaultAdapter
 from core.constants import EmbeddingGeometry
+from core.events import ChunkEmbeddingRequested, TaskEmbeddingRequested
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.pipeline import Pipeline
 from core.models.user.user import User, UserPreferences
@@ -122,6 +131,8 @@ class Rig:
     worker: EmbeddingBackgroundWorker
     model: _RecordingModel
     embeddings: EmbeddingsService
+    bus: InMemoryEventBus
+    content_adapter: Neo4jContentAdapter
 
     async def sync(self) -> None:
         result = await self.reconciler.sync(VaultKind.PERSONAL, OWNER)
@@ -221,6 +232,8 @@ async def rig(
         worker=worker,
         model=model,
         embeddings=embeddings,
+        bus=bus,
+        content_adapter=content_adapter,
     )
     async with neo4j_driver.session() as session:
         await session.run(
@@ -267,6 +280,150 @@ async def test_a_note_marked_private_while_its_requests_wait_is_neither_sent_nor
     assert rig.worker._pending_requests == []
     assert rig.worker._pending_chunk_requests == []
     assert rig.worker.get_metrics()["total_dropped"] == 0
+
+
+DELETED_MARK = "zzdeletednotemark"
+TASK_MARK = "zzdeletedtaskmark"
+GONE_TASK = "task.private-never-embedded-gone"
+
+
+async def _drain_after_deletions(rig: Rig) -> None:
+    """Three notes and a task queued; one note marked private and then deleted, one deleted
+    unmarked, the task deleted; then the drain. Once a node is gone the worker cannot ask
+    whether the note was marked private, and nothing could hold its vector."""
+    rig.write("ordinary.md", _note("Ordinary note", ORDINARY_MARK))
+    rig.write("private-then-deleted.md", _note("Private then deleted", PRIVATE_MARK))
+    rig.write("deleted.md", _note("Deleted note", DELETED_MARK))
+    await rig.sync()
+    async with rig.driver.session() as session:
+        await session.run(
+            "MERGE (t:Entity:Task {uid: $uid}) SET t.title = 'Gone task', "
+            "t.entity_type = 'task', t.user_uid = $owner",
+            uid=GONE_TASK,
+            owner=OWNER,
+        )
+    await rig.bus.publish_async(
+        TaskEmbeddingRequested(
+            entity_uid=GONE_TASK,
+            entity_type=EntityType.TASK.value,
+            embedding_text=f"{TASK_MARK} water the plants",
+            requested_at=datetime.now(),
+        )
+    )
+    rig.write("private-then-deleted.md", _note("Private then deleted", PRIVATE_MARK, private=True))
+    await rig.sync()
+    (rig.vault / "knowledge" / "private-then-deleted.md").unlink()
+    (rig.vault / "knowledge" / "deleted.md").unlink()
+    await rig.sync()
+    async with rig.driver.session() as session:
+        await session.run("MATCH (t:Task {uid: $uid}) DETACH DELETE t", uid=GONE_TASK)
+        left = await (
+            await session.run(
+                "MATCH (n:UserEntry {user_uid: $owner}) RETURN collect(n.title) AS titles",
+                owner=OWNER,
+            )
+        ).single()
+    # The instrument: both notes are gone and every request is still waiting.
+    assert left is not None and left["titles"] == ["Ordinary note"]
+    assert len(rig.worker._pending_requests) == 4
+    assert len(rig.worker._pending_chunk_requests) == 3
+
+    await rig.worker.drain()
+
+
+async def test_a_note_marked_private_then_deleted_while_its_requests_wait_sends_nothing(
+    rig: Rig,
+) -> None:
+    await _drain_after_deletions(rig)
+
+    assert rig.model.sends_of(PRIVATE_MARK) == []
+
+
+async def test_a_note_deleted_while_its_requests_wait_sends_nothing(rig: Rig) -> None:
+    """Unmarked, but gone: no node could hold its vector, and the worker cannot tell."""
+    await _drain_after_deletions(rig)
+
+    assert rig.model.sends_of(DELETED_MARK) == []
+
+
+async def test_the_ordinary_note_beside_the_deleted_ones_is_sent_and_stored(rig: Rig) -> None:
+    await _drain_after_deletions(rig)
+
+    ordinary = await rig.note("Ordinary note")
+    assert ordinary["has_vector"] is True
+    assert ordinary["chunk_vectors"] == ordinary["chunks"] > 0
+    assert len(rig.model.sends_of(ORDINARY_MARK)) == 1 + ordinary["chunks"]
+
+
+async def test_a_deleted_tasks_request_is_sent_once_and_not_stored(rig: Rig) -> None:
+    """A Task is not a note and is not asked about: its text is sent once, its store finds
+    no node, and it is not retried."""
+    await _drain_after_deletions(rig)
+
+    assert len(rig.model.sends_of(TASK_MARK)) == 1
+    assert rig.worker._pending_requests == []
+    async with rig.driver.session() as session:
+        record = await (
+            await session.run("MATCH (t {uid: $uid}) RETURN count(t) AS n", uid=GONE_TASK)
+        ).single()
+    assert record is not None and record["n"] == 0
+
+
+STEP_MARK = "zzunlabelledparentmark"
+LABELLESS_KU = "ku.private-never-embedded.unlabelled-parent"
+
+
+async def test_a_chunk_request_naming_no_parent_label_is_read_by_its_node(rig: Rig) -> None:
+    """A chunk request whose parent label the publisher did not know is asked about by
+    uid: a parent that exists and is not a note (here a Ku) is sent and stored; a uid
+    that names no node is dropped."""
+    async with rig.driver.session() as session:
+        await session.run(
+            "MERGE (k:Entity:Ku {uid: $uid}) SET k.title = 'Unlabelled parent', "
+            "k.entity_type = 'ku', k.publication_state = 'published'",
+            uid=LABELLESS_KU,
+        )
+    body = (
+        f"# Step\n\n{STEP_MARK} The first part of the lesson.\n\n## More\n\n{STEP_MARK} The rest.\n"
+    )
+    content, _ = EntityChunkingService().process_content_for_ingestion(LABELLESS_KU, body).value
+    assert await rig.content_adapter.store_content_with_chunks(LABELLESS_KU, content)
+    for parent in (LABELLESS_KU, "ku.private-never-embedded.no-such-node"):
+        await rig.bus.publish_async(
+            ChunkEmbeddingRequested(
+                parent_uid=parent,
+                chunk_uids=tuple(f"{parent}-{c.chunk_id}" for c in content.chunks)
+                if parent != LABELLESS_KU
+                else tuple(c.chunk_id for c in content.chunks),
+                chunk_texts=tuple(
+                    c.context_window.replace(STEP_MARK, DELETED_MARK)
+                    if parent != LABELLESS_KU
+                    else c.context_window
+                    for c in content.chunks
+                ),
+                requested_at=datetime.now(),
+                parent_label=None,
+            )
+        )
+
+    await rig.worker.drain()
+
+    assert len(rig.model.sends_of(STEP_MARK)) == len(content.chunks)
+    assert rig.model.sends_of(DELETED_MARK) == []
+    async with rig.driver.session() as session:
+        record = await (
+            await session.run(
+                "MATCH (:Ku {uid: $uid})-[:HAS_CONTENT]->(:Content)-[:HAS_CHUNK]->(c) "
+                "RETURN count(c) AS chunks, count(c.embedding) AS vectors",
+                uid=LABELLESS_KU,
+            )
+        ).single()
+        await session.run(
+            "MATCH (k:Ku {uid: $uid}) OPTIONAL MATCH (k)-[:HAS_CONTENT]->(c:Content) "
+            "OPTIONAL MATCH (c)-[:HAS_CHUNK]->(ch) DETACH DELETE ch, c, k",
+            uid=LABELLESS_KU,
+        )
+    assert record is not None and record["vectors"] == record["chunks"] == len(content.chunks)
 
 
 async def test_the_store_refuses_a_private_note_whoever_calls_it(rig: Rig) -> None:

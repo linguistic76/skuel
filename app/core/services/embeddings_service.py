@@ -268,22 +268,25 @@ class EmbeddingsService:
         self.logger.debug(f"Stored embedding for {label}:{uid} (version={EMBEDDING_VERSION})")
         return Result.ok(None)
 
-    async def private_note_uids(self, uids: Collection[str]) -> Result[set[str]]:
-        """Which of ``uids`` name a ``private: true`` note — a note never embedded.
+    async def withheld_note_uids(self, uids: Collection[str]) -> Result[set[str]]:
+        """Which of ``uids`` must not have their text sent to be embedded.
 
-        One read for any number of uids: the background worker asks it once per
-        batch, before it sends any note's text to be embedded, because a note can
-        be marked private after its request was queued.
+        A ``private: true`` note (never embedded), or a uid that names no node: a
+        note deleted since its request was queued may have been marked private
+        first, and nothing can hold its vector. One read for any number of uids:
+        the background worker asks it once per batch, before it sends any note's
+        text, because a request holds the text from when it was queued.
 
         Args:
-            uids: Entity uids (any type; only a private note answers)
+            uids: Entity uids (a node that exists and is not a private note
+                is not withheld)
 
         Returns:
-            Result with the private notes' uids, or the read's failure
+            Result with the withheld uids, or the read's failure
         """
         if not uids:
             return Result.ok(set())
-        read = await self.backend.get_private_note_uids(sorted(set(uids)))
+        read = await self.backend.get_withheld_note_uids(sorted(set(uids)))
         if read.is_error:
             self.logger.error(f"Failed to read which notes are private: {read.error}")
         return read

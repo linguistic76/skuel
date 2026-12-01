@@ -80,11 +80,11 @@ class _Backend:
         self.stored: list[str] = []
         self.refuse_on_store: set[str] = set()
 
-    async def get_private_note_uids(self, uids: list[str]) -> Result[set[str]]:
+    async def get_withheld_note_uids(self, uids: list[str]) -> Result[set[str]]:
         self.private_reads.append(list(uids))
         if self.failing_reads:
             self.failing_reads -= 1
-            return Result.fail(Errors.database("get_private_note_uids", "the graph is away"))
+            return Result.fail(Errors.database("get_withheld_note_uids", "the graph is away"))
         return Result.ok({uid for uid in uids if uid in self.private})
 
     async def store_embedding_metadata(

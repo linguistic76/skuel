@@ -48,8 +48,8 @@ class EmbeddingsBackendOperations(Protocol):
         """Store a vector and its metadata on a node; a ``private: true`` note is refused."""
         ...
 
-    async def get_private_note_uids(self, uids: list[str]) -> Result[set[str]]:
-        """The uids among ``uids`` that name a ``private: true`` note, in one read."""
+    async def get_withheld_note_uids(self, uids: list[str]) -> Result[set[str]]:
+        """The uids among ``uids`` naming a private note or no node, in one read."""
         ...
 
     async def get_embedding_metadata(

@@ -503,6 +503,28 @@ async def test_ingest_post_persist_publishes_entity_event_and_chunk_event():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "parent_type",
+    [t for t, config in ENTITY_CONFIGS.items() if config.chunks_body_content]
+    + [EntityType.USER_ENTRY],
+    ids=lambda t: t.value,
+)
+async def test_the_chunk_step_names_the_label_of_every_parent_it_chunks(parent_type):
+    """Every parent the ingest chunk step chunks — the ``chunks_body_content`` types and
+    knowledge notes — is published with its label, never ``None``: the embedding worker
+    asks only about a note or a parent it cannot name."""
+    bus = _CapturingBus()
+    service = _chunking_service(bus, _FakeContentAdapter())
+
+    await service._chunk_entity_content(
+        "x.parent", _PS_BODY, "markdown", "x.md", DEFAULT_CHUNKING_PARAMS, parent_type=parent_type
+    )
+
+    (event,) = [e for e in bus.published if isinstance(e, ChunkEmbeddingRequested)]
+    assert event.parent_label == NeoLabel.from_entity_type(parent_type).value
+
+
+@pytest.mark.asyncio
 async def test_chunk_step_core_tier_persists_chunks_without_publishing():
     """CORE tier (event_bus=None): chunks still generate and persist — the
     Analog behavior — but no embedding events publish."""

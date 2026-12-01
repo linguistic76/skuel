@@ -12,9 +12,9 @@ Architecture:
 - A private note is never embedded (canon P3): a note can be marked
   ``private: true`` after its request was queued, and the request still holds
   its text, so each batch reads which of its notes (and chunk parents) are
-  private now — one read per batch, none for a batch with no note — and drops
-  their requests BEFORE generation, unretried. Fails CLOSED: when that read
-  fails, no note's text is sent that pass.
+  private now or deleted — one read per batch, none for a batch with no note —
+  and drops their requests BEFORE generation, unretried. Fails CLOSED: when
+  that read fails, no note's text is sent that pass.
 - Content-hash idempotency (ADR-074 §8): stored embedding_text_hash (entities)
   / embedding_source_text (chunks) is checked BEFORE generation — unchanged
   text is skipped, so force re-ingests don't re-embed the corpus. Fails OPEN.
@@ -34,8 +34,9 @@ Retry policy (bounded — no infinite loops):
   error log (and a Prometheus `status="dropped"` count)
 - Re-queueing respects MAX_QUEUE_SIZE; overflow drops instead of growing
 - Storage failures (Neo4j-side) are not re-queued — they are logged and counted
-- A request dropped because its note is private, or whose store the backend
-  refused for that reason, is not re-queued and is not counted as a failure
+- A request dropped because its note is private or deleted, or whose store the
+  backend refused for a private note, is not re-queued and is not counted as a
+  failure
 
 Implementation:
 - Queue pending requests in memory (wrapped with an attempt counter)
@@ -471,13 +472,15 @@ class EmbeddingBackgroundWorker:
 
     async def _drop_private_requests(self, batch: list[_PendingRequest]) -> list[_PendingRequest]:
         """
-        Drop the requests of notes that are ``private: true`` now, before generation.
+        Drop the requests of notes that are ``private: true`` now, or deleted, before generation.
 
         A note's request is queued when the note is written and holds its text;
         a note marked private later must not be embedded, nor its text sent
-        (canon P3). One read covers every note in the batch
-        (``EmbeddingsService.private_note_uids``); a batch with no note reads
-        nothing. A dropped request is logged and never re-queued.
+        (canon P3). A note deleted since may have been marked private first, and
+        nothing can hold its vector, so its request is dropped too. One read
+        covers every note in the batch (``EmbeddingsService.withheld_note_uids``);
+        a batch with no note reads nothing. A dropped request is logged and never
+        re-queued.
 
         Fails CLOSED: when the read fails, no note's text is sent this pass —
         each note's request spends one attempt of the bounded retry
@@ -489,23 +492,23 @@ class EmbeddingBackgroundWorker:
         if not note_uids:
             return batch
 
-        private = await self.embeddings_service.private_note_uids(note_uids)
-        if private.is_error:
+        withheld = await self.embeddings_service.withheld_note_uids(note_uids)
+        if withheld.is_error:
             held = [p for p in batch if p.event.entity_uid in note_uids]
             self.logger.warning(
                 f"Could not read whether {len(held)} note(s) are private — their embedding "
-                f"requests wait for the next pass: {private.expect_error().message}"
+                f"requests wait for the next pass: {withheld.expect_error().message}"
             )
             for pending in held:
                 self._retry_or_drop(pending, {})
             return [p for p in batch if p.event.entity_uid not in note_uids]
 
-        if not private.value:
+        if not withheld.value:
             return batch
-        kept = [p for p in batch if p.event.entity_uid not in private.value]
+        kept = [p for p in batch if p.event.entity_uid not in withheld.value]
         self.logger.info(
-            f"Dropped {len(batch) - len(kept)} embedding request(s) for private notes, "
-            f"text not sent: {sorted(private.value)}"
+            f"Dropped {len(batch) - len(kept)} embedding request(s) for private or deleted "
+            f"notes, text not sent: {sorted(withheld.value)}"
         )
         return kept
 
@@ -760,10 +763,11 @@ class EmbeddingBackgroundWorker:
         self, batch: list[_PendingChunkRequest]
     ) -> list[_PendingChunkRequest]:
         """
-        Drop the chunk requests whose parent is a ``private: true`` note now.
+        Drop the chunk requests whose parent is a ``private: true`` note now, or gone.
 
-        The chunk half of ``_drop_private_requests``: a note marked private after
-        its chunks were queued must not have their text sent. Only a request whose
+        The chunk half of ``_drop_private_requests``: a note marked private (or
+        deleted) after its chunks were queued must not have their text sent. Only a
+        request whose
         ``parent_label`` names a note, or names nothing, is asked about — one read
         for the batch, none when no such request is in it. A canon request
         (``ReferenceChunkEmbeddingRequested``) is never a note's. A dropped request
@@ -782,27 +786,27 @@ class EmbeddingBackgroundWorker:
         if not asked:
             return batch
 
-        private = await self.embeddings_service.private_note_uids(
+        withheld = await self.embeddings_service.withheld_note_uids(
             {p.event.parent_uid for p in asked}
         )
-        if private.is_error:
+        if withheld.is_error:
             self.logger.warning(
                 f"Could not read whether {len(asked)} chunk parent(s) are private notes — "
-                f"their chunk requests wait for the next pass: {private.expect_error().message}"
+                f"their chunk requests wait for the next pass: {withheld.expect_error().message}"
             )
             for pending in asked:
                 self._retry_or_drop_chunks(pending)
             held = {id(p) for p in asked}
             return [p for p in batch if id(p) not in held]
 
-        if not private.value:
+        dropped = {id(p) for p in asked if p.event.parent_uid in withheld.value}
+        if not dropped:
             return batch
-        kept = [p for p in batch if p.event.parent_uid not in private.value]
         self.logger.info(
-            f"Dropped {len(batch) - len(kept)} chunk embedding request(s) for private notes, "
-            f"text not sent: {sorted(private.value)}"
+            f"Dropped {len(dropped)} chunk embedding request(s) for private or deleted notes, "
+            f"text not sent: {sorted(withheld.value)}"
         )
-        return kept
+        return [p for p in batch if id(p) not in dropped]
 
     async def _fresh_chunk_uids(self, pairs: list[tuple[str, str]], adapter: Any) -> set[str]:
         """

@@ -133,17 +133,17 @@ async def test_a_refused_private_note_is_answered_as_the_refusal(embeddings_serv
 
 
 @pytest.mark.asyncio
-async def test_private_note_uids_reads_once_and_not_at_all_for_nothing(
+async def test_withheld_note_uids_reads_once_and_not_at_all_for_nothing(
     embeddings_service, mock_backend
 ):
-    mock_backend.get_private_note_uids = AsyncMock(return_value=Result.ok({"ue_b"}))
+    mock_backend.get_withheld_note_uids = AsyncMock(return_value=Result.ok({"ue_b"}))
 
-    none_asked = await embeddings_service.private_note_uids(set())
-    asked = await embeddings_service.private_note_uids({"ue_b", "ue_a", "task.c"})
+    none_asked = await embeddings_service.withheld_note_uids(set())
+    asked = await embeddings_service.withheld_note_uids({"ue_b", "ue_a", "task.c"})
 
     assert none_asked.value == set()
     assert asked.value == {"ue_b"}
-    mock_backend.get_private_note_uids.assert_awaited_once_with(["task.c", "ue_a", "ue_b"])
+    mock_backend.get_withheld_note_uids.assert_awaited_once_with(["task.c", "ue_a", "ue_b"])
 
 
 @pytest.mark.asyncio

@@ -271,8 +271,9 @@ The door does not silently drop authored frontmatter it understands:
   afresh but never re-linked to those Kus (`UserEntryBackend.upsert`). A link the
   owner named with `@ku` stays — the text holds it.
 - **A request still waiting at the flip is dropped:** the embedding worker reads, once
-  per batch, which notes (and chunk parents) are private now, and drops their
-  entity and chunk requests before any text is sent, unretried; the embedding store
+  per batch, which notes (and chunk parents) are private now or gone (a deleted
+  note may have been marked private first), and drops their entity and chunk
+  requests before any text is sent, unretried; the embedding store
   refuses a private note whoever calls it. A request whose text is already being
   embedded when the flip lands is sent, and its vector is not stored. When that
   read fails, the worker sends no note's text that pass (fails closed).

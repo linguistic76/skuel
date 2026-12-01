@@ -99,22 +99,26 @@ class EmbeddingsBackend:
             )
         return result
 
-    async def get_private_note_uids(self, uids: list[str]) -> Result[set[str]]:
-        """The uids among ``uids`` that name a ``private: true`` note.
+    async def get_withheld_note_uids(self, uids: list[str]) -> Result[set[str]]:
+        """The uids among ``uids`` whose text must not be sent to be embedded.
 
-        One read for a whole batch — the embedding worker's check before it sends
-        a note's text to be embedded. A uid that names no note, or a note that is
-        not private, is not in the answer.
+        A ``private: true`` note, or a uid that names no node: a note deleted since
+        its request was queued may have been marked private first, and nothing can
+        hold its vector. One read for a whole batch — the embedding worker's check
+        before it sends a note's text. A node that exists and is not a private
+        note is not in the answer.
         """
         query = f"""
-        MATCH (n:{NeoLabel.USER_ENTRY})
-        WHERE n.uid IN $uids AND {_PRIVATE_NOTE}
-        RETURN n.uid as uid
+        UNWIND $uids AS uid
+        OPTIONAL MATCH (n:{NeoLabel.ENTITY} {{uid: uid}})
+        WITH uid, n
+        WHERE n IS NULL OR {_PRIVATE_NOTE}
+        RETURN uid
         """
         try:
             result = await self.executor.execute_query(query, {"uids": uids})
         except NEO4J_EXCEPTIONS as e:
-            return Result.fail(Errors.database(operation="get_private_note_uids", message=str(e)))
+            return Result.fail(Errors.database(operation="get_withheld_note_uids", message=str(e)))
         if result.is_error:
             return Result.fail(result)
         return Result.ok({str(row["uid"]) for row in result.value})

@@ -245,6 +245,26 @@ class TestRegenerateChunks:
         # No assertion on event_bus — it's None, can't be called.
 
 
+class TestRegenerationParentsAreEntities:
+    """A regenerated parent whose domain label the candidate read cannot name is published
+    with ``parent_label=None``; the embedding worker then asks about it by uid on the
+    ``:Entity`` label. Every candidate parent carries that label: the read binds it."""
+
+    @pytest.mark.anyio
+    async def test_candidates_are_read_as_entity_parents(self) -> None:
+        driver = _make_driver_returning([])
+        service = BatchChunkingService(
+            backend=build_production_backends(driver)["batch_chunking_backend"],
+            chunking_service=_make_chunking_service(success=True),
+            content_adapter=_make_adapter(success=True),
+        )
+        for force in (False, True):
+            result = await service.regenerate_chunks(force=force)
+            assert result.is_ok
+            query = driver.session.return_value.run.await_args.args[0]
+            assert "MATCH (parent:Entity)-[:HAS_CONTENT]->(c:Content)" in query
+
+
 class TestBatchDoorHonorsPerDomainParams:
     """The batch door must resolve per-domain chunking params from the parent
     label the candidate Cypher now returns — the same params the ingest door uses.
