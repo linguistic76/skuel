@@ -8,8 +8,11 @@ content-vault sync runs (``ingest_directory``), so a lesson body lands on the ``
 subtree through the chunk step, where a real one does.
 
 The step page shows a description in its hero card, in the paragraph under the title, and
-a lesson body under "The idea"; neither stands in for the other. The Ku page has no hero
-paragraph: its reading body is the lesson body, else the description, else "No content
+a lesson body under "The idea"; neither stands in for the other. A step whose body renders
+nothing says so under "The idea", in one line that is not a prose block. The step page is
+also read for three file bodies of its own: blank, only a link definition (both render
+nothing), and only an HTML comment (renders markup with no visible text). The Ku page has no
+hero paragraph: its reading body is the lesson body, else the description, else "No content
 available.".
 """
 
@@ -49,6 +52,7 @@ BODY_MARKDOWN = "Zzz the lesson body.\n\n## Zzz a lesson heading\n\nZzz more of 
 #: Text the rendered lesson body carries, from its first paragraph and its last.
 BODY_TEXT = ("Zzz the lesson body.", "Zzz more of the lesson.")
 NO_CONTENT = "No content available."
+NOT_WRITTEN = "The lesson for this step is not written yet."
 
 #: Each shape: (description, lesson body).
 SHAPES: dict[str, tuple[str, str]] = {
@@ -56,6 +60,12 @@ SHAPES: dict[str, tuple[str, str]] = {
     "body-only": ("", BODY_MARKDOWN),
     "both": (DESCRIPTION, BODY_MARKDOWN),
     "neither": ("", ""),
+}
+#: Step pages only: file bodies that show no lesson text.
+STEP_ONLY_SHAPES: dict[str, tuple[str, str]] = {
+    "blank-body": ("", "   \n\n\t\n"),
+    "link-definition-body": ("", "[zzz]: https://example.com/zzz\n"),
+    "comment-body": ("", "<!-- Zzz the lesson goes here. -->\n"),
 }
 
 CALLERS = ["anonymous", "learner"]
@@ -67,7 +77,7 @@ def _uid(kind: str, shape: str) -> str:
 
 def _write(vault: Path, kind: str, shape: str) -> None:
     """One content-vault file of ``kind`` (``ps`` or ``ku``) in ``shape``."""
-    description, body = SHAPES[shape]
+    description, body = (SHAPES | STEP_ONLY_SHAPES)[shape]
     uid = _uid(kind, shape)
     lines = [f"type: {kind}", f"uid: {uid}", f"title: {MARK} {kind} {shape}"]
     if description:
@@ -128,6 +138,8 @@ async def clients(
     for shape in SHAPES:
         _write(vault, "ps", shape)
         _write(vault, "ku", shape)
+    for shape in STEP_ONLY_SHAPES:
+        _write(vault, "ps", shape)
     # The composed ingestion — the content-vault sync's own service, chunk step included.
     synced = await services.unified_ingestion.ingest_directory(vault, ingestion_mode="smart")
     assert synced.is_ok, synced
@@ -248,13 +260,16 @@ async def _read(clients: dict[str, httpx.AsyncClient], caller: str, kind: str, s
 
 
 @pytest.mark.parametrize("caller", CALLERS)
-async def test_a_step_with_a_description_only_shows_it_once_in_the_hero(
+async def test_a_step_with_a_description_only_shows_it_once_in_the_hero_and_no_lesson_yet(
     clients: dict[str, httpx.AsyncClient], caller: str
 ) -> None:
+    """The description stays in the hero; "The idea" holds the one line, in no prose block."""
     page = await _read(clients, caller, "ps", "description-only")
 
     assert page.parts.get("hero") == DESCRIPTION
-    assert "idea" not in page.parts
+    assert page.parts.get("idea") == f"The idea {NOT_WRITTEN}"
+    assert "prose" not in page.parts
+    assert page.count(NOT_WRITTEN) == 1
     assert page.count(DESCRIPTION) == 1
 
 
@@ -268,6 +283,7 @@ async def test_a_step_with_a_body_only_shows_it_under_the_idea(
     idea = page.parts.get("idea", "")
     assert idea.startswith("The idea"), idea
     assert all(text in idea for text in BODY_TEXT), idea
+    assert page.count(NOT_WRITTEN) == 0
 
 
 @pytest.mark.parametrize("caller", CALLERS)
@@ -281,18 +297,48 @@ async def test_a_step_with_both_shows_the_description_in_the_hero_and_the_body_u
     assert all(text in idea for text in BODY_TEXT), idea
     assert DESCRIPTION not in idea
     assert page.count(DESCRIPTION) == 1
+    assert page.count(NOT_WRITTEN) == 0
 
 
 @pytest.mark.parametrize("caller", CALLERS)
-async def test_a_step_with_neither_shows_no_hero_paragraph_and_no_body(
+async def test_a_step_with_neither_shows_no_hero_paragraph_and_no_lesson_yet(
     clients: dict[str, httpx.AsyncClient], caller: str
 ) -> None:
-    """Nothing stands in either place: no paragraph under the title and no "The idea"
-    section. This is today's behaviour, not a design."""
+    """No paragraph under the title; "The idea" holds the one line, in no prose block."""
     page = await _read(clients, caller, "ps", "neither")
 
     assert "hero" not in page.parts
-    assert "idea" not in page.parts
+    assert page.parts.get("idea") == f"The idea {NOT_WRITTEN}"
+    assert "prose" not in page.parts
+    assert page.count(NOT_WRITTEN) == 1
+    assert page.count(DESCRIPTION) == 0
+
+
+@pytest.mark.parametrize("shape", ["blank-body", "link-definition-body"])
+@pytest.mark.parametrize("caller", CALLERS)
+async def test_a_step_whose_body_renders_nothing_shows_no_lesson_yet(
+    clients: dict[str, httpx.AsyncClient], caller: str, shape: str
+) -> None:
+    """A blank file body stores no lesson body; a body of only a link definition is stored
+    and renders to nothing. Both read as no body."""
+    page = await _read(clients, caller, "ps", shape)
+
+    assert page.parts.get("idea") == f"The idea {NOT_WRITTEN}"
+    assert "prose" not in page.parts
+    assert page.count(NOT_WRITTEN) == 1
+
+
+@pytest.mark.parametrize("caller", CALLERS)
+async def test_a_step_whose_body_renders_markup_without_text_keeps_its_prose_block(
+    clients: dict[str, httpx.AsyncClient], caller: str
+) -> None:
+    """A body of only an HTML comment renders markup, so it reads as a body: "The idea" holds
+    its prose block, which shows no text, and not the line."""
+    page = await _read(clients, caller, "ps", "comment-body")
+
+    assert page.parts.get("idea") == "The idea"
+    assert page.parts.get("prose") == ""
+    assert page.count(NOT_WRITTEN) == 0
 
 
 # ---------------------------------------------------------------------------
