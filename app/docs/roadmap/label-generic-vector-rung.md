@@ -1,6 +1,6 @@
 ---
 title: "Label-Generic Vector Rung Has No Index for Most Domains"
-updated: 2026-11-30
+updated: 2026-12-01
 status: "open — a search-design decision, not a config change"
 registered: 2026-09-10
 trigger: "The first route that sets `enable_learning_aware`, or `enable_semantic_boost` with `context_uids`, on a request `SearchRouter.advanced_search` runs"
@@ -29,12 +29,13 @@ satisfies `has_semantic_boost()` (`enable_semantic_boost` **and** a non-empty
 `context_uids`) or `has_learning_aware()` (`enable_learning_aware`). No route
 builds such a request:
 
-- **`/search/results`** reads the Semantic-boost, Learning-aware and Prefer-new-content
-  checkboxes into its `SearchRequest`, then runs `faceted_search`, which never
-  calls the rung. On that page **Learning-aware** and **Prefer new content** change
-  nothing, for any domain. **Semantic boost** does one thing: when the request's
-  scope holds Ku, it folds lesson-body hits from the content-chunk index into the
-  results ([SEARCH_ARCHITECTURE.md](../architecture/SEARCH_ARCHITECTURE.md) § Body-Chunk
+- **`/search/results`** reads the Semantic-boost checkbox into its `SearchRequest`,
+  then runs `faceted_search`, which never calls the rung. The page draws no
+  Learning-aware or Prefer-new-content control and the route binds neither field,
+  so a link that carries one is answered as the same link without it. **Semantic
+  boost** does one thing: when the request's scope holds Ku, it folds lesson-body
+  hits from the content-chunk index into the results
+  ([SEARCH_ARCHITECTURE.md](../architecture/SEARCH_ARCHITECTURE.md) § Body-Chunk
   Semantic Layer); for the six activity types it changes nothing.
 - **`POST /api/search/unified`**, the one route that runs `advanced_search`, builds
   its request from eight named parameters — query, entity types, the graph filter's
