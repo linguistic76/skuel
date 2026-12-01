@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # PathStep Content Architecture
@@ -173,7 +173,7 @@ Also created from the `uses_kus:` list:
 
 **Relationship:** `(Entity)-[:HAS_CONTENT]->(Content)` — one-to-one. Each PathStep has at most one Content node.
 
-**When it's used:** `/explore/ps/{uid}` — the reading page (its body loads through the `/explore/ps/{uid}/content` fragment, `learning_loop_routes.py`). The fragment calls `ExploreOrchestrator.get_ps_with_content(uid)` → `PsService.get_with_content(uid)`, which fetches the Entity node, then reads the :Content body via `UniversalNeo4jBackend.get_content` (inline `content` field first, when present; a backend read failure propagates instead of rendering a body-less page), then renders the markdown. The step's `description` does not stand in for a missing body: the page shows it in the hero card under the title, and a step with no body renders no body section (`tests/integration/routes/test_detail_page_description_and_body.py`). The Ku page, which has no hero paragraph, reads a Ku's description in the body's place.
+**When it's used:** `/explore/ps/{uid}` — the reading page (its body loads through the `/explore/ps/{uid}/content` fragment, `learning_loop_routes.py`). The fragment calls `ExploreOrchestrator.get_ps_with_content(uid)` → `PsService.get_with_content(uid)`, which fetches the Entity node, then reads the :Content body via `UniversalNeo4jBackend.get_content` (inline `content` field first, when present; a backend read failure propagates instead of rendering a body-less page), then renders the markdown. The step's `description` does not stand in for a missing body: the page shows it in the hero card under the title, and a step whose body renders nothing shows "The lesson for this step is not written yet." under "The idea" (`tests/integration/routes/test_detail_page_description_and_body.py`). The Ku page, which has no hero paragraph, reads a Ku's description in the body's place.
 
 **Key code:** `adapters/persistence/neo4j/neo4j_content_adapter.py` — the `Neo4jContentAdapter` manages Content node creation, updating, and retrieval.
 

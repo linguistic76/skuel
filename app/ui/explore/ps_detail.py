@@ -6,8 +6,6 @@ Reading-column layout for /explore/ps/{uid}/content.
 Matches the KU reader design language: calm centered column,
 real reading typography, hero card with progress tracking.
 
-Design reference: data/design_handoff_pathstep/pathstep.html
-
 No async, no service calls — receives pre-fetched data.
 """
 
@@ -108,7 +106,8 @@ def render_ps_detail_content(
     Args:
         step: PathStep entity.
         uid: PathStep UID.
-        content_html: Pre-rendered markdown HTML (skuel-prose body).
+        content_html: Pre-rendered markdown HTML (skuel-prose body); empty when nothing
+            rendered, which "The idea" reads as no lesson body (``_body_section``).
         is_marked_read: Whether the user marked this step as read.
         is_bookmarked: Whether the user bookmarked this step.
         is_in_progress: Whether the user is currently working on this step.
@@ -156,7 +155,7 @@ def render_ps_detail_content(
     return Div(
         detail_back_link("Explore", "/explore"),
         _hero_card(step, uid, user_uid),
-        _body_section(content_html) if content_html else Div(),
+        _body_section(content_html),
         _kus_section(kus) if kus else Div(),
         _resources_section(resources) if resources else Div(),
         _related_placeholder(uid) if show_related else Div(),
@@ -414,10 +413,23 @@ def _unauthenticated_cta() -> FT:
 # ---------------------------------------------------------------------------
 
 
+_NO_LESSON_YET = "The lesson for this step is not written yet."
+
+
 def _body_section(content_html: str) -> FT:
+    """The step's lesson body under "The idea", or the line saying it is not written yet.
+
+    Nothing rendered means no body: an empty ``content_html``, whether the step has no
+    lesson body or one whose markdown renders to nothing, shows ``_NO_LESSON_YET``. The line
+    is a plain paragraph, never a ``skuel-prose`` block, so it cannot be read as a lesson
+    body. Markup with no visible text (a body of only an HTML comment) is rendered, so it
+    keeps its prose block. The description is not read here: the hero shows it.
+    """
     return Section(
         section_label("The idea", tag=H2, id="idea-h"),
-        Div(NotStr(content_html), cls="skuel-prose"),
+        Div(NotStr(content_html), cls="skuel-prose")
+        if content_html
+        else P(_NO_LESSON_YET, cls="text-sm text-muted-foreground"),
         cls="mt-[30px]",
         role="region",
         **{"aria-labelledby": "idea-h"},
