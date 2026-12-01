@@ -1,5 +1,5 @@
 ---
-updated: 2026-09-15
+updated: 2026-12-01
 related_skills: [journals]
 ---
 
@@ -21,8 +21,10 @@ shared chunk step in the ingest door (`_chunk_entity_content`, additive: the bod
 `UserEntry.content`, no `chunks_body_content` pop) + ADR-074 event embedding; backfill via
 `./dev vault-sync --force`. (b) **Private marker:** `private: true` frontmatter → a
 `private` property on the UserEntry → the note is **never embedded/chunked at all** (no
-vector exists — the ingest door's unconditional chunk step takes the clear path, and all
-three entity-embedding publishes are gated) PLUS a hard
+vector exists — the ingest door's unconditional chunk step takes the clear path, all
+three entity-embedding publishes are gated, the embedding worker drops an entity or chunk
+request still waiting when the note is marked, without sending its text, and the embedding
+store refuses a private note) PLUS a hard
 `coalesce(private, false) = false` WHERE in every companion-retrieval Cypher.
 Flip-to-private retracts on the next sync; default retrievable. (c) **Weights:** uniform
 first — `weight: float = 1.0` lands on the contract (`CanonPassage`), no live weight

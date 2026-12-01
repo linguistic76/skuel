@@ -204,7 +204,9 @@ class TestRegenerateChunks:
 
     @pytest.mark.anyio
     async def test_publishes_embedding_event_when_event_bus_provided(self) -> None:
-        rows = [{"uid": "ps:test:1", "body": "content", "format": "markdown"}]
+        rows = [
+            {"uid": "ue_test", "body": "content", "format": "markdown", "entity_label": "UserEntry"}
+        ]
         event_bus = MagicMock()
         event_bus.publish_async = AsyncMock()
 
@@ -221,6 +223,10 @@ class TestRegenerateChunks:
         assert result.is_ok
         # publish_event delegates to event_bus.publish_async()
         assert event_bus.publish_async.await_count >= 1
+        # The request names its parent's label, so the worker knows to ask whether
+        # the note is private before it sends the chunks.
+        published = event_bus.publish_async.await_args.args[0]
+        assert (published.parent_uid, published.parent_label) == ("ue_test", "UserEntry")
 
     @pytest.mark.anyio
     async def test_no_event_published_when_event_bus_none(self) -> None:

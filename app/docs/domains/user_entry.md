@@ -304,7 +304,9 @@ door sends that request: the `/search` page scopes `user_entry` away (§ Privacy
 
 `private: true` frontmatter keeps a note out of every retrieval surface that
 could quote it back: no entity embedding (the vault re-sync that marks a note
-private removes a stored one), no chunk subtree, no grounding pass
+private removes a stored one, the embedding worker drops a request still waiting
+when the note is marked, without sending its text, and the embedding store refuses
+a private note), no chunk subtree, no grounding pass
 (`EntryGroundingBackend`'s gate excludes it by name), and a hard
 `WHERE` exclusion in companion-retrieval Cypher. The same re-sync takes back
 what grounding inferred from the note (`UserEntryBackend.upsert`, which does the

@@ -23,12 +23,15 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from core.models.enums.neo_labels import NeoLabel
+from core.ports.embeddings_protocols import PRIVATE_NOTE_REFUSAL
 from core.utils.embedding_text_builder import hash_embedding_text
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from core.utils.vector_math import cosine_similarity, l2_norm
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from core.ports.embeddings_protocols import (
         EmbeddingClientOperations,
         EmbeddingsBackendOperations,
@@ -42,6 +45,11 @@ logger = get_logger("skuel.embeddings")
 # v2 = BGE-large-en-v1.5 @1024 via HF Inference API (never backfilled);
 # v3 = OpenAI text-embedding-3-small @1024 via API `dimensions` param (ADR-068).
 EMBEDDING_VERSION = "v3"
+
+
+def is_private_note_refusal[T](result: Result[T]) -> bool:
+    """True when ``result`` is the store's refusal of a ``private: true`` note."""
+    return result.is_error and result.expect_error().details.get("rule") == PRIVATE_NOTE_REFUSAL
 
 
 class EmbeddingsService:
@@ -219,6 +227,10 @@ class EmbeddingsService:
         re-embedding unchanged text — which is why ``text`` is required: a
         stored embedding without its hash would read as permanently stale.
 
+        A ``private: true`` note is refused by the store (``BUSINESS``, rule
+        ``PRIVATE_NOTE_REFUSAL``): nothing is written, and the failure is
+        returned as the store gave it.
+
         Args:
             uid: Node UID
             label: Node label (e.g., "Entity", "Task")
@@ -239,6 +251,9 @@ class EmbeddingsService:
             text_hash=hash_embedding_text(text),
         )
 
+        if is_private_note_refusal(result):
+            # The answer is the refusal itself, not a storage failure.
+            return Result.fail(result)
         if result.is_error:
             self.logger.error(f"Failed to store embedding metadata: {result.error}")
             return Result.fail(
@@ -252,6 +267,26 @@ class EmbeddingsService:
 
         self.logger.debug(f"Stored embedding for {label}:{uid} (version={EMBEDDING_VERSION})")
         return Result.ok(None)
+
+    async def private_note_uids(self, uids: Collection[str]) -> Result[set[str]]:
+        """Which of ``uids`` name a ``private: true`` note — a note never embedded.
+
+        One read for any number of uids: the background worker asks it once per
+        batch, before it sends any note's text to be embedded, because a note can
+        be marked private after its request was queued.
+
+        Args:
+            uids: Entity uids (any type; only a private note answers)
+
+        Returns:
+            Result with the private notes' uids, or the read's failure
+        """
+        if not uids:
+            return Result.ok(set())
+        read = await self.backend.get_private_note_uids(sorted(set(uids)))
+        if read.is_error:
+            self.logger.error(f"Failed to read which notes are private: {read.error}")
+        return read
 
     async def verify_fresh_embeddings(self, candidates: dict[str, str]) -> Result[set[str]]:
         """

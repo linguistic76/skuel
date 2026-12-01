@@ -12,12 +12,14 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from core.ports.embeddings_protocols import PRIVATE_NOTE_REFUSAL
 from core.services.embeddings_service import (
     EMBEDDING_VERSION,
     EmbeddingsService,
+    is_private_note_refusal,
 )
 from core.utils.embedding_text_builder import hash_embedding_text
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import ErrorCategory, Errors, Result
 
 # Dimension for BAAI/bge-m3 (dense) — EmbeddingGeometry.DIMENSION
 DIM = 1024
@@ -101,6 +103,44 @@ async def test_store_embedding_node_not_found(embeddings_service, mock_backend):
 
     assert result.is_error
     assert "not_found" in str(result.error).lower()
+
+
+@pytest.mark.asyncio
+async def test_a_refused_private_note_is_answered_as_the_refusal(embeddings_service, mock_backend):
+    """The store's refusal of a private note comes back as itself, not as a storage failure."""
+    mock_backend.store_embedding_metadata.return_value = Result.fail(
+        Errors.business(rule=PRIVATE_NOTE_REFUSAL, message="ue_x is a private note")
+    )
+
+    result = await embeddings_service.store_embedding_with_metadata(
+        uid="ue_x", label="UserEntry", embedding=[0.1] * DIM, text="a private text"
+    )
+
+    assert is_private_note_refusal(result)
+    assert result.expect_error().category is ErrorCategory.BUSINESS
+    # The control: a storage failure is still answered as one, and is not a refusal.
+    mock_backend.store_embedding_metadata.return_value = Result.fail(
+        Errors.database(operation="store_embedding_metadata", message="the graph is away")
+    )
+    failed = await embeddings_service.store_embedding_with_metadata(
+        uid="ue_x", label="UserEntry", embedding=[0.1] * DIM, text="a private text"
+    )
+    assert failed.expect_error().category is ErrorCategory.DATABASE
+    assert not is_private_note_refusal(failed)
+
+
+@pytest.mark.asyncio
+async def test_private_note_uids_reads_once_and_not_at_all_for_nothing(
+    embeddings_service, mock_backend
+):
+    mock_backend.get_private_note_uids = AsyncMock(return_value=Result.ok({"ue_b"}))
+
+    none_asked = await embeddings_service.private_note_uids(set())
+    asked = await embeddings_service.private_note_uids({"ue_b", "ue_a", "task.c"})
+
+    assert none_asked.value == set()
+    assert asked.value == {"ue_b"}
+    mock_backend.get_private_note_uids.assert_awaited_once_with(["task.c", "ue_a", "ue_b"])
 
 
 @pytest.mark.asyncio

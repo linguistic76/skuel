@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-23
+updated: 2026-12-01
 related_skills: [base-ai-service]
 ---
 
@@ -279,3 +279,17 @@ at store time saves nothing — the API call already happened):
   `+=` template; its frontmatter dicts carry no such key today, so the payload is guarded, not
   the caller list). Deliberately NOT a blanket None-strip in the mapper: null-under-`+=` stays
   the retraction channel for a cleared field (`fulfills_exercise_uid`, the Task goal link).
+- **Follow-up (2026-12-01):** the event carries the text, so a note marked `private: true`
+  after its request was queued was still sent to the provider and given a vector (canon P3,
+  ADR-077) — measured on the test graph: the note's entity text sent once and stored, each of
+  its chunk texts sent five times (its chunks were gone, so every chunk store failed and
+  re-queued). The worker now reads, once per batch, which of the batch's notes and chunk
+  parents are private (`EmbeddingsService.private_note_uids`; no read for a batch with no
+  note) and drops their requests before generation, unretried; a chunk request names its
+  parent's label (`ChunkEmbeddingRequested.parent_label`), so a curriculum parent is never
+  asked about. The read fails CLOSED: the notes' requests wait for the next pass through the
+  bounded retry, and the rest of the batch proceeds. The one writer refuses a private note
+  (`store_embedding_metadata`, rule `private_note_holds_no_vector`), taking the node's
+  write-lock before it reads `private`, so a re-sync landing mid-store either is seen or
+  removes the stored vector after it. A note moved off the embedded pipelines is not
+  re-checked: its queued request is still sent and stored.

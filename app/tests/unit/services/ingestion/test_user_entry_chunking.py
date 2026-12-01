@@ -85,6 +85,7 @@ async def test_knowledge_note_chunks_with_body(tmp_path: Path) -> None:
     # subtree is additive, never a body takeover (Codex P1 #615).
     kwargs = svc._chunk_entity_content.await_args.kwargs  # type: ignore[attr-defined]
     assert kwargs["preserve_entity_body"] is True
+    assert kwargs["parent_type"] is EntityType.USER_ENTRY
     assert result.value["chunks_generated"] is True
 
 

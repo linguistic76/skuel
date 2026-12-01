@@ -223,9 +223,13 @@ class BatchChunkingService:
         stats.succeeded += 1
 
         if self.event_bus and content.chunks:
-            await self._publish_embedding_request(parent_uid, content.chunks)
+            await self._publish_embedding_request(
+                parent_uid, content.chunks, candidate.get("entity_label")
+            )
 
-    async def _publish_embedding_request(self, parent_uid: str, chunks: list[Any]) -> None:
+    async def _publish_embedding_request(
+        self, parent_uid: str, chunks: list[Any], parent_label: str | None
+    ) -> None:
         """Re-emit ChunkEmbeddingRequested so the async worker re-embeds."""
         from core.events import ChunkEmbeddingRequested, publish_event
 
@@ -236,6 +240,7 @@ class BatchChunkingService:
                 chunk_uids=tuple(c.chunk_id for c in chunks),
                 chunk_texts=tuple(c.context_window for c in chunks),
                 requested_at=datetime.now(),
+                parent_label=parent_label,
             ),
             logger,
         )

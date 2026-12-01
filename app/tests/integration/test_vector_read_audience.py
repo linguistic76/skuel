@@ -446,16 +446,37 @@ async def _store_vector(driver: AsyncDriver, label: NeoLabel, uid: str, distance
         await session.run("CALL db.awaitIndexes(120)")
 
 
+async def _seat_vector_on_a_private_note(driver: AsyncDriver, uid: str, distance: float) -> None:
+    """This test's own writer: a vector on a private note, the state no app writer leaves.
+
+    The embedding store refuses a private note (``store_embedding_metadata``), so the
+    vector is set here directly, with the properties that store writes beside it.
+    """
+    async with driver.session() as session:
+        await session.run(
+            """
+            MATCH (n:UserEntry {uid: $uid})
+            SET n.embedding = $embedding, n.embedding_version = 'probe-version',
+                n.embedding_model = 'probe-model', n.embedding_updated_at = datetime(),
+                n.embedding_text_hash = 'hash-' + $uid
+            """,
+            uid=uid,
+            embedding=_vector(distance),
+        )
+        await session.run("CALL db.awaitIndexes(120)")
+
+
 PRIVATE_NOTE = "ue.vra.owner-private"
 
 
 async def test_a_private_note_holding_a_vector_is_withheld_from_its_owner_by_the_entity_reads(
     neo4j_driver: AsyncDriver, seeded: None
 ) -> None:
-    """A ``private: true`` note holds no vector by its writers' rule; the Entity reads hold the
-    same line for a vector that reaches one anyway (here stored by the embedding worker's own
-    write): the note is withheld from every reader, its owner included. The owner's own search
-    is the ``UserEntry`` label's read, which answers the owner the private note."""
+    """A ``private: true`` note holds no vector by its writers' rule, and the embedding store
+    refuses one; the Entity reads hold the same line for a vector that is on one anyway (here
+    set by the test itself): the note is withheld from every reader, its owner included. The
+    owner's own search is the ``UserEntry`` label's read, which answers the owner the private
+    note."""
     async with neo4j_driver.session() as session:
         await session.run(
             """
@@ -469,7 +490,7 @@ async def test_a_private_note_holding_a_vector_is_withheld_from_its_owner_by_the
             owner=OWNER,
             title=_title(PRIVATE_NOTE, OWNER),
         )
-    await _store_vector(neo4j_driver, NeoLabel.USER_ENTRY, PRIVATE_NOTE, 0.001)
+    await _seat_vector_on_a_private_note(neo4j_driver, PRIVATE_NOTE, 0.001)
     # The instrument: the index answers the private note, nearest of all.
     assert PRIVATE_NOTE in await _raw_entity_index(neo4j_driver)
     vs = _service(neo4j_driver)
