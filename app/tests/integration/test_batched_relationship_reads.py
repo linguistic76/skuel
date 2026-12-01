@@ -8,20 +8,31 @@ per question, whatever the size of the set. Each test measures the statements a
 read sends for a small set and for a larger one and asserts the two are equal,
 then checks the answer against the per-entity read it replaces.
 
-Statements are counted at ``AsyncSession.run``, the call every backend read goes
-through.
+The ``statements`` recorder counts what the read sends and nothing else: a
+statement counts when the read's own task, or a task the read started, sends it
+through ``AsyncSession.run`` or a transaction's ``run``. Another task's statement
+is not the read's: once an earlier module has booted the app, the app's
+graph-health poller sends statements on this event loop every five minutes, and
+``TestTheRecorder`` holds that a pass of it inside a window is not counted.
 
 See: core/utils/generic_fetcher.py (fetch_relationships_batch)
      adapters/persistence/neo4j/_relationship_crud_mixin.py (batch_count_related)
 """
 
+import asyncio
+import contextlib
+from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
-from neo4j import AsyncDriver, AsyncSession
+from neo4j import AsyncDriver, AsyncManagedTransaction, AsyncSession, AsyncTransaction
 
 from core.models.enums.neo_labels import NeoLabel
+from core.models.goal.goal import Goal
 from core.models.pathways.learning_path import LearningPath
 from core.models.pathways.lp_position import create_lp_position
 from core.models.pathways.path_step import PathStep
@@ -31,6 +42,8 @@ from core.services.principles.principle_relationships import (
     PrincipleRelationships,
 )
 from core.services.user import UserContext
+from core.utils.result_simplified import Result
+from services_bootstrap._backends import Backends
 from tests.helpers.seed_uids import seed_user_uid
 
 USER = seed_user_uid("batched_reads")
@@ -42,19 +55,61 @@ KU = "ku.batched-reads.concept"
 SMALL = 3
 LARGE = 7
 
+# The statements of the read being measured, None outside ``StatementRecorder.measure``.
+# asyncio copies the current context into a task when the task is created, so a task the
+# read starts (a gathered sub-read) appends here and a task created anywhere else — before
+# the window opened, by another caller — sees None.
+_WINDOW: ContextVar[list[str] | None] = ContextVar("statement_window", default=None)
+
+# Every async class a statement is sent through: the auto-commit session, the explicit
+# transaction, and the managed one (``execute_read``, ``execute_write``, ``execute_query``).
+_SENDING_CLASSES = (AsyncSession, AsyncTransaction, AsyncManagedTransaction)
+
+
+class StatementRecorder:
+    """Counts the statements one read sends, and none another task sends."""
+
+    async def measure[T](self, read: Callable[[], Awaitable[T]]) -> tuple[T, int]:
+        """Run ``read``; return its result and the number of statements it sent."""
+        sent: list[str] = []
+        token = _WINDOW.set(sent)
+        try:
+            result = await read()
+        finally:
+            _WINDOW.reset(token)
+        assert sent, "the read sent no statement the recorder saw"
+        return result, len(sent)
+
+
+def _noting(
+    send: Callable[..., Awaitable[Any]],  # boundary: neo4j's run, forwarded verbatim
+    note: Callable[[str], None],
+) -> Callable[..., Awaitable[Any]]:  # boundary: neo4j's run
+    # boundary: neo4j's run — the query, parameters and options, forwarded verbatim
+    async def run(self: object, query: Any, *args: Any, **kwargs: Any) -> Any:
+        note(str(query))
+        return await send(self, query, *args, **kwargs)
+
+    return run
+
+
+def _before_each_statement(monkeypatch: pytest.MonkeyPatch, note: Callable[[str], None]) -> None:
+    """Call ``note`` with each statement's text, in the sending task, before it is sent."""
+    for cls in _SENDING_CLASSES:
+        monkeypatch.setattr(cls, "run", _noting(cls.run, note))
+
+
+def _note_in_the_window(query: str) -> None:
+    window = _WINDOW.get()
+    if window is not None:
+        window.append(query)
+
 
 @pytest.fixture
-def statements(monkeypatch) -> list[str]:
-    """Every statement a session runs from here on."""
-    ran: list[str] = []
-    original = AsyncSession.run
-
-    async def counting_run(self: AsyncSession, query: Any, *args: Any, **kwargs: Any) -> Any:
-        ran.append(str(query))
-        return await original(self, query, *args, **kwargs)
-
-    monkeypatch.setattr(AsyncSession, "run", counting_run)
-    return ran
+def statements(monkeypatch) -> StatementRecorder:
+    """The recorder; ``measure`` is the only window it counts in."""
+    _before_each_statement(monkeypatch, _note_in_the_window)
+    return StatementRecorder()
 
 
 async def _run(neo4j_driver: AsyncDriver, query: str, **params: Any) -> None:
@@ -132,12 +187,6 @@ async def _grow(neo4j_driver: AsyncDriver, label: NeoLabel, entity_type: str) ->
     return await _seed_owned(neo4j_driver, label, entity_type, USER, SMALL + 1, LARGE)
 
 
-async def _measure(statements: list[str], read: Any) -> tuple[Any, int]:
-    statements.clear()
-    result = await read()
-    return result, len(statements)
-
-
 @pytest.mark.asyncio
 class TestChoiceComplexityBatch:
     async def test_matches_the_single_read(self, services, clean_neo4j):
@@ -158,12 +207,12 @@ class TestChoiceComplexityBatch:
         choices, _principles = await _choices_and_principles(driver, SMALL)
         intelligence = services.choices.intelligence
 
-        small, small_count = await _measure(
-            statements, lambda: intelligence.batch_analyze_decision_complexity(choices)
+        small, small_count = await statements.measure(
+            lambda: intelligence.batch_analyze_decision_complexity(choices)
         )
         more = choices + await _grow(driver, NeoLabel.CHOICE, "choice")
-        large, large_count = await _measure(
-            statements, lambda: intelligence.batch_analyze_decision_complexity(more)
+        large, large_count = await statements.measure(
+            lambda: intelligence.batch_analyze_decision_complexity(more)
         )
 
         assert small.is_ok, small
@@ -192,12 +241,12 @@ class TestPrincipleAdoptionBatch:
         _choices, principles = await _choices_and_principles(driver, SMALL)
         intelligence = services.principles.intelligence
 
-        small, small_count = await _measure(
-            statements, lambda: intelligence.batch_analyze_principle_adoption(principles)
+        small, small_count = await statements.measure(
+            lambda: intelligence.batch_analyze_principle_adoption(principles)
         )
         more = principles + await _grow(driver, NeoLabel.PRINCIPLE, "principle")
-        large, large_count = await _measure(
-            statements, lambda: intelligence.batch_analyze_principle_adoption(more)
+        large, large_count = await statements.measure(
+            lambda: intelligence.batch_analyze_principle_adoption(more)
         )
 
         assert small.is_ok, small
@@ -223,12 +272,12 @@ class TestTaskSetReads:
         driver = services.tasks.backend.driver
         tasks = await _tasks(driver)
 
-        small, small_count = await _measure(
-            statements, lambda: services.tasks.search.get_blocked_by_prerequisites(USER)
+        small, small_count = await statements.measure(
+            lambda: services.tasks.search.get_blocked_by_prerequisites(USER)
         )
         await _grow(driver, NeoLabel.TASK, "task")
-        large, large_count = await _measure(
-            statements, lambda: services.tasks.search.get_blocked_by_prerequisites(USER)
+        large, large_count = await statements.measure(
+            lambda: services.tasks.search.get_blocked_by_prerequisites(USER)
         )
 
         assert small.is_ok, small
@@ -246,15 +295,13 @@ class TestTaskSetReads:
         path = LearningPath(uid="lp.batched-reads.path", title="Path", metadata={"steps": [step]})
         position = create_lp_position(USER, [path], set())
 
-        small, small_count = await _measure(
-            statements,
+        small, small_count = await statements.measure(
             lambda: services.tasks.learning.get_learning_relevant_tasks(
                 USER, position, limit=LARGE
             ),
         )
         grown = await _grow(driver, NeoLabel.TASK, "task")
-        large, large_count = await _measure(
-            statements,
+        large, large_count = await statements.measure(
             lambda: services.tasks.learning.get_learning_relevant_tasks(
                 USER, position, limit=LARGE
             ),
@@ -285,12 +332,12 @@ class TestGoalSetReads:
         goals = await _goals(driver)
         context = UserContext(user_uid=USER)
 
-        small, small_count = await _measure(
-            statements, lambda: services.goals.learning.get_goals_needing_habits(context)
+        small, small_count = await statements.measure(
+            lambda: services.goals.learning.get_goals_needing_habits(context)
         )
         await _grow(driver, NeoLabel.GOAL, "goal")
-        large, large_count = await _measure(
-            statements, lambda: services.goals.learning.get_goals_needing_habits(context)
+        large, large_count = await statements.measure(
+            lambda: services.goals.learning.get_goals_needing_habits(context)
         )
 
         assert small.is_ok, small
@@ -303,15 +350,140 @@ class TestGoalSetReads:
         goals = await _goals(driver)
         context = UserContext(user_uid=USER)
 
-        small, small_count = await _measure(
-            statements, lambda: services.goals.learning.get_goals_blocked_by_knowledge(context)
+        small, small_count = await statements.measure(
+            lambda: services.goals.learning.get_goals_blocked_by_knowledge(context)
         )
         await _grow(driver, NeoLabel.GOAL, "goal")
-        large, large_count = await _measure(
-            statements, lambda: services.goals.learning.get_goals_blocked_by_knowledge(context)
+        large, large_count = await statements.measure(
+            lambda: services.goals.learning.get_goals_blocked_by_knowledge(context)
         )
 
         assert small.is_ok, small
         assert large.is_ok, large
         assert [goal.uid for goal in large.value] == [goals[1]]
         assert small_count == large_count
+
+
+class _HeldDriver:
+    """The shared driver, each ``execute_query`` held until ``gate`` opens.
+
+    The graph-health poller sends its first statement through ``execute_query``, so a
+    poller started over this driver waits there until the gate opens.
+    """
+
+    def __init__(self, driver: AsyncDriver, gate: asyncio.Event) -> None:
+        self._driver = driver
+        self._gate = gate
+
+    async def execute_query(self, *args: Any, **kwargs: Any) -> Any:  # boundary: neo4j's, forwarded
+        await self._gate.wait()
+        return await self._driver.execute_query(*args, **kwargs)
+
+
+def _start_the_poller(
+    driver: AsyncDriver, backends: Backends, gate: asyncio.Event, passed: asyncio.Event
+) -> asyncio.Task[None]:
+    """The app's graph-health poller over ``driver``, held at its first statement by ``gate``.
+
+    ``passed`` is set when its first pass has finished without an error: the poller stamps
+    ``poll_last_success`` as it starts and again after each error-free pass. A sink stands
+    in for the app's metrics, because a second ``PrometheusMetrics`` would collide with the
+    registry a booted app holds in this process; and the module's task reference is put
+    back, so the ``skuel_app`` fixture still stops the app's own poller.
+    """
+    from scripts.dev import bootstrap
+
+    stamps = 0
+
+    def stamp() -> None:
+        nonlocal stamps
+        stamps += 1
+        if stamps == 2:
+            passed.set()
+
+    metrics = MagicMock()
+    metrics.relationships.poll_last_success.set_to_current_time.side_effect = stamp
+    apps_poller = bootstrap._graph_health_task
+    bootstrap._start_graph_health_poller(
+        SimpleNamespace(driver=_HeldDriver(driver, gate)),
+        metrics,
+        backends["uid_census_backend"],
+        backends["stored_value_census_backend"],
+    )
+    ours = bootstrap._graph_health_task
+    bootstrap._graph_health_task = apps_poller
+    assert ours is not None
+    return ours
+
+
+@pytest.mark.asyncio
+class TestTheRecorder:
+    async def test_a_task_the_read_starts_is_counted(self, neo4j_driver, statements):
+        async def two_at_once() -> None:
+            await asyncio.gather(_run(neo4j_driver, "RETURN 1"), _run(neo4j_driver, "RETURN 2"))
+
+        _, count = await statements.measure(two_at_once)
+
+        assert count == 2
+
+    async def test_a_statement_sent_through_a_transaction_is_counted(
+        self, neo4j_driver, statements
+    ):
+        async def one_through_a_managed_transaction() -> None:
+            await neo4j_driver.execute_query("RETURN 1")
+
+        _, count = await statements.measure(one_through_a_managed_transaction)
+
+        assert count == 1
+
+    async def test_a_poller_pass_inside_the_window_is_not_counted(
+        self, services, production_backends, clean_neo4j, statements, monkeypatch
+    ):
+        """A pass of the app's poller lands inside a window; the read's count is unchanged.
+
+        The poller is started before the window and held at its first statement until the
+        read opens the gate, so its whole pass runs inside the window, beside the read. Each
+        statement it sends is tallied by task, and the tally shows every one was sent there.
+        """
+        driver = services.tasks.backend.driver
+        goals = await _goals(driver)
+        context = UserContext(user_uid=USER)
+
+        async def read() -> Result[list[Goal]]:
+            return await services.goals.learning.get_goals_needing_habits(context)
+
+        alone, alone_count = await statements.measure(read)
+
+        gate, passed = asyncio.Event(), asyncio.Event()
+        poller = _start_the_poller(driver, production_backends, gate, passed)
+        window_open = False
+        sent_by_the_poller: list[bool] = []  # per statement: was the window open?
+
+        def note_the_poller(_query: str) -> None:
+            if asyncio.current_task() is poller:
+                sent_by_the_poller.append(window_open)
+
+        _before_each_statement(monkeypatch, note_the_poller)
+
+        async def read_beside_a_pass() -> Result[list[Goal]]:
+            nonlocal window_open
+            window_open = True
+            gate.set()
+            result, _ = await asyncio.gather(read(), asyncio.wait_for(passed.wait(), 60))
+            return result
+
+        try:
+            beside, beside_count = await statements.measure(read_beside_a_pass)
+            window_open = False
+        finally:
+            poller.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await poller
+
+        assert sent_by_the_poller, "the poller sent nothing"
+        assert all(sent_by_the_poller), "the poller sent a statement outside the window"
+        assert alone.is_ok, alone
+        assert beside.is_ok, beside
+        assert [goal.uid for goal in beside.value] == [goal.uid for goal in alone.value]
+        assert [goal.uid for goal in beside.value] == [goals[0]]
+        assert beside_count == alone_count

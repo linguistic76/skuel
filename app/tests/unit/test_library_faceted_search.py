@@ -41,6 +41,7 @@ from core.models.search.filter_enums import SearchSortOrder
 from core.models.search_request import SearchRequest
 from core.models.type_hints import UserUID
 from core.orchestrator.search_router import SearchRouter
+from core.services.tasks.tasks_search_service import TasksSearchService
 from core.utils.result_simplified import Result
 from tests.helpers.faceted_capture import CapturedQuery, run_faceted
 from ui.explore.cards import (
@@ -199,6 +200,57 @@ class TestAnonymousGates:
 
         assert [r["uid"] for r in results] == ["ku_1"]
         tasks.graph_aware_faceted_search.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_anon_owner_only_single_domain_never_reaches_its_graph_aware_search(
+        self,
+    ) -> None:
+        """``_graph_aware_domain_search`` admits an anonymous caller for PUBLIC domains only.
+
+        The domain double answers any caller with a row, so the router's own gate is the
+        one thing between an anonymous caller and it here.
+        """
+        tasks = _graph_aware_service(
+            [{"uid": "task_1", "title": "T", "_domain": "task"}],
+            visibility=SearchVisibility.OWNER_ONLY,
+        )
+        router = SearchRouter(tasks=tasks, event_bus=None)
+
+        anonymous = await router._graph_aware_domain_search(SearchRequest(), None, "tasks")
+
+        assert anonymous is None
+        tasks.graph_aware_faceted_search.assert_not_awaited()
+
+        # Positive control: the same call with a user reaches the domain and its row.
+        signed_in = await router._graph_aware_domain_search(SearchRequest(), "user_x", "tasks")
+        assert signed_in is not None
+        assert [r["uid"] for r in signed_in.value.results] == ["task_1"]
+
+    @pytest.mark.asyncio
+    async def test_anon_faceted_search_of_an_owner_only_domain_is_refused_before_its_backend(
+        self,
+    ) -> None:
+        """``graph_aware_faceted_search`` refuses an OWNER_ONLY domain with no user.
+
+        The backend double answers any query with a row, so the service's own refusal is
+        the one thing between an anonymous caller and it here.
+        """
+        backend = MagicMock()
+        backend.faceted_search_raw = AsyncMock(
+            return_value=Result.ok([{"entity": {"uid": "task.someone-elses", "title": "T"}}])
+        )
+        service = TasksSearchService(backend=backend)
+
+        anonymous = await service.graph_aware_faceted_search(SearchRequest(), None)
+
+        assert anonymous.is_error, anonymous
+        assert anonymous.expect_error().details["field"] == "user_uid"
+        backend.faceted_search_raw.assert_not_awaited()
+
+        # Positive control: the same call with a user reaches the backend and its row.
+        signed_in = await service.graph_aware_faceted_search(SearchRequest(), "user_x")
+        assert signed_in.is_ok, signed_in
+        assert [r["uid"] for r in signed_in.value] == ["task.someone-elses"]
 
     @pytest.mark.asyncio
     async def test_empty_query_multi_domain_routes_to_faceted_sweep(self) -> None:
