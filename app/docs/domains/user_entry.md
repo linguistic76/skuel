@@ -283,14 +283,16 @@ silently disagree. `SearchRouter.search()` **refuses an unscoped call**: without
 a `user_uid` the visibility clause emits no ownership predicate, which would
 return every user's entries.
 
-UserEntry is additionally the one searchable domain **excluded from the cross-domain
-sweep** — a personal-content domain should not surface in an "everything" query, so it
-is filtered out of `faceted_search`'s eligible domains.
+UserEntry is additionally the one searchable domain **left out of the cross-domain
+sweeps** — a personal-content domain should not surface in an "everything" query:
+`faceted_search`'s unfiltered sweep skips it, and `advanced_search`
+(`POST /api/search/unified`) drops it even when the request names it.
 
-An **owner-scoped single-domain** request is supported and is the canonical UI path
-(the `/search` dropdown): `faceted_search` refuses `user_entry` only when `user_uid` is
-absent, and refuses loudly rather than falling through to the sweep and returning an
-empty success to a misprogrammed caller.
+An **owner-scoped single-domain** request is supported by the service:
+`faceted_search` with `user_entry` and the owner's uid answers the owner's entries,
+and refuses `user_entry` loudly when `user_uid` is absent rather than falling
+through to the sweep and returning an empty success to a misprogrammed caller. No
+door sends that request: the `/search` page scopes `user_entry` away (§ Privacy).
 
 | Config field | Value |
 |--------------|-------|
