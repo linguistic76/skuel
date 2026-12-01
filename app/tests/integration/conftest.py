@@ -1236,8 +1236,12 @@ def embeddings_service():
     from core.services.embeddings_service import EmbeddingsService
     from core.utils.result_simplified import Result
 
+    async def _stored(*, uid: str, **_: object) -> Result[list[dict[str, object]]]:
+        """The store's answer for a node it wrote: its uid, not a private note."""
+        return Result.ok([{"uid": uid, "private_note": False}])
+
     mock_backend = MagicMock()
-    mock_backend.store_embedding_metadata = AsyncMock()
+    mock_backend.store_embedding_metadata = AsyncMock(side_effect=_stored)
     mock_backend.get_embedding_metadata = AsyncMock()
     mock_backend.get_cached_embedding = AsyncMock()
     # Freshness pre-check reads (ADR-074 §8): no stored rows = nothing fresh,

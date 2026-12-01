@@ -30,7 +30,10 @@ DIM = 1024
 def mock_backend():
     """Mock EmbeddingsBackend for testing."""
     backend = MagicMock()
-    backend.store_embedding_metadata = AsyncMock()
+    # The store's answer for a node it wrote; a test that stores sets its own.
+    backend.store_embedding_metadata = AsyncMock(
+        return_value=Result.ok([{"uid": "ku.stored", "private_note": False}])
+    )
     backend.get_cached_embedding = AsyncMock()
     # The cache decision reads freshness (version + text hash) and touches
     # embedding_updated_at on verified-fresh nodes.
