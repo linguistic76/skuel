@@ -257,23 +257,37 @@ async def test_faceted_no_user_fails_closed_for_user_owned_domains(
 ) -> None:
     """An anonymous faceted call over an OWNER_ONLY domain yields nothing.
 
-    Three independent floors have to hold for this:
+    The call tries two paths, and each has its own floors; a row comes back
+    only when every floor on one path is gone:
 
-    1. ``_graph_aware_domain_search`` admits anonymous callers for PUBLIC
-       domains only;
-    2. ``search()`` refuses an OWNER_ONLY domain with no user, so the
-       cross-domain fallback below it contributes nothing;
-    3. and if a caller ever reaches the backend directly, the emitted
-       ``entity.user_uid = $user_uid`` predicate is null on a null parameter
-       and matches no row (``test_faceted_null_user_fails_closed``).
+    1. the graph-aware single-domain search — ``_graph_aware_domain_search``
+       admits anonymous callers for PUBLIC domains only; the domain's
+       ``graph_aware_faceted_search`` refuses an OWNER_ONLY domain with no
+       user; and the faceted query's ``entity.user_uid = $user_uid`` predicate
+       is null on a null parameter and matches no row;
+    2. when that declines, ``_simple_domain_search`` (no "tasks" entry) and
+       ``_cross_domain_search``'s scored text sweep — ``search()`` refuses an
+       OWNER_ONLY domain with no user; and the text query emits the same
+       predicate, null on a null parameter.
 
-    Without floor 2, an anonymous single-domain faceted call would fall through
-    ``_graph_aware_domain_search`` → ``_simple_domain_search`` (no "tasks"
-    entry) → ``_cross_domain_search`` → the scored text sweep → ``search()``
-    with no uid → no ownership clause → every user's rows. The public library
-    door refuses a ``type`` outside its catalog before it reaches the router
-    (``routes/test_library_search_type.py``); this holds the router for any
-    caller that does reach it.
+    This holds the outcome over a real graph. Each floor alone is held by a
+    test of its own layer, red when that floor alone is removed:
+
+    - ``_graph_aware_domain_search``'s gate:
+      ``tests/unit/test_library_faceted_search.py::TestAnonymousGates::test_anon_owner_only_single_domain_never_reaches_its_graph_aware_search``;
+    - the service's refusal:
+      ``::TestAnonymousGates::test_anon_faceted_search_of_an_owner_only_domain_is_refused_before_its_backend``
+      in the same file;
+    - the faceted predicate:
+      ``tests/unit/test_search_visibility_scoping.py::TestFacetedPathComposesTheClause::test_faceted_null_user_fails_closed``;
+    - ``search()``'s refusal: ``test_owner_only_text_search_refuses_without_a_user``
+      below, and ``tests/unit/models/test_search_router_registry.py::TestOwnerOnlySearchScopeGate``;
+    - the text predicate:
+      ``tests/unit/test_search_visibility_scoping.py::TestEveryBuilderFailsClosed``.
+
+    The public library door refuses a ``type`` outside its catalog before it
+    reaches the router (``routes/test_library_search_type.py``); this holds the
+    router for any caller that does reach it.
     """
     await _seed_users_and_group(neo4j_driver)
     await _seed_tasks(neo4j_driver, tasks_service)
@@ -291,12 +305,24 @@ async def test_faceted_sweep_no_user_fails_closed_for_user_owned_domains(
     """The same anonymous request with an explicit sort yields nothing either.
 
     A sort other than relevance sends the cross-domain fallback to
-    ``_faceted_sweep`` rather than the scored text sweep. Three floors hold it:
-    ``_faceted_sweep`` skips every domain that is not PUBLIC for a caller with no
-    user; the domain's ``graph_aware_faceted_search`` refuses one; and the
-    faceted query's ``entity.user_uid = $user_uid`` predicate is null on a null
-    parameter (floor 3 above). Any one alone yields nothing; this holds the
-    outcome over a real graph.
+    ``_faceted_sweep`` rather than the scored text sweep. Three floors hold that
+    path: ``_faceted_sweep`` skips every domain that is not PUBLIC for a caller
+    with no user; the domain's ``graph_aware_faceted_search`` refuses one; and
+    the faceted query's ``entity.user_uid = $user_uid`` predicate is null on a
+    null parameter. Any one alone yields nothing; this holds the outcome over a
+    real graph. Each floor alone is held by a test of its own layer, red when
+    that floor alone is removed:
+
+    - the sweep's gate:
+      ``tests/unit/test_library_faceted_search.py::TestAnonymousGates::test_anon_owner_only_domain_skipped_in_sweep``;
+    - the service's refusal:
+      ``::TestAnonymousGates::test_anon_faceted_search_of_an_owner_only_domain_is_refused_before_its_backend``
+      in the same file;
+    - the faceted predicate:
+      ``tests/unit/test_search_visibility_scoping.py::TestFacetedPathComposesTheClause::test_faceted_null_user_fails_closed``.
+
+    The graph-aware single-domain path the call tries first is the test
+    above's path 1.
     """
     await _seed_users_and_group(neo4j_driver)
     created = await _seed_tasks(neo4j_driver, tasks_service)

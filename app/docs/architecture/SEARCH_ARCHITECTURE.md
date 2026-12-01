@@ -363,6 +363,18 @@ against pre-fix main), and
 `tests/integration/test_owner_only_ownership_invariant.py` (the write-door
 invariant and the two read surfaces over it).
 
+**The anonymous faceted path's floors.** An anonymous `faceted_search` that names
+one OWNER_ONLY domain meets two paths, each with floors of its own: the
+graph-aware single-domain search (`_graph_aware_domain_search`'s PUBLIC-only
+gate, `graph_aware_faceted_search`'s refusal, the faceted predicate) and, when
+that declines, the cross-domain fallback — the scored text sweep (`search()`'s
+refusal, the text predicate) or, under an explicit sort, `_faceted_sweep` (its
+PUBLIC-only gate, the service's refusal, the faceted predicate). Removing any
+one floor returns no row. `test_advanced_search_scoping.py::test_faceted_no_user_fails_closed_for_user_owned_domains`
+and `::test_faceted_sweep_no_user_fails_closed_for_user_owned_domains` hold the
+outcome over a real graph; their docstrings name, for each floor, the test of
+its own layer that goes red when that floor alone is removed.
+
 ---
 
 ## The Three Systems
