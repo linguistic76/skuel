@@ -286,7 +286,7 @@ async def test_faceted_no_user_fails_closed_for_user_owned_domains(
       ``tests/unit/test_search_visibility_scoping.py::TestEveryBuilderFailsClosed``.
 
     The public library door refuses a ``type`` outside its catalog before it
-    reaches the router (``routes/test_library_search_type.py``); this holds the
+    reaches the router (``routes/test_library_search_words.py``); this holds the
     router for any caller that does reach it.
     """
     await _seed_users_and_group(neo4j_driver)

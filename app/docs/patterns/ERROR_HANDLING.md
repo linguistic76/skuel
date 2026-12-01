@@ -1,6 +1,6 @@
 ---
 title: Error Handling Architecture
-updated: '2026-11-28'
+updated: '2026-12-01'
 category: patterns
 related_skills:
 - result-pattern
@@ -803,36 +803,37 @@ Where the enum is parsed decides who answers a bad value:
   `parse_body` / `parse_json_body` / `parse_form_body`, and a bad value is a failed
   validation `Result` — a 400 at an API route through `@boundary_handler`, an error banner
   where a UI form re-renders. No guard in the handler.
-- **A handler that constructs the enum from a raw value** catches the `ValueError` the
-  constructor raises (a crafted form can post `level=evil`) and answers in one of two
-  ways, by what the value is for:
-  - *a write* refuses visibly — the dual-track assess route
-    (`adapters/inbound/activity_ui_factory.py`) stores a check-in, so an unknown level is
-    a banner, and nothing is written:
+- **An enum in a query string or a bound field** is read by `parse_enum_param_strict`
+  (`route_helpers.py`): blank is no choice, and any other word that is not a member's
+  value is a validation error naming the values that read. A read facet is no
+  exception — a word outside its vocabulary names nothing to filter by, and searching
+  without it answers a question the client did not ask. The library's learning-level
+  facet (`/api/explore/search`, `adapters/inbound/explore_ui.py`) is an HTML route, so it
+  answers the failure with `refuse_malformed` — a bare 400 — and no search runs:
 
-    ```python
-    try:
-        level = level_enum(level_raw)
-    except ValueError:
-        return Div(render_error_banner("Please choose a rating first."))
-    ```
+  ```python
+  level_read = parse_enum_param_strict(learning_level, "learning_level", LearningLevel)
+  if level_read.is_error:
+      return refuse_malformed(level_read.expect_error())
+  ```
 
-  - *a read facet* may treat an unknown value as no filter — the library panel's
-    learning-level facet (`_parse_learning_level` in `adapters/inbound/explore_ui.py`)
-    returns `None`, and the search runs unfiltered:
+  `/search/results` still drops an unrecognised facet: it builds its request with
+  `SearchRequest.from_form_params`, whose facet parse answers an unknown value with no
+  filter (see `API_VALIDATION_PATTERNS.md` § When to Use Each Pattern).
+- **A handler that constructs the enum from a raw value on a write** catches the
+  `ValueError` the constructor raises (a crafted form can post `level=evil`) and refuses
+  visibly — the dual-track assess route (`adapters/inbound/activity_ui_factory.py`) stores
+  a check-in, so an unknown level is a banner, and nothing is written:
 
-    ```python
-    def _parse_learning_level(value: str) -> LearningLevel | None:
-        if not value:
-            return None
-        try:
-            return LearningLevel(value)
-        except ValueError:
-            return None
-    ```
+  ```python
+  try:
+      level = level_enum(level_raw)
+  except ValueError:
+      return Div(render_error_banner("Please choose a rating first."))
+  ```
 
-**Never silently default on a write.** Replacing a bad value with a default stores a
-choice the user did not make; a facet may widen a read, a write must refuse.
+**Never silently default.** Replacing a bad value with a default stores a choice the user
+did not make on a write, and searches for one on a read.
 
 A client's datetime is an instant and has no form helper: a request model types it
 `ClientDateTime` (`core/models/request_base.py`), which reads an offset-less value on the

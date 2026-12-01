@@ -230,4 +230,4 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
     pair: `lp` listed a learning path anonymously, and a signed-in caller's `task`, `goal` and
     `user_entry` listed their own rows, each as a "Path Step" card whose link found nothing; no
     word reached another user's row or a draft. The words the panel mints (blank, `ku`, `ps`) list
-    what they listed. Held by `tests/integration/routes/test_library_search_type.py`.
+    what they listed. Held by `tests/integration/routes/test_library_search_words.py`.

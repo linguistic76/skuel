@@ -29,7 +29,11 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from adapters.inbound.auth import is_authenticated, require_authenticated_user
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
-from adapters.inbound.route_factories import parse_int_param_strict, refuse_malformed
+from adapters.inbound.route_factories import (
+    parse_enum_param_strict,
+    parse_int_param_strict,
+    refuse_malformed,
+)
 from core.models.enums.entity_enums import EntityType, NonKuDomain
 from core.models.enums.learning_enums import LearningLevel
 from core.models.search.filter_enums import SearchSortOrder
@@ -44,6 +48,7 @@ if TYPE_CHECKING:
 from ui.explore.cards import (
     LIBRARY_DEFAULT_SORT,
     LIBRARY_PAGE_SIZE,
+    LIBRARY_SORT_CHOICES,
     LIBRARY_SORT_VALUES,
     render_explore_card,
     render_explore_search_panel,
@@ -61,35 +66,27 @@ from ui.patterns.page_header import PageHeader
 
 logger = get_logger("skuel.routes.explore")
 
-# LIBRARY_DEFAULT_SORT (imported from the panel) is the browse default: the
-# route param default AND the pre-selected <option> must be the same value, or a
-# blank-browse interaction would serialize the control's shown value and quietly
-# override newest-first. SearchSortOrder.from_string still fails soft to
-# RELEVANCE for any unrecognized value.
 
+def _read_library_sort(value: str) -> Result[SearchSortOrder]:
+    """Read the library's ``sort`` word: one of the sorts the panel offers.
 
-def _parse_learning_level(value: str) -> LearningLevel | None:
-    """Parse a learning-level facet value; unknown/empty → no filter (fail-soft)."""
-    if not value:
-        return None
-    try:
-        return LearningLevel(value)
-    except ValueError:
-        return None
-
-
-def _library_sort_order(sort: str) -> SearchSortOrder:
-    """Parse a sort value, clamped to the catalog vocabulary.
-
-    SearchSortOrder.from_string maps empty/unknown values to RELEVANCE, which for
-    a cross-domain (All Types) text query drops into SearchRouter's non-pageable
-    scored sweep and starves the card grid. The panel never offers RELEVANCE, so
-    enforce that invariant at the data layer too: any sort outside
-    LIBRARY_SORT_VALUES (including a crafted ?sort=relevance) falls back to the
-    browse default.
+    Blank is ``LIBRARY_DEFAULT_SORT``, the sort the panel pre-selects. Any other word
+    must be a value in ``LIBRARY_SORT_VALUES``; a word outside it — ``relevance``
+    included, a real sort the panel does not offer, because for an All Types text
+    query it bypasses the pageable faceted sweep and starves the card grid — is a
+    validation error, which the door answers with a bare 400.
     """
-    parsed = SearchSortOrder.from_string(sort)
-    return parsed if parsed.value in LIBRARY_SORT_VALUES else SearchSortOrder(LIBRARY_DEFAULT_SORT)
+    if not value.strip():
+        return Result.ok(SearchSortOrder(LIBRARY_DEFAULT_SORT))
+    if value not in LIBRARY_SORT_VALUES:
+        return Result.fail(
+            Errors.validation(
+                "sort must be one of: " + ", ".join(choice for choice, _ in LIBRARY_SORT_CHOICES),
+                field="sort",
+                value=value,
+            )
+        )
+    return Result.ok(SearchSortOrder(value))
 
 
 # What /explore/library lists: the catalog's two types. The type facet narrows to
@@ -103,10 +100,11 @@ def _read_library_type(value: str) -> Result[EntityType | None]:
     """Read the library's ``type`` word: one of the catalog's types, or no choice.
 
     Blank is no choice — the whole catalog. Any other word resolves through
-    ``EntityType.from_string`` (aliases are input-only: the panel mints ``ku`` and
-    ``ps``) and must name a type in ``LIBRARY_ENTITY_TYPES``. A word naming any
-    other type, or no type at all, is a validation error — the door answers it
-    with a bare 400 rather than searching a domain the catalog does not carry.
+    ``EntityType.from_string`` (aliases are input-only: the panel mints the canonical
+    ``ku`` and ``path_step``, and ``ps`` still reads) and must name a type in
+    ``LIBRARY_ENTITY_TYPES``. A word naming any other type, or no type at all, is a
+    validation error — the door answers it with a bare 400 rather than searching a
+    domain the catalog does not carry.
     """
     if not value.strip():
         return Result.ok(None)
@@ -127,20 +125,20 @@ def _library_search_request(
     q: str,
     entity_type: EntityType | None,
     tag: str,
-    sort: str,
+    sort_order: SearchSortOrder,
     offset: int,
     nous: str = "",
     nous_subtopic: str = "",
-    learning_level: str = "",
+    learning_level: LearningLevel | None = None,
 ) -> SearchRequest:
     """Map the library panel's form params onto THE canonical SearchRequest.
 
-    ``entity_type`` is the type facet as ``_read_library_type`` read it; ``None``
-    is the whole catalog (``LIBRARY_ENTITY_TYPES``). An active tag chip becomes
-    an exact-match tags facet. NOUS topic / sub-topic and learning level are
-    graph-derived curriculum facets that filter Ku/PathStep via array-membership
-    (SearchRequest.to_property_filters). Sort is clamped to the catalog
-    vocabulary (_library_sort_order) — no relevance path.
+    ``entity_type``, ``sort_order`` and ``learning_level`` are the type, sort and
+    level facets as the door read them: ``entity_type`` ``None`` is the whole
+    catalog (``LIBRARY_ENTITY_TYPES``), ``learning_level`` ``None`` every level. An
+    active tag chip becomes an exact-match tags facet. NOUS topic / sub-topic and
+    learning level are graph-derived curriculum facets that filter Ku/PathStep via
+    array-membership (SearchRequest.to_property_filters).
     """
     entity_types: list[EntityType | NonKuDomain] = (
         [entity_type] if entity_type else list(LIBRARY_ENTITY_TYPES)
@@ -151,8 +149,8 @@ def _library_search_request(
         tags_contain=[tag] if tag else None,
         nous=nous or None,
         nous_subtopic=nous_subtopic or None,
-        learning_level=_parse_learning_level(learning_level),
-        sort_order=_library_sort_order(sort),
+        learning_level=learning_level,
+        sort_order=sort_order,
         limit=LIBRARY_PAGE_SIZE,
         offset=max(offset, 0),
     )
@@ -205,7 +203,7 @@ def create_explore_api_routes(
         q: str = "",
         type: str = "",
         tag: str = "",
-        sort: str = LIBRARY_DEFAULT_SORT,
+        sort: str = "",
         nous: str = "",
         nous_subtopic: str = "",
         learning_level: str = "",
@@ -213,9 +211,13 @@ def create_explore_api_routes(
         """One library page of bare cards (+ Load-more sentinel) for HTMX swap.
 
         ``offset`` is read from the query string. The Load-more sentinel mints it,
-        so one that does not read (or is negative) is a bare 400. ``type`` is the
-        panel's type facet: blank is the whole catalog, and a word that names no
-        type in ``LIBRARY_ENTITY_TYPES`` is a bare 400 (``_read_library_type``).
+        so one that does not read (or is negative) is a bare 400. The panel's
+        ``<select>`` options mint the other three words, and a word outside its
+        vocabulary is a bare 400 before any search runs: ``type`` names a type in
+        ``LIBRARY_ENTITY_TYPES`` (blank is the whole catalog; ``_read_library_type``),
+        ``sort`` one of the sorts the panel offers (blank is ``LIBRARY_DEFAULT_SORT``;
+        ``_read_library_sort``), ``learning_level`` a ``LearningLevel`` value (blank
+        is every level).
 
         The catalog query runs through SearchRouter.faceted_search (One Path
         Forward) — Neo4j-side text/tag/type/nous/level filtering, sort, and
@@ -232,9 +234,22 @@ def create_explore_api_routes(
         type_read = _read_library_type(type)
         if type_read.is_error:
             return refuse_malformed(type_read.expect_error())
+        sort_read = _read_library_sort(sort)
+        if sort_read.is_error:
+            return refuse_malformed(sort_read.expect_error())
+        level_read = parse_enum_param_strict(learning_level, "learning_level", LearningLevel)
+        if level_read.is_error:
+            return refuse_malformed(level_read.expect_error())
 
         search_request = _library_search_request(
-            q, type_read.value, tag, sort, offset, nous, nous_subtopic, learning_level
+            q,
+            type_read.value,
+            tag,
+            sort_read.value,
+            offset,
+            nous,
+            nous_subtopic,
+            level_read.value,
         )
         result = await search_router.faceted_search(search_request, user_uid)
         if result.is_error:
@@ -424,7 +439,9 @@ def create_explore_ui_routes(
         """
         user_uid = require_authenticated_user(request) if is_authenticated(request) else None
 
-        search_request = _library_search_request("", None, tag, LIBRARY_DEFAULT_SORT, 0)
+        search_request = _library_search_request(
+            "", None, tag, SearchSortOrder(LIBRARY_DEFAULT_SORT), 0
+        )
         result = await search_router.faceted_search(search_request, user_uid)
         if result.is_error:
             logger.error(f"Library content load failed: {result.error}")

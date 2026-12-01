@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # Route Map
@@ -55,7 +55,7 @@ Reading-column view (`max-w-[720px]` centered, `PageType.CUSTOM`, no sidebar) dr
 - `GET /explore/graph` — dedicated full-page learning graph (`calc(100vh - 220px)` tall; same `exploreGraph` Alpine component, hub mode)
 - `GET /explore/library` — demoted full catalog (bento card grid, graph sidebar, same as old `/explore`). Facet bar (`render_explore_search_panel`): search box · TYPE (Ku/Path Step) · NOUS topic · dependent SUB-TOPIC cascade · SORT · "More filters" (learning level) · tag chips. Every facet is anonymous-safe (curriculum-scoped, graph-derived vocabularies), so non-registered viewers get the full bar.
 - `GET /explore/library/content` — library HTMX fragment (renders the facet bar + first card page)
-- `GET /api/explore/search` — filtered card grid (serves `/explore/library`); accepts `q, type, tag, nous, nous_subtopic, learning_level, sort, offset`. `type` names a catalog type (`ku`, `ps`; blank is both — `LIBRARY_ENTITY_TYPES`); any other word is a bare 400, as is an `offset` that does not read
+- `GET /api/explore/search` — filtered card grid (serves `/explore/library`); accepts `q, type, tag, nous, nous_subtopic, learning_level, sort, offset`. `type` names a catalog type (the panel sends `ku`, `path_step`; `ps` still reads; blank is both — `LIBRARY_ENTITY_TYPES`), `sort` one of the four sorts the panel offers (blank is newest first; `relevance` is not one), `learning_level` a `LearningLevel` value (blank is every level); any other word is a bare 400 and no search runs, as is an `offset` that does not read
 - `GET /api/explore/subtopics` — anonymous NOUS→sub-topic cascade fragment (`?nous=<topic>` → co-occurring sub-topics; public counterpart to the auth-gated `/search/subtopics`, but at the MERGED Ku + PathStep scope its catalog carries — `/search` narrows to the curriculum domains it returns)
 - `GET /api/explore/graph` — Vis.js hub graph JSON (serves both `/explore/graph` and `/explore/library` sidebar)
 
