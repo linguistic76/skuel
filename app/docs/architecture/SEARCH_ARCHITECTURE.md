@@ -354,10 +354,11 @@ the builder list, so a sixth builder inherits it) and
 - **`SearchRouter.search()` refuses an `OWNER_ONLY` domain with no user** —
   the text strategy's chokepoint. Only `PUBLIC` (shared curriculum) may be
   searched anonymously; a service
-  that declares nothing is refused too (default-deny). Every aggregate caller
-  — `search_domains`, `_cross_domain_search`, `_simple_domain_search` — already
-  treats a failed domain result as "contributes nothing", so refusing reads as
-  a skip while keeping the fault visible to a direct caller. When present,
+  that declares nothing is refused too (default-deny). An aggregate —
+  `search_domains`, the cross-domain sweep — treats a failed domain result as
+  one that contributes nothing, so refusing reads as a skip there while keeping
+  the fault visible to a direct caller; a faceted search that named one domain
+  answers the failure. When present,
   `user_uid` is forwarded unconditionally; the config declaration decides what
   it means.
 
@@ -385,16 +386,18 @@ against pre-fix main), and
 invariant and the two read surfaces over it).
 
 **The anonymous faceted path's floors.** An anonymous `faceted_search` that names
-one OWNER_ONLY domain meets two paths, each with floors of its own: the
-graph-aware single-domain search (`_graph_aware_domain_search`'s PUBLIC-only
-gate, `graph_aware_faceted_search`'s refusal, the faceted predicate) and, when
-that declines, the cross-domain fallback — the scored text sweep (`search()`'s
-refusal, the text predicate) or, under an explicit sort, `_faceted_sweep` (its
-PUBLIC-only gate, the service's refusal, the faceted predicate). Removing any
+one OWNER_ONLY domain takes the graph-aware single-domain search alone, and is
+answered with no rows: `_graph_aware_domain_search`'s PUBLIC-only gate answers
+before the domain is asked; beneath it, `graph_aware_faceted_search`'s refusal and
+the faceted predicate. An anonymous request naming several domains, or none,
+takes the cross-domain sweep — the scored text sweep (`search()`'s refusal, the
+text predicate) or, under a filter, an explicit sort or no query, `_faceted_sweep`
+(its PUBLIC-only gate, the service's refusal, the faceted predicate). Removing any
 one floor returns no row. `test_advanced_search_scoping.py::test_faceted_no_user_fails_closed_for_user_owned_domains`
-and `::test_faceted_sweep_no_user_fails_closed_for_user_owned_domains` hold the
-outcome over a real graph; their docstrings name, for each floor, the test of
-its own layer that goes red when that floor alone is removed.
+(one domain) and `::test_faceted_sweep_no_user_fails_closed_for_user_owned_domains`
+(two domains, under each sweep) hold the outcome over a real graph; their
+docstrings name, for each floor, the test of its own layer that goes red when
+that floor alone is removed.
 
 ---
 
@@ -402,11 +405,16 @@ its own layer that goes red when that floor alone is removed.
 
 ### 1. Simple Search (Property-Based)
 
-**Purpose:** Fast faceted search using property filters
+**Purpose:** Keyword search over a node's own properties — case-insensitive
+`CONTAINS` over the domain's `search_fields`; it applies no facet filter
 
-**When Used:** Fallback for text-only queries with no relationship filters
+**When Used:** the scored cross-domain sweep (a relevance-sorted text query naming
+several domains or none — `search_domains`), `advanced_search`'s text strategy,
+`intelligent_search`'s curriculum domains, and `faceted_search` with
+`domain=knowledge` (the Ku text search). A request that names one graph-aware
+domain never falls back to it: that domain's failed search is answered as the failure.
 
-**Implementation:** `SearchRouter.faceted_search()` → `_simple_domain_search()` → domain service `.search()`
+**Implementation:** `SearchRouter.search()` → domain service `.search()`
 
 **How it Works:**
 1. `SearchRouter` receives `SearchRequest`
@@ -442,14 +450,12 @@ the page's whole result set, scoped per-user for the OWNER_ONLY half — see § 
 Scoping → *Facet vocabularies*.
 
 ```python
-from core.models.enums import Domain, SELCategory
+from core.models.enums import Domain
 from core.models.search_request import SearchRequest
 
-request = SearchRequest(
-    query_text="meditation",
-    domain=Domain.KNOWLEDGE,  # "knowledge" routes to the simple Ku search
-    sel_category=SELCategory.SELF_AWARENESS,
-)
+# "knowledge" routes to the Ku text search, which reads the query text alone —
+# for SEL category, level or Nous facets on Ku, name it by entity_types=[EntityType.KU]
+request = SearchRequest(query_text="meditation", domain=Domain.KNOWLEDGE)
 response = await search_router.faceted_search(request, user_uid)
 ```
 
@@ -474,6 +480,9 @@ response = await search_router.faceted_search(request, user_uid)
    - Graph pattern filters (`ready_to_learn`, `supports_goals`, etc.)
 4. Attaches `_graph_context` (one-hop neighbours) for the two domains whose configs set
    enrichment patterns — Exercise, RevisedExercise; see § Domain-Specific Graph Search
+5. Answers the domain's rows or the domain's failure — no text-search retry and no
+   other domain in its place. A signed-out caller on a domain that is not `PUBLIC`
+   gets no rows, and the domain's search is never called.
 
 **UI Mapping:** "Graph Relationships" sidebar section — Ready to learn, Builds on known, In active path, Supports goals, Builds on habits, Applied recently, Aligned with values, Next logical step (`ui/search/components.py` `_relationship_checkboxes`)
 
@@ -538,15 +547,20 @@ User types in the search box, or changes any filter
        ▼
 SearchRouter.faceted_search(request, user_uid)      ← THE public entry point
        │
-       ├─ single domain resolvable? (Type dropdown, or request.domain)
-       │    ├─ YES + graph-aware domain + user
-       │    │     → _graph_aware_domain_search()
-       │    │       → BaseService.graph_aware_faceted_search()
-       │    │         → backend.faceted_search_raw()   ← builds the Cypher
-       │    │           (owner predicate + property filters + text search
-       │    │            + relationship-filter fragments + enrichment)
-       │    ├─ YES, otherwise → _simple_domain_search()  (text search)
-       │    └─ NO → _cross_domain_search()  (sweeps eligible domains)
+       ├─ one domain named? (the Type dropdown, the library's type, or request.domain)
+       │    ├─ YES, a graph-aware domain → _graph_aware_domain_search()
+       │    │     → BaseService.graph_aware_faceted_search()
+       │    │       → backend.faceted_search_raw()   ← builds the Cypher
+       │    │         (owner predicate + property filters + text search
+       │    │          + relationship-filter fragments + enrichment)
+       │    │     a failed search → answered as the failure (no retry, no sweep)
+       │    │     signed out + not PUBLIC → no rows; the domain is never asked
+       │    ├─ YES, domain=knowledge → _simple_domain_search()  (the Ku text
+       │    │     search; a failure is answered)
+       │    ├─ YES, a domain value neither search carries → swept, as NO
+       │    └─ NO (several entity types, or none) → _cross_domain_search()
+       │          (sweeps the named domains, or every searchable one but
+       │           UserEntry; a failed domain contributes nothing)
        │
        ├─ enable_semantic_boost checked? → _augment_with_body_chunks()
        │    (FULL tier: vector search over lesson-body ContentChunks folds

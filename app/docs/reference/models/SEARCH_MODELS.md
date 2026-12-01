@@ -1,7 +1,7 @@
 ---
 title: Search Models Reference
 created: 2026-01-03
-updated: 2026-09-17
+updated: 2026-12-01
 status: active
 category: reference
 tags: [search, models, reference, pedagogical, nous]
@@ -239,7 +239,8 @@ Check if any relationship filters are active.
 
 ```python
 def has_relationship_filters() -> bool:
-    """Determines search mode routing (Simple vs Graph-Aware)."""
+    """Whether a relationship filter is set: a cross-domain sweep then takes
+    _faceted_sweep, and graph_aware_faceted_search builds one fragment per flag."""
     # Returns: True if any relationship filter is True
 ```
 
@@ -248,17 +249,19 @@ def has_relationship_filters() -> bool:
 ```python
 from core.models.search_request import SearchRequest
 from core.models.enums import Domain, Priority
+from core.models.enums.entity_enums import EntityType
 
 # Simple text search across all domains
 request = SearchRequest(query_text="self-awareness")
 
-# Search with domain filter
+# Search with domain filter (domain=KNOWLEDGE runs the Ku text search, which reads
+# the query text alone; name Ku by type for the facets below)
 request = SearchRequest(query_text="meditation", domain=Domain.KNOWLEDGE)
 
 # Faceted search with multiple filters
 request = SearchRequest(
     query_text="practice exercises",
-    domain=Domain.KNOWLEDGE,
+    entity_types=[EntityType.KU],
     sel_category=SELCategory.SELF_AWARENESS,
     learning_level=LearningLevel.BEGINNER,
     content_type=ContentType.PRACTICE,
@@ -275,8 +278,8 @@ request = SearchRequest(
 # Graph-aware search (relationship filters)
 request = SearchRequest(
     query_text="meditation",
-    domain=Domain.KNOWLEDGE,
-    ready_to_learn=True,  # Triggers graph-aware search
+    entity_types=[EntityType.KU],
+    ready_to_learn=True,  # one EXISTS fragment in the Ku graph-aware search
     supports_goals=True
 )
 
@@ -288,7 +291,7 @@ request = SearchRequest(
 
 # Pedagogical search (learning progress)
 request = SearchRequest(
-    domain=Domain.KNOWLEDGE,
+    entity_types=[EntityType.KU],
     not_yet_viewed=True,     # Only content user hasn't seen
 )
 

@@ -209,7 +209,8 @@ class TestAnonymousGates:
     async def test_anon_owner_only_single_domain_never_reaches_its_graph_aware_search(
         self,
     ) -> None:
-        """``_graph_aware_domain_search`` admits an anonymous caller for PUBLIC domains only.
+        """``_graph_aware_domain_search`` runs a domain for an anonymous caller only when it
+        is PUBLIC, and answers any other with no rows.
 
         The domain double answers any caller with a row, so the router's own gate is the
         one thing between an anonymous caller and it here.
@@ -222,12 +223,13 @@ class TestAnonymousGates:
 
         anonymous = await router._graph_aware_domain_search(SearchRequest(), None, "tasks")
 
-        assert anonymous is None
+        assert anonymous.is_ok, anonymous
+        assert anonymous.value.results == []
         tasks.graph_aware_faceted_search.assert_not_awaited()
 
         # Positive control: the same call with a user reaches the domain and its row.
         signed_in = await router._graph_aware_domain_search(SearchRequest(), "user_x", "tasks")
-        assert signed_in is not None
+        assert signed_in.is_ok, signed_in
         assert [r["uid"] for r in signed_in.value.results] == ["task_1"]
 
     @pytest.mark.asyncio
