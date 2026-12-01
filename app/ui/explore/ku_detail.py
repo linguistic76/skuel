@@ -2,10 +2,11 @@
 Explore Ku Detail — Reading-First Design
 =========================================
 
-Reading-column layout for /explore/ku/{uid}/content.
-Implements the design from data/handoff/explore/ku.html:
-calm centered column, real reading typography, status controls
-and mastery self-check below the prose.
+Reading-column layout for /explore/ku/{uid}/content: a calm centered
+column with real reading typography. The article is the title, the Ku's
+description as its lead, the meta row (reading time and the reader's
+status and pin controls), the lesson body, and the end-of-read marker;
+the mastery self-check and the other sections follow it.
 
 No async, no service calls — receives pre-fetched data.
 """
@@ -88,6 +89,11 @@ def render_ku_detail_content(
     The Alpine component (kuReading) is registered in ku-reading.js,
     loaded in the shell before the fragment arrives.
 
+    The description is the lead, in plain text under the title, and the
+    lesson body (``content_html``) renders below the meta row; neither
+    stands in for the other. With no body the page has no body section and
+    no reading time; with neither, one line says nothing is written yet.
+
     Args:
         resources: Curated Resources this Ku cites (CITES_RESOURCE) — rendered
             as reference chips in a bottom-of-page "Resources" section, mirroring
@@ -110,8 +116,8 @@ def render_ku_detail_content(
     seed_json = json.dumps(seed, default=str)
 
     title = getattr(ku, "title", uid) or uid
-    word_count = len((content_html or "").split())
-    reading_minutes = max(1, round(word_count / 150))
+    description = (getattr(ku, "description", None) or "").strip()
+    reading_minutes = _reading_minutes(content_html)
 
     post_read: list[FT] = (
         [
@@ -130,8 +136,8 @@ def render_ku_detail_content(
     return Div(
         detail_back_link("Explore", "/explore", htmx=True),
         Article(
-            _article_header(uid, title, reading_minutes, user_uid, is_pinned),
-            _reading_body(content_html),
+            _article_header(uid, title, description, reading_minutes, user_uid, is_pinned),
+            _body(content_html, description),
             _end_of_read_marker(),
         ),
         *post_read,
@@ -153,18 +159,13 @@ def render_ku_detail_content(
 def _article_header(
     uid: str,
     title: str,
-    reading_minutes: int,
+    description: str,
+    reading_minutes: int | None,
     user_uid: str | None,
     is_pinned: bool = False,
 ) -> FT:
-    meta_items: list[FT] = [
-        Span(f"{reading_minutes} min read", cls="font-mono text-xs text-muted-foreground"),
-        Span("·", cls="text-muted-foreground/40"),
-    ]
-    if user_uid:
-        meta_items.append(_status_control(uid))
-        meta_items.append(PinButton(entity_uid=EntityUID(uid), is_pinned=is_pinned))
-
+    """The kind label, the title, the lead, then the meta row when it holds anything."""
+    meta_items = _meta_items(uid, reading_minutes, user_uid, is_pinned)
     return Header(
         Div(
             Span(
@@ -175,9 +176,48 @@ def _article_header(
             cls="flex flex-wrap items-center gap-2.5 mb-3",
         ),
         H1(title, cls="skuel-title font-bold"),
-        Div(*meta_items, cls="flex flex-wrap items-center gap-x-4 gap-y-2 mt-4"),
+        _lead(description) if description else None,
+        Div(*meta_items, id="ku-meta", cls="flex flex-wrap items-center gap-x-4 gap-y-2 mt-4")
+        if meta_items
+        else None,
         cls="mb-7",
     )
+
+
+def _lead(description: str) -> FT:
+    """The description as the page's lead: plain text, with the step page hero's look."""
+    return P(
+        description,
+        id="ku-lead",
+        cls="mt-[13px] text-base leading-[1.55] text-foreground/75 max-w-[62ch]",
+    )
+
+
+def _reading_minutes(content_html: str) -> int | None:
+    """Minutes to read the lesson body at 150 words a minute; None with no body."""
+    word_count = len((content_html or "").split())
+    return max(1, round(word_count / 150)) if word_count else None
+
+
+def _meta_items(
+    uid: str, reading_minutes: int | None, user_uid: str | None, is_pinned: bool
+) -> list[FT]:
+    """The reading time, when there is a body, and the signed-in reader's status and pin
+    controls; the "·" separator only when both are there."""
+    reading: list[FT] = (
+        [Span(f"{reading_minutes} min read", cls="font-mono text-xs text-muted-foreground")]
+        if reading_minutes is not None
+        else []
+    )
+    controls: list[FT] = (
+        [_status_control(uid), PinButton(entity_uid=EntityUID(uid), is_pinned=is_pinned)]
+        if user_uid
+        else []
+    )
+    separator: list[FT] = (
+        [Span("·", cls="text-muted-foreground/40")] if reading and controls else []
+    )
+    return [*reading, *separator, *controls]
 
 
 def _status_control(uid: str) -> FT:
@@ -210,9 +250,18 @@ def _status_control(uid: str) -> FT:
 # ---------------------------------------------------------------------------
 
 
-def _reading_body(content_html: str) -> FT:
-    body = content_html or "<p>No content available.</p>"
-    return Div(NotStr(body), cls="skuel-prose mt-7")
+_NOTHING_WRITTEN = "Nothing is written for this idea yet."
+
+
+def _body(content_html: str, description: str) -> FT | None:
+    """The lesson body; with neither a body nor a description, the line saying nothing is
+    written yet; with only a description, nothing (the lead is the page's text)."""
+    if content_html:
+        return Div(NotStr(content_html), cls="skuel-prose mt-7")
+    if description:
+        return None
+    # A plain paragraph, never a ``skuel-prose`` block, so it cannot be read as a lesson body.
+    return P(_NOTHING_WRITTEN, cls="mt-7 text-sm text-muted-foreground")
 
 
 def _end_of_read_marker() -> FT:
@@ -220,6 +269,7 @@ def _end_of_read_marker() -> FT:
         Span(cls="h-px flex-1 bg-border"),
         Icon("check-circle", cls="w-4 h-4 text-muted-foreground/60"),
         Span(cls="h-px flex-1 bg-border"),
+        id="ku-end-of-read",
         cls="flex items-center gap-3 my-9",
     )
 

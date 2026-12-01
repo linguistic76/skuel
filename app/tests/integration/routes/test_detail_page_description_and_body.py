@@ -11,13 +11,19 @@ The step page shows a description in its hero card, in the paragraph under the t
 a lesson body under "The idea"; neither stands in for the other. A step whose body renders
 nothing says so under "The idea", in one line that is not a prose block. The step page is
 also read for three file bodies of its own: blank, only a link definition (both render
-nothing), and only an HTML comment (renders markup with no visible text). The Ku page has no
-hero paragraph: its reading body is the lesson body, else the description, else "No content
-available.".
+nothing), and only an HTML comment (renders markup with no visible text).
+
+The Ku page shows a description as its lead, in plain text, in the paragraph directly under
+the title and above the reading time and the reader's controls, and a lesson body below
+them; neither stands in for the other. With no body it shows no body section and no reading
+time; with neither a description nor a body it shows one line that is not a prose block. Its
+end-of-read marker stays in every shape, and the meta row's "·" sits only between two things.
+The Ku page is also read for a description that carries markdown and a tag, shown verbatim.
 """
 
 from __future__ import annotations
 
+import re
 from html.parser import HTMLParser
 from typing import TYPE_CHECKING
 
@@ -53,6 +59,10 @@ BODY_MARKDOWN = "Zzz the lesson body.\n\n## Zzz a lesson heading\n\nZzz more of 
 BODY_TEXT = ("Zzz the lesson body.", "Zzz more of the lesson.")
 NO_CONTENT = "No content available."
 NOT_WRITTEN = "The lesson for this step is not written yet."
+NOTHING_WRITTEN = "Nothing is written for this idea yet."
+#: A Ku description carrying markdown and a tag; the lead shows it as written.
+MARKED_UP = "Zzz a *marked* [description](https://example.com/zzz) with <b>a tag</b>."
+READING = re.compile(r"\b\d+ min read\b")
 
 #: Each shape: (description, lesson body).
 SHAPES: dict[str, tuple[str, str]] = {
@@ -67,6 +77,10 @@ STEP_ONLY_SHAPES: dict[str, tuple[str, str]] = {
     "link-definition-body": ("", "[zzz]: https://example.com/zzz\n"),
     "comment-body": ("", "<!-- Zzz the lesson goes here. -->\n"),
 }
+#: Ku pages only: a description written in markdown, with a tag, and no body.
+KU_ONLY_SHAPES: dict[str, tuple[str, str]] = {
+    "marked-up-description": (MARKED_UP, ""),
+}
 
 CALLERS = ["anonymous", "learner"]
 
@@ -77,7 +91,7 @@ def _uid(kind: str, shape: str) -> str:
 
 def _write(vault: Path, kind: str, shape: str) -> None:
     """One content-vault file of ``kind`` (``ps`` or ``ku``) in ``shape``."""
-    description, body = (SHAPES | STEP_ONLY_SHAPES)[shape]
+    description, body = (SHAPES | STEP_ONLY_SHAPES | KU_ONLY_SHAPES)[shape]
     uid = _uid(kind, shape)
     lines = [f"type: {kind}", f"uid: {uid}", f"title: {MARK} {kind} {shape}"]
     if description:
@@ -140,6 +154,8 @@ async def clients(
         _write(vault, "ku", shape)
     for shape in STEP_ONLY_SHAPES:
         _write(vault, "ps", shape)
+    for shape in KU_ONLY_SHAPES:
+        _write(vault, "ku", shape)
     # The composed ingestion — the content-vault sync's own service, chunk step included.
     synced = await services.unified_ingestion.ingest_directory(vault, ingestion_mode="smart")
     assert synced.is_ok, synced
@@ -173,24 +189,36 @@ def _squash(words: list[str]) -> str:
     return " ".join(" ".join(words).split())
 
 
+#: Ku page elements read by id: the lead, the meta row (reading time and the reader's
+#: controls), the end-of-read marker.
+_KU_PARTS = {"ku-lead": "lead", "ku-meta": "meta", "ku-end-of-read": "marker"}
+
+
 class _Page(HTMLParser):
     """A rendered fragment read as a reader sees it.
 
-    ``text`` is every visible word. ``parts`` holds the text of three elements, each
+    ``text`` is every visible word. ``parts`` holds the text of the elements below, each
     absent when the page renders no such element: ``hero`` is the ``<p>`` that directly
     follows the step title (``h1#ps-title``), ``idea`` the "The idea" section
-    (``aria-labelledby="idea-h"``), ``prose`` the first ``skuel-prose`` block.
+    (``aria-labelledby="idea-h"``), ``prose`` the first ``skuel-prose`` block, and ``lead``,
+    ``meta`` and ``marker`` the Ku page's elements in ``_KU_PARTS``. ``after_title`` names
+    the first element that opens after the page's ``h1`` closes (``tag#id``). ``order``
+    lists ``title``, each part, and ``line`` (the Ku page's "nothing is written" line) in
+    the order the page first renders them.
     """
 
     def __init__(self, html: str) -> None:
         super().__init__(convert_charrefs=True)
         self.text = ""
         self.parts: dict[str, str] = {}
+        self.order: list[str] = []
+        self.after_title: str | None = None
         self._words: list[str] = []
         self._open: dict[str, tuple[int, list[str]]] = {}
         self._depth = 0
         self._skip = 0
         self._title_depth: int | None = None
+        self._step_title = False
         self._after_title = False
         self.feed(html)
         self.close()
@@ -202,14 +230,19 @@ class _Page(HTMLParser):
             self._skip += 1
         if self._after_title:
             self._after_title = False
-            if tag == "p":
+            self.after_title = f"{tag}#{attributes.get('id') or ''}"
+            if self._step_title and tag == "p":
                 self._begin("hero")
-        if tag == "h1" and attributes.get("id") == "ps-title":
+        if tag == "h1" and self._title_depth is None and "title" not in self.order:
             self._title_depth = self._depth
+            self._step_title = attributes.get("id") == "ps-title"
+            self.order.append("title")
         if attributes.get("aria-labelledby") == "idea-h":
             self._begin("idea")
         if "skuel-prose" in (attributes.get("class") or "").split():
             self._begin("prose")
+        if (part := _KU_PARTS.get(attributes.get("id") or "")) is not None:
+            self._begin(part)
         if tag not in _VOID:
             self._depth += 1
 
@@ -233,10 +266,13 @@ class _Page(HTMLParser):
         self._words.append(data)
         for _, words in self._open.values():
             words.append(data)
+        if NOTHING_WRITTEN in data and "line" not in self.order:
+            self.order.append("line")
 
     def _begin(self, part: str) -> None:
         if part not in self.parts and part not in self._open:
             self._open[part] = (self._depth, [])
+            self.order.append(part)
 
     def count(self, phrase: str) -> int:
         """How many times ``phrase`` appears in the visible text."""
@@ -347,41 +383,106 @@ async def test_a_step_whose_body_renders_markup_without_text_keeps_its_prose_blo
 
 
 @pytest.mark.parametrize("caller", CALLERS)
-async def test_a_ku_with_a_description_only_reads_it_as_the_body(
+async def test_a_ku_with_a_description_only_shows_it_as_the_lead_and_no_body(
     clients: dict[str, httpx.AsyncClient], caller: str
 ) -> None:
+    """The description is the lead, directly under the title; no prose block, no reading time
+    and no line follow it, and the end-of-read marker stays."""
     page = await _read(clients, caller, "ku", "description-only")
 
-    assert page.parts.get("prose") == DESCRIPTION
+    assert page.parts.get("lead") == DESCRIPTION
+    assert page.after_title == "p#ku-lead"
+    assert "prose" not in page.parts
     assert page.count(DESCRIPTION) == 1
+    assert READING.search(page.text) is None
+    assert page.count(NOTHING_WRITTEN) == 0
+    assert page.count(NO_CONTENT) == 0
+    expected = (
+        ["title", "lead", "meta", "marker"] if caller == "learner" else ["title", "lead", "marker"]
+    )
+    assert page.order == expected
 
 
 @pytest.mark.parametrize("caller", CALLERS)
-async def test_a_ku_with_a_body_only_reads_the_body(
+async def test_a_ku_with_a_body_only_shows_the_body_and_no_lead(
     clients: dict[str, httpx.AsyncClient], caller: str
 ) -> None:
     page = await _read(clients, caller, "ku", "body-only")
 
+    assert "lead" not in page.parts
     prose = page.parts.get("prose", "")
     assert all(text in prose for text in BODY_TEXT), prose
-    assert NO_CONTENT not in prose
+    assert page.count(NOTHING_WRITTEN) == 0
+    assert page.order == ["title", "meta", "prose", "marker"]
 
 
 @pytest.mark.parametrize("caller", CALLERS)
-async def test_a_ku_with_both_reads_the_body_and_not_the_description(
+async def test_a_ku_with_both_shows_the_lead_then_the_meta_row_then_the_body(
     clients: dict[str, httpx.AsyncClient], caller: str
 ) -> None:
+    """The description once, as the lead directly under the title; the body below the meta
+    row, without the description."""
     page = await _read(clients, caller, "ku", "both")
 
+    assert page.parts.get("lead") == DESCRIPTION
+    assert page.after_title == "p#ku-lead"
     prose = page.parts.get("prose", "")
     assert all(text in prose for text in BODY_TEXT), prose
-    assert page.count(DESCRIPTION) == 0
+    assert DESCRIPTION not in prose
+    assert page.count(DESCRIPTION) == 1
+    assert page.order == ["title", "lead", "meta", "prose", "marker"]
 
 
 @pytest.mark.parametrize("caller", CALLERS)
-async def test_a_ku_with_neither_says_no_content_is_available(
+async def test_a_ku_with_neither_says_nothing_is_written_once_in_no_prose_block(
     clients: dict[str, httpx.AsyncClient], caller: str
 ) -> None:
+    """No lead and no body: one plain line where the body would be, before the marker."""
     page = await _read(clients, caller, "ku", "neither")
 
-    assert page.parts.get("prose") == NO_CONTENT
+    assert "lead" not in page.parts
+    assert "prose" not in page.parts
+    assert page.count(NOTHING_WRITTEN) == 1
+    assert page.count(NO_CONTENT) == 0
+    assert READING.search(page.text) is None
+    expected = (
+        ["title", "meta", "line", "marker"] if caller == "learner" else ["title", "line", "marker"]
+    )
+    assert page.order == expected
+
+
+@pytest.mark.parametrize("caller", CALLERS)
+async def test_a_ku_description_carrying_markdown_and_a_tag_shows_verbatim(
+    clients: dict[str, httpx.AsyncClient], caller: str
+) -> None:
+    """The lead is plain text: markdown syntax and a tag show as written, escaped."""
+    page = await _read(clients, caller, "ku", "marked-up-description")
+
+    assert page.parts.get("lead") == MARKED_UP
+    assert "prose" not in page.parts
+
+
+@pytest.mark.parametrize("shape", ["description-only", "body-only", "both", "neither"])
+@pytest.mark.parametrize("caller", CALLERS)
+async def test_the_ku_meta_row_shows_the_reading_time_only_with_a_body_and_a_dot_only_between_two_things(
+    clients: dict[str, httpx.AsyncClient], caller: str, shape: str
+) -> None:
+    """The reading time counts the lesson body, so it shows only with one; the reader's
+    controls show when signed in; the "·" sits between the two and nowhere else. A signed-out
+    reader of a page with no body gets no meta row at all."""
+    page = await _read(clients, caller, "ku", shape)
+    body = shape in ("body-only", "both")
+
+    meta = page.parts.get("meta")
+    if caller == "anonymous" and not body:
+        assert meta is None, meta
+        # Read from the whole page too, so the absence does not rest on the row's id alone.
+        assert READING.search(page.text) is None, page.text[:300]
+        assert "·" not in page.text, page.text[:300]
+        return
+    assert meta is not None
+    assert bool(READING.search(meta)) is body, meta
+    assert ("Studying" in meta) is (caller == "learner"), meta
+    assert meta.count("·") == (1 if body and caller == "learner" else 0), meta
+    if body and caller == "anonymous":
+        assert READING.fullmatch(meta), meta
