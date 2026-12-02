@@ -348,7 +348,7 @@ that never closes the loop.
 | `adapters/inbound/user_entry_ui.py` | 2+3 | The Submit page (`/submissions/submit`), gradebook detail (`/gradebook/{uid}`), feedback display |
 | `adapters/inbound/user_entry_api.py` | 2 | UserEntry API (`POST /api/user-entries/upload` file-upload door) |
 | `adapters/inbound/teaching_ui.py` | 3+4 | Students (default page), review queue (`/teaching/queue`), student detail with KU tab, groups |
-| `adapters/inbound/teaching_forms_ui.py` | — | Forms visibility: template list, per-template submissions, submission detail (teacher role) |
+| `adapters/inbound/teaching_forms_ui.py` | — | Forms visibility: template list with its search box (titles and instructions; `/teaching/forms?q=`, `/teaching/forms/list-fragment?q=`), per-template submissions, submission detail (teacher role) |
 | `adapters/inbound/teaching_api.py` | 3+4 | Teacher API (review queue, revision, approve, students, groups) |
 | `adapters/inbound/exchange_ui.py` | 2–4 | `/exchange` thread view — one (student, exercise) exchange chronologically (renderer: `ui/learning_loop/exchange_thread.py`) |
 | `ui/patterns/report_item.py` | 3 | Shared report-item rendering (`render_report_item`; teaching review UI) |

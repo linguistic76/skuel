@@ -72,10 +72,13 @@ sub-service as the `.search` *attribute* (same shape as `PsService`), which is
 what `_get_search_service` resolves.
 
 **Deliberate exclusions:**
-- **FormTemplate / FormSubmission** — not routed through `SearchRouter`. Each service carries the
-  search mixin's `search` under its own declaration: FormTemplate's is shared content (`PUBLIC` —
-  no owner), so its search answers any reader. No door calls either: the form-template routes are
-  admin CRUD (`get`, `list`), `/teaching/forms` lists, and no form route calls a service `search`.
+- **FormTemplate / FormSubmission** — not routed through `SearchRouter`, so neither is in
+  `/search` or `POST /api/search/unified`. Each service carries the search mixin's `search` under
+  its own declaration: FormTemplate's is shared content (`PUBLIC` — no owner), so its search
+  answers any reader. One door calls it: the search box on `/teaching/forms`
+  (`GET /teaching/forms/list-fragment?q=` and the page's own `?q=`, TEACHER and above), over the
+  templates' titles and instructions; a blank query lists instead. FormSubmission's search has no
+  door; the form-template CRUD routes are admin `get` / `list`.
 - **MOC** is emergent identity (any entity with `ORGANIZES` relationships), not an `EntityType`, and is not a standalone searchable domain.
 
 **UserEntry privacy line (July 2026):** entries hold private user content (journal

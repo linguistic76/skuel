@@ -822,7 +822,8 @@ RelationshipName.REVISES_EXERCISE        # RevisedExercise → Exercise
 | **Teacher students** | `/api/teaching/students/{uid}/submissions` | GET | Teacher |
 | **Teacher groups** | `/api/teaching/groups` | GET | Teacher |
 | **Teacher groups** | `/api/teaching/groups/{uid}` | GET | Teacher |
-| **Teacher forms** | `/teaching/forms` | GET | Teacher |
+| **Teacher forms** | `/teaching/forms` (`?q=` searches titles and instructions) | GET | Teacher |
+| **Teacher forms** | `/teaching/forms/list-fragment?q=` — the list's content, for the search box | GET | Teacher |
 | **Teacher forms** | `/teaching/forms/detail?uid=` | GET | Teacher |
 | **Teacher forms** | `/teaching/forms/submission?uid=` | GET | Teacher |
 | **Notifications** | `/notifications` (+ `POST /notifications/{notification_uid}/read`, `POST /notifications/read-all`) | GET/POST | User |

@@ -1,6 +1,6 @@
 ---
 title: Protocol Reference Guide
-updated: 2026-12-01
+updated: 2026-12-02
 status: current
 category: reference
 tags: [protocol, reference]
@@ -470,7 +470,7 @@ Two-tier protocols for the general-purpose form system.
 
 | Protocol | Services Field | Methods | Route Consumer |
 |----------|---------------|---------|----------------|
-| `FormTemplateOperations` | `form_template_service` | 7 (create, get, update, delete, list, get_forms_for_path_step, count_submissions) | `form_templates_routes.py` (CRUD factory) |
+| `FormTemplateOperations` | `form_template_service` | 8 (create, get, update, delete, list, search, get_forms_for_path_step, count_submissions) | `form_templates_routes.py` (CRUD factory); `teaching_forms_ui.py` (the Forms list and its search box) |
 | `FormSubmissionOperations` | `form_submission_service` | 5 (submit, get, list_mine, delete, share) | `form_submissions_api.py` |
 
 ### Group Protocols (2) — `group_protocols.py`

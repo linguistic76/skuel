@@ -157,6 +157,8 @@ Two link-tab views over the SAME student-scoped queue query (`get_review_queue_b
 
 Teachers view FormTemplate submissions — template list with counts, per-template submission list with user names, and read-only submission detail. Routes in `adapters/inbound/teaching_forms_ui.py`.
 
+A search box under the title (hidden when there are no templates) searches the templates' titles and instructions as the teacher types: it fetches the list's content from `GET /teaching/forms/list-fragment?q=`, which also replaces the address with `/teaching/forms?q=…`, and the page reads the same `?q=`, so a reload, a bookmark or an Enter without JS draws the same list. One loader answers both: a blank query lists the templates (the newest 200), a match is preceded by "N templates match “q”", no match says "No form templates match “q”." with a "Clear search" link, and a search that could not run shows the banner "Could not search form templates. Please try again." (200), never an empty list. The submission badge counts the caller's classrooms (every classroom for an admin), in a search as in the list. Both routes are GET only and TEACHER and above; a query longer than 200 characters is searched as its first 200.
+
 ### `/teaching/students/{uid}` — Individual Student Hub
 
 Classroom-gated (the student in an active group the teacher owns): a learner who reached the teacher by a direct request alone (`SUBMITTED_TO_TEACHER`, ADR-088 §9) is neither listed in `/teaching/students` nor opened here — the teacher works those requests from the review queue.

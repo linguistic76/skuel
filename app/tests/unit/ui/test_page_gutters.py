@@ -35,10 +35,11 @@ from ui.lifepath.dashboard import render_dashboard_content
 
 # Every hole the census leaves, read by hand: the refusal renderers ``refuse`` is
 # handed (an error banner) and a refusal that is a bare 404 ``Response``; the
-# Activity and exchange cards (each draws its own box); a field's help text; a
+# Activity and exchange cards (each draws its own box); a field's help and error
+# text, an input's and a textarea's (``mt-1`` under the field, never at an edge); a
 # section label's text; the Insights hub cards (their URL comes from a method);
 # an out-of-band HTMX swap; Today's date label. A new hole is a body nobody has read.
-UNRESOLVED = 10
+UNRESOLVED = 11
 
 
 @pytest.fixture(scope="module")
