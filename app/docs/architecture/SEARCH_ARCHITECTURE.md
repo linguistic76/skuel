@@ -1141,7 +1141,9 @@ it could search, and names each kind whose search failed:
   failure, whatever was refused beside them; when no kind was searched at all, it
   answers no rows and names nothing. The scored text sweep keeps
   each kind's error inside `search_domains`; when every kind failed it answers a
-  DATABASE error naming them.
+  DATABASE error naming them. The semantic-boost body fold (FULL tier) folds in no
+  lesson body of a kind the sweep could not search, so no card of a kind the page
+  names as not searched arrives by that door.
 - **`advanced_search`'s strategies**: a semantic pass or a hybrid rung that fails or
   finds nothing is not the kind's failure (the next strategy runs). The kind fails when
   its CONTAINS search, tag search, graph search or fallback text search fails; in

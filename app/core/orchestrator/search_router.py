@@ -1232,6 +1232,9 @@ class SearchRouter:
         Parent cards obey the request's ENTITY-TYPE scope as well: a sweep
         narrowed to Ku admits Ku bodies only, so a curriculum domain excluded
         from the frontmatter results cannot re-enter through the Digital layer.
+        A kind the sweep could not search (``response.failed_domains``) is out
+        of that scope too: the page names it as not searched, so none of its
+        cards may arrive by another door.
 
         Audience: this path passes no viewer, so the backend's visibility
         clause admits PUBLISHED CURRICULUM bodies only — UserEntry passages
@@ -1264,6 +1267,7 @@ class SearchRouter:
                 if (parsed := self._parse_entity_type(raw)) is not None
             }
             target_values = body_values & requested if requested else body_values
+            target_values -= frozenset(response.failed_domains)
             if not target_values:
                 # Sweep excludes both curriculum domains — not a degradation.
                 return self._stamp_body_fold(response, BodyFoldStatus.NOT_ATTEMPTED)

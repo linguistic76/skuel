@@ -326,6 +326,31 @@ class TestScopedBodyChunks:
         assert "ps_9" not in uids
 
     @pytest.mark.asyncio
+    async def test_a_kind_the_sweep_could_not_search_folds_in_no_bodies(self) -> None:
+        """The page names Ku as not searched, so no Ku card arrives through its bodies;
+        the kind that answered keeps its own."""
+        ku = _graph_aware_service([])
+        ku.graph_aware_faceted_search = AsyncMock(
+            return_value=Result.fail(Errors.database(operation="faceted_search_raw", message="x"))
+        )
+        ps = _graph_aware_service([{"uid": "ps_1", "title": "P", "_domain": "path_step"}])
+        vector = _vector_search(
+            [
+                _chunk_hit("ku_9", EntityType.KU.value, 0.9),
+                _chunk_hit("ps_9", EntityType.PATH_STEP.value, 0.8),
+            ]
+        )
+        router = SearchRouter(ku=ku, ps=ps, vector_search_service=vector, event_bus=None)
+
+        result = await router.faceted_search(_body_fold_request(), user_uid=None)
+
+        assert result.is_ok, result.expect_error()
+        assert result.value.failed_domains == ["ku"]
+        uids = {record["uid"] for record in result.value.results}
+        assert "ku_9" not in uids
+        assert "ps_9" in uids  # control: the answering kind's bodies still fold in
+
+    @pytest.mark.asyncio
     async def test_completed_fold_reports_candidates_and_parents(self) -> None:
         # The fold fails SOFT, so its status has to be REPORTED or a chunk-blind
         # response is indistinguishable from a chunk-aware one that matched
