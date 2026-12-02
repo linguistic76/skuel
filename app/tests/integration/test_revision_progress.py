@@ -544,17 +544,49 @@ async def test_a_version_stamped_at_the_revision_s_own_instant_is_not_after_it(
 # =============================================================================
 
 
-async def test_two_revisions_sent_in_one_second_are_newest_first(world: World) -> None:
+async def test_two_revisions_sent_back_to_back_are_newest_first(world: World) -> None:
     rows = await _run(
         world.driver,
         "UNWIND $uids AS uid MATCH (r:Entity {uid: uid}) RETURN r.created_at AS sent",
         uids=[world.revisions["R14"], world.revisions["R15"]],
     )
     first, second = (row["sent"].to_native() for row in rows)
-    assert first.replace(microsecond=0) == second.replace(microsecond=0)
     assert first < second
 
     assert await world.pending("S11") == ["R15", "R14"]
+
+
+async def test_two_revisions_in_one_second_are_ordered_by_their_fraction(world: World) -> None:
+    """R14 and R15 restamped into one second, R15 the later fraction of it: R15 first."""
+    rows = await _run(
+        world.driver,
+        "MATCH (a:Entity {uid: $r14}), (b:Entity {uid: $r15}) "
+        "RETURN a.created_at AS a, b.created_at AS b",
+        r14=world.revisions["R14"],
+        r15=world.revisions["R15"],
+    )
+    originals = (rows[0]["a"], rows[0]["b"])
+    second = rows[0]["b"].to_native().replace(microsecond=0)
+    try:
+        await _run(
+            world.driver,
+            "MATCH (a:Entity {uid: $r14}), (b:Entity {uid: $r15}) "
+            "SET a.created_at = $early, b.created_at = $late",
+            r14=world.revisions["R14"],
+            r15=world.revisions["R15"],
+            early=second + timedelta(microseconds=300_000),
+            late=second + timedelta(microseconds=600_000),
+        )
+        assert await world.pending("S11") == ["R15", "R14"]
+    finally:
+        await _run(
+            world.driver,
+            "MATCH (a:Entity {uid: $r14}), (b:Entity {uid: $r15}) SET a.created_at = $a, b.created_at = $b",
+            r14=world.revisions["R14"],
+            r15=world.revisions["R15"],
+            a=originals[0],
+            b=originals[1],
+        )
 
 
 async def test_a_tie_on_the_instant_reads_the_same_order_twice(world: World) -> None:
