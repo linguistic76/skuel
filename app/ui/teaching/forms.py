@@ -405,10 +405,17 @@ def render_form_template_search(query: str) -> FT:
     )
 
 
-def render_form_template_match_count(count: int, query: str) -> FT:
-    """How many templates match ``query``, above the cards; the announcer reads it aloud."""
-    noun, verb = ("template", "matches") if count == 1 else ("templates", "match")
-    line = f"{count} {noun} {verb} \u201c{query}\u201d"
+def render_form_template_match_count(count: int, query: str, *, capped: bool) -> FT:
+    """How many templates match ``query``, above the cards; the announcer reads it aloud.
+
+    ``capped`` says the search answered as many templates as it may, so more may match:
+    the line then says these are the first ``count``, never that ``count`` match.
+    """
+    if capped:
+        line = f"Showing the first {count} templates that match \u201c{query}\u201d"
+    else:
+        noun, verb = ("template", "matches") if count == 1 else ("templates", "match")
+        line = f"{count} {noun} {verb} \u201c{query}\u201d"
     return P(
         line,
         id="form-template-match-count",

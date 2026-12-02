@@ -204,6 +204,47 @@ async def test_several_matches_are_counted_in_the_plural(routes):
     assert "2 templates match “e”" in rendered
 
 
+def _templates(n: int) -> list[_FakeTemplate]:
+    return [_FakeTemplate(f"ft_{i}", f"Template {i}") for i in range(n)]
+
+
+@pytest.mark.parametrize("door", DOORS)
+async def test_a_search_at_its_limit_says_it_shows_the_first_of_them(routes, door):
+    """A search that answers as many templates as it may has not said how many match: the
+    line says these are the first of them, and is what the announcer reads."""
+    handlers = routes(_service(found=Result.ok(_templates(tfu.TEMPLATE_LIST_LIMIT))))
+
+    rendered, _ = await _answer(handlers, door, "e")
+
+    line = f"Showing the first {tfu.TEMPLATE_LIST_LIMIT} templates that match \u201ce\u201d"
+    assert f">{line}</p>" in rendered
+    assert f'data-announce="{line}"' in rendered
+    assert "templates match \u201ce\u201d" not in rendered
+    assert rendered.count("View Submissions") == tfu.TEMPLATE_LIST_LIMIT
+
+
+async def test_one_short_of_the_limit_is_counted(routes):
+    handlers = routes(_service(found=Result.ok(_templates(tfu.TEMPLATE_LIST_LIMIT - 1))))
+
+    rendered, _ = await _answer(handlers, FRAGMENT, "e")
+
+    assert f"{tfu.TEMPLATE_LIST_LIMIT - 1} templates match \u201ce\u201d" in rendered
+    assert "Showing the first" not in rendered
+
+
+async def test_the_limit_the_line_reads_is_the_lists_own(routes, monkeypatch):
+    """The cap is `TEMPLATE_LIST_LIMIT`, the one limit the search is asked for, not a number
+    of the line's own: lowered to 3, a search answering 3 templates is the capped one."""
+    monkeypatch.setattr(tfu, "TEMPLATE_LIST_LIMIT", 3)
+    service = _service(found=Result.ok(_templates(3)))
+    handlers = routes(service)
+
+    rendered, _ = await _answer(handlers, FRAGMENT, "e")
+
+    service.search.assert_awaited_once_with("e", limit=3)
+    assert "Showing the first 3 templates that match \u201ce\u201d" in rendered
+
+
 @pytest.mark.parametrize("door", DOORS)
 async def test_a_long_query_is_cut_to_the_cap(routes, door):
     """A query longer than the cap is searched as its first `FORM_TEMPLATE_QUERY_MAX`

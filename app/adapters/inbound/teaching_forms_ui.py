@@ -220,7 +220,11 @@ def create_teaching_forms_ui_routes(
                 return render_form_template_no_match(query)
             return EmptyState("No form templates", "Create form templates to see them here.")
         if query:
-            return Div(render_form_template_match_count(len(rows), query), _cards(rows))
+            # A search that answered the most it may has not said how many match.
+            capped = len(rows) == TEMPLATE_LIST_LIMIT
+            return Div(
+                render_form_template_match_count(len(rows), query, capped=capped), _cards(rows)
+            )
         return _cards(rows)
 
     # ==================================================================
