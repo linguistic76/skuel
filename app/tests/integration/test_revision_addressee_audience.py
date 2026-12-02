@@ -24,7 +24,8 @@ Measured here, at every reader that answers a revision:
   over several kinds leaves revisions out without naming them as failed;
 - a share link neither grants a revision nor takes it away: with S's link to R1 deleted S
   still reads R1, and with a link from X to R1 X still reads nothing;
-- S's faceted row carries S's own turn-in against R1 and no other reader's;
+- S's faceted row carries R1's turn-ins: S's own, and the owner's when the owner turns in
+  against R1 (a named residual); the door a student reaches sends none of it;
 - the three by-uid doors answer the owner and the addressee 200, and a stranger and a uid
   that names nothing the same 404.
 
@@ -611,29 +612,89 @@ async def test_a_share_link_neither_grants_a_revision_nor_takes_it_away(world: W
         )
 
 
-async def test_the_students_faceted_row_carries_their_own_turn_in_and_no_one_elses(
-    world: World,
-) -> None:
+async def _turn_ins_in_the_students_row(world: World) -> dict[str, str]:
+    """The `submissions` neighbours S's faceted row for R1 carries: entry uid -> its owner."""
     request = SearchRequest(
         query_text=TOKEN, entity_types=[EntityType.REVISED_EXERCISE], user_uid=UIDS["S"]
     )
     found = await world.services.search_router.faceted_search(request, UIDS["S"])
-    assert found.is_ok
+    assert found.is_ok, found
     rows = {row["uid"]: row for row in found.value.results}
-    r1 = rows[world.revisions["R1"]]
-    submissions = r1["_graph_context"]["submissions"]
-
-    assert [s["submissions_uid"] for s in submissions] == [world.entries["S/R1"]]
+    uids = [
+        s["submissions_uid"] for s in rows[world.revisions["R1"]]["_graph_context"]["submissions"]
+    ]
     owners = await _run(
         world.driver,
-        "UNWIND $uids AS u MATCH (e:Entity {uid: u}) RETURN e.user_uid AS owner",
-        uids=[
-            s["submissions_uid"]
-            for row in found.value.results
-            for s in row["_graph_context"]["submissions"]
-        ],
+        "UNWIND $uids AS u MATCH (e:Entity {uid: u}) RETURN e.uid AS uid, e.user_uid AS owner",
+        uids=uids,
     )
-    assert {o["owner"] for o in owners} == {UIDS["S"]}
+    assert len(owners) == len(uids)
+    return {str(o["uid"]): str(o["owner"]) for o in owners}
+
+
+async def test_the_students_faceted_row_carries_every_turn_in_against_the_revision(
+    world: World,
+) -> None:
+    """S's faceted row for R1 carries R1's `submissions` neighbours: S's own turn-in, and any
+    other. The revision's owner may turn in against it too — the turn-in door admits a
+    revision's owner as well as its addressee — and the `submissions` enrichment reads no
+    owner, so S's row then carries T's entry, its uid and title. That is a residual
+    (docs/roadmap/activity-links-registered-residuals.md § 7), held here so a wall on the
+    enrichment turns this test red on purpose. No door sends a revision's faceted row: the
+    next test pins that the door a student reaches carries none of it."""
+    r1 = world.revisions["R1"]
+    assert await _turn_ins_in_the_students_row(world) == {world.entries["S/R1"]: UIDS["S"]}
+
+    answered = await world.clients["T"].post(
+        "/api/user-entries/upload",
+        files={"file": ("t-own.md", f"{MARK} the teacher's own answer".encode(), "text/markdown")},
+        data={"fulfills_exercise_uid": r1},
+    )
+    assert answered.status_code == 201, answered.text
+    owners_entry = str(answered.json()["user_entry"]["uid"])
+    try:
+        assert await _turn_ins_in_the_students_row(world) == {
+            world.entries["S/R1"]: UIDS["S"],
+            owners_entry: UIDS["T"],
+        }
+    finally:
+        # Left in place, T's entry would be one more `submissions` neighbour of R1 for every
+        # later faceted read of a revision. Of the tests after this one, only the door test
+        # reads those neighbours (its control, which asks only that S's turn-in is among
+        # them); R3's and the three doors' read none. It is removed so the world stays the
+        # one the doors wrote.
+        await _run(
+            world.driver,
+            """
+            MATCH (e:Entity {uid: $uid})
+            OPTIONAL MATCH (e)-[:HAS_CONTENT]->(c)
+            OPTIONAL MATCH (c)-[:HAS_CHUNK]->(k)
+            DETACH DELETE k, c, e
+            """,
+            uid=owners_entry,
+        )
+    assert await _turn_ins_in_the_students_row(world) == {world.entries["S/R1"]: UIDS["S"]}
+
+
+async def test_the_door_a_student_reaches_sends_no_turn_in_of_a_revision(world: World) -> None:
+    """`POST /api/search/unified`, the one door that searches revisions for a student, sends no
+    revision's graph neighbours: no `_graph_context` anywhere in the body, and no turn-in
+    against a revision, for one kind and for the sweep. The entries it does name are each
+    returned revision's own `submission_uid` — the submission the revision answers, the
+    student's own — carried by `top_results`, which holds the whole revision. The control is
+    the faceted row, which carries S's turn-in against R1."""
+    assert world.entries["S/R1"] in await _turn_ins_in_the_students_row(world)
+
+    for entity_types in ("revised_exercise", ""):
+        data = {"query": TOKEN, **({"entity_types": entity_types} if entity_types else {})}
+        response = await world.clients["S"].post("/api/search/unified", data=data)
+        assert response.status_code == 200, response.text
+        rows = {row["uid"]: row for row in response.json()["results_by_domain"]["revised_exercise"]}
+        assert set(rows) == {world.revisions["R1"], world.revisions["R3"]}, entity_types
+        assert "_graph_context" not in response.text, entity_types
+        named = {name for name, uid in world.entries.items() if uid in response.text}
+        # R1 answers S's EX1 turn-in and R3 S's EX2 turn-in: S's own; never S/R1.
+        assert named == {"S/EX1", "S/EX2"}, (entity_types, named)
 
 
 async def test_another_teachers_revision_is_found_by_its_student_and_not_by_this_teacher(

@@ -1,6 +1,6 @@
 ---
 title: "Activity Links Arc — Registered Residuals"
-updated: 2026-12-01
+updated: 2026-12-02
 status: "registered"
 registered: "2026-10-04 to 2026-10-08 (the censuses of Activity Links arc PRs 1c–5)"
 trigger: "the next touch of the subsystem an item names (each item carries its file and line), or the quarterly review walk"
@@ -196,7 +196,12 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
 
    Two hand-written patterns are live without one. `ExerciseService`'s config lists every
    submission's uid and title under `submissions`, whoever wrote it; `RevisedExerciseService`'s
-   lists the entries that answer a revision. No caller names either type to the faceted search. It
+   lists the entries that answer a revision. Those include its owner's own turn-in (the turn-in
+   door admits a revision's owner as well as its addressee), and a revision's search answers its
+   addressee too (ADR-085 §2), so the student's faceted row for a revision carries the teacher's
+   entry, uid and title; no door sends a revision's faceted row — the unified door's revision row
+   carries no `_graph_context` (`tests/integration/test_revision_addressee_audience.py`). No
+   caller names either type to the faceted search. It
    has five: `/api/explore/search` and `/explore/library/content` (the library's two types,
    item 28), `/search/results` (narrowed to its page's seven types by `scope_to_search_page`),
    `intelligent_search` (the six Activity domains, by `domain`), and the offline script
