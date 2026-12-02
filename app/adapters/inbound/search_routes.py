@@ -64,11 +64,11 @@ logger = get_logger("skuel.routes.search")
 # /search RESULT SCOPE
 # ============================================================================
 
-# What `/search` searches: the 6 Activity Domains + Ku — your lived activity,
-# plus the knowledge behind it. Excluded deliberately: PATH_STEP and
-# LEARNING_PATH (the /explore/library catalog carries Ku + PathStep with richer
-# facets; LPs are navigated from /learning-paths, not searched), and EXERCISE /
-# REVISED_EXERCISE / USER_ENTRY (learning output, whose home is the profile hub).
+# What `/search` searches with no Type chosen: the 6 Activity Domains + Ku —
+# your lived activity, plus the knowledge behind it. Excluded deliberately:
+# PATH_STEP and LEARNING_PATH (the /explore/library catalog carries Ku + PathStep
+# with richer facets; LPs are navigated from /learning-paths, not searched), and
+# EXERCISE / USER_ENTRY (learning output, whose home is the profile hub).
 #
 # The scope lives HERE, at the entry point, and not in SearchRouter's shared
 # sweep default: /explore and /explore/library share `faceted_search` and must
@@ -84,6 +84,14 @@ SEARCH_PAGE_ENTITY_TYPES: tuple[EntityType, ...] = (
     EntityType.PRINCIPLE,
     EntityType.KU,
 )
+
+# Kinds `/search` searches only when the Type names them, never with no Type:
+# the revised exercises the reader may read (the ones they sent, or the ones
+# addressed to them — OWNER_OR_ADDRESSEE). With nothing typed the Type lists
+# them all. The search with no Type stays the seven kinds above: its scored
+# text sweep would carry none of what a revision's card shows, and it would
+# send one more statement on every keystroke for every reader.
+SEARCH_PAGE_NAMED_ONLY: tuple[EntityType, ...] = (EntityType.REVISED_EXERCISE,)
 
 
 # The facet vocabularies follow the result scope, or the facets lie: a NOUS
@@ -114,22 +122,39 @@ def scope_to_search_page(request: SearchRequest) -> SearchRequest:
     just the filter, which is why this narrows the request rather than only the
     dropdown.
 
-    An entity type outside the scope narrows the page to nothing, so it is
-    dropped and the full scope applies — the same way the form boundary already
-    treats an unrecognized one (`SearchRequest.from_form_params` parses it to no
-    filter at all).
+    A type the request names is kept when it is in the scope or in
+    ``SEARCH_PAGE_NAMED_ONLY``; a request that names none gets the scope alone.
+    An entity type outside both narrows the page to nothing, so it is dropped
+    and the full scope applies — the same way the form boundary already treats
+    an unrecognized one (`SearchRequest.from_form_params` parses it to no filter
+    at all).
 
     Emits canonical `EntityType` values: `entity_types` is a machine channel,
     and `use_enum_values=True` means a validated request carries value strings.
     """
     in_scope = [entity_type.value for entity_type in SEARCH_PAGE_ENTITY_TYPES]
-    allowed = frozenset(in_scope)
+    allowed = frozenset(in_scope) | {entity_type.value for entity_type in SEARCH_PAGE_NAMED_ONLY}
     requested = [
         parsed.value
         for raw in request.entity_types
         if (parsed := EntityType.from_string(str(raw))) is not None and parsed.value in allowed
     ]
     return request.model_copy(update={"entity_types": requested or in_scope})
+
+
+def _kind_listed_whole(request: SearchRequest) -> str | None:
+    """The kind a scoped `/search` request lists whole, or None.
+
+    A request lists a kind whole when it names that one Type and nothing else
+    narrows it: no query text, no property facet, no relationship flag, no tag.
+    The results page says so when such a list is empty.
+    """
+    if len(request.entity_types) != 1:
+        return None
+    if request.model_copy(update={"entity_types": []}).has_any_criteria():
+        return None
+    parsed = EntityType.from_string(str(request.entity_types[0]))
+    return parsed.value if parsed is not None else None
 
 
 def _read_entity_types(value: str) -> Result[list[EntityType | NonKuDomain]]:
@@ -318,6 +343,8 @@ def create_search_api_routes(
         ready_to_review: str | None = None,
         # Semantic search filter
         enable_semantic_boost: str | None = None,
+        # A revised exercise's progress: "to_do" or "turned_in"
+        revision_state: str | None = None,
     ) -> FT | Response:
         """Execute search and return HTML results. Requires authentication.
 
@@ -376,6 +403,7 @@ def create_search_api_routes(
                 viewed_not_mastered=viewed_not_mastered,
                 ready_to_review=ready_to_review,
                 enable_semantic_boost=enable_semantic_boost,
+                revision_state=revision_state,
                 limit=limit,
             )
         except ValueError as e:
@@ -403,7 +431,9 @@ def create_search_api_routes(
             return render_search_error(f"Search error: {result.expect_error().display_message}")
 
         # Render results
-        return render_search_results(result.value)
+        return render_search_results(
+            result.value, viewer_uid=user_uid, listed_kind=_kind_listed_whole(search_request)
+        )
 
     # ========================================================================
     # UNIFIED SEARCH API ENDPOINT

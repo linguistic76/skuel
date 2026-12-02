@@ -1,10 +1,10 @@
 ---
 title: "Domain-level fulltext-first text search (D1(b) follow-on)"
-updated: 2026-11-30
+updated: 2026-12-02
 status: "ruled deferred (twice)"
 registered: 2026-08-16
 ruled: 2026-08-25
-trigger: "a consumer wants relevance-ranked text search for the domains left on /search — the 6 Activity Domains + Ku"
+trigger: "a consumer wants relevance-ranked text search for the domains left on /search — the seven kinds (the 6 Activity Domains + Ku), and revised exercises by Type"
 check: "product need; read both rulings first — scope INVERTED, the OWNER_ONLY blocker is already closed"
 ---
 
@@ -156,9 +156,11 @@ ranking work visible.
 
 **Enable when** (unchanged in kind, sharpened in target): a consumer wants relevance-ranked
 text search for the domains that remain on `/search` after the facet redesign — **the six
-Activity Domains and Ku**, which since #1155 is the whole surface: UserEntry, Exercise and
-RevisedExercise were ruled off it (see `done/search-facet-redesign.md` ruling 2). The
+Activity Domains and Ku**, which since #1155 is the search with no Type: UserEntry, Exercise and
+RevisedExercise were ruled off it (see `done/search-facet-redesign.md` ruling 2), and
+RevisedExercise has since come back by Type alone (`SEARCH_PAGE_NAMED_ONLY`), where Relevance
+falls back to its `search_order_by DESC` (newest first), as for the Activity Domains. The
 rule, not the list, is the contract: every domain visible on `/search` is either in D1(b)'s
-scope or has Relevance disabled for it — so a domain re-added to the page re-opens this,
-and the same rule applies to whatever profile-side surface those three land on. Product
-need, not a data threshold.
+scope or has Relevance disabled for it — so a domain re-added to the page re-opens this
+(revised exercises included), and the same rule applies to whatever profile-side surface
+UserEntry and Exercise land on. Product need, not a data threshold.

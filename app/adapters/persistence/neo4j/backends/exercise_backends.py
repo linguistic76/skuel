@@ -21,6 +21,9 @@ from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     asks_teacher,
     superseded_copy_bindings,
 )
+from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
+    build_addressee_turned_in,
+)
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import SearchVisibility
@@ -411,7 +414,35 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
     - list_for_student           — Query revisions targeting a student
     - get_by_report_uid          — The revision answering one report
     - get_revision_chain         — Query all revisions of an original exercise
+
+    Its faceted search (the `/search` page's Type) also matches the query text on
+    the title of the exercise a revision revises, and reads each row's facts for
+    its card: whether its addressee has turned in against it, and the names of
+    the teacher who sent it and the student it is addressed to.
     """
+
+    def _faceted_text_match(self, entity_alias: str) -> str | None:
+        """The query text matches the title of the exercise the revision revises."""
+        return (
+            f"EXISTS {{ MATCH ({entity_alias})-[:{RelationshipName.REVISES_EXERCISE.value}]->"
+            "(revised:Entity) WHERE toLower(revised.title) CONTAINS $query_text }"
+        )
+
+    def _faceted_row_facts(self, entity_alias: str) -> str | None:
+        """Each revision row's card facts: ``addressee_turned_in``, ``owner_name``,
+        ``addressee_name``.
+
+        ``addressee_turned_in`` counts the addressee's own turn-in alone
+        (``build_addressee_turned_in``). A name is the user's display name, else
+        their title; ``null`` when the user is gone.
+        """
+        return (
+            f"{{addressee_turned_in: {build_addressee_turned_in(entity_alias)}, "
+            f"owner_name: COLLECT {{ MATCH (owner:User {{uid: {entity_alias}.user_uid}}) "
+            "RETURN coalesce(owner.display_name, owner.title) }[0], "
+            f"addressee_name: COLLECT {{ MATCH (addressee:User {{uid: {entity_alias}.student_uid}}) "
+            "RETURN coalesce(addressee.display_name, addressee.title) }[0]}"
+        )
 
     @safe_backend_operation("list_for_student")
     async def list_for_student(

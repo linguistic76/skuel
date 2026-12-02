@@ -936,8 +936,9 @@
          * Manages the two scope facets and dynamic filter visibility.
          *
          * /search has TWO scope controls and they are mutually exclusive:
-         * **Type** (the 6 Activity Domains) and **Nous** (the topic vocabulary,
-         * which is how Ku is reached). Choosing either disables the other — see
+         * **Type** (the 6 Activity Domains, and revised exercises) and **Nous**
+         * (the topic vocabulary, which is how Ku is reached). Choosing either
+         * disables the other — see
          * `isKnowledgeMode` for why their intersection is empty by construction.
          *
          * @returns {Object} Alpine.js component
@@ -969,9 +970,9 @@
 
                 // Entity type to filter group mapping. Values are canonical
                 // EntityType values, per the emission rule (aliases like 'ps'
-                // are input-only). 'common' and 'knowledge' are MARKERS — no
-                // control is named either; every other entry is a field name
-                // that isFilterVisible() reveals.
+                // are input-only). 'common', 'knowledge' and 'revision' are
+                // MARKERS — no control is named any of them; every other entry
+                // is a field name that isFilterVisible() reveals.
                 //
                 // path_step / learning_path / user_entry are gone: they left
                 // both the /search results (SEARCH_PAGE_ENTITY_TYPES, PR #1155)
@@ -993,7 +994,10 @@
                     'event': ['common', 'status', 'priority', 'event_type'],
                     'choice': ['common', 'status', 'urgency'],
                     'principle': ['common', 'status', 'strength'],
-                    'ku': ['knowledge', 'sel_category', 'learning_level', 'content_type', 'educational_level']
+                    'ku': ['knowledge', 'sel_category', 'learning_level', 'content_type', 'educational_level'],
+                    // 'revision' is a MARKER like the two above (it names no control):
+                    // contextFilterLabel reads it to title the row "Revision Filters".
+                    'revised_exercise': ['revision', 'revision_state']
                 },
 
                 // Computed: a NOUS topic is chosen, so the surface is scoped to
@@ -1035,6 +1039,7 @@
                 // the drift a fourth vocabulary site invites.
                 get contextFilterLabel() {
                     if (!this.showContextFilters) return 'Filters';
+                    if (this.isFilterVisible('revision')) return 'Revision Filters';
                     return this.isFilterVisible('knowledge') ? 'Knowledge Filters' : 'Activity Filters';
                 },
 

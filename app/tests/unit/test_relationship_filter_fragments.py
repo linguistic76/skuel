@@ -42,7 +42,15 @@ FLAG_SIGNATURES: dict[str, str] = {
     "not_yet_viewed": "[:VIEWED|IN_PROGRESS|MASTERED]->(entity)",
     "viewed_not_mastered": "[:VIEWED|IN_PROGRESS]->(entity)",
     "ready_to_review": "[m:MASTERED]->(entity)",
+    # A revised exercise's progress: its ADDRESSEE's turn-in, whoever reads it.
+    "revision_to_do": "NOT EXISTS { MATCH (turn_in:Entity)",
+    "revision_turned_in": "WHERE turn_in.user_uid = entity.student_uid",
 }
+
+# The flags that read the revision's addressee, not the reader: a teacher reads whether
+# the student has turned in.
+ADDRESSEE_FLAGS = frozenset({"revision_to_do", "revision_turned_in"})
+READER_FLAGS = [flag for flag in FLAG_SIGNATURES if flag not in ADDRESSEE_FLAGS]
 
 
 class TestRelationshipFilterFragments:
@@ -65,11 +73,18 @@ class TestRelationshipFilterFragments:
         assert len(fragments) == 1
         assert FLAG_SIGNATURES[flag] in fragments[0]
 
-    @pytest.mark.parametrize("flag", list(FLAG_SIGNATURES))
+    @pytest.mark.parametrize("flag", READER_FLAGS)
     def test_user_uid_is_a_query_param_placeholder(self, flag: str) -> None:
         """Fragments reference $user_uid (filled at execution), never a literal user."""
         fragments = build_relationship_filter_fragments(RelationshipFilters(**{flag: True}))
         assert "$user_uid" in fragments[0]
+
+    @pytest.mark.parametrize("flag", sorted(ADDRESSEE_FLAGS))
+    def test_a_revision_flag_reads_the_addressee_not_the_reader(self, flag: str) -> None:
+        """A revision's progress is its addressee's turn-in, the same to its teacher."""
+        (fragment,) = build_relationship_filter_fragments(RelationshipFilters(**{flag: True}))
+        assert "entity.student_uid" in fragment
+        assert "$user_uid" not in fragment
 
     @pytest.mark.parametrize("flag", list(FLAG_SIGNATURES))
     def test_anchor_is_entity_not_ku(self, flag: str) -> None:

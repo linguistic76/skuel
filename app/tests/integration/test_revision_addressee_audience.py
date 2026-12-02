@@ -25,7 +25,9 @@ Measured here, at every reader that answers a revision:
 - a share link neither grants a revision nor takes it away: with S's link to R1 deleted S
   still reads R1, and with a link from X to R1 X still reads nothing;
 - S's faceted row carries R1's turn-ins: S's own, and the owner's when the owner turns in
-  against R1 (a named residual); the door a student reaches sends none of it;
+  against R1 (a named residual); ``POST /api/search/unified`` sends none of it, and the
+  ``/search`` page, which receives the row, draws none of it
+  (``tests/integration/test_search_page_revisions.py``);
 - the three by-uid doors answer the owner and the addressee 200, and a stranger and a uid
   that names nothing the same 404.
 
@@ -62,6 +64,7 @@ from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import signed_in_client, sync_vault_exercises
 from tests.integration._app_boot import NEEDS_THE_APP
+from tests.integration._revision_rig import send_revision, turn_in
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -141,39 +144,13 @@ async def _run(
 
 
 async def _turn_in(client: httpx.AsyncClient, exercise: str, name: str) -> str:
-    response = await client.post(
-        "/api/user-entries/upload",
-        files={"file": (f"{name}.md", f"{MARK} work {name}".encode(), "text/markdown")},
-        data={
-            "pipeline": "teacher_review",
-            "fulfills_exercise_uid": exercise,
-            "audience": "teachers",
-        },
-    )
-    assert response.status_code == 201, response.text
-    return str(response.json()["user_entry"]["uid"])
+    return await turn_in(client, exercise, name, body=f"{MARK} work {name}")
 
 
 async def _send_revision(
     driver: AsyncDriver, teacher: httpx.AsyncClient, entry: str, name: str
 ) -> str:
-    sent = await teacher.post(
-        f"/api/teaching/review/{entry}/revision",
-        data={"instructions": f"{TOKEN} revise {name}", "fp_count": "0"},
-    )
-    assert sent.status_code == 200, sent.text
-    assert "Revision requested." in html.unescape(sent.text), sent.text
-    rows = await _run(
-        driver,
-        f"""
-        MATCH (r:Entity:RevisedExercise)-[:{RelationshipName.RESPONDS_TO_REPORT.value}]->(:EntryReport)
-              -[:{RelationshipName.REPORT_FOR.value}]->(:Entity {{uid: $entry}})
-        RETURN r.uid AS uid
-        """,
-        entry=entry,
-    )
-    assert len(rows) == 1, rows
-    return str(rows[0]["uid"])
+    return await send_revision(driver, teacher, entry, f"{TOKEN} revise {name}")
 
 
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
@@ -640,8 +617,10 @@ async def test_the_students_faceted_row_carries_every_turn_in_against_the_revisi
     revision's owner as well as its addressee — and the `submissions` enrichment reads no
     owner, so S's row then carries T's entry, its uid and title. That is a residual
     (docs/roadmap/activity-links-registered-residuals.md § 7), held here so a wall on the
-    enrichment turns this test red on purpose. No door sends a revision's faceted row: the
-    next test pins that the door a student reaches carries none of it."""
+    enrichment turns this test red on purpose. The `/search` page receives this row when
+    its Type is revised exercises and draws none of its turn-ins
+    (tests/integration/test_search_page_revisions.py); the next test pins that the unified
+    door sends none of them."""
     r1 = world.revisions["R1"]
     assert await _turn_ins_in_the_students_row(world) == {world.entries["S/R1"]: UIDS["S"]}
 
@@ -677,7 +656,7 @@ async def test_the_students_faceted_row_carries_every_turn_in_against_the_revisi
 
 
 async def test_the_door_a_student_reaches_sends_no_turn_in_of_a_revision(world: World) -> None:
-    """`POST /api/search/unified`, the one door that searches revisions for a student, sends no
+    """`POST /api/search/unified`, the JSON door that searches revisions for a student, sends no
     revision's graph neighbours: no `_graph_context` anywhere in the body, and no turn-in
     against a revision, for one kind and for the sweep. The entries it does name are each
     returned revision's own `submission_uid` — the submission the revision answers, the

@@ -563,7 +563,8 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
 
         Returns:
             Result[list[dict]]: One dict per entity, stamped ``_domain``; it carries
-            ``_graph_context`` when the config names ``graph_enrichment_patterns``
+            ``_graph_context`` when the config names ``graph_enrichment_patterns``,
+            and ``_row_facts`` when the domain's backend reads facts about each row
         """
         config_result = self._ensure_configured_for_search()
         if config_result.is_error:
@@ -636,6 +637,11 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
 
             if graph_context:
                 result_dict["_graph_context"] = graph_context
+
+            # Facts the domain's backend read about the row in the same statement
+            row_facts = record.get("row_facts")
+            if isinstance(row_facts, dict):
+                result_dict["_row_facts"] = dict(row_facts)
 
             results.append(result_dict)
 

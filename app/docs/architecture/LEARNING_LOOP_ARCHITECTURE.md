@@ -554,7 +554,11 @@ its by-uid read (the owner or the addressee, `OWNER_OR_ADDRESSEE`, ADR-085 §2),
 list (`my-revisions`, `list_for_student`), and `pending_revised_exercises` on UserContext (read
 by `SUBMISSION_STATS_QUERY`, beside the MEGA-QUERY), which `get_ready_to_work_on_today()`
 surfaces at Priority 2.3. The exchange thread and the report page reach it through the
-student's own entry and report. The write also creates a `SHARES_WITH {role: 'student'}` from the student to the
+student's own entry and report. The `/search` page finds it when its Type is "Revised
+exercises": the list of every revision its reader may read (the teacher's own too), each card
+saying whether its student has turned in against it — counted from the student's own turn-in
+alone, read in the search's statement — and a Progress control narrowing to "To do" or "Turned
+in" ([SEARCH_ARCHITECTURE § Revised exercises on `/search`](SEARCH_ARCHITECTURE.md#revised-exercises-on-search)). The write also creates a `SHARES_WITH {role: 'student'}` from the student to the
 RevisedExercise, and no read consults it: the Shared page lists user entries and form submissions
 only (ADR-088 §1), and no search or by-uid read of a revision consults a share link.
 `/api/revised-exercises/for-student` scopes results to revisions owned by the requesting teacher.

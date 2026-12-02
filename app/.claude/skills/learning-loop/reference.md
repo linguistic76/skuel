@@ -616,7 +616,8 @@ PathStep → Exercise v1 → UserEntry v1 → EntryReport v1
 **Key design:**
 - Inherits `UserOwnedEntity` (NOT Curriculum) — needs `user_uid` but not 21 Curriculum fields
 - `ContentOrigin.USER_CREATED` — teacher-authored content targeted at a specific student, not shared curriculum
-- Teacher-owned, student-targeted (student visibility via `student_uid` field)
+- Teacher-owned, student-targeted (student visibility via `student_uid` field: its search and by-uid read answer the owner and the addressee, `OWNER_OR_ADDRESSEE`)
+- Found on `/search` by Type ("Revised exercises"): each card says whether its student has turned in against it ("To do" / "Turned in"), counted from the student's own turn-in alone (`build_addressee_turned_in`), and the Progress control narrows to one state — SEARCH_ARCHITECTURE § Revised exercises on `/search`
 - `revision_number` auto-determined per-(exercise, student): `max(existing for the pair) + 1` — never a global per-exercise count, never `len + 1` (duplicate ordinals after deletions), computed by the one writer, the atomic `create_report_and_revised_exercise` Cypher
 - `feedback_points: tuple[FeedbackPoint, ...]` — typed feedback using `FeedbackCategory` enum (ACCURACY, COMPLETENESS, DEPTH, CLARITY, APPLICATION, METHODOLOGY) + free-text detail. Enables pattern tracking across submissions.
 - `expected_modality` and `submission_uid` resolved by the write from the original exercise and the entry — the teacher doesn't provide these
@@ -635,6 +636,9 @@ await backend.get_revision_chain(exercise_uid, teacher_uid, student_uid=None)
 #   out-of-classroom reads return an empty chain, identical to a missing exercise
 await backend.get_by_report_uid(report_uid)                # Lookup RevisedExercise by report
 await backend.list_for_student(student_uid, teacher_uid=None)
+# Its faceted search (the /search Type) also matches the revised exercise's title
+# (_faceted_text_match) and reads each row's facts for the card in the same statement
+# (_faceted_row_facts: addressee_turned_in, owner_name, addressee_name)
 
 # EntryReportBackend — the one revision write (the review page)
 await entry_report_backend.create_report_and_revised_exercise(params, re_entity)

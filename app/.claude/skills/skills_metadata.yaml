@@ -117,7 +117,7 @@ skills:
 
   - name: chartjs
     description: Chart.js data visualization in SKUEL
-    last_reviewed: "2026-11-03"
+    last_reviewed: "2026-12-02"
     foundation: []
     dependencies: []
     library_package: null  # Vendored static file

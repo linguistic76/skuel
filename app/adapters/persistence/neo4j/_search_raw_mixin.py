@@ -346,6 +346,21 @@ class _SearchRawMixin[T: DomainModelProtocol]:
             result = await session.run(cypher_query, params)
             return Result.ok(await result.data())
 
+    def _faceted_row_facts(self, entity_alias: str) -> str | None:  # noqa: ARG002 — the hook a backend overrides
+        """A map expression of facts about each row, read in the faceted statement.
+
+        ``faceted_search_raw`` returns it as ``row_facts`` beside each entity. None —
+        every backend but the one that overrides it — returns none.
+        """
+        return None
+
+    def _faceted_text_match(self, entity_alias: str) -> str | None:  # noqa: ARG002 — the hook a backend overrides
+        """One more boolean the query text may match, ORed with the search fields.
+
+        It reads ``$query_text`` (lower-cased). None adds none.
+        """
+        return None
+
     @safe_backend_operation("faceted_search_raw")
     async def faceted_search_raw(
         self,
@@ -394,8 +409,13 @@ class _SearchRawMixin[T: DomainModelProtocol]:
             ownership_property: The domain's declared ownership property
                 (DomainConfig.ownership_property) for the OWNER_ONLY clause
 
+        The query text also matches ``_faceted_text_match`` when the backend names one,
+        and each record carries ``row_facts`` when the backend reads any
+        (``_faceted_row_facts``) — both in this same statement.
+
         Returns:
-            Result[list[dict]]: Records with entity data and enrichment collections
+            Result[list[dict]]: Records with entity data, enrichment collections and,
+            for a backend that reads them, its ``row_facts``
         """
         from adapters.persistence.neo4j.query.cypher import (
             build_relationship_filter_fragments,
@@ -461,6 +481,9 @@ class _SearchRawMixin[T: DomainModelProtocol]:
             text_conditions = [
                 f"toLower(entity.{field}) CONTAINS $query_text" for field in search_fields
             ]
+            text_match = self._faceted_text_match("entity")
+            if text_match:
+                text_conditions.append(text_match)
             if text_conditions:
                 where_clauses.append(f"({' OR '.join(text_conditions)})")
 
@@ -503,6 +526,9 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         # 7. RETURN clause
         return_fields = ["entity"]
         return_fields.extend(enrichment_returns)
+        row_facts = self._faceted_row_facts("entity")
+        if row_facts:
+            return_fields.append(f"{row_facts} AS row_facts")
         cypher_parts.append(f"RETURN {', '.join(return_fields)}")
 
         # 8. Ordering + pagination window. The sort field is interpolated, so

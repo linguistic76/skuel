@@ -8,16 +8,17 @@ cross-domain sweep default (every searchable domain except UserEntry). Ruling 1
 of that arc — **removal is from the RESULTS, not just the filter** — is what
 these tests pin: an unfiltered
 `/search` must not return a PathStep, LearningPath, Exercise, RevisedExercise
-or UserEntry that no facet on the page can filter to or away.
+or UserEntry that no facet on the page can filter to or away. A revised exercise
+is returned only when the Type names it (`SEARCH_PAGE_NAMED_ONLY`).
 
 The negative control is `/explore/library`, which shares `faceted_search` and
 must keep its merged Ku + PathStep catalog — including the lesson-body half.
 
 Section 6 covers the second rung: the Type dropdown and its JS facet-group map.
-The type vocabulary lives in THREE sites — `SEARCH_PAGE_ENTITY_TYPES` here,
-`_ENTITY_TYPE_OPTIONS` (`ui/search/components.py`) and `entityTypeFilters`
-(`static/js/skuel.js`) — and each is derived from the scope rather than typed
-out again, so a fourth type cannot arrive in one site alone.
+The type vocabulary lives in THREE sites — `SEARCH_PAGE_ENTITY_TYPES` (with
+`SEARCH_PAGE_NAMED_ONLY`) here, `_ENTITY_TYPE_OPTIONS` (`ui/search/components.py`)
+and `entityTypeFilters` (`static/js/skuel.js`) — and each is derived from the
+scope rather than typed out again, so a type cannot arrive in one site alone.
 
 Section 8 covers the fourth rung: the facet vocabularies. They must follow the
 result scope or the facets lie — a NOUS sub-topic authored only on a PathStep is
@@ -50,6 +51,7 @@ from adapters.inbound.explore_ui import _library_search_request
 from adapters.inbound.search_routes import (
     SEARCH_PAGE_ENTITY_TYPES,
     SEARCH_PAGE_FACET_DOMAINS,
+    SEARCH_PAGE_NAMED_ONLY,
     create_search_api_routes,
     scope_to_search_page,
 )
@@ -68,10 +70,12 @@ from ui.search.components import (
     _render_filter_panel,
 )
 
-# The types /search must never return. DERIVED from the router's searchable set
-# minus the page scope rather than typed out, so promoting a new domain to
-# _SEARCHABLE_DOMAINS lands here instead of silently widening the page.
+# The types /search never returns without a Type naming them. DERIVED from the
+# router's searchable set minus the page scope rather than typed out, so promoting
+# a new domain to _SEARCHABLE_DOMAINS lands here instead of silently widening the page.
 EXCLUDED_TYPES = frozenset(SearchRouter._SEARCHABLE_DOMAINS) - frozenset(SEARCH_PAGE_ENTITY_TYPES)
+# Of those, the types /search never returns at all: no Type names them either.
+REFUSED_TYPES = EXCLUDED_TYPES - frozenset(SEARCH_PAGE_NAMED_ONLY)
 
 SCOPE_VALUES = [entity_type.value for entity_type in SEARCH_PAGE_ENTITY_TYPES]
 
@@ -137,7 +141,7 @@ class TestSearchPageScope:
             EntityType.KU,
         }
 
-    def test_excluded_types_are_exactly_the_five_ruled_off_the_page(self) -> None:
+    def test_excluded_types_are_exactly_the_five_ruled_off_the_plain_search(self) -> None:
         assert {
             EntityType.PATH_STEP,
             EntityType.LEARNING_PATH,
@@ -145,6 +149,20 @@ class TestSearchPageScope:
             EntityType.REVISED_EXERCISE,
             EntityType.USER_ENTRY,
         } == EXCLUDED_TYPES
+
+    def test_revised_exercises_are_searched_only_when_the_type_names_them(self) -> None:
+        assert SEARCH_PAGE_NAMED_ONLY == (EntityType.REVISED_EXERCISE,)
+        assert not set(SEARCH_PAGE_NAMED_ONLY) & set(SEARCH_PAGE_ENTITY_TYPES)
+
+    def test_a_named_revised_exercise_type_is_kept(self) -> None:
+        named = SearchRequest(entity_types=[EntityType.REVISED_EXERCISE])
+
+        assert scope_to_search_page(named).entity_types == [EntityType.REVISED_EXERCISE.value]
+
+    def test_the_unfiltered_scope_never_holds_a_named_only_kind(self) -> None:
+        scoped = scope_to_search_page(SearchRequest(query_text="breath"))
+
+        assert not set(scoped.entity_types) & {kind.value for kind in SEARCH_PAGE_NAMED_ONLY}
 
     def test_unfiltered_request_gets_the_whole_scope(self) -> None:
         scoped = scope_to_search_page(SearchRequest(query_text="breath"))
@@ -156,7 +174,7 @@ class TestSearchPageScope:
 
         assert scoped.entity_types == [EntityType.TASK.value]
 
-    @pytest.mark.parametrize("excluded", sorted(EXCLUDED_TYPES))
+    @pytest.mark.parametrize("excluded", sorted(REFUSED_TYPES))
     def test_out_of_scope_filter_falls_back_to_the_scope(self, excluded: EntityType) -> None:
         # A hand-crafted ?entity_type= once PR-2 drops the dropdown option.
         # Narrowing to nothing would be a silent empty page, so it is dropped —
@@ -165,7 +183,7 @@ class TestSearchPageScope:
 
         assert scoped.entity_types == SCOPE_VALUES
 
-    @pytest.mark.parametrize("excluded", sorted(EXCLUDED_TYPES))
+    @pytest.mark.parametrize("excluded", sorted(REFUSED_TYPES))
     def test_no_excluded_type_ever_survives_scoping(self, excluded: EntityType) -> None:
         for request in (
             SearchRequest(query_text="breath"),
@@ -544,17 +562,25 @@ DROPDOWN_VALUES = [value for value, _ in _ENTITY_TYPE_OPTIONS if value]
 
 
 class TestDropdownVocabulary:
-    def test_dropdown_is_the_scope_minus_ku(self) -> None:
+    def test_dropdown_is_the_scope_minus_ku_plus_the_named_only_kinds(self) -> None:
         # Ku stays a live RESULT type (it is in SEARCH_PAGE_ENTITY_TYPES) but
-        # leaves the Type dropdown — it is reached through the Nous facet.
-        assert set(DROPDOWN_VALUES) == {
-            entity_type.value for entity_type in SEARCH_PAGE_ENTITY_TYPES
-        } - {EntityType.KU.value}
+        # leaves the Type dropdown — it is reached through the Nous facet. The
+        # named-only kinds are searched through this dropdown alone.
+        assert set(DROPDOWN_VALUES) == (
+            {entity_type.value for entity_type in SEARCH_PAGE_ENTITY_TYPES} - {EntityType.KU.value}
+        ) | {entity_type.value for entity_type in SEARCH_PAGE_NAMED_ONLY}
 
     def test_dropdown_offers_no_type_the_page_refuses(self) -> None:
         # The failure this pins is the one PR-1 left open: an option whose value
         # the route drops, so choosing it silently returns the whole page scope.
-        assert not set(DROPDOWN_VALUES) & {excluded.value for excluded in EXCLUDED_TYPES}
+        assert not set(DROPDOWN_VALUES) & {refused.value for refused in REFUSED_TYPES}
+
+    def test_every_dropdown_option_survives_scoping_as_itself(self) -> None:
+        for value in DROPDOWN_VALUES:
+            entity_type = EntityType.from_string(value)
+            assert entity_type is not None
+            scoped = scope_to_search_page(SearchRequest(entity_types=[entity_type]))
+            assert scoped.entity_types == [value]
 
     def test_dropdown_keeps_an_all_types_option_first(self) -> None:
         assert _ENTITY_TYPE_OPTIONS[0][0] == ""
@@ -572,7 +598,7 @@ class TestDropdownVocabulary:
         assert _entity_type_filter_keys() == set(DROPDOWN_VALUES) | {EntityType.KU.value}
 
     def test_js_facet_map_names_no_type_off_the_page(self) -> None:
-        assert not _entity_type_filter_keys() & {excluded.value for excluded in EXCLUDED_TYPES}
+        assert not _entity_type_filter_keys() & {refused.value for refused in REFUSED_TYPES}
 
 
 class TestResultBreakdownChips:
@@ -613,9 +639,9 @@ class TestResultBreakdownChips:
 # 7. Knowledge mode — the NOUS facet is the door the Type dropdown closed
 # ============================================================================
 
-# Markers, not controls: no context column is named either (skuel.js says so —
-# these tests are what make that comment checkable).
-_FILTER_GROUP_MARKERS = {"common", "knowledge"}
+# Markers, not controls: no context column is named any of them (skuel.js says
+# so — these tests are what make that comment checkable).
+_FILTER_GROUP_MARKERS = {"common", "knowledge", "revision"}
 
 _SELECT_RE = re.compile(r'<select\b[^>]*\bname="(\w+)"[^>]*>')
 _VISIBILITY_GROUP_RE = re.compile(r"isFilterVisible\('(\w+)'\)")

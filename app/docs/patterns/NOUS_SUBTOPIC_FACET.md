@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-27
+updated: 2026-12-02
 ---
 
 # `nous_subtopic` Facet — Mechanism
@@ -47,8 +47,9 @@ scope on the curriculum corpus.
   scopes the USER opens and closes; never narrow one of its vocabularies to match what some
   page lists — ruled 2026-08-26).
   `/search` passes `SEARCH_PAGE_FACET_DOMAINS` — derived as the intersection of the
-  merged pair with `SEARCH_PAGE_ENTITY_TYPES`, so the facet scope cannot drift from the
-  result scope; today that is `:Ku` alone. ⚠ A surface must pass the SAME scope to both
+  merged pair with `SEARCH_PAGE_ENTITY_TYPES` (the seven kinds; revised exercises, searched
+  by Type, carry no Nous), so the facet scope cannot drift from the result scope; today that
+  is `:Ku` alone. ⚠ A surface must pass the SAME scope to both
   wrappers: the flat list gates whether the column exists, the map supplies its options,
   and a mismatch renders a column with nothing to offer (gate wider) or hides one whose
   map has entries (gate narrower). See
