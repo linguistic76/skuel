@@ -368,8 +368,9 @@ def render_form_template_search(query: str) -> FT:
 
     As the teacher types it fetches the list's content for the query and swaps it into
     ``#form-template-list`` (the region itself stays, so the after-swap announcer reads the
-    new sentence); Enter does the same. Without JS the form GETs ``/teaching/forms?q=``,
-    which draws the same list.
+    new sentence); Enter does the same. Both sync on the form, so a new request replaces
+    one still in flight, whichever of the two sent it. Without JS the form GETs
+    ``/teaching/forms?q=``, which draws the same list.
     """
     swap: dict[str, Any] = {  # boundary: fasthtml-elements (htmx attributes)
         "hx_get": FORM_TEMPLATE_LIST_FRAGMENT,
@@ -400,6 +401,7 @@ def render_form_template_search(query: str) -> FT:
         role="search",
         id="form-template-search-form",
         hx_trigger="submit",
+        hx_sync="this:replace",
         cls="flex items-center gap-2 w-full mb-4",
         **swap,
     )

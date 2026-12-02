@@ -352,6 +352,9 @@ async def test_the_page_draws_the_box_with_its_query(routes):
     )
     assert 'hx-get="/teaching/forms/list-fragment"' in rendered
     assert 'hx-swap="innerHTML"' in rendered
+    # Typing and Enter share one sync on the form: a new request replaces one in flight.
+    assert 'hx-sync="closest form:replace"' in rendered
+    assert re.search(r'<form [^>]*hx-sync="this:replace"', rendered)
     assert 'action="/teaching/forms"' in rendered and 'method="get"' in rendered
 
 
