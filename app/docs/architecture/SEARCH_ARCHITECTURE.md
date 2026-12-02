@@ -790,26 +790,39 @@ statement).
 **The card** (`_render_revision_card`, `ui/search/components.py`) is headed by the title of
 the exercise the revision revises (the row's `revises_exercise` neighbour; the revision's own
 title when that exercise is gone), then "Revision N · from <teacher>" to its student and
-"Revision N · to <student>" to its teacher, then the instructions. Its badge says whether
-the student it is addressed to has turned in against it: "To do" / "Turned in" to the
-student, "Not turned in" / "Turned in" to the teacher.
+"Revision N · to <student>" to its teacher, then the instructions. Its badge names the
+revision's state: "To do" / "Turned in" / "Closed: work approved" to the student, "Not turned
+in" / "Turned in" / "Closed: you approved" to the teacher (the closed badge takes the outline
+variant: the neutral one is 4.34:1 on light, below AA).
 
-**"Turned in" counts the addressee's own turn-in alone**: an entry whose `user_uid` is the
-revision's `student_uid` fulfils it (`FULFILLS_REVISED_EXERCISE`, or `FULFILLS_EXERCISE` when
-its exercise is gone) — `build_addressee_turned_in`
-(`adapters/persistence/neo4j/query/cypher/relationship_filter_fragments.py`), the rule the
-user context's pending revisions read too. The turn-in door admits a revision's owner as well
-(`SharingBackend.query_user_can_use_exercise`), so the row's `_graph_context.submissions`
-lists the teacher's own turn-in when there is one; the card never reads it. The fact is read
-in the search's own statement (`RevisedExerciseBackend._faceted_row_facts`, returned as
-`row_facts` and carried to the page as `_row_facts`, with the two names), and no stored
-status: every revision is written `draft`.
+**One rule decides the state** — `build_revision_state`
+(`adapters/persistence/neo4j/query/cypher/relationship_filter_fragments.py`), composed by every
+reader: the card, both Progress choices, the user context's pending revisions
+(`SUBMISSION_STATS_QUERY`) and the review queue's Waiting view (`get_review_queue_by_groups`,
+for the `revision_requested` read only). Its arms, in order: **turned in** — an entry whose
+`user_uid` is the revision's `student_uid` fulfils it (`FULFILLS_REVISED_EXERCISE`, or
+`FULFILLS_EXERCISE` when its exercise is gone; `build_addressee_turned_in`), whatever reviewer
+that turn-in asks; **closed** — the entry the revision answers (`submission_uid`) is
+`completed` — the approve door's write on a waiting entry (a pipeline run through the owner's
+process door, `POST /api/user-entries/process`, writes it too); **turned in** — the
+addressee owns a later version of the same exercise (the answered entry's
+`turn_in_exercise_uid`, a higher `turn_in_revision`) handed in after the revision was sent (its
+`created_at`, an ISO string, later than the revision's zoned datetime, both read through
+`datetime()`); otherwise **to do**. A turn-in against it after an approval reads turned in; a
+later version after an approval reads closed; a version handed in before the revision was sent
+does not answer it. Anyone else's turn-in never counts: the turn-in door admits a revision's
+owner as well (`SharingBackend.query_user_can_use_exercise`), so the row's
+`_graph_context.submissions` lists the teacher's own turn-in when there is one; the card never
+reads it. The state is read in the search's own statement
+(`RevisedExerciseBackend._faceted_row_facts`, returned as `row_facts` with the two names and
+carried to the page as `_row_facts`), and none is stored: every revision is written `draft`.
 
 **Progress** (All / To do / Turned in, form param `revision_state`) is the Type's one context
 filter, shown and enabled only while the Type is revised exercises (`entityTypeFilters`,
 header "Revision Filters"). It becomes `revision_to_do` / `revision_turned_in`, relationship
-filters applied in the same statement; a word outside the three is no filter, as the page's
-other facets treat an unknown value. The page's other controls apply to a revision as their
+filters applied in the same statement (the rule's state is to do / turned in); a closed
+revision is listed under All only, and no Progress word or address word names it; a word
+outside the three is no filter, as the page's other facets treat an unknown value. The page's other controls apply to a revision as their
 fragments read it: Sort orders it; Nous and its sub-topic are disabled by the Type; a Tag
 answers none (a revision carries no tags); of the eleven learning-progress and graph
 checkboxes, "Not yet seen" and "Ready to learn" pass every revision and the other nine answer
@@ -821,7 +834,8 @@ search when there is query text (`search.executed`); the search with no Type is 
 yet."; a search with no query text never quotes one ("No results found"). A failed revision
 search answers "Search error: …" (a search that names one kind answers its failure).
 Pinned by `tests/integration/test_search_page_revisions.py` (the teacher's own turn-in
-seeded) and `tests/unit/test_search_page_revisions.py`.
+seeded), `tests/integration/test_revision_progress.py` (every case of the rule, each reader,
+the Waiting view) and `tests/unit/test_search_page_revisions.py`.
 
 ### The search page's address
 

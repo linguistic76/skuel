@@ -26,14 +26,25 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from core.models.enums.entity_enums import EntityStatus
+from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
+from core.models.search_request import (
+    REVISION_STATE_CLOSED,
+    REVISION_STATE_TO_DO,
+    REVISION_STATE_TURNED_IN,
+)
 
 from ._helpers import CURRICULUM_COMPOSITION_EDGES, validate_identifier
 
 if TYPE_CHECKING:
     from core.models.relationship_filters import RelationshipFilters
 
-__all__ = ["build_addressee_turned_in", "build_relationship_filter_fragments"]
+__all__ = [
+    "build_addressee_turned_in",
+    "build_relationship_filter_fragments",
+    "build_revision_state",
+]
 
 _FULFILLS = (
     f"{RelationshipName.FULFILLS_EXERCISE.value}|{RelationshipName.FULFILLS_REVISED_EXERCISE.value}"
@@ -139,9 +150,9 @@ def build_addressee_turned_in(entity_alias: str = "entity") -> str:
 
     True when an entry its addressee owns (``user_uid`` = the entity's ``student_uid``)
     fulfils it — by ``FULFILLS_REVISED_EXERCISE``, or by ``FULFILLS_EXERCISE`` when the
-    revision's own exercise is gone. Anyone else's turn-in does not count: the turn-in
-    door admits a revision's owner too. The same rule decides a revision's pending
-    state in the user context's revised-exercise read.
+    revision's own exercise is gone — whatever reviewer, if any, that entry asks. Anyone
+    else's turn-in does not count: the turn-in door admits a revision's owner too. One arm
+    of ``build_revision_state``.
     """
     validate_identifier(entity_alias, context="entity alias")
     return (
@@ -150,9 +161,56 @@ def build_addressee_turned_in(entity_alias: str = "entity") -> str:
     )
 
 
-# Revised exercise progress: the addressee has not turned in / has turned in.
-_REVISION_TO_DO = f"(entity.student_uid IS NOT NULL AND NOT {build_addressee_turned_in()})"
-_REVISION_TURNED_IN = build_addressee_turned_in()
+def build_revision_state(entity_alias: str = "entity") -> str:
+    """A revised exercise's state, as a Cypher expression naming one ``REVISION_STATE_*`` word.
+
+    THE rule for a revision's progress; every reader composes it, so none can disagree: the
+    `/search` card (``RevisedExerciseBackend._faceted_row_facts``), the Progress choices
+    (``revision_to_do`` / ``revision_turned_in``), the user context's pending revisions
+    (``SUBMISSION_STATS_QUERY``) and the review queue's Waiting view
+    (``get_review_queue_by_groups``). Its arms, in order:
+
+    - ``turned_in`` — its addressee turned in against it (``build_addressee_turned_in``);
+    - ``closed`` — the entry it answers (``submission_uid``) is ``completed``: the approve
+      door's write on a waiting entry, its teacher accepting the work instead of a
+      resubmission (a pipeline run through the owner's process door writes ``completed`` too);
+    - ``turned_in`` — its addressee handed in a later version of the same exercise after it
+      was sent: an entry on the answered entry's turn-in snapshot (``turn_in_exercise_uid``)
+      with a higher ``turn_in_revision`` and a ``created_at`` after the revision's (an
+      entry's stamp is an ISO string, a revision's a native datetime: both sides are read
+      through ``datetime()``), whatever reviewer, if any, it asks;
+    - ``to_do`` — none of these.
+
+    A turn-in against it after the approval reads ``turned_in``; a later version after the
+    approval reads ``closed``. The entity must be bound to a revision.
+    """
+    validate_identifier(entity_alias, context="entity alias")
+    a = entity_alias
+    entry = f"{NeoLabel.ENTITY.value}:{NeoLabel.USER_ENTRY.value}"
+    approved = (
+        f"EXISTS {{ MATCH (answered_entry:{entry} {{uid: {a}.submission_uid}}) "
+        f"WHERE answered_entry.status = '{EntityStatus.COMPLETED.value}' }}"
+    )
+    later_version = (
+        f"EXISTS {{ MATCH (answered_entry:{entry} {{uid: {a}.submission_uid}}) "
+        f"MATCH (:User {{uid: {a}.student_uid}})-[:{RelationshipName.OWNS.value}]->(later_version:{entry}) "
+        "WHERE later_version.turn_in_exercise_uid = answered_entry.turn_in_exercise_uid "
+        "AND later_version.turn_in_revision > answered_entry.turn_in_revision "
+        f"AND datetime(later_version.created_at) > datetime({a}.created_at) }}"
+    )
+    return (
+        f"CASE WHEN {build_addressee_turned_in(a)} THEN '{REVISION_STATE_TURNED_IN}' "
+        f"WHEN {approved} THEN '{REVISION_STATE_CLOSED}' "
+        f"WHEN {later_version} THEN '{REVISION_STATE_TURNED_IN}' "
+        f"ELSE '{REVISION_STATE_TO_DO}' END"
+    )
+
+
+# Revised exercise progress: still to do / turned in. A closed revision is in neither.
+_REVISION_TO_DO = (
+    f"(entity.student_uid IS NOT NULL AND {build_revision_state()} = '{REVISION_STATE_TO_DO}')"
+)
+_REVISION_TURNED_IN = f"({build_revision_state()} = '{REVISION_STATE_TURNED_IN}')"
 
 
 def build_relationship_filter_fragments(filters: RelationshipFilters) -> list[str]:

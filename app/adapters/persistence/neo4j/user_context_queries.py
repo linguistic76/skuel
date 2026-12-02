@@ -55,10 +55,14 @@ from adapters.persistence.neo4j.query.cypher.habit_fragments import (
     HABIT_WINDOW_START_PARAM,
     build_habit_window_completion_stamps,
 )
+from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
+    build_revision_state,
+)
 from core.constants import KnowledgeLinkConfidence
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.pipeline import ReportSource
 from core.models.habit.adherence import adherence_window_bounds
+from core.models.search_request import REVISION_STATE_TO_DO
 from core.models.type_hints import UserUID
 from core.ports.query_types import (
     CurrentPathStepItem,
@@ -178,6 +182,11 @@ STATUS_PARAMS: dict[str, Any] = {
 # A rename that moved one and not the other would put two different personal
 # scores on the same knowledge.
 _COMPOSITION_EDGES_TOKEN = "__COMPOSITION_EDGES__"
+
+# A revision's state under the one rule (build_revision_state), composed into the
+# pending revisions read so it cannot drift from the `/search` card that reads it too.
+_REVISION_STATE_TOKEN = "__REVISION_STATE__"
+_REVISION_TO_DO_TOKEN = "__REVISION_TO_DO__"
 
 # A choice awaiting its decision (``Choice.is_pending``) — composed into both
 # statements that list ``pending_choice_uids``, never restated in either.
@@ -1213,15 +1222,17 @@ WITH user,
      assigned_exercise_count - size([x IN unsubmitted_raw WHERE x IS NOT NULL]) AS completed_exercise_count,
      [x IN unsubmitted_raw WHERE x IS NOT NULL][0..5] AS unsubmitted_exercises
 
-// REVISED EXERCISES — Pending teacher-created revisions targeting this student
-// A RevisedExercise is "pending" when the student hasn't submitted against it yet.
-// A turn-in against a revision carries FULFILLS_REVISED_EXERCISE to the revision
-// (its FULFILLS_EXERCISE anchors on the root exercise); one whose original is gone
-// carries FULFILLS_EXERCISE to the revision itself. Either edge answers it.
+// REVISED EXERCISES — teacher-created revisions addressed to this student and still
+// to do under the one rule (build_revision_state): not turned in, not closed by an
+// approval. Newest first (a tie broken by uid, so two reads agree) before the cut at five.
 OPTIONAL MATCH (re:RevisedExercise {student_uid: user.uid})
-WHERE NOT EXISTS {
-    MATCH (:Entity {user_uid: user.uid})-[:FULFILLS_EXERCISE|FULFILLS_REVISED_EXERCISE]->(re)
-}
+WHERE __REVISION_STATE__ = '__REVISION_TO_DO__'
+WITH user,
+     total_submission_count, submissions_in_window,
+     last_submission_date,
+     feedback_received_count, feedback_in_window, pending_feedback_count,
+     assigned_exercise_count, completed_exercise_count, unsubmitted_exercises, re
+ORDER BY datetime(re.created_at) DESC, re.uid DESC
 WITH user,
      total_submission_count, submissions_in_window,
      last_submission_date,
@@ -1249,7 +1260,9 @@ RETURN {
     unsubmitted_exercises: unsubmitted_exercises,
     pending_revised_exercises: pending_revised_exercises
 } AS submission_stats
-"""
+""".replace(_REVISION_STATE_TOKEN, build_revision_state("re")).replace(
+    _REVISION_TO_DO_TOKEN, REVISION_STATE_TO_DO
+)
 
 
 # The entry→Ku applied-knowledge rows (ADR-069). Returns one row per entry.

@@ -197,7 +197,7 @@ def _revision_row() -> dict[str, Any]:  # boundary: a search result row, as the 
         "student_uid": "user_caller",
         "_graph_context": {"revises_exercise": [{"title": "Field notes on the kestrel"}]},
         "_row_facts": {
-            "addressee_turned_in": False,
+            "revision_state": "to_do",
             "owner_name": "Ms Rivera",
             "addressee_name": "Sam",
         },

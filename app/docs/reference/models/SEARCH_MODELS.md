@@ -246,7 +246,7 @@ def to_relationship_filters() -> RelationshipFilters:
     """
 ```
 
-**Boundary (ADR-044):** A core model must not author Cypher (SKUEL021). The flag→Cypher-fragment mapping lives **below the boundary** in `adapters/persistence/neo4j/query/cypher/relationship_filter_fragments.py::build_relationship_filter_fragments`. Those fragments anchor on `(entity)` and reference `$user_uid` as a Cypher query parameter placeholder (filled at execution time) — all but the two revised-exercise progress fragments, which read the revision's `student_uid` (`build_addressee_turned_in`). This replaced the former `to_graph_patterns() -> dict[str, str]`, which authored Cypher in `core/` — the "inverted boundary" anti-pattern.
+**Boundary (ADR-044):** A core model must not author Cypher (SKUEL021). The flag→Cypher-fragment mapping lives **below the boundary** in `adapters/persistence/neo4j/query/cypher/relationship_filter_fragments.py::build_relationship_filter_fragments`. Those fragments anchor on `(entity)` and reference `$user_uid` as a Cypher query parameter placeholder (filled at execution time) — all but the two revised-exercise progress fragments, which read the revision's state under the one rule (`build_revision_state`: its `student_uid`'s turn-in, a later version, its teacher's approval). This replaced the former `to_graph_patterns() -> dict[str, str]`, which authored Cypher in `core/` — the "inverted boundary" anti-pattern.
 
 #### has_relationship_filters()
 

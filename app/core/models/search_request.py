@@ -133,10 +133,15 @@ class FacetCount(BaseModel):
 #: library browse page depth; a search door clamps a caller's ``limit`` to it.
 SEARCH_LIMIT_MAX = 200
 
-#: The `/search` page's Progress facet: the words it sends for a revised exercise its
-#: addressee has not turned in against, and for one they have.
+#: A revised exercise's state, as the one rule reads it
+#: (``relationship_filter_fragments.build_revision_state``). The `/search` page's Progress
+#: facet sends the first two: still to do, and turned in (by the addressee, against it or as a
+#: later version of the same exercise).
 REVISION_STATE_TO_DO = "to_do"
 REVISION_STATE_TURNED_IN = "turned_in"
+#: A revision whose answered entry its teacher approved: a card state, under "All" only. No
+#: Progress choice and no address word names it.
+REVISION_STATE_CLOSED = "closed"
 
 
 class SearchRequest(BaseModel):

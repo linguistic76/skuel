@@ -22,7 +22,7 @@ from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     superseded_copy_bindings,
 )
 from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
-    build_addressee_turned_in,
+    build_revision_state,
 )
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
 from core.models.enums.entity_enums import EntityType
@@ -417,8 +417,8 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
 
     Its faceted search (the `/search` page's Type) also matches the query text on
     the title of the exercise a revision revises, and reads each row's facts for
-    its card: whether its addressee has turned in against it, and the names of
-    the teacher who sent it and the student it is addressed to.
+    its card: its state (to do, turned in or closed), and the names of the teacher
+    who sent it and the student it is addressed to.
     """
 
     def _faceted_text_match(self, entity_alias: str) -> str | None:
@@ -429,15 +429,16 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
         )
 
     def _faceted_row_facts(self, entity_alias: str) -> str | None:
-        """Each revision row's card facts: ``addressee_turned_in``, ``owner_name``,
+        """Each revision row's card facts: ``revision_state``, ``owner_name``,
         ``addressee_name``.
 
-        ``addressee_turned_in`` counts the addressee's own turn-in alone
-        (``build_addressee_turned_in``). A name is the user's display name, else
+        ``revision_state`` is the one rule's word for the revision — to do, turned in or
+        closed (``build_revision_state``), the rule its Progress choices and the user
+        context's pending revisions read too. A name is the user's display name, else
         their title; ``null`` when the user is gone.
         """
         return (
-            f"{{addressee_turned_in: {build_addressee_turned_in(entity_alias)}, "
+            f"{{revision_state: {build_revision_state(entity_alias)}, "
             f"owner_name: COLLECT {{ MATCH (owner:User {{uid: {entity_alias}.user_uid}}) "
             "RETURN coalesce(owner.display_name, owner.title) }[0], "
             f"addressee_name: COLLECT {{ MATCH (addressee:User {{uid: {entity_alias}.student_uid}}) "

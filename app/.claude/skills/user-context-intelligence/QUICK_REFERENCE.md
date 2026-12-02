@@ -409,7 +409,8 @@ test needs the fields listed against the mixin it exercises.
 
 Read through a service, for the daily plan: `unsubmitted_exercises` (always empty: it
 matches a scope ADR-091 retired, `/docs/roadmap/assigned-exercises-after-adr-091.md`) and
-`pending_revised_exercises` (`ExerciseService`). The daily plan also reads the length of
+`pending_revised_exercises` (`ExerciseService`; the revisions still to do under
+`build_revision_state`, newest first, at most five). The daily plan also reads the length of
 `pending_revised_exercises` directly.
 
 `entities_rich` keys: the six Activity domains, `learning_paths`, `path_steps`, and `ku`. Every

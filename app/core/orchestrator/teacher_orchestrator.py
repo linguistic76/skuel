@@ -93,11 +93,12 @@ class TeacherOrchestrator:
         Neither Needs Review nor Revision Requested is a status read: each is
         the review queue scoped to this student — Needs Review with the
         default pending statuses, Revision Requested with the
-        ``revision_requested`` status — the same query, the same copy-revision
-        collapse, so the queue page and the student page can never disagree in
-        either direction. An entry both queues omit (a superseded copy, even a
-        revision-requested one whose student already resubmitted) is history
-        and buckets to completed.
+        ``revision_requested`` status, which keeps an entry only while the
+        revision answering it is still to do — the same query, the same
+        copy-revision collapse, so the queue page and the student page can never
+        disagree in either direction. An entry both queues omit (a superseded
+        copy, a revision-requested one whose student already resubmitted or
+        turned in against its revision) is history and buckets to completed.
         """
         result = await self.get_student_submissions(
             teacher_uid=teacher_uid, student_uid=student_uid

@@ -270,7 +270,10 @@ Only branch 3 fills `contextual_knowledge`; branches 1 and 2 add UIDs to `learni
 
 **Exercises** come from `ExerciseService`, which reads `context.unsubmitted_exercises` /
 `context.pending_revised_exercises` and joins prerequisite mastery, so each `ContextualExercise`
-carries `blocking_kus` and `readiness_score`.
+carries `blocking_kus` and `readiness_score`. The pending revisions are the ones still to do under
+the rule the `/search` card and the review queue's Waiting view read (`build_revision_state`: not
+turned in, not closed by the teacher's approval), newest first before the cut at five — so when
+the day holds fewer than are pending, the plan names the newest.
 
 ### Warnings
 

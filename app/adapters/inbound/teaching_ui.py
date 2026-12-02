@@ -80,8 +80,9 @@ _REVIEW_TAB_IDS = ("pending", "revision", "completed", "ku")
 
 # Queue views: needs-review (default) and waiting-for-resubmit. View ids are
 # UI naming; each maps to a status set on the SAME scoped queue query, so a
-# resubmit automatically moves the copy from Waiting back to Needs review
-# (feedback-loop UX arc 2, C3).
+# resubmit moves the copy from Waiting back to Needs review. The Waiting read
+# keeps an entry only while the revision answering it is still to do: one its
+# student turned in against, however it was turned in, leaves the view.
 _QUEUE_VIEWS: dict[str, str] = {
     "needs-review": "Student submissions awaiting your review",
     "waiting": "Revisions you requested, awaiting student resubmission",
@@ -89,8 +90,8 @@ _QUEUE_VIEWS: dict[str, str] = {
 _QUEUE_DEFAULT_VIEW = "needs-review"
 
 # The Waiting view's way to every revision the teacher sent: the search page opened on
-# revised exercises lists them all, the ones turned in too, where this view lists the
-# submissions still waiting.
+# revised exercises lists them all — still to do, turned in, and closed by an approval —
+# where this view lists the submissions whose revision is still to do.
 EVERY_REVISION_YOU_SENT_LABEL = "Every revision you sent, turned in or not \u2192"
 
 
