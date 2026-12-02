@@ -42,7 +42,7 @@ SearchRouter (THE orchestrator):
 | **Service search mixin** | `core/services/mixins/search_operations_mixin.py` | `SearchOperationsMixin` — the inherited `search()`, `search_by_tags()`, `graph_aware_faceted_search()`, `tag_frequencies()`, … |
 | **Universal backend** | `adapters/persistence/neo4j/universal_backend.py` | A shell composed of the `_*Mixin` files beside it — read the class bases for the list |
 | **Search Cypher** | `adapters/persistence/neo4j/_search_raw_mixin.py`, `query/cypher/crud_queries.py`, `query/cypher/relationship_filter_fragments.py` | `faceted_search_raw`, `text_search_raw`; `build_text_search_query`, `build_search_visibility_clause`; the EXISTS fragments |
-| **Vector / fulltext** | `core/services/neo4j_vector_search_service.py`, `adapters/persistence/neo4j/vector_search_backend.py` | FULL tier: `find_similar_by_text`, `hybrid_search_with_metrics`; `query_vector_index` / `query_fulltext_index` / `get_node_embedding` (each scoped by the label's `IndexReadAudience`: published shared content, the reader's own nodes, or per row on `Entity`; a chunk label refused) |
+| **Vector / fulltext** | `core/services/neo4j_vector_search_service.py`, `adapters/persistence/neo4j/vector_search_backend.py` | FULL tier: `find_similar_by_text`, `hybrid_search_with_metrics`; `query_vector_index` / `query_fulltext_index` / `get_node_embedding` (each scoped by the label's `IndexReadAudience`: published shared content, the reader's own nodes, the reader's own and those addressed to the reader (RevisedExercise), or per row on `Entity`; a chunk label refused) |
 
 **The backend has no `search` method.** `EntitySearchOperations` (`core/ports/base_protocols.py`) declares `find_by`, `count`, `find_by_date_range`, `get_user_entities` and the `*_raw` primitives (`text_search_raw`, `faceted_search_raw`, `graph_aware_search_raw`, `array_any_match_raw`, …) — census it with `inspect.getmembers`, never quote a count. The one `search` is the service-layer `SearchOperationsMixin.search(query, limit=50, user_uid=None)` → `backend.text_search_raw` (case-insensitive `CONTAINS`).
 
@@ -52,13 +52,13 @@ SearchRouter (THE orchestrator):
 |-------|----------|--------------------|
 | **Activity (6)** | Task, Goal, Habit, Event, Choice, Principle | `OWNER_ONLY` |
 | **Curriculum (3)** | Ku, PathStep, LearningPath | `PUBLIC` |
-| **Learning Loop (3)** | Exercise, RevisedExercise, UserEntry | Exercise `PUBLIC` (curriculum); RevisedExercise, UserEntry `OWNER_ONLY` |
+| **Learning Loop (3)** | Exercise, RevisedExercise, UserEntry | Exercise `PUBLIC` (curriculum); UserEntry `OWNER_ONLY`; RevisedExercise `OWNER_OR_ADDRESSEE` (its teacher or the student it is addressed to) |
 
 - MOC is NOT a searchable domain — emergent identity (any Entity with `ORGANIZES` edges). Group and Finance are not in `_SEARCHABLE_DOMAINS`.
 - Ku, PS and LP expose the sub-service as `.search`; the Learning Loop services implement `SupportsGraphAwareSearch` / `SupportsTextSearch` directly (no `.search` attribute) — `SearchRouter._get_search_service` resolves both shapes.
 - Registry completeness (registry key → constructor parameter → `Services` field) is held by `tests/unit/models/test_search_router_registry.py`.
 
-**Owner-scope gate:** `SearchRouter.search()` REQUIRES `user_uid` for **every** `OWNER_ONLY` domain and refuses without it (`_admits_anonymous_search`) — `build_search_visibility_clause` emits no ownership predicate when asked without a user, so the external surface owns the skip; beneath the refusal, every builder asks with `has_user=True` and a null `$user_uid` matches no row. Only `PUBLIC` may be searched anonymously; a service that declares nothing is refused too (default-deny). A search over several kinds (`search_domains`, the cross-domain sweep) leaves a refused domain out without naming it: a refusal is a rule, not a failure (`is_search_failure`).
+**Owner-scope gate:** `SearchRouter.search()` REQUIRES `user_uid` for **every** `OWNER_ONLY` and `OWNER_OR_ADDRESSEE` domain and refuses without it (`_admits_anonymous_search`) — `build_search_visibility_clause` emits no ownership predicate when asked without a user, so the external surface owns the skip; beneath the refusal, every builder asks with `has_user=True` and a null `$user_uid` matches no row. Only `PUBLIC` may be searched anonymously; a service that declares nothing is refused too (default-deny). A search over several kinds (`search_domains`, the cross-domain sweep) leaves a refused domain out without naming it: a refusal is a rule, not a failure (`is_search_failure`).
 
 **UserEntry aggregation rules:** excluded from the default "All Types" sweep and from `advanced_search` aggregation; it participates only when explicitly requested AND user-scoped. `faceted_search` keeps a by-name `user_entry` refusal at the entry point.
 
@@ -160,7 +160,7 @@ result = await search_router.advanced_search(request)   # Result[UnifiedSearchRe
 
 | Method | Returns | Use case |
 |--------|---------|----------|
-| `search(entity_type, query, limit=50, user_uid=None)` | `Result[list[model]]` | Single-domain text search (OWNER_ONLY requires `user_uid`) |
+| `search(entity_type, query, limit=50, user_uid=None)` | `Result[list[model]]` | Single-domain text search (every non-`PUBLIC` domain requires `user_uid`) |
 | `search_domains(entity_types, query, limit_per_domain=20, user_uid=None)` | `UnifiedSearchResult` (bare) | Multi-domain aggregation |
 | `intelligent_search(query, user_uid=None, user_context=None, limit=50)` | `Result[UnifiedSearchResult]` | NL cross-domain with semantic filter extraction |
 | `advanced_search(request, user_context=None)` | `Result[UnifiedSearchResult]` | Text + graph traversal + tags; `request.user_uid` scopes all strategies |
@@ -172,7 +172,7 @@ result = await search_router.advanced_search(request)   # Result[UnifiedSearchRe
 
 | Aspect | Value |
 |--------|-------|
-| **Visibility** | `DomainConfig.search_visibility` (table above). By-UID reads follow `read_visibility` (default: the search declaration; UserEntry `OWNER_OR_AUDIENCE` — opens for its share links' recipients, searches owner-only; ADR-088 §5) |
+| **Visibility** | `DomainConfig.search_visibility` (table above). By-UID reads follow `read_visibility` (default: the search declaration; UserEntry `OWNER_OR_AUDIENCE` — opens for its share links' recipients, searches owner-only; ADR-088 §5; RevisedExercise declares `OWNER_OR_ADDRESSEE` for search and the read follows, ADR-085 §2) |
 | **Result types** | `UnifiedSearchResult` with `results_by_domain` + `top_results` (top 10 by `combined_score` = relevance × 0.6 + priority × 0.4) + `failed_domains`; `SearchResponse` for faceted (its own `failed_domains`) |
 | **Dispatch** | `EntityType` / `NonKuDomain` enum (type-safe, no string checks) |
 
@@ -214,9 +214,9 @@ Curriculum similarity is `rank_similar_curriculum` (`core/services/curriculum_si
 1. **Always use SearchRouter** for external access — never call domain services directly from routes.
 2. **Curriculum content is shared** — `create_curriculum_domain_config()` sets `user_ownership_relationship=None`, which derives `SearchVisibility.PUBLIC`.
 3. **MOC is not a searchable domain** — emergent identity via `ORGANIZES` edges.
-4. **Every OWNER_ONLY search requires `user_uid`** — refused unscoped; UserEntry is additionally excluded from cross-domain sweeps.
+4. **Every OWNER_ONLY or OWNER_OR_ADDRESSEE search requires `user_uid`** — refused unscoped; UserEntry is additionally excluded from cross-domain sweeps.
 5. **Every strategy is visibility-scoped** — `build_search_visibility_clause()` is THE single Cypher composition point; never add a per-strategy ownership filter. Every clause-composing builder passes `has_user=True` unconditionally (a null uid yields a null predicate matching nothing — fail-closed). See SEARCH_ARCHITECTURE § Ownership Scoping.
-6. **A facet's VOCABULARY is scoped by the same declaration through a different builder** — `tag_frequencies` returns distinct strings via `build_distinct_values_query`, and the router applies each domain's `SearchVisibility` itself: PUBLIC counted corpus-wide, OWNER_ONLY counted for the caller alone and **skipped without a `user_uid`**, anything else skipped. Same declaration, closed failure direction, not a second mechanism.
+6. **A facet's VOCABULARY is scoped by the same declaration through a different builder** — `tag_frequencies` returns distinct strings via `build_distinct_values_query`, and the router applies each domain's `SearchVisibility` itself: PUBLIC counted corpus-wide, OWNER_ONLY counted for the caller alone and **skipped without a `user_uid`**, anything else (`OWNER_OR_AUDIENCE`, `OWNER_OR_ADDRESSEE`) skipped. Same declaration, closed failure direction, not a second mechanism.
 7. **`search_domains` returns a bare `UnifiedSearchResult`**; `search`, `intelligent_search`, `advanced_search`, `faceted_search` return `Result`.
 
 ## Measuring a Facet Vocabulary

@@ -42,9 +42,10 @@ Task, Goal, Habit, Event, Choice, Principle · Ku, PathStep, LearningPath · Exe
 
 | Visibility (`DomainConfig.search_visibility`) | Domains |
 |--------|---------|
-| `OWNER_ONLY` | 6 Activity + UserEntry + RevisedExercise |
+| `OWNER_ONLY` | 6 Activity + UserEntry |
 | `PUBLIC` | Ku, PS, LP, Exercise (curriculum — a draft unlisted by the publication gate) |
 | `OWNER_OR_AUDIENCE` | UserEntry — as `read_visibility` only (the by-UID read opens for the share links' recipients; search stays `OWNER_ONLY`; ADR-088 §5) |
+| `OWNER_OR_ADDRESSEE` | RevisedExercise — search and the by-UID read: its owner (the teacher) or its addressee (`student_uid`, `build_addressee_fragment`); a share link grants nothing (ADR-085 §2) |
 
 Single Cypher composition point: `build_search_visibility_clause()` (`query/cypher/crud_queries.py`); its audience arm is `build_audience_fragment()` (ADR-088 §3). Every composing builder passes `has_user=True` unconditionally — fail-closed on a null uid.
 
@@ -72,7 +73,7 @@ Build from HTML forms with `SearchRequest.from_form_params(...)` — it owns the
 | Calling `domain_service.search.search()` from a route | Always go through SearchRouter |
 | `unified_search()` | Doesn't exist — `search_domains()` / `intelligent_search()` |
 | `search_domains(...).value` | It returns a bare `UnifiedSearchResult` — read `.results_by_domain` directly |
-| Any OWNER_ONLY search without `user_uid` | Refused by `SearchRouter.search()` (the clause emits no ownership predicate without a user); in a search over several kinds the domain is left out unnamed (a refusal, not a failure); a `faceted_search` naming that one domain answers no rows. UserEntry additionally excluded from cross-domain sweeps |
+| Any OWNER_ONLY or OWNER_OR_ADDRESSEE search without `user_uid` | Refused by `SearchRouter.search()` (the clause emits no ownership predicate without a user); in a search over several kinds the domain is left out unnamed (a refusal, not a failure); a `faceted_search` naming that one domain answers no rows. UserEntry additionally excluded from cross-domain sweeps |
 | Expecting a failed single-domain search to fall back | It does not: a `faceted_search` naming one domain answers its rows or its failure — no text-search retry, no sweep |
 | Reading a kind absent from `results_by_domain` as a failed one | A kind that found nothing can be absent too; the failed kinds are `failed_domains` (and a search where every searched kind failed answers the failure) |
 | Per-strategy ownership filter | Never — visibility scoping is centralized in `build_search_visibility_clause()` |

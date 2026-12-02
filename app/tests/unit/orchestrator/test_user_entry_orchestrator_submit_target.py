@@ -1,7 +1,11 @@
-"""``UserEntryOrchestrator.get_submit_target`` — what the Submit page may name (Submit & Share arc PR 7).
+"""``UserEntryOrchestrator.get_submit_target`` — what the Submit page may name.
 
-An Exercise through its audience-scoped read; a RevisedExercise for the student
-it names or its owner, titled by its root; everything else one not-found.
+An Exercise through its audience-scoped read; a RevisedExercise through the
+revision's own audience read (``get_visible_to_user``: its owner, or the student
+it is addressed to), titled by its root; everything else one not-found. Who that
+read admits is measured over a real graph in
+``tests/integration/test_revision_addressee_audience.py``; here the read is a
+double that admits ``STUDENT`` and ``TEACHER``.
 """
 
 from __future__ import annotations
@@ -18,8 +22,8 @@ STUDENT = "user_student"
 TEACHER = "user_teacher"
 
 
-def _not_found(uid: str):
-    return Result.fail(Errors.not_found(resource="Exercise", identifier=uid))
+def _not_found(uid: str, resource: str = "Exercise"):
+    return Result.fail(Errors.not_found(resource=resource, identifier=uid))
 
 
 def _orchestrator(*, exercises: dict[str, str], revision=None, revision_error=None):
@@ -30,12 +34,17 @@ def _orchestrator(*, exercises: dict[str, str], revision=None, revision_error=No
             return Result.ok(SimpleNamespace(uid=uid, title=exercises[uid]))
         return _not_found(uid)
 
+    async def audience(uid: str, user_uid: str):
+        if revision_error is not None:
+            return revision_error
+        if revision is None or uid != revision.uid or user_uid not in (STUDENT, TEACHER):
+            return _not_found(uid, "RevisedExercise")
+        return Result.ok(revision)
+
     exercise_service = MagicMock()
     exercise_service.get_exercise_for_user = AsyncMock(side_effect=scoped)
     revised = MagicMock()
-    revised.get = AsyncMock(
-        return_value=(revision_error if revision_error is not None else Result.ok(revision))
-    )
+    revised.get_visible_to_user = AsyncMock(side_effect=audience)
     return UserEntryOrchestrator(
         user_entry_service=MagicMock(),
         exercises_service=exercise_service,
@@ -77,6 +86,13 @@ async def test_a_revision_for_the_named_student_is_named_by_its_root() -> None:
 
 
 @pytest.mark.asyncio
+async def test_the_revision_is_read_as_the_caller() -> None:
+    o = _orchestrator(exercises={"ex.root": "The Gentle Return"}, revision=_revision())
+    await o.get_submit_target("re_1", STUDENT)
+    o._revised_exercise.get_visible_to_user.assert_awaited_once_with("re_1", STUDENT)
+
+
+@pytest.mark.asyncio
 async def test_the_revisions_owner_may_name_it_too() -> None:
     o = _orchestrator(exercises={"ex.root": "The Gentle Return"}, revision=_revision())
     result = await o.get_submit_target("re_1", TEACHER)
@@ -93,9 +109,14 @@ async def test_a_revision_whose_root_is_gone_keeps_its_own_title() -> None:
 @pytest.mark.asyncio
 async def test_a_stranger_gets_one_not_found_for_a_revision() -> None:
     o = _orchestrator(exercises={"ex.root": "The Gentle Return"}, revision=_revision())
-    result = await o.get_submit_target("re_1", "user_stranger")
-    assert result.is_error
-    assert result.expect_error().category is ErrorCategory.NOT_FOUND
+    stranger = await o.get_submit_target("re_1", "user_stranger")
+    unknown = await o.get_submit_target("re_unknown", STUDENT)
+    assert stranger.is_error and unknown.is_error
+    assert stranger.expect_error().category is ErrorCategory.NOT_FOUND
+    # Not-yours and absent are one answer, naming the page's resource.
+    assert stranger.expect_error().message == unknown.expect_error().message.replace(
+        "re_unknown", "re_1"
+    )
 
 
 @pytest.mark.asyncio
@@ -107,6 +128,17 @@ async def test_an_unknown_uid_is_not_found() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_backend_failure_on_the_revision_read_is_not_masked_as_not_found() -> None:
+    o = _orchestrator(
+        exercises={},
+        revision_error=Result.fail(Errors.database(operation="get", message="down")),
+    )
+    result = await o.get_submit_target("re_1", STUDENT)
+    assert result.is_error
+    assert result.expect_error().category is ErrorCategory.DATABASE
+
+
+@pytest.mark.asyncio
 async def test_a_backend_failure_on_the_exercise_read_is_not_masked_as_not_found() -> None:
     o = _orchestrator(exercises={})
     o._exercises.get_exercise_for_user = AsyncMock(
@@ -115,4 +147,4 @@ async def test_a_backend_failure_on_the_exercise_read_is_not_masked_as_not_found
     result = await o.get_submit_target("ex.root", STUDENT)
     assert result.is_error
     assert result.expect_error().category is ErrorCategory.DATABASE
-    o._revised_exercise.get.assert_not_awaited()
+    o._revised_exercise.get_visible_to_user.assert_not_awaited()

@@ -246,7 +246,7 @@ class PsSearchService(BaseService["PsOperations", PathStep]):
 | `category_field` | `"category"` | `get_by_category` / `list_*_categories` |
 | `date_field` | `"created_at"` | Temporal queries |
 | `user_ownership_relationship` | `RelationshipName.OWNS` | `None` for shared curriculum — derives `PUBLIC` |
-| `search_visibility` / `read_visibility` | `None` → derived | Explicit for `OWNER_OR_AUDIENCE` (UserEntry read) |
+| `search_visibility` / `read_visibility` | `None` → derived | Explicit for `OWNER_OR_AUDIENCE` (UserEntry read) and `OWNER_OR_ADDRESSEE` (RevisedExercise search; the read follows) |
 | `ownership_property` | `"user_uid"` | The property the OWNER_ONLY clause filters on (Group declares `owner_uid`) |
 | `completed_statuses` | `()` | Left out of `get_user_items_in_range` unless `include_completed` (`get_active` leaves out `temporal_exclude_statuses`) |
 

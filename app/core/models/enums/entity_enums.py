@@ -226,6 +226,15 @@ class EntityType(StrEnum):
         """Check if this EntityType represents user-owned content."""
         return self not in _SHARED_TYPES
 
+    def is_addressed(self) -> bool:
+        """Whether an entity of this type is addressed to a user who does not own it.
+
+        A RevisedExercise is owned by the teacher who sent it and addressed to the
+        student whose submission it answers (its ``student_uid``, ADR-091 S1), so its
+        readers are its owner and its addressee. A report is addressed to its owner.
+        """
+        return self in _ADDRESSED_TYPES
+
     # -------------------------------------------------------------------------
     # Derivation chain
     # -------------------------------------------------------------------------
@@ -362,6 +371,9 @@ _SHARED_TYPES = frozenset(
         EntityType.PRINCIPLE_TEMPLATE,
     }
 )
+
+
+_ADDRESSED_TYPES = frozenset({EntityType.REVISED_EXERCISE})
 
 
 class ContentOrigin(StrEnum):

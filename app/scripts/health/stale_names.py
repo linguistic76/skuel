@@ -1285,8 +1285,8 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
         (396, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
     },
     "docs/decisions/ADR-085-ownership-read-enforcement-contract.md": {
-        (192, "ASSIGNS_TASK"): Allow(_step_templates),
-        (192, "BUILDS_HABIT"): Allow(_step_templates),
+        (208, "ASSIGNS_TASK"): Allow(_step_templates),
+        (208, "BUILDS_HABIT"): Allow(_step_templates),
     },
 }
 

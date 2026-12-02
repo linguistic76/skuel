@@ -606,11 +606,14 @@ class SearchRouter:
           the domain is SKIPPED, never counted unscoped: an unscoped read would
           list every user's tag names, which is a cross-tenant leak, not a
           wider vocabulary.
-        - Anything else (OWNER_OR_AUDIENCE, or a service that declares nothing)
-          is skipped too: an audience lives in share edges, and the `user_uid`
-          PROPERTY filter behind this call cannot express it — it would
-          silently drop shared rows and misreport the rest. Refusing beats
-          answering wrongly.
+        - Anything else is skipped too: OWNER_OR_AUDIENCE (an audience lives
+          in share edges), OWNER_OR_ADDRESSEE (an addressee is a second
+          property, `student_uid`), or a service that declares nothing. The
+          one `user_uid` PROPERTY filter behind this call expresses neither —
+          it would silently drop rows the reader may see and misreport the
+          rest. Refusing beats answering wrongly. No tag scope holds an
+          OWNER_OR_ADDRESSEE domain (RevisedExercise is in no surface's tag
+          vocabulary, and the revision write sets no tags).
 
         ⚠ Counts from a PUBLIC domain are corpus-wide while an OWNER_ONLY
         domain's are one user's, so the merged ranking mixes two populations.
