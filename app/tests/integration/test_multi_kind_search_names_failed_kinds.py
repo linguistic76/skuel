@@ -6,8 +6,9 @@ published PathStep, store an instant the statement's ``datetime()`` cannot read
 admits one of them (``Text cannot be parsed to a DateTime``): the reader's task search,
 and the library's path-step search. Nothing is patched for those; the stranger's search
 reads only sound rows and answers. A search where EVERY kind fails uses the driver's own
-timeout error, raised at ``TimedSession.run`` for the search statements of the labels a
-test names (``failing``).
+timeout error, raised at ``TimedSession.run`` for every search statement of the labels a
+test names (``failing``): the graph-aware and text searches, and on the FULL tier the
+hybrid rung's index reads, so the premise holds in both tiers.
 
 What is held:
 
@@ -52,6 +53,7 @@ from adapters.inbound.fasthtml_types import FastHTMLApp, Request
 from adapters.inbound.search_routes import scope_to_search_page
 from adapters.persistence.neo4j.timed_driver import TimedSession
 from core.models.enums.entity_enums import EntityType
+from core.models.enums.neo_labels import NeoLabel
 from core.models.search.filter_enums import SearchSortOrder
 from core.models.search.query_parser import SearchQueryParser
 from core.models.search_request import SearchRequest, SearchResponse
@@ -106,15 +108,35 @@ _TIMEOUT = "Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration"
 _SEARCHED_LABEL = re.compile(r"^\s*MATCH \((?:entity|n):(\w+)\)")
 
 
+def _index_names(labels: tuple[str, ...]) -> frozenset[str]:
+    """The indexes the hybrid rung reads for ``labels``: each one's fulltext index and the
+    vector index ``Neo4jVectorSearchService`` names (``<label>_embedding_idx``)."""
+    return frozenset(
+        {NeoLabel.fulltext_index_name(label) for label in labels}
+        | {f"{label.lower()}_embedding_idx" for label in labels}
+    )
+
+
 @contextmanager
-def failing(*labels: str) -> Iterator[None]:
-    """While open, a search statement of a named label raises the driver's timeout error."""
+def failing(*labels: str) -> Iterator[list[str]]:
+    """While open, every search statement of a named label raises the driver's timeout error.
+
+    A search statement is the graph-aware or text search (its head ``MATCH (entity:<Label>)`` /
+    ``MATCH (n:<Label>)``) or an index procedure the FULL tier's hybrid rung calls (its
+    ``index_name`` parameter one of the label's indexes). Yields the list of what it refused
+    — the label, or the index name — so a test can hold which statements it reached.
+    """
+    indexes = _index_names(labels)
+    refused: list[str] = []
     send = TimedSession.run
 
     # boundary: neo4j's run — the query, parameters and options, forwarded verbatim
     async def run(self: TimedSession, query: Any, *args: Any, **kwargs: Any) -> Any:
         match = _SEARCHED_LABEL.match(str(getattr(query, "text", query)))
-        if match and match.group(1) in labels:
+        params = args[0] if args and isinstance(args[0], dict) else kwargs
+        index_name = params.get("index_name")
+        if (match and match.group(1) in labels) or index_name in indexes:
+            refused.append(match.group(1) if match else str(index_name))
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", DeprecationWarning)
                 raise Neo4jError.hydrate(code=_TIMEOUT, message="transaction timed out")
@@ -122,7 +144,7 @@ def failing(*labels: str) -> Iterator[None]:
 
     TimedSession.run = run  # type: ignore[method-assign]
     try:
-        yield
+        yield refused
     finally:
         TimedSession.run = send  # type: ignore[method-assign]
 
@@ -494,13 +516,21 @@ async def test_the_json_doors_name_the_failed_kind(world: _World) -> None:
 
 async def test_the_json_doors_answer_503_when_every_kind_failed(world: _World) -> None:
     every = (*PAGE_KINDS, "PathStep", "LearningPath", "Exercise", "RevisedExercise")
-    with failing(*every):
+    with failing(*every) as refused:
         unified = await world["stranger"].post("/api/search/unified", json={"query": PAGE})
         intelligent = await world["stranger"].get("/api/search/intelligent", params={"q": PAGE})
 
     for response in (unified, intelligent):
         assert response.status_code == 503, response.text[:300]
         assert response.json()["category"] == ErrorCategory.DATABASE.value
+
+    # The premise, in each tier: on FULL the unified door's hybrid rung reads the curriculum
+    # kinds' fulltext indexes, and the seam refused those too; on CORE no rung runs.
+    rung = {NeoLabel.fulltext_index_name(label) for label in ("Ku", "PathStep", "LearningPath")}
+    if world["router"]._vector_search is None:
+        assert not rung & set(refused), f"a hybrid rung ran on the CORE tier: {refused}"
+    else:
+        assert rung <= set(refused), f"the rung's fulltext reads were not refused: {refused}"
 
 
 # --------------------------------------------------------------------------- events and gaps

@@ -1139,9 +1139,12 @@ it could search, and names each kind whose search failed:
   `failed_domains` (canonical `EntityType` values, sorted) on `SearchResponse` and on
   `UnifiedSearchResult`. When every kind it searched failed, the search answers the
   failure, whatever was refused beside them; when no kind was searched at all, it
-  answers no rows and names nothing. The scored text sweep keeps
-  each kind's error inside `search_domains`; when every kind failed it answers a
-  DATABASE error naming them. The semantic-boost body fold (FULL tier) folds in no
+  answers no rows and names nothing. The failure answered when every kind failed is
+  one error: on the scored text sweep, which keeps each kind's own error inside
+  `search_domains`, a DATABASE error naming every failed kind ("search failed for
+  goal, habit, task"), whatever category the kinds' own errors had; on the faceted
+  sweep, `intelligent_search` and `advanced_search`, the first failed kind's own error,
+  in the order they searched. The semantic-boost body fold (FULL tier) folds in no
   lesson body of a kind the sweep could not search, so no card of a kind the page
   names as not searched arrives by that door.
 - **`advanced_search`'s strategies**: a semantic pass or a hybrid rung that fails or

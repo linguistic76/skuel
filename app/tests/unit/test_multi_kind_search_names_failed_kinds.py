@@ -29,7 +29,7 @@ from core.models.enums.activity_enums import Priority
 from core.models.enums.entity_enums import EntityType
 from core.models.search_request import SearchRequest, SearchResponse
 from core.orchestrator.search_router import KindTally, SearchRouter, is_search_failure
-from core.utils.result_simplified import ErrorCategory, Errors, Result
+from core.utils.result_simplified import ErrorCategory, ErrorContext, Errors, Result
 from ui.search.components import render_search_results
 
 TIMED_OUT = "the transaction has been terminated (timeout)"
@@ -41,6 +41,7 @@ def _domain(
     visibility: SearchVisibility = SearchVisibility.OWNER_ONLY,
     *,
     fails: bool = False,
+    error: ErrorContext | None = None,
 ) -> MagicMock:
     """A domain service double with both searches: graph-aware and text.
 
@@ -49,7 +50,7 @@ def _domain(
     """
     service = MagicMock()
     if fails:
-        error = Errors.database(operation="faceted_search_raw", message=TIMED_OUT)
+        error = error or Errors.database(operation="faceted_search_raw", message=TIMED_OUT)
         service.graph_aware_faceted_search = AsyncMock(return_value=Result.fail(error))
         service.search = AsyncMock(return_value=Result.fail(error))
     else:
@@ -191,6 +192,45 @@ class TestTheSweep:
         assert result.value.results == []
         assert result.value.failed_domains == []
         publish.assert_awaited_once()
+
+
+class TestTheFailureEveryKindAnswers:
+    THREE = SearchRequest(
+        query_text="zzq", entity_types=[EntityType.TASK, EntityType.GOAL, EntityType.HABIT]
+    )
+
+    @staticmethod
+    def _three(error: ErrorContext | None = None) -> dict[str, MagicMock]:
+        return {name: _domain([], fails=True, error=error) for name in ("tasks", "goals", "habits")}
+
+    @pytest.mark.asyncio
+    async def test_the_text_sweep_names_every_failed_kind_in_one_database_error(self) -> None:
+        router, _publish = _router(**self._three())
+
+        result = await router.faceted_search(self.THREE, "user_a")
+
+        assert result.is_error
+        assert result.expect_error().category is ErrorCategory.DATABASE
+        assert result.expect_error().message == "search failed for goal, habit, task"
+
+    @pytest.mark.asyncio
+    async def test_the_text_sweep_answers_database_whatever_the_kinds_own_category(self) -> None:
+        router, _publish = _router(**self._three(Errors.system(message="boom")))
+
+        result = await router.faceted_search(self.THREE, "user_a")
+
+        assert result.expect_error().category is ErrorCategory.DATABASE
+
+    @pytest.mark.asyncio
+    async def test_the_faceted_sweep_answers_the_first_failed_kinds_own_error(self) -> None:
+        router, _publish = _router(**self._three(Errors.system(message="boom")))
+
+        result = await router.faceted_search(
+            self.THREE.model_copy(update={"priority": Priority.HIGH}), "user_a"
+        )
+
+        assert result.expect_error().category is ErrorCategory.SYSTEM
+        assert result.expect_error().message == "boom"
 
 
 class TestIntelligentSearch:

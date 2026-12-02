@@ -1627,9 +1627,10 @@ class SearchRouter:
 
         Answers the rows of the kinds that answered and the tally of the kinds
         it searched (``KindTally``): each kind whose search failed is named.
-        The scored text sweep's per-kind errors stay inside ``search_domains``;
-        when every kind it searched failed, its tally holds a DATABASE error
-        naming them.
+        The scored text sweep's per-kind errors stay inside ``search_domains``:
+        when every kind it searched failed, the failure it answers is one DATABASE
+        error naming every failed kind, whatever category the kinds' own errors
+        had. The faceted sweep answers the first failed kind's own error.
         """
         sweep_domains: list[EntityType | NonKuDomain]
         if request.entity_types:
@@ -1691,10 +1692,13 @@ class SearchRouter:
         tally = KindTally()
         for _answered in unified_result.results_by_domain:
             tally.answered()
-        for kind in unified_result.failed_domains:
-            tally.errored(
-                kind, Errors.database(operation="search", message=f"{kind.value} search failed")
-            )
+        failed = unified_result.failed_domains
+        error = Errors.database(
+            operation="search",
+            message="search failed for " + ", ".join(kind.value for kind in failed),
+        )
+        for kind in failed:
+            tally.errored(kind, error)
         return SweepAnswer(rows=results[: request.limit], tally=tally)
 
     async def _faceted_sweep(
