@@ -176,6 +176,21 @@ ready_to_review: bool = False
 
 **Note:** Pedagogical filters trigger graph-aware search mode (same as relationship filters).
 
+#### Revised Exercise Progress
+
+```python
+# Revisions their addressee (student_uid) has not turned in against
+revision_to_do: bool = False
+# Revisions their addressee has turned in against
+revision_turned_in: bool = False
+# Graph pattern: an entry whose user_uid is the revision's student_uid fulfils it
+```
+
+The `/search` page's **Progress** control (form param `revision_state`: `to_do` /
+`turned_in`; any other word is no filter) sets one of the two. Like the pedagogical
+filters they ride `to_relationship_filters()`, but they read the revision's addressee, not
+the reader: a teacher reads whether the student has turned in.
+
 #### Extended Facets
 
 ```python
@@ -231,7 +246,7 @@ def to_relationship_filters() -> RelationshipFilters:
     """
 ```
 
-**Boundary (ADR-044):** A core model must not author Cypher (SKUEL021). The flag→Cypher-fragment mapping lives **below the boundary** in `adapters/persistence/neo4j/query/cypher/relationship_filter_fragments.py::build_relationship_filter_fragments`. Those fragments anchor on `(entity)` and reference `$user_uid` as a Cypher query parameter placeholder (filled at execution time). This replaced the former `to_graph_patterns() -> dict[str, str]`, which authored Cypher in `core/` — the "inverted boundary" anti-pattern.
+**Boundary (ADR-044):** A core model must not author Cypher (SKUEL021). The flag→Cypher-fragment mapping lives **below the boundary** in `adapters/persistence/neo4j/query/cypher/relationship_filter_fragments.py::build_relationship_filter_fragments`. Those fragments anchor on `(entity)` and reference `$user_uid` as a Cypher query parameter placeholder (filled at execution time) — all but the two revised-exercise progress fragments, which read the revision's `student_uid` (`build_addressee_turned_in`). This replaced the former `to_graph_patterns() -> dict[str, str]`, which authored Cypher in `core/` — the "inverted boundary" anti-pattern.
 
 #### has_relationship_filters()
 
@@ -485,6 +500,7 @@ else:
 | `not_yet_viewed` | Graph pattern (`NOT EXISTS VIEWED/IN_PROGRESS/MASTERED`) |
 | `viewed_not_mastered` | Graph pattern (`EXISTS VIEWED/IN_PROGRESS, NOT EXISTS MASTERED`) |
 | `ready_to_review` | Graph pattern (`EXISTS MASTERED`) |
+| `revision_to_do` / `revision_turned_in` | Graph pattern (the addressee's turn-in: `[NOT] EXISTS (turn_in)-[:FULFILLS_EXERCISE\|FULFILLS_REVISED_EXERCISE]->(entity)` with `turn_in.user_uid = entity.student_uid`) |
 
 ## See Also
 
