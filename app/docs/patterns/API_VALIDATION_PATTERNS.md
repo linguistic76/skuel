@@ -1,6 +1,6 @@
 ---
 title: API Validation Patterns
-updated: '2026-12-01'
+updated: '2026-12-02'
 category: patterns
 related_skills:
 - pydantic
@@ -102,7 +102,11 @@ HTMX leaves its target as it was. The page minted the value (a Load-more sentine
 crafted or stale request carries one that does not read — the same answer
 `/today/{date_str}/habits` gives a date it cannot read. One route can hold both kinds:
 `/ui/analytics/view` refuses its domain and period pickers' words with this 400, and
-answers the custom range's typed dates with the form's banner (200).
+answers the custom range's typed dates with the form's banner (200). The search page holds both
+too: `GET /search` refuses a Type outside its Type list or a Progress word outside its two
+in its address with this 400 (`read_page_address` — SKUEL's links and the address the page
+writes back carry neither), while `/search/results`, the form the learner types into,
+treats an unknown facet word as no filter.
 
 ### Request bodies: one door, two encodings — `parse_body(request, Model)`
 

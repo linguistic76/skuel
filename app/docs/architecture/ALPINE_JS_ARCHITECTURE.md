@@ -166,7 +166,10 @@ construction, so the markup disables whichever is not in use; see
 [SEARCH_ARCHITECTURE.md § UI Mapping](SEARCH_ARCHITECTURE.md).
 
 **State:**
-- `entityType`: string - Current entity type (activity scope)
+- `entityType`: string - Current entity type (activity scope). Starts empty and adopts the
+  Type select's own value on load: the select is bound with `x-model.fill`, and the page
+  draws the Type its address chose as the selected option (SEARCH_ARCHITECTURE.md § The
+  search page's address). A plain `x-model` would write the empty Type over it.
 - `nousTopic`: string - Current NOUS topic (knowledge scope)
 - `filtersOpen`: boolean - Mobile: off-canvas filter drawer open?
 - `moreFilters`: boolean - Desktop: advanced facets revealed?

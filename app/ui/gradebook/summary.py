@@ -43,6 +43,9 @@ LINES_FRAGMENT_URL = "/gradebook/lines"
 # the submission / report / revision detail pages). The GradeBook has no
 # sidebar of its own.
 GRADEBOOK_TITLE = "GradeBook"
+# The header action that opens the search page on the revised exercises the reader may
+# read (``ui.search.links.REVISED_EXERCISES_SEARCH_HREF``).
+YOUR_REVISIONS_LABEL = "Your revisions"
 
 _ALL = "all"
 _VALID_STATUSES = {_ALL} | {s.value for s in ExchangeStatus}
@@ -300,6 +303,7 @@ __all__ = [
     "GRADEBOOK_TITLE",
     "LINES_FRAGMENT_URL",
     "SHARE_REVISED_NUDGE_LABEL",
+    "YOUR_REVISIONS_LABEL",
     "filter_exchange_lines",
     "normalize_exchange_filters",
     "render_activity_reports_group",
