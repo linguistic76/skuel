@@ -120,8 +120,7 @@ def _tight(html: str) -> str:
 
 async def test_forms_list_unpacks_list_int_tuple(routes):
     """The list reads `FormTemplateOperations.list`, whose value is `(templates, total)`:
-    the page iterates the templates, not the tuple. Iterating the tuple once made
-    `template.uid` reach the inner list and the int (AttributeError)."""
+    the page unpacks that pair and draws a card for each template in it."""
     service = _service(listed=[SURVEY])
     handlers = routes(service)
 
