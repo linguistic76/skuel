@@ -3,7 +3,9 @@ Teaching Forms UI — Admin/Teacher View of Form Submissions
 ==========================================================
 
 Three pages for viewing FormTemplate submissions:
-- Template list with submission counts
+- Template list with submission counts, and a search box over it: the box fetches
+  the list's content for a query from /teaching/forms/list-fragment as the
+  teacher types, and the page reads the same ?q=
 - Submissions list for a specific template
 - Single submission detail (read-only)
 
@@ -12,8 +14,9 @@ TEACHER role required for all endpoints.
 
 import json
 from typing import TYPE_CHECKING, Any, Protocol
+from urllib.parse import urlencode
 
-from fasthtml.common import A, Div, FtResponse, Small, Span, to_xml
+from fasthtml.common import FT, A, Div, FtResponse, HttpHeader, Small, Span, to_xml
 from starlette.responses import HTMLResponse, Response
 
 from adapters.inbound.auth import make_service_getter
@@ -22,7 +25,7 @@ from adapters.inbound.fasthtml_types import Request, RouteDecorator
 from adapters.inbound.route_factories import refuse, refuse_not_found
 from core.models.type_hints import UserUID
 from core.utils.logging import get_logger
-from core.utils.result_simplified import ErrorCategory
+from core.utils.result_simplified import ErrorCategory, Result
 from ui.components import ButtonT
 from ui.feedback import Badge, BadgeT
 from ui.layout import Size
@@ -33,9 +36,15 @@ from ui.patterns.error_banner import render_error_banner
 from ui.patterns.page_header import PageHeader
 from ui.primitives import ButtonLink
 from ui.teaching.forms import (
+    FORM_TEMPLATE_LIST_FRAGMENT,
+    FORM_TEMPLATE_LIST_ID,
+    FORM_TEMPLATE_QUERY_MAX,
     form_data_preview,
     format_date,
     render_form_responses_section,
+    render_form_template_match_count,
+    render_form_template_no_match,
+    render_form_template_search,
     render_submission_metadata,
 )
 from ui.teaching.nav import render_teaching_sidebar_page
@@ -46,6 +55,9 @@ if TYPE_CHECKING:
     from core.ports.form_protocols import FormSubmissionOperations, FormTemplateOperations
 
 logger = get_logger(__name__)
+
+#: How many templates the list shows, and the most a search of them answers.
+TEMPLATE_LIST_LIMIT = 200
 
 
 class ScopeSubject(Protocol):
@@ -102,34 +114,16 @@ def create_teaching_forms_ui_routes(
     """
     get_user_service = make_service_getter(user_service)
 
-    # ==================================================================
-    # GET /teaching/forms — Template list with submission counts
-    # ==================================================================
+    def _read_query(q: str) -> str:
+        """The query as searched: trimmed and cut to FORM_TEMPLATE_QUERY_MAX. Blank lists."""
+        return q.strip()[:FORM_TEMPLATE_QUERY_MAX]
 
-    @rt("/teaching/forms")
-    @require_role(UserRole.TEACHER, get_user_service)
-    async def teaching_forms_list(request: Request, current_user: Any = None) -> HtmlDocument:
-
-        result = await form_template_service.list(limit=200, order_by="created_at", order_desc=True)
-        if result.is_error:
-            content = Div(
-                PageHeader("Forms"),
-                render_error_banner("Failed to load form templates", str(result.error)),
-            )
-            return render_teaching_sidebar_page(content, active="forms", request=request)
-
-        templates, _total = result.value
-        if not templates:
-            content = Div(
-                PageHeader("Forms"),
-                EmptyState("No form templates", "Create form templates to see them here."),
-            )
-            return render_teaching_sidebar_page(content, active="forms", request=request)
-
-        # Gather submission counts. Scoped to the caller's classrooms so the
-        # badge counts what they can actually open — an unscoped total both
-        # discloses other classrooms' activity and contradicts the list page it
-        # links to.
+    async def _counted(
+        templates: list[FormTemplate], current_user: ScopeSubject
+    ) -> list[tuple[FormTemplate, int | None]]:
+        """Each template with its submission count, scoped to the caller's classrooms so
+        the badge counts what they can actually open — an unscoped total both discloses
+        other classrooms' activity and contradicts the list page it links to."""
         scope = _classroom_scope(current_user)
         rows: list[tuple[FormTemplate, int | None]] = []
         for template in templates:
@@ -147,7 +141,9 @@ def create_teaching_forms_ui_routes(
                 rows.append((template, None))
             else:
                 rows.append((template, count_result.value))
+        return rows
 
+    def _cards(rows: list[tuple[FormTemplate, int | None]]) -> FT:
         template_cards = []
         for template, count in rows:
             count_variant = BadgeT.info if count else BadgeT.ghost
@@ -185,9 +181,87 @@ def create_teaching_forms_ui_routes(
                     card_attrs={"cls": "bg-background shadow-xs"},
                 )
             )
+        return Div(*template_cards, cls="space-y-2")
 
-        content = Div(PageHeader("Forms"), Div(*template_cards, cls="space-y-2"))
+    async def _read_list(
+        query: str, current_user: ScopeSubject
+    ) -> Result[list[tuple[FormTemplate, int | None]]]:
+        """The templates the list region shows for ``query``, each with its count.
+
+        The one read behind the page and the box's fragment, so the two cannot answer
+        differently: a blank query lists the templates (the newest 200), any other query searches their
+        titles and instructions. A list or search that fails is that failure, never an
+        empty list.
+        """
+        if query:
+            found = await form_template_service.search(query, limit=TEMPLATE_LIST_LIMIT)
+            if found.is_error:
+                logger.error("Form template search failed: %s", found.expect_error().message)
+                return Result.fail(found)
+            templates = found.value
+        else:
+            listed = await form_template_service.list(
+                limit=TEMPLATE_LIST_LIMIT, order_by="created_at", order_desc=True
+            )
+            if listed.is_error:
+                return Result.fail(listed)
+            templates, _total = listed.value
+        return Result.ok(await _counted(templates, current_user))
+
+    def _list_contents(query: str, read: Result[list[tuple[FormTemplate, int | None]]]) -> FT:
+        """What the list region holds for ``query`` and what was read for it."""
+        if read.is_error:
+            if query:
+                return render_error_banner("Could not search form templates. Please try again.")
+            return render_error_banner("Failed to load form templates", str(read.error))
+        rows = read.value
+        if not rows:
+            if query:
+                return render_form_template_no_match(query)
+            return EmptyState("No form templates", "Create form templates to see them here.")
+        if query:
+            # A search that answered the most it may has not said how many match.
+            capped = len(rows) == TEMPLATE_LIST_LIMIT
+            return Div(
+                render_form_template_match_count(len(rows), query, capped=capped), _cards(rows)
+            )
+        return _cards(rows)
+
+    # ==================================================================
+    # GET /teaching/forms?q= — Template list with submission counts
+    # ==================================================================
+
+    @rt("/teaching/forms", methods=["GET"])
+    @require_role(UserRole.TEACHER, get_user_service)
+    async def teaching_forms_list(
+        request: Request, q: str = "", current_user: Any = None
+    ) -> HtmlDocument:
+        query = _read_query(q)
+        read = await _read_list(query, current_user)
+        # With no template at all there is nothing to search: the empty state stands alone.
+        no_templates = not query and read.is_ok and not read.value
+        content = Div(
+            PageHeader("Forms"),
+            None if no_templates else render_form_template_search(query),
+            Div(_list_contents(query, read), id=FORM_TEMPLATE_LIST_ID),
+        )
         return render_teaching_sidebar_page(content, active="forms", request=request)
+
+    # ==================================================================
+    # GET /teaching/forms/list-fragment?q= — the list's content, for the box
+    # ==================================================================
+
+    @rt(FORM_TEMPLATE_LIST_FRAGMENT, methods=["GET"])
+    @require_role(UserRole.TEACHER, get_user_service)
+    async def teaching_forms_list_fragment(
+        request: Request, q: str = "", current_user: Any = None
+    ) -> tuple[FT, HttpHeader]:
+        """The list region's content for ``q``, and the page URL that draws the same list,
+        which replaces the address as the teacher types."""
+        query = _read_query(q)
+        read = await _read_list(query, current_user)
+        page_url = f"/teaching/forms?{urlencode({'q': query})}" if query else "/teaching/forms"
+        return _list_contents(query, read), HttpHeader("HX-Replace-Url", page_url)
 
     # ==================================================================
     # GET /teaching/forms/detail?uid= — Submissions for a template

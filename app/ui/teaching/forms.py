@@ -3,20 +3,22 @@ Teaching UI Forms
 =================
 
 Form components and display helpers for teacher actions — feedback submission,
-revision requests, form metadata display, and form response rendering.
+revision requests, form metadata display, form response rendering, and the search box
+over the form templates on /teaching/forms.
 
 Extracted here so route handlers only handle auth, service calls, and delegation.
 """
 
 from typing import Any
 
-from fasthtml.common import FT, Div, Form, Input, Label, Option, P, Strong, Template
+from fasthtml.common import FT, A, Div, Form, Input, Label, Option, P, Span, Strong, Template
 
 from core.models.enums.entity_enums import REVIEWABLE_ENTRY_STATUSES, EntityStatus
 from core.models.enums.learning_enums import FeedbackCategory
 from ui.activities._shared import safe_id
 from ui.components import Button, ButtonT, Card, CardBody, Icon, Select
 from ui.components import Input as FieldInput
+from ui.explore.cards import SEARCH_ICON
 from ui.forms import Textarea
 from ui.patterns.empty_state import EmptyState
 from ui.patterns.format_date import format_date
@@ -346,4 +348,100 @@ def render_form_responses_section(
         P("Responses", cls="text-base font-semibold mb-3"),
         render_form_data_detail(form_data, form_schema),
         cls="border border-border rounded-sm p-4",
+    )
+
+
+# ============================================================================
+# FORM TEMPLATE LIST (/teaching/forms) — the search box and its sentences
+# ============================================================================
+
+#: The list region on /teaching/forms. The search box swaps its content.
+FORM_TEMPLATE_LIST_ID = "form-template-list"
+#: The longest query the search box sends; the door cuts a longer one to this length.
+FORM_TEMPLATE_QUERY_MAX = 200
+#: The list's own content, answered for a query as the teacher types.
+FORM_TEMPLATE_LIST_FRAGMENT = "/teaching/forms/list-fragment"
+
+
+def render_form_template_search(query: str) -> FT:
+    """The search box above the form template list, holding ``query``.
+
+    As the teacher types it fetches the list's content for the query and swaps it into
+    ``#form-template-list`` (the region itself stays, so the after-swap announcer reads the
+    new sentence); Enter does the same. Both sync on the form, so a new request replaces
+    one still in flight, whichever of the two sent it. Without JS the form GETs
+    ``/teaching/forms?q=``, which draws the same list.
+    """
+    swap: dict[str, Any] = {  # boundary: fasthtml-elements (htmx attributes)
+        "hx_get": FORM_TEMPLATE_LIST_FRAGMENT,
+        "hx_target": f"#{FORM_TEMPLATE_LIST_ID}",
+        "hx_swap": "innerHTML",
+    }
+    return Form(
+        Label("Search form templates", fr="form-template-search", cls="sr-only"),
+        Div(
+            Span(SEARCH_ICON, cls="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"),
+            FieldInput(
+                type="search",
+                id="form-template-search",
+                name="q",
+                value=query,
+                placeholder="Search titles and instructions",
+                autocomplete="off",
+                maxlength=str(FORM_TEMPLATE_QUERY_MAX),
+                cls="pl-9",
+                hx_trigger="input changed delay:300ms",
+                hx_sync="closest form:replace",
+                **swap,
+            ),
+            cls="relative flex-1 min-w-0",
+        ),
+        action="/teaching/forms",
+        method="get",
+        role="search",
+        id="form-template-search-form",
+        hx_trigger="submit",
+        hx_sync="this:replace",
+        cls="flex items-center gap-2 w-full mb-4",
+        **swap,
+    )
+
+
+def render_form_template_match_count(count: int, query: str, *, capped: bool) -> FT:
+    """How many templates match ``query``, above the cards; the announcer reads it aloud.
+
+    ``capped`` says the search answered as many templates as it may, so more may match:
+    the line then says these are the first ``count``, never that ``count`` match.
+    """
+    if capped:
+        line = f"Showing the first {count} templates that match \u201c{query}\u201d"
+    else:
+        noun, verb = ("template", "matches") if count == 1 else ("templates", "match")
+        line = f"{count} {noun} {verb} \u201c{query}\u201d"
+    return P(
+        line,
+        id="form-template-match-count",
+        data_announce=line,
+        cls="text-sm text-muted-foreground mb-3",
+    )
+
+
+def render_form_template_no_match(query: str) -> FT:
+    """No template matches ``query`` — said aloud, with the way back to the full list.
+
+    Different words from the empty state of a corpus with no templates at all.
+    """
+    sentence = f"No form templates match \u201c{query}\u201d."
+    return Div(
+        P(
+            sentence,
+            id="form-template-no-match",
+            data_announce=sentence,
+            cls="text-sm text-muted-foreground",
+        ),
+        A(
+            "Clear search",
+            href="/teaching/forms",
+            cls="text-sm underline hover:text-foreground mt-1 inline-block",
+        ),
     )

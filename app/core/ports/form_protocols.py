@@ -100,9 +100,11 @@ class FormSubmissionBackendOperations(BackendOperations["FormSubmission"], Proto
 
 
 class FormTemplateOperations(Protocol):
-    """Form template operations — CRUDOperations + the PathStep embedding read.
+    """Form template operations — CRUDOperations, the search of the templates' titles and
+    instructions, and the PathStep embedding read.
 
-    Route consumer: CRUDRouteFactory
+    Route consumers: CRUDRouteFactory; the teaching forms list and its search box
+    (adapters/inbound/teaching_forms_ui.py)
     Implementation: FormTemplateService (extends BaseService)
     """
 
@@ -125,6 +127,10 @@ class FormTemplateOperations(Protocol):
         order_by: str | None = None,
         order_desc: bool = False,
     ) -> Result[tuple[builtins.list[FormTemplate], int]]: ...
+
+    async def search(
+        self, query: str, limit: int = 50, user_uid: UserUID | None = None
+    ) -> Result[builtins.list[FormTemplate]]: ...
 
     async def get_forms_for_path_step(self, ps_uid: str) -> Result[builtins.list[FormTemplate]]: ...
 
