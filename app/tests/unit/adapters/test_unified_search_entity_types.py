@@ -64,7 +64,13 @@ def _door() -> tuple[Handler, MagicMock]:
     search_router = MagicMock()
     search_router.advanced_search = AsyncMock(
         return_value=Result.ok(
-            SimpleNamespace(query="Alpha", total_count=0, results_by_domain={}, top_results=[])
+            SimpleNamespace(
+                query="Alpha",
+                total_count=0,
+                results_by_domain={},
+                top_results=[],
+                failed_domains=(),
+            )
         )
     )
     create_search_api_routes(rt=rt, search_router=search_router)

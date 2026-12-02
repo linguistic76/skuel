@@ -80,6 +80,7 @@ def Alert(
     *c: Any,
     cls: str = "",
     variant: AlertT = AlertT.info,
+    polite: bool = False,
     **kwargs: Any,
 ) -> FT:
     """Semantic alert box.
@@ -88,9 +89,11 @@ def Alert(
         *c: Alert content
         cls: Additional CSS classes
         variant: Alert style variant (info, success, warning, error)
+        polite: Announce as ``role="status"`` whatever the variant (see
+            ``ui.components.feedback.Alert``)
         **kwargs: Additional HTML attributes
     """
-    return _SKUELAlert(*c, variant=variant, cls=cls, **kwargs)
+    return _SKUELAlert(*c, variant=variant, cls=cls, polite=polite, **kwargs)
 
 
 def Badge(

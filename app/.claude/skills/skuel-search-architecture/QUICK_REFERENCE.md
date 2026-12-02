@@ -72,8 +72,9 @@ Build from HTML forms with `SearchRequest.from_form_params(...)` — it owns the
 | Calling `domain_service.search.search()` from a route | Always go through SearchRouter |
 | `unified_search()` | Doesn't exist — `search_domains()` / `intelligent_search()` |
 | `search_domains(...).value` | It returns a bare `UnifiedSearchResult` — read `.results_by_domain` directly |
-| Any OWNER_ONLY search without `user_uid` | Refused by `SearchRouter.search()` (the clause emits no ownership predicate without a user); in an aggregate the domain contributes nothing; a `faceted_search` naming that one domain answers no rows. UserEntry additionally excluded from cross-domain sweeps |
+| Any OWNER_ONLY search without `user_uid` | Refused by `SearchRouter.search()` (the clause emits no ownership predicate without a user); in a search over several kinds the domain is left out unnamed (a refusal, not a failure); a `faceted_search` naming that one domain answers no rows. UserEntry additionally excluded from cross-domain sweeps |
 | Expecting a failed single-domain search to fall back | It does not: a `faceted_search` naming one domain answers its rows or its failure — no text-search retry, no sweep |
+| Reading a kind absent from `results_by_domain` as a failed one | A kind that found nothing can be absent too; the failed kinds are `failed_domains` (and a search where every searched kind failed answers the failure) |
 | Per-strategy ownership filter | Never — visibility scoping is centralized in `build_search_visibility_clause()` |
 | `backend.search(...)` | No such method — the backend has `text_search_raw` and the other `*_raw` primitives; `search()` is the service mixin's |
 | Graph-pattern filters without `user_uid` | `ready_to_learn`, `supports_goals`, … bind `$user_uid` themselves |

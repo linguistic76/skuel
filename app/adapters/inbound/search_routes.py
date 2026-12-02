@@ -457,8 +457,11 @@ def create_search_api_routes(
                     "ku": [{"uid": str, "title": str, ...}, ...],
                     "task": [...],
                 },
-                "top_results": [...] # Merged top results across domains
+                "top_results": [...], # Merged top results across domains
+                "failed_domains": ["task"], # kinds whose search failed, sorted; [] when none
             }
+
+            When every kind it searched failed, a 503 (the database error).
 
         Example:
             POST /api/search/unified
@@ -539,6 +542,7 @@ def create_search_api_routes(
             "total_count": unified_result.total_count,
             "results_by_domain": {},
             "top_results": [],
+            "failed_domains": [kind.value for kind in unified_result.failed_domains],
         }
 
         # Convert results by domain
@@ -576,8 +580,11 @@ def create_search_api_routes(
                 "query": str,
                 "total_count": int,
                 "results_by_domain": {"task": [...], "goal": [...], ...},
-                "top_results": [...]
+                "top_results": [...],
+                "failed_domains": ["task"], # kinds whose search failed, sorted; [] when none
             }
+
+            When every kind it searched failed, a 503 (the database error).
         """
         user_uid = require_authenticated_user(request)
 
@@ -605,6 +612,7 @@ def create_search_api_routes(
                     for et, items in unified.results_by_domain.items()
                 },
                 "top_results": [item.to_dict() for item in unified.top_results],
+                "failed_domains": [kind.value for kind in unified.failed_domains],
             }
         )
 

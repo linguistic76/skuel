@@ -434,6 +434,16 @@ class TestAlert:
     def test_default_info_variant_is_a_status(self) -> None:
         assert 'role="status"' in to_xml(Alert("x"))
 
+    @pytest.mark.parametrize("variant", list(AlertT))
+    def test_a_polite_alert_is_a_status_with_its_variants_look(self, variant: AlertT) -> None:
+        polite = to_xml(Alert("x", variant=variant, polite=True))
+        plain = to_xml(Alert("x", variant=variant))
+        assert 'role="status"' in polite
+        assert "aria-live" not in polite
+        assert polite.replace('role="status"', "") == plain.replace(
+            f'role="{"alert" if variant in (AlertT.error, AlertT.warning) else "status"}"', ""
+        )
+
     def test_default_info_variant(self) -> None:
         xml = to_xml(Alert("x"))
         assert "blue" in xml

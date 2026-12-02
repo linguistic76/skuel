@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-12-01
+updated: 2026-12-02
 status: current
 category: architecture
 tags:
@@ -356,11 +356,12 @@ the builder list, so a sixth builder inherits it) and
 - **`SearchRouter.search()` refuses an `OWNER_ONLY` domain with no user** —
   the text strategy's chokepoint. Only `PUBLIC` (shared curriculum) may be
   searched anonymously; a service
-  that declares nothing is refused too (default-deny). An aggregate —
-  `search_domains`, the cross-domain sweep — treats a failed domain result as
-  one that contributes nothing, so refusing reads as a skip there while keeping
-  the fault visible to a direct caller; a faceted search that named one domain
-  answers the failure. When present,
+  that declares nothing is refused too (default-deny). A search over several
+  kinds — `search_domains`, the cross-domain sweep, `intelligent_search`,
+  `advanced_search` — leaves a refused domain out without naming it, so refusing
+  reads as a skip there while keeping the fault visible to a direct caller; a
+  domain whose search FAILED it names (§ A search over several kinds); a faceted
+  search that named one domain answers the failure. When present,
   `user_uid` is forwarded unconditionally; the config declaration decides what
   it means.
 
@@ -562,7 +563,8 @@ SearchRouter.faceted_search(request, user_uid)      ← THE public entry point
        │    ├─ YES, a domain value neither search carries → swept, as NO
        │    └─ NO (several entity types, or none) → _cross_domain_search()
        │          (sweeps the named domains, or every searchable one but
-       │           UserEntry; a failed domain contributes nothing)
+       │           UserEntry; a failed domain is named in failed_domains;
+       │           every searched domain failed → answered as the failure)
        │
        ├─ enable_semantic_boost checked? → _augment_with_body_chunks()
        │    (FULL tier: vector search over lesson-body ContentChunks folds
@@ -574,6 +576,8 @@ SearchRouter.faceted_search(request, user_uid)      ← THE public entry point
              - total / limit / offset (the page window; `total` = rows in this
                page — search is top-N, no match-set count; #555 ruled DROP)
              - search_time_ms (shown in the results header)
+             - failed_domains (the kinds a sweep could not search; the page
+               names them above the results)
 ```
 
 ### One Search, End to End (worked example)
@@ -1102,6 +1106,11 @@ discovery-analytics phases.
   (`intelligent`), `advanced_search` (`advanced`). `intelligent_search`'s
   internal per-domain `faceted_search` fan-out passes `log_event=False` and
   never publishes.
+- **A search that did not search everything it asked publishes nothing.** A
+  search that failed — a named domain's failure, or a search over several kinds
+  where every kind it searched failed — and a search over several kinds that names
+  a failed kind (`failed_domains`) publish no event: their count would read an
+  outage as missing content in the gap report.
 - **Empty/filter-only queries are never logged** — no query text, no gap signal.
 - **Fail-soft twice over:** the router's `_publish_search_event` helper never
   raises, and the event bus isolates handler errors — logging can never break
@@ -1112,6 +1121,54 @@ discovery-analytics phases.
 
 **See:** `/docs/roadmap/DISCOVERY_ANALYTICS_ROADMAP.md` (node schema,
 gap aggregation, deferred phases).
+
+---
+
+## A search over several kinds
+
+A search that names one kind answers that kind or its failure (§ Request Flow). A
+search over several kinds — `/search` with no Type (its seven kinds), the library with
+both types (`/explore/library`, `/explore/library/content`, `/api/explore/search` with no
+`type`), `POST /api/search/unified`, `GET /api/search/intelligent` — answers the kinds
+it could search, and names each kind whose search failed:
+
+- **The router** (`KindTally` in `core/orchestrator/search_router.py`): a kind is
+  *searched* when its search answered (rows or none) or failed. A kind refused by rule
+  — the owner gate for a signed-out caller, a router holding no service — is neither
+  searched nor named (`is_search_failure`). The failed kinds ride beside the rows as
+  `failed_domains` (canonical `EntityType` values, sorted) on `SearchResponse` and on
+  `UnifiedSearchResult`. When every kind it searched failed, the search answers the
+  failure, whatever was refused beside them; when no kind was searched at all, it
+  answers no rows and names nothing. The scored text sweep keeps
+  each kind's error inside `search_domains`; when every kind failed it answers a
+  DATABASE error naming them.
+- **`advanced_search`'s strategies**: a semantic pass or a hybrid rung that fails or
+  finds nothing is not the kind's failure (the next strategy runs). The kind fails when
+  its CONTAINS search, tag search, graph search or fallback text search fails; in
+  Strategy 3 a CONTAINS failure with hybrid-rung rows in hand answers those rows (the
+  kind is then counted as answered and not named).
+- **The search page**: the failed kinds in the shared warning banner, announced
+  politely (`role="status"`), above what was found (`#search-results
+  #search-unsearched`: "Tasks could not be searched just now."). When the rest found
+  nothing, the empty line is "Nothing found in the kinds that could be searched." in
+  place of the advice to change the search. When every kind failed, the page's error
+  banner.
+- **The library**: the same banner at the head of the card grid
+  (`#explore-grid #library-unsearched`), with **no Load more** — a page that names a
+  failed kind is not the head of the whole list (the merged window moved without that
+  kind's rows); a reload is the remedy. "Nothing found in the kinds that could be
+  searched." in place of "No results match your search."; "Search is unavailable right
+  now. Please try again." when every kind failed, the first page included ("No content
+  yet" is a sound, empty catalog). Page two and beyond answer a failed or partial page
+  with "More could not be loaded just now." and a Try again for the same offset, for
+  one type as for both — never an empty answer, which would read as the end.
+- **The JSON doors**: `failed_domains` on every 200 (an empty list when none); a 503
+  through `boundary_handler` when every kind failed. No page calls either door.
+- **The event**: none for a partial or a failed search (§ Search-Event Logging).
+
+Held by `tests/unit/test_multi_kind_search_names_failed_kinds.py` and
+`tests/integration/test_multi_kind_search_names_failed_kinds.py` (a real server
+refusal for the partial case, no patch).
 
 ---
 

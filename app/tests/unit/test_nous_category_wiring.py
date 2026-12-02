@@ -144,9 +144,11 @@ class TestFacetedSweepInterleave:
         router = SearchRouter(ps=_svc(ps_records), lp=_svc(lp_records))
         request = SearchRequest(nous="body", limit=3)
 
-        results = await router._faceted_sweep(
-            request, "user_mike", [EntityType.PATH_STEP, EntityType.LEARNING_PATH]
-        )
+        results = (
+            await router._faceted_sweep(
+                request, "user_mike", [EntityType.PATH_STEP, EntityType.LEARNING_PATH]
+            )
+        ).rows
 
         assert len(results) == 3
         assert "lp" in [r["_domain"] for r in results]

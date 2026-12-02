@@ -205,12 +205,14 @@ class TestFallback:
         )
         router = _router(_vector_search())
 
-        items = await router._execute_advanced_search(
+        searched = await router._execute_advanced_search(
             search_service=service,
             entity_type=EntityType.TASK,
             request=SearchRequest(query_text="plants"),
             limit_per_domain=10,
         )
+        assert searched.is_ok, searched.expect_error()
+        items = searched.value
 
         service.search.assert_awaited_once()
         assert [item.uid for item in items] == ["task_1"]
@@ -221,15 +223,122 @@ class TestFallback:
         service = _search_service()
         router = _router(_vector_search())
 
-        items = await router._execute_advanced_search(
+        searched = await router._execute_advanced_search(
             search_service=service,
             entity_type=EntityType.KU,
             request=SearchRequest(query_text="photosynthesis"),
             limit_per_domain=len(HYBRID_ROWS),
         )
+        assert searched.is_ok, searched.expect_error()
+        items = searched.value
 
         service.search.assert_not_awaited()
         assert [item.uid for item in items] == ["ps.alpha", "ps.beta"]
+
+
+_FAILED = Errors.database(operation="text_search_raw", message="timed out")
+
+
+def _failing_contains(visibility: SearchVisibility = SearchVisibility.PUBLIC) -> SimpleNamespace:
+    """A domain search double whose CONTAINS search fails."""
+    return SimpleNamespace(
+        search=AsyncMock(return_value=Result.fail(_FAILED)), search_visibility=visibility
+    )
+
+
+class TestAKindsFailureUnderTheRungs:
+    """What Strategy 3 answers for each rung outcome beside each CONTAINS outcome.
+
+    A failed or empty rung is not the kind's failure: CONTAINS runs in its place. The
+    kind fails when CONTAINS fails with no rung rows in hand; with rung rows in hand it
+    answers those rows (a CONTAINS failure there is not named).
+    """
+
+    async def _strategy_3(
+        self, router: SearchRouter, service: SimpleNamespace
+    ) -> Result[list[SearchResultItem]]:
+        return await router._execute_advanced_search(
+            search_service=service,
+            entity_type=EntityType.KU,
+            request=SearchRequest(query_text="run"),
+            limit_per_domain=10,
+        )
+
+    @pytest.mark.anyio
+    async def test_rung_rows_and_contains_failed_answers_the_rung_rows(self) -> None:
+        searched = await self._strategy_3(_router(_vector_search()), _failing_contains())
+
+        assert searched.is_ok, searched.expect_error()
+        assert [item.uid for item in searched.value] == ["ps.alpha", "ps.beta"]
+
+    @pytest.mark.anyio
+    async def test_empty_rung_and_contains_failed_is_the_kinds_failure(self) -> None:
+        searched = await self._strategy_3(
+            _router(_vector_search(Result.ok([]))), _failing_contains()
+        )
+
+        assert searched.is_error, f"no rows in hand and CONTAINS failed: {searched.value!r}"
+        assert searched.expect_error() is _FAILED
+
+    @pytest.mark.anyio
+    async def test_failed_rung_and_contains_failed_is_the_kinds_failure(self) -> None:
+        router = _router(
+            _vector_search(Result.fail(Errors.database(operation="hybrid", message="x")))
+        )
+
+        searched = await self._strategy_3(router, _failing_contains())
+
+        assert searched.is_error, f"both halves failed: {searched.value!r}"
+        assert searched.expect_error() is _FAILED
+
+    @pytest.mark.anyio
+    async def test_failed_rung_and_contains_answered_answers_contains(self) -> None:
+        router = _router(
+            _vector_search(Result.fail(Errors.database(operation="hybrid", message="x")))
+        )
+        service = _search_service(contains_rows=[SimpleNamespace(uid="ps.only", title="Only")])
+
+        searched = await self._strategy_3(router, service)
+
+        assert searched.is_ok, searched.expect_error()
+        assert [item.uid for item in searched.value] == ["ps.only"]
+
+    @pytest.mark.anyio
+    async def test_no_rung_on_core_and_contains_failed_is_the_kinds_failure(self) -> None:
+        searched = await self._strategy_3(_router(), _failing_contains())
+
+        assert searched.is_error, f"CORE tier, CONTAINS failed: {searched.value!r}"
+
+    @pytest.mark.anyio
+    async def test_a_full_rung_page_answers_without_contains(self) -> None:
+        service = _failing_contains()
+
+        searched = await _router(_vector_search())._execute_advanced_search(
+            search_service=service,
+            entity_type=EntityType.KU,
+            request=SearchRequest(query_text="run"),
+            limit_per_domain=len(HYBRID_ROWS),
+        )
+
+        assert searched.is_ok, searched.expect_error()
+        service.search.assert_not_awaited()
+
+    @pytest.mark.anyio
+    async def test_a_failed_tag_search_is_the_kinds_failure(self) -> None:
+        service = SimpleNamespace(
+            search=AsyncMock(return_value=Result.ok([])),
+            search_by_tags=AsyncMock(return_value=Result.fail(_FAILED)),
+            search_visibility=SearchVisibility.PUBLIC,
+        )
+
+        searched = await _router()._execute_advanced_search(
+            search_service=service,
+            entity_type=EntityType.KU,
+            request=SearchRequest(query_text="run", tags_contain=["x"]),
+            limit_per_domain=10,
+        )
+
+        assert searched.is_error, f"the tag search failed: {searched.value!r}"
 
 
 class TestContainsBackfill:
@@ -251,12 +360,14 @@ class TestContainsBackfill:
         )
         router = _router(_vector_search())
 
-        items = await router._execute_advanced_search(
+        searched = await router._execute_advanced_search(
             search_service=service,
             entity_type=EntityType.KU,
             request=SearchRequest(query_text="run"),
             limit_per_domain=10,
         )
+        assert searched.is_ok, searched.expect_error()
+        items = searched.value
 
         service.search.assert_awaited_once()
         # Hybrid keeps the lead and its order; the substring-only hit is recovered
@@ -271,12 +382,14 @@ class TestContainsBackfill:
         )
         router = _router(_vector_search())
 
-        items = await router._execute_advanced_search(
+        searched = await router._execute_advanced_search(
             search_service=service,
             entity_type=EntityType.KU,
             request=SearchRequest(query_text="run"),
             limit_per_domain=10,
         )
+        assert searched.is_ok, searched.expect_error()
+        items = searched.value
 
         by_uid = {item.uid: item for item in items}
         assert by_uid["ps.gamma"].relevance_score == 0.0
@@ -292,12 +405,14 @@ class TestContainsBackfill:
         )
         router = _router(_vector_search())
 
-        items = await router._execute_advanced_search(
+        searched = await router._execute_advanced_search(
             search_service=service,
             entity_type=EntityType.KU,
             request=SearchRequest(query_text="run"),
             limit_per_domain=3,
         )
+        assert searched.is_ok, searched.expect_error()
+        items = searched.value
 
         assert len(items) == 3
         assert [item.uid for item in items] == ["ps.alpha", "ps.beta", "ps.fill0"]
@@ -310,12 +425,14 @@ class TestContainsBackfill:
         )
         router = _router(_vector_search(Result.ok([])))
 
-        items = await router._execute_advanced_search(
+        searched = await router._execute_advanced_search(
             search_service=service,
             entity_type=EntityType.KU,
             request=SearchRequest(query_text="run"),
             limit_per_domain=10,
         )
+        assert searched.is_ok, searched.expect_error()
+        items = searched.value
 
         assert [item.uid for item in items] == ["ps.only"]
 
@@ -338,12 +455,14 @@ class TestContainsBackfill:
         )
         router = _router(_vector_search())
 
-        items = await router._execute_advanced_search(
+        searched = await router._execute_advanced_search(
             search_service=service,
             entity_type=EntityType.KU,
             request=SearchRequest(query_text="run"),
             limit_per_domain=3,
         )
+        assert searched.is_ok, searched.expect_error()
+        items = searched.value
 
         assert service.search.await_args is not None
         assert service.search.await_args.args[1] == 3, "no over-fetch needed"

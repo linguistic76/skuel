@@ -31,6 +31,7 @@ from eval_chunk_retrieval import (  # type: ignore[import-not-found]
     QuerySet,
     fold_status_error,
     load_query_set,
+    partial_search_error,
     score_query,
     summarize,
 )
@@ -204,6 +205,17 @@ class TestFoldStatusGate:
         # so NOT_ATTEMPTED means the fold's eligibility rules moved under us.
         err = fold_status_error(BodyFoldReport(status=BodyFoldStatus.NOT_ATTEMPTED))
         assert err is not None and "not attempted" in err
+
+
+class TestPartialSearchGate:
+    """A row whose search could not search every kind it asked is not a measurement."""
+
+    def test_a_search_that_searched_every_kind_scores(self) -> None:
+        assert partial_search_error([]) is None
+
+    def test_a_failed_kind_invalidates_the_row(self) -> None:
+        err = partial_search_error(["path_step"])
+        assert err is not None and "could not search path_step" in err
 
 
 class TestSummarize:

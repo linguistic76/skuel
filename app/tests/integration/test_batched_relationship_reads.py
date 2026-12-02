@@ -8,12 +8,13 @@ per question, whatever the size of the set. Each test measures the statements a
 read sends for a small set and for a larger one and asserts the two are equal,
 then checks the answer against the per-entity read it replaces.
 
-The ``statements`` recorder counts what the read sends and nothing else: a
-statement counts when the read's own task, or a task the read started, sends it
-through ``AsyncSession.run`` or a transaction's ``run``. Another task's statement
-is not the read's: once an earlier module has booted the app, the app's
-graph-health poller sends statements on this event loop every five minutes, and
-``TestTheRecorder`` holds that a pass of it inside a window is not counted.
+The ``statements`` recorder (``tests/helpers/statement_recorder.py``) counts what
+the read sends and nothing else: a statement counts when the read's own task, or a
+task the read started, sends it through ``AsyncSession.run`` or a transaction's
+``run``. Another task's statement is not the read's: once an earlier module has
+booted the app, the app's graph-health poller sends statements on this event loop
+every five minutes, and ``TestTheRecorder`` holds that a pass of it inside a window
+is not counted.
 
 See: core/utils/generic_fetcher.py (fetch_relationships_batch)
      adapters/persistence/neo4j/_relationship_crud_mixin.py (batch_count_related)
@@ -21,15 +22,13 @@ See: core/utils/generic_fetcher.py (fetch_relationships_batch)
 
 import asyncio
 import contextlib
-from collections.abc import Awaitable, Callable
-from contextvars import ContextVar
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
-from neo4j import AsyncDriver, AsyncManagedTransaction, AsyncSession, AsyncTransaction
+from neo4j import AsyncDriver
 
 from core.models.enums.neo_labels import NeoLabel
 from core.models.goal.goal import Goal
@@ -45,6 +44,11 @@ from core.services.user import UserContext
 from core.utils.result_simplified import Result
 from services_bootstrap._backends import Backends
 from tests.helpers.seed_uids import seed_user_uid
+from tests.helpers.statement_recorder import (
+    StatementRecorder,
+    before_each_statement,
+    record_statements,
+)
 
 USER = seed_user_uid("batched_reads")
 STRANGER = seed_user_uid("batched_reads_stranger")
@@ -55,61 +59,11 @@ KU = "ku.batched-reads.concept"
 SMALL = 3
 LARGE = 7
 
-# The statements of the read being measured, None outside ``StatementRecorder.measure``.
-# asyncio copies the current context into a task when the task is created, so a task the
-# read starts (a gathered sub-read) appends here and a task created anywhere else — before
-# the window opened, by another caller — sees None.
-_WINDOW: ContextVar[list[str] | None] = ContextVar("statement_window", default=None)
-
-# Every async class a statement is sent through: the auto-commit session, the explicit
-# transaction, and the managed one (``execute_read``, ``execute_write``, ``execute_query``).
-_SENDING_CLASSES = (AsyncSession, AsyncTransaction, AsyncManagedTransaction)
-
-
-class StatementRecorder:
-    """Counts the statements one read sends, and none another task sends."""
-
-    async def measure[T](self, read: Callable[[], Awaitable[T]]) -> tuple[T, int]:
-        """Run ``read``; return its result and the number of statements it sent."""
-        sent: list[str] = []
-        token = _WINDOW.set(sent)
-        try:
-            result = await read()
-        finally:
-            _WINDOW.reset(token)
-        assert sent, "the read sent no statement the recorder saw"
-        return result, len(sent)
-
-
-def _noting(
-    send: Callable[..., Awaitable[Any]],  # boundary: neo4j's run, forwarded verbatim
-    note: Callable[[str], None],
-) -> Callable[..., Awaitable[Any]]:  # boundary: neo4j's run
-    # boundary: neo4j's run — the query, parameters and options, forwarded verbatim
-    async def run(self: object, query: Any, *args: Any, **kwargs: Any) -> Any:
-        note(str(query))
-        return await send(self, query, *args, **kwargs)
-
-    return run
-
-
-def _before_each_statement(monkeypatch: pytest.MonkeyPatch, note: Callable[[str], None]) -> None:
-    """Call ``note`` with each statement's text, in the sending task, before it is sent."""
-    for cls in _SENDING_CLASSES:
-        monkeypatch.setattr(cls, "run", _noting(cls.run, note))
-
-
-def _note_in_the_window(query: str) -> None:
-    window = _WINDOW.get()
-    if window is not None:
-        window.append(query)
-
 
 @pytest.fixture
 def statements(monkeypatch) -> StatementRecorder:
     """The recorder; ``measure`` is the only window it counts in."""
-    _before_each_statement(monkeypatch, _note_in_the_window)
-    return StatementRecorder()
+    return record_statements(monkeypatch)
 
 
 async def _run(neo4j_driver: AsyncDriver, query: str, **params: Any) -> None:
@@ -463,7 +417,7 @@ class TestTheRecorder:
             if asyncio.current_task() is poller:
                 sent_by_the_poller.append(window_open)
 
-        _before_each_statement(monkeypatch, note_the_poller)
+        before_each_statement(monkeypatch, note_the_poller)
 
         async def read_beside_a_pass() -> Result[list[Goal]]:
             nonlocal window_open

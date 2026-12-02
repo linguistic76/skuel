@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-27
+updated: 2026-12-02
 ---
 
 # SKUEL UI Component Catalog
@@ -719,7 +719,7 @@ EmptyState(title="No habits for today!", icon="🎉")
 
 User-friendly error messages with optional technical details.
 
-### render_error_banner(user_message, technical_details, severity, show_details)
+### render_error_banner(user_message, technical_details, severity, show_details, polite)
 
 Error banner component.
 
@@ -732,6 +732,10 @@ Error banner component.
   - `"info"` - Blue alert
   - `"success"` - Green alert
 - `show_details: bool` - Whether to render technical details (default: False)
+- `polite: bool` - Announce as `role="status"` instead of the severity's role (an error or
+  warning is `role="alert"`); for a warning beside content that re-renders often, such as
+  the notice a search shows when it could not search every kind
+  (`ui/patterns/unsearched_notice.py`). Default False: the severity's role.
 
 **Technical Details:**
 - Rendered only when the caller passes `show_details=True` — the component

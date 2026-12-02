@@ -13,12 +13,13 @@ What is held:
   a query, a filter, both or neither — answers the DATABASE error, and no statement
   searches any other label (a statement recorder windowed to the one call);
 - ``domain=knowledge`` with the Ku text search refused answers that error, unswept;
-- ``intelligent_search`` leaves the failed kind out and files every row under its own
-  kind, for a plain, a priority and a status query;
+- ``intelligent_search`` leaves the failed kinds out of its rows (tasks, and Ku, whose
+  text search meets the unreadable Ku), names them in ``failed_domains``, and files every
+  row under its own kind, for a plain, a priority and a status query;
 - a signed-out ``domain=tasks`` answers no rows and sends no statement;
 - the doors: ``/search/results`` with a Type renders its error banner, the library with a
   type its "Search is unavailable right now." state, and ``GET /api/search/intelligent``
-  answers 200 without the failed kind.
+  answers 200 without the failed kind's rows and names it in ``failed_domains``.
 
 The unit half, over doubles, is ``tests/unit/test_named_domain_search_answers_its_failure.py``.
 """
@@ -304,6 +305,9 @@ async def test_intelligent_search_leaves_the_failed_kind_out(world: _World, quer
     assert EntityType.TASK not in filed, (
         f"the failed tasks search filed {[item.uid for item in filed[EntityType.TASK]]}"
     )
+    # The published Ku stores the unreadable instant too, so its text search fails beside
+    # the tasks search; both are named.
+    assert result.value.failed_domains == (EntityType.KU, EntityType.TASK)
     misfiled = [
         (key.value, item.uid, _kind_of(item.entity))
         for key, items in filed.items()
@@ -398,6 +402,7 @@ async def test_the_intelligent_door_answers_without_the_failed_kind(
     assert response.status_code == 200, response.text[:300]
     by_kind = response.json()["results_by_domain"]
     assert "task" not in by_kind, f"the failed tasks search answered {by_kind.get('task')}"
+    assert response.json()["failed_domains"] == ["ku", "task"]
     filed_under = {
         kind
         for kind, items in by_kind.items()

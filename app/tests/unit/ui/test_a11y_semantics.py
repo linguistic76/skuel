@@ -142,6 +142,18 @@ def test_an_error_banner_is_an_alert_without_a_politeness_override(severity: str
     assert "aria-live" not in xml
 
 
+@pytest.mark.parametrize("severity", ["error", "warning"])
+def test_a_polite_banner_is_a_status_with_the_severitys_look(severity: str) -> None:
+    """``polite=True`` changes the role alone; the default above stays ``role="alert"``."""
+    polite = to_xml(
+        render_error_banner("Some data may be incomplete", severity=severity, polite=True)
+    )
+    plain = to_xml(render_error_banner("Some data may be incomplete", severity=severity))
+    assert 'role="status"' in polite
+    assert "aria-live" not in polite
+    assert polite.replace('role="status"', 'role="alert"') == plain
+
+
 def test_an_info_banner_is_a_status() -> None:
     xml = to_xml(render_error_banner("Not generated yet", severity="info"))
     assert 'role="status"' in xml

@@ -1,6 +1,6 @@
 ---
 title: Error Handling Architecture
-updated: '2026-12-01'
+updated: '2026-12-02'
 category: patterns
 related_skills:
 - result-pattern
@@ -205,7 +205,7 @@ return Div(
 ```
 
 `render_error_banner(user_message, technical_details=None, severity="error",
-show_details=False)` lives in `ui/patterns/error_banner.py`; `render_inline_error(message)`
+show_details=False, polite=False)` lives in `ui/patterns/error_banner.py`; `render_inline_error(message)`
 beside it is the one-line form for a form field or a small HTMX fragment.
 
 **A door renders an error's `display_message`, never its `message` or `str(error)`.** The

@@ -45,7 +45,7 @@ _LOADING_SIZES: dict[str, str] = {
 
 
 def Alert(
-    *c: Any, variant: AlertT = AlertT.info, cls: str = "", **kwargs: Any
+    *c: Any, variant: AlertT = AlertT.info, cls: str = "", polite: bool = False, **kwargs: Any
 ) -> FT:  # boundary: fasthtml-elements
     """Semantic alert box with icon-and-text layout.
 
@@ -56,13 +56,17 @@ def Alert(
         *c: Alert content (text, icons, etc.)
         variant: Visual style — info, success, warning, or error.
         cls: Additional Tailwind classes.
+        polite: Announce the box as ``role="status"`` whatever its variant — a
+            warning that must not interrupt, such as one a search re-renders on
+            every keystroke. Its look is the variant's.
         **kwargs: Any HTML attribute passes through.
     """
     color_cls = _ALERT_CLASSES.get(str(variant), _ALERT_CLASSES["info"])
+    role = "status" if polite else _ALERT_ROLES.get(str(variant), "status")
     return Div(
         *c,
         cls=_cls("flex items-start gap-3 rounded-lg border p-4 text-sm", color_cls, cls),
-        role=_ALERT_ROLES.get(str(variant), "status"),
+        role=role,
         **kwargs,
     )
 
