@@ -43,6 +43,7 @@ from ui.patterns.sidebar import (
     alpine_section_renderer,
 )
 from ui.primitives import ButtonLink
+from ui.search.links import REVISED_EXERCISES_SEARCH_HREF
 from ui.teaching.badges import submission_preview_badge
 from ui.teaching.cards import (
     render_class_card,
@@ -86,6 +87,11 @@ _QUEUE_VIEWS: dict[str, str] = {
     "waiting": "Revisions you requested, awaiting student resubmission",
 }
 _QUEUE_DEFAULT_VIEW = "needs-review"
+
+# The Waiting view's way to every revision the teacher sent: the search page opened on
+# revised exercises lists them all, the ones turned in too, where this view lists the
+# submissions still waiting.
+EVERY_REVISION_YOU_SENT_LABEL = "Every revision you sent, turned in or not \u2192"
 
 
 def _queue_view_tabs(active: str) -> FT:
@@ -227,7 +233,11 @@ def create_teaching_ui_routes(
     @rt("/teaching/queue")
     @require_role(UserRole.TEACHER, get_user_service)
     async def teaching_queue_page(request: Request, current_user: Any = None) -> HtmlDocument:
-        """Review queue — needs-review (default) and waiting-for-resubmit views."""
+        """Review queue — needs-review (default) and waiting-for-resubmit views.
+
+        The Waiting view also links every revision the teacher sent, turned in or
+        not: the search page opened on revised exercises.
+        """
         user_uid = UserUID(current_user.uid)
 
         view_param = request.query_params.get("view")
@@ -262,9 +272,22 @@ def create_teaching_ui_routes(
                 cls="space-y-2",
             )
 
+        every_revision = (
+            P(
+                A(
+                    EVERY_REVISION_YOU_SENT_LABEL,
+                    href=REVISED_EXERCISES_SEARCH_HREF,
+                    cls="text-primary underline underline-offset-2",
+                ),
+                cls="text-sm mb-4",
+            )
+            if waiting
+            else None
+        )
         content = Div(
             PageHeader("Review Queue", subtitle=_QUEUE_VIEWS[view]),
             _queue_view_tabs(view),
+            every_revision,
             queue_content,
         )
         return render_teaching_sidebar_page(

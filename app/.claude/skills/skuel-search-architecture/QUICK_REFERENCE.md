@@ -82,6 +82,7 @@ Build from HTML forms with `SearchRequest.from_form_params(...)` — it owns the
 | Expecting priority-ranked results | No route passes `user_context`, so `_score_results` never runs; `priority_score` is 0.0 |
 | `GET /api/search/unified` | It is `POST` + `@csrf_protected` (cookie + `X-CSRF-Token`) |
 | A `/search/results` request with no criteria at all | The route renders the empty-search prompt — no backend call; a filter-only request (no text) does run |
+| Linking to a filtered `/search` | The page reads `entity_type`, `revision_state` (with the revised-exercise Type only) and `query` from its address and draws them chosen; nothing else. A Type outside its Type list or a Progress word outside its two is a bare 400 there, while `/search/results` treats it as no filter; each results answer replaces the address with the same three names (`HX-Replace-Url`) |
 
 ---
 

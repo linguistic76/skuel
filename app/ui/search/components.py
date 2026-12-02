@@ -76,6 +76,11 @@ def render_search_page_with_navbar(
     nous_subtopics: list[str] | None = None,
     all_tags: list[str] | None = None,
     ask_enabled: bool = False,
+    *,
+    entity_type: str | None = None,
+    revision_state: str | None = None,
+    query: str = "",
+    results: FT | None = None,
 ) -> HtmlDocument:
     """
     Main search page with horizontal filters above the search bar.
@@ -103,12 +108,25 @@ def render_search_page_with_navbar(
             OWNER_ONLY half). Fails soft to no Tags control on an empty list.
         ask_enabled: FULL-tier gate for the "Ask" button (hands the query +
             nous facet to scoped Askesis). Hidden in CORE tier.
+        entity_type: The Type the page's address chose, drawn selected (a value
+            of ``ENTITY_TYPE_CHOICES``), or None.
+        revision_state: The Progress the address chose, drawn selected, or None.
+        query: The query text the address carried, drawn in the box.
+        results: The results the address's search answered, drawn in place of
+            the prompt; None draws the prompt.
 
     Returns:
         Complete HTML page using unified BasePage layout
     """
     content = _render_search_layout(
-        nous_topics or [], nous_subtopics or [], all_tags or [], ask_enabled
+        nous_topics or [],
+        nous_subtopics or [],
+        all_tags or [],
+        ask_enabled,
+        entity_type=entity_type,
+        revision_state=revision_state,
+        query=query,
+        results=results,
     )
 
     return BasePage(
@@ -126,6 +144,11 @@ def _render_search_layout(
     nous_subtopics: list[str],
     all_tags: list[str],
     ask_enabled: bool = False,
+    *,
+    entity_type: str | None = None,
+    revision_state: str | None = None,
+    query: str = "",
+    results: FT | None = None,
 ) -> FT:
     """
     Horizontal search layout: query box, a compact filter bar, then full-width results.
@@ -137,18 +160,30 @@ def _render_search_layout(
     collapses into an off-canvas drawer opened by a "Filters" button (see search.css
     `.search-filters`). Alpine.js (`searchFilters`) drives the toggle, drawer, and
     filter visibility.
+
+    The Type, the Progress and the query the page's address chose are drawn
+    chosen, and ``results`` (what that address's search answered) stands where
+    the prompt would.
     """
     return Div(
         Div(
             # Search Input (+ Ask verb when FULL tier) — spans the top
-            _render_search_input(ask_enabled),
+            _render_search_input(ask_enabled, query),
             # Filter bar (desktop) / mobile trigger + backdrop + drawer
-            *_render_filter_panel(nous_topics, nous_subtopics, all_tags),
+            *_render_filter_panel(
+                nous_topics,
+                nous_subtopics,
+                all_tags,
+                entity_type=entity_type,
+                revision_state=revision_state,
+            ),
             # Active Filter Badges — below the bar, above the results
             _render_active_filter_badges(),
             # Results — full width
             Div(
-                Div(
+                results
+                if results is not None
+                else Div(
                     P("🔍", cls="text-5xl mb-4"),
                     P("Enter a search query to begin", cls="text-xl"),
                     P(
@@ -232,6 +267,7 @@ def _filter_select(
     *,
     exclude: tuple[str, ...] | None = None,
     attrs: dict[str, Any] | None = None,  # boundary: fasthtml-elements
+    selected: str | None = None,
     **extra: Any,
 ) -> Any:
     """One faceted-search dropdown: changing it re-runs /search/results.
@@ -239,6 +275,7 @@ def _filter_select(
     HTMX serializes the triggering control itself, so ``hx-include`` carries
     every OTHER filter (``exclude`` defaults to the control's own name — pass a
     wider tuple to also drop dependents, e.g. nous drops nous_subtopic).
+    ``selected`` names the option drawn chosen (the page's address chose it).
 
     ``attrs`` carries hyphenated attributes (``x-bind:disabled``) that cannot be
     spelled as keywords; a bare ``**{...}`` would instead be read as a candidate
@@ -246,7 +283,10 @@ def _filter_select(
     reject a narrower value type — hence the FastHTML-boundary ``Any``.
     """
     return Select(
-        *[Option(label, value=value) for value, label in options],
+        *[
+            Option(label, value=value, selected=selected is not None and value == selected)
+            for value, label in options
+        ],
         name=name,
         id=name,
         hx_get="/search/results",
@@ -277,7 +317,12 @@ def _primary_field(label_text: str, control: Any, *, fr: str) -> FT:
 
 
 def _render_filter_panel(
-    nous_topics: list[str], nous_subtopics: list[str], all_tags: list[str]
+    nous_topics: list[str],
+    nous_subtopics: list[str],
+    all_tags: list[str],
+    *,
+    entity_type: str | None = None,
+    revision_state: str | None = None,
 ) -> tuple[Any, Any, Any]:
     """
     Build the filter surface: (mobile trigger, mobile backdrop, filter panel).
@@ -294,6 +339,9 @@ def _render_filter_panel(
       * Advanced — learning-progress + graph-relationship checkboxes, the semantic-boost
         checkbox, and the Tier 2 context filters; toggled by ``More filters`` on desktop,
         always shown inside the mobile drawer.
+
+    ``entity_type`` and ``revision_state`` are drawn chosen on the Type and Progress
+    controls (the page's address chose them).
     """
     # Mobile: open-filters trigger (hidden on desktop, where the bar is inline)
     mobile_trigger = Div(
@@ -347,7 +395,7 @@ def _render_filter_panel(
 
     # Primary dropdowns + the desktop More-filters disclosure
     primary_row = Div(
-        _primary_field("Type", _render_entity_type_select(), fr="entity_type"),
+        _primary_field("Type", _render_entity_type_select(entity_type), fr="entity_type"),
         _primary_field("Nous", _render_nous_select(nous_topics), fr="nous"),
         _render_nous_subtopic_select(nous_subtopics),
         _primary_field("Sort", _render_sort_select(), fr="sort_order"),
@@ -378,7 +426,7 @@ def _render_filter_panel(
             cls="grid grid-cols-1 md:grid-cols-3 gap-6",
         ),
         _render_tags_filter(all_tags),
-        _render_context_filters(),
+        _render_context_filters(revision_state),
         cls="filter-advanced",
         style="display:none",
         x_show="isDesktop ? moreFilters : true",
@@ -468,6 +516,9 @@ _ENTITY_TYPE_OPTIONS = [
     (EntityType.REVISED_EXERCISE.value, "Revised exercises"),
 ]
 
+#: The Type values the page offers, the words its address may name for its Type.
+ENTITY_TYPE_CHOICES: tuple[str, ...] = tuple(value for value, _ in _ENTITY_TYPE_OPTIONS if value)
+
 
 # ---------------------------------------------------------------------------
 # Mutually exclusive scope facets
@@ -502,8 +553,12 @@ _NOUS_DISABLED_HINT = (
 # disabled — measured in a headless browser, not assumed: choosing a NOUS topic
 # sends `entity_type=` (blank, still enabled), and only the next request omits
 # it. That is harmless by construction, because a mode is only ever entered from
-# the both-empty state (`search_page` seeds no filter values), and blank is
-# dropped at `SearchRequest.from_form_params`. What the disabled attribute
+# the both-empty state, and blank is dropped at `SearchRequest.from_form_params`.
+# The page's address may choose a Type, never a Nous (`search_page` reads no
+# `nous` word), so a page can START in Type mode — the Nous select disabled from
+# its first frame — and reaches Nous mode only after its Type is cleared, from
+# the both-empty state again. An address naming both draws the Type alone.
+# What the disabled attribute
 # prevents is the control that could carry a CONFLICTING value ever being
 # reachable — it was disabled by the PREVIOUS interaction, with a full frame to
 # settle.
@@ -520,17 +575,25 @@ def _hint_when(condition: str, hint: str) -> str:
     return f"{condition} ? {json.dumps(hint, ensure_ascii=False)} : false"
 
 
-def _render_entity_type_select() -> Any:
+def _render_entity_type_select(selected: str | None = None) -> Any:
     """Entity Type dropdown for the primary filter row.
 
     Disabled in knowledge mode (a NOUS topic is chosen) — see the
     *Mutually exclusive scope facets* comment above.
+
+    ``selected`` is the Type the page's address chose. The select is bound with
+    ``x-model.fill``: the component starts with an empty Type, and a plain
+    ``x-model`` would write that empty Type over the server's choice on the first
+    frame (the select reading "All Types" over the chosen kind's results, its
+    context filters hidden); ``.fill`` makes the component adopt the select's own
+    value instead.
     """
     return _filter_select(
         "entity_type",
         _ENTITY_TYPE_OPTIONS,
-        x_model="entityType",
+        selected=selected,
         attrs={
+            "x-model.fill": "entityType",
             "x-bind:disabled": "isKnowledgeMode",
             "x-bind:title": _hint_when("isKnowledgeMode", _TYPE_DISABLED_HINT),
         },
@@ -765,7 +828,9 @@ def _educational_level_options() -> list[tuple[str, str]]:
     ]
 
 
-def _context_field(name: str, label_text: str, options: list[tuple[str, str]]) -> FT:
+def _context_field(
+    name: str, label_text: str, options: list[tuple[str, str]], selected: str | None = None
+) -> FT:
     """One Tier 2 context filter: label + select, visible per Alpine filter group.
 
     Disabled whenever it is hidden, and for the same reason the scope facets
@@ -779,14 +844,19 @@ def _context_field(name: str, label_text: str, options: list[tuple[str, str]]) -
     """
     return Div(
         Label(label_text, fr=name, cls="block py-0.5"),
-        _filter_select(name, options, attrs={"x-bind:disabled": f"!isFilterVisible('{name}')"}),
+        _filter_select(
+            name,
+            options,
+            selected=selected,
+            attrs={"x-bind:disabled": f"!isFilterVisible('{name}')"},
+        ),
         cls="space-y-2 min-w-[140px]",
         x_show=f"isFilterVisible('{name}')",
         **{"x-transition": True},
     )
 
 
-def _render_context_filters() -> FT:
+def _render_context_filters(revision_state: str | None = None) -> FT:
     """
     Render Tier 2: Context filters, keyed to whichever scope facet is active.
 
@@ -795,7 +865,8 @@ def _render_context_filters() -> FT:
     knowledge columns from a NOUS topic (knowledge mode). Type and Nous are
     mutually exclusive (see the *Mutually exclusive scope facets* comment block),
     so at most one group is ever on screen, and the header names it
-    (``contextFilterLabel``).
+    (``contextFilterLabel``). ``revision_state`` is the Progress the page's address
+    chose, drawn selected.
     """
     fields = [
         # Common Filters (Activity domains)
@@ -812,7 +883,9 @@ def _render_context_filters() -> FT:
         _context_field("content_type", "Content Type", _content_type_options()),
         _context_field("educational_level", "Educational Level", _educational_level_options()),
         # Revised exercise filter
-        _context_field("revision_state", "Progress", _REVISION_STATE_OPTIONS),
+        _context_field(
+            "revision_state", "Progress", _REVISION_STATE_OPTIONS, selected=revision_state
+        ),
     ]
     return Div(
         Div(
@@ -946,13 +1019,14 @@ def _render_active_filter_badges() -> FT:
     )
 
 
-def _render_search_input(ask_enabled: bool = False) -> FT:
+def _render_search_input(ask_enabled: bool = False, query: str = "") -> FT:
     """
     Render the main search input, with an optional "Ask" verb beside "Find".
 
     "Find" stays the live faceted search (the input searches on keyup). "Ask"
     (FULL tier only) hands the current query + nous facet to scoped Askesis via a
     full-page navigation to /askesis?question=&nous= — see ``searchFilters.askHref``.
+    ``query`` is the text the page's address carried, drawn in the box.
     """
     ask_button = None
     if ask_enabled:
@@ -975,6 +1049,7 @@ def _render_search_input(ask_enabled: bool = False) -> FT:
                 Input(
                     type="text",
                     name="query",
+                    value=query,
                     placeholder="Search across all your knowledge...",
                     cls="pl-10 pr-4",
                     hx_get="/search/results",

@@ -1,6 +1,6 @@
 ---
 title: "Tasks+ / One-Chrome Follow-ons — Explore's Phone Form, the Doorless Census, the Tabs Widget, Three Small Rulings"
-updated: 2026-09-27
+updated: 2026-12-02
 status: "deferred"
 registered: 2026-09-19
 trigger: "Mike schedules each — every item needs a product ruling or a 1440 snapshot first; none is a hub dependency"
@@ -30,12 +30,19 @@ exists; Explore passes nothing to it), or fold Explore into the Library section 
 
 ## 2. The doorless-surfaces census (D8)
 
-Ten surfaces have no door in the chrome or any sidebar: `/groups`, `/lifepath`, `/insights`, `/self-checkin`,
-`/journals` (discussions), `/search`, `/pathways`, `/activity-review`, `/analytics`, plus the caller-less
+Nine surfaces have no door in the chrome or any sidebar: `/groups`, `/lifepath`, `/insights`, `/self-checkin`,
+`/journals` (discussions), `/pathways`, `/activity-review`, `/analytics`, plus the caller-less
 `ProfileHubData` / `UserStatsAggregator.get_profile_hub_data` stack (`core/services/user_stats_types.py`,
 `core/services/user/user_stats_aggregator.py`, reached only through `_context_planning_mixin.py`, which nothing
 routes to). Each needs a product ruling: staged (give it a door — a sidebar row or a section) or abandoned (delete
 per One Path Forward). Not a hub dependency; the `/profile` retirement created none of these.
+
+`/search` left this list by Mike's ruling (2026-12-02): it stays, a staged surface with doors. Three links open it
+on revised exercises — the GradeBook's "Your revisions", the revision page's "All your revisions →" and the review
+queue's Waiting view's "Every revision you sent, turned in or not →" — and its address carries the Type, the
+Progress and the query ([SEARCH_ARCHITECTURE.md](../architecture/SEARCH_ARCHITECTURE.md) § The search page's address). It has no entry in
+the chrome (`test_search_is_not_in_the_chrome` stands): an icon in the top bar overflows it at 320 and 640px, so a
+navigation entry is its own ruled item.
 
 ## 3. `ui/enum_helpers.py` census
 

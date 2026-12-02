@@ -457,7 +457,8 @@ array property only curriculum nodes carry, and the faceted sweep applies it as 
 WHERE clause to *every* swept domain, so `Type=Task, Nous=body` returns zero rows
 by construction. The markup enforces it by disabling whichever control is not in
 use (`x-bind:disabled`); htmx omits disabled elements from a request, so the
-unused scope is absent rather than blank. See `ui/search/components.py`
+unused scope is absent rather than blank. The page's address can choose a Type but never a
+Nous (§ The search page's address). See `ui/search/components.py`
 § *Mutually exclusive scope facets* and `searchFilters.isKnowledgeMode` in
 `static/js/skuel.js`.
 
@@ -821,6 +822,41 @@ yet."; a search with no query text never quotes one ("No results found"). A fail
 search answers "Search error: …" (a search that names one kind answers its failure).
 Pinned by `tests/integration/test_search_page_revisions.py` (the teacher's own turn-in
 seeded) and `tests/unit/test_search_page_revisions.py`.
+
+### The search page's address
+
+`GET /search` reads three names from its address (`read_page_address`,
+`adapters/inbound/search_routes.py`): `entity_type` — a value of the Type list
+(`ENTITY_TYPE_CHOICES`, `ui/search/components.py`; an input alias such as
+`Revised-Exercise` reads as its Type); `revision_state` — `to_do` / `turned_in`, kept only
+with the revised-exercise Type (with another Type or none it is no filter); `query` —
+trimmed, cut at 200 (`SEARCH_PAGE_QUERY_MAX`). The page draws them chosen and runs their
+search itself, drawing its answer where the prompt would stand: the page's own reads are
+10 statements, a Type adds the faceted statement (11), a Type and a query add the search
+event too (12), a query alone adds the plain search (18: its seven kinds and the event). A
+Type outside the list or a Progress word outside its two answers a bare 400
+(`refuse_malformed`) — the links SKUEL writes and the address the page writes back never
+carry one. The results fragment's own treatment of an unknown word is unchanged: it is no
+filter there (§ UI Mapping, `SearchRequest.from_form_params`).
+
+The Type select is bound with `x-model.fill`: `searchFilters` starts with an empty
+`entityType`, and a plain `x-model` writes that over the server's choice on the first
+frame (the select reading "All Types" over the chosen kind's results, Progress hidden);
+`.fill` makes the component adopt the select's value. The address chooses a Type, never a
+Nous — an address naming both draws the Type alone — so the two scope facets stay
+mutually exclusive: the page can start in Type mode and reaches Nous mode only after its
+Type is cleared.
+
+Every answer `/search/results` draws in the results region carries `HX-Replace-Url` with the same three names
+(`results_address`; a word the page would refuse is left out, so the address always reads
+back): a reload and a bookmark draw what is on screen, and Back leaves the page in one
+press (replace, not push). Sort and the other filters are neither written nor read. Three
+links open the page on revised exercises (`REVISED_EXERCISES_SEARCH_HREF`,
+`ui/search/links.py`): the GradeBook's "Your revisions", the revision page's "All your
+revisions →" and the review queue's Waiting view's "Every revision you sent, turned in or
+not →" — each shown to every reader of its page, with no count, so none adds a statement.
+Pinned by `tests/integration/test_search_page_address.py` and
+`tests/unit/test_search_page_address.py`.
 
 ---
 

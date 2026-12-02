@@ -1,6 +1,6 @@
 ---
 title: UI Component Patterns
-updated: '2026-11-13'
+updated: '2026-12-02'
 category: patterns
 related_skills:
   - accessibility-guide
@@ -74,7 +74,7 @@ One navbar for every role, one rule: the chrome carries **one door per section**
 - **Right icon cluster:** Askesis (`/askesis`, flame) · Insights (`/insights`, lightbulb — lit on `active_page="insights"`, the Insights pages and `/ui/analytics*`; `inline-flex sm:hidden md:inline-flex`, because from sm the centre links and sign-out fill the bar, and `insights_row()` on `/settings` is its door from sm to md) · Shared-inbox (`/profile/shared`) · notification bell (badge lazy-loaded from `/api/navbar/notification-badge`) · avatar → `/settings` (`page_key="settings"`; the display name's first letter, read from the graph on each request through `AuthState.display_name`, on a colour derived from the uid, so a rename changes the letter on the next page and never the colour) · Sign out (`hidden sm:inline-flex`). The phone's sign-out is `signout_row()` on `/settings` (`sm:hidden`) — exactly one sign-out door at every width; `signout_row()` and `role_nav_rows()` live beside `_signout_button` in `navbar.py` and render first on `ui/settings/page.py`, outside any HTMX fragment or `x-cloak`.
 - **Brand:** "SKUEL" → `/explore` (authenticated) or `/` (anonymous). **Landing:** `/` → 303 `/today` for every role; the login/register/reset redirects go there too.
 - **Geometry:** the navbar wrapper is `h-14` border included (the inner row is `h-full`); the desktop sidebar is `top-14` so it meets the bar exactly; the bottom nav is `min-h-16` with `padding-bottom: env(safe-area-inset-bottom)` so the inset grows the bar instead of squeezing its content.
-- **What the chrome does not have:** no dropdown, no hamburger, no drawer, no admin fork, no Calendar icon, no Today tab, no Search button (`/search` stays reachable from the error pages), no `href="#"`. The periodic notes are reached from the Tasks+ sidebar's Journal row and, inside a note, the period rail.
+- **What the chrome does not have:** no dropdown, no hamburger, no drawer, no admin fork, no Calendar icon, no Today tab, no Search button (`/search` is opened by links on the pages that need it: the GradeBook's "Your revisions", the revision page's "All your revisions →", the review queue's Waiting view), no `href="#"`. The periodic notes are reached from the Tasks+ sidebar's Journal row and, inside a note, the period rail.
 
 The measurements behind these choices and the rulings they overturned are the arc record, `docs/roadmap/done/tasks-plus-one-chrome.md`.
 

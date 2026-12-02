@@ -617,7 +617,7 @@ PathStep → Exercise v1 → UserEntry v1 → EntryReport v1
 - Inherits `UserOwnedEntity` (NOT Curriculum) — needs `user_uid` but not 21 Curriculum fields
 - `ContentOrigin.USER_CREATED` — teacher-authored content targeted at a specific student, not shared curriculum
 - Teacher-owned, student-targeted (student visibility via `student_uid` field: its search and by-uid read answer the owner and the addressee, `OWNER_OR_ADDRESSEE`)
-- Found on `/search` by Type ("Revised exercises"): each card says whether its student has turned in against it ("To do" / "Turned in"), counted from the student's own turn-in alone (`build_addressee_turned_in`), and the Progress control narrows to one state — SEARCH_ARCHITECTURE § Revised exercises on `/search`
+- Found on `/search` by Type ("Revised exercises") — opened as `/search?entity_type=revised_exercise` by the GradeBook's "Your revisions", the revision page's "All your revisions →" and, for a teacher, the review queue's Waiting view: each card says whether its student has turned in against it ("To do" / "Turned in"), counted from the student's own turn-in alone (`build_addressee_turned_in`), and the Progress control narrows to one state — SEARCH_ARCHITECTURE § Revised exercises on `/search`
 - `revision_number` auto-determined per-(exercise, student): `max(existing for the pair) + 1` — never a global per-exercise count, never `len + 1` (duplicate ordinals after deletions), computed by the one writer, the atomic `create_report_and_revised_exercise` Cypher
 - `feedback_points: tuple[FeedbackPoint, ...]` — typed feedback using `FeedbackCategory` enum (ACCURACY, COMPLETENESS, DEPTH, CLARITY, APPLICATION, METHODOLOGY) + free-text detail. Enables pattern tracking across submissions.
 - `expected_modality` and `submission_uid` resolved by the write from the original exercise and the entry — the teacher doesn't provide these
@@ -688,7 +688,9 @@ enables student notification and learning loop progression tracking.
   - `GET /api/revised-exercises/my-revisions` (student_uid match)
   - `GET /api/revised-exercises/view?uid=` and `/revised-exercises/detail` (through
     `get_visible_to_user`: owner or addressee; absent and not-yours are one 404)
-  - search (`POST /api/search/unified`, which no page calls yet)
+  - `/search` by Type ("Revised exercises"), which the GradeBook's "Your revisions" and the
+    revision page's "All your revisions →" open; `POST /api/search/unified` answers them too
+    (no page calls it)
   - Daily planning: `get_ready_to_work_on_today()` surfaces them at Priority 2.3 via
     `context.pending_revised_exercises` (populated from `SUBMISSION_STATS_QUERY`, fetched beside the MEGA-QUERY)
 

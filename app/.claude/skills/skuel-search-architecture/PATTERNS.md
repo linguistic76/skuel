@@ -53,7 +53,7 @@ top_10 = all_results.value.top_results  # sorted by combined_score = relevance �
 
 **Problem**: Search with filters (status, priority, type, nous, learning level) plus graph patterns.
 
-**Context**: The `/search` page — a filter bar (off-canvas drawer on mobile); every control carries `hx-get="/search/results"` and re-fires with all current filters.
+**Context**: The `/search` page — a filter bar (off-canvas drawer on mobile); every control carries `hx-get="/search/results"` and re-fires with all current filters, and each answer replaces the page's address with the Type, the Progress and the query (`HX-Replace-Url`), the three names `GET /search` reads back.
 
 **Solution**:
 ```python

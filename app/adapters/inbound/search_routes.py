@@ -16,11 +16,13 @@ Architecture:
 Philosophy: "Users can handle complexity, but they need visual calm to process it."
 """
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
+from urllib.parse import urlencode
 
 # FT must be a RUNTIME import in route modules — @rt resolves handler
 # annotations at registration time (#601: TYPE_CHECKING-only FT kills bootstrap).
-from fasthtml.common import FT
+from fasthtml.common import FT, HttpHeader
 from starlette.responses import Response
 
 from adapters.inbound.auth import require_authenticated_user
@@ -38,12 +40,19 @@ from adapters.inbound.route_factories import (
 from core.config.intelligence_tier import IntelligenceTier
 from core.models.enums.entity_enums import EntityType, NonKuDomain
 from core.models.relationship_names import RelationshipName
-from core.models.search_request import SEARCH_LIMIT_MAX, SearchRequest
+from core.models.search_request import (
+    REVISION_STATE_TO_DO,
+    REVISION_STATE_TURNED_IN,
+    SEARCH_LIMIT_MAX,
+    SearchRequest,
+)
+from core.models.type_hints import UserUID
 from core.orchestrator.search_router import CURRICULUM_FACET_DOMAINS
 from core.services.intelligence_tier_service import get_user_intelligence_tier
 from core.utils.result_simplified import Errors, Result
 from ui.layouts.base_page import HtmlDocument
 from ui.search.components import (
+    ENTITY_TYPE_CHOICES,
     render_empty_search_prompt,
     render_nous_subtopic_inner,
     render_search_error,
@@ -157,6 +166,115 @@ def _kind_listed_whole(request: SearchRequest) -> str | None:
     return parsed.value if parsed is not None else None
 
 
+# ============================================================================
+# THE PAGE'S ADDRESS
+# ============================================================================
+
+#: The results one search on the page asks for unless the request names a limit.
+SEARCH_PAGE_LIMIT = 20
+
+#: The longest query text the page's address carries; a longer one is cut to it.
+SEARCH_PAGE_QUERY_MAX = 200
+
+#: The Progress words the page's address may name (the Progress control's values).
+SEARCH_PAGE_REVISION_STATES = (REVISION_STATE_TO_DO, REVISION_STATE_TURNED_IN)
+
+
+@dataclass(frozen=True)
+class SearchPageAddress:
+    """What the search page's address chooses: a Type, a Progress, the query text.
+
+    Three names, and only these: ``entity_type`` (a value of the page's Type list),
+    ``revision_state`` (only with the revised-exercise Type) and ``query``. Sort and
+    the other filters are neither read from the address nor written to it.
+    """
+
+    entity_type: str | None = None
+    revision_state: str | None = None
+    query: str = ""
+
+    @property
+    def chooses_anything(self) -> bool:
+        return bool(self.entity_type or self.revision_state or self.query)
+
+    def url(self) -> str:
+        """The page address that draws this choice: ``/search`` when it chooses nothing."""
+        words = {
+            name: value
+            for name, value in (
+                ("entity_type", self.entity_type),
+                ("revision_state", self.revision_state),
+                ("query", self.query),
+            )
+            if value
+        }
+        return f"/search?{urlencode(words)}" if words else "/search"
+
+
+def _page_type(word: str) -> str | None:
+    """The page's Type value ``word`` names — an input alias reads as its Type — or None."""
+    parsed = EntityType.from_string(word)
+    return parsed.value if parsed is not None and parsed.value in ENTITY_TYPE_CHOICES else None
+
+
+def _address(type_value: str | None, state: str, query: str | None) -> SearchPageAddress:
+    """The address for a Type already read: Progress kept with the revised-exercise Type
+    only (with another Type or none it is no filter), the query trimmed and cut."""
+    keeps_state = type_value == EntityType.REVISED_EXERCISE.value and state in (
+        SEARCH_PAGE_REVISION_STATES
+    )
+    return SearchPageAddress(
+        entity_type=type_value,
+        revision_state=state if keeps_state else None,
+        query=(query or "").strip()[:SEARCH_PAGE_QUERY_MAX],
+    )
+
+
+def read_page_address(
+    entity_type: str | None, revision_state: str | None, query: str | None
+) -> Result[SearchPageAddress]:
+    """Read what ``GET /search``'s address chooses.
+
+    A blank word chooses nothing. A Type outside the page's Type list, or a Progress
+    word outside its two, is a validation error: the page answers it a bare 400
+    (``refuse_malformed``) — the links SKUEL writes and the address the page writes
+    back carry neither, so only a hand-made address does.
+    """
+    type_word = (entity_type or "").strip()
+    type_value = _page_type(type_word) if type_word else None
+    if type_word and type_value is None:
+        return Result.fail(
+            Errors.validation(
+                "entity_type names no type the search page offers",
+                field="entity_type",
+                value=type_word,
+            )
+        )
+    state = (revision_state or "").strip()
+    if state and state not in SEARCH_PAGE_REVISION_STATES:
+        return Result.fail(
+            Errors.validation(
+                "revision_state must be one of: " + ", ".join(SEARCH_PAGE_REVISION_STATES),
+                field="revision_state",
+                value=state,
+            )
+        )
+    return Result.ok(_address(type_value, state, query))
+
+
+def results_address(
+    entity_type: str | None, revision_state: str | None, query: str | None
+) -> SearchPageAddress:
+    """The address for what the page's controls sent, written back after each results
+    answer. A Type outside the page's Type list, or a Progress word outside its two, is
+    left out — the page's controls send neither — so the address never carries a word
+    ``read_page_address`` would refuse."""
+    type_word = (entity_type or "").strip()
+    return _address(
+        _page_type(type_word) if type_word else None, (revision_state or "").strip(), query
+    )
+
+
 def _read_entity_types(value: str) -> Result[list[EntityType | NonKuDomain]]:
     """Read ``POST /api/search/unified``'s ``entity_types``: a comma-separated list of types.
 
@@ -212,10 +330,42 @@ def create_search_api_routes(
             return False
         return bool(get_user_intelligence_tier(intelligence_tier, caller.value.role).ai_enabled)
 
+    async def _search_and_render(search_request: SearchRequest, user_uid: UserUID) -> FT:
+        """Run one search the page asked for — narrowed to the page's scope — and draw it.
+
+        ``search_request`` has criteria (the blank state draws the prompt instead).
+        """
+        # Narrow to what /search searches (6 Activity Domains + Ku, and a kind the Type
+        # names) BEFORE the router runs: the scope defines the result set, it is not a
+        # filter the reader chose.
+        scoped = scope_to_search_page(search_request)
+        result = await search_router.faceted_search(scoped, user_uid)
+        if result.is_error:
+            logger.error(f"Search failed: {result.error}")
+            return render_search_error(f"Search error: {result.expect_error().display_message}")
+        return render_search_results(
+            result.value, viewer_uid=user_uid, listed_kind=_kind_listed_whole(scoped)
+        )
+
     @rt("/search")
-    async def search_page(request: Request) -> HtmlDocument:
-        """Main search page with unified BasePage layout."""
+    async def search_page(
+        request: Request,
+        entity_type: str | None = None,
+        revision_state: str | None = None,
+        query: str | None = None,
+    ) -> HtmlDocument | Response:
+        """Main search page with unified BasePage layout.
+
+        The address chooses a Type, a Progress and the query text
+        (``read_page_address``): the page draws them chosen, with what their search
+        answers in place of the prompt. A word outside the page's vocabularies is a
+        bare 400.
+        """
         user_uid = require_authenticated_user(request)
+        address_read = read_page_address(entity_type, revision_state, query)
+        if address_read.is_error:
+            return refuse_malformed(address_read.expect_error())
+        address = address_read.value
 
         # NOUS topic vocabulary is derived from the graph (anchors guarantee
         # completeness) — never hardcoded, so the facet can't drift from the
@@ -260,12 +410,28 @@ def create_search_api_routes(
 
         ask_enabled = await _caller_ai_enabled(user_uid)
 
+        results: FT | None = None
+        if address.chooses_anything:
+            chosen = SearchRequest.from_form_params(
+                query=address.query,
+                user_uid=user_uid,
+                entity_type=address.entity_type,
+                revision_state=address.revision_state,
+                limit=SEARCH_PAGE_LIMIT,
+            )
+            if chosen.has_any_criteria():
+                results = await _search_and_render(chosen, user_uid)
+
         return render_search_page_with_navbar(
             request,
             nous_topics=nous_topics,
             nous_subtopics=nous_subtopics,
             all_tags=all_tags,
             ask_enabled=ask_enabled,
+            entity_type=address.entity_type,
+            revision_state=address.revision_state,
+            query=address.query,
+            results=results,
         )
 
     @rt("/search/subtopics")
@@ -345,12 +511,17 @@ def create_search_api_routes(
         enable_semantic_boost: str | None = None,
         # A revised exercise's progress: "to_do" or "turned_in"
         revision_state: str | None = None,
-    ) -> FT | Response:
+    ) -> FT | tuple[FT, HttpHeader] | Response:
         """Execute search and return HTML results. Requires authentication.
 
         ``limit`` is read from the query string (default 20; one that does not read,
         or is below 1, is a bare 400 — the search form never sends one; above 200
         is 200).
+
+        Every answer drawn in the results region also replaces the page's address
+        (``HX-Replace-Url``) with the Type, Progress and query text the controls sent
+        (``results_address``), so a reload and a bookmark draw what is on screen and
+        Back leaves the page in one press. Sort and the other filters are not written.
 
         The handler binds the names the page sends (``ALL_FILTER_NAMES``) and reads
         ``limit`` itself; it reads no other word of the query string. So a saved link
@@ -359,7 +530,11 @@ def create_search_api_routes(
         """
         user_uid = require_authenticated_user(request)
         limit_read = parse_int_param_strict(
-            request.query_params.get("limit"), "limit", 1, default=20, cap=SEARCH_LIMIT_MAX
+            request.query_params.get("limit"),
+            "limit",
+            1,
+            default=SEARCH_PAGE_LIMIT,
+            cap=SEARCH_LIMIT_MAX,
         )
         if limit_read.is_error:
             return refuse_malformed(limit_read.expect_error())
@@ -368,6 +543,10 @@ def create_search_api_routes(
         logger.info(
             f"Search params: query={query}, entity_type={entity_type!r}, "
             f"status={status!r}, priority={priority!r}"
+        )
+
+        address = HttpHeader(
+            "HX-Replace-Url", results_address(entity_type, revision_state, query).url()
         )
 
         # Build SearchRequest — all normalization (empty→None, checkbox→bool,
@@ -408,32 +587,20 @@ def create_search_api_routes(
             )
         except ValueError as e:
             logger.error(f"Invalid filter value: {e}")
-            return render_search_error("Invalid filter selection. Please try again.", "warning")
+            return (
+                render_search_error("Invalid filter selection. Please try again.", "warning"),
+                address,
+            )
 
         # Blank initial state (no query AND no filters) → prompt, not a search.
         # A filter alone IS a valid search (filter-only faceted search), so this
-        # branch lives on the built request, not on the raw query string.
+        # branch lives on the built request, not on the raw query string — and the
+        # page's scope is applied after it (inside ``_search_and_render``), so the
+        # scope cannot turn the blank state into a search.
         if not search_request.has_any_criteria():
-            return render_empty_search_prompt()
+            return render_empty_search_prompt(), address
 
-        # Narrow to what /search searches (6 Activity Domains + Ku) BEFORE the
-        # router runs, and after has_any_criteria() — the scope defines the
-        # result set, it is not a filter the user chose, so it must not turn the
-        # blank initial state into a search.
-        search_request = scope_to_search_page(search_request)
-
-        # Execute search via SearchRouter (One Path Forward)
-        # SearchRouter.faceted_search handles strategy selection internally
-        result = await search_router.faceted_search(search_request, user_uid)
-
-        if result.is_error:
-            logger.error(f"Search failed: {result.error}")
-            return render_search_error(f"Search error: {result.expect_error().display_message}")
-
-        # Render results
-        return render_search_results(
-            result.value, viewer_uid=user_uid, listed_kind=_kind_listed_whole(search_request)
-        )
+        return await _search_and_render(search_request, user_uid), address
 
     # ========================================================================
     # UNIFIED SEARCH API ENDPOINT

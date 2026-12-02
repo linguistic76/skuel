@@ -58,6 +58,7 @@ from ui.gradebook.summary import (
     EXCHANGE_SECTION_ID,
     EXERCISE_REMOVED_LABEL,
     GRADEBOOK_TITLE,
+    YOUR_REVISIONS_LABEL,
     normalize_exchange_filters,
     render_activity_reports_group,
     render_exchange_section,
@@ -73,6 +74,7 @@ from ui.patterns.error_banner import render_error_banner, render_inline_error
 from ui.patterns.hub import HubSection, MocCard, hub_cards_from_organizers
 from ui.patterns.page_header import PageHeader
 from ui.primitives import ButtonLink
+from ui.search.links import REVISED_EXERCISES_SEARCH_HREF
 from ui.user_entry.forms import render_upload_form
 from ui.user_entry.knowledge_notes import EntryKnowledgeChips, render_knowledge_notes_list
 from ui.workbench.nav import render_submissions_sidebar_page
@@ -595,14 +597,25 @@ def create_user_entry_ui_routes(
         header = PageHeader(
             GRADEBOOK_TITLE,
             subtitle="Feedback you've received on your work",
-            # The on-demand activity report's door lives on the page itself:
-            # the GradeBook renders under the Tasks+ sidebar and adds no row to it.
-            actions=ButtonLink(
-                Icon("bar-chart-2", cls="size-4 mr-2", aria_hidden="true"),
-                "Request activity report",
-                href="/submit-activity-report",
-                cls=ButtonT.default,
-                size="sm",
+            # Both doors live on the page itself: the GradeBook renders under the
+            # Tasks+ sidebar and adds no row to it. "Your revisions" opens the search
+            # page on the revised exercises the reader may read — shown to every
+            # reader, with no count, so it adds no read to the page.
+            actions=(
+                ButtonLink(
+                    Icon("file-text", cls="size-4 mr-2", aria_hidden="true"),
+                    YOUR_REVISIONS_LABEL,
+                    href=REVISED_EXERCISES_SEARCH_HREF,
+                    cls=ButtonT.default,
+                    size="sm",
+                ),
+                ButtonLink(
+                    Icon("bar-chart-2", cls="size-4 mr-2", aria_hidden="true"),
+                    "Request activity report",
+                    href="/submit-activity-report",
+                    cls=ButtonT.default,
+                    size="sm",
+                ),
             ),
         )
 

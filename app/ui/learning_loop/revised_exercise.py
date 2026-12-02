@@ -25,18 +25,25 @@ from ui.layout import Size
 from ui.patterns.error_banner import render_error_banner
 from ui.patterns.format_date import format_date
 from ui.primitives import ButtonLink
+from ui.search.links import REVISED_EXERCISES_SEARCH_HREF
 from ui.user_entry.forms import submit_page_href
 
 # ============================================================================
 # DETAIL VIEW
 # ============================================================================
 
+# The page's way to every revision its reader may read: the search page opened on
+# revised exercises — for the student, the ones sent to them; for the teacher who
+# sent this one, the ones they sent.
+ALL_YOUR_REVISIONS_LABEL = "All your revisions \u2192"
+
 
 def render_revised_exercise_detail(entity: Any) -> Any:
     """Render the full detail view for a single RevisedExercise.
 
     Shows revision instructions, feedback points with category badges,
-    revision rationale, and links to original exercise and submission.
+    revision rationale, links to original exercise and submission, and a link to
+    every revision its reader may read (the search page opened on revised exercises).
 
     Args:
         entity: RevisedExercise domain model.
@@ -150,14 +157,19 @@ def render_revised_exercise_detail(entity: Any) -> Any:
 
     links_section = Div(*links, cls="flex flex-wrap gap-2 mb-6") if links else None
 
-    # Back link
+    # Back link, and the way to every revision
     back = Div(
         ButtonLink(
             "\u2190 Back to GradeBook",
             href="/gradebook",
             cls=ButtonT.ghost,
         ),
-        cls="mt-6",
+        ButtonLink(
+            ALL_YOUR_REVISIONS_LABEL,
+            href=REVISED_EXERCISES_SEARCH_HREF,
+            cls=ButtonT.ghost,
+        ),
+        cls="mt-6 flex flex-wrap gap-2",
     )
 
     return Div(
