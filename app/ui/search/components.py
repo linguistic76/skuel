@@ -56,6 +56,7 @@ from ui.layouts.base_page import BasePage, HtmlDocument
 from ui.layouts.page_types import PageType
 from ui.patterns.empty_state import EmptyState
 from ui.patterns.entity_links import entity_detail_href
+from ui.patterns.unsearched_notice import NOTHING_FOUND_IN_SEARCHED_KINDS, render_unsearched_notice
 from ui.primitives import ButtonLink
 
 # ============================================================================
@@ -1038,6 +1039,26 @@ def _render_domain_breakdown(response: SearchResponse) -> Any | None:
     return Div(*chips, cls="flex flex-wrap items-center gap-1.5 mt-2")
 
 
+# How the page names a kind in a sentence: the Type dropdown's plural labels, and
+# Ku, which the dropdown does not offer.
+_KIND_NAMES: dict[str, str] = {
+    **{value: label for value, label in _ENTITY_TYPE_OPTIONS if value},
+    EntityType.KU.value: "Kus",
+}
+
+
+def _render_unsearched_notice(response: SearchResponse) -> FT | None:
+    """The polite warning above the results naming the kinds this search could not search.
+
+    Fed by ``SearchResponse.failed_domains``; nothing when every kind answered.
+    """
+    if not response.failed_domains:
+        return None
+    return render_unsearched_notice(
+        response.failed_domains, _KIND_NAMES, notice_id="search-unsearched", cls="mb-4"
+    )
+
+
 def _results_headline(response: SearchResponse) -> str:
     """Honest headline for a top-N result set.
 
@@ -1058,10 +1079,16 @@ def _results_headline(response: SearchResponse) -> str:
 
 
 def render_search_results(response: SearchResponse) -> FT:
-    """Render search results with calm design — top-N, no pagination."""
+    """Render search results with calm design — top-N, no pagination.
+
+    A search that could not search every kind it asked says so above what it
+    found; when it found nothing, its empty line says so too instead of advising
+    a different search.
+    """
     if not response.has_results():
         return Div(
             _render_capacity_banner(response.capacity_warnings),
+            _render_unsearched_notice(response),
             Div(
                 P("🔍", cls="text-center text-5xl mb-4"),
                 P(
@@ -1069,7 +1096,9 @@ def render_search_results(response: SearchResponse) -> FT:
                     cls="text-center text-xl text-muted-foreground",
                 ),
                 P(
-                    "Try adjusting your filters or search terms",
+                    NOTHING_FOUND_IN_SEARCHED_KINDS
+                    if response.failed_domains
+                    else "Try adjusting your filters or search terms",
                     cls="text-center text-sm text-muted-foreground",
                 ),
                 cls="text-center py-16",
@@ -1079,6 +1108,7 @@ def render_search_results(response: SearchResponse) -> FT:
 
     return Div(
         _render_capacity_banner(response.capacity_warnings),
+        _render_unsearched_notice(response),
         # Results header — count summary only. Sort lives in the persistent filter
         # bar (_render_sort_select): a second sort_order <select> here would sit
         # INSIDE #search-results — resetting to its default on every swap and

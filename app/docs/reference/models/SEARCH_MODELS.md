@@ -1,7 +1,7 @@
 ---
 title: Search Models Reference
 created: 2026-01-03
-updated: 2026-12-01
+updated: 2026-12-02
 status: active
 category: reference
 tags: [search, models, reference, pedagogical, nous]
@@ -352,7 +352,20 @@ class SearchResponse(BaseModel):
     # status: BodyFoldStatus  — not_attempted | unavailable | failed | completed
     # chunk_candidates: int   — passages above the score floor, BEFORE dedupe
     # parents_added: int      — parent cards the fold actually appended
+
+    # A search over several kinds: the kinds whose search failed
+    failed_domains: list[str] = []
+    # Canonical EntityType values, sorted; [] when every kind it searched answered
 ```
+
+#### `failed_domains` — a search over several kinds that could not search one
+
+A search over several kinds (no Type on `/search`, both types in the library) answers
+the kinds it could search and names each kind whose search failed here; its rows hold
+none of that kind. A kind refused by rule (the owner gate, a missing service) is not
+named. When every kind it searched failed, `faceted_search` answers the failure, never a
+response with every kind named. A search naming one kind never fills it: it answers that
+kind or its failure. See [SEARCH_ARCHITECTURE § A search over several kinds](../../architecture/SEARCH_ARCHITECTURE.md#a-search-over-several-kinds).
 
 #### `body_fold` — why an empty fold is not self-explanatory
 

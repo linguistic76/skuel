@@ -889,6 +889,15 @@ class SearchResponse(BaseModel):
         description="Status and yield of the lesson-body chunk fold",
     )
 
+    # A search over several kinds answers the kinds it could search and names the
+    # ones whose search failed (canonical EntityType values, sorted), so a reader
+    # can say the answer is incomplete. Empty when every kind it searched
+    # answered; a search where every kind it searched failed answers the failure.
+    failed_domains: list[str] = Field(
+        default_factory=list,
+        description="Kinds this search asked whose search failed (EntityType values)",
+    )
+
     def has_results(self) -> bool:
         """Check if search returned any results"""
         return len(self.results) > 0

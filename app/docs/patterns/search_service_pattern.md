@@ -1,6 +1,6 @@
 ---
 title: SearchService Pattern for Activity Domains
-updated: 2026-11-30
+updated: 2026-12-02
 category: patterns
 related_skills:
 - base-analytics-service
@@ -336,6 +336,7 @@ The `SearchResponse` model returns:
 - Facet counts for UI filters
 - Capacity warnings from UserContext
 - Pagination metadata
+- The kinds a search over several kinds could not search (`failed_domains`)
 
 ## SearchRouter Integration (One Path Forward - January 2026)
 

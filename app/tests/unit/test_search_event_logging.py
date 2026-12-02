@@ -19,7 +19,7 @@ from neo4j.exceptions import ServiceUnavailable
 from core.events import EVENT_REGISTRY, SearchExecuted
 from core.models.enums.entity_enums import EntityType
 from core.models.search_request import SearchRequest, SearchResponse
-from core.orchestrator.search_router import SearchRouter
+from core.orchestrator.search_router import KindTally, SearchRouter, SweepAnswer
 from core.services.search_event_recorder import SearchEventRecorder
 from core.utils.result_simplified import Errors, Result
 
@@ -150,7 +150,7 @@ def _empty_response(query_text: str | None) -> SearchResponse:
 async def test_faceted_search_publishes_one_event() -> None:
     """The cross-domain faceted path publishes exactly one search.executed."""
     router, publish = _router_with_bus()
-    router._cross_domain_search = AsyncMock(return_value=[])  # type: ignore[method-assign]
+    router._cross_domain_search = AsyncMock(return_value=SweepAnswer(rows=[], tally=KindTally()))  # type: ignore[method-assign]
 
     result = await router.faceted_search(SearchRequest(query_text="zxqv-probe"), "user_mike")
 
@@ -171,7 +171,7 @@ async def test_faceted_search_publishes_one_event() -> None:
 async def test_faceted_search_empty_query_publishes_nothing() -> None:
     """Filter-only searches (no query text) carry no gap signal — never logged."""
     router, publish = _router_with_bus()
-    router._cross_domain_search = AsyncMock(return_value=[])  # type: ignore[method-assign]
+    router._cross_domain_search = AsyncMock(return_value=SweepAnswer(rows=[], tally=KindTally()))  # type: ignore[method-assign]
 
     result = await router.faceted_search(SearchRequest(query_text=None), "user_mike")
 
@@ -183,7 +183,7 @@ async def test_faceted_search_empty_query_publishes_nothing() -> None:
 async def test_faceted_search_log_event_false_suppresses() -> None:
     """log_event=False (internal fan-out) publishes nothing."""
     router, publish = _router_with_bus()
-    router._cross_domain_search = AsyncMock(return_value=[])  # type: ignore[method-assign]
+    router._cross_domain_search = AsyncMock(return_value=SweepAnswer(rows=[], tally=KindTally()))  # type: ignore[method-assign]
 
     await router.faceted_search(SearchRequest(query_text="probe"), "user_mike", log_event=False)
 
@@ -195,7 +195,7 @@ async def test_publish_failure_does_not_break_search() -> None:
     """A broken event bus must not turn a successful search into a failure."""
     router, publish = _router_with_bus()
     publish.side_effect = RuntimeError("bus exploded")
-    router._cross_domain_search = AsyncMock(return_value=[])  # type: ignore[method-assign]
+    router._cross_domain_search = AsyncMock(return_value=SweepAnswer(rows=[], tally=KindTally()))  # type: ignore[method-assign]
 
     result = await router.faceted_search(SearchRequest(query_text="probe"), "user_mike")
 

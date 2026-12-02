@@ -265,12 +265,14 @@ async def test_router_rung_reaches_the_index_end_to_end(fulltext_graph: AsyncDri
     ps_search = PsSearchService(backend=backends["ps_backend"])
     router = SearchRouter(vector_search_service=vector_search)
 
-    items = await router._execute_advanced_search(
+    searched = await router._execute_advanced_search(
         search_service=ps_search,
         entity_type=EntityType.PATH_STEP,
         request=SearchRequest(query_text="photosynthesis"),
         limit_per_domain=10,
     )
+    assert searched.is_ok, searched.expect_error()
+    items = searched.value
 
     uids = [item.uid for item in items]
     assert PUBLISHED_UID in uids, (

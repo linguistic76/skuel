@@ -53,7 +53,9 @@ from ui.explore.cards import (
     render_explore_card,
     render_explore_search_panel,
     render_explore_subtopic_inner,
+    render_library_unsearched_notice,
     render_load_more,
+    render_load_more_failed,
 )
 from ui.explore.graph import ExploreGraphView
 from ui.explore.nav import render_explore_sidebar_page
@@ -63,6 +65,7 @@ from ui.layouts.page_types import PageType
 from ui.patterns.empty_state import EmptyState
 from ui.patterns.loading import content_loading_placeholder
 from ui.patterns.page_header import PageHeader
+from ui.patterns.unsearched_notice import NOTHING_FOUND_IN_SEARCHED_KINDS
 
 logger = get_logger("skuel.routes.explore")
 
@@ -156,17 +159,28 @@ def _library_search_request(
     )
 
 
+# What the library says when a search found nothing.
+_NO_MATCH = "No results match your search."
+# What the library says when its search could not run.
+_UNAVAILABLE = "Search is unavailable right now. Please try again."
+
+
 def _library_cards(
     records: list[dict[str, Any]],
     pinned_uids: set[str],
     learning_states: dict[str, str],
     offset: int,
+    failed_domains: list[str],
 ) -> list[FT]:
     """Bare cards + Load-more sentinel for one library page.
 
     Bare (no grid wrapper) because every consumer swaps innerHTML into — or
     appends within — the ``#explore-grid`` container; a wrapped response would
-    nest grid-in-grid. The sentinel is omitted on a short page (no next page).
+    nest grid-in-grid. The sentinel is omitted on a short page (no next page),
+    and on a page that names a failed kind: that page is not the head of the
+    whole list (the merged window moved without the failed kind's rows), so a
+    next page would skip or repeat cards. The notice at its head says why, and a
+    reload is the remedy.
     """
     cards: list[FT] = [
         render_explore_card(
@@ -176,6 +190,8 @@ def _library_cards(
         )
         for record in records
     ]
+    if failed_domains:
+        return [render_library_unsearched_notice(failed_domains), *cards]
     if len(records) == LIBRARY_PAGE_SIZE:
         cards.append(render_load_more(offset + LIBRARY_PAGE_SIZE))
     return cards
@@ -223,6 +239,13 @@ def create_explore_api_routes(
         Forward) — Neo4j-side text/tag/type/nous/level filtering, sort, and
         pagination. Anonymous browse is supported (Ku/PS are PUBLIC-visibility
         domains), so the richer facets work for non-registered viewers too.
+
+        A search that could not run answers "Search is unavailable right now.";
+        one that could not search a kind names it at the head of its cards (with
+        no Load more), and says "Nothing found in the kinds that could be
+        searched." when the others found nothing. Page two and beyond answer
+        either case with "More could not be loaded just now." and a Try again for
+        the same offset, never an empty answer.
         """
         user_uid = require_authenticated_user(request) if is_authenticated(request) else None
         offset_read = parse_int_param_strict(
@@ -254,15 +277,25 @@ def create_explore_api_routes(
         result = await search_router.faceted_search(search_request, user_uid)
         if result.is_error:
             logger.error(f"Library search failed: {result.error}")
-            return EmptyState("Search is unavailable right now. Please try again.")
+            return render_load_more_failed(offset) if offset > 0 else EmptyState(_UNAVAILABLE)
 
         records = result.value.results
+        failed = result.value.failed_domains
+        if offset > 0 and failed:
+            return render_load_more_failed(offset)
         if not records:
-            # Page-two-and-beyond emptiness just ends the pagination quietly.
-            return EmptyState("No results match your search.") if offset == 0 else Div()
+            if offset > 0:
+                # A whole next page that found nothing ends the pagination quietly.
+                return Div()
+            if failed:
+                return (
+                    render_library_unsearched_notice(failed),
+                    EmptyState(NOTHING_FOUND_IN_SEARCHED_KINDS, cls="col-span-full"),
+                )
+            return EmptyState(_NO_MATCH)
 
         pinned_uids, learning_states = await orchestrator.load_card_decorations(user_uid)
-        return tuple(_library_cards(records, pinned_uids, learning_states, offset))
+        return tuple(_library_cards(records, pinned_uids, learning_states, offset, failed))
 
     @rt("/api/explore/subtopics")
     async def explore_subtopics(request: Request, nous: str = "") -> FT:
@@ -436,6 +469,10 @@ def create_explore_ui_routes(
         loaded page — and are unscoped, so anonymous viewers get the same
         facet bar. Tags are ranked most-used first so the visible chip row
         surfaces the densest facets instead of an alphabetical A-C slice.
+
+        A first page that could not be searched says "Search is unavailable right
+        now." ("No content yet" is a sound, empty catalog); one that could not
+        search a kind names it at the head of its cards, with no Load more.
         """
         user_uid = require_authenticated_user(request) if is_authenticated(request) else None
 
@@ -443,11 +480,13 @@ def create_explore_ui_routes(
             "", None, tag, SearchSortOrder(LIBRARY_DEFAULT_SORT), 0
         )
         result = await search_router.faceted_search(search_request, user_uid)
+        records: list[dict[str, Any]] = []  # boundary: raw node dicts, polymorphic by domain
+        failed: list[str] = []
         if result.is_error:
             logger.error(f"Library content load failed: {result.error}")
-            records = []
         else:
             records = result.value.results
+            failed = result.value.failed_domains
 
         tags_result = await search_router.tag_frequencies()
         all_tags = (
@@ -475,21 +514,26 @@ def create_explore_ui_routes(
         )
 
         pinned_uids, learning_states = await orchestrator.load_card_decorations(user_uid)
-        cards = _library_cards(records, pinned_uids, learning_states, offset=0)
+        cards = _library_cards(records, pinned_uids, learning_states, 0, failed)
 
-        grid = (
-            Div(
-                *cards,
-                cls="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4",
+        grid_cls = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+        if result.is_error:
+            grid = EmptyState(_UNAVAILABLE, id="explore-grid")
+        elif records:
+            grid = Div(*cards, cls=grid_cls, id="explore-grid")
+        elif failed:
+            grid = Div(
+                render_library_unsearched_notice(failed),
+                EmptyState(NOTHING_FOUND_IN_SEARCHED_KINDS, cls="col-span-full"),
+                cls=grid_cls,
                 id="explore-grid",
             )
-            if records
-            else EmptyState(
+        else:
+            grid = EmptyState(
                 "No content yet",
                 description="Ingest Ku or PathStep YAML files to populate this page.",
                 id="explore-grid",
             )
-        )
 
         return Div(
             render_explore_search_panel(

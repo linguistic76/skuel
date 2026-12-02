@@ -271,6 +271,21 @@ def score_query(
     )
 
 
+def partial_search_error(failed_domains: list[str]) -> str | None:
+    """Reject a row whose search could not search every kind it asked (pure, DB-free).
+
+    A search over Ku and PathStep answers the kinds it could search and names the
+    rest in ``SearchResponse.failed_domains``; a row missing a kind would score its
+    absence as a miss.
+    """
+    if not failed_domains:
+        return None
+    return (
+        f"could not search {', '.join(failed_domains)} — this row would score the "
+        "missing kind as a miss"
+    )
+
+
 def fold_status_error(report: BodyFoldReport) -> str | None:
     """Reject a row whose response did not actually search lesson bodies (pure, DB-free).
 
@@ -412,8 +427,10 @@ async def run_eval(query_set: QuerySet, *, as_json: bool) -> tuple[int, EvalRepo
                 if card.get("_match_reason") == BODY_HIT_MATCH_REASON
             }
             fold_report = result.value.body_fold
-            fold_error = fold_status_error(fold_report)
-            if fold_error is not None:
+            row_error = partial_search_error(result.value.failed_domains) or fold_status_error(
+                fold_report
+            )
+            if row_error is not None:
                 rows.append(
                     QueryRow(
                         query=eval_query.query,
@@ -426,7 +443,7 @@ async def run_eval(query_set: QuerySet, *, as_json: bool) -> tuple[int, EvalRepo
                         body_result_count=0,
                         expected_missing=list(eval_query.expect),
                         chunk_candidates=fold_report.chunk_candidates,
-                        error=fold_error,
+                        error=row_error,
                     )
                 )
                 continue

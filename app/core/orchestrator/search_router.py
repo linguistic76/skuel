@@ -24,6 +24,12 @@ router fails soft per domain: a missing service contributes no results rather
 than failing the search (CORE tier has no vector service; finance/calendar may
 be absent).
 
+A search over several kinds answers the kinds it could search and names each
+kind whose search FAILED (``failed_domains`` on ``SearchResponse`` and
+``UnifiedSearchResult``); a kind refused by rule (the owner gate, a missing
+service) is left out unnamed. When every kind it searched failed, it answers
+the failure. A search that names one kind answers that kind or its failure.
+
 SearchRequest is THE canonical search request model — every advanced_search
 call takes one.
 
@@ -79,7 +85,7 @@ from core.ports.search_protocols import (
     SupportsVisibilityDeclaration,
 )
 from core.utils.logging import get_logger
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import ErrorCategory, ErrorContext, Errors, Result
 from core.utils.sort_functions import get_combined_score, get_dict_score
 from core.utils.timestamp_helpers import EARLIEST_INSTANT, instant_of
 from core.utils.zone_context import current_zone
@@ -189,6 +195,67 @@ def _sweep_sort_key(sort_field: str) -> Callable[[dict[str, Any]], str | datetim
     return title_key if sort_field == "title" else instant_sort_key
 
 
+#: Refusals that are a rule, not a failure: a domain the caller may not search (the
+#: owner gate, a domain that does not search) or one the router holds no service
+#: for. A search over several kinds leaves such a domain out without naming it.
+_REFUSALS = frozenset({ErrorCategory.VALIDATION, ErrorCategory.NOT_FOUND})
+
+
+def is_search_failure(error: ErrorContext) -> bool:
+    """Whether a domain's error is a failed search, as a search over several kinds names one."""
+    return error.category not in _REFUSALS
+
+
+def _kind_value(kind: EntityType | NonKuDomain) -> str:
+    return kind.value
+
+
+class KindTally:
+    """The kinds a search over several kinds searched, and the ones whose search failed.
+
+    A kind is searched when its search answered rows (or none) or failed; a kind
+    refused by rule (``is_search_failure`` is false) is not searched and is not
+    named. Every kind failed when at least one kind was searched and each one
+    searched failed, whatever was refused beside them; when no kind was searched
+    at all, nothing failed.
+    """
+
+    def __init__(self) -> None:
+        self.searched = 0
+        self._failed: list[EntityType | NonKuDomain] = []
+        self.first_error: ErrorContext | None = None
+
+    def answered(self) -> None:
+        """One kind's search answered, with rows or none."""
+        self.searched += 1
+
+    def errored(self, kind: EntityType | NonKuDomain, error: ErrorContext) -> None:
+        """One kind's search answered an error: a failure is named, a refusal is not."""
+        if not is_search_failure(error):
+            return
+        self.searched += 1
+        self._failed.append(kind)
+        if self.first_error is None:
+            self.first_error = error
+
+    @property
+    def failed(self) -> tuple[EntityType | NonKuDomain, ...]:
+        """The kinds whose search failed, in canonical value order."""
+        return tuple(sorted(self._failed, key=_kind_value))
+
+    @property
+    def every_kind_failed(self) -> bool:
+        return self.searched > 0 and len(self._failed) == self.searched
+
+
+@dataclass(frozen=True)
+class SweepAnswer:
+    """What a sweep over several kinds answered: its rows, and the kinds it searched."""
+
+    rows: list[dict[str, Any]]  # boundary: raw node dicts, fields polymorphic by domain
+    tally: KindTally
+
+
 # =============================================================================
 # UNIFIED SEARCH RESULT - Cross-domain result container
 # =============================================================================
@@ -233,7 +300,8 @@ class UnifiedSearchResult:
     """
     Results from a cross-domain search.
 
-    Contains results grouped by domain plus merged top results.
+    Contains results grouped by domain plus merged top results, and the kinds
+    the search asked whose search failed (absent from ``results_by_domain``).
     """
 
     query: str
@@ -242,6 +310,8 @@ class UnifiedSearchResult:
         default_factory=dict
     )
     total_count: int = 0
+    # Kinds whose search failed, in canonical value order; their key is absent above.
+    failed_domains: tuple[EntityType | NonKuDomain, ...] = ()
 
     @property
     def top_results(self) -> list[SearchResultItem]:
@@ -713,9 +783,9 @@ class SearchRouter:
             # $user_uid matches no row beneath it as well.
             #
             # Refusing (rather than returning empty) keeps the fault visible to
-            # the caller. An aggregate (search_domains, the cross-domain sweep)
-            # treats a failed domain as one that contributes nothing; a search
-            # that named one domain answers the failure.
+            # the caller. A search over several kinds leaves a refused domain
+            # out without naming it (a refusal is a rule, not a failure:
+            # is_search_failure); a search that named one domain answers it.
             if user_uid is None and not self._admits_anonymous_search(search_service):
                 return Result.fail(
                     Errors.validation(
@@ -797,9 +867,7 @@ class SearchRouter:
         user_uid: UserUID | None = None,
     ) -> UnifiedSearchResult:
         """
-        Search across multiple domains.
-
-        Performs parallel searches across specified domains and aggregates results.
+        Search across multiple domains, one text search each, and gather the answers.
 
         Args:
             entity_types: List of domains to search
@@ -807,28 +875,35 @@ class SearchRouter:
             limit_per_domain: Max results per domain
             user_uid: Owner scope forwarded to each domain search. Without it,
                 every OWNER_ONLY domain is refused by search() (fail-closed
-                gate) and simply yields no results here.
+                gate) and is left out, unnamed.
 
         Returns:
-            UnifiedSearchResult with results grouped by domain
+            UnifiedSearchResult: every kind that answered holds its key, with its
+            rows or none; a kind whose search failed is absent and named in
+            ``failed_domains``; a kind refused by rule is absent and unnamed.
         """
         results_by_domain: dict[EntityType | NonKuDomain, list[SearchResultItem]] = {}
         total_count = 0
+        tally = KindTally()
 
         for entity_type in entity_types:
             if not self.supports_search(entity_type):
                 continue
 
             result = await self.search(entity_type, query, limit_per_domain, user_uid=user_uid)
-            if result.is_ok and result.value:
-                items = self._wrap_results(result.value, entity_type)
-                results_by_domain[entity_type] = items
-                total_count += len(items)
+            if result.is_error:
+                tally.errored(entity_type, result.expect_error())
+                continue
+            tally.answered()
+            items = self._wrap_results(result.value or [], entity_type)
+            results_by_domain[entity_type] = items
+            total_count += len(items)
 
         return UnifiedSearchResult(
             query=query,
             results_by_domain=results_by_domain,
             total_count=total_count,
+            failed_domains=tally.failed,
         )
 
     # =========================================================================
@@ -848,10 +923,12 @@ class SearchRouter:
     ) -> None:
         """Publish search.executed for one EXTERNAL search — discovery-analytics log.
 
-        One event per external entry point call (faceted/intelligent/advanced).
-        Internal fan-out never
-        publishes — intelligent_search suppresses its per-domain faceted calls
-        via log_event=False. Empty/whitespace queries are skipped (filter-only
+        One event per external entry point call (faceted/intelligent/advanced)
+        that searched every kind it asked: a search that failed, or could not
+        search every kind it asked, publishes nothing, so the gap report does not
+        read a failure as missing content. Internal fan-out never publishes —
+        intelligent_search suppresses its per-domain faceted calls via
+        log_event=False. Empty/whitespace queries are skipped (filter-only
         searches carry no gap signal). Fail-soft: never raises, a logging
         failure must never break search.
 
@@ -904,7 +981,14 @@ class SearchRouter:
         2. Any other request — no domain named, several entity types, or a
            ``domain`` value neither search carries — sweeps the domains its
            ``entity_types`` name (all searchable domains but UserEntry when it
-           names none).
+           names none). The sweep answers the kinds it could search, and names
+           each kind whose search failed in ``SearchResponse.failed_domains``;
+           when every kind it searched failed, the search answers the failure.
+           A kind refused by rule (the owner gate, no service) is neither
+           searched nor named.
+
+        A search that failed, or names a failed kind, publishes no
+        ``search.executed``.
 
         Args:
             request: SearchRequest with query and facets
@@ -957,12 +1041,15 @@ class SearchRouter:
             # search carries — sweep the domains the request's entity_types
             # name, or every searchable one but UserEntry.
             if response is None:
-                cross_results = await self._cross_domain_search(request, user_uid)
+                sweep = await self._cross_domain_search(request, user_uid)
+                first_error = sweep.tally.first_error
+                if sweep.tally.every_kind_failed and first_error is not None:
+                    return Result.fail(first_error)
                 search_time = (datetime.now() - start_time).total_seconds() * 1000
                 response = Result.ok(
                     SearchResponse(
-                        results=cross_results,
-                        total=len(cross_results),
+                        results=sweep.rows,
+                        total=len(sweep.rows),
                         limit=request.limit,
                         offset=request.offset,
                         query_text=request.query_text,
@@ -970,6 +1057,7 @@ class SearchRouter:
                         facet_counts={},
                         applied_filters=request.to_property_filters(),
                         search_time_ms=search_time,
+                        failed_domains=[kind.value for kind in sweep.tally.failed],
                     )
                 )
 
@@ -997,7 +1085,9 @@ class SearchRouter:
                 if user_uid is not None:
                     response.value.capacity_warnings = self._peek_capacity_warnings(user_uid)
 
-            if log_event and response.is_ok:
+            # A search that could not search every kind it asked is not a
+            # content signal: its count would read a failure as a gap.
+            if log_event and response.is_ok and not response.value.failed_domains:
                 await self._publish_search_event(
                     request.query_text,
                     user_uid=user_uid,
@@ -1142,6 +1232,9 @@ class SearchRouter:
         Parent cards obey the request's ENTITY-TYPE scope as well: a sweep
         narrowed to Ku admits Ku bodies only, so a curriculum domain excluded
         from the frontmatter results cannot re-enter through the Digital layer.
+        A kind the sweep could not search (``response.failed_domains``) is out
+        of that scope too: the page names it as not searched, so none of its
+        cards may arrive by another door.
 
         Audience: this path passes no viewer, so the backend's visibility
         clause admits PUBLISHED CURRICULUM bodies only — UserEntry passages
@@ -1174,6 +1267,7 @@ class SearchRouter:
                 if (parsed := self._parse_entity_type(raw)) is not None
             }
             target_values = body_values & requested if requested else body_values
+            target_values -= frozenset(response.failed_domains)
             if not target_values:
                 # Sweep excludes both curriculum domains — not a degradation.
                 return self._stamp_body_fold(response, BodyFoldStatus.NOT_ATTEMPTED)
@@ -1521,7 +1615,7 @@ class SearchRouter:
         self,
         request: SearchRequest,
         user_uid: UserUID | None = None,
-    ) -> list[dict]:
+    ) -> SweepAnswer:
         """Search across multiple domains and aggregate results.
 
         An explicit ``entity_types`` filter narrows the sweep (e.g.
@@ -1530,6 +1624,13 @@ class SearchRouter:
         aggregations only when the caller explicitly asks for them AND the
         search is user-scoped (search() refuses unscoped UserEntry queries).
         ``user_uid`` scopes user-owned domains; shared domains ignore it.
+
+        Answers the rows of the kinds that answered and the tally of the kinds
+        it searched (``KindTally``): each kind whose search failed is named.
+        The scored text sweep's per-kind errors stay inside ``search_domains``:
+        when every kind it searched failed, the failure it answers is one DATABASE
+        error naming every failed kind, whatever category the kinds' own errors
+        had. The faceted sweep answers the first failed kind's own error.
         """
         sweep_domains: list[EntityType | NonKuDomain]
         if request.entity_types:
@@ -1588,14 +1689,24 @@ class SearchRouter:
 
         # Sort by score and limit
         results.sort(key=get_dict_score, reverse=True)
-        return results[: request.limit]
+        tally = KindTally()
+        for _answered in unified_result.results_by_domain:
+            tally.answered()
+        failed = unified_result.failed_domains
+        error = Errors.database(
+            operation="search",
+            message="search failed for " + ", ".join(kind.value for kind in failed),
+        )
+        for kind in failed:
+            tally.errored(kind, error)
+        return SweepAnswer(rows=results[: request.limit], tally=tally)
 
     async def _faceted_sweep(
         self,
         request: SearchRequest,
         user_uid: UserUID | None,
         sweep_domains: list[EntityType | NonKuDomain],
-    ) -> list[dict]:
+    ) -> SweepAnswer:
         """Cross-domain sweep with property facets applied in-query.
 
         Each sweep domain that supports graph_aware_faceted_search runs it —
@@ -1618,7 +1729,13 @@ class SearchRouter:
         Pagination is global-window: each domain over-fetches offset+limit
         rows from 0, then the merged list is sliced — a per-domain SKIP would
         drop rows that belong in the merged page. Window is capped by the
-        SearchRequest limit ceiling, bounding All-types page depth.
+        SearchRequest limit ceiling, bounding All-types page depth. A page that
+        names a failed kind is therefore not that page of the whole list: the
+        window moved without that kind's rows.
+
+        Answers the merged page and the tally of the kinds it searched; a domain
+        it skips (no graph-aware search, or a signed-out caller on a domain that
+        is not PUBLIC) is not searched.
         """
         sort = request.get_sort_order()
         # Over-fetch window so the merged slice is correct across domains.
@@ -1626,6 +1743,7 @@ class SearchRouter:
         window_request = request.model_copy(update={"limit": window, "offset": 0})
 
         per_domain: list[list[dict]] = []
+        tally = KindTally()
         for entity_type in sweep_domains:
             domain_str = self._SERVICE_REGISTRY.get(entity_type)
             if domain_str is None or domain_str not in self._GRAPH_AWARE_DOMAINS:
@@ -1642,7 +1760,9 @@ class SearchRouter:
             )
             if result.is_error:
                 self.logger.warning(f"Faceted sweep failed for {domain_str}: {result.error}")
+                tally.errored(entity_type, result.expect_error())
                 continue
+            tally.answered()
 
             domain_results = []
             for record in result.value or []:
@@ -1665,7 +1785,9 @@ class SearchRouter:
             for domain_results in per_domain:
                 merged.extend(domain_results)
             merged.sort(key=_sweep_sort_key(sort_field), reverse=sort.is_descending())
-        return merged[request.offset : request.offset + request.limit]
+        return SweepAnswer(
+            rows=merged[request.offset : request.offset + request.limit], tally=tally
+        )
 
     async def intelligent_search(
         self,
@@ -1682,8 +1804,12 @@ class SearchRouter:
         user-owned Activity domains apply the ownership filter in the database
         query rather than post-hoc.  Curriculum/shared domains (KU, PS, LP) fall
         back to the bare text-search path — they have no ownership filter. Each
-        target answers only its own rows, so a target whose search fails is left
-        out of the answer.
+        target answers only its own rows: a target whose search failed is absent
+        from ``results_by_domain`` and named in ``failed_domains``; a target
+        refused by rule (an Activity domain with no user) is absent and unnamed.
+        When every target it searched failed, the search answers the failure.
+        A search that failed, or names a failed kind, publishes no
+        ``search.executed``.
 
         Args:
             query: Natural language search query
@@ -1709,6 +1835,7 @@ class SearchRouter:
 
             results_by_domain: dict[EntityType | NonKuDomain, list[SearchResultItem]] = {}
             total_count = 0
+            tally = KindTally()
 
             for entity_type in target_domains:
                 mapped_domain = self._ENTITY_TO_DOMAIN.get(entity_type)
@@ -1734,7 +1861,9 @@ class SearchRouter:
                             f"intelligent_search faceted_search failed for "
                             f"{entity_type.value}: {facet_result.error}"
                         )
+                        tally.errored(entity_type, facet_result.expect_error())
                         continue
+                    tally.answered()
                     items = [
                         SearchResultItem(
                             entity=d,
@@ -1750,7 +1879,11 @@ class SearchRouter:
                     bare_result = await self.search(
                         entity_type, parsed.text_query or "", limit_per_domain
                     )
-                    if not (bare_result.is_ok and bare_result.value):
+                    if bare_result.is_error:
+                        tally.errored(entity_type, bare_result.expect_error())
+                        continue
+                    tally.answered()
+                    if not bare_result.value:
                         continue
                     items = self._wrap_results(bare_result.value, entity_type)
                     items = self._apply_semantic_filters(items, parsed)
@@ -1761,13 +1894,17 @@ class SearchRouter:
                 results_by_domain[entity_type] = items
                 total_count += len(items)
 
-            await self._publish_search_event(
-                query,
-                user_uid=effective_uid,
-                entry_point="intelligent",
-                result_count=total_count,
-                domains=tuple(d.value for d in target_domains),
-            )
+            if tally.every_kind_failed and tally.first_error is not None:
+                return Result.fail(tally.first_error)
+
+            if not tally.failed:
+                await self._publish_search_event(
+                    query,
+                    user_uid=effective_uid,
+                    entry_point="intelligent",
+                    result_count=total_count,
+                    domains=tuple(d.value for d in target_domains),
+                )
 
             return Result.ok(
                 UnifiedSearchResult(
@@ -1775,6 +1912,7 @@ class SearchRouter:
                     parsed_query=parsed,
                     results_by_domain=results_by_domain,
                     total_count=total_count,
+                    failed_domains=tally.failed,
                 )
             )
 
@@ -1842,7 +1980,11 @@ class SearchRouter:
                 one — staged, see /docs/roadmap/priority-scoring-consumer.md
 
         Returns:
-            Result containing UnifiedSearchResult with matched entities
+            Result containing UnifiedSearchResult: each kind with matches holds
+            its key; a kind whose search failed is absent and named in
+            ``failed_domains``. When every kind it searched failed, the failure.
+            A search that failed, or names a failed kind, publishes no
+            ``search.executed``.
 
         Example:
             from core.models.search_request import SearchRequest
@@ -1873,6 +2015,7 @@ class SearchRouter:
 
             results_by_domain: dict[EntityType | NonKuDomain, list[SearchResultItem]] = {}
             total_count = 0
+            tally = KindTally()
 
             # Filter skips up-front so the per-domain limit budget divides
             # by the domains that actually run (Kody, PR #513) — a mixed
@@ -1928,13 +2071,18 @@ class SearchRouter:
                     search_service = service
 
                 # Choose search strategy based on filters
-                items = await self._execute_advanced_search(
+                searched = await self._execute_advanced_search(
                     search_service=search_service,
                     entity_type=entity_type,
                     request=request,
                     limit_per_domain=limit_per_domain,
                     query_embedding=query_embedding,
                 )
+                if searched.is_error:
+                    tally.errored(entity_type, searched.expect_error())
+                    continue
+                tally.answered()
+                items = searched.value
 
                 if items:
                     # Apply scoring if user context available
@@ -1944,25 +2092,30 @@ class SearchRouter:
                     results_by_domain[entity_type] = items
                     total_count += len(items)
 
-            await self._publish_search_event(
-                request.query_text,
-                user_uid=request.user_uid or (user_context.user_uid if user_context else None),
-                entry_point="advanced",
-                result_count=total_count,
-                domains=(
-                    tuple(et.value for et in eligible_domains)
-                    if request.has_entity_type_filter()
-                    else ()
-                ),
-                semantic_boost=request.enable_semantic_boost,
-                filters=request.to_property_filters(),
-            )
+            if tally.every_kind_failed and tally.first_error is not None:
+                return Result.fail(tally.first_error)
+
+            if not tally.failed:
+                await self._publish_search_event(
+                    request.query_text,
+                    user_uid=request.user_uid or (user_context.user_uid if user_context else None),
+                    entry_point="advanced",
+                    result_count=total_count,
+                    domains=(
+                        tuple(et.value for et in eligible_domains)
+                        if request.has_entity_type_filter()
+                        else ()
+                    ),
+                    semantic_boost=request.enable_semantic_boost,
+                    filters=request.to_property_filters(),
+                )
 
             return Result.ok(
                 UnifiedSearchResult(
                     query=request.query_text or "",
                     results_by_domain=results_by_domain,
                     total_count=total_count,
+                    failed_domains=tally.failed,
                 )
             )
 
@@ -2034,9 +2187,15 @@ class SearchRouter:
         request: SearchRequest,
         limit_per_domain: int,
         query_embedding: list[float] | None = None,
-    ) -> list[SearchResultItem]:
+    ) -> Result[list[SearchResultItem]]:
         """
         Execute the appropriate search strategy based on request filters.
+
+        Answers the kind's rows, or the failure of the search that would have
+        found them. A semantic pass or a hybrid rung that fails or finds nothing
+        is not a failure: the next strategy runs in its place. In Strategy 3 the
+        CONTAINS search's failure is the kind's failure when the rung left no
+        rows in hand; with rung rows in hand the kind answers those rows.
 
         Strategy selection:
         0. Semantic/Learning-Aware: Use vector search with boosting
@@ -2059,7 +2218,7 @@ class SearchRouter:
             )
             # If semantic/learning search succeeded, return those results
             if items:
-                return items
+                return Result.ok(items)
             # Otherwise fall through to standard search
 
         # Strategy 1: Graph-aware search
@@ -2081,7 +2240,9 @@ class SearchRouter:
                     limit=limit_per_domain,
                     user_uid=request.user_uid,
                 )
-                if result.is_ok and result.value:
+                if result.is_error:
+                    return Result.fail(result)
+                if result.value:
                     items = self._wrap_results(result.value, entity_type)
 
                     # Apply tag filter on results if specified
@@ -2092,7 +2253,7 @@ class SearchRouter:
                 self.logger.debug(
                     f"Service {entity_type} doesn't support search_connected_to, using fallback"
                 )
-                items = await self._fallback_search(
+                return await self._fallback_search(
                     search_service, entity_type, request, limit_per_domain
                 )
 
@@ -2106,7 +2267,9 @@ class SearchRouter:
                     limit=limit_per_domain * 2,  # Get more, then filter by text
                     user_uid=request.user_uid,
                 )
-                if result.is_ok and result.value:
+                if result.is_error:
+                    return Result.fail(result)
+                if result.value:
                     items = self._wrap_results(result.value, entity_type)
 
                     # Apply text filter on results
@@ -2118,7 +2281,7 @@ class SearchRouter:
                 self.logger.debug(
                     f"Service {entity_type} doesn't support search_by_tags, using text search"
                 )
-                items = await self._fallback_search(
+                return await self._fallback_search(
                     search_service, entity_type, request, limit_per_domain
                 )
 
@@ -2140,7 +2303,7 @@ class SearchRouter:
             # substring-only match the rung happened not to rank — the rung
             # making a working search worse, which it promised never to do.
             if items and len(items) >= limit_per_domain:
-                return items
+                return Result.ok(items)
 
             # `limit_per_domain` is the right fetch size even though the domain
             # applies its LIMIT before `_backfill_with_contains` dedupes, and
@@ -2153,12 +2316,14 @@ class SearchRouter:
             result = await search_service.search(
                 request.query_text or "", limit_per_domain, user_uid=request.user_uid
             )
+            if result.is_error and not items:
+                return Result.fail(result)
             if result.is_ok and result.value:
                 items = self._backfill_with_contains(
                     items, self._wrap_results(result.value, entity_type), limit_per_domain
                 )
 
-        return items
+        return Result.ok(items)
 
     async def _fallback_search(
         self,
@@ -2166,17 +2331,19 @@ class SearchRouter:
         entity_type: EntityType | NonKuDomain,
         request: SearchRequest,
         limit_per_domain: int,
-    ) -> list[SearchResultItem]:
+    ) -> Result[list[SearchResultItem]]:
         """
         Fallback search when advanced features not available.
 
-        Uses basic text search and post-filters results.
+        Uses basic text search and post-filters results; answers its failure.
         """
         result = await search_service.search(
             request.query_text or "", limit_per_domain * 2, user_uid=request.user_uid
         )
-        if not result.is_ok or not result.value:
-            return []
+        if result.is_error:
+            return Result.fail(result)
+        if not result.value:
+            return Result.ok([])
 
         items = self._wrap_results(result.value, entity_type)
 
@@ -2184,7 +2351,7 @@ class SearchRouter:
         if request.has_tag_filter():
             items = self._filter_by_tags_from_request(items, request)
 
-        return items[:limit_per_domain]
+        return Result.ok(items[:limit_per_domain])
 
     async def _semantic_or_learning_search(
         self,

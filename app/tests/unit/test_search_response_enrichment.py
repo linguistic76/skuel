@@ -15,7 +15,8 @@ import pytest
 from fasthtml.common import to_xml
 
 from core.models.search_request import SearchRequest, SearchResponse, build_facet_counts
-from core.orchestrator.search_router import SearchRouter
+from core.models.type_hints import UserUID
+from core.orchestrator.search_router import KindTally, SearchRouter, SweepAnswer
 from core.services.user.unified_user_context import UserContext
 
 # ============================================================================
@@ -158,8 +159,8 @@ async def test_faceted_search_populates_enrichment_fields(monkeypatch: pytest.Mo
         {"uid": "k1", "title": "Beta", "_domain": "ku", "nous": ["body"]},
     ]
 
-    async def fake_cross_domain(request: Any, user_uid: Any) -> list[dict[str, Any]]:
-        return cross_results
+    async def fake_cross_domain(request: SearchRequest, user_uid: UserUID | None) -> SweepAnswer:
+        return SweepAnswer(rows=cross_results, tally=KindTally())
 
     monkeypatch.setattr(router, "_cross_domain_search", fake_cross_domain)
 
@@ -183,8 +184,8 @@ async def test_faceted_search_respects_include_facet_counts_flag(
     router = SearchRouter(user=user)
     router._publish_search_event = AsyncMock()
 
-    async def fake_cross_domain(request: Any, user_uid: Any) -> list[dict[str, Any]]:
-        return [{"uid": "t1", "_domain": "task"}]
+    async def fake_cross_domain(request: SearchRequest, user_uid: UserUID | None) -> SweepAnswer:
+        return SweepAnswer(rows=[{"uid": "t1", "_domain": "task"}], tally=KindTally())
 
     monkeypatch.setattr(router, "_cross_domain_search", fake_cross_domain)
 

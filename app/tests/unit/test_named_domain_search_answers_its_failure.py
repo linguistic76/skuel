@@ -8,7 +8,9 @@ answered with no rows, the domain never asked. A request naming several domains 
 none, or a ``domain`` value neither search carries, sweeps as before.
 
 ``intelligent_search`` names each of its target domains in turn: a domain whose search
-failed is absent from its answer, and every row it files sits under its own kind.
+failed is absent from ``results_by_domain`` and named in ``failed_domains``, and every
+row it files sits under its own kind. (A search over several kinds and its failed kinds:
+``tests/unit/test_multi_kind_search_names_failed_kinds.py``.)
 
 The doubles below answer every call they get, so a call that should not happen shows
 up as an await or as a row; the integration half, over a real graph and a real server
@@ -211,8 +213,8 @@ class TestTheSweepIsUnchanged:
 
     @pytest.mark.asyncio
     async def test_several_types_skip_a_failed_domain(self) -> None:
-        """A multi-domain search keeps its per-domain skip: the failed domain contributes
-        nothing and the others answer."""
+        """A multi-domain search does not answer for a failed domain: the others answer,
+        and the failed one is named in ``failed_domains``."""
         tasks = _domain([], fails=True)
         goals = _domain([{"uid": "goal.a", "title": "G", "_domain": "goal"}])
         router = SearchRouter(tasks=tasks, goals=goals, event_bus=None)
@@ -229,6 +231,7 @@ class TestTheSweepIsUnchanged:
 
         assert result.is_ok, result.expect_error()
         assert [row["uid"] for row in result.value.results] == ["goal.a"]
+        assert result.value.failed_domains == ["task"]
 
 
 class TestAFailedNamedSearchIsNotLogged:
@@ -278,6 +281,7 @@ class TestIntelligentSearchFilesEachRowUnderItsOwnKind:
         assert EntityType.TASK not in filed, (
             f"the failed tasks search filed {[i.uid for i in filed[EntityType.TASK]]}"
         )
+        assert result.value.failed_domains == (EntityType.TASK,)
         misfiled = [
             (key.value, item.uid, _kind_of(item.entity))
             for key, items in filed.items()

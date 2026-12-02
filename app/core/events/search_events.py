@@ -5,7 +5,8 @@ Search Domain Events
 Events published by SearchRouter for search behavior logging.
 
 ``SearchExecuted`` fires from SearchRouter's external entry points only
-(faceted / intelligent / advanced).
+(faceted / intelligent / advanced), for a search that searched every kind it asked:
+a failed search, or one that names a failed kind (``failed_domains``), fires none.
 
 Subscribers:
 - SearchEventRecorder (persists :SearchEvent nodes for discovery analytics —
@@ -25,7 +26,9 @@ class SearchExecuted(BaseEvent):
     """
     Published when a search runs through a SearchRouter external entry point.
 
-    One event per external search — internal fan-out (intelligent_search's
+    One event per external search that searched every kind it asked — a failed
+    search, or one naming a failed kind, publishes none, so the gap report does not
+    read an outage as missing content. Internal fan-out (intelligent_search's
     per-domain faceted_search calls, cross-domain sweeps) never publishes.
     Empty/whitespace-only queries are not published: filter-only searches
     carry no gap signal, and /search/results short-circuits them anyway.

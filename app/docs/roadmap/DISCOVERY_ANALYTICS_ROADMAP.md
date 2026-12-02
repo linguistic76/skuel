@@ -1,6 +1,6 @@
 ---
 title: Discovery Analytics Roadmap
-updated: 2026-09-05
+updated: 2026-12-02
 status: current
 category: intelligence
 tags: [analytics, discovery, intelligence, roadmap, search]
@@ -39,6 +39,11 @@ SearchRouter (faceted_search / intelligent_search / advanced_search)
 - **One event per external search.** `intelligent_search` fans out through
   per-domain `faceted_search` calls internally — those pass `log_event=False`
   and never publish.
+- **Only a search that searched everything it asked is logged.** A failed search,
+  and a search over several kinds that could not search one of them
+  (`failed_domains`), publish nothing — so the gap queue does not read an outage or
+  a partial answer as missing content
+  ([SEARCH_ARCHITECTURE § A search over several kinds](../architecture/SEARCH_ARCHITECTURE.md#a-search-over-several-kinds)).
 - **Empty/filter-only queries are never logged** — no query text means no gap
   signal (`/search/results` short-circuits empty queries anyway).
 - **Fail-soft, twice over:** the router's publish helper never raises, and the

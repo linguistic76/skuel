@@ -16,7 +16,8 @@ Usage:
         )
 
 WCAG Compliance:
-    - role="alert" for an error or warning, role="status" for info (set by Alert)
+    - role="alert" for an error or warning, role="status" for info (set by Alert);
+      role="status" for any banner its caller makes polite (``polite=True``)
     - Semantic color coding (error=red, warning=yellow, info=blue)
     - Clear, actionable messages
 """
@@ -44,6 +45,7 @@ def render_error_banner(
     technical_details: str | None = None,
     severity: str = "error",
     show_details: bool = False,
+    polite: bool = False,
 ) -> FT:
     """
     Render user-friendly error banner.
@@ -55,6 +57,10 @@ def render_error_banner(
         show_details: Whether to render technical_details. Callers at the
             route boundary decide (typically ``get_settings().application.debug``) —
             this component never reads config itself.
+        polite: Announce the banner as ``role="status"`` instead of the
+            severity's role (an error or warning is ``role="alert"``): for a
+            warning beside content that re-renders often, such as a search that
+            could not search every kind. The default keeps the severity's role.
 
     Returns:
         Alert component with error message
@@ -104,11 +110,13 @@ def render_error_banner(
         )
 
     # Alert sets the live-region role from the severity — role="alert" for an
-    # error or warning, which is already assertive; no aria-live on top.
+    # error or warning, which is already assertive; no aria-live on top — or
+    # role="status" when the caller asks for a polite banner.
     return Alert(
         *content,
         variant=_SEVERITY_TO_ALERTT.get(severity, AlertT.error),
         cls="shadow-lg",
+        polite=polite,
     )
 
 

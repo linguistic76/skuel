@@ -20,6 +20,7 @@ from core.models.search.filter_enums import SearchSortOrder
 from ui.components import Button, Input, Select
 from ui.feedback import Badge, BadgeT
 from ui.layout import Size
+from ui.patterns.unsearched_notice import render_unsearched_notice
 
 # One grid page of the library catalog (bento cards per "Load more" fetch).
 LIBRARY_PAGE_SIZE = 24
@@ -156,6 +157,13 @@ def render_explore_card(
     )
 
 
+# The Load-more control's look, shared by its "Try again" stand-in.
+_PAGE_BUTTON_CLS = (
+    "px-4 py-2 text-sm rounded-lg border border-border text-muted-foreground "
+    "hover:border-foreground hover:text-foreground transition-colors cursor-pointer"
+)
+
+
 def render_load_more(next_offset: int) -> FT:
     """Sentinel "Load more" button — last child of the card grid.
 
@@ -173,11 +181,51 @@ def render_load_more(next_offset: int) -> FT:
         hx_swap="outerHTML",
         hx_include="#explore-search-form",
         hx_vals=json.dumps({"offset": next_offset}),
-        cls=(
-            "col-span-full justify-self-center mt-2 px-4 py-2 text-sm rounded-lg "
-            "border border-border text-muted-foreground hover:border-foreground "
-            "hover:text-foreground transition-colors cursor-pointer"
+        cls=f"col-span-full justify-self-center mt-2 {_PAGE_BUTTON_CLS}",
+    )
+
+
+LOAD_MORE_FAILED_ID = "library-load-more-failed"
+
+
+def render_load_more_failed(next_offset: int) -> FT:
+    """In the sentinel's place when the next page could not be searched whole.
+
+    Says so and offers the same page again: never an empty answer, which would read
+    as the end of the list. "Try again" replaces this block (outerHTML swap) with
+    what the page answers, as Load more replaces itself.
+    """
+    return Div(
+        P("More could not be loaded just now.", cls="text-sm text-muted-foreground"),
+        HtmlButton(
+            "Try again",
+            type="button",
+            hx_get="/api/explore/search",
+            hx_target=f"#{LOAD_MORE_FAILED_ID}",
+            hx_swap="outerHTML",
+            hx_include="#explore-search-form",
+            hx_vals=json.dumps({"offset": next_offset}),
+            cls=_PAGE_BUTTON_CLS,
         ),
+        id=LOAD_MORE_FAILED_ID,
+        role="status",
+        cls="col-span-full flex flex-col items-center gap-2 mt-2",
+    )
+
+
+# How the library names its kinds in a sentence: the panel's labels, plural.
+LIBRARY_KIND_NAMES: dict[str, str] = {
+    EntityType.KU.value: "Kus",
+    EntityType.PATH_STEP.value: "Path steps",
+}
+
+
+def render_library_unsearched_notice(kinds: list[str]) -> FT:
+    """The polite warning at the head of the card grid naming the kinds a search could
+    not search: a grid child spanning every column, inside ``#explore-grid``, so the
+    next search's swap replaces it."""
+    return render_unsearched_notice(
+        kinds, LIBRARY_KIND_NAMES, notice_id="library-unsearched", cls="col-span-full"
     )
 
 

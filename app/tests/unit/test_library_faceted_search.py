@@ -198,9 +198,9 @@ class TestAnonymousGates:
         )
         router = SearchRouter(ku=ku, tasks=tasks, event_bus=None)
 
-        results = await router._faceted_sweep(
-            SearchRequest(), None, [EntityType.KU, EntityType.TASK]
-        )
+        results = (
+            await router._faceted_sweep(SearchRequest(), None, [EntityType.KU, EntityType.TASK])
+        ).rows
 
         assert [r["uid"] for r in results] == ["ku_1"]
         tasks.graph_aware_faceted_search.assert_not_awaited()
@@ -304,9 +304,9 @@ class TestSweepMergeAndPagination:
         router = SearchRouter(ku=ku, ps=ps, event_bus=None)
 
         request = SearchRequest(sort_order=SearchSortOrder.TITLE_ASC)
-        results = await router._faceted_sweep(
-            request, "user_x", [EntityType.KU, EntityType.PATH_STEP]
-        )
+        results = (
+            await router._faceted_sweep(request, "user_x", [EntityType.KU, EntityType.PATH_STEP])
+        ).rows
 
         # Case-insensitive title merge across both domains
         assert [r["uid"] for r in results] == ["ps_a", "ku_b", "ku_z"]
@@ -325,7 +325,9 @@ class TestSweepMergeAndPagination:
         ps = _graph_aware_service([record])
         router = SearchRouter(ps=ps, event_bus=None)
 
-        results = await router._faceted_sweep(SearchRequest(), "user_x", [EntityType.PATH_STEP])
+        results = (
+            await router._faceted_sweep(SearchRequest(), "user_x", [EntityType.PATH_STEP])
+        ).rows
 
         assert results[0]["tags"] == ["yoga"]
         assert results[0]["estimated_time_minutes"] == 15
@@ -338,7 +340,7 @@ class TestSweepMergeAndPagination:
         router = SearchRouter(ku=ku, event_bus=None)
 
         request = SearchRequest(sort_order=SearchSortOrder.TITLE_ASC, limit=2, offset=2)
-        results = await router._faceted_sweep(request, "user_x", [EntityType.KU])
+        results = (await router._faceted_sweep(request, "user_x", [EntityType.KU])).rows
 
         assert [r["uid"] for r in results] == ["ku_2", "ku_3"]
         # Domain call over-fetched the whole window from 0 (offset+limit, offset=0)
@@ -608,12 +610,25 @@ class TestLibraryCards:
         return [{"uid": f"ku_{i}", "title": f"K{i}", "_domain": "ku"} for i in range(n)]
 
     def test_full_page_appends_load_more_sentinel(self) -> None:
-        cards = _library_cards(self._records(LIBRARY_PAGE_SIZE), set(), {}, offset=0)
+        cards = _library_cards(self._records(LIBRARY_PAGE_SIZE), set(), {}, 0, failed_domains=[])
         assert len(cards) == LIBRARY_PAGE_SIZE + 1  # cards + sentinel
+        assert "Load more" in to_xml(cards[-1])
 
     def test_short_page_has_no_sentinel(self) -> None:
-        cards = _library_cards(self._records(3), set(), {}, offset=0)
+        cards = _library_cards(self._records(3), set(), {}, 0, failed_domains=[])
         assert len(cards) == 3
+
+    def test_a_full_page_that_names_a_failed_kind_has_the_notice_and_no_sentinel(self) -> None:
+        """A page missing a kind is not the head of the whole list: no Load more (the
+        control above draws one for the same full page)."""
+        cards = _library_cards(
+            self._records(LIBRARY_PAGE_SIZE), set(), {}, 0, failed_domains=["path_step"]
+        )
+        xml = "".join(to_xml(card) for card in cards)
+        assert len(cards) == LIBRARY_PAGE_SIZE + 1  # notice + cards
+        assert 'id="library-unsearched"' in to_xml(cards[0])
+        assert "Path steps could not be searched just now." in to_xml(cards[0])
+        assert "Load more" not in xml
 
 
 # ============================================================================
