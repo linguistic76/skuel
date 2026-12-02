@@ -1,6 +1,6 @@
 ---
 title: Ownership Verification Pattern
-updated: '2026-11-03'
+updated: '2026-12-02'
 category: patterns
 related_skills:
 - activity-domains
@@ -65,8 +65,9 @@ Reads on behalf of a user pass exactly one of two enforcement chokepoints
    preserving this document's 404 semantics below the route layer. Service callers use
    `BaseService.get_visible_to_user(uid, user_uid)`: it passes the domain's OWN
    `read_visibility` declaration (the search declaration unless declared apart — UserEntry
-   opens for its audience, `OWNER_OR_AUDIENCE`, while searching owner-only; ADR-088 §5)
-   to the backend and converts the None into the service-layer NotFound, so a caller can
+   opens for its audience, `OWNER_OR_AUDIENCE`, while searching owner-only, ADR-088 §5; a
+   RevisedExercise searches and opens for its owner or its addressee, `OWNER_OR_ADDRESSEE`,
+   ADR-085 §2) to the backend and converts the None into the service-layer NotFound, so a caller can
    never pick a visibility literal at the call site.
 2. **`verify_ownership`** — route-mediated access: the route verifies, then acts (the
    patterns in the rest of this document).
@@ -100,6 +101,14 @@ A revised exercise is owned by its teacher and addressed to one student (`studen
 teacher's report is owned by the student whose work it answers, with the teacher as its author. A
 teacher also owns the groups they run (ADR-040), and a group's owning teachers review what is
 submitted to the group (ADR-088 §2).
+
+The read side spells "addressed to" once: `SearchVisibility.OWNER_OR_ADDRESSEE`, the owner arm OR
+`student_uid = $user_uid` (`build_addressee_fragment`, ADR-085 §2). A revision's search, its
+by-UID read (`get_visible_to_user`) and its index reads answer its owner and its addressee and
+nobody else; a share link neither grants it nor takes it away. The doors that open one by uid —
+`/api/revised-exercises/view`, `/revised-exercises/detail`, the Submit page — read through
+`get_visible_to_user`, so absent and not-yours are one 404. A report needs no such member: the
+student it is addressed to is its owner.
 
 For exercises this is the code ([ADR-091 § Implementation](../decisions/ADR-091-one-door-for-curriculum.md#implementation),
 changes 3 and 4): every exercise is a vault file naming its teacher, a feedback request on it goes

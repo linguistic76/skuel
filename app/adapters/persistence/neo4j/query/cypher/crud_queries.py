@@ -504,6 +504,33 @@ def build_audience_fragment(entity_alias: str = "n") -> str:
     )
 
 
+# The property an addressed entity names its addressee by: a RevisedExercise's
+# `student_uid`, the student whose submission it answers (ADR-091 S1). It belongs to
+# SearchVisibility.OWNER_OR_ADDRESSEE; no domain declares another.
+_ADDRESSEE_PROPERTY = "student_uid"
+
+
+def build_addressee_fragment(entity_alias: str = "n") -> str:
+    """
+    Build the ONE addressee predicate: is the entity addressed to ``$user_uid``?
+
+    True when the entity's ``student_uid`` names the user — the student a
+    RevisedExercise answers, as the revision write records it (ADR-091 S1:
+    "addressed to"). No share link is read, so a link neither grants the
+    entity nor takes it away.
+
+    The fragment holds NO owner arm: ``build_search_visibility_clause`` ORs it
+    with the owner arm for ``OWNER_OR_ADDRESSEE``, and the ``Entity`` index's
+    per-row split composes it for an addressed row. It is one function, never a
+    copy — audit its composers as ADR-085 audits the clause's.
+
+    References ``$user_uid``; the caller binds it. Introduces no parameter of
+    its own.
+    """
+    validate_identifier(entity_alias, context="entity alias")
+    return f"({entity_alias}.{_ADDRESSEE_PROPERTY} = $user_uid)"
+
+
 def build_search_visibility_clause(
     visibility: SearchVisibility | None,
     *,
@@ -561,6 +588,12 @@ def build_search_visibility_clause(
             only (UserEntry): without a user there is no audience, so like
             OWNER_ONLY it applies NO clause and the caller's fail-closed rule
             holds. Not curriculum — never publication-gated.
+        OWNER_OR_ADDRESSEE: the owner arm (``ownership_property``) OR the
+            addressee fragment (``build_addressee_fragment``: the entity's
+            ``student_uid`` names the user — ADR-091 S1). RevisedExercise's
+            search and by-UID read: the teacher who owns a revision and the
+            student it is addressed to. Without a user it applies NO clause,
+            like OWNER_ONLY. Not curriculum — never publication-gated.
 
     Any other member raises: a new SearchVisibility value is a new audience
     rule and must be composed here deliberately, never silently treated as
@@ -598,6 +631,13 @@ def build_search_visibility_clause(
         validate_identifier(ownership_property, context="ownership property")
         audience = build_audience_fragment(alias)
         return f"({alias}.{ownership_property} = $user_uid OR {audience})", {}
+
+    if visibility is SearchVisibility.OWNER_OR_ADDRESSEE:
+        if not has_user:
+            return None
+        validate_identifier(ownership_property, context="ownership property")
+        addressee = build_addressee_fragment(alias)
+        return f"({alias}.{ownership_property} = $user_uid OR {addressee})", {}
 
     raise ValueError(f"build_search_visibility_clause: no audience rule for {visibility!r}")
 

@@ -1,6 +1,6 @@
 ---
 title: Four-Phase Learning Loop
-updated: 2026-11-20
+updated: 2026-12-02
 status: current
 category: architecture
 related:
@@ -533,7 +533,8 @@ revision there (ADR-091 N2).
 `GET /api/revised-exercises/chain?exercise_uid=[&student_uid=]` (classroom-scoped: revisions for
 students in active groups the requesting teacher owns; an out-of-classroom read is an empty chain, indistinguishable from a nonexistent exercise).
 **API routes (student):** `GET /api/revised-exercises/my-revisions` (list targeting current user),
-`GET /api/revised-exercises/view?uid=` (view if student or owning teacher).
+`GET /api/revised-exercises/view?uid=` (its owner, or the student it is addressed to, through
+`get_visible_to_user`; absent and not-yours are one 404).
 **Event:** `RevisedExerciseCreated` (`revised_exercise.created`) — published on creation.
 
 **Access control:** `TeacherReviewService.request_revision` admits a teacher the entry asks for
@@ -547,11 +548,15 @@ statement re-decides both rules. Teacher-facing *reads* are
 scoped beyond the role gate (#887 class): `/chain` to the requesting teacher's classrooms,
 `/for-student` to revisions the requesting teacher owns.
 
-**Student discovery:** On creation, a `SHARES_WITH {role: 'student'}` relationship is auto-created
-from the student to the RevisedExercise (same pattern as ADR-040 assignment auto-sharing). This means:
-- Revisions appear in the student's "Shared With Me" inbox
-- MEGA-QUERY picks them up as `pending_revised_exercises` on UserContext
-- `get_ready_to_work_on_today()` surfaces them at Priority 2.3
+**Student discovery:** the revision write records the student it is addressed to as
+`student_uid`, and the reads that give the revision to that student key on it: its search and
+its by-uid read (the owner or the addressee, `OWNER_OR_ADDRESSEE`, ADR-085 §2), the student's
+list (`my-revisions`, `list_for_student`), and `pending_revised_exercises` on UserContext (read
+by `SUBMISSION_STATS_QUERY`, beside the MEGA-QUERY), which `get_ready_to_work_on_today()`
+surfaces at Priority 2.3. The exchange thread and the report page reach it through the
+student's own entry and report. The write also creates a `SHARES_WITH {role: 'student'}` from the student to the
+RevisedExercise, and no read consults it: the Shared page lists user entries and form submissions
+only (ADR-088 §1), and no search or by-uid read of a revision consults a share link.
 `/api/revised-exercises/for-student` scopes results to revisions owned by the requesting teacher.
 
 ---

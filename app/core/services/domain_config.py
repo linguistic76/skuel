@@ -218,7 +218,8 @@ class DomainConfig:
         ownership declaration: an ownership relationship means user-owned
         content (OWNER_ONLY), none means shared content (PUBLIC). The
         derivation keeps the two declarations from silently disagreeing —
-        only genuinely instance-scoped domains (Exercise) set it explicitly.
+        only a domain whose readers are more than its owner sets it
+        explicitly (RevisedExercise: OWNER_OR_ADDRESSEE).
         """
         if self.search_visibility is not None:
             return self.search_visibility

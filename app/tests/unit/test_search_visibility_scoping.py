@@ -229,6 +229,45 @@ class TestVisibilityClause:
             is None
         )
 
+    def test_addressee_fragment_is_the_student_uid_and_nothing_else(self) -> None:
+        """ADR-091 S1's "addressed to", as the revision write records it: the entity's
+        ``student_uid`` names the user. No owner arm, and no share link is read."""
+        from adapters.persistence.neo4j.query.cypher import build_addressee_fragment
+
+        assert build_addressee_fragment() == "(n.student_uid = $user_uid)"
+        fragment = build_addressee_fragment("node")
+        assert fragment == "(node.student_uid = $user_uid)"
+        assert "SHARES_WITH" not in fragment
+        assert "user_uid = $user_uid" not in fragment.replace("student_uid", "")  # no owner arm
+        with pytest.raises(ValueError):
+            build_addressee_fragment("n) MATCH (m")
+
+    def test_owner_or_addressee_is_the_owner_arm_or_the_addressee_fragment(self) -> None:
+        """RevisedExercise's search and read clause: the owner arm on the declared ownership
+        property, OR the addressee fragment — composed, never re-typed."""
+        from adapters.persistence.neo4j.query.cypher import build_addressee_fragment
+
+        scope = build_search_visibility_clause(SearchVisibility.OWNER_OR_ADDRESSEE, has_user=True)
+        assert scope == (f"(n.user_uid = $user_uid OR {build_addressee_fragment()})", {})
+        clause = scope[0]
+        assert "SHARES_WITH" not in clause  # a share link neither grants nor withholds
+        assert "publication_state" not in clause
+        gated_off = build_search_visibility_clause(
+            SearchVisibility.OWNER_OR_ADDRESSEE, has_user=True, apply_publication_gate=False
+        )
+        assert gated_off == scope
+        renamed, _ = build_search_visibility_clause(
+            SearchVisibility.OWNER_OR_ADDRESSEE, has_user=True, ownership_property="owner_uid"
+        )
+        assert renamed == "(n.owner_uid = $user_uid OR (n.student_uid = $user_uid))"
+
+    def test_owner_or_addressee_without_user_applies_no_clause(self) -> None:
+        """No user, no owner and no addressee — the same fail-closed contract as OWNER_ONLY."""
+        assert (
+            build_search_visibility_clause(SearchVisibility.OWNER_OR_ADDRESSEE, has_user=False)
+            is None
+        )
+
     @pytest.mark.parametrize("member", list(SearchVisibility))
     @pytest.mark.parametrize("has_user", [True, False])
     def test_every_member_has_an_audience_rule(
@@ -449,8 +488,10 @@ class TestQueryBuilderComposition:
 # ============================================================================
 
 
-def _owner_only_no_user_query(builder_name: str) -> tuple[str, dict[str, Any]]:
-    """Drive one builder with OWNER_ONLY and NO user, returning (cypher, params).
+def _owner_only_no_user_query(
+    builder_name: str, visibility: SearchVisibility = SearchVisibility.OWNER_ONLY
+) -> tuple[str, dict[str, Any]]:  # boundary: Cypher parameters
+    """Drive one builder with an owner-scoped ``visibility`` and NO user, returning (cypher, params).
 
     Driving the real builder — rather than asserting on its source — is what
     makes this a measurement: a builder that stopped composing the clause at
@@ -462,7 +503,7 @@ def _owner_only_no_user_query(builder_name: str) -> tuple[str, dict[str, Any]]:
             "alpha",
             search_fields=("title",),
             label="Task",
-            visibility=SearchVisibility.OWNER_ONLY,
+            visibility=visibility,
         )
     if builder_name == "build_graph_aware_search_query":
         return build_graph_aware_search_query(
@@ -472,7 +513,7 @@ def _owner_only_no_user_query(builder_name: str) -> tuple[str, dict[str, Any]]:
             relationship_type=RelationshipName.SUPPORTS_GOAL.value,
             search_fields=("title",),
             label="Task",
-            visibility=SearchVisibility.OWNER_ONLY,
+            visibility=visibility,
         )
     if builder_name == "build_array_any_match_query":
         return build_array_any_match_query(
@@ -480,14 +521,14 @@ def _owner_only_no_user_query(builder_name: str) -> tuple[str, dict[str, Any]]:
             label=NeoLabel.TASK,
             field="tags",
             values=["alpha"],
-            visibility=SearchVisibility.OWNER_ONLY,
+            visibility=visibility,
         )
     if builder_name == "build_relationship_traversal_query":
         return build_relationship_traversal_query(
             source_uid="goal_1",
             relationship_type=RelationshipName.SUPPORTS_GOAL.value,
             target_label=NeoLabel.TASK,
-            visibility=SearchVisibility.OWNER_ONLY,
+            visibility=visibility,
         )
     if builder_name == "build_array_contains_query":
         return build_array_contains_query(
@@ -495,7 +536,7 @@ def _owner_only_no_user_query(builder_name: str) -> tuple[str, dict[str, Any]]:
             label=NeoLabel.TASK,
             field="tags",
             value="alpha",
-            visibility=SearchVisibility.OWNER_ONLY,
+            visibility=visibility,
         )
     raise AssertionError(f"no driver for {builder_name}")
 
@@ -558,6 +599,16 @@ class TestEveryBuilderFailsClosed:
         cypher, _ = _owner_only_no_user_query(builder_name)
         alias = "target" if "graph_aware" in builder_name or "traversal" in builder_name else "n"
         assert f"({alias}.user_uid = $user_uid)" in cypher
+
+    @pytest.mark.parametrize("builder_name", BUILDERS)
+    def test_owner_or_addressee_without_user_still_emits_both_arms(self, builder_name: str) -> None:
+        """The same floor for the addressed audience: both arms on a null parameter."""
+        cypher, params = _owner_only_no_user_query(
+            builder_name, SearchVisibility.OWNER_OR_ADDRESSEE
+        )
+        alias = "target" if "graph_aware" in builder_name or "traversal" in builder_name else "n"
+        assert f"({alias}.user_uid = $user_uid OR ({alias}.student_uid = $user_uid))" in cypher
+        assert params["user_uid"] is None
 
     def test_no_builder_derives_has_user_from_the_uid(self) -> None:
         """The inversion, spelled out: a derived has_user leaves NO predicate.
@@ -735,6 +786,25 @@ class TestDomainConfigDerivation:
                 model_class=Task,
                 search_visibility=SearchVisibility.OWNER_OR_AUDIENCE,
             )
+
+    def test_owner_or_addressee_is_a_search_declaration_and_the_read_follows(self) -> None:
+        config = DomainConfig(
+            dto_class=_FakeDTO,
+            model_class=Task,
+            search_visibility=SearchVisibility.OWNER_OR_ADDRESSEE,
+        )
+        assert config.get_search_visibility() is SearchVisibility.OWNER_OR_ADDRESSEE
+        assert config.get_read_visibility() is SearchVisibility.OWNER_OR_ADDRESSEE
+
+    def test_a_revision_is_searched_and_opened_by_its_owner_or_its_addressee(self) -> None:
+        from core.services.revised_exercises.revised_exercise_service import (
+            RevisedExerciseService,
+        )
+
+        config = RevisedExerciseService._config
+        assert config.get_search_visibility() is SearchVisibility.OWNER_OR_ADDRESSEE
+        assert config.get_read_visibility() is SearchVisibility.OWNER_OR_ADDRESSEE
+        assert config.ownership_property == "user_uid"
 
     def test_user_entry_opens_for_its_audience_and_searches_owner_only(self) -> None:
         from core.services.user_entry.user_entry_service import UserEntryService

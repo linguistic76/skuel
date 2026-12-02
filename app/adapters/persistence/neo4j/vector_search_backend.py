@@ -13,7 +13,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from adapters.persistence.neo4j.query.cypher import build_search_visibility_clause
+from adapters.persistence.neo4j.query.cypher import (
+    build_addressee_fragment,
+    build_search_visibility_clause,
+)
 from adapters.persistence.neo4j.query.cypher.semantic_queries import build_readings_or_edge_type
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import IndexReadAudience, SearchVisibility
@@ -50,6 +53,12 @@ _CANDIDATE_SCHEDULE: tuple[int, ...] = (10, 40, 160)
 _USER_OWNED_ENTITY_TYPE_VALUES: tuple[str, ...] = tuple(
     sorted(entity_type.value for entity_type in EntityType if entity_type.is_user_owned())
 )
+# The user-owned types addressed to a user who does not own them (a RevisedExercise and
+# the student it answers): the split reads such a row for its addressee too. Read off
+# the same authority (`EntityType.is_addressed`).
+_ADDRESSED_ENTITY_TYPE_VALUES: tuple[str, ...] = tuple(
+    sorted(entity_type.value for entity_type in EntityType if entity_type.is_addressed())
+)
 
 
 class VectorSearchBackend:
@@ -82,9 +91,14 @@ class VectorSearchBackend:
         - ``OWNER_ONLY`` (Task, Goal, ...): the reader's own nodes —
           ``build_search_visibility_clause(OWNER_ONLY)`` with ``viewer_uid``.
           A ``None`` viewer is a null predicate and matches nothing.
+        - ``OWNER_OR_ADDRESSEE`` (RevisedExercise): the reader's own nodes and
+          the nodes addressed to the reader —
+          ``build_search_visibility_clause(OWNER_OR_ADDRESSEE)``, null-safe the
+          same way.
         - ``PER_ROW`` (Entity): each node by its ``entity_type`` — published
-          shared content, and the viewer's own user-owned nodes
-          (``_per_row_audience_clause``, the rule the chunk read applies).
+          shared content, the viewer's own user-owned nodes, and the addressed
+          nodes addressed to the viewer (``_per_row_audience_clause``, the rule
+          the chunk read applies).
         - ``CHUNK`` (the two chunk labels): refused before any query — each has
           its own walled reader.
 
@@ -145,8 +159,9 @@ class VectorSearchBackend:
         The anchor of a similar-to-this-node read: a by-uid read, so the
         publication gate is not applied (ADR-085 §2 — a draft is unlisted, not
         forbidden by uid) and a shared label's node is read for anyone. An
-        owner-only label's node is read only for its owner; ``Entity`` reads each
-        node by its ``entity_type``. A node the reader may not read answers no
+        owner-only label's node is read only for its owner, an addressed label's
+        for its owner and its addressee; ``Entity`` reads each node by its
+        ``entity_type``. A node the reader may not read answers no
         row, as a uid that names nothing does. ``CHUNK`` is refused before any
         query.
         """
@@ -178,8 +193,9 @@ class VectorSearchBackend:
 
         The fulltext twin of ``query_vector_index``, with the same audience
         decision (``_audience_clause``): published nodes of a shared label, the
-        reader's own nodes of an owner-only label, ``Entity`` per row; ``CHUNK``
-        refused before any query. Hybrid search reads both doors, so an ungated
+        reader's own nodes of an owner-only label, the reader's own and those
+        addressed to the reader of an addressed label, ``Entity`` per row;
+        ``CHUNK`` refused before any query. Hybrid search reads both doors, so an ungated
         fulltext path would resurface what the vector door withholds.
 
         One pass: the fulltext procedure answers every matching node, so the
@@ -270,8 +286,9 @@ class VectorSearchBackend:
         (``_USER_OWNED_ENTITY_TYPE_VALUES``): a curriculum parent must be
         published (``build_publication_clause``); a user-owned parent must be
         the viewer's own (``build_search_visibility_clause(OWNER_ONLY)``, the
-        same predicate every entity search strategy composes) and not
-        ``private``. With ``viewer_uid=None`` only the curriculum half is
+        same predicate every entity search strategy composes), or addressed to
+        the viewer (``build_addressee_fragment``; no addressed type is chunked),
+        and not ``private``. With ``viewer_uid=None`` only the curriculum half is
         emitted — an anonymous reader sees no user's notes, and a caller that
         forgets the viewer fails CLOSED rather than open. ``owner_uid`` narrows
         further (vault-only); it does not replace the viewer.
@@ -434,27 +451,36 @@ def _anchor_audience_clause(
 
     A by-uid read (ADR-085 §2): the caller named the node, so no publication gate
     — a shared label's node needs no predicate (``None``), and a draft anchor is
-    read. An owner-only label's node is read for its owner alone; on ``Entity``,
-    a shared row for anyone and a user-owned row for its owner. ``CHUNK`` has no
-    audience here — its reads are refused first.
+    read. An owner-only label's node is read for its owner alone, an addressed
+    label's for its owner and its addressee — each the label's own search
+    declaration; on ``Entity``, a shared row for anyone, a user-owned row for its
+    owner and an addressed row for its addressee too. ``CHUNK`` has no audience
+    here — its reads are refused first.
     """
     if audience.has_own_reader():
         raise ValueError(f"{audience!r} is read through its own walled reader")
     if audience is IndexReadAudience.SHARED:
         return None
-    owned = build_search_visibility_clause(
-        SearchVisibility.OWNER_ONLY, entity_alias="source", has_user=True
+    if audience is IndexReadAudience.PER_ROW:
+        owned = build_search_visibility_clause(
+            SearchVisibility.OWNER_ONLY, entity_alias="source", has_user=True
+        )
+        if owned is None:
+            raise RuntimeError("OWNER_ONLY visibility with a user produced no predicate")
+        owner_predicate, owner_params = owned
+        params.update(owner_params)
+        return _split_rows(
+            "source", params, viewer_uid, shared_predicate=None, owner_predicate=owner_predicate
+        )
+    scoped = build_search_visibility_clause(
+        audience.search_visibility(), entity_alias="source", has_user=True
     )
-    if owned is None:
-        raise RuntimeError("OWNER_ONLY visibility with a user produced no predicate")
-    owner_predicate, owner_params = owned
-    params.update(owner_params)
-    if audience is IndexReadAudience.OWNER_ONLY:
-        params["user_uid"] = viewer_uid
-        return owner_predicate
-    return _split_rows(
-        "source", params, viewer_uid, shared_predicate=None, owner_predicate=owner_predicate
-    )
+    if scoped is None:
+        raise RuntimeError(f"{audience!r} produced no audience predicate")
+    predicate, scope_params = scoped
+    params.update(scope_params)
+    params["user_uid"] = viewer_uid
+    return predicate
 
 
 def _per_row_audience_clause(
@@ -468,8 +494,9 @@ def _per_row_audience_clause(
     index (on the ``node`` itself) each hold shared content beside user-owned rows,
     so the audience is decided per row (``_split_rows``): shared content passes
     when published (``build_search_visibility_clause(PUBLIC)``), a user-owned row
-    only for its owner (``build_search_visibility_clause(OWNER_ONLY)``). Both
-    predicates are the shared builders' — this function authors none of its own.
+    for its owner (``build_search_visibility_clause(OWNER_ONLY)``), and an
+    addressed row for its addressee too (``build_addressee_fragment``). Every
+    predicate is a shared builder's — this function authors none of its own.
     """
     shared = build_search_visibility_clause(
         SearchVisibility.PUBLIC, entity_alias=alias, has_user=False
@@ -501,13 +528,15 @@ def _split_rows(
     shared_predicate: str | None,
     owner_predicate: str,
 ) -> str:
-    """Decide which of two composed predicates applies to each row, by its ``entity_type``.
+    """Decide which composed predicate applies to each row, by its ``entity_type``.
 
-    The split is read off the ``EntityType`` authority (``_USER_OWNED_ENTITY_TYPE_VALUES``):
-    a shared row must pass ``shared_predicate`` (any shared row when it is
-    ``None``), a user-owned row ``owner_predicate`` and is never ``private``. A
-    row with no ``entity_type`` passes neither half. The owner half is emitted
-    only with a viewer, so no viewer means the shared half alone.
+    The split is read off the ``EntityType`` authority (``_USER_OWNED_ENTITY_TYPE_VALUES``,
+    ``_ADDRESSED_ENTITY_TYPE_VALUES``): a shared row must pass ``shared_predicate``
+    (any shared row when it is ``None``); a user-owned row passes
+    ``owner_predicate``, and an addressed row also passes for the user it is
+    addressed to (``build_addressee_fragment``); neither is ever ``private``. A
+    row with no ``entity_type`` passes no half. The owner and addressed halves
+    are emitted only with a viewer, so no viewer means the shared half alone.
     """
     params["user_owned_types"] = list(_USER_OWNED_ENTITY_TYPE_VALUES)
     shared_half = (
@@ -518,8 +547,13 @@ def _split_rows(
     if viewer_uid is None:
         return shared_half
     params["user_uid"] = viewer_uid
+    params["addressed_types"] = list(_ADDRESSED_ENTITY_TYPE_VALUES)
+    not_private = f"coalesce({alias}.private, false) = false"
     owned_half = (
-        f"({alias}.entity_type IN $user_owned_types AND {owner_predicate}"
-        f" AND coalesce({alias}.private, false) = false)"
+        f"({alias}.entity_type IN $user_owned_types AND {owner_predicate} AND {not_private})"
     )
-    return f"({shared_half} OR {owned_half})"
+    addressed_half = (
+        f"({alias}.entity_type IN $addressed_types AND {build_addressee_fragment(alias)}"
+        f" AND {not_private})"
+    )
+    return f"({shared_half} OR {owned_half} OR {addressed_half})"

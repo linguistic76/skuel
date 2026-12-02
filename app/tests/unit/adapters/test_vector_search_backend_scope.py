@@ -365,8 +365,58 @@ async def test_the_entity_index_is_read_per_row_like_the_chunk_index() -> None:
     assert "user_uid" not in params
 
 
+_ENTITY_ADDRESSED_HALF = (
+    "node.entity_type IN $addressed_types AND (node.student_uid = $user_uid)"
+    " AND coalesce(node.private, false) = false"
+)
+_OWNER_OR_ADDRESSEE = "(node.user_uid = $user_uid OR (node.student_uid = $user_uid))"
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("audience", [IndexReadAudience.OWNER_ONLY, IndexReadAudience.PER_ROW])
+async def test_the_entity_split_reads_an_addressed_row_for_its_addressee_too() -> None:
+    # A RevisedExercise is its teacher's and addressed to its student (ADR-091 S1): the
+    # split reads it for its owner (the owned half) and for the user its `student_uid`
+    # names (the addressed half) — the addressee fragment, never a share link.
+    with_viewer = await _entity_read(IndexReadAudience.PER_ROW, viewer_uid="user_1")
+    cypher, params = with_viewer.queries[-1]
+    assert f"({_ENTITY_OWNED_HALF}" in cypher
+    assert f"({_ENTITY_ADDRESSED_HALF})" in cypher
+    assert params["addressed_types"] == [EntityType.REVISED_EXERCISE.value]
+    assert params["addressed_types"] == sorted(t.value for t in EntityType if t.is_addressed())
+    assert "SHARES_WITH" not in cypher
+
+    without_viewer = await _entity_read(IndexReadAudience.PER_ROW, viewer_uid=None)
+    cypher, params = without_viewer.queries[-1]
+    assert "student_uid" not in cypher
+    assert "addressed_types" not in params
+
+
+@pytest.mark.asyncio
+async def test_an_addressed_label_read_is_its_owners_and_its_addressees() -> None:
+    executor = await _entity_read(IndexReadAudience.OWNER_OR_ADDRESSEE, viewer_uid="user_1")
+
+    cypher, params = executor.queries[-1]
+    assert _OWNER_OR_ADDRESSEE in cypher
+    assert params["user_uid"] == "user_1"
+    assert "publication_state" not in cypher
+    assert "SHARES_WITH" not in cypher
+    assert "LIMIT $limit" in cypher
+
+
+@pytest.mark.asyncio
+async def test_an_addressed_label_read_with_no_viewer_matches_nothing() -> None:
+    executor = await _entity_read(IndexReadAudience.OWNER_OR_ADDRESSEE, viewer_uid=None)
+
+    cypher, params = executor.queries[-1]
+    assert _OWNER_OR_ADDRESSEE in cypher
+    assert params["user_uid"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "audience",
+    [IndexReadAudience.OWNER_ONLY, IndexReadAudience.OWNER_OR_ADDRESSEE, IndexReadAudience.PER_ROW],
+)
 async def test_a_filtering_read_widens_its_candidate_pool_until_limit_survive(
     audience: IndexReadAudience,
 ) -> None:
@@ -424,6 +474,12 @@ async def test_the_fulltext_door_reads_the_same_audience_in_one_pass() -> None:
     assert _ENTITY_SHARED_HALF in cypher
     assert "$user_uid" not in cypher
 
+    addressed = await _fulltext_read(IndexReadAudience.OWNER_OR_ADDRESSEE, viewer_uid="user_1")
+    cypher, params = addressed.queries[-1]
+    assert f"WHERE {_OWNER_OR_ADDRESSEE}" in cypher
+    assert params["user_uid"] == "user_1"
+    assert len(addressed.queries) == 1
+
 
 async def _anchor_read(audience: IndexReadAudience, viewer_uid: str | None) -> _FakeExecutor:
     executor = _FakeExecutor(rows=1)
@@ -450,4 +506,11 @@ async def test_the_anchor_is_a_by_uid_read_of_the_readers_audience() -> None:
     per_row = await _anchor_read(IndexReadAudience.PER_ROW, viewer_uid="user_1")
     cypher, _ = per_row.queries[-1]
     assert "(NOT source.entity_type IN $user_owned_types) OR" in cypher
+    assert "publication_state" not in cypher
+    assert "(source.entity_type IN $addressed_types AND (source.student_uid = $user_uid)" in cypher
+
+    addressed = await _anchor_read(IndexReadAudience.OWNER_OR_ADDRESSEE, viewer_uid="user_1")
+    cypher, params = addressed.queries[-1]
+    assert "WHERE (source.user_uid = $user_uid OR (source.student_uid = $user_uid))" in cypher
+    assert params["user_uid"] == "user_1"
     assert "publication_state" not in cypher

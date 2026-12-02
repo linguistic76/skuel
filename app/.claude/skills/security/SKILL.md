@@ -106,9 +106,10 @@ strategy, and by-UID reads through `BaseService.get_visible_to_user(uid, user_ui
 the domain's `read_visibility`), or route-mediated `verify_ownership`. Bare `get()` is
 internal mechanics only. **Never add a third mechanism** — a `get()` followed by an inline
 `entity.user_uid != user_uid` compare is the ad-hoc check ADR-085 §4 forbids even when its
-logic is right. The one sanctioned inline compare (student-or-owner in
-`revised_exercises_api.py`) expresses a rule no service verifier can. A rule a writing
-service can hold lives there instead — the AI reviewer's owner-or-teacher admission is
+logic is right. A reader other than the owner is a declared audience the clause composes: a
+revised exercise's student is `OWNER_OR_ADDRESSEE` (`student_uid`, ADR-085 §2), read through
+`get_visible_to_user` by every door that opens one by its uid. A rule a writing service can
+hold lives in that service instead — the AI reviewer's owner-or-teacher admission is
 `EntryReportService.admit_report`.
 
 **Teacher reads (ADR-088).** A teacher reads a student's entry only through the entry's own

@@ -21,14 +21,18 @@ See: /docs/architecture/LEARNING_LOOP_ARCHITECTURE.md
 See: /docs/patterns/DOMAIN_ROUTE_CONFIG_PATTERN.md
 """
 
+from functools import partial
 from typing import Any
 
 from fasthtml.common import (
     Div,
+    FtResponse,
 )
 
 from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
+from adapters.inbound.result_helpers import require_found
+from adapters.inbound.route_factories import refuse
 from core.utils.logging import get_logger
 from ui.activities.nav import render_activity_sidebar_error, render_activity_sidebar_page
 from ui.gradebook.summary import GRADEBOOK_TITLE
@@ -51,7 +55,7 @@ def create_revised_exercises_ui_routes(
 
     Args:
         rt: Router instance
-        orchestrator: SubmissionsOrchestrator for unified states
+        orchestrator: the UserEntryOrchestrator, which reads the revision
     """
 
     # ========================================================================
@@ -59,8 +63,14 @@ def create_revised_exercises_ui_routes(
     # ========================================================================
 
     @rt("/revised-exercises/detail")
-    async def revised_exercise_detail(request: Request) -> HtmlDocument:
-        """Revision detail view — full instructions, feedback points, rationale."""
+    async def revised_exercise_detail(request: Request) -> HtmlDocument | FtResponse:
+        """Revision detail view — full instructions, feedback points, rationale.
+
+        For the revision's owner and the student it is addressed to: the
+        orchestrator reads it through its audience read (ADR-085 §2), so a uid
+        that names nothing and one that is not the caller's are one refusal,
+        rendered at a real 404.
+        """
         user_uid = require_authenticated_user(request)
         uid = request.query_params.get("uid", "").strip()
 
@@ -80,29 +90,23 @@ def create_revised_exercises_ui_routes(
                 title=GRADEBOOK_TITLE,
             )
 
-        result = await orchestrator.get_revised_exercise(uid)
+        result = require_found(
+            await orchestrator.get_revised_exercise(uid, user_uid), "Revision", uid
+        )
         if result.is_error:
-            logger.warning(f"Revised exercise not found: {uid}")
-            return render_activity_sidebar_error(
-                "Revision not found",
-                active="gradebook",
-                request=request,
-                title=GRADEBOOK_TITLE,
+            logger.warning(f"Revised exercise not found or not the caller's: {uid}")
+            return refuse(
+                result.expect_error(),
+                partial(
+                    render_activity_sidebar_error,
+                    active="gradebook",
+                    request=request,
+                    title=GRADEBOOK_TITLE,
+                ),
+                "Revision",
             )
 
-        entity = result.value
-        # Ownership check: student or owning teacher
-        entity_student = getattr(entity, "student_uid", None) or ""
-        entity_owner = getattr(entity, "user_uid", None) or ""
-        if user_uid not in (entity_student, entity_owner):
-            return render_activity_sidebar_error(
-                "Revision not found",
-                active="gradebook",
-                request=request,
-                title=GRADEBOOK_TITLE,
-            )
-
-        content = Div(render_revised_exercise_detail(entity))
+        content = Div(render_revised_exercise_detail(result.value))
         return render_activity_sidebar_page(
             content=content,
             active="gradebook",

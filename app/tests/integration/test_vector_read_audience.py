@@ -24,8 +24,10 @@ through ``Neo4jVectorSearchService`` — the vector door
 - an anchor the reader may not read answers exactly as a uid that names nothing;
 - a chunk label is refused at the entity door, though its index answers the chunk;
 - a user-owned row is read as its owner's: a ``private: true`` note holding a vector is
-  withheld from its owner too (the owner's search, the ``UserEntry`` read, still answers it),
-  and a RevisedExercise answers the teacher who owns it, not the student it is addressed to.
+  withheld from its owner too (the owner's search, the ``UserEntry`` read, still answers it);
+- an addressed row is read by its owner and its addressee: a RevisedExercise answers the
+  teacher who owns it and the student it is addressed to (``student_uid``), not a stranger,
+  whatever its share links say.
 
 The query embedding is e0 for every text; each node's vector sets its distance.
 """
@@ -528,14 +530,16 @@ STRANGER = seed_user_uid("vra_stranger")
 REVISION = "re.vra.revision"
 
 
-async def test_a_revision_is_read_as_its_owners_the_teachers_by_the_entity_reads(
+async def test_a_revision_is_read_by_its_teacher_and_its_student_by_the_entity_reads(
     neo4j_driver: AsyncDriver, seeded: None
 ) -> None:
     """A RevisedExercise is owned by the teacher who sent it (``user_uid`` and ``:OWNS``) and
-    addressed to one student (``student_uid``, and the ``SHARES_WITH {role: 'student'}`` link
-    the revision write creates). The Entity reads answer it as they answer every user-owned row:
-    to its owner, the teacher; the student and a stranger get nothing, and the student's anchor
-    on it answers not-found."""
+    addressed to one student (``student_uid``; the revision write also creates the student's
+    ``SHARES_WITH {role: 'student'}``). The Entity reads answer it to the teacher and to the
+    student, through the addressed half of the split; a stranger gets nothing and a stranger's
+    anchor on it answers not-found. A share link neither grants it nor takes it away: with the
+    student's link deleted the student still reads it, and with a link from the stranger the
+    stranger still does not."""
     async with neo4j_driver.session() as session:
         await session.run("MERGE (u:User {uid: $uid}) SET u.title = $uid", uid=STRANGER)
         # The revision write's shape: owner, addressee, the student's share link.
@@ -559,20 +563,37 @@ async def test_a_revision_is_read_as_its_owners_the_teachers_by_the_entity_reads
         assert REVISION in await _raw_entity_index(neo4j_driver)
         vs = _service(neo4j_driver)
 
-        read_by = {
-            who: _uids(await vs.find_similar_by_vector("Entity", QUERY, limit=20, viewer_uid=who))
-            for who in (TEACHER, STUDENT, STRANGER)
-        }
-        anchored_by = {
-            who: await vs.find_similar_to_node("Entity", REVISION, limit=LIMIT, viewer_uid=who)
-            for who in (TEACHER, STUDENT, STRANGER)
-        }
+        async def reads() -> dict[UserUID, tuple[bool, bool]]:
+            answers = {}
+            for who in (TEACHER, STUDENT, STRANGER):
+                read = _uids(
+                    await vs.find_similar_by_vector("Entity", QUERY, limit=20, viewer_uid=who)
+                )
+                anchored = await vs.find_similar_to_node(
+                    "Entity", REVISION, limit=LIMIT, viewer_uid=who
+                )
+                if anchored.is_error:
+                    assert anchored.expect_error().category is ErrorCategory.NOT_FOUND
+                answers[who] = (REVISION in read, anchored.is_ok)
+            return answers
 
-        assert REVISION in read_by[TEACHER]
-        assert anchored_by[TEACHER].is_ok, anchored_by[TEACHER]
-        for who in (STUDENT, STRANGER):
-            assert REVISION not in read_by[who]
-            assert anchored_by[who].expect_error().category is ErrorCategory.NOT_FOUND
+        both = {TEACHER: (True, True), STUDENT: (True, True), STRANGER: (False, False)}
+        assert await reads() == both
+
+        async with neo4j_driver.session() as session:
+            await session.run(
+                """
+                MATCH (:User {uid: $student})-[l:SHARES_WITH]->(:RevisedExercise {uid: $uid})
+                DELETE l
+                WITH 1 AS one
+                MATCH (x:User {uid: $stranger}), (re:RevisedExercise {uid: $uid})
+                CREATE (x)-[:SHARES_WITH {shared_at: datetime(), role: 'viewer'}]->(re)
+                """,
+                uid=REVISION,
+                student=STUDENT,
+                stranger=STRANGER,
+            )
+        assert await reads() == both
     finally:
         async with neo4j_driver.session() as session:
             await session.run("MATCH (u:User {uid: $uid}) DETACH DELETE u", uid=STRANGER)

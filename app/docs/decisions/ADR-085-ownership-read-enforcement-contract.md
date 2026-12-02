@@ -1,6 +1,6 @@
 ---
 title: "ADR-085: Ownership Read-Enforcement Contract"
-updated: 2026-11-20
+updated: 2026-12-02
 status: accepted
 category: decisions
 tags: [adr, decisions, ownership, multi-tenancy, security, search, reads]
@@ -95,6 +95,22 @@ service-to-service by-UID read. Its contract:
 > fragment of ADR-088 §3) and searches owner-only, because a search row carries the teacher's
 > verdict and the processed body. Same clause builder, one more declared member, the same
 > chokepoint: not a third mechanism (§4).
+
+> **2026-12-02 — "addressed to" is a declared audience ([ADR-091](ADR-091-one-door-for-curriculum.md)
+> S1).** `SearchVisibility` gains `OWNER_OR_ADDRESSEE`: the owner arm (`ownership_property`) OR
+> the addressee arm, `student_uid = $user_uid` (`build_addressee_fragment`) — the property the
+> revision write sets to the student whose submission the revision answers, which is how
+> [OWNERSHIP_VERIFICATION.md](../patterns/OWNERSHIP_VERIFICATION.md#owner-teacher-addressed-to)
+> records ADR-091 S1's "addressed to". RevisedExercise declares it for search and for the by-uid
+> read, and its index reads follow it (`IndexReadAudience.OWNER_OR_ADDRESSEE` for its label, and
+> the addressee arm in the `Entity` split), so a revision is found, opened and index-read by the
+> teacher who owns it and the student it is addressed to, and by nobody else. A share link neither
+> grants it nor takes it away. Without a user it composes no clause, as `OWNER_ONLY` does, and the
+> same refusals hold. It is the clause builder with one more member, composed through both
+> chokepoints: not a third mechanism (§4). The doors that admitted the student before it by their
+> own check — `/api/revised-exercises/view`, `/revised-exercises/detail` and the Submit page's
+> target, each a bare `get()` on a uid from the request (§3, §4) — read through
+> `get_visible_to_user`.
 
 ### 3. Legality rules for bare `get()`
 

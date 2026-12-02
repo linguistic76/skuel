@@ -62,7 +62,7 @@ param → `Services` field, so `supports_search()` can't lie).
 |-------|---------|-----------|-------------|
 | Activity (6) | Tasks, Goals, Habits, Events, Choices, Principles | `OWNER_ONLY` | Graph-Aware |
 | Curriculum (3) | Ku, PS, LP | `PUBLIC` (shared, no filter) | Graph-Aware |
-| Learning Loop (3) | Exercise (`PUBLIC` — curriculum, ADR-091 S2), RevisedExercise + UserEntry (`OWNER_ONLY`) | mixed | Graph-Aware |
+| Learning Loop (3) | Exercise (`PUBLIC` — curriculum, ADR-091 S2), UserEntry (`OWNER_ONLY`), RevisedExercise (`OWNER_OR_ADDRESSEE`) | mixed | Graph-Aware |
 
 **Ku inclusion (July 2026):** Ku joined `_SEARCHABLE_DOMAINS` once the content
 campaigns made Kus full lessons (bodies + NOUS topic membership). The old
@@ -156,8 +156,9 @@ declares it explicitly only where the derivation is wrong.
 | Value | Domains | Semantics |
 |-------|---------|-----------|
 | `PUBLIC` | PS, LP, KU, Exercise | No ownership filter — shared curriculum content (every exercise is curriculum, authored in the content vault, ADR-091 S2, S4); discovery applies the publication gate |
-| `OWNER_ONLY` | Activities, UserEntry, RevisedExercise | Property scope `n.{ownership_property} = $user_uid` on the domain's declared `DomainConfig.ownership_property` (default `user_uid`; Group declares `owner_uid` — ADR-086) — **every** strategy, faceted included (see the convergence note below) |
+| `OWNER_ONLY` | Activities, UserEntry | Property scope `n.{ownership_property} = $user_uid` on the domain's declared `DomainConfig.ownership_property` (default `user_uid`; Group declares `owner_uid` — ADR-086) — **every** strategy, faceted included (see the convergence note below) |
 | `OWNER_OR_AUDIENCE` | UserEntry — as its `read_visibility` only | The owner arm OR the **audience fragment** (`build_audience_fragment`, ADR-088 §3): a direct `:SHARES_WITH`, or `:MEMBER_OF` / `:OWNS` of an **active** group the entry is `:SHARED_WITH_GROUP` to (strict `is_active = true`). A feedback request (`:SUBMITTED_TO_GROUP`) admits nobody here. Never a search declaration — `DomainConfig` refuses it |
+| `OWNER_OR_ADDRESSEE` | RevisedExercise — search and the by-UID read | The owner arm OR the **addressee fragment** (`build_addressee_fragment`): `n.student_uid = $user_uid`, the student the revision answers (ADR-091 S1 "addressed to", ADR-085 §2). A share link is not read: it neither grants a revision nor takes it away. Every strategy, faceted included; without a user, no clause and the same refusals as `OWNER_ONLY` |
 
 ### Opening by UID follows `read_visibility` (ADR-088 §5)
 
@@ -169,7 +170,8 @@ search agree by construction for every domain that declares nothing. UserEntry d
 verdict) and `processed_content` — what a recipient must never see (R6). Shared items
 are discovered on the Shared page and the `/groups` hub, never by search. This is not a
 third mechanism: the same clause builder, one more declared member, composed through the
-same by-UID chokepoint.
+same by-UID chokepoint. RevisedExercise declares no `read_visibility`: a revision opens
+by uid for whom its search answers, `OWNER_OR_ADDRESSEE` (ADR-085 §2).
 
 **The audience fragment is a composition point of its own.** `build_audience_fragment()`
 (`crud_queries.py`, beside the clause) holds no owner arm; the clause's `OWNER_OR_AUDIENCE`
@@ -211,10 +213,12 @@ read off the same `EntityType` authority:
 |---|---|---|---|
 | Ku, PathStep, LearningPath (any shared label) | `SHARED` | `build_search_visibility_clause(PUBLIC)` — published nodes, any reader | no predicate — a draft anchor is read (ADR-085 §2) |
 | Task, Goal (any user-owned label) | `OWNER_ONLY` | `build_search_visibility_clause(OWNER_ONLY)` — the reader's own nodes | the reader's own node |
-| `Entity` | `PER_ROW` | the chunk read's split, on the node: published shared content, plus the reader's own user-owned rows (never `private`); no reader → the shared content alone; a node with no `entity_type` passes neither half | the same split, without the publication gate |
+| RevisedExercise (an addressed label, `EntityType.is_addressed()`) | `OWNER_OR_ADDRESSEE` | `build_search_visibility_clause(OWNER_OR_ADDRESSEE)` — the reader's own nodes and the nodes addressed to the reader | the reader's own node, or one addressed to the reader |
+| `Entity` | `PER_ROW` | the chunk read's split, on the node: published shared content, plus the reader's own user-owned rows and the addressed rows addressed to the reader (never `private`); no reader → the shared content alone; a node with no `entity_type` passes no half | the same split, without the publication gate |
 | ContentChunk, ReferenceChunk | `CHUNK` | refused — each has its own walled reader | refused |
 
-On `Entity`, a user-owned row is read as its owner's, the `user_uid` the owner predicate names:
+On `Entity`, a user-owned row is read as its owner's, the `user_uid` the owner predicate names,
+and an addressed row as its addressee's too:
 
 - **A `private: true` note is withheld from every reader, its owner included.** The writers give a
   private note no vector: `UserEntryService`'s embedding publishes (on create and on both update
@@ -224,18 +228,22 @@ On `Entity`, a user-owned row is read as its owner's, the `user_uid` the owner p
   for a vector set on a private note by a writer other than the store. The owner's own search of
   their notes is the `UserEntry` label's read (`OWNER_ONLY`, no private gate), which answers the
   owner the private note.
-- **A RevisedExercise is read as the teacher's**, the owner who sent it. Every search and index
-  read of the type answers the teacher: its `search_visibility` and `read_visibility`
-  (`OWNER_ONLY` on `user_uid`), its fulltext label read, and this split. The student it is
-  addressed to (`student_uid`, and the `SHARES_WITH {role: 'student'}` link the revision write
-  creates) reads it by uid through the route's own check — `/api/revised-exercises/view` and the
-  Submit page admit `student_uid` or the owner — and lists it through `list_for_student`
-  (`/api/revised-exercises/my-revisions`). No search or index read consults that link.
+- **A RevisedExercise is read by the teacher who sent it and the student it is addressed to.**
+  Every search and index read of the type answers both: its `search_visibility` (and the
+  `read_visibility` that follows it) is `OWNER_OR_ADDRESSEE`, its fulltext label read and its
+  anchor read the label's `OWNER_OR_ADDRESSEE`, and this split's addressed half admits the user
+  its `student_uid` names. The three doors that open one by uid — `/api/revised-exercises/view`,
+  `/revised-exercises/detail` and the Submit page — read through `get_visible_to_user`, so
+  absent and not-yours are one 404. The student lists it through `list_for_student`
+  (`/api/revised-exercises/my-revisions`). The `SHARES_WITH {role: 'student'}` link the revision
+  write creates is read by none of them: a share link neither grants a revision nor takes it
+  away. The chunk read shares the split, so it would read an addressed parent's chunks for its
+  addressee; no addressed type is chunked.
 
 The service passes the reader (`viewer_uid`, or `learning_aware_search`'s `user_uid`)
 and refuses, before it embeds or queries, an owner-only read with no reader — as
-`SearchRouter.search()` refuses an unscoped owner-only search — and every read of a
-chunk label. An anchor the reader may not read answers exactly as a uid that names
+`SearchRouter.search()` refuses an unscoped owner-only search — an addressed label's read
+with no reader likewise, and every read of a chunk label. An anchor the reader may not read answers exactly as a uid that names
 nothing (not found). A vector read whose audience drops rows asks the index for a
 widening pool (10, 40, 160 × `limit`) until `limit` survive, since the index answers
 its nearest nodes before the filter; a fulltext read needs none — the procedure
@@ -259,7 +267,7 @@ reads it per domain and decides the scope:
 |---|---|
 | `PUBLIC` | counted corpus-wide |
 | `OWNER_ONLY` | counted for the caller ALONE; **skipped entirely without a `user_uid`** |
-| anything else | **skipped** — an audience in share edges is something a property filter cannot express. Refusing beats answering wrongly |
+| anything else | **skipped** — an audience in share edges (`OWNER_OR_AUDIENCE`), or an addressee named by a second property (`OWNER_OR_ADDRESSEE`), is something the one `user_uid` property filter cannot express. Refusing beats answering wrongly; no tag scope holds a revision today |
 
 Two properties keep this inside ADR-085's spirit rather than beside it: the decision input
 is the same declaration (never a second notion of ownership), and **every failure direction

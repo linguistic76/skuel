@@ -304,6 +304,14 @@ class SearchVisibility(StrEnum):
         search stays OWNER_ONLY, because a search row carries ``status`` and
         ``processed_content`` — what a recipient must never see (R6).
         ``DomainConfig`` refuses it as a ``search_visibility``.
+    OWNER_OR_ADDRESSEE: The owner, or the user the entity is addressed to —
+        its ``student_uid`` (the addressee fragment; ADR-091 S1, ADR-085 §2).
+        RevisedExercise declares it: a revision is owned by the teacher who
+        sent it and addressed to the student whose submission it answers, and
+        both find it, open it and read it through its indexes. The member
+        names its property; no share link is read, so a link neither grants
+        the entity nor takes it away. Not curriculum — never
+        publication-gated.
 
     See: /docs/architecture/SEARCH_ARCHITECTURE.md § Ownership scoping
     """
@@ -311,6 +319,7 @@ class SearchVisibility(StrEnum):
     PUBLIC = "public"
     OWNER_ONLY = "owner_only"
     OWNER_OR_AUDIENCE = "owner_or_audience"
+    OWNER_OR_ADDRESSEE = "owner_or_addressee"
 
 
 class IndexReadAudience(StrEnum):
@@ -328,11 +337,15 @@ class IndexReadAudience(StrEnum):
     OWNER_ONLY: a user-owned label (Task, Goal, UserEntry, ...) — the reading
         user's own nodes; the ``OWNER_ONLY`` search declaration. A read with no
         reading user is refused.
+    OWNER_OR_ADDRESSEE: an addressed label (``EntityType.is_addressed()``:
+        RevisedExercise) — the reading user's own nodes and the nodes addressed
+        to them; the ``OWNER_OR_ADDRESSEE`` search declaration. A read with no
+        reading user is refused.
     PER_ROW: ``Entity`` — the whole-corpus index, where every user's activities
         and entries sit beside the curriculum. Each node is read by its
         ``entity_type``: published shared content for any reader, a user-owned
-        node for its owner only (never when ``private``); with no reading user,
-        the shared content alone.
+        node for its owner, and an addressed node for its addressee too (never
+        when ``private``); with no reading user, the shared content alone.
     CHUNK: ``ContentChunk`` / ``ReferenceChunk`` — not entities. Each has its own
         walled reader (``semantic_search_chunks``, the reference adapter), so a
         read of either through the entity door is refused.
@@ -342,6 +355,7 @@ class IndexReadAudience(StrEnum):
 
     SHARED = "shared"
     OWNER_ONLY = "owner_only"
+    OWNER_OR_ADDRESSEE = "owner_or_addressee"
     PER_ROW = "per_row"
     CHUNK = "chunk"
 
@@ -354,12 +368,14 @@ class IndexReadAudience(StrEnum):
             return cls.CHUNK
         for entity_type in EntityType:
             if NeoLabel.from_entity_type(entity_type).value == label:
+                if entity_type.is_addressed():
+                    return cls.OWNER_OR_ADDRESSEE
                 return cls.OWNER_ONLY if entity_type.is_user_owned() else cls.SHARED
         return None
 
     def requires_viewer(self) -> bool:
         """True when a read of this audience must name its reading user."""
-        return self is IndexReadAudience.OWNER_ONLY
+        return self in (IndexReadAudience.OWNER_ONLY, IndexReadAudience.OWNER_OR_ADDRESSEE)
 
     def has_own_reader(self) -> bool:
         """True when the label is read only through its own walled reader, never the entity door."""
@@ -372,13 +388,18 @@ class IndexReadAudience(StrEnum):
         until ``limit`` survive (the index answers its ``k`` nearest before any
         filter).
         """
-        return self in (IndexReadAudience.OWNER_ONLY, IndexReadAudience.PER_ROW)
+        return self in (
+            IndexReadAudience.OWNER_ONLY,
+            IndexReadAudience.OWNER_OR_ADDRESSEE,
+            IndexReadAudience.PER_ROW,
+        )
 
     def search_visibility(self) -> SearchVisibility | None:
         """The search declaration this audience is, for a label that is a domain's."""
         return {
             IndexReadAudience.SHARED: SearchVisibility.PUBLIC,
             IndexReadAudience.OWNER_ONLY: SearchVisibility.OWNER_ONLY,
+            IndexReadAudience.OWNER_OR_ADDRESSEE: SearchVisibility.OWNER_OR_ADDRESSEE,
         }.get(self)
 
 

@@ -40,6 +40,7 @@ from .context_query_generator import (
 
 # CRUD queries - dynamic query generation
 from .crud_queries import (
+    build_addressee_fragment,
     build_array_any_match_query,
     build_array_contains_query,
     build_audience_fragment,
@@ -107,6 +108,7 @@ __all__ = [
     "build_active_query",
     "build_array_any_match_query",
     "build_array_contains_query",
+    "build_addressee_fragment",
     "build_audience_fragment",
     "build_count_query",
     "build_cross_domain_bridges",

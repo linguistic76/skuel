@@ -7,7 +7,7 @@ page, beside its report, and never edited or deleted (ADR-091 N2):
 - list_for_student: Teacher-scoped listing by student
 - get_revision_chain: Revision chain for an exercise
 - my_revisions: Student-facing listing
-- view_revised_exercise: Student/teacher ownership-checked view
+- view_revised_exercise: the revision, for its owner or the student it is addressed to
 """
 
 from typing import TYPE_CHECKING, Any
@@ -82,23 +82,21 @@ def create_revised_exercises_api_routes(
 
     @rt("/api/revised-exercises/view", methods=["GET"])
     @boundary_handler()
-    async def view_revised_exercise(request: Request) -> Result[RevisedExercise | None]:
-        """View a RevisedExercise (student or owning teacher)."""
+    async def view_revised_exercise(request: Request) -> Result[RevisedExercise]:
+        """View a RevisedExercise: its owner, or the student it is addressed to.
+
+        Read through the revision's audience read (``get_visible_to_user``,
+        ADR-085 §2), so a uid that names nothing and one that is not the
+        caller's answer the same 404.
+        """
         user_uid = require_authenticated_user(request)
         uid = request.query_params.get("uid")
         if not uid:
             return Result.fail(Errors.validation("uid is required", field="uid"))
-        found = require_found(
-            await revised_exercise_service.get(uid),
+        return require_found(
+            await revised_exercise_service.get_visible_to_user(uid, user_uid),
             "RevisedExercise",
             uid,
         )
-        if found.is_error:
-            return Result.fail(found)
-        entity = found.value
-        # Ownership check: student_uid OR user_uid (teacher/owner)
-        if entity.student_uid != user_uid and entity.user_uid != user_uid:
-            return Result.fail(Errors.not_found(resource="RevisedExercise", identifier=uid))
-        return Result.ok(entity)
 
     logger.info("Revised Exercises API routes registered (four-phase learning loop)")

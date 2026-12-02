@@ -15,6 +15,7 @@ against the RevisedExercise via FULFILLS_EXERCISE (anchored to the root
 Exercise) plus FULFILLS_REVISED_EXERCISE.
 """
 
+from core.models.enums.metadata_enums import SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.exercises.revised_exercise import RevisedExercise
 from core.models.exercises.revised_exercise_dto import RevisedExerciseDTO
@@ -34,9 +35,10 @@ class RevisedExerciseService(BaseService[RevisedExerciseBackendOperations, Revis
     """
     Read service for RevisedExercises (targeted revision instructions).
 
-    RevisedExercises are teacher-owned but student-targeted. They are stored
-    as :Entity:RevisedExercise nodes with entity_type='revised_exercise'.
-    ``get`` is inherited from CrudOperationsMixin (via BaseService); the
+    RevisedExercises are teacher-owned and addressed to one student
+    (``student_uid``). They are stored as :Entity:RevisedExercise nodes with
+    entity_type='revised_exercise'. Search and ``get_visible_to_user`` answer
+    the owner and the addressee (``SearchVisibility.OWNER_OR_ADDRESSEE``); the
     revision itself is written by the review page's one door.
     """
 
@@ -46,6 +48,9 @@ class RevisedExerciseService(BaseService[RevisedExerciseBackendOperations, Revis
         search_fields=("title", "instructions"),
         search_order_by="created_at",
         user_ownership_relationship=RelationshipName.OWNS,
+        # Owned by the teacher who sent it, addressed to the student it answers
+        # (ADR-091 S1): both find it and open it. The by-UID read follows.
+        search_visibility=SearchVisibility.OWNER_OR_ADDRESSEE,
         # The neighbours graph_aware_faceted_search attaches to each result; they
         # have no ownership wall (docs/roadmap/activity-links-registered-residuals.md § 7).
         graph_enrichment_patterns=(

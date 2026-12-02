@@ -1329,16 +1329,20 @@ class RevisedExerciseOperations(Protocol):
     (``TeacherReviewService.request_revision``) and is never edited or
     deleted afterwards (ADR-091 N2). Every consumer holds this protocol, never
     the concrete service, so the writers its ``BaseService`` base carries are
-    out of reach. ``get`` is inherited from CrudOperationsMixin via
-    BaseService; domain-specific: get_by_report_uid, list_for_student,
+    out of reach. A revision is opened by uid through ``get_visible_to_user``
+    (its owner, or the student it is addressed to — ADR-085 §2), inherited
+    from BaseService; domain-specific: get_by_report_uid, list_for_student,
     get_revision_chain.
 
     Route consumer: revised_exercises_api.py
     Implementation: RevisedExerciseService
     """
 
-    async def get(self, uid: str) -> Result[RevisedExercise]:
-        """Get revised exercise by UID."""
+    async def get_visible_to_user(self, uid: str, user_uid: UserUID) -> Result[RevisedExercise]:
+        """The revision, when ``user_uid`` owns it or it is addressed to them; NotFound otherwise.
+
+        Absent and not-yours are the same NotFound.
+        """
         ...
 
     async def get_by_report_uid(self, report_uid: str) -> Result[RevisedExercise | None]:

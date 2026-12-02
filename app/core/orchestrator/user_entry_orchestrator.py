@@ -175,11 +175,12 @@ class UserEntryOrchestrator:
         """What the Submit page names for ``?exercise_uid=``: the exercise, or the revision, the caller may answer.
 
         An Exercise resolves through its audience-scoped read (ADR-085); a
-        RevisedExercise is admitted for the student it names and for its owner,
-        and is named by its ROOT exercise's title — the title the turn-in writer
-        defaults to — falling back to the revision's own once the root is gone.
-        Anything else, and anything the caller may not use, is one not-found, so
-        a stranger's revision discloses nothing by its uid.
+        RevisedExercise through its own (``get_visible_to_user``: its owner, or
+        the student it is addressed to), and is named by its ROOT exercise's
+        title — the title the turn-in writer defaults to — falling back to the
+        revision's own once the root is gone. Anything else, and anything the
+        caller may not use, is one not-found, so a stranger's revision discloses
+        nothing by its uid.
         """
         exercise = await self._exercises.get_exercise_for_user(uid, user_uid)
         if exercise.is_ok:
@@ -187,12 +188,12 @@ class UserEntryOrchestrator:
         if exercise.expect_error().category is not ErrorCategory.NOT_FOUND:
             return Result.fail(exercise)
 
-        revision = await self._revised_exercise.get(uid)
+        revision = await self._revised_exercise.get_visible_to_user(uid, user_uid)
         if revision.is_error:
+            if revision.expect_error().category is ErrorCategory.NOT_FOUND:
+                return Result.fail(Errors.not_found(resource="Exercise", identifier=uid))
             return Result.fail(revision)
         rev = revision.value
-        if rev is None or user_uid not in (rev.student_uid, rev.user_uid):
-            return Result.fail(Errors.not_found(resource="Exercise", identifier=uid))
         title = rev.title
         if rev.original_exercise_uid:
             root = await self._exercises.get_exercise_for_user(rev.original_exercise_uid, user_uid)
@@ -376,9 +377,12 @@ class UserEntryOrchestrator:
     # Revised Exercises
     # ------------------------------------------------------------------
 
-    async def get_revised_exercise(self, uid: str) -> Result[RevisedExercise]:
-        """Fetch a specific student-requested revision."""
-        return await self._revised_exercise.get(uid)
+    async def get_revised_exercise(self, uid: str, user_uid: UserUID) -> Result[RevisedExercise]:
+        """The revision, for its owner or the student it is addressed to; NotFound otherwise.
+
+        Absent and not-yours are the same NotFound (``get_visible_to_user``, ADR-085 §2).
+        """
+        return await self._revised_exercise.get_visible_to_user(uid, user_uid)
 
     async def get_revision_by_report(self, report_uid: str) -> Result[RevisedExercise | None]:
         """Find a revision generated starting from a given report."""

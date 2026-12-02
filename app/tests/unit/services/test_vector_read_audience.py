@@ -7,8 +7,8 @@
   ``EntityType`` authority, the declaration from the services, and this holds the two
   together. A label added with no decided audience, or one whose domain declares
   otherwise, fails it; there is no exemption.
-- **The refusal.** An owner-only label read with no reader, and any read of a chunk
-  label, is refused before the text is embedded and before any query, as
+- **The refusal.** An owner-only or addressed label read with no reader, and any read of
+  a chunk label, is refused before the text is embedded and before any query, as
   ``SearchRouter.search()`` refuses an unscoped search of an owner-only domain.
 - **The threading.** Each public read hands the reader to the entity index doors
   (``VectorSearchBackend.query_vector_index``, ``query_fulltext_index``,
@@ -170,19 +170,46 @@ def test_the_vector_index_labels_have_exactly_these_audiences() -> None:
     }
 
 
-def test_a_fulltext_label_is_shared_for_curriculum_and_form_templates_else_owner_only() -> None:
+def test_a_fulltext_label_is_shared_for_curriculum_addressed_for_revisions_else_owner_only() -> (
+    None
+):
     audiences = {
         label.value: IndexReadAudience.for_label(label.value)
         for label, _ in schema_manager.FULLTEXT_INDEX_DEFINITIONS
     }
 
     shared = {"Ku", "PathStep", "LearningPath", "Exercise", "FormTemplate"}
+    addressed = {"RevisedExercise"}
     assert {
         label for label, audience in audiences.items() if audience is IndexReadAudience.SHARED
     } == shared
     assert {
+        label
+        for label, audience in audiences.items()
+        if audience is IndexReadAudience.OWNER_OR_ADDRESSEE
+    } == addressed
+    assert {
         label for label, audience in audiences.items() if audience is IndexReadAudience.OWNER_ONLY
-    } == set(audiences) - shared
+    } == set(audiences) - shared - addressed
+
+
+def test_a_revised_exercise_is_the_one_addressed_type() -> None:
+    # Owned by the teacher who sent it, addressed to the student it answers
+    # (ADR-091 S1); every other type's reader is its owner, or anyone.
+    addressed = {t for t in EntityType if t.is_addressed()}
+
+    assert addressed == {EntityType.REVISED_EXERCISE}
+    assert all(t.is_user_owned() for t in addressed)
+
+
+def test_an_addressed_label_is_read_by_its_owner_or_its_addressee() -> None:
+    audience = IndexReadAudience.for_label("RevisedExercise")
+
+    assert audience is IndexReadAudience.OWNER_OR_ADDRESSEE
+    assert audience.search_visibility() is SearchVisibility.OWNER_OR_ADDRESSEE
+    assert audience.requires_viewer()
+    assert audience.filters_rows()
+    assert not audience.has_own_reader()
 
 
 # ---------------------------------------------------------------------------
@@ -239,7 +266,7 @@ _REFUSABLE = (
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("label", ["Task", "Goal"])
+@pytest.mark.parametrize("label", ["Task", "Goal", "RevisedExercise"])
 @pytest.mark.parametrize("method", _REFUSABLE)
 async def test_an_owner_only_read_with_no_reader_is_refused_before_any_query(
     method: str, label: str
@@ -305,6 +332,7 @@ async def test_a_label_with_no_decided_audience_is_refused() -> None:
     ("label", "audience"),
     [
         ("Task", IndexReadAudience.OWNER_ONLY),
+        ("RevisedExercise", IndexReadAudience.OWNER_OR_ADDRESSEE),
         ("Entity", IndexReadAudience.PER_ROW),
         ("Ku", IndexReadAudience.SHARED),
     ],
@@ -410,6 +438,7 @@ async def test_the_search_rung_reads_as_the_requests_user(
     ("label", "audience"),
     [
         ("Task", IndexReadAudience.OWNER_ONLY),
+        ("RevisedExercise", IndexReadAudience.OWNER_OR_ADDRESSEE),
         ("Entity", IndexReadAudience.PER_ROW),
         ("Ku", IndexReadAudience.SHARED),
     ],

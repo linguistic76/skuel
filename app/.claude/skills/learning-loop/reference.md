@@ -674,13 +674,17 @@ enables student notification and learning loop progression tracking.
   `/api/revised-exercises` (N2); the routes there are reads.
 - **List for student (teacher route):** `list_for_student(student_uid, teacher_uid=)` scopes
   results to revisions owned by the requesting teacher, preventing cross-teacher leakage.
-- **Student access:** On creation, a `SHARES_WITH {role: 'student'}` relationship is auto-created
-  from the student to the RevisedExercise (the one SHARES_WITH the learning loop writes — the
-  revision is teacher-owned). Students discover revisions through:
+- **Student access:** a revision is addressed to its student by `student_uid`, and its search
+  and by-uid read answer its owner and its addressee (`SearchVisibility.OWNER_OR_ADDRESSEE`,
+  ADR-085 §2). The write also creates a `SHARES_WITH {role: 'student'}` from the student to the
+  RevisedExercise (the one SHARES_WITH the learning loop writes); no read consults it. Students
+  discover revisions through:
   - the GradeBook exchange line and its bell (`revised_exercise_created`); the Shared page lists
     user entries and form submissions only (Submit & Share arc R3)
   - `GET /api/revised-exercises/my-revisions` (student_uid match)
-  - `GET /api/revised-exercises/view?uid=` (student_uid or owner match)
+  - `GET /api/revised-exercises/view?uid=` and `/revised-exercises/detail` (through
+    `get_visible_to_user`: owner or addressee; absent and not-yours are one 404)
+  - search (`POST /api/search/unified`, which no page calls yet)
   - Daily planning: `get_ready_to_work_on_today()` surfaces them at Priority 2.3 via
     `context.pending_revised_exercises` (populated from `SUBMISSION_STATS_QUERY`, fetched beside the MEGA-QUERY)
 
@@ -833,7 +837,7 @@ RelationshipName.REVISES_EXERCISE        # RevisedExercise → Exercise
 | **Exercise report detail** | `/entry-reports/detail?uid=` | GET | Student (owner) |
 | **Revised exercises (detail)** | `/revised-exercises/detail?uid=` | GET | Student |
 | **Revised exercises (API)** | `/api/revised-exercises/my-revisions` | GET | Student |
-| **Revised exercises (API)** | `/api/revised-exercises/view?uid=` | GET | Student or Teacher |
+| **Revised exercises (API)** | `/api/revised-exercises/view?uid=` | GET | Its owner (the teacher) or its addressee (the student) |
 
 ---
 

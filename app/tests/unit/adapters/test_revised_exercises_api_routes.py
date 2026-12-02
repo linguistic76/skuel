@@ -2,10 +2,14 @@
 
 Testing-gap roadmap item 6 (tranche 2, learning-loop cluster): PIN tests over
 the four-phase learning-loop revision routes — teacher-role gate on the
-teacher-scoped listings (401/403), the student-facing auth gate, the
-view-route ownership rule (student_uid OR user_uid, 404 otherwise so UIDs
-don't leak), input guards refusing before the service, and exact service args
-on the happy paths. Harness mirrors ``test_choices_api_routes.py``.
+teacher-scoped listings (401/403), the student-facing auth gate, the view
+route reading through the service's audience read (``get_visible_to_user``:
+404 for absent and for not-yours alike, so UIDs don't leak), input guards
+refusing before the service, and exact service args on the happy paths.
+Who the audience read admits — the owner or the student a revision is
+addressed to — is measured over a real graph in
+``tests/integration/test_revision_addressee_audience.py``. Harness mirrors
+``test_choices_api_routes.py``.
 """
 
 from __future__ import annotations
@@ -64,7 +68,7 @@ def _make_harness(
     service = MagicMock()
     service.list_for_student = AsyncMock(return_value=Result.ok([]))
     service.get_revision_chain = AsyncMock(return_value=Result.ok([]))
-    service.get = AsyncMock(
+    service.get_visible_to_user = AsyncMock(
         return_value=Result.ok(
             _make_revised_exercise(student_uid=_STUDENT_UID, user_uid="user_teacher")
         )
@@ -179,7 +183,7 @@ class TestInputGuards:
         response = harness.client.get("/api/revised-exercises/view")
 
         assert response.status_code == 400
-        harness.service.get.assert_not_awaited()
+        harness.service.get_visible_to_user.assert_not_awaited()
 
 
 class TestMyRevisions:
@@ -192,20 +196,19 @@ class TestMyRevisions:
         harness.service.list_for_student.assert_awaited_once_with(_USER_UID)
 
 
-class TestViewOwnership:
-    def test_unrelated_user_gets_404(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Caller is neither the targeted student nor the owning teacher.
+class TestViewReadsTheAudience:
+    def test_the_view_reads_the_callers_audience(self, monkeypatch: pytest.MonkeyPatch) -> None:
         harness = _make_harness(monkeypatch)
 
         response = harness.client.get(f"/api/revised-exercises/view?uid={_RE_UID}")
 
-        assert response.status_code == 404
+        assert response.status_code == 200
+        harness.service.get_visible_to_user.assert_awaited_once_with(_RE_UID, _USER_UID)
 
-    def test_missing_entity_is_404(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The shape the real service produces: BaseService.get() converts a missing
-        UID into a NOT_FOUND error rather than Result.ok(None)."""
+    def test_out_of_audience_is_404(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The audience read answers not-yours as it answers absent: one NOT_FOUND."""
         harness = _make_harness(monkeypatch)
-        harness.service.get.return_value = Result.fail(
+        harness.service.get_visible_to_user.return_value = Result.fail(
             Errors.not_found(resource="RevisedExercise", identifier=_RE_UID)
         )
 
@@ -216,13 +219,13 @@ class TestViewOwnership:
     def test_none_value_is_404_not_500(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """The shape the declared types say cannot happen — still a 404, not a 500.
 
-        `require_found` is defense in depth here: `RevisedExerciseService.get()` is
-        typed `Result[RevisedExercise]`, so this stub contradicts the contract. If it
-        ever stopped being a contradiction, the route must still refuse rather than
-        dereference None into a 500 (Codex, #1097).
+        `require_found` is defense in depth here: `get_visible_to_user` is typed
+        `Result[RevisedExercise]`, so this stub contradicts the contract. If it ever
+        stopped being a contradiction, the route must still refuse rather than
+        dereference None into a 500.
         """
         harness = _make_harness(monkeypatch)
-        harness.service.get.return_value = Result.ok(None)
+        harness.service.get_visible_to_user.return_value = Result.ok(None)
 
         response = harness.client.get(f"/api/revised-exercises/view?uid={_RE_UID}")
 

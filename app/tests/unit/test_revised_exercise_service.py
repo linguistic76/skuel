@@ -68,7 +68,13 @@ class TestTheReadSurfaceIsTheOnlySurface:
         from core.ports.curriculum_protocols import RevisedExerciseOperations
 
         members = {name for name in vars(RevisedExerciseOperations) if not name.startswith("_")}
-        assert members == {"get", "get_by_report_uid", "list_for_student", "get_revision_chain"}
+        # A revision is opened by uid through its audience read, never a bare `get`.
+        assert members == {
+            "get_visible_to_user",
+            "get_by_report_uid",
+            "list_for_student",
+            "get_revision_chain",
+        }
         assert not members & self._WRITERS
 
     @pytest.mark.parametrize(
