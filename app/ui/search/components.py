@@ -516,6 +516,10 @@ _ENTITY_TYPE_OPTIONS = [
     (EntityType.REVISED_EXERCISE.value, "Revised exercises"),
 ]
 
+#: The longest query text the search box holds and the page's address carries: the box
+#: takes no more, so the address the page writes back is the query it searched.
+SEARCH_PAGE_QUERY_MAX = 200
+
 #: The Type values the page offers, the words its address may name for its Type.
 ENTITY_TYPE_CHOICES: tuple[str, ...] = tuple(value for value, _ in _ENTITY_TYPE_OPTIONS if value)
 
@@ -1050,6 +1054,7 @@ def _render_search_input(ask_enabled: bool = False, query: str = "") -> FT:
                     type="text",
                     name="query",
                     value=query,
+                    maxlength=SEARCH_PAGE_QUERY_MAX,
                     placeholder="Search across all your knowledge...",
                     cls="pl-10 pr-4",
                     hx_get="/search/results",

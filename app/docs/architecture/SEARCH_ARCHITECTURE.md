@@ -830,7 +830,8 @@ seeded) and `tests/unit/test_search_page_revisions.py`.
 (`ENTITY_TYPE_CHOICES`, `ui/search/components.py`; an input alias such as
 `Revised-Exercise` reads as its Type); `revision_state` — `to_do` / `turned_in`, kept only
 with the revised-exercise Type (with another Type or none it is no filter); `query` —
-trimmed, cut at 200 (`SEARCH_PAGE_QUERY_MAX`). The page draws them chosen and runs their
+trimmed, cut at 200 (`SEARCH_PAGE_QUERY_MAX`, also the search box's `maxlength`, so the
+query the results answer for is the one the address carries). The page draws them chosen and runs their
 search itself, drawing its answer where the prompt would stand: the page's own reads are
 10 statements, a Type adds the faceted statement (11), a Type and a query add the search
 event too (12), a query alone adds the plain search (18: its seven kinds and the event). A

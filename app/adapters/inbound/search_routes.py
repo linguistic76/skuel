@@ -53,6 +53,7 @@ from core.utils.result_simplified import Errors, Result
 from ui.layouts.base_page import HtmlDocument
 from ui.search.components import (
     ENTITY_TYPE_CHOICES,
+    SEARCH_PAGE_QUERY_MAX,
     render_empty_search_prompt,
     render_nous_subtopic_inner,
     render_search_error,
@@ -172,9 +173,6 @@ def _kind_listed_whole(request: SearchRequest) -> str | None:
 
 #: The results one search on the page asks for unless the request names a limit.
 SEARCH_PAGE_LIMIT = 20
-
-#: The longest query text the page's address carries; a longer one is cut to it.
-SEARCH_PAGE_QUERY_MAX = 200
 
 #: The Progress words the page's address may name (the Progress control's values).
 SEARCH_PAGE_REVISION_STATES = (REVISION_STATE_TO_DO, REVISION_STATE_TURNED_IN)

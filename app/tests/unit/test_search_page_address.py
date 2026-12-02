@@ -26,7 +26,6 @@ from fasthtml.common import to_xml
 from starlette.responses import Response
 
 from adapters.inbound.search_routes import (
-    SEARCH_PAGE_QUERY_MAX,
     SearchPageAddress,
     create_search_api_routes,
     read_page_address,
@@ -43,7 +42,7 @@ from ui.learning_loop.revised_exercise import (
     ALL_YOUR_REVISIONS_LABEL,
     render_revised_exercise_detail,
 )
-from ui.search.components import ENTITY_TYPE_CHOICES
+from ui.search.components import ENTITY_TYPE_CHOICES, SEARCH_PAGE_QUERY_MAX
 from ui.search.links import REVISED_EXERCISES_SEARCH_HREF
 
 REVISED = EntityType.REVISED_EXERCISE.value
@@ -279,6 +278,9 @@ class TestThePage:
 
         assert _chosen(markup, "revision_state") == ["to_do"]
         assert re.search(r'name="query"[^>]*value="kestrel"', markup)
+        # The box holds no more than the address carries, so the address the results
+        # write back is the query they searched.
+        assert re.search(rf'name="query"[^>]*maxlength="{SEARCH_PAGE_QUERY_MAX}"', markup)
         (request, _user), _ = search_router.faceted_search.await_args
         assert request.query_text == "kestrel"
         assert request.revision_to_do is True
