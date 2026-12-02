@@ -179,16 +179,18 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
      planned again, and the enrichment runs on every matched node before the page is cut. A
      page-first statement with one pattern comprehension per pattern listed the same neighbours
      and planned in ~1.1 s.
-   - Display: no page reads a generated context name. The one renderer of `_graph_context`, the
-     search page's card (`ui/search/components.py` `_render_graph_context`), receives only the
-     search page's seven types, none of which carries a pattern. It reads three names,
+   - Display: the one renderer of `_graph_context` is the search page's card
+     (`ui/search/components.py`). For a revised exercise, which the page searches only when its
+     Type names it, `_render_revision_card` reads one generated name, `revises_exercise` (the
+     card's heading), and never `submissions`. For the page's seven types, none of which carries
+     a pattern, `_render_graph_context` reads three names,
      `prerequisites`, `enables` and `supporting_goals`, each in the item shape the search
      produces (a neighbour's title is `<name>_title`), and three keys no search computes:
      `prerequisites_met`, `learning_state` and `view_count`. Unless `prerequisites_met` is `True`
      or `False`, its prerequisites badge states the count and makes no met / required claim. Of the three
      names only `prerequisites` is generated, by the PathStep registry's `REQUIRES_STEP`
-     pattern; `enables` and `supporting_goals` by nothing. Exercise and RevisedExercise
-     generate names it does not read
+     pattern; `enables` and `supporting_goals` by nothing. Exercise generates names no card
+     reads, and so do RevisedExercise's `responds_to_feedback` and `submissions`
      ([SEARCH_ARCHITECTURE § UI Badges](../architecture/SEARCH_ARCHITECTURE.md#ui-badges)).
 
    **The wall is the first step of wiring any domain's enrichment**: an ownership wall and the
@@ -199,11 +201,15 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
    lists the entries that answer a revision. Those include its owner's own turn-in (the turn-in
    door admits a revision's owner as well as its addressee), and a revision's search answers its
    addressee too (ADR-085 §2), so the student's faceted row for a revision carries the teacher's
-   entry, uid and title; no door sends a revision's faceted row — the unified door's revision row
-   carries no `_graph_context` (`tests/integration/test_revision_addressee_audience.py`). No
-   caller names either type to the faceted search. It
-   has five: `/api/explore/search` and `/explore/library/content` (the library's two types,
-   item 28), `/search/results` (narrowed to its page's seven types by `scope_to_search_page`),
+   entry, uid and title. The `/search` page receives that row when its Type is revised exercises
+   and draws none of it: its card reads the row's `revises_exercise` title and the facts its own
+   statement read (`_row_facts`), never `submissions`
+   (`tests/integration/test_search_page_revisions.py`); the unified door's revision row carries
+   no `_graph_context` (`tests/integration/test_revision_addressee_audience.py`). No caller names
+   Exercise to the faceted search; `/search/results` names RevisedExercise when its Type does. It
+   has five callers: `/api/explore/search` and `/explore/library/content` (the library's two
+   types, item 28), `/search/results` (narrowed by `scope_to_search_page` to its page's seven
+   types, or to revised exercises by Type),
    `intelligent_search` (the six Activity domains, by `domain`), and the offline script
    `scripts/eval_chunk_retrieval.py` (Ku and PathStep, no user). A search that names one domain
    answers that domain or its failure, so a failed Activity search reaches no other domain, and

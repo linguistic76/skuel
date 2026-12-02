@@ -90,11 +90,32 @@ describe('facet visibility', () => {
     });
   });
 
-  it('offers exactly the six Activity Domains plus the ku knowledge-mode key', () => {
+  it('offers exactly the six Activity Domains, revised exercises and the ku knowledge-mode key', () => {
     const component = skuel.make('searchFilters');
     expect(Object.keys(component.entityTypeFilters).sort()).toEqual(
-      ['choice', 'event', 'goal', 'habit', 'ku', 'principle', 'task'],
+      ['choice', 'event', 'goal', 'habit', 'ku', 'principle', 'revised_exercise', 'task'],
     );
+  });
+
+  it('reveals the Progress column for revised exercises, and no activity column', () => {
+    const component = skuel.make('searchFilters');
+    component.entityType = 'revised_exercise';
+
+    expect(component.isFilterVisible('revision_state')).toBe(true);
+    ['status', 'priority', 'sel_category'].forEach((group) => {
+      expect(component.isFilterVisible(group)).toBe(false);
+    });
+  });
+
+  it('hides the Progress column for every other type', () => {
+    const component = skuel.make('searchFilters');
+    ['task', 'goal', 'habit', 'event', 'choice', 'principle', ''].forEach((type) => {
+      component.entityType = type;
+      expect(component.isFilterVisible('revision_state')).toBe(false);
+    });
+    component.entityType = '';
+    component.nousTopic = 'body';
+    expect(component.isFilterVisible('revision_state')).toBe(false);
   });
 });
 
@@ -123,6 +144,8 @@ describe('labels', () => {
     component.nousTopic = '';
     component.entityType = 'habit';
     expect(component.contextFilterLabel).toBe('Activity Filters');
+    component.entityType = 'revised_exercise';
+    expect(component.contextFilterLabel).toBe('Revision Filters');
   });
 
   it('contextFilterLabel does not call a removed type knowledge', () => {

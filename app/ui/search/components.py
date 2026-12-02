@@ -34,7 +34,13 @@ from core.models.enums import (
     SELCategory,
 )
 from core.models.search.filter_enums import SearchSortOrder
-from core.models.search_request import BODY_HIT_MATCH_REASON, FacetCount, SearchResponse
+from core.models.search_request import (
+    BODY_HIT_MATCH_REASON,
+    REVISION_STATE_TO_DO,
+    REVISION_STATE_TURNED_IN,
+    FacetCount,
+    SearchResponse,
+)
 from ui.components import (
     Button,
     ButtonT,
@@ -208,6 +214,8 @@ ALL_FILTER_NAMES = [
     # rides along on every re-fire (any filter change); a name missing here would
     # be dropped whenever another control triggered the search.
     "enable_semantic_boost",
+    # Revised exercise progress (shown while the Type is revised exercises)
+    "revision_state",
 ]
 
 
@@ -425,15 +433,17 @@ def _render_filter_panel(
     return mobile_trigger, backdrop, panel
 
 
-# Type dropdown vocabulary — the 6 Activity Domains, and nothing else.
+# Type dropdown vocabulary — the 6 Activity Domains, then revised exercises.
 #
 # The facet redesign (docs/roadmap/done/search-facet-redesign.md) makes this
 # ONE surface with ONE job: your lived activity, plus the knowledge behind it.
 # Ku is still a live result type — `SEARCH_PAGE_ENTITY_TYPES` in
 # adapters/inbound/search_routes.py scopes the RESULTS to these six plus Ku —
 # but it is reached through the **Nous** facet, not through this dropdown.
-# PathStep, LearningPath and UserEntry are not results on this page, and the
-# dropdown offers no type the page refuses.
+# Revised exercises are searched only when this dropdown names them
+# (`SEARCH_PAGE_NAMED_ONLY`): the revisions the reader sent or that are
+# addressed to them. PathStep, LearningPath and UserEntry are not results on
+# this page, and the dropdown offers no type the page refuses.
 #
 # Values are canonical `EntityType` values, per the emission rule
 # (ENUM_ARCHITECTURE § Canonical Values vs Aliases): aliases like "ps" stay valid
@@ -455,6 +465,7 @@ _ENTITY_TYPE_OPTIONS = [
     (EntityType.EVENT.value, "Events"),
     (EntityType.CHOICE.value, "Choices"),
     (EntityType.PRINCIPLE.value, "Principles"),
+    (EntityType.REVISED_EXERCISE.value, "Revised exercises"),
 ]
 
 
@@ -714,6 +725,13 @@ _STRENGTH_OPTIONS = [
     ("core", "Core"),
 ]
 
+# A revised exercise's progress, read from its addressee's turn-in against it.
+_REVISION_STATE_OPTIONS = [
+    ("", "All"),
+    (REVISION_STATE_TO_DO, "To do"),
+    (REVISION_STATE_TURNED_IN, "Turned in"),
+]
+
 
 def _sel_category_options() -> list[tuple[str, str]]:
     """SEL Category options with emoji icons (curriculum filter)."""
@@ -772,10 +790,11 @@ def _render_context_filters() -> FT:
     """
     Render Tier 2: Context filters, keyed to whichever scope facet is active.
 
-    Alpine ``isFilterVisible`` reveals each column: the activity columns from a
-    Type choice, the four knowledge columns from a NOUS topic (knowledge mode).
-    The two are mutually exclusive (see the *Mutually exclusive scope facets*
-    comment block), so at most one group is ever on screen, and the header names
+    Alpine ``isFilterVisible`` reveals each column: the activity columns from an
+    activity Type, the Progress column from the revised-exercise Type, the four
+    knowledge columns from a NOUS topic (knowledge mode). Type and Nous are
+    mutually exclusive (see the *Mutually exclusive scope facets* comment block),
+    so at most one group is ever on screen, and the header names it
     (``contextFilterLabel``).
     """
     fields = [
@@ -792,6 +811,8 @@ def _render_context_filters() -> FT:
         _context_field("learning_level", "Learning Level", _learning_level_options()),
         _context_field("content_type", "Content Type", _content_type_options()),
         _context_field("educational_level", "Educational Level", _educational_level_options()),
+        # Revised exercise filter
+        _context_field("revision_state", "Progress", _REVISION_STATE_OPTIONS),
     ]
     return Div(
         Div(
@@ -1078,29 +1099,68 @@ def _results_headline(response: SearchResponse) -> str:
     return f"{shown} result{'s' if shown != 1 else ''}"
 
 
-def render_search_results(response: SearchResponse) -> FT:
+# What the empty list of one whole kind says: the Type chosen and nothing else
+# narrowing it, so there is no filter or search term to adjust.
+_NOTHING_YET: dict[str, str] = {
+    EntityType.REVISED_EXERCISE.value: "No revised exercises yet.",
+}
+
+
+def _empty_lines(response: SearchResponse, listed_kind: str | None) -> tuple[str, str | None]:
+    """The headline and the advice line of a search that found nothing.
+
+    A search with query text names it; one without names no text. The whole list
+    of a kind that has a line of its own (``_NOTHING_YET``) says that line and no
+    advice. A search that could not search every kind says so in place of advising
+    a different search.
+    """
+    if not response.query_text and not response.failed_domains and listed_kind in _NOTHING_YET:
+        return _NOTHING_YET[listed_kind], None
+    headline = (
+        f"No results found for '{response.query_text}'"
+        if response.query_text
+        else "No results found"
+    )
+    advice = (
+        NOTHING_FOUND_IN_SEARCHED_KINDS
+        if response.failed_domains
+        else "Try adjusting your filters or search terms"
+    )
+    return headline, advice
+
+
+def render_search_results(
+    response: SearchResponse,
+    viewer_uid: str | None = None,
+    listed_kind: str | None = None,
+) -> FT:
     """Render search results with calm design — top-N, no pagination.
 
     A search that could not search every kind it asked says so above what it
     found; when it found nothing, its empty line says so too instead of advising
     a different search.
+
+    Args:
+        response: The search's answer.
+        viewer_uid: The reader, for a card that reads differently to its owner
+            (a revised exercise reads "to <student>" to the teacher who owns it,
+            and "from <teacher>" to its student).
+        listed_kind: The kind the request lists whole (one Type, nothing else
+            narrowing it), for its empty line.
     """
     if not response.has_results():
+        headline, advice = _empty_lines(response, listed_kind)
         return Div(
             _render_capacity_banner(response.capacity_warnings),
             _render_unsearched_notice(response),
             Div(
                 P("🔍", cls="text-center text-5xl mb-4"),
                 P(
-                    f"No results found for '{response.query_text}'",
+                    headline,
+                    id="search-nothing-found",
                     cls="text-center text-xl text-muted-foreground",
                 ),
-                P(
-                    NOTHING_FOUND_IN_SEARCHED_KINDS
-                    if response.failed_domains
-                    else "Try adjusting your filters or search terms",
-                    cls="text-center text-sm text-muted-foreground",
-                ),
+                P(advice, cls="text-center text-sm text-muted-foreground") if advice else None,
                 cls="text-center py-16",
             ),
             id="search-results",
@@ -1125,7 +1185,7 @@ def render_search_results(response: SearchResponse) -> FT:
         ),
         # Results grid with generous spacing
         Div(
-            *[_render_result_card(result) for result in response.results],
+            *[_render_result_card(result, viewer_uid) for result in response.results],
             cls="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4",
         ),
         id="search-results",
@@ -1133,8 +1193,93 @@ def render_search_results(response: SearchResponse) -> FT:
     )
 
 
+_CARD_CLS = "bg-background shadow-xs hover:shadow-md transition-shadow border border-border p-6"
+
+# A revised exercise's progress badge, as its student reads it and as its teacher does.
+_REVISION_BADGE: dict[tuple[bool, bool], tuple[str, BadgeT]] = {
+    # (read by its teacher, turned in) -> (text, variant)
+    (False, False): ("To do", BadgeT.warning),
+    (False, True): ("Turned in", BadgeT.success),
+    (True, False): ("Not turned in", BadgeT.warning),
+    (True, True): ("Turned in", BadgeT.success),
+}
+
+
 # boundary: a search result is a raw node dict, its fields polymorphic by domain
-def _render_result_card(result: Mapping[str, Any]) -> FT:
+def _revised_exercise_title(result: Mapping[str, Any]) -> str | None:
+    """The title of the exercise the revision revises, from the row's neighbours."""
+    context = result.get("_graph_context")
+    revises = context.get("revises_exercise") if isinstance(context, Mapping) else None
+    if isinstance(revises, list):
+        for neighbour in revises:
+            title = (
+                neighbour.get("revises_exercise_title") if isinstance(neighbour, Mapping) else None
+            )
+            if isinstance(title, str) and title:
+                return title
+    return None
+
+
+# boundary: a search result is a raw node dict, its fields polymorphic by domain
+def _render_revision_card(result: Mapping[str, Any], viewer_uid: str | None) -> FT:
+    """A revised exercise's card.
+
+    Headed by the title of the exercise it revises (the revision's own title,
+    "Revision N", when that exercise is gone), then "Revision N · from <teacher>"
+    to its student and "Revision N · to <student>" to its teacher, then its
+    instructions. Its badge says whether the student it is addressed to has turned
+    in against it — the row's ``_row_facts.addressee_turned_in``, read in the
+    search's own statement, where anyone else's turn-in does not count — and a
+    row that carries no such fact draws no badge. The card reads no turn-in from
+    the row's ``_graph_context``.
+    """
+    uid = str(result.get("uid", ""))
+    exercise_title = _revised_exercise_title(result)
+    facts = result.get("_row_facts")
+    facts = facts if isinstance(facts, Mapping) else {}
+    read_by_teacher = viewer_uid is not None and viewer_uid == result.get("user_uid")
+    name = facts.get("addressee_name" if read_by_teacher else "owner_name")
+    number = result.get("revision_number")
+    line = " · ".join(
+        part
+        for part in (
+            f"Revision {number}" if exercise_title and number else None,
+            (f"to {name}" if read_by_teacher else f"from {name}") if name else None,
+        )
+        if part
+    )
+    badges: list[FT] = [Badge("Revised Exercise", variant=BadgeT.primary)]
+    turned_in = facts.get("addressee_turned_in")
+    if isinstance(turned_in, bool):
+        text, variant = _REVISION_BADGE[(read_by_teacher, turned_in)]
+        badges.append(
+            Badge(
+                text,
+                variant=variant,
+                data_revision_state=REVISION_STATE_TURNED_IN if turned_in else REVISION_STATE_TO_DO,
+            )
+        )
+    instructions = str(result.get("instructions") or "")
+    if len(instructions) > 200:
+        instructions = instructions[:200] + "..."
+    items: list[FT] = [
+        Div(*badges, cls="flex flex-wrap items-center gap-2 mb-2"),
+        H4(exercise_title or result.get("title") or "Untitled", cls="font-bold text-lg"),
+    ]
+    if line:
+        items.append(P(line, cls="text-sm text-muted-foreground mt-1"))
+    if instructions:
+        items.append(P(instructions, cls="text-sm text-muted-foreground mt-2 leading-relaxed"))
+    href = entity_detail_href(EntityType.REVISED_EXERCISE.value, uid)
+    if href:
+        items.append(
+            Div(ButtonLink("View Details", href=href, cls=ButtonT.ghost, size="sm"), cls="mt-4")
+        )
+    return Div(Card(*items, cls=_CARD_CLS), data_revision_uid=uid)
+
+
+# boundary: a search result is a raw node dict, its fields polymorphic by domain
+def _render_result_card(result: Mapping[str, Any], viewer_uid: str | None = None) -> FT:
     """
     Render a single search result card with calm design.
 
@@ -1143,11 +1288,15 @@ def _render_result_card(result: Mapping[str, Any]) -> FT:
     - Generous padding
     - Clear typography
     - Minimal icons
+
+    A revised exercise draws its own card (``_render_revision_card``).
     """
     # ``_domain`` is an EntityType value everywhere (single vocabulary stamped
     # by every SearchRouter producer path) — feed it straight to the badge and
     # to entity_detail_href, THE entity_type → detail-URL mapping.
     domain = result.get("_domain", "unknown")
+    if domain == EntityType.REVISED_EXERCISE.value:
+        return _render_revision_card(result, viewer_uid)
     title = result.get("title", result.get("name", "Untitled"))
     uid = result.get("uid", "")
 
@@ -1192,12 +1341,7 @@ def _render_result_card(result: Mapping[str, Any]) -> FT:
             )
         )
 
-    return Div(
-        Card(
-            *card_body_items,
-            cls="bg-background shadow-xs hover:shadow-md transition-shadow border border-border p-6",
-        )
-    )
+    return Div(Card(*card_body_items, cls=_CARD_CLS))
 
 
 # boundary: a context's values are neighbour lists, counts, a flag and a state word

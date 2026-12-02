@@ -133,6 +133,11 @@ class FacetCount(BaseModel):
 #: library browse page depth; a search door clamps a caller's ``limit`` to it.
 SEARCH_LIMIT_MAX = 200
 
+#: The `/search` page's Progress facet: the words it sends for a revised exercise its
+#: addressee has not turned in against, and for one they have.
+REVISION_STATE_TO_DO = "to_do"
+REVISION_STATE_TURNED_IN = "turned_in"
+
 
 class SearchRequest(BaseModel):
     """
@@ -308,6 +313,21 @@ class SearchRequest(BaseModel):
     ready_to_review: bool = Field(
         default=False,
         description="Show mastered content due for review (graph pattern: MASTERED with decay)",
+    )
+
+    # ========================================================================
+    # REVISED EXERCISE PROGRESS (the /search page's Progress facet)
+    # ========================================================================
+
+    # A revision is turned in when an entry its addressee owns fulfils it; anyone
+    # else's turn-in (its owner may turn in too) does not count.
+    revision_to_do: bool = Field(
+        default=False,
+        description="Show revised exercises their addressee has not turned in against",
+    )
+    revision_turned_in: bool = Field(
+        default=False,
+        description="Show revised exercises their addressee has turned in against",
     )
 
     # ========================================================================
@@ -533,6 +553,8 @@ class SearchRequest(BaseModel):
             not_yet_viewed=self.not_yet_viewed,
             viewed_not_mastered=self.viewed_not_mastered,
             ready_to_review=self.ready_to_review,
+            revision_to_do=self.revision_to_do,
+            revision_turned_in=self.revision_turned_in,
         )
 
     def has_relationship_filters(self) -> bool:
@@ -551,6 +573,9 @@ class SearchRequest(BaseModel):
                 self.not_yet_viewed,
                 self.viewed_not_mastered,
                 self.ready_to_review,
+                # Revised exercise progress
+                self.revision_to_do,
+                self.revision_turned_in,
             ]
         )
 
@@ -689,6 +714,8 @@ class SearchRequest(BaseModel):
         enable_semantic_boost: str | None = None,
         enable_learning_aware: str | None = None,
         prefer_unmastered: str | None = None,
+        # A revised exercise's progress: "to_do" or "turned_in"; any other word is no filter
+        revision_state: str | None = None,
         # Pagination
         limit: int = 20,
         offset: int = 0,
@@ -769,6 +796,8 @@ class SearchRequest(BaseModel):
             enable_semantic_boost=_checkbox_to_bool(enable_semantic_boost),
             enable_learning_aware=_checkbox_to_bool(enable_learning_aware),
             prefer_unmastered=_checkbox_to_bool(prefer_unmastered),
+            revision_to_do=revision_state == REVISION_STATE_TO_DO,
+            revision_turned_in=revision_state == REVISION_STATE_TURNED_IN,
             user_uid=user_uid,
             limit=limit,
             offset=offset,

@@ -54,6 +54,10 @@ class RelationshipFilters:
     viewed_not_mastered: bool = False
     ready_to_review: bool = False
 
+    # Revised exercise progress: whether the revision's addressee has turned in
+    revision_to_do: bool = False
+    revision_turned_in: bool = False
+
     def has_any(self) -> bool:
         """True if at least one relationship filter is active."""
         return any(getattr(self, f.name) for f in fields(self))

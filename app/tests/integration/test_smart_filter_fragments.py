@@ -129,6 +129,27 @@ async def seeded_graph(neo4j_driver):
             MERGE (rtr:Entity:Ku {uid: $p + '.rtr'}) ON CREATE SET rtr.title = $p + '.rtr'
             MERGE (u)-[m:MASTERED]->(rtr)
             SET m.mastered_at = datetime() - duration({days: 60})
+
+            // revision_turned_in: a revision addressed to the user, who turned in against it
+            MERGE (rev_done:Entity:RevisedExercise {uid: $p + '.rev-done'})
+              ON CREATE SET rev_done.title = 'Revision 1', rev_done.entity_type = 'revised_exercise',
+                            rev_done.user_uid = o.uid, rev_done.student_uid = u.uid
+            MERGE (done_entry:Entity:UserEntry {uid: $p + '.rev-done-entry'})
+              ON CREATE SET done_entry.title = $p + '.rev-done-entry',
+                            done_entry.entity_type = 'user_entry', done_entry.user_uid = u.uid
+            MERGE (u)-[:OWNS]->(done_entry)
+            MERGE (done_entry)-[:FULFILLS_REVISED_EXERCISE]->(rev_done)
+
+            // revision_to_do: a revision addressed to the user whose one turn-in is its
+            // owner's (the turn-in door admits a revision's owner too)
+            MERGE (rev_todo:Entity:RevisedExercise {uid: $p + '.rev-todo'})
+              ON CREATE SET rev_todo.title = 'Revision 1', rev_todo.entity_type = 'revised_exercise',
+                            rev_todo.user_uid = o.uid, rev_todo.student_uid = u.uid
+            MERGE (owner_entry:Entity:UserEntry {uid: $p + '.rev-owner-entry'})
+              ON CREATE SET owner_entry.title = $p + '.rev-owner-entry',
+                            owner_entry.entity_type = 'user_entry', owner_entry.user_uid = o.uid
+            MERGE (o)-[:OWNS]->(owner_entry)
+            MERGE (owner_entry)-[:FULFILLS_REVISED_EXERCISE]->(rev_todo)
             """,
             user=USER,
             other=OTHER,
@@ -158,7 +179,13 @@ _CASES = [
     ("not_yet_viewed", ".nyv"),
     ("viewed_not_mastered", ".vnm"),
     ("ready_to_review", ".rtr"),
+    ("revision_turned_in", ".rev-done"),
+    ("revision_to_do", ".rev-todo"),
 ]
+
+# A revision's progress reads its addressee's turn-in, not the reader: the same to the
+# student and to the teacher who sent it.
+_ADDRESSEE_FLAGS = frozenset({"revision_turned_in", "revision_to_do"})
 
 
 async def test_cases_cover_every_filter_flag() -> None:
@@ -176,7 +203,8 @@ async def test_filter_matches_its_seeded_pattern(neo4j_driver, flag: str, suffix
 
 @pytest.mark.parametrize(
     ("flag", "suffix"),
-    [(f, s) for f, s in _CASES if f != "not_yet_viewed"],  # not_yet_viewed matches any stranger
+    # not_yet_viewed matches any stranger; a revision's progress is no reader's
+    [(f, s) for f, s in _CASES if f != "not_yet_viewed" and f not in _ADDRESSEE_FLAGS],
 )
 async def test_filter_is_user_scoped(neo4j_driver, flag: str, suffix: str) -> None:
     fragment = _fragment(flag)
@@ -200,3 +228,21 @@ async def test_applied_in_tasks_survives_string_updated_at(neo4j_driver) -> None
     fragment = _fragment("applied_in_tasks")
     assert "datetime(task.updated_at)" in fragment
     assert await _matches(neo4j_driver, fragment, _PREFIX + ".at", USER)
+
+
+@pytest.mark.parametrize(
+    ("flag", "matches", "misses"),
+    [
+        ("revision_turned_in", ".rev-done", ".rev-todo"),
+        ("revision_to_do", ".rev-todo", ".rev-done"),
+    ],
+)
+async def test_a_revisions_progress_counts_its_addressees_turn_in_alone(
+    neo4j_driver, flag: str, matches: str, misses: str
+) -> None:
+    """`.rev-todo`'s one turn-in is its owner's: it is still to do, and not turned in —
+    for the student and for the teacher reading it alike."""
+    fragment = _fragment(flag)
+    for reader in (USER, OTHER):
+        assert await _matches(neo4j_driver, fragment, _PREFIX + matches, reader), (flag, reader)
+        assert not await _matches(neo4j_driver, fragment, _PREFIX + misses, reader), (flag, reader)

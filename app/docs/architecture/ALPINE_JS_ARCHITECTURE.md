@@ -2,7 +2,7 @@
 related_skills:
 - chartjs
 - ui-browser
-updated: 2026-11-03
+updated: 2026-12-02
 ---
 # Alpine.js Architecture
 ## Related Skills
@@ -177,7 +177,8 @@ construction, so the markup disables whichever is not in use; see
 - `isKnowledgeMode` - a NOUS topic is chosen; drives the four knowledge filters
 - `knowledgeFilterGroups` - which groups those are, read from the `'ku'` entry of
   `entityTypeFilters` (the map, not the dropdown vocabulary — Ku has no Type option)
-- `showContextFilters` / `contextFilterLabel` - Tier 2 filters, for **either** scope
+- `showContextFilters` / `contextFilterLabel` - Tier 2 filters, for **either** scope; the
+  label reads "Revision Filters" for revised exercises (the `'revision'` marker group)
 - `hasActiveFilters` - any facet or entity type active
 
 **Methods:**

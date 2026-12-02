@@ -26,12 +26,18 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ._helpers import CURRICULUM_COMPOSITION_EDGES
+from core.models.relationship_names import RelationshipName
+
+from ._helpers import CURRICULUM_COMPOSITION_EDGES, validate_identifier
 
 if TYPE_CHECKING:
     from core.models.relationship_filters import RelationshipFilters
 
-__all__ = ["build_relationship_filter_fragments"]
+__all__ = ["build_addressee_turned_in", "build_relationship_filter_fragments"]
+
+_FULFILLS = (
+    f"{RelationshipName.FULFILLS_EXERCISE.value}|{RelationshipName.FULFILLS_REVISED_EXERCISE.value}"
+)
 
 
 # Pattern 1: Ready to learn (all prerequisites mastered)
@@ -128,6 +134,27 @@ _READY_TO_REVIEW = """EXISTS {
 }"""
 
 
+def build_addressee_turned_in(entity_alias: str = "entity") -> str:
+    """Whether the entity's ADDRESSEE has turned in against it, as a boolean expression.
+
+    True when an entry its addressee owns (``user_uid`` = the entity's ``student_uid``)
+    fulfils it — by ``FULFILLS_REVISED_EXERCISE``, or by ``FULFILLS_EXERCISE`` when the
+    revision's own exercise is gone. Anyone else's turn-in does not count: the turn-in
+    door admits a revision's owner too. The same rule decides a revision's pending
+    state in the user context's revised-exercise read.
+    """
+    validate_identifier(entity_alias, context="entity alias")
+    return (
+        f"EXISTS {{ MATCH (turn_in:Entity)-[:{_FULFILLS}]->({entity_alias}) "
+        f"WHERE turn_in.user_uid = {entity_alias}.student_uid }}"
+    )
+
+
+# Revised exercise progress: the addressee has not turned in / has turned in.
+_REVISION_TO_DO = f"(entity.student_uid IS NOT NULL AND NOT {build_addressee_turned_in()})"
+_REVISION_TURNED_IN = build_addressee_turned_in()
+
+
 def build_relationship_filter_fragments(filters: RelationshipFilters) -> list[str]:
     """Map active relationship-filter flags to Cypher WHERE-clause fragments.
 
@@ -154,5 +181,7 @@ def build_relationship_filter_fragments(filters: RelationshipFilters) -> list[st
         (filters.not_yet_viewed, _NOT_YET_VIEWED),
         (filters.viewed_not_mastered, _VIEWED_NOT_MASTERED),
         (filters.ready_to_review, _READY_TO_REVIEW),
+        (filters.revision_to_do, _REVISION_TO_DO),
+        (filters.revision_turned_in, _REVISION_TURNED_IN),
     ]
     return [fragment for active, fragment in ordered if active]
