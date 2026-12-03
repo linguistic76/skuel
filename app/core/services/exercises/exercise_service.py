@@ -48,12 +48,12 @@ if TYPE_CHECKING:
 # boundary: neo4j-record — a raw driver row, genuinely heterogeneous: an
 # ``exercise`` Node under one key plus flat scalar status columns under the
 # rest. No narrower type describes both halves, and coercing here would change
-# what the three callers have always emitted.
+# what the two callers have always emitted.
 def _to_status_row(record: Mapping[str, Any]) -> ExerciseStatusRow:
     """Flatten one backend status record into an ``ExerciseStatusRow``.
 
-    The three ``*_with_status`` backend queries all return the same shape — an
-    ``exercise`` node plus flat status columns — so one reader serves them all.
+    The two ``*_with_status`` backend queries return the same shape — an
+    ``exercise`` node plus flat status columns — so one reader serves both.
     Backend: ExerciseBackend's shared ``_exercise_status_tail``.
     """
     props = dict(record["exercise"])
@@ -68,6 +68,7 @@ def _to_status_row(record: Mapping[str, Any]) -> ExerciseStatusRow:
         "has_report": bool(record.get("has_report", False)),
         "report_uid": record.get("report_uid"),
         "report_outcome": record.get("report_outcome"),
+        "revision_uid": record.get("revision_uid"),
         "has_in_progress": bool(record.get("has_in_progress", False)),
         "in_progress_uid": record.get("in_progress_uid"),
     }
@@ -174,9 +175,10 @@ class ExerciseService(BaseService[ExerciseBackendOperations, Exercise]):
         """Get exercises with submission + report status for the library exercises tab.
 
         The exercises hanging from the PathSteps the learner is in progress on
-        (``IN_PROGRESS`` → ``HAS_EXERCISE``), each enriched with has_submission,
-        submission_uid, submission_status, has_report, report_uid, report_outcome,
-        and the vault living channel's has_in_progress / in_progress_uid
+        (``IN_PROGRESS`` → ``HAS_EXERCISE``), each enriched with the learner's newest
+        turn-in on it (has_submission, submission_uid, submission_status), that turn-in's
+        own newest report (has_report, report_uid, report_outcome), the revision answering
+        it (revision_uid), and the vault living channel's has_in_progress / in_progress_uid
         (declared-intent entry, no turn-in edge — "exercise in progress").
         ``None`` for ``limit`` returns all of them.
 
@@ -195,8 +197,9 @@ class ExerciseService(BaseService[ExerciseBackendOperations, Exercise]):
     ) -> Result[list[ExerciseStatusRow]]:
         """Get exercises linked to a specific PathStep with submission/feedback status.
 
-        Used by the PathStep detail page to render exercises with status pills
-        and contextual action links (Submit / View Submission / View Report).
+        Used by the PathStep detail page to render each exercise's pill and action link
+        (``ui/learning_loop/exercise_status.py``); the same shape as
+        ``get_student_exercises_with_status``.
         """
         result = await self.backend.get_ps_exercises_with_status(ps_uid, user_uid)
         if result.is_error:

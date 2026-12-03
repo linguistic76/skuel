@@ -11,6 +11,9 @@ See: /docs/decisions/ADR-054-user-entry-unified-submissions.md
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import assert_never
+
+from core.models.enums.entity_enums import EntityStatus
 
 
 class Pipeline(StrEnum):
@@ -304,3 +307,69 @@ class ExchangeStatus(StrEnum):
             ExchangeStatus.FEEDBACK_RECEIVED: "bg-emerald-100 dark:bg-emerald-400/10 text-emerald-800 dark:text-emerald-300",
             ExchangeStatus.REVISION_REQUESTED: "bg-orange-100 dark:bg-orange-400/10 text-orange-800 dark:text-orange-300",
         }[self]
+
+
+class ExerciseStanding(StrEnum):
+    """
+    Where a learner's work on one exercise stands: the pill on the exercise lists.
+
+    Derived per (learner, exercise) row of the PathStep page's exercise list and
+    ``/library/exercises``, never stored. It reads the learner's NEWEST turn-in on the
+    exercise by the GradeBook line's own rule (``ExchangeStatus.derive`` over that turn-in's
+    status and whether a report stands on it), so the pill and the GradeBook line agree, with
+    one state of its own: APPROVED, the newest turn-in ``completed`` while a revision answers
+    it. From ``revision_requested`` only the approve door writes ``completed``, so that pair is
+    the teacher accepting the work instead of a resubmission; the GradeBook line says
+    "Feedback received" for it. With no turn-in, a draft naming the exercise (a living entry)
+    is IN_PROGRESS: a turn-in outranks a draft.
+
+        NOT_SUBMITTED       — no turn-in and no draft
+        IN_PROGRESS         — a draft, no turn-in
+        SUBMITTED           — the newest turn-in waits on its reviewer, or asks none
+        FEEDBACK_AVAILABLE  — a report stands on the newest turn-in
+        REVISION_REQUESTED  — the newest turn-in waits on the student
+        APPROVED            — the teacher approved the newest turn-in a revision answers
+    """
+
+    NOT_SUBMITTED = "not_submitted"
+    IN_PROGRESS = "in_progress"
+    SUBMITTED = "submitted"
+    FEEDBACK_AVAILABLE = "feedback_available"
+    REVISION_REQUESTED = "revision_requested"
+    APPROVED = "approved"
+
+    @classmethod
+    def derive(
+        cls,
+        *,
+        has_submission: bool,
+        submission_status: str | None,
+        has_report: bool,
+        answered_by_revision: bool,
+        has_in_progress: bool,
+    ) -> ExerciseStanding:
+        """The pill's one derivation, over the newest turn-in and the newest draft.
+
+        Args:
+            has_submission: The learner has a turn-in on the exercise.
+            submission_status: The newest turn-in's status.
+            has_report: A report stands on the newest turn-in (its own, never another's).
+            answered_by_revision: A revision answers the newest turn-in.
+            has_in_progress: A draft names the exercise.
+        """
+        if has_submission:
+            if submission_status == EntityStatus.COMPLETED and answered_by_revision:
+                return cls.APPROVED
+            exchange = ExchangeStatus.derive(submission_status, has_report=has_report)
+            match exchange:
+                case ExchangeStatus.REVISION_REQUESTED:
+                    return cls.REVISION_REQUESTED
+                case ExchangeStatus.FEEDBACK_RECEIVED:
+                    return cls.FEEDBACK_AVAILABLE
+                case ExchangeStatus.WAITING:
+                    return cls.SUBMITTED
+                case _ as unreachable:
+                    assert_never(unreachable)
+        if has_in_progress:
+            return cls.IN_PROGRESS
+        return cls.NOT_SUBMITTED

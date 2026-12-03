@@ -1,6 +1,6 @@
 ---
 title: UI Component Patterns
-updated: '2026-12-02'
+updated: '2026-12-03'
 category: patterns
 related_skills:
   - accessibility-guide
@@ -833,7 +833,7 @@ EmptyState(title="No habits for today!", icon="🎉")
 
 The PS detail page (`ui/explore/ps_detail.py`, `_learning_loop_section`) HTMX-loads two of the `/learning-loop/ps/{ps_uid}/*` fragment routes for a signed-in user: `/exercises` and `/submissions-and-feedback` (`create_learning_loop_fragment_routes` in `learning_loop_routes.py`). Renderers in `ui/learning_loop/`:
 
-- `exercise_status.py` — `render_exercise_list()`, status pills (`_STATUS_PILL`), action links with `from_ps` context. Shared with Library exercises tab (`/library/exercises`).
+- `exercise_status.py` — `render_exercise_list()`, the pill (`ExerciseStanding`, its words in `EXERCISE_STANDING_WORDS`), action links with `from_ps` context. Shared with Library exercises tab (`/library/exercises`).
 - `submissions_section.py` — `render_ps_submissions_and_feedback()` (what the fragment returns) composes `render_ps_submissions()` — submission rows with status badges — and `render_ps_feedback()`.
 - `feedback_section.py` — `render_ps_feedback()` — feedback rows with outcome badges, filters to submissions with reports.
 

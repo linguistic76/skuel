@@ -640,7 +640,7 @@ endpoints lazy-load into the page:
 
 | Section | Endpoint | What It Shows |
 |---|---|---|
-| **Exercises** | `GET /learning-loop/ps/{ps_uid}/exercises` | Exercises linked via `HAS_EXERCISE`, with status pills (Not Submitted / Submitted / Feedback Available / Revision Requested) and contextual action links |
+| **Exercises** | `GET /learning-loop/ps/{ps_uid}/exercises` | Exercises linked via `HAS_EXERCISE`, each with a pill and an action link: `ExerciseStanding`, read from the learner's newest turn-in by the GradeBook line's own rule (`ExchangeStatus.derive`) — Revision Requested (→ the revision answering it), Feedback Available (→ that turn-in's own report), Submitted (→ the turn-in), Approved (→ the approved work, a turn-in the teacher approved while a revision answers it), In Progress (→ the draft), Not Submitted (→ the Submit page). One statement. ([ROUTE_MAP § `/library`](../ui/ROUTE_MAP.md#library)) |
 | **My Submissions & Feedback** | `GET /learning-loop/ps/{ps_uid}/submissions-and-feedback` | User's submissions discovered via `Interaction -[:INTERACTION_DURING]-> PathStep`, with status badges, outcome badges (Approved / Revision Requested), and links to view submission or feedback |
 | **Embedded Forms** | `GET /learning-loop/ps/{ps_uid}/forms` | FormTemplates embedded in this PathStep, with inline submit (`POST /learning-loop/ps/{ps_uid}/forms/{template_uid}/submit`) |
 

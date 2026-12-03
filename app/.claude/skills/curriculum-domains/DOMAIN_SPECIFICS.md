@@ -205,7 +205,7 @@ A learning path is authored in the content vault (`connections.contains_steps` w
 - `get_required_knowledge(exercise_uid)` — all Kus required by this exercise (the daily plan)
 - `get_required_knowledge_for_user(exercise_uid, user_uid)` — the same through the declared audience (`GET /api/exercises/required-knowledge`); a uid naming nothing is not-found
 - `get_exercises_for_curriculum(curriculum_uid, user_uid)` — reverse lookup, a listing (drafts unlisted)
-- `get_student_exercises_with_status(...)` / `get_exercises_for_path_step_with_status(...)` — the exercises of the steps the learner is on, with submission status
+- `get_student_exercises_with_status(...)` / `get_exercises_for_path_step_with_status(...)` — the exercises of the steps the learner is on (and of one step), each with the learner's newest turn-in, that turn-in's own report and the revision answering it: the pill's row (`ExerciseStatusRow`, `ExerciseStanding`)
 - `get_exercises_for_path_steps(...)`, `get_actionable_exercises_for_user(...)`, `get_pending_revisions_for_user(...)`
 
 **Key Relationships:**

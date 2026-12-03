@@ -25,7 +25,7 @@ Every enum lives in exactly one file. The `__init__.py` re-exports all public en
 | `choice_enums.py` | Decision types | ChoiceType |
 | `event_enums.py` | Event domain classification | EventType |
 | `principle_enums.py` | Principle classification and alignment | PrincipleCategory, PrincipleSource, PrincipleStrength, AlignmentLevel, TriggerType, PrincipleLinkType |
-| `pipeline.py` | User entry processing dispatch + report provenance (ADR-054, supersede ProcessorType) | Pipeline, ReportSource |
+| `pipeline.py` | User entry processing dispatch + report provenance (ADR-054, supersede ProcessorType), the GradeBook line's status and the exercise pill derived from it | Pipeline, JeUse, ProcessingMode, ReportSource, ExchangeStatus, ExerciseStanding |
 | `user_entry_enums.py` | User entry (submissions/journal) processing and report periods | SubmissionModality, ExerciseScope, EnrichmentMode, ProgressDepth, ReportPeriodKind |
 | `curriculum_enums.py` | Learning path and step types | LpType, StepDifficulty |
 | `lifepath_enums.py` | Vision theme classification | ThemeCategory |
@@ -321,12 +321,14 @@ CompletionStatus has dynamic methods: `counts_as_success()` (DONE and PARTIAL co
 
 AlignmentLevel has `to_score()` / `from_score()` methods for the dual-track assessment pattern, and `get_color()` for UI rendering (green/yellow/red).
 
-**Submissions + Reports** (`pipeline.py` for `Pipeline`/`ReportSource`; `user_entry_enums.py` for the rest):
+**Submissions + Reports** (`pipeline.py` for `Pipeline`/`ReportSource`/`ExchangeStatus`/`ExerciseStanding`; `user_entry_enums.py` for the rest):
 
 | Enum | Values | Purpose |
 |------|--------|---------|
 | Pipeline | NONE, TRANSCRIBE, TRANSCRIBE_AND_STRUCTURE, LLM_SUMMARY, EXTRACT_ACTIVITIES, TEACHER_REVIEW | User entry processing dispatch. Replaces ProcessorType. |
 | ReportSource | HUMAN, LLM, HYBRID, AUTOMATIC | Provenance of a report. Replaces ProcessorType. |
+| ExchangeStatus | WAITING, FEEDBACK_RECEIVED, REVISION_REQUESTED | Where one (student, exercise) exchange stands — the GradeBook line's status, derived from the latest entry's status and whether a report stands on it (`derive`), never stored. |
+| ExerciseStanding | NOT_SUBMITTED, IN_PROGRESS, SUBMITTED, FEEDBACK_AVAILABLE, REVISION_REQUESTED, APPROVED | The exercise lists' pill (the PathStep page, `/library/exercises`): `derive` reads the newest turn-in by `ExchangeStatus.derive`, APPROVED when it is `completed` and a revision answers it, IN_PROGRESS for a draft with no turn-in. Its words live in `ui/learning_loop/exercise_status.py`. |
 | SubmissionModality | FILE_UPLOAD, STRUCTURED_FORM | Submission format: file upload vs inline form. Set on `Exercise.expected_modality` (auto-derived from `form_schema`) and `UserEntry.modality` (set at creation). Orthogonal to `Pipeline` (what processes) — modality is *how* the submission was created. |
 | ExerciseScope | CURRICULUM | The vault grammar's `scope:` on an exercise — CURRICULUM is the one scope (ADR-091 S4); ingestion refuses any other value. |
 | EnrichmentMode | ACTIVITY_TRACKING, IDEA_ARTICULATION, CRITICAL_THINKING | Journal LLM processing strategy. Used on `Exercise.enrichment_mode` and `UserEntry.enrichment_mode`. Maps to prompt templates via `InstructionResolver._MODE_TEMPLATE_MAP`. |

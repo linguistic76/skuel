@@ -102,11 +102,17 @@ below. The `forms` fragments are registered in `learning_loop_routes.py`
 
 Renderers in `ui/learning_loop/` (`exercise_status.py`, `submissions_section.py`, `feedback_section.py`,
 `embedded_forms.py`). Exercise status helpers shared with Library exercises tab (`/library/exercises`).
-Status pills follow loop-phase precedence: report > turn-in > declared intent > nothing
-(Feedback Available / Revision Requested > Submitted > In Progress > Not Submitted). "In Progress"
+The pill is `ExerciseStanding` (`core/models/enums/pipeline.py`), read from the learner's NEWEST
+turn-in on the exercise by the GradeBook line's own rule (`ExchangeStatus.derive` over its status
+and whether a report stands on it — that turn-in's own newest report, never another turn-in's):
+Revision Requested ("View Revision →", the revision answering the turn-in) > Feedback Available
+("View Report →") > Submitted ("View Submission →"), plus Approved ("View Submission →", the
+approved work) when the turn-in is `completed` and a revision answers it. With no turn-in, In
+Progress ("View Entry →") > Not Submitted ("Submit →"): a turn-in outranks a draft. "In Progress"
 is the vault living entry's `fulfills_exercise_uid` intent property with no `FULFILLS_EXERCISE`
 edge (`has_in_progress` / `in_progress_uid` on `ExerciseStatusRow`); its action link opens the
-living entry at `/gradebook/{uid}`.
+living entry at `/gradebook/{uid}`. The pill and the GradeBook line agree on every exercise both
+draw, but approved work (the line's "Feedback received") — `tests/integration/test_exercise_pill.py`.
 
 Forms are linked to PathSteps via `(PathStep)-[:EMBEDS_FORM]->(FormTemplate)`, authored in the content vault as an
 Edge YAML file (`relationship: EMBEDS_FORM`, ADR-091). The (staged) forms fragment returns an empty `<div>` when no

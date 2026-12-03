@@ -31,6 +31,7 @@ from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import RevisionBasis
 from core.models.enums.metadata_enums import SearchVisibility
+from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.pipeline import Pipeline
 from core.models.exercises.exercise import Exercise
 from core.models.exercises.revised_exercise import RevisedExercise
@@ -75,8 +76,14 @@ def _exercise_status_tail(*, order_by: str, limit_clause: str = "") -> str:
     to produce an ``ExerciseStatusRow``-compatible projection. The tail resolves,
     per exercise:
 
-    - ``latest_sub`` / ``latest_report`` — the learner's newest frozen turn-in
-      (``FULFILLS_EXERCISE`` edge) and the report on it.
+    - ``latest_sub`` — the learner's newest frozen turn-in (``FULFILLS_EXERCISE``
+      edge; a turn-in against a revision carries it too), newest by ``created_at``,
+      a tie broken by uid as the GradeBook line breaks it;
+    - ``latest_report`` — THAT turn-in's own newest report with an outcome, or none:
+      never another turn-in's. The GradeBook line counts the same reports (a journal
+      reflection carries no outcome), so the pill's rule reads what the line reads;
+    - ``answering_revision`` — the newest revision answering that turn-in, through a
+      report on it (``RESPONDS_TO_REPORT`` → ``REPORT_FOR``), a tie broken by uid;
     - ``latest_living`` — the newest vault living entry: an owned UserEntry whose
       ``fulfills_exercise_uid`` names the exercise but which carries NO
       ``FULFILLS_EXERCISE`` edge (the edge is exclusive to frozen turn-in copies,
@@ -86,20 +93,32 @@ def _exercise_status_tail(*, order_by: str, limit_clause: str = "") -> str:
         order_by: Cypher expression for the final ORDER BY.
         limit_clause: ``"LIMIT $limit"`` or ``""``.
     """
+    owns = RelationshipName.OWNS
+    fulfills = RelationshipName.FULFILLS_EXERCISE
+    entity = NeoLabel.ENTITY.value
+    report_label = f"{entity}:{NeoLabel.ENTRY_REPORT.value}"
+    revision_label = f"{entity}:{NeoLabel.REVISED_EXERCISE.value}"
     return f"""
-            OPTIONAL MATCH (user)-[:{RelationshipName.OWNS}]->(sub:Entity)-[:{RelationshipName.FULFILLS_EXERCISE}]->(exercise)
-            OPTIONAL MATCH (report:Entity)-[:{RelationshipName.REPORT_FOR}]->(sub)
-            WITH user, exercise, sub, report
-            ORDER BY datetime(sub.created_at) DESC
-            WITH user, exercise,
-                 collect(sub)[0] AS latest_sub,
-                 collect(report)[0] AS latest_report
-            OPTIONAL MATCH (user)-[:{RelationshipName.OWNS}]->(living:Entity {{entity_type: 'user_entry'}})
+            OPTIONAL MATCH (user)-[:{owns}]->(sub:{entity})-[:{fulfills}]->(exercise)
+            WITH user, exercise, sub
+            ORDER BY datetime(sub.created_at) DESC, sub.uid
+            WITH user, exercise, collect(sub)[0] AS latest_sub
+            OPTIONAL MATCH (report:{report_label})-[:{RelationshipName.REPORT_FOR}]->(latest_sub)
+            WHERE report.assessment_outcome IS NOT NULL
+            WITH user, exercise, latest_sub, report
+            ORDER BY datetime(report.created_at) DESC, report.uid DESC
+            WITH user, exercise, latest_sub, collect(report)[0] AS latest_report
+            OPTIONAL MATCH (answering:{revision_label})-[:{RelationshipName.RESPONDS_TO_REPORT}]->(:{report_label})-[:{RelationshipName.REPORT_FOR}]->(latest_sub)
+            WITH user, exercise, latest_sub, latest_report, answering
+            ORDER BY datetime(answering.created_at) DESC, answering.uid DESC
+            WITH user, exercise, latest_sub, latest_report,
+                 collect(answering)[0] AS answering_revision
+            OPTIONAL MATCH (user)-[:{owns}]->(living:{entity} {{entity_type: 'user_entry'}})
             WHERE living.fulfills_exercise_uid = exercise.uid
-              AND NOT (living)-[:{RelationshipName.FULFILLS_EXERCISE}]->(:Entity)
-            WITH exercise, latest_sub, latest_report, living
+              AND NOT (living)-[:{fulfills}]->(:{entity})
+            WITH exercise, latest_sub, latest_report, answering_revision, living
             ORDER BY datetime(living.updated_at) DESC
-            WITH exercise, latest_sub, latest_report,
+            WITH exercise, latest_sub, latest_report, answering_revision,
                  collect(living)[0] AS latest_living
             RETURN exercise,
                    latest_sub.uid AS submission_uid,
@@ -108,6 +127,7 @@ def _exercise_status_tail(*, order_by: str, limit_clause: str = "") -> str:
                    latest_report.uid AS report_uid,
                    latest_report.assessment_outcome AS report_outcome,
                    latest_report IS NOT NULL AS has_report,
+                   answering_revision.uid AS revision_uid,
                    latest_living.uid AS in_progress_uid,
                    latest_living IS NOT NULL AS has_in_progress
             ORDER BY {order_by}
