@@ -685,10 +685,10 @@ _update_intents = (
 
 ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
     "docs/TROUBLESHOOTING.md": {
-        (132, "daisy_components"): Allow(_trouble, hits=2),
-        (134, "daisy_components"): Allow(_trouble),
-        (139, "daisy_components"): Allow(_trouble),
-        (139, "from ui.daisy_components import"): Allow(_trouble),
+        (138, "daisy_components"): Allow(_trouble, hits=2),
+        (140, "daisy_components"): Allow(_trouble),
+        (145, "daisy_components"): Allow(_trouble),
+        (145, "from ui.daisy_components import"): Allow(_trouble),
     },
     "docs/architecture/ASKESIS_ARCHITECTURE.md": {
         (463, "activity_rich"): Allow(_askesis_arch),

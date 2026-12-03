@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-02
+updated: 2026-12-03
 ---
 
 # SKUEL Troubleshooting Guide
@@ -113,6 +113,12 @@ if services.tasks:
 **404 Not Found**: Route doesn't exist
 - **Meaning**: ❌ Route was never registered in bootstrap
 - **Action**: Check route registration in `bootstrap.py`
+
+These are the answers to `curl` (it sends `Accept: */*`). A browser opening the same address is a
+page navigation and is shown a page instead: the sign-in page (303 to `/login?next=…`) where curl
+gets 401, the Page Not Found page (still a real 404) where curl gets 404. Read the status, not the
+page: the status handlers are `adapters/inbound/status_pages.py` ([ERROR_HANDLING.md § Status
+handlers](patterns/ERROR_HANDLING.md#status-handlers-what-a-raised-refusal-is-answered)).
 
 **Quick Test**:
 ```bash

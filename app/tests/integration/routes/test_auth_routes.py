@@ -309,9 +309,10 @@ class TestRedirectBehavior:
     handlers, never a restated constant."""
 
     @staticmethod
-    def _authenticated_request(is_admin: bool):
+    def _authenticated_request(is_admin: bool, query: dict[str, str] | None = None):
         return SimpleNamespace(
-            session={"user_uid": seed_user_uid("x"), "session_token": "tok", "is_admin": is_admin}
+            session={"user_uid": seed_user_uid("x"), "session_token": "tok", "is_admin": is_admin},
+            query_params=query or {},
         )
 
     @pytest.mark.parametrize("path", ["/login", "/register", "/reset-password"])
@@ -322,6 +323,16 @@ class TestRedirectBehavior:
         response = _handlers()[path, "GET"](request=self._authenticated_request(is_admin))
         assert response.status_code == 303
         assert response.headers["location"] == "/today"
+
+    @pytest.mark.parametrize(
+        ("next_value", "landing"), [("/tasks?tab=2", "/tasks?tab=2"), ("//evil.example", "/today")]
+    )
+    def test_the_sign_in_page_sends_an_authenticated_visitor_on_to_a_local_return_address(
+        self, next_value: str, landing: str
+    ) -> None:
+        request = self._authenticated_request(False, {"next": next_value})
+        response = _handlers()["/login", "GET"](request=request)
+        assert (response.status_code, response.headers["location"]) == (303, landing)
 
     async def test_logout_redirects_to_login(self) -> None:
         request = SimpleNamespace(session={}, client=None, headers={})

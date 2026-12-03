@@ -514,9 +514,13 @@ def create_user_entry_ui_routes(
 
     @rt("/submit/journals/{uid}/download")
     async def download_journal(request: Request, uid: str) -> FT | FileResponse:
-        """Ownership-verified download of a journal entry's source file."""
+        """Ownership-verified download of a journal entry's source file.
+
+        The sign-in check sits outside the safety net, so a signed-out caller is answered as
+        every page answers one (a page navigation is sent to sign in, anything else gets 401).
+        """
+        user_uid = require_authenticated_user(request)
         try:
-            user_uid = require_authenticated_user(request)
             entry_result = require_found(
                 await orchestrator.get_entry(uid, user_uid), "UserEntry", uid
             )

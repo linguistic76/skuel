@@ -34,6 +34,7 @@ from adapters.inbound.auth import (
     clear_current_user,
     get_current_user,
     is_authenticated,
+    local_return_path,
     set_current_user,
 )
 from adapters.inbound.csrf import csrf_protected
@@ -266,16 +267,22 @@ def create_auth_ui_routes(
     def login_page(
         request: Request,
     ) -> HTMLResponse | RedirectResponse:
-        """Show login page"""
-        # If already logged in, redirect to the landing
-        if is_authenticated(request):
-            return RedirectResponse("/today", status_code=303)
+        """The sign-in page; a reader already signed in goes on to ``next`` or the landing.
 
-        # no-store: the hidden csrf_token must always reflect the current
-        # cookie. A cached copy of this page with a stale token would cause
-        # the mismatch we just debugged.
+        ``next`` (the address a signed-out page navigation asked for) is judged by
+        ``local_return_path``: a path on this site rides the form as a hidden field and the
+        sign-in returns there; anything else is dropped.
+        """
+        next_path = local_return_path(request.query_params.get("next"))
+        if is_authenticated(request):
+            return RedirectResponse(next_path or "/today", status_code=303)
+
+        # no-store: the hidden csrf_token must always reflect the current cookie; a cached
+        # copy of this page with a stale token fails the CSRF check on submit.
         return HTMLResponse(
-            to_xml(AuthPage(AuthComponents.render_login_page(), title="Sign In")),
+            to_xml(
+                AuthPage(AuthComponents.render_login_page(next_path=next_path), title="Sign In")
+            ),
             headers={"Cache-Control": "no-store"},
         )
 
@@ -286,6 +293,8 @@ def create_auth_ui_routes(
         """Process login with graph-native auth"""
         try:
             form_data = await request.form()
+            # The hidden field is a value the browser sent back: judged again, as it arrived.
+            next_path = local_return_path(form_data.get("next"))
 
             # Validate form data via Pydantic
             try:
@@ -296,14 +305,15 @@ def create_auth_ui_routes(
             except ValidationError as e:
                 error_msg = _first_validation_error(e)
                 return AuthPage(
-                    AuthComponents.render_login_page(error_message=error_msg), title="Sign In"
+                    AuthComponents.render_login_page(error_message=error_msg, next_path=next_path),
+                    title="Sign In",
                 )
 
             # Check if graph_auth service is available
             if not graph_auth:
                 return AuthPage(
                     AuthComponents.render_login_page(
-                        error_message="Authentication service unavailable"
+                        error_message="Authentication service unavailable", next_path=next_path
                     ),
                     title="Sign In",
                 )
@@ -317,7 +327,7 @@ def create_auth_ui_routes(
                 if user_result.is_error or not user_result.value:
                     return AuthPage(
                         AuthComponents.render_login_page(
-                            error_message="Invalid username or password"
+                            error_message="Invalid username or password", next_path=next_path
                         ),
                         title="Sign In",
                     )
@@ -339,7 +349,9 @@ def create_auth_ui_routes(
                 error = auth_result.expect_error()
                 logger.warning(f"Login failed for {email}: {error.message}")
                 return AuthPage(
-                    AuthComponents.render_login_page(error_message=error.display_message),
+                    AuthComponents.render_login_page(
+                        error_message=error.display_message, next_path=next_path
+                    ),
                     title="Sign In",
                 )
 
@@ -365,7 +377,7 @@ def create_auth_ui_routes(
                 f"User logged in: {email} ({session_data['user_uid']}) "
                 f"(admin={is_admin}, teacher={user.is_teacher()})"
             )
-            return RedirectResponse("/today", status_code=303)
+            return RedirectResponse(next_path or "/today", status_code=303)
 
         except Exception as e:  # safety-net: HTTP error boundary
             logger.error(f"Login error: {e}", exc_info=True)

@@ -1,6 +1,6 @@
 ---
 title: Error Handling Architecture
-updated: '2026-12-02'
+updated: '2026-12-03'
 category: patterns
 related_skills:
 - result-pattern
@@ -258,7 +258,7 @@ header carries it too. The developer text goes to the logs, or into `technical_d
 - Rich error information with ErrorContext
 - Prevents double-wrapping
 
-### 2. Error Boundary Utilities (`/adapters/inbound/boundary.py` + `/adapters/inbound/boundary.py`)
+### 2. Error Boundary Utilities (`/adapters/inbound/boundary.py` + `/core/utils/error_boundary.py`)
 ```python
 # Decorator for routes - converts Result to HTTP
 @boundary_handler(success_status=200)
@@ -281,6 +281,33 @@ return require_found(await service.get(uid), "Entity", uid)  # error check + Non
 # Overloaded: accepts Result[T | None] (backend-style) and Result[T] (service-style).
 # Keep it on the non-nullable shape too — defense in depth at the boundary.
 ```
+
+#### Status handlers: what a raised refusal is answered
+
+A raised `HTTPException` is answered by the handler registered for its status code. The app
+registers two kinds, both in `_create_web_app` (`scripts/dev/bootstrap.py`): the 400 guard
+(`install_malformed_body_guard`, a body FastHTML could not read answered in the validation
+shape) and the status pages (`install_status_pages`, `/adapters/inbound/status_pages.py`):
+
+| Status | Raised by | A page navigation is shown | Every other request |
+|---|---|---|---|
+| 404 | the router (no route owns the address), a missing `/static` file, a path parameter FastHTML cannot cast, a handler's own `HTTPException(404)` | the Page Not Found page (`render_404_page`) | `404 Not Found`, `text/plain` |
+| 405 | the router (a method the route does not take) | a page at 405, `Allow` kept | `Method Not Allowed`, `text/plain`, `Allow` kept |
+| 401 | `require_authenticated_user` | 303 to `/login?next=<the address>` | `Authentication required`, `text/plain` |
+| 403 | the role gates | a page at 403 that names no role | `Requires <role> role or higher`, `text/plain` |
+
+A page navigation is a GET or HEAD whose `Accept` names `text/html`, with no `HX-Request`, to an
+address outside `/api` and `/static` (`is_page_navigation`). Every answer carries
+`Vary: Accept, HX-Request` (the session middleware adds `Cookie`), and every branch a
+`Content-Type`: FastHTML's own 404 handler, which this one replaces, sends none, and a browser
+holding the PWA's service worker shows its "This site can't be reached" screen for it. No
+first-party code raises a 404; one that did would be answered as an unknown address is (pinned in
+`tests/unit/adapters/test_status_pages.py`).
+
+Only a **raised** refusal reaches a handler. An answer a route **returns** is sent as it is:
+`refuse` / `refuse_not_found` keep their own rendered page (the section's chrome and its
+banner, `X-SKUEL-Refusal: rendered`), and a bare `Response("…", 404)` stays plain text. A route
+that wraps its guard in a catch-all swallows the raise before any handler sees it.
 
 ### 3. Error Factory Methods
 ```python

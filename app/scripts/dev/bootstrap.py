@@ -37,6 +37,7 @@ from adapters.inbound.middleware import (
     RequestTimingMiddleware,
     StaticCacheHeadersMiddleware,
 )
+from adapters.inbound.status_pages import install_status_pages
 from adapters.persistence.neo4j.query.cypher import CURRICULUM_COMPOSITION_EDGES
 from adapters.persistence.neo4j.stored_value_census_backend import StoredValueCensusBackend
 from adapters.persistence.neo4j.uid_census_backend import UidCensusBackend
@@ -566,6 +567,10 @@ def _create_web_app(
     # any route guard runs — with a plain-text 400; this chokepoint gives that
     # refusal the API's validation shape.
     install_malformed_body_guard(app)
+
+    # A refused request: a page navigation is shown a page (Page Not Found at 404, a page at 405
+    # and 403, the sign-in page at 401); every other request the plain status, as text/plain.
+    install_status_pages(app)
 
     # Auth context — enforces the graph session per request (revoked sessions
     # force re-login) and mirrors session auth flags into a ContextVar so page

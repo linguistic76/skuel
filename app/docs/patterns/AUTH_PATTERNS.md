@@ -1,6 +1,6 @@
 ---
 title: Authentication Patterns in SKUEL
-updated: '2026-12-01'
+updated: '2026-12-03'
 category: patterns
 related_skills: [security]
 related_docs: []
@@ -102,7 +102,7 @@ async def list_tasks(request):
 
 **Behavior:**
 - Returns `UserUID` string (e.g., `"user_5f2c8e1a9b3d7046"`)
-- Raises `HTTPException(401)` if user not authenticated
+- Raises `HTTPException(401)` if user not authenticated (what the caller is then answered: [What a refused reader is shown](#what-a-refused-reader-is-shown))
 - No fallback to default user
 - Logs warning on unauthenticated access attempts
 - Runs inside the handler, so a body FastHTML cannot parse is refused 400 before it, and before CSRF: see [Who answers first](API_VALIDATION_PATTERNS.md#who-answers-first-a-body-fasthtml-cannot-parse-before-any-door-check)
@@ -214,6 +214,40 @@ async def create_item(request: Request, current_user: Any = None):
 | **On wrong role** | N/A | N/A | Raises 403 |
 | **DB fetch** | No | No | Yes (required for role check) |
 | **Best for** | API routes | SHARED pages | Protected routes |
+
+The guards raise; what the caller is answered is decided once, by the status handlers.
+
+## What a refused reader is shown
+
+`install_status_pages` (`/adapters/inbound/status_pages.py`, entered beside the 400 guard in
+`_create_web_app`) answers every raised 401 and 403 by what the request is. A **page navigation**
+is a GET or HEAD whose `Accept` names `text/html`, sent by no htmx request, to an address outside
+`/api` and `/static` (`is_page_navigation`):
+
+| Refusal | A page navigation | Every other request (htmx fragment, `fetch`, API client, curl, a posted form) |
+|---|---|---|
+| **401** signed out (`require_authenticated_user`, and the role gates, which call it first) | 303 to `/login?next=<the address>`; the sign-in returns there | `401 Authentication required`, `text/plain` |
+| **403** a role gate refuses a signed-in reader | a page at 403 ("You don't have access to this page", Go Home) that names no role | `403 Requires <role> role or higher`, `text/plain` |
+
+Who may open what is unchanged: the same guards raise the same refusals, and a refusal costs
+the statements it cost before (a visitor's 401 none; a role refusal two: the session validation
+and the role read). An htmx fragment answered 401 is still sent to sign in by `skuel.js`'s
+`htmx:responseError` listener (`/login?next=<the page>`), which now returns the reader to that
+page. A route that catches every exception around its guard swallows the 401 before any handler
+sees it: keep the guard outside the safety net (`/submit/journals/{uid}/download` does).
+
+### Where a sign-in returns its reader
+
+`next` is a value a stranger can write (an address bar, a posted form), so one judge decides it:
+`local_return_path` (`/adapters/inbound/auth/return_path.py`), at both doors — the sign-in page
+(`GET /login`, which draws it as a hidden field with the line "Sign in to see that page.") and the
+sign-in POST (`/login/submit`, which judges the posted field again and never trusts it for having
+been drawn) — on the value exactly as it arrived. It admits a path on this site: at most
+`RETURN_PATH_MAX` characters, one leading `/` not followed by `/` or `\`, no backslash, no
+whitespace or unprintable character (a browser drops a tab or a newline from a URL, so
+`/<tab>/host` would be `//host`), no scheme and no host; not a sign-in or sign-up door. A query and
+a fragment are kept. Everything it refuses is dropped: the sign-in lands where it lands without
+one (`/today`), and a reader already signed in who opens `/login?next=` goes on to it.
 
 ## Common Patterns
 
@@ -358,7 +392,7 @@ One navbar for every role (`ui/layouts/navbar.py`); what changes by auth state i
 ## Session Flow
 
 ```
-1. User logs in via /login
+1. User logs in via /login (returned to `next` when a signed-out page navigation sent them)
    ↓
 2. GraphAuthService.sign_in() creates Session node in Neo4j; the same
    statement stamps the user's last_login_at (its one user property) and
@@ -397,7 +431,7 @@ the enforcement semantics (exempt paths, 503-without-clearing on validation erro
 ## Security Principles
 
 1. **ContentScope Drives Access**: SHARED content is public; USER_OWNED content requires auth — no ad-hoc per-route decisions
-2. **Fail-Fast**: Invalid auth = immediate 401/403, no silent fallbacks
+2. **Fail-Fast**: Invalid auth is refused at once (the guard raises 401 / 403), no silent fallbacks; a page navigation is shown the sign-in or a refusal page, every other request the plain status
 3. **IDOR Protection**: `verify_ownership()` returns "not found" not "access denied"
 4. **Role Hierarchy**: ADMIN > TEACHER > MEMBER > REGISTERED
 5. **Graph-Native**: Sessions stored in Neo4j, no external auth dependencies
@@ -408,6 +442,8 @@ the enforcement semantics (exempt paths, 503-without-clearing on validation erro
 |------|---------|
 | `/adapters/inbound/auth/session.py` | Session helpers, `UserUID` type, decorators, WebSocket auth |
 | `/adapters/inbound/auth/context_middleware.py` | Per-request graph-session enforcement + auth ContextVar mirror |
+| `/adapters/inbound/auth/return_path.py` | `local_return_path`, `sign_in_address`: where a sign-in returns its reader |
+| `/adapters/inbound/status_pages.py` | What a raised 401 / 403 / 404 / 405 is answered: a page navigation's page, the plain status otherwise |
 | `/adapters/inbound/auth_ui.py` | Auth UI routes (register, login, password reset) |
 | `/adapters/inbound/rate_limit.py` | `rate_limited` (per-user) + `rate_limited_ip` (per-IP) sliding-window decorators |
 | `/adapters/inbound/auth/roles.py` | Role-based decorators, permission checking |

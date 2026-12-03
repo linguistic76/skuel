@@ -14,6 +14,12 @@ Quick Start:
 """
 
 from adapters.inbound.auth.context_middleware import AuthContextMiddleware
+from adapters.inbound.auth.return_path import (
+    RETURN_PATH_MAX,
+    SIGN_IN_PATH,
+    local_return_path,
+    sign_in_address,
+)
 from adapters.inbound.auth.roles import (
     check_role_permission,
     get_user_role,
@@ -54,6 +60,11 @@ __all__ = [
     "require_authenticated_user",
     "set_current_user",
     "set_session_data",
+    # Where a sign-in returns its reader
+    "RETURN_PATH_MAX",
+    "SIGN_IN_PATH",
+    "local_return_path",
+    "sign_in_address",
     # Role-based access control
     "check_role_permission",
     "get_user_role",

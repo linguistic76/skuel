@@ -1,6 +1,6 @@
 ---
 title: "Design Principle: Sections, Chrome and Hub Pages"
-updated: 2026-09-19
+updated: 2026-12-03
 status: current
 category: design-principles
 tags: [design, principles, ui, navigation, moc, hub, chrome]
@@ -108,7 +108,7 @@ architectural conflict — the hub is content, and does not need its destination
 
 ## Enforcement
 
-- **Landing is `/today` for every authenticated role** — login, `/`, and the PWA `start_url` all resolve there;
+- **Landing is `/today` for every authenticated role** — login, `/`, and the PWA `start_url` all resolve there (a sign-in carrying a return address on this site goes back to that page instead, ADR-058 amended 2026-12-03);
   the account page is `/settings` (avatar at every width).
 - **One door per section in the chrome; pages are sidebar rows.** A new section is a new `IconNavItem` (or a
   role-gated `NavItem`) plus a `*_SIDEBAR_ITEMS` list — never a second door to an existing page. The

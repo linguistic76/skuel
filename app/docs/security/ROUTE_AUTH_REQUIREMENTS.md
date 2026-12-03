@@ -1,6 +1,6 @@
 ---
 related_skills: [security]
-updated: 2026-11-12
+updated: 2026-12-03
 ---
 # Route Authentication Requirements
 
@@ -25,7 +25,7 @@ a route's existence with `uv run python scripts/health/route_claims.py --file <t
 |---------------|------|-----------|
 | `/nous/**` | `nous_routes.py` | Public knowledge documentation |
 | `/register` | `auth_routes.py` | User registration |
-| `/login` | `auth_routes.py` | User login |
+| `/login` | `auth_routes.py` | User login; returns the reader to `next` when it is a path on this site (`local_return_path`) |
 | `/forgot-password` | `auth_routes.py` | Password reset initiation |
 | `/reset-password` | `auth_routes.py` | Password reset with token |
 | `/api/devices/enroll` | `device_routes.py` | Agent enrollment (ADR-075): the one-time pairing code IS the credential (hashed, 10-min TTL, single-use); IP rate-limited |

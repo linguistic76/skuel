@@ -34,6 +34,14 @@ HTMX frags ──→  Network-first (partial updates need server state)
 Offline    ──→  /offline.html (self-contained fallback)
 ```
 
+A non-ok answer (404, 401, 403, 405) is passed through as it is and never cached. Every answer
+a navigation can receive must carry a `Content-Type`: Chrome refuses an untyped one the worker
+passes through and shows its own "This site can't be reached (ERR_INVALID_RESPONSE)" screen
+(measured with FastHTML's built-in 404, which SKUEL's status handlers replace — every branch of
+`adapters/inbound/status_pages.py` answers a type). The worker registers on any `BasePage`,
+signed in or not (the sign-in pages, `AuthPage`, do not register it), so a browser that has opened
+one page in the page shell holds it.
+
 ### Key Constants
 
 ```javascript
