@@ -171,9 +171,9 @@ def build_revision_state(entity_alias: str = "entity") -> str:
     (``get_review_queue_by_groups``). Its arms, in order:
 
     - ``turned_in`` — its addressee turned in against it (``build_addressee_turned_in``);
-    - ``closed`` — the entry it answers (``submission_uid``) is ``completed``: the approve
-      door's write on a waiting entry, its teacher accepting the work instead of a
-      resubmission (a pipeline run through the owner's process door writes ``completed`` too);
+    - ``closed`` — the entry it answers (``submission_uid``) is ``completed``: from
+      ``revision_requested`` only the approve door writes that, its teacher accepting the
+      work instead of a resubmission;
     - ``turned_in`` — its addressee handed in a later version of the same exercise after it
       was sent: an entry on the answered entry's turn-in snapshot (``turn_in_exercise_uid``)
       with a higher ``turn_in_revision`` and a ``created_at`` after the revision's (an

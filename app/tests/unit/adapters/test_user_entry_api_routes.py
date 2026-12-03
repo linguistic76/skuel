@@ -11,7 +11,7 @@ and exact service args on the happy paths (201 on create). Harness mirrors
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -19,7 +19,11 @@ from fasthtml.common import fast_app
 from starlette.testclient import TestClient
 
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
-from adapters.inbound.user_entry_api import create_user_entry_api_routes
+from adapters.inbound.user_entry_api import (
+    FEEDBACK_REQUEST_NOT_REPROCESSED,
+    create_user_entry_api_routes,
+)
+from core.models.enums.pipeline import Pipeline
 from core.models.user_entry.audience import AudienceSpec
 from core.models.user_entry.user_entry import UserEntry
 from core.utils.result_simplified import Result
@@ -257,6 +261,67 @@ class TestUploadGuards:
         # the title is the student's; the door sends none and create_entry falls back
         assert req.title is None
         assert req.original_filename == "entry.md"
+
+
+class TestTheProcessDoorOnAFeedbackRequest:
+    """A turn-in sent for review (stored pipeline ``teacher_review``) takes no pipeline override."""
+
+    @pytest.mark.parametrize("pipeline", ["extract_activities", "llm_summary", "none"])
+    def test_an_override_is_refused_before_the_service(
+        self, monkeypatch: pytest.MonkeyPatch, pipeline: str
+    ) -> None:
+        harness = _make_harness(monkeypatch)
+        harness.entries.get_entry.return_value = Result.ok(
+            replace(_entry(), pipeline=Pipeline.TEACHER_REVIEW)
+        )
+
+        response = harness.client.post(
+            "/api/user-entries/process",
+            json={"uid": _ENTRY_UID, "pipeline": pipeline},
+            headers=_csrf(harness.client),
+        )
+
+        assert response.status_code == 422
+        assert FEEDBACK_REQUEST_NOT_REPROCESSED in response.text
+        assert harness.processing is not None
+        harness.processing.process.assert_not_awaited()
+
+    @pytest.mark.parametrize("body", [{}, {"pipeline": "teacher_review"}])
+    def test_the_plain_call_reaches_the_service_unchanged(
+        self, monkeypatch: pytest.MonkeyPatch, body: dict[str, str]
+    ) -> None:
+        harness = _make_harness(monkeypatch)
+        harness.entries.get_entry.return_value = Result.ok(
+            replace(_entry(), pipeline=Pipeline.TEACHER_REVIEW)
+        )
+
+        response = harness.client.post(
+            "/api/user-entries/process",
+            json={"uid": _ENTRY_UID, **body},
+            headers=_csrf(harness.client),
+        )
+
+        assert response.status_code == 200
+        assert harness.processing is not None
+        (entry,), _ = harness.processing.process.await_args
+        assert entry.pipeline == Pipeline.TEACHER_REVIEW
+
+    def test_an_override_on_another_entry_still_runs(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        harness = _make_harness(monkeypatch)
+        harness.entries.get_entry.return_value = Result.ok(
+            replace(_entry(), pipeline=Pipeline.KNOWLEDGE)
+        )
+
+        response = harness.client.post(
+            "/api/user-entries/process",
+            json={"uid": _ENTRY_UID, "pipeline": "extract_activities"},
+            headers=_csrf(harness.client),
+        )
+
+        assert response.status_code == 200
+        assert harness.processing is not None
+        (entry,), _ = harness.processing.process.await_args
+        assert entry.pipeline == Pipeline.EXTRACT_ACTIVITIES
 
 
 class TestOptionalServiceSeams:

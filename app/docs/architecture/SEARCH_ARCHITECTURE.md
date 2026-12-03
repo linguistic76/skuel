@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-12-02
+updated: 2026-12-03
 status: current
 category: architecture
 tags:
@@ -803,8 +803,7 @@ for the `revision_requested` read only). Its arms, in order: **turned in** — a
 `user_uid` is the revision's `student_uid` fulfils it (`FULFILLS_REVISED_EXERCISE`, or
 `FULFILLS_EXERCISE` when its exercise is gone; `build_addressee_turned_in`), whatever reviewer
 that turn-in asks; **closed** — the entry the revision answers (`submission_uid`) is
-`completed` — the approve door's write on a waiting entry (a pipeline run through the owner's
-process door, `POST /api/user-entries/process`, writes it too); **turned in** — the
+`completed`, which from `revision_requested` only the approve door writes; **turned in** — the
 addressee owns a later version of the same exercise (the answered entry's
 `turn_in_exercise_uid`, a higher `turn_in_revision`) handed in after the revision was sent (its
 `created_at`, an ISO string, later than the revision's zoned datetime, both read through
