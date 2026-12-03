@@ -1310,8 +1310,6 @@ class RevisedExerciseBackendOperations(BackendOperations["RevisedExercise"], Pro
         teacher_uid: str | None = None,
     ) -> Result[list[RevisedExercise]]: ...
 
-    async def get_by_report_uid(self, report_uid: str) -> Result[RevisedExercise | None]: ...
-
     async def get_revision_standing(self, uid: str) -> Result[RevisionStanding | None]: ...
 
     async def get_revision_chain(
@@ -1334,8 +1332,8 @@ class RevisedExerciseOperations(Protocol):
     the concrete service, so the writers its ``BaseService`` base carries are
     out of reach. A revision is opened by uid through ``get_visible_to_user``
     (its owner, or the student it is addressed to — ADR-085 §2), inherited
-    from BaseService; domain-specific: get_by_report_uid, list_for_student,
-    get_revision_chain.
+    from BaseService; domain-specific: list_for_student, get_revision_chain, and the standing
+    the revision page and the report page's revision box read.
 
     Route consumer: revised_exercises_api.py
     Implementation: RevisedExerciseService
@@ -1346,10 +1344,6 @@ class RevisedExerciseOperations(Protocol):
 
         Absent and not-yours are the same NotFound.
         """
-        ...
-
-    async def get_by_report_uid(self, report_uid: str) -> Result[RevisedExercise | None]:
-        """The revision that answers one report, or ``None``."""
         ...
 
     async def get_revision_standing(self, uid: str) -> Result[RevisionStanding | None]:

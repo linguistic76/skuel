@@ -464,9 +464,10 @@ SURFACES: tuple[Surface, ...] = (
         Disposition.ANCHORED,
         "The EntryReport owner read (ADR-088 §3) — the typed by-UID fetch behind "
         "the OWNER_ONLY clause, the same carve-out as _CrudMixin.get_visible_to_user "
-        "with EntryReportBackend.get's subject_uid projection kept. The caller "
-        "named the report; an EntryReport is never draft curriculum, so the gate "
-        "has nothing to withhold here either way.",
+        "with EntryReportBackend.get's subject_uid projection kept, and beside the "
+        "report its author's name, the entry it answers and the revision sent with "
+        "it (none of them curriculum). The caller named the report; an EntryReport "
+        "is never draft curriculum, so the gate has nothing to withhold here either way.",
     ),
     Surface(
         "adapters.persistence.neo4j.backends.exercise_backends",

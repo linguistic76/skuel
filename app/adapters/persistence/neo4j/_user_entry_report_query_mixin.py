@@ -21,6 +21,7 @@ from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     build_review_standing_subquery,
     in_exchange,
 )
+from adapters.persistence.neo4j.query.cypher.user_fragments import user_name
 from core.models.enums.entity_enums import EntityType
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import Neo4jProperties, UserUID
@@ -194,7 +195,7 @@ class _UserEntryReportQueryMixin:
         OPTIONAL MATCH (e)-[:{RelationshipName.FULFILLS_REVISED_EXERCISE.value}]->(rex:Entity:RevisedExercise)
         WITH ex, student, e, f, rex
         ORDER BY datetime(e.created_at) DESC, e.uid
-        WITH ex, coalesce(student.display_name, student.title) AS student_name,
+        WITH ex, {user_name("student")} AS student_name,
              collect(DISTINCT e {{.uid, .title, .status, created_at: toString(e.created_at),
                                   revision: coalesce(f.revision, e.turn_in_revision),
                                   via_revised_uid: rex.uid}}) AS entry_rows,

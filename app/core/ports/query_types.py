@@ -52,6 +52,7 @@ if TYPE_CHECKING:
 
     from core.models.enums import ContextHealthScore
     from core.models.habit.habit import Habit
+    from core.models.report.entry_report import EntryReport
 
 # ============================================================================
 # CYPHER QUERY PARAMETERS
@@ -3965,6 +3966,41 @@ class RevisionChainResult(TypedDict):
     report_uid: str | None
     status: str
     created_at: str
+
+
+class ReportTurnIn(TypedDict):
+    """The entry an EntryReport answers (its ``REPORT_FOR`` subject), as the report page names it.
+
+    ``version`` is the turn-in snapshot's ``turn_in_revision`` — ``None`` on an entry that is
+    not a turn-in (a journal entry an AI reflection answers). ``created_at`` is an ISO string.
+    """
+
+    uid: str
+    version: int | None
+    created_at: str | None
+
+
+class ReportRevision(TypedDict):
+    """The revision sent with an EntryReport (``RESPONDS_TO_REPORT``), as the report page links it."""
+
+    uid: str
+    revision_number: int | None
+    original_exercise_uid: str | None
+
+
+class EntryReportForOwner(TypedDict):
+    """Return shape for EntryReportBackend.get_for_owner() — a report, read by its owner alone.
+
+    ``author_name`` is the name its author is shown by (``user_name``: display name, else
+    username); ``None`` for a report with no author (an AI report) or whose author's account is
+    gone. ``turn_in`` is the entry it answers, ``None`` once that entry is deleted. ``revision``
+    is the revision sent with it, ``None`` when it asked for none.
+    """
+
+    report: EntryReport
+    author_name: str | None
+    turn_in: ReportTurnIn | None
+    revision: ReportRevision | None
 
 
 # ============================================================================

@@ -11,7 +11,8 @@ Each row stacks: the turn-in's title, the turn-in note, then its badge and its l
 that wraps, then one line per report on it. The exercise's newest turn-in wears the pill's own
 badge — ``ExerciseStanding.derive`` over the same turn-in, ``EXERCISE_STANDING_WORDS`` — so it
 says what the pill above it says; every earlier turn-in on the exercise reads "Earlier
-version". A report line says in plain words what the report did, then links it. The section
+version". A report line says in plain words what the report did (``report_words``, the table
+the report page's header reads too), then links it. The section
 has no action of its own: the pill's link is the way on. Every word is a placeholder.
 
 Data shape: PathStepSubmissionRow (core/ports/query_types.py).
@@ -19,7 +20,6 @@ Data shape: PathStepSubmissionRow (core/ports/query_types.py).
 
 from fasthtml.common import FT, H3, A, Div, P, Span
 
-from core.models.enums.learning_enums import AssessmentOutcome
 from core.models.enums.pipeline import ExerciseStanding
 from core.ports.query_types import PathStepSubmissionReport, PathStepSubmissionRow
 from ui.feedback import Badge, BadgeT
@@ -29,16 +29,9 @@ from ui.learning_loop.exercise_status import (
     VIEW_SUBMISSION_LABEL,
     exercise_standing_badge,
 )
+from ui.learning_loop.report_words import report_words
 from ui.learning_loop.turn_in_label import TurnInNote
 
-#: what each report did, in the past tense — one phrase per outcome
-REPORT_OUTCOME_WORDS: dict[AssessmentOutcome, str] = {
-    AssessmentOutcome.APPROVED: "Approved the work",
-    AssessmentOutcome.NEEDS_REVISION: "Asked for a revision",
-    AssessmentOutcome.AI_EVALUATED: "AI feedback",
-}
-#: a report that records no outcome
-NO_OUTCOME_WORDS = "Left feedback"
 EARLIER_VERSION_LABEL = "Earlier version"
 EXCHANGE_LABEL = "Exchange →"
 EXCHANGE_MORE_LABEL = "on its exchange →"
@@ -65,11 +58,6 @@ def submission_badge(row: PathStepSubmissionRow) -> FT:
     return Badge(
         EARLIER_VERSION_LABEL, variant=BadgeT.outline, size=Size.sm, data_earlier_version="true"
     )
-
-
-def report_words(outcome: AssessmentOutcome | None) -> str:
-    """What a report did, in plain words."""
-    return REPORT_OUTCOME_WORDS[outcome] if outcome is not None else NO_OUTCOME_WORDS
 
 
 def _report_line(report: PathStepSubmissionReport) -> FT:

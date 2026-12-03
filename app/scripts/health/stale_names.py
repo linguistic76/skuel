@@ -387,6 +387,10 @@ DELETED: dict[str, str] = {
     "check_access": "deleted — no standalone access check; an EntryReport is an owner read (EntryReportService.get_for_user, the OWNER_ONLY clause of ADR-085's chokepoint), every other read composes its audience from build_search_visibility_clause",
     "query_access": "deleted — served only check_access",
     "check_report_access": "deleted — the orchestrator's caller-less wrapper over check_access; get_entry_report_view is the owner read",
+    # The report page reaches the revision sent with a report through its RESPONDS_TO_REPORT
+    # edge, inside the report's owner read — never by matching every revision's report_uid.
+    "get_by_report_uid": "deleted — a scan of every revision (no index on report_uid); the report's owner read (EntryReportBackend.get_for_owner) carries the revision through its RESPONDS_TO_REPORT edge",
+    "get_revision_by_report": "deleted — a caller-less orchestrator wrapper over get_by_report_uid",
     # visibility is public-or-not (ADR-088 §4): the share links are the one record of
     # who else may open an entity, and no in-memory check reads the property.
     "Visibility.SHARED": "deleted — the share links (SHARES_WITH, SHARED_WITH_GROUP) are the one record of a share; the property is public-or-not",

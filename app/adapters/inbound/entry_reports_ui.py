@@ -8,19 +8,20 @@ or AI evaluates a submission (Phase 2: UserEntry):
     UserEntry → EntryReport  (teacher: ReportSource.HUMAN)
               → EntryReport  (AI: ReportSource.LLM)
 
-assessment_outcome drives what the student sees:
-    APPROVED        — work accepted; loop closes for this exercise
-    NEEDS_REVISION  — detail page surfaces link to Phase 4 (RevisedExercise)
-    AI_EVALUATED    — AI feedback; teacher review may follow
+The page names its author ("From <name>"; an AI report names no person), the entry it
+answers, and what it did (APPROVED, NEEDS_REVISION, AI_EVALUATED, in the step page section's
+words). A report that asked for a revision carries that revision's box: where it stands and the
+turn-in it offers, read and worded as the revision page reads and words them (Phase 4).
 
 The list surface is the GradeBook exchange lines (/gradebook, arc 2 C1) —
 this file keeps only the detail page.
 
 Routes:
-- GET /entry-reports/detail?uid=  — Report detail with outcome badge + revision link.
+- GET /entry-reports/detail?uid=  — The report, its author and turn-in, and its revision's box.
   An owner read (ADR-088 §3): the student the report was written for sees it;
   anyone else — the authoring teacher included — gets the rendered not-found
-  page at a real 404 (teachers read their own artifacts on /teaching/*).
+  page at a real 404 (teachers read their own artifacts on /teaching/*). The
+  revision's standing is read only after the owner read admitted the reader.
 
 Renderers: ui/learning_loop/report.py
 Services: EntryReportService (AI), TeacherReviewService (teacher)
@@ -71,7 +72,7 @@ def create_entry_reports_ui_routes(
 
     @rt("/entry-reports/detail")
     async def entry_report_detail(request: Request) -> HtmlDocument | FtResponse:
-        """Exercise report detail view — full feedback content and outcome."""
+        """The report for the student it was written for; a refusal is one not-found at 404."""
         user_uid = require_authenticated_user(request)
         uid = request.query_params.get("uid", "").strip()
 
@@ -111,7 +112,13 @@ def create_entry_reports_ui_routes(
 
         view = view_result.value
         content = Div(
-            render_entry_report_detail(view["report"], revised_exercise=view["revised_exercise"])
+            render_entry_report_detail(
+                view["report"],
+                author_name=view["author_name"],
+                turn_in=view["turn_in"],
+                revision=view["revision"],
+                standing=view["standing"],
+            )
         )
         return render_activity_sidebar_page(
             content=content,

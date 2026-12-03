@@ -45,11 +45,8 @@ from tests.integration._activity_link_rig import sync_vault, touch_forward
 from tests.integration._app_boot import NEEDS_THE_APP
 from tests.integration._exercise_world_rig import Cast, World, exercise_world, plain, run
 from tests.integration._revision_rig import send_revision
-from ui.learning_loop.submissions_section import (
-    EARLIER_VERSION_LABEL,
-    NOTHING_TURNED_IN,
-    REPORT_OUTCOME_WORDS,
-)
+from ui.learning_loop.report_words import REPORT_OUTCOME_WORDS
+from ui.learning_loop.submissions_section import EARLIER_VERSION_LABEL, NOTHING_TURNED_IN
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator

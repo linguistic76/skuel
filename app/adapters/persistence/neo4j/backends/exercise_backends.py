@@ -27,6 +27,7 @@ from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments impor
     build_revision_standing,
     build_revision_state,
 )
+from adapters.persistence.neo4j.query.cypher.user_fragments import user_name
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import RevisionBasis
@@ -40,6 +41,9 @@ from core.models.report.entry_report import EntryReport
 from core.models.type_hints import Neo4jProperties, UserUID
 from core.ports.query_types import (
     CurriculumExerciseResult,
+    EntryReportForOwner,
+    ReportRevision,
+    ReportTurnIn,
     RequiredKnowledgeResult,
     RevisionChainResult,
     RevisionStanding,
@@ -437,7 +441,6 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
     written only by ``EntryReportBackend.create_report_and_revised_exercise``,
     beside its report:
     - list_for_student           — Query revisions targeting a student
-    - get_by_report_uid          — The revision answering one report
     - get_revision_chain         — Query all revisions of an original exercise
 
     Its faceted search (the `/search` page's Type) also matches the query text on
@@ -465,9 +468,9 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
         return (
             f"{{revision_state: {build_revision_state(entity_alias)}, "
             f"owner_name: COLLECT {{ MATCH (owner:User {{uid: {entity_alias}.user_uid}}) "
-            "RETURN coalesce(owner.display_name, owner.title) }[0], "
+            f"RETURN {user_name('owner')} }}[0], "
             f"addressee_name: COLLECT {{ MATCH (addressee:User {{uid: {entity_alias}.student_uid}}) "
-            "RETURN coalesce(addressee.display_name, addressee.title) }[0]}"
+            f"RETURN {user_name('addressee')} }}[0]}}"
         )
 
     @safe_backend_operation("get_revision_standing")
@@ -518,8 +521,8 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
                        ORDER BY datetime(lineage_entry.created_at) DESC LIMIT 1
                    }}[0]
                ) AS last_title,
-               coalesce(teacher.display_name, teacher.title) AS owner_name,
-               coalesce(student.display_name, student.title) AS addressee_name,
+               {user_name("teacher")} AS owner_name,
+               {user_name("student")} AS addressee_name,
                teacher.role AS owner_role,
                COLLECT {{
                    MATCH (successor:Entity:RevisedExercise {{submission_uid: rests_on.uid}})
@@ -578,22 +581,6 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
             params = {"student_uid": student_uid}
 
         return self._to_revised_exercises(await self.execute_query(query, params))
-
-    @safe_backend_operation("get_by_report_uid")
-    async def get_by_report_uid(self, report_uid: str) -> Result[RevisedExercise | None]:
-        """Look up the RevisedExercise responding to a report, if any."""
-        query = """
-        MATCH (re:RevisedExercise {report_uid: $report_uid})
-        RETURN re
-        LIMIT 1
-        """
-        result = self._to_revised_exercises(
-            await self.execute_query(query, {"report_uid": report_uid})
-        )
-        if result.is_error:
-            return Result.fail(result)
-        entities = result.value or []
-        return Result.ok(entities[0] if entities else None)
 
     @staticmethod
     def _to_revised_exercises(
@@ -998,20 +985,23 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
         except Exception as e:  # safety-net: neo4j + mapping errors
             return Result.fail(Errors.database("get", f"Failed to fetch EntryReport: {e!s}"))
 
-    async def get_for_owner(self, uid: str, user_uid: UserUID) -> Result[EntryReport | None]:
-        """Typed single-fetch for EntryReport by UID, only for its owner.
+    async def get_for_owner(
+        self, uid: str, user_uid: UserUID
+    ) -> Result[EntryReportForOwner | None]:
+        """One report, for its owner only, with what the report page names beside it.
 
-        The owner-scoped twin of ``get``: the same projection (``subject_uid``
-        from the REPORT_FOR edge) behind the OWNER_ONLY audience predicate
-        that ``build_search_visibility_clause`` composes for every read
-        (ADR-085) — ``n.user_uid = $user_uid``, the student the report was
-        written for (the author owns an authorless report). A report is an
-        owner read (ADR-088 §3): no share edge and no ``visibility`` value
-        admits anyone else.
+        The OWNER_ONLY audience predicate that ``build_search_visibility_clause`` composes for
+        every read (ADR-085) — ``n.user_uid = $user_uid``, the student the report was written
+        for (the author owns an authorless report). A report is an owner read (ADR-088 §3): no
+        share edge and no ``visibility`` value admits anyone else. Not-found and not-owned are
+        the SAME outcome (``Result.ok(None)``), so a caller cannot tell "no such UID" from "not
+        yours" — the 404-equivalent refusal of OWNERSHIP_VERIFICATION.md.
 
-        Not-found and not-owned are the SAME outcome (``Result.ok(None)``), so
-        a caller cannot tell "no such UID" from "not yours" — the
-        404-equivalent refusal of OWNERSHIP_VERIFICATION.md.
+        Beside the report (``subject_uid`` projected from ``REPORT_FOR``, as ``get`` projects
+        it): the name its author is shown by (``user_name``; ``None`` for an AI report, which
+        has no author, and once the author's account is gone), the entry it answers (``None``
+        once deleted), and the revision sent with it, reached through its ``RESPONDS_TO_REPORT``
+        edge from this report — a seek on the report, never a scan of every revision.
         """
         visibility_scope = build_search_visibility_clause(
             SearchVisibility.OWNER_ONLY,
@@ -1020,11 +1010,24 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
             apply_publication_gate=False,
         )
         owner_where, scope_params = visibility_scope or ("true", {})
+        rel = RelationshipName
         cypher = f"""
             MATCH (n:EntryReport {{uid: $uid}})
             WHERE {owner_where}
-            OPTIONAL MATCH (n)-[:{RelationshipName.REPORT_FOR.value}]->(sub:Entity)
-            RETURN n{{.*, subject_uid: sub.uid}} AS n
+            OPTIONAL MATCH (n)-[:{rel.REPORT_FOR.value}]->(sub:Entity)
+            OPTIONAL MATCH (author:User {{uid: n.author_uid}})
+            RETURN n{{.*, subject_uid: sub.uid}} AS n,
+                   {user_name("author")} AS author_name,
+                   CASE WHEN sub IS NULL THEN null ELSE {{
+                       uid: sub.uid,
+                       version: sub.turn_in_revision,
+                       created_at: toString(sub.created_at)
+                   }} END AS turn_in,
+                   COLLECT {{
+                       MATCH (revision:Entity:RevisedExercise)-[:{rel.RESPONDS_TO_REPORT.value}]->(n)
+                       RETURN revision {{.uid, .revision_number, .original_exercise_uid}}
+                       ORDER BY datetime(revision.created_at) DESC, revision.uid DESC LIMIT 1
+                   }}[0] AS revision
         """
         try:
             records = await self._run_records(
@@ -1032,8 +1035,17 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
             )
             if not records:
                 return Result.ok(None)
-            entity = from_neo4j_node(records[0]["n"], self.entity_class)
-            return Result.ok(entity)
+            row = records[0]
+            turn_in = row["turn_in"]
+            revision = row["revision"]
+            return Result.ok(
+                EntryReportForOwner(
+                    report=from_neo4j_node(row["n"], self.entity_class),
+                    author_name=row["author_name"],
+                    turn_in=cast("ReportTurnIn", dict(turn_in)) if turn_in else None,
+                    revision=cast("ReportRevision", dict(revision)) if revision else None,
+                )
+            )
         except Exception as e:  # safety-net: neo4j + mapping errors
             return Result.fail(
                 Errors.database("get_for_owner", f"Failed to fetch EntryReport: {e!s}")

@@ -23,13 +23,11 @@ from core.ports.query_types import PathStepSubmissionReport, PathStepSubmissionR
 from core.services.user_entry.learning_loop_query import LearningLoopQueryService
 from core.utils.result_simplified import Result
 from ui.learning_loop.exercise_status import EXERCISE_STANDING_WORDS
+from ui.learning_loop.report_words import NO_OUTCOME_WORDS, REPORT_OUTCOME_WORDS, report_words
 from ui.learning_loop.submissions_section import (
     EARLIER_VERSION_LABEL,
-    NO_OUTCOME_WORDS,
     NOTHING_TURNED_IN,
-    REPORT_OUTCOME_WORDS,
     render_ps_submissions_and_feedback,
-    report_words,
     submission_badge,
     turn_in_standing,
 )

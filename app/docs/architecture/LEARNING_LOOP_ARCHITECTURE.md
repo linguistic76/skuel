@@ -575,7 +575,11 @@ names the state in the card's words for its reader (`REVISION_BADGE`) and links 
 the newer version or the approved work that state rests on, and the newer revision sent on
 that turn-in. It offers the student the turn-in the state allows (none once closed, once a newer
 revision was sent, or once the exercise is removed) and the teacher none
-([ROUTE_MAP § `/gradebook`](../ui/ROUTE_MAP.md#gradebook)). So the student's to-do, the
+([ROUTE_MAP § `/gradebook`](../ui/ROUTE_MAP.md#gradebook)). The report that asked for the
+revision (`/entry-reports/detail`, the student's own read) draws the same in its revision box:
+the same standing read, the same badge and lines, and the same turn-in from the one decision
+both pages call (`student_turn_in`), so the box and the page it links cannot disagree; the
+report's owner read reaches the revision through its `RESPONDS_TO_REPORT` edge. So the student's to-do, the
 daily plan and the teacher's Waiting view cannot disagree on a revision: an approval closes one
 (the review page's Approve "accept[s] the work as it stands and close[s] the loop"), and the
 student's next work on the exercise, whatever reviewer it asks, turns one in. The write also creates a `SHARES_WITH {role: 'student'}` from the student to the

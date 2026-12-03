@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-10
+updated: 2026-12-03
 ---
 
 # The Learning Loop
@@ -95,7 +95,7 @@ Revision requests:
 
 **Where to find them:** Open **GradeBook** from the Tasks+ sidebar and filter by **Revision requested**. Each line opens its exchange thread, where the revision shows the teacher's feedback points and instructions. Click **Submit** to begin your revised submission — the system tracks it as a new iteration in the learning loop.
 
-Each report in an exchange thread opens a detail page showing the full report with outcome badge, processor badge, and assessment score. When a revision exists for a report, a "View Revision" link appears.
+Each report in an exchange thread opens a detail page showing the full report: who wrote it (your teacher by name; AI feedback names no one), the turn-in it answers with a link to it, what it did ("Asked for a revision", "Approved the work", "AI feedback"), and its assessment score. When the report asked for a revision, a box shows where that revision stands, in the words of the revision page it links: to do, turned in, or closed, with a newer revision or a removed exercise said so. It offers **Submit Revision** while the revision is still to do and **Turn in again** once you have turned it in, and nothing once it is closed, superseded or its exercise is removed.
 
 You submit against the revision request just like the original, and the cycle continues: submission → feedback → revision → submission → ... until mastery.
 

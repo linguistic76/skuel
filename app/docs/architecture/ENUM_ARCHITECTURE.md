@@ -31,7 +31,7 @@ Every enum lives in exactly one file. The `__init__.py` re-exports all public en
 | `lifepath_enums.py` | Vision theme classification | ThemeCategory |
 | `migration_enums.py` | The state a whole-corpus data migration records on the graph (`:MigrationRecord`, ADR-089) | MigrationState |
 | `scheduling_enums.py` | Time, recurrence, energy | RecurrencePattern, TimeOfDay, EnergyLevel |
-| `learning_enums.py` | Education, knowledge, mastery, assessment, feedback | MasteryImpact, SubstanceBand, AssessmentOutcome, RevisionBasis, FeedbackCategory, KuComplexity, LearningLevel, EducationalLevel, MasteryStatus, ContentType, SELCategory |
+| `learning_enums.py` | Education, knowledge, mastery, assessment, feedback | MasteryImpact, SubstanceBand, AssessmentOutcome, RevisionBasis, RevisionTurnIn, FeedbackCategory, KuComplexity, LearningLevel, EducationalLevel, MasteryStatus, ContentType, SELCategory |
 | `metadata_enums.py` | Relationships, search, system config | RelationshipType (59 values), Intent, Visibility, SystemConstants |
 | `user_enums.py` | User roles, health scoring, and journal config | UserRole, ContextHealthScore, JournalTier, JournalMode |
 | `transcription_enums.py` | Transcription processing | TranscriptionStatus |
@@ -355,6 +355,7 @@ AlignmentLevel has `to_score()` / `from_score()` methods for the dual-track asse
 - `SubstanceBand` (EMBODIED, PRACTICED, APPLIED, THEORETICAL — the four bands of one learner's personal substance score, one banding for every surface that reads it)
 - `AssessmentOutcome` (APPROVED, NEEDS_REVISION, AI_EVALUATED — self-describing report decisions)
 - `RevisionBasis` (TURN_IN, APPROVED, LATER_VERSION — what a revised exercise's state rests on: the one rule's winning arm, `build_revision_standing`; the revision page branches on it exhaustively)
+- `RevisionTurnIn` (SUBMIT, AGAIN — the turn-in a revised exercise offers its student, decided once by `student_turn_in` and read by the revision page and the report page's revision box; none once closed, superseded by a newer revision or its exercise removed)
 - `FeedbackCategory` (ACCURACY, COMPLETENESS, DEPTH, CLARITY, APPLICATION, METHODOLOGY — classifies learning gap type on RevisedExercise.feedback_points, with `get_label()`, `get_color()`, `get_description()`)
 - `LearningLevel` (BEGINNER → EXPERT, with `to_numeric()`, `can_handle()`, `sort_order()`, `from_value()`)
 - `EducationalLevel` (ELEMENTARY → LIFELONG, with `get_age_range()`, `to_numeric()`)

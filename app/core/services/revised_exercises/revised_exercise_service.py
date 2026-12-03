@@ -101,11 +101,6 @@ class RevisedExerciseService(BaseService[RevisedExerciseBackendOperations, Revis
         """
         return await self.backend.list_for_student(student_uid, teacher_uid)
 
-    @with_error_handling("get_by_report_uid", error_type="database")
-    async def get_by_report_uid(self, report_uid: str) -> Result[RevisedExercise | None]:
-        """Get the RevisedExercise responding to a given report, if any."""
-        return await self.backend.get_by_report_uid(report_uid)
-
     @with_error_handling("get_revision_standing", error_type="database")
     async def get_revision_standing(self, uid: str) -> Result[RevisionStanding | None]:
         """What the revision page shows beside the revision (its state, what that rests on,

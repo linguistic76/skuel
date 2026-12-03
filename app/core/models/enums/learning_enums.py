@@ -185,6 +185,24 @@ class RevisionBasis(StrEnum):
     LATER_VERSION = "later_version"
 
 
+class RevisionTurnIn(StrEnum):
+    """
+    The turn-in a revised exercise offers the student it is addressed to, by its standing.
+
+    One decision (``student_turn_in``, ``ui/learning_loop/revised_exercise.py``) read by the
+    revision page and by the revision box on the report page that asked for it, so the two
+    cannot offer different turn-ins. No member — no turn-in — once the revision is closed, once
+    a newer revision was sent on the turn-in its state rests on, or once its exercise is removed.
+
+    Values:
+        SUBMIT: the revision is still to do
+        AGAIN: the student has turned it in, and may turn it in again
+    """
+
+    SUBMIT = "submit"
+    AGAIN = "again"
+
+
 class FeedbackCategory(StrEnum):
     """
     Category of learning gap identified in an EntryReport.

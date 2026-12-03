@@ -32,6 +32,8 @@ if TYPE_CHECKING:
         KnowledgeChip,
         KnowledgeEntryGroundingRow,
         OrganizerResult,
+        ReportRevision,
+        ReportTurnIn,
         ReviewStanding,
         RevisionStanding,
         StudentExchangeSummaries,
@@ -47,15 +49,18 @@ if TYPE_CHECKING:
 
 
 class EntryReportView(TypedDict):
-    """Bundled view for the exercise-report detail page.
+    """What the report page draws, returned by :meth:`UserEntryOrchestrator.get_entry_report_view`.
 
-    Returned by :meth:`UserEntryOrchestrator.get_entry_report_view` — combines
-    the report itself with the optional ``RevisedExercise`` that targets it, so
-    the UI can render both in a single round trip.
+    The report as its owner reads it — the name its author is shown by, the entry it answers,
+    the revision sent with it — and, when it has a revision, that revision's standing: the read
+    the revision page draws from, so the page's revision box and the revision page say the same.
     """
 
     report: EntryReport
-    revised_exercise: RevisedExercise | None
+    author_name: str | None
+    turn_in: ReportTurnIn | None
+    revision: ReportRevision | None
+    standing: RevisionStanding | None
 
 
 @dataclass(frozen=True)
@@ -324,24 +329,36 @@ class UserEntryOrchestrator:
     async def get_entry_report_view(
         self, report_uid: str, user_uid: UserUID
     ) -> Result[EntryReportView]:
-        """The owner's view of a report + its optional linked revision.
+        """The owner's view of a report, and the standing of the revision sent with it.
 
         A report is an owner read (ADR-088 §3): only the student it was
         written for opens it. Absent and not-owned are one not-found error, so
         the route renders the standard "Report not found" refusal without
-        leaking existence.
+        leaking existence. The revision's standing is not scoped
+        (``get_revision_standing``), so it is read only after the owner read
+        admitted the reader, and only for the revision that read found on the
+        report: a refusal sends one statement, a page two with a revision, one
+        without.
         """
-        report_result = await self._entry_report.get_for_user(report_uid, user_uid)
-        if report_result.is_error:
-            return Result.fail(report_result)
-        report = report_result.value
-
-        revision: RevisedExercise | None = None
-        revision_result = await self._revised_exercise.get_by_report_uid(report.uid)
-        if revision_result.is_ok:
-            revision = revision_result.value
-
-        return Result.ok({"report": report, "revised_exercise": revision})
+        owned = await self._entry_report.get_for_user(report_uid, user_uid)
+        if owned.is_error:
+            return Result.fail(owned)
+        row = owned.value
+        standing: RevisionStanding | None = None
+        if row["revision"] is not None:
+            read = await self._revised_exercise.get_revision_standing(row["revision"]["uid"])
+            if read.is_error:
+                return Result.fail(read)
+            standing = read.value
+        return Result.ok(
+            EntryReportView(
+                report=row["report"],
+                author_name=row["author_name"],
+                turn_in=row["turn_in"],
+                revision=row["revision"],
+                standing=standing,
+            )
+        )
 
     # ------------------------------------------------------------------
     # Activity Reports
@@ -392,10 +409,6 @@ class UserEntryOrchestrator:
         Backend: ``RevisedExerciseBackend.get_revision_standing``.
         """
         return await self._revised_exercise.get_revision_standing(uid)
-
-    async def get_revision_by_report(self, report_uid: str) -> Result[RevisedExercise | None]:
-        """Find a revision generated starting from a given report."""
-        return await self._revised_exercise.get_by_report_uid(report_uid)
 
     async def list_revised_exercises(self, user_uid: UserUID) -> Result[list[RevisedExercise]]:
         """List all revisions created by the student."""

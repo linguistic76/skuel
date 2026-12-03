@@ -8,6 +8,7 @@ from adapters.persistence.neo4j.query.cypher.crud_queries import build_audience_
 from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     build_review_standing_subquery,
 )
+from adapters.persistence.neo4j.query.cypher.user_fragments import user_name
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
@@ -418,7 +419,7 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
             WITH entity,
                  [(recipient:User)-[r:{shares}]->(entity) |
                     {{uid: recipient.uid, username: recipient.title,
-                      display_name: coalesce(recipient.display_name, recipient.title),
+                      display_name: {user_name("recipient")},
                       shared_at: toString(r.shared_at)}}] AS users,
                  [(entity)-[r:{shared_with_group}]->(g:Group) |
                     {{uid: g.uid, name: g.name, shared_at: toString(r.shared_at)}}] AS groups
@@ -479,7 +480,7 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
             WHERE recipient.uid <> owner.uid AND {co_member}
             RETURN recipient.uid AS uid,
                    recipient.title AS username,
-                   coalesce(recipient.display_name, recipient.title) AS display_name
+                   {user_name("recipient")} AS display_name
             ORDER BY toLower(display_name)
             """,
             {"owner_uid": owner_uid},

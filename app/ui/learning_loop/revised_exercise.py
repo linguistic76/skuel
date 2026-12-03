@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 
 from fasthtml.common import FT, H3, A, Div, P, Span
 
-from core.models.enums.learning_enums import FeedbackCategory, RevisionBasis
+from core.models.enums.learning_enums import FeedbackCategory, RevisionBasis, RevisionTurnIn
 from core.models.exercises.revised_exercise import FeedbackPoint, RevisedExercise
 from core.models.search_request import REVISION_STATE_TO_DO, REVISION_STATE_TURNED_IN
 from core.ports.query_types import RevisionRestsOn, RevisionStanding
@@ -52,6 +52,12 @@ BACK_TO_THE_REVIEW_QUEUE_LABEL = "← Review queue"
 REVIEW_IT_LABEL = "Review it →"
 VIEW_THE_WORK_LABEL = "View the work →"
 
+#: the words of each turn-in a revision offers its student
+TURN_IN_LABELS: dict[RevisionTurnIn, str] = {
+    RevisionTurnIn.SUBMIT: SUBMIT_REVISION_LABEL,
+    RevisionTurnIn.AGAIN: TURN_IN_AGAIN_LABEL,
+}
+
 _LINE = "text-sm text-muted-foreground mt-2"
 
 
@@ -64,7 +70,7 @@ def _line(kind: str, *parts: Any) -> FT:  # boundary: fasthtml-elements
     return P(*parts, cls=_LINE, data_revision_line=kind)
 
 
-def _student_state_line(standing: RevisionStanding, rests_on: RevisionRestsOn | None) -> FT | None:
+def student_state_line(standing: RevisionStanding, rests_on: RevisionRestsOn | None) -> FT | None:
     """What the student's state rests on, linking her own entry. Nothing while it is to do."""
     basis = standing["basis"]
     if rests_on is None or basis is None:
@@ -124,7 +130,7 @@ def _teacher_state_line(
     return _line(basis.value, f"{lead}. ", _link(label, f"/teaching/review/{rests_on['uid']}"))
 
 
-def _successor_line(standing: RevisionStanding, *, by_owner: bool) -> FT | None:
+def successor_line(standing: RevisionStanding, *, by_owner: bool) -> FT | None:
     """A newer revision sent on the entry this one's state rests on: say so and link it."""
     successor = standing["newer_revision"]
     if successor is None:
@@ -144,7 +150,7 @@ def _successor_line(standing: RevisionStanding, *, by_owner: bool) -> FT | None:
     )
 
 
-def _removed_line(standing: RevisionStanding, *, by_owner: bool) -> FT:
+def removed_line(standing: RevisionStanding, *, by_owner: bool) -> FT:
     """The exercise is gone: a turn-in can no longer reach the teacher."""
     if by_owner:
         student = standing["addressee_name"] or "The student"
@@ -154,6 +160,26 @@ def _removed_line(standing: RevisionStanding, *, by_owner: bool) -> FT:
     else:
         text = "This exercise was removed, so a turn-in can no longer reach your teacher."
     return P(text, cls=_LINE, data_revision_note="exercise-removed")
+
+
+def student_turn_in(
+    standing: RevisionStanding, *, exercise_uid: str | None
+) -> RevisionTurnIn | None:
+    """The turn-in a revision offers the student it is addressed to — the one decision the
+    revision page and the report page's revision box both read.
+
+    ``SUBMIT`` while it is to do, ``AGAIN`` once turned in; none once it is closed, once a newer
+    revision was sent on the turn-in its state rests on, or once its exercise is removed (or it
+    names none: a turn-in could reach no teacher).
+    """
+    if not exercise_uid or not standing["exercise_title"] or standing["newer_revision"] is not None:
+        return None
+    state = standing["revision_state"]
+    if state == REVISION_STATE_TO_DO:
+        return RevisionTurnIn.SUBMIT
+    if state == REVISION_STATE_TURNED_IN:
+        return RevisionTurnIn.AGAIN
+    return None
 
 
 def _feedback_section(
@@ -218,7 +244,6 @@ def render_revised_exercise_detail(
     exercise_title = standing["exercise_title"] or standing["last_title"]
     state = standing["revision_state"]
     rests_on = standing["rests_on"]
-    successor = standing["newer_revision"]
     exercise_uid = revision.original_exercise_uid or ""
 
     meta_parts: list[str] = []
@@ -248,10 +273,10 @@ def render_revised_exercise_detail(
     state_line = (
         _teacher_state_line(standing, rests_on, teaches=teaches)
         if by_owner
-        else _student_state_line(standing, rests_on)
+        else student_state_line(standing, rests_on)
     )
-    successor_line = _successor_line(standing, by_owner=by_owner)
-    removed_line = _removed_line(standing, by_owner=by_owner) if removed else None
+    successor_note = successor_line(standing, by_owner=by_owner)
+    removed_note = removed_line(standing, by_owner=by_owner) if removed else None
 
     instructions = revision.instructions or ""
     instructions_section = Div(
@@ -285,25 +310,16 @@ def render_revised_exercise_detail(
             )
         )
     if not by_owner:
-        if exercise_uid and not removed and successor is None:
-            if state == REVISION_STATE_TO_DO:
-                links.append(
-                    ButtonLink(
-                        SUBMIT_REVISION_LABEL,
-                        href=submit_page_href(revision.uid),
-                        cls=ButtonT.primary,
-                        size="sm",
-                    )
+        turn_in = student_turn_in(standing, exercise_uid=exercise_uid)
+        if turn_in is not None:
+            links.append(
+                ButtonLink(
+                    TURN_IN_LABELS[turn_in],
+                    href=submit_page_href(revision.uid),
+                    cls=ButtonT.primary if turn_in is RevisionTurnIn.SUBMIT else ButtonT.ghost,
+                    size="sm",
                 )
-            elif state == REVISION_STATE_TURNED_IN:
-                links.append(
-                    ButtonLink(
-                        TURN_IN_AGAIN_LABEL,
-                        href=submit_page_href(revision.uid),
-                        cls=ButtonT.ghost,
-                        size="sm",
-                    )
-                )
+            )
         if revision.report_uid:
             links.append(
                 ButtonLink(
@@ -350,8 +366,8 @@ def render_revised_exercise_detail(
             P(" · ".join(meta_parts), cls="text-sm text-muted-foreground") if meta_parts else None,
             Div(*badges, cls="flex flex-wrap gap-2 mt-2") if badges else None,
             state_line,
-            successor_line,
-            removed_line,
+            successor_note,
+            removed_note,
             cls="mb-6",
         ),
         instructions_section,

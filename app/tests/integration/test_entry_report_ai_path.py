@@ -285,8 +285,10 @@ async def test_ai_report_is_discoverable_via_typed_read(
     report_uid = reports[0].uid
     fetched = await service.get_for_user(report_uid, STUDENT_UID)
     assert not fetched.is_error, fetched.error if fetched.is_error else None
-    report = fetched.value
+    report = fetched.value["report"]
     assert isinstance(report, EntryReport)
+    # An AI report has no author, and the owner read names none.
+    assert fetched.value["author_name"] is None
     assert report.uid == report_uid
     assert report.subject_uid == SUBMISSION_UID
     assert report.assessment_outcome == AssessmentOutcome.AI_EVALUATED

@@ -3,7 +3,7 @@
 `EmbeddingsBackend.store_embedding_metadata` writes two properties no domain
 dataclass declares (`embedding_version`, `embedding_text_hash`) on every
 embedded node. `from_neo4j_node` — the mapper `get()` and the list reads
-(`RevisedExerciseBackend.list_for_student` / `get_by_report_uid`,
+(`RevisedExerciseBackend.list_for_student`,
 `GroupBackend.get_user_groups`, `ExerciseService.list_user_exercises`) go
 through — keeps declared fields only, so an embedded entity maps like any other.
 

@@ -1,6 +1,6 @@
 ---
 title: Protocol Reference Guide
-updated: 2026-12-02
+updated: 2026-12-03
 status: current
 category: reference
 tags: [protocol, reference]
@@ -443,7 +443,7 @@ ENTRY_REPORT entities are produced two ways, behind **separate route-facing prot
 | Protocol | Services Field | Methods | Route Consumer |
 |----------|---------------|---------|----------------|
 | `EntryReportOperations` (service) | `entry_report` | admit_report(submission, exercise, caller, role) → `AdmittedReport`, generate_report(`AdmittedReport`) → `EntryReport` `LLM`, list_for_submission → `list[EntryReport]` (both HUMAN + LLM, discriminated by `processor_type`) | `exercises_api.py`, `teaching_api.py`, `teaching_ui.py`, `user_entry_ui.py` |
-| `EntryReportBackendOperations` (backend) | `EntryReportService.backend` (typed `self.backend`) | get_for_owner (the owner read — OWNER_ONLY clause on the typed fetch, ADR-088 §3), list_for_submission, get_reports_for_student_exercise, get_reports_by_teacher (all → `list[EntryReport]` via `from_neo4j_node`), get_linked_ku_and_student (mastery-loop scalar projection) | — (backend-only) |
+| `EntryReportBackendOperations` (backend) | `EntryReportService.backend` (typed `self.backend`) | get_for_owner (the owner read — OWNER_ONLY clause on the typed fetch, ADR-088 §3 — → `EntryReportForOwner`: the report, its author's name, the entry it answers, the revision sent with it), list_for_submission, get_reports_for_student_exercise, get_reports_by_teacher (each → `list[EntryReport]` via `from_neo4j_node`), get_linked_ku_and_student (mastery-loop scalar projection) | — (backend-only) |
 | `ProgressReportOperations` | `progress_report_generator` | 1 (generate → `ACTIVITY_REPORT` entity, `LLM` or `AUTOMATIC`) | `progress_report_api.py` |
 | `ActivityReportOperations` | `activity_report` | 8 (create_snapshot, submit_report → `ACTIVITY_REPORT` `HUMAN`, get_history, latest_for_period, find_by_period (the period's reusable report — the generator's previous-period comparison), annotate → `AnnotationResult`, get_annotation → `AnnotationState`, get_privacy_summary → `PrivacySummary` — its `shares_granted` is the wall's read, `SharingOperations.get_shared_by_me`) | `progress_report_api.py` |
 | `ReviewQueueOperations` | `review_queue` | 5 (request_review, get_pending_request → `ReviewRequestResult`; get_pending_reviews → `list[PendingReviewItem]`; is_pending_for, answer_request → `bool`) | `activity_reports_ui.py`, `ActivityReviewOrchestrator` |
