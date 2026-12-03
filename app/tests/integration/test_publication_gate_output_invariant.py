@@ -133,6 +133,11 @@ EXERCISE_DRAFT = "ex.gate-draft"
 # its knowledge chips must show the shared KU alone.
 ENTRY = "ue.gate-entry"
 
+# The user's turn-ins on the shared exercise and on its draft twin: the step page's
+# submissions list must show the shared one alone, as the exercise listing does.
+TURN_IN_SHARED = "ue.gate-turn-in-shared"
+TURN_IN_DRAFT = "ue.gate-turn-in-draft"
+
 DRAFT_UIDS = frozenset(
     {
         LP_DRAFT,
@@ -276,6 +281,19 @@ CREATE (u)-[:OWNS]->(entry)
 CREATE (entry)-[:APPLIES_KNOWLEDGE]->(ku_shared)
 CREATE (entry)-[:APPLIES_KNOWLEDGE {inferred: true, confidence: 0.8}]->(ku_d)
 CREATE (entry)-[:APPLIES_KNOWLEDGE]->(s_draft)
+
+CREATE (turn_shared:Entity:UserEntry {uid: $turn_in_shared, entity_type: 'user_entry',
+                                      pipeline: 'teacher_review', title: 'Gate probe turn-in',
+                                      status: 'submitted', user_uid: $user,
+                                      created_at: '2026-01-06'})
+CREATE (turn_draft:Entity:UserEntry {uid: $turn_in_draft, entity_type: 'user_entry',
+                                     pipeline: 'teacher_review', title: 'Gate probe draft turn-in',
+                                     status: 'submitted', user_uid: $user,
+                                     created_at: '2026-01-07'})
+CREATE (u)-[:OWNS]->(turn_shared)
+CREATE (u)-[:OWNS]->(turn_draft)
+CREATE (turn_shared)-[:FULFILLS_EXERCISE]->(ex_shared)
+CREATE (turn_draft)-[:FULFILLS_EXERCISE]->(ex_draft)
 """
 
 SEED_PARAMS = {
@@ -298,6 +316,8 @@ SEED_PARAMS = {
     "exercise_shared": EXERCISE_SHARED,
     "exercise_draft": EXERCISE_DRAFT,
     "entry": ENTRY,
+    "turn_in_shared": TURN_IN_SHARED,
+    "turn_in_draft": TURN_IN_DRAFT,
 }
 
 # A limit far above the fixture corpus: a small LIMIT masks the delta, because
@@ -566,6 +586,10 @@ def build_surfaces(driver: AsyncDriver) -> dict[tuple[str, str], SurfaceCall]:
             "adapters.persistence.neo4j._user_entry_content_mixin",
             "_knowledge_chips_clause",
         ): partial(entries.get_entry_knowledge_chips, ENTRY, USER),
+        (
+            "adapters.persistence.neo4j._user_entry_content_mixin",
+            "_UserEntryContentMixin.get_entries_for_path_step",
+        ): partial(entries.get_entries_for_path_step, USER, STEP_PUBLISHED, LIMIT, LIMIT),
         # The shared KU's RELATED_TO neighbours include the draft KU: the far-node
         # rule withholds it from the caller, who owns neither.
         (
@@ -935,6 +959,10 @@ _COVERED_KEYS = (
         "ConnectionFetchBackend.fetch_source_pathstep",
     ),
     ("adapters.persistence.neo4j._user_entry_content_mixin", "_knowledge_chips_clause"),
+    (
+        "adapters.persistence.neo4j._user_entry_content_mixin",
+        "_UserEntryContentMixin.get_entries_for_path_step",
+    ),
     (
         "adapters.persistence.neo4j.backends.collab_backends",
         "LateralRelationshipBackend.get_relationships",

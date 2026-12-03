@@ -96,11 +96,11 @@ below. The `forms` fragments are registered in `learning_loop_routes.py`
 | Fragment Endpoint | Service Method | Renderer |
 |---|---|---|
 | `GET /learning-loop/ps/{ps_uid}/exercises` | `ExerciseService.get_exercises_for_path_step_with_status()` — a listing, so a draft exercise is unlisted (the PUBLIC audience with the publication gate); the step itself is the caller's anchor and is not publication-gated, as the embedding page opens a step by uid | `render_exercise_list()` with `from_ps` context |
-| `GET /learning-loop/ps/{ps_uid}/submissions-and-feedback` | `LearningLoopQueryService.get_submissions_for_path_step()` | `render_ps_submissions()` + `render_ps_feedback()` (single query) |
+| `GET /learning-loop/ps/{ps_uid}/submissions-and-feedback` | `LearningLoopQueryService.get_submissions_for_path_step()` — the learner's turn-ins on the step's current exercises, at most ten per exercise; one statement whose first part binds only what the learner owns (a `:User` uid seek, closed by `WITH DISTINCT`), so its cost is bounded by that, whatever the planner's statistics | `render_ps_submissions_and_feedback()` — one list, a row per turn-in with its reports under it |
 | `GET /learning-loop/ps/{ps_uid}/forms` | `ExploreOrchestrator.get_forms_for_path_step()` → `FormTemplateService` | `render_embedded_forms()` — empty div when no forms linked |
 | `POST /learning-loop/ps/{ps_uid}/forms/{template_uid}/submit` | `FormSubmissionService.submit_form()` | success card (outerHTML swap) or form re-render with error banner |
 
-Renderers in `ui/learning_loop/` (`exercise_status.py`, `submissions_section.py`, `feedback_section.py`,
+Renderers in `ui/learning_loop/` (`exercise_status.py`, `submissions_section.py`,
 `embedded_forms.py`). Exercise status helpers shared with Library exercises tab (`/library/exercises`).
 The pill is `ExerciseStanding` (`core/models/enums/pipeline.py`), read from the learner's NEWEST
 turn-in on the exercise by the GradeBook line's own rule (`ExchangeStatus.derive` over its status
@@ -118,9 +118,15 @@ Forms are linked to PathSteps via `(PathStep)-[:EMBEDS_FORM]->(FormTemplate)`, a
 Edge YAML file (`relationship: EMBEDS_FORM`, ADR-091). The (staged) forms fragment returns an empty `<div>` when no
 forms are linked.
 
-Submissions are discovered via the Interaction graph:
-`(user)-[:OWNS]->(sub)-[:RECORDS]<-(interaction)-[:INTERACTION_DURING]->(ps)`.
-`PathStepSubmissionRow` TypedDict in `core/ports/query_types.py` defines the return shape.
+The Submissions & Feedback section lists the learner's turn-ins on the step's current exercises
+(`(user)-[:OWNS]->(sub)-[:FULFILLS_EXERCISE]->(ex)<-[:HAS_EXERCISE]-(ps)`), wherever each was
+handed in from — the set the pill reads — not those an Interaction records as made during the step
+(ADR-051 amendment 2026-12-03; `INTERACTION_DURING` stays written, read by nothing yet). One row per
+turn-in: the exercise's newest wears the pill's own badge, every other "Earlier version"; each
+report is a plain-text line saying what it did (`REPORT_OUTCOME_WORDS`, keyed by
+`AssessmentOutcome`) with "View Report →"; past ten on an exercise, a line opens its exchange. The
+section has no action of its own: the pill's "View Revision →" is the way to the revision. `PathStepSubmissionRow` (with `PathStepSubmissionReport`) in
+`core/ports/query_types.py` defines the return shape; `tests/integration/test_step_submissions_section.py`.
 
 Unauthenticated visitors see simple exercise links (no status, no submissions/feedback).
 
@@ -804,7 +810,7 @@ RelationshipName.REVISES_EXERCISE        # RevisedExercise → Exercise
 | **Submission report** | `EntryReportService` (AI) + `TeacherReviewService` (HUMAN writes) | `EntryReportOperations` (service, AI + reads) + `EntryReportBackendOperations` (backend); `TeacherReviewOperations` (teacher writes) — three protocols, NOT a single-class union | `EntryReportBackend` (typed reads + report-node creation via `create_report_node` — student `OWNS` is the visibility anchor, written atomically with the report node) + `UserEntryBackend` (authority check) | `EntryReportService`: `admit_report` (owner, or a teacher the entry was submitted to — pinned to the fulfilled exercise) → `AdmittedReport`, `generate_report(admitted)` (via `UnifiedLLMCaller`), `get_for_user` (the owner read behind `/entry-reports/detail`, ADR-088 §3), `list_for_submission` → typed `list[EntryReport]` (both sources). `TeacherReviewService`: `submit_report` (HUMAN feedback, `REPORT_FOR`-anchored). Writes land as `:Entity:EntryReport` dual-label; reads discriminate AI vs teacher via `processor_type` on the typed model — no TypedDict projection |
 | **Journals (outside the loop)** | `JournalService` (`core/services/journal/`) | — | — (zero-persistence file/audio door, ADR-073) | Discussion (`/journals/start`) and DNWF file/audio processing (`/journals/upload` → `je_out/`); see the journals skill |
 | **Learning Loop Intelligence (write)** | `LearningLoopEventHandlerService` | — | `UserEntryBackend` (port `UserEntryOperations`) | `handle_submission_created` (iteration tracking), `handle_report_submitted` (feedback turnaround EMA), `handle_submission_approved` (mastery velocity) |
-| **Learning Loop Intelligence (read)** | `LearningLoopQueryService` | — | `UserEntryBackend` (port `UserEntryOperations`) | `get_submissions_for_path_step(user_uid, ps_uid, limit=QueryLimit.COMPREHENSIVE)` — Interaction traversal + report-status enrichment, bounded by `limit` (default 100), entity_type filter parameterized via `EntityType.USER_ENTRY.value`. New learning-loop reads land here, not on a separate search service |
+| **Learning Loop Intelligence (read)** | `LearningLoopQueryService` | — | `UserEntryBackend` (port `UserEntryOperations`) | `get_submissions_for_path_step(user_uid, ps_uid, per_exercise=QueryLimit.SMALL, limit=QueryLimit.COMPREHENSIVE)` — the learner's turn-ins on the step's exercises with their reports, at most `per_exercise` per exercise, bounded by `limit` (default 100), entity_type filter parameterized via `EntityType.USER_ENTRY.value`. New learning-loop reads land here, not on a separate search service |
 | **Teacher review** | `TeacherReviewService` | `TeacherReviewOperations` | `UserEntryBackend` + `EntryReportBackend` + `ExerciseBackend` + `GroupBackend` | **Review actions:** `get_review_queue`, `get_submission_detail`, `submit_report` (file upload → `processed_content` + `report_file_path`), `request_revision` (instructions + feedback points; the exercise's named teacher only, the exercise read from the gated detail), `approve_report`, `get_report_file_path` · **Exercise view:** `get_exercises_with_submission_counts`, `get_submissions_for_exercise` · **Student view:** `get_students_summary` (students owning a `teacher_review` UserEntry `SUBMITTED_TO_GROUP` an active group the teacher owns — no PathStep enrollment required), `get_student_submissions` · **Dashboard:** `get_dashboard_stats`, `get_teacher_groups_with_stats`, `get_group_detail` · **Report listing:** `EntryReportService.list_for_submission()` is the typed report read — there is no `get_report_history` |
 | **Activity Report (auto/LLM)** | `ProgressReportGenerator` | `ProgressReportOperations` | `UserContextBuilder` | `generate` |
 | **Activity Report (human)** | `ActivityReportService` | `ActivityReportOperations` | `ActivityReportBackend` + `UserContextBuilder` | `create_snapshot`, `submit_report`, `persist`, `get_history`, `annotate` |

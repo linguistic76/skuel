@@ -3,7 +3,8 @@ UserEntry Content Enrichment Mixin
 ===================================
 
 Journal processing context + enrichment reads.
-Covers journal temporal/thematic/goal linking, path-step entry listings,
+Covers journal temporal/thematic/goal linking, a learner's turn-ins on a
+path step's exercises,
 and the knowledge-notes grounding list (entries + their APPLIES_KNOWLEDGE
 chips).
 
@@ -18,8 +19,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from adapters.persistence.neo4j.query.cypher.crud_queries import build_publication_clause
+from adapters.persistence.neo4j.query.cypher.crud_queries import (
+    build_publication_clause,
+    build_search_visibility_clause,
+)
 from core.models.enums.entity_enums import EntityType
+from core.models.enums.metadata_enums import SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import Neo4jProperties, UserUID
@@ -229,27 +234,64 @@ class _UserEntryContentMixin:
         self,
         user_uid: UserUID,
         ps_uid: str,
+        per_exercise: int,
         limit: int,
     ) -> Result[list[Neo4jProperties]]:
-        """Entries for a path step via ``Interaction`` edges.
+        """The learner's turn-ins on the step's current exercises: one row per turn-in.
 
-        ``exercise_uid`` / ``exercise_title`` come from the turn-in snapshot
-        (the exchange key, so the "Exchange" link works after the exercise
-        is deleted), the title preferring the live exercise's.
+        Every turn-in of the learner with a ``FULFILLS_EXERCISE`` edge to an exercise the
+        step lists (``HAS_EXERCISE``, a draft exercise unlisted), wherever it was handed in
+        from — the set the exercise pill reads, so a removed exercise's turn-ins are not
+        listed. Per exercise, newest first (a tie broken by uid, as the pill breaks it), at
+        most ``per_exercise`` rows; ``is_newest`` marks the exercise's newest turn-in — the
+        one its pill reads — and ``exercise_turn_ins`` counts all of them. Each row carries
+        its reports, newest first (``{uid, outcome}``), and the newest revision answering it.
+
+        Its cost is bounded by what the learner owns, whatever the class on the step holds and
+        whatever the planner estimates. The first query part holds the learner and their owned
+        nodes alone: its only starts are the unique ``:User`` uid seek (one row) and a scan of
+        every ``:Entity`` (``owned`` carries no property an index could serve), and
+        ``WITH DISTINCT`` closes it, so no later pattern can lend it another start. Each owned
+        node then enters a subquery that keeps a turn-in on one of the step's exercises; the
+        step appears only in an ``EXISTS`` tested against that exercise. (One pattern from the
+        learner to the step would let a planner on a stale ``entity_type`` sample start from
+        every learner's entries.) Rows newest first across exercises, at most ``limit``.
         """
+        owns = RelationshipName.OWNS.value
+        report_for = RelationshipName.REPORT_FOR.value
+        report = f"{NeoLabel.ENTITY.value}:{NeoLabel.ENTRY_REPORT.value}"
+        revision = f"{NeoLabel.ENTITY.value}:{NeoLabel.REVISED_EXERCISE.value}"
+        listed, listed_params = build_search_visibility_clause(
+            SearchVisibility.PUBLIC, entity_alias="exercise", has_user=True
+        ) or ("true", {})
         query = f"""
-        MATCH (user:User {{uid: $user_uid}})-[:{RelationshipName.OWNS.value}]->(sub:Entity {{entity_type: $entry_type}})
-        MATCH (i:Entity:Interaction)-[:{RelationshipName.RECORDS.value}]->(sub)
-        MATCH (i)-[:{RelationshipName.INTERACTION_DURING.value}]->(ps:Entity {{uid: $ps_uid}})
-        OPTIONAL MATCH (ex:Entity:Exercise {{uid: sub.turn_in_exercise_uid}})
-        OPTIONAL MATCH (report:Entity)-[:{RelationshipName.REPORT_FOR.value}]->(sub)
+        MATCH (user:{NeoLabel.USER.value} {{uid: $user_uid}})-[:{owns}]->(owned:Entity)
+        WITH DISTINCT owned AS sub
+        CALL (sub) {{
+          MATCH (sub)-[:{RelationshipName.FULFILLS_EXERCISE.value}]->(exercise:Entity)
+          WHERE sub.entity_type = $entry_type
+            AND exercise.entity_type = $exercise_type
+            AND EXISTS {{ MATCH (:Entity {{uid: $ps_uid}})-[:{RelationshipName.HAS_EXERCISE.value}]->(exercise) }}
+            AND {listed}
+          RETURN exercise
+        }}
+        WITH DISTINCT sub, exercise
+        ORDER BY datetime(sub.created_at) DESC, sub.uid
+        WITH exercise, collect(sub) AS turn_ins
+        UNWIND range(0, size(turn_ins[..$per_exercise]) - 1) AS position
+        WITH exercise, turn_ins[position] AS sub, position, size(turn_ins) AS exercise_turn_ins
+        WITH sub, exercise, position, exercise_turn_ins,
+             COLLECT {{ MATCH (r:{report})-[:{report_for}]->(sub)
+                        RETURN {{uid: r.uid, outcome: r.assessment_outcome}}
+                        ORDER BY datetime(r.created_at) DESC, r.uid DESC }} AS reports,
+             COLLECT {{ MATCH (a:{revision})-[:{RelationshipName.RESPONDS_TO_REPORT.value}]->(:{report})-[:{report_for}]->(sub)
+                        RETURN a.uid ORDER BY datetime(a.created_at) DESC, a.uid DESC LIMIT 1 }} AS answering
         RETURN sub.uid AS uid, sub.title AS title, sub.status AS status,
                sub.created_at AS created_at, sub.turn_in_revision AS revision,
-               coalesce(ex.uid, sub.turn_in_exercise_uid) AS exercise_uid,
-               coalesce(ex.title, sub.turn_in_exercise_title) AS exercise_title,
-               report.uid AS report_uid,
-               report.assessment_outcome AS report_outcome
-        ORDER BY datetime(sub.created_at) DESC
+               exercise.uid AS exercise_uid, exercise.title AS exercise_title,
+               reports, answering[0] AS revision_uid,
+               position = 0 AS is_newest, exercise_turn_ins
+        ORDER BY datetime(sub.created_at) DESC, sub.uid
         LIMIT $limit
         """
         result = await self.execute_query(
@@ -258,7 +300,10 @@ class _UserEntryContentMixin:
                 "user_uid": user_uid,
                 "ps_uid": ps_uid,
                 "entry_type": _USER_ENTRY,
+                "exercise_type": EntityType.EXERCISE.value,
+                "per_exercise": per_exercise,
                 "limit": limit,
+                **listed_params,
             },
         )
         if result.is_error:

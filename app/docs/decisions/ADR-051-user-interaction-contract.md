@@ -12,7 +12,7 @@ tags:
 related:
   - ADR-047-entity-types-replace-domain-categories
   - ADR-043-intelligence-tier-toggle
-updated: 2026-11-23
+updated: 2026-12-03
 related_skills: [learning-loop]
 ---
 
@@ -180,3 +180,23 @@ that context is second-class metadata rather than a first-class event.
 Cleaner than field embedding but still couples the submission artifact to curriculum
 context without a queryable intermediate node. Interaction as a node enables richer
 analytics (interaction counts per PathStep, result distribution per LearningPath, etc.).
+
+---
+
+## Amendment (2026-12-03): the step page lists turn-ins on the step's exercises
+
+**Ruled by Mike, 2026-12-03.**
+
+- **The step page's Submissions & Feedback section no longer reads `INTERACTION_DURING`.** It
+  lists every turn-in of the learner on an exercise the step lists (`HAS_EXERCISE`), wherever
+  the turn-in was handed in from — the step page, the revision page, the vault — not only those
+  made during the step. That is the set the step's exercise pill reads, so the section's newest
+  turn-in on each exercise is the one the pill above it reads; a removed exercise's turn-ins are
+  not listed, as it draws no pill.
+- **Why:** only the pill's "Submit →", drawn while an exercise is Not Submitted, carries the
+  step to the Submit page; the revision page's turn-in and the vault's copy carry none. Read
+  through the Interaction, the section listed first turn-ins only and never the turn-in the pill
+  read once a revision was asked.
+- **The edge stays written.** `UserEntryService._create_interaction_record` still records the
+  step a turn-in was handed in from; it is kept for the deferred learning-evidence read named
+  under Consequences, Phase 2 (ZPD's situated evidence). No read consumes it today.

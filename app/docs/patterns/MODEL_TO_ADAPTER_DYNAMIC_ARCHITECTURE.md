@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-11-27
+updated: 2026-12-03
 category: patterns
 related_skills: []
 related_docs:
@@ -347,8 +347,8 @@ Created 5 new standalone typed backends for infrastructure and cross-domain serv
 | `EventsBackend` | `count_events_in_date_range` | `EventsIntelligenceService` |
 | `TasksBackend` | `get_transitive_dependencies` | `TasksIntelligenceService` |
 | `PrinciplesBackend` | `get_principle_choice_outcomes` | `PrinciplesIntelligenceService` |
-| `SubmissionsBackend` | `get_submissions_for_path_step` | `SubmissionsSearchService` |
-| `SubmissionsBackend` | `create_goal_support_relationships` | `SubmissionsRelationshipService` |
+| `UserEntryBackend` (`_UserEntryContentMixin`; `SubmissionsBackend` until ADR-054) | `get_entries_for_path_step` (read by `LearningLoopQueryService.get_submissions_for_path_step`) | `SubmissionsSearchService` |
+| ~~`SubmissionsBackend`~~ | ~~`create_goal_support_relationships`~~ | `SubmissionsRelationshipService` — none now: deleted with the never-called entry auto-linking chain (#289) |
 | `_LpStepMixin` | ~~`get_next_step_sequence`~~ | none — deleted with the in-app curriculum writers (ADR-091) |
 | `_TraversalMixin` | `get_citation_export` | `KuCoreService` |
 | `_TraversalMixin` | `find_uids_by_semantic_filter` | `GraphIntelligenceService` |

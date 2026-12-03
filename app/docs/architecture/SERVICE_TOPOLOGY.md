@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-30
+updated: 2026-12-03
 ---
 
 # Service Architecture: File Organization & Topology
@@ -331,7 +331,7 @@ ActivityKnowledgeIntelligenceService (core/services/knowledge/)
 
 **Learning Loop Intelligence:** `LearningLoopEventHandlerService` follows the same fire-and-forget pattern but is wired directly (not part of a facade). Subscribes to `UserEntryCreated`, `ReportSubmitted`, `UserEntryApproved`. Persists `LEARNING_PROGRESS`, `COMPLETION_PATTERN`, and `MASTERY_ACHIEVED` insights. File: `core/services/user_entry/learning_loop_handler.py`.
 
-Its read-side peer is `LearningLoopQueryService` (file: `core/services/user_entry/learning_loop_query.py`), which exposes learning-loop reads that traverse Interaction/Exercise/Report edges — e.g. `get_submissions_for_path_step()` (delegating to `UserEntryBackend.get_entries_for_path_step()`). Keeping these reads here means the generic entity search `UserEntryService` inherits from `BaseService` stays free of learning-loop shape. New learning-loop reads land in the query service.
+Its read-side peer is `LearningLoopQueryService` (file: `core/services/user_entry/learning_loop_query.py`), which exposes learning-loop reads that traverse Exercise/Report/Revision edges — e.g. `get_submissions_for_path_step()` (delegating to `UserEntryBackend.get_entries_for_path_step()`). Keeping these reads here means the generic entity search `UserEntryService` inherits from `BaseService` stays free of learning-loop shape. New learning-loop reads land in the query service.
 
 ---
 

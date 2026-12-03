@@ -1,134 +1,155 @@
-"""Phase 2: UserEntry — PathStep submissions UI (ADR-054).
+"""The step page's Submissions & Feedback section: the learner's turn-ins on the step's exercises.
 
-Renders a user's UserEntry submissions for a specific PathStep. Submissions are
-discovered via the Interaction graph — not by querying submissions directly:
+Served by ``/learning-loop/ps/{ps_uid}/submissions-and-feedback`` under the exercise list on
+``/explore/ps/{uid}``. One list, "My Submissions": one row per turn-in of the learner on an
+exercise the step lists, wherever it was handed in from (the step page, the revision page, the
+vault), newest first, at most ``QueryLimit.SMALL`` per exercise; an exercise holding more gets
+one line counting the rest and opening its exchange. A removed exercise's turn-ins are not
+listed, as the exercise list draws no pill for it.
 
-    (user)-[:OWNS]->(entry:UserEntry)-[:RECORDS]<-(interaction)-[:INTERACTION_DURING]->(ps)
+Each row stacks: the turn-in's title, the turn-in note, then its badge and its links on a line
+that wraps, then one line per report on it. The exercise's newest turn-in wears the pill's own
+badge — ``ExerciseStanding.derive`` over the same turn-in, ``EXERCISE_STANDING_WORDS`` — so it
+says what the pill above it says; every earlier turn-in on the exercise reads "Earlier
+version". A report line says in plain words what the report did, then links it. The section
+has no action of its own: the pill's link is the way on. Every word is a placeholder.
 
-This means only submissions made *while the user was in this PathStep* appear here,
-preserving the curriculum context in which the work was done.
-
-Data is fetched by LearningLoopQueryService.get_submissions_for_path_step() and
-shared with feedback_section.py (Phase 3) in a single query result. Both sections
-are rendered together by render_ps_submissions_and_feedback() and served by the
-/learning-loop/ps/{ps_uid}/submissions-and-feedback HTMX endpoint.
-
-Data shape: PathStepSubmissionRow TypedDict (core/ports/query_types.py).
+Data shape: PathStepSubmissionRow (core/ports/query_types.py).
 """
-
-from typing import Any
 
 from fasthtml.common import FT, H3, A, Div, P, Span
 
-from core.ports.query_types import PathStepSubmissionRow
-from ui.feedback import Badge, BadgeT, StatusBadge
+from core.models.enums.learning_enums import AssessmentOutcome
+from core.models.enums.pipeline import ExerciseStanding
+from core.ports.query_types import PathStepSubmissionReport, PathStepSubmissionRow
+from ui.feedback import Badge, BadgeT
 from ui.layout import Size
-from ui.learning_loop.feedback_section import render_ps_feedback
+from ui.learning_loop.exercise_status import (
+    VIEW_REPORT_LABEL,
+    VIEW_SUBMISSION_LABEL,
+    exercise_standing_badge,
+)
 from ui.learning_loop.turn_in_label import TurnInNote
-from ui.patterns.empty_state import EmptyState
 
-# Submission statuses that are valid EntityStatus values
-_ENTITY_STATUSES = {"submitted", "processing", "completed"}
-
-# Non-EntityStatus submission statuses
-_EXTRA_STATUS_MAP: dict[str, tuple[str, BadgeT | None, str]] = {
-    "reviewed": ("Reviewed", BadgeT.accent, ""),
-    "approved": ("Approved", BadgeT.success, ""),
-    "revision_needed": (
-        "Revision Needed",
-        None,
-        "bg-amber-100 dark:bg-amber-400/10 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-400/30",
-    ),
+#: what each report did, in the past tense — one phrase per outcome
+REPORT_OUTCOME_WORDS: dict[AssessmentOutcome, str] = {
+    AssessmentOutcome.APPROVED: "Approved the work",
+    AssessmentOutcome.NEEDS_REVISION: "Asked for a revision",
+    AssessmentOutcome.AI_EVALUATED: "AI feedback",
 }
+#: a report that records no outcome
+NO_OUTCOME_WORDS = "Left feedback"
+EARLIER_VERSION_LABEL = "Earlier version"
+EXCHANGE_LABEL = "Exchange →"
+EXCHANGE_MORE_LABEL = "on its exchange →"
+NOTHING_TURNED_IN = "Nothing turned in on this step's exercises yet."
+
+_LINK = "text-xs text-primary hover:underline"
 
 
-def _status_badge(status: str | None) -> Any:
-    s = status or "submitted"
-    if s in _ENTITY_STATUSES:
-        return StatusBadge(s, size=Size.sm)
-    label, variant, custom_cls = _EXTRA_STATUS_MAP.get(
-        s, (s.replace("_", " ").title(), BadgeT.neutral, "")
-    )
-    return Badge(label, variant=variant, cls=custom_cls, size=Size.sm)
-
-
-def _submission_row(sub: PathStepSubmissionRow) -> FT:
-    """Single submission row with status badge and action links."""
-    title = sub["title"] or sub["uid"]
-    exercise_note = TurnInNote(sub.get("exercise_title"), sub.get("revision")) or None
-
-    action = A(
-        "View Submission →",
-        href=f"/gradebook/{sub['uid']}",
-        cls="text-xs text-primary hover:underline shrink-0",
-    )
-    if sub.get("report_uid"):
-        action = A(
-            "View Feedback →",
-            href=f"/entry-reports/detail?uid={sub['report_uid']}",
-            cls="text-xs text-primary hover:underline shrink-0",
-        )
-
-    # Exercise-anchored submissions also link into the exchange thread (C5) —
-    # the whole (student, exercise) chain, not just this one artifact.
-    exchange_action = (
-        A(
-            "Exchange →",
-            href=f"/exchange?exercise={sub['exercise_uid']}",
-            cls="text-xs text-primary hover:underline shrink-0",
-        )
-        if sub.get("exercise_uid")
-        else None
+def turn_in_standing(row: PathStepSubmissionRow) -> ExerciseStanding:
+    """Where the work stands, by the pill's own rule over this turn-in as the newest."""
+    return ExerciseStanding.derive(
+        has_submission=True,
+        submission_status=row["status"],
+        has_report=any(report["outcome"] is not None for report in row["reports"]),
+        answered_by_revision=row["revision_uid"] is not None,
+        has_in_progress=False,
     )
 
+
+def submission_badge(row: PathStepSubmissionRow) -> FT:
+    """The pill's badge for the exercise's newest turn-in; "Earlier version" for the others."""
+    if row["is_newest"]:
+        return exercise_standing_badge(turn_in_standing(row))
+    return Badge(
+        EARLIER_VERSION_LABEL, variant=BadgeT.outline, size=Size.sm, data_earlier_version="true"
+    )
+
+
+def report_words(outcome: AssessmentOutcome | None) -> str:
+    """What a report did, in plain words."""
+    return REPORT_OUTCOME_WORDS[outcome] if outcome is not None else NO_OUTCOME_WORDS
+
+
+def _report_line(report: PathStepSubmissionReport) -> FT:
+    return Div(
+        Span(report_words(report["outcome"]), cls="text-xs text-foreground"),
+        A(VIEW_REPORT_LABEL, href=f"/entry-reports/detail?uid={report['uid']}", cls=_LINK),
+        cls="flex flex-wrap items-center gap-x-3 gap-y-1",
+        data_report_uid=report["uid"],
+    )
+
+
+def _submission_row(row: PathStepSubmissionRow) -> FT:
+    """One turn-in: title, note, badge and links, then its reports — stacked, wrapping."""
+    note = TurnInNote(row["exercise_title"], row["revision"])
+    reports = row["reports"]
     return Div(
         Div(
-            Span(title, cls="text-sm font-medium text-foreground mr-auto"),
-            _status_badge(sub["status"]),
-            exercise_note,
-            action,
-            exchange_action,
-            cls="flex items-center gap-2",
+            row["title"] or row["uid"],
+            cls="text-sm font-medium text-foreground min-w-0 break-words",
         ),
-        cls="py-2.5 border-b border-border/50 last:border-0",
-    )
-
-
-def render_ps_submissions(submissions: list[PathStepSubmissionRow]) -> FT:
-    """Render submissions for a PathStep or an empty state."""
-    if not submissions:
-        return EmptyState(
-            title="No submissions yet",
-            description="Submit work for an exercise in this step to see it here.",
+        Div(note) if note else None,
+        Div(
+            submission_badge(row),
+            A(VIEW_SUBMISSION_LABEL, href=f"/gradebook/{row['uid']}", cls=_LINK),
+            A(EXCHANGE_LABEL, href=f"/exchange?exercise={row['exercise_uid']}", cls=_LINK),
+            cls="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1",
+        ),
+        Div(
+            *[_report_line(report) for report in reports],
+            cls="mt-2 ml-1 pl-3 border-l-2 border-border/50 flex flex-col gap-1",
         )
-
-    count_note = Span(
-        f"{len(submissions)} submission{'s' if len(submissions) != 1 else ''}",
-        cls="text-xs text-muted-foreground mb-3 block",
+        if reports
+        else None,
+        cls="py-2.5 border-b border-border/50 last:border-0",
+        data_entry_uid=row["uid"],
+        data_exercise_uid=row["exercise_uid"],
     )
-    rows = [_submission_row(s) for s in submissions]
-    return Div(count_note, Div(*rows))
+
+
+def _more_turn_ins(rows: list[PathStepSubmissionRow]) -> list[FT]:
+    """One line per exercise holding more turn-ins than the list shows, opening its exchange."""
+    shown: dict[str, int] = {}
+    held: dict[str, tuple[int, str]] = {}
+    for row in rows:
+        key = row["exercise_uid"]
+        shown[key] = shown.get(key, 0) + 1
+        held[key] = (row["exercise_turn_ins"], row["exercise_title"] or key)
+    lines = []
+    for key, (total, title) in held.items():
+        rest = total - shown[key]
+        if rest > 0:
+            lines.append(
+                P(
+                    f"{title}: {rest} earlier turn-in{'s' if rest != 1 else ''} ",
+                    A(
+                        EXCHANGE_MORE_LABEL,
+                        href=f"/exchange?exercise={key}",
+                        cls="text-primary hover:underline",
+                    ),
+                    cls="text-xs text-muted-foreground mt-2",
+                    data_more_turn_ins=key,
+                )
+            )
+    return lines
 
 
 def render_ps_submissions_and_feedback(rows: list[PathStepSubmissionRow]) -> FT:
-    """Render both submissions and feedback sections for a PathStep.
+    """The section's fragment: the list of turn-ins, or one muted line when there is none.
 
-    Composes the submissions list and feedback list into a single fragment,
-    used by the /learning-loop/ps/{ps_uid}/submissions-and-feedback endpoint.
-    The page renders the "Submissions & Feedback" heading unconditionally, so
-    an empty fragment reads as a headed void — with no submissions, render one
-    muted line instead of the full two-section stack.
+    The page renders the "Submissions & Feedback" heading unconditionally, so an empty
+    fragment would read as a headed void.
     """
     if not rows:
-        return Div(
-            P(
-                "Nothing submitted for this step yet.",
-                cls="text-13 text-muted-foreground",
-            )
-        )
+        return Div(P(NOTHING_TURNED_IN, cls="text-13 text-muted-foreground"))
     return Div(
         H3("My Submissions", cls="text-base font-semibold mb-2 mt-6"),
-        render_ps_submissions(rows),
-        H3("Feedback", cls="text-base font-semibold mb-2 mt-6"),
-        render_ps_feedback(rows),
+        Span(
+            f"{len(rows)} submission{'s' if len(rows) != 1 else ''}",
+            cls="text-xs text-muted-foreground mb-3 block",
+        ),
+        Div(*[_submission_row(row) for row in rows]),
+        *_more_turn_ins(rows),
     )
