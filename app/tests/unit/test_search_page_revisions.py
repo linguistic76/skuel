@@ -40,8 +40,9 @@ from core.models.search_request import SearchRequest, SearchResponse
 from core.utils.result_simplified import Result
 from tests.helpers.css_contrast import AA_TEXT, THEMES, contrast, drawn, token
 from ui.feedback import _BADGE_COLORS
+from ui.learning_loop.revision_badge import REVISION_BADGE
 from ui.patterns.unsearched_notice import NOTHING_FOUND_IN_SEARCHED_KINDS
-from ui.search.components import _KIND_NAMES, _REVISION_BADGE, render_search_results
+from ui.search.components import _KIND_NAMES, render_search_results
 
 TEACHER = "user_teacher"
 STUDENT = "user_student"
@@ -271,12 +272,12 @@ class TestTheCard:
         assert "Revision 1 · from" not in page
 
     @pytest.mark.parametrize("theme", THEMES)
-    @pytest.mark.parametrize("badge", sorted(_REVISION_BADGE), ids=str)
+    @pytest.mark.parametrize("badge", sorted(REVISION_BADGE), ids=str)
     def test_each_state_badge_meets_aa_on_the_card(
         self, badge: tuple[bool, str], theme: str
     ) -> None:
         """Each badge's text over its own fill, on the card's background, in both themes."""
-        _text, variant = _REVISION_BADGE[badge]
+        _text, variant = REVISION_BADGE[badge]
         classes = _BADGE_COLORS[variant.value]
         fill = drawn(classes, "bg", theme, token(theme, "background"))
 

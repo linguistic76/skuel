@@ -36,7 +36,6 @@ from core.models.enums import (
 from core.models.search.filter_enums import SearchSortOrder
 from core.models.search_request import (
     BODY_HIT_MATCH_REASON,
-    REVISION_STATE_CLOSED,
     REVISION_STATE_TO_DO,
     REVISION_STATE_TURNED_IN,
     FacetCount,
@@ -61,6 +60,7 @@ from ui.feedback import Badge, BadgeT
 from ui.layout import Size
 from ui.layouts.base_page import BasePage, HtmlDocument
 from ui.layouts.page_types import PageType
+from ui.learning_loop.revision_badge import revision_badge
 from ui.patterns.empty_state import EmptyState
 from ui.patterns.entity_links import entity_detail_href
 from ui.patterns.unsearched_notice import NOTHING_FOUND_IN_SEARCHED_KINDS, render_unsearched_notice
@@ -1276,18 +1276,6 @@ def render_search_results(
 
 _CARD_CLS = "bg-background shadow-xs hover:shadow-md transition-shadow border border-border p-6"
 
-# A revised exercise's progress badge, as its student reads it and as its teacher does.
-# A closed revision takes the outline variant: the neutral one is below AA on light.
-_REVISION_BADGE: dict[tuple[bool, str], tuple[str, BadgeT]] = {
-    # (read by its teacher, revision state) -> (text, variant)
-    (False, REVISION_STATE_TO_DO): ("To do", BadgeT.warning),
-    (False, REVISION_STATE_TURNED_IN): ("Turned in", BadgeT.success),
-    (False, REVISION_STATE_CLOSED): ("Closed: work approved", BadgeT.outline),
-    (True, REVISION_STATE_TO_DO): ("Not turned in", BadgeT.warning),
-    (True, REVISION_STATE_TURNED_IN): ("Turned in", BadgeT.success),
-    (True, REVISION_STATE_CLOSED): ("Closed: you approved", BadgeT.outline),
-}
-
 
 # boundary: a search result is a raw node dict, its fields polymorphic by domain
 def _revised_exercise_title(result: Mapping[str, Any]) -> str | None:
@@ -1334,11 +1322,9 @@ def _render_revision_card(result: Mapping[str, Any], viewer_uid: str | None) -> 
         if part
     )
     badges: list[FT] = [Badge("Revised Exercise", variant=BadgeT.primary)]
-    state = facts.get("revision_state")
-    badge = _REVISION_BADGE.get((read_by_teacher, state)) if isinstance(state, str) else None
+    badge = revision_badge(facts.get("revision_state"), read_by_teacher=read_by_teacher)
     if badge is not None:
-        text, variant = badge
-        badges.append(Badge(text, variant=variant, data_revision_state=state))
+        badges.append(badge)
     instructions = str(result.get("instructions") or "")
     if len(instructions) > 200:
         instructions = instructions[:200] + "..."

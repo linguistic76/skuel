@@ -72,6 +72,7 @@ class TestTheReadSurfaceIsTheOnlySurface:
         assert members == {
             "get_visible_to_user",
             "get_by_report_uid",
+            "get_revision_standing",
             "list_for_student",
             "get_revision_chain",
         }

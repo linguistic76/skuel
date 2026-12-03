@@ -232,6 +232,16 @@ def render_waiting_actions(submission_uid: str, result_id: str) -> Any:
     )
 
 
+def awaits_review(status: str | None, superseded: bool) -> bool:
+    """Whether the review page offers its feedback and revision forms for an entry.
+
+    The one rule for "this entry awaits the teacher's review": a reviewable status
+    (``REVIEWABLE_ENTRY_STATUSES``) on a copy no newer version supersedes. The review page's
+    actions read it, and the revision page names its teacher's link by it.
+    """
+    return not superseded and status in _REVIEWABLE_VALUES
+
+
 def render_review_actions(
     submission_uid: str, status: str, revision_refusal: str | None, superseded: bool
 ) -> Any:
@@ -253,7 +263,7 @@ def render_review_actions(
             "A newer version of this work has been handed in — this copy is history.",
             cls="text-sm text-muted-foreground italic",
         )
-    if status in _REVIEWABLE_VALUES:
+    if awaits_review(status, superseded):
         actions: Any = Div(
             render_feedback_submission_form(submission_uid, result_id),
             render_revision_request_form(submission_uid, result_id)

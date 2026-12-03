@@ -391,10 +391,23 @@ async def test_the_gradebook_header_carries_your_revisions_for_every_reader(
     assert YOUR_REVISIONS_LABEL in links[0]
 
 
-def test_the_revision_page_links_every_revision() -> None:
-    revision = SimpleNamespace(uid="re_one", title="Revision 1", instructions="Add dates.")
+@pytest.mark.parametrize("by_owner", [False, True], ids=["student", "teacher"])
+def test_the_revision_page_links_every_revision(by_owner: bool) -> None:
+    revision = SimpleNamespace(
+        uid="re_one", title="Revision 1", instructions="Add dates.", revision_number=1,
+        original_exercise_uid="ex.a.b", report_uid=None, created_at=None, feedback_points=(),
+        revision_rationale=None, student_uid="user_student", user_uid="user_teacher",
+    )  # fmt: skip
+    standing = {
+        "revision_state": "to_do", "basis": None, "rests_on": None, "exercise_title": "An exercise",
+        "last_title": None, "owner_name": "Ms Rivera", "addressee_name": "Lee",
+        "owner_role": "teacher", "newer_revision": None, "student_exchange": True,
+        "teacher_exchange": True,
+    }  # fmt: skip
 
-    markup = to_xml(render_revised_exercise_detail(revision))
+    markup = to_xml(
+        render_revised_exercise_detail(revision, standing, by_owner=by_owner, teaches=by_owner)
+    )
 
     links = re.findall(
         rf'<a[^>]*href="{re.escape(html.escape(REVISED_EXERCISES_SEARCH_HREF))}"[^>]*>(.*?)</a>',

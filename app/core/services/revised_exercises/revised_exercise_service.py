@@ -21,7 +21,7 @@ from core.models.exercises.revised_exercise import RevisedExercise
 from core.models.exercises.revised_exercise_dto import RevisedExerciseDTO
 from core.models.relationship_names import RelationshipName
 from core.ports.curriculum_protocols import RevisedExerciseBackendOperations
-from core.ports.query_types import RevisionChainResult
+from core.ports.query_types import RevisionChainResult, RevisionStanding
 from core.services.base_service import BaseService
 from core.services.domain_config import DomainConfig
 from core.utils.decorators import with_error_handling
@@ -105,6 +105,16 @@ class RevisedExerciseService(BaseService[RevisedExerciseBackendOperations, Revis
     async def get_by_report_uid(self, report_uid: str) -> Result[RevisedExercise | None]:
         """Get the RevisedExercise responding to a given report, if any."""
         return await self.backend.get_by_report_uid(report_uid)
+
+    @with_error_handling("get_revision_standing", error_type="database")
+    async def get_revision_standing(self, uid: str) -> Result[RevisionStanding | None]:
+        """What the revision page shows beside the revision (its state, what that rests on,
+        the exercise's title, its successor, where the exchange opens), in one read.
+
+        Not scoped: the caller reads it only after ``get_visible_to_user`` admitted the
+        reader. Backend: ``RevisedExerciseBackend.get_revision_standing``.
+        """
+        return await self.backend.get_revision_standing(uid)
 
     @with_error_handling("get_revision_chain", error_type="database")
     async def get_revision_chain(

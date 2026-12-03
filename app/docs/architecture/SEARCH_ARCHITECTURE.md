@@ -793,13 +793,17 @@ title when that exercise is gone), then "Revision N · from <teacher>" to its st
 "Revision N · to <student>" to its teacher, then the instructions. Its badge names the
 revision's state: "To do" / "Turned in" / "Closed: work approved" to the student, "Not turned
 in" / "Turned in" / "Closed: you approved" to the teacher (the closed badge takes the outline
-variant: the neutral one is 4.34:1 on light, below AA).
+variant: the neutral one is 4.34:1 on light, below AA). The words are one table,
+`REVISION_BADGE` (`ui/learning_loop/revision_badge.py`), which the revision page the card opens
+draws its badge from too.
 
 **One rule decides the state** — `build_revision_state`
 (`adapters/persistence/neo4j/query/cypher/relationship_filter_fragments.py`), composed by every
 reader: the card, both Progress choices, the user context's pending revisions
-(`SUBMISSION_STATS_QUERY`) and the review queue's Waiting view (`get_review_queue_by_groups`,
-for the `revision_requested` read only). Its arms, in order: **turned in** — an entry whose
+(`SUBMISSION_STATS_QUERY`), the review queue's Waiting view (`get_review_queue_by_groups`,
+for the `revision_requested` read only) and the revision page's standing read, through
+`build_revision_standing` (the same arms, written once, yielding the entry the winning arm
+matched). Its arms, in order: **turned in** — an entry whose
 `user_uid` is the revision's `student_uid` fulfils it (`FULFILLS_REVISED_EXERCISE`, or
 `FULFILLS_EXERCISE` when its exercise is gone; `build_addressee_turned_in`), whatever reviewer
 that turn-in asks; **closed** — the entry the revision answers (`submission_uid`) is

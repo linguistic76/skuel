@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     asks_teacher,
     build_review_standing_subquery,
+    in_exchange,
 )
 from core.models.enums.entity_enums import EntityType
 from core.models.relationship_names import RelationshipName
@@ -187,7 +188,7 @@ class _UserEntryReportQueryMixin:
         OPTIONAL MATCH (viewer:User {{uid: $viewer_uid}})
         OPTIONAL MATCH (student:User {{uid: $student_uid}})
         OPTIONAL MATCH (student)-[:{RelationshipName.OWNS.value}]->(e:Entity:UserEntry)
-        WHERE e.turn_in_exercise_uid = $exercise_uid
+        WHERE {in_exchange("e", "$exercise_uid")}
           AND ($viewer_uid IS NULL OR {asks_teacher("e", "viewer")})
         OPTIONAL MATCH (e)-[f:{RelationshipName.FULFILLS_EXERCISE.value}]->(:Entity:Exercise)
         OPTIONAL MATCH (e)-[:{RelationshipName.FULFILLS_REVISED_EXERCISE.value}]->(rex:Entity:RevisedExercise)

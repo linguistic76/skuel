@@ -19,13 +19,17 @@ from adapters.persistence.neo4j.query.cypher import (
 from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     SUPERSEDED_COPY,
     asks_teacher,
+    exchange_authority,
+    in_exchange,
     superseded_copy_bindings,
 )
 from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
+    build_revision_standing,
     build_revision_state,
 )
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
 from core.models.enums.entity_enums import EntityType
+from core.models.enums.learning_enums import RevisionBasis
 from core.models.enums.metadata_enums import SearchVisibility
 from core.models.enums.pipeline import Pipeline
 from core.models.exercises.exercise import Exercise
@@ -37,6 +41,7 @@ from core.ports.query_types import (
     CurriculumExerciseResult,
     RequiredKnowledgeResult,
     RevisionChainResult,
+    RevisionStanding,
 )
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.result_simplified import Errors, Result
@@ -444,6 +449,85 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
             f"addressee_name: COLLECT {{ MATCH (addressee:User {{uid: {entity_alias}.student_uid}}) "
             "RETURN coalesce(addressee.display_name, addressee.title) }[0]}"
         )
+
+    @safe_backend_operation("get_revision_standing")
+    async def get_revision_standing(self, uid: str) -> Result[RevisionStanding | None]:
+        """What the revision page shows beside the revision, in one read; ``None`` for no node.
+
+        Read after the audience read admitted the caller (``get_visible_to_user``), so it is
+        not itself scoped. Its state and what that state rests on are the one rule's
+        (``build_revision_standing``); for the entry it rests on, whether it asks the
+        revision's owner (``asks_teacher``) and whether the queue's supersede rule holds for
+        her (``SUPERSEDED_COPY``). The exercise's live title, else its last title — the
+        answered entry's turn-in snapshot, else the newest in the student's exchange. The
+        newest revision sent on the entry the state rests on (a revision's successor). Whether
+        the exchange thread on the root exercise would open for the student (``in_exchange``)
+        and for the owner (``exchange_authority`` and an entry that asks her).
+        """
+        rel = RelationshipName
+        entry = "Entity:UserEntry"
+        lineage = in_exchange("lineage_entry", "r.original_exercise_uid")
+        query = f"""
+        MATCH (r:Entity:RevisedExercise {{uid: $uid}})
+        OPTIONAL MATCH (teacher:User {{uid: r.user_uid}})
+        OPTIONAL MATCH (student:User {{uid: r.student_uid}})
+        WITH r, teacher, student, {build_revision_standing("r")} AS standing
+        OPTIONAL MATCH (rests_on:{entry} {{uid: standing.entry_uid}})
+        WITH r, teacher, student, standing, rests_on, {superseded_copy_bindings("rests_on")}
+        RETURN standing.state AS revision_state,
+               standing.basis AS basis,
+               CASE WHEN rests_on IS NULL THEN null ELSE {{
+                   uid: rests_on.uid,
+                   status: rests_on.status,
+                   created_at: toString(rests_on.created_at),
+                   asks_owner: coalesce({asks_teacher("rests_on", "teacher")}, false),
+                   superseded: coalesce({SUPERSEDED_COPY}, false)
+               }} END AS rests_on,
+               COLLECT {{
+                   MATCH (r)-[:{rel.REVISES_EXERCISE.value}]->(exercise:Entity) RETURN exercise.title
+               }}[0] AS exercise_title,
+               coalesce(
+                   COLLECT {{
+                       MATCH (answered:{entry} {{uid: r.submission_uid}})
+                       RETURN answered.turn_in_exercise_title
+                   }}[0],
+                   COLLECT {{
+                       MATCH (student)-[:{rel.OWNS.value}]->(lineage_entry:{entry})
+                       WHERE {lineage} AND lineage_entry.turn_in_exercise_title IS NOT NULL
+                       RETURN lineage_entry.turn_in_exercise_title
+                       ORDER BY datetime(lineage_entry.created_at) DESC LIMIT 1
+                   }}[0]
+               ) AS last_title,
+               coalesce(teacher.display_name, teacher.title) AS owner_name,
+               coalesce(student.display_name, student.title) AS addressee_name,
+               teacher.role AS owner_role,
+               COLLECT {{
+                   MATCH (successor:Entity:RevisedExercise {{submission_uid: rests_on.uid}})
+                   WHERE successor.uid <> r.uid
+                   RETURN successor {{.uid, .revision_number}}
+                   ORDER BY datetime(successor.created_at) DESC, successor.uid DESC LIMIT 1
+               }}[0] AS newer_revision,
+               EXISTS {{
+                   MATCH (student)-[:{rel.OWNS.value}]->(lineage_entry:{entry}) WHERE {lineage}
+               }} AS student_exchange,
+               coalesce({exchange_authority("teacher", "student")} AND EXISTS {{
+                   MATCH (student)-[:{rel.OWNS.value}]->(lineage_entry:{entry})
+                   WHERE {lineage} AND {asks_teacher("lineage_entry", "teacher")}
+               }}, false) AS teacher_exchange
+        """
+        result = await self.execute_query(
+            query, {"uid": uid, "pipeline": Pipeline.TEACHER_REVIEW.value}
+        )
+        if result.is_error:
+            return Result.fail(result)
+        rows = result.value or []
+        if not rows:
+            return Result.ok(None)
+        standing = dict(rows[0])
+        # A basis the rule does not name is refused here (ValueError), never drawn as another.
+        basis = standing["basis"]
+        standing["basis"] = RevisionBasis(basis) if basis is not None else None
+        return Result.ok(cast("RevisionStanding", standing))
 
     @safe_backend_operation("list_for_student")
     async def list_for_student(

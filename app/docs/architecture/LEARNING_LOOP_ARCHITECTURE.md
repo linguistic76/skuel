@@ -564,8 +564,15 @@ the entry the revision answers — and a Progress control narrowing to "To do" o
 
 **A revision's state is one rule** (`build_revision_state`), read in each reader's own statement
 and never stored: the card and its Progress choices, the pending revisions (still to do only,
-newest first before the cut at five) and the review queue's *Waiting for resubmit* view, which
-keeps an entry only while the revision answering it is still to do. So the student's to-do, the
+newest first before the cut at five), the review queue's *Waiting for resubmit* view, which
+keeps an entry only while the revision answering it is still to do, and the revision page
+(`/revised-exercises/detail`), whose standing read composes `build_revision_standing` — the
+same arms, yielding the state word and the entry the winning arm matched — so the page
+names the state in the card's words for its reader (`REVISION_BADGE`) and links the turn-in,
+the newer version or the approved work that state rests on, and the newer revision sent on
+that turn-in. It offers the student the turn-in the state allows (none once closed, once a newer
+revision was sent, or once the exercise is removed) and the teacher none
+([ROUTE_MAP § `/gradebook`](../ui/ROUTE_MAP.md#gradebook)). So the student's to-do, the
 daily plan and the teacher's Waiting view cannot disagree on a revision: an approval closes one
 (the review page's Approve "accept[s] the work as it stands and close[s] the loop"), and the
 student's next work on the exercise, whatever reviewer it asks, turns one in. The write also creates a `SHARES_WITH {role: 'student'}` from the student to the
