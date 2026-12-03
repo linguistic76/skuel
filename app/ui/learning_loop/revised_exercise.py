@@ -12,20 +12,14 @@ can open. It offers the student the turn-in the state allows; the teacher, no tu
 report (a report is the student's own read).
 """
 
-from typing import Any
+from typing import Any, assert_never
 from urllib.parse import urlencode
 
 from fasthtml.common import FT, H3, A, Div, P, Span
 
-from core.models.enums.learning_enums import FeedbackCategory
+from core.models.enums.learning_enums import FeedbackCategory, RevisionBasis
 from core.models.exercises.revised_exercise import FeedbackPoint, RevisedExercise
-from core.models.search_request import (
-    REVISION_BASIS_APPROVED,
-    REVISION_BASIS_LATER_VERSION,
-    REVISION_BASIS_TURN_IN,
-    REVISION_STATE_TO_DO,
-    REVISION_STATE_TURNED_IN,
-)
+from core.models.search_request import REVISION_STATE_TO_DO, REVISION_STATE_TURNED_IN
 from core.ports.query_types import RevisionRestsOn, RevisionStanding
 from ui.components import ButtonT
 from ui.feedback import Badge, BadgeT
@@ -77,21 +71,22 @@ def _student_state_line(standing: RevisionStanding, rests_on: RevisionRestsOn | 
         return None
     href = f"/gradebook/{rests_on['uid']}"
     when = format_date(rests_on["created_at"])
-    if basis == REVISION_BASIS_TURN_IN:
-        return _line(
-            basis, f"You turned this in on {when}. ", _link("View what you turned in →", href)
-        )
-    if basis == REVISION_BASIS_LATER_VERSION:
-        return _line(
-            basis,
-            f"You turned in a newer version of this exercise on {when}. ",
-            _link("View it →", href),
-        )
-    return _line(
-        basis,
-        "Your teacher approved your work: there is nothing more to turn in. ",
-        _link("View the approved work →", href),
-    )
+    match basis:
+        case RevisionBasis.TURN_IN:
+            words = (f"You turned this in on {when}. ", _link("View what you turned in →", href))
+        case RevisionBasis.LATER_VERSION:
+            words = (
+                f"You turned in a newer version of this exercise on {when}. ",
+                _link("View it →", href),
+            )
+        case RevisionBasis.APPROVED:
+            words = (
+                "Your teacher approved your work: there is nothing more to turn in. ",
+                _link("View the approved work →", href),
+            )
+        case _:
+            assert_never(basis)
+    return _line(basis.value, *words)
 
 
 def _teacher_state_line(
@@ -108,22 +103,25 @@ def _teacher_state_line(
     if rests_on is None or basis is None:
         return _line(REVISION_STATE_TO_DO, f"{student} has not turned this in yet.")
     when = format_date(rests_on["created_at"])
-    if basis == REVISION_BASIS_APPROVED:
-        lead = f"You approved {student}'s work"
-    elif basis == REVISION_BASIS_LATER_VERSION:
-        lead = f"{student} turned in a newer version of the exercise on {when}"
-    else:
-        lead = f"{student} turned this in on {when}"
+    match basis:
+        case RevisionBasis.TURN_IN:
+            lead = f"{student} turned this in on {when}"
+        case RevisionBasis.LATER_VERSION:
+            lead = f"{student} turned in a newer version of the exercise on {when}"
+        case RevisionBasis.APPROVED:
+            lead = f"You approved {student}'s work"
+        case _:
+            assert_never(basis)
     if not rests_on["asks_owner"]:
-        return _line(basis, f"{lead}, without asking you for a review.")
+        return _line(basis.value, f"{lead}, without asking you for a review.")
     if not teaches:
-        return _line(basis, f"{lead}.")
+        return _line(basis.value, f"{lead}.")
     label = (
         REVIEW_IT_LABEL
         if awaits_review(rests_on["status"], rests_on["superseded"])
         else VIEW_THE_WORK_LABEL
     )
-    return _line(basis, f"{lead}. ", _link(label, f"/teaching/review/{rests_on['uid']}"))
+    return _line(basis.value, f"{lead}. ", _link(label, f"/teaching/review/{rests_on['uid']}"))
 
 
 def _successor_line(standing: RevisionStanding, *, by_owner: bool) -> FT | None:

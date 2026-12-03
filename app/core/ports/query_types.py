@@ -39,7 +39,7 @@ from typing import TYPE_CHECKING, Any, Literal, NotRequired, Required, TypedDict
 from core.models.entity_dto import EntityDTO
 from core.models.enums.askesis_enums import RelevanceRing
 from core.models.enums.entity_enums import Domain, EntityType
-from core.models.enums.learning_enums import KuComplexity, SubstanceBand
+from core.models.enums.learning_enums import KuComplexity, RevisionBasis, SubstanceBand
 from core.models.type_hints import Neo4jProperties, UserUID
 
 if TYPE_CHECKING:
@@ -3909,7 +3909,8 @@ class RevisionStanding(TypedDict):
     second read, after the audience read admitted its reader.
 
     ``revision_state`` / ``basis`` are the one rule's word and winning arm
-    (``build_revision_standing``); ``rests_on`` the entry that arm matched. ``exercise_title``
+    (``build_revision_standing``; the read turns the stored word into ``RevisionBasis`` and
+    refuses any other); ``rests_on`` the entry that arm matched. ``exercise_title``
     is the live exercise's title, null once it is removed; ``last_title`` the answered entry's
     turn-in snapshot, else the newest snapshot in the student's exchange. ``owner_role`` is the
     owner's stored role. ``newer_revision`` is the newest revision sent on ``rests_on``.
@@ -3918,7 +3919,7 @@ class RevisionStanding(TypedDict):
     """
 
     revision_state: str
-    basis: str | None
+    basis: RevisionBasis | None
     rests_on: RevisionRestsOn | None
     exercise_title: str | None
     last_title: str | None

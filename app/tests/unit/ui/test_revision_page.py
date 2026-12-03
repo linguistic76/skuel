@@ -18,6 +18,7 @@ import pytest
 from fasthtml.common import to_xml
 
 from core.models.enums.entity_enums import EntityStatus
+from core.models.enums.learning_enums import RevisionBasis
 from ui.learning_loop.revised_exercise import (
     ALL_YOUR_REVISIONS_LABEL,
     BACK_TO_GRADEBOOK_LABEL,
@@ -34,7 +35,7 @@ from ui.learning_loop.revised_exercise import (
 from ui.learning_loop.revision_badge import REVISION_BADGE
 from ui.teaching.forms import awaits_review, render_review_actions
 
-BASIS = {"to_do": None, "turned_in": "turn_in", "closed": "approved"}
+BASIS = {"to_do": None, "turned_in": RevisionBasis.TURN_IN, "closed": RevisionBasis.APPROVED}
 STATES = tuple(BASIS)
 
 
@@ -119,6 +120,37 @@ def test_the_badge_is_the_cards_words_for_the_reader(read_by_teacher: bool, stat
 def test_a_student_to_do_has_no_line_and_her_teacher_reads_one() -> None:
     assert _line(_page(_standing("to_do"), by_owner=False)) is None
     assert _line(_page(_standing("to_do"), by_owner=True)) == "Lee has not turned this in yet."
+
+
+@pytest.mark.parametrize("by_owner", [False, True], ids=["student", "teacher"])
+def test_a_basis_the_rule_does_not_name_is_never_drawn_as_another(by_owner: bool) -> None:
+    standing = _standing("turned_in", basis="approved-ish")
+
+    with pytest.raises(AssertionError):
+        _page(standing, by_owner=by_owner)
+
+
+@pytest.mark.parametrize(
+    ("basis", "words"),
+    [
+        (RevisionBasis.TURN_IN, "You turned this in on 01 Dec 2026."),
+        (
+            RevisionBasis.LATER_VERSION,
+            "You turned in a newer version of this exercise on 01 Dec 2026.",
+        ),
+        (
+            RevisionBasis.APPROVED,
+            "Your teacher approved your work: there is nothing more to turn in.",
+        ),
+    ],
+)
+def test_each_basis_draws_its_own_line(basis: RevisionBasis, words: str) -> None:
+    state = "closed" if basis is RevisionBasis.APPROVED else "turned_in"
+    markup = _page(_standing(state, basis=basis), by_owner=False)
+
+    found = re.search(r'data-revision-line="(\w+)"[^>]*>(.*?)</p>', markup, re.DOTALL)
+    assert found and found.group(1) == basis.value
+    assert html.unescape(found.group(2)).strip().startswith(words)
 
 
 # ============================================================================

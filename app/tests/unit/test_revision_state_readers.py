@@ -37,6 +37,7 @@ from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments impor
 )
 from adapters.persistence.neo4j.user_context_queries import SUBMISSION_STATS_QUERY
 from core.models.enums.entity_enums import EntityStatus
+from core.models.enums.learning_enums import RevisionBasis
 from core.models.relationship_filters import RelationshipFilters
 from core.utils.result_simplified import Result
 
@@ -53,6 +54,20 @@ class _Statements:
     ) -> Result[list[dict[str, Any]]]:
         self.statements.append(query)
         return Result.ok([])
+
+
+class _Rows:
+    """A fake ``execute_query`` that answers the rows it was given."""
+
+    # boundary: the rows a raw read returns
+    def __init__(self, rows: list[dict[str, Any]]) -> None:
+        self.rows = rows
+
+    # boundary: the executor's parameters and rows
+    async def execute_query(
+        self, query: str, params: dict[str, Any] | None = None
+    ) -> Result[list[dict[str, Any]]]:
+        return Result.ok(self.rows)
 
 
 class _Queue(_UserEntryAssessmentMixin):
@@ -122,6 +137,15 @@ class TestTheArmsAreWrittenOnce:
     def test_the_addressee_turned_in_is_the_first_arm(self) -> None:
         assert _ARM.findall(build_revision_state("r"))[0] == build_addressee_turned_in("r")
 
+    def test_each_arm_names_its_basis_from_the_enum(self) -> None:
+        bases = re.findall(r"basis: '(\w+)'", build_revision_standing("r"))
+
+        assert bases == [
+            RevisionBasis.TURN_IN.value,
+            RevisionBasis.APPROVED.value,
+            RevisionBasis.LATER_VERSION.value,
+        ]
+
     def test_to_do_rests_on_nothing(self) -> None:
         assert build_revision_standing("r").endswith(
             "ELSE {state: 'to_do', basis: null, entry_uid: null} END"
@@ -164,6 +188,28 @@ class TestTheExchangeRulesAreComposed:
 
         assert exchange_authority("teacher", "student") in fake.statements[0]
         assert in_exchange("lineage_entry", "r.original_exercise_uid") in fake.statements[0]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("stored", "read"), [("turn_in", RevisionBasis.TURN_IN), (None, None)])
+    async def test_the_read_turns_the_stored_basis_into_the_enum(
+        self, stored: str | None, read: RevisionBasis | None
+    ) -> None:
+        backend = object.__new__(RevisedExerciseBackend)
+        backend.execute_query = _Rows([{"basis": stored}]).execute_query  # type: ignore[method-assign]
+
+        result = await backend.get_revision_standing("re_0000000000000001")
+
+        assert result.is_ok and result.value is not None
+        assert result.value["basis"] is read
+
+    @pytest.mark.asyncio
+    async def test_the_read_refuses_a_basis_the_rule_does_not_name(self) -> None:
+        backend = object.__new__(RevisedExerciseBackend)
+        backend.execute_query = _Rows([{"basis": "approved-ish"}]).execute_query  # type: ignore[method-assign]
+
+        result = await backend.get_revision_standing("re_0000000000000001")
+
+        assert result.is_error
 
     @pytest.mark.parametrize("expression", ["$x) OR true //", "r.a OR 1=1", "", "a.b.c"])
     def test_in_exchange_takes_a_parameter_or_a_property_only(self, expression: str) -> None:

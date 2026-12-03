@@ -29,6 +29,7 @@ from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments impor
 )
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
 from core.models.enums.entity_enums import EntityType
+from core.models.enums.learning_enums import RevisionBasis
 from core.models.enums.metadata_enums import SearchVisibility
 from core.models.enums.pipeline import Pipeline
 from core.models.exercises.exercise import Exercise
@@ -520,7 +521,13 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
         if result.is_error:
             return Result.fail(result)
         rows = result.value or []
-        return Result.ok(cast("RevisionStanding", dict(rows[0])) if rows else None)
+        if not rows:
+            return Result.ok(None)
+        standing = dict(rows[0])
+        # A basis the rule does not name is refused here (ValueError), never drawn as another.
+        basis = standing["basis"]
+        standing["basis"] = RevisionBasis(basis) if basis is not None else None
+        return Result.ok(cast("RevisionStanding", standing))
 
     @safe_backend_operation("list_for_student")
     async def list_for_student(

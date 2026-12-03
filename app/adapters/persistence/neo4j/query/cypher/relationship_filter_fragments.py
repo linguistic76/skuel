@@ -27,12 +27,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NamedTuple
 
 from core.models.enums.entity_enums import EntityStatus
+from core.models.enums.learning_enums import RevisionBasis
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 from core.models.search_request import (
-    REVISION_BASIS_APPROVED,
-    REVISION_BASIS_LATER_VERSION,
-    REVISION_BASIS_TURN_IN,
     REVISION_STATE_CLOSED,
     REVISION_STATE_TO_DO,
     REVISION_STATE_TURNED_IN,
@@ -157,7 +155,7 @@ class _RevisionArm(NamedTuple):
     """
 
     state: str
-    basis: str
+    basis: RevisionBasis
     pattern: str
     entry: str
     newest_first: bool
@@ -171,21 +169,21 @@ def _revision_arms(entity_alias: str) -> tuple[_RevisionArm, ...]:
     return (
         _RevisionArm(
             REVISION_STATE_TURNED_IN,
-            REVISION_BASIS_TURN_IN,
+            RevisionBasis.TURN_IN,
             f"MATCH (turn_in:Entity)-[:{_FULFILLS}]->({a}) WHERE turn_in.user_uid = {a}.student_uid",
             "turn_in",
             True,
         ),
         _RevisionArm(
             REVISION_STATE_CLOSED,
-            REVISION_BASIS_APPROVED,
+            RevisionBasis.APPROVED,
             f"{answered} WHERE answered_entry.status = '{EntityStatus.COMPLETED.value}'",
             "answered_entry",
             False,
         ),
         _RevisionArm(
             REVISION_STATE_TURNED_IN,
-            REVISION_BASIS_LATER_VERSION,
+            RevisionBasis.LATER_VERSION,
             f"{answered} "
             f"MATCH (:User {{uid: {a}.student_uid}})-[:{RelationshipName.OWNS.value}]->(later_version:{entry_label}) "
             "WHERE later_version.turn_in_exercise_uid = answered_entry.turn_in_exercise_uid "
@@ -246,7 +244,7 @@ def build_revision_standing(entity_alias: str = "entity") -> str:
     """A revision's state and what it rests on, as a Cypher map ``{state, basis, entry_uid}``.
 
     The same arms as ``build_revision_state``, in the same order, so ``state`` is the word
-    that rule gives; ``basis`` names the winning arm (a ``REVISION_BASIS_*`` word) and
+    that rule gives; ``basis`` names the winning arm (a ``RevisionBasis`` value) and
     ``entry_uid`` the entry it matched — the addressee's newest turn-in against the revision,
     the approved answered entry, or the newest later version. A revision still to do rests
     on nothing (``basis`` and ``entry_uid`` null). The entity must be bound to a revision.
@@ -262,7 +260,7 @@ def build_revision_standing(entity_alias: str = "entity") -> str:
         entry = f"COLLECT {{ {arm.pattern} RETURN {arm.entry}.uid{order} LIMIT 1 }}[0]"
         arms.append(
             f"WHEN EXISTS {{ {arm.pattern} }} THEN "
-            f"{{state: '{arm.state}', basis: '{arm.basis}', entry_uid: {entry}}}"
+            f"{{state: '{arm.state}', basis: '{arm.basis.value}', entry_uid: {entry}}}"
         )
     return (
         f"CASE {' '.join(arms)} "

@@ -169,6 +169,22 @@ class AssessmentOutcome(StrEnum):
     AI_EVALUATED = "ai_evaluated"
 
 
+class RevisionBasis(StrEnum):
+    """
+    What a revised exercise's state rests on: the one rule's winning arm
+    (``build_revision_standing``). A revision still to do rests on nothing.
+
+    Values:
+        TURN_IN: its addressee turned in against it
+        APPROVED: the entry it answers was approved (the revision is closed)
+        LATER_VERSION: its addressee handed in a later version of the exercise after it was sent
+    """
+
+    TURN_IN = "turn_in"
+    APPROVED = "approved"
+    LATER_VERSION = "later_version"
+
+
 class FeedbackCategory(StrEnum):
     """
     Category of learning gap identified in an EntryReport.
