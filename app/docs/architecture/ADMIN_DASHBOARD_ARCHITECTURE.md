@@ -1,6 +1,6 @@
 ---
 title: Admin Dashboard Architecture
-updated: 2026-11-13
+updated: 2026-12-03
 status: current
 category: architecture
 tags:
@@ -325,7 +325,7 @@ REGISTERED (0) < MEMBER (1) < TEACHER (2) < ADMIN (3)
 
 ### Reaching the dashboard
 
-Every role lands on `/today` after login (`/` is a 303 to it; ADR-058, amended 2026-09-19) and sees the one chrome. The dashboard's doors are the role-gated `MAIN_NAV_ITEMS` in `ui/layouts/nav_config.py`:
+Every role lands on `/today` after login (`/` is a 303 to it; ADR-058, amended 2026-09-19; a sign-in sent from a signed-out page navigation returns to that page instead, amended 2026-12-03) and sees the one chrome. The dashboard's doors are the role-gated `MAIN_NAV_ITEMS` in `ui/layouts/nav_config.py`:
 - **Admin** → `/admin` (dashboard, user management, analytics, system health) — admins only
 - **Teaching** → `/teaching/students` (Students, Groups, Review Queue, Forms) — teachers and admins
 

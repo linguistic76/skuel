@@ -1,6 +1,6 @@
 ---
 title: "ADR-058: Today as the Post-Login Landing Surface"
-updated: 2026-09-21
+updated: 2026-12-03
 status: current
 category: decisions
 tags: [adr, decisions, ui, landing, today, lifepath]
@@ -9,11 +9,32 @@ related: [ADR-050, ADR-055]
 
 # ADR-058: Today as the Post-Login Landing Surface
 
-**Status:** Accepted (amended 2026-09-12, 2026-09-19, 2026-09-21)
+**Status:** Accepted (amended 2026-09-12, 2026-09-19, 2026-09-21, 2026-12-03)
 
 **Date:** 2026-04-23
 
 **Decision Type:** Pattern/Practice
+
+---
+
+## Amendment (2026-12-03 — a sign-in returns its reader)
+
+The landing decision stands: ``/today`` is where a sign-in lands. One reader is narrowed out of
+it — the one already headed somewhere. A sign-in that carries a return address which is a path
+on this site returns the reader to that page: a signed-out page navigation is sent to
+``/login?next=<the address>`` (the status handlers, ``adapters/inbound/status_pages.py``), and a
+fragment answered 401 sends the window there through the page's script (``static/js/skuel.js``).
+``next`` is judged by one function, ``local_return_path``
+(``adapters/inbound/auth/return_path.py``), at the sign-in page and again at the sign-in POST;
+a value it refuses is dropped. Every other sign-in, and every registration and password reset,
+still lands on ``/today``; ``/`` is still a 303 to it, and a reader already signed in who opens
+``/login`` goes there too (or to its ``next`` when it is a path on this site).
+
+Decided on 2026-12-03 under Mike's standing instruction that reviewed recommendations go ahead
+(the queue's orchestrator verified the review and decided it); not ruled by him item by item.
+Pinned by ``tests/integration/routes/test_status_pages_app.py`` and
+``tests/integration/routes/test_auth_routes.py``. See
+[AUTH_PATTERNS.md § Where a sign-in returns its reader](../patterns/AUTH_PATTERNS.md#where-a-sign-in-returns-its-reader).
 
 ---
 
@@ -44,6 +65,8 @@ renders for every role — the admin navbar fork is gone.
 - **"admins continue to `/`" — retired.** ``/today`` is the landing for
   EVERY authenticated role: ``/`` is a 303 to it, the login, registration and
   reset redirects go there, and the PWA ``start_url`` (``/``) resolves to it.
+  *Narrowed 2026-12-03: a sign-in carrying a return address on this site goes
+  there instead — see the 2026-12-03 amendment.*
   The admin hub that ``/`` served is deleted with the admin navbar fork: an
   admin sees the one chrome, with Admin and Teaching as role-gated section
   doors (centre links at lg+, rows on ``/settings`` below).
