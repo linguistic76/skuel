@@ -17,7 +17,7 @@ Module Organization:
                    PrincipleLinkType
 - user_entry_enums: SubmissionModality, ExerciseScope, EnrichmentMode, ProgressDepth, ReportPeriodKind,
                     ParseDoor, CheckboxVerdict
-- pipeline: Pipeline, JeUse, ProcessingMode, ReportSource, ExchangeStatus
+- pipeline: Pipeline, JeUse, ProcessingMode, ReportSource, ExchangeStatus, ExerciseStanding
 - curriculum_enums: LpType, PublicationState, StepDifficulty
 - lifepath_enums: ThemeCategory
 - migration_enums: MigrationState
@@ -139,8 +139,16 @@ from .notification_enums import NotificationType
 
 # Pipeline + ReportSource (ADR-054) — replaces ProcessorType; JeUse scopes je_pro files;
 # ProcessingMode drives the journals upload doors (ADR-073); ExchangeStatus is the
-# derived per-exercise GradeBook line status (feedback-loop UX arc 2)
-from .pipeline import ExchangeStatus, JeUse, Pipeline, ProcessingMode, ReportSource
+# derived per-exercise GradeBook line status (feedback-loop UX arc 2); ExerciseStanding is
+# the exercise lists' pill, derived from the same rule
+from .pipeline import (
+    ExchangeStatus,
+    ExerciseStanding,
+    JeUse,
+    Pipeline,
+    ProcessingMode,
+    ReportSource,
+)
 
 # Principle enums
 from .principle_enums import (
@@ -218,6 +226,7 @@ __all__ = [
     "EnergyLevel",
     "EntityStatus",
     "ExchangeStatus",
+    "ExerciseStanding",
     "EntityType",
     "ErrorSeverity",
     "AttendanceStatus",

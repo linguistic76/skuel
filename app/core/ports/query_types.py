@@ -3838,10 +3838,14 @@ class CurriculumExerciseResult(TypedDict, total=False):
 
 
 class ExerciseStatusRow(TypedDict):
-    """Return shape for ExerciseBackend/ExerciseService.get_student_exercises_with_status().
+    """Return shape for ExerciseService's two exercise lists with status: the PathStep page's
+    (``get_exercises_for_path_step_with_status``) and ``/library/exercises``'s
+    (``get_student_exercises_with_status``).
 
-    Enriches exercise properties with the student's latest submission and report info
-    so the Library Exercises tab can display submission/feedback status inline.
+    One exercise with the learner's NEWEST turn-in on it (``submission_*``), that turn-in's
+    own newest report with an outcome, or none (``report_*``: never another turn-in's), and
+    the newest revision answering that turn-in (``revision_uid``). The pill reads them
+    (``ExerciseStanding.derive``).
 
     ``has_in_progress`` / ``in_progress_uid`` reflect the vault living channel:
     an owned UserEntry that declares the exercise via its
@@ -3860,6 +3864,7 @@ class ExerciseStatusRow(TypedDict):
     has_report: bool
     report_uid: str | None
     report_outcome: str | None
+    revision_uid: str | None
     has_in_progress: bool
     in_progress_uid: str | None
 
