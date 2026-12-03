@@ -1,6 +1,6 @@
 ---
 title: Four-Phase Learning Loop
-updated: 2026-12-02
+updated: 2026-12-03
 status: current
 category: architecture
 related:
@@ -557,8 +557,9 @@ surfaces at Priority 2.3. The exchange thread and the report page reach it throu
 student's own entry and report. The `/search` page finds it when its Type is "Revised
 exercises": the list of every revision its reader may read (the teacher's own too), each card
 naming its state — to do; turned in (the student's own turn-in against it, or a later version
-of the exercise handed in after it); closed (its teacher approved the work instead of waiting
-for a resubmission) — and a Progress control narrowing to "To do" or "Turned in"
+of the answered entry's exercise handed in after it); closed (the entry it answers is approved:
+its teacher accepted the work instead of waiting for a resubmission) — the last two read through
+the entry the revision answers — and a Progress control narrowing to "To do" or "Turned in"
 ([SEARCH_ARCHITECTURE § Revised exercises on `/search`](SEARCH_ARCHITECTURE.md#revised-exercises-on-search)).
 
 **A revision's state is one rule** (`build_revision_state`), read in each reader's own statement

@@ -1312,10 +1312,11 @@ def _render_revision_card(result: Mapping[str, Any], viewer_uid: str | None) -> 
     "Revision N", when that exercise is gone), then "Revision N · from <teacher>"
     to its student and "Revision N · to <student>" to its teacher, then its
     instructions. Its badge says where the revision stands — to do, turned in by the
-    student it is addressed to (against it, or as a later version of the exercise), or
-    closed by its teacher's approval — the row's ``_row_facts.revision_state``, read in
-    the search's own statement by the one rule; a row that carries no state draws no
-    badge. The card reads no turn-in from the row's ``_graph_context``.
+    student it is addressed to (against it, or as a later version of the answered entry's
+    exercise), or closed (the entry it answers approved) — the row's
+    ``_row_facts.revision_state``, read in the search's own statement by the one rule; a
+    row that carries no state draws no badge. The card reads no turn-in from the row's
+    ``_graph_context``.
     """
     uid = str(result.get("uid", ""))
     exercise_title = _revised_exercise_title(result)

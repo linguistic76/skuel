@@ -1223,8 +1223,8 @@ WITH user,
      [x IN unsubmitted_raw WHERE x IS NOT NULL][0..5] AS unsubmitted_exercises
 
 // REVISED EXERCISES — teacher-created revisions addressed to this student and still
-// to do under the one rule (build_revision_state): not turned in, not closed by an
-// approval. Newest first (a tie broken by uid, so two reads agree) before the cut at five.
+// to do under the one rule (build_revision_state): not turned in, the entry it answers not
+// approved. Newest first (a tie broken by uid, so two reads agree) before the cut at five.
 OPTIONAL MATCH (re:RevisedExercise {student_uid: user.uid})
 WHERE __REVISION_STATE__ = '__REVISION_TO_DO__'
 WITH user,
