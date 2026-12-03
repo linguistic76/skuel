@@ -385,9 +385,8 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
 
         # 3. Auto-create Interaction audit record — turn-ins only. A living
         # entry's declared intent is not a submission event; the audit record
-        # mints when the frozen copy files. The PathStep context is what
-        # the PS submissions-and-feedback query anchors on (INTERACTION_DURING),
-        # so about_path_step_uid must ride onto the record.
+        # mints when the frozen copy files. about_path_step_uid rides onto the
+        # record as its INTERACTION_DURING context edge (ADR-051).
         if submitted_against_uid and self.interaction_service is not None:
             await self._create_interaction_record(
                 entry_uid=created.uid,
@@ -1121,10 +1120,9 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
     ) -> None:
         """Fire-and-forget Interaction audit record.
 
-        Ports the behavior from ``SubmissionsService._create_interaction_record``
-        with the new entity type. The entry is already persisted; a failure
-        here is logged but not propagated. ``path_step_uid`` becomes the
-        INTERACTION_DURING context edge the PS feedback view anchors on.
+        The entry is already persisted; a failure here is logged but not
+        propagated. ``path_step_uid`` becomes the INTERACTION_DURING context
+        edge: the step the turn-in was handed in from (ADR-051).
         """
         if self.interaction_service is None:
             return

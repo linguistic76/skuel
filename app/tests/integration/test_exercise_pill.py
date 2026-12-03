@@ -12,65 +12,24 @@ opens the revision page; "Approved" and "Submitted" open the work; a turn-in out
 draft. So the pill and the GradeBook line agree on every exercise both draw, but the
 approved one: "Approved" beside the GradeBook's "Feedback received".
 
-The world is written through the app's own doors: one PathStep whose exercises EX1 and EX3
-name T and EX2 names T2, synced from a content vault. Each case is one learner's row:
-
-====  ======  ====  ===========================================================================
-case  who     ex    the case
-====  ======  ====  ===========================================================================
-C01   Zed     EX1   started the step, nothing else
-C02   Uma     EX1   a draft in progress only (the personal-vault door)
-C03   Kai     EX1   a first turn-in awaiting review, then a newer draft beside it
-C04   Al      EX1   a first turn-in asking no reviewer
-C05   Bo      EX1   a turn-in with an AI report
-C06   Jo      EX1   a turn-in with the teacher's report
-C07   Cy      EX1   an AI report, then T's revision R15 on the same turn-in
-C08   Lee     EX1   R2 to do; T turned in against R2 herself, asking no one (the control)
-C09   Sam     EX2   R3 to do (T2's)
-C10   Sam     EX1   the chain R1 -> R5 -> R13; R13 to do
-C11   Lee     EX2   turned in against R4, awaiting review
-C12   Ravi    EX1   R7, then a later version of EX1, awaiting review
-C13   Noor    EX1   R8, then a later version, reported
-C14   Mia     EX1   turned in against R10 asking no reviewer
-C15   Ana     EX1   R6, then T approved the entry
-C16   Ivo     EX1   R9, approved, then turned in against R9 anyway
-C17   Eva     EX1   R12, approved, then Eva deleted the entry it answers
-C18   Ola     EX3   R11; EX3 then removed from the content vault
-C19   Kim     EX1   a member not on the step
-C20   Pia     EX1   a draft first, then a turn-in
-C21   Rex     EX1   a vault note flipped to ``status: submitted`` (the vault door files the copy)
-C22   Dee     EX1   T's revision R16, then an AI report on the same turn-in
-C23   T       EX1   the exercise's teacher: her own turn-in against R2
-====  ======  ====  ===========================================================================
+The world is written through the app's own doors (``tests/integration/_exercise_world_rig.py``,
+which holds its table of cases): one PathStep whose exercises EX1 and EX3 name T and EX2 names
+T2, synced from a content vault. Each case is one learner's row.
 """
 
 from __future__ import annotations
 
-import asyncio
 import html
-import re
-from contextlib import AsyncExitStack
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 import pytest_asyncio
 
-from adapters.inbound import teaching_api
 from core.models.enums.pipeline import ExerciseStanding
-from core.models.enums.user_enums import UserRole
-from core.services.ingestion.user_entry_ingestion import ingest_user_entry
-from core.utils.result_simplified import Result
-from tests.helpers.seed_uids import seed_user_uid
 from tests.helpers.statement_recorder import StatementRecorder, record_statements
-from tests.integration._activity_link_rig import (
-    signed_in_client,
-    sync_vault,
-    sync_vault_exercises,
-    touch_forward,
-)
 from tests.integration._app_boot import NEEDS_THE_APP
-from tests.integration._revision_rig import send_revision
+from tests.integration._exercise_world_rig import Cast, World, exercise_world
+from tests.integration._exercise_world_rig import run as _run
 from ui.learning_loop.exercise_status import (
     EXERCISE_STANDING_WORDS,
     SUBMIT_LABEL,
@@ -83,30 +42,15 @@ from ui.learning_loop.exercise_status import (
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
-    import httpx
-    from neo4j import AsyncDriver
-
     from adapters.inbound.fasthtml_types import FastHTMLApp
 
 pytestmark = [pytest.mark.asyncio(loop_scope="session"), NEEDS_THE_APP]
 
 MARK = "zzexercisepill"
-TEACHERS = ("T", "T2")
-LEARNERS = tuple(f"S{n}" for n in range(1, 20))
-WHO = (*TEACHERS, *LEARNERS, "X")
-MARKS = {who: f"{MARK}{who.lower()}" for who in WHO}
-UIDS = {who: seed_user_uid(MARKS[who]) for who in WHO}
-NAMES = {
-    "T": "Ms Rivera", "T2": "Mr Okafor", "S1": "Sam", "S2": "Lee", "S3": "Ana", "S4": "Ravi",
-    "S5": "Noor", "S6": "Ivo", "S7": "Mia", "S8": "Eva", "S9": "Ola", "S10": "Zed", "S11": "Uma",
-    "S12": "Kai", "S13": "Bo", "S14": "Jo", "S15": "Cy", "S16": "Al", "S17": "Pia", "S18": "Rex",
-    "S19": "Dee", "X": "Kim",
-}  # fmt: skip
-STEP = f"ps.{MARK}.step"
-EX1 = f"ex.{MARK}.kestrel"
-EX2 = f"ex.{MARK}.hedgerow"
-EX3 = f"ex.{MARK}.swallows"
-TITLES = {EX1: "Field notes on the kestrel", EX2: "Map the hedgerow", EX3: "Count the swallows"}
+CAST = Cast(MARK)
+UIDS = CAST.uids
+STEP = CAST.step
+EX1, EX2, EX3 = CAST.ex1, CAST.ex2, CAST.ex3
 
 N, P, S, F, R, A = (
     ExerciseStanding.NOT_SUBMITTED,
@@ -155,287 +99,12 @@ LINK_LABEL = {
 }
 
 
-class _CannedLlm:
-    """The AI reviewer's stand-in: one canned feedback text; nothing leaves the machine."""
-
-    # boundary: the LLM caller's keyword arguments, forwarded and ignored
-    async def generate(self, **_kwargs: Any) -> Result[str]:
-        return Result.ok(f"{MARK} the notes read clearly")
-
-
-class World:
-    """The graph the doors wrote, the signed-in clients, and the reads over them."""
-
-    def __init__(
-        self,
-        *,
-        driver: AsyncDriver,
-        clients: dict[str, httpx.AsyncClient],
-        revisions: dict[str, str],
-        entries: dict[str, str],
-    ) -> None:
-        self.driver = driver
-        self.clients = clients
-        self.revisions = revisions
-        self.entries = entries
-
-    async def step_rows(self, who: str) -> dict[str, Row]:
-        page = await self.clients[who].get(f"/learning-loop/ps/{STEP}/exercises")
-        assert page.status_code == 200, page.text[:300]
-        return _rows(page.text)
-
-    async def library_rows(self, who: str) -> tuple[str, dict[str, Row]]:
-        page = await self.clients[who].get("/library/exercises", headers={"HX-Request": "true"})
-        assert page.status_code == 200, page.text[:300]
-        return page.text, _rows(page.text)
-
-    async def gradebook(self, who: str) -> dict[str, str]:
-        """The student's GradeBook line per exercise: its status word."""
-        page = (await self.clients[who].get("/gradebook")).text
-        lines: dict[str, str] = {}
-        for href, body in _GRADEBOOK_LINE.findall(page):
-            words = re.findall(r">(Waiting|Feedback received|Revision requested)</span>", body)
-            lines[html.unescape(href).split("exercise=")[1].split("&")[0]] = words[-1]
-        return lines
-
-    async def report_on(self, entry: str) -> str:
-        rows = await _run(
-            self.driver,
-            """
-            MATCH (r:Entity:EntryReport)-[:REPORT_FOR]->(:Entity {uid: $uid})
-            RETURN r.uid AS uid ORDER BY r.created_at DESC LIMIT 1
-            """,
-            uid=self.entries[entry],
-        )
-        return str(rows[0]["uid"])
-
-    async def href_for(self, target: str, exercise: str) -> str:
-        kind, _, name = target.partition(":")
-        if kind == "submit":
-            return f"/submissions/submit?exercise_uid={exercise}"
-        if kind == "entry":
-            return f"/gradebook/{self.entries[name]}"
-        if kind == "report":
-            return f"/entry-reports/detail?uid={await self.report_on(name)}"
-        return f"/revised-exercises/detail?uid={self.revisions[name]}"
-
-
-class Row:
-    """One exercise row: its pill's standing and words, and its action link."""
-
-    def __init__(self, standing: str, words: str, links: list[tuple[str, str]]) -> None:
-        self.standing = standing
-        self.words = words
-        self.links = links
-
-    @property
-    def action(self) -> tuple[str, str]:
-        (link,) = [(label, href) for label, href in self.links if label != "Download"]
-        return link
-
-
-_ROW = re.compile(r'data-exercise-uid="([^"]+)"(.*?)(?=data-exercise-uid="|\Z)', re.DOTALL)
-_PILL = re.compile(r'<span[^>]*data-exercise-standing="(\w+)"[^>]*>(.*?)</span>', re.DOTALL)
-_ANCHOR = re.compile(r'<a[^>]*href="([^"]*)"[^>]*>(.*?)</a>', re.DOTALL)
-_GRADEBOOK_LINE = re.compile(r'<a[^>]*href="(/exchange\?exercise=[^"]+)"[^>]*>(.*?)</a>', re.DOTALL)
-
-
-def _plain(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html.unescape(text))).strip()
-
-
-def _rows(page: str) -> dict[str, Row]:
-    rows: dict[str, Row] = {}
-    for uid, body in _ROW.findall(page):
-        pill = _PILL.search(body)
-        assert pill, f"no pill on the row of {uid}"
-        links = [
-            (_plain(label), html.unescape(href))
-            for href, label in _ANCHOR.findall(body)
-            if not href.startswith("/exercises/get")
-        ]
-        rows[uid] = Row(pill.group(1), _plain(pill.group(2)), links)
-    return rows
-
-
-# boundary: neo4j query parameters and the rows a raw read returns
-async def _run(driver: AsyncDriver, cypher: str, **params: Any) -> list[dict[str, Any]]:
-    async with driver.session() as session:
-        return await (await session.run(cypher, **params)).data()
-
-
-async def _draft(
-    services: Any,  # boundary: the composed app's Services container
-    who: str,
-    target: str,
-    name: str,
-    *,
-    status: str = "in process",
-    prior_uid: str | None = None,
-) -> dict[str, Any]:  # boundary: the vault door's result payload
-    """A personal-vault note naming ``target`` — the vault door, as a sync calls it."""
-    result = await ingest_user_entry(
-        data={
-            "pipeline": "knowledge",
-            "title": f"{name} draft",
-            "fulfills_exercise_uid": target,
-            "status": status,
-            "content": f"{MARK} {name}",
-        },
-        file_path=Path(f"/vault/{MARKS[who]}/{name}.md"),
-        user_uid=UIDS[who],
-        user_entry_service=services.user_entry,
-        prior_uid=prior_uid,
-    )
-    assert result.is_ok, result
-    return dict(result.value)
-
-
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
 async def world(
     skuel_app: FastHTMLApp, tmp_path_factory: pytest.TempPathFactory
 ) -> AsyncIterator[World]:
-    services = skuel_app.state.services
-    driver: AsyncDriver = services.neo4j_driver
-    patch = pytest.MonkeyPatch()
-    patch.setattr(teaching_api, "_REPORTS_DIR", tmp_path_factory.mktemp("reports"))
-    async with AsyncExitStack() as stack:
-        c = {
-            who: await stack.enter_async_context(signed_in_client(skuel_app, UIDS[who], MARKS[who]))
-            for who in WHO
-        }
-        try:
-            for who in WHO:
-                await _run(
-                    driver,
-                    """
-                    MATCH (u:User {uid: $uid})
-                    SET u.display_name = $name, u.email = $uid + '@example.com',
-                        u.role = $role, u.created_at = datetime(), u.updated_at = datetime()
-                    """,
-                    uid=UIDS[who],
-                    name=NAMES[who],
-                    role="teacher" if who in TEACHERS else "member",
-                )
-            vault = tmp_path_factory.mktemp("content_vault")
-            await sync_vault_exercises(
-                driver, vault, step_uid=STEP, exercises=TITLES, teacher_uid=UIDS["T"],
-                teacher_of={EX2: UIDS["T2"]},
-            )  # fmt: skip
-            for learner in LEARNERS:
-                started = await c[learner].post(
-                    f"/explore/ps/{STEP}/progress", data={"state": "learning", "review": "false"}
-                )
-                assert started.status_code == 200, started.text
-
-            e: dict[str, str] = {}
-            r: dict[str, str] = {}
-
-            async def hand_in(
-                who: str, target: str, name: str, *, review: bool = True, from_step: bool = False
-            ) -> None:
-                """The upload door, as the Submit page posts it (from the step, with the step)."""
-                data = {"fulfills_exercise_uid": target}
-                if review:
-                    data |= {"pipeline": "teacher_review", "audience": "teachers"}
-                if from_step:
-                    data["about_path_step_uid"] = STEP
-                sent = await c[who].post(
-                    "/api/user-entries/upload",
-                    files={"file": (f"{name.replace('/', '-')}.md", f"{MARK} {name}".encode(), "text/markdown")},
-                    data=data,
-                )  # fmt: skip
-                assert sent.status_code == 201, sent.text
-                e[name] = str(sent.json()["user_entry"]["uid"])
-
-            async def ai_report(who: str, entry: str) -> None:
-                """The AI door's own service, admission then generation, with a stand-in LLM."""
-                report_service = services.entry_report
-                with pytest.MonkeyPatch.context() as llm:
-                    llm.setattr(report_service, "llm_caller", _CannedLlm())
-                    admitted = await report_service.admit_report(
-                        e[entry], EX1, caller_uid=UIDS[who], caller_role=UserRole.MEMBER
-                    )
-                    assert admitted.is_ok, admitted
-                    generated = await report_service.generate_report(admitted.value)
-                    assert generated.is_ok, generated
-
-            for who, exercise, name, review in (
-                ("S1", EX1, "S1/EX1", True), ("S1", EX2, "S1/EX2", True), ("S2", EX1, "S2/EX1", True),
-                ("S2", EX2, "S2/EX2", True), ("S3", EX1, "S3/EX1", True), ("S4", EX1, "S4/EX1", True),
-                ("S5", EX1, "S5/EX1", True), ("S6", EX1, "S6/EX1", True), ("S7", EX1, "S7/EX1", True),
-                ("S8", EX1, "S8/EX1", True), ("S9", EX3, "S9/EX3", True), ("S12", EX1, "S12/EX1", True),
-                ("S13", EX1, "S13/EX1", True), ("S14", EX1, "S14/EX1", True), ("S15", EX1, "S15/EX1", True),
-                ("S16", EX1, "S16/EX1", False), ("S19", EX1, "S19/EX1", True),
-            ):  # fmt: skip
-                await hand_in(who, exercise, name, review=review, from_step=True)
-            await ai_report("S13", "S13/EX1")
-            await ai_report("S15", "S15/EX1")
-            for rev, teacher, entry in (
-                ("R1", "T", "S1/EX1"), ("R2", "T", "S2/EX1"), ("R3", "T2", "S1/EX2"), ("R4", "T2", "S2/EX2"),
-                ("R6", "T", "S3/EX1"), ("R7", "T", "S4/EX1"), ("R8", "T", "S5/EX1"), ("R9", "T", "S6/EX1"),
-                ("R10", "T", "S7/EX1"), ("R11", "T", "S9/EX3"), ("R12", "T", "S8/EX1"), ("R15", "T", "S15/EX1"),
-                ("R16", "T", "S19/EX1"),
-            ):  # fmt: skip
-                r[rev] = await send_revision(driver, c[teacher], e[entry], f"{MARK} {rev}")
-            await ai_report("S19", "S19/EX1")
-            reported = await c["T"].post(
-                f"/api/teaching/review/{e['S14/EX1']}/report",
-                files={"feedback_file": ("fb.md", f"{MARK} good notes".encode(), "text/markdown")},
-            )
-            assert "Feedback submitted successfully." in reported.text, reported.text
-            await hand_in("S1", r["R1"], "S1/R1")
-            r["R5"] = await send_revision(driver, c["T"], e["S1/R1"], f"{MARK} R5")
-            await hand_in("S1", r["R5"], "S1/R5")
-            r["R13"] = await send_revision(driver, c["T"], e["S1/R5"], f"{MARK} R13")
-            await hand_in("S2", r["R4"], "S2/R4")
-            await hand_in("T", r["R2"], "T/R2", review=False)
-            for entry in ("S3/EX1", "S6/EX1", "S8/EX1"):
-                approved = await c["T"].post(f"/api/teaching/review/{e[entry]}/approve")
-                assert "Submission approved." in approved.text, approved.text
-            await hand_in("S4", EX1, "S4/EX1-again", from_step=True)
-            await hand_in("S5", EX1, "S5/EX1-again", from_step=True)
-            reported = await c["T"].post(
-                f"/api/teaching/review/{e['S5/EX1-again']}/report",
-                files={"feedback_file": ("fb.md", f"{MARK} good v2".encode(), "text/markdown")},
-            )
-            assert "Feedback submitted successfully." in reported.text, reported.text
-            await hand_in("S6", r["R9"], "S6/R9")
-            await hand_in("S7", r["R10"], "S7/R10", review=False)
-            deleted = await c["S8"].post("/api/user-entries/delete", params={"uid": e["S8/EX1"]})
-            assert deleted.status_code == 200, deleted.text
-            # drafts: Uma's alone, Kai's newer than his turn-in, Pia's older than hers
-            e["S11/draft"] = str((await _draft(services, "S11", EX1, "uma"))["uid"])
-            e["S12/draft"] = str((await _draft(services, "S12", EX1, "kai"))["uid"])
-            e["S17/draft"] = str((await _draft(services, "S17", EX1, "pia"))["uid"])
-            await asyncio.sleep(0.05)
-            await hand_in("S17", EX1, "S17/EX1", from_step=True)
-            # Rex: a vault note flipped to submitted; the vault door files the copy
-            note = await _draft(services, "S18", EX1, "rex")
-            flipped = await _draft(
-                services, "S18", EX1, "rex", status="submitted", prior_uid=str(note["uid"])
-            )
-            e["S18/copy"] = str(flipped["submitted_copy_uid"])
-            # EX3 removed from the content vault (the one curriculum door)
-            (vault / f"{EX3}.md").unlink()
-            step = vault / f"{STEP}.md"
-            step.write_text(
-                "---\n"
-                f"type: ps\nuid: {STEP}\ntitle: {STEP}\n"
-                "exercise_uids:\n"
-                + "".join(f"  - {uid}\n" for uid in (EX1, EX2))
-                + "---\nA lesson.\n"
-            )
-            touch_forward(step)
-            await sync_vault(driver, vault)
-            yield World(driver=driver, clients=c, revisions=r, entries=e)
-        finally:
-            patch.undo()
-            await _run(
-                driver,
-                "MATCH (n) WHERE n.uid CONTAINS $m OR n.entity_uid CONTAINS $m DETACH DELETE n",
-                m=MARK,
-            )
+    async with exercise_world(skuel_app, tmp_path_factory, CAST) as built:
+        yield built
 
 
 @pytest.fixture

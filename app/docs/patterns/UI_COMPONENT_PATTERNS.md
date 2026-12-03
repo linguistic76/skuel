@@ -829,13 +829,12 @@ EmptyState(title="No habits for today!", icon="🎉")
 
 ### Learning Loop Fragments (PathStep Detail)
 
-**Location:** `ui/learning_loop/` — shared exercise status helpers + PathStep submission/feedback renderers.
+**Location:** `ui/learning_loop/` — shared exercise status helpers + the PathStep submissions renderer.
 
 The PS detail page (`ui/explore/ps_detail.py`, `_learning_loop_section`) HTMX-loads two of the `/learning-loop/ps/{ps_uid}/*` fragment routes for a signed-in user: `/exercises` and `/submissions-and-feedback` (`create_learning_loop_fragment_routes` in `learning_loop_routes.py`). Renderers in `ui/learning_loop/`:
 
 - `exercise_status.py` — `render_exercise_list()`, the pill (`ExerciseStanding`, its words in `EXERCISE_STANDING_WORDS`), action links with `from_ps` context. Shared with Library exercises tab (`/library/exercises`).
-- `submissions_section.py` — `render_ps_submissions_and_feedback()` (what the fragment returns) composes `render_ps_submissions()` — submission rows with status badges — and `render_ps_feedback()`.
-- `feedback_section.py` — `render_ps_feedback()` — feedback rows with outcome badges, filters to submissions with reports.
+- `submissions_section.py` — `render_ps_submissions_and_feedback()` (what the fragment returns): one list of the learner's turn-ins on the step's exercises, a stacked row each — the newest turn-in on an exercise wears the pill's badge (`exercise_standing_badge`), every other "Earlier version" — with one plain-text line per report (`REPORT_OUTCOME_WORDS`, keyed by `AssessmentOutcome`) and, past ten on an exercise, a line opening its exchange.
 
 ---
 

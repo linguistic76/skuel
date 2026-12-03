@@ -478,6 +478,16 @@ SURFACES: tuple[Surface, ...] = (
         "not refused.",
     ),
     Surface(
+        "adapters.persistence.neo4j._user_entry_content_mixin",
+        "_UserEntryContentMixin.get_entries_for_path_step",
+        Disposition.GATED,
+        "The signed-in step page's Submissions & Feedback section (the learning-loop "
+        "fragment): the learner's turn-ins on the exercises the step lists, the set the "
+        "exercise listing beside it reads, so Exercise's PUBLIC audience predicate with the "
+        "gate on — a turn-in on a draft-marked exercise is unlisted, as its pill is. The step "
+        "is the caller's anchor and is not gated.",
+    ),
+    Surface(
         "adapters.persistence.neo4j.backends.exercise_backends",
         "ExerciseBackend.get_ps_exercises_with_status",
         Disposition.GATED,

@@ -2183,10 +2183,10 @@ ENTRY_REPORT_CONFIG = DomainRelationshipConfig(
 # -----------------------------------------------------------------------------
 # INTERACTION (ADR-051 — User Interaction Contract audit records)
 # Situated learning-loop events persisted as :Entity:Interaction. Written by
-# UserEntryService._create_interaction_record at submission time; read by the
-# PS submissions-and-feedback query (INTERACTION_DURING is its required anchor).
-# Without this config, create_relationships_batch rejected every Interaction
-# context edge ("Batch validation failed") and left orphan audit nodes.
+# UserEntryService._create_interaction_record at submission time. INTERACTION_DURING
+# records the step a turn-in was handed in from; no read consumes it yet (ADR-051 keeps
+# it for the deferred learning-evidence read). This config is what admits the
+# Interaction's context edges to create_relationships_batch.
 # -----------------------------------------------------------------------------
 INTERACTION_CONFIG = DomainRelationshipConfig(
     domain=Domain.SYSTEM,

@@ -39,7 +39,12 @@ from typing import TYPE_CHECKING, Any, Literal, NotRequired, Required, TypedDict
 from core.models.entity_dto import EntityDTO
 from core.models.enums.askesis_enums import RelevanceRing
 from core.models.enums.entity_enums import Domain, EntityType
-from core.models.enums.learning_enums import KuComplexity, RevisionBasis, SubstanceBand
+from core.models.enums.learning_enums import (
+    AssessmentOutcome,
+    KuComplexity,
+    RevisionBasis,
+    SubstanceBand,
+)
 from core.models.type_hints import Neo4jProperties, UserUID
 
 if TYPE_CHECKING:
@@ -3869,11 +3874,23 @@ class ExerciseStatusRow(TypedDict):
     in_progress_uid: str | None
 
 
+class PathStepSubmissionReport(TypedDict):
+    """One report on a turn-in, as the step page's submissions list draws it.
+
+    ``outcome`` is the report's assessment outcome, ``None`` for a report that records none.
+    """
+
+    uid: str
+    outcome: AssessmentOutcome | None
+
+
 class PathStepSubmissionRow(TypedDict):
     """Return shape for LearningLoopQueryService.get_submissions_for_path_step().
 
-    A user's submissions that occurred during a specific PathStep, enriched
-    with the exercise title and report status for the learning loop UI.
+    One of the learner's turn-ins on an exercise the PathStep lists. ``is_newest`` marks the
+    exercise's newest turn-in (the one its pill reads); ``exercise_turn_ins`` counts every
+    turn-in of the learner on that exercise, listed or not; ``reports`` are the turn-in's
+    reports, newest first; ``revision_uid`` is the newest revision answering the turn-in.
     """
 
     uid: str
@@ -3881,10 +3898,12 @@ class PathStepSubmissionRow(TypedDict):
     status: str | None
     created_at: str | None
     revision: int | None
-    exercise_uid: str | None
+    exercise_uid: str
     exercise_title: str | None
-    report_uid: str | None
-    report_outcome: str | None
+    reports: list[PathStepSubmissionReport]
+    revision_uid: str | None
+    is_newest: bool
+    exercise_turn_ins: int
 
 
 class RevisionRestsOn(TypedDict):

@@ -554,9 +554,11 @@ class UserEntryContentOperations(Protocol):
         self,
         user_uid: UserUID,
         ps_uid: str,
+        per_exercise: int,
         limit: int,
     ) -> Result[list[Neo4jProperties]]:
-        """Entries for a path step via ``Interaction`` edges."""
+        """The learner's turn-ins on the step's current exercises, at most ``per_exercise``
+        per exercise, newest first, each with its reports."""
         ...
 
     async def get_exercise_entries_for_user(

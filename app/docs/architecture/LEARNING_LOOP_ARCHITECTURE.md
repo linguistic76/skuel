@@ -398,9 +398,12 @@ transitions driven by the report pipeline via `interaction_result_handler`, ADR-
 (interaction)-[:INTERACTION_WITHIN]->(lp)        // path enrollment
 ```
 
-**How context is captured deterministically:** Students navigate PathStep → Exercise → Submit
-via the UI. The PathStep UID flows as `from_ps={ps_uid}` through the URL chain and is
-embedded as a hidden form field. The upload handler carries it as
+**How context is captured deterministically:** one link carries the step to the Submit page:
+the step page's exercise pill, "Submit →", drawn while the exercise is Not Submitted
+(`/submissions/submit?exercise_uid=…&from_ps={ps_uid}`). The exercise's own page
+(`/exercises/get?uid=`, the step page's exercise title) and the revision page's turn-in open the
+Submit page without it, so a later version or a turn-in against a revision records no step.
+The Submit page embeds `from_ps` as a hidden form field. The upload handler carries it as
 `UserEntryCreateRequest.about_path_step_uid`; `UserEntryService._create_interaction_record`
 writes it to `Interaction.context_path_step_uid` — never a guess from `UserContext`.
 The uid is a request field, so it is admitted before the entry is written
@@ -641,13 +644,13 @@ endpoints lazy-load into the page:
 | Section | Endpoint | What It Shows |
 |---|---|---|
 | **Exercises** | `GET /learning-loop/ps/{ps_uid}/exercises` | Exercises linked via `HAS_EXERCISE`, each with a pill and an action link: `ExerciseStanding`, read from the learner's newest turn-in by the GradeBook line's own rule (`ExchangeStatus.derive`) — Revision Requested (→ the revision answering it), Feedback Available (→ that turn-in's own report), Submitted (→ the turn-in), Approved (→ the approved work, a turn-in the teacher approved while a revision answers it), In Progress (→ the draft), Not Submitted (→ the Submit page). One statement. ([ROUTE_MAP § `/library`](../ui/ROUTE_MAP.md#library)) |
-| **My Submissions & Feedback** | `GET /learning-loop/ps/{ps_uid}/submissions-and-feedback` | User's submissions discovered via `Interaction -[:INTERACTION_DURING]-> PathStep`, with status badges, outcome badges (Approved / Revision Requested), and links to view submission or feedback |
+| **Submissions & Feedback** | `GET /learning-loop/ps/{ps_uid}/submissions-and-feedback` | One list, "My Submissions": the learner's turn-ins on the step's current exercises (`HAS_EXERCISE` ← `FULFILLS_EXERCISE`, the set the pill reads), wherever each was handed in from, newest first, at most ten per exercise and a line opening the exchange for the rest. Each row stacks the title, the turn-in note, a badge — the exercise's newest turn-in wears the pill's own (`ExerciseStanding.derive`), every other "Earlier version" — with "View Submission →" and "Exchange →", then one plain-text line per report saying what it did ("Asked for a revision", "Approved the work", "AI feedback") with "View Report →". No action of its own: the pill's link is the way on. A removed exercise's turn-ins are not listed. One statement, started from the learner. (ADR-051 amendment 2026-12-03) |
 | **Embedded Forms** | `GET /learning-loop/ps/{ps_uid}/forms` | FormTemplates embedded in this PathStep, with inline submit (`POST /learning-loop/ps/{ps_uid}/forms/{template_uid}/submit`) |
 
 Routes wired in `adapters/inbound/learning_loop_routes.py` (`create_learning_loop_fragment_routes`). Fragment renderers in
-`ui/learning_loop/` (shared with Library exercises tab). The `from_ps` parameter
-threads through exercise links so the submit form knows which PathStep the student
-navigated from, enabling deterministic Interaction context recording.
+`ui/learning_loop/` (shared with Library exercises tab). The `from_ps` parameter rides
+the pill's "Submit →" so the Submit page knows which PathStep the student came from,
+enabling deterministic Interaction context recording.
 
 **Secondary indexes:** Library (`/library/exercises`) and GradeBook (`/gradebook`)
 provide cross-PathStep views of the same data. They remain as supplementary access
@@ -662,8 +665,8 @@ status pills or submission/feedback sections.
 
 | Purpose | File |
 |---|---|
-| Learning loop UI renderers | `ui/learning_loop/` (`exercise_status.py`, `submissions_section.py`, `feedback_section.py`) |
-| PS learning loop fragment routes | `adapters/inbound/explore_ui.py` (`create_explore_ui_routes`) |
+| Learning loop UI renderers | `ui/learning_loop/` (`exercise_status.py`, `submissions_section.py`) |
+| PS learning loop fragment routes | `adapters/inbound/learning_loop_routes.py` (`create_learning_loop_fragment_routes`) |
 | UserEntry UI orchestration (GradeBook sub-factories) | `adapters/inbound/user_entry_routes.py` (`create_user_entry_routes`) |
 | PathStep domain model | `core/models/pathways/path_step.py` |
 | Mastery + intelligence models | `core/models/pathways/mastery.py` |
