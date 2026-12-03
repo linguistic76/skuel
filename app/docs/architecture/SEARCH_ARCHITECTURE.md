@@ -874,7 +874,10 @@ links open the page on revised exercises (`REVISED_EXERCISES_SEARCH_HREF`,
 revisions →" and the review queue's Waiting view's "Every revision you sent, turned in or
 not →" — each shown to every reader of its page, with no count, so none adds a statement.
 Pinned by `tests/integration/test_search_page_address.py` and
-`tests/unit/test_search_page_address.py`.
+`tests/unit/test_search_page_address.py`. The bare page is opened by the chrome — the top
+bar's search icon where the bar has room for it, its `/settings` row where it has not
+(`ui/layouts/navbar.py`, pinned by `tests/unit/ui/test_navbar.py`) — and by the Page Not Found
+page's "Search" button; a signed-out reader is sent to sign in first.
 
 ---
 

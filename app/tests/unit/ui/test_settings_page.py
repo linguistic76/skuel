@@ -1,8 +1,9 @@
 """/settings — the account page, and below the desktop widths the chrome's overflow.
 
 The sign-out row (below sm), the Insights row (sm to md, where the top bar has
-no room for its icon) and the role-gated doors (below lg) render first, in the
-page shell, outside any HTMX fragment or ``x-cloak``: an admin
+no room for its icon), the Search row (below 375px and sm to md, likewise) and
+the role-gated doors (below lg) render first, in the page shell, outside any
+HTMX fragment or ``x-cloak``: an admin
 or teacher on a phone or tablet reaches /admin and /teaching/* from here and
 nowhere else, and signing out never waits for the preferences fragment or
 for Alpine.
@@ -81,6 +82,23 @@ def test_the_insights_row_follows_sign_out_and_shows_only_from_sm_to_md() -> Non
     hrefs = [re.search(r'href="([^"]*)"', tag).group(1) for tag in links]  # type: ignore[union-attr]
     assert hrefs[:2] == ["/logout", "/insights"]
     assert "hidden sm:flex md:hidden" in links[1]
+
+
+@pytest.mark.parametrize(
+    "flags", [{}, {"is_teacher": True}, {"is_admin": True, "is_teacher": True}]
+)
+def test_the_search_row_follows_the_insights_row_where_the_top_bar_drops_its_icon(
+    flags: dict[str, bool],
+) -> None:
+    main = _main(_page(**flags))
+    links = re.findall(r"<a[^>]*>", main)
+    hrefs = [re.search(r'href="([^"]*)"', tag).group(1) for tag in links]  # type: ignore[union-attr]
+    assert hrefs[:3] == ["/logout", "/insights", "/search"]
+    assert "flex min-[375px]:hidden sm:flex md:hidden" in links[2]
+    before_row = main[: main.index('href="/search"')]
+    assert "x-cloak" not in before_row
+    assert "hx-get" not in before_row
+    assert main.index('href="/search"') < main.index("Manage your preferences")
 
 
 def test_the_page_lights_the_avatar() -> None:
