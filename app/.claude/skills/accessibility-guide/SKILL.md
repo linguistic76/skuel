@@ -147,7 +147,7 @@ In FT, the Tailwind utilities are `focus-visible:ring-2 focus-visible:ring-ring 
 
 | Element | Tailwind Class | Size |
 |---------|---------------|------|
-| Navbar icon buttons (Askesis, Shared, notifications, avatar, sign out) | `size-11` | 44px |
+| Navbar icon buttons (Search, Askesis, Insights, Shared, notifications, avatar, sign out) | `size-11` | 44px |
 | Sidebar nav items (desktop rows and the section nav) | `min-h-[44px]` | 44px minimum height |
 | Form inputs (`Input`, `Select`) | `h-11 md:h-10` | 44px on phones, 40px from `md` up (desktop density) |
 | Compact chat-chrome fields (`Input` / `Select` with `compact=True`) | `h-11 md:h-8` | 44px on phones, 32px from `md` up |

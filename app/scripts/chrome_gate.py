@@ -34,6 +34,9 @@ Asserts INVARIANTS, never pixels (the font is the host's fallback):
   - the Insights door exactly once at every width: the lightbulb icon below sm
     and from md (it lights on an Insights-section page, /ui/analytics here),
     its /settings row from sm to md, where the bar has no room for the icon
+  - the Search door exactly once at every width: the magnifier icon below sm
+    from 375px and from md (it lights on /search), its /settings row below
+    375px and from sm to md, where the bar has no room for the icon
 
 Phone widths render through an <iframe> wrapper because headless Chrome clamps
 its window to 500px wide; the page postMessages its measurements up.
@@ -246,6 +249,18 @@ import adapters.inbound.analytics_ui as anu
 anu.require_authenticated_user = fake_user
 anu.create_analytics_ui_routes(rt, MagicMock())
 
+# /search — the search page lights the search icon and nothing else. Its
+# vocabularies answer empty (no Nous topics, sub-topics or tags).
+import adapters.inbound.search_routes as sru
+
+sru.require_authenticated_user = fake_user
+search_router = MagicMock()
+search_router.list_nous_subtopics = AsyncMock(return_value=Result.ok([]))
+search_router.list_tags = AsyncMock(return_value=Result.ok([]))
+search_ku = MagicMock()
+search_ku.list_nous_topics = AsyncMock(return_value=Result.ok([]))
+sru.create_search_api_routes(rt, search_router, ku_service=search_ku)
+
 today = date.today()
 PAGES = {
     "today": "/today",
@@ -263,6 +278,7 @@ PAGES = {
     "admin": "/admin",
     "shared": "/profile/shared",
     "insights": "/ui/analytics",
+    "search": "/search",
 }
 # Which persona renders which page. The member renders every Tasks+ page and
 # one page of each of the other three section doors; the teacher and admin
@@ -283,6 +299,7 @@ PERSONA_PAGES = {
         "settings",
         "shared",
         "insights",
+        "search",
     ],
     "teacher": ["today", "settings", "teaching"],
     "admin": ["today", "settings", "teaching", "admin"],
@@ -299,7 +316,7 @@ SECTION_DOOR = {
 }
 # Pages with no sidebar rows: BasePage pages, and Explore (whose sidebar is
 # graph + lists with items=[] — no section nav, no current link).
-NO_SIDEBAR = {"settings", "shared", "insights", "path_steps", "explore"}
+NO_SIDEBAR = {"settings", "shared", "insights", "path_steps", "explore", "search"}
 
 GATE_JS = """
 <script>
@@ -331,7 +348,8 @@ window.addEventListener('load', function () {
     navBottom: null, sideTop: null,
     bottomNav: null,
     hashLinks: 0, topOverflow: null, centreVisible: null, centreLinks: [], centreLit: [],
-    tabs: [], tabsLit: [], tabsVisible: null, iconLit: [], insightsIcon: null, tallLinks: 0,
+    tabs: [], tabsLit: [], tabsVisible: null, iconLit: [], insightsIcon: null, searchIcon: null,
+    tallLinks: 0,
     settingsRows: [],
   };
   var top = document.querySelector('nav[aria-label="Main navigation"]');
@@ -356,6 +374,7 @@ window.addEventListener('load', function () {
     var cluster = top.querySelector('div.flex.items-center.justify-end');
     r.iconLit = hrefs(Array.prototype.filter.call(cluster.querySelectorAll('a[aria-current="page"]'), visible));
     r.insightsIcon = visible(cluster.querySelector('a[href="/insights"]'));
+    r.searchIcon = visible(cluster.querySelector('a[href="/search"]'));
   }
   if (bar0) {
     r.tabsVisible = visible(bar0);
@@ -366,7 +385,7 @@ window.addEventListener('load', function () {
   if (mainEl) {
     var rows = Array.prototype.filter.call(mainEl.querySelectorAll('a'), function (a) {
       var h = a.getAttribute('href');
-      return h === '/logout' || h === '/insights' || h === '/admin' || h === '/teaching/students';
+      return h === '/logout' || h === '/insights' || h === '/search' || h === '/admin' || h === '/teaching/students';
     });
     r.settingsRows = hrefs(rows);
     r.settingsRowsVisible = hrefs(rows.filter(visible));
@@ -608,13 +627,19 @@ for name, html_path in rendered.items():
         # The Insights icon is absent from sm to md (its door is a /settings row
         # there), so an Insights page lights nothing visible in that band.
         insights_icon_shown = w < 640 or w >= 768
+        # The search icon is absent below 375px and from sm to md (its door is
+        # a /settings row there), so /search lights nothing visible in those bands.
+        search_icon_shown = 375 <= w < 640 or w >= 768
         expected_icon_lit = {
             "settings": ["/settings"],
             "shared": ["/profile/shared"],
             "insights": ["/insights"] if insights_icon_shown else [],
+            "search": ["/search"] if search_icon_shown else [],
         }.get(page, [])
         if res["insightsIcon"] != insights_icon_shown:
             problems.append(f"insights icon visible={res['insightsIcon']} at {w}")
+        if res["searchIcon"] != search_icon_shown:
+            problems.append(f"search icon visible={res['searchIcon']} at {w}")
         if w >= 640 and res["centreLit"] != [h for h in expected_lit if h in expected_centre]:
             problems.append(f"centre lit {res['centreLit']} != {expected_lit}")
         if res["tabsLit"] != [h for h in expected_lit if h in ICON_DOORS]:
@@ -639,14 +664,16 @@ for name, html_path in rendered.items():
                 f"{len(lit_visible)} global items lit on the visible surface: {lit_visible}"
             )
         if page == "settings":
-            expected_rows = ["/logout", "/insights"] + EXPECTED_ROLE_DOORS[persona]
+            expected_rows = ["/logout", "/insights", "/search"] + EXPECTED_ROLE_DOORS[persona]
             if res["settingsRows"] != expected_rows:
                 problems.append(f"/settings rows {res['settingsRows']} != {expected_rows}")
             # Each row is visible exactly where its top-bar counterpart is absent:
-            # sign-out below sm, Insights from sm to md, the role doors below lg.
+            # sign-out below sm, Insights from sm to md, Search below 375px and from
+            # sm to md, the role doors below lg.
             expected_visible = (
                 (["/logout"] if w < 640 else [])
                 + (["/insights"] if not insights_icon_shown else [])
+                + (["/search"] if not search_icon_shown else [])
                 + (EXPECTED_ROLE_DOORS[persona] if w < 1024 else [])
             )
             if res["settingsRowsVisible"] != expected_visible:

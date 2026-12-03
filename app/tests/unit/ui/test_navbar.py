@@ -16,7 +16,9 @@ The navbar renders on every page, so what it carries is a global contract:
   href may sit in a sidebar only as its FIRST row: that landing is the ONE
   sanctioned overlap between the chrome and any ``*_SIDEBAR_ITEMS`` list.
 - Sign-out is present exactly once at any width: the desktop icon and the
-  phone's /settings row trade places at the same breakpoint.
+  phone's /settings row trade places at the same breakpoint. So is search, for
+  a signed-in reader: its icon shows where the bar has room for it, its
+  /settings row exactly where the icon does not.
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ from ui.layouts.navbar import (
     create_navbar,
     insights_row,
     role_nav_rows,
+    search_row,
     signout_row,
 )
 
@@ -342,6 +345,114 @@ def test_navbar_carries_no_periodic_note_door() -> None:
     assert "aria-expanded" not in html
 
 
-def test_search_is_not_in_the_chrome() -> None:
-    assert "/search" not in _navbar()
+# --- the search door: an icon where the bar has room, a /settings row elsewhere --
+
+
+_STEP_WIDTHS = {"sm": 640, "md": 768, "lg": 1024, "xl": 1280}
+_SHOWS = {"hidden": False, "flex": True, "inline-flex": True, "block": True}
+# Every width the chrome gate reads, and either side of each step of the pair.
+_WIDTHS = (320, 374, 375, 639, 640, 767, 768, 1024, 1440)
+
+
+def _classes(tag: str) -> list[str]:
+    return tag.split('class="', 1)[1].split('"', 1)[0].split()
+
+
+def _shown_at(classes: list[str], width: int) -> bool:
+    """Whether an element displays at ``width``, read from its display classes in the
+    order the stylesheet applies them: the bare class, then each min-width variant
+    from the narrowest up, the widest one reached winning."""
+    steps: dict[int, bool] = {}
+    for cls in classes:
+        variant, _, utility = cls.rpartition(":")
+        if utility not in _SHOWS:
+            continue
+        arbitrary = re.fullmatch(r"min-\[(\d+)px\]", variant)
+        if not variant:
+            threshold = 0
+        elif arbitrary:
+            threshold = int(arbitrary.group(1))
+        else:
+            assert variant in _STEP_WIDTHS, f"a display class this reader does not know: {cls}"
+            threshold = _STEP_WIDTHS[variant]
+        assert threshold not in steps, f"two display classes at one width: {classes}"
+        steps[threshold] = _SHOWS[utility]
+    assert 0 in steps, f"no display class below every breakpoint: {classes}"
+    return steps[max(t for t in steps if t <= width)]
+
+
+def _search_tag(html: str) -> str:
+    match = re.search(r'<a[^>]*href="/search"[^>]*>', html)
+    assert match is not None, "no search door rendered"
+    return match.group(0)
+
+
+@pytest.mark.parametrize("role", list(_ROLES))
+def test_the_search_icon_and_its_settings_row_trade_places_at_the_same_breakpoints(
+    role: str,
+) -> None:
+    """The icon shows where the bar has room for it (from 375px below sm, and from
+    md); the /settings row shows exactly where the icon does not: one search door
+    at every width, never two and never none."""
+    html = _navbar(**_ROLES[role])
+    assert html.count('href="/search"') == 1
+    icon = _classes(_search_tag(html))
+    row = _classes(_search_tag(to_xml(search_row())))
+    shown = {width: _shown_at(icon, width) for width in _WIDTHS}
+    assert shown == {
+        320: False, 374: False, 375: True, 639: True,
+        640: False, 767: False, 768: True, 1024: True, 1440: True,
+    }  # fmt: skip
+    for width in _WIDTHS:
+        assert _shown_at(row, width) is not shown[width], (role, width)
+    # Both read their breakpoints from the one pair of constants.
+    assert icon[:4] == ["hidden", "min-[375px]:inline-flex", "sm:hidden", "md:inline-flex"]
+    assert row[:4] == ["flex", "min-[375px]:hidden", "sm:flex", "md:hidden"]
+
+
+def test_the_stylesheet_applies_the_search_steps_from_the_narrowest_up() -> None:
+    """``_shown_at`` reads a later, wider step as the winner; the compiled stylesheet
+    holds every class the pair names, in that order (a rule that is not compiled, or
+    that sorts after a wider one, would show the wrong door)."""
+    css = (_UI_ROOT.parent / "static" / "css" / "output.css").read_text()
+
+    def at(rule: str) -> int:
+        found = css.find(rule)
+        assert found >= 0, f"{rule} is not compiled: run npm run css:prod"
+        return found
+
+    narrow = max(at(r".min-\[375px\]\:inline-flex{"), at(r".min-\[375px\]\:hidden{"))
+    small = (at(r".sm\:hidden{"), at(r".sm\:flex{"))
+    medium = (at(r".md\:inline-flex{"), at(r".md\:hidden{"))
+    assert narrow < min(small) and max(small) < min(medium)
+
+
+def test_the_search_icon_comes_first_in_the_icon_cluster() -> None:
+    html = _navbar()
+    assert html.index('href="/search"') < html.index('href="/askesis"')
+    assert html.index('href="/search"') > html.index('href="/submissions"')
+
+
+def test_the_search_icon_lights_on_the_search_page_only() -> None:
+    """The page passes ``"search"``: the icon lights there, as Askesis and Insights
+    light on theirs, and nothing else in the chrome lights with it."""
+    on_search = _navbar("search")
+    assert 'aria-current="page"' in _search_tag(on_search)
+    assert on_search.count('aria-current="page"') == 1
+    assert _lit(_centre_links(on_search)) == []
+    assert _lit(_tabs(_bottom_nav("search"))) == []
+    for key in ("", "activity", "insights", "settings", "library"):
+        assert "aria-current" not in _search_tag(_navbar(key)), key
+
+
+def test_a_visitor_gets_no_search_door() -> None:
+    """``/search`` is for a signed-in reader: a visitor's top bar and bottom nav
+    carry no door to it."""
+    assert "/search" not in to_xml(create_navbar(is_authenticated=False))
+    assert "/search" not in _bottom_nav(is_authenticated=False)
+
+
+def test_the_bottom_nav_carries_no_search_tab() -> None:
+    """The bottom nav stays the four section doors: search is an icon and a row."""
     assert "/search" not in _bottom_nav()
+    assert "/search" not in _bottom_nav("search")

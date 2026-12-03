@@ -5,11 +5,12 @@ Navbar Component - SKUEL Patterns
 The global chrome — one top bar and one bottom nav for every role.
 
 Layout:
-- Phone (<sm): slim top bar (brand + askesis + inbox + bell + avatar) + a
-  fixed bottom nav of the ``ICON_NAV_ITEMS`` section doors; sign-out is a
-  row on /settings
+- Phone (<sm): slim top bar (brand + search from 375px + askesis + insights +
+  inbox + bell + avatar) + a fixed bottom nav of the ``ICON_NAV_ITEMS``
+  section doors; sign-out is a row on /settings, and so is search below 375px
 - sm+: the same bar plus the ``ICON_NAV_ITEMS`` centre links and the
-  sign-out icon; no bottom nav
+  sign-out icon; no bottom nav. From sm to md the search and insights icons
+  step out for their /settings rows
 - lg+: the role-gated doors (``MAIN_NAV_ITEMS``) join the centre links;
   below lg they are rows on /settings
 
@@ -63,6 +64,13 @@ _ROLE_ROW_BREAKPOINT_CLS = "flex lg:hidden"
 # /settings row is the door instead.
 _INSIGHTS_ICON_BREAKPOINT_CLS = "inline-flex sm:hidden md:inline-flex"
 _INSIGHTS_ROW_BREAKPOINT_CLS = "hidden sm:flex md:hidden"
+
+# The search icon takes 48px: below sm the bar has room for it from 375px (at
+# 320 the five icons fill it), and from md as the Insights icon has; across the
+# rest its /settings row is the door. ``min-[375px]`` stays an arbitrary
+# variant: a named theme breakpoint would also add a step to ``container``.
+_SEARCH_ICON_BREAKPOINT_CLS = "hidden min-[375px]:inline-flex sm:hidden md:inline-flex"
+_SEARCH_ROW_BREAKPOINT_CLS = "flex min-[375px]:hidden sm:flex md:hidden"
 
 
 def _nav_link(label: str, href: str, *, is_active: bool, extra_cls: str = "") -> FT:
@@ -126,6 +134,21 @@ def insights_row() -> FT:
         Span("Insights"),
         href="/insights",
         cls=f"{_INSIGHTS_ROW_BREAKPOINT_CLS} {_SETTINGS_ROW_CLS}",
+    )
+
+
+def search_row() -> FT:
+    """Search — the door across the widths where the top bar has no room for its icon.
+
+    ``_SEARCH_ROW_BREAKPOINT_CLS`` shows the row exactly where
+    ``_SEARCH_ICON_BREAKPOINT_CLS`` hides the icon (below 375px, and from sm to
+    md): exactly one search door at every width, never two.
+    """
+    return A(
+        Icon("search", cls="size-4", aria_hidden="true"),
+        Span("Search"),
+        href="/search",
+        cls=f"{_SEARCH_ROW_BREAKPOINT_CLS} {_SETTINGS_ROW_CLS}",
     )
 
 
@@ -223,6 +246,27 @@ def _shared_inbox_button(active_page: str) -> FT:
     )
 
 
+def _search_button(active_page: str) -> FT:
+    """Magnifier icon linking to /search — lit on the search page (it passes
+    ``"search"``).
+
+    Absent below 375px and from sm to md, where ``search_row`` on /settings is
+    the door.
+    """
+    is_active = active_page == "search"
+    color_cls = "text-foreground" if is_active else "text-muted-foreground hover:text-foreground"
+    return A(
+        Span("Search", cls="sr-only"),
+        Icon("search", cls="size-6", aria_hidden="true"),
+        href="/search",
+        cls=(
+            f"{_SEARCH_ICON_BREAKPOINT_CLS} items-center justify-center size-11"
+            f" rounded-full hover:bg-accent {color_cls}"
+        ),
+        **({"aria-current": "page"} if is_active else {}),
+    )
+
+
 def _askesis_button(active_page: str) -> FT:
     """Flame icon linking to /askesis — the ZPD-aware practice companion."""
     is_active = active_page == "askesis"
@@ -258,7 +302,8 @@ def _insights_button(active_page: str) -> FT:
 
 def _account_button(current_user: str, active_page: str, display_name: str | None = None) -> FT:
     """Avatar circle linking to /settings — the account page (preferences,
-    devices, and on phones the sign-out and role rows)."""
+    devices, and the rows for the top-bar items a width drops: sign-out,
+    search, insights and the role doors)."""
     is_active = active_page == "settings"
     ring = " ring-2 ring-primary" if is_active else ""
     return A(
@@ -298,10 +343,11 @@ def create_navbar(
     """
     Create the slim top navigation bar — the same bar for every role.
 
-    Phone: brand + askesis + insights + inbox + bell + avatar (the section
-    doors live in the bottom nav, sign-out and the role doors on /settings).
+    Phone: brand + search (from 375px) + askesis + insights + inbox + bell +
+    avatar (the section doors live in the bottom nav; sign-out, the role doors
+    and, below 375px, search on /settings).
     sm+: the same, plus the section-door centre links and sign-out, less the
-    insights icon, whose door is a /settings row until md.
+    search and insights icons, whose doors are /settings rows until md.
     lg+: the role doors join the centre links.
 
     Args:
@@ -337,6 +383,7 @@ def create_navbar(
     # Right section
     if is_authenticated:
         right_section: Any = Div(
+            _search_button(active_page),
             _askesis_button(active_page),
             _insights_button(active_page),
             _shared_inbox_button(active_page),
@@ -472,6 +519,7 @@ __all__ = [
     "create_navbar_for_request",
     "insights_row",
     "role_nav_rows",
+    "search_row",
     "signout_row",
     "_notification_button",
     "_notification_badge_placeholder",

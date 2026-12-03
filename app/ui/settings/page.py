@@ -2,10 +2,11 @@
 
 Below the desktop widths it is also the chrome's overflow: the sign-out row
 (``sm:hidden`` — the top bar carries the icon from sm), the Insights row
-(``sm`` to ``md`` only — the band where the top bar has no room for its icon)
-and the role-gated section doors Admin and Teaching (``lg:hidden`` — the
-centre links carry them from lg; the bottom nav never does) render here as
-rows. Those rows come first and sit outside any HTMX fragment or ``x-cloak`` —
+(``sm`` to ``md`` only — the band where the top bar has no room for its icon),
+the Search row (below 375px and from ``sm`` to ``md`` — the widths where the
+top bar has no room for its icon) and the role-gated section doors Admin and
+Teaching (``lg:hidden`` — the centre links carry them from lg; the bottom nav
+never does) render here as rows. Those rows come first and sit outside any HTMX fragment or ``x-cloak`` —
 they must not wait for the preferences fragment or for Alpine.
 """
 
@@ -17,7 +18,7 @@ from fasthtml.common import A, Div
 
 from core.utils.auth_context import current_auth_state
 from ui.layouts.base_page import BasePage, HtmlDocument
-from ui.layouts.navbar import insights_row, role_nav_rows, signout_row
+from ui.layouts.navbar import insights_row, role_nav_rows, search_row, signout_row
 from ui.patterns.loading import content_loading_placeholder
 from ui.patterns.page_header import PageHeader
 from ui.settings.account import render_account_card
@@ -39,6 +40,7 @@ def render_settings_page(request: Request) -> HtmlDocument:
     content = Div(
         signout_row(),
         insights_row(),
+        search_row(),
         *role_nav_rows(is_admin=auth.is_admin, is_teacher=auth.is_teacher),
         PageHeader("Settings", subtitle="Manage your preferences"),
         render_account_card(auth.display_name),
