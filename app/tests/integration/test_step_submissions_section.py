@@ -39,6 +39,7 @@ from neo4j import AsyncManagedTransaction, AsyncSession, AsyncTransaction
 
 from core.constants import QueryLimit
 from core.models.enums.learning_enums import AssessmentOutcome
+from tests.helpers.seed_uids import seed_user_uid
 from tests.helpers.statement_recorder import StatementRecorder, record_statements
 from tests.integration._activity_link_rig import sync_vault, touch_forward
 from tests.integration._app_boot import NEEDS_THE_APP
@@ -438,7 +439,7 @@ async def test_the_section_offers_no_revise_and_every_link_opens(world: World, w
 
 
 # ============================================================================
-# 5. One statement, started from the learner
+# 5. One statement, bounded by what the learner owns
 # ============================================================================
 
 
@@ -471,12 +472,39 @@ def _capturing(
     return run_and_keep
 
 
+#: a few users who each own many notes, seeded after the index statistics were sampled: the
+#: counts say a user owns much, the stale ``entity_type`` sample says entries are few. A
+#: planner given one pattern from the learner to the step then started it from every
+#: learner's entries (that index) instead of from the learner: 40,551 db hits for Zed, measured
+NOISE_USERS, NOISE_NOTES = 10, 1000
+
+
+async def _seed_noise(driver: AsyncDriver) -> list[str]:
+    users: list[str] = [seed_user_uid(f"{MARK}noise{i}") for i in range(NOISE_USERS)]
+    await run(
+        driver,
+        """
+        UNWIND range(0, size($users) - 1) AS i
+        CREATE (u:User {uid: $users[i], title: $users[i]})
+        WITH u, i
+        UNWIND range(1, $notes) AS n
+        CREATE (e:Entity:UserEntry {uid: 'ue.' + $mark + '.noise-' + toString(i) + '-' + toString(n),
+                                    entity_type: 'user_entry', pipeline: 'knowledge', title: 'note',
+                                    user_uid: u.uid, created_at: '2026-01-03'})
+        CREATE (u)-[:OWNS]->(e)
+        """,
+        users=users, notes=NOISE_NOTES, mark=MARK,
+    )  # fmt: skip
+    return users
+
+
 async def test_a_learner_with_nothing_costs_few_db_hits_beside_a_class_full_of_turn_ins(
     world: World,
 ) -> None:
-    """Zed holds no turn-in while the others hold over a hundred on the step's exercises: the
-    read starts from him, so it stays under a small bound (started from the step, it walks
-    every learner's turn-ins first)."""
+    """Zed holds no turn-in while the others hold over a hundred on the step's exercises, and
+    a few users each own many notes the index sample has not seen: planned afresh from those
+    statistics (``CYPHER replan=force``), the read stays under a small bound, because it binds
+    what Zed owns before anything else."""
     others = await run(
         world.driver,
         "MATCH (:Entity {uid: $ps})-[:HAS_EXERCISE]->()<-[:FULFILLS_EXERCISE]-(t) RETURN count(t) AS n",
@@ -490,10 +518,21 @@ async def test_a_learner_with_nothing_costs_few_db_hits_beside_a_class_full_of_t
             patch.setattr(cls, "run", _capturing(cls.run, captured))
         await _section(world, "S10")
     ((statement, params),) = captured
-    async with world.driver.session() as session:
-        result = await session.run("PROFILE " + statement, params)
-        await result.data()
-        summary = await result.consume()
+    await run(
+        world.driver, "CALL db.prepareForReplanning()"
+    )  # sample the indexes now, before the noise
+    noise = await _seed_noise(world.driver)
+    try:
+        async with world.driver.session() as session:
+            result = await session.run("CYPHER replan=force PROFILE " + statement, params)
+            await result.data()
+            summary = await result.consume()
+    finally:
+        await run(
+            world.driver,
+            "MATCH (n) WHERE n.uid IN $users OR n.uid STARTS WITH $notes DETACH DELETE n",
+            users=noise, notes=f"ue.{MARK}.noise-",
+        )  # fmt: skip
 
     def hits(plan: Any) -> int:  # boundary: the driver's profiled plan tree
         return int(plan.get("dbHits", 0)) + sum(hits(child) for child in plan.get("children", []))

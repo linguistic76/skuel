@@ -247,9 +247,15 @@ class _UserEntryContentMixin:
         one its pill reads — and ``exercise_turn_ins`` counts all of them. Each row carries
         its reports, newest first (``{uid, outcome}``), and the newest revision answering it.
 
-        The statement starts from the learner (``USING INDEX``): started from the step, the
-        planner walks every learner's turn-ins on its exercises before it keeps this one's.
-        Rows newest first across exercises, at most ``limit``.
+        Its cost is bounded by what the learner owns, whatever the class on the step holds and
+        whatever the planner estimates. The first query part holds the learner and their owned
+        nodes alone: its only starts are the unique ``:User`` uid seek (one row) and a scan of
+        every ``:Entity`` (``owned`` carries no property an index could serve), and
+        ``WITH DISTINCT`` closes it, so no later pattern can lend it another start. Each owned
+        node then enters a subquery that keeps a turn-in on one of the step's exercises; the
+        step appears only in an ``EXISTS`` tested against that exercise. (One pattern from the
+        learner to the step would let a planner on a stale ``entity_type`` sample start from
+        every learner's entries.) Rows newest first across exercises, at most ``limit``.
         """
         owns = RelationshipName.OWNS.value
         report_for = RelationshipName.REPORT_FOR.value
@@ -259,11 +265,16 @@ class _UserEntryContentMixin:
             SearchVisibility.PUBLIC, entity_alias="exercise", has_user=True
         ) or ("true", {})
         query = f"""
-        MATCH (user:{NeoLabel.USER.value} {{uid: $user_uid}})-[:{owns}]->(sub:Entity {{entity_type: $entry_type}})
-              -[:{RelationshipName.FULFILLS_EXERCISE.value}]->(exercise:Entity {{entity_type: $exercise_type}})
-              <-[:{RelationshipName.HAS_EXERCISE.value}]-(:Entity {{uid: $ps_uid}})
-        USING INDEX user:{NeoLabel.USER.value}(uid)
-        WHERE {listed}
+        MATCH (user:{NeoLabel.USER.value} {{uid: $user_uid}})-[:{owns}]->(owned:Entity)
+        WITH DISTINCT owned AS sub
+        CALL (sub) {{
+          MATCH (sub)-[:{RelationshipName.FULFILLS_EXERCISE.value}]->(exercise:Entity)
+          WHERE sub.entity_type = $entry_type
+            AND exercise.entity_type = $exercise_type
+            AND EXISTS {{ MATCH (:Entity {{uid: $ps_uid}})-[:{RelationshipName.HAS_EXERCISE.value}]->(exercise) }}
+            AND {listed}
+          RETURN exercise
+        }}
         WITH DISTINCT sub, exercise
         ORDER BY datetime(sub.created_at) DESC, sub.uid
         WITH exercise, collect(sub) AS turn_ins

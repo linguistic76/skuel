@@ -96,7 +96,7 @@ below. The `forms` fragments are registered in `learning_loop_routes.py`
 | Fragment Endpoint | Service Method | Renderer |
 |---|---|---|
 | `GET /learning-loop/ps/{ps_uid}/exercises` | `ExerciseService.get_exercises_for_path_step_with_status()` — a listing, so a draft exercise is unlisted (the PUBLIC audience with the publication gate); the step itself is the caller's anchor and is not publication-gated, as the embedding page opens a step by uid | `render_exercise_list()` with `from_ps` context |
-| `GET /learning-loop/ps/{ps_uid}/submissions-and-feedback` | `LearningLoopQueryService.get_submissions_for_path_step()` — the learner's turn-ins on the step's current exercises, at most ten per exercise, one statement started from the learner | `render_ps_submissions_and_feedback()` — one list, a row per turn-in with its reports under it |
+| `GET /learning-loop/ps/{ps_uid}/submissions-and-feedback` | `LearningLoopQueryService.get_submissions_for_path_step()` — the learner's turn-ins on the step's current exercises, at most ten per exercise; one statement whose first part binds only what the learner owns (a `:User` uid seek, closed by `WITH DISTINCT`), so its cost is bounded by that, whatever the planner's statistics | `render_ps_submissions_and_feedback()` — one list, a row per turn-in with its reports under it |
 | `GET /learning-loop/ps/{ps_uid}/forms` | `ExploreOrchestrator.get_forms_for_path_step()` → `FormTemplateService` | `render_embedded_forms()` — empty div when no forms linked |
 | `POST /learning-loop/ps/{ps_uid}/forms/{template_uid}/submit` | `FormSubmissionService.submit_form()` | success card (outerHTML swap) or form re-render with error banner |
 

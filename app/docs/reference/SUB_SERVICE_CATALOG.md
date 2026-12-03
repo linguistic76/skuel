@@ -391,7 +391,7 @@ handler = LearningLoopEventHandlerService(backend=user_entry_backend, insight_st
 **Rationale:** Isolates learning-loop reads (Interaction/Exercise/Report traversals) from generic entity search, which `UserEntryService` inherits from `BaseService`. New learning-loop reads land here.
 
 **Key Methods:**
-- `get_submissions_for_path_step(user_uid, ps_uid, per_exercise=QueryLimit.SMALL, limit=QueryLimit.COMPREHENSIVE)` - The learner's turn-ins on the PathStep's current exercises (the set the exercise pill reads), one row per turn-in with its reports, newest first: at most `per_exercise` (10) per exercise, `limit` (100) in all, each saying whether it is its exercise's newest turn-in and how many the exercise holds. Delegates to `UserEntryBackend.get_entries_for_path_step()`, one statement started from the learner. Powers the PathStep detail page's Submissions & Feedback HTMX fragment.
+- `get_submissions_for_path_step(user_uid, ps_uid, per_exercise=QueryLimit.SMALL, limit=QueryLimit.COMPREHENSIVE)` - The learner's turn-ins on the PathStep's current exercises (the set the exercise pill reads), one row per turn-in with its reports, newest first: at most `per_exercise` (10) per exercise, `limit` (100) in all, each saying whether it is its exercise's newest turn-in and how many the exercise holds. Delegates to `UserEntryBackend.get_entries_for_path_step()`: one statement whose first part binds only what the learner owns (closed by `WITH DISTINCT`), so its cost is bounded by that, whatever the planner's statistics. Powers the PathStep detail page's Submissions & Feedback HTMX fragment.
 
 **Consumers:** `ExploreOrchestrator` (for the PathStep detail page).
 
