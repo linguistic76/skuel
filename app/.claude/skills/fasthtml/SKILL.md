@@ -303,6 +303,21 @@ def htmx_redirect():
     return HtmxResponseHeaders(location="/dashboard")
 ```
 
+### Exception Handlers (404, 405, 401, 403)
+
+A raised `HTTPException` is answered by the handler registered for its status code
+(`app.add_exception_handler(status, handler)`, or `exception_handlers=` to `fast_app`).
+FastHTML always registers its own 404, `Response('404 Not Found')` — **with no
+`Content-Type`**; a browser holding a service worker shows its "This site can't be reached"
+screen for it. A later `add_exception_handler(404, …)` replaces it. A status-keyed handler is
+handed only raised `HTTPException`s (the router's no-match and wrong method, a missing static
+file, a failed path cast, a guard's 401 / 403) — never a response a route returns. A sync
+handler runs in Starlette's thread pool and still sees the request's context vars.
+
+SKUEL registers its handlers once, in `_create_web_app`: the 400 guard and the status pages
+(`adapters/inbound/status_pages.py`: a page for a page navigation, the plain status as
+`text/plain` otherwise). See `/docs/patterns/ERROR_HANDLING.md` § Status handlers.
+
 ## Form Handling
 
 ### Basic Forms

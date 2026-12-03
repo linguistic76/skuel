@@ -2,7 +2,8 @@
 System UI Routes
 ================
 
-System UI routes for the root landing and error pages.
+The root landing. The error pages are drawn by the status handlers
+(``adapters/inbound/status_pages.py``), not by a route.
 """
 
 from typing import Any
@@ -13,7 +14,7 @@ from adapters.inbound.auth import is_authenticated
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
 from core.utils.logging import get_logger
 from ui.layouts.base_page import HtmlDocument
-from ui.system import render_404_page, render_login_landing_page
+from ui.system import render_login_landing_page
 
 logger = get_logger("skuel.routes.system.ui")
 
@@ -30,9 +31,6 @@ def create_system_ui_routes(
         rt: The router instance
         system_service: System service instance (unused but kept for consistency)
         services: Optional services container (unused)
-
-    Returns:
-        List of registered routes
     """
 
     @rt("/")
@@ -45,11 +43,6 @@ def create_system_ui_routes(
 
         logger.info("Unauthenticated user at root, showing login page")
         return render_login_landing_page()
-
-    @rt("/404")
-    def not_found(request: Request) -> HtmlDocument:
-        """404 Not Found page."""
-        return render_404_page(request)
 
     logger.info("System UI routes registered")
 

@@ -33,6 +33,15 @@ This pattern has three key components:
 
 **Applied to:** All 6 Activity domains + Teaching, KU, Admin, Insights, UserEntry, Exercises, Calendar, Form Submissions, LifePath, Analytics, Activity Review, Learning Loop
 
+**Two kinds of refusal page.** A route's own refusal (a uid that names nothing or is not the
+reader's) is a page the route **returns** — `refuse` / `refuse_not_found`, its banner inside the
+section's chrome at 404. A refusal that is **raised** (an address no route owns, a wrong method,
+`require_authenticated_user`'s 401, a role gate's 403) is answered by the status handlers
+(`/adapters/inbound/status_pages.py`): a page navigation is shown the Page Not Found page, a page
+at 405 or 403, or is sent to sign in and back; every other request keeps the plain status as
+`text/plain`. Keep a guard outside any catch-all, or the raise never reaches its handler. See
+`/docs/patterns/ERROR_HANDLING.md` § Status handlers.
+
 ---
 
 ## Core Concepts
@@ -275,7 +284,8 @@ lives on the request model, so it is tested there — the route only renders the
 - `/adapters/inbound/goals_ui.py` - `render_error_banner()` for full-page not-found on create/edit
 - `/adapters/inbound/teaching_ui.py` - Non-activity domain, sidebar pages
 - `/adapters/inbound/learning_loop_routes.py` - HTMX fragments with `render_inline_error()` preserving target IDs
-- `/adapters/inbound/user_entry_ui.py` - HTMX fragments: journal loading, download auth, file-not-found, submission history (unified submissions + journals surface, ADR-054)
+- `/adapters/inbound/user_entry_ui.py` - HTMX fragments: journal loading, download (its sign-in check before the safety net), file-not-found, submission history (unified submissions + journals surface, ADR-054)
+- `/adapters/inbound/status_pages.py` - The status handlers: what a raised 404 / 405 / 401 / 403 is answered
 - `/adapters/inbound/exercises_ui.py` - `render_error_banner()` for dashboard; edit/view refuse a foreign or missing uid through `refuse` (`render_inline_error()` body at 404, in the page shell for a navigation)
 - `/adapters/inbound/habits_ui.py` - `render_inline_error()` for completion, patterns, goal analytics
 - `/adapters/inbound/admin_dashboard_ui.py` - `render_error_banner()` for user-not-found, warning severity for partial failures

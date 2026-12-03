@@ -14,6 +14,7 @@ app's normal layout.
 from typing import Any
 
 from fasthtml.common import FT, H1, A, Div, Form, P, Span, Strong
+from fasthtml.common import Input as HiddenInput
 
 from core.models.user.user import DISPLAY_NAME_MAX_LENGTH
 from ui.components import Button, ButtonT, Card, CardBody
@@ -55,8 +56,20 @@ class AuthComponents:
     """
 
     @staticmethod
-    def render_login_page(error_message: str | None = None) -> Any:
-        """Render login page content (wrap with AuthPage in route handler)."""
+    def render_login_page(error_message: str | None = None, next_path: str | None = None) -> Any:
+        """Render login page content (wrap with AuthPage in route handler).
+
+        ``next_path``, a return address the route has already judged a path on this site,
+        rides the form as a hidden ``next`` field, and one line says why the reader is here.
+        """
+        returning = [
+            P(
+                "Sign in to see that page.",
+                cls="mt-1 text-center text-sm text-muted-foreground",
+                id="login-returns",
+            )
+        ]
+        return_field = [HiddenInput(type="hidden", name="next", value=next_path)]
         return Div(
             Div(
                 # Header
@@ -65,11 +78,13 @@ class AuthComponents:
                     "Sign in to your account",
                     cls="mt-2 text-center text-sm text-muted-foreground",
                 ),
+                *(returning if next_path else []),
                 cls="mb-8",
             ),
             _error_banner(error_message),
             Form(
                 csrf_hidden_input(),
+                *(return_field if next_path else []),
                 LabelInput(
                     "Email or Username",
                     id="username",

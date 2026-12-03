@@ -26,7 +26,7 @@ import pytest
 from fasthtml.common import fast_app, to_xml
 from starlette.testclient import TestClient
 
-from adapters.inbound.system_ui import create_system_ui_routes
+from adapters.inbound.status_pages import install_status_pages
 from core.models.enums.entity_enums import EntityStatus
 from core.models.user_entry.user_entry import UserEntry, periodic_note_uid
 from tests.unit.ui import _gutter_census as census
@@ -525,12 +525,12 @@ def test_the_periodic_note_editor_takes_the_full_width_below_lg() -> None:
 
 
 def test_the_not_found_page_goes_through_the_shell() -> None:
-    app, rt = fast_app(pico=False, default_hdrs=False)
-    create_system_ui_routes(rt, None)
+    app, _rt = fast_app(pico=False, default_hdrs=False)
+    install_status_pages(app)
 
-    page = TestClient(app).get("/404")
+    page = TestClient(app).get("/no-such-page", headers={"accept": "text/html"})
 
-    assert page.status_code == 200
+    assert page.status_code == 404
     assert 'id="live-region"' in page.text  # BasePage's chrome
     assert "Page Not Found" in page.text
     assert 'class="navbar' not in page.text  # no hand-built navbar

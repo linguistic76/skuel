@@ -1,6 +1,6 @@
 ---
 title: FastHTML Route Registration Pattern
-updated: 2026-11-02
+updated: 2026-12-03
 category: patterns
 related_skills:
 - domain-route-config
@@ -31,7 +31,7 @@ For hands-on implementation:
 ## The Problem
 
 A factory that collects its decorated handlers in a list registers its first route and
-loses the sub-routes: the landing answers (401 behind auth), `/domain/section`-shaped
+loses the sub-routes: the landing answers (401 behind auth, to curl), `/domain/section`-shaped
 routes answer **404**, and nothing warns at startup. ADR-020 is the record of the incident
 that established the rule (a hub's sub-routes 404ing while admin routes written without
 the list worked) — the surface it names is gone; the rule is not.
@@ -151,8 +151,8 @@ The return value can be captured, but doing so via list append appears to interf
 
 If you see this pattern in your code and experience:
 
-- Main route works (`/domain` → 401)
-- Sub-routes fail (`/domain/section` → 404)
+- Main route works (`/domain` → 401 to curl; a browser is sent to sign in)
+- Sub-routes fail (`/domain/section` → 404; a browser is shown the Page Not Found page)
 - No error messages during startup
 - Decorators appear to apply correctly
 

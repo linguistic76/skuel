@@ -19,6 +19,8 @@ SKUEL has a strong security foundation built into the architecture:
 | **CSRF protection** | `SameSite=Strict` (primary) + double-submit `csrf_token` cookie verified by `@csrf_protected` | Active |
 | **Path traversal** | No HTTP route takes a path to ingest — the reconciler walks the vault roots fixed at composition (`VaultRegistry`); `is_relative_to()` containment checks in the vault descriptor/reconciler back the sync wall below | Active |
 | **Vault sync privacy wall** | One predicate (`is_ingestible_path`) at every ingestion chokepoint (`collect_files`, `ingest_file`, `reconcile_deletions` — the reconciler and any direct call inherit): rejects **symlinks** (target may be external); applies a **`je_*` staging floor** scoped to the personal vault; enforces a **fail-closed allowlist** (`SyncAllowlist`, code-defined `_DEFAULT_SYNC_SUBDIRS` — `periodic_notes/`/`personal_notes/`/`activity_notes/`/`knowledge/`; **not** env-configurable — `SKUEL_VAULT_SYNC_ALLOWED_DIRS` was removed as it let a stale exported var shadow `.env`; dirs must be strictly under the root). Retroactive: narrowing the wall purges now-walled rows via reconciliation (full→smart auto-upgrade when governed). Content vault (outside the root) unaffected | Active (default-on) |
+| **Refused requests** | The status handlers (`adapters/inbound/status_pages.py`): a page navigation refused 401 is sent to sign in and back (`/login?next=`), a 403 / 404 / 405 gets a page; every other request the plain status, `text/plain`. Who may open what is unchanged — the guards raise what they raised | Active |
+| **No open redirect** | One judge of a sign-in's return address, `local_return_path` (`adapters/inbound/auth/return_path.py`), at both sign-in doors on the raw value: a path on this site or nothing | Active |
 | **Login rate limiting** | **HTTP layer:** `rate_limited_ip` (`adapters/inbound/rate_limit.py`) on the auth POSTs — login 10/60s, register / forgot-password / reset-password 5/300s, 429 + `Retry-After`. **Graph layer, two-axis:** per-account (5 fails/15min, by email) + per-IP (20 fails/15min, by `AuthEvent.ip_address`); IP check ordered **before** email lookup to block enumeration | Active |
 | **Password length pre-validation** | `validate_password` rejects > `MAX_PASSWORD_BYTES = 72` (UTF-8 byte count, not chars) before bcrypt — clean field error, not generic broad-except | Active |
 | **Docker production** | Non-root user, minimal image | Active |
@@ -214,6 +216,23 @@ Form(csrf_hidden_input(), ..., method="POST", action="/login/submit")
 
 **See:** `/docs/security/COOKIES_AND_CSRF.md` — teaching-focused deep dive on both cookies, the double-submit pattern, and the forward security posture.
 
+### Where a Sign-In Returns Its Reader (No Open Redirect)
+
+A signed-out page navigation is answered 303 to `/login?next=<the address>`, and a sign-in
+returns there. `next` is a value a stranger can write, so a redirect to it is an open redirect
+unless it is judged: `local_return_path` decides it at the sign-in page (`GET /login`, which draws
+it as a hidden field) and again at the sign-in POST (`/login/submit`, which never trusts the
+field for having been drawn), on the value exactly as it arrived — never trimmed first, so both
+doors judge one string the same way. It admits a path on this site: at most `RETURN_PATH_MAX`
+characters, one leading `/` not followed by `/` or `\`, no backslash, no whitespace or
+unprintable character (a browser strips a tab or a newline from a URL, so `/<tab>/host` becomes
+`//host`), no scheme or host after `urlsplit`, and not a sign-in or sign-up door. Everything else
+is dropped and the sign-in lands on `/today`. A percent-encoded `/%2F%2Fhost` is a path here (the
+browser asks this site for it). Pinned by `tests/unit/auth/test_return_path.py` and, over the
+bootstrapped app, `tests/integration/routes/test_status_pages_app.py`.
+
+Any new redirect to an address a caller supplies goes through the same judge.
+
 ### Values in Alpine / htmx Expressions (XSS)
 
 An Alpine attribute (`x-data`, `@click`, `:class` …) is JavaScript that Alpine runs as statements, and FastHTML's HTML escaping does nothing for a quote inside a JS string. A value hand-quoted into one — `f"toggle('{uid}')"` — ends its string at the first quote it carries and runs the rest. A query parameter reaches one directly. A uid read from the graph carries no quote today — ingestion holds an authored uid to the uid grammar's `[a-z0-9._-]` (`core/utils/uid_grammar.py`) — but it is encoded all the same: the rule is the encoding, never the charset that happens to make a value safe. Every data value enters through `ui.alpine.js_literal` / `alpine_call` (JSON — a JS literal); `tests/unit/ui/test_alpine_expression_census.py` fails on any other value written into an expression attribute (`x-*`, `@…`, `:…`, `hx-vals`, `hx-trigger`, `hx-on…`, `on<event>`) under `ui/` and `adapters/` until it is encoded or listed with the reason it cannot carry a quote. JavaScript passed in through a helper's parameter is outside that census — encode where the text is written.
@@ -246,6 +265,7 @@ When adding a new route, verify:
 6. **No PII in logs** — Never log user passwords, tokens, or session IDs. Secret-bearing model fields are `SecretStr` / `field(repr=False)` so a whole-object log line cannot disclose one (see Secret-Bearing Fields Are Unprintable) — but a `ValidationError` still carries the raw input.
 7. **Input validation** — Pydantic models for POST bodies (`parse_body` / `parse_json_body` / `parse_form_body`), helper functions for query params
 8. **Decorator order** — `@rt > @csrf_protected > @require_admin > @boundary_handler > async def` (`admin_api.py`)
+9. **The guard outside the safety net** — a route that wraps `require_authenticated_user` in `except Exception` swallows the 401: the visitor gets the catch-all's answer instead of the sign-in. Call the guard before the `try`
 
 ---
 
@@ -263,6 +283,7 @@ When adding a new route, verify:
 | No lambdas | SKUEL012 | Use named functions (prevents injection via closable scope) |
 | No `print()` in production | SKUEL015 | Use `logger.*()` — print can leak to stdout |
 | No `eval()`/`exec()` | — | Never execute dynamic code |
+| No redirect to an unjudged address | — | A redirect to a caller-supplied address goes through `local_return_path` (§ Where a Sign-In Returns Its Reader) |
 | No hand-quoted value in an Alpine/htmx expression | census test | `js_literal` / `alpine_call` from `ui.alpine`; see § Values in Alpine / htmx Expressions |
 | No hardcoded secrets | — | All secret reads go through `get_credential(KEY, fallback_to_env=True)` from `core/config/credential_store` — never raw `os.getenv("FOO_API_KEY")`. Backend (OS keychain, or the read-only process environment when headless) is selected by `SKUEL_CREDENTIAL_BACKEND`. Tier-gated services fail-fast at boot when a required credential is missing (commit `fed4287f`). |
 | No APOC in domain services | SKUEL001 | APOC scoped to `apoc.meta.*` only |
@@ -286,7 +307,7 @@ Network security monitoring is tracked in `/docs/roadmap/network-security-monito
 ## References
 
 - `/docs/security/COOKIES_AND_CSRF.md` — teaching-focused deep dive on session + CSRF cookies, double-submit pattern, forward posture
-- `/docs/patterns/AUTH_PATTERNS.md` — authentication and authorization implementation
+- `/docs/patterns/AUTH_PATTERNS.md` — authentication and authorization implementation; what a refused reader is shown and where a sign-in returns its reader
 - `/docs/security/ROUTE_AUTH_REQUIREMENTS.md` — per-route auth requirements
 - `/docs/patterns/OWNERSHIP_VERIFICATION.md` — ownership verification patterns
 - `/docs/roadmap/security-hardening-deferred.md` — deferred security hardening items

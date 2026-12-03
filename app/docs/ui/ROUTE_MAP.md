@@ -228,3 +228,16 @@ The account page — the avatar's destination at every width (`page_key="setting
 ### `/settings/devices`
 
 Vault-agent device management (ADR-075): list enrolled devices (name, enrolled/last-seen, revoked state), generate a one-time pairing code (shown once), and revoke devices — revocation closes the device's live `WS /ws/agent` session. `BasePage`. Route in `adapters/inbound/device_routes.py`.
+
+---
+
+## A Wrong Address, a Signed-Out Page, a Refused Page
+
+No route serves these: the status handlers (`adapters/inbound/status_pages.py`, [ERROR_HANDLING.md § Status handlers](../patterns/ERROR_HANDLING.md#status-handlers-what-a-raised-refusal-is-answered)) answer a raised refusal, and a **page navigation** (a GET or HEAD asking for HTML, not htmx, outside `/api` and `/static`) is shown a page where every other request keeps the plain status as `text/plain`.
+
+- **An address no route owns** (or a path parameter that cannot be read) — the **Page Not Found** page at a real 404 (`render_404_page`): the page shell of whoever opens it (a signed-in reader's chrome, a visitor's with Login and Sign Up), "Go Home" (`/`: the landing for a visitor, `/today` for a reader) and "Search" (`/search`; a visitor is sent to sign in first). The address asked for is not named. There is no `/404` route: that address is one no route owns.
+- **An address that takes no GET, opened as a page** (`/login/submit` after a failed sign-in) — a page at 405, `Allow` kept.
+- **A page that needs sign-in, opened signed out** — 303 to `/login?next=<the address>`; the sign-in page says "Sign in to see that page." and the sign-in returns there. `next` is honoured only when it is a path on this site ([AUTH_PATTERNS.md § Where a sign-in returns its reader](../patterns/AUTH_PATTERNS.md#where-a-sign-in-returns-its-reader)).
+- **A page the reader's role does not open** (a teacher or admin page, for a member) — a page at 403, "You don't have access to this page", that names no role.
+
+A per-route refusal (a uid that names nothing, or one the reader may not read) keeps its own page inside its section, with its banner ("Revision not found"), at 404.

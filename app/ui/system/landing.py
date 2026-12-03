@@ -144,4 +144,4 @@ def render_login_landing_page() -> HtmlDocument:
         cls="flex min-h-screen",
     )
 
-    return AuthPage(content, title="SKUEL - Personal Knowledge & Productivity")
+    return AuthPage(content, title="Personal Knowledge & Productivity")

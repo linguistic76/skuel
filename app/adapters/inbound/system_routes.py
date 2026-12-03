@@ -6,7 +6,7 @@ Minimal factory that wires System API and UI routes using DomainRouteConfig.
 
 This replaces the monolithic system_routes_impl.py with clean separation:
 - system_api.py: Pure JSON API endpoints (health, metrics, diagnostics)
-- system_ui.py: Component-based system UI (home page, 404 page)
+- system_ui.py: Component-based system UI (the root landing; the error pages are drawn by status_pages.py)
 - This file: Minimal wiring factory
 """
 
