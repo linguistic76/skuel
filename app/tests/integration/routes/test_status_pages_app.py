@@ -21,7 +21,7 @@ import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextvars import ContextVar
 from html import unescape
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
@@ -67,6 +67,7 @@ PLAIN_401 = "Authentication required"
 # ----------------------------------------------------------------------------- the world
 
 
+# boundary: Cypher parameters and record values are whatever the query names
 async def _run(driver: AsyncDriver, cypher: str, **params: Any) -> list[dict[str, Any]]:
     async with driver.session() as session:
         return await (await session.run(cypher, **params)).data()
@@ -94,8 +95,15 @@ async def _sign_in(
     return await client.post("/login/submit", data=form, headers=NAV)
 
 
+class World(TypedDict):
+    """The bootstrapped app and one signed-in client per reader (``visitor`` signed out)."""
+
+    app: FastHTMLApp
+    clients: dict[str, httpx.AsyncClient]
+
+
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
-async def world(skuel_app: FastHTMLApp) -> AsyncIterator[dict[str, Any]]:
+async def world(skuel_app: FastHTMLApp) -> AsyncIterator[World]:
     services = skuel_app.state.services
     driver = services.neo4j_driver
     assert driver is not None
@@ -121,7 +129,7 @@ async def world(skuel_app: FastHTMLApp) -> AsyncIterator[dict[str, Any]]:
         await _run(
             driver, "MATCH (u:User {uid: $uid}) SET u.role = $role", uid=uids[who], role=role
         )
-    clients = {"visitor": _client(skuel_app)}
+    clients: dict[str, httpx.AsyncClient] = {"visitor": _client(skuel_app)}
     for who in ROLES:
         clients[who] = _client(skuel_app)
         signed = await _sign_in(clients[who], who)
@@ -205,7 +213,7 @@ def _hidden_next(page: str) -> str | None:
 
 @pytest.mark.parametrize("who", ["visitor", "member"])
 async def test_a_wrong_address_opened_as_a_page_is_the_designed_page(
-    world: dict[str, Any], statements: Statements, who: str
+    world: World, statements: Statements, who: str
 ) -> None:
     client = world["clients"][who]
     for address in (UNKNOWN, SECTION, UNKNOWN + "/", "/cal/month/zz/1", "/404"):
@@ -218,7 +226,9 @@ async def test_a_wrong_address_opened_as_a_page_is_the_designed_page(
         assert (
             MARK not in answer.text and "/cal/month/zz" not in answer.text
         )  # the address is not named
-        assert {"Accept", "HX-Request"} <= _vary(answer)
+        # The page carries the reader's chrome: a cache keys it by the session cookie too, so a
+        # reader who signs in is never served the visitor's copy.
+        assert {"Accept", "HX-Request", "Cookie"} <= _vary(answer)
         if who == "visitor":
             assert 'href="/register"' in answer.text and 'href="/settings"' not in answer.text
             assert sent == 0, address  # a visitor's refusal reads nothing
@@ -228,7 +238,7 @@ async def test_a_wrong_address_opened_as_a_page_is_the_designed_page(
 
 
 async def test_every_other_request_to_a_wrong_address_keeps_the_plain_words(
-    world: dict[str, Any],
+    world: World,
 ) -> None:
     visitor, member = world["clients"]["visitor"], world["clients"]["member"]
     plain = [
@@ -253,18 +263,18 @@ async def test_every_other_request_to_a_wrong_address_keeps_the_plain_words(
     assert _error_page_status(page.text) == "404"
 
 
-async def test_a_head_navigation_to_a_wrong_address_gets_the_page(world: dict[str, Any]) -> None:
+async def test_a_head_navigation_to_a_wrong_address_gets_the_page(world: World) -> None:
     answer = await world["clients"]["visitor"].head(UNKNOWN, headers=NAV)
     assert answer.status_code == 404
     assert _type(answer) == "text/html"
 
 
-async def test_no_route_serves_404_any_more(world: dict[str, Any]) -> None:
+async def test_no_route_owns_the_404_address(world: World) -> None:
     assert "/404" not in {getattr(route, "path", None) for route in world["app"].router.routes}
 
 
 async def test_the_per_route_refusals_keep_their_own_page(
-    world: dict[str, Any], statements: Statements
+    world: World, statements: Statements
 ) -> None:
     member = world["clients"]["member"]
     for address, banner in (
@@ -289,7 +299,7 @@ async def test_the_per_route_refusals_keep_their_own_page(
 # ----------------------------------------------------------------------------- a wrong method
 
 
-async def test_a_wrong_method_on_a_page_address(world: dict[str, Any]) -> None:
+async def test_a_wrong_method_on_a_page_address(world: World) -> None:
     visitor, member, teacher = (world["clients"][w] for w in ("visitor", "member", "teacher"))
     for client in (visitor, member):
         for method in ("GET", "HEAD"):
@@ -297,6 +307,7 @@ async def test_a_wrong_method_on_a_page_address(world: dict[str, Any]) -> None:
             assert answer.status_code == 405
             assert answer.headers["allow"] == "POST"
             assert _type(answer) == "text/html"
+            assert {"Accept", "HX-Request", "Cookie"} <= _vary(answer)
             if method == "GET":
                 assert _error_page_status(answer.text) == "405"
     for client, method, address, headers in (
@@ -309,6 +320,7 @@ async def test_a_wrong_method_on_a_page_address(world: dict[str, Any]) -> None:
         assert (answer.status_code, answer.text) == (405, "Method Not Allowed"), (method, address)
         assert _type(answer) == "text/plain"
         assert answer.headers.get("allow"), (method, address)
+        assert {"Accept", "HX-Request"} <= _vary(answer), (method, address)
 
 
 # ----------------------------------------------------------------------------- signed out
@@ -325,7 +337,7 @@ PAGES_NEEDING_SIGN_IN = [
 
 
 async def test_a_signed_out_page_navigation_is_sent_to_sign_in(
-    world: dict[str, Any], statements: Statements
+    world: World, statements: Statements
 ) -> None:
     visitor = world["clients"]["visitor"]
     for address in PAGES_NEEDING_SIGN_IN:
@@ -344,7 +356,7 @@ async def test_a_signed_out_page_navigation_is_sent_to_sign_in(
 
 
 @pytest.mark.parametrize("who", ["member", "teacher"])
-async def test_the_sign_in_returns_its_reader_to_the_page(world: dict[str, Any], who: str) -> None:
+async def test_the_sign_in_returns_its_reader_to_the_page(world: World, who: str) -> None:
     expected = {
         "/tasks": 200,
         f"/revised-exercises/detail?uid={NOPE}": 404,  # the page's own refusal, read signed in
@@ -367,7 +379,7 @@ async def test_the_sign_in_returns_its_reader_to_the_page(world: dict[str, Any],
             await client.aclose()
 
 
-async def test_a_failed_sign_in_keeps_the_return_address(world: dict[str, Any]) -> None:
+async def test_a_failed_sign_in_keeps_the_return_address(world: World) -> None:
     client = _client(world["app"])
     try:
         reset_buckets_for_testing()
@@ -382,7 +394,7 @@ async def test_a_failed_sign_in_keeps_the_return_address(world: dict[str, Any]) 
         await client.aclose()
 
 
-async def test_a_signed_in_reader_on_the_sign_in_page_goes_on(world: dict[str, Any]) -> None:
+async def test_a_signed_in_reader_on_the_sign_in_page_goes_on(world: World) -> None:
     member = world["clients"]["member"]
     assert (await member.get("/login", params={"next": "/tasks"}, headers=NAV)).headers[
         "location"
@@ -409,7 +421,7 @@ OUTSIDE = [
 
 @pytest.mark.parametrize("value", OUTSIDE)
 async def test_a_return_address_off_this_site_is_refused_at_both_doors(
-    world: dict[str, Any], value: str
+    world: World, value: str
 ) -> None:
     client = _client(world["app"])
     try:
@@ -422,7 +434,7 @@ async def test_a_return_address_off_this_site_is_refused_at_both_doors(
         await client.aclose()
 
 
-async def test_the_posted_return_address_is_judged_again(world: dict[str, Any]) -> None:
+async def test_the_posted_return_address_is_judged_again(world: World) -> None:
     """The hidden field comes back from the browser: a value changed after the page was drawn
     is judged as it arrives, never trusted for having been drawn."""
     client = _client(world["app"])
@@ -439,7 +451,7 @@ async def test_the_posted_return_address_is_judged_again(world: dict[str, Any]) 
 
 
 async def test_a_reader_a_role_gate_refuses_sees_a_page_that_names_no_role(
-    world: dict[str, Any], statements: Statements
+    world: World, statements: Statements
 ) -> None:
     member, teacher = world["clients"]["member"], world["clients"]["teacher"]
     for client, address in ((member, "/teaching/forms"), (member, "/admin"), (teacher, "/admin")):
@@ -465,7 +477,7 @@ async def test_a_reader_a_role_gate_refuses_sees_a_page_that_names_no_role(
 
 
 async def test_the_journal_download_answers_a_visitor_as_every_page_does(
-    world: dict[str, Any],
+    world: World,
 ) -> None:
     visitor = world["clients"]["visitor"]
     address = f"/submit/journals/{NOPE}/download"
@@ -475,7 +487,7 @@ async def test_the_journal_download_answers_a_visitor_as_every_page_does(
     assert (plain.status_code, plain.text) == (401, PLAIN_401)
 
 
-async def test_the_landing_names_the_app_once(world: dict[str, Any]) -> None:
+async def test_the_landing_names_the_app_once(world: World) -> None:
     landing = await world["clients"]["visitor"].get("/", headers=NAV)
     title = re.search(r"<title>(.*?)</title>", landing.text, re.DOTALL)
     assert title is not None
@@ -513,7 +525,7 @@ def _fill(path: str) -> str:
     return re.sub(r"\{([a-zA-Z_]+)(?::[^}]*)?\}", value, path)
 
 
-async def test_only_what_a_navigation_is_shown_changes(world: dict[str, Any]) -> None:
+async def test_only_what_a_navigation_is_shown_changes(world: World) -> None:
     """Every GET route, opened by a visitor (and every role-gated one by a member), once as a page
     and once by curl: curl keeps the plain status; a navigation is shown a page or the sign-in
     in its place, never a different verdict."""

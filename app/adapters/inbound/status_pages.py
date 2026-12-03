@@ -21,9 +21,9 @@ sign-in returns there), and a page at 403. Every other request (an htmx fragment
 ``text/plain``. Each answer names the request headers it depends on in ``Vary``.
 
 Only a RAISED ``HTTPException`` reaches these. An answer a handler returns
-(``refuse_not_found``'s rendered 404, a bare ``Response("…", 404)``) is sent as it is. None of
-this changes who may open what: the guards raise what they raised; a page navigation is shown a
-page where it was shown the plain status.
+(``refuse_not_found``'s rendered 404, a bare ``Response("…", 404)``) is sent as it is. Who may
+open what is the guards' to decide, by what they raise; these handlers decide only how a refusal
+is shown.
 
 See: /docs/patterns/ERROR_HANDLING.md § Status handlers, /docs/patterns/AUTH_PATTERNS.md
 """
