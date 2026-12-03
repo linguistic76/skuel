@@ -56,7 +56,7 @@ class AuthComponents:
     """
 
     @staticmethod
-    def render_login_page(error_message: str | None = None, next_path: str | None = None) -> Any:
+    def render_login_page(error_message: str | None = None, next_path: str | None = None) -> FT:
         """Render login page content (wrap with AuthPage in route handler).
 
         ``next_path``, a return address the route has already judged a path on this site,

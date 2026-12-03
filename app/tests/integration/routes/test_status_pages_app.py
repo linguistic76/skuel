@@ -27,6 +27,8 @@ from urllib.parse import parse_qs, quote, urlsplit
 import httpx
 import pytest
 import pytest_asyncio
+from neo4j import AsyncDriver
+from starlette.routing import BaseRoute
 
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
 from adapters.inbound.rate_limit import reset_buckets_for_testing
@@ -65,7 +67,7 @@ PLAIN_401 = "Authentication required"
 # ----------------------------------------------------------------------------- the world
 
 
-async def _run(driver: Any, cypher: str, **params: Any) -> list[dict[str, Any]]:
+async def _run(driver: AsyncDriver, cypher: str, **params: Any) -> list[dict[str, Any]]:
     async with driver.session() as session:
         return await (await session.run(cypher, **params)).data()
 
@@ -96,6 +98,7 @@ async def _sign_in(
 async def world(skuel_app: FastHTMLApp) -> AsyncIterator[dict[str, Any]]:
     services = skuel_app.state.services
     driver = services.neo4j_driver
+    assert driver is not None
     emails = [f"{MARK}{who}@example.com" for who in ROLES]
 
     async def wipe(uids: list[str]) -> None:
@@ -142,10 +145,14 @@ def _note(query: str) -> None:
         window.append(query)
 
 
+#: ``await statements(send)``: the answer and how many statements its request sent.
+Statements = Callable[
+    [Callable[[], Awaitable[httpx.Response]]], Awaitable[tuple[httpx.Response, int]]
+]
+
+
 @pytest.fixture
-def statements(
-    monkeypatch: pytest.MonkeyPatch,
-) -> Callable[[Callable[[], Awaitable[httpx.Response]]], Awaitable[tuple[httpx.Response, int]]]:
+def statements(monkeypatch: pytest.MonkeyPatch) -> Statements:
     """``await statements(send)``: the answer and the statements its request sent (zero allowed)."""
     before_each_statement(monkeypatch, _note)
 
@@ -198,7 +205,7 @@ def _hidden_next(page: str) -> str | None:
 
 @pytest.mark.parametrize("who", ["visitor", "member"])
 async def test_a_wrong_address_opened_as_a_page_is_the_designed_page(
-    world: dict[str, Any], statements: Any, who: str
+    world: dict[str, Any], statements: Statements, who: str
 ) -> None:
     client = world["clients"][who]
     for address in (UNKNOWN, SECTION, UNKNOWN + "/", "/cal/month/zz/1", "/404"):
@@ -257,7 +264,7 @@ async def test_no_route_serves_404_any_more(world: dict[str, Any]) -> None:
 
 
 async def test_the_per_route_refusals_keep_their_own_page(
-    world: dict[str, Any], statements: Any
+    world: dict[str, Any], statements: Statements
 ) -> None:
     member = world["clients"]["member"]
     for address, banner in (
@@ -318,7 +325,7 @@ PAGES_NEEDING_SIGN_IN = [
 
 
 async def test_a_signed_out_page_navigation_is_sent_to_sign_in(
-    world: dict[str, Any], statements: Any
+    world: dict[str, Any], statements: Statements
 ) -> None:
     visitor = world["clients"]["visitor"]
     for address in PAGES_NEEDING_SIGN_IN:
@@ -432,7 +439,7 @@ async def test_the_posted_return_address_is_judged_again(world: dict[str, Any]) 
 
 
 async def test_a_reader_a_role_gate_refuses_sees_a_page_that_names_no_role(
-    world: dict[str, Any], statements: Any
+    world: dict[str, Any], statements: Statements
 ) -> None:
     member, teacher = world["clients"]["member"], world["clients"]["teacher"]
     for client, address in ((member, "/teaching/forms"), (member, "/admin"), (teacher, "/admin")):
@@ -478,7 +485,7 @@ async def test_the_landing_names_the_app_once(world: dict[str, Any]) -> None:
 # ----------------------------------------------------------------------------- the census
 
 
-def _is_role_gated(route: Any) -> bool:
+def _is_role_gated(route: BaseRoute) -> bool:
     endpoint = getattr(route, "endpoint", None)
     code = getattr(endpoint, "__code__", None)
     closure = getattr(endpoint, "__closure__", None)
