@@ -455,8 +455,9 @@ async def test_the_recorder_counts_a_statement_the_gradebook_would_add(
 async def test_the_revision_page_links_every_revision_its_reader_may_read(
     world: World, who: str, lists: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """R1's student and R1's teacher each open the page; the link lists the student's
-    revisions to the student and the teacher's to the teacher."""
+    """R1's student and R1's teacher each open the page (its audience read, then its
+    standing read); the link lists the student's revisions to the student and the
+    teacher's to the teacher."""
     statements = record_statements(monkeypatch)
 
     response, sent = await statements.measure(
@@ -466,7 +467,7 @@ async def test_the_revision_page_links_every_revision_its_reader_may_read(
     )
 
     assert response.status_code == 200
-    assert sent == 1
+    assert sent == 2
     assert _links_to(response.text, REVISED_EXERCISES_SEARCH_HREF) == [ALL_YOUR_REVISIONS_LABEL]
     followed = await world.clients[who].get(REVISED_EXERCISES_SEARCH_HREF)
     assert world.cards(followed.text) == lists

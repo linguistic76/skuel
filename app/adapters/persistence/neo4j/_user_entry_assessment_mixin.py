@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     SUPERSEDED_COPY,
     asks_teacher,
+    exchange_authority,
     feedback_requests_subquery,
     in_classroom,
     superseded_copy_bindings,
@@ -110,12 +111,7 @@ class _UserEntryAssessmentMixin:
         query = f"""
         MATCH (teacher:User {{uid: $teacher_uid}})
         MATCH (student:User {{uid: $subject_uid}})
-        WHERE student.uid <> teacher.uid
-          AND ({in_classroom("teacher", "student")}
-               OR EXISTS {{
-                   MATCH (student)-[:{RelationshipName.OWNS.value}]->(:Entity:UserEntry)
-                         -[:{RelationshipName.SUBMITTED_TO_TEACHER.value}]->(teacher)
-               }})
+        WHERE {exchange_authority("teacher", "student")}
         RETURN true AS has_authority
         """
         return await self.execute_query(

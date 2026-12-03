@@ -142,6 +142,13 @@ REVISION_STATE_TURNED_IN = "turned_in"
 #: A revision whose answered entry its teacher approved: a card state, under "All" only. No
 #: Progress choice and no address word names it.
 REVISION_STATE_CLOSED = "closed"
+#: What a revision's state rests on, as the one rule's winning arm names it
+#: (``relationship_filter_fragments.build_revision_standing``): its addressee's turn-in
+#: against it, the answered entry its teacher approved, or a later version of the answered
+#: entry's exercise handed in after it. A revision still to do rests on nothing.
+REVISION_BASIS_TURN_IN = "turn_in"
+REVISION_BASIS_APPROVED = "approved"
+REVISION_BASIS_LATER_VERSION = "later_version"
 
 
 class SearchRequest(BaseModel):

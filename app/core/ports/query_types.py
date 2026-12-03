@@ -3882,6 +3882,54 @@ class PathStepSubmissionRow(TypedDict):
     report_outcome: str | None
 
 
+class RevisionRestsOn(TypedDict):
+    """The entry a revision's state rests on, as ``RevisionStanding.rests_on`` carries it.
+
+    ``asks_owner`` — the entry asks the revision's owner for feedback (``asks_teacher``);
+    ``superseded`` — the review queue's supersede rule holds for it, read for that owner
+    (``SUPERSEDED_COPY``). ``created_at`` is an ISO string.
+    """
+
+    uid: str
+    status: str | None
+    created_at: str | None
+    asks_owner: bool
+    superseded: bool
+
+
+class NewerRevision(TypedDict):
+    """A revision sent on the entry another revision's state rests on."""
+
+    uid: str
+    revision_number: int | None
+
+
+class RevisionStanding(TypedDict):
+    """Return shape for RevisedExerciseBackend.get_revision_standing() — the revision page's
+    second read, after the audience read admitted its reader.
+
+    ``revision_state`` / ``basis`` are the one rule's word and winning arm
+    (``build_revision_standing``); ``rests_on`` the entry that arm matched. ``exercise_title``
+    is the live exercise's title, null once it is removed; ``last_title`` the answered entry's
+    turn-in snapshot, else the newest snapshot in the student's exchange. ``owner_role`` is the
+    owner's stored role. ``newer_revision`` is the newest revision sent on ``rests_on``.
+    ``student_exchange`` / ``teacher_exchange``: the exchange thread on the revision's root
+    exercise would open for the student it is addressed to / for its owner.
+    """
+
+    revision_state: str
+    basis: str | None
+    rests_on: RevisionRestsOn | None
+    exercise_title: str | None
+    last_title: str | None
+    owner_name: str | None
+    addressee_name: str | None
+    owner_role: str | None
+    newer_revision: NewerRevision | None
+    student_exchange: bool
+    teacher_exchange: bool
+
+
 class RevisionChainResult(TypedDict):
     """Return shape for RevisedExerciseBackend.get_revision_chain()."""
 

@@ -27,6 +27,8 @@ sides read as the same clock.
 
 from __future__ import annotations
 
+import re
+
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 
@@ -76,8 +78,10 @@ def build_review_standing_subquery(entity_alias: str = "entity") -> str:
 __all__ = [
     "asks_teacher",
     "build_review_standing_subquery",
+    "exchange_authority",
     "feedback_requests_subquery",
     "in_classroom",
+    "in_exchange",
 ]
 
 
@@ -125,6 +129,44 @@ def in_classroom(teacher_alias: str, student_alias: str) -> str:
         f"EXISTS {{ MATCH ({teacher_alias})-[:{_OWNS}]->(classroom:{_GROUP})"
         f"<-[:{_MEMBER_OF}]-({student_alias}) WHERE classroom.is_active = true }}"
     )
+
+
+def exchange_authority(teacher_alias: str, student_alias: str) -> str:
+    """THE exchange gate: may this teacher open this student's exchange threads?
+
+    The student is in the teacher's classroom (``in_classroom``), or filed a feedback request
+    with the teacher directly (``SUBMITTED_TO_TEACHER``, ADR-088 §9) — and is not the teacher.
+    The thread a teacher opens is then scoped to the entries that ask her (``asks_teacher``).
+    Composed by the gate's own read (``verify_teacher_exchange_authority``) and by the revision
+    page's standing read, which draws the exchange link only where the thread would open. Both
+    aliases must be bound by the caller.
+    """
+    validate_identifier(teacher_alias, context="teacher alias")
+    validate_identifier(student_alias, context="student alias")
+    return (
+        f"({student_alias}.uid <> {teacher_alias}.uid "
+        f"AND ({in_classroom(teacher_alias, student_alias)} "
+        f"OR EXISTS {{ MATCH ({student_alias})-[:{_OWNS}]->(:Entity:UserEntry)"
+        f"-[:{_SUBMITTED_TO_TEACHER}]->({teacher_alias}) }}))"
+    )
+
+
+def in_exchange(entry_alias: str, exercise_expr: str) -> str:
+    """THE exchange membership predicate: is this entry in the exchange on this root exercise?
+
+    An exchange is keyed by its entries' turn-in snapshot (``turn_in_exercise_uid``), the key
+    every turn-in carries whether it was filed against the exercise or against a revision of
+    it, so an exchange outlives its exercise. ``exercise_expr`` is a parameter (``$name``) or a
+    property (``alias.property``). Composed by the exchange thread's read and by the revision
+    page's standing read.
+    """
+    validate_identifier(entry_alias, context="entry alias")
+    if not _EXPRESSION.fullmatch(exercise_expr):
+        raise ValueError(f"in_exchange: not a parameter or a property: {exercise_expr!r}")
+    return f"{entry_alias}.turn_in_exercise_uid = {exercise_expr}"
+
+
+_EXPRESSION = re.compile(r"\$[A-Za-z_]\w*|[A-Za-z_]\w*\.[A-Za-z_]\w*")
 
 
 def feedback_requests_subquery(teacher_alias: str, entry_alias: str) -> str:

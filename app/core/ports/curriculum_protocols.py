@@ -113,6 +113,7 @@ from core.ports.query_types import (
     ReinforcementCandidateResult,
     RequiredKnowledgeResult,
     RevisionChainResult,
+    RevisionStanding,
     RootOrganizerResult,
     StepHoldRow,
     StepMasteryGapRow,
@@ -1311,6 +1312,8 @@ class RevisedExerciseBackendOperations(BackendOperations["RevisedExercise"], Pro
 
     async def get_by_report_uid(self, report_uid: str) -> Result[RevisedExercise | None]: ...
 
+    async def get_revision_standing(self, uid: str) -> Result[RevisionStanding | None]: ...
+
     async def get_revision_chain(
         self,
         exercise_uid: str,
@@ -1347,6 +1350,13 @@ class RevisedExerciseOperations(Protocol):
 
     async def get_by_report_uid(self, report_uid: str) -> Result[RevisedExercise | None]:
         """The revision that answers one report, or ``None``."""
+        ...
+
+    async def get_revision_standing(self, uid: str) -> Result[RevisionStanding | None]:
+        """What the revision page shows beside the revision: its state under the one rule,
+        the entry that state rests on, the exercise's title, its successor and whether the
+        exchange opens for each reader. Not scoped: read only after ``get_visible_to_user``
+        admitted the reader. ``None`` when no revision has the uid."""
         ...
 
     async def list_for_student(

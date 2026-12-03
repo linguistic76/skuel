@@ -708,11 +708,11 @@ status) and inside the `/exchange` thread, where a revision request item is
 labelled with `EntityType.REVISED_EXERCISE.get_display_name()` ("Revision
 request" — the enum is the one source of that label; the entity name stays
 `RevisedExercise`); there is no `/revised-exercises` list page. The surfaces:
-- `GET /revised-exercises/detail?uid=` — detail page with `render_revised_exercise_detail()` (feedback points, instructions, submit link)
+- `GET /revised-exercises/detail?uid=` — the revision for its two readers, `render_revised_exercise_detail()`: headed by the exercise (its last title and "Exercise removed" once removed), the state in the `/search` card's words (`REVISION_BADGE`) and a line linking what it rests on (`get_revision_standing`, composing `build_revision_standing`), the newer revision sent on that turn-in, feedback points, instructions; the student's turn-in by state ("Submit Revision" to do, "Turn in again" turned in, none closed / superseded by a newer revision / exercise removed) and the report; the teacher neither, under the Teaching sidebar; back to the exchange
 
 Routes in `adapters/inbound/revised_exercises_ui.py`. Renderer in `ui/learning_loop/revised_exercise.py`.
-The detail page links to `/submissions/submit?exercise_uid={re_uid}` — triggering the two-path Cypher for
-`FULFILLS_REVISED_EXERCISE`. The EntryReport detail at `/entry-reports/detail?uid=` shows
+The detail page links the student to `/submissions/submit?exercise_uid={re_uid}` while the revision
+takes a turn-in — triggering the two-path Cypher for `FULFILLS_REVISED_EXERCISE`. The EntryReport detail at `/entry-reports/detail?uid=` shows
 a "View Revision" link when a `RevisedExercise` exists for that report (via `get_by_report_uid()`).
 
 **Loop role:** RevisedExercise is the *refinement* — it bridges feedback back into a
@@ -848,7 +848,7 @@ RelationshipName.REVISES_EXERCISE        # RevisedExercise → Exercise
 | **Activity review (admin)** | `/activity-review/queue`, `/activity-review/new`, `/activity-review/snapshot-fragment` | GET | Admin — HTMX pages, no JSON API |
 | **Activity review (admin)** | `/activity-review/submit-feedback` | POST | Admin |
 | **Exercise report detail** | `/entry-reports/detail?uid=` | GET | Student (owner) |
-| **Revised exercises (detail)** | `/revised-exercises/detail?uid=` | GET | Student |
+| **Revised exercises (detail)** | `/revised-exercises/detail?uid=` | GET | Its addressee (the student) or its owner (the teacher) |
 | **Revised exercises (API)** | `/api/revised-exercises/my-revisions` | GET | Student |
 | **Revised exercises (API)** | `/api/revised-exercises/view?uid=` | GET | Its owner (the teacher) or its addressee (the student) |
 

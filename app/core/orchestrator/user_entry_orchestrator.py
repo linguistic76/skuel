@@ -33,6 +33,7 @@ if TYPE_CHECKING:
         KnowledgeEntryGroundingRow,
         OrganizerResult,
         ReviewStanding,
+        RevisionStanding,
         StudentExchangeSummaries,
         SubmissionChain,
     )
@@ -383,6 +384,14 @@ class UserEntryOrchestrator:
         Absent and not-yours are the same NotFound (``get_visible_to_user``, ADR-085 §2).
         """
         return await self._revised_exercise.get_visible_to_user(uid, user_uid)
+
+    async def get_revision_standing(self, uid: str) -> Result[RevisionStanding | None]:
+        """What the revision page shows beside the revision, read after
+        ``get_revised_exercise`` admitted the reader. ``None`` when no revision has the uid.
+
+        Backend: ``RevisedExerciseBackend.get_revision_standing``.
+        """
+        return await self._revised_exercise.get_revision_standing(uid)
 
     async def get_revision_by_report(self, report_uid: str) -> Result[RevisedExercise | None]:
         """Find a revision generated starting from a given report."""

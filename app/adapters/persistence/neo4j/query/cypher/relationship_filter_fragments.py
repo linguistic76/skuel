@@ -24,12 +24,15 @@ ever wrote, making six of the eleven filters silent no-ops).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 from core.models.search_request import (
+    REVISION_BASIS_APPROVED,
+    REVISION_BASIS_LATER_VERSION,
+    REVISION_BASIS_TURN_IN,
     REVISION_STATE_CLOSED,
     REVISION_STATE_TO_DO,
     REVISION_STATE_TURNED_IN,
@@ -43,6 +46,7 @@ if TYPE_CHECKING:
 __all__ = [
     "build_addressee_turned_in",
     "build_relationship_filter_fragments",
+    "build_revision_standing",
     "build_revision_state",
 ]
 
@@ -145,20 +149,65 @@ _READY_TO_REVIEW = """EXISTS {
 }"""
 
 
+class _RevisionArm(NamedTuple):
+    """One arm of the rule: the state it gives, what that state rests on, and its match.
+
+    ``pattern`` is a ``MATCH … WHERE …`` binding ``entry`` to the entry the arm rests on;
+    ``newest_first`` orders an arm that can match several entries.
+    """
+
+    state: str
+    basis: str
+    pattern: str
+    entry: str
+    newest_first: bool
+
+
+def _revision_arms(entity_alias: str) -> tuple[_RevisionArm, ...]:
+    """The rule's arms, in order — written here once and composed by both builders below."""
+    a = entity_alias
+    entry_label = f"{NeoLabel.ENTITY.value}:{NeoLabel.USER_ENTRY.value}"
+    answered = f"MATCH (answered_entry:{entry_label} {{uid: {a}.submission_uid}})"
+    return (
+        _RevisionArm(
+            REVISION_STATE_TURNED_IN,
+            REVISION_BASIS_TURN_IN,
+            f"MATCH (turn_in:Entity)-[:{_FULFILLS}]->({a}) WHERE turn_in.user_uid = {a}.student_uid",
+            "turn_in",
+            True,
+        ),
+        _RevisionArm(
+            REVISION_STATE_CLOSED,
+            REVISION_BASIS_APPROVED,
+            f"{answered} WHERE answered_entry.status = '{EntityStatus.COMPLETED.value}'",
+            "answered_entry",
+            False,
+        ),
+        _RevisionArm(
+            REVISION_STATE_TURNED_IN,
+            REVISION_BASIS_LATER_VERSION,
+            f"{answered} "
+            f"MATCH (:User {{uid: {a}.student_uid}})-[:{RelationshipName.OWNS.value}]->(later_version:{entry_label}) "
+            "WHERE later_version.turn_in_exercise_uid = answered_entry.turn_in_exercise_uid "
+            "AND later_version.turn_in_revision > answered_entry.turn_in_revision "
+            f"AND datetime(later_version.created_at) > datetime({a}.created_at)",
+            "later_version",
+            True,
+        ),
+    )
+
+
 def build_addressee_turned_in(entity_alias: str = "entity") -> str:
     """Whether the entity's ADDRESSEE has turned in against it, as a boolean expression.
 
     True when an entry its addressee owns (``user_uid`` = the entity's ``student_uid``)
     fulfils it — by ``FULFILLS_REVISED_EXERCISE``, or by ``FULFILLS_EXERCISE`` when the
     revision's own exercise is gone — whatever reviewer, if any, that entry asks. Anyone
-    else's turn-in does not count: the turn-in door admits a revision's owner too. One arm
-    of ``build_revision_state``.
+    else's turn-in does not count: the turn-in door admits a revision's owner too. The first
+    arm of ``build_revision_state``.
     """
     validate_identifier(entity_alias, context="entity alias")
-    return (
-        f"EXISTS {{ MATCH (turn_in:Entity)-[:{_FULFILLS}]->({entity_alias}) "
-        f"WHERE turn_in.user_uid = {entity_alias}.student_uid }}"
-    )
+    return f"EXISTS {{ {_revision_arms(entity_alias)[0].pattern} }}"
 
 
 def build_revision_state(entity_alias: str = "entity") -> str:
@@ -167,8 +216,9 @@ def build_revision_state(entity_alias: str = "entity") -> str:
     THE rule for a revision's progress; every reader composes it, so none can disagree: the
     `/search` card (``RevisedExerciseBackend._faceted_row_facts``), the Progress choices
     (``revision_to_do`` / ``revision_turned_in``), the user context's pending revisions
-    (``SUBMISSION_STATS_QUERY``) and the review queue's Waiting view
-    (``get_review_queue_by_groups``). Its arms, in order:
+    (``SUBMISSION_STATS_QUERY``), the review queue's Waiting view
+    (``get_review_queue_by_groups``) and the revision page, through
+    ``build_revision_standing``. Its arms, in order:
 
     - ``turned_in`` — its addressee turned in against it (``build_addressee_turned_in``);
     - ``closed`` — the entry it answers (``submission_uid``) is ``completed``: from
@@ -185,24 +235,38 @@ def build_revision_state(entity_alias: str = "entity") -> str:
     approval reads ``closed``. The entity must be bound to a revision.
     """
     validate_identifier(entity_alias, context="entity alias")
-    a = entity_alias
-    entry = f"{NeoLabel.ENTITY.value}:{NeoLabel.USER_ENTRY.value}"
-    approved = (
-        f"EXISTS {{ MATCH (answered_entry:{entry} {{uid: {a}.submission_uid}}) "
-        f"WHERE answered_entry.status = '{EntityStatus.COMPLETED.value}' }}"
+    arms = " ".join(
+        f"WHEN EXISTS {{ {arm.pattern} }} THEN '{arm.state}'"
+        for arm in _revision_arms(entity_alias)
     )
-    later_version = (
-        f"EXISTS {{ MATCH (answered_entry:{entry} {{uid: {a}.submission_uid}}) "
-        f"MATCH (:User {{uid: {a}.student_uid}})-[:{RelationshipName.OWNS.value}]->(later_version:{entry}) "
-        "WHERE later_version.turn_in_exercise_uid = answered_entry.turn_in_exercise_uid "
-        "AND later_version.turn_in_revision > answered_entry.turn_in_revision "
-        f"AND datetime(later_version.created_at) > datetime({a}.created_at) }}"
-    )
+    return f"CASE {arms} ELSE '{REVISION_STATE_TO_DO}' END"
+
+
+def build_revision_standing(entity_alias: str = "entity") -> str:
+    """A revision's state and what it rests on, as a Cypher map ``{state, basis, entry_uid}``.
+
+    The same arms as ``build_revision_state``, in the same order, so ``state`` is the word
+    that rule gives; ``basis`` names the winning arm (a ``REVISION_BASIS_*`` word) and
+    ``entry_uid`` the entry it matched — the addressee's newest turn-in against the revision,
+    the approved answered entry, or the newest later version. A revision still to do rests
+    on nothing (``basis`` and ``entry_uid`` null). The entity must be bound to a revision.
+    """
+    validate_identifier(entity_alias, context="entity alias")
+    arms = []
+    for arm in _revision_arms(entity_alias):
+        order = (
+            f" ORDER BY datetime({arm.entry}.created_at) DESC, {arm.entry}.uid DESC"
+            if arm.newest_first
+            else ""
+        )
+        entry = f"COLLECT {{ {arm.pattern} RETURN {arm.entry}.uid{order} LIMIT 1 }}[0]"
+        arms.append(
+            f"WHEN EXISTS {{ {arm.pattern} }} THEN "
+            f"{{state: '{arm.state}', basis: '{arm.basis}', entry_uid: {entry}}}"
+        )
     return (
-        f"CASE WHEN {build_addressee_turned_in(a)} THEN '{REVISION_STATE_TURNED_IN}' "
-        f"WHEN {approved} THEN '{REVISION_STATE_CLOSED}' "
-        f"WHEN {later_version} THEN '{REVISION_STATE_TURNED_IN}' "
-        f"ELSE '{REVISION_STATE_TO_DO}' END"
+        f"CASE {' '.join(arms)} "
+        f"ELSE {{state: '{REVISION_STATE_TO_DO}', basis: null, entry_uid: null}} END"
     )
 
 
