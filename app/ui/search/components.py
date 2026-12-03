@@ -36,6 +36,7 @@ from core.models.enums import (
 from core.models.search.filter_enums import SearchSortOrder
 from core.models.search_request import (
     BODY_HIT_MATCH_REASON,
+    REVISION_STATE_CLOSED,
     REVISION_STATE_TO_DO,
     REVISION_STATE_TURNED_IN,
     FacetCount,
@@ -1276,12 +1277,15 @@ def render_search_results(
 _CARD_CLS = "bg-background shadow-xs hover:shadow-md transition-shadow border border-border p-6"
 
 # A revised exercise's progress badge, as its student reads it and as its teacher does.
-_REVISION_BADGE: dict[tuple[bool, bool], tuple[str, BadgeT]] = {
-    # (read by its teacher, turned in) -> (text, variant)
-    (False, False): ("To do", BadgeT.warning),
-    (False, True): ("Turned in", BadgeT.success),
-    (True, False): ("Not turned in", BadgeT.warning),
-    (True, True): ("Turned in", BadgeT.success),
+# A closed revision takes the outline variant: the neutral one is below AA on light.
+_REVISION_BADGE: dict[tuple[bool, str], tuple[str, BadgeT]] = {
+    # (read by its teacher, revision state) -> (text, variant)
+    (False, REVISION_STATE_TO_DO): ("To do", BadgeT.warning),
+    (False, REVISION_STATE_TURNED_IN): ("Turned in", BadgeT.success),
+    (False, REVISION_STATE_CLOSED): ("Closed: work approved", BadgeT.outline),
+    (True, REVISION_STATE_TO_DO): ("Not turned in", BadgeT.warning),
+    (True, REVISION_STATE_TURNED_IN): ("Turned in", BadgeT.success),
+    (True, REVISION_STATE_CLOSED): ("Closed: you approved", BadgeT.outline),
 }
 
 
@@ -1307,11 +1311,12 @@ def _render_revision_card(result: Mapping[str, Any], viewer_uid: str | None) -> 
     Headed by the title of the exercise it revises (the revision's own title,
     "Revision N", when that exercise is gone), then "Revision N · from <teacher>"
     to its student and "Revision N · to <student>" to its teacher, then its
-    instructions. Its badge says whether the student it is addressed to has turned
-    in against it — the row's ``_row_facts.addressee_turned_in``, read in the
-    search's own statement, where anyone else's turn-in does not count — and a
-    row that carries no such fact draws no badge. The card reads no turn-in from
-    the row's ``_graph_context``.
+    instructions. Its badge says where the revision stands — to do, turned in by the
+    student it is addressed to (against it, or as a later version of the answered entry's
+    exercise), or closed (the entry it answers approved) — the row's
+    ``_row_facts.revision_state``, read in the search's own statement by the one rule; a
+    row that carries no state draws no badge. The card reads no turn-in from the row's
+    ``_graph_context``.
     """
     uid = str(result.get("uid", ""))
     exercise_title = _revised_exercise_title(result)
@@ -1329,16 +1334,11 @@ def _render_revision_card(result: Mapping[str, Any], viewer_uid: str | None) -> 
         if part
     )
     badges: list[FT] = [Badge("Revised Exercise", variant=BadgeT.primary)]
-    turned_in = facts.get("addressee_turned_in")
-    if isinstance(turned_in, bool):
-        text, variant = _REVISION_BADGE[(read_by_teacher, turned_in)]
-        badges.append(
-            Badge(
-                text,
-                variant=variant,
-                data_revision_state=REVISION_STATE_TURNED_IN if turned_in else REVISION_STATE_TO_DO,
-            )
-        )
+    state = facts.get("revision_state")
+    badge = _REVISION_BADGE.get((read_by_teacher, state)) if isinstance(state, str) else None
+    if badge is not None:
+        text, variant = badge
+        badges.append(Badge(text, variant=variant, data_revision_state=state))
     instructions = str(result.get("instructions") or "")
     if len(instructions) > 200:
         instructions = instructions[:200] + "..."

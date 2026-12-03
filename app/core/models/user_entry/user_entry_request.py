@@ -182,7 +182,8 @@ class UserEntryProcessRequest(CreateRequestBase):
     Trigger processing on an existing `UserEntry`.
 
     Used by the POST /api/user-entries/process endpoint. The dispatcher
-    reads `pipeline` and (optionally) overrides `instructions` for this run.
+    reads `pipeline` and (optionally) overrides `instructions` for this run;
+    the door refuses a `pipeline` override on an entry sent for review.
     """
 
     uid: EntityUID = Field(description="UserEntry UID to process")
@@ -190,7 +191,8 @@ class UserEntryProcessRequest(CreateRequestBase):
         default=None,
         description=(
             "Override the entry's stored pipeline for this run. Leave "
-            "unset to use the entry's existing `pipeline` field."
+            "unset to use the entry's existing `pipeline` field. Refused (422) "
+            "on an entry sent for review (stored pipeline `teacher_review`)."
         ),
     )
     instructions: str | None = Field(default=None, description="Override pipeline instructions")

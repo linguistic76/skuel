@@ -1,6 +1,6 @@
 ---
 title: Four-Phase Learning Loop
-updated: 2026-12-02
+updated: 2026-12-03
 status: current
 category: architecture
 related:
@@ -556,9 +556,19 @@ by `SUBMISSION_STATS_QUERY`, beside the MEGA-QUERY), which `get_ready_to_work_on
 surfaces at Priority 2.3. The exchange thread and the report page reach it through the
 student's own entry and report. The `/search` page finds it when its Type is "Revised
 exercises": the list of every revision its reader may read (the teacher's own too), each card
-saying whether its student has turned in against it — counted from the student's own turn-in
-alone, read in the search's statement — and a Progress control narrowing to "To do" or "Turned
-in" ([SEARCH_ARCHITECTURE § Revised exercises on `/search`](SEARCH_ARCHITECTURE.md#revised-exercises-on-search)). The write also creates a `SHARES_WITH {role: 'student'}` from the student to the
+naming its state — to do; turned in (the student's own turn-in against it, or a later version
+of the answered entry's exercise handed in after it); closed (the entry it answers is approved:
+its teacher accepted the work instead of waiting for a resubmission) — the last two read through
+the entry the revision answers — and a Progress control narrowing to "To do" or "Turned in"
+([SEARCH_ARCHITECTURE § Revised exercises on `/search`](SEARCH_ARCHITECTURE.md#revised-exercises-on-search)).
+
+**A revision's state is one rule** (`build_revision_state`), read in each reader's own statement
+and never stored: the card and its Progress choices, the pending revisions (still to do only,
+newest first before the cut at five) and the review queue's *Waiting for resubmit* view, which
+keeps an entry only while the revision answering it is still to do. So the student's to-do, the
+daily plan and the teacher's Waiting view cannot disagree on a revision: an approval closes one
+(the review page's Approve "accept[s] the work as it stands and close[s] the loop"), and the
+student's next work on the exercise, whatever reviewer it asks, turns one in. The write also creates a `SHARES_WITH {role: 'student'}` from the student to the
 RevisedExercise, and no read consults it: the Shared page lists user entries and form submissions
 only (ADR-088 §1), and no search or by-uid read of a revision consults a share link.
 `/api/revised-exercises/for-student` scopes results to revisions owned by the requesting teacher.

@@ -63,6 +63,12 @@ if TYPE_CHECKING:
     )
     from core.services.user_entry.user_entry_service import UserEntryService
 
+#: Why the process door refuses a pipeline override on a turn-in sent for review.
+FEEDBACK_REQUEST_NOT_REPROCESSED = (
+    "This work was sent for review: it is your teacher's to act on, and another pipeline "
+    "cannot be run on it."
+)
+
 logger = get_logger("skuel.routes.user_entry.api")
 
 
@@ -313,11 +319,16 @@ def create_user_entry_api_routes(
     @csrf_protected
     @boundary_handler()
     async def process_user_entry_route(request: Request) -> Result[dict[str, Any]]:
-        """Trigger the pipeline on an existing entry.
+        """Trigger the pipeline on an existing entry the caller owns.
 
         JSON body: ``UserEntryProcessRequest`` (``uid`` required, optional
         per-run ``pipeline``/``instructions`` overrides and ``force`` re-run
-        flag for the EXTRACT_ACTIVITIES completed-run guard).
+        flag for the EXTRACT_ACTIVITIES completed-run guard). The ownership read
+        answers first: an entry the caller does not own is a not-found. A
+        ``pipeline`` override on an entry sent for review (stored pipeline
+        ``teacher_review``) is refused with a business error (422): the run would
+        rewrite the turn-in's status. Without an override such an entry is the
+        no-op its pipeline is.
         """
         user_uid = require_authenticated_user(request)
 
@@ -340,6 +351,16 @@ def create_user_entry_api_routes(
         entry = loaded.value
 
         if req.pipeline is not None and req.pipeline != entry.pipeline:
+            # A turn-in sent for review is its teacher's to act on: a run of another
+            # pipeline would rewrite its status (``completed``, ``failed``) and take it
+            # out of the review queue. Read on the STORED pipeline, before the swap.
+            if entry.pipeline == Pipeline.TEACHER_REVIEW:
+                return Result.fail(
+                    Errors.business(
+                        rule="feedback_request_not_reprocessed",
+                        message=FEEDBACK_REQUEST_NOT_REPROCESSED,
+                    )
+                )
             entry = replace(entry, pipeline=req.pipeline)
 
         result = await processing_service.process(

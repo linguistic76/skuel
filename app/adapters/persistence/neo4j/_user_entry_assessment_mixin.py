@@ -24,20 +24,38 @@ from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     in_classroom,
     superseded_copy_bindings,
 )
+from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
+    build_revision_state,
+)
 from core.models.enums.entity_enums import REVIEWABLE_ENTRY_STATUSES, EntityStatus
+from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.pipeline import Pipeline
 from core.models.relationship_names import RelationshipName
+from core.models.search_request import REVISION_STATE_TO_DO
 from core.models.type_hints import Neo4jProperties
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
     from neo4j import AsyncDriver
 
-    from core.models.enums.neo_labels import NeoLabel
-
 
 # A feedback request awaiting review — the queue's default and its badge twin.
 _PENDING_STATUSES = [status.value for status in REVIEWABLE_ENTRY_STATUSES]
+
+# The Waiting view's one read: the entries a revision was requested on.
+_WAITING_STATUSES = [EntityStatus.REVISION_REQUESTED.value]
+
+# An entry waits for a resubmission while it has no revision answering it, or while a
+# revision answering it is still to do under the one rule (``build_revision_state``) —
+# not turned in by its student (against it, or as a later version), not closed by an
+# approval. Composed into the queue read for the Waiting statuses only.
+_WAITING_FOR_A_REVISION = (
+    f"AND (NOT EXISTS {{ MATCH (answer:{NeoLabel.ENTITY.value}:{NeoLabel.REVISED_EXERCISE.value} "
+    "{submission_uid: entry.uid}) } "
+    f"OR EXISTS {{ MATCH (answer:{NeoLabel.ENTITY.value}:{NeoLabel.REVISED_EXERCISE.value} "
+    "{submission_uid: entry.uid}) "
+    f"WHERE {build_revision_state('answer')} = '{REVISION_STATE_TO_DO}' }})"
+)
 
 
 class _UserEntryAssessmentMixin:
@@ -146,6 +164,14 @@ class _UserEntryAssessmentMixin:
         shared with the dashboard badge and the students summary.
         ``exercise_uid`` / ``exercise_title`` read the live exercise, falling
         back to the snapshot once it is deleted.
+
+        The ``revision_requested`` read — the Waiting view, the student page's
+        Revision Requested bucket, the review-queue API asked for that status —
+        keeps an entry only while it waits for a resubmission: it has no revision
+        answering it, or a revision answering it is still to do under the one rule
+        (``build_revision_state``). An entry whose revision its student turned in —
+        against it, or as a later version, whatever reviewer that turn-in asks — leaves
+        it. Every other status set reads unfiltered.
         """
         statuses = status_filter or _PENDING_STATUSES
         query = f"""
@@ -158,6 +184,7 @@ class _UserEntryAssessmentMixin:
           AND ($student_uid IS NULL OR EXISTS {{
               MATCH (:User {{uid: $student_uid}})-[:{RelationshipName.OWNS.value}]->(entry)
           }})
+          {_WAITING_FOR_A_REVISION if statuses == _WAITING_STATUSES else ""}
         OPTIONAL MATCH (entry)-[r:{RelationshipName.FULFILLS_EXERCISE.value}]->(:Entity:Exercise)
         OPTIONAL MATCH (ex:Entity:Exercise {{uid: entry.turn_in_exercise_uid}})
         OPTIONAL MATCH (student:User)-[:{RelationshipName.OWNS.value}]->(entry)

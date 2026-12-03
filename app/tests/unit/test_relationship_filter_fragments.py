@@ -42,9 +42,10 @@ FLAG_SIGNATURES: dict[str, str] = {
     "not_yet_viewed": "[:VIEWED|IN_PROGRESS|MASTERED]->(entity)",
     "viewed_not_mastered": "[:VIEWED|IN_PROGRESS]->(entity)",
     "ready_to_review": "[m:MASTERED]->(entity)",
-    # A revised exercise's progress: its ADDRESSEE's turn-in, whoever reads it.
-    "revision_to_do": "NOT EXISTS { MATCH (turn_in:Entity)",
-    "revision_turned_in": "WHERE turn_in.user_uid = entity.student_uid",
+    # A revised exercise's progress: the one rule's state (its ADDRESSEE's turn-in, a later
+    # version, its teacher's approval), whoever reads it.
+    "revision_to_do": "END = 'to_do')",
+    "revision_turned_in": "END = 'turned_in')",
 }
 
 # The flags that read the revision's addressee, not the reader: a teacher reads whether
@@ -81,7 +82,7 @@ class TestRelationshipFilterFragments:
 
     @pytest.mark.parametrize("flag", sorted(ADDRESSEE_FLAGS))
     def test_a_revision_flag_reads_the_addressee_not_the_reader(self, flag: str) -> None:
-        """A revision's progress is its addressee's turn-in, the same to its teacher."""
+        """A revision's progress is the one rule's state, the same to its teacher."""
         (fragment,) = build_relationship_filter_fragments(RelationshipFilters(**{flag: True}))
         assert "entity.student_uid" in fragment
         assert "$user_uid" not in fragment

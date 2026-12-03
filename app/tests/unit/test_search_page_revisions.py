@@ -3,10 +3,11 @@
 
 A revised exercise is searched only when the page's Type names it
 (`SEARCH_PAGE_NAMED_ONLY`). Its card is headed by the exercise it revises, says who sent it
-(to its student) or who it is addressed to (to its teacher), and carries a badge saying
-whether its ADDRESSEE has turned in against it — the row's `_row_facts`, read in the search's
-own statement, where anyone else's turn-in does not count. The Progress control narrows to
-one state in the same statement. A search with no query text never quotes one in its empty
+(to its student) or who it is addressed to (to its teacher), and carries a badge naming its
+state under the one rule (`build_revision_state`): to do, turned in by its ADDRESSEE (against
+it, or as a later version), or closed by its teacher's approval — the row's `_row_facts`, read
+in the search's own statement, where anyone else's turn-in does not count. The Progress control
+narrows to "To do" or "Turned in" in the same statement; a closed revision is under "All" only. A search with no query text never quotes one in its empty
 line, and the whole list of revised exercises, when empty, says so.
 
 The graph half (who reads what, the statement, the teacher's own turn-in) is pinned in
@@ -31,13 +32,16 @@ from adapters.persistence.neo4j.backends.exercise_backends import RevisedExercis
 from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
     build_addressee_turned_in,
     build_relationship_filter_fragments,
+    build_revision_state,
 )
 from core.models.enums.entity_enums import EntityType
 from core.models.relationship_filters import RelationshipFilters
 from core.models.search_request import SearchRequest, SearchResponse
 from core.utils.result_simplified import Result
+from tests.helpers.css_contrast import AA_TEXT, THEMES, contrast, drawn, token
+from ui.feedback import _BADGE_COLORS
 from ui.patterns.unsearched_notice import NOTHING_FOUND_IN_SEARCHED_KINDS
-from ui.search.components import _KIND_NAMES, render_search_results
+from ui.search.components import _KIND_NAMES, _REVISION_BADGE, render_search_results
 
 TEACHER = "user_teacher"
 STUDENT = "user_student"
@@ -47,7 +51,7 @@ ADVICE = "Try adjusting your filters or search terms"
 
 def _revision(
     *,
-    turned_in: bool | None = False,
+    state: str | None = "to_do",
     exercise_title: str | None = "Field notes on the kestrel",
     submissions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -70,9 +74,9 @@ def _revision(
         "instructions": "Add the date of each sighting.",
         "_graph_context": context,
     }
-    if turned_in is not None:
+    if state is not None:
         row["_row_facts"] = {
-            "addressee_turned_in": turned_in,
+            "revision_state": state,
             "owner_name": "Ms Rivera",
             "addressee_name": "Sam",
         }
@@ -126,21 +130,47 @@ class TestTheProgressWords:
 
 
 class TestTheFragments:
-    def test_to_do_is_the_addressee_not_having_turned_in(self) -> None:
+    def test_to_do_is_the_rule_s_to_do(self) -> None:
         (fragment,) = build_relationship_filter_fragments(RelationshipFilters(revision_to_do=True))
 
-        assert "NOT EXISTS" in fragment
-        assert ADDRESSEE_RULE in fragment
-        assert "entity.student_uid IS NOT NULL" in fragment
+        assert fragment == (
+            f"(entity.student_uid IS NOT NULL AND {build_revision_state()} = 'to_do')"
+        )
 
-    def test_turned_in_is_the_addressee_having_turned_in(self) -> None:
+    def test_turned_in_is_the_rule_s_turned_in(self) -> None:
         (fragment,) = build_relationship_filter_fragments(
             RelationshipFilters(revision_turned_in=True)
         )
 
-        assert fragment == build_addressee_turned_in()
-        assert "NOT" not in fragment
-        assert ADDRESSEE_RULE in fragment
+        assert fragment == f"({build_revision_state()} = 'turned_in')"
+
+    def test_the_rule_reads_the_addressee_s_turn_in_first_then_the_approval_then_a_later_version(
+        self,
+    ) -> None:
+        rule = build_revision_state()
+        arms = [rule.index(arm) for arm in (
+            f"WHEN {build_addressee_turned_in()} THEN 'turned_in'",
+            "answered_entry.status = 'completed' } THEN 'closed'",
+            "later_version.turn_in_revision > answered_entry.turn_in_revision",
+            "ELSE 'to_do' END",
+        )]  # fmt: skip
+
+        assert arms == sorted(arms)
+        assert ADDRESSEE_RULE in rule
+
+    def test_a_later_version_is_one_handed_in_after_the_revision(self) -> None:
+        rule = build_revision_state("r")
+
+        assert "datetime(later_version.created_at) > datetime(r.created_at)" in rule
+        assert "(:User {uid: r.student_uid})-[:OWNS]->(later_version:Entity:UserEntry)" in rule
+        assert "later_version.turn_in_exercise_uid = answered_entry.turn_in_exercise_uid" in rule
+
+    def test_the_rule_s_alias_is_the_callers_and_is_checked(self) -> None:
+        rule = build_revision_state("r")
+
+        assert "->(r)" in rule and "r.submission_uid" in rule and "entity" not in rule
+        with pytest.raises(ValueError):
+            build_revision_state("r) DETACH DELETE (r")
 
     def test_both_turn_in_edges_count(self) -> None:
         assert "FULFILLS_EXERCISE|FULFILLS_REVISED_EXERCISE" in build_addressee_turned_in()
@@ -156,12 +186,12 @@ class TestTheFragments:
 
 
 class TestTheBackendHooks:
-    def test_the_revision_row_facts_read_the_addressees_turn_in(self) -> None:
+    def test_the_revision_row_facts_read_the_rule(self) -> None:
         facts = RevisedExerciseBackend._faceted_row_facts(MagicMock(), "entity")
 
         assert facts is not None
-        assert f"addressee_turned_in: {build_addressee_turned_in('entity')}" in facts
-        assert ADDRESSEE_RULE in facts
+        assert f"revision_state: {build_revision_state('entity')}" in facts
+        assert "addressee_turned_in" not in facts
         assert "owner_name:" in facts and "entity.user_uid" in facts
         assert "addressee_name:" in facts and "entity.student_uid" in facts
 
@@ -184,7 +214,7 @@ class TestTheBackendHooks:
 
 class TestTheCard:
     def test_the_student_reads_who_sent_it_and_to_do(self) -> None:
-        page = _page([_revision(turned_in=False)], STUDENT)
+        page = _page([_revision(state="to_do")], STUDENT)
 
         assert "Field notes on the kestrel</h4>" in page
         assert "Revision 1 · from Ms Rivera" in page
@@ -193,13 +223,26 @@ class TestTheCard:
         assert 'href="/revised-exercises/detail?uid=re_0000000000000001"' in page
 
     def test_the_student_reads_turned_in(self) -> None:
-        page = _page([_revision(turned_in=True)], STUDENT)
+        page = _page([_revision(state="turned_in")], STUDENT)
 
         assert 'data-revision-state="turned_in"' in page and ">Turned in</span>" in page
 
+    def test_each_reader_reads_a_closed_revision_in_their_own_words(self) -> None:
+        student = _page([_revision(state="closed")], STUDENT)
+        teacher = _page([_revision(state="closed")], TEACHER)
+
+        assert 'data-revision-state="closed"' in student
+        assert ">Closed: work approved</span>" in student and "you approved" not in student
+        assert ">Closed: you approved</span>" in teacher and "work approved" not in teacher
+
+    def test_a_state_outside_the_rule_s_three_draws_no_badge(self) -> None:
+        page = _page([_revision(state="done")], STUDENT)
+
+        assert "data-revision-state" not in page
+
     def test_the_teacher_reads_who_it_is_addressed_to(self) -> None:
-        not_yet = _page([_revision(turned_in=False)], TEACHER)
-        done = _page([_revision(turned_in=True)], TEACHER)
+        not_yet = _page([_revision(state="to_do")], TEACHER)
+        done = _page([_revision(state="turned_in")], TEACHER)
 
         assert "Revision 1 · to Sam" in not_yet and "from Ms Rivera" not in not_yet
         assert 'data-revision-state="to_do"' in not_yet and ">Not turned in</span>" in not_yet
@@ -209,13 +252,13 @@ class TestTheCard:
         # The row's neighbours carry the teacher's own turn-in; the fact says the
         # addressee has not turned in. The card reads the fact, and names no entry.
         teacher_entry = {"submissions_uid": "ue_teacher_own", "submissions_title": "Teacher answer"}
-        page = _page([_revision(turned_in=False, submissions=[teacher_entry])], STUDENT)
+        page = _page([_revision(state="to_do", submissions=[teacher_entry])], STUDENT)
 
         assert 'data-revision-state="to_do"' in page
         assert "ue_teacher_own" not in page and "Teacher answer" not in page
 
     def test_a_row_with_no_fact_draws_no_badge(self) -> None:
-        page = _page([_revision(turned_in=None)], STUDENT)
+        page = _page([_revision(state=None)], STUDENT)
 
         assert "data-revision-state" not in page
         assert "Field notes on the kestrel</h4>" in page
@@ -226,6 +269,18 @@ class TestTheCard:
         assert "Revision 1</h4>" in page
         assert "from Ms Rivera" in page
         assert "Revision 1 · from" not in page
+
+    @pytest.mark.parametrize("theme", THEMES)
+    @pytest.mark.parametrize("badge", sorted(_REVISION_BADGE), ids=str)
+    def test_each_state_badge_meets_aa_on_the_card(
+        self, badge: tuple[bool, str], theme: str
+    ) -> None:
+        """Each badge's text over its own fill, on the card's background, in both themes."""
+        _text, variant = _REVISION_BADGE[badge]
+        classes = _BADGE_COLORS[variant.value]
+        fill = drawn(classes, "bg", theme, token(theme, "background"))
+
+        assert contrast(drawn(classes, "text", theme, fill), fill) >= AA_TEXT
 
     def test_the_kind_is_named_in_a_sentence(self) -> None:
         assert _KIND_NAMES[EntityType.REVISED_EXERCISE.value] == "Revised exercises"
@@ -361,7 +416,7 @@ class TestTheResultsRoute:
         assert ">No results found</p>" in narrowed.text
 
     def test_the_card_reads_to_its_reader(self) -> None:
-        client, _ = _client([_revision(turned_in=False)])
+        client, _ = _client([_revision(state="to_do")])
 
         assert client.get(f"/sign-in/{STUDENT}").status_code == 200
         as_student = client.get("/search/results", params={"entity_type": "revised_exercise"})

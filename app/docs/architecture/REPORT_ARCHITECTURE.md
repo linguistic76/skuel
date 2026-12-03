@@ -1,6 +1,6 @@
 ---
 title: Report Architecture
-updated: 2026-11-09
+updated: 2026-12-03
 status: current
 category: architecture
 version: 3.2.0
@@ -105,7 +105,8 @@ from the PathSteps that list it (`HAS_EXERCISE`); `CURRICULUM` is its one scope.
        v
 3. Processing is a separate, explicit step:
        POST /api/user-entries/process → UserEntryProcessingService.process()
-       dispatches on entry.pipeline:
+       dispatches on entry.pipeline (a per-run override is refused, 422, on an
+       entry sent for review — stored pipeline teacher_review):
          TRANSCRIBE               → Deepgram audio → transcript
          LLM_SUMMARY              → LLM summarization
          TRANSCRIBE_AND_STRUCTURE → transcribe + LLM structuring (2nd UserEntry)

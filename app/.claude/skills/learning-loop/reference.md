@@ -174,9 +174,13 @@ here; the pre-filled frontmatter is for the student's reference.
 > page's Needs Review bucket (`TeacherOrchestrator.get_bucketed_student_submissions`), so the
 > queue and the student page share one copy-revision collapse and cannot drift. The same
 > query with `status_filter='revision_requested'` is the queue's **Waiting for resubmit**
-> view (`/teaching/queue?view=waiting`) AND the per-student Revision Requested bucket —
-> there is no dedicated waiting query, so a teacher-visible resubmit automatically moves
-> the lineage from Waiting back to Needs review (feedback-loop UX arc 2, C3).
+> view (`/teaching/queue?view=waiting`) AND the per-student Revision Requested bucket AND
+> `GET /api/teaching/review-queue?status=revision_requested` — there is no dedicated waiting
+> query, so a teacher-visible resubmit moves the lineage from Waiting back to Needs review.
+> That read alone keeps an entry only while the revision answering it is still to do
+> (`build_revision_state`; an entry with no revision stays): one its student turned in
+> against, or answered with a later version, leaves Waiting — and buckets to Completed on the
+> student page.
 > Separately, because `Exercise` extends `Curriculum(Entity)` — NOT `UserOwnedEntity` — it has
 > no `user_uid`; it carries `owner_uid` (None for CURRICULUM scope), and the owning teacher is
 > resolved via the OWNS edge. `UserEntryBackend.get_exercise_context()` reads
@@ -303,10 +307,11 @@ POST /api/user-entries/upload               POST /api/user-entries/form
 
 **Processing is a separate, explicit step.** The upload / form routes *only* call
 `create_entry()` — they do not run a pipeline. To process an entry,
-`POST /api/user-entries/process` (JSON body: entry `uid` + an optional per-run
-`instructions` override) invokes `UserEntryProcessingService.process(entry)`, which
-dispatches strictly on the entry's **stored** `pipeline` (the request's `pipeline`
-field is not applied): audio →
+`POST /api/user-entries/process` (JSON body: entry `uid` + optional per-run `pipeline` and
+`instructions` overrides) invokes `UserEntryProcessingService.process(entry)`, which
+dispatches on the entry's pipeline — the stored one, or the request's override, which the
+door refuses (422) on an entry sent for review (stored `teacher_review`: a run would rewrite
+the turn-in's status and take it off the teacher's queue): audio →
 Deepgram transcription, text/file → LLM summary/structuring, then
 `update_processed_content()` writes `processed_content` and advances status to `COMPLETED`
 (or marks `FAILED`). Entries with `pipeline=NONE`/`TEACHER_REVIEW` need no processing.
@@ -327,7 +332,7 @@ steps that own it.
 **API routes:**
 - `POST /api/user-entries/upload` — file upload (multipart form-data)
 - `POST /api/user-entries/form` — structured form data (JSON)
-- `POST /api/user-entries/process` — run the entry's stored pipeline (JSON: `uid` + optional `instructions`)
+- `POST /api/user-entries/process` — run the entry's pipeline (JSON: `uid` + optional `pipeline` / `instructions` overrides; a `pipeline` override on an entry sent for review is a 422)
 
 **Services:**
 ```python
@@ -617,7 +622,7 @@ PathStep → Exercise v1 → UserEntry v1 → EntryReport v1
 - Inherits `UserOwnedEntity` (NOT Curriculum) — needs `user_uid` but not 21 Curriculum fields
 - `ContentOrigin.USER_CREATED` — teacher-authored content targeted at a specific student, not shared curriculum
 - Teacher-owned, student-targeted (student visibility via `student_uid` field: its search and by-uid read answer the owner and the addressee, `OWNER_OR_ADDRESSEE`)
-- Found on `/search` by Type ("Revised exercises") — opened as `/search?entity_type=revised_exercise` by the GradeBook's "Your revisions", the revision page's "All your revisions →" and, for a teacher, the review queue's Waiting view: each card says whether its student has turned in against it ("To do" / "Turned in"), counted from the student's own turn-in alone (`build_addressee_turned_in`), and the Progress control narrows to one state — SEARCH_ARCHITECTURE § Revised exercises on `/search`
+- Found on `/search` by Type ("Revised exercises") — opened as `/search?entity_type=revised_exercise` by the GradeBook's "Your revisions", the revision page's "All your revisions →" and, for a teacher, the review queue's Waiting view: each card names its state under the one rule (`build_revision_state`): "To do"; "Turned in" — the student's own turn-in against it, or a later version of the answered entry's exercise handed in after it, whatever reviewer it asks; "Closed: work approved" ("Closed: you approved" to the teacher) — the entry it answers is approved. The last two read through the entry the revision answers. The Progress control narrows to "To do" or "Turned in" (a closed revision is under All only), and the pending revisions and the Waiting view read the same rule — SEARCH_ARCHITECTURE § Revised exercises on `/search`
 - `revision_number` auto-determined per-(exercise, student): `max(existing for the pair) + 1` — never a global per-exercise count, never `len + 1` (duplicate ordinals after deletions), computed by the one writer, the atomic `create_report_and_revised_exercise` Cypher
 - `feedback_points: tuple[FeedbackPoint, ...]` — typed feedback using `FeedbackCategory` enum (ACCURACY, COMPLETENESS, DEPTH, CLARITY, APPLICATION, METHODOLOGY) + free-text detail. Enables pattern tracking across submissions.
 - `expected_modality` and `submission_uid` resolved by the write from the original exercise and the entry — the teacher doesn't provide these
@@ -638,7 +643,7 @@ await backend.get_by_report_uid(report_uid)                # Lookup RevisedExerc
 await backend.list_for_student(student_uid, teacher_uid=None)
 # Its faceted search (the /search Type) also matches the revised exercise's title
 # (_faceted_text_match) and reads each row's facts for the card in the same statement
-# (_faceted_row_facts: addressee_turned_in, owner_name, addressee_name)
+# (_faceted_row_facts: revision_state, owner_name, addressee_name)
 
 # EntryReportBackend — the one revision write (the review page)
 await entry_report_backend.create_report_and_revised_exercise(params, re_entity)
@@ -692,7 +697,8 @@ enables student notification and learning loop progression tracking.
     revision page's "All your revisions →" open; `POST /api/search/unified` answers them too
     (no page calls it)
   - Daily planning: `get_ready_to_work_on_today()` surfaces them at Priority 2.3 via
-    `context.pending_revised_exercises` (populated from `SUBMISSION_STATS_QUERY`, fetched beside the MEGA-QUERY)
+    `context.pending_revised_exercises` (populated from `SUBMISSION_STATS_QUERY`, fetched beside the MEGA-QUERY:
+    the revisions still to do under `build_revision_state`, newest first, at most five)
 
 **Student-facing UI (GradeBook 3→1, feedback-loop UX arc 2 C1):**
 

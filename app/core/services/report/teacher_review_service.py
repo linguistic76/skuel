@@ -135,7 +135,9 @@ class TeacherReviewService:
 
         This is THE needs-review rule: the per-student page's Needs Review
         section calls this same method with ``student_uid`` set, so the queue
-        and the student page always agree on what awaits review.
+        and the student page always agree on what awaits review. Asked for
+        ``revision_requested`` it is the Waiting rule: an entry stays only while
+        the revision answering it is still to do (``get_review_queue_by_groups``).
 
         Args:
             teacher_uid: Teacher UID

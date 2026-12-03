@@ -16,10 +16,9 @@ exercises name teachers T (EX1, "Field notes on the kestrel") and T2 (EX2, "Map 
 hedgerow"), synced from a content vault; S and S2 take the step and turn in to both; T sends
 R1 to S and R2 to S2, T2 sends R3 to S and R4 to S2; S turns in against R1, S2 against R4; T
 sends R5 on S's R1 turn-in. S3 turns in EX1, T sends R6, and T approves S3's entry; S4 turns
-in EX1, T sends R7, and S4 turns in again against EX1 itself, not the revision. Neither
-GradeBook line says "Revision requested" any more, and each still has a revision to do — the
-readers a count read from the GradeBook's lines would miss. X takes nothing; T3 is a teacher
-who sent nothing.
+in EX1, T sends R7, and S4 turns in again against EX1 itself, not the revision: R6 is closed
+by the approval and R7 turned in by the later version, and neither GradeBook line says
+"Revision requested" any more. X takes nothing; T3 is a teacher who sent nothing.
 """
 
 from __future__ import annotations
@@ -269,7 +268,7 @@ async def world(
 
 
 async def test_the_world_holds_the_approved_and_the_resubmitted_revision(world: World) -> None:
-    """S3's and S4's revisions are still to do, and neither GradeBook line says so."""
+    """No one turned in against R6 or R7: T approved S3's entry, S4 handed in a later version."""
     rows = await _run(
         world.driver,
         """
@@ -492,16 +491,25 @@ async def test_the_queue_links_every_revision_sent_on_its_waiting_view_only(
     assert (waiting_sent, needs_review_sent) == (2, 2)
 
 
-async def test_the_queue_shows_fewer_revisions_than_the_link_opens(world: World) -> None:
-    """The Waiting view lists what still waits on a submission; the link lists every
-    revision T sent: R6 (its entry approved) and R7 (resubmitted against the exercise)
-    are on the second list only."""
+async def test_the_waiting_view_lists_the_revisions_still_to_do_the_link_every_one(
+    world: World,
+) -> None:
+    """The Waiting view lists the entries whose revision is still to do (R5's, R2's); the
+    link lists every revision T sent, R6 closed by the approval and R7 turned in among them."""
     waiting = (await world.clients["T"].get("/teaching/queue", params={"view": "waiting"})).text
     reviewed = set(re.findall(r'href="/teaching/review/([^"]+)"', waiting))
 
     assert reviewed == {world.entries["S/R1"], world.entries["S2/EX1"]}
-    followed = await world.clients["T"].get(REVISED_EXERCISES_SEARCH_HREF)
-    assert {"R6", "R7"} <= set(world.cards(followed.text))
+    followed = (await world.clients["T"].get(REVISED_EXERCISES_SEARCH_HREF)).text
+    states = dict(
+        re.findall(
+            r'data-revision-uid="([^"]+)".*?data-revision-state="(\w+)"', followed, re.DOTALL
+        )
+    )
+    by_name = {world.name_of[uid]: state for uid, state in states.items()}
+    assert by_name == {
+        "R5": "to_do", "R7": "turned_in", "R6": "closed", "R2": "to_do", "R1": "turned_in"
+    }  # fmt: skip
 
 
 # =============================================================================
