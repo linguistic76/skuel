@@ -20,6 +20,7 @@ from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     SUPERSEDED_COPY,
     asks_teacher,
     exchange_authority,
+    in_classroom,
     in_exchange,
     superseded_copy_bindings,
 )
@@ -641,20 +642,38 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
         teacher gets an empty chain, indistinguishable from a nonexistent
         exercise.
 
+        One student's chain is read from the student: held once to the
+        teacher's classroom (``in_classroom``), then his revisions
+        (``RevisedExercise(student_uid)``), each asked whether it revises the
+        exercise, so it follows what that student holds, never the exercise's
+        revisions to anyone else. The whole exercise's chain reads the
+        exercise's revisions and asks the classroom for each one's student.
+
         Returns revisions ordered by student, then revision_number ascending.
         """
-        result = await self.execute_query(
-            f"""
+        revises = RelationshipName.REVISES_EXERCISE.value
+        if student_uid is None:
+            chain = f"""
             MATCH (re:Entity {{entity_type: $re_type}})
-                  -[:{RelationshipName.REVISES_EXERCISE}]->
+                  -[:{revises}]->
                   (ex:Entity {{uid: $exercise_uid, entity_type: $exercise_type}})
-            WHERE ($student_uid IS NULL OR re.student_uid = $student_uid)
-              AND re.student_uid <> $teacher_uid
+            WHERE re.student_uid <> $teacher_uid
               AND EXISTS {{
                   MATCH (:User {{uid: $teacher_uid}})-[:{RelationshipName.OWNS.value}]->(g:Group)
                         <-[:{RelationshipName.MEMBER_OF.value}]-(:User {{uid: re.student_uid}})
                   WHERE g.is_active = true
-              }}
+              }}"""
+        else:
+            chain = f"""
+            MATCH (teacher:User {{uid: $teacher_uid}})
+            MATCH (student:User {{uid: $student_uid}})
+            WHERE student.uid <> teacher.uid AND {in_classroom("teacher", "student")}
+            MATCH (re:Entity:RevisedExercise {{student_uid: student.uid}})
+            WHERE EXISTS {{
+                (re)-[:{revises}]->(:Entity {{uid: $exercise_uid, entity_type: $exercise_type}})
+            }}"""
+        result = await self.execute_query(
+            f"""{chain}
             RETURN re.uid as uid,
                    re.title as title,
                    re.revision_number as revision_number,
@@ -873,7 +892,6 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
             **params,
             "pipeline": Pipeline.TEACHER_REVIEW.value,
             "re_props": to_neo4j_node(re_entity, RevisedExercise),
-            "re_entity_type": EntityType.REVISED_EXERCISE.value,
             "exercise_entity_type": EntityType.EXERCISE.value,
         }
 
@@ -884,9 +902,9 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
         WHERE submission.status IN $allowed_from_statuses
         // The work turns in against the exercise being revised, and that
         // exercise names the author its teacher (ADR-091 N7, N8).
-        MATCH (submission)-[:{RelationshipName.FULFILLS_EXERCISE.value}]->
-              (orig_exercise:Entity {{uid: $original_exercise_uid, entity_type: $exercise_entity_type}})
+        MATCH (orig_exercise:Entity {{uid: $original_exercise_uid, entity_type: $exercise_entity_type}})
               -[:{RelationshipName.REVIEWED_BY.value}]->(author:User {{uid: $author_uid}})
+        WHERE EXISTS {{ (submission)-[:{RelationshipName.FULFILLS_EXERCISE.value}]->(orig_exercise) }}
         // The report and the revision are addressed to the submission's student:
         // a submission no student owns gets no row, and nothing below is written.
         MATCH (student:User)-[:{RelationshipName.OWNS.value}]->(submission)
@@ -931,11 +949,11 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
         CREATE (fb)-[:{RelationshipName.REPORT_FOR.value}]->(submission)
 
         // Phase 2: Next per-(exercise, student) ordinal — max+1, so deleted or
-        // legacy gap-numbered revisions can never mint a duplicate ordinal
+        // legacy gap-numbered revisions can never mint a duplicate ordinal. Read
+        // from the student's revisions, each asked whether it revises the exercise.
         WITH submission, student, orig_exercise, fb, author
-        OPTIONAL MATCH (existing_re:Entity {{entity_type: $re_entity_type}})
-                       -[:{RelationshipName.REVISES_EXERCISE.value}]->(orig_exercise)
-        WHERE existing_re.student_uid = student.uid
+        OPTIONAL MATCH (existing_re:Entity:RevisedExercise {{student_uid: student.uid}})
+        WHERE EXISTS {{ (existing_re)-[:{RelationshipName.REVISES_EXERCISE.value}]->(orig_exercise) }}
         WITH submission, student, orig_exercise, fb, author,
              coalesce(max(existing_re.revision_number), 0) + 1 AS revision_number
 

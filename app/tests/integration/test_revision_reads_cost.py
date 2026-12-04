@@ -62,6 +62,7 @@ import pytest_asyncio
 
 from tests.helpers.seed_uids import seed_user_uid
 from tests.helpers.statement_cost import (
+    Measured,
     Profile,
     SentStatement,
     profiles_from_fresh_statistics,
@@ -69,7 +70,6 @@ from tests.helpers.statement_cost import (
 )
 from tests.integration._app_boot import NEEDS_THE_APP
 from tests.integration._exercise_world_rig import Cast, World, exercise_world, run
-from tests.integration._revision_rig import send_revision
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -161,50 +161,12 @@ _CONTEXT_REVISIONS = "pending_revised_exercises"
 _EXCHANGE_READ = "AS exercise_removed"
 
 
-@dataclass(frozen=True)
-class Measured:
-    """A door's statements and what each cost before the volume, after it, and after as much
-    again."""
-
-    sent: list[SentStatement]
-    before: list[Profile]
-    after: list[Profile]
-    after_more: list[Profile]
-
-    def grew(self) -> int:
-        """The most any one statement grew: per statement the smaller of what it read more at
-        each step, so it grows only if it reads more after both; then the largest over the
-        door's statements, so a statement that reads more is not hidden by another that the
-        fresh plan made cheaper."""
-        return max(
-            min(a.db_hits - b.db_hits, m.db_hits - a.db_hits)
-            for b, a, m in zip(self.before, self.after, self.after_more, strict=True)
-        )
-
-    def table(self) -> list[tuple[str, int, int, int, tuple[str, ...]]]:
-        return [
-            (" ".join(text.split())[:90], b.db_hits, a.db_hits, m.db_hits, a.leaves)
-            for (text, _), b, a, m in zip(
-                self.sent, self.before, self.after, self.after_more, strict=True
-            )
-        ]
-
-
 @dataclass
 class Costs:
     doors: dict[str, Measured]
     for_student: Measured
     scan_control: tuple[Profile, Profile, Profile]
     revisions: tuple[int, int, int]
-
-
-async def _more(w: World, teacher: str, exercise: str, count: int, name: str) -> None:
-    """Zed hands in ``exercise`` and takes ``count`` revisions from ``teacher``, turning in
-    against each."""
-    newest = await w.hand_in("S10", exercise, f"S10/{name}-0")
-    for i in range(1, count + 1):
-        revision = await send_revision(w.driver, w.clients[teacher], newest, f"{MARK} {name} {i}")
-        newest = await w.hand_in("S10", revision, f"S10/{name}-{i}")
 
 
 _SCAN_CONTROL: SentStatement = (
@@ -247,12 +209,12 @@ async def costs(
                 flat = [*(s for statements in sent.values() for s in statements), _SCAN_CONTROL]
                 door_profiles = [await profiles_from_fresh_statistics(w.driver, flat)]
                 for step in ("ex2", "ex2-more"):
-                    await _more(w, "T2", CAST.ex2, MORE_REVISIONS, step)
+                    await w.revision_volume("T2", "S10", CAST.ex2, MORE_REVISIONS, step)
                     counted.append(await _revision_count(w))
                     door_profiles.append(await profiles_from_fresh_statistics(w.driver, flat))
                 student = [await profiles_from_fresh_statistics(w.driver, for_student)]
                 for step in ("ex1", "ex1-more"):
-                    await _more(w, "T", CAST.ex1, MORE_OF_HER_OWN, step)
+                    await w.revision_volume("T", "S10", CAST.ex1, MORE_OF_HER_OWN, step)
                     student.append(await profiles_from_fresh_statistics(w.driver, for_student))
             finally:
                 await run(w.driver, "MATCH (u:User) WHERE u.uid IN $users DELETE u", users=idle)

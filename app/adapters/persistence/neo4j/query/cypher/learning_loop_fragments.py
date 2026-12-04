@@ -140,15 +140,21 @@ def exchange_authority(teacher_alias: str, student_alias: str) -> str:
     Composed by the gate's own read (``verify_teacher_exchange_authority``) and by the revision
     page's standing read, which draws the exchange link only where the thread would open. Both
     aliases must be bound by the caller.
+
+    Whether the student filed with the teacher directly is read from the student's own entries,
+    each asked whether it went to the teacher: the question costs what the student owns, never
+    what other students filed with her. It costs the most for a student who owns many entries
+    and filed none of them with this teacher, every one of which it reads.
     """
     validate_identifier(teacher_alias, context="teacher alias")
     validate_identifier(student_alias, context="student alias")
-    return (
-        f"({student_alias}.uid <> {teacher_alias}.uid "
-        f"AND ({in_classroom(teacher_alias, student_alias)} "
-        f"OR EXISTS {{ MATCH ({student_alias})-[:{_OWNS}]->(:Entity:UserEntry)"
-        f"-[:{_SUBMITTED_TO_TEACHER}]->({teacher_alias}) }}))"
+    t, s = teacher_alias, student_alias
+    entry = f"{NeoLabel.ENTITY.value}:{NeoLabel.USER_ENTRY.value}"
+    filed_directly = (
+        f"EXISTS {{ MATCH ({s})-[:{_OWNS}]->(filed:{entry})"
+        f" WHERE EXISTS {{ (filed)-[:{_SUBMITTED_TO_TEACHER}]->({t}) }} }}"
     )
+    return f"({s}.uid <> {t}.uid AND ({in_classroom(t, s)} OR {filed_directly}))"
 
 
 def in_exchange(entry_alias: str, exercise_expr: str) -> str:

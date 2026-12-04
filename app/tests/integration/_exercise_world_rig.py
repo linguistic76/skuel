@@ -127,6 +127,11 @@ class Cast:
         return f"ex.{self.mark}.swallows"
 
     @property
+    def ex4(self) -> str:
+        """Another exercise T teaches, on no step until a module adds it (``World.add_ex4``)."""
+        return f"ex.{self.mark}.owl-pellets"
+
+    @property
     def titles(self) -> dict[str, str]:
         return {
             self.ex1: "Field notes on the kestrel",
@@ -280,6 +285,31 @@ class World:
         self.entries[name] = str(sent.json()["user_entry"]["uid"])
         return self.entries[name]
 
+    async def revision_volume(
+        self, teacher: str, student: str, exercise: str, count: int, name: str
+    ) -> None:
+        """``student`` hands in ``exercise`` and takes ``count`` revisions from ``teacher``,
+        turning in against each: the volume a cost test measures a read around."""
+        newest = await self.hand_in(student, exercise, f"{student}/{name}-0")
+        for i in range(1, count + 1):
+            revision = await send_revision(
+                self.driver, self.clients[teacher], newest, f"{self.cast.mark} {name} {i}"
+            )
+            newest = await self.hand_in(student, revision, f"{student}/{name}-{i}")
+
+    async def add_ex4(self) -> None:
+        """EX4 joins the step, its file naming T: the content vault, the one curriculum door."""
+        ex4 = self.cast.ex4
+        (self.vault / f"{ex4}.md").write_text(
+            "---\n"
+            f"type: exercise\nuid: {ex4}\ntitle: Dissect the owl pellets\nscope: curriculum\n"
+            "instructions: Dissect the owl pellets instructions\n"
+            f"teacher: {self.cast.uids['T']}\n---\n"
+        )
+        touch_forward(self.vault / f"{ex4}.md")
+        _write_step(self.vault, self.cast.step, (self.cast.ex1, self.cast.ex2, ex4))
+        await sync_vault(self.driver, self.vault)
+
     async def ai_report(self, who: str, entry: str) -> None:
         """The AI door's own service, admission then generation, with a stand-in LLM."""
         report_service = self.services.entry_report
@@ -318,6 +348,17 @@ class World:
         )
         assert result.is_ok, result
         return dict(result.value)
+
+
+def _write_step(vault: Path, step: str, exercises: tuple[str, ...]) -> None:
+    """The step's file in the content vault, listing ``exercises``, for the next sync."""
+    step_file = vault / f"{step}.md"
+    step_file.write_text(
+        "---\n"
+        f"type: ps\nuid: {step}\ntitle: {step}\n"
+        "exercise_uids:\n" + "".join(f"  - {uid}\n" for uid in exercises) + "---\nA lesson.\n"
+    )
+    touch_forward(step_file)
 
 
 @asynccontextmanager
@@ -423,15 +464,7 @@ async def exercise_world(
             e["S18/copy"] = str(flipped["submitted_copy_uid"])
             # EX3 removed from the content vault (the one curriculum door)
             (vault / f"{ex3}.md").unlink()
-            step_file = vault / f"{step}.md"
-            step_file.write_text(
-                "---\n"
-                f"type: ps\nuid: {step}\ntitle: {step}\n"
-                "exercise_uids:\n"
-                + "".join(f"  - {uid}\n" for uid in (ex1, ex2))
-                + "---\nA lesson.\n"
-            )
-            touch_forward(step_file)
+            _write_step(vault, step, (ex1, ex2))
             await sync_vault(driver, vault)
             yield w
         finally:

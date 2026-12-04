@@ -499,7 +499,7 @@ revision cycle explicitly rather than implicitly.
 - Inherits `UserOwnedEntity` (NOT Curriculum) — needs `user_uid` but not 21 Curriculum fields
 - `ContentOrigin.USER_CREATED` — teacher-authored content targeted at a specific student, not shared curriculum
 - Teacher-owned, student-targeted (student visibility via `student_uid` field)
-- `revision_number` auto-determined per-(exercise, student): `max(existing for the pair) + 1` — never a global per-exercise count (which would number one student's first revision of a shared exercise by the whole classroom's total), and never `len + 1` (which mints duplicate ordinals into gap-numbered chains after deletions), computed by the one writer, the atomic `create_report_and_revised_exercise` Cypher
+- `revision_number` auto-determined per-(exercise, student): `max(existing for the pair) + 1` — never a global per-exercise count (which would number one student's first revision of a shared exercise by the whole classroom's total), and never `len + 1` (which mints duplicate ordinals into gap-numbered chains after deletions), computed by the one writer, the atomic `create_report_and_revised_exercise` Cypher, from the student's own revisions (`RevisedExercise(student_uid)`), each asked whether it revises the exercise: the write reads what that student holds, never the exercise's revisions to the rest of the class, and asks the turn-in whether it fulfils the exercise named, found by its uid
 - `feedback_points` carries typed `FeedbackPoint` objects (`FeedbackCategory` + free-text detail) — enables pattern tracking across submissions
 - `expected_modality` and `submission_uid` resolved by the write from the original Exercise and the entry
 - `parent_entity_uid` set to `report_uid` at creation — the EntryReport is the direct derivation parent. Mirror of the `RESPONDS_TO_REPORT` graph edge; makes the chain Python-model-readable without a graph query.
@@ -535,6 +535,10 @@ revision there (ADR-091 N2).
 **API routes (teacher, reads):** `GET /api/revised-exercises/for-student?student_uid=`,
 `GET /api/revised-exercises/chain?exercise_uid=[&student_uid=]` (classroom-scoped: revisions for
 students in active groups the requesting teacher owns; an out-of-classroom read is an empty chain, indistinguishable from a nonexistent exercise).
+With a student named, the chain is read from the student: held once to the classroom
+(`in_classroom`), then his revisions, each asked whether it revises the exercise, so it reads
+no more for the exercise's revisions to anyone else. Without one, it reads the exercise's
+revisions and asks the classroom for each one's student. No page calls either.
 **API routes (student):** `GET /api/revised-exercises/my-revisions` (list targeting current user),
 `GET /api/revised-exercises/view?uid=` (its owner, or the student it is addressed to, through
 `get_visible_to_user`; absent and not-yours are one 404).
@@ -563,7 +567,17 @@ surfaces at Priority 2.3. Each of those reads seeks the schema manager's
 queue's *Waiting for resubmit* view seek `RevisedExercise(submission_uid)` (the entry a revision
 answers): none reads every revision on the platform. The exchange thread and the report page
 reach it through the student's own entry and report: the thread expands from the entries it
-holds to their reports, and from those reports to the revisions answering them. The `/search` page finds it when its Type is "Revised
+holds to their reports, and from those reports to the revisions answering them. The gate
+before a teacher's thread (`exchange_authority`: the student in her classroom, or a feedback
+request he filed with her directly, ADR-088 §9) asks the second question of the student's own
+entries, each asked whether it went to her, so it reads no more for the requests other
+students file with her; the revision page's standing read composes the same gate. The trade
+is measured: the question costs what the student owns, most for a student who owns many
+entries and filed none with this teacher. Asked by another teacher about a student with forty
+revision cycles of his own with someone else, it reads 691 db hits where a pattern entered
+from her requests would read 48; where he filed with her before those forty cycles, the
+revision page's standing read is 2,701 where it would be 2,124. That pattern grows instead
+with every request any student files with her. The `/search` page finds it when its Type is "Revised
 exercises": the list of every revision its reader may read (the teacher's own too), each card
 naming its state — to do; turned in (the student's own turn-in against it, or a later version
 of the answered entry's exercise handed in after it); closed (the entry it answers is approved:

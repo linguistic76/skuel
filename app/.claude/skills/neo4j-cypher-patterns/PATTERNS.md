@@ -85,7 +85,9 @@ if not records:
 ```
 
 **Trade-offs**:
-- Atomic — no gap between status check and mutation (race-safe)
+- One statement, but not race-safe on its own: the `WHERE` reads the status before the `SET`
+  takes the node's lock, so two runs at once can both pass it (two revision requests sent at
+  once for one turn-in both write, measured). ADR-087's primitive takes the lock first.
 - Zero extra queries — guard is part of the existing MATCH
 - Empty results are ambiguous (not found vs guard rejected) — resolve by checking existence separately first (e.g., `_verify_entry_asks_teacher`)
 

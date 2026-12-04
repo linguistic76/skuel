@@ -651,7 +651,9 @@ services.revised_exercises              # RevisedExerciseService — reads + cha
 # RevisedExerciseBackend — reads only
 await backend.get_revision_chain(exercise_uid, teacher_uid, student_uid=None)
 # ^ Classroom-scoped (teacher's active groups only);
-#   out-of-classroom reads return an empty chain, identical to a missing exercise
+#   out-of-classroom reads return an empty chain, identical to a missing exercise.
+#   One student's chain is read from the student (the classroom once, then his revisions);
+#   the whole exercise's chain reads the exercise's revisions
 await backend.list_for_student(student_uid, teacher_uid=None)
 await backend.get_revision_standing(uid)
 # ^ The revision page's second read, after the audience read admitted its reader (and the report
