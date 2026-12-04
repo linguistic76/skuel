@@ -273,8 +273,11 @@ CI (`.github/workflows/ci.yml`, both jobs path-gated on Python changes) runs:
   container lifecycle.
 
 Every CI job carries a `timeout-minutes` budget (≈3× its measured duration; the test
-tiers 20 and 25 min), so a hung job frees its runner in minutes. Inside a job, a hung
-*test* is caught earlier by pytest-timeout's 120 s per-test ceiling.
+tiers' budgets are their own, 20 and 60 min, with `integration_tests` taking about 14 to
+28 minutes on a runner), so a hung job frees its runner in minutes. Inside either job, a
+test whose *body* hangs fails earlier, at pytest-timeout's 120 s ceiling, and `-x` ends
+the run there; a fixture is not under that ceiling, so a hang in one runs to the job
+budget.
 
 Every collected test runs in one of those two jobs — as separate processes. The
 composed session (`./dev test`, both tiers in one process) has a CI twin of its own:

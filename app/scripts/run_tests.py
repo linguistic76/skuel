@@ -186,13 +186,14 @@ class TestRunner:
     def run_quick(self, extra_args: list[str]) -> int:
         """Run the integration tier plus the auth / error-handling unit files.
 
-        Not a smoke test: it is the whole integration tier (~1800 tests, ~3 min)
-        with four unit files on top. ``./dev smoke`` is the render smoke test.
+        Not a smoke test: it is the whole integration tier (about 15 to 30
+        minutes on the development laptop) with four unit files on top.
+        ``./dev smoke`` is the render smoke test.
         """
         print("💨 Running QUICK subset")
         print("   Tests: integration + auth + error handling")
         print("   Expected: 100% passing")
-        print("   Runtime: ~3 minutes (needs local Docker Neo4j)\n")
+        print("   Runtime: about 15 to 30 minutes (needs local Docker Neo4j)\n")
 
         cmd = [
             "uv",
