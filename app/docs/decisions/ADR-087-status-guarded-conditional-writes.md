@@ -183,7 +183,7 @@ and filtered on that read (on the test world, before more work was added to it).
 pins every writer's plan there, for a learner with no work before it, and after 40 of her
 revision cycles: no operator before the lock reads the status.
 
-Measured on Neo4j 2026.06.0, the first send's statement held open and the second seen waiting
+Measured on Neo4j 2026.07.1, the first send's statement held open and the second seen waiting
 on it: before, the report twice, the revision request twice, the approval twice and the report
 with the revision request (both orders) each wrote twice — two reports, revisions numbered 1 and
 2, the approval's event and mastery call made twice — and an approval that waited while the

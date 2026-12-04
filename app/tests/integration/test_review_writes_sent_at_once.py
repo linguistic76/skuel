@@ -649,7 +649,7 @@ def _words(text: str) -> str:
 
 
 @pytest.mark.parametrize("door", list(DOORS))
-async def test_the_door_sent_twice_at_once_answers_one_success_and_todays_refusal(
+async def test_the_door_sent_twice_at_once_answers_what_one_after_the_other_answers(
     world: World, door: str
 ) -> None:
     w, teacher = world, world.clients["T"]
