@@ -24,12 +24,19 @@ the platform for membership in its lists.
 The world is the shared exercise world (``_exercise_world_rig``), with a classroom: T owns a
 group Sam is a member of, so the teacher's student page reads Sam. Each door's statements are
 captured once, then planned afresh (``db.prepareForReplanning()``, ``CYPHER replan=force``) and
-profiled before and after another teacher (T2) sends forty revisions to another student (Zed)
-on another exercise (EX2); the teacher's list for one student is measured again after T sends
-twenty revisions to Zed on EX1, her own revisions to another student. A door that reads no more for
-them is pinned; what a read costs for its own teacher's requests or its own exercise's
-revisions is not measured here. Every test here reads the world after the volume: the module
-adds it once.
+profiled three times: before, after another teacher (T2) sends forty revisions to another
+student (Zed) on another exercise (EX2), and after she sends him forty more. The teacher's list
+for one student is profiled the same way around T's own revisions to Zed on EX1, twenty and
+twenty more. What a read costs for its own teacher's requests or its own exercise's revisions
+is not measured here. Every test here reads the world after both volumes: the module adds them
+once.
+
+A statement grows when it reads more after EACH volume, by at least a quarter of the volume's
+size at both steps; a door's figure is the most any one of its statements grew that way, so a
+statement that got cheaper never hides one that grew. One step is not enough: two fresh plans
+of the same statement can differ by a constant the volume did not give, while a read whose
+cost follows other people's revisions reads more after every volume. What the rule does not
+see: a statement whose plan turns into a growing one only at the last step.
 
 From the first profile to the last the graph also holds twenty users who own nothing. A
 planner given a statement it may start from a teacher or from a revision index weighs the
@@ -38,7 +45,7 @@ revisions one student is addressed to; users who own nothing lower the first, so
 the teacher looks cheaper than it is for a teacher who owns every revision she sent. The world
 alone (22 users) does not tip it; once the teacher has sent her twenty, six more users tip it
 (eight before), and six is what the whole suite's graph holds by this module's turn (users
-earlier modules leave). Twenty puts the module, run alone, past that edge on both profiles, so
+earlier modules leave). Twenty puts the module, run alone, past that edge on every profile, so
 the teacher's list for one student is pinned under the statistics a graph whose users mostly
 own no revision gives the planner.
 """
@@ -76,10 +83,11 @@ pytestmark = [pytest.mark.asyncio(loop_scope="session"), NEEDS_THE_APP]
 MARK = "zzrevisionkeys"
 CAST = Cast(MARK)
 
-#: revisions another teacher sends another student on another exercise, between the two profiles
+#: revisions another teacher sends another student on another exercise, before each of the two
+#: profiles after the first
 MORE_REVISIONS = 40
-#: revisions the teacher sends another student, before the teacher's list for one student is
-#: profiled again
+#: revisions the teacher sends another student, before each of the two profiles of the teacher's
+#: list for one student after its first
 MORE_OF_HER_OWN = 20
 #: users who own nothing, in the graph from the first profile to the last (the module docstring)
 USERS_OWNING_NOTHING = 20
@@ -155,21 +163,30 @@ _EXCHANGE_READ = "AS exercise_removed"
 
 @dataclass(frozen=True)
 class Measured:
-    """A door's statements and what each cost before and after the volume."""
+    """A door's statements and what each cost before the volume, after it, and after as much
+    again."""
 
     sent: list[SentStatement]
     before: list[Profile]
     after: list[Profile]
+    after_more: list[Profile]
 
     def grew(self) -> int:
-        """The most any one statement's db hits grew: a statement that reads more is not hidden
-        by another that the fresh plan made cheaper."""
-        return max(a.db_hits - b.db_hits for b, a in zip(self.before, self.after, strict=True))
+        """The most any one statement grew: per statement the smaller of what it read more at
+        each step, so it grows only if it reads more after both; then the largest over the
+        door's statements, so a statement that reads more is not hidden by another that the
+        fresh plan made cheaper."""
+        return max(
+            min(a.db_hits - b.db_hits, m.db_hits - a.db_hits)
+            for b, a, m in zip(self.before, self.after, self.after_more, strict=True)
+        )
 
-    def table(self) -> list[tuple[str, int, int, tuple[str, ...]]]:
+    def table(self) -> list[tuple[str, int, int, int, tuple[str, ...]]]:
         return [
-            (" ".join(text.split())[:90], b.db_hits, a.db_hits, a.leaves)
-            for (text, _), b, a in zip(self.sent, self.before, self.after, strict=True)
+            (" ".join(text.split())[:90], b.db_hits, a.db_hits, m.db_hits, a.leaves)
+            for (text, _), b, a, m in zip(
+                self.sent, self.before, self.after, self.after_more, strict=True
+            )
         ]
 
 
@@ -177,8 +194,8 @@ class Measured:
 class Costs:
     doors: dict[str, Measured]
     for_student: Measured
-    scan_control: tuple[Profile, Profile]
-    revisions: tuple[int, int]
+    scan_control: tuple[Profile, Profile, Profile]
+    revisions: tuple[int, int, int]
 
 
 async def _more(w: World, teacher: str, exercise: str, count: int, name: str) -> None:
@@ -228,26 +245,31 @@ async def costs(
             try:
                 counted = [await _revision_count(w)]
                 flat = [*(s for statements in sent.values() for s in statements), _SCAN_CONTROL]
-                before = await profiles_from_fresh_statistics(w.driver, flat)
-                await _more(w, "T2", CAST.ex2, MORE_REVISIONS, "ex2")
-                counted.append(await _revision_count(w))
-                after = await profiles_from_fresh_statistics(w.driver, flat)
-                student_before = await profiles_from_fresh_statistics(w.driver, for_student)
-                await _more(w, "T", CAST.ex1, MORE_OF_HER_OWN, "ex1")
-                student_after = await profiles_from_fresh_statistics(w.driver, for_student)
+                door_profiles = [await profiles_from_fresh_statistics(w.driver, flat)]
+                for step in ("ex2", "ex2-more"):
+                    await _more(w, "T2", CAST.ex2, MORE_REVISIONS, step)
+                    counted.append(await _revision_count(w))
+                    door_profiles.append(await profiles_from_fresh_statistics(w.driver, flat))
+                student = [await profiles_from_fresh_statistics(w.driver, for_student)]
+                for step in ("ex1", "ex1-more"):
+                    await _more(w, "T", CAST.ex1, MORE_OF_HER_OWN, step)
+                    student.append(await profiles_from_fresh_statistics(w.driver, for_student))
             finally:
                 await run(w.driver, "MATCH (u:User) WHERE u.uid IN $users DELETE u", users=idle)
+            before, after, after_more = door_profiles
             doors: dict[str, Measured] = {}
             at = 0
             for name, statements in sent.items():
                 end = at + len(statements)
-                doors[name] = Measured(statements, before[at:end], after[at:end])
+                doors[name] = Measured(
+                    statements, before[at:end], after[at:end], after_more[at:end]
+                )
                 at = end
             yield Costs(
                 doors=doors,
-                for_student=Measured(for_student, student_before, student_after),
-                scan_control=(before[-1], after[-1]),
-                revisions=(counted[0], counted[1]),
+                for_student=Measured(for_student, *student),
+                scan_control=(before[-1], after[-1], after_more[-1]),
+                revisions=(counted[0], counted[1], counted[2]),
             )
         finally:
             await run(w.driver, "MATCH (g:Group {uid: $uid}) DETACH DELETE g", uid=group)
@@ -269,17 +291,18 @@ async def test_the_app_starts_the_graph_with_both_keys_indexed(skuel_app: FastHT
 
 
 async def test_the_volume_is_there_and_the_instrument_sees_a_scan_grow(costs: Costs) -> None:
-    """The instrument's control: forty revisions were added, and a read that scans every
-    revision (by a property no index covers) reads at least one more row for each of them."""
-    before, after = costs.revisions
-    assert after - before == MORE_REVISIONS, costs.revisions
-    scanned_before, scanned_after = costs.scan_control
-    assert scanned_after.db_hits - scanned_before.db_hits >= MORE_REVISIONS, costs.scan_control
+    """The instrument's control: forty revisions were added at each step, and a read that scans
+    every revision (by a property no index covers) reads at least one more row for each of
+    them, after each step."""
+    first, second, third = costs.revisions
+    assert (second - first, third - second) == (MORE_REVISIONS, MORE_REVISIONS), costs.revisions
+    before, after, after_more = (cost.db_hits for cost in costs.scan_control)
+    assert min(after - before, after_more - after) >= MORE_REVISIONS, costs.scan_control
 
 
 @pytest.mark.parametrize("door", list(DOORS))
 async def test_a_door_reads_no_more_for_another_teachers_revisions(costs: Costs, door: str) -> None:
-    """No statement the door sends reads more once another teacher has sent forty revisions."""
+    """No statement the door sends reads more after each forty revisions another teacher sends."""
     measured = costs.doors[door]
 
     assert measured.grew() < MORE_REVISIONS // 4, measured.table()
@@ -289,7 +312,7 @@ async def test_the_teachers_list_for_a_student_reads_no_more_for_her_revisions_t
     costs: Costs,
 ) -> None:
     """Planned among the users who own nothing, the list starts from the student's revisions:
-    the twenty the teacher sends another student are never read."""
+    the twenty, and twenty more, that the teacher sends another student are never read."""
     measured = costs.for_student
 
     assert measured.grew() < MORE_OF_HER_OWN // 4, measured.table()
