@@ -1,6 +1,6 @@
 ---
 title: Four-Phase Learning Loop
-updated: 2026-12-03
+updated: 2026-12-04
 status: current
 category: architecture
 related:
@@ -556,8 +556,12 @@ scoped beyond the role gate (#887 class): `/chain` to the requesting teacher's c
 its by-uid read (the owner or the addressee, `OWNER_OR_ADDRESSEE`, ADR-085 §2), the student's
 list (`my-revisions`, `list_for_student`), and `pending_revised_exercises` on UserContext (read
 by `SUBMISSION_STATS_QUERY`, beside the MEGA-QUERY), which `get_ready_to_work_on_today()`
-surfaces at Priority 2.3. The exchange thread and the report page reach it through the
-student's own entry and report. The `/search` page finds it when its Type is "Revised
+surfaces at Priority 2.3. Each of those reads seeks the schema manager's
+`RevisedExercise(student_uid)` index, as the revision page's newer-revision lookup and the
+queue's *Waiting for resubmit* view seek `RevisedExercise(submission_uid)` (the entry a revision
+answers): none reads every revision on the platform. The exchange thread and the report page
+reach it through the student's own entry and report: the thread expands from the entries it
+holds to their reports, and from those reports to the revisions answering them. The `/search` page finds it when its Type is "Revised
 exercises": the list of every revision its reader may read (the teacher's own too), each card
 naming its state — to do; turned in (the student's own turn-in against it, or a later version
 of the answered entry's exercise handed in after it); closed (the entry it answers is approved:

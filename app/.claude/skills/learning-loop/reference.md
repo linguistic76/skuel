@@ -717,6 +717,11 @@ enables student notification and learning loop progression tracking.
     `context.pending_revised_exercises` (populated from `SUBMISSION_STATS_QUERY`, fetched beside the MEGA-QUERY:
     the revisions still to do under `build_revision_state`, newest first, at most five)
 
+  Each of these reads finds the student's revisions by a seek on the schema manager's
+  `RevisedExercise(student_uid)` index, and the revision page's newer-revision lookup and the
+  queue's *Waiting for resubmit* view by one on `RevisedExercise(submission_uid)`; the exchange
+  thread reaches revisions from its own reports. None reads every revision on the platform.
+
 **Student-facing UI (GradeBook 3→1, feedback-loop UX arc 2 C1):**
 
 Revisions surface on the GradeBook exchange lines (`/gradebook` — a

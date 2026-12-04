@@ -243,7 +243,7 @@ Neo4j indexes are created automatically at startup via `Neo4jSchemaManager` in `
 
 | Index Type | Method | When Created | Purpose |
 |-----------|--------|-------------|---------|
-| **Domain indexes** | `sync_domain_indexes()` | Always | The `Entity.uid` uniqueness constraint, per-label uid / user_uid / status / date / composite indexes — the method's docstring itemises them |
+| **Domain indexes** | `sync_domain_indexes()` | Always | The `Entity.uid` uniqueness constraint, per-label uid / user_uid / status / date / composite indexes, and the RevisedExercise keys (`submission_uid`, `student_uid`) — the method's docstring itemises them |
 | **Full-text indexes** | `sync_fulltext_indexes()` | Always | Lucene keyword search, one index per label in `FULLTEXT_INDEX_DEFINITIONS` (the 6 Activity + 4 Curriculum + RevisedExercise + UserEntry + 2 Forms) — Cypher-first foundation |
 | **Auth indexes** | `sync_auth_indexes()` | Always | Rate limiting, session lookup, email uniqueness |
 | **Conversation indexes** | `sync_conversation_indexes()` | Always | `:ConversationSession` / turn lookups |

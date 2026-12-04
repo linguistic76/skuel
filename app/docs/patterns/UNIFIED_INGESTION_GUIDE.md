@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-01
+updated: 2026-12-04
 category: patterns
 related_skills: []
 related_docs:
@@ -1132,7 +1132,7 @@ Field by field: [Activity Template Authoring](../guides/ACTIVITY_TEMPLATE_AUTHOR
 
 **Retired:** `type: expense` / `type: finance` are rejected by the detector with an ADR pointer — ADR-052 Phase 5 demolished the native expense module (finance is a Firefly III sidecar, not vault-ingestible).
 
-**Indexes:** Domain indexes (UID, user_uid, status, date, composite) are created automatically at bootstrap via `Neo4jSchemaManager.sync_domain_indexes()`. See `scripts/indexes.cypher` for the reference list.
+**Indexes:** Domain indexes (UID, user_uid, status, date, composite, the RevisedExercise keys) are created automatically at bootstrap via `Neo4jSchemaManager.sync_domain_indexes()`. See `scripts/indexes.cypher` for the reference list.
 
 ### Entity Type Detection
 

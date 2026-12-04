@@ -153,6 +153,11 @@ class _UserEntryReportQueryMixin:
         written on those entries; and the revision requests that respond to
         those reports. Revisions are scoped through the chain's own reports,
         so another student's revision of the same exercise never appears.
+        Each step expands from the nodes the step before it holds (entries to
+        their reports, reports to their revisions), so what the read touches
+        is this exchange, never every report or revision on the platform. The
+        reports and the revisions each come oldest first (``created_at``, then
+        ``uid``).
 
         The exercise node is optional: an exchange outlives its exercise
         (Submit & Share arc R12). ``exercise`` is NULL once it is deleted,
@@ -201,25 +206,33 @@ class _UserEntryReportQueryMixin:
                                   via_revised_uid: rex.uid}}) AS entry_rows,
              collect(DISTINCT e) AS entry_nodes,
              head([t IN collect(e.turn_in_exercise_title) WHERE t IS NOT NULL]) AS snapshot_title
-        OPTIONAL MATCH (report:Entity {{entity_type: 'entry_report'}})-[:{RelationshipName.REPORT_FOR.value}]->(entry)
-        WHERE entry IN entry_nodes
-          AND report.assessment_outcome IS NOT NULL
-        WITH ex, student_name, entry_rows, snapshot_title,
-             collect(DISTINCT report {{.uid, .title, .content, .processed_content, .processor_type,
-                                       .report_file_path, created_at: toString(report.created_at),
-                                       entry_uid: entry.uid}}) AS report_rows,
-             collect(DISTINCT report) AS report_nodes
-        OPTIONAL MATCH (rev:Entity:RevisedExercise)-[:{RelationshipName.RESPONDS_TO_REPORT.value}]->(rep)
-        WHERE rep IN report_nodes
+        CALL (entry_nodes) {{
+            UNWIND entry_nodes AS entry
+            MATCH (report:Entity {{entity_type: 'entry_report'}})-[:{RelationshipName.REPORT_FOR.value}]->(entry)
+            WHERE report.assessment_outcome IS NOT NULL
+            WITH report, entry
+            ORDER BY datetime(report.created_at), report.uid
+            RETURN collect(DISTINCT report {{.uid, .title, .content, .processed_content, .processor_type,
+                                              .report_file_path, created_at: toString(report.created_at),
+                                              entry_uid: entry.uid}}) AS report_rows,
+                   collect(DISTINCT report) AS report_nodes
+        }}
+        CALL (report_nodes) {{
+            UNWIND report_nodes AS rep
+            MATCH (rev:Entity:RevisedExercise)-[:{RelationshipName.RESPONDS_TO_REPORT.value}]->(rep)
+            WITH rev, rep
+            ORDER BY datetime(rev.created_at), rev.uid
+            RETURN collect(DISTINCT rev {{.uid, .title, .instructions, .revision_number,
+                                           created_at: toString(rev.created_at),
+                                           report_uid: rep.uid}}) AS revision_rows
+        }}
         RETURN ex {{.uid, .title, .status, .entity_type}} AS exercise,
                ex IS NULL AS exercise_removed,
                student_name,
                snapshot_title,
                entry_rows AS entries,
                report_rows AS reports,
-               collect(DISTINCT rev {{.uid, .title, .instructions, .revision_number,
-                                      created_at: toString(rev.created_at),
-                                      report_uid: rep.uid}}) AS revisions
+               revision_rows AS revisions
         """
         return await self.execute_query(
             query,
