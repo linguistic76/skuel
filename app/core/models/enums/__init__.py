@@ -101,6 +101,7 @@ from .learning_enums import (
     MasteryImpact,
     MasteryStatus,
     RevisionBasis,
+    RevisionTurnIn,
     SELCategory,
     SubstanceBand,
 )
@@ -200,6 +201,7 @@ __all__ = [
     "AlignmentLevel",
     "AssessmentOutcome",
     "RevisionBasis",
+    "RevisionTurnIn",
     "AnalyticsDomain",
     "AnalyticsPeriod",
     "CacheStrategy",

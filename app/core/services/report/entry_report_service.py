@@ -43,6 +43,7 @@ from core.utils.uid_generator import UIDGenerator
 
 if TYPE_CHECKING:
     from core.ports.infrastructure_protocols import EventBusOperations
+    from core.ports.query_types import EntryReportForOwner
     from core.ports.report_protocols import EntryReportBackendOperations
     from core.services.exercises.exercise_service import ExerciseService
     from core.services.ps.ps_mastery_service import PsMasteryService
@@ -134,7 +135,7 @@ class EntryReportService:
 
         logger.info(f"EntryReportService initialized with: {', '.join(available)}")
 
-    async def get_for_user(self, uid: str, user_uid: UserUID) -> Result[EntryReport]:
+    async def get_for_user(self, uid: str, user_uid: UserUID) -> Result[EntryReportForOwner]:
         """The owner's read of one report — THE EntryReport read above the backend.
 
         A report is an owner read (ADR-088 §3): it belongs to the student it
@@ -143,7 +144,8 @@ class EntryReportService:
         audience predicate is composed by the backend from the one
         ownership/visibility chokepoint (ADR-085), so absent and not-owned
         converge on the same not-found error — the 404-equivalent refusal of
-        OWNERSHIP_VERIFICATION.md.
+        OWNERSHIP_VERIFICATION.md. Beside the report: the name its author is
+        shown by, the entry it answers and the revision sent with it.
 
         Backend: ``EntryReportBackend.get_for_owner``
         """

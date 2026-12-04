@@ -71,7 +71,6 @@ class TestTheReadSurfaceIsTheOnlySurface:
         # A revision is opened by uid through its audience read, never a bare `get`.
         assert members == {
             "get_visible_to_user",
-            "get_by_report_uid",
             "get_revision_standing",
             "list_for_student",
             "get_revision_chain",

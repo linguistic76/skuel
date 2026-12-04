@@ -34,8 +34,8 @@ from fasthtml.common import A, Button, Div, P, Span
 
 from core.models.enums.entity_enums import EntityType
 from ui.components import Card, Icon
-from ui.learning_loop.report import format_date
 from ui.patterns.empty_state import EmptyState
+from ui.patterns.format_date import format_date
 
 if TYPE_CHECKING:
     from core.ports.query_types import KnowledgeChip, KnowledgeEntryGroundingRow

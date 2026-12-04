@@ -27,12 +27,26 @@ from fasthtml.common import (
     Ul,
 )
 
+from core.models.enums.learning_enums import AssessmentOutcome
+from core.models.enums.pipeline import ReportSource
+from core.models.report.entry_report import EntryReport
+from core.models.search_request import REVISION_STATE_TO_DO
+from core.ports.query_types import ReportRevision, ReportTurnIn, RevisionStanding
 from core.utils.report_periods import UnknownReportPeriodError, resolve_report_period
 from core.utils.timestamp_helpers import instant_of, now_utc
 from core.utils.zone_context import current_zone
 from ui.components import Button, ButtonT, Card, CardBody, TextArea
 from ui.feedback import Badge, BadgeT, Progress, ProgressT
 from ui.layout import Size
+from ui.learning_loop.report_words import report_words
+from ui.learning_loop.revised_exercise import (
+    TURN_IN_LABELS,
+    removed_line,
+    student_state_line,
+    student_turn_in,
+    successor_line,
+)
+from ui.learning_loop.revision_badge import revision_badge
 from ui.learning_loop.turn_in_label import TurnInNote
 from ui.patterns.csrf import csrf_hidden_input
 from ui.patterns.empty_state import EmptyState
@@ -165,70 +179,153 @@ def render_yours_list(items: list[dict]) -> Any:
 # ============================================================================
 
 
-_OUTCOME_LABELS: dict[str, tuple[str, BadgeT]] = {
-    "approved": ("Approved", BadgeT.success),
-    "needs_revision": ("Revision Requested", BadgeT.warning),
-    "ai_evaluated": ("AI Evaluated", BadgeT.info),
+#: the colour of the header's outcome badge; its words are ``report_words``
+_OUTCOME_VARIANT: dict[AssessmentOutcome, BadgeT] = {
+    AssessmentOutcome.APPROVED: BadgeT.success,
+    AssessmentOutcome.NEEDS_REVISION: BadgeT.warning,
+    AssessmentOutcome.AI_EVALUATED: BadgeT.info,
 }
+VIEW_REVISION_INSTRUCTIONS_LABEL = "View Revision Instructions \u2192"
+#: the box's line while the revision is still to do (the revision page draws none then)
+TO_DO_SENTENCE = "Your teacher asked you to revise this work and sent instructions."
+#: the author line's name when the author's account is gone
+YOUR_TEACHER = "your teacher"
+TURN_IN_DELETED = "The turn-in this report answers was deleted."
+VIEW_IT_LABEL = "View it \u2192"
+
+_META = "text-sm text-muted-foreground"
+_AMBER_BOX = "mb-6 p-4 border border-amber-200 bg-amber-50 rounded-lg dark:border-amber-800 dark:bg-amber-950"
+_NEUTRAL_BOX = "mb-6 p-4 border border-border bg-muted/30 rounded-lg"
 
 
-def render_entry_report_detail(report: Any, revised_exercise: Any = None) -> Any:
-    """Render the full detail view for a single EntryReport.
+def _author_line(report: EntryReport, author_name: str | None) -> FT | None:
+    """Who wrote the report, and when. An AI report names no person: its date alone."""
+    date_str = format_date(report.created_at)
+    parts = (
+        [] if report.processor_type is ReportSource.LLM else [f"From {author_name or YOUR_TEACHER}"]
+    )
+    if date_str:
+        parts.append(date_str)
+    return P(" \u00b7 ".join(parts), cls=_META, data_report_meta="author") if parts else None
 
-    Shows report content, outcome, processor type, assessment score,
-    and a back link to the reports list.
+
+def _turn_in_line(turn_in: ReportTurnIn | None) -> FT:
+    """The entry the report answers, linked; a line saying so once it is deleted."""
+    if turn_in is None:
+        return P(TURN_IN_DELETED, cls=_META, data_report_meta="turn-in")
+    version = turn_in["version"]
+    what = f"your turn-in v{version}" if version is not None else "your entry"
+    when = format_date(turn_in["created_at"])
+    return P(
+        f"For {what} of {when}. " if when else f"For {what}. ",
+        A(
+            VIEW_IT_LABEL,
+            href=f"/gradebook/{turn_in['uid']}",
+            cls="text-primary underline font-medium",
+        ),
+        cls=_META,
+        data_report_meta="turn-in",
+    )
+
+
+def _revision_box(revision: ReportRevision, standing: RevisionStanding) -> FT:
+    """The revision sent with the report, where it stands — the revision page's read, words,
+    lines and turn-in, for the student it is addressed to.
+
+    Amber only while something is still to do; no text link is drawn on amber (a line with a
+    link appears only once the revision is turned in, closed, superseded or removed).
+    """
+    state = standing["revision_state"]
+    removed = not standing["exercise_title"]
+    to_do = state == REVISION_STATE_TO_DO and not removed
+    lines: list[FT] = []
+    if to_do:
+        lines.append(P(TO_DO_SENTENCE, cls=f"{_META} mt-2"))
+    rests_on = student_state_line(standing, standing["rests_on"])
+    if rests_on is not None:
+        lines.append(rests_on)
+    successor = successor_line(standing, by_owner=False)
+    if successor is not None:
+        lines.append(successor)
+    if removed:
+        lines.append(removed_line(standing, by_owner=False))
+
+    buttons: list[FT] = [
+        ButtonLink(
+            VIEW_REVISION_INSTRUCTIONS_LABEL,
+            href=f"/revised-exercises/detail?uid={revision['uid']}",
+            cls=ButtonT.primary,
+            size="sm",
+        )
+    ]
+    turn_in = student_turn_in(standing, exercise_uid=revision["original_exercise_uid"])
+    if turn_in is not None:
+        buttons.append(
+            ButtonLink(
+                TURN_IN_LABELS[turn_in],
+                href=submit_page_href(revision["uid"]),
+                cls=ButtonT.ghost,
+                size="sm",
+            )
+        )
+    return Div(
+        Div(
+            H3(f"Revision {revision['revision_number'] or 1}", cls="font-semibold"),
+            revision_badge(state, read_by_teacher=False, size=Size.sm),
+            cls="flex flex-wrap items-center gap-2 mb-3",
+        ),
+        Div(*lines, cls="mb-3") if lines else None,
+        Div(*buttons, cls="flex flex-wrap gap-2"),
+        cls=_AMBER_BOX if to_do else _NEUTRAL_BOX,
+        data_revision_box=state,
+    )
+
+
+def render_entry_report_detail(
+    report: EntryReport,
+    *,
+    author_name: str | None,
+    turn_in: ReportTurnIn | None,
+    revision: ReportRevision | None,
+    standing: RevisionStanding | None,
+) -> FT:
+    """Render one EntryReport for the student it was written for.
+
+    The header: its title, who wrote it ("From <name>"; an AI report its date alone), the entry
+    it answers, what it did in the step page section's words (``report_words``) and its source.
+    Then its score and its text, and — when a revision was sent with it — the revision's box,
+    read and worded as the revision page reads and words it: the state badge, the lines saying
+    what that state rests on, and the turn-in that page offers.
 
     Args:
-        report: EntryReport entity (or SubmissionEntity with report fields)
-        revised_exercise: Optional RevisedExercise linked to this report
+        report: The EntryReport, as the owner read admitted it.
+        author_name: The name its author is shown by; ``None`` for an AI report, or once the
+            author's account is gone.
+        turn_in: The entry it answers; ``None`` once that entry is deleted.
+        revision: The revision sent with it; ``None`` when it asked for none.
+        standing: That revision's standing (``get_revision_standing``); ``None`` without one.
     """
-    title = getattr(report, "title", "") or "Entry Report"
+    title = report.title or "Entry Report"
     # Body field varies by writer: teacher-review/AI reports store
     # `processed_content` (create_report_node), assessments store `content`.
-    report_content = (
-        getattr(report, "processed_content", "") or getattr(report, "content", "") or ""
-    )
-    created_at = getattr(report, "created_at", None)
-    user_uid = getattr(report, "user_uid", "") or ""
-    subject_uid = getattr(report, "subject_uid", "") or ""
-    assessment_score = getattr(report, "assessment_score", None)
-    ptype_str = get_processor_type_str(report)
-    date_str = format_date(created_at)
+    report_content = report.processed_content or report.content or ""
 
-    # Outcome
-    outcome_raw = getattr(report, "assessment_outcome", None)
-    outcome_str = ""
-    if outcome_raw is not None:
-        _missing = object()
-        outcome_val = getattr(outcome_raw, "value", _missing)
-        outcome_str = str(outcome_val if outcome_val is not _missing else outcome_raw).lower()
-
-    # Header badges
-    badges: list[Any] = []
-    if outcome_str:
-        label, variant = _OUTCOME_LABELS.get(
-            outcome_str, (outcome_str.replace("_", " ").title(), BadgeT.ghost)
+    badges: list[FT] = []
+    outcome = report.assessment_outcome
+    if outcome is not None:
+        badges.append(
+            Badge(
+                report_words(outcome),
+                variant=_OUTCOME_VARIANT[outcome],
+                data_report_outcome=outcome.value,
+            )
         )
-        badges.append(Badge(label, variant=variant))
-    badges.append(render_processor_badge(ptype_str))
-
-    # Metadata line — attribution is the AUTHOR (created_by), not the owner:
-    # a teacher report is owned by the student (user_uid) for access control,
-    # so "From: {user_uid}" credited the student with their own feedback.
-    author_uid = getattr(report, "created_by", "") or ""
-    meta_parts = []
-    if author_uid or user_uid:
-        source_label = "AI" if ptype_str == "llm" else "Teacher"
-        meta_parts.append(f"From: {author_uid or user_uid} ({source_label})")
-    if date_str:
-        meta_parts.append(date_str)
-    if subject_uid:
-        meta_parts.append(f"Subject: {subject_uid}")
+    badges.append(render_processor_badge(get_processor_type_str(report)))
 
     # Assessment score section
-    score_section: Any = None
-    if assessment_score is not None:
-        score_pct = round(float(assessment_score) * 100)
+    score_section: FT | None = None
+    if report.assessment_score is not None:
+        score_pct = round(float(report.assessment_score) * 100)
         score_section = Div(
             H3("Assessment Score", cls="font-semibold mb-3"),
             Div(
@@ -250,33 +347,9 @@ def render_entry_report_detail(report: Any, revised_exercise: Any = None) -> Any
         cls="mb-6",
     )
 
-    # Revision section (when teacher requested revision)
-    revision_section: Any = None
-    if revised_exercise:
-        re_uid = getattr(revised_exercise, "uid", "") or ""
-        revision_section = Div(
-            H3("Revision Requested", cls="font-semibold mb-3"),
-            P(
-                "Your teacher has created revision instructions for this submission.",
-                cls="text-sm text-muted-foreground mb-3",
-            ),
-            Div(
-                ButtonLink(
-                    "View Revision Instructions \u2192",
-                    href=f"/revised-exercises/detail?uid={re_uid}",
-                    cls=ButtonT.primary,
-                    size="sm",
-                ),
-                ButtonLink(
-                    "Submit Revision",
-                    href=submit_page_href(re_uid),
-                    cls=ButtonT.ghost,
-                    size="sm",
-                ),
-                cls="flex flex-wrap gap-2",
-            ),
-            cls="mb-6 p-4 border border-amber-200 bg-amber-50 rounded-lg dark:border-amber-800 dark:bg-amber-950",
-        )
+    revision_section = (
+        _revision_box(revision, standing) if revision is not None and standing is not None else None
+    )
 
     # Back link
     back = Div(
@@ -292,10 +365,9 @@ def render_entry_report_detail(report: Any, revised_exercise: Any = None) -> Any
         # Header
         Div(
             P(title, cls="text-xl font-bold mb-1"),
-            P(" \u00b7 ".join(meta_parts), cls="text-sm text-muted-foreground")
-            if meta_parts
-            else None,
-            Div(*badges, cls="flex flex-wrap gap-2 mt-2") if badges else None,
+            _author_line(report, author_name),
+            _turn_in_line(turn_in),
+            Div(*badges, cls="flex flex-wrap gap-2 mt-2"),
             cls="mb-6",
         ),
         score_section,

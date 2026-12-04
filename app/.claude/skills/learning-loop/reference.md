@@ -124,7 +124,8 @@ handed in from — the set the pill reads — not those an Interaction records a
 (ADR-051 amendment 2026-12-03; `INTERACTION_DURING` stays written, read by nothing yet). One row per
 turn-in: the exercise's newest wears the pill's own badge, every other "Earlier version"; each
 report is a plain-text line saying what it did (`REPORT_OUTCOME_WORDS`, keyed by
-`AssessmentOutcome`) with "View Report →"; past ten on an exercise, a line opens its exchange. The
+`AssessmentOutcome`, in `ui/learning_loop/report_words.py` — the report page's header wears the
+same words) with "View Report →"; past ten on an exercise, a line opens its exchange. The
 section has no action of its own: the pill's "View Revision →" is the way to the revision. `PathStepSubmissionRow` (with `PathStepSubmissionReport`) in
 `core/ports/query_types.py` defines the return shape; `tests/integration/test_step_submissions_section.py`.
 
@@ -651,10 +652,10 @@ services.revised_exercises              # RevisedExerciseService — reads + cha
 await backend.get_revision_chain(exercise_uid, teacher_uid, student_uid=None)
 # ^ Classroom-scoped (teacher's active groups only);
 #   out-of-classroom reads return an empty chain, identical to a missing exercise
-await backend.get_by_report_uid(report_uid)                # Lookup RevisedExercise by report
 await backend.list_for_student(student_uid, teacher_uid=None)
 await backend.get_revision_standing(uid)
-# ^ The revision page's second read, after the audience read admitted its reader: the state and
+# ^ The revision page's second read, after the audience read admitted its reader (and the report
+#   page's, for the revision sent with the report, after the report's owner read): the state and
 #   the entry it rests on (build_revision_standing), the exercise's title or last title, the
 #   successor sent on that entry, whether the exchange opens for each reader, the owner's role
 # Its faceted search (the /search Type) also matches the revised exercise's title
@@ -728,8 +729,10 @@ request" — the enum is the one source of that label; the entity name stays
 
 Routes in `adapters/inbound/revised_exercises_ui.py`. Renderer in `ui/learning_loop/revised_exercise.py`.
 The detail page links the student to `/submissions/submit?exercise_uid={re_uid}` while the revision
-takes a turn-in — triggering the two-path Cypher for `FULFILLS_REVISED_EXERCISE`. The EntryReport detail at `/entry-reports/detail?uid=` shows
-a "View Revision" link when a `RevisedExercise` exists for that report (via `get_by_report_uid()`).
+takes a turn-in — triggering the two-path Cypher for `FULFILLS_REVISED_EXERCISE`. The EntryReport detail at `/entry-reports/detail?uid=` carries the revision sent
+with the report as a box — its state badge, the revision page's lines and the same turn-in, from
+the one decision both pages call (`student_turn_in`) — reading the revision page's standing read
+after the report's owner read, which reaches the revision through its `RESPONDS_TO_REPORT` edge.
 
 **Loop role:** RevisedExercise is the *refinement* — it bridges feedback back into a
 new exercise, closing the revision cycle explicitly rather than implicitly.
@@ -804,10 +807,10 @@ RelationshipName.REVISES_EXERCISE        # RevisedExercise → Exercise
 |-------|---------|----------|---------|-------------|
 | **Substrate: PathStep** | `PsService` (concrete facade) | `PsOperations` (the backend port) | `PsBackend` | reads (the vault writes every PathStep and its `USES_KU` / `ORGANIZES` edges, ADR-091), learning state (VIEWED/IN_PROGRESS/MASTERED), `get_organized_children` / `find_organizers` |
 | **Phase 1: Exercise** | `ExerciseService` | `ExerciseOperations` | `ExerciseBackend` | reads only (the vault writes exercises, ADR-091 S4): `get_exercise_for_user`, `get_exercise_for_submission`, `get_student_exercises_with_status`, `get_required_knowledge_for_user`, `get_exercises_for_curriculum` |
-| **RevisedExercise** | `RevisedExerciseService` | `RevisedExerciseOperations` (reads only — every consumer holds it) | `RevisedExerciseBackend` | `get`, `get_by_report_uid`, `get_revision_standing`, `list_for_student`, `get_revision_chain`; written only by `TeacherReviewService.request_revision` |
+| **RevisedExercise** | `RevisedExerciseService` | `RevisedExerciseOperations` (reads only — every consumer holds it) | `RevisedExerciseBackend` | `get`, `get_revision_standing`, `list_for_student`, `get_revision_chain`; written only by `TeacherReviewService.request_revision` |
 | **UserEntry** | `UserEntryService` (concrete facade — routes inject the class, no route-facing protocol) | backend port `UserEntryOperations` | `UserEntryBackend` | `create_entry`, `get_entry`, `list_for_user`, `update_processed_content`, `delete_entry` (sharing via `UnifiedSharingService`, not the backend) |
 | **UserEntry processing** | `UserEntryProcessingService` | `UserEntryProcessingOperations` | — (dispatches; updates via `UserEntryService`) | `process(entry)` — pipeline dispatch by the stored `Pipeline` (TRANSCRIBE / LLM_SUMMARY / TRANSCRIBE_AND_STRUCTURE / EXTRACT_ACTIVITIES; the rest are stored as-is) |
-| **Submission report** | `EntryReportService` (AI) + `TeacherReviewService` (HUMAN writes) | `EntryReportOperations` (service, AI + reads) + `EntryReportBackendOperations` (backend); `TeacherReviewOperations` (teacher writes) — three protocols, NOT a single-class union | `EntryReportBackend` (typed reads + report-node creation via `create_report_node` — student `OWNS` is the visibility anchor, written atomically with the report node) + `UserEntryBackend` (authority check) | `EntryReportService`: `admit_report` (owner, or a teacher the entry was submitted to — pinned to the fulfilled exercise) → `AdmittedReport`, `generate_report(admitted)` (via `UnifiedLLMCaller`), `get_for_user` (the owner read behind `/entry-reports/detail`, ADR-088 §3), `list_for_submission` → typed `list[EntryReport]` (both sources). `TeacherReviewService`: `submit_report` (HUMAN feedback, `REPORT_FOR`-anchored). Writes land as `:Entity:EntryReport` dual-label; reads discriminate AI vs teacher via `processor_type` on the typed model — no TypedDict projection |
+| **Submission report** | `EntryReportService` (AI) + `TeacherReviewService` (HUMAN writes) | `EntryReportOperations` (service, AI + reads) + `EntryReportBackendOperations` (backend); `TeacherReviewOperations` (teacher writes) — three protocols, NOT a single-class union | `EntryReportBackend` (typed reads + report-node creation via `create_report_node` — student `OWNS` is the visibility anchor, written atomically with the report node) + `UserEntryBackend` (authority check) | `EntryReportService`: `admit_report` (owner, or a teacher the entry was submitted to — pinned to the fulfilled exercise) → `AdmittedReport`, `generate_report(admitted)` (via `UnifiedLLMCaller`), `get_for_user` (the owner read behind `/entry-reports/detail`, ADR-088 §3: the report, its author's name, the entry it answers and the revision sent with it, `EntryReportForOwner`), `list_for_submission` → typed `list[EntryReport]` (both sources). `TeacherReviewService`: `submit_report` (HUMAN feedback, `REPORT_FOR`-anchored). Writes land as `:Entity:EntryReport` dual-label; reads discriminate AI vs teacher via `processor_type` on the typed model — no TypedDict projection |
 | **Journals (outside the loop)** | `JournalService` (`core/services/journal/`) | — | — (zero-persistence file/audio door, ADR-073) | Discussion (`/journals/start`) and DNWF file/audio processing (`/journals/upload` → `je_out/`); see the journals skill |
 | **Learning Loop Intelligence (write)** | `LearningLoopEventHandlerService` | — | `UserEntryBackend` (port `UserEntryOperations`) | `handle_submission_created` (iteration tracking), `handle_report_submitted` (feedback turnaround EMA), `handle_submission_approved` (mastery velocity) |
 | **Learning Loop Intelligence (read)** | `LearningLoopQueryService` | — | `UserEntryBackend` (port `UserEntryOperations`) | `get_submissions_for_path_step(user_uid, ps_uid, per_exercise=QueryLimit.SMALL, limit=QueryLimit.COMPREHENSIVE)` — the learner's turn-ins on the step's exercises with their reports, at most `per_exercise` per exercise, bounded by `limit` (default 100), entity_type filter parameterized via `EntityType.USER_ENTRY.value`. New learning-loop reads land here, not on a separate search service |

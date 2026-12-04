@@ -75,6 +75,7 @@ if TYPE_CHECKING:
     from core.ports.query_types import (
         AnnotationResult,
         AnnotationState,
+        EntryReportForOwner,
         PrivacySummary,
         ReviewQueueItem,
         SubmissionDetailResult,
@@ -171,8 +172,11 @@ class EntryReportBackendOperations(Protocol):
     ``EntryReportBackend(UniversalNeo4jBackend[EntryReport])``.
     """
 
-    async def get_for_owner(self, uid: str, user_uid: UserUID) -> Result[EntryReport | None]:
-        """Typed single-fetch for EntryReport by UID, only for its owner.
+    async def get_for_owner(
+        self, uid: str, user_uid: UserUID
+    ) -> Result[EntryReportForOwner | None]:
+        """One report, only for its owner, with its author's name, the entry it answers and
+        the revision sent with it.
 
         The OWNER_ONLY audience predicate (ADR-085) on the same projection as
         ``get``. Returns ``Result.ok(None)`` when the node is absent OR owned

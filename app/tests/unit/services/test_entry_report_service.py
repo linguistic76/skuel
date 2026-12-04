@@ -20,6 +20,7 @@ from core.models.enums.user_enums import UserRole
 from core.models.exercises.exercise import Exercise
 from core.models.report.entry_report import EntryReport
 from core.models.user_entry.user_entry import UserEntry
+from core.ports.query_types import EntryReportForOwner
 from core.services.report.entry_report_service import AdmittedReport, EntryReportService
 from core.utils.result_simplified import Errors, Result
 
@@ -428,14 +429,17 @@ class TestGetForUser:
             content="Solid work.",
             subject_uid=SUBMISSION_UID,
         )
+        owned = EntryReportForOwner(
+            report=report, author_name="Ms Rivera", turn_in=None, revision=None
+        )
         backend = _make_entry_report_backend()
-        backend.get_for_owner.return_value = Result.ok(report)
+        backend.get_for_owner.return_value = Result.ok(owned)
         service = EntryReportService(llm_caller=_make_llm_caller(), backend=backend)
 
         result = await service.get_for_user("sr_teacher_042", STUDENT_UID)
 
         assert not result.is_error
-        assert result.value is report
+        assert result.value is owned
         backend.get_for_owner.assert_awaited_once_with("sr_teacher_042", STUDENT_UID)
 
     @pytest.mark.asyncio
