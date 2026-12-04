@@ -10,6 +10,7 @@ which the content-vault sync writes from the step's ``exercise_uids``.
 from __future__ import annotations
 
 from typing import Any, cast
+from uuid import uuid4
 
 from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from adapters.persistence.neo4j.query.cypher import (
@@ -22,6 +23,7 @@ from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     exchange_authority,
     in_classroom,
     in_exchange,
+    lock_entry,
     superseded_copy_bindings,
 )
 from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
@@ -778,8 +780,19 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
 
             reviewing_teacher_uid: the teacher writing the report, or absent/None
                 for an AI report. When set, the statement refuses a copy that is
-                superseded for that teacher (``SUPERSEDED_COPY``) — decided by the
-                write, so a newer copy filed after any earlier read still wins.
+                superseded for that teacher (``SUPERSEDED_COPY``), read by this
+                statement, so a newer copy filed before it runs wins whatever an
+                earlier read saw.
+
+        The submission's status is read under its write lock (``lock_entry``,
+        taken at the statement's first write, after the reads of the student,
+        the supersession guard and the title): of two reports sent at once for
+        one submission, the second waits for the first to commit, reads the
+        status it wrote, and is refused as a report sent after it is. The
+        submission is matched twice because the second match is bound after
+        the lock, so its status cannot be read before the lock is held. Every
+        caller takes the lock, with or without a status to decide, so two AI or
+        journal reports sent at once both write, one after the other.
 
         Returns no row, and writes nothing, when a guard refuses: the status
         guard, a superseded copy, or a submission no student owns (the caller
@@ -789,11 +802,10 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
             "reviewing_teacher_uid": None,
             **params,
             "pipeline": Pipeline.TEACHER_REVIEW.value,
+            "lock_token": uuid4().hex,
         }
         query = f"""
         MATCH (submission:Entity {{uid: $report_uid}})
-        WHERE $allowed_from_statuses IS NULL
-           OR submission.status IN $allowed_from_statuses
         // The report is addressed to the student whose submission it answers:
         // a submission no student owns gets no row, and nothing below is written.
         MATCH (student:User)-[:{RelationshipName.OWNS.value}]->(submission)
@@ -813,6 +825,15 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
                  submission.turn_in_exercise_title,
                  submission.title
              ) AS subject_title
+
+        // The status is read once, under the submission's write lock, from the
+        // submission matched again: `locked` is bound after the lock, so no
+        // plan can read its status before the lock is held.
+        {lock_entry("submission")}
+        WITH submission, student, subject_title
+        MATCH (locked:Entity {{uid: $report_uid}})
+        WHERE $allowed_from_statuses IS NULL
+           OR locked.status IN $allowed_from_statuses
 
         SET submission.updated_at = datetime($now)
 
@@ -860,14 +881,14 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
     async def create_report_and_revised_exercise(
         self, params: dict[str, Any], re_entity: RevisedExercise
     ) -> Result[list[Neo4jProperties]]:
-        """Atomically create EntryReport + RevisedExercise in one transaction.
+        """Create EntryReport + RevisedExercise and set the submission's status, in one statement.
 
         ``re_entity`` is serialized to node properties here (``to_neo4j_node``),
         below the hexagonal boundary, and injected as the ``re_props`` param.
 
         Combines the two-phase revision request (create_report_node + RevisedExercise
-        create with relationships) into a single Cypher query. All-or-nothing: if any
-        part fails, no partial state is left behind.
+        create with relationships) into a single Cypher statement: all of it is
+        written or none of it.
 
         Params required:
             Phase 1 (EntryReport): report_uid (submission UID), report_entity_uid,
@@ -876,8 +897,8 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
                 ``create_report_node``), entity_type, submission_status,
                 completed_status, processor_type, assessment_outcome,
                 allowed_from_statuses, reviewing_teacher_uid (the statement refuses
-                a copy superseded for that teacher — ``SUPERSEDED_COPY``, decided
-                by the write), now
+                a copy superseded for that teacher — ``SUPERSEDED_COPY``, read by
+                this statement), now
             Phase 2 (RevisedExercise): re_props (from to_neo4j_node), re_uid,
                 original_exercise_uid
 
@@ -887,19 +908,29 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
         student must own the submission — the report is theirs, the revision is
         shared with them. Any guard failing (status, supersession, exercise,
         teacher, student) returns no row and writes nothing.
+
+        The submission's status is read under its write lock (``lock_entry``,
+        taken at the statement's first write, after the reads of the exercise,
+        the student, the supersession guard and the title): of two revision
+        requests sent at once for one submission, the second waits for the
+        first to commit, reads the status it wrote, and is refused as a request
+        sent after it is, so one submission never takes two reports or two
+        revisions from them. The submission is matched twice because the second
+        match is bound after the lock, so its status cannot be read before the
+        lock is held.
         """
         params = {
             **params,
             "pipeline": Pipeline.TEACHER_REVIEW.value,
             "re_props": to_neo4j_node(re_entity, RevisedExercise),
             "exercise_entity_type": EntityType.EXERCISE.value,
+            "lock_token": uuid4().hex,
         }
 
         query = f"""
         // Phase 1: Match submission with status + supersession guards, create EntryReport
         MATCH (teacher:User {{uid: $reviewing_teacher_uid}})
         MATCH (submission:Entity {{uid: $report_uid}})
-        WHERE submission.status IN $allowed_from_statuses
         // The work turns in against the exercise being revised, and that
         // exercise names the author its teacher (ADR-091 N7, N8).
         MATCH (orig_exercise:Entity {{uid: $original_exercise_uid, entity_type: $exercise_entity_type}})
@@ -922,6 +953,14 @@ class EntryReportBackend(UniversalNeo4jBackend[EntryReport]):
                  submission.turn_in_exercise_title,
                  submission.title
              ) AS subject_title
+
+        // The status is read once, under the submission's write lock, from the
+        // submission matched again: `locked` is bound after the lock, so no
+        // plan can read its status before the lock is held.
+        {lock_entry("submission")}
+        WITH submission, student, author, orig_exercise, subject_title
+        MATCH (locked:Entity {{uid: $report_uid}})
+        WHERE locked.status IN $allowed_from_statuses
 
         SET submission.status = $submission_status,
             submission.updated_at = datetime($now)

@@ -1,6 +1,6 @@
 ---
 title: "ADR-087: Status-Guarded Conditional Writes"
-updated: 2026-11-14
+updated: 2026-12-04
 status: accepted
 category: decisions
 tags: [adr, decisions, concurrency, status, completion-stamp, neo4j, write-path]
@@ -165,6 +165,66 @@ decided moves, to under the lock (goal-link arc PR 1b).
 Neo4j 2026.06.0: with the lock-first `SET`, exactly one writer saw a non-completed prior in
 **40/40** trials. With the identical statement minus that one line, **39/40** trials produced
 two to four such writers. The lock is the mechanism; the `CASE` merges alone are not.
+
+**Amended 2026-12-04 — the teacher review writers read the status under the entry's lock.**
+Three writers decide an entry's status in a statement that writes more than the entry, so they
+are not patches the primitive can carry: `EntryReportBackend.create_report_node` (the report,
+`submitted`/`active` → `completed`), `create_report_and_revised_exercise` (the revision request,
+→ `revision_requested`) and `UserEntryBackend.approve_and_get_linked_kus` (the approval,
+`revision_requested` → `completed`). The migration above never reached them, and each read the
+status in its first `MATCH`, the lock-free compare-and-set this ADR rejects. Each now reads the
+other nodes it needs as before, takes the entry's write lock where its first write was, through
+one fragment (`lock_entry`, `query/cypher/learning_loop_fragments.py`: this ADR's `_sg_lock`
+sentinel, set to a unique token and removed in the same clause), and reads the status once, from
+the entry matched again by uid after the lock. The entry is matched twice because the second
+match is bound after the lock, so no plan can read its status before the lock is held: matched
+once, the revision request's plan read `submission.status` in a `CacheProperties` above the lock
+and filtered on that read (on the test world, before more work was added to it). `tests/integration/test_review_writes_sent_at_once.py`
+pins every writer's plan there, for a learner with no work before it, and after 40 of her
+revision cycles: no operator before the lock reads the status.
+
+Measured on Neo4j 2026.06.0, the first send's statement held open and the second seen waiting
+on it: before, the report twice, the revision request twice, the approval twice and the report
+with the revision request (both orders) each wrote twice — two reports, revisions numbered 1 and
+2, the approval's event and mastery call made twice — and an approval that waited while the
+student deleted the entry still returned a row and published its event for an entry that was
+gone. After, each second send reads the status the first committed and is refused in a
+sequential second send's words, and the approval against a delete returns no row. Twenty pairs
+per writer sent at once through the HTTP doors with nothing held doubled 59 of 60 times before,
+0 of 60 after (the same test module holds the held pairs, their sequential controls, the doors
+and the deletes).
+
+**Why the lock sits at the first write, not the top.** The student's share, unshare and delete
+of the entry take its locks in the other order, so a writer holding the entry's node lock before
+it writes the entry's first edge can deadlock with them, and holding longer deadlocks more often.
+The db hits run under the lock before that edge, at the test world's size and after 40 more of
+the student's revision cycles: `main` 1 and 1 (report), 0 and 0 (revision request), 24 and 24
+(approval, which writes no edge on the entry: to the plan's end); the lock at the top 52 and
+1,832, 95 and 1,872, 138 and 1,914, the supersession guard's scan of the student's entries
+running under it; as built 6 and 6, 5 and 5, 29 and 29. Two hundred pairs sent at once
+deadlocked as follows — the revision request against the student's delete: `main` 0, 1 and 1
+(three runs), the lock at the top 2, as built 0 and 0 (two runs); the report against the
+student's share: `main` 13, 10 and 9, the top 23, as built 17 and 21. With the two statements
+released at the same instant: the revision request against a delete `main` 31, 19 and 28, the
+top 84, as built 32 and 50; the report against a share `main` 11, 12 and 11, the top 41, as built
+23 and 20. The deadlocks are `main`'s classes, with `main`'s cycle and victim (the student's
+statement); the shape built adds none.
+
+**The deadlock rate is accepted as measured.** The report against a share deadlocks about twice
+as often as on `main`, and the revision request against a delete is at `main`'s level unless the
+two are released together. No shape that takes the lock, then reads the status, then writes can
+reach `main`'s single operator between the lock and the first edge — the lock, the sentinel's
+removal, the second match and its filter are the floor. A doubled send leaves a state no order
+of the two leaves (two reports, two revisions, the approval's event and mastery twice); a
+deadlock refuses one student action and leaves nothing. The rate of the deadlock classes is
+decided where they are addressed, not here.
+
+**The cost.** A send the status refuses now pays for the statement's reads before it is refused
+— 160 to 219 db hits at the test world's size and 2,037 to 2,094 after 40 more of the student's
+cycles, where the status in the first `MATCH` refused it for 2 to 13 — a cost accepted for a
+send that is refused. The lock covers what each statement reads of the entry after it; the
+supersession guard (`SUPERSEDED_COPY`) reads the student's other copies before it, which it does
+not cover.
 
 ## Consequences
 

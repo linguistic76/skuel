@@ -447,7 +447,9 @@ or `AI_EVALUATED` (LLM feedback, mastery 0.6, awaiting teacher review).
 (typed `get` + `list_for_submission` — `subject_uid` is projected from the
 `REPORT_FOR` edge, not stored as a node property). Writes flow through
 `EntryReportBackend.create_report_node` (and `create_report_and_revised_exercise` for a
-revision request), which write only for a submission its student owns. Both are reached via `EntryReportService`,
+revision request), which write only for a submission its student owns, and read the
+submission's status only under its write lock (`lock_entry`, taken at the statement's first
+write), so of two sends at once the second is refused as a second send made after the first is. Both are reached via `EntryReportService`,
 the single service entry point (`EntryReportOperations` / `EntryReportBackendOperations`
 protocols in `core/ports/report_protocols.py`).
 
@@ -499,7 +501,7 @@ revision cycle explicitly rather than implicitly.
 - Inherits `UserOwnedEntity` (NOT Curriculum) — needs `user_uid` but not 21 Curriculum fields
 - `ContentOrigin.USER_CREATED` — teacher-authored content targeted at a specific student, not shared curriculum
 - Teacher-owned, student-targeted (student visibility via `student_uid` field)
-- `revision_number` auto-determined per-(exercise, student): `max(existing for the pair) + 1` — never a global per-exercise count (which would number one student's first revision of a shared exercise by the whole classroom's total), and never `len + 1` (which mints duplicate ordinals into gap-numbered chains after deletions), computed by the one writer, the atomic `create_report_and_revised_exercise` Cypher, from the student's own revisions (`RevisedExercise(student_uid)`), each asked whether it revises the exercise: the write reads what that student holds, never the exercise's revisions to the rest of the class, and asks the turn-in whether it fulfils the exercise named, found by its uid
+- `revision_number` auto-determined per-(exercise, student): `max(existing for the pair) + 1` — never a global per-exercise count (which would number one student's first revision of a shared exercise by the whole classroom's total), and never `len + 1` (which mints duplicate ordinals into gap-numbered chains after deletions), computed by the one writer, the single `create_report_and_revised_exercise` statement, from the student's own revisions (`RevisedExercise(student_uid)`), each asked whether it revises the exercise: the write reads what that student holds, never the exercise's revisions to the rest of the class, and asks the turn-in whether it fulfils the exercise named, found by its uid
 - `feedback_points` carries typed `FeedbackPoint` objects (`FeedbackCategory` + free-text detail) — enables pattern tracking across submissions
 - `expected_modality` and `submission_uid` resolved by the write from the original Exercise and the entry
 - `parent_entity_uid` set to `report_uid` at creation — the EntryReport is the direct derivation parent. Mirror of the `RESPONDS_TO_REPORT` graph edge; makes the chain Python-model-readable without a graph query.

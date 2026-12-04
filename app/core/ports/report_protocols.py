@@ -212,7 +212,12 @@ class EntryReportBackendOperations(Protocol):
         ...
 
     async def create_report_node(self, params: dict[str, Any]) -> Result[list[Neo4jProperties]]:
-        """Create EntryReport node, link via REPORT_FOR, share with student, update submission.
+        """Create an EntryReport the submission's student owns, linked by REPORT_FOR, in one statement.
+
+        With ``allowed_from_statuses`` the statement also decides the submission's
+        status: it reads the status under the submission's write lock, so of two
+        reports at once the second reads what the first wrote and is refused
+        (no row). Without it no status is decided and every call writes a report.
 
         The report title is composed at creation from ``params["title_prefix"]``
         plus the report's subject (fulfilled exercise's title, else the
@@ -224,7 +229,11 @@ class EntryReportBackendOperations(Protocol):
     async def create_report_and_revised_exercise(
         self, params: dict[str, Any], re_entity: RevisedExercise
     ) -> Result[list[Neo4jProperties]]:
-        """Atomically create EntryReport + RevisedExercise in one transaction.
+        """Create EntryReport + RevisedExercise and set the submission's status, in one statement.
+
+        All of it is written or none of it. The submission's status is read under
+        the submission's write lock, so of two revision requests at once the
+        second reads what the first wrote and is refused (no row).
 
         The RevisedExercise model is serialized to node properties below the
         hexagonal boundary (adapter-side ``to_neo4j_node``).

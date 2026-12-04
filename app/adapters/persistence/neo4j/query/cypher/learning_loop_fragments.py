@@ -5,7 +5,8 @@ The teacher-side gates are three predicates, each composed, never restated:
 ``asks_teacher`` (an entry asks a teacher — a group request or a direct one,
 ADR-088 §2, §9) with its enumerating twin ``feedback_requests_subquery``, and
 ``in_classroom`` (the student-level gate). ``SUPERSEDED_COPY`` is the queue's
-one supersede rule.
+one supersede rule. ``lock_entry`` is the review writers' one lock: the entry's
+write lock, taken before the statement reads the entry's status.
 
 The "reviewed" badges are derived, never stored (ADR-088 §1, Submit & Share arc
 R2): an entry is *reviewed* when a report with an ``assessment_outcome``
@@ -239,6 +240,36 @@ SUPERSEDED_COPY = f"""EXISTS {{
                AND newer.submitted_from_uid = copy_note
                AND datetime(newer.created_at) > datetime(copy_created_at)))
 }}"""
+
+
+def lock_entry(entry_alias: str) -> str:
+    """Take the entry's write lock, so the statement reads the entry's status under it.
+
+    Composed at the statement's first write, after its reads of other nodes, and
+    followed by a ``WITH`` and a second match of the entry by uid, whose status
+    the statement then reads: the second match is bound after the lock, so no
+    plan can read its status before the lock is held. Of two writes sent at once
+    for one entry, the second waits here until the first commits, then reads
+    what the first committed and is refused as a second write sent after it is.
+    The reads stay before the lock because the lock is held until the statement
+    commits, and a student's share, unshare or delete of the same entry takes
+    the entry's locks in the other order: the longer a review writer holds the
+    entry before it writes the entry's first edge, the more often the two
+    deadlock.
+
+    The sentinel is the status primitive's (``_sg_lock``, ADR-087 Decision 3):
+    set to a unique token, so the write is never elided as a same-value set, and
+    removed in the same clause, so nothing of it is stored whatever the
+    statement then decides. The caller binds ``$lock_token`` (``uuid4().hex``
+    per call).
+
+    The lock covers what is read of the entry after it. The reads before it are
+    not under it: the supersession guard (``SUPERSEDED_COPY``) reads the
+    student's other entries, and a newer copy committed after that read is not
+    seen.
+    """
+    validate_identifier(entry_alias)
+    return f"SET {entry_alias}.`_sg_lock` = $lock_token REMOVE {entry_alias}.`_sg_lock`"
 
 
 def superseded_copy_bindings(entry_alias: str) -> str:

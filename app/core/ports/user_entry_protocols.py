@@ -368,7 +368,10 @@ class UserEntryAssessmentOperations(Protocol):
         """Approve entry, return linked KU UIDs + mastery_impact.
 
         Refused (no row) unless the status guard passes and the copy is not
-        superseded for the approving teacher — decided by the write.
+        superseded for the approving teacher, both read by this statement. The
+        status is read under the entry's write lock, so of two approvals at once
+        the second returns no row, and an entry deleted while an approval waits
+        on it returns none.
         """
         ...
 
