@@ -55,6 +55,7 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
@@ -62,6 +63,7 @@ import pytest_asyncio
 
 from tests.helpers.seed_uids import seed_user_uid
 from tests.helpers.statement_cost import (
+    Measured,
     Profile,
     SentStatement,
     profiles_from_fresh_statistics,
@@ -69,7 +71,6 @@ from tests.helpers.statement_cost import (
 )
 from tests.integration._app_boot import NEEDS_THE_APP
 from tests.integration._exercise_world_rig import Cast, World, exercise_world, run
-from tests.integration._revision_rig import send_revision
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -78,7 +79,7 @@ if TYPE_CHECKING:
 
     from adapters.inbound.fasthtml_types import FastHTMLApp
 
-pytestmark = [pytest.mark.asyncio(loop_scope="session"), NEEDS_THE_APP]
+pytestmark = [NEEDS_THE_APP]
 
 MARK = "zzrevisionkeys"
 CAST = Cast(MARK)
@@ -112,7 +113,11 @@ def _get(who: str, path: str, **params: str) -> Door:
 def _resolve(w: World, value: str) -> str:
     """``{R1}`` names a revision, ``{S1}`` a user and ``{EX1}`` the exercise."""
     names = {**w.revisions, **CAST.uids, "EX1": CAST.ex1}
-    return re.sub(r"\{([^}]+)\}", lambda m: names[m.group(1)], value)
+
+    def named(match: re.Match[str]) -> str:
+        return names[match.group(1)]
+
+    return re.sub(r"\{([^}]+)\}", named, value)
 
 
 def _report_page(who: str, entry: str) -> Door:
@@ -161,50 +166,12 @@ _CONTEXT_REVISIONS = "pending_revised_exercises"
 _EXCHANGE_READ = "AS exercise_removed"
 
 
-@dataclass(frozen=True)
-class Measured:
-    """A door's statements and what each cost before the volume, after it, and after as much
-    again."""
-
-    sent: list[SentStatement]
-    before: list[Profile]
-    after: list[Profile]
-    after_more: list[Profile]
-
-    def grew(self) -> int:
-        """The most any one statement grew: per statement the smaller of what it read more at
-        each step, so it grows only if it reads more after both; then the largest over the
-        door's statements, so a statement that reads more is not hidden by another that the
-        fresh plan made cheaper."""
-        return max(
-            min(a.db_hits - b.db_hits, m.db_hits - a.db_hits)
-            for b, a, m in zip(self.before, self.after, self.after_more, strict=True)
-        )
-
-    def table(self) -> list[tuple[str, int, int, int, tuple[str, ...]]]:
-        return [
-            (" ".join(text.split())[:90], b.db_hits, a.db_hits, m.db_hits, a.leaves)
-            for (text, _), b, a, m in zip(
-                self.sent, self.before, self.after, self.after_more, strict=True
-            )
-        ]
-
-
 @dataclass
 class Costs:
     doors: dict[str, Measured]
     for_student: Measured
     scan_control: tuple[Profile, Profile, Profile]
     revisions: tuple[int, int, int]
-
-
-async def _more(w: World, teacher: str, exercise: str, count: int, name: str) -> None:
-    """Zed hands in ``exercise`` and takes ``count`` revisions from ``teacher``, turning in
-    against each."""
-    newest = await w.hand_in("S10", exercise, f"S10/{name}-0")
-    for i in range(1, count + 1):
-        revision = await send_revision(w.driver, w.clients[teacher], newest, f"{MARK} {name} {i}")
-        newest = await w.hand_in("S10", revision, f"S10/{name}-{i}")
 
 
 _SCAN_CONTROL: SentStatement = (
@@ -238,21 +205,21 @@ async def costs(
             assert added.status_code == 200, added.text
             sent: dict[str, list[SentStatement]] = {}
             for name, door in DOORS.items():
-                response, sent[name] = await statements_sent_by(lambda door=door: door.request(w))
+                response, sent[name] = await statements_sent_by(partial(door.request, w))
                 assert response.status_code == 200, (name, response.text[:300])
-            _, for_student = await statements_sent_by(lambda: FOR_STUDENT.request(w))
+            _, for_student = await statements_sent_by(partial(FOR_STUDENT.request, w))
             idle = await _seed_users_owning_nothing(w)
             try:
                 counted = [await _revision_count(w)]
                 flat = [*(s for statements in sent.values() for s in statements), _SCAN_CONTROL]
                 door_profiles = [await profiles_from_fresh_statistics(w.driver, flat)]
                 for step in ("ex2", "ex2-more"):
-                    await _more(w, "T2", CAST.ex2, MORE_REVISIONS, step)
+                    await w.revision_volume("T2", "S10", CAST.ex2, MORE_REVISIONS, step)
                     counted.append(await _revision_count(w))
                     door_profiles.append(await profiles_from_fresh_statistics(w.driver, flat))
                 student = [await profiles_from_fresh_statistics(w.driver, for_student)]
                 for step in ("ex1", "ex1-more"):
-                    await _more(w, "T", CAST.ex1, MORE_OF_HER_OWN, step)
+                    await w.revision_volume("T", "S10", CAST.ex1, MORE_OF_HER_OWN, step)
                     student.append(await profiles_from_fresh_statistics(w.driver, for_student))
             finally:
                 await run(w.driver, "MATCH (u:User) WHERE u.uid IN $users DELETE u", users=idle)
@@ -275,6 +242,7 @@ async def costs(
             await run(w.driver, "MATCH (g:Group {uid: $uid}) DETACH DELETE g", uid=group)
 
 
+@pytest.mark.asyncio(loop_scope="session")
 async def test_the_app_starts_the_graph_with_both_keys_indexed(skuel_app: FastHTMLApp) -> None:
     """The app's own startup (the schema manager's domain indexes) gives the graph these
     tests read its two indexes: the cost below is measured on the graph the app runs on."""
@@ -290,7 +258,7 @@ async def test_the_app_starts_the_graph_with_both_keys_indexed(skuel_app: FastHT
     assert keys[("student_uid",)] == "ONLINE", keys
 
 
-async def test_the_volume_is_there_and_the_instrument_sees_a_scan_grow(costs: Costs) -> None:
+def test_the_volume_is_there_and_the_instrument_sees_a_scan_grow(costs: Costs) -> None:
     """The instrument's control: forty revisions were added at each step, and a read that scans
     every revision (by a property no index covers) reads at least one more row for each of
     them, after each step."""
@@ -301,14 +269,14 @@ async def test_the_volume_is_there_and_the_instrument_sees_a_scan_grow(costs: Co
 
 
 @pytest.mark.parametrize("door", list(DOORS))
-async def test_a_door_reads_no_more_for_another_teachers_revisions(costs: Costs, door: str) -> None:
+def test_a_door_reads_no_more_for_another_teachers_revisions(costs: Costs, door: str) -> None:
     """No statement the door sends reads more after each forty revisions another teacher sends."""
     measured = costs.doors[door]
 
     assert measured.grew() < MORE_REVISIONS // 4, measured.table()
 
 
-async def test_the_teachers_list_for_a_student_reads_no_more_for_her_revisions_to_others(
+def test_the_teachers_list_for_a_student_reads_no_more_for_her_revisions_to_others(
     costs: Costs,
 ) -> None:
     """Planned among the users who own nothing, the list starts from the student's revisions:
@@ -323,7 +291,7 @@ def _scans_a_revision(leaf: str) -> bool:
 
 
 @pytest.mark.parametrize("door", list(DOORS))
-async def test_no_read_of_a_revision_starts_from_every_revision(costs: Costs, door: str) -> None:
+def test_no_read_of_a_revision_starts_from_every_revision(costs: Costs, door: str) -> None:
     measured = costs.doors[door]
     revision_reads = [i for i, (text, _) in enumerate(measured.sent) if "RevisedExercise" in text]
 
@@ -334,9 +302,7 @@ async def test_no_read_of_a_revision_starts_from_every_revision(costs: Costs, do
 
 
 @pytest.mark.parametrize("door", ["the exchange, the student", "the exchange, the teacher"])
-async def test_the_exchange_reads_no_label_scan_and_not_every_report(
-    costs: Costs, door: str
-) -> None:
+def test_the_exchange_reads_no_label_scan_and_not_every_report(costs: Costs, door: str) -> None:
     measured = costs.doors[door]
     (read,) = [i for i, (text, _) in enumerate(measured.sent) if _EXCHANGE_READ in text]
     leaves = measured.after[read].leaves
@@ -347,7 +313,7 @@ async def test_the_exchange_reads_no_label_scan_and_not_every_report(
     assert not [leaf for leaf in leaves if "(entity_type)" in leaf], leaves
 
 
-async def test_the_next_action_was_a_cold_context_build(costs: Costs) -> None:
+def test_the_next_action_was_a_cold_context_build(costs: Costs) -> None:
     """The user context's submission statement is the one sent by a cold build: the door was
     opened with the context invalidated, so the pin above measured it."""
     sent = costs.doors["the next action (a cold user context)"].sent
@@ -355,7 +321,7 @@ async def test_the_next_action_was_a_cold_context_build(costs: Costs) -> None:
     assert [text for text, _ in sent if _CONTEXT_REVISIONS in text]
 
 
-async def test_the_instruments_patterns_match_what_they_must(costs: Costs) -> None:
+def test_the_instruments_patterns_match_what_they_must(costs: Costs) -> None:
     """The revision-scan pattern catches the control's own scan of every revision, and none of
     the seeks on a revision's index the doors' plans start from."""
     control_leaves = costs.scan_control[1].leaves

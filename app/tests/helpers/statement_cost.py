@@ -26,6 +26,7 @@ from typing import Any
 import pytest
 from neo4j import (
     READ_ACCESS,
+    WRITE_ACCESS,
     AsyncDriver,
     AsyncManagedTransaction,
     AsyncSession,
@@ -85,13 +86,44 @@ async def statements_sent_by[T](
 
 @dataclass(frozen=True)
 class Profile:
-    """One statement's profiled run: its db hits, summed over its plan, and the operators its
-    plan starts from (``NodeIndexSeek``, ``NodeByLabelScan``, ...) with their details. A
-    statement that writes is not run again: ``wrote``, no db hits and no leaves."""
+    """One statement's profiled run: its db hits, summed over its plan, the operators its plan
+    starts from (``NodeIndexSeek``, ``NodeByLabelScan``, ...) with their details, and the rows
+    it returned. A statement that writes, sent in a read transaction, is not run again:
+    ``wrote``, no db hits and no leaves."""
 
     db_hits: int
     leaves: tuple[str, ...]
     wrote: bool = False
+    rows: int = 0
+
+
+@dataclass(frozen=True)
+class Measured:
+    """A read's statements and what each cost before a volume, after it, and after as much
+    again."""
+
+    sent: list[SentStatement]
+    before: list[Profile]
+    after: list[Profile]
+    after_more: list[Profile]
+
+    def grew(self) -> int:
+        """The most any one statement grew: per statement the smaller of what it read more at
+        each step, so it grows only if it reads more after both; then the largest over the
+        door's statements, so a statement that reads more is not hidden by another that the
+        fresh plan made cheaper."""
+        return max(
+            min(a.db_hits - b.db_hits, m.db_hits - a.db_hits)
+            for b, a, m in zip(self.before, self.after, self.after_more, strict=True)
+        )
+
+    def table(self) -> list[tuple[str, int, int, int, tuple[str, ...]]]:
+        return [
+            (" ".join(text.split())[:90], b.db_hits, a.db_hits, m.db_hits, a.leaves)
+            for (text, _), b, a, m in zip(
+                self.sent, self.before, self.after, self.after_more, strict=True
+            )
+        ]
 
 
 # The server's refusal of a write in a read transaction.
@@ -106,15 +138,22 @@ async def profile(
     driver: AsyncDriver,
     statement: str,
     parameters: dict[str, Any],  # boundary: whatever parameters the read sent
+    *,
+    write: bool = False,
 ) -> Profile:
     """Plan ``statement`` afresh from the statistics the server holds, run it under
     ``PROFILE`` with ``parameters`` in a read transaction that is rolled back, and return what it
-    cost. The server refuses a write there, so a statement that writes is never sent twice."""
-    async with driver.session(default_access_mode=READ_ACCESS) as session:
+    cost. The server refuses a write there, so a statement that writes is never sent twice.
+
+    ``write`` profiles a statement that writes, in a write transaction that is rolled back: the
+    caller points its parameters at nodes it may write over and at uids no node holds, since
+    the statement runs in full before the rollback."""
+    mode = WRITE_ACCESS if write else READ_ACCESS
+    async with driver.session(default_access_mode=mode) as session:
         transaction = await session.begin_transaction()
         try:
             result = await transaction.run("CYPHER replan=force PROFILE " + statement, parameters)
-            await result.data()
+            returned = await result.data()
             plan = (await result.consume()).profile
             assert plan is not None, f"the server returned no profile for {statement[:80]!r}"
         except ClientError as refused:
@@ -131,6 +170,7 @@ async def profile(
             for op in operators
             if not op.get("children")
         ),
+        rows=len(returned),
     )
 
 
