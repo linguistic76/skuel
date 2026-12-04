@@ -549,7 +549,9 @@ holding the work through a group is told "Only this exercise's teacher can reque
 The review page shows the same sentence in place of the form (`revision_refusal`), and the write
 statement re-decides both rules. Teacher-facing *reads* are
 scoped beyond the role gate (#887 class): `/chain` to the requesting teacher's classrooms,
-`/for-student` to revisions the requesting teacher owns.
+`/for-student` to revisions the requesting teacher owns. `/for-student` reads the revisions
+addressed to the student and keeps the ones the teacher owns, so it seeks
+`RevisedExercise(student_uid)` whatever the teacher owns; no page calls it.
 
 **Student discovery:** the revision write records the student it is addressed to as
 `student_uid`, and the reads that give the revision to that student key on it: its search and

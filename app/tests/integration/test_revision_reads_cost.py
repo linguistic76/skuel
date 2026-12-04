@@ -30,6 +30,17 @@ twenty revisions to Zed on EX1, her own revisions to another student. A door tha
 them is pinned; what a read costs for its own teacher's requests or its own exercise's
 revisions is not measured here. Every test here reads the world after the volume: the module
 adds it once.
+
+From the first profile to the last the graph also holds twenty users who own nothing. A
+planner given a statement it may start from a teacher or from a revision index weighs the
+revisions one user owns on average (every revision owned, over every user) against the
+revisions one student is addressed to; users who own nothing lower the first, so starting from
+the teacher looks cheaper than it is for a teacher who owns every revision she sent. The world
+alone (22 users) does not tip it; once the teacher has sent her twenty, six more users tip it
+(eight before), and six is what the whole suite's graph holds by this module's turn (users
+earlier modules leave). Twenty puts the module, run alone, past that edge on both profiles, so
+the teacher's list for one student is pinned under the statistics a graph whose users mostly
+own no revision gives the planner.
 """
 
 from __future__ import annotations
@@ -42,6 +53,7 @@ from typing import TYPE_CHECKING
 import pytest
 import pytest_asyncio
 
+from tests.helpers.seed_uids import seed_user_uid
 from tests.helpers.statement_cost import (
     Profile,
     SentStatement,
@@ -69,6 +81,8 @@ MORE_REVISIONS = 40
 #: revisions the teacher sends another student, before the teacher's list for one student is
 #: profiled again
 MORE_OF_HER_OWN = 20
+#: users who own nothing, in the graph from the first profile to the last (the module docstring)
+USERS_OWNING_NOTHING = 20
 
 
 @dataclass(frozen=True)
@@ -186,6 +200,12 @@ async def _revision_count(w: World) -> int:
     return int((await run(w.driver, "MATCH (r:RevisedExercise) RETURN count(r) AS n"))[0]["n"])
 
 
+async def _seed_users_owning_nothing(w: World) -> list[str]:
+    users: list[str] = [seed_user_uid(f"{MARK}idle{i}") for i in range(USERS_OWNING_NOTHING)]
+    await run(w.driver, "UNWIND $users AS uid CREATE (:User {uid: uid, title: uid})", users=users)
+    return users
+
+
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
 async def costs(
     skuel_app: FastHTMLApp, tmp_path_factory: pytest.TempPathFactory
@@ -204,15 +224,19 @@ async def costs(
                 response, sent[name] = await statements_sent_by(lambda door=door: door.request(w))
                 assert response.status_code == 200, (name, response.text[:300])
             _, for_student = await statements_sent_by(lambda: FOR_STUDENT.request(w))
-            counted = [await _revision_count(w)]
-            flat = [*(s for statements in sent.values() for s in statements), _SCAN_CONTROL]
-            before = await profiles_from_fresh_statistics(w.driver, flat)
-            await _more(w, "T2", CAST.ex2, MORE_REVISIONS, "ex2")
-            counted.append(await _revision_count(w))
-            after = await profiles_from_fresh_statistics(w.driver, flat)
-            student_before = await profiles_from_fresh_statistics(w.driver, for_student)
-            await _more(w, "T", CAST.ex1, MORE_OF_HER_OWN, "ex1")
-            student_after = await profiles_from_fresh_statistics(w.driver, for_student)
+            idle = await _seed_users_owning_nothing(w)
+            try:
+                counted = [await _revision_count(w)]
+                flat = [*(s for statements in sent.values() for s in statements), _SCAN_CONTROL]
+                before = await profiles_from_fresh_statistics(w.driver, flat)
+                await _more(w, "T2", CAST.ex2, MORE_REVISIONS, "ex2")
+                counted.append(await _revision_count(w))
+                after = await profiles_from_fresh_statistics(w.driver, flat)
+                student_before = await profiles_from_fresh_statistics(w.driver, for_student)
+                await _more(w, "T", CAST.ex1, MORE_OF_HER_OWN, "ex1")
+                student_after = await profiles_from_fresh_statistics(w.driver, for_student)
+            finally:
+                await run(w.driver, "MATCH (u:User) WHERE u.uid IN $users DELETE u", users=idle)
             doors: dict[str, Measured] = {}
             at = 0
             for name, statements in sent.items():
@@ -264,6 +288,8 @@ async def test_a_door_reads_no_more_for_another_teachers_revisions(costs: Costs,
 async def test_the_teachers_list_for_a_student_reads_no_more_for_her_revisions_to_others(
     costs: Costs,
 ) -> None:
+    """Planned among the users who own nothing, the list starts from the student's revisions:
+    the twenty the teacher sends another student are never read."""
     measured = costs.for_student
 
     assert measured.grew() < MORE_OF_HER_OWN // 4, measured.table()

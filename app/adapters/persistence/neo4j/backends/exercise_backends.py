@@ -556,7 +556,16 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
     async def list_for_student(
         self, student_uid: str, teacher_uid: str | None = None
     ) -> Result[list[RevisedExercise]]:
-        """List revised exercises targeting a specific student.
+        """List revised exercises targeting a specific student, newest first.
+
+        Both branches start from the revisions addressed to the student (a seek on the
+        ``RevisedExercise(student_uid)`` index). With a teacher, each of those is then kept
+        only if the teacher owns it: the statement matches the revision alone and asks the
+        ownership of each one, so its plan has no second place to start. Its cost follows the
+        revisions addressed to the student, whoever sent them, never what the teacher owns. A
+        pattern from the teacher's node to the revision would give the planner a second start:
+        on a graph with many users who own little, it starts from the teacher and reads
+        everything she owns.
 
         Args:
             student_uid: The student whose revisions to list
@@ -567,7 +576,8 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
         """
         if teacher_uid:
             query = f"""
-            MATCH (u:User {{uid: $teacher_uid}})-[:{RelationshipName.OWNS.value}]->(re:RevisedExercise {{student_uid: $student_uid}})
+            MATCH (re:RevisedExercise {{student_uid: $student_uid}})
+            WHERE EXISTS {{ (:User {{uid: $teacher_uid}})-[:{RelationshipName.OWNS.value}]->(re) }}
             RETURN re
             ORDER BY datetime(re.created_at) DESC
             """

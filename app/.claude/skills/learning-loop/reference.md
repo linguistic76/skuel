@@ -699,7 +699,10 @@ enables student notification and learning loop progression tracking.
 - **No CRUD routes:** nothing creates, edits or deletes a revision through
   `/api/revised-exercises` (N2); the routes there are reads.
 - **List for student (teacher route):** `list_for_student(student_uid, teacher_uid=)` scopes
-  results to revisions owned by the requesting teacher, preventing cross-teacher leakage.
+  results to revisions owned by the requesting teacher, preventing cross-teacher leakage. It
+  reads the student's revisions (a seek on `RevisedExercise(student_uid)`) and keeps those the
+  teacher owns, never everything the teacher owns; no page calls its route
+  (`GET /api/revised-exercises/for-student`).
 - **Student access:** a revision is addressed to its student by `student_uid`, and its search
   and by-uid read answer its owner and its addressee (`SearchVisibility.OWNER_OR_ADDRESSEE`,
   ADR-085 §2). The write also creates a `SHARES_WITH {role: 'student'}` from the student to the
