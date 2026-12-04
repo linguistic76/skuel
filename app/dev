@@ -430,7 +430,7 @@ case "$1" in
     echo "  ./dev test-integration  - Integration tests (local Docker Neo4j)"
     echo "  ./dev test-unit         - Unit tests — fast CI tier (no Docker; parallel, up to 8 xdist workers) [FASTEST]"
     echo "  ./dev test-js           - JS tests — vitest over static/js/ (npm run test:js)"
-    echo "  ./dev test-quick        - Integration tier + auth / error-handling unit files (~3 min, Docker)"
+    echo "  ./dev test-quick        - Integration tier + auth / error-handling unit files (15–30 min, Docker)"
     echo "  Flags forward: the pytest arms take --cov (coverage, opt-in), -k EXPR, -x, --tb=short; test-unit takes -n N (workers; -n 0 = serial); test-js takes vitest's"
     echo "  ./dev coverage-summary  - Coverage gap picture from a --cov run's coverage.json (three tables; [path])"
     echo ""

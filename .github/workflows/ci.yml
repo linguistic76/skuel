@@ -13,7 +13,7 @@ name: CI
 # 10 min for the rest), so a hung step — a stalled runner, a network fetch that
 # never returns, a test that waits forever — frees its runner in minutes rather
 # than at GitHub's 360-minute default. The test tiers' budgets are their own:
-# unit_tests 20, integration_tests 25. A job that outgrows its budget is
+# unit_tests 20, integration_tests 60. A job that outgrows its budget is
 # re-measured, not re-tried.
 
 on:
@@ -936,7 +936,13 @@ jobs:
       needs.changes.outputs.py == 'true' || needs.changes.outputs.cypher == 'true'
       || needs.changes.outputs.neo4j_config == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25  # testcontainer startup can hang on daemon issues; suite itself is ~2-4 min
+    # The suite takes about 14 to 27 minutes on a runner. The budget is for a
+    # hang outside a test function: a testcontainer start that hangs on the
+    # Docker daemon, a fixture that never returns. A test whose body hangs
+    # fails at pytest-timeout's 120 s (pyproject.toml; a fixture is not under
+    # that ceiling) and `-x` ends the run at that failure, so the budget is a
+    # little over twice the slowest run rather than the header's 3x.
+    timeout-minutes: 60
     # Pin every uv command in this job to the committed lock (see the mypy job
     # for the full note). `uv run` re-locks just like `uv sync`, so the flag on
     # the install step alone would not hold. Not set on dep_audit.

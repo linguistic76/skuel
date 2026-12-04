@@ -111,12 +111,18 @@ documentation_metrics (push to main only)         gate ── "CI Gate" (require
 - **Every job in every workflow carries `timeout-minutes`** — ≈3× the slowest of
   its recent durations, with a floor (5 min for a job that installs nothing —
   `changes`, `gate`, the three `github-script`-only workflows; 10 min for the
-  rest; `unit_tests` 20, `integration_tests` 25, the composed run its own), so a
-  hung step frees its runner in minutes instead of GitHub's 360-minute default.
-  The scheduled workflows sit at the 10-minute floor (`mypy-suppressions` and
-  `weekly-janitor` run 2–3 min; `dependency-audit` ~20 s). Inside the test jobs,
-  pytest-timeout's 120 s per-test ceiling (`pyproject.toml`) fails a hung test
-  long before the job budget does.
+  rest), so a hung step frees its runner in minutes instead of GitHub's
+  360-minute default. The test tiers' budgets are their own: `unit_tests` 20,
+  `integration_tests` 60, the composed run its own. `integration_tests` takes
+  about 14 to 27 minutes on a runner, and its budget, a little over twice the
+  slowest run, is for a hang outside a test function: a testcontainer start
+  that hangs on the Docker daemon, a fixture that never returns. The other
+  scheduled workflows sit at the 10-minute floor (`mypy-suppressions` and
+  `weekly-janitor` run 2–3 min; `dependency-audit` ~20 s). Inside `unit_tests`
+  and `integration_tests`, pytest-timeout's 120 s ceiling (`pyproject.toml`)
+  fails a test whose body hangs, and `-x` ends the run at that failure; a
+  fixture is not under that ceiling (`timeout_func_only`), so a hang in one
+  runs to the job budget.
 - **`gate` ("CI Gate")** always runs and passes only when every required job's
   result is `success` or `skipped`; any other value fails, naming the job and
   the literal result. An allow-list, deliberately: the old deny-list over

@@ -77,13 +77,13 @@ jobs:
   composed:
     name: Composed session (unit + integration, with coverage)
     runs-on: ubuntu-latest
-    # The session step below carries its own budget (30 min, ≈3× its measured
-    # ~10 min); this is that budget plus the setup ahead of it and the
-    # reporting behind it. A JOB budget cancels every remaining step, so it
-    # must never be the one that fires on a hung session — the issue and the
-    # artifacts are steps too. A job that outgrows its budget is re-measured,
-    # not re-tried.
-    timeout-minutes: 35
+    # The session step below carries its own budget (75 min; the session takes
+    # about 22 to 28 minutes); this is that budget plus the setup ahead of it
+    # and the reporting behind it. A JOB budget cancels every remaining step,
+    # so it must never be the one that fires on a hung session — the issue and
+    # the artifacts are steps too. A job that outgrows its budget is
+    # re-measured, not re-tried.
+    timeout-minutes: 80
     # UV_FROZEN pins every uv command to the committed lock — the session runs
     # via `uv run`, and run_tests.py spawns `uv run pytest` underneath, which
     # inherits the env (see ci.yml's mypy job for the full note). Safe here:
@@ -133,18 +133,19 @@ jobs:
       # artifacts below still run; the LAST step fails the job on it. Every
       # non-zero code stays red — including 5, "no tests collected", which a
       # broken collection path would produce and which must never read green.
-      # The step budget, not the job budget, is what catches a hung session:
-      # ≈3× the measured ~10 min (13k tests, serial, with coverage), per
-      # ci.yml's header policy. pytest-timeout's 120 s per-test ceiling
-      # (pyproject.toml) fails a hung TEST long before this does; this is for
-      # what pytest-timeout cannot charge — a container start that never
-      # returns, a stalled runner. A step that times out FAILS (outcome
-      # `failure`, no exit code written), the issue step below still runs and
-      # says the session was killed at its budget, and the rest of the job
-      # stays alive to report it.
+      # The step budget, not the job budget, is what catches a hung session.
+      # The session takes about 22 to 28 minutes (serial, with coverage), and
+      # it holds the whole integration tier, so its budget is that tier's own
+      # in ci.yml (60) with the unit tier on top, rather than ci.yml's 3x.
+      # pytest-timeout's 120 s per-test ceiling (pyproject.toml) fails a hung
+      # TEST long before this does; this is for what pytest-timeout cannot
+      # charge — a container start that never returns, a stalled runner. A
+      # step that times out FAILS (outcome `failure`, no exit code written),
+      # the issue step below still runs and says the session was killed at its
+      # budget, and the rest of the job stays alive to report it.
       - name: Run the composed test session
         id: tests
-        timeout-minutes: 30
+        timeout-minutes: 75
         working-directory: app
         run: |
           # Actions runs this under `bash -e`, so capture with `|| rc=$?` rather
