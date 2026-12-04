@@ -43,13 +43,17 @@ import re
 from collections import Counter
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 import pytest
 import pytest_asyncio
 from neo4j import WRITE_ACCESS
 
+from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
+from core.models.enums.learning_enums import MasteryImpact
 from core.models.enums.user_enums import UserRole
+from core.models.type_hints import UserUID
+from core.ports.base_protocols import QueryExecutor
 from core.utils.result_simplified import Result
 from tests.integration._activity_link_rig import sync_vault, touch_forward
 from tests.integration._app_boot import NEEDS_THE_APP
@@ -57,11 +61,19 @@ from tests.integration._exercise_world_rig import Cast, World, exercise_world, r
 from tests.integration._revision_rig import send_revision
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable
+    from collections.abc import AsyncIterator, Callable, Coroutine
+    from contextlib import AbstractAsyncContextManager
+
+    from neo4j import AsyncResult, AsyncSession, ResultSummary
 
     from adapters.inbound.fasthtml_types import FastHTMLApp
+    from core.events.base import BaseEvent
 
 pytestmark = [NEEDS_THE_APP]
+
+#: A statement's parameters and rows, as `QueryExecutor.execute_query` takes and answers them.
+type _Params = dict[str, Any]  # boundary: Cypher parameters, any value the driver takes
+type _Rows = list[dict[str, Any]]  # boundary: Cypher rows, any value the driver answers
 
 MARK = "zzreviewonce"
 CAST = Cast(MARK, extra={"S20": "Fay"})
@@ -102,42 +114,61 @@ async def world(
 class _Canned:
     """The AI report's LLM, answering at once."""
 
-    async def generate(self, **_kwargs: Any) -> Result[str]:
+    async def generate(self, **_kwargs: object) -> Result[str]:
         return Result.ok(f"{MARK} canned feedback")
 
 
-def _sends(w: World) -> dict[str, tuple[Any, Callable[[str], Awaitable[Any]]]]:
-    """writer -> (the backend its statement goes through, the service call a door makes).
-    T is EX1's teacher; T2 is asked by the turn-in's request to a group T2 owns."""
+def _answer[T](result: Result[T], entry: str) -> str:
+    """A service call's answer in words: ``ok``, or the error's category and message."""
+    if result.is_ok:
+        return "ok"
+    error = result.expect_error()
+    return f"{error.category.value}: {error.message.replace(entry, '<entry>')}"
+
+
+def _queries(backend: object) -> QueryExecutor:
+    """The backend a writer's statement goes through: the pairs hold its ``execute_query``."""
+    assert isinstance(backend, QueryExecutor), backend
+    return backend
+
+
+def _sends(
+    w: World,
+) -> dict[str, tuple[QueryExecutor, Callable[[str], Coroutine[None, None, str]]]]:
+    """writer -> (the backend its statement goes through, the service call a door makes,
+    answered in words). T is EX1's teacher; T2 is asked by the turn-in's request to a group
+    T2 owns."""
     review, reports = w.services.teacher_review, w.services.entry_report
     teacher = CAST.uids["T"]
 
-    async def report(entry: str) -> Any:
-        return await review.submit_report(entry, teacher, f"{MARK} report")
+    async def report(entry: str) -> str:
+        return _answer(await review.submit_report(entry, teacher, f"{MARK} report"), entry)
 
-    async def group_teachers_report(entry: str) -> Any:
-        return await review.submit_report(entry, CAST.uids["T2"], f"{MARK} group report")
+    async def group_teachers_report(entry: str) -> str:
+        sent = await review.submit_report(entry, CAST.uids["T2"], f"{MARK} group report")
+        return _answer(sent, entry)
 
-    async def revision(entry: str) -> Any:
-        return await review.request_revision(entry, teacher, f"{MARK} revision", [], None)
+    async def revision(entry: str) -> str:
+        sent = await review.request_revision(entry, teacher, f"{MARK} revision", [], None)
+        return _answer(sent, entry)
 
-    async def approval(entry: str) -> Any:
-        return await review.approve_report(entry, teacher)
+    async def approval(entry: str) -> str:
+        return _answer(await review.approve_report(entry, teacher), entry)
 
-    async def ai_report(entry: str) -> Any:
+    async def ai_report(entry: str) -> str:
         admitted = await reports.admit_report(
             entry, CAST.ex1, caller_uid=CAST.uids[STUDENT], caller_role=UserRole.MEMBER
         )
         if admitted.is_error:
-            return admitted
-        return await reports.generate_report(admitted.value)
+            return _answer(admitted, entry)
+        return _answer(await reports.generate_report(admitted.value), entry)
 
     return {
-        "report": (review.report_backend, report),
-        "group teacher's report": (review.report_backend, group_teachers_report),
-        "revision": (review.report_backend, revision),
-        "approval": (review.user_entry_backend, approval),
-        "ai report": (reports.backend, ai_report),
+        "report": (_queries(review.report_backend), report),
+        "group teacher's report": (_queries(review.report_backend), group_teachers_report),
+        "revision": (_queries(review.report_backend), revision),
+        "approval": (_queries(review.user_entry_backend), approval),
+        "ai report": (_queries(reports.backend), ai_report),
     }
 
 
@@ -145,7 +176,7 @@ class _Held:
     """The first statement holding ``phrase`` runs in a write transaction kept open until
     ``release`` is set; every other statement passes through."""
 
-    def __init__(self, w: World, backend: Any, phrase: str) -> None:
+    def __init__(self, w: World, backend: QueryExecutor, phrase: str) -> None:
         self.w, self.backend, self.phrase = w, backend, phrase
         self.ran = asyncio.Event()
         self.release = asyncio.Event()
@@ -155,7 +186,7 @@ class _Held:
     async def patched(self) -> AsyncIterator[None]:
         original = self.backend.execute_query
 
-        async def execute_query(query: str, params: dict[str, Any] | None = None) -> Any:
+        async def execute_query(query: str, params: _Params | None = None) -> Result[_Rows]:
             if self.phrase not in query or self.taken:
                 return await original(query, params)
             self.taken = True
@@ -179,7 +210,8 @@ class _HeldDelete:
     ``release`` is set (the delete runs through ``self.driver.session()``, not
     ``execute_query``)."""
 
-    def __init__(self, backend: Any) -> None:
+    def __init__(self, backend: object) -> None:
+        assert isinstance(backend, UniversalNeo4jBackend), backend
         self.backend = backend
         self.ran = asyncio.Event()
         self.release = asyncio.Event()
@@ -189,17 +221,24 @@ class _HeldDelete:
         real, held = self.backend.driver, self
 
         class _Summary:
-            def __init__(self, summary: Any) -> None:
+            """The held delete's result: the delete reads only its summary."""
+
+            def __init__(self, summary: ResultSummary) -> None:
                 self.summary = summary
 
-            async def consume(self) -> Any:
+            async def consume(self) -> ResultSummary:
                 return self.summary
 
         class _Session:
-            def __init__(self, inner: Any) -> None:
+            def __init__(self, inner: AsyncSession) -> None:
                 self.inner = inner
 
-            async def run(self, query: str, params: dict[str, Any] | None = None, **kw: Any) -> Any:
+            async def run(
+                self,
+                query: str,
+                params: _Params | None = None,
+                **kw: Any,  # boundary: forwarded to the driver's `run` as it takes them
+            ) -> AsyncResult | _Summary:
                 if "DETACH DELETE n" not in query or held.ran.is_set():
                     return await self.inner.run(query, params, **kw)
                 tx = await self.inner.begin_transaction()
@@ -211,11 +250,14 @@ class _HeldDelete:
                 await tx.commit()
                 return _Summary(summary)
 
-            def __getattr__(self, name: str) -> Any:
+            def __getattr__(self, name: str) -> object:
                 return getattr(self.inner, name)
 
         class _Driver:
-            def session(self, **kwargs: Any) -> Any:
+            def session(
+                self,
+                **kwargs: Any,  # boundary: forwarded to the driver's `session` as it takes them
+            ) -> AbstractAsyncContextManager[_Session]:
                 @asynccontextmanager
                 async def opened() -> AsyncIterator[_Session]:
                     async with real.session(**kwargs) as inner:
@@ -223,7 +265,7 @@ class _HeldDelete:
 
                 return opened()
 
-            def __getattr__(self, name: str) -> Any:
+            def __getattr__(self, name: str) -> object:
                 return getattr(real, name)
 
         with pytest.MonkeyPatch.context() as patch:
@@ -231,7 +273,7 @@ class _HeldDelete:
             yield
 
 
-async def _waits(w: World, phrase: str, second: asyncio.Task[Any]) -> bool:
+async def _waits(w: World, phrase: str, second: asyncio.Task[str]) -> bool:
     """Whether the server shows a statement holding ``phrase`` waiting on a lock before
     ``second`` finishes (polled for up to ten seconds)."""
     for _ in range(200):
@@ -263,14 +305,26 @@ class _Calls:
         mastery = self.w.services.teacher_review.report_mastery_service
         publish, propagate = bus.publish_async, mastery.propagate_mastery
 
-        async def publish_async(event: Any) -> None:
+        async def publish_async(event: BaseEvent) -> None:
             if type(event).__name__ in COUNTED_EVENTS:
                 self.events[type(event).__name__] += 1
             await publish(event)
 
-        async def propagate_mastery(**kwargs: Any) -> Any:
+        async def propagate_mastery(
+            submission_uid: str,
+            user_uid: UserUID,
+            linked_ku_uids: list[str],
+            mastery_impact: MasteryImpact,
+            method: str,
+        ) -> Result[int]:
             self.mastery += 1
-            return await propagate(**kwargs)
+            return await propagate(
+                submission_uid=submission_uid,
+                user_uid=user_uid,
+                linked_ku_uids=linked_ku_uids,
+                mastery_impact=mastery_impact,
+                method=method,
+            )
 
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(bus, "publish_async", publish_async)
@@ -347,7 +401,27 @@ async def _turn_in(
     return _TurnIn(entry, ku, int(rows[0]["base"]))
 
 
-async def _holds(w: World, turn_in: _TurnIn) -> dict[str, Any]:
+class _Holds(TypedDict, total=False):
+    """What the graph holds for a turn-in; a deleted one holds no sentinel and no mastery."""
+
+    status: str
+    sentinels: list[str]
+    reports: list[str]
+    revisions: list[int]
+    mastered: int
+
+
+class _Outcome(TypedDict):
+    """Two review writes: their answers in words, what the graph then holds for the turn-in,
+    the events published and the mastery calls made."""
+
+    answers: list[str]
+    holds: _Holds
+    events: Counter[str]
+    mastery: int
+
+
+async def _holds(w: World, turn_in: _TurnIn) -> _Holds:
     """What the graph holds for the turn-in: its status, its reports' outcomes, the revisions
     the writes under test sent on it (numbered from the student's highest before them), the
     student's mastery of its Ku, and any property of the entry whose name starts with an
@@ -371,31 +445,27 @@ async def _holds(w: World, turn_in: _TurnIn) -> dict[str, Any]:
         student=CAST.uids[STUDENT],
         ku=turn_in.ku,
     )
-    held: dict[str, Any] = dict(rows[0]) if rows else {"status": "<deleted>"}
-    for key in ("reports", "revisions"):
-        held[key] = sorted(held.get(key) or [])
-    return held
-
-
-def _answer(result: Any, entry: str) -> str:
-    if result.is_ok:
-        return "ok"
-    error = result.expect_error()
-    return f"{error.category.value}: {error.message.replace(entry, '<entry>')}"
+    if not rows:
+        return {"status": "<deleted>", "reports": [], "revisions": []}
+    row = rows[0]
+    return {
+        "status": str(row["status"]),
+        "sentinels": [str(key) for key in row["sentinels"]],
+        "reports": sorted(str(outcome) for outcome in row["reports"] or []),
+        "revisions": sorted(int(number) for number in row["revisions"] or []),
+        "mastered": int(row["mastered"]),
+    }
 
 
 async def _one_after_the_other(
     w: World, first: str, second: str, revision_requested: bool
-) -> dict[str, Any]:
+) -> _Outcome:
     sends = _sends(w)
     turn_in = await _turn_in(w, revision_requested, _TWO in (first, second))
     entry = turn_in.entry
     calls = _Calls(w)
     async with calls.recording():
-        answers = [
-            _answer(await sends[first][1](entry), entry),
-            _answer(await sends[second][1](entry), entry),
-        ]
+        answers = [await sends[first][1](entry), await sends[second][1](entry)]
     return {
         "answers": answers,
         "holds": await _holds(w, turn_in),
@@ -404,19 +474,19 @@ async def _one_after_the_other(
     }
 
 
-async def _at_once(w: World, first: str, second: str, revision_requested: bool) -> dict[str, Any]:
+async def _at_once(w: World, first: str, second: str, revision_requested: bool) -> _Outcome:
     sends = _sends(w)
     turn_in = await _turn_in(w, revision_requested, _TWO in (first, second))
     entry = turn_in.entry
     calls = _Calls(w)
     held = _Held(w, sends[first][0], STATEMENT[first])
     async with calls.recording(), held.patched():
-        one: asyncio.Task[Any] = asyncio.create_task(sends[first][1](entry))
+        one = asyncio.create_task(sends[first][1](entry))
         await asyncio.wait_for(held.ran.wait(), 30)
-        two: asyncio.Task[Any] = asyncio.create_task(sends[second][1](entry))
+        two = asyncio.create_task(sends[second][1](entry))
         waited = await _waits(w, STATEMENT[second], two)
         held.release.set()
-        answers = [_answer(await one, entry), _answer(await two, entry)]
+        answers = [await one, await two]
     assert waited, (
         f"the second {second} did not wait on the first {first}: the pair was not at once"
     )
@@ -462,14 +532,14 @@ def _in_order(plan: Any) -> list[tuple[str, str, int]]:  # boundary: the driver'
     return [*ran, (kind, details, int(plan.get("dbHits", 0)))]
 
 
-async def _statement(w: World, writer: str, entry: str) -> tuple[str, dict[str, Any]]:
+async def _statement(w: World, writer: str, entry: str) -> tuple[str, _Params]:
     """The writer's statement and parameters as its door's service call sends them; the
     backend answers no row, so nothing is written."""
     backend, call = _sends(w)[writer]
-    sent: list[tuple[str, dict[str, Any]]] = []
+    sent: list[tuple[str, _Params]] = []
     original = backend.execute_query
 
-    async def execute_query(query: str, params: dict[str, Any] | None = None) -> Any:
+    async def execute_query(query: str, params: _Params | None = None) -> Result[_Rows]:
         if STATEMENT[writer] in query:
             sent.append((query, dict(params or {})))
             return Result.ok([])
@@ -696,7 +766,7 @@ async def test_a_write_waiting_on_an_entry_its_student_deletes_takes_nothing(
             w.services.user_entry.delete_entry(entry, CAST.uids[STUDENT])
         )
         await asyncio.wait_for(held.ran.wait(), 30)
-        writing: asyncio.Task[Any] = asyncio.create_task(_sends(w)[writer][1](entry))
+        writing = asyncio.create_task(_sends(w)[writer][1](entry))
         waited = await _waits(w, STATEMENT[writer], writing)
         held.release.set()
         deleted = await deleting
