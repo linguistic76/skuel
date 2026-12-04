@@ -936,7 +936,7 @@ jobs:
       needs.changes.outputs.py == 'true' || needs.changes.outputs.cypher == 'true'
       || needs.changes.outputs.neo4j_config == 'true'
     runs-on: ubuntu-latest
-    # The suite takes about 14 to 27 minutes on a runner. The budget is for a
+    # The suite takes about 14 to 28 minutes on a runner. The budget is for a
     # hang outside a test function: a testcontainer start that hangs on the
     # Docker daemon, a fixture that never returns. A test whose body hangs
     # fails at pytest-timeout's 120 s (pyproject.toml; a fixture is not under

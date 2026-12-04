@@ -274,7 +274,7 @@ CI (`.github/workflows/ci.yml`, both jobs path-gated on Python changes) runs:
 
 Every CI job carries a `timeout-minutes` budget (≈3× its measured duration; the test
 tiers' budgets are their own, 20 and 60 min, with `integration_tests` taking about 14 to
-27 minutes on a runner), so a hung job frees its runner in minutes. Inside either job, a
+28 minutes on a runner), so a hung job frees its runner in minutes. Inside either job, a
 test whose *body* hangs fails earlier, at pytest-timeout's 120 s ceiling, and `-x` ends
 the run there; a fixture is not under that ceiling, so a hang in one runs to the job
 budget.

@@ -114,7 +114,7 @@ documentation_metrics (push to main only)         gate ── "CI Gate" (require
   rest), so a hung step frees its runner in minutes instead of GitHub's
   360-minute default. The test tiers' budgets are their own: `unit_tests` 20,
   `integration_tests` 60, the composed run its own. `integration_tests` takes
-  about 14 to 27 minutes on a runner, and its budget, a little over twice the
+  about 14 to 28 minutes on a runner, and its budget, a little over twice the
   slowest run, is for a hang outside a test function: a testcontainer start
   that hangs on the Docker daemon, a fixture that never returns. The other
   scheduled workflows sit at the 10-minute floor (`mypy-suppressions` and
