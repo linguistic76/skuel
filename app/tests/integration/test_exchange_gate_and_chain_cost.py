@@ -1,8 +1,9 @@
 """The exchange gate, a student's revision chain and the revision writer read what the student holds
 =================================================================================================
 
-Three reads used to find their answer among the work of everyone a teacher teaches, or everyone
-an exercise has; each is now entered from the student:
+Three reads answer a question about one student. Each is entered from the student, so it reads
+what that student holds, never the work of everyone a teacher teaches or everyone an exercise
+has:
 
 - the exchange gate (``exchange_authority``): the student is in the teacher's classroom, or
   filed a feedback request with her directly. Whether he filed with her is read from his own
@@ -41,6 +42,7 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -64,7 +66,7 @@ if TYPE_CHECKING:
 
     from adapters.inbound.fasthtml_types import FastHTMLApp
 
-pytestmark = [pytest.mark.asyncio(loop_scope="session"), NEEDS_THE_APP]
+pytestmark = [NEEDS_THE_APP]
 
 MARK = "zzexchangecost"
 CAST = Cast(MARK, extra={"S20": "Fay"})
@@ -110,7 +112,11 @@ def _get(who: str, path: str, status: int = 200, **params: str) -> Read:
 def _resolve(w: World, value: str) -> str:
     """``{R2}`` names a revision, ``{S1}`` a user and ``{EX1}`` the exercise."""
     names = {**w.revisions, **CAST.uids, "EX1": CAST.ex1}
-    return re.sub(r"\{([^}]+)\}", lambda m: names[m.group(1)], value)
+
+    def named(match: re.Match[str]) -> str:
+        return names[match.group(1)]
+
+    return re.sub(r"\{([^}]+)\}", named, value)
 
 
 def _report_page(who: str, entry: str) -> Read:
@@ -215,7 +221,7 @@ async def _writers(w: World) -> dict[str, SentStatement]:
     kept for it, with uids of its own (each profile is rolled back)."""
     first = await w.hand_in("S20", CAST.ex1, "S20/EX1", from_step=True)
     _, sent = await statements_sent_by(
-        lambda: send_revision(w.driver, w.clients["T"], first, f"{MARK} fay")
+        partial(send_revision, w.driver, w.clients["T"], first, f"{MARK} fay")
     )
     (text, parameters) = next((t, p) for t, p in sent if _WRITER in t)
     await w.hand_in("S20", CAST.ex1, "S20/EX1-kept", from_step=True)
@@ -266,7 +272,7 @@ async def costs(
             writers = await _writers(w)
             sent: dict[str, list[SentStatement]] = {}
             for name, read in READS.items():
-                answer, sent[name] = await statements_sent_by(lambda read=read: read.request(w))
+                answer, sent[name] = await statements_sent_by(partial(read.request, w))
                 assert read.answers(answer), (name, getattr(answer, "text", answer))
             idle = [seed_user_uid(f"{MARK}idle{i}") for i in range(USERS_OWNING_NOTHING)]
             await run(
@@ -307,9 +313,7 @@ async def costs(
 
 
 @pytest.mark.parametrize("volume", list(VOLUMES))
-async def test_the_volume_is_there_and_the_instrument_sees_a_scan_grow(
-    costs: Costs, volume: str
-) -> None:
+def test_the_volume_is_there_and_the_instrument_sees_a_scan_grow(costs: Costs, volume: str) -> None:
     """The instrument's control: twenty revisions were added at each step, and a read that
     scans every revision (by a property no index covers) reads at least one more row for each
     of them, after each step of each volume."""
@@ -320,9 +324,7 @@ async def test_the_volume_is_there_and_the_instrument_sees_a_scan_grow(
 
 
 @pytest.mark.parametrize(("read", "volume"), PINNED)
-async def test_a_read_reads_no_more_for_other_students_work(
-    costs: Costs, read: str, volume: str
-) -> None:
+def test_a_read_reads_no_more_for_other_students_work(costs: Costs, read: str, volume: str) -> None:
     """No statement the read sends reads more after each twenty revisions the teacher sends a
     student it does not answer about, or sends on an exercise it does not answer about; and the
     gate's own read for a classroom student reads no more after twenty of his own."""
@@ -332,7 +334,7 @@ async def test_a_read_reads_no_more_for_other_students_work(
 
 
 @pytest.mark.parametrize(("read", "volume"), FOLLOWS)
-async def test_a_read_follows_the_students_own_work(costs: Costs, read: str, volume: str) -> None:
+def test_a_read_follows_the_students_own_work(costs: Costs, read: str, volume: str) -> None:
     """The cost each read keeps: the gate follows the student's own entries, a named chain the
     student's own revisions, the writer the student's own work."""
     measured = costs.measured[volume][read]
@@ -345,9 +347,7 @@ def _seeks_a_students_revisions(leaf: str) -> bool:
 
 
 @pytest.mark.parametrize("read", [_CHAIN_SAM, _CHAIN_LEE, "writer for Fay", "writer for Sam"])
-async def test_a_named_chain_and_the_writer_seek_the_students_revisions(
-    costs: Costs, read: str
-) -> None:
+def test_a_named_chain_and_the_writer_seek_the_students_revisions(costs: Costs, read: str) -> None:
     measured = costs.measured[THE_EXERCISES_OTHER_STUDENTS][read]
     (statement,) = [i for i, (text, _) in enumerate(measured.sent) if "REVISES_EXERCISE" in text]
     leaves = measured.after_more[statement].leaves

@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 
     from adapters.inbound.fasthtml_types import FastHTMLApp
 
-pytestmark = [pytest.mark.asyncio(loop_scope="session"), NEEDS_THE_APP]
+pytestmark = [NEEDS_THE_APP]
 
 MARK = "zzexchangetruth"
 CAST = Cast(MARK, extra={"S20": "Fay", "S21": "Gus", "S22": "Hal"})
@@ -185,6 +185,7 @@ def _uid(who: str) -> str:
     return STRANGER if who == "T3" else CAST.uids[who]
 
 
+@pytest.mark.asyncio(loop_scope="session")
 async def test_the_world_holds_the_states_the_tables_name(world: World) -> None:
     """The seeding did what the tables say: who filed where, and which groups are active."""
     w, u = world, CAST.uids
@@ -213,6 +214,7 @@ async def test_the_world_holds_the_states_the_tables_name(world: World) -> None:
     ]), held  # fmt: skip
 
 
+@pytest.mark.asyncio(loop_scope="session")
 async def test_the_gates_own_read_admits_exactly_the_tables_pairs(world: World) -> None:
     backend = world.services.user_entry.backend
     verdicts: dict[tuple[str, str], bool] = {}
@@ -224,6 +226,7 @@ async def test_the_gates_own_read_admits_exactly_the_tables_pairs(world: World) 
     assert verdicts == GATE
 
 
+@pytest.mark.asyncio(loop_scope="session")
 async def test_the_standing_links_the_teacher_to_exactly_the_tables_threads(world: World) -> None:
     backend = world.services.revised_exercises.backend
     verdicts: dict[str, bool] = {}
@@ -235,7 +238,7 @@ async def test_the_standing_links_the_teacher_to_exactly_the_tables_threads(worl
     assert verdicts == STANDING
 
 
-async def test_each_condition_is_told_apart() -> None:
+def test_each_condition_is_told_apart() -> None:
     """The tables' own control: every condition the comments name holds in a pair the gate
     admits and in one it refuses, but for the three that refuse by themselves. A request filed
     with her directly is in no pair she is refused: only she could hold it while refused, and

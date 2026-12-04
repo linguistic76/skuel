@@ -55,6 +55,7 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
@@ -78,7 +79,7 @@ if TYPE_CHECKING:
 
     from adapters.inbound.fasthtml_types import FastHTMLApp
 
-pytestmark = [pytest.mark.asyncio(loop_scope="session"), NEEDS_THE_APP]
+pytestmark = [NEEDS_THE_APP]
 
 MARK = "zzrevisionkeys"
 CAST = Cast(MARK)
@@ -112,7 +113,11 @@ def _get(who: str, path: str, **params: str) -> Door:
 def _resolve(w: World, value: str) -> str:
     """``{R1}`` names a revision, ``{S1}`` a user and ``{EX1}`` the exercise."""
     names = {**w.revisions, **CAST.uids, "EX1": CAST.ex1}
-    return re.sub(r"\{([^}]+)\}", lambda m: names[m.group(1)], value)
+
+    def named(match: re.Match[str]) -> str:
+        return names[match.group(1)]
+
+    return re.sub(r"\{([^}]+)\}", named, value)
 
 
 def _report_page(who: str, entry: str) -> Door:
@@ -200,9 +205,9 @@ async def costs(
             assert added.status_code == 200, added.text
             sent: dict[str, list[SentStatement]] = {}
             for name, door in DOORS.items():
-                response, sent[name] = await statements_sent_by(lambda door=door: door.request(w))
+                response, sent[name] = await statements_sent_by(partial(door.request, w))
                 assert response.status_code == 200, (name, response.text[:300])
-            _, for_student = await statements_sent_by(lambda: FOR_STUDENT.request(w))
+            _, for_student = await statements_sent_by(partial(FOR_STUDENT.request, w))
             idle = await _seed_users_owning_nothing(w)
             try:
                 counted = [await _revision_count(w)]
@@ -237,6 +242,7 @@ async def costs(
             await run(w.driver, "MATCH (g:Group {uid: $uid}) DETACH DELETE g", uid=group)
 
 
+@pytest.mark.asyncio(loop_scope="session")
 async def test_the_app_starts_the_graph_with_both_keys_indexed(skuel_app: FastHTMLApp) -> None:
     """The app's own startup (the schema manager's domain indexes) gives the graph these
     tests read its two indexes: the cost below is measured on the graph the app runs on."""
@@ -252,7 +258,7 @@ async def test_the_app_starts_the_graph_with_both_keys_indexed(skuel_app: FastHT
     assert keys[("student_uid",)] == "ONLINE", keys
 
 
-async def test_the_volume_is_there_and_the_instrument_sees_a_scan_grow(costs: Costs) -> None:
+def test_the_volume_is_there_and_the_instrument_sees_a_scan_grow(costs: Costs) -> None:
     """The instrument's control: forty revisions were added at each step, and a read that scans
     every revision (by a property no index covers) reads at least one more row for each of
     them, after each step."""
@@ -263,14 +269,14 @@ async def test_the_volume_is_there_and_the_instrument_sees_a_scan_grow(costs: Co
 
 
 @pytest.mark.parametrize("door", list(DOORS))
-async def test_a_door_reads_no_more_for_another_teachers_revisions(costs: Costs, door: str) -> None:
+def test_a_door_reads_no_more_for_another_teachers_revisions(costs: Costs, door: str) -> None:
     """No statement the door sends reads more after each forty revisions another teacher sends."""
     measured = costs.doors[door]
 
     assert measured.grew() < MORE_REVISIONS // 4, measured.table()
 
 
-async def test_the_teachers_list_for_a_student_reads_no_more_for_her_revisions_to_others(
+def test_the_teachers_list_for_a_student_reads_no_more_for_her_revisions_to_others(
     costs: Costs,
 ) -> None:
     """Planned among the users who own nothing, the list starts from the student's revisions:
@@ -285,7 +291,7 @@ def _scans_a_revision(leaf: str) -> bool:
 
 
 @pytest.mark.parametrize("door", list(DOORS))
-async def test_no_read_of_a_revision_starts_from_every_revision(costs: Costs, door: str) -> None:
+def test_no_read_of_a_revision_starts_from_every_revision(costs: Costs, door: str) -> None:
     measured = costs.doors[door]
     revision_reads = [i for i, (text, _) in enumerate(measured.sent) if "RevisedExercise" in text]
 
@@ -296,9 +302,7 @@ async def test_no_read_of_a_revision_starts_from_every_revision(costs: Costs, do
 
 
 @pytest.mark.parametrize("door", ["the exchange, the student", "the exchange, the teacher"])
-async def test_the_exchange_reads_no_label_scan_and_not_every_report(
-    costs: Costs, door: str
-) -> None:
+def test_the_exchange_reads_no_label_scan_and_not_every_report(costs: Costs, door: str) -> None:
     measured = costs.doors[door]
     (read,) = [i for i, (text, _) in enumerate(measured.sent) if _EXCHANGE_READ in text]
     leaves = measured.after[read].leaves
@@ -309,7 +313,7 @@ async def test_the_exchange_reads_no_label_scan_and_not_every_report(
     assert not [leaf for leaf in leaves if "(entity_type)" in leaf], leaves
 
 
-async def test_the_next_action_was_a_cold_context_build(costs: Costs) -> None:
+def test_the_next_action_was_a_cold_context_build(costs: Costs) -> None:
     """The user context's submission statement is the one sent by a cold build: the door was
     opened with the context invalidated, so the pin above measured it."""
     sent = costs.doors["the next action (a cold user context)"].sent
@@ -317,7 +321,7 @@ async def test_the_next_action_was_a_cold_context_build(costs: Costs) -> None:
     assert [text for text, _ in sent if _CONTEXT_REVISIONS in text]
 
 
-async def test_the_instruments_patterns_match_what_they_must(costs: Costs) -> None:
+def test_the_instruments_patterns_match_what_they_must(costs: Costs) -> None:
     """The revision-scan pattern catches the control's own scan of every revision, and none of
     the seeks on a revision's index the doors' plans start from."""
     control_leaves = costs.scan_control[1].leaves
