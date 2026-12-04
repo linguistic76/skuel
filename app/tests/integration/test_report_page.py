@@ -63,11 +63,11 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 import pytest_asyncio
-from neo4j import AsyncManagedTransaction, AsyncSession, AsyncTransaction
 
 from core.services.ingestion.user_entry_ingestion import ingest_user_entry
 from core.utils.result_simplified import Result
 from tests.helpers.seed_uids import seed_user_uid
+from tests.helpers.statement_cost import profiles_from_fresh_statistics, statements_sent_by
 from tests.helpers.statement_recorder import StatementRecorder, record_statements
 from tests.integration._activity_link_rig import signed_in_client, sync_vault_exercises
 from tests.integration._app_boot import NEEDS_THE_APP
@@ -605,45 +605,16 @@ async def test_a_refusal_sends_one_statement_and_reads_as_a_uid_that_names_nothi
     assert echoes.sub("<e>", refused.text) == echoes.sub("<e>", nothing.text)
 
 
-def _capturing(
-    send: Any, captured: list[tuple[str, dict[str, Any]]]
-) -> Any:  # boundary: neo4j's run
-    # boundary: the query, parameters and options neo4j's run takes, forwarded verbatim
-    async def run_and_keep(self: object, query: Any, *args: Any, **kwargs: Any) -> Any:
-        # boundary: the statement's parameters, whatever the read sends
-        params: dict[str, Any] = dict(args[0]) if args and isinstance(args[0], dict) else {}
-        params |= kwargs.get("parameters") or {}
-        params |= {
-            k: v for k, v in kwargs.items() if k not in ("timeout", "metadata", "parameters")
-        }
-        captured.append((str(getattr(query, "text", query)), params))
-        return await send(self, query, *args, **kwargs)
-
-    return run_and_keep
-
-
 async def _page_db_hits(world: ReportWorld, case: str) -> dict[str, int]:
     """The db hits of each statement the page sends — keyed "owner read" for the report's own
     read, else by its order — each planned afresh from fresh index statistics
     (``db.prepareForReplanning()``, ``CYPHER replan=force``)."""
-    captured: list[tuple[str, dict[str, Any]]] = []  # boundary: statements and their parameters
-    with pytest.MonkeyPatch.context() as patch:
-        for cls in (AsyncSession, AsyncTransaction, AsyncManagedTransaction):
-            patch.setattr(cls, "run", _capturing(cls.run, captured))
-        await world.page(case)
-    await run(world.driver, "CALL db.prepareForReplanning()")
-
-    def hits(plan: Any) -> int:  # boundary: the driver's profiled plan tree
-        return int(plan.get("dbHits", 0)) + sum(hits(child) for child in plan.get("children", []))
-
-    costs: dict[str, int] = {}
-    for i, (statement, params) in enumerate(captured):
-        async with world.driver.session() as session:
-            result = await session.run("CYPHER replan=force PROFILE " + statement, params)
-            await result.data()
-            key = "owner read" if "MATCH (n:EntryReport" in statement else f"statement {i}"
-            costs[key] = hits((await result.consume()).profile)
-    return costs
+    _, sent = await statements_sent_by(lambda: world.page(case))
+    costs = await profiles_from_fresh_statistics(world.driver, sent)
+    return {
+        "owner read" if "MATCH (n:EntryReport" in statement else f"statement {i}": cost.db_hits
+        for i, ((statement, _), cost) in enumerate(zip(sent, costs, strict=True))
+    }
 
 
 #: revisions sent on other reports before the cost is read again (each a revision and a turn-in)
@@ -657,8 +628,9 @@ async def test_the_pages_cost_does_not_grow_with_the_revisions_on_other_reports(
     owner read, never by matching every revision's ``report_uid`` (which no index covers). Zed
     then hands in work and takes forty revisions on it: the owner read reads no more for them,
     on a report with a revision or without one, and the page of a report without one sends
-    nothing else. (A report with a revision also sends the revision's standing — the revision
-    page's own read, held by that page's tests.) Runs last: it adds to the world."""
+    nothing else. (A report with a revision also sends the revision's standing, the revision
+    page's own read; ``test_revision_reads_cost.py`` holds what it reads for another teacher's
+    revisions.) Runs last: it adds to the world."""
     before = {case: await _page_db_hits(world, case) for case in ("Q01", "Q20")}
     newest = await world.w.hand_in("S10", CAST.ex1, "S10/more-0")
     for i in range(1, MORE_REVISIONS + 1):

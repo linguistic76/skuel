@@ -1,8 +1,11 @@
 // =============================================================================
 // SKUEL Neo4j Index Reference
 // =============================================================================
-// This file documents the complete index set. Actual creation is automated
-// via Neo4jSchemaManager.sync_domain_indexes() at bootstrap.
+// This file documents the domain index set. Actual creation is automated
+// via Neo4jSchemaManager.sync_domain_indexes() at bootstrap, which also
+// creates a uid uniqueness constraint on each label in UID_UNIQUE_LABELS
+// (neo4j_schema_manager.py); the full-text, vector, auth and conversation
+// indexes are created by that class's other sync_* methods.
 //
 // Run manually only if needed: paste into Neo4j Browser or cypher-shell.
 // =============================================================================
@@ -73,6 +76,10 @@ CREATE INDEX task_due_date_idx IF NOT EXISTS FOR (n:Task) ON (n.due_date);
 CREATE INDEX event_event_date_idx IF NOT EXISTS FOR (n:Event) ON (n.event_date);
 CREATE INDEX goal_target_date_idx IF NOT EXISTS FOR (n:Goal) ON (n.target_date);
 
+// RevisedExercise key indexes (2 — the entry a revision answers, the student it is addressed to)
+CREATE INDEX revised_exercise_submission_uid_idx IF NOT EXISTS FOR (n:RevisedExercise) ON (n.submission_uid);
+CREATE INDEX revised_exercise_student_uid_idx IF NOT EXISTS FOR (n:RevisedExercise) ON (n.student_uid);
+
 // Entity type discriminator index
 CREATE INDEX entity_type_idx IF NOT EXISTS FOR (n:Entity) ON (n.entity_type);
 
@@ -80,6 +87,10 @@ CREATE INDEX entity_type_idx IF NOT EXISTS FOR (n:Entity) ON (n.entity_type);
 CREATE INDEX task_user_status_idx IF NOT EXISTS FOR (n:Task) ON (n.user_uid, n.status);
 CREATE INDEX goal_user_status_idx IF NOT EXISTS FOR (n:Goal) ON (n.user_uid, n.status);
 CREATE INDEX entity_user_type_idx IF NOT EXISTS FOR (n:Entity) ON (n.user_uid, n.entity_type);
+
+// Search behavioral log indexes (2 — :SearchEvent, discovery analytics)
+CREATE INDEX search_event_query_idx IF NOT EXISTS FOR (n:SearchEvent) ON (n.query_normalized);
+CREATE INDEX search_event_created_idx IF NOT EXISTS FOR (n:SearchEvent) ON (n.created_at);
 
 // =============================================================================
 // Stale indexes (DROP if present from old schema)

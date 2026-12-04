@@ -35,11 +35,11 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 import pytest_asyncio
-from neo4j import AsyncManagedTransaction, AsyncSession, AsyncTransaction
 
 from core.constants import QueryLimit
 from core.models.enums.learning_enums import AssessmentOutcome
 from tests.helpers.seed_uids import seed_user_uid
+from tests.helpers.statement_cost import profile, statements_sent_by
 from tests.helpers.statement_recorder import StatementRecorder, record_statements
 from tests.integration._activity_link_rig import sync_vault, touch_forward
 from tests.integration._app_boot import NEEDS_THE_APP
@@ -452,23 +452,6 @@ async def test_the_fragment_sends_one_statement(
     assert sent == 1
 
 
-def _capturing(
-    send: Any, captured: list[tuple[str, dict[str, Any]]]
-) -> Any:  # boundary: neo4j's run
-    # boundary: the query, parameters and options neo4j's run takes, forwarded verbatim
-    async def run_and_keep(self: object, query: Any, *args: Any, **kwargs: Any) -> Any:
-        # boundary: the statement's parameters, whatever the read sends
-        params: dict[str, Any] = dict(args[0]) if args and isinstance(args[0], dict) else {}
-        params |= kwargs.get("parameters") or {}
-        params |= {
-            k: v for k, v in kwargs.items() if k not in ("timeout", "metadata", "parameters")
-        }
-        captured.append((str(getattr(query, "text", query)), params))
-        return await send(self, query, *args, **kwargs)
-
-    return run_and_keep
-
-
 #: a few users who each own many notes, seeded after the index statistics were sampled: the
 #: counts say a user owns much, the stale ``entity_type`` sample says entries are few. A
 #: planner given one pattern from the learner to the step then started it from every
@@ -509,21 +492,14 @@ async def test_a_learner_with_nothing_costs_few_db_hits_beside_a_class_full_of_t
     )
     assert others[0]["n"] > 100
 
-    captured: list[tuple[str, dict[str, Any]]] = []  # boundary: statements and their parameters
-    with pytest.MonkeyPatch.context() as patch:
-        for cls in (AsyncSession, AsyncTransaction, AsyncManagedTransaction):
-            patch.setattr(cls, "run", _capturing(cls.run, captured))
-        await _section(world, "S10")
-    ((statement, params),) = captured
+    _, sent = await statements_sent_by(lambda: _section(world, "S10"))
+    ((statement, params),) = sent
     await run(
         world.driver, "CALL db.prepareForReplanning()"
     )  # sample the indexes now, before the noise
     noise = await _seed_noise(world.driver)
     try:
-        async with world.driver.session() as session:
-            result = await session.run("CYPHER replan=force PROFILE " + statement, params)
-            await result.data()
-            summary = await result.consume()
+        cost = await profile(world.driver, statement, params)
     finally:
         await run(
             world.driver,
@@ -531,7 +507,4 @@ async def test_a_learner_with_nothing_costs_few_db_hits_beside_a_class_full_of_t
             users=noise, notes=f"ue.{MARK}.noise-",
         )  # fmt: skip
 
-    def hits(plan: Any) -> int:  # boundary: the driver's profiled plan tree
-        return int(plan.get("dbHits", 0)) + sum(hits(child) for child in plan.get("children", []))
-
-    assert hits(summary.profile) < 200
+    assert cost.db_hits < 200, cost.leaves

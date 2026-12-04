@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-10
+updated: 2026-12-04
 ---
 
 # Analog + Digital Architecture
@@ -84,7 +84,7 @@ INTELLIGENCE_TIER=full
 
 At bootstrap, `services_bootstrap/compose.py` checks `IntelligenceTier.from_env()`:
 
-- **Always created (both tiers):** Auth indexes, domain indexes (UID, user_uid, status, date, composite), and **full-text indexes** for 14 domain labels (the 12 searchable domains + FormTemplate/FormSubmission) via `Neo4jSchemaManager.sync_fulltext_indexes()`. This is the Cypher-first search foundation — created in both tiers, but read only by the FULL-tier SearchRouter hybrid rung (Ku/PathStep/LearningPath). CORE-tier text search is `CONTAINS`; giving CORE a fulltext-only path is the named D1(b) follow-on.
+- **Always created (both tiers):** Auth indexes, domain indexes (UID, user_uid, status, date, composite, the RevisedExercise keys), and **full-text indexes** for 14 domain labels (the 12 searchable domains + FormTemplate/FormSubmission) via `Neo4jSchemaManager.sync_fulltext_indexes()`. This is the Cypher-first search foundation — created in both tiers, but read only by the FULL-tier SearchRouter hybrid rung (Ku/PathStep/LearningPath). CORE-tier text search is `CONTAINS`; giving CORE a fulltext-only path is the named D1(b) follow-on.
 - **FULL tier only:** Vector indexes (1024-dim, cosine similarity) on Entity, ContentChunk, ReferenceChunk, Ku, PathStep and LearningPath via `sync_vector_indexes()`. AI services (embeddings, LLM, vector search) are created. Background embedding worker starts.
 - **CORE tier:** Vector indexes and all AI services are skipped. All downstream code receives `None` and handles it through the None-propagation pattern.
 

@@ -699,7 +699,10 @@ enables student notification and learning loop progression tracking.
 - **No CRUD routes:** nothing creates, edits or deletes a revision through
   `/api/revised-exercises` (N2); the routes there are reads.
 - **List for student (teacher route):** `list_for_student(student_uid, teacher_uid=)` scopes
-  results to revisions owned by the requesting teacher, preventing cross-teacher leakage.
+  results to revisions owned by the requesting teacher, preventing cross-teacher leakage. It
+  reads the student's revisions (a seek on `RevisedExercise(student_uid)`) and keeps those the
+  teacher owns, never everything the teacher owns; no page calls its route
+  (`GET /api/revised-exercises/for-student`).
 - **Student access:** a revision is addressed to its student by `student_uid`, and its search
   and by-uid read answer its owner and its addressee (`SearchVisibility.OWNER_OR_ADDRESSEE`,
   ADR-085 §2). The write also creates a `SHARES_WITH {role: 'student'}` from the student to the
@@ -716,6 +719,11 @@ enables student notification and learning loop progression tracking.
   - Daily planning: `get_ready_to_work_on_today()` surfaces them at Priority 2.3 via
     `context.pending_revised_exercises` (populated from `SUBMISSION_STATS_QUERY`, fetched beside the MEGA-QUERY:
     the revisions still to do under `build_revision_state`, newest first, at most five)
+
+  Each of these reads finds the student's revisions by a seek on the schema manager's
+  `RevisedExercise(student_uid)` index, and the revision page's newer-revision lookup and the
+  queue's *Waiting for resubmit* view by one on `RevisedExercise(submission_uid)`; the exchange
+  thread reaches revisions from its own reports. None reads every revision on the platform.
 
 **Student-facing UI (GradeBook 3→1, feedback-loop UX arc 2 C1):**
 

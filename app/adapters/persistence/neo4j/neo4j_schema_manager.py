@@ -956,6 +956,7 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
         - user_uid indexes for the user-owned domain labels (12)
         - Status indexes for time-sensitive domains (4)
         - Date indexes for temporal queries (3)
+        - RevisedExercise key indexes: submission_uid and student_uid (2)
         - Entity type discriminator index (1)
         - Composite indexes for hot query paths (3)
         - :SearchEvent behavioral-log indexes (2)
@@ -1076,6 +1077,18 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
             ("goal_target_date_idx", NeoLabel.GOAL, "target_date"),
         ]
         for name, label, field in date_indexes:
+            await _idx(name, label, field)
+
+        # A revised exercise's two keys: the entry it answers and the student it is
+        # addressed to. The revision page and the teacher's Waiting queue look for
+        # the revisions sent on an entry, and the student's revision list, the user
+        # context and every revision search look for the revisions addressed to a
+        # student; each is a seek on these, not a scan of every revision.
+        revision_key_indexes: list[tuple[str, NeoLabel, str]] = [
+            ("revised_exercise_submission_uid_idx", NeoLabel.REVISED_EXERCISE, "submission_uid"),
+            ("revised_exercise_student_uid_idx", NeoLabel.REVISED_EXERCISE, "student_uid"),
+        ]
+        for name, label, field in revision_key_indexes:
             await _idx(name, label, field)
 
         # Entity type discriminator index

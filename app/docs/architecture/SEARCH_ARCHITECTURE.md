@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-12-03
+updated: 2026-12-04
 status: current
 category: architecture
 tags:
@@ -315,7 +315,10 @@ owner's own Principles vanished from `/search`. Converging on the property also
 bought the only index-seek plan at the time (`NodeIndexSeek RANGE INDEX
 entity:Task(user_uid)` vs. a `:User` label scan + expand — every OWNER_ONLY
 label carries a `user_uid` RANGE index; `User.uid` had none until the ADR-086
-uniqueness constraint landed with the arc's final PR).
+uniqueness constraint landed with the arc's final PR). `OWNER_OR_ADDRESSEE` keeps
+the same shape: `RevisedExercise` carries a RANGE index on `user_uid` (its teacher)
+and on `student_uid` (its addressee), and the faceted and text searches start from a
+seek on each, one per arm of the clause.
 
 The invariant is unchanged and still enforced at every `:OWNS` write door (ADR-086 § 1) — the `:OWNS`
 edge remains the ownership signal for cascade deletes, sharing, and the adapter
