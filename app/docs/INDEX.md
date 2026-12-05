@@ -1,6 +1,6 @@
 ---
 title: Documentation Index
-updated: 2026-11-30
+updated: 2026-12-05
 status: current
 category: index
 tags: [index, navigation, documentation]
@@ -181,7 +181,7 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 | [Model-to-Adapter Dynamic Architecture](patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md) | |
 | [MyPy Pragmatic Strategy - Making Peace with 2200 E...](patterns/mypy_pragmatic_strategy.md) | |
 | [nous_subtopic Facet - Mechanism](patterns/NOUS_SUBTOPIC_FACET.md) | |
-| [Neo4j Server Tuning (memory, JVM, Vector API)](patterns/NEO4J_SERVER_TUNING.md) | |
+| [Neo4j Server Tuning (memory, JVM, Cypher language)](patterns/NEO4J_SERVER_TUNING.md) | |
 | [Protocol Architecture](patterns/protocol_architecture.md) | |
 | [Protocol LSP Compliance Pattern](patterns/PROTOCOL_LSP_COMPLIANCE.md) | |
 | [Pure Cypher vs APOC: Strategic Decision Guide](patterns/CYPHER_VS_APOC_STRATEGY.md) | |

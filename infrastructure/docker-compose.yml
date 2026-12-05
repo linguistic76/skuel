@@ -10,16 +10,18 @@
 # This file remains functional for running Neo4j independently.
 # Both composes share the same data directory (infrastructure/neo4j/).
 #
-# Last Updated: 2026-02-15
+# Last Updated: 2026-12-05
 # ============================================================================
 
 services:
   neo4j:
-    # AURA-TEMPORARY (obligation, not a feature): the monthly calendar-version pin
-    # is self-host upkeep — AuraDB auto-upgrades and removes the ~monthly bump.
-    # Keep tracking it while self-hosting (see the treadmill policy); it simply
-    # goes away on migration. See docs/deployment/AURADB_MIGRATION_GUIDE.md § 6.2.
-    image: neo4j:2026.07.1
+    # The server pin: every integration container and this (stopped, opt-in) local
+    # sandbox start the image named here — the tests read it through
+    # app/scripts/neo4j_pin.py. The newest monthly with a published image, exact,
+    # never floating; `./dev quality` fails once a newer one has waited past its
+    # grace. The live graph is AuraDB, not this image: ADR-067 § 3a's table says
+    # which server answers where (app/docs/decisions/ADR-067-dependency-upgrade-policy.md).
+    image: neo4j:2026.10.2
     container_name: skuel-neo4j
     restart: unless-stopped
 
@@ -71,11 +73,12 @@ services:
       # Cypher planner (cost-based optimization) - Neo4j 5.26+ syntax
       NEO4J_dbms_cypher_planner: COST
 
-      # Cypher language version. The vendor neo4j.conf pins CYPHER_25 for new
-      # installs; SKUEL's query corpus runs CYPHER_5 semantics (the server
-      # built-in default). Pinned explicitly so restoring the vendor conf
-      # (no /conf mount, see volumes note) does not silently flip language
-      # versions — a CYPHER_25 migration is its own deliberate arc.
+      # Cypher language of the databases this server creates — the local
+      # sandbox's alone. The vendor neo4j.conf sets CYPHER_25 for new installs;
+      # this file pins CYPHER_5, so restoring the vendor conf (no /conf mount, see
+      # volumes note) does not silently flip the sandbox's language. The
+      # integration containers and the live graph run the query corpus under
+      # Cypher 25 (ADR-067 § 3a's table).
       NEO4J_db_query_default__language: "CYPHER_5"
 
       # Note: Query plan caching is enabled by default in Neo4j 5.x
@@ -97,22 +100,6 @@ services:
       # APOC meta procedures only (SKUEL001 — domain services use pure Cypher)
       NEO4J_dbms_security_procedures_unrestricted: "apoc.meta.*"
       NEO4J_dbms_security_procedures_allowlist: "apoc.meta.*"
-
-      # ============================================
-      # JVM CONFIGURATION
-      # ============================================
-      # AURA-TEMPORARY: self-host-only. AuraDB runs vector search optimally by
-      # default (Vector API enabled), so this SIMD flag is a chore that vanishes
-      # on migration — NOT a capability we lose. See docs/deployment/AURADB_MIGRATION_GUIDE.md § 6.2.
-      # Enable the Java Vector API (SIMD) for the vector indexes SKUEL relies on
-      # (Entity/ContentChunk/ReferenceChunk/Goal/Task embeddings — semantic search,
-      # canon retrieval, ZPD). Without it 2026.x warns "Java vector incubator module
-      # is not readable ... For optimal vector performance". The entrypoint treats
-      # server.jvm.additional as append-not-replace, so this line APPENDS to the
-      # ~22 vendor-recommended JVM flags in the image's neo4j.conf (G1GC,
-      # AlwaysPreTouch, --enable-native-access, Lucene vectorization, ...).
-      # See docs/patterns/NEO4J_SERVER_TUNING.md.
-      NEO4J_server_jvm_additional: "--add-modules jdk.incubator.vector"
 
       # ============================================
       # NETWORK CONFIGURATION

@@ -4,7 +4,7 @@
 
 **Location**: `/home/mike/skuel/infrastructure`
 **Application**: `/home/mike/skuel/app`
-**Last Updated**: 2026-07-24
+**Last Updated**: 2026-12-05
 
 ---
 
@@ -12,7 +12,9 @@
 
 This directory contains **all infrastructure services** that SKUEL depends on, completely separated from application code.
 
-**What runs here:** Neo4j 2026.07.1 (graph database)
+**What runs here:** the local Neo4j sandbox (`skuel-neo4j`) — stopped, started only by hand — on the
+pinned image, the one every integration container starts. The live graph is AuraDB; ADR-067 § 3a's
+table says which server answers where (`app/docs/decisions/ADR-067-dependency-upgrade-policy.md`).
 **What connects here:** SKUEL application (`/home/mike/skuel/app`)
 
 > **This directory is LOCAL DEVELOPMENT only.** Production does not use anything in here:
@@ -104,13 +106,13 @@ Application (~/skuel/app) → Connects to → Infrastructure (~/skuel/infrastruc
 - Application restarts frequently (development, deployments)
 - Data persists across all app changes
 
-## Currently Running Services
+## Services
 
 ### 1. Neo4j Graph Database
 
-**Status**: ✅ Active
+**Status**: stopped — an opt-in sandbox, started by hand (`./dev up-neo4j`); the live graph is AuraDB
 **Container**: `skuel-neo4j`
-**Image**: `neo4j:2026.07.1`
+**Image**: the pin — `services.neo4j.image` in `docker-compose.yml` (an exact `neo4j:YYYY.MM.N`)
 
 **Ports**:
 - `7474` - HTTP browser interface (http://localhost:7474)
@@ -168,7 +170,7 @@ docker compose ps
 Expected output:
 ```
 NAME          IMAGE        COMMAND     SERVICE   STATUS      PORTS
-skuel-neo4j   neo4j:2026.07.1   ...         neo4j     Up 2 hours  127.0.0.1:7474->7474/tcp, 127.0.0.1:7687->7687/tcp
+skuel-neo4j   neo4j:YYYY.MM.N   ...         neo4j     Up 2 hours  127.0.0.1:7474->7474/tcp, 127.0.0.1:7687->7687/tcp
 ```
 
 ### Viewing Logs
@@ -436,13 +438,13 @@ docker stats skuel-neo4j
 
 ## What Runs in ~/skuel/infrastructure
 
-### Currently Active Services
+### Services
 
 | Service | Status | Purpose | Ports |
 |---------|--------|---------|-------|
-| **Neo4j 2026.07.1** | ✅ Running | Graph database (primary data store) | 7474 (HTTP), 7687 (Bolt) |
+| **Neo4j** (the pinned image) | Stopped — opt-in sandbox | A local graph to experiment on; the live graph is AuraDB | 7474 (HTTP), 7687 (Bolt) |
 
-**Total Active Services:** 1
+**Total Services:** 1
 **Total Data Volume:** All in `./neo4j/data/`
 
 ### Other Services
@@ -546,8 +548,9 @@ docker system prune -a  # Remove unused containers, images, networks
 
 ## Upgrading Neo4j
 
-**Version policy (ADR-067 § 3a):** SKUEL runs the **latest monthly** of Neo4j's
-**calendar-versioned** line (`YYYY.MM`) — today **`neo4j:2026.07.1`**. Neo4j hotfixes each monthly
+**Version policy (ADR-067 § 3a):** the integration containers and this sandbox run the **latest
+monthly** of Neo4j's **calendar-versioned** line (`YYYY.MM`) — the image the `neo4j` service's
+`image:` line names; `./dev quality` fails once a newer monthly has waited past its grace. Neo4j hotfixes each monthly
 release only until the next monthly ships, so we track the *current* monthly rather than soaking on an
 older one (which would already be EOL for fixes). When a new monthly lands, bump to it; take its
 `.1`/`.2` hotfixes as they appear. Pinning is deliberate and exact (no floating `latest`/major/minor
@@ -571,7 +574,7 @@ LTS — a separate, ADR-worthy call.
    ```yaml
    services:
      neo4j:
-       image: neo4j:2026.07.1  # current pinned calendar release (ADR-067)
+       image: neo4j:YYYY.MM.N  # the newest monthly with a published image (ADR-067 § 3a)
    ```
 
 3. **Restart with new image**:

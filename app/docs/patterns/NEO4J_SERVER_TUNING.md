@@ -1,8 +1,8 @@
 ---
-updated: 2026-09-17
+updated: 2026-12-05
 ---
 
-# Neo4j Server Tuning (memory, JVM, Vector API)
+# Neo4j Server Tuning (memory, JVM, Cypher language)
 
 **Core Principle:** "The server config is data, not code — it lives in one compose file and only `.env` changes across stages."
 
@@ -16,13 +16,17 @@ AuraDB.
 This doc covers the **server process** knobs. For the per-query transaction ceiling wired on the
 driver side, see [NEO4J_QUERY_TIMEOUT.md](NEO4J_QUERY_TIMEOUT.md) / ADR-064.
 
-> **Self-host-only (AURA-TEMPORARY):** the memory sizing (heap/page-cache) and the Vector API
-> (SIMD) flag below exist **only because SKUEL self-hosts Neo4j**. AuraDB provides both by default
-> (memory by instance tier; Vector API on), so they are temporary scaffolding — marked
-> `# AURA-TEMPORARY:` in the compose files and dropped on migration. Don't over-invest in
-> tuning them. Checklist: [AURADB_MIGRATION_GUIDE.md § 6.2](../deployment/AURADB_MIGRATION_GUIDE.md).
-> The driver-side knobs (per-query timeout, schema monitoring, APOC scoping) port cleanly and are
-> **not** temporary.
+These knobs configure the servers SKUEL starts — the local sandbox (`skuel-neo4j`, stopped and
+opt-in) on the pinned image. The live graph is AuraDB, which configures itself; the integration
+containers start the same image with sizing of their own. Which server answers where:
+[ADR-067 § 3a](../decisions/ADR-067-dependency-upgrade-policy.md)'s table.
+
+> **Self-host-only (AURA-TEMPORARY):** the memory sizing (heap/page-cache) below exists **only
+> because SKUEL self-hosts the sandbox**. AuraDB sizes memory by instance tier, so it is marked
+> `# AURA-TEMPORARY:` in the compose files. Don't over-invest in tuning it. Checklist:
+> [AURADB_MIGRATION_GUIDE.md § 6.2](../deployment/AURADB_MIGRATION_GUIDE.md). The version pin is not
+> temporary (ADR-067 § 3a), and the driver-side knobs (per-query timeout, schema monitoring, APOC
+> scoping) port cleanly and are **not** temporary.
 
 ## Config surface
 
@@ -35,8 +39,7 @@ driver side, see [NEO4J_QUERY_TIMEOUT.md](NEO4J_QUERY_TIMEOUT.md) / ADR-064.
 | Cypher planner | `dbms_cypher_planner` | `COST` | Cost-based optimization |
 | Slow-query log | `db_logs_query_enabled` / `_threshold` | `INFO` / `1s` | Logs queries > 1s with parameters |
 | APOC allowlist | `dbms_security_procedures_allowlist` | `apoc.meta.*` | Meta procedures only (SKUEL001 — domain services use pure Cypher) |
-| **JVM extra args** | **`server_jvm_additional`** | **`--add-modules jdk.incubator.vector`** | **Vector API — see below (APPENDS to ~22 vendor flags)** |
-| Cypher language | `db_query_default__language` | `CYPHER_5` | Vendor conf pins CYPHER_25 for new installs; SKUEL pins CYPHER_5 until a deliberate migration |
+| Cypher language | `db_query_default__language` | `CYPHER_5` | The sandbox's databases alone; the vendor conf sets CYPHER_25, the integration containers and the live graph run Cypher 25 |
 
 The image's bundled `neo4j.conf` ships ~22 vendor-recommended `server.jvm.additional` lines
 (verified on `2026.05.0`/`2026.06.0`: explicit G1GC, `-XX:+AlwaysPreTouch`,
@@ -45,28 +48,33 @@ SKUEL runs with all of them: compose deliberately does **not** mount `/conf`, be
 entrypoint wipes `$NEO4J_HOME/conf/*` whenever `/conf` is mounted (an empty `/conf` mount used to
 erase the whole vendor flag set on every boot — restored 2026-07-20; symptoms while erased:
 "restricted method ... native access" boot warnings, no `AlwaysPreTouch`, Lucene vectorization
-sysprop missing). `NEO4J_server_jvm_additional` is append-not-replace
-(`_append_not_replace_configs` in the Neo4j image's own `docker-entrypoint.sh`), so our Vector API flag
-APPENDS: live JVM = 22 vendor flags + `--add-modules jdk.incubator.vector` + `-Xms`/`-Xmx`. One
-vendor-conf setting is deliberately overridden: the vendor pins
-`db.query.default_language=CYPHER_25` for new installs, while SKUEL's query corpus runs CYPHER_5 —
-pinned explicitly in compose so a CYPHER_25 migration happens as its own
-deliberate arc, never as a config side effect. The setting applies to **newly created** databases
-only — an existing database keeps the language it was created with. Verify with
+sysprop missing). Compose sets no `server.jvm.additional` flag of its own: the live JVM runs the
+vendor flags (23 on `2026.10.2`) plus `-Xms`/`-Xmx` from the memory settings. A flag set through
+`NEO4J_server_jvm_additional` would append to the vendor set, not replace it
+(`_append_not_replace_configs` in the Neo4j image's own `docker-entrypoint.sh`). One vendor-conf
+setting is deliberately overridden: the vendor sets `db.query.default_language=CYPHER_25` for new
+installs, while compose pins CYPHER_5 for the databases the sandbox creates, so restoring the vendor
+conf never flips the sandbox's language as a side effect. The integration containers set no
+language and run the query corpus under the image's default, Cypher 25, as the live graph does. The
+setting applies to **newly created** databases only — an existing database keeps the language it
+was created with. Verify with
 `SHOW DATABASES YIELD name, defaultLanguage`; migrate a pre-pin database with
 `ALTER DATABASE neo4j SET DEFAULT LANGUAGE CYPHER 5`. (Dev verified 2026-07-20: `neo4j` and
 `system` both report `CYPHER 5`.)
 
-## Vector API (SIMD) — why it is enabled
+## Vector API (SIMD) — the server's own
 
-SKUEL runs **seven 1024-dim cosine vector indexes** — `Entity`, `ContentChunk`, `ReferenceChunk`,
-`Goal`, `Task`, `Ku`, and `PathStep` embeddings. Semantic search, canon retrieval (ADR-076/077),
-ZPD, and the "Related concepts" detail-page lens all query them via
-`db.index.vector.queryNodes(...)`. (Embeddings are generated **Python-side** — OpenAI
-`text-embedding-3-small` @1024, ADR-068, BGE staged long-term — never by a Neo4j GenAI plugin; the
-server only *indexes and searches* the vectors.)
+SKUEL runs one **1024-dim cosine vector index** per label in `EmbeddingGeometry.INDEX_LABELS`
+(`core/constants.py`). Semantic search, canon retrieval (ADR-076/077), ZPD, and the "Related
+concepts" detail-page lens all query them via `db.index.vector.queryNodes(...)`. (Embeddings are
+generated **Python-side** — OpenAI `text-embedding-3-small` @1024, ADR-068, BGE staged long-term —
+never by a Neo4j GenAI plugin; the server only *indexes and searches* the vectors.)
 
-Neo4j `2026.x` boots with this warning when the incubator module is not loaded:
+The server enables the Java Vector API itself from 2026.08.0 — the image's own `neo4j.conf` carries
+`server.jvm.additional=--add-modules=jdk.incubator.vector` ("Enable access to JDK vector API") — and
+compose sets no flag for it. The boot log names it (`WARNING: Using incubator modules:
+jdk.incubator.vector`). An image whose conf leaves the line commented out boots with this warning
+instead:
 
 ```
 WARN  Java vector incubator module is not readable. For optimal vector performance,
@@ -74,23 +82,20 @@ WARN  Java vector incubator module is not readable. For optimal vector performan
 ```
 
 Without the module, the index's distance math runs **scalar** instead of using vectorized (SIMD) CPU
-instructions — slower, and the gap widens as the embedded-node count grows. `--add-modules
-jdk.incubator.vector` enables the Java Vector API so those computations are vectorized. This is a
-free, additive win for a subsystem SKUEL leans on heavily; the trade-off is nil (the module is
-shipped in the JDK, just not opened by default).
+instructions — slower, and the gap widens as the embedded-node count grows.
 
-## Verifying a JVM/vector change
+## Verifying a server-config change
 
-After changing `server_jvm_additional` (or any `NEO4J_*` var), recreate the container and confirm:
+After changing any `NEO4J_*` var, recreate the container and confirm:
 
 ```bash
 cd /home/mike/skuel/app
 docker compose up -d neo4j            # recreate with the new env (forward, in-place)
 
-# 1. the Vector API warning should be GONE from the boot log
-docker logs skuel-neo4j 2>&1 | grep -c "vector incubator"        # -> 0
+# 1. the Vector API "not readable" warning is absent from the boot log
+docker logs skuel-neo4j 2>&1 | grep -c "vector incubator module is not readable"   # -> 0
 
-# 2. the flag is actually in the live JVM (find the java pid, read its args)
+# 2. the module and the heap are in the live JVM (find the java pid, read its args)
 JPID=$(docker exec skuel-neo4j sh -c 'for p in /proc/[0-9]*; do grep -qa java "$p/comm" && echo ${p#/proc/}; done' | head -1)
 docker exec skuel-neo4j sh -c "tr '\0' '\n' < /proc/$JPID/cmdline" | grep -E 'add-modules|Xmx'
 
@@ -107,8 +112,8 @@ docker exec skuel-neo4j cypher-shell -u neo4j -p "$NEO4J_PASSWORD" -d neo4j \
 ## See also
 
 - [NEO4J_QUERY_TIMEOUT.md](NEO4J_QUERY_TIMEOUT.md), [ADR-064](../decisions/ADR-064-neo4j-per-query-timeout.md) — the driver-side per-query timeout (the other half of "server behaviour we control")
-- [ADR-080 — AuraDB Three-Horizon Strategy](../decisions/ADR-080-auradb-three-horizon-strategy.md) — the strategy behind the `AURA-TEMPORARY` convention: these self-host knobs drop on the (Horizon-0) move to AuraDB Free; §5 formalizes the marker
-- [ADR-067 § 3a](../decisions/ADR-067-dependency-upgrade-policy.md) — Neo4j server version policy (calendar line, forward-only upgrades)
+- [ADR-080 — AuraDB Three-Horizon Strategy](../decisions/ADR-080-auradb-three-horizon-strategy.md) — the strategy behind the `AURA-TEMPORARY` convention: these self-host knobs are not the live graph's; §5 formalizes the marker
+- [ADR-067 § 3a](../decisions/ADR-067-dependency-upgrade-policy.md) — Neo4j server version policy (calendar line, forward-only upgrades, the pin check) and the table of which server answers where
 - [ADR-068](../decisions/ADR-068-openai-embeddings-now-bge-later.md) — embedding provider (why the vectors exist; the server only indexes them)
 - `neo4j-cypher-patterns` skill § vector indexes — the query/DDL side (`sync_vector_indexes()`, `VectorSearchBackend`)
 - `infrastructure/README.md` — running the Neo4j service (image, ports, volumes, upgrade steps)

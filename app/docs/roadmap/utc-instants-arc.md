@@ -1,6 +1,6 @@
 ---
 title: "UTC Instants Arc — Rulings & Contract"
-updated: 2026-11-08
+updated: 2026-12-05
 status: "active — ruled 2026-09-27; PRs 1–2b ran in the cloud; from PR 3, one local session per row; PR 4 deployed 2026-09-28; PR 5 merged 2026-09-28; PR 6 split, 6a and 6b merged 2026-09-28"
 registered: 2026-09-27
 ruled: 2026-09-27
@@ -1583,7 +1583,7 @@ before it merges (strict status checks), so the sitting is prepared while the ap
    fi
    export PATH="/usr/local/bin:$PATH"   # n installs Node 24 here; the image puts Node 22 first
    if [ -d app ]; then (cd app && npm ci) || true; fi
-   docker pull neo4j:2026.07.1 || true
+   docker pull "$(grep -oE 'neo4j:[0-9]{4}\.[0-9]{2}\.[0-9]+' infrastructure/docker-compose.yml | head -1)" || true   # the pin
    ```
 
 3. **Start a cloud session** on the repository in **Auto** permission mode (so the runner does not

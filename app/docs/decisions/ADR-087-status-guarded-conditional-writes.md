@@ -1,6 +1,6 @@
 ---
 title: "ADR-087: Status-Guarded Conditional Writes"
-updated: 2026-12-04
+updated: 2026-12-05
 status: accepted
 category: decisions
 tags: [adr, decisions, concurrency, status, completion-stamp, neo4j, write-path]
@@ -192,7 +192,10 @@ gone. After, each second send reads the status the first committed and is refuse
 sequential second send's words, and the approval against a delete returns no row. Twenty pairs
 per writer sent at once through the HTTP doors with nothing held doubled 59 of 60 times before,
 0 of 60 after (the same test module holds the held pairs, their sequential controls, the doors
-and the deletes).
+and the deletes). Re-measured on Neo4j 2026.10.2 (2026-12-05), the figures hold — 0 of 60 through
+the doors, and 6, 5 and 29 db hits under the lock before the first edge, flat after 40 more cycles —
+and the live graph plans all three writers with the entry's lock before the status read
+(`EXPLAIN`, 2026-12-05).
 
 **Why the lock sits at the first write, not the top.** The student's share, unshare and delete
 of the entry take its locks in the other order, so a writer holding the entry's node lock before

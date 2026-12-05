@@ -13,9 +13,11 @@ dependencies = [
     "python-fasthtml>=0.14.14",
     "uvicorn>=0.54.0",
     # Database — pinned for operational stability.
-    # The driver version is DECOUPLED from the server version: the server runs the
-    # Neo4j calendar line (today neo4j:2026.07.1, ADR-067 § 3a); this last-5.x driver
-    # is Bolt-forward-compatible with 2026.x servers (verified live). Bumping the
+    # The driver version is DECOUPLED from the server version: the servers run the
+    # Neo4j calendar line (the pin in infrastructure/docker-compose.yml, and AuraDB;
+    # ADR-067 § 3a); this last-5.x driver is Bolt-forward-compatible with 2026.x
+    # servers — the integration suite runs it against the pinned image and daily use
+    # against the live graph, each on Bolt 5.7 (./dev neo4j-identity). Bumping the
     # driver is a normal latest-stable upgrade (test against the pinned server);
     # moving to the 6.x driver is a deliberate migration (ADR-worthy), not a routine
     # bump. See docs/decisions/ADR-067-dependency-upgrade-policy.md §§ 3, 3a.

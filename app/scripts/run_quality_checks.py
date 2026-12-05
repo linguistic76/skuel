@@ -12,6 +12,7 @@ Runs all code quality checks in sequence:
 6. Skills validation (6b: content-boundary guard)
 7. Dead-code gate
 8. Dependency CVE audit (osv-scanner: uv.lock + package-lock.json, all severities)
+   (8b: Neo4j server pin freshness against Docker Hub — local only)
 9. ShellCheck on tracked shell scripts (--severity=warning)
 10. MyPy + Pyright type checking (optional)
 
@@ -194,6 +195,18 @@ def main():
     if not run_command(
         ["bash", "scripts/audit_dependencies.sh"],
         "Dependency CVE Audit (osv-scanner, both ecosystems)",
+        check=False,
+    ):
+        all_passed = False
+
+    # 8b. Neo4j server pin freshness — the compose pin against the exact calendar tags
+    # Docker Hub has published, red once a newer monthly has waited past the grace
+    # (ADR-067 § 3a). Local only: a lapse is a fact about the date, not about a pull
+    # request's diff (DELIBERATELY_LOCAL_ONLY in tests/unit/scripts/test_quality_ci_parity.py).
+    # Docker Hub unreachable prints "could not measure" and passes.
+    if not run_command(
+        ["uv", "run", "python", "scripts/neo4j_pin_check.py"],
+        "Neo4j Server Pin Freshness (Docker Hub)",
         check=False,
     ):
         all_passed = False
