@@ -435,15 +435,17 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
         # entry with a refused target and no standing request is the same
         # case with the same remedy (ADR-054 §3 post-persist).
         if outcome.any_failure:
-            failure_summary = ", ".join(f"{target}: {reason}" for target, reason in outcome.failed)
+            logged = ", ".join(f"{failure.target}: {failure.error}" for failure in outcome.failed)
+            failure_summary = ", ".join(
+                f"{failure.target}: {failure.reason}" for failure in outcome.failed
+            )
             if request.uid:
                 self.logger.warning(
-                    f"Audience write refused on living UserEntry {created.uid}: {failure_summary}"
+                    f"Audience write refused on living UserEntry {created.uid}: {logged}"
                 )
             else:
                 self.logger.warning(
-                    f"Compensating UserEntry {created.uid} after a refused audience write: "
-                    f"{failure_summary}"
+                    f"Compensating UserEntry {created.uid} after a refused audience write: {logged}"
                 )
                 cleanup = await self.backend.delete(created.uid, cascade=True)
                 if cleanup.is_error:

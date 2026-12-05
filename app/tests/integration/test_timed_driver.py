@@ -9,9 +9,12 @@ genuine server-side computation.
 from __future__ import annotations
 
 import time
+from typing import Any
 
 import pytest
+from neo4j import Record
 from neo4j.exceptions import ClientError, TransientError
+from neo4j.graph import Node
 
 from adapters.persistence.neo4j.timed_driver import (
     TimedDriver,
@@ -127,3 +130,82 @@ async def test_begin_transaction_inherits_default_timeout(neo4j_driver):
     elapsed = time.monotonic() - start
 
     assert elapsed < _ABORT_DEADLINE_SECONDS
+
+
+# ---------------------------------------------------------------------------
+# The result `TimedSession.run` hands back has been read whole: every way a
+# caller reads a result answers what it answers on the driver's own.
+# ---------------------------------------------------------------------------
+
+_READ_LABEL = "TimedDriverReadProbe"
+_READ = f"MATCH (n:{_READ_LABEL}) RETURN n.i AS i, n.i * 10 AS tens, n ORDER BY n.i"
+_ONE = f"MATCH (n:{_READ_LABEL}) WHERE n.i = 2 RETURN n.i AS i, n"
+
+
+def _plain(value: Any) -> Any:  # boundary: any value a driver result answers
+    """A read's answer with each node as its id and properties: a node compares equal only to
+    itself in the result that hydrated it."""
+    if isinstance(value, Node):
+        return ("node", value.element_id, dict(value))
+    if isinstance(value, Record):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    return value
+
+
+async def _read_with(result: Any, method: str) -> Any:  # boundary: a driver result and its answer
+    """Read ``result`` the way ``method`` names, as a caller does."""
+    return _plain(await _answer(result, method))
+
+
+async def _answer(result: Any, method: str) -> Any:  # boundary: a driver result and its answer
+    if method == "data":
+        return await result.data()
+    if method == "values":
+        return await result.values()
+    if method == "value":
+        return await result.value("tens")
+    if method == "single":
+        return await result.single(strict=True)
+    if method == "consume":
+        summary = await result.consume()
+        return (summary.query, summary.counters.contains_updates)
+    if method == "fetch":
+        return [await result.fetch(2), await result.fetch(5)]
+    if method == "peek":
+        return (await result.peek(), await result.data())
+    if method == "keys":
+        return result.keys()
+    if method == "graph":
+        return sorted(node["i"] for node in (await result.graph()).nodes)
+    if method == "async for":
+        return [record async for record in result]
+    raise AssertionError(method)
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "method",
+    ["data", "values", "value", "single", "consume", "fetch", "peek", "keys", "graph", "async for"],
+)
+async def test_every_reading_method_reads_the_result_run_hands_back(neo4j_driver, method):
+    timed = TimedDriver(neo4j_driver, default_timeout=10.0)
+    statement = _ONE if method == "single" else _READ
+    async with neo4j_driver.session() as session:
+        await (
+            await session.run(f"UNWIND range(1, 3) AS i CREATE (:{_READ_LABEL} {{i: i}})")
+        ).consume()
+    try:
+        async with timed.session() as session:
+            through = await _read_with(await session.run(statement), method)
+        async with neo4j_driver.session() as session:
+            direct = await _read_with(await session.run(statement), method)
+    finally:
+        async with neo4j_driver.session() as session:
+            await (await session.run(f"MATCH (n:{_READ_LABEL}) DELETE n")).consume()
+    assert through == direct
+    assert through not in ([], (), None)

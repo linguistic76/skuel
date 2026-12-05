@@ -154,7 +154,7 @@ def SharePanelOutcome(outcome: ShareOutcome | None, error: str | None = None) ->
     if outcome.newly_shared_users:
         bits.append(f"{len(outcome.newly_shared_users)} notified.")
     if outcome.failed:
-        bits.append("Refused: " + "; ".join(f"{t}: {r}" for t, r in outcome.failed))
+        bits.append("Refused: " + "; ".join(f"{f.target}: {f.reason}" for f in outcome.failed))
     return P(" ".join(bits), cls="text-sm mb-3", role="status") if bits else ""
 
 

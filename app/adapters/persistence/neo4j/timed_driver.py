@@ -2,12 +2,14 @@
 Timed Driver Proxy
 ==================
 
-Wraps the shared ``AsyncDriver`` at the composition root to apply a server-side
-per-transaction timeout to every Neo4j query — the chokepoint the codebase
-otherwise lacks. ~124 ``session.run(...)`` sites across 24 files in
-``adapters/persistence/neo4j/`` each open their own ``self.driver.session()``;
-wrapping the **one** driver instance at ``services_bootstrap/compose.py`` covers
-all of them.
+Wraps the shared ``AsyncDriver`` at the composition root, the one chokepoint every
+``session.run(...)`` in ``adapters/persistence/neo4j/`` passes through (each opens its
+own ``self.driver.session()``; wrapping the **one** driver instance at
+``services_bootstrap/compose.py`` covers all of them). It does two things:
+
+- applies a server-side per-transaction timeout to every query;
+- sends an auto-commit statement again when the server ended it with
+  ``DeadlockDetected`` (see *A statement a deadlock ended* below).
 
 The neo4j 5.x driver has no global "default tx timeout" knob — per-query timeout
 is *only* via ``neo4j.Query(text, timeout=...)`` for ``session.run`` and
@@ -35,6 +37,29 @@ reach into a still-running detached task, so callers must keep the awaited work
 inside the block — SKUEL's ingestion path does not spawn detached tasks
 mid-upsert, so this is not a hazard in practice.
 
+A statement a deadlock ended
+----------------------------
+
+When two transactions each wait on a lock the other holds, the server ends one of them
+with ``Neo.TransientError.Transaction.DeadlockDetected``. An auto-commit statement it
+ends commits nothing, so ``TimedSession.run`` sends it again — the same text, the same
+parameters — after a short jittered pause that doubles each time, up to
+``DEADLOCK_ATTEMPTS`` sends in all; the last error is raised unchanged. Every other
+error is raised at once, sent once.
+
+The kill can arrive while the result is being read, not only when ``run`` returns, so
+each attempt reads its result whole (``result.graph()``) inside the retry: the caller
+gets a result already buffered, and every reading method (``data``, ``single``,
+``consume``, ``async for`` …) reads from that buffer. Each statement that was sent
+again is logged once — its head (never its parameters), the attempts, whether it
+landed and the seconds it took — INFO when it landed, WARNING when the attempts ran
+out.
+
+An explicit transaction (``begin_transaction``, whose ``tx.run`` is the driver's own)
+is never sent again here: a deadlock ends the whole transaction and rolls back what
+it wrote before, which one statement cannot redo. A driver-managed transaction
+(``execute_query``, ``execute_read`` / ``execute_write``) is retried by the driver.
+
 Why ``Neo4jSchemaManager`` stays raw
 -------------------------------------
 
@@ -49,15 +74,21 @@ See:
     - services_bootstrap/compose.py (wrap site + raw_driver carve-out)
     - core/config/unified_config.py::DatabaseConfig.transaction_timeout
     - /docs/decisions/ADR-044-neo4j-committed-architectural-choice.md
+    - /docs/decisions/ADR-087-status-guarded-conditional-writes.md (Decision 4: what a
+      status-guarded write may send again)
 """
 
 from __future__ import annotations
 
+import asyncio
+import random
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from neo4j import Query
+from neo4j.exceptions import TransientError
 
 from core.utils.logging import get_logger
 
@@ -67,6 +98,16 @@ if TYPE_CHECKING:
     from neo4j import AsyncDriver
 
 logger = get_logger("skuel.adapters.timed_driver")
+
+#: The one server error an auto-commit statement is sent again for.
+DEADLOCK_DETECTED: Final = "Neo.TransientError.Transaction.DeadlockDetected"
+#: How many times a statement is sent, in all, before the deadlock it keeps meeting is raised.
+DEADLOCK_ATTEMPTS: Final = 4
+#: The first pause before a statement is sent again, in seconds, drawn between the two;
+#: each pause after it is twice the one before.
+DEADLOCK_FIRST_PAUSE: Final = (0.010, 0.030)
+#: How much of a statement's text its retry log line carries.
+_STATEMENT_HEAD_CHARS: Final = 120
 
 
 # Sentinel: "no override set" — falls back to the driver's default_timeout.
@@ -127,8 +168,30 @@ def _as_timed_query(text: str, timeout: float | None) -> Query:
     return Query(text, timeout=timeout)  # pyright: ignore[reportArgumentType]
 
 
+def _statement_head(query: Any) -> str:
+    """The start of a statement's text, whitespace collapsed: what a log line names it by."""
+    text = query.text if isinstance(query, Query) else str(query)
+    return " ".join(str(text).split())[:_STATEMENT_HEAD_CHARS]
+
+
+def _log_sent_again(query: Any, attempts: int, *, landed: bool, started: float) -> None:
+    """One line per statement sent again after a deadlock: INFO when it landed, WARNING when
+    the attempts ran out."""
+    fields = {
+        "statement": _statement_head(query),
+        "attempts": attempts,
+        "outcome": "landed" if landed else "attempts ran out",
+        "seconds": round(time.monotonic() - started, 3),
+    }
+    if landed:
+        logger.info("Statement sent again after a deadlock", **fields)
+    else:
+        logger.warning("Statement sent again after a deadlock", **fields)
+
+
 class TimedSession:
-    """Async session proxy that injects the resolved timeout into every query.
+    """Async session proxy that injects the resolved timeout into every query and sends an
+    auto-commit statement a deadlock ended again.
 
     Wraps the real ``AsyncSession``. ``__getattr__`` forwards anything not
     overridden here (``close``, ``last_bookmarks``, ``cancel``, ``execute_read``,
@@ -147,15 +210,38 @@ class TimedSession:
         self._default_timeout = default_timeout
 
     async def run(self, query: Any, parameters: Any = None, **kwargs: Any) -> Any:
-        """Forward to ``session.run``, wrapping ``str`` queries with a timed ``Query``.
+        """Forward to ``session.run``, wrapping ``str`` queries with a timed ``Query``, and
+        send the statement again if a deadlock ended it.
 
         A caller-supplied ``Query`` object is forwarded untouched — its own
         ``timeout`` (if any) wins over ours. The other ``run()`` parameter
         spellings (``query`` / parameters / kwargs) match the real driver.
+
+        Each attempt reads its result whole before returning it (the module docstring,
+        *A statement a deadlock ended*): the result handed back is buffered.
         """
         if isinstance(query, str):
             query = _as_timed_query(query, _resolve_timeout(self._default_timeout))
-        return await self._raw.run(query, parameters, **kwargs)
+        started = time.monotonic()
+        pause = random.uniform(*DEADLOCK_FIRST_PAUSE)
+        attempt = 1
+        while True:
+            try:
+                result = await self._raw.run(query, parameters, **kwargs)
+                await result.graph()
+            except TransientError as error:
+                if error.code != DEADLOCK_DETECTED:
+                    raise
+                if attempt == DEADLOCK_ATTEMPTS:
+                    _log_sent_again(query, attempt, landed=False, started=started)
+                    raise
+                await asyncio.sleep(pause)
+                pause *= 2
+                attempt += 1
+                continue
+            if attempt > 1:
+                _log_sent_again(query, attempt, landed=True, started=started)
+            return result
 
     async def begin_transaction(
         self,
@@ -163,7 +249,10 @@ class TimedSession:
         timeout: float | None = None,  # noqa: ASYNC109 — mirrors AsyncSession.begin_transaction
         **kwargs: Any,
     ) -> Any:
-        """Forward to ``session.begin_transaction``, injecting the default ``timeout`` if absent."""
+        """Forward to ``session.begin_transaction``, injecting the default ``timeout`` if absent.
+
+        The transaction returned is the driver's own: its ``run`` is never sent again here.
+        """
         if timeout is None:
             timeout = _resolve_timeout(self._default_timeout)
         return await self._raw.begin_transaction(metadata=metadata, timeout=timeout, **kwargs)
@@ -227,6 +316,9 @@ class TimedDriver:
 
 
 __all__ = [
+    "DEADLOCK_ATTEMPTS",
+    "DEADLOCK_DETECTED",
+    "DEADLOCK_FIRST_PAUSE",
     "TimedDriver",
     "TimedSession",
     "neo4j_query_timeout",

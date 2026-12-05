@@ -1,10 +1,10 @@
 ---
 title: "ADR-064: Neo4j Per-Query Server-Side Timeout via Driver Wrapper"
-updated: 2026-10-25
+updated: 2026-12-05
 status: current
 category: decisions
 tags: [adr, decisions, architecture, neo4j, persistence, performance, hexagonal]
-related: [ADR-044, ADR-049, ADR-063]
+related: [ADR-044, ADR-049, ADR-063, ADR-087]
 related_skills: [neo4j-cypher-patterns]
 ---
 
@@ -47,7 +47,7 @@ The codebase docstrings explicitly flagged this: "A per-query server-side timeou
 A new module `adapters/persistence/neo4j/timed_driver.py` provides:
 
 - `TimedDriver(raw_driver, default_timeout)` — proxies the `AsyncDriver`. `.session()` hands out `TimedSession`; `.execute_query()` auto-wraps `str` queries in `neo4j.Query(text, timeout=resolved)`; everything else delegates via `__getattr__`.
-- `TimedSession(raw_session, default_timeout)` — proxies the `AsyncSession`. `.run(query, ...)` wraps `str` queries with the resolved timeout; respects a caller-supplied `Query` (no clobber). `.begin_transaction(metadata=None, timeout=None)` injects `timeout=resolved` only when the caller passed none — this is how `CypherExecutor.execute_batch` (ingestion) inherits the limit on its `tx.run(...)` calls (which themselves take no Query object).
+- `TimedSession(raw_session, default_timeout)` — proxies the `AsyncSession`. `.run(query, ...)` wraps `str` queries with the resolved timeout; respects a caller-supplied `Query` (no clobber). The same `.run` is the wrapper's second job, decided in ADR-087 (amendment 2026-12-05): it reads each result whole and sends a statement the server ended with `DeadlockDetected` again. `.begin_transaction(metadata=None, timeout=None)` injects `timeout=resolved` only when the caller passed none — this is how `CypherExecutor.execute_batch` (ingestion) inherits the limit on its `tx.run(...)` calls (which themselves take no Query object).
 - A `contextvars.ContextVar` with a `_UNSET` sentinel carries the per-operation override. Two context managers set it: `neo4j_query_timeout(seconds)` and `unbounded_neo4j_query_timeout()`.
 - A single helper `_as_timed_query(text, timeout) -> Query` contains the one localized `# pyright: ignore[reportArgumentType]` for the `LiteralString` typing friction.
 
@@ -129,7 +129,7 @@ None required for existing code. The wrapper is fully backward-compatible at the
 - **PR:** [#89 — feat(neo4j): wire per-query server-side transaction timeout via TimedDriver proxy](https://github.com/linguistic76/skuel/pull/89) (merged commit `c865dc61`).
 - **Pattern doc:** [`docs/patterns/NEO4J_QUERY_TIMEOUT.md`](../patterns/NEO4J_QUERY_TIMEOUT.md) — how-to for query authors, override mechanism, when-to-wrap table.
 - **Implementation:** `adapters/persistence/neo4j/timed_driver.py`, `services_bootstrap/compose.py` (lines ~116-128, ~140-143), `core/config/unified_config.py` (`DatabaseConfig.transaction_timeout`).
-- **Tests:** `tests/unit/test_timed_driver.py` (12 tests), `tests/integration/test_timed_driver.py` (5 tests against the pinned calendar-release testcontainer — the tag is read from `infrastructure/docker-compose.yml`).
+- **Tests:** `tests/unit/test_timed_driver.py`, `tests/integration/test_timed_driver.py` (against the pinned calendar-release testcontainer — the tag is read from `infrastructure/docker-compose.yml`).
 - **Related code-side notes:**
   - `adapters/persistence/neo4j/neo4j_connection.py` module docstring — explains why `Neo4jConnection` itself stays raw.
   - `adapters/persistence/neo4j/bulk_upsert_backend.py` — the `_BULK_INGESTION_TIMEOUT_SECONDS = 600.0` constant and the three wrap sites.

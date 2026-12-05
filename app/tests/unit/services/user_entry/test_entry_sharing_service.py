@@ -188,6 +188,45 @@ class TestShare:
         assert "private entry" in result.expect_error().message
         _bus(service).assert_not_awaited()
 
+    @pytest.mark.asyncio
+    async def test_every_write_failed_in_the_store_is_the_stores_error(self):
+        """Nothing was refused: the store failed each write. The answer is its database
+        error (a 503 at the door, its safe message), never a fault in the audience."""
+        store_error = Errors.database(
+            operation="execute_query", message="{code: Neo.TransientError} ForsetiClient[7]"
+        )
+        sharing = _sharing(co_members={"alice": "user_a"})
+        sharing.share = AsyncMock(return_value=Result.fail(store_error))
+        sharing.share_with_group = AsyncMock(return_value=Result.fail(store_error))
+        service = _service(sharing)
+
+        result = await service.share(
+            ENTRY, OWNER, AudienceSpec.parse(["user:alice", "group:g_1"]).value
+        )
+
+        assert result.expect_error() is store_error
+        _bus(service).assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_beside_a_store_failure_is_the_audiences_error(self):
+        sharing = _sharing(co_members={"alice": "user_a"})
+        sharing.share_with_group = AsyncMock(
+            return_value=Result.fail(Errors.database(operation="execute_query", message="lock"))
+        )
+        sharing.share = AsyncMock(
+            return_value=Result.fail(Errors.validation("A private entry cannot be shared"))
+        )
+        service = _service(sharing)
+
+        result = await service.share(
+            ENTRY, OWNER, AudienceSpec.parse(["group:g_1", "user:alice"]).value
+        )
+
+        error = result.expect_error()
+        assert error.category.value == "validation"
+        assert "private entry" in error.message
+        assert "lock" not in error.message
+
 
 class TestUnshare:
     @pytest.mark.asyncio

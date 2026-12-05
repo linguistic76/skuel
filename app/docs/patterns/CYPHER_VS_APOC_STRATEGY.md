@@ -1,6 +1,6 @@
 ---
 title: 'Pure Cypher vs APOC: Strategic Decision Guide'
-updated: 2026-11-29
+updated: 2026-12-05
 status: current
 category: patterns
 tags: [apoc, cypher, patterns, strategy]
@@ -289,8 +289,9 @@ readings and `confidence` there, and the metadata is the creating write's. The e
 write locks are taken before the link is read (`SET n.uid = n.uid`), the lower uid first
 whichever way the link runs, so semantic writes onto one pair run one at a time in either
 direction: without the locks, concurrent `MERGE`s each take shared locks and upgrade them and
-deadlock, and locked subject-then-object a write `a → b` and one `b → a` deadlock too — an
-auto-commit statement answers a deadlock as an error, losing the refused writes' readings
+deadlock, and locked subject-then-object a write `a → b` and one `b → a` deadlock too — a
+deadlock ends one auto-commit statement, which `TimedSession.run` sends again up to four times
+and answers as an error once the sends run out, losing the refused writes' readings
 (`tests/integration/test_semantic_writer_one_link.py`). The order is the semantic writer's
 own: the owner's link write locks its anchor first and grounding its entity first, so it does
 not order a semantic write against those. Only the edge is merged: the

@@ -123,8 +123,9 @@ class EntrySharingService:
 
         Every target is checked before the first write; each write re-checks
         its own authorisation and the entry's lifetime privacy rule. A pass
-        in which nothing landed returns its first refusal as the error; a
-        partial pass returns the outcome, which names what failed. New
+        in which nothing landed returns its first refusal as the error, or the
+        store's error when every write failed there and no target was refused;
+        a partial pass returns the outcome, which names what failed. New
         person shares ring their recipients.
         """
         if audience.is_empty:
@@ -157,8 +158,12 @@ class EntrySharingService:
             return Result.fail(written)
         outcome = written.value
         if outcome.any_failure and not outcome.any_success:
-            _target, reason = outcome.failed[0]
-            return Result.fail(Errors.validation(reason, field="audience"))
+            refusals = [failure for failure in outcome.failed if not failure.is_database_error]
+            if not refusals:
+                # The store failed every write and refused no target: its error is the
+                # answer (503 and its safe message), not the student's audience.
+                return Result.fail(outcome.failed[0].error)
+            return Result.fail(Errors.validation(refusals[0].reason, field="audience"))
 
         await publish_entry_shared(self.event_bus, entry, outcome, self.logger)
         return Result.ok(outcome)

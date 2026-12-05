@@ -91,9 +91,13 @@ every verdict from the returned prior using the same pure helpers they already c
 4. **One auto-commit statement, no managed retry.** Unlike ADR-030's JSON append, the
    conditional merge is fully Cypher-expressible, so no Python runs between the read and
    the write and no explicit transaction is needed. Execution goes through `_run_single`
-   (`session.run`) — at-most-once, the same duplication-vs-loss ruling ADR-030 made. A rare
-   transient surfaces as a `Result.fail` the caller propagates, never a silent re-run whose
-   returned prior would misreport the verdict.
+   (`session.run`) — at-most-once, the same duplication-vs-loss ruling ADR-030 made: a
+   statement whose commit outcome is unknown is never sent again. A transient surfaces as a
+   `Result.fail` the caller propagates, never a silent re-run whose returned prior would
+   misreport the verdict. One failure has a known outcome: a statement the server ended with
+   `DeadlockDetected` committed nothing, so the driver wrapper sends it again, and the prior
+   it returns is the one read under the lock on the send that landed (amended 2026-12-05,
+   below).
 
 5. **Guarded-out is an outcome, not an error.** `applied=False` means the prior was in the
    refuse set and the node is untouched. Not-found is the error. Guard evaluation happens
@@ -219,8 +223,8 @@ two are released together. No shape that takes the lock, then reads the status, 
 reach `main`'s single operator between the lock and the first edge — the lock, the sentinel's
 removal, the second match and its filter are the floor. A doubled send leaves a state no order
 of the two leaves (two reports, two revisions, the approval's event and mastery twice); a
-deadlock refuses one student action and leaves nothing. The rate of the deadlock classes is
-decided where they are addressed, not here.
+deadlock ends one student statement and leaves nothing of it, and that statement is sent again
+(the amendment below addresses the deadlock classes).
 
 **The cost.** A send the status refuses now pays for the statement's reads before it is refused
 — 160 to 219 db hits at the test world's size and 2,037 to 2,094 after 40 more of the student's
@@ -228,6 +232,42 @@ cycles, where the status in the first `MATCH` refused it for 2 to 13 — a cost 
 send that is refused. The lock covers what each statement reads of the entry after it; the
 supersession guard (`SUPERSEDED_COPY`) reads the student's other copies before it, which it does
 not cover.
+
+**Amended 2026-12-05 — a statement a deadlock ended is sent again.** `TimedSession.run`
+(`adapters/persistence/neo4j/timed_driver.py`), the one door every auto-commit statement
+through the app's driver passes, sends a statement again when the server ended it with exactly
+`Neo.TransientError.Transaction.DeadlockDetected`: up to four sends in all, after a pause drawn
+between 10 and 30 ms and doubling each time, the last error raised unchanged; every other
+error is raised at once. The kill reaches the caller when the result is read, not when `run`
+returns, so each send reads its result whole (`result.graph()`) before handing it back. Each
+statement sent again writes one log line (its head, the sends, whether it landed, the
+seconds): INFO when it landed, WARNING when the sends ran out. An explicit transaction
+(`begin_transaction`) is not sent again, and a driver-managed one is the driver's.
+
+This keeps Decision 4. Its reason against a retry is an unknown commit outcome, and it stands
+for every other failure. A `DeadlockDetected` kill's outcome is known: nothing committed.
+Measured on `neo4j:2026.10.2`, six pairs (the report against the student's share and delete;
+the revision request against her share, unshare, delete and turn-in), each gated on the entry
+(on the exercise for the turn-in) until three kills per pair: in 18 of 18 kills the graph held
+none of the killed statement's writes (no share edge, the entry not deleted, no entry for the turn-in), no event
+of its kind was published, and the review write beside it committed. Inside an explicit
+transaction a kill is different: after it, every later statement and the commit were refused
+and the transaction's earlier write was rolled back, so one statement cannot be sent again
+there. With the retry, in draws from the same probes — 15 gated pairs × 24 sends, 1,600 pairs
+released together, 7 pairs × 60 in three passes, the six gated pairs × 16, and two smaller sets
+(10 gated on the exercise, 60 doubled sends) — 385 statements were sent again, each landed on
+its second send, none ran out, and no door or service answered an error; released together,
+a statement sent again answered a median 45 ms after it was first sent (p95 59 ms, max
+191 ms). The review writers' pins above held, 30 of 30. A review writer
+sent again re-reads the status under its lock, so its verdict is the one-after-the-other
+verdict.
+
+The share door changed with it: a pass in which the store failed every write and refused no
+target answers the store's error (503, its safe message) — it answered a 400 on `audience`
+carrying the store's lock text — and a failed target's reason never carries the store's
+text. `tests/integration/test_deadlock_victim_sent_again.py` makes each of the four acts the
+victim of a real kill and holds it to what it does after the review write, one after the
+other.
 
 ## Consequences
 
@@ -392,4 +432,5 @@ Deliberately **out**, by name:
 | `apoc.lock.nodes` | Refused by SKUEL001 (APOC is scoped to `apoc.meta.*`). |
 | Compute the stamp in Cypher (`date()`) | The writer decides storage type; a Cypher-side stamp would silently persist a native temporal where every other writer persists an ISO string. |
 | A narrow ISP protocol for guarded writes | The guarded write is a peer of `update`, implemented once on the universal mixin, and every domain protocol already reaches `CrudOperations[T]`. A second protocol would be a second path. |
-| Managed-retry execution (`execute_write`) | A retry after an unknown commit outcome could re-run the statement and return a prior that misreports the verdict. At-most-once is the correct trade, as in ADR-030. |
+| Managed-retry execution (`execute_write`) | A retry after an unknown commit outcome could re-run the statement and return a prior that misreports the verdict. At-most-once is the correct trade, as in ADR-030. The reason stands for every failure but one: a `DeadlockDetected` kill of an auto-commit statement has a known outcome (nothing committed), and that statement is sent again below the backend (amended 2026-12-05). |
+| One lock order for the student's acts (the entry's lock first in the share, unshare, group share and unshare, submission and cascade-delete statements; the exercise's in the revision writer) | Measured on `neo4j:2026.10.2` (draws, 60 pairs a pass): it leaves the revision request against a turn-in (9, 15 and 18 of 60 sent together, against 12, 8 and 10 without it, until the exercise's lock is also taken before the student's) and the student's delete against a turn-in (26 to 28 of 60 released together on a sparse exercise, against 59 without it: the cascade delete does not know an entry's exercise, so it cannot take that lock first), adds 3 to 4 db hits to seven student statements, and nothing holds a future writer of an entry to the order. Revisit if the retry's log line shows retries are frequent. |

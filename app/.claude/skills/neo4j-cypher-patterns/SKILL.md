@@ -413,6 +413,8 @@ with unbounded_neo4j_query_timeout():
 
 See: [`docs/patterns/NEO4J_QUERY_TIMEOUT.md`](/docs/patterns/NEO4J_QUERY_TIMEOUT.md) for the override mechanism, when-to-wrap table, and the `ContextVar` + `asyncio.create_task` caveat.
 
+**The wrapper's second job: a statement a deadlock ended is sent again.** `TimedSession.run` sends an auto-commit statement the server ended with exactly `Neo.TransientError.Transaction.DeadlockDetected` again — it committed nothing — up to four sends (a 10–30 ms jittered pause, doubling; the last error raised unchanged), and writes one log line per statement it sent again. Every other error is raised at once. Each send reads its result whole first (the kill arrives while the result is read), so nothing read through `session.run` streams. An explicit transaction (`begin_transaction` → `tx.run`) is never sent again — a kill ends it whole — and a driver-managed one is the driver's. So: no call-site retry for a deadlock. In tests, the app's driver (`skuel_app`'s services) retries and the integration `neo4j_driver` fixture — the raw driver — does not, so a control that must deadlock runs on the raw one. See NEO4J_QUERY_TIMEOUT.md § A statement a deadlock ended, ADR-087 (amendment 2026-12-05).
+
 #### Sibling at the driver seam — startup connectivity resilience (`connect_with_retry`)
 
 The per-query timeout bounds a query that *runs too long*. The complementary startup concern is a
@@ -542,7 +544,7 @@ spellings as a subquery.)
 
 - [reference.md](reference.md) - Curated relationship type catalog (the enum is the full list — `len(RelationshipName)`)
 - [examples.md](examples.md) - Full query examples for each domain
-- [docs/patterns/NEO4J_QUERY_TIMEOUT.md](/docs/patterns/NEO4J_QUERY_TIMEOUT.md) - Per-query server-side timeout (TimedDriver, override mechanism)
+- [docs/patterns/NEO4J_QUERY_TIMEOUT.md](/docs/patterns/NEO4J_QUERY_TIMEOUT.md) - The driver wrapper (TimedDriver): the per-query server-side timeout, its override, and the deadlock retry
 - [ADR-064](/docs/decisions/ADR-064-neo4j-per-query-timeout.md) - Why the chokepoint is a driver wrapper, not call-site edits
 - [ADR-080](/docs/decisions/ADR-080-auradb-three-horizon-strategy.md) - AuraDB three-horizon strategy: telemetry retention (batched deletes, BP 10), startup connect-retry (BP 6), and the temporal-storage split (BP 8)
 

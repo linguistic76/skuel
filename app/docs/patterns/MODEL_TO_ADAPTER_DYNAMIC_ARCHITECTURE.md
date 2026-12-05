@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-12-03
+updated: 2026-12-05
 category: patterns
 related_skills: []
 related_docs:
@@ -60,7 +60,7 @@ The neo4j 5.x driver has no global "default tx timeout" knob (per-query timeout 
   raw_driver = driver
   driver = TimedDriver(raw_driver, default_timeout=config.database.transaction_timeout or None)
   ```
-- `TimedDriver.session()` returns a `TimedSession` that auto-wraps `str` queries in `Query(text, timeout=resolved)` on `.run()` (respects a caller-supplied `Query`, no clobber), injects `timeout=resolved` into `.begin_transaction()` when caller passed none (so `CypherExecutor` ingestion `tx.run` calls inherit), and delegates everything else via `__getattr__`.
+- `TimedDriver.session()` returns a `TimedSession` that auto-wraps `str` queries in `Query(text, timeout=resolved)` on `.run()` (respects a caller-supplied `Query`, no clobber), injects `timeout=resolved` into `.begin_transaction()` when caller passed none (so `CypherExecutor` ingestion `tx.run` calls inherit), and delegates everything else via `__getattr__`. Its `.run()` also reads each result whole and sends an auto-commit statement the server ended with `DeadlockDetected` again — the wrapper's second job (ADR-087, amendment 2026-12-05; [`NEO4J_QUERY_TIMEOUT.md`](NEO4J_QUERY_TIMEOUT.md) § A statement a deadlock ended).
 - `Neo4jSchemaManager` is constructed from `raw_driver` (not the wrapped one) — startup vector / full-text / domain-index DDL on a populated `:Entity` label can exceed 120s legitimately. Migration scripts that build their own `Neo4jConnection` bypass the wrapper for the same reason.
 
 **Override mechanism:** a `contextvars.ContextVar` with a `_UNSET` sentinel (distinguishes "no override" from "explicitly unbounded `None`"); the context managers `neo4j_query_timeout(seconds)` and `unbounded_neo4j_query_timeout()` set it. Default 120s (`DatabaseConfig.transaction_timeout`, env `NEO4J_TRANSACTION_TIMEOUT`, `0`=unbounded). Bulk ingestion (`BulkUpsertBackend.{upsert_nodes, create_relationships}` (and `upsert_with_relationships`, which delegates to both)) wraps to 600s. MEGA-QUERY + analytics: no wrap (typical 5–30s).

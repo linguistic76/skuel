@@ -41,7 +41,7 @@ from core.models.user_entry.audience import TEACHER_PREFIX, USER_PREFIX
 from core.models.user_entry.user_entry_request import UserEntryCreateRequest
 from core.services.mixins.link_edge_guard import PATH_STEP_FAR_END, admit_far_ends_for_owner
 from core.utils.logging import get_logger
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import ErrorCategory, ErrorContext, Errors, Result
 
 if TYPE_CHECKING:
     from core.services.groups.group_service import GroupService
@@ -119,6 +119,27 @@ class ShareFailurePayload(TypedDict):
 
 
 @dataclass(frozen=True)
+class ShareFailure:
+    """One audience target whose write did not land, and the error it failed with."""
+
+    target: str
+    error: ErrorContext
+
+    @property
+    def is_database_error(self) -> bool:
+        """The store failed the write; the target was not refused."""
+        return self.error.category is ErrorCategory.DATABASE
+
+    @property
+    def reason(self) -> str:
+        """What a client is told: a database error's safe message, never the store's own
+        text; any other refusal its error."""
+        if self.is_database_error:
+            return self.error.display_message
+        return str(self.error)
+
+
+@dataclass(frozen=True)
 class ShareOutcome:
     """Result of a post-persist audience pass.
 
@@ -132,8 +153,8 @@ class ShareOutcome:
     share targets that landed; ``newly_shared_users`` is the subset whose
     ``SHARES_WITH`` this pass created — the only thing that rings a
     recipient's bell (R10: a re-share rings nobody twice, a group share
-    rings no one). ``failed`` pairs each refused target with its
-    error message.
+    rings no one). ``failed`` names each target whose write did not land,
+    with its error.
     """
 
     submitted_groups: tuple[str, ...] = field(default_factory=tuple)
@@ -143,7 +164,7 @@ class ShareOutcome:
     shared_groups: tuple[str, ...] = field(default_factory=tuple)
     shared_users: tuple[str, ...] = field(default_factory=tuple)
     newly_shared_users: tuple[str, ...] = field(default_factory=tuple)
-    failed: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+    failed: tuple[ShareFailure, ...] = field(default_factory=tuple)
 
     @property
     def any_success(self) -> bool:
@@ -168,7 +189,7 @@ class ShareOutcome:
             "shared_groups": list(self.shared_groups),
             "shared_users": list(self.shared_users),
             "newly_shared_users": list(self.newly_shared_users),
-            "failed": [{"target": t, "reason": r} for t, r in self.failed],
+            "failed": [{"target": f.target, "reason": f.reason} for f in self.failed],
         }
 
 
@@ -570,7 +591,7 @@ class AudienceResolver:
         shared_groups: list[str] = []
         shared_users: list[str] = []
         newly_shared_users: list[str] = []
-        failed: list[tuple[str, str]] = []
+        failed: list[ShareFailure] = []
 
         for group_uid in resolved.share_groups:
             result = await sharing.share_with_group(
@@ -579,11 +600,11 @@ class AudienceResolver:
                 group_uid=group_uid,
             )
             if result.is_error:
-                reason = str(result.expect_error())
+                error = result.expect_error()
                 self.logger.warning(
-                    f"Failed to share UserEntry {entry_uid} with group {group_uid}: {reason}"
+                    f"Failed to share UserEntry {entry_uid} with group {group_uid}: {error}"
                 )
-                failed.append((group_uid, reason))
+                failed.append(ShareFailure(group_uid, error))
             else:
                 shared_groups.append(group_uid)
 
@@ -594,11 +615,11 @@ class AudienceResolver:
                 recipient_uid=recipient_uid,
             )
             if result.is_error:
-                reason = str(result.expect_error())
+                error = result.expect_error()
                 self.logger.warning(
-                    f"Failed to share UserEntry {entry_uid} with user {recipient_uid}: {reason}"
+                    f"Failed to share UserEntry {entry_uid} with user {recipient_uid}: {error}"
                 )
-                failed.append((f"{USER_PREFIX}{username}", reason))
+                failed.append(ShareFailure(f"{USER_PREFIX}{username}", error))
             else:
                 shared_users.append(recipient_uid)
                 if result.value:
@@ -639,11 +660,11 @@ class AudienceResolver:
                 group_uid=group_uid,
             )
             if submit_result.is_error:
-                reason = str(submit_result.expect_error())
+                error = submit_result.expect_error()
                 self.logger.warning(
-                    f"Failed to submit UserEntry {entry_uid} to group {group_uid}: {reason}"
+                    f"Failed to submit UserEntry {entry_uid} to group {group_uid}: {error}"
                 )
-                failed.append((group_uid, reason))
+                failed.append(ShareFailure(group_uid, error))
                 continue
             submitted_groups.append(group_uid)
             if submit_result.value:
@@ -657,12 +678,12 @@ class AudienceResolver:
                 exercise_uid=target.exercise_uid,
             )
             if teacher_result.is_error:
-                reason = str(teacher_result.expect_error())
+                error = teacher_result.expect_error()
                 self.logger.warning(
                     f"Failed to submit UserEntry {entry_uid} to teacher "
-                    f"{target.teacher_uid}: {reason}"
+                    f"{target.teacher_uid}: {error}"
                 )
-                failed.append((target.teacher_uid, reason))
+                failed.append(ShareFailure(target.teacher_uid, error))
                 continue
             submitted_teachers.append(target.teacher_uid)
             if teacher_result.value:
@@ -686,6 +707,7 @@ __all__ = [
     "FEEDBACK_TARGET_FIELD",
     "AudienceResolver",
     "ResolvedAudience",
+    "ShareFailure",
     "ShareFailurePayload",
     "ShareOutcome",
     "ShareOutcomePayload",
