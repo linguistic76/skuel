@@ -1,6 +1,6 @@
 ---
 title: AuraDB Migration Guide
-updated: 2026-09-13
+updated: 2026-12-05
 category: deployment
 tags: [deployment, auradb, neo4j, migration]
 related_skills:
@@ -152,8 +152,11 @@ These knobs exist **only because SKUEL self-hosts Neo4j** — AuraDB provides ea
 | Knob | Why it disappears on Aura |
 |------|---------------------------|
 | `NEO4J_server_memory_heap_*`, `NEO4J_server_memory_pagecache_size` | AuraDB sizes memory by the chosen instance tier |
-| `NEO4J_server_jvm_additional: --add-modules jdk.incubator.vector` | AuraDB enables the Vector API (SIMD) by default — vector search is optimal without the flag |
-| `image: neo4j:<calendar-monthly>` version pin | AuraDB auto-upgrades — the ~monthly bump obligation goes away |
+
+**Not knobs to drop:**
+
+- **The version pin** (`image: neo4j:<calendar-monthly>`) stays. AuraDB upgrades the live graph on its own schedule, but every integration container starts the pinned image, so the pin is tracked, not temporary — `./dev quality` fails once a newer monthly has waited past its grace (ADR-067 § 3a, whose table says which server answers where).
+- **The Java Vector API (SIMD)** needs no flag: the server enables it itself from 2026.08.0, and compose sets no flag for it.
 
 **Keep — these port cleanly (driver/app-side, not server knobs):** the per-query timeout (`TimedDriver`), schema-change monitoring (`NEO4J_SCHEMA_MONITORING`), and APOC allowlist scoping all apply above the server and work unchanged against AuraDB.
 

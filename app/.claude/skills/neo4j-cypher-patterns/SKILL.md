@@ -249,9 +249,12 @@ Neo4j indexes are created automatically at startup via `Neo4jSchemaManager` in `
 | **Conversation indexes** | `sync_conversation_indexes()` | Always | `:ConversationSession` / turn lookups |
 | **Vector indexes** | `sync_vector_indexes(entity_labels=list(EmbeddingGeometry.INDEX_LABELS), …)` | FULL tier only | `EmbeddingGeometry.DIMENSION`-dim cosine, `{label.lower()}_embedding_idx` — **every** label in `EmbeddingGeometry.INDEX_LABELS` (`core/constants.py`) at boot; `scripts/create_vector_indexes.py` reads the same constant |
 
-> **Server side:** the Java Vector API (SIMD) must be enabled for these to run optimally —
-> `NEO4J_server_jvm_additional=--add-modules jdk.incubator.vector` in `infrastructure/docker-compose.yml`.
-> See [NEO4J_SERVER_TUNING.md](../../../docs/patterns/NEO4J_SERVER_TUNING.md).
+> **Server side:** the vector indexes run fastest with the Java Vector API (SIMD), which the server
+> enables itself from 2026.08.0 — compose sets no flag for it.
+> See [NEO4J_SERVER_TUNING.md](../../../docs/patterns/NEO4J_SERVER_TUNING.md). The server deprecates
+> the `db.index.vector.queryNodes` / `db.index.fulltext.queryNodes` procedures below in favour of the
+> Cypher 25 `SEARCH` clause:
+> [search-clause-replaces-index-procedures.md](../../../docs/roadmap/search-clause-replaces-index-procedures.md).
 
 Full-text indexes are the **Cypher-first search foundation** — created in both tiers, no embeddings needed. Their one production reader is the SearchRouter hybrid rung (Ku/PathStep/LearningPath, FULL tier, `advanced_search` / `POST /api/search/unified` only); every other text search — including the `/search` page — runs `CONTAINS`, and that `CONTAINS` is **case-INSENSITIVE** (both predicates lower-case each side: `faceted_search_raw` and `build_text_search_query`). Fulltext therefore buys relevance ranking and vector recall, not case-insensitivity. Two measured limits (SEARCH_ARCHITECTURE § Hybrid Fulltext + Vector Rung): the shipped indexes use the default `standard-no-stop-words` analyzer, so they do **not stem** (`run` misses "Running") — and Lucene matches whole tokens, so `photosyn` misses "Photosynthesis" where `CONTAINS` finds it. Keep a `CONTAINS` fallback on any fulltext-first path. Derive index names from `NeoLabel.fulltext_index_name()`, never flat `label.lower()` (`PathStep` → `path_step_fulltext_idx`):
 

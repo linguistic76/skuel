@@ -112,6 +112,10 @@ case "$1" in
     echo "  neo4j==5.26.0       conservative driver pin, Bolt-fwd-compat w/ calendar server (ADR-067 § 3)"
     echo "  deepgram-sdk<5.0.0  5.x+ is a breaking SDK rewrite (ADR-067 § Pins)"
     echo ""
+    # The server image is pinned too, in infrastructure/docker-compose.yml: the same
+    # line ./dev quality prints. Informational here — a lapse fails ./dev quality, not deps.
+    uv run python scripts/neo4j_pin_check.py || true
+    echo ""
     echo -e "Upgrade workflow: see ${GREEN}docs/decisions/ADR-067-dependency-upgrade-policy.md${NC}"
     ;;
 
@@ -245,6 +249,13 @@ case "$1" in
     # Status to stderr so the table on stdout can be redirected clean.
     echo -e "${GREEN}Reading every node uid against the uid grammar (read-only)...${NC}" >&2
     uv run python scripts/uid_census.py "${@:2}"
+    ;;
+
+  neo4j-identity)
+    # Opens the CONFIGURED graph (NEO4J_URI) with the credential store's password.
+    # Status to stderr so the lines on stdout can be redirected clean.
+    echo -e "${GREEN}Asking the configured graph which Neo4j server it is (read-only)...${NC}" >&2
+    uv run python scripts/neo4j_server_identity.py "${@:2}"
     ;;
 
   stored-value-census)
@@ -462,6 +473,7 @@ case "$1" in
     echo "  ./dev eval-askesis-draw - Askesis chunk-draw arms: intent filter vs thin-draw (FULL tier; --json)"
     echo "  ./dev eval-intent-classification - Askesis intent classification: labelled set × aggregation arms (FULL tier; --json)"
     echo "  ./dev uid-census - Read every node uid against the uid grammar, per label (read-only; exits 1 on a uid outside the grammar or two nodes hold)"
+    echo "  ./dev neo4j-identity - Ask the configured graph which Neo4j server it is: kernel, planner/runtime version, default language, Bolt, beside the pin (read-only; opens NEO4J_URI)"
     echo "  ./dev stored-value-census - Read every stored node as its class, per label: each value as its field's type, each required field present, each key a field or registered node state (read-only; exits 1 on a field a read would refuse or a key no read reads)"
     echo "  ./dev telemetry-retention - Prune unbounded-growth telemetry (ADR-080 H0; --dry-run | --days N)"
     echo "  ./dev reconcile-learning-progress - Derived step MASTERED edges + uninitialized enrollment recounts (--dry-run)"

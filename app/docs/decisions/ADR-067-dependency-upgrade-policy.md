@@ -1,6 +1,6 @@
 ---
 title: "ADR-067: Dependency upgrade policy (latest-stable default, documented pins)"
-updated: 2026-09-16
+updated: 2026-12-05
 status: current
 category: decisions
 tags: [adr, decisions, dependencies, uv, python, javascript, npm, node, tooling, maintenance]
@@ -11,7 +11,7 @@ related: [ADR-044, ADR-049, ADR-063]
 
 **Status:** Accepted
 
-**Date:** 2026-06-05 (amended 2026-08-05 — Renovate now live, § 5 + drawbacks updated, § 4 CI-coverage corrected: CI runs integration tests since #701; 2026-08-03 — § 6 added, § 5 corrected)
+**Date:** 2026-06-05 (amended 2026-12-05 — § 3a: `./dev quality` checks the server pin against Docker Hub, replacing the manual command, and a table records which server answers where; § 3 states what the driver is verified against; 2026-08-05 — Renovate now live, § 5 + drawbacks updated, § 4 CI-coverage corrected: CI runs integration tests since #701; 2026-08-03 — § 6 added, § 5 corrected)
 
 **Decision Type:** ✅ Pattern/Practice
 
@@ -69,7 +69,9 @@ routine upgrade pass:
 - **`neo4j==5.26.0`** — pinned conservatively (ADR-044: Neo4j is a committed architectural choice,
   not a swappable adapter). The driver's version does **not** track the server's: the server runs the
   calendar line (see § 3a) while the driver stays on the last 5.x driver, which the Bolt protocol
-  keeps forward-compatible with 2026.x servers (verified live). Bumping the driver is a normal
+  keeps forward-compatible with 2026.x servers. Verified where it runs: the integration suite runs
+  the driver against the pinned image, and daily use runs it against the live graph; each negotiates
+  Bolt 5.7, the driver's highest (`./dev neo4j-identity` prints it). Bumping the driver is a normal
   latest-stable upgrade under § 4 (test it against the pinned server); moving to the 6.x driver is a
   deliberate migration with its own ADR. Not a silent `uv lock --upgrade`. **Horizon:** the 5.26
   driver calls `asyncio.iscoroutinefunction` (six call sites), which Python 3.16 removes — the pin
@@ -80,9 +82,22 @@ routine upgrade pass:
 
 ### 3a. Neo4j **server** version policy — latest calendar monthly, hotfix-tracked
 
-The server (Docker image, testcontainers, k8s, all environments) tracks Neo4j's **calendar-versioned
-line** (`YYYY.MM.patch`), pinned to the **latest monthly release** — today **`neo4j:2026.07.1`**
-(bumped 2026-08-28; the line went `2026.06.0` → `2026.07.1` — no `2026.07.0` image was ever published).
+The server image SKUEL starts (every integration container and the local sandbox) tracks Neo4j's
+**calendar-versioned line** (`YYYY.MM.patch`), pinned to the **latest monthly release** with a
+published image. The tag is named once, on the `image:` line of the `neo4j` service in
+`infrastructure/docker-compose.yml`; this ADR quotes no copy of it. The live graph is not this image:
+it is AuraDB, which Neo4j runs and upgrades (the table below).
+
+**Which server answers where.** `./dev neo4j-identity` (`scripts/neo4j_server_identity.py`) makes
+every read the third column names, against the graph `NEO4J_URI` names; on AuraDB the kernel is a
+label and the plan names the engine that ran.
+
+| Server | Who starts and upgrades it | What it reports, by which read | Edition | Default Cypher language |
+|---|---|---|---|---|
+| **The live graph** (AuraDB Free) | Neo4j: Aura runs it and upgrades it on its own schedule; no pin of ours applies | Read 2026-12-05: `dbms.components()` kernel `5.27-aura` (a label), Cypher `5`, `25`; the root of `EXPLAIN`: planner and runtime `2026.11.0` — one monthly ahead of the newest published image; server agent `Neo4j/5.27-aura`, Bolt 5.7 | enterprise | `CYPHER 25` (`SHOW DATABASES`, read 2026-12-05) |
+| **The integration containers** | The test session starts each (the shared container, a module's scratch one, the app fixture's, the APOC lockdown's) from the pin; bumping the pin upgrades them | Kernel, planner and runtime all the pin's version — `test_apoc_canary`'s version canary and `tests/integration/test_neo4j_server_identity.py` assert it | community | `CYPHER 25` (the image's default; the containers set none) |
+| **The local sandbox** (`skuel-neo4j`) | A developer, by hand (`./dev up-neo4j`); stopped and opt-in. It starts the pin, and its store migrates forward on the first start of a newer one, with no way back | The pin's version, by the same reads | community | `CYPHER 5` for the databases it creates (compose sets `NEO4J_db_query_default__language`) |
+| **The driver** (`neo4j==5.26.0`) | `pyproject.toml`, moved only by a deliberate upgrade (§ 3, § 4) | `neo4j.__version__`; the Bolt version each server negotiates — 5.7, the driver's highest | — | — (a statement runs in its database's default unless it opens with `CYPHER 5` or `CYPHER 25`) |
 
 - **Track the latest monthly, don't soak.** Neo4j hotfixes each monthly release **only until the next
   monthly ships** — e.g. `2026.04.0` stopped receiving fixes the moment `2026.05` released. So on this
@@ -104,23 +119,31 @@ line** (`YYYY.MM.patch`), pinned to the **latest monthly release** — today **`
   run the proposed image. Pin **exactly** — never a floating `latest`/major/minor tag — so every
   environment is reproducible; the bump is a reviewed PR, not an auto-pull. The treadmill lapsed for a
   month before this (pinned `2026.06.0` while `2026.07.1` had been published since 2026-08-25) because
-  nothing watched it — a prose obligation is not a trigger. Manual check, when you want one:
-
-  ```bash
-  curl -s "https://hub.docker.com/v2/repositories/library/neo4j/tags?name=2026.&page_size=100" \
-    | uv run python -c "import sys,json; print(sorted(t['name'] for t in json.load(sys.stdin)['results'] if t['name'].replace('.','').isdigit()))"
-  grep -n 'image: neo4j:' infrastructure/docker-compose.yml   # must equal the newest tag printed
-  ```
+  nothing watched it — a prose obligation is not a trigger, and an unmerged proposal is not one either.
+- **The trigger: `./dev quality` fails once the pin has lapsed.** `scripts/neo4j_pin_check.py` reads
+  every exact calendar tag Docker Hub lists for `library/neo4j` (`YYYY.MM.N` only — a floating
+  `2026.10` or a suffixed tag is never a candidate) and fails once a tag newer than the pin has been
+  published for more than **14 days** — the grace, its `GRACE` constant. Inside the grace it passes and
+  prints the newest tag and its age. If Docker Hub does not answer it prints "could not measure" with
+  the reason and passes; if Docker Hub answers with no exact calendar tag, or without the pin's own, it
+  fails — a read that finds nothing is broken, not green. It is local only
+  (`DELIBERATELY_LOCAL_ONLY` in `tests/unit/scripts/test_quality_ci_parity.py`): a lapse is a fact about
+  the date, not about a pull request's diff, and in CI it would block unrelated merges. `./dev deps`
+  prints the same line beside its two pins. Docker Hub reports when a tag was last pushed, not when it
+  was first, so a tag rebuilt after its release reads younger than it is: the check can fail late,
+  never early.
 - **Upgrades are forward and in-place.** Neo4j auto-migrates the store forward, so `2026.06.0` → a
-  later monthly is: back up → swap the tag everywhere it is pinned → restart → run integration.
+  later monthly is: back up → bump the pin → restart → run integration.
 - **Downgrades are not supported** — a store written by a newer server will not open on an older one.
   Rolling back means restoring the pre-upgrade backup, not just re-pinning the old tag.
 - **Where the tag lives — ONE place:** `infrastructure/docker-compose.yml`. The integration
-  testcontainers no longer mirror it: `tests/integration/_neo4j_pin.py` YAML-parses the compose pin
-  (the one reader — `conftest.py` and the APOC-lockdown suite both start that image) and the
-  `test_apoc_canary` version canary asserts the running server reports exactly that version (production runs no Neo4j service — it
-  talks to AuraDB). A floating tag fails the pin reader loudly, so "exact tag" is enforced, not
-  requested. Before the 2026-08-28 bump the mirror had drifted with the primary for a month.
+  testcontainers do not mirror it: `scripts/neo4j_pin.py` YAML-parses the compose pin (the one
+  reader). The integration tests read it through `tests/integration/_neo4j_pin.py` — `conftest.py` and
+  the APOC-lockdown suite both start that image, and the `test_apoc_canary` version canary asserts the
+  running server reports exactly that version — and the pin check and `./dev neo4j-identity` read it
+  too (production runs no Neo4j service — it talks to AuraDB). A floating tag fails the pin reader
+  loudly, so "exact tag" is enforced, not requested. Before the 2026-08-28 bump the mirror had drifted
+  with the primary for a month.
 - **Driver ↔ server:** kept decoupled on purpose (see § 3). The `5.26.0` driver is Bolt-forward-
   compatible with the `2026.x` server; they need not share a version.
 

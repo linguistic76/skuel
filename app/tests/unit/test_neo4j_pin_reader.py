@@ -10,12 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.integration._neo4j_pin import (
-    COMPOSE_FILE,
-    NEO4J_IMAGE,
-    NEO4J_SERVER_VERSION,
-    neo4j_image_from_compose,
-)
+from scripts.neo4j_pin import COMPOSE_FILE, neo4j_image_from_compose, server_version
+from tests.integration._neo4j_pin import NEO4J_IMAGE, NEO4J_SERVER_VERSION
 
 
 def _compose(tmp_path: Path, body: str) -> Path:
@@ -28,6 +24,7 @@ def test_live_compose_pin_is_an_exact_calendar_tag() -> None:
     assert COMPOSE_FILE.is_file(), COMPOSE_FILE
     assert neo4j_image_from_compose() == NEO4J_IMAGE
     assert NEO4J_IMAGE.startswith("neo4j:")
+    assert server_version(NEO4J_IMAGE) == NEO4J_SERVER_VERSION
     year, month, patch = NEO4J_SERVER_VERSION.split(".")
     assert len(year) == 4 and len(month) == 2 and patch.isdigit()
 

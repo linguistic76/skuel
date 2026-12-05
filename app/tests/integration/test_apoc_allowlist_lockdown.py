@@ -181,7 +181,7 @@ def locked_neo4j_container():
     is a registration-level filter and applies regardless of auth (a blocked
     procedure reports as *not found*, not as *not permitted*).
     """
-    # The pin is read by tests/integration/_neo4j_pin.py and applied by the
+    # The pin is read by scripts/neo4j_pin.py and applied by the
     # shared builder every integration container goes through, so this suite
     # can never validate allowlist behaviour against a stale APOC on an old
     # release (ADR-067 § 3a).

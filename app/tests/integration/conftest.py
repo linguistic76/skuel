@@ -68,8 +68,9 @@ def neo4j_container():
 
     Note: Requires Docker to be running.
     Image = the calendar release pinned in infrastructure/docker-compose.yml,
-    read from that file (tests/integration/_neo4j_pin.py) — one authored site,
-    nothing to bump here (ADR-067 § 3a). JVM sizing and the reaper handshake
+    read from that file by scripts/neo4j_pin.py (through
+    tests/integration/_neo4j_pin.py) — one authored site, nothing to bump
+    here (ADR-067 § 3a). JVM sizing and the reaper handshake
     come from the shared builder (tests/integration/_container_lifecycle.py).
 
     ⚠ The APOC profile here is DELIBERATELY more permissive than compose, which

@@ -34,7 +34,13 @@ CI_WORKFLOW = APP_ROOT.parent / ".github" / "workflows" / "ci.yml"
 
 # Checks ./dev quality runs that deliberately have no CI home.
 # Every entry needs a reason; an entry whose check appears in CI is stale.
-DELIBERATELY_LOCAL_ONLY: dict[str, str] = {}
+DELIBERATELY_LOCAL_ONLY: dict[str, str] = {
+    "scripts/neo4j_pin_check.py": (
+        "a lapsed Neo4j server pin is a fact about the date, not about a pull request's "
+        "diff: in CI it would block unrelated merges the day a monthly passes its grace "
+        "(ADR-067 § 3a)"
+    ),
+}
 
 # Extraction-floor guards: a parser regression that returns near-empty sets
 # must fail loudly, not pass vacuously.

@@ -1,6 +1,6 @@
 ---
 title: "ADR-080: AuraDB Three-Horizon Strategy & GDS Deferral"
-updated: 2026-11-13
+updated: 2026-12-05
 status: accepted
 category: decisions
 tags: [adr, decisions, neo4j, auradb, graph-data-science, infrastructure]
@@ -125,6 +125,13 @@ weighting). It does not touch CRUD/traversal Cypher (the store) or text-vector s
   `AURADB_MIGRATION_GUIDE.md § 6.2`; find them with `grep -rn AURA-TEMPORARY infrastructure/ app/`.
 - `PLANNED_METHODS` / `PLANNED_EVENTS` register deferred GDS-shaped work as a visible backlog rather
   than dead code.
+
+**Two of the three knobs were not the migration's to remove (2026-12-05).** The monthly version pin
+outlives the cutover: every integration container starts the pinned image, so the pin is tracked,
+not temporary — `./dev quality` fails once a newer monthly has waited past its grace (ADR-067 § 3a),
+and the pin carries no `AURA-TEMPORARY` mark. The Vector-API/SIMD flag is gone from compose: the
+server enables the Java Vector API itself from 2026.08.0, and compose sets no flag for it.
+`AURA-TEMPORARY` marks the heap and page-cache sizing alone.
 
 **6. Reserve the GDS write-back namespace now — cheap to declare, painful to retrofit.** GDS
 `write`/`mutate` mode lands algorithm results as node properties (`n.pagerank`, `n.communityId`,

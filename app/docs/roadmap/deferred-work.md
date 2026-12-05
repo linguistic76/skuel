@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 
 # Deferred Work
@@ -270,6 +270,10 @@ renders them as a table in Obsidian, and a session derives the same table with
 ## Reading-Plan Capability Tray
 
 [Reading-Plan Capability Tray](reading-plan-capability-tray.md) — the reading plan's "What this step adds" tray posts to a route never built, and its producer always sends no capabilities; what starting a capability does waits on a ruling.
+
+## The SEARCH Clause Replaces the Index Query Procedures
+
+[The SEARCH Clause Replaces the Index Query Procedures](search-clause-replaces-index-procedures.md) — the server deprecates `db.index.vector.queryNodes` and `db.index.fulltext.queryNodes` in favour of the Cypher 25 `SEARCH` clause; five call sites stay as they are until a removal is announced.
 
 ## Review Schedule
 
