@@ -266,7 +266,8 @@ class GroupBackend(UniversalNeo4jBackend["Group"]):
         """MERGE the admin's default group, creating it if it doesn't exist.
 
         Keyed by ``default_group_uid``; a group this creates carries
-        ``is_default = true``, the property the co-membership predicate reads.
+        ``is_default = true``, the property the co-membership rule reads (the
+        predicate and its enumerating twin).
         Returns a record with group_uid.
         """
         query = f"""

@@ -399,9 +399,9 @@ class UnifiedSharingService:
     ) -> Result[list[ShareCandidatePerson]]:
         """The people the owner may share with: every R8 co-member (ADR-088 §7), never the owner.
 
-        The default group's roster is excluded and its owner kept — the same
-        predicate the person-share write applies, so every candidate offered
-        is one the write accepts.
+        The default group's roster is excluded and its owner kept. The list is
+        the enumerating twin of the predicate the person-share write applies,
+        held equal to it, so every candidate offered is one the write accepts.
 
         Backend: SharingBackend.query_co_members
         """

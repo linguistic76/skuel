@@ -957,6 +957,7 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
         - Status indexes for time-sensitive domains (4)
         - Date indexes for temporal queries (3)
         - RevisedExercise key indexes: submission_uid and student_uid (2)
+        - Interaction source index: source_entity_uid (1)
         - Entity type discriminator index (1)
         - Composite indexes for hot query paths (3)
         - :SearchEvent behavioral-log indexes (2)
@@ -1090,6 +1091,12 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
         ]
         for name, label, field in revision_key_indexes:
             await _idx(name, label, field)
+
+        # An Interaction's source: the entry whose turn-in it records. The turn-in's
+        # feedback request and every review door move the record's result by the
+        # entry's uid (``InteractionBackend.update_result_status_for_entry``); a
+        # seek on this, not a scan of every learner's records.
+        await _idx("interaction_source_entity_uid_idx", NeoLabel.INTERACTION, "source_entity_uid")
 
         # Entity type discriminator index
         await _idx("entity_type_idx", NeoLabel.ENTITY, "entity_type")

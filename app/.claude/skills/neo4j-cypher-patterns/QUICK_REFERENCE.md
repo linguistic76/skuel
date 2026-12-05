@@ -86,7 +86,7 @@ validate_identifier(field)   # safe identifier or ValueError
 
 | Index type | Count | Tier | Notes |
 |-----------|-------|------|-------|
-| Domain (uid constraint / user_uid / status / date / composite / RevisedExercise keys) | see the method's docstring | Always | `sync_domain_indexes()` |
+| Domain (uid constraint / user_uid / status / date / composite / RevisedExercise keys / Interaction source) | see the method's docstring | Always | `sync_domain_indexes()` |
 | Full-text (Lucene) | one per label in `FULLTEXT_INDEX_DEFINITIONS` | Always | Read by the hybrid rung (Ku/PS/LP, FULL tier, `advanced_search` / `POST /api/search/unified` only) — every other text search is case-insensitive `CONTAINS` |
 | Auth / conversation | — | Always | `sync_auth_indexes()` (sessions, rate limiting, email uniqueness), `sync_conversation_indexes()` |
 | Vector (`EmbeddingGeometry.DIMENSION` dims, cosine) | `len(EmbeddingGeometry.INDEX_LABELS)` | FULL only | `EmbeddingGeometry.INDEX_LABELS` (`core/constants.py`) is the list — one constant read by both the bootstrap sync (every label at boot) and `scripts/create_vector_indexes.py`; names are `{label.lower()}_embedding_idx`. It holds what exists, not a chosen set: the label-generic semantic/learning rung can ask for a domain outside it and degrades silently (see `deferred-work.md` § Label-Generic Vector Rung) |

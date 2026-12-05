@@ -1,6 +1,6 @@
 ---
 title: "ADR-088: Submit and Share"
-updated: 2026-10-24
+updated: 2026-12-05
 status: implemented
 category: decisions
 tags: [adr, decisions, sharing, submissions, user-entry, groups, visibility, access-control, gradebook]
@@ -212,10 +212,19 @@ touch a `SUBMITTED_TO_GROUP` feedback request.
 - The default group records its owner only through its `:OWNS` edge. Identify the owner by that
   edge, never by its uid (ADR-013). The default group itself is recognised by its `is_default`
   property, written by the enrollment MERGE (`get_or_create_default_group`, keyed by
-  `default_group_uid`) and read by `build_co_membership_fragment`; a new consumer reads that
-  property, never the uid.
+  `default_group_uid`) and read by `build_co_membership_fragment` and its enumerating twin
+  `co_members_subquery`; a new consumer reads that property, never the uid.
 - Forms' `share_with_admin` stays exempt from co-membership (its own question is open in the
   form-submission recipient-read case file).
+
+**Amendment (2026-12-05):** the rule is written twice, from the same parts, and held equal. The
+predicate `build_co_membership_fragment` decides at the write: the one-pair check and the guarded
+person-share MERGE compose it. The list of people one may share with (the Submit page and the Share
+panel, `SharingBackend.query_co_members`) is its enumerating twin, `co_members_subquery`: the
+owner's active groups, then who reaches each, read from the owner, never by asking the predicate of
+every user. `tests/integration/test_co_members_twin_truth_table.py` holds the twin equal to the
+predicate on every kind of pair. The list's cost is what the owner reaches, her groups' rosters and
+every node she owns, accepted in place of a read that grows with every user on the platform.
 
 ### 8. `teacher:<group_uid>` — per-teacher targeting (Refinement 2)
 
@@ -479,6 +488,7 @@ gets its note with the PR that falsifies it:
 | Date | Author | Change | Version |
 |------|--------|--------|---------|
 | 2026-09-24 | MCF | Accepted with the Submit & Share arc plan (rulings R1–R14, refinements 1–4) | 1.0 |
+| 2026-12-05 | MCF | §7 amended: the list of people one may share with is the co-membership predicate's enumerating twin (`co_members_subquery`), read from the owner's groups; the predicate still decides every write; one truth table holds the two equal | 1.7 |
 | 2026-10-12 | MCF | Partially superseded by ADR-091 S3 and N8 (§8's curriculum fallback, §9's owner route, the `teachers` row: a request on an exercise or its revision goes to the exercise's named teacher); implementation pending, the superseded routes live until ADR-091's change replaces them | 1.6 |
 | 2026-10-10 | MCF | §2: review authority is the asked teacher's — an ADMIN with no feedback request is refused at both review writes, like any other user (ruled 2026-10-10; the refusal is pinned by the two admission route tests) | 1.5 |
 | 2026-10-10 | MCF | §9: Submit's second target — `SUBMITTED_TO_TEACHER` to the owner of a PERSONAL exercise anchored to a published PathStep; every entry-level teacher reader composes `asks_teacher`; the exchange and report download admit that teacher, the knowledge tab and the student page stay with the classroom | 1.4 |

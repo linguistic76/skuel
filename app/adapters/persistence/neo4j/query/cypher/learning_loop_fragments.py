@@ -7,6 +7,8 @@ ADR-088 §2, §9) with its enumerating twin ``feedback_requests_subquery``, and
 ``in_classroom`` (the student-level gate). ``SUPERSEDED_COPY`` is the queue's
 one supersede rule. ``lock_entry`` is the review writers' one lock: the entry's
 write lock, taken before the statement reads the entry's status.
+``learner_turn_ins_subquery`` is the one read of a learner's turn-ins on one
+exercise, entered from whichever end holds fewer edges.
 
 The "reviewed" badges are derived, never stored (ADR-088 §1, Submit & Share arc
 R2): an entry is *reviewed* when a report with an ``assessment_outcome``
@@ -83,6 +85,7 @@ __all__ = [
     "feedback_requests_subquery",
     "in_classroom",
     "in_exchange",
+    "learner_turn_ins_subquery",
 ]
 
 
@@ -240,6 +243,65 @@ SUPERSEDED_COPY = f"""EXISTS {{
                AND newer.submitted_from_uid = copy_note
                AND datetime(newer.created_at) > datetime(copy_created_at)))
 }}"""
+
+
+def learner_turn_ins_subquery(
+    learner_alias: str,
+    exercise_alias: str,
+    turn_in_alias: str,
+    *,
+    keep_row: bool,
+    entry_type_param: str | None = None,
+) -> str:
+    """The ``CALL`` block yielding the learner's turn-ins on the exercise, read from the smaller end.
+
+    A turn-in is a node the learner ``OWNS`` with a ``FULFILLS_EXERCISE`` edge to the
+    exercise; one row per pair of those two edges, as the one pattern from the learner to
+    the exercise yields them. Both ends are bound, so the block enters from the end that
+    holds fewer edges of its kind: the learner's owned nodes when she owns no more nodes
+    than the exercise holds turn-ins (every learner's), else the exercise's turn-ins. Each
+    arm is a subquery that imports its own end only, so its plan starts where it is
+    written; the other edge is then checked between two bound nodes. Two degree reads
+    decide the arm, so where the planner would enter the one pattern from the cheaper
+    end anyway the block costs a few db hits more (about 4 per exercise row in the
+    status rows, 6 to 10 in the count), and it never reads more than the smaller end holds:
+    with the learner's own count fixed, it reads other learners' turn-ins only until
+    they outnumber her owned nodes, and then no more of them.
+
+    Composed after the statement binds ``learner_alias`` (may be null: no row then) and
+    ``exercise_alias``; introduces ``turn_in_alias``. ``keep_row`` composes ``OPTIONAL
+    CALL``, which keeps the statement's row with a null turn-in when there is none;
+    ``entry_type_param`` names a parameter the turn-in's ``entity_type`` must equal.
+    Composed by the exercise status rows (``_exercise_status_tail``) and by the learner's
+    turn-in count and first turn-in on an exercise (``_UserEntryCrudMixin``).
+    """
+    validate_identifier(learner_alias, context="learner alias")
+    validate_identifier(exercise_alias, context="exercise alias")
+    validate_identifier(turn_in_alias, context="turn-in alias")
+    if entry_type_param is not None:
+        validate_identifier(entry_type_param, context="entry type parameter")
+    entity = NeoLabel.ENTITY.value
+    learner, exercise, turn_in = learner_alias, exercise_alias, turn_in_alias
+    owned_kind = (
+        "" if entry_type_param is None else f" WHERE owned.entity_type = ${entry_type_param}"
+    )
+    handed_kind = (
+        "" if entry_type_param is None else f" WHERE handed.entity_type = ${entry_type_param}"
+    )
+    call = "OPTIONAL CALL" if keep_row else "CALL"
+    return f"""{call} ({learner}, {exercise}) {{
+        WITH {learner}, {exercise}
+        WHERE {learner} IS NOT NULL AND COUNT {{ ({learner})-[:{_OWNS}]->() }} <= COUNT {{ ({exercise})<-[:{_FULFILLS_EXERCISE}]-() }}
+        CALL ({learner}) {{ MATCH ({learner})-[:{_OWNS}]->(owned:{entity}){owned_kind} RETURN owned }}
+        MATCH (owned)-[:{_FULFILLS_EXERCISE}]->({exercise})
+        RETURN owned AS {turn_in}
+      UNION ALL
+        WITH {learner}, {exercise}
+        WHERE {learner} IS NOT NULL AND COUNT {{ ({learner})-[:{_OWNS}]->() }} > COUNT {{ ({exercise})<-[:{_FULFILLS_EXERCISE}]-() }}
+        CALL ({exercise}) {{ MATCH ({exercise})<-[:{_FULFILLS_EXERCISE}]-(handed:{entity}){handed_kind} RETURN handed }}
+        MATCH ({learner})-[:{_OWNS}]->(handed)
+        RETURN handed AS {turn_in}
+    }}"""
 
 
 def lock_entry(entry_alias: str) -> str:

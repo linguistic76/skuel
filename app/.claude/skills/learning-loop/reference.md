@@ -399,7 +399,8 @@ from pre-report states — forward-only, driven by the report pipeline)
 `_create_interaction_record()` builds the Interaction with:
 - `interaction_type`: `InteractionType.EXERCISE_SUBMISSION`
 - `target_uid`: the Exercise UID being submitted against
-- `source_entity_uid`: back-pointer to the `UserEntry` UID
+- `source_entity_uid`: back-pointer to the `UserEntry` UID — indexed
+  (`interaction_source_entity_uid_idx`): every result transition finds the record by it
 - `context_path_step_uid`: from the request's `about_path_step_uid` (the PS page's
   Submit → flow carries it as a hidden form field) — nullable when the submission
   didn't come from a PathStep context. It must name a published PathStep:

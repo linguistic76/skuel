@@ -24,6 +24,9 @@ from adapters.persistence.neo4j.neo4j_mapper import (
     to_neo4j_node,
     without_embedding_props,
 )
+from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
+    learner_turn_ins_subquery,
+)
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.pipeline import Pipeline
@@ -47,6 +50,17 @@ if TYPE_CHECKING:
     from core.models.user_entry.user_entry import UserEntry
 
 _USER_ENTRY = EntityType.USER_ENTRY.value
+
+# The exercise a target names: a revision resolves to the exercise it revises.
+_EXERCISE_OF_TARGET = f"""
+        MATCH (target:{NeoLabel.ENTITY.value} {{uid: $exercise_uid}})
+        OPTIONAL MATCH (target)-[:{RelationshipName.REVISES_EXERCISE.value}]->(orig:{NeoLabel.ENTITY.value} {{entity_type: 'exercise'}})
+        WITH COALESCE(orig, target) AS exercise"""
+
+# The learner's turn-ins on that exercise, each an entry (``$entry_type``).
+_TURN_INS = learner_turn_ins_subquery(
+    "u", "exercise", "s", keep_row=False, entry_type_param="entry_type"
+)
 
 
 class _UserEntryCrudMixin:
@@ -332,13 +346,15 @@ class _UserEntryCrudMixin:
     # ------------------------------------------------------------------
 
     async def count_entries_for_exercise(self, user_uid: UserUID, exercise_uid: str) -> Result[int]:
-        """Count entries a user has submitted against an exercise."""
-        query = """
-        MATCH (target:Entity {uid: $exercise_uid})
-        OPTIONAL MATCH (target)-[:REVISES_EXERCISE]->(orig:Entity {entity_type: 'exercise'})
-        WITH COALESCE(orig, target) AS exercise
-        MATCH (u:User {uid: $user_uid})-[:OWNS]->(s:Entity)-[:FULFILLS_EXERCISE]->(exercise)
-        WHERE s.entity_type = $entry_type
+        """Count entries a user has submitted against an exercise.
+
+        A revision counts as the exercise it revises. The learner's turn-ins are read
+        from whichever end holds fewer edges (``learner_turn_ins_subquery``).
+        """
+        query = f"""
+        {_EXERCISE_OF_TARGET}
+        MATCH (u:User {{uid: $user_uid}})
+        {_TURN_INS}
         RETURN count(s) AS count
         """
         result = await self.execute_query(
@@ -357,13 +373,15 @@ class _UserEntryCrudMixin:
     async def get_first_entry_for_exercise(
         self, user_uid: UserUID, exercise_uid: str
     ) -> Result[Neo4jProperties | None]:
-        """Earliest entry's uid + created_at for a user+exercise pair."""
-        query = """
-        MATCH (target:Entity {uid: $exercise_uid})
-        OPTIONAL MATCH (target)-[:REVISES_EXERCISE]->(orig:Entity {entity_type: 'exercise'})
-        WITH COALESCE(orig, target) AS exercise
-        MATCH (u:User {uid: $user_uid})-[:OWNS]->(s:Entity)-[:FULFILLS_EXERCISE]->(exercise)
-        WHERE s.entity_type = $entry_type
+        """Earliest entry's uid + created_at for a user+exercise pair.
+
+        A revision counts as the exercise it revises; the turn-ins are read as
+        ``count_entries_for_exercise`` reads them.
+        """
+        query = f"""
+        {_EXERCISE_OF_TARGET}
+        MATCH (u:User {{uid: $user_uid}})
+        {_TURN_INS}
         RETURN s.uid AS uid, s.created_at AS created_at
         ORDER BY datetime(s.created_at) ASC
         LIMIT 1
