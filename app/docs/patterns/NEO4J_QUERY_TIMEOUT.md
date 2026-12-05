@@ -106,7 +106,7 @@ The Neo4j server itself has a global default tx timeout (`db.transaction.timeout
 - **Wiring:** `compose_services` in `services_bootstrap/compose.py` (the one wrap site + the `Neo4jSchemaManager(raw_driver)` carve-out).
 - **Config:** `core/config/unified_config.py` (`DatabaseConfig.transaction_timeout`).
 - **Ingestion wrap site:** `adapters/persistence/neo4j/bulk_upsert_backend.py` (`with neo4j_query_timeout(600.0):`).
-- **Tests:** `tests/unit/test_timed_driver.py` (a fake session captures the `Query` object; the retry's exact code, its bound, its pauses, its log line, and a transaction from `begin_transaction` never sent again), `tests/integration/test_timed_driver.py` (against the pinned calendar-release testcontainer — tag read from `infrastructure/docker-compose.yml`; busy Cartesian-product Cypher — no APOC, per SKUEL001; every reading method on the buffered result), `tests/integration/test_deadlock_victim_sent_again.py` (the student's share, unshare, delete and turn-in, each the victim of a real kill, land as they do after the review write).
+- **Tests:** `tests/unit/test_timed_driver.py` (a fake session captures the `Query` object; the retry's exact code, its bound, its pauses, its log line, a transaction from `begin_transaction` never sent again, and `execute_write` / `execute_read` the raw session's own), `tests/integration/test_timed_driver.py` (against the pinned calendar-release testcontainer — tag read from `infrastructure/docker-compose.yml`; busy Cartesian-product Cypher — no APOC, per SKUEL001; every reading method on the buffered result), `tests/integration/test_deadlock_victim_sent_again.py` (the student's share, unshare, delete and turn-in, each the victim of a real kill, land as they do after the review write).
 
 ## See also
 
