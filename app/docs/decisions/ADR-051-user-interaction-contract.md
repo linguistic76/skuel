@@ -12,7 +12,7 @@ tags:
 related:
   - ADR-047-entity-types-replace-domain-categories
   - ADR-043-intelligence-tier-toggle
-updated: 2026-12-03
+updated: 2026-12-05
 related_skills: [learning-loop]
 ---
 
@@ -96,10 +96,10 @@ result.
    ```
 
    The transition table lives on the enum (`InteractionResult.allowed_from()`,
-   Dynamic Enum Pattern) and the guard runs server-side in
-   `InteractionBackend.update_result_status_for_entry` (matched via
-   `source_entity_uid`), so out-of-order or duplicate events are logged no-ops —
-   a record never moves backwards. Trigger wiring:
+   Dynamic Enum Pattern) and the guard runs server-side, under the record's write lock,
+   in `InteractionBackend.update_result_status_for_entry` (matched via `source_entity_uid`;
+   amendment 2026-12-05, below), so an out-of-order or duplicate event is a logged no-op,
+   alone or handled at once with another — a record never moves backwards. Trigger wiring:
 
    | Transition | Trigger | Mechanism |
    |---|---|---|
@@ -200,3 +200,26 @@ analytics (interaction counts per PathStep, result distribution per LearningPath
 - **The edge stays written.** `UserEntryService._create_interaction_record` still records the
   step a turn-in was handed in from; it is kept for the deferred learning-evidence read named
   under Consequences, Phase 2 (ZPD's situated evidence). No read consumes it today.
+
+## Amendment (2026-12-05): the result is read under the record's lock
+
+- **What holds Decision 5's guard.** `InteractionBackend.update_result_status_for_entry` takes
+  the record's write lock first (ADR-087's `_sg_lock` sentinel, set and removed in one clause),
+  then reads `result_status` from the record matched again by uid, a variable bound after the
+  lock. Of two transitions for one entry handled at once, the second waits on the first's lock,
+  reads the status the first committed, and is decided as a second transition sent after the
+  first is.
+- **Why:** the statement read `result_status` in its first `MATCH`, where nothing is locked (the
+  compare-and-set ADR-087 rejects), and only its `SET` took the lock, so two transitions handled
+  at once each passed the guard on the status committed before either, and the later write
+  stood. Two pairs are sent at once by doors that run independently: a teacher's report
+  (`ReportSubmitted`) with an AI report (`EntryReportGenerated`), and a failed processing run
+  (`UserEntryProcessingFailed`) with an AI report.
+- **Measured** on `neo4j:2026.10.2`, the first transition's statement held open and the second
+  seen waiting on it, over the 26 pairs that can both apply from one status (both orders, the
+  same transition twice included): 21 left what no one-after-the-other order leaves, each
+  second answering `True` where a second sent after the first is refused, and 13 of them ended
+  on another status — a `completed` record reading `report_generated`, a `failed` one reading
+  `report_generated`. With the status read under the lock, all 26 leave what one after the
+  other leaves. `tests/integration/test_interaction_result_sent_at_once.py` holds the pairs and
+  pins the plan: no operator before the one that takes the lock reads the status.

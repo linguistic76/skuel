@@ -438,7 +438,9 @@ the rest are event-driven via `core/events/handlers/interaction_result_handler.p
 marks the submission COMPLETED+APPROVED) and `UserEntryApproved` (post-revision
 approval) → COMPLETED; `UserEntryProcessingFailed` → FAILED. The transition guard
 lives on `InteractionResult.allowed_from()` and runs server-side in
-`InteractionBackend.update_result_status_for_entry` — stale events are logged no-ops.
+`InteractionBackend.update_result_status_for_entry`, which reads the status under the
+record's write lock — stale events are logged no-ops, and of two events handled at once
+the second is decided on what the first committed.
 
 **Phase 2 (deferred):** ZPD and Askesis will query Interaction nodes to reason about
 *situated learning trajectories* — not just what a student submitted but where in the
