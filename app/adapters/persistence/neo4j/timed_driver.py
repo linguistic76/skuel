@@ -168,13 +168,13 @@ def _as_timed_query(text: str, timeout: float | None) -> Query:
     return Query(text, timeout=timeout)  # pyright: ignore[reportArgumentType]
 
 
-def _statement_head(query: Any) -> str:
+def _statement_head(query: Query | str) -> str:
     """The start of a statement's text, whitespace collapsed: what a log line names it by."""
     text = query.text if isinstance(query, Query) else str(query)
     return " ".join(str(text).split())[:_STATEMENT_HEAD_CHARS]
 
 
-def _log_sent_again(query: Any, attempts: int, *, landed: bool, started: float) -> None:
+def _log_sent_again(query: Query | str, attempts: int, *, landed: bool, started: float) -> None:
     """One line per statement sent again after a deadlock: INFO when it landed, WARNING when
     the attempts ran out."""
     fields = {
