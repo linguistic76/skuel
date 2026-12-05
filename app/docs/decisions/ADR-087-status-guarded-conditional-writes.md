@@ -269,6 +269,19 @@ text. `tests/integration/test_deadlock_victim_sent_again.py` makes each of the f
 victim of a real kill and holds it to what it does after the review write, one after the
 other.
 
+**Amended 2026-12-05 — an interaction's result is decided under its record's lock.**
+`InteractionBackend.update_result_status_for_entry` moves an Interaction's `result_status`
+forward only (ADR-051 Decision 5), a status of its own that no `EntityStatus` guard carries,
+and it read that status in its first `MATCH`: the compare-and-set this ADR rejects. It now
+takes the record's lock with the `_sg_lock` sentinel and reads the status from the record
+matched again by uid after it, the review writers' shape on one node. Measured on
+`neo4j:2026.10.2`, the first transition held open and the second waiting on it: of the 26
+pairs that can both apply from one status, 21 left what no one-after-the-other order leaves
+before, none after. The statement's db hits went from 10 to 14 or 17 beside one other record, and
+from 2,007 to 2,011 beside 1,000 more (the first `MATCH` scans for the record either way), at
+most 10 of them under the lock at every size. `tests/integration/test_interaction_result_sent_at_once.py`
+holds the pairs and pins the plan.
+
 ## Consequences
 
 - `is_repeat` becomes exact by construction rather than approximate. *(Amended 2026-09-12: the explicit-complete cascade — the only publisher of a repeat — was retired with the one-completion-door arc; `update_task` is the sole complete door, every publish is transition-gated, and the field is gone.)*
@@ -406,6 +419,11 @@ Deliberately **out**, by name:
   edge properties, a different seam. `mark_engagement_terminal`'s `WHERE`-clause CAS has
   the lock-free weakness described above; it is documented here and **not** fixed by this
   arc.
+- **An Interaction's `result_status`** keeps its own statement,
+  `InteractionBackend.update_result_status_for_entry`. It is ADR-051's pipeline status, not
+  `status`; its table is `InteractionResult.allowed_from()`; and the record is found by the
+  entry it records (`source_entity_uid`), not by uid. The statement takes the record's lock with the same sentinel and reads the status under it
+  (amended 2026-12-05, above).
 - **Principles' own chokepoint.** Its gate is target-only legality (`valid_statuses`),
   which is prior-INdependent, so no read-then-write race exists there. Migrating it would
   be uniformity theater. It calls `validate_status_target` for that legality check alone —

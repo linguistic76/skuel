@@ -52,7 +52,10 @@ locked when it reads.
 
 **Context**: `EntryReportBackend.create_report_node()`, `create_report_and_revised_exercise()`
 and `UserEntryBackend.approve_and_get_linked_kus()` — the teacher review writers, each deciding
-by the entry's status and setting it in the same statement.
+by the entry's status and setting it in the same statement. The same shape on one node:
+`InteractionBackend.update_result_status_for_entry` takes the Interaction's lock, then reads
+`result_status` from the record matched again by uid
+(`tests/integration/test_interaction_result_sent_at_once.py`).
 
 **Solution** — read the other nodes, take the entry's write lock where the first write is, then
 read the status from the entry matched again:

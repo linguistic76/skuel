@@ -23,8 +23,10 @@ that transition directly after a successful teacher-review share.
 All handlers are fire-and-forget: the transition is an audit concern and
 must never propagate a failure into the pipeline that triggered it. The
 forward-only guard lives in ``InteractionResult.allowed_from()`` +
-``InteractionBackend.update_result_status_for_entry``, so out-of-order
-event delivery is safe (a stale event is a logged no-op).
+``InteractionBackend.update_result_status_for_entry``, which reads the
+record's status under its write lock, so out-of-order event delivery is safe
+(a stale event is a logged no-op), and so are two events for one entry
+handled at once (the second is decided on the status the first committed).
 
 Registered in ``services_bootstrap/_event_wiring.py`` via functools.partial.
 

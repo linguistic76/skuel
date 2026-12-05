@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
 from core.models.enums.entity_enums import EntityType
@@ -213,7 +214,7 @@ class InteractionBackend(UniversalNeo4jBackend["Interaction"]):
     Records situated learning-loop events: who submitted what, while studying
     which PathStep, within which LearningPath.
 
-    Inherits full CRUD + list from UniversalNeo4jBackend. Phase 2 adds the
+    Inherits full CRUD + list from UniversalNeo4jBackend, and carries the
     guarded ``result_status`` transition. Future ZPD integration will add
     traversal queries here.
     """
@@ -227,9 +228,18 @@ class InteractionBackend(UniversalNeo4jBackend["Interaction"]):
         """Transition ``result_status`` on the Interaction recording a UserEntry.
 
         Matches on ``source_entity_uid`` (always stamped at creation; the
-        RECORDS edge is best-effort) and applies the transition only when the
-        current status is in ``allowed_from`` — the forward-only guard runs
-        server-side so concurrent events cannot interleave a demotion.
+        RECORDS edge is best-effort), takes the record's write lock, then
+        reads its status and applies the transition only when that status is
+        in ``allowed_from``. The status is read once, under the lock, from the
+        record matched again by uid: that match is bound after the lock, so no
+        plan can read the status before the lock is held. Of two transitions
+        sent at once for one entry, the second waits on the first's lock,
+        reads the status the first committed, and is decided as a second
+        transition sent after the first is: a record never moves backwards.
+
+        The lock is ADR-087's ``_sg_lock`` sentinel, set to a unique token and
+        removed in the same clause, so nothing of it is stored; a transition
+        the status refuses takes the lock and writes nothing else.
 
         Returns the number of transitioned records: 0 is a valid no-op
         (entry has no Interaction — e.g. a journal entry — or the guard
@@ -238,15 +248,20 @@ class InteractionBackend(UniversalNeo4jBackend["Interaction"]):
         result = await self.execute_query(
             """
             MATCH (i:Entity:Interaction {source_entity_uid: $entry_uid})
-            WHERE i.result_status IN $allowed_from
-            SET i.result_status = $new_status,
-                i.updated_at = datetime()
-            RETURN count(i) AS transitioned
+            SET i.`_sg_lock` = $lock_token
+            REMOVE i.`_sg_lock`
+            WITH i
+            MATCH (locked:Entity {uid: i.uid})
+            WHERE locked.result_status IN $allowed_from
+            SET locked.result_status = $new_status,
+                locked.updated_at = datetime()
+            RETURN count(locked) AS transitioned
             """,
             {
                 "entry_uid": entry_uid,
                 "new_status": new_status.value,
                 "allowed_from": [status.value for status in allowed_from],
+                "lock_token": uuid4().hex,
             },
         )
         if result.is_error:

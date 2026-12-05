@@ -141,7 +141,9 @@ class InteractionService(BaseService[InteractionBackendOperations, Interaction])
 
         The lifecycle is forward-only — ``InteractionResult.allowed_from()``
         defines which current statuses the transition applies from, and the
-        guard runs inside the Cypher so stale events can never demote a record.
+        backend reads the current status under the record's write lock, so a
+        stale event never demotes a record, and of two transitions sent at once
+        for one entry the second is decided on the status the first committed.
 
         Returns ``Result.ok(True)`` when a record transitioned, ``ok(False)``
         for the two valid no-ops: no Interaction records this entry (e.g. a

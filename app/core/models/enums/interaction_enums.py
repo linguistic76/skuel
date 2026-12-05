@@ -44,9 +44,11 @@ class InteractionResult(StrEnum):
                          (submit_report) or post-revision approval.
     FAILED:              Pipeline processing failed before a report existed — terminal.
 
-    Transitions are validated by ``allowed_from()``; a stale event can never
-    move a record backwards (e.g. REPORT_GENERATED never demotes to
-    SHARED_WITH_TEACHER).
+    Transitions are validated by ``allowed_from()``, against the status the
+    backend reads under the record's write lock
+    (``InteractionBackend.update_result_status_for_entry``); a stale event,
+    or one handled at once with another, can never move a record backwards
+    (e.g. REPORT_GENERATED never demotes to SHARED_WITH_TEACHER).
     """
 
     PENDING = "pending"
