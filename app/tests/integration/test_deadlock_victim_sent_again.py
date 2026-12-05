@@ -43,12 +43,13 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 import pytest
 import pytest_asyncio
 from neo4j import WRITE_ACCESS
 from structlog.testing import capture_logs
+from structlog.typing import EventDict
 
 from core.ports.base_protocols import QueryExecutor
 from core.utils.result_simplified import Result
@@ -98,6 +99,39 @@ COUNTED_EVENTS = (
     "EntryShared",
     "UserEntryCreated",
 )
+
+
+class _Holds(TypedDict):
+    """What the graph holds around a case (``_holds``)."""
+
+    stands: bool
+    shares: int
+    reports: list[str]
+    revisions: int
+    turn_ins: int
+    asks: list[int]
+    sentinels: list[str]
+
+
+class _SentAgain(TypedDict):
+    """One retry log line, as ``TimedSession.run`` writes it."""
+
+    statement: str
+    attempts: int
+    outcome: str
+    seconds: float
+
+
+class _Run(TypedDict):
+    """One case run: the review write's answer and the act's, what the graph holds after, the
+    events published, and each statement sent again."""
+
+    answers: list[str]
+    holds: _Holds
+    events: Counter[str]
+    sent_again: list[_SentAgain]
+
+
 _GENERATED_UID = re.compile(r"\b[a-z]+_[0-9a-f]{16}\b")
 _INSTANT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(\+00:00|Z)?")
 
@@ -333,7 +367,7 @@ async def _entry_for(w: World, case: _Case, student: str, teacher: str) -> str:
     return entry
 
 
-async def _holds(w: World, entry: str, student: str) -> dict[str, Any]:
+async def _holds(w: World, entry: str, student: str) -> _Holds:
     """What the graph holds around the case: whether the entry stands, the teacher's shares of
     it, its reports and revisions, and the student's turn-ins of the exercise with the
     requests each makes of its teacher."""
@@ -357,13 +391,33 @@ async def _holds(w: World, entry: str, student: str) -> dict[str, Any]:
         teacher=CAST.uids["T"],
         ex=CAST.ex1,
     )
-    row = dict(rows[0])
-    row["reports"] = sorted(str(outcome) for outcome in row["reports"] or [])
-    row["asks"] = sorted(int(n) for n in row["asks"])
-    return row
+    row = rows[0]
+    return {
+        "stands": bool(row["stands"]),
+        "shares": int(row["shares"]),
+        "reports": sorted(str(outcome) for outcome in row["reports"] or []),
+        "revisions": int(row["revisions"]),
+        "turn_ins": int(row["turn_ins"]),
+        "asks": sorted(int(n) for n in row["asks"]),
+        "sentinels": [str(key) for key in row["sentinels"]],
+    }
 
 
-async def _one_after_the_other(w: World, case: _Case, student: str) -> dict[str, Any]:
+def _sent_again(logs: list[EventDict]) -> list[_SentAgain]:
+    """The retry log lines among the captured ones."""
+    return [
+        {
+            "statement": str(line["statement"]),
+            "attempts": int(line["attempts"]),
+            "outcome": str(line["outcome"]),
+            "seconds": float(line["seconds"]),
+        }
+        for line in logs
+        if line.get("event") == SENT_AGAIN
+    ]
+
+
+async def _one_after_the_other(w: World, case: _Case, student: str) -> _Run:
     teacher = await _teacher_name(w)
     entry = await _entry_for(w, case, student, teacher)
     events = _Events(w)
@@ -375,11 +429,11 @@ async def _one_after_the_other(w: World, case: _Case, student: str) -> dict[str,
         "answers": [wrote, act],
         "holds": await _holds(w, entry, student),
         "events": events.seen,
-        "sent again": [line for line in logs if line.get("event") == SENT_AGAIN],
+        "sent_again": _sent_again(logs),
     }
 
 
-async def _killed(w: World, case: _Case, student: str) -> dict[str, Any]:
+async def _killed(w: World, case: _Case, student: str) -> _Run:
     teacher = await _teacher_name(w)
     entry = await _entry_for(w, case, student, teacher)
     events, holder = _Events(w), _Holder(w, case.writer)
@@ -398,11 +452,11 @@ async def _killed(w: World, case: _Case, student: str) -> dict[str, Any]:
         "answers": [wrote, said],
         "holds": await _holds(w, entry, student),
         "events": events.seen,
-        "sent again": [line for line in logs if line.get("event") == SENT_AGAIN],
+        "sent_again": _sent_again(logs),
     }
 
 
-def _assert_the_control_landed(case: _Case, control: dict[str, Any]) -> None:
+def _assert_the_control_landed(case: _Case, control: _Run) -> None:
     """The control each case is held to: the review write committed, and the act landed once
     beside it."""
     wrote, said = control["answers"]
@@ -410,7 +464,7 @@ def _assert_the_control_landed(case: _Case, control: dict[str, Any]) -> None:
     assert wrote == "ok", wrote
     assert said.startswith(("200 ", "201 ")), said
     assert holds["sentinels"] == [], holds
-    assert control["sent again"] == [], control["sent again"]
+    assert control["sent_again"] == [], control["sent_again"]
     if case.writer == "report":
         assert events["ReportSubmitted"] == 1, events
     else:
@@ -440,7 +494,7 @@ async def test_an_act_a_deadlock_ended_lands_as_it_does_after_the_review_write(
 
     # one comparison, so a case that differs shows every difference at once: the review
     # write's answer and the act's, what the graph holds, the events published
-    assert {**killed, "sent again": []} == control
-    retried = killed["sent again"]
+    assert {**killed, "sent_again": []} == control
+    retried = killed["sent_again"]
     assert retried, f"the {act} was never sent again: the server ended nothing"
     assert all(line["outcome"] == "landed" for line in retried), retried
