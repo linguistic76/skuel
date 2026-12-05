@@ -16,6 +16,7 @@ from adapters.persistence.neo4j.timed_driver import (
     DEADLOCK_ATTEMPTS,
     DEADLOCK_DETECTED,
     DEADLOCK_FIRST_PAUSE,
+    SENT_AGAIN,
     TimedDriver,
     TimedSession,
     neo4j_query_timeout,
@@ -280,6 +281,18 @@ async def test_a_transaction_from_begin_transaction_is_never_sent_again(
     assert pauses == []
 
 
+def test_a_driver_managed_transaction_is_the_raw_sessions_own() -> None:
+    """``execute_write`` and ``execute_read`` are forwarded, never wrapped: the driver
+    retries a managed transaction, and its statements never pass through ``run`` here."""
+    raw = MagicMock()
+    session = TimedSession(raw, default_timeout=10.0)
+
+    assert "execute_write" not in vars(TimedSession)
+    assert "execute_read" not in vars(TimedSession)
+    assert session.execute_write is raw.execute_write
+    assert session.execute_read is raw.execute_read
+
+
 @pytest.mark.asyncio
 async def test_a_statement_that_landed_after_a_deadlock_logs_one_info_line(
     pauses: list[float],
@@ -293,6 +306,7 @@ async def test_a_statement_that_landed_after_a_deadlock_logs_one_info_line(
         )
 
     (line,) = logs
+    assert line["event"] == SENT_AGAIN
     assert line["log_level"] == "info"
     assert line["statement"] == "MATCH (n {uid: $uid}) SET n.secret = $secret"
     assert line["attempts"] == 2
@@ -310,6 +324,7 @@ async def test_a_statement_whose_attempts_ran_out_logs_one_warning(pauses: list[
         await session.run("MATCH (n) SET n.x = 1")
 
     (line,) = logs
+    assert line["event"] == SENT_AGAIN
     assert line["log_level"] == "warning"
     assert line["attempts"] == DEADLOCK_ATTEMPTS
     assert line["outcome"] == "attempts ran out"

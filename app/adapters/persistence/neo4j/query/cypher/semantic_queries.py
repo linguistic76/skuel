@@ -183,9 +183,10 @@ def build_semantic_merge(
     semantic writes onto one pair run one at a time, in either direction. Without the locks,
     each write's ``MERGE`` takes shared locks on the pair and upgrades them, and concurrent
     writes deadlock; locked in subject-then-object order, a write ``a → b`` and one ``b → a``
-    take the two locks in opposite orders and deadlock the same way. An auto-commit statement
-    answers a deadlock as an error, so either loses the refused writes' readings. The order is
-    this writer's own: the owner's link write locks its anchor first
+    take the two locks in opposite orders and deadlock the same way. The app's driver sends a
+    statement a deadlock ended again (``TimedSession.run``) and answers it as an error once
+    its sends run out, so either can lose a write's readings. The order is this writer's own:
+    the owner's link write locks its anchor first
     (``build_guarded_link_query``) and grounding the entity it grounds
     (``KnowledgeGroundingBackend``), so a semantic write running beside one of those on the
     same pair is not ordered by it. A triple whose endpoint is absent writes nothing and

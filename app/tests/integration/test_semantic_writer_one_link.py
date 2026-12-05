@@ -16,7 +16,10 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 import pytest_asyncio
+from structlog.testing import capture_logs
+from structlog.typing import EventDict
 
+from adapters.persistence.neo4j.timed_driver import SENT_AGAIN
 from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType as S
 from core.models.goal.goal_request import GoalCreateRequest
 from core.models.habit.habit_request import HabitCreateRequest
@@ -189,12 +192,19 @@ async def test_a_link_with_no_readings_answers_no_predicate_filter(services: Ser
 # Concurrency. The semantic writer locks the pair's two nodes — the lower uid first — before
 # it reads the link, so its writes onto one pair run one at a time in either direction.
 # Without the locks concurrent writes deadlock (each MERGE takes shared locks and upgrades);
-# locked subject-then-object, a write a → b and one b → a deadlock the same way. Either way the
-# refused writes answer an error and their readings are lost. Rounds repeat because a
-# deadlock is likely, not certain, in any one round. The lock orders only semantic writes:
-# the owner's link write locks its anchor first and grounding its entity first.
+# locked subject-then-object, a write a → b and one b → a deadlock the same way. The app's
+# driver sends a statement a deadlock ended again (``TimedSession.run``), so a write out of
+# order mostly lands all the same, and the order shows only in its log: a race fails on a
+# statement sent again, as well as on a write refused once its sends ran out. Rounds repeat
+# because a deadlock is likely, not certain, in any one round. The lock orders only semantic
+# writes: the owner's link write locks its anchor first and grounding its entity first.
 RACE_ROUNDS = 5
 RELATED_PREDICATES = [p for p in S if p.to_neo4j_name() is RelationshipName.RELATED_TO]
+
+
+def _sent_again(logs: list[EventDict]) -> list[str]:
+    """The statements the app's driver sent again after a deadlock, by their heads."""
+    return [str(line["statement"]) for line in logs if line.get("event") == SENT_AGAIN]
 
 
 async def _related(services: Services, a: str, b: str) -> list[list[str]]:
@@ -210,11 +220,13 @@ async def test_concurrent_readings_onto_one_pair_are_all_held(services: Services
     for round_ in range(RACE_ROUNDS):
         a = await _habit(services, f"{MARK} race {round_} a")
         b = await _habit(services, f"{MARK} race {round_} b")
-        written = await asyncio.gather(
-            *(rels.create_semantic_relationship(a, b, p, 0.9) for p in predicates)
-        )
+        with capture_logs() as logs:
+            written = await asyncio.gather(
+                *(rels.create_semantic_relationship(a, b, p, 0.9) for p in predicates)
+            )
         refused = [w.expect_error().message for w in written if w.is_error]
         assert not refused, (round_, refused[:2])
+        assert not _sent_again(logs), (round_, _sent_again(logs)[:2])
         [readings] = await _related(services, a, b)
         assert len(readings) == len(set(readings)) == len(predicates), (round_, readings)
         assert set(readings) == {p.value for p in predicates}
@@ -230,12 +242,14 @@ async def test_opposite_direction_writes_onto_one_pair_do_not_deadlock(
     for round_ in range(RACE_ROUNDS):
         a = await _habit(services, f"{MARK} both ways {round_} a")
         b = await _habit(services, f"{MARK} both ways {round_} b")
-        written = await asyncio.gather(
-            *(rels.create_semantic_relationship(a, b, p, 0.9) for p in forward),
-            *(rels.create_semantic_relationship(b, a, p, 0.9) for p in backward),
-        )
+        with capture_logs() as logs:
+            written = await asyncio.gather(
+                *(rels.create_semantic_relationship(a, b, p, 0.9) for p in forward),
+                *(rels.create_semantic_relationship(b, a, p, 0.9) for p in backward),
+            )
         refused = [w.expect_error().message for w in written if w.is_error]
         assert not refused, (round_, refused[:2])
+        assert not _sent_again(logs), (round_, _sent_again(logs)[:2])
         assert [set(r) for r in await _related(services, a, b)] == [{p.value for p in forward}]
         assert [set(r) for r in await _related(services, b, a)] == [{p.value for p in backward}]
 

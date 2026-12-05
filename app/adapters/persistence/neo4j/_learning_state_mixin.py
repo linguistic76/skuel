@@ -61,8 +61,8 @@ _MATCH_PUBLISHED_STEP = (
 # the step or Ku and its edges. Sign-in writes the User node first too
 # (``SessionBackend.create_session``). Creating an edge takes a shared lock on each end
 # and then upgrades; two writes upgrading on the one User node, or taking the User and
-# the step in opposite orders, deadlock, and an auto-commit statement answers a
-# deadlock as an error.
+# the step in opposite orders, deadlock: the server ends one, which the app's driver
+# sends again (``TimedSession.run``) and answers as an error once its sends run out.
 LOCK_LEARNER = "SET u.uid = u.uid WITH u"
 
 

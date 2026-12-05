@@ -290,8 +290,9 @@ write locks are taken before the link is read (`SET n.uid = n.uid`), the lower u
 whichever way the link runs, so semantic writes onto one pair run one at a time in either
 direction: without the locks, concurrent `MERGE`s each take shared locks and upgrade them and
 deadlock, and locked subject-then-object a write `a → b` and one `b → a` deadlock too — a
-deadlock ends one auto-commit statement, which `TimedSession.run` sends again up to four times
-and answers as an error once the sends run out, losing the refused writes' readings
+deadlock ends one auto-commit statement, which `TimedSession.run` sends again at most three
+times (four sends in all) and answers as an error once the sends run out, losing the refused
+writes' readings
 (`tests/integration/test_semantic_writer_one_link.py`). The order is the semantic writer's
 own: the owner's link write locks its anchor first and grounding its entity first, so it does
 not order a semantic write against those. Only the edge is merged: the

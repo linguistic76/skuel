@@ -51,6 +51,7 @@ from neo4j import WRITE_ACCESS
 from structlog.testing import capture_logs
 from structlog.typing import EventDict
 
+from adapters.persistence.neo4j.timed_driver import SENT_AGAIN
 from core.ports.base_protocols import QueryExecutor
 from core.utils.result_simplified import Result
 from tests.integration._app_boot import NEEDS_THE_APP
@@ -89,8 +90,6 @@ CAST = Cast(
 )  # fmt: skip
 #: The learners whose user nodes the holder locks: seven locks no act takes.
 BYSTANDERS = ("S1", "S2", "S3", "S4", "S5", "S6", "S7")
-#: The log line `TimedSession.run` writes for a statement it sent again.
-SENT_AGAIN = "Statement sent again after a deadlock"
 #: The events either side publishes.
 COUNTED_EVENTS = (
     "ReportSubmitted",

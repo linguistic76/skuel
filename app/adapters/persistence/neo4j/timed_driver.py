@@ -45,7 +45,10 @@ with ``Neo.TransientError.Transaction.DeadlockDetected``. An auto-commit stateme
 ends commits nothing, so ``TimedSession.run`` sends it again — the same text, the same
 parameters — after a short jittered pause that doubles each time, up to
 ``DEADLOCK_ATTEMPTS`` sends in all; the last error is raised unchanged. Every other
-error is raised at once, sent once.
+error is raised at once, sent once. A statement that commits in batches
+(``CALL (…) { … } IN TRANSACTIONS``) is the exception: the batches committed before the one
+the server ended stay committed (the Cypher manual, *CALL subqueries in transactions*),
+so sending it again runs them a second time.
 
 The kill can arrive while the result is being read, not only when ``run`` returns, so
 each attempt reads its result whole (``result.graph()``) inside the retry: the caller
@@ -106,6 +109,8 @@ DEADLOCK_ATTEMPTS: Final = 4
 #: The first pause before a statement is sent again, in seconds, drawn between the two;
 #: each pause after it is twice the one before.
 DEADLOCK_FIRST_PAUSE: Final = (0.010, 0.030)
+#: The event every line about a statement sent again carries, which a caller reads by name.
+SENT_AGAIN: Final = "Statement sent again after a deadlock"
 #: How much of a statement's text its retry log line carries.
 _STATEMENT_HEAD_CHARS: Final = 120
 
@@ -184,9 +189,9 @@ def _log_sent_again(query: Query | str, attempts: int, *, landed: bool, started:
         "seconds": round(time.monotonic() - started, 3),
     }
     if landed:
-        logger.info("Statement sent again after a deadlock", **fields)
+        logger.info(SENT_AGAIN, **fields)
     else:
-        logger.warning("Statement sent again after a deadlock", **fields)
+        logger.warning(SENT_AGAIN, **fields)
 
 
 class TimedSession:
@@ -319,6 +324,7 @@ __all__ = [
     "DEADLOCK_ATTEMPTS",
     "DEADLOCK_DETECTED",
     "DEADLOCK_FIRST_PAUSE",
+    "SENT_AGAIN",
     "TimedDriver",
     "TimedSession",
     "neo4j_query_timeout",
