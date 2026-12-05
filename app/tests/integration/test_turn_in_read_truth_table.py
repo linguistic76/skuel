@@ -17,10 +17,10 @@ A row is told by the names of what it carries: the newest turn-in and its status
 turn-in's newest report with an outcome and the outcome, the newest revision answering it,
 and the newest draft in progress. The world is the shared exercise world (cases C01 to C23,
 ``_exercise_world_rig``), and Zed's turn-in on EX2 with a report that has no outcome (a copy
-of Bo's AI report with its outcome removed, the shape a journal reflection has). The regimes are set with nodes no row reads: copies of a real
-turn-in, owned by a learner who is no reader, raise what each exercise holds to one figure,
-``held``; then copies of a real task raise what each reader owns to ``held``, then to one
-more.
+of Bo's AI report with its outcome removed, the shape a journal reflection has). The regimes
+are set with nodes no row reads: copies of a real turn-in, owned by a learner who is no
+reader, raise what each exercise holds to one figure, ``held``; then copies of a real task
+raise what each reader owns to ``held``, then to one more.
 """
 
 from __future__ import annotations
