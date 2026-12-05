@@ -317,8 +317,10 @@ async def test_sign_ins_and_first_requests_of_a_day_do_not_deadlock(neo4j_driver
     day, which writes edges that are already there.
 
     Each writer takes its locks in one order: the user node, the session, the
-    month node, and the month node before the edge to it. Neither statement is
-    retried, so a writer out of that order fails a request here with a deadlock.
+    month node, and the month node before the edge to it. The test's driver is the raw
+    one, which sends neither statement again (the app's sends a statement a deadlock
+    ended again, ``TimedSession.run``), so a writer out of that order fails a request
+    here with a deadlock.
     """
     backends, seed = presence
     sessions = backends["session_backend"]

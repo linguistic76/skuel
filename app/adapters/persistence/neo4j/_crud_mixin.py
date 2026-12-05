@@ -710,10 +710,10 @@ class _CrudMixin[T: DomainModelProtocol]:
         then reads the state this one wrote over. ``plan`` returning ``None`` (nothing to
         write) rolls the transaction back, so the sentinel never lands.
 
-        Explicit transaction, not a managed ``execute_write``: at-most-once, like
-        ``update_with_status_guard``'s auto-commit statement — a transient failure
-        surfaces as ``Result.fail`` rather than a silent re-run whose returned prior
-        misreports the verdict.
+        Explicit transaction, not a managed ``execute_write``: at-most-once — a transient
+        failure, a deadlock included (it ends the whole transaction), surfaces as
+        ``Result.fail`` rather than a silent re-run whose returned prior misreports the
+        verdict.
 
         Args:
             uid: UID of the entity to recompute.
@@ -852,9 +852,10 @@ class _CrudMixin[T: DomainModelProtocol]:
         #
         # One statement in an auto-commit tx suffices because — unlike ADR-030's JSON
         # append — the conditional merge is fully Cypher-expressible, so no Python runs
-        # between the read and the write. `_run_single` gives at-most-once execution (no
-        # managed retry): a rare transient surfaces as a Result.fail the caller
-        # propagates, never a silent re-run whose returned prior misreports the verdict.
+        # between the read and the write. `_run_single` sends it again only when the server
+        # ended it with a deadlock, which committed nothing (`TimedSession.run`, ADR-087
+        # Decision 4); any other transient surfaces as a Result.fail the caller propagates,
+        # never a re-run whose returned prior misreports the verdict.
         query = f"""
         MATCH (n:{self.label} {{uid: $uid}})
         {where_line}

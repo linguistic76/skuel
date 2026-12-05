@@ -105,7 +105,9 @@ sentinel's removal, the second match and its filter — still deadlocks more tha
 operator: two hundred pairs released at the same instant, the report against the student's
 share 11–12 on `main`, 41 at the top, 20–23 as built; the revision request against a delete
 19–31, 84, 32–50. Accepted, because a doubled send leaves a state no order leaves and a deadlock
-refuses one student action and leaves nothing (ADR-087, amendment 2026-12-04, has every figure).
+ends one student statement and leaves nothing of it (ADR-087, amendment 2026-12-04, has every
+figure) — and that statement is sent again: `TimedSession.run` sends an auto-commit statement the
+server ended with `DeadlockDetected` again, up to four sends (amendment 2026-12-05).
 
 **What the lock-free shape costs, measured** (`WHERE … status IN …` in the first `MATCH`, the
 lock taken by the first `SET`): the report, the revision request and the approval, each sent

@@ -472,7 +472,8 @@ async def test_a_store_racing_the_flip_never_leaves_a_vector_on_a_private_note(
 
     Either the flip lands first and the store refuses, or the store lands first and the
     flip removes its vector: the store takes the note's write-lock before it reads
-    ``private``. Neither side may fail (a deadlock answers as an error).
+    ``private``. Neither side may fail (on this test's raw driver a deadlock answers as
+    an error).
     """
     async with neo4j_driver.session() as session:
         await session.run("MERGE (u:User {uid: $uid}) SET u.title = $uid", uid=OWNER)

@@ -50,7 +50,7 @@ WHERE date(datetime(h.last_completed)) < date($today)
 
 ## Key Infrastructure
 
-### `TimedDriver` — per-query server-side timeout (ADR-064)
+### `TimedDriver` — per-query server-side timeout (ADR-064) and the deadlock retry (ADR-087)
 
 Default 120s ceiling (`NEO4J_TRANSACTION_TIMEOUT`). Override per call site:
 
@@ -60,6 +60,8 @@ from adapters.persistence.neo4j.timed_driver import neo4j_query_timeout
 with neo4j_query_timeout(300.0):
     ...  # the full await chain must be inside the block (ContextVar read at call time)
 ```
+
+`TimedSession.run` sends an auto-commit statement the server ended with `DeadlockDetected` again (≤4 sends) and reads each result whole first; an explicit transaction is never sent again.
 
 ### `RelationshipName` enum (SKUEL013)
 

@@ -9,8 +9,9 @@ The publishers hang on that flag, so it is pinned against real Neo4j for all thr
 including under concurrency: the flag is set inside the ``MERGE``, under its lock, so
 N simultaneous first writes report exactly one transition and leave one edge. Neo4j may
 refuse one of the N with a transient ``DeadlockDetected`` (node-vs-relationship lock
-cycle between two MERGEs of the same pair); that write fails loudly and is retried by
-its caller, so the probe counts transitions among the writes that landed.
+cycle between two MERGEs of the same pair); on this test's raw driver (``neo4j_driver``)
+that write fails loudly — the app's driver sends it again (``TimedSession.run``) — so the
+probe counts transitions among the writes that landed.
 """
 
 from __future__ import annotations

@@ -1,10 +1,10 @@
 ---
 title: "Neo4j Per-Query Server-Side Timeout"
-updated: 2026-10-25
+updated: 2026-12-05
 status: current
 category: patterns
 tags: [neo4j, persistence, performance, timeout, adapters]
-related: [ADR-044, ADR-064]
+related: [ADR-044, ADR-064, ADR-087]
 ---
 
 # Neo4j Per-Query Server-Side Timeout
@@ -22,7 +22,7 @@ Every `session.run(...)`, `driver.execute_query(...)`, and `session.begin_transa
 
 ## How the chokepoint works
 
-There is no global "default tx timeout" knob on the neo4j 5.x driver, and the ~124 `session.run` sites across `adapters/persistence/neo4j/` each open their own `self.driver.session()`. The wrapper creates the chokepoint that doesn't exist by proxying the **one** shared `AsyncDriver` at the composition root.
+There is no global "default tx timeout" knob on the neo4j 5.x driver, and every `session.run` site across `adapters/persistence/neo4j/` opens its own `self.driver.session()`. The wrapper creates the chokepoint that doesn't exist by proxying the **one** shared `AsyncDriver` at the composition root. It does two things there: it applies the timeout below, and it sends an auto-commit statement again when a deadlock ended it (§ A statement a deadlock ended).
 
 ```text
 services_bootstrap/compose.py — compose_services   (right after driver validation)
@@ -38,6 +38,7 @@ services_bootstrap/compose.py — compose_services   (right after driver validat
 
 - wraps `str` queries in `neo4j.Query(text, timeout=resolved)` on `.run()`;
 - respects a caller-supplied `Query` (its own `timeout` wins);
+- on `.run()`, reads each result whole before handing it back, and sends the statement again when the server ended it with `DeadlockDetected` (below);
 - injects `timeout=resolved` into `.begin_transaction()` when the caller passed none (so `CypherExecutor` batch ingestion via `tx.run(...)` inherits the limit);
 - delegates everything else (`close`, `last_bookmarks`, `cancel`, etc.) via `__getattr__`.
 
@@ -87,17 +88,25 @@ Semantics:
 
 The other `NEO4J_*` knobs (`NEO4J_CONNECTION_TIMEOUT`, `NEO4J_CONNECTION_ACQUISITION_TIMEOUT`, `NEO4J_MAX_TRANSACTION_RETRY_TIME`, pool size, lifetime) bound *driver-level* operations (connection establishment, pool acquisition, managed-tx retry) — NOT a single query's execution time. Both layers are wired and complementary.
 
+## A statement a deadlock ended
+
+When two transactions each wait on a lock the other holds, the server ends one with `Neo.TransientError.Transaction.DeadlockDetected`. An auto-commit statement it ends commits nothing (measured: ADR-087, amendment 2026-12-05), so `TimedSession.run` sends it again — the same text and parameters, a fresh server-side timeout per send — after a pause drawn between 10 and 30 ms that doubles each time, up to `DEADLOCK_ATTEMPTS` (4) sends; the last error is raised unchanged. Every other error is raised at once, sent once. A statement that commits in batches (`CALL (…) { … } IN TRANSACTIONS`) is the exception: the batches committed before the one the server ended stay committed ([Cypher manual, *CALL subqueries in transactions*](https://neo4j.com/docs/cypher-manual/current/subqueries/subqueries-in-transactions/)), so sending it again runs them a second time.
+
+- **The result is buffered.** The kill arrives when the result is read, not when `run` returns, so each send reads its result whole (`result.graph()`) inside the retry. A caller reads every result from that buffer (`data`, `single`, `consume`, `async for`, …); nothing read through `TimedSession.run` streams.
+- **One log line per statement sent again:** its head (never its parameters), the sends, whether it landed and the seconds it took — INFO when it landed, WARNING when the sends ran out. That line is the measure of how often it happens.
+- **Not on this path:** an explicit transaction (`begin_transaction` → `tx.run`) — a kill ends the whole transaction and rolls back what it wrote before, which one statement cannot redo — and a driver-managed one (`execute_query`, `execute_read` / `execute_write`), which the driver retries itself.
+
 ## Relationship to server-side `db.transaction.timeout`
 
 The Neo4j server itself has a global default tx timeout (`db.transaction.timeout`, set to `600s` in `docs/deployment/DO_MIGRATION_GUIDE.md`). That setting is the **fallback** for transactions that arrive without a per-tx timeout. With this app, every query now carries a client-supplied `timeout=`, so the server config is effectively superseded by ours — keep the server bound as a defense-in-depth ceiling, but the day-to-day limit is the value in `.env`.
 
 ## Where to look
 
-- **Implementation:** `adapters/persistence/neo4j/timed_driver.py` (~210 lines: `TimedDriver`, `TimedSession`, `neo4j_query_timeout`, `unbounded_neo4j_query_timeout`, `_as_timed_query`).
-- **Wiring:** `services_bootstrap/compose.py:117` (the one wrap site + the `Neo4jSchemaManager(raw_driver)` carve-out).
+- **Implementation:** `adapters/persistence/neo4j/timed_driver.py` (`TimedDriver`, `TimedSession`, `neo4j_query_timeout`, `unbounded_neo4j_query_timeout`, `_as_timed_query`, the `DEADLOCK_*` constants).
+- **Wiring:** `compose_services` in `services_bootstrap/compose.py` (the one wrap site + the `Neo4jSchemaManager(raw_driver)` carve-out).
 - **Config:** `core/config/unified_config.py` (`DatabaseConfig.transaction_timeout`).
 - **Ingestion wrap site:** `adapters/persistence/neo4j/bulk_upsert_backend.py` (`with neo4j_query_timeout(600.0):`).
-- **Tests:** `tests/unit/test_timed_driver.py` (12 tests — fake-session captures the `Query` object), `tests/integration/test_timed_driver.py` (5 tests against the pinned calendar-release testcontainer — tag read from `infrastructure/docker-compose.yml`; busy Cartesian-product Cypher — no APOC, per SKUEL001).
+- **Tests:** `tests/unit/test_timed_driver.py` (a fake session captures the `Query` object; the retry's exact code, its bound, its pauses, its log line, a transaction from `begin_transaction` never sent again, and `execute_write` / `execute_read` the raw session's own), `tests/integration/test_timed_driver.py` (against the pinned calendar-release testcontainer — tag read from `infrastructure/docker-compose.yml`; busy Cartesian-product Cypher — no APOC, per SKUEL001; every reading method on the buffered result), `tests/integration/test_deadlock_victim_sent_again.py` (the student's share, unshare, delete and turn-in, each the victim of a real kill, land as they do after the review write).
 
 ## See also
 

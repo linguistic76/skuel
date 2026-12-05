@@ -17,6 +17,7 @@ from core.services.user_entry.audience_resolver import (
     FEEDBACK_TARGET_FIELD,
     AudienceResolver,
     ResolvedAudience,
+    ShareFailure,
     ShareOutcome,
     TeacherTarget,
 )
@@ -622,7 +623,7 @@ class TestResolveAndShare:
         )
 
         assert result.value.submitted_teachers == ()
-        assert result.value.failed[0][0] == "user_teacher"
+        assert result.value.failed[0].target == "user_teacher"
 
     @pytest.mark.asyncio
     async def test_a_teacher_target_is_never_written_off_pipeline(self):
@@ -662,17 +663,18 @@ class TestResolveAndShare:
         outcome = result.value
         assert outcome.shared_users == ()
         assert outcome.any_failure
-        assert outcome.failed[0][0] == "user:x"
+        assert outcome.failed[0].target == "user:x"
 
 
 class TestShareOutcome:
     def test_to_payload_shape(self):
+        refused = Errors.validation("boom", field="audience")
         outcome = ShareOutcome(
             submitted_groups=("g1",),
             newly_submitted_groups=("g1",),
             shared_groups=("g2",),
             shared_users=("u1",),
-            failed=(("g3", "boom"),),
+            failed=(ShareFailure("g3", refused),),
         )
         assert outcome.to_payload() == {
             "submitted_groups": ["g1"],
@@ -682,8 +684,22 @@ class TestShareOutcome:
             "shared_groups": ["g2"],
             "shared_users": ["u1"],
             "newly_shared_users": [],
-            "failed": [{"target": "g3", "reason": "boom"}],
+            "failed": [{"target": "g3", "reason": str(refused)}],
         }
+
+    def test_a_store_failure_is_reported_without_the_stores_text(self):
+        """A write the store failed names its target and the database error's safe message;
+        the store's own words (a lock, a transaction id) stay in the log."""
+        store_text = "{code: Neo.TransientError.Transaction.DeadlockDetected} ForsetiClient[42]"
+        failure = ShareFailure(
+            "user:x", Errors.database(operation="execute_query", message=store_text)
+        )
+        payload = ShareOutcome(failed=(failure,)).to_payload()
+
+        assert failure.is_database_error
+        (row,) = payload["failed"]
+        assert row == {"target": "user:x", "reason": failure.error.display_message}
+        assert "Forseti" not in row["reason"] and "Neo." not in row["reason"]
 
     def test_default_outcome_is_empty(self):
         outcome = ShareOutcome()

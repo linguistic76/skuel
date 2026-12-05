@@ -11,8 +11,9 @@ none of them deadlocks.
 Each claim has a control: the same mix with the lock replaced by a bare ``WITH u``.
 Without it, concurrent starts overshoot the cap (measured: 20 of 20 trials of 6
 starts over 1 held), and the learner-write mix deadlocks (measured: 44, 50 and 48 of
-130 calls in three runs; 0 with the lock). An auto-commit statement answers a
-deadlock as an error, which the learner sees as a failed click.
+130 calls in three runs; 0 with the lock). Both run on the raw driver (``neo4j_driver``),
+which answers a deadlock as an error; the app's driver sends a statement a deadlock ended
+again (``TimedSession.run``), and the learner sees a failed click once its sends run out.
 """
 
 from __future__ import annotations
