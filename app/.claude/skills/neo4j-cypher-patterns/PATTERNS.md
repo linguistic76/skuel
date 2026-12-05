@@ -43,35 +43,87 @@ RETURN r, r.created_at AS created_at
 
 ---
 
-## Pattern 1b: WHERE Guard — Atomic Status Transition Enforcement
+## Pattern 1b: Read the Status Under the Entry's Lock — Status Transition Enforcement in One Statement
 
-**Problem**: A mutation should only execute if the entity is in a valid source state. Pre-fetching then writing is a race condition; two concurrent requests can both read PROCESSING and both write COMPLETED.
+**Problem**: A mutation should only execute if the entity is in a valid source state, and the
+statement writes more than the node (a report, a revision, edges). Pre-fetching then writing is
+a race; so is a `WHERE` on the status in the statement's first `MATCH`, because nothing is
+locked when it reads.
 
-**Context**: `EntryReportBackend.create_report_node()` and `UserEntryBackend.approve_and_get_linked_kus()` — teacher review actions that set submission status atomically.
+**Context**: `EntryReportBackend.create_report_node()`, `create_report_and_revised_exercise()`
+and `UserEntryBackend.approve_and_get_linked_kus()` — the teacher review writers, each deciding
+by the entry's status and setting it in the same statement.
 
-**Solution**:
+**Solution** — read the other nodes, take the entry's write lock where the first write is, then
+read the status from the entry matched again:
 ```cypher
-// TeacherReviewService → EntryReportBackend.create_report_node()
-MATCH (submission:Entity {uid: $submission_uid})
-WHERE submission.status IN $allowed_from_statuses   // Cypher-level guard
-MATCH (student:User)-[:OWNS]->(submission)           // a guard too: no owner, no row
+// TeacherReviewService.submit_report → EntryReportBackend.create_report_node()
+MATCH (submission:Entity {uid: $report_uid})
+MATCH (student:User)-[:OWNS]->(submission)          // a guard: no owner, no row
+OPTIONAL MATCH (teacher:User {uid: $reviewing_teacher_uid})
+WITH submission, student, teacher, ...
+WHERE teacher IS NULL OR NOT <SUPERSEDED_COPY>      // the student's other copies
+WITH submission, student, <the subject's title> AS subject_title
+SET submission.`_sg_lock` = $lock_token REMOVE submission.`_sg_lock`  // lock_entry("submission")
+WITH submission, student, subject_title
+MATCH (locked:Entity {uid: $report_uid})            // bound after the lock
+WHERE $allowed_from_statuses IS NULL
+   OR locked.status IN $allowed_from_statuses       // read under the lock
 SET submission.status = $submission_status, ...
 CREATE (fb:Entity { ... })
-...
-RETURN submission.uid as uid, submission.status as status, ...
+RETURN ...
 
 // If WHERE filters out the node → no rows returned → service returns validation error
 ```
 
+Compose the lock from `lock_entry(alias)` (`adapters/persistence/neo4j/query/cypher/learning_loop_fragments.py`),
+never a hand-written copy: ADR-087's `_sg_lock` sentinel, set and removed in one clause, so no
+clause between them can drop the row and leave the property behind. Bind `$lock_token` to
+`uuid4().hex` per call (a unique value, so the write is never elided), and follow the fragment
+with a `WITH`. Of two sends at once, the second waits on the lock, reads the status the first
+committed, and is refused exactly as a second send made after the first is. An entry deleted
+while a send waits reads no status, so that send writes nothing.
+
+**Read the status from a second match.** Matched once, the planner may read the status in an
+operator above the lock (a `CacheProperties` reading `submission.status` before the `SET`, seen
+on the revision request's plan on a small graph) and the guard then filters on that read: the
+lock-free compare-and-set again, with the lock in the text. A variable bound after the lock has
+no earlier operator to be read in. `tests/integration/test_review_writes_sent_at_once.py` pins
+each writer's plan: no operator before the one that takes the lock reads the entry's status,
+for a learner with no work before it and after 40 of her revision cycles. The plan is the
+planner's choice from the graph's statistics, so the pins run before the module adds its own
+work, on the graph where the cache was seen.
+
+**The lock at the first write, not the top.** The student's share, unshare and delete of the
+entry take its locks in the other order, so a review writer that holds the entry's node lock
+before it writes the entry's first edge can deadlock with them, and the longer it holds, the
+more often. Taken at the top, the lock was held through the supersession guard's scan of the
+student's entries (52 → 1,832 db hits under it for the report as the student's work grew by 40
+cycles, against 1 on `main`); at the first write it is a few db hits and flat (6 for the report,
+5 for the revision request), and the same pins hold it flat. That floor — the lock, the
+sentinel's removal, the second match and its filter — still deadlocks more than `main`'s single
+operator: two hundred pairs released at the same instant, the report against the student's
+share 11–12 on `main`, 41 at the top, 20–23 as built; the revision request against a delete
+19–31, 84, 32–50. Accepted, because a doubled send leaves a state no order leaves and a deadlock
+refuses one student action and leaves nothing (ADR-087, amendment 2026-12-04, has every figure).
+
+**What the lock-free shape costs, measured** (`WHERE … status IN …` in the first `MATCH`, the
+lock taken by the first `SET`): the report, the revision request and the approval, each sent
+twice for one turn-in with the second waiting on the first, all wrote twice — two reports, two
+revisions numbered 1 and 2, `UserEntryApproved` published twice. Twenty pairs per door sent at
+once over HTTP doubled 59 of 60 times; with the status read under the lock, 0 of 60 (ADR-087,
+amendment 2026-12-04; `tests/integration/test_review_writes_sent_at_once.py`).
+
 **Every guard before the first write.** A `WHERE` (or a `MATCH` that finds nothing) placed
 after a `SET`/`CREATE` drops the row but not the writes already made: the caller reads "refused"
-while the graph holds them. Put every row-dropping clause above the first write; a lookup that
-only feeds an edge is bound in the guard block too, not beside the edge.
+while the graph holds them. The lock is the one write above the status guard, and it leaves
+nothing. Put every other row-dropping clause above the first real write; a lookup that only
+feeds an edge is bound in the guard block too, not beside the edge.
 
 **Python (service passes allowed source statuses)**:
 ```python
-# TeacherReviewService.submit_report() — PROCESSING → COMPLETED
-allowed_from = [EntityStatus.PROCESSING.value]
+# TeacherReviewService.submit_report() — submitted / active → completed
+allowed_from = [status.value for status in REVIEWABLE_ENTRY_STATUSES]
 result = await self.report_backend.create_report_node({
     ...,
     "allowed_from_statuses": allowed_from,
@@ -79,21 +131,34 @@ result = await self.report_backend.create_report_node({
 })
 if not records:
     return Result.fail(Errors.validation(
-        message=f"Submission is not in a reviewable status (expected {allowed_from})",
+        message=(
+            f"Cannot submit report: submission {report_uid} is not in a "
+            f"reviewable status (expected one of {allowed_from})"
+        ),
         field="status",
     ))
 ```
 
 **Trade-offs**:
-- One statement, but not race-safe on its own: the `WHERE` reads the status before the `SET`
-  takes the node's lock, so two runs at once can both pass it (two revision requests sent at
-  once for one turn-in both write, measured). ADR-087's primitive takes the lock first.
-- Zero extra queries — guard is part of the existing MATCH
+- One statement; the lock costs one property write and removal on the entry, a node the
+  statement writes anyway.
+- A send the status refuses pays for the statement's reads before it is refused (160–219 db
+  hits at the test world's size, 2,037–2,094 after 40 more of the student's cycles, against
+  2–13 with the status in the first `MATCH`).
+- The lock covers what the statement reads of the entry after it. A guard that reads other
+  nodes before it (the supersession guard `SUPERSEDED_COPY` reads the student's other copies)
+  reads them without their locks.
 - Empty results are ambiguous (not found vs guard rejected) — resolve by checking existence separately first (e.g., `_verify_entry_asks_teacher`)
 
-**Real-world usage**: `EntryReportBackend.create_report_node()` (submit_report, request_revision), `create_report_and_revised_exercise()` and `UserEntryBackend.approve_and_get_linked_kus()` (approve_report). The status guards (submitted/active → completed or revision_requested, revision_requested → completed) sit beside a second in-write guard: a copy superseded for the reviewing teacher (`SUPERSEDED_COPY`, composed over names bound in a WITH) is refused by the same statement.
+**Real-world usage**: `EntryReportBackend.create_report_node()` (`submit_report`, the AI report
+and the journal response — the last two decide no status, take the lock all the same, and two
+of them at once both write), `create_report_and_revised_exercise()` (`request_revision`) and
+`UserEntryBackend.approve_and_get_linked_kus()` (`approve_report`). The status guards
+(submitted/active → completed or revision_requested, revision_requested → completed) sit beside
+a second in-write guard: a copy superseded for the reviewing teacher (`SUPERSEDED_COPY`,
+composed over names bound in a WITH) is refused by the same statement.
 
-**The universal form (ADR-087):** every status-bearing write in `core/services/` goes through one primitive, `backend.update_with_status_guard(uid, updates, guard)` (`CrudOperations`, implemented on `_CrudMixin`): the statement takes the node's write-lock BEFORE reading the prior status, applies the guard's prior-conditional patches, and **returns the prior** — services derive every verdict (`is_completion_transition` / `is_reopen_transition`) from that returned prior, never from a read taken before the write. Build the guard with `status_transition_guard(EntityType.X, changes, zone=current_zone())` (`core/services/completion_stamp.py`), or a `StatusWriteGuard(refuse_if_prior_in=…)` for a raw writer outside its domain chokepoint. A blind `backend.update({"status": …})` is the bug this removes.
+**The universal form (ADR-087):** a status write that is a patch of the node goes through one primitive, `backend.update_with_status_guard(uid, updates, guard)` (`CrudOperations`, implemented on `_CrudMixin`): the statement takes the node's write-lock BEFORE reading the prior status, applies the guard's prior-conditional patches, and **returns the prior** — services derive every verdict (`is_completion_transition` / `is_reopen_transition`) from that returned prior, never from a read taken before the write. Build the guard with `status_transition_guard(EntityType.X, changes, zone=current_zone())` (`core/services/completion_stamp.py`), or a `StatusWriteGuard(refuse_if_prior_in=…)` for a raw writer outside its domain chokepoint. A blind `backend.update({"status": …})` is the bug this removes. A statement that writes more than the node takes the same lock itself, at its first write, and reads the status after it (the shape above).
 
 ---
 

@@ -521,15 +521,22 @@ in `core/ports/report_protocols.py`):
 | Action | Method | AssessmentOutcome | Allowed From Status | Event Published | Result |
 |--------|--------|-------------------|---------------------|-----------------|--------|
 | Write report | `submit_report()` | `APPROVED` | `SUBMITTED`, `ACTIVE` | `ReportSubmitted` | `EntryReport` created, loop continues |
-| Request revision | `request_revision()` | `NEEDS_REVISION` | `SUBMITTED`, `ACTIVE` | `UserEntryRevisionRequested` + `RevisedExerciseCreated` + `RevisedExerciseEmbeddingRequested` | **Atomic**: EntryReport + RevisedExercise created in one transaction, by the exercise's named teacher only; the statement re-decides `FULFILLS_EXERCISE` + `REVIEWED_BY` |
+| Request revision | `request_revision()` | `NEEDS_REVISION` | `SUBMITTED`, `ACTIVE` | `UserEntryRevisionRequested` + `RevisedExerciseCreated` + `RevisedExerciseEmbeddingRequested` | **One statement**: EntryReport + RevisedExercise created together or not at all, by the exercise's named teacher only; the statement re-decides `FULFILLS_EXERCISE` + `REVIEWED_BY` |
 | Approve | `approve_report()` | — (no report created) | `REVISION_REQUESTED` | `UserEntryApproved` | Loop closes for this exercise |
 
-**Cypher-level status guards:** All three methods enforce valid status transitions
-atomically in the database via `WHERE submission.status IN $allowed_from_statuses`.
-The service passes the allowed source statuses; if the guard rejects, the query
-returns empty results and the service returns a validation error (not "not found",
-since `_verify_entry_asks_teacher` already confirmed existence). This is race-safe —
-no gap between read and write.
+**Cypher-level status guards, under the entry's lock:** each of the three statements
+takes the entry's write lock where it first writes (`lock_entry`, ADR-087's `_sg_lock`
+sentinel), after its reads of other nodes, and then reads the status once, from the entry
+matched again after the lock (`WHERE locked.status IN $allowed_from_statuses`: the second
+match is bound after the lock, so no plan reads its status before it). The service passes the allowed
+source statuses; if the guard rejects, the query returns empty results and the service
+returns a validation error (not "not found", since `_verify_entry_asks_teacher` already
+confirmed existence). Of two sends at once for one entry, the second waits for the first,
+reads the status it wrote, and is refused as a second send made after it is: one report, one
+revision, one approval, one event of each kind, mastery written once
+(`tests/integration/test_review_writes_sent_at_once.py`). The supersession guard
+(`SUPERSEDED_COPY`) reads the student's other copies before the lock, which does not cover
+them; a send its status refuses pays those reads.
 
 Each feedback round creates a new `EntryReport` entity via `REPORT_FOR` —
 revision cycles are traceable as first-class graph entities. The loop publishes
@@ -666,8 +673,9 @@ await backend.get_revision_standing(uid)
 
 # EntryReportBackend — the one revision write (the review page)
 await entry_report_backend.create_report_and_revised_exercise(params, re_entity)
-# Single Cypher: creates EntryReport + RevisedExercise + all relationships atomically,
-# only when the entry FULFILLS the exercise and the exercise names the author (REVIEWED_BY)
+# Single Cypher: creates EntryReport + RevisedExercise + all relationships, all or none,
+# with the entry's status read under its write lock, only when the entry
+# FULFILLS the exercise and the exercise names the author (REVIEWED_BY)
 # Used by TeacherReviewService.request_revision()
 ```
 

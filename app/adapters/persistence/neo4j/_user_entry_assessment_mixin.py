@@ -16,6 +16,7 @@ Requires on concrete class:
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     SUPERSEDED_COPY,
@@ -23,6 +24,7 @@ from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     exchange_authority,
     feedback_requests_subquery,
     in_classroom,
+    lock_entry,
     superseded_copy_bindings,
 )
 from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
@@ -260,17 +262,31 @@ class _UserEntryAssessmentMixin:
     ) -> Result[list[Neo4jProperties]]:
         """Approve entry: set status and return linked KU UIDs for mastery.
 
-        The status guard and the supersession guard (``SUPERSEDED_COPY`` for the
-        approving teacher) are decided by this write: a copy with a newer version
-        the teacher can see is never approved, whatever an earlier read saw.
+        The status is read under the entry's write lock (``lock_entry``, taken
+        at the statement's first write, after the supersession guard): of two
+        approvals sent at once for one entry, the second waits for the first to
+        commit, reads the status it wrote, and returns no row, as an approval
+        sent after it does; an entry deleted while an approval waits on it
+        returns none. The entry is matched twice because the second match is
+        bound after the lock, so its status cannot be read before the lock is
+        held. The supersession guard (``SUPERSEDED_COPY`` for the approving
+        teacher) is read by this statement: a copy with a newer version the
+        teacher can see, filed before it runs, is never approved, whatever an
+        earlier read saw.
         """
         query = f"""
         MATCH (teacher:User {{uid: $teacher_uid}})
         MATCH (ku:Entity {{uid: $report_uid}})
-        WHERE ku.status IN $allowed_from_statuses
         OPTIONAL MATCH (student:User)-[:{RelationshipName.OWNS.value}]->(ku)
         WITH teacher, student, ku, {superseded_copy_bindings("ku")}
         WHERE NOT {SUPERSEDED_COPY}
+        // The status is read once, under the entry's write lock, from the entry
+        // matched again: `locked` is bound after the lock, so no plan can read
+        // its status before the lock is held.
+        {lock_entry("ku")}
+        WITH ku
+        MATCH (locked:Entity {{uid: $report_uid}})
+        WHERE locked.status IN $allowed_from_statuses
         SET ku.status = $status,
             ku.updated_at = datetime($now)
         WITH ku
@@ -292,6 +308,7 @@ class _UserEntryAssessmentMixin:
                 "allowed_from_statuses": allowed_from_statuses,
                 "teacher_uid": teacher_uid,
                 "pipeline": Pipeline.TEACHER_REVIEW.value,
+                "lock_token": uuid4().hex,
             },
         )
 

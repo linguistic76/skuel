@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Enum Architecture
@@ -147,16 +147,21 @@ Non-submission entity types can't use this path — they don't have SUBMITTED in
 
 **Transition enforcement — two paths:**
 
-1. **Processing pipeline:** `SubmissionsService.update_submission_status()` validates every
-   status change via `can_transition_to(target, entity_type)` before persisting. Invalid
-   transitions return `Errors.validation()` with the from/to/entity_type. This is the
-   chokepoint for all processing pipeline status changes (QUEUED, PROCESSING, COMPLETED, FAILED).
+1. **Processing pipeline:** `UserEntryProcessingService` sets `completed` or `failed` through
+   `UserEntryService.update_processed_content` / `update_processing_state` (`backend.update`).
+   No transition check runs there: `can_transition_to` has no caller in the write path. A
+   `teacher_review` entry is not processed, so these writes never reach an entry a teacher is
+   reviewing.
 
-2. **Teacher review:** `TeacherReviewService` methods enforce transitions atomically in Cypher
-   via `WHERE submission.status IN $allowed_from_statuses` guards on `create_report_node()`
-   and `approve_and_get_linked_kus()`. This is race-safe — no gap between read and write.
-   Allowed transitions: PROCESSING→COMPLETED (submit_report), COMPLETED→REVISION_REQUESTED
-   (request_revision), REVISION_REQUESTED→COMPLETED (approve_report).
+2. **Teacher review:** each of the three review writers reads the entry's status in its own
+   statement, under the entry's write lock (`lock_entry`, taken at the statement's first
+   write): `create_report_node()` (`submit_report`), `create_report_and_revised_exercise()`
+   (`request_revision`) and `approve_and_get_linked_kus()` (`approve_report`), each with a
+   `WHERE locked.status IN $allowed_from_statuses` guard on the entry matched again after the
+   lock. Of two sends at once, the second
+   reads what the first committed and is refused. Allowed transitions: SUBMITTED/ACTIVE→COMPLETED
+   (submit_report), SUBMITTED/ACTIVE→REVISION_REQUESTED (request_revision),
+   REVISION_REQUESTED→COMPLETED (approve_report).
 
 **Valid statuses per EntityType (summary):**
 

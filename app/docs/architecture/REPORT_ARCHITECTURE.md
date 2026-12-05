@@ -1,6 +1,6 @@
 ---
 title: Report Architecture
-updated: 2026-12-03
+updated: 2026-12-04
 status: current
 category: architecture
 version: 3.2.0
@@ -133,7 +133,7 @@ from the PathSteps that list it (`HAS_EXERCISE`); `CURRICULUM` is its one scope.
        incremented revision); there is no in-place reprocess
 ```
 
-Each status guard is enforced atomically in Cypher via `WHERE status IN $allowed_from_statuses` — race-safe, no pre-fetch.
+Each status guard is read by the writing statement itself (`WHERE locked.status IN $allowed_from_statuses`), under the entry's write lock (`lock_entry`, taken at the statement's first write) and from the entry matched again after it, so of two sends at once the second reads what the first committed and is refused as a second send made after it is. No pre-fetch decides it.
 
 ### Relationship Graph
 
@@ -202,7 +202,7 @@ Curriculum Work                 Activity Domains
 | Teacher writes feedback | `TeacherReviewService.submit_report()` | `HUMAN` | Teacher reviews submission in queue |
 | AI evaluates via Exercise | `EntryReportService.generate_report()` | `LLM` | Exercise has `instructions`; AI generates response |
 
-Both use atomic Cypher: create entity + `REPORT_FOR` + `SHARES_WITH` (to the submission owner) in one transaction. The typed read path (`EntryReportService.list_for_submission`) is the authoritative source for report content — there is no submission-side denormalization.
+Both write through `EntryReportBackend.create_report_node`, one statement: the report entity, `OWNS` from the submission's student (who reads it as its owner, with no share link) and `REPORT_FOR`, all or none. The typed read path (`EntryReportService.list_for_submission`) is the authoritative source for report content — there is no submission-side denormalization.
 
 **Graph pattern:**
 ```cypher
@@ -316,7 +316,7 @@ sharing incomplete/failed work).
 | `UserEntryService` | concrete facade (backend port `UserEntryOperations`) | UserEntry creation (`create_entry`), exercise linking, audience resolution |
 | `UserEntryProcessingService` | `UserEntryProcessingOperations` | Pipeline dispatcher: reads `entry.pipeline`, routes to transcription / LLM processors |
 | `UnifiedSharingService` | `SharingOperations` | Visibility control, SHARES_WITH + SHARED_WITH_GROUP shares, SUBMITTED_TO_GROUP feedback requests |
-| `TeacherReviewService` | `TeacherReviewOperations` | Review queue, human feedback, revision requests, approval (delegates to `UserEntryBackend`, `EntryReportBackend`, `ExerciseBackend`, `GroupBackend`). Status transitions enforced atomically via Cypher `WHERE status IN $allowed_from_statuses` guards — race-safe, no pre-fetch needed. `request_revision()` creates EntryReport + RevisedExercise in a single Neo4j transaction (all-or-nothing), sent only by the exercise's named teacher on work with an exercise (ADR-091 N7, N8). |
+| `TeacherReviewService` | `TeacherReviewOperations` | Review queue, human feedback, revision requests, approval (delegates to `UserEntryBackend`, `EntryReportBackend`, `ExerciseBackend`, `GroupBackend`). Status transitions decided by the write: each statement reads the entry's status under its write lock (`lock_entry`, ADR-087), so of two sends at once the second is refused — no pre-fetch needed. `request_revision()` creates EntryReport + RevisedExercise in a single Neo4j transaction (all-or-nothing), sent only by the exercise's named teacher on work with an exercise (ADR-091 N7, N8). |
 
 **Report producers:**
 
