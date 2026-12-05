@@ -26,6 +26,7 @@ more.
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -279,7 +280,19 @@ def _status_row(row: dict[str, Any], names: dict[str, str]) -> StatusRow:  # bou
     )
 
 
-async def _observe(w: World) -> dict[str, Any]:
+@dataclass(frozen=True)
+class Observed:
+    """What the four composers answer in one regime, by name, with what each reader owns and
+    each exercise holds."""
+
+    step: dict[tuple[str, str], StatusRow]
+    enrolled: dict[tuple[str, str], StatusRow]
+    counts: dict[tuple[str, str], tuple[int, str | None]]
+    owned: dict[str, int]
+    held: dict[str, int]
+
+
+async def _observe(w: World) -> Observed:
     """What the four composers answer, by name."""
     names = await _names(w)
     exercises = w.services.exercises.backend
@@ -306,13 +319,19 @@ async def _observe(w: World) -> dict[str, Any]:
                 counted.value,
                 None if first.value is None else names.get(first.value["uid"], "unnamed"),
             )
-    return {"step": step, "enrolled": enrolled, "counts": counts}
+    return Observed(
+        step=step,
+        enrolled=enrolled,
+        counts=counts,
+        owned={who: await _owned(w, who) for who in READERS},
+        held={x: await _held(w, uid) for x, uid in EXERCISES.items()},
+    )
 
 
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
 async def regimes(
     skuel_app: FastHTMLApp, tmp_path_factory: pytest.TempPathFactory
-) -> AsyncIterator[dict[str, dict[str, Any]]]:
+) -> AsyncIterator[dict[str, Observed]]:
     """The world observed in each regime, with what each reader owned and each exercise held."""
     async with exercise_world(skuel_app, tmp_path_factory, CAST) as w:
         await run(w.driver, "CREATE (:User {uid: $uid, title: $uid})", uid=FILLER)
@@ -327,7 +346,7 @@ async def regimes(
             for exercise in EXERCISES.values():
                 more = held - await _held(w, exercise)
                 await _copy(w, w.entries["S16/EX1"], [FILLER] * more, to=exercise)
-            observed: dict[str, dict[str, Any]] = {}
+            observed: dict[str, Observed] = {}
             for regime in REGIMES:
                 if regime != "fewer":
                     target = held if regime == "equal" else held + 1
@@ -336,8 +355,6 @@ async def regimes(
                     ]
                     await _copy(w, task, owners)
                 observed[regime] = await _observe(w)
-                observed[regime]["owned"] = {who: await _owned(w, who) for who in READERS}
-                observed[regime]["held"] = {x: await _held(w, uid) for x, uid in EXERCISES.items()}
             yield observed
         finally:
             await run(
@@ -349,9 +366,9 @@ async def regimes(
 
 @pytest.mark.parametrize("regime", REGIMES)
 def test_the_regime_holds_for_every_reader_on_every_exercise(
-    regimes: dict[str, dict[str, Any]], regime: str
+    regimes: dict[str, Observed], regime: str
 ) -> None:
-    owned, held = regimes[regime]["owned"], regimes[regime]["held"]
+    owned, held = regimes[regime].owned, regimes[regime].held
     decide = {"fewer": int.__lt__, "equal": int.__eq__, "more": int.__gt__}[regime]
 
     assert len(set(held.values())) == 1, held
@@ -362,24 +379,24 @@ def test_the_regime_holds_for_every_reader_on_every_exercise(
 
 
 @pytest.mark.parametrize("regime", REGIMES)
-def test_the_step_page_rows_are_the_table(regimes: dict[str, dict[str, Any]], regime: str) -> None:
-    assert regimes[regime]["step"] == STATUS_ROWS
+def test_the_step_page_rows_are_the_table(regimes: dict[str, Observed], regime: str) -> None:
+    assert regimes[regime].step == STATUS_ROWS
 
 
 @pytest.mark.parametrize("regime", REGIMES)
 def test_the_enrolled_list_draws_the_step_pages_rows_for_its_learners(
-    regimes: dict[str, dict[str, Any]], regime: str
+    regimes: dict[str, Observed], regime: str
 ) -> None:
     expected = {key: row for key, row in STATUS_ROWS.items() if key[0] in CAST.learners}
 
-    assert regimes[regime]["enrolled"] == expected
+    assert regimes[regime].enrolled == expected
 
 
 @pytest.mark.parametrize("regime", REGIMES)
 def test_the_turn_in_count_and_first_turn_in_are_the_table(
-    regimes: dict[str, dict[str, Any]], regime: str
+    regimes: dict[str, Observed], regime: str
 ) -> None:
-    assert regimes[regime]["counts"] == TURN_IN_COUNTS
+    assert regimes[regime].counts == TURN_IN_COUNTS
 
 
 def test_each_cell_of_the_table_is_once_set_and_once_not() -> None:

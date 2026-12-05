@@ -2,7 +2,7 @@
 what their reader reaches, never what other learners hand in or own
 =================================================================================================
 
-Three reads were planned from the other end and grew with other people's work:
+The three reads, and where each is entered:
 
 - a learner's turn-ins on one exercise — the step page's exercise rows (its learning-loop
   fragment), the enrolled list, and the learner's turn-in count and first turn-in the learning
@@ -54,6 +54,7 @@ import pytest_asyncio
 from neo4j import READ_ACCESS
 
 from core.models.enums.interaction_enums import InteractionResult
+from core.models.type_hints import Neo4jProperties
 from core.utils.result_simplified import Result
 from tests.helpers.seed_uids import seed_user_uid
 from tests.helpers.statement_cost import (
@@ -136,7 +137,7 @@ def _resolve(w: World, value: str) -> str:
     return re.sub(r"\{([^}]+)\}", named, value)
 
 
-def _backend_read(read: Callable[[World], Awaitable[Any]]) -> Door:
+def _backend_read(read: Callable[[World], Awaitable[object]]) -> Door:
     async def opened(w: World) -> list[SentStatement]:
         _, sent = await statements_sent_by(partial(read, w))
         return sent
@@ -144,11 +145,11 @@ def _backend_read(read: Callable[[World], Awaitable[Any]]) -> Door:
     return Door(opened)
 
 
-async def _count(w: World) -> Any:
+async def _count(w: World) -> Result[int]:
     return await w.services.user_entry.backend.count_entries_for_exercise(UIDS["S1"], CAST.ex1)
 
 
-async def _first(w: World) -> Any:
+async def _first(w: World) -> Result[Neo4jProperties | None]:
     return await w.services.user_entry.backend.get_first_entry_for_exercise(UIDS["S1"], CAST.ex1)
 
 
@@ -162,7 +163,10 @@ def _interaction_lookup(entry: str | None) -> Door:
         sent: list[SentStatement] = []
         original = backend.execute_query
 
-        async def execute_query(query: str, params: dict[str, Any] | None = None) -> Result[Any]:
+        async def execute_query(
+            query: str,
+            params: dict[str, Any] | None = None,  # boundary: the backend's own parameter type
+        ) -> Result[list[dict[str, Any]]]:  # boundary: the backend's own row type
             if "_sg_lock" in query and not sent:
                 sent.append((query, dict(params or {})))
                 return Result.ok([])
@@ -236,7 +240,9 @@ async def _profile_all(
 
 
 async def plan_of(
-    driver: AsyncDriver, statement: str, parameters: dict[str, Any]
+    driver: AsyncDriver,
+    statement: str,
+    parameters: dict[str, Any],  # boundary: whatever parameters a read sends
 ) -> Any:  # boundary: the driver's plan tree
     """The statement's profiled plan, planned afresh, in a read transaction rolled back."""
     async with driver.session(default_access_mode=READ_ACCESS) as session:
@@ -249,7 +255,16 @@ async def plan_of(
             await transaction.close()
 
 
-async def _volume(w: World, name: str, step: str, extra: dict[str, Any]) -> None:
+@dataclass
+class Seeded:
+    """What the world adds beside the exercise world: the default group, and the users in no
+    group of anyone's (the idle ones and each step of the two user volumes)."""
+
+    default: str
+    users: list[str]
+
+
+async def _volume(w: World, name: str, step: str, extra: Seeded) -> None:
     driver = w.driver
     if name in ("same exercise", "other exercise"):
         exercise = CAST.ex1 if name == "same exercise" else CAST.ex2
@@ -257,12 +272,12 @@ async def _volume(w: World, name: str, step: str, extra: dict[str, Any]) -> None
             await w.hand_in("S10", exercise, f"S10/{name}-{step}-{i}", from_step=True)
     elif name in ("users", "default group"):
         users = [seed_user_uid(f"{MARK}{name.split()[0]}{step}{i}") for i in range(STEP)]
-        extra["users"] += users
+        extra.users += users
         await run(driver, "UNWIND $users AS uid CREATE (:User {uid: uid, title: uid})", users=users)
         if name == "default group":
             for uid in users:
                 joined = await w.services.groups.backend.ensure_group_member(
-                    uid, extra["default"], "2026-01-01T00:00:00+00:00"
+                    uid, extra.default, "2026-01-01T00:00:00+00:00"
                 )
                 assert joined.is_ok, joined
     elif name in ("co-member's work", "other user's work"):
@@ -295,7 +310,7 @@ async def _volume(w: World, name: str, step: str, extra: dict[str, Any]) -> None
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
 async def world(
     skuel_app: FastHTMLApp, tmp_path_factory: pytest.TempPathFactory
-) -> AsyncIterator[tuple[World, dict[str, Any]]]:
+) -> AsyncIterator[tuple[World, Seeded]]:
     async with exercise_world(skuel_app, tmp_path_factory, CAST) as w:
         created = await w.clients["T"].post("/api/groups/create", json={"name": f"{MARK} class"})
         assert created.status_code == 201, created.text
@@ -305,7 +320,7 @@ async def world(
         assert made.is_ok, made
         default = str(made.value[0]["group_uid"])
         idle = [seed_user_uid(f"{MARK}idle{i}") for i in range(USERS_OWNING_NOTHING)]
-        extra: dict[str, Any] = {"default": default, "users": list(idle)}
+        extra = Seeded(default=default, users=list(idle))
         try:
             for who in ("S1", "S2"):
                 added = await w.clients["T"].post(
@@ -325,7 +340,7 @@ async def world(
             await run(
                 w.driver,
                 "MATCH (u:User) WHERE u.uid IN $users DETACH DELETE u",
-                users=extra["users"],
+                users=extra.users,
             )
             await run(
                 w.driver, "MATCH (g:Group) WHERE g.uid IN $g DETACH DELETE g", g=[group, default]
@@ -355,7 +370,7 @@ async def _past_every_readers_own(w: World) -> None:
 
 
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
-async def costs(world: tuple[World, dict[str, Any]]) -> Costs:
+async def costs(world: tuple[World, Seeded]) -> Costs:
     w, extra = world
     await _past_every_readers_own(w)
     sent = {name: await door.open(w) for name, door in DOORS.items()}
@@ -440,7 +455,7 @@ def test_a_door_reads_no_more_for_other_peoples_work(costs: Costs, door: str, vo
 
 def _operators(plan: Any) -> list[tuple[Any, Any]]:  # boundary: the driver's plan tree
     """Every operator with its parent (None for the root)."""
-    out: list[tuple[Any, Any]] = [(plan, None)]
+    out: list[tuple[Any, Any]] = [(plan, None)]  # boundary: the driver's plan tree
     stack = [plan]
     while stack:
         op = stack.pop()
@@ -534,7 +549,7 @@ class Follows:
 
 
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
-async def follows(costs: Costs, world: tuple[World, dict[str, Any]]) -> Follows:
+async def follows(costs: Costs, world: tuple[World, Seeded]) -> Follows:
     """Kim, not on the step, with her own owned nodes fixed above the second exercise's
     turn-ins; Zed then hands it in, ten at a time, past her count."""
     w, _ = world

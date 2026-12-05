@@ -24,7 +24,7 @@ other user the pair check and the MERGE agree with the list.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 import pytest_asyncio
@@ -32,6 +32,13 @@ import pytest_asyncio
 from core.models.group.group import default_group_uid
 from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
+    from neo4j import AsyncDriver
+
+    from adapters.persistence.neo4j.backends.sharing_backend import SharingBackend
 
 pytestmark = [pytest.mark.integration]
 
@@ -107,7 +114,7 @@ _SEEDED = [*UID.values(), *GROUPS.values(), *ENTRY.values()]
 
 
 @pytest_asyncio.fixture(loop_scope="session", scope="module")
-async def sharing(neo4j_driver: Any) -> Any:
+async def sharing(neo4j_driver: AsyncDriver) -> AsyncIterator[SharingBackend]:
     backend = build_production_backends(neo4j_driver)["sharing_backend"]
     await backend.execute_query(_CLEANUP, {"uids": _SEEDED})
     seeded = await backend.execute_query(
@@ -130,7 +137,7 @@ async def sharing(neo4j_driver: Any) -> Any:
     await backend.execute_query(_CLEANUP, {"uids": _SEEDED})
 
 
-_NAME = {uid: name for name, uid in UID.items()}
+_NAME: dict[str, str] = {uid: name for name, uid in UID.items()}
 
 
 def _shown_name(name: str) -> str:
@@ -139,19 +146,19 @@ def _shown_name(name: str) -> str:
     return shown or username
 
 
-async def _listed(sharing: Any, reader: str) -> list[str]:
+async def _listed(sharing: SharingBackend, reader: str) -> list[str]:
     result = await sharing.query_co_members(UID[reader])
     assert result.is_ok, result
-    return [_NAME.get(row["uid"], row["uid"]) for row in result.value]
+    return [_NAME.get(str(row["uid"]), str(row["uid"])) for row in result.value]
 
 
-async def _pair(sharing: Any, reader: str, other: str) -> bool:
+async def _pair(sharing: SharingBackend, reader: str, other: str) -> bool:
     result = await sharing.query_co_member_uid(UID[reader], recipient_uid=UID[other])
     assert result.is_ok, result
     return bool(result.value)
 
 
-async def _merged(sharing: Any, reader: str, other: str) -> bool:
+async def _merged(sharing: SharingBackend, reader: str, other: str) -> bool:
     """Whether the guarded MERGE writes the share; the share is removed after."""
     result = await sharing.create_share(
         ENTRY[reader], UID[reader], UID[other], "viewer", "original",
@@ -166,13 +173,15 @@ async def _merged(sharing: Any, reader: str, other: str) -> bool:
 
 
 @pytest.mark.parametrize("reader", list(PEOPLE))
-async def test_the_list_is_the_table(sharing: Any, reader: str) -> None:
+async def test_the_list_is_the_table(sharing: SharingBackend, reader: str) -> None:
     """Who the reader may share with, in the list's order, each once, never herself."""
     assert await _listed(sharing, reader) == LISTS[reader]
 
 
 @pytest.mark.parametrize("reader", list(PEOPLE))
-async def test_the_pair_check_admits_exactly_the_listed(sharing: Any, reader: str) -> None:
+async def test_the_pair_check_admits_exactly_the_listed(
+    sharing: SharingBackend, reader: str
+) -> None:
     """The predicate, one pair at a time, admits every user the list names and no other; the
     reader herself is her own co-member here (the caller refuses that case)."""
     admitted = {other for other in PEOPLE if await _pair(sharing, reader, other)}
@@ -181,7 +190,9 @@ async def test_the_pair_check_admits_exactly_the_listed(sharing: Any, reader: st
 
 
 @pytest.mark.parametrize("reader", list(PEOPLE))
-async def test_the_guarded_share_writes_exactly_to_the_listed(sharing: Any, reader: str) -> None:
+async def test_the_guarded_share_writes_exactly_to_the_listed(
+    sharing: SharingBackend, reader: str
+) -> None:
     """The person-share MERGE writes a share to every user the list names and to no other,
     never to the reader herself."""
     written = {other for other in PEOPLE if await _merged(sharing, reader, other)}
