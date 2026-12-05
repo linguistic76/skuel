@@ -5,9 +5,10 @@ what their reader reaches, never what other learners hand in or own
 The three reads, and where each is entered:
 
 - a learner's turn-ins on one exercise — the step page's exercise rows (its learning-loop
-  fragment), the enrolled list, and the learner's turn-in count and first turn-in the learning
-  loop reads on every turn-in and approval — are read from whichever end holds fewer edges:
-  the learner's owned nodes or the exercise's turn-ins (``learner_turn_ins_subquery``);
+  fragment), the enrolled list, the learner's turn-in count and first turn-in the learning
+  loop reads on every turn-in and approval, and the turn-in writer's read of her prior
+  revisions, under the exercise's lock — are read from whichever end holds fewer edges: the
+  learner's owned nodes or the exercise's turn-ins (``learner_turn_ins_subquery``);
 - the people one may share with — the Submit page with an exercise, with a revision and with
   no target, and the share panel — are listed from the owner's own groups
   (``co_members_subquery``, the enumerating twin of the R8 predicate), never by testing
@@ -44,6 +45,7 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from functools import partial
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any
@@ -51,10 +53,13 @@ from uuid import uuid4
 
 import pytest
 import pytest_asyncio
-from neo4j import READ_ACCESS
+from neo4j import READ_ACCESS, WRITE_ACCESS
 
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.interaction_enums import InteractionResult
+from core.models.enums.pipeline import Pipeline
 from core.models.type_hints import Neo4jProperties
+from core.models.user_entry.user_entry import UserEntry
 from core.utils.result_simplified import Result
 from tests.helpers.seed_uids import seed_user_uid
 from tests.helpers.statement_cost import (
@@ -182,6 +187,35 @@ def _interaction_lookup(entry: str | None) -> Door:
     return Door(opened, write=True)
 
 
+def _turn_in(who: str, target: str) -> Door:
+    """The turn-in writer's statement, for ``who`` handing in ``target``: sent once (the entry
+    is then deleted, so the world is as it was), then profiled as a write rolled back."""
+
+    async def opened(w: World) -> list[SentStatement]:
+        now = datetime.now()
+        entry = UserEntry(
+            uid=f"ue_{uuid4().hex[:16]}",
+            title="",
+            entity_type=EntityType.USER_ENTRY,
+            user_uid=UIDS[who],
+            created_by=UIDS[who],
+            pipeline=Pipeline.TEACHER_REVIEW,
+            created_at=now,
+            updated_at=now,
+        )
+        backend = w.services.user_entry.backend
+        made, sent = await statements_sent_by(
+            partial(backend.create_with_exercise_link, entry, _resolve(w, target))
+        )
+        assert made.is_ok, made
+        await run(w.driver, "MATCH (e:Entity {uid: $uid}) DETACH DELETE e", uid=entry.uid)
+        writes = [(text, params) for text, params in sent if "_turn_in_lock" in text]
+        assert len(writes) == 1, sent
+        return writes
+
+    return Door(opened, write=True)
+
+
 #: Every door that sends a read of the three.
 DOORS: dict[str, Door] = {
     "the step page's exercises, Sam (turn-ins, revisions)": _page("S1", "/learning-loop/ps/{STEP}/exercises"),
@@ -199,6 +233,8 @@ DOORS: dict[str, Door] = {
     "the learner's first turn-in": _backend_read(_first),
     "the interaction lookup, an entry with a record": _interaction_lookup("S1/EX1"),
     "the interaction lookup, an entry with none": _interaction_lookup(None),
+    "the turn-in writer, Sam on the first exercise": _turn_in("S1", "{EX1}"),
+    "the turn-in writer, Sam on a revision": _turn_in("S1", "{R13}"),
 }  # fmt: skip
 
 
@@ -243,8 +279,15 @@ async def plan_of(
     driver: AsyncDriver,
     statement: str,
     parameters: dict[str, Any],  # boundary: whatever parameters a read sends
+    *,
+    write: bool = False,
 ) -> Any:  # boundary: the driver's plan tree
-    """The statement's profiled plan, planned afresh, in a read transaction rolled back."""
+    """The statement's profiled plan, planned afresh, in a read transaction rolled back; for a
+    statement that writes, its plan only (``EXPLAIN``: nothing runs)."""
+    if write:
+        async with driver.session(default_access_mode=WRITE_ACCESS) as session:
+            result = await session.run("CYPHER replan=force EXPLAIN " + statement, parameters)
+            return (await result.consume()).plan
     async with driver.session(default_access_mode=READ_ACCESS) as session:
         transaction = await session.begin_transaction()
         try:
@@ -387,9 +430,12 @@ async def costs(world: tuple[World, Seeded]) -> Costs:
             doors[name][volume] = Measured(sent[name], b[name], a[name], m[name])
         controls[volume] = (cb[volume], ca[volume], cm[volume])
     plans = {
-        name: [await plan_of(w.driver, s, p) for s, p in statements if _TURN_INS_TEXT in s]
+        name: [
+            await plan_of(w.driver, s, p, write=DOORS[name].write)
+            for s, p in statements
+            if _TURN_INS_TEXT in s
+        ]
         for name, statements in sent.items()
-        if not DOORS[name].write
     }
     return Costs(doors=doors, controls=controls, plans=plans)
 
@@ -473,55 +519,106 @@ def _details(op: Any) -> str:  # boundary: one operator of the driver's plan tre
     return re.sub(r"\s+", " ", str(op.get("args", {}).get("Details", "")))
 
 
-def turn_in_arms(plan: Any) -> list[tuple[str, str]]:  # boundary: the driver's plan tree
-    """For each arm's guard in the plan: the comparison it decides by, and the first operator
-    above it (where the arm starts). A guard is a filter comparing two degrees read on the
-    bound nodes, with nothing under it but its arguments."""
-    arms = []
-    for op, parent in _operators(plan):
-        details = _details(op)
-        if _kind(op) != "Filter" or details.count("getDegree(") != 2:
-            continue
-        below = [_kind(child) for child in op.get("children", [])]
-        assert below == ["Argument"], (details, below)
-        arms.append((details, f"{_kind(parent)}[{_details(parent)}]"))
-    return arms
+#: a degree read of a learner's owned nodes, and of an exercise's turn-ins, in a plan's details
+_OWNED_DEGREE = r"getDegree\(\(\w+\)-\[:OWNS\]->\(\)\)"
+_HANDED_DEGREE = r"getDegree\(\(\w+\)<-\[:FULFILLS_EXERCISE\]-\(\)\)"
+
+
+@dataclass(frozen=True)
+class DegreeRead:
+    """An operator that reads a degree: its place in the order the plan runs (left side, right
+    side, then the operator), whether it sits in one of the turn-in read's arms (under its
+    Union), and its details."""
+
+    place: int
+    in_an_arm: bool
+    details: str
+
+
+@dataclass(frozen=True)
+class TurnInPlan:
+    """The turn-in read in a plan: every operator that reads a degree; the place of the first
+    operator of either arm; and each arm's guard (a filter with nothing under it but its
+    arguments) with the first operator above it, where the arm starts."""
+
+    degree_reads: list[DegreeRead]
+    first_arm_place: int | None
+    arms: list[tuple[str, str]]
+
+
+def turn_in_plan(plan: Any) -> TurnInPlan:  # boundary: the driver's plan tree
+    places: list[tuple[str, str, bool]] = []
+    arms: list[tuple[str, str]] = []
+
+    def walk(op: Any, parent: Any, in_an_arm: bool) -> None:  # boundary: plan operators
+        below_union = in_an_arm or _kind(op) == "Union"
+        for child in op.get("children", []):
+            walk(child, op, below_union)
+        children = [_kind(child) for child in op.get("children", [])]
+        if in_an_arm and _kind(op) == "Filter" and children == ["Argument"]:
+            arms.append((_details(op), f"{_kind(parent)}[{_details(parent)}]"))
+        places.append((_kind(op), _details(op), in_an_arm))
+
+    walk(plan, None, False)
+    in_arms = [place for place, (_, _, in_an_arm) in enumerate(places) if in_an_arm]
+    return TurnInPlan(
+        degree_reads=[
+            DegreeRead(place, in_an_arm, details)
+            for place, (_, details, in_an_arm) in enumerate(places)
+            if "getDegree(" in details
+        ],
+        first_arm_place=min(in_arms) if in_arms else None,
+        arms=arms,
+    )
 
 
 @pytest.mark.parametrize(
     "door",
-    [d for d in DOORS if d.startswith(("the step page", "the enrolled list", "the learner's"))],
+    [
+        d
+        for d in DOORS
+        if d.startswith(("the step page", "the enrolled list", "the learner's", "the turn-in"))
+    ],
 )
-def test_each_end_is_counted_by_its_degree_and_each_arm_starts_where_it_is_written(
+def test_each_end_is_counted_once_before_the_arms_and_each_arm_starts_where_it_is_written(
     costs: Costs, door: str
 ) -> None:
     """The two counts that choose the arm are degree reads on the bound nodes, never an
-    expansion; the learner's arm, taken while she owns no more nodes than the exercise holds
-    turn-ins, starts by expanding her owned nodes, and the exercise's arm, taken otherwise, by
-    expanding its turn-ins."""
+    expansion, each read once, by one operator that runs before either arm: the arm is chosen
+    once, so a write landing while the read runs cannot run both arms or neither. The learner's
+    arm, taken while she owns no more nodes than the exercise holds turn-ins, starts by
+    expanding her owned nodes; the exercise's arm, taken otherwise, by expanding its turn-ins."""
     (plan,) = costs.plans[door]
-    arms = dict((start, guard) for guard, start in turn_in_arms(plan))
-    owned = r"getDegree\(\(\w+\)-\[:OWNS\]->\(\)\)"
-    handed = r"getDegree\(\(\w+\)<-\[:FULFILLS_EXERCISE\]-\(\)\)"
-    guards = {re.sub(r"\[\(\w+\)", "[(x)", start, count=1): guard for start, guard in arms.items()}
+    read = turn_in_plan(plan)
 
-    assert len(arms) == 2, arms
-    assert set(guards) == {
+    (choice,) = read.degree_reads
+    assert len(re.findall(_OWNED_DEGREE, choice.details)) == 1, choice
+    assert len(re.findall(_HANDED_DEGREE, choice.details)) == 1, choice
+    chosen = re.search(rf"{_OWNED_DEGREE} <= {_HANDED_DEGREE} AS (\w+)$", choice.details)
+    assert chosen, choice
+    assert read.first_arm_place is not None, read
+    assert not choice.in_an_arm and choice.place < read.first_arm_place, read
+    starts = {re.sub(r"\[\(\w+\)", "[(x)", start, count=1): guard for guard, start in read.arms}
+    assert set(starts) == {
         "Expand(All)[(x)-[:OWNS]->(owned)]",
         "Expand(All)[(x)<-[:FULFILLS_EXERCISE]-(handed)]",
-    }, arms
-    assert re.search(f"{owned} <= {handed}", guards["Expand(All)[(x)-[:OWNS]->(owned)]"]), arms
-    assert re.search(
-        f"{owned} > {handed}", guards["Expand(All)[(x)<-[:FULFILLS_EXERCISE]-(handed)]"]
-    ), arms
+    }, read.arms
+    learners, exercises = (
+        starts["Expand(All)[(x)-[:OWNS]->(owned)]"],
+        starts["Expand(All)[(x)<-[:FULFILLS_EXERCISE]-(handed)]"],
+    )
+    assert re.search(rf"\b{chosen.group(1)}\b", learners), read.arms
+    assert f"NOT {chosen.group(1)}" not in learners, read.arms
+    assert f"NOT {chosen.group(1)}" in exercises, read.arms
 
 
 @pytest.mark.asyncio(loop_scope="session")
-async def test_the_arm_reader_sees_an_expansion_under_a_count(
+async def test_the_degree_reader_tells_a_degree_from_an_expansion(
     costs: Costs, skuel_app: FastHTMLApp
 ) -> None:
     """The instrument's counter-case: a count the planner cannot answer by a degree (its far
-    end carries a label) is an expansion under the comparison, and the reader refuses it."""
+    end carries a label) is an expansion, and the reader finds no degree read of it; the count
+    beside it, which a degree answers, it finds."""
     driver = skuel_app.state.services.neo4j_driver
     plan = await plan_of(
         driver,
@@ -530,8 +627,87 @@ async def test_the_arm_reader_sees_an_expansion_under_a_count(
         "RETURN u",
         {"u": UIDS["S1"], "x": CAST.ex1},
     )
+    reads = turn_in_plan(plan).degree_reads
 
-    assert turn_in_arms(plan) == [], [_details(op) for op, _ in _operators(plan)]
+    assert not [read for read in reads if re.search(_OWNED_DEGREE, read.details)], reads
+    assert [read for read in reads if re.search(_HANDED_DEGREE, read.details)], [
+        _details(op) for op, _ in _operators(plan)
+    ]
+
+
+# ------------------------------------------------------------------ the writer's lock
+
+#: operators that write, and the plan's root; any other operator naming one of the words reads
+#: the learner's turn-ins (her node, her owned nodes, the exercise's turn-ins, a degree)
+_WRITES = ("SetProperty", "SetProperties", "Create", "Foreach", "Merge", "ProduceResults")
+_TURN_IN_READ_WORDS = ("OWNS", "FULFILLS_EXERCISE", "getDegree(", "turn_in_owner", "prior")
+_LOCK = "SET root.`_turn_in_lock` = $turn_in_lock"
+
+
+@dataclass(frozen=True)
+class LockOrder:
+    """In a writer's plan: the place the root's lock is taken (its ``SetProperty`` to the
+    token, not the one to null that removes it), and each operator that reads the learner's
+    turn-ins, with its place, in the order the plan runs."""
+
+    lock: int
+    reads: list[tuple[int, str]]
+
+
+def lock_order(plan: Any) -> LockOrder:  # boundary: the driver's plan tree
+    places: list[tuple[str, str]] = []
+
+    def walk(op: Any) -> None:  # boundary: one operator of the driver's plan tree
+        for child in op.get("children", []):
+            walk(child)
+        places.append((_kind(op), _details(op)))
+
+    walk(plan)
+    (lock,) = [
+        place
+        for place, (kind, details) in enumerate(places)
+        if kind == "SetProperty" and "_turn_in_lock" in details and "NULL" not in details
+    ]
+    reads = [
+        (place, details)
+        for place, (kind, details) in enumerate(places)
+        if not kind.startswith(_WRITES) and any(word in details for word in _TURN_IN_READ_WORDS)
+    ]
+    return LockOrder(lock=lock, reads=reads)
+
+
+@pytest.mark.parametrize("door", [d for d in DOORS if d.startswith("the turn-in writer")])
+def test_the_writer_reads_the_learners_turn_ins_only_under_the_exercises_lock(
+    costs: Costs, door: str
+) -> None:
+    """Every read of the learner's turn-ins, the degrees that choose the arm among them, runs
+    after the writer takes the exercise's lock, so a turn-in sent at the same time waits and
+    is then read."""
+    (plan,) = costs.plans[door]
+    order = lock_order(plan)
+
+    assert order.reads, order
+    assert [read for read in order.reads if read[0] < order.lock] == [], order
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_the_lock_reader_sees_a_read_taken_before_the_lock(
+    costs: Costs, skuel_app: FastHTMLApp
+) -> None:
+    """The instrument's counter-case: the same writer with its lock taken after the prior
+    revisions are read; the reader finds the reads before it."""
+    ((statement, parameters),) = costs.doors["the turn-in writer, Sam on the first exercise"][
+        "same exercise"
+    ].sent
+    assert statement.count(_LOCK) == 1, statement
+    read_first = statement.replace(_LOCK + "\n", "").replace(
+        "REMOVE root.`_turn_in_lock`", _LOCK + " REMOVE root.`_turn_in_lock`"
+    )
+    assert read_first.count(_LOCK) == 1 and read_first != statement, read_first
+    plan = await plan_of(skuel_app.state.services.neo4j_driver, read_first, parameters, write=True)
+    order = lock_order(plan)
+
+    assert [read for read in order.reads if read[0] < order.lock], order
 
 
 # ------------------------------------------------------------------ what the shapes follow

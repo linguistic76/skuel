@@ -253,12 +253,14 @@ modality: SubmissionModality | None  # FILE_UPLOAD | STRUCTURED_FORM (None for t
 > edge for revision-cycle entries): `UserEntryBackend.create_with_exercise_link(entry, exercise_uid)`
 > mints it inside the one statement that creates the entry and its edges — one more than the
 > highest revision among the owner's entries already fulfilling the root exercise, read under
-> the root's write-lock. It is a max, not a count (a deleted entry leaves a gap; a count would
-> mint a number a living entry already carries), and concurrent turn-ins of one pair take
-> distinct numbers. A second attempt against the same exercise creates a new `UserEntry` whose
-> edge carries `revision=2`. A target that is not an exercise is a not-found and writes nothing.
-> The same statement stamps the snapshot `turn_in_revision` onto the node beside the exercise
-> snapshot, so the version outlives the exercise (Submit & Share arc R12), and titles an untitled
+> the root's write-lock from whichever end holds fewer edges, her owned nodes or the root's
+> turn-ins (`learner_turn_ins_subquery`, as the step page reads them). It is a max, not a count
+> (a deleted entry leaves a gap; a count would mint a number a living entry already carries),
+> and concurrent turn-ins of one pair take distinct numbers. A second attempt against the same
+> exercise creates a new `UserEntry` whose edge carries `revision=2`. A target that is not an
+> exercise is a not-found and writes nothing. The same statement stamps the snapshot
+> `turn_in_revision` onto the node beside the exercise snapshot, so the version outlives the
+> exercise (Submit & Share arc R12), and titles an untitled
 > turn-in `"{root exercise title} v{revision}"` — a title the student typed is kept (the PR 7
 > ruling: the title is the student's; every surface prints "`<exercise> · v<N>`" beside it from the
 > snapshot, `ui/learning_loop/turn_in_label.py`). **Post-create**,

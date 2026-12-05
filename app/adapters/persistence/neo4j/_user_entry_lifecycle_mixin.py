@@ -17,6 +17,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
+    learner_turn_ins_subquery,
+)
 from core.models.enums.entity_enums import EntityType
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import Neo4jProperties
@@ -30,6 +33,11 @@ if TYPE_CHECKING:
     from core.models.user_entry.user_entry import UserEntry
 
 _USER_ENTRY = EntityType.USER_ENTRY.value
+# The turn-in owner's entries on the root exercise, the prior turn-ins whose revisions the
+# writer reads under the root's lock.
+_PRIOR_TURN_INS = learner_turn_ins_subquery(
+    "turn_in_owner", "root", "prior", keep_row=True, entry_type_param="entry_type"
+)
 
 
 class _UserEntryLifecycleMixin:
@@ -138,9 +146,12 @@ class _UserEntryLifecycleMixin:
         fulfills_revised = RelationshipName.FULFILLS_REVISED_EXERCISE.value
         # The SET takes the root's write-lock before the prior revisions are read,
         # and every clause after it runs under that lock: a concurrent turn-in on
-        # the same root waits here and then reads this one's committed edge. A
-        # unique token keeps it a real property write; the sentinel is removed in
-        # the same statement.
+        # the same root waits here and then reads this one's committed edge. The
+        # prior turn-ins are read from whichever end holds fewer edges, the
+        # owner's owned nodes or the root's turn-ins (``learner_turn_ins_subquery``,
+        # its two degrees read once, after the lock); each one's revision is its
+        # edge's, else its snapshot's. A unique token keeps the lock a real
+        # property write; the sentinel is removed in the same statement.
         match_clause = f"""
         MATCH (exercise:Entity {{uid: $exercise_uid}})
         WHERE exercise.entity_type IN ['exercise', 'revised_exercise']
@@ -148,9 +159,10 @@ class _UserEntryLifecycleMixin:
         WITH exercise, original, coalesce(original, exercise) AS root
         SET root.`_turn_in_lock` = $turn_in_lock
         WITH exercise, original, root
-        OPTIONAL MATCH (:User {{uid: $turn_in_owner_uid}})-[:{RelationshipName.OWNS.value}]->(prior:Entity {{entity_type: $entry_type}})-[fulfilled:{fulfills}]->(root)
+        OPTIONAL MATCH (turn_in_owner:User {{uid: $turn_in_owner_uid}})
+        {_PRIOR_TURN_INS}
         WITH exercise, original, root,
-             coalesce(max(coalesce(fulfilled.revision, prior.turn_in_revision)), 0) + 1 AS revision
+             coalesce(max(coalesce(head([(prior)-[f:{fulfills}]->(root) | f.revision]), prior.turn_in_revision)), 0) + 1 AS revision
         REMOVE root.`_turn_in_lock`
         WITH exercise, original, revision
         """
