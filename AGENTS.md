@@ -85,14 +85,18 @@ invariants — keep comments focused on real, high-priority risks.
 - **Codex** is the Codex CLI on the laptop, signed in to the business workspace, on its
   top model at reasoning `max` (the script names both once and checks them against the
   CLI's catalog, `codex debug models`). It reviews the PR's fetched head
-  (`refs/pull/<N>/head`) in a detached worktree outside the repository, against
-  `origin/<base>`, whatever the laptop's own checkout holds, with this file as its
-  guidelines — under a clean environment and a read sandbox narrowed to that worktree,
-  the repository's git directory, the system tools and the CLI's own files (no other
-  part of the home directory, no credentials). Its verdict is read from the CLI's session record, never
-  from its prose, and posted as **one PR comment** marked
-  `<!-- codex-cli-review head=<sha> model=… effort=… -->`; a clean verdict is labeled by
-  the script.
+  (`refs/pull/<N>/head`) against `origin/<base>`, whatever the laptop's own checkout
+  holds, with this file as its guidelines, in a worktree of a private repository outside
+  the repository that borrows its objects and holds only those two refs (the checkout
+  runs no git hook, and the repository's own git directory and config are never
+  readable) — under a clean environment, with the account's connected apps turned off,
+  and a read sandbox narrowed to that worktree, the private repository, the borrowed
+  objects, the system tools and the CLI's own files (no other part of the home
+  directory, no credentials). Its verdict is read from the CLI's session record, never
+  from its prose, and posted as **one PR comment** whose first line is the marker
+  `<!-- codex-cli-review head=<sha> base=<branch> model=… effort=… -->`; a verdict
+  that quotes one of the repository's secret formats is withheld. A clean verdict is
+  labeled by the script, only while the PR still has the head and base it reviewed.
 - **Do not post `@codex review`** — nor write the handle anywhere in a PR's body or
   comments, even in a code span: the hosted Codex reviewer (`chatgpt-codex-connector`)
   answers any mention, with a second review, on a model nobody chose, that no script
@@ -132,9 +136,11 @@ invariants — keep comments focused on real, high-priority risks.
   above) is on it and not yet considered. A new commit clears the label. Clear it: a
   clean verdict is labeled by the review script; on findings, fix each or answer it in a
   short PR-side "Codex consideration" note (accept/reject + why), then
-  `app/scripts/apply_codex_considered.sh <PR#>` (race-safe: a gate run still queued from
-  the last push strips a bare `gh pr edit --add-label`; the script drains in-flight runs
-  and confirms the gate goes green).
+  `app/scripts/apply_codex_considered.sh <PR#> 600 <reviewed-head-sha>` — the review
+  script prints it with the head filled in, and the applier refuses any other head
+  (race-safe: a gate run still queued from the last push strips a bare
+  `gh pr edit --add-label`; the script drains in-flight runs and confirms the gate goes
+  green).
 - **Required checks on `main`:** **CI Gate** (mechanical — tests/types/lint/cypher/
   route-audit) **and Codex Review Gate**. `main` keeps admin-bypass.
 - To change a reviewer's auto-behavior, flip its **dashboard** toggle (the hosted

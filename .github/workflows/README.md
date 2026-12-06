@@ -181,19 +181,24 @@ app/scripts/request_codex_review.sh <PR#> 540 --resume   # on exit 3: the same r
 ```
 
 The script reviews the PR **by its number**: it fetches `refs/pull/<N>/head`, refuses
-unless that is GitHub's head sha, and reviews it in a detached worktree under
-`~/.local/state/skuel/codex-review/pr-<N>/<head>/` against `origin/<base>` — whatever
-branch or edits the laptop's own checkout holds. A PR a cloud session opened is reviewed
-the same way. The CLI runs detached (a review at `max` takes about twenty minutes), under
-a clean environment and a read sandbox narrowed to the worktree, the repository's git
-directory, the system tools and the CLI; the script checks that sandbox before each
-launch and refuses to launch if it can see a credential path or the repository's
-working tree. The verdict comes from the
-CLI's session record, checked for the model, effort, target and sandbox asked for; the
-script posts it as one comment (findings with repository-relative paths; on a clean
-verdict the consideration line too) and labels a clean verdict through
-`apply_codex_considered.sh`. It prints the account's two usage windows before the launch
-and after the run. Exits: 0 clean, 2 findings, 3 still running (`--resume` keeps waiting
+unless that is GitHub's head sha, and reviews it against `origin/<base>` in a worktree
+of a private repository under `~/.local/state/skuel/codex-review/pr-<N>/<head>/` that
+borrows the repository's objects and holds only those two refs — whatever branch or
+edits the laptop's own checkout holds. The checkout runs no git hook, and nothing is
+registered in the repository. A PR a cloud session opened is reviewed the same way. The
+CLI runs detached (a review at `max` takes about twenty minutes), under a clean
+environment, with the account's connected apps off, and a read sandbox narrowed to the
+worktree, the private repository, the borrowed objects, the system tools and the CLI;
+the script checks that sandbox before each launch and refuses to launch if it can see a
+credential path, the repository's git config or its working tree. The verdict comes
+from the CLI's session record, checked for the model, effort, target and sandbox the
+attempt was launched with and for no connected-app tool; the script posts it as one
+comment (findings with repository-relative paths; on a clean verdict the consideration
+line too), withholds one that matches a secret pattern
+(`app/scripts/git-hooks/secret-patterns.txt`), and labels a clean verdict through
+`apply_codex_considered.sh`, told the reviewed head, while the PR still has the head and
+base it reviewed. A PR retargeted to another base is reviewed again. It prints the
+account's two usage windows before the launch and after the run. Exits: 0 clean, 2 findings, 3 still running (`--resume` keeps waiting
 on the same review), 1 anything else. **AGENTS.md § Triggering a review** is the
 contract.
 
@@ -222,9 +227,10 @@ status **`Codex Review Gate`**, operating in **two tiers**:
 
 **Tier 2 — Docs/tooling only (no `.py` files):**
 - A PR with **no Codex verdict comment** → 🟢 **GREEN automatically** (no friction).
-- Once the review script posts a verdict (a comment by a User carrying
-  `<!-- codex-cli-review `) → 🔴 **RED** until `codex-considered` is applied. A
-  hand-posted `@codex review` does not count.
+- Once the review script posts a verdict (a comment by a User whose first line is
+  `<!-- codex-cli-review head=<sha> …`) → 🔴 **RED** until `codex-considered` is
+  applied. A comment that only quotes the marker, a Bot comment and a hand-posted
+  `@codex review` do not count.
 
 **Both tiers:** A **new commit (`synchronize`) auto-removes the label**, so changed
 code must be re-considered.
@@ -232,7 +238,8 @@ code must be re-considered.
 > ⚠️ **Label race:** workflow runs are queued, not instant — a gate run still in
 > flight from the **last push** strips the label even when the label was applied
 > *after* that push (observed live on #584). Apply the label with
-> **`app/scripts/apply_codex_considered.sh <PR#>`**, which waits for in-flight gate
+> **`app/scripts/apply_codex_considered.sh <PR#> 600 <reviewed-head-sha>`** (it refuses
+> any other head; the review script prints it filled in), which waits for in-flight gate
 > runs on the head SHA to drain, applies the label, and polls the `Codex Review
 > Gate` commit status until it actually reports green (re-adding once if
 > stripped). If labeling by hand, re-check the label + gate status immediately
@@ -245,8 +252,8 @@ was *agreed with*. Claude (the LLM) arbitrates what's actually true. To clear it
    by the script (its comment carries the consideration line); stop here.
 2. On findings, fix each or answer it in a short **"Codex consideration"** comment —
    what you accept / reject and why.
-3. Apply the label race-safely: `app/scripts/apply_codex_considered.sh <PR#>`
-   (waits out in-flight gate runs and confirms the gate goes green; plain
+3. Apply the label race-safely: `app/scripts/apply_codex_considered.sh <PR#> 600 <head>`
+   with the reviewed head (waits out in-flight gate runs and confirms the gate goes green; plain
    `gh pr edit <PR#> --add-label codex-considered` can be silently race-stripped
    by a gate run queued from the last push).
 
@@ -276,8 +283,8 @@ deliberately leaves alone: the verdict line, the `**Reviewed commit:**` line, an
 inline review comments (their one-line "Useful? React with 👍 / 👎." footer).
 It cannot loop: it triggers on `created` only, and a stripped comment no longer
 contains the marker. It cannot affect the Codex Review Gate: `codex-gate.yml`
-counts only *User*-authored comments carrying the review script's
-`<!-- codex-cli-review ` marker. The pre-edit body remains in the comment's
+counts only *User*-authored comments whose first line is the review script's
+`<!-- codex-cli-review head=<sha> ` marker. The pre-edit body remains in the comment's
 edit-history dropdown.
 
 ## Verifying / re-enabling a reviewer

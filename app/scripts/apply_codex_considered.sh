@@ -19,26 +19,36 @@
 #   3. poll the "Codex Review Gate" COMMIT STATUS on the head SHA until it
 #      reports success, re-adding the label ONCE if something still strips it.
 # If the head SHA changes mid-flight (a new push), abort — new code must be
-# re-reviewed and re-considered, not auto-labeled.
+# re-reviewed and re-considered, not auto-labeled. Given the head that was
+# reviewed, it refuses from the start when the PR's head is another: a push
+# that lands between the review and this call is never labeled.
 #
 # Like request_codex_review.sh, all waiting lives in this portable bash
 # primitive (harness-agnostic), and all gh calls go through a 401-retry wrapper.
 #
 # Usage:
-#   scripts/apply_codex_considered.sh <pr-number> [deadline-seconds]
+#   scripts/apply_codex_considered.sh <pr-number> [deadline-seconds] [reviewed-head-sha]
+# request_codex_review.sh passes the head it reviewed, and prints the command
+# with it; pass it whenever you label after reading a verdict.
 #
 # Exit codes: 0 gate green with label | 3 timeout (gate NOT confirmed green)
-#             4 head SHA moved (label dropped deliberately) | 1 usage / API failure
+#             4 head SHA moved, or is not the reviewed head (nothing labeled)
+#             1 usage / API failure
 
 set -uo pipefail
 
 REPO="linguistic76/skuel"
 PR="${1:-}"
 DEADLINE="${2:-600}"
+EXPECTED="${3:-}"
 POLL_INTERVAL=15
 
-if [[ -z "$PR" || ! "$PR" =~ ^[0-9]+$ ]]; then
-  echo "usage: $0 <pr-number> [deadline-seconds]" >&2
+if [[ -z "$PR" || ! "$PR" =~ ^[0-9]+$ || $# -gt 3 ]]; then
+  echo "usage: $0 <pr-number> [deadline-seconds] [reviewed-head-sha]" >&2
+  exit 1
+fi
+if [[ -n "$EXPECTED" && ! "$EXPECTED" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "✗ the reviewed head must be a full 40-character sha (got: $EXPECTED)" >&2
   exit 1
 fi
 if [[ ! "$DEADLINE" =~ ^[0-9]+$ ]] || (( DEADLINE < POLL_INTERVAL )); then
@@ -124,6 +134,11 @@ apply_label() {
 
 SHA=$(head_sha)
 [[ -n "$SHA" ]] || { echo "✗ could not resolve PR #$PR head SHA" >&2; exit 1; }
+if [[ -n "$EXPECTED" && "$SHA" != "$EXPECTED" ]]; then
+  echo "✗ PR #$PR's head is ${SHA:0:8}, not the reviewed ${EXPECTED:0:8} — nothing labeled." >&2
+  echo "  Review the new head (request_codex_review.sh), then label it." >&2
+  exit 4
+fi
 echo "▶ PR #$PR @ ${SHA:0:8} — race-safe codex-considered application"
 
 ELAPSED=0

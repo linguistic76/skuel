@@ -22,9 +22,9 @@ name: Strip Codex Footer
 #   - the "**Reviewed commit:** `sha`" line — informative, kept;
 #   - inline review comments (pull_request_review_comment) — their footer is
 #     the one-line "Useful? React with 👍 / 👎." and is left alone;
-#   - the Codex Review Gate — codex-gate.yml counts only USER comments that
-#     carry the review script's `<!-- codex-cli-review ` marker (a bot's
-#     comment never counts), and an edit does not re-fire its
+#   - the Codex Review Gate — codex-gate.yml counts only USER comments whose
+#     first line is the review script's `<!-- codex-cli-review head=<sha> `
+#     marker (a bot's comment never counts), and an edit does not re-fire its
 #     issue_comment:[created] trigger.
 #
 # SAFETY: only comments authored by chatgpt-codex-connector[bot] that contain

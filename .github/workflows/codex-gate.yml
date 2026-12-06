@@ -8,8 +8,9 @@ name: Codex Review Gate
 #     is applied. Codex review is mandatory for any PR touching .py files.
 #   Tier 2 — No Python files (docs/tooling only): gate passes unless a Codex
 #     review was posted on the PR (the verdict comment
-#     app/scripts/request_codex_review.sh posts, marked
-#     `<!-- codex-cli-review head=… -->`) and it hasn't been considered yet.
+#     app/scripts/request_codex_review.sh posts, whose first line is the
+#     marker `<!-- codex-cli-review head=<sha> … -->`) and it hasn't been
+#     considered yet.
 #     No friction on routine non-code PRs.
 #
 # Codex is ADVISORY — the gate requires its review was *considered*, never that
@@ -77,13 +78,16 @@ jobs:
             const considered = (pr.labels || []).some(l => l.name === 'codex-considered');
 
             // Is a Codex review ON the PR? request_codex_review.sh posts each
-            // verdict as a comment by the account that ran it (a User), marked
-            // `<!-- codex-cli-review head=<sha> … -->`. Bot comments never count.
+            // verdict as a comment by the account that ran it (a User) whose
+            // FIRST line is the marker `<!-- codex-cli-review head=<40-hex sha> … -->`.
+            // A comment that merely quotes the marker is not a verdict; Bot
+            // comments never count.
             const comments = await github.paginate(github.rest.issues.listComments, {
               owner, repo, issue_number: prNumber, per_page: 100,
             });
+            const verdictMarker = /^<!-- codex-cli-review head=[0-9a-f]{40} /;
             const reviewed = comments.some(c =>
-              c.user && c.user.type === 'User' && (c.body || '').includes('<!-- codex-cli-review ')
+              c.user && c.user.type === 'User' && verdictMarker.test(c.body || '')
             );
 
             // Does this PR touch Python (app-code) files? If so, Codex review
