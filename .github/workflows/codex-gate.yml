@@ -5,22 +5,29 @@ name: Codex Review Gate
 #
 # TWO-TIER GATE:
 #   Tier 1 — Python files changed: gate is RED until `codex-considered` label
-#     is applied, regardless of whether `@codex review` was posted. Codex
-#     review is mandatory for any PR touching .py files.
-#   Tier 2 — No Python files (docs/tooling only): gate passes unless a human
-#     posted `@codex review` and it hasn't been considered yet. No friction on
-#     routine non-code PRs.
+#     is applied. Codex review is mandatory for any PR touching .py files.
+#   Tier 2 — No Python files (docs/tooling only): gate passes unless a Codex
+#     review was posted on the PR (the verdict comment
+#     app/scripts/request_codex_review.sh posts, whose first line is the
+#     marker `<!-- codex-cli-review head=<sha> … -->`) and it hasn't been
+#     considered yet.
+#     No friction on routine non-code PRs.
 #
 # Codex is ADVISORY — the gate requires its review was *considered*, never that
 # it was *agreed with*. Claude (the LLM) arbitrates what is actually true and
 # clears the gate by:
-#   1. reading the Codex review (via app/scripts/request_codex_review.sh <PR#>),
-#   2. posting a short "Codex consideration" note (accept / reject + why),
-#   3. applying the label:  gh pr edit <PR#> --add-label codex-considered
-# A new commit drops the label (changed code must be re-considered).
+#   1. running the review (app/scripts/request_codex_review.sh <PR#>: the Codex
+#      CLI on the laptop; a clean verdict is labeled by the script itself),
+#   2. on findings, posting a short "Codex consideration" note (accept / reject
+#      + why),
+#   3. applying the label race-safely: app/scripts/apply_codex_considered.sh
+#      <PR#> 600 <reviewed-head-sha> <reviewed-base> (never a bare label edit: a
+#      gate run still in flight strips it).
+# A new commit or a change of base drops the label (a changed diff must be
+# re-considered).
 #
 # WHY A COMMIT STATUS (not a job check-run): the gate must react to the
-# `@codex review` comment, i.e. the `issue_comment` event. A job's check-run
+# verdict comment, i.e. the `issue_comment` event. A job's check-run
 # from an issue_comment run does NOT attach to the PR's head commit, so branch
 # protection wouldn't see it — but a status POSTed to the head SHA does. So the
 # required context `Codex Review Gate` is published as a commit status here; the
@@ -33,7 +40,7 @@ name: Codex Review Gate
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, labeled, unlabeled]
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
   issue_comment:
     types: [created]
 
@@ -57,8 +64,11 @@ jobs:
             const { owner, repo } = context.repo;
             const prNumber = context.issue.number;
 
-            // A new commit invalidates any prior consideration — drop the label.
-            if (context.eventName === 'pull_request' && context.payload.action === 'synchronize') {
+            // A new commit, or a new base (the diff is another), invalidates any
+            // prior consideration — drop the label.
+            const action = context.payload.action;
+            const retargeted = action === 'edited' && Boolean(context.payload.changes && context.payload.changes.base);
+            if (context.eventName === 'pull_request' && (action === 'synchronize' || retargeted)) {
               try {
                 await github.rest.issues.removeLabel({
                   owner, repo, issue_number: prNumber, name: 'codex-considered',
@@ -72,18 +82,21 @@ jobs:
             const sha = pr.head.sha;
             const considered = (pr.labels || []).some(l => l.name === 'codex-considered');
 
-            // Was a Codex review REQUESTED by a human? Exclude bot authors — the
-            // Codex connector's own footer contains the literal "@codex review".
+            // Is a Codex review ON the PR? request_codex_review.sh posts each
+            // verdict as a comment by the account that ran it (a User) whose
+            // FIRST line is the marker `<!-- codex-cli-review head=<40-hex sha> … -->`.
+            // A comment that merely quotes the marker is not a verdict; Bot
+            // comments never count.
             const comments = await github.paginate(github.rest.issues.listComments, {
               owner, repo, issue_number: prNumber, per_page: 100,
             });
-            const requested = comments.some(c =>
-              c.user && c.user.type === 'User' && /@codex\s+review/i.test(c.body || '')
+            const verdictMarker = /^<!-- codex-cli-review head=[0-9a-f]{40} /;
+            const reviewed = comments.some(c =>
+              c.user && c.user.type === 'User' && verdictMarker.test(c.body || '')
             );
 
             // Does this PR touch Python (app-code) files? If so, Codex review
-            // is mandatory — the gate is RED until codex-considered is applied,
-            // regardless of whether @codex review was explicitly posted.
+            // is mandatory — the gate is RED until codex-considered is applied.
             const files = await github.paginate(github.rest.pulls.listFiles, {
               owner, repo, pull_number: prNumber, per_page: 100,
             });
@@ -93,18 +106,18 @@ jobs:
             if (considered) {
               state = 'success';
               description = 'Codex review considered (codex-considered label set).';
-            } else if (requested) {
-              // Codex was summoned but the verdict hasn't been read yet.
+            } else if (reviewed) {
+              // A verdict is on the PR but has not been considered yet.
               state = 'failure';
-              description = 'Codex review requested — read it, then add the codex-considered label.';
+              description = 'Codex review posted — consider it, then run app/scripts/apply_codex_considered.sh.';
             } else if (hasPythonFiles) {
-              // Python files changed: Codex review is required even if not yet requested.
+              // Python files changed: Codex review is required.
               state = 'failure';
-              description = 'Python files changed — run app/scripts/request_codex_review.sh to summon Codex before merging.';
+              description = 'Python files changed — run app/scripts/request_codex_review.sh before merging.';
             } else {
-              // Docs/tooling only: no Codex request → gate passes.
+              // Docs/tooling only and no review posted → gate passes.
               state = 'success';
-              description = 'No Python files changed and no Codex review requested — gate not applicable.';
+              description = 'No Python files changed and no Codex review posted — gate not applicable.';
             }
 
             await github.rest.repos.createCommitStatus({

@@ -5,12 +5,13 @@
 # request_codex_review.sh contract). This script does NOT check that a verdict
 # exists — it solves a different problem:
 #
-# THE RACE (observed live on #584, 2026-07-10): the Codex Review Gate workflow
-# (.github/workflows/codex-gate.yml) removes `codex-considered` when it processes
-# a `synchronize` event. Workflow runs are queued, not instant — so a gate run
-# still in flight from the LAST push strips the label even when the label was
-# applied AFTER that push. The label then silently vanishes and the gate reads
-# RED at merge time. Re-adding once no runs were in flight stuck fine.
+# THE RACE: the Codex Review Gate workflow (.github/workflows/codex-gate.yml)
+# removes `codex-considered` when it processes a `synchronize` event, or an
+# `edited` event that changed the base. Workflow runs are queued, not instant —
+# so a gate run still in flight from the LAST push strips the label even when
+# the label was applied AFTER that push. The
+# label then silently vanishes and the gate reads RED at merge time. Re-adding
+# once no runs are in flight sticks.
 #
 # So the race-safe sequence, all in-script:
 #   1. wait for any in-flight "Codex Review Gate" runs on the PR head SHA to
@@ -18,27 +19,40 @@
 #   2. apply the label (idempotent if already present),
 #   3. poll the "Codex Review Gate" COMMIT STATUS on the head SHA until it
 #      reports success, re-adding the label ONCE if something still strips it.
-# If the head SHA changes mid-flight (a new push), abort — new code must be
+# It labels only the head and base it is told were reviewed: it refuses from
+# the start when the PR's head or base is another (a push or a retarget that
+# lands between the review and this call is never labeled), and aborts if
+# either changes mid-flight — new code, or a diff against another base, must be
 # re-reviewed and re-considered, not auto-labeled.
 #
 # Like request_codex_review.sh, all waiting lives in this portable bash
 # primitive (harness-agnostic), and all gh calls go through a 401-retry wrapper.
 #
 # Usage:
-#   scripts/apply_codex_considered.sh <pr-number> [deadline-seconds]
+#   scripts/apply_codex_considered.sh <pr-number> <deadline-seconds> <reviewed-head-sha> <reviewed-base-branch>
+# request_codex_review.sh passes the head and base it reviewed, and prints the
+# command with them.
 #
 # Exit codes: 0 gate green with label | 3 timeout (gate NOT confirmed green)
-#             4 head SHA moved (label dropped deliberately) | 1 usage / API failure
+#             4 the PR's head or base is not the reviewed one, or moved
+#               (nothing labeled)
+#             1 usage / API failure
 
 set -uo pipefail
 
 REPO="linguistic76/skuel"
 PR="${1:-}"
-DEADLINE="${2:-600}"
+DEADLINE="${2:-}"
+EXPECTED="${3:-}"
+EXPECTED_BASE="${4:-}"
 POLL_INTERVAL=15
 
-if [[ -z "$PR" || ! "$PR" =~ ^[0-9]+$ ]]; then
-  echo "usage: $0 <pr-number> [deadline-seconds]" >&2
+if [[ $# -ne 4 || ! "$PR" =~ ^[0-9]+$ ]]; then
+  echo "usage: $0 <pr-number> <deadline-seconds> <reviewed-head-sha> <reviewed-base-branch>" >&2
+  exit 1
+fi
+if [[ ! "$EXPECTED" =~ ^[0-9a-f]{40}$ || ! "$EXPECTED_BASE" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+  echo "✗ name the reviewed head as a full 40-character sha and the base as a branch (got: $EXPECTED / $EXPECTED_BASE)" >&2
   exit 1
 fi
 if [[ ! "$DEADLINE" =~ ^[0-9]+$ ]] || (( DEADLINE < POLL_INTERVAL )); then
@@ -86,15 +100,16 @@ acquire_token || { echo "✗ could not read gh auth token" >&2; exit 1; }
 
 # --- primitives ------------------------------------------------------------
 
-head_sha() {
-  gh_retry api "repos/$REPO/pulls/$PR" --jq .head.sha
+# "<head sha> <base branch>" of the PR, one read.
+head_and_base() {
+  gh_retry api "repos/$REPO/pulls/$PR" --jq '.head.sha + " " + .base.ref'
 }
 
 # Count queued/in-progress "Codex Review Gate" workflow runs on the head SHA.
-# These are the pull_request-event runs (synchronize/labeled/…) — exactly the
-# ones whose synchronize handler strips the label. issue_comment-event runs
-# carry the default branch's SHA, so they never match this filter (and they
-# never remove the label anyway — only synchronize does).
+# These are the pull_request-event runs (synchronize/edited/labeled/…) —
+# exactly the ones that strip the label on a push or a change of base.
+# issue_comment-event runs carry the default branch's SHA, so they never match
+# this filter (and they never remove the label anyway).
 inflight_gate_runs() {
   local sha="$1"
   gh_retry api "repos/$REPO/actions/runs?head_sha=$sha&per_page=100" \
@@ -122,20 +137,35 @@ apply_label() {
 
 # --- main ------------------------------------------------------------------
 
-SHA=$(head_sha)
-[[ -n "$SHA" ]] || { echo "✗ could not resolve PR #$PR head SHA" >&2; exit 1; }
-echo "▶ PR #$PR @ ${SHA:0:8} — race-safe codex-considered application"
+ROW=$(head_and_base) || ROW=""
+read -r SHA CUR_BASE <<<"$ROW"
+[[ -n "$SHA" && -n "$CUR_BASE" ]] || { echo "✗ could not resolve PR #$PR head SHA and base" >&2; exit 1; }
+if [[ "$SHA" != "$EXPECTED" || "$CUR_BASE" != "$EXPECTED_BASE" ]]; then
+  echo "✗ PR #$PR is ${SHA:0:8} against $CUR_BASE, not the reviewed ${EXPECTED:0:8} against $EXPECTED_BASE — nothing labeled." >&2
+  echo "  Review what the PR now holds (request_codex_review.sh), then label it." >&2
+  exit 4
+fi
+echo "▶ PR #$PR @ ${SHA:0:8} against $CUR_BASE — race-safe codex-considered application"
 
 ELAPSED=0
 READDED=0
 LABELED=0
 
 while (( ELAPSED < DEADLINE )); do
-  # A new push means new code: the prior consideration no longer applies.
-  CUR=$(head_sha) || CUR=""
-  if [[ -n "$CUR" && "$CUR" != "$SHA" ]]; then
-    echo "✗ head moved ${SHA:0:8} → ${CUR:0:8} — a new commit invalidates the" >&2
-    echo "  consideration. Re-review (request_codex_review.sh), then re-run this." >&2
+  # A new push means new code, a retarget another diff: the prior
+  # consideration no longer applies. A failed read of the PR is not an
+  # unchanged PR: nothing is done until it is read.
+  ROW=$(head_and_base) || ROW=""
+  CUR="" CUR_BASE=""
+  read -r CUR CUR_BASE <<<"$ROW"
+  if [[ -z "$CUR" || -z "$CUR_BASE" ]]; then
+    echo "  … ${ELAPSED}s / ${DEADLINE}s (PR read FAILED — retrying)" >&2
+    sleep "$POLL_INTERVAL"; ELAPSED=$(( ELAPSED + POLL_INTERVAL ))
+    continue
+  fi
+  if [[ "$CUR" != "$SHA" || "$CUR_BASE" != "$EXPECTED_BASE" ]]; then
+    echo "✗ the PR moved from ${SHA:0:8} against $EXPECTED_BASE to ${CUR:0:8} against ${CUR_BASE:-?} — the" >&2
+    echo "  consideration no longer applies. Re-review (request_codex_review.sh), then re-run this." >&2
     exit 4
   fi
 
@@ -147,9 +177,8 @@ while (( ELAPSED < DEADLINE )); do
     echo "  … ${ELAPSED}s / ${DEADLINE}s ($INFLIGHT gate run(s) in flight — label would be race-stripped)" >&2
   else
     # Phase 2: no runs in flight — apply (or re-apply once) the label.
-    # An unreadable label list is NOT a stripped label (same principle as
-    # request_codex_review.sh's rc-4 channel handling) — never spend the
-    # one re-add budget on an API blip.
+    # An unreadable label list is NOT a stripped label: a failed read is not
+    # an empty answer — never spend the one re-add budget on an API blip.
     label_present; LP=$?
     if (( LP == 2 )); then
       echo "  … ${ELAPSED}s / ${DEADLINE}s (label read FAILED — retrying)" >&2
@@ -175,8 +204,12 @@ while (( ELAPSED < DEADLINE )); do
       STATE=$(gate_status "$SHA") || STATE="unreadable"
       case "$STATE" in
         success)
-          echo "✓ Codex Review Gate is GREEN on ${SHA:0:8} — safe to merge"
-          exit 0 ;;
+          # Green is reported for the PR as it is now: one more read of it,
+          # and a move or a failed read goes round the loop again.
+          if [[ "$(head_and_base)" == "$SHA $EXPECTED_BASE" ]]; then
+            echo "✓ Codex Review Gate is GREEN on ${SHA:0:8} — safe to merge"
+            exit 0
+          fi ;;
         *)
           echo "  … ${ELAPSED}s / ${DEADLINE}s (gate status: $STATE)" >&2 ;;
       esac

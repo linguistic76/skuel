@@ -1,6 +1,8 @@
 <!--
-No AI reviewer runs automatically — comment `@kody start-review` (gating review) or
-`@codex review` (advisory) to summon one. Kody generates no PR summary, so this
+No AI reviewer runs automatically — the Codex review (advisory, required on Python
+PRs) is run from the development laptop with `app/scripts/request_codex_review.sh
+<PR#>`; comment `@kody start-review` for Kody's gating review. Never write the
+hosted Codex reviewer's handle in a PR body or comment: it answers any mention. Kody generates no PR summary, so this
 description is the PR's only account of the change — write a real one. See
 app/docs/development/PR_WORKFLOW.md for who reviews this PR and which checks gate
 the merge.
@@ -29,7 +31,8 @@ the merge.
 <!--
 Anything the reviewers should focus on. CI Gate is the required check (automatic).
 AI reviewers are on demand: `@kody start-review` gates (CHANGES_REQUESTED holds the
-merge); `@codex review` is advisory (comments only — not a status check). Invariants
+merge); the Codex review (`app/scripts/request_codex_review.sh`) is advisory (one
+comment per reviewed head — not a status check). Invariants
 are in /AGENTS.md. One Path Forward: no back-compat shims — the old path should be
 deleted, not preserved.
 -->
