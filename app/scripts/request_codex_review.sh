@@ -551,14 +551,17 @@ verdict_kind() {
 }
 
 # Writes comment.md from verdict.json: repository-relative paths, no home
-# directory, no email address, no token; trimmed to COMMENT_CAP.
+# directory, no email address, no token, and no live @-mention (a zero-width
+# space follows each `@`, so the text quotes `@codex` or a login without
+# summoning the hosted reviewer or notifying anyone); trimmed to COMMENT_CAP.
 render_comment() {
   jq -r --arg home "$HOME" --argjson cap "$COMMENT_CAP" --arg marker "$MARKER" '
     .tree as $tree |
     def scrub: split($tree + "/") | join("") | split($tree) | join(".")
       | split($home + "/") | join("~/") | split($home) | join("~")
       | gsub("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}"; "<email>")
-      | gsub("(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abpr]-[A-Za-z0-9-]{10,})"; "<token>");
+      | gsub("(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abpr]-[A-Za-z0-9-]{10,})"; "<token>")
+      | gsub("@(?<c>[A-Za-z0-9_-])"; "@\u200b\(.c)");
     def where: (.code_location.absolute_file_path // "") as $p
       | (if $p == "" then "(no location)"
          elif ($p | startswith($tree + "/")) then $p[($tree | length) + 1:]

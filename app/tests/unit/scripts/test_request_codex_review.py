@@ -807,26 +807,29 @@ class TestRecord:
         )
         assert "weekly 22.0% used, resets 2026-12-10T08:36:41Z" in result.stdout
 
-    def test_the_comment_carries_no_path_home_email_or_token(self, rig: Rig) -> None:
+    def test_the_comment_carries_no_path_home_email_token_or_mention(self, rig: Rig) -> None:
         tree = rig.run_dir() / "tree"
         rig.configure(
             explanation=f"See {tree}/app/x.py and {rig.home}/notes; mail ops@example.com.",
             findings=[
                 {
                     **FINDING,
-                    "body": f"Token ghp_{'a' * 36} sits in {tree}/app/x.py, copied from {rig.home}/.netrc.",
+                    "title": "[P2] The docs still say to post @codex review",
+                    "body": f"Token ghp_{'a' * 36} sits in {tree}/app/x.py, copied from "
+                    f"{rig.home}/.netrc; ask @some-maintainer.",
                 }
             ],
         )
         assert rig.run("60").returncode == 2
         (body,) = rig.posts()
-        for leaked in (str(rig.tmp), str(rig.home), "ops@example.com", "ghp_"):
+        for leaked in (str(rig.tmp), str(rig.home), "ops@example.com", "ghp_", "@codex", "@some"):
             assert leaked not in body, leaked
         assert (
             "`app/x.py:1`" in body
             and "<email>" in body
             and "<token>" in body
             and "~/.netrc" in body
+            and "@\u200bcodex review" in body
         )
 
     def test_a_comment_over_the_cap_is_trimmed_and_says_so(self, rig: Rig) -> None:

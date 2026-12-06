@@ -3,7 +3,8 @@ name: Strip Codex Footer
 # ============================================================================
 # Removes the "About Codex in GitHub" boilerplate footer from the hosted Codex
 # reviewer's summary comments, moments after each one lands. The hosted reviewer
-# posts only when someone hand-posts `@codex review` (the docs say not to: the
+# posts only when its handle is mentioned on a PR — a hand-posted `@codex review`,
+# or the handle anywhere in a PR body or comment (the docs say never to: the
 # Codex review is app/scripts/request_codex_review.sh, the CLI on the laptop,
 # which never reads these comments).
 #

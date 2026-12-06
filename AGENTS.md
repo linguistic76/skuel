@@ -93,9 +93,12 @@ invariants — keep comments focused on real, high-priority risks.
   from its prose, and posted as **one PR comment** marked
   `<!-- codex-cli-review head=<sha> model=… effort=… -->`; a clean verdict is labeled by
   the script.
-- **Do not post `@codex review`.** It starts the hosted Codex reviewer
-  (`chatgpt-codex-connector`): a second review, on a model nobody chose, that no script
-  reads and the gate ignores. Whether to disconnect the hosted reviewer is Mike's call
+- **Do not post `@codex review`** — nor write the handle anywhere in a PR's body or
+  comments, even in a code span: the hosted Codex reviewer (`chatgpt-codex-connector`)
+  answers any mention, with a second review, on a model nobody chose, that no script
+  reads and the gate ignores (or, with no cloud environment, a request to create one).
+  The review script's comment puts a zero-width space after every `@`, so a verdict
+  that quotes the handle summons nothing. Whether to disconnect the hosted reviewer is Mike's call
   (its dashboard, `chatgpt.com/codex/cloud/settings/code-review`, where auto-review is
   OFF).
 - **Codex is ADVISORY — not authoritative.** Treat its findings as input; Claude /
