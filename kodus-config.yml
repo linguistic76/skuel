@@ -22,8 +22,9 @@ version: 2.0
 codeReviewVersion: 'v2'
 
 # On demand only: Kody reviews when a human comments `@kody start-review`, for the
-# first review and for every follow-up — mirroring Codex's `@codex review`. The
-# mechanical CI Gate is the only automatic gate.
+# first review and for every follow-up — as the Codex review runs only when the
+# laptop's app/scripts/request_codex_review.sh is run. The mechanical CI Gate is
+# the only automatic gate.
 automatedReviewActive: false
 reviewCadence:
   type: manual
