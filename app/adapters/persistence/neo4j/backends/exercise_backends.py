@@ -23,6 +23,7 @@ from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     exchange_authority,
     in_classroom,
     in_exchange,
+    learner_turn_ins_subquery,
     lock_entry,
     superseded_copy_bindings,
 )
@@ -85,7 +86,10 @@ def _exercise_status_tail(*, order_by: str, limit_clause: str = "") -> str:
 
     - ``latest_sub`` — the learner's newest frozen turn-in (``FULFILLS_EXERCISE``
       edge; a turn-in against a revision carries it too), newest by ``created_at``,
-      a tie broken by uid as the GradeBook line breaks it;
+      a tie broken by uid as the GradeBook line breaks it. Her turn-ins are read
+      from whichever end holds fewer edges (``learner_turn_ins_subquery``), so a
+      row reads no more than the smaller of what she owns and what the exercise
+      holds from every learner;
     - ``latest_report`` — THAT turn-in's own newest report with an outcome, or none:
       never another turn-in's. The GradeBook line counts the same reports (a journal
       reflection carries no outcome), so the pill's rule reads what the line reads;
@@ -105,8 +109,9 @@ def _exercise_status_tail(*, order_by: str, limit_clause: str = "") -> str:
     entity = NeoLabel.ENTITY.value
     report_label = f"{entity}:{NeoLabel.ENTRY_REPORT.value}"
     revision_label = f"{entity}:{NeoLabel.REVISED_EXERCISE.value}"
+    turn_ins = learner_turn_ins_subquery("user", "exercise", "sub", keep_row=True)
     return f"""
-            OPTIONAL MATCH (user)-[:{owns}]->(sub:{entity})-[:{fulfills}]->(exercise)
+            {turn_ins}
             WITH user, exercise, sub
             ORDER BY datetime(sub.created_at) DESC, sub.uid
             WITH user, exercise, collect(sub)[0] AS latest_sub

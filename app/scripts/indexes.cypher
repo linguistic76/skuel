@@ -80,6 +80,9 @@ CREATE INDEX goal_target_date_idx IF NOT EXISTS FOR (n:Goal) ON (n.target_date);
 CREATE INDEX revised_exercise_submission_uid_idx IF NOT EXISTS FOR (n:RevisedExercise) ON (n.submission_uid);
 CREATE INDEX revised_exercise_student_uid_idx IF NOT EXISTS FOR (n:RevisedExercise) ON (n.student_uid);
 
+// Interaction source index (1 — the entry whose turn-in an Interaction records)
+CREATE INDEX interaction_source_entity_uid_idx IF NOT EXISTS FOR (n:Interaction) ON (n.source_entity_uid);
+
 // Entity type discriminator index
 CREATE INDEX entity_type_idx IF NOT EXISTS FOR (n:Entity) ON (n.entity_type);
 

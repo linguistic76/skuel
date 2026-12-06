@@ -1,9 +1,12 @@
 """R8 co-membership against real Neo4j (ADR-088 §7).
 
-The one predicate — ``build_co_membership_fragment`` — decides who a person
-may share with, and it is pinned here on the real Cypher because the
-default-group carve-out is a *shape* rule (which edge reaches the group), not
-a name rule a mocked backend could answer:
+The co-membership predicate — ``build_co_membership_fragment`` — decides every
+person share: the one-pair check and the guarded person-share MERGE compose it.
+(The list of people one may share with is its enumerating twin,
+``co_members_subquery``; ``test_co_members_twin_truth_table.py`` holds the two
+equal.) It is pinned here on the real Cypher because the default-group
+carve-out is a *shape* rule (which edge reaches the group), not a name rule a
+mocked backend could answer:
 
     admin ─OWNS─▶ default group ◀─MEMBER_OF─ alice, bob         (the enrolled platform)
     teacher ─OWNS─▶ class ◀─MEMBER_OF─ alice, carol              (a real class)
@@ -17,7 +20,7 @@ a name rule a mocked backend could answer:
     alice ↔ erin    NOT co-members (no group at all)
 
 The same predicate guards the person-share MERGE, so ``share()`` refuses what
-the read refuses — and the forms' ``share_with_admin`` exemption bypasses it.
+the pair check refuses — and the forms' ``share_with_admin`` exemption bypasses it.
 """
 
 from __future__ import annotations

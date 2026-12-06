@@ -27,8 +27,19 @@ if TYPE_CHECKING:
     from core.models.resource.resource import Resource  # noqa: F401
 
 
+# The parts of the one R8 rule (ADR-088 §7), composed by the predicate and by its
+# enumerating twin, never restated.
+#: how a user reaches a group: a member of it, or its owner
+_REACH = f"[:{RelationshipName.MEMBER_OF.value}|{RelationshipName.OWNS.value}]"
+_OWNS = f"[:{RelationshipName.OWNS.value}]"
+#: only an active group counts
+_ACTIVE = "cg.is_active = true"
+#: the default group, whose roster is the whole enrolled platform
+_DEFAULT = "coalesce(cg.is_default, false)"
+
+
 def build_co_membership_fragment(owner_alias: str, recipient_alias: str) -> str:
-    """The one R8 co-membership predicate (ADR-088 §7), as a Cypher boolean.
+    """The R8 co-membership predicate (ADR-088 §7), as a Cypher boolean.
 
     Two users share a group when both reach one **active** group through
     ``MEMBER_OF`` or ``OWNS`` — except through a default group, where only a
@@ -36,16 +47,56 @@ def build_co_membership_fragment(owner_alias: str, recipient_alias: str) -> str:
     enrolled platform, its owner is the student's teacher. The default group
     is recognised by its ``is_default`` property (``default_group_uid``'s
     group, written by ``get_or_create_default_group``); the owner by the ``OWNS``
-    edge. ``SharingBackend`` composes this fragment in the co-member reads and
-    in the guarded person-share MERGE.
+    edge. ``SharingBackend`` composes this fragment in the one-pair check and
+    in the guarded person-share MERGE: it decides every share. The list of
+    people one may share with is its enumerating twin, ``co_members_subquery``;
+    ``tests/integration/test_co_members_twin_truth_table.py`` holds the two equal.
     """
-    reach = f"[:{RelationshipName.MEMBER_OF.value}|{RelationshipName.OWNS.value}]"
-    owns = f"[:{RelationshipName.OWNS.value}]"
     return (
-        f"EXISTS {{ MATCH ({owner_alias})-{reach}->(cg:Group)<-{reach}-({recipient_alias}) "
-        f"WHERE cg.is_active = true AND (NOT coalesce(cg.is_default, false) "
-        f"OR ({owner_alias})-{owns}->(cg) OR ({recipient_alias})-{owns}->(cg)) }}"
+        f"EXISTS {{ MATCH ({owner_alias})-{_REACH}->(cg:Group)<-{_REACH}-({recipient_alias}) "
+        f"WHERE {_ACTIVE} AND (NOT {_DEFAULT} "
+        f"OR ({owner_alias})-{_OWNS}->(cg) OR ({recipient_alias})-{_OWNS}->(cg)) }}"
     )
+
+
+def co_members_subquery(owner_alias: str, recipient_alias: str) -> str:
+    """The ``CALL`` block enumerating every user ``build_co_membership_fragment`` admits for the bound owner.
+
+    The predicate's enumerating twin, one rule in two forms built from the same parts:
+    the active groups the owner reaches, then who reaches each — everyone, unless it is
+    a default group the owner does not own, where only its owner counts (one arm for
+    each case). Each user once; the owner herself may be among them, and a caller that
+    lists the people she may share with leaves her out.
+    ``tests/integration/test_co_members_twin_truth_table.py`` holds the two equal on
+    every kind of pair of two people.
+
+    It is entered from the owner alone (her reach is read before any label), so it never
+    reads every user, nor what anyone outside her groups owns. It reads what she
+    reaches: every node she owns is an edge it reads, about 2 db hits each, so an owner
+    who owns much on a platform of few people pays more here than a read of every user
+    would (320 owned nodes, one group-mate, four other users: 660 db hits against 66).
+    ``test_step_and_share_reads_cost.py`` holds what it follows.
+
+    Composed after the statement binds ``owner_alias``; introduces ``recipient_alias``.
+    """
+    o, r = owner_alias, recipient_alias
+    return f"""CALL ({o}) {{
+        MATCH ({o})-{_REACH}->(cg)
+        WITH DISTINCT {o}, cg
+        WHERE cg:Group AND {_ACTIVE}
+        CALL ({o}, cg) {{
+            WITH {o}, cg
+            WHERE NOT {_DEFAULT} OR ({o})-{_OWNS}->(cg)
+            MATCH (cg)<-{_REACH}-({r}:User)
+            RETURN {r}
+          UNION
+            WITH {o}, cg
+            WHERE {_DEFAULT} AND NOT ({o})-{_OWNS}->(cg)
+            MATCH (cg)<-{_OWNS}-({r}:User)
+            RETURN {r}
+        }}
+        RETURN DISTINCT {r}
+    }}"""
 
 
 #: The roles that may review a learner's work — TEACHER and every role above it.
@@ -466,18 +517,21 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
         return Result.ok(result.value or [])
 
     async def query_co_members(self, owner_uid: UserUID) -> Result[list[Neo4jProperties]]:
-        """Every user the owner may share with (R8, ADR-088 §7): the people under ``build_co_membership_fragment``.
+        """Every user the owner may share with (R8, ADR-088 §7): the people ``build_co_membership_fragment`` admits.
 
-        The default group's roster is excluded and its owner kept, exactly as
-        the person-share MERGE decides. Rows ``{uid, username, display_name}``,
-        ordered by display name; never the owner.
+        Listed by the predicate's enumerating twin (``co_members_subquery``), so the
+        default group's roster is excluded and its owner kept, exactly as the
+        person-share MERGE decides. Rows ``{uid, username, display_name}``, ordered by
+        display name; never the owner. Its cost is what the owner reaches: her groups'
+        rosters and the nodes she owns, never every user.
         """
-        co_member = build_co_membership_fragment("owner", "recipient")
+        co_members = co_members_subquery("owner", "recipient")
         result = await self.execute_query(
             f"""
             MATCH (owner:User {{uid: $owner_uid}})
-            MATCH (recipient:User)
-            WHERE recipient.uid <> owner.uid AND {co_member}
+            {co_members}
+            WITH owner, recipient
+            WHERE recipient.uid <> owner.uid
             RETURN recipient.uid AS uid,
                    recipient.title AS username,
                    {user_name("recipient")} AS display_name

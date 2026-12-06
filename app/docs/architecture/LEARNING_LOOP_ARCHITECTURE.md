@@ -1,6 +1,6 @@
 ---
 title: Four-Phase Learning Loop
-updated: 2026-12-04
+updated: 2026-12-05
 status: current
 category: architecture
 related:
@@ -389,7 +389,9 @@ Neo4j entity capturing *where in the curriculum* the student was when they submi
 **Key fields:** `context_path_step_uid`, `context_learning_path_uid`, `target_uid` (exercise),
 `source_entity_uid` (back-pointer to UserEntry), `result_status` (forward-only:
 PENDING → SHARED_WITH_TEACHER → REPORT_GENERATED → COMPLETED, or FAILED pre-report —
-transitions driven by the report pipeline via `interaction_result_handler`, ADR-051 Phase 2)
+transitions driven by the report pipeline via `interaction_result_handler`, ADR-051 Phase 2;
+each transition finds the record by its `source_entity_uid`, on the schema manager's
+`interaction_source_entity_uid_idx`, never by reading every learner's records)
 
 **Graph relationships:**
 ```cypher
@@ -669,7 +671,7 @@ endpoints lazy-load into the page:
 
 | Section | Endpoint | What It Shows |
 |---|---|---|
-| **Exercises** | `GET /learning-loop/ps/{ps_uid}/exercises` | Exercises linked via `HAS_EXERCISE`, each with a pill and an action link: `ExerciseStanding`, read from the learner's newest turn-in by the GradeBook line's own rule (`ExchangeStatus.derive`) — Revision Requested (→ the revision answering it), Feedback Available (→ that turn-in's own report), Submitted (→ the turn-in), Approved (→ the approved work, a turn-in the teacher approved while a revision answers it), In Progress (→ the draft), Not Submitted (→ the Submit page). One statement. ([ROUTE_MAP § `/library`](../ui/ROUTE_MAP.md#library)) |
+| **Exercises** | `GET /learning-loop/ps/{ps_uid}/exercises` | Exercises linked via `HAS_EXERCISE`, each with a pill and an action link: `ExerciseStanding`, read from the learner's newest turn-in by the GradeBook line's own rule (`ExchangeStatus.derive`) — Revision Requested (→ the revision answering it), Feedback Available (→ that turn-in's own report), Submitted (→ the turn-in), Approved (→ the approved work, a turn-in the teacher approved while a revision answers it), In Progress (→ the draft), Not Submitted (→ the Submit page). One statement; the learner's turn-ins are read from whichever end holds fewer edges, her owned nodes or the exercise's turn-ins (`learner_turn_ins_subquery`), so the row reads no more than the smaller of the two. ([ROUTE_MAP § `/library`](../ui/ROUTE_MAP.md#library)) |
 | **Submissions & Feedback** | `GET /learning-loop/ps/{ps_uid}/submissions-and-feedback` | One list, "My Submissions": the learner's turn-ins on the step's current exercises (`HAS_EXERCISE` ← `FULFILLS_EXERCISE`, the set the pill reads), wherever each was handed in from, newest first, at most ten per exercise and a line opening the exchange for the rest. Each row stacks the title, the turn-in note, a badge — the exercise's newest turn-in wears the pill's own (`ExerciseStanding.derive`), every other "Earlier version" — with "View Submission →" and "Exchange →", then one plain-text line per report saying what it did ("Asked for a revision", "Approved the work", "AI feedback") with "View Report →". No action of its own: the pill's link is the way on. A removed exercise's turn-ins are not listed. One statement; its first part binds only what the learner owns (the `:User` uid seek, closed by `WITH DISTINCT`), so its cost is bounded by that, whatever the class on the step holds or the planner estimates. (ADR-051 amendment 2026-12-03) |
 | **Embedded Forms** | `GET /learning-loop/ps/{ps_uid}/forms` | FormTemplates embedded in this PathStep, with inline submit (`POST /learning-loop/ps/{ps_uid}/forms/{template_uid}/submit`) |
 

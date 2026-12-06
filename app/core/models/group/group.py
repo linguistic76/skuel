@@ -107,7 +107,8 @@ class Group:
     # Node state: properties the node carries that the class does not declare
     # (core/models/node_state.py):
     # ``is_default``, set on the default group ``get_or_create_default_group`` makes,
-    # read by the co-membership predicate that leaves it out.
+    # read by the co-membership rule (the predicate and its enumerating twin) that
+    # leaves its roster out.
     NODE_STATE: ClassVar[frozenset[str]] = frozenset({"is_default"})
 
     uid: str
