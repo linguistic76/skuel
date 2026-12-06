@@ -25,9 +25,8 @@ does not write, each through the doors:
 - Rex (C21): his vault note retitled and flipped to ``submitted`` again (the note lineage).
 
 Each table holds, per teacher and student, the rows each of the two reads returns, in order,
-and the three buckets the page draws; the queue's own rows sit beside them. The tables hold on
-the source before these reads took the list's uids and on this one. Then the read is given what
-no page sends it: uids of another student's entry, of an entry asking only another teacher, of
+and the three buckets the page draws; the queue's own rows sit beside them. Then the read is given
+what no page sends it: uids of another student's entry, of an entry asking only another teacher, of
 no node; the student's own uids under another student; one uid twice; none at all.
 """
 
