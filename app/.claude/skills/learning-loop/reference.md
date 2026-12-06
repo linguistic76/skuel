@@ -183,13 +183,17 @@ here; the pre-filled frontmatter is for the student's reference.
 > `entry.pipeline = 'teacher_review'`, one row per entry however many of the teacher's groups it
 > asks. (A `(teacher)-[:OWNS]->(exercise)` traversal is NOT the queue path — it hides valid
 > group-submitted entries.)
-> This query is THE needs-review rule: scoped by `student_uid` it also feeds the per-student
-> page's Needs Review bucket (`TeacherOrchestrator.get_bucketed_student_submissions`), so the
-> queue and the student page share one copy-revision collapse and cannot drift. The same
-> query with `status_filter='revision_requested'` is the queue's **Waiting for resubmit**
-> view (`/teaching/queue?view=waiting`) AND the per-student Revision Requested bucket AND
-> `GET /api/teaching/review-queue?status=revision_requested` — there is no dedicated waiting
-> query, so a teacher-visible resubmit moves the lineage from Waiting back to Needs review.
+> Its rule is THE needs-review rule: the per-student page's Needs Review bucket
+> (`TeacherOrchestrator.get_bucketed_student_submissions`) reads the queue's rows for the
+> entries the student's list holds (`get_review_queue_for_student_entries` — each uid sought by
+> its index, kept only if the student owns it and it asks this teacher), and both reads compose
+> the queue's one tail text (`_review_queue_tail`), so the queue and the student page share one
+> copy-revision collapse and cannot drift; a student with no entry asking the teacher sends
+> neither read. The same rule with `status_filter='revision_requested'` is the queue's
+> **Waiting for resubmit** view (`/teaching/queue?view=waiting`) AND the per-student Revision
+> Requested bucket AND `GET /api/teaching/review-queue?status=revision_requested` — there is no
+> dedicated waiting query, so a teacher-visible resubmit moves the lineage from Waiting back to
+> Needs review.
 > That read alone keeps an entry only while the revision answering it is still to do
 > (`build_revision_state`; an entry with no revision stays): one its student turned in
 > against, or answered with a later version, leaves Waiting — and buckets to Completed on the
@@ -361,7 +365,8 @@ services.user_entry_processor  # UserEntryProcessingService — pipeline dispatc
 # UserEntryBackend — :UserEntry node CRUD, exercise linking, review queue, assessment
 await backend.create_with_exercise_link(entry, exercise_uid)            # node + FULFILLS_* edges + revision mint, one statement
 await backend.count_entries_for_exercise(user_uid, exercise_uid)        # attempt count (learning-loop handler)
-await backend.get_review_queue_by_groups(teacher_uid, status_filter, student_uid)  # teacher queue; student_uid scopes it (per-student Needs Review reads the SAME query)
+await backend.get_review_queue_by_groups(teacher_uid, status_filter)  # teacher queue
+await backend.get_review_queue_for_student_entries(teacher_uid, student_uid, entry_uids, status_filter)  # the queue's rows for one student's named entries (the student page's buckets; the same tail text)
 await backend.get_exercise_context(...)                                 # OWNS/COALESCE teacher
 ```
 
@@ -837,7 +842,7 @@ RelationshipName.REVISES_EXERCISE        # RevisedExercise → Exercise
 | **Journals (outside the loop)** | `JournalService` (`core/services/journal/`) | — | — (zero-persistence file/audio door, ADR-073) | Discussion (`/journals/start`) and DNWF file/audio processing (`/journals/upload` → `je_out/`); see the journals skill |
 | **Learning Loop Intelligence (write)** | `LearningLoopEventHandlerService` | — | `UserEntryBackend` (port `UserEntryOperations`) | `handle_submission_created` (iteration tracking), `handle_report_submitted` (feedback turnaround EMA), `handle_submission_approved` (mastery velocity) |
 | **Learning Loop Intelligence (read)** | `LearningLoopQueryService` | — | `UserEntryBackend` (port `UserEntryOperations`) | `get_submissions_for_path_step(user_uid, ps_uid, per_exercise=QueryLimit.SMALL, limit=QueryLimit.COMPREHENSIVE)` — the learner's turn-ins on the step's exercises with their reports, at most `per_exercise` per exercise, bounded by `limit` (default 100), entity_type filter parameterized via `EntityType.USER_ENTRY.value`. New learning-loop reads land here, not on a separate search service |
-| **Teacher review** | `TeacherReviewService` | `TeacherReviewOperations` | `UserEntryBackend` + `EntryReportBackend` + `ExerciseBackend` + `GroupBackend` | **Review actions:** `get_review_queue`, `get_submission_detail`, `submit_report` (file upload → `processed_content` + `report_file_path`), `request_revision` (instructions + feedback points; the exercise's named teacher only, the exercise read from the gated detail), `approve_report`, `get_report_file_path` · **Exercise view:** `get_exercises_with_submission_counts`, `get_submissions_for_exercise` · **Student view:** `get_students_summary` (students owning a `teacher_review` UserEntry `SUBMITTED_TO_GROUP` an active group the teacher owns — no PathStep enrollment required), `get_student_submissions` · **Dashboard:** `get_dashboard_stats`, `get_teacher_groups_with_stats`, `get_group_detail` · **Report listing:** `EntryReportService.list_for_submission()` is the typed report read — there is no `get_report_history` |
+| **Teacher review** | `TeacherReviewService` | `TeacherReviewOperations` | `UserEntryBackend` + `EntryReportBackend` + `ExerciseBackend` + `GroupBackend` | **Review actions:** `get_review_queue`, `get_submission_detail`, `submit_report` (file upload → `processed_content` + `report_file_path`), `request_revision` (instructions + feedback points; the exercise's named teacher only, the exercise read from the gated detail), `approve_report`, `get_report_file_path` · **Exercise view:** `get_exercises_with_submission_counts`, `get_submissions_for_exercise` · **Student view:** `get_students_summary` (students owning a `teacher_review` UserEntry `SUBMITTED_TO_GROUP` an active group the teacher owns — no PathStep enrollment required), `get_student_submissions`, `get_review_queue_for_student_entries` (the queue's rows for the entries that list holds — the student page's Needs Review and Revision Requested) · **Dashboard:** `get_dashboard_stats`, `get_teacher_groups_with_stats`, `get_group_detail` · **Report listing:** `EntryReportService.list_for_submission()` is the typed report read — there is no `get_report_history` |
 | **Activity Report (auto/LLM)** | `ProgressReportGenerator` | `ProgressReportOperations` | `UserContextBuilder` | `generate` |
 | **Activity Report (human)** | `ActivityReportService` | `ActivityReportOperations` | `ActivityReportBackend` + `UserContextBuilder` | `create_snapshot`, `submit_report`, `persist`, `get_history`, `annotate` |
 

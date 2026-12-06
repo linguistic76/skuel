@@ -50,13 +50,11 @@ class TeacherOrchestrator:
         self,
         teacher_uid: UserUID,
         status_filter: str | None = None,
-        student_uid: str | None = None,
     ) -> Result[list[Any]]:
         """Get teacher's pending review queue — entries submitted to their groups, once each."""
         return await self._review.get_review_queue(
             teacher_uid=teacher_uid,
             status_filter=status_filter,
-            student_uid=student_uid,
         )
 
     # ------------------------------------------------------------------
@@ -91,43 +89,52 @@ class TeacherOrchestrator:
         """Fetch and bucket student submissions into (pending, revision, completed, student_name).
 
         Neither Needs Review nor Revision Requested is a status read: each is
-        the review queue scoped to this student — Needs Review with the
+        the review queue's rows for the entries the student's list holds
+        (``get_review_queue_for_student_entries``) — Needs Review with the
         default pending statuses, Revision Requested with the
         ``revision_requested`` status, which keeps an entry only while the
-        revision answering it is still to do — the same query, the same
-        copy-revision collapse, so the queue page and the student page can never
-        disagree in either direction. An entry both queues omit (a superseded
-        copy, a revision-requested one whose student already resubmitted or
-        turned in against its revision) is history and buckets to completed.
+        revision answering it is still to do. Both reads compose the queue
+        page's own rule text — the same statuses, the same Waiting rule, the
+        same copy-revision collapse — so the queue page and the student page
+        can never disagree in either direction. An entry both reads omit (a
+        superseded copy, a revision-requested one whose student already
+        resubmitted or turned in against its revision) is history and buckets
+        to completed. An empty list sends neither read.
         """
         result = await self.get_student_submissions(
             teacher_uid=teacher_uid, student_uid=student_uid
         )
         if result.is_error:
             return Result.fail(result)
+        listed = result.value or []
+        entry_uids = [str(item["uid"]) for item in listed]
 
-        queue_result = await self._review.get_review_queue(
-            teacher_uid=teacher_uid, student_uid=student_uid
-        )
-        if queue_result.is_error:
-            return Result.fail(queue_result)
-        needs_review_uids = {item["submission_uid"] for item in queue_result.value or []}
+        needs_review_uids: set[str] = set()
+        waiting_uids: set[str] = set()
+        if entry_uids:
+            queue_result = await self._review.get_review_queue_for_student_entries(
+                teacher_uid=teacher_uid, student_uid=student_uid, entry_uids=entry_uids
+            )
+            if queue_result.is_error:
+                return Result.fail(queue_result)
+            needs_review_uids = {item["submission_uid"] for item in queue_result.value or []}
 
-        waiting_result = await self._review.get_review_queue(
-            teacher_uid=teacher_uid,
-            status_filter=EntityStatus.REVISION_REQUESTED.value,
-            student_uid=student_uid,
-        )
-        if waiting_result.is_error:
-            return Result.fail(waiting_result)
-        waiting_uids = {item["submission_uid"] for item in waiting_result.value or []}
+            waiting_result = await self._review.get_review_queue_for_student_entries(
+                teacher_uid=teacher_uid,
+                student_uid=student_uid,
+                entry_uids=entry_uids,
+                status_filter=EntityStatus.REVISION_REQUESTED.value,
+            )
+            if waiting_result.is_error:
+                return Result.fail(waiting_result)
+            waiting_uids = {item["submission_uid"] for item in waiting_result.value or []}
 
         pending: list[dict[str, Any]] = []
         revision: list[dict[str, Any]] = []
         completed: list[dict[str, Any]] = []
         student_name = student_uid
 
-        for item in result.value or []:
+        for item in listed:
             raw_name = item.get("student_name")
             if raw_name and student_name == student_uid:
                 student_name = str(raw_name)

@@ -310,6 +310,12 @@ class World:
         _write_step(self.vault, self.cast.step, (self.cast.ex1, self.cast.ex2, ex4))
         await sync_vault(self.driver, self.vault)
 
+    async def remove_ex4(self) -> None:
+        """EX4 leaves the step and the content vault: the sync deletes it, its edges with it."""
+        (self.vault / f"{self.cast.ex4}.md").unlink()
+        _write_step(self.vault, self.cast.step, (self.cast.ex1, self.cast.ex2))
+        await sync_vault(self.driver, self.vault)
+
     async def ai_report(self, who: str, entry: str) -> None:
         """The AI door's own service, admission then generation, with a stand-in LLM."""
         report_service = self.services.entry_report

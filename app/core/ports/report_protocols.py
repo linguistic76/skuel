@@ -582,13 +582,20 @@ class TeacherReviewOperations(Protocol):
         self,
         teacher_uid: str,
         status_filter: str | None = None,
-        student_uid: str | None = None,
     ) -> Result[list[ReviewQueueItem]]:
-        """Get teacher's pending review queue — entries submitted to their groups, once each.
+        """Get teacher's pending review queue — entries submitted to their groups, once each."""
+        ...
 
-        ``student_uid`` scopes the queue to one student — the single
-        needs-review rule shared by the queue page and the per-student page.
-        """
+    async def get_review_queue_for_student_entries(
+        self,
+        teacher_uid: str,
+        student_uid: str,
+        entry_uids: list[str],
+        status_filter: str | None = None,
+    ) -> Result[list[ReviewQueueItem]]:
+        """The review queue's items for the named entries of one student — those the student
+        owns that ask this teacher — under the queue's own rule: the single needs-review rule
+        shared by the queue page and the per-student page."""
         ...
 
     async def get_submission_detail(

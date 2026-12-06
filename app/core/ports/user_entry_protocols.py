@@ -302,7 +302,6 @@ class UserEntryAssessmentOperations(Protocol):
         self,
         teacher_uid: str,
         status_filter: list[str] | None = None,
-        student_uid: str | None = None,
     ) -> Result[list[Neo4jProperties]]:
         """Entries awaiting this teacher's review, newest submission first.
 
@@ -313,10 +312,7 @@ class UserEntryAssessmentOperations(Protocol):
         an unrelated student's submission exists.
 
         ``status_filter`` narrows by entry status; ``None`` means the default
-        submitted-or-active pair rather than "all statuses". ``student_uid``
-        narrows to entries that student owns — the per-student Needs Review
-        surface reads through this same query so it can never disagree with
-        the queue (one collapse rule, two surfaces).
+        submitted-or-active pair rather than "all statuses".
 
         Each row is FLAT — scalars, not an ``entry`` node — keyed:
         ``entry_uid``, ``title``, ``status``, ``entity_type``,
@@ -330,6 +326,26 @@ class UserEntryAssessmentOperations(Protocol):
         so a re-reviewed entry is distinguishable from an untouched one.
 
         Backend: _UserEntryAssessmentMixin.get_review_queue_by_groups
+        """
+        ...
+
+    async def get_review_queue_for_student_entries(
+        self,
+        teacher_uid: str,
+        student_uid: str,
+        entry_uids: list[str],
+        status_filter: list[str] | None = None,
+    ) -> Result[list[Neo4jProperties]]:
+        """The review queue's rows for the named entries of one student.
+
+        Keeps a named entry only if the student owns it and it asks this
+        teacher; a uid named twice is read once, and no uid reads nothing. The
+        rows are then the queue's own — the same rule for what awaits review
+        and what waits for a resubmission, the same columns and order as
+        ``get_review_queue_by_groups`` — so the student page and the queue can
+        never disagree.
+
+        Backend: _UserEntryAssessmentMixin.get_review_queue_for_student_entries
         """
         ...
 

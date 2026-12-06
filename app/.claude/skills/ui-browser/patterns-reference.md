@@ -148,7 +148,7 @@ Div(
 
 #### Hub blocks with shared data: StudentHub (canonical example)
 
-The StudentHub has 3 preview blocks (Needs Review, Revision Requested, Completed) that all come from a single `get_student_submissions()` DB call. Before OOB, each block fired its own endpoint — 3 identical DB round-trips. After:
+The StudentHub has 3 preview blocks (Needs Review, Revision Requested, Completed) that all come from a single orchestrator read (`get_bucketed_student_submissions()`: the student's list, then the queue's rows for its entries). Before OOB, each block fired its own endpoint — 3 identical reads. After:
 
 ```python
 # ui/teaching/student_hub.py

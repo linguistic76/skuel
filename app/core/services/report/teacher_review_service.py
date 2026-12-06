@@ -84,6 +84,34 @@ def revision_refusal(exercise_teacher_uid: str | None, teacher_uid: str) -> str 
     return None
 
 
+def _review_queue_items(rows: list[Neo4jProperties]) -> list[ReviewQueueItem]:
+    """Remap the queue's backend keys (``entry_uid``, ``exercise_title``) to the
+    ``ReviewQueueItem`` public shape (``submission_uid``, ``exercise_name``) — the one surface
+    UI consumers (``ui/teaching/types.queue_item_from_dict``) read."""
+    # boundary: neo4j-rows — heterogeneous dict columns vary per query
+    # (execute_query's own return type); viewed as dict[str, Any] so the typed
+    # literal below builds without per-value casts.
+    records: list[dict[str, Any]] = rows
+    return [
+        {
+            "submission_uid": record["entry_uid"],
+            "title": record["title"],
+            "status": record["status"],
+            "entity_type": record["entity_type"],
+            "submitted_at": record["submitted_at"],
+            "student_uid": record["student_uid"],
+            "student_name": record["student_name"],
+            "exercise_uid": record["exercise_uid"],
+            "exercise_name": record["exercise_title"],
+            "revision": record.get("revision"),
+            "due_date": record["due_date"],
+            "original_filename": record.get("original_filename"),
+            "feedback_count": record["feedback_count"],
+        }
+        for record in records
+    ]
+
+
 class TeacherReviewService:
     """Service for teacher review of student submissions."""
 
@@ -120,7 +148,6 @@ class TeacherReviewService:
         self,
         teacher_uid: str,
         status_filter: str | None = None,
-        student_uid: str | None = None,
     ) -> Result[list[ReviewQueueItem]]:
         """
         Get teacher's pending review queue.
@@ -134,55 +161,59 @@ class TeacherReviewService:
         share with the group never queues.
 
         This is THE needs-review rule: the per-student page's Needs Review
-        section calls this same method with ``student_uid`` set, so the queue
-        and the student page always agree on what awaits review. Asked for
-        ``revision_requested`` it is the Waiting rule: an entry stays only while
-        the revision answering it is still to do (``get_review_queue_by_groups``).
+        section reads the same rows for the student's own entries
+        (``get_review_queue_for_student_entries``), so the queue and the student
+        page always agree on what awaits review. Asked for ``revision_requested``
+        it is the Waiting rule: an entry stays only while the revision answering
+        it is still to do (``get_review_queue_by_groups``).
 
         Args:
             teacher_uid: Teacher UID
             status_filter: Optional single-status filter (e.g., "submitted").
                 Defaults to ``REVIEWABLE_ENTRY_STATUSES`` when ``None``.
-            student_uid: Optional student scope — restricts the queue to
-                entries that student owns.
 
         Returns:
             Result containing list of review items (``ReviewQueueItem`` shape)
         """
         statuses = [status_filter] if status_filter else None
-        result = await self.user_entry_backend.get_review_queue_by_groups(
-            teacher_uid, statuses, student_uid
+        result = await self.user_entry_backend.get_review_queue_by_groups(teacher_uid, statuses)
+        if result.is_error:
+            return Result.fail(result)
+        return Result.ok(_review_queue_items(result.value))
+
+    async def get_review_queue_for_student_entries(
+        self,
+        teacher_uid: str,
+        student_uid: str,
+        entry_uids: list[str],
+        status_filter: str | None = None,
+    ) -> Result[list[ReviewQueueItem]]:
+        """
+        The review queue's items for the named entries of one student.
+
+        An entry is kept only if the student owns it and it asks this teacher,
+        whatever uids the caller names; from there the items are the queue's
+        own (``get_review_queue``), the same rule for what awaits review and,
+        asked for ``revision_requested``, for what waits for a resubmission.
+        The student page names the entries its list holds
+        (``get_student_submissions``). No uid reads nothing.
+
+        Args:
+            teacher_uid: Teacher UID
+            student_uid: The student whose entries are named
+            entry_uids: The entries to read
+            status_filter: Optional single-status filter, as ``get_review_queue``
+
+        Returns:
+            Result containing list of review items (``ReviewQueueItem`` shape)
+        """
+        statuses = [status_filter] if status_filter else None
+        result = await self.user_entry_backend.get_review_queue_for_student_entries(
+            teacher_uid, student_uid, entry_uids, statuses
         )
         if result.is_error:
             return Result.fail(result)
-
-        # Remap backend keys (entry_uid, exercise_title) to the ReviewQueueItem
-        # public shape (submission_uid, exercise_name) — the one surface UI
-        # consumers (ui/teaching/types.queue_item_from_dict) read.
-        # boundary: neo4j-rows — heterogeneous dict columns vary per query
-        # (execute_query's own return type); viewed as dict[str, Any] so the typed
-        # literal below builds without per-value casts.
-        records: list[dict[str, Any]] = result.value
-        items: list[ReviewQueueItem] = [
-            {
-                "submission_uid": record["entry_uid"],
-                "title": record["title"],
-                "status": record["status"],
-                "entity_type": record["entity_type"],
-                "submitted_at": record["submitted_at"],
-                "student_uid": record["student_uid"],
-                "student_name": record["student_name"],
-                "exercise_uid": record["exercise_uid"],
-                "exercise_name": record["exercise_title"],
-                "revision": record.get("revision"),
-                "due_date": record["due_date"],
-                "original_filename": record.get("original_filename"),
-                "feedback_count": record["feedback_count"],
-            }
-            for record in records
-        ]
-
-        return Result.ok(items)
+        return Result.ok(_review_queue_items(result.value))
 
     async def submit_report(
         self,

@@ -16,11 +16,10 @@ status (a reviewed rev 2 still retires the pending rev 1). Collapse is
 per-lineage: another student's copy of the same exercise, and entries in no
 lineage at all, must never be swallowed.
 
-The queue query is also THE needs-review rule for the per-student page
-(feedback-loop UX arc C2): scoped by ``student_uid`` it feeds the student
-page's Needs Review bucket, so the two surfaces read one collapse rule and
-can never drift apart — the drift WAS the bug (the per-student query had no
-collapse and listed superseded copies the queue correctly dropped).
+The queue's rule is also THE needs-review rule for the per-student page: the
+student page's buckets read the queue's rows for the student's own entries
+(``get_review_queue_for_student_entries``, the queue's one tail text), so the
+two surfaces read one collapse rule and can never drift apart.
 
 Run against a real Neo4j: the collapse resolves against persisted
 ``FULFILLS_EXERCISE {revision}`` edges, which a mocked backend would only
@@ -286,14 +285,31 @@ async def seeded(clean_neo4j, neo4j_driver) -> None:
         )
 
 
+async def _owned_entries(review_service: TeacherReviewService, student_uid: str) -> list[str]:
+    """Every entry the student owns, whatever it asks: the read keeps those that ask TEACHER."""
+    rows = await review_service.user_entry_backend.execute_query(
+        "MATCH (:User {uid: $student})-[:OWNS]->(entry:Entity:UserEntry) RETURN entry.uid AS uid",
+        {"student": student_uid},
+    )
+    assert rows.is_ok, rows
+    return [str(row["uid"]) for row in rows.value]
+
+
 async def _queue_uids(
     review_service: TeacherReviewService,
     student_uid: str | None = None,
     status_filter: str | None = None,
 ) -> set[str]:
-    result = await review_service.get_review_queue(
-        TEACHER, status_filter=status_filter, student_uid=student_uid
-    )
+    """The queue's rows: TEACHER's whole queue, or the rows for every entry one student owns."""
+    if student_uid is None:
+        result = await review_service.get_review_queue(TEACHER, status_filter=status_filter)
+    else:
+        result = await review_service.get_review_queue_for_student_entries(
+            TEACHER,
+            student_uid,
+            await _owned_entries(review_service, student_uid),
+            status_filter=status_filter,
+        )
     assert result.is_ok, f"queue read failed: {result}"
     items: list[ReviewQueueItem] = list(result.value)
     listed = [item["submission_uid"] for item in items]
@@ -473,7 +489,7 @@ class TestCollapseSurvivesExerciseDeletion:
 
 
 class TestStudentScopedQueue:
-    """``student_uid`` narrows the queue to one student without changing the rule."""
+    """The queue's rows for one student's entries narrow the queue without changing the rule."""
 
     async def test_scope_partitions_the_unscoped_queue(self, review_service, seeded) -> None:
         s1_uids = await _queue_uids(review_service, student_uid=STUDENT_1)
@@ -728,7 +744,9 @@ class TestOneRowPerEntry:
     async def test_the_student_scoped_queue_lists_each_entry_once(
         self, review_service, seeded_second_class
     ) -> None:
-        result = await review_service.get_review_queue(TEACHER, student_uid=STUDENT_1)
+        result = await review_service.get_review_queue_for_student_entries(
+            TEACHER, STUDENT_1, await _owned_entries(review_service, STUDENT_1)
+        )
         assert result.is_ok, f"queue read failed: {result}"
         listed = [item["submission_uid"] for item in result.value]
         assert sorted(listed) == sorted([S1_REV2, S1_LONE, S1_EX2_REV1])
