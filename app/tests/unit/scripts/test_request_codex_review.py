@@ -1208,6 +1208,17 @@ class TestWhatIsReviewed:
         assert not present(dropped)
         assert not present(local)
 
+    def test_no_template_directory_is_copied_into_the_review_copy(self, rig: Rig) -> None:
+        # The caller's environment names a git template directory holding a file.
+        template = rig.tmp / "user-template"
+        (template / "info").mkdir(parents=True)
+        (template / "info" / "planted").write_text("from the user's template\n")
+        rig.configure(mode="hang")
+        assert rig.run("1", GIT_TEMPLATE_DIR=str(template)).returncode == 3
+        copy = rig.run_dir() / "git"
+        assert (copy / "objects").is_dir()
+        assert list(copy.rglob("planted")) == []
+
     def test_nothing_is_fetched_into_the_repository(self, rig: Rig) -> None:
         fetch_head = rig.repo / ".git" / "FETCH_HEAD"
         fetch_head.write_text("the developer's own fetch\n")

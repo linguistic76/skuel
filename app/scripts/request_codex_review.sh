@@ -396,7 +396,9 @@ prepare_tree() {
     && objects="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/objects" \
     && [[ -n "$url" && -d "$objects" ]] \
     || { echo "✗ cannot read the repository's origin or its object directory" >&2; return 1; }
-  if ! { mkdir -p "$DIR/git" && rgit init --quiet --bare . \
+  # No template directory (GIT_TEMPLATE_DIR, or one a git config names) is
+  # copied into what the reviewer may read.
+  if ! { mkdir -p "$DIR/git" && rgit init --quiet --bare --template= . \
          && printf '%s\n' "$objects" > "$DIR/git/objects/info/alternates"; } >/dev/null 2>&1; then
     echo "✗ could not create the review copy's repository in $DIR" >&2
     remove_review_copy "$DIR"

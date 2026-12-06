@@ -83,32 +83,17 @@ invariants — keep comments focused on real, high-priority risks.
   laptop: `app/scripts/request_codex_review.sh <PR#>`. A PR opened by a cloud session is
   reviewed the same way, by its number, from the laptop.
 - **Codex** is the Codex CLI on the laptop, signed in to the business workspace, on its
-  top model at reasoning `max` (the script names both once and checks them against the
-  CLI's catalog, `codex debug models`). It reviews the PR's fetched head
-  (`refs/pull/<N>/head`) against `origin/<base>`, whatever the laptop's own checkout
-  holds, with this file as its guidelines, in a worktree of a private repository outside
-  the repository, fetched into and holding only what those two refs reach (the checkout
-  runs no git hook and reads no user git configuration; the repository's own git
-  directory, its config and its other objects are never readable, and nothing is
-  fetched into it) — under a clean environment whose PATH holds only absolute entries,
-  without the user's CLI configuration or rules, with the account's connected apps
-  turned off, and a read sandbox narrowed to that worktree, the private repository, the
-  system tools and the CLI's own files (no other part of the home directory, no
-  credentials). Its verdict is read from the CLI's session record, never from its
-  prose, and posted as **one PR comment** whose first line is the marker
-  `<!-- codex-cli-review head=<sha> base=<branch> merge-base=<sha> model=… effort=…
-  … digest=… -->`; a verdict the repository's secret scan reports (a credential's
-  format, or a credential name assigned a value) is withheld. A clean verdict is
-  labeled by the script, only while the PR still has the head, base and merge base it
-  reviewed.
+  top model at reasoning `max`. It reviews the PR's head against its base by number,
+  whatever the laptop's own checkout holds, with this file as its guidelines. How the
+  review is isolated is stated once, in the script's header ("What it defends, and what
+  it does not"). Its verdict is read from the CLI's session record and posted as **one
+  PR comment** whose first line is the marker `<!-- codex-cli-review head=<sha> … -->`;
+  a clean verdict is labeled by the script.
 - **Do not post `@codex review`** — nor write the handle anywhere in a PR's body or
   comments, even in a code span: the hosted Codex reviewer (`chatgpt-codex-connector`)
   answers any mention, with a second review, on a model nobody chose, that no script
-  reads and the gate ignores (or, with no cloud environment, a request to create one).
-  The review script's comment puts a zero-width space after every `@`, so a verdict
-  that quotes the handle summons nothing. Whether to disconnect the hosted reviewer is Mike's call
-  (its dashboard, `chatgpt.com/codex/cloud/settings/code-review`, where auto-review is
-  OFF).
+  reads and the gate ignores. Whether to disconnect it is Mike's call (its dashboard,
+  `chatgpt.com/codex/cloud/settings/code-review`, where auto-review is OFF).
 - **Codex is ADVISORY — not authoritative.** Treat its findings as input; Claude /
   the LLM arbitrates what is actually correct (consider, then accept *or reject*).
   ⚠️ Codex sometimes reasons from this repo's *prior* configuration (e.g. asserting a
