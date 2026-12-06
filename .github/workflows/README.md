@@ -1,7 +1,7 @@
 # GitHub Actions Workflows & PR Reviewers
 
 This directory holds SKUEL's CI. It also documents the **two AI reviewers**
-(Kodus and Codex) that run on PRs but are configured outside these YAMLs.
+(Codex and Kodus) that review PRs but are configured outside these YAMLs.
 
 ## Who runs on a PR
 
@@ -17,32 +17,23 @@ This directory holds SKUEL's CI. It also documents the **two AI reviewers**
 | **JS Tests** | Job in `ci.yml` | This repo | ✅ status check | When `app/static/js/**`, `app/tests/js/**`, `package*.json`, or `vitest.config.mjs` change — vitest (jsdom) over `static/js/`, same as `./dev test-js` locally |
 | **Generate Metrics** | Job in `ci.yml` | This repo | ✅ status check (skipped on PRs) | Push to `main` only |
 | **Kody** (`kody-ai[bot]`) | Kodus AI code review | **`kodus-config.yml`** (repo root) + app.kodus.io | ✅ "Code Review Skipped" check when not summoned; "Code Review Completed" check (conclusion `success`) **+ a PR review only on findings** (CHANGES_REQUESTED) when summoned — a clean run posts NO review object; the check-run success is its verdict signal | **On-demand only** — `@kody start-review`, first review and follow-ups (auto-review toggle OFF, 2026-05-25). The file is ignored unless the repo's `kodusConfigFileOverridesWebPreferences` is ON in app.kodus.io — see the dashboard steps below. |
-| **Codex Auto-Review** | Job in `codex-review.yml` | This repo | Posts the `@codex review` comment (no status check) | ⏸️ **DISABLED** — comment-bot trigger off (cosmetic-only: a bot-posted `@codex review` draws only the "create a Codex account" prompt; see below) |
-| **Codex** (`chatgpt-codex-connector[bot]`) | OpenAI Codex AI review | **`AGENTS.md`** (repo root) + dashboard | ⚠️ **PR reviews only — NOT a status check** | **On-demand only** — manual `@codex review` from a human account (auto-review OFF, 2026-05-25: dashboard "Personal auto review preferences" off + repo "Follow personal preferences") |
-| **Codex Review Gate** | `codex-gate.yml` (commit status) | This repo | ✅ status check (**required**) | **Two-tier:** (1) **Python files changed** → RED until `codex-considered` label applied, regardless of whether `@codex review` was posted; (2) **docs/tooling only** → RED only when a human posted `@codex review` and it isn't yet considered. Cleared on new commits. See below. |
+| **Codex review** (`app/scripts/request_codex_review.sh`) | The Codex CLI on the development laptop — the business workspace's top model at reasoning `max` | The script (model and effort named once) + **`AGENTS.md`**, read by the reviewer from the PR's own tree | ⚠️ **One PR comment per head — NOT a status check** (marked `<!-- codex-cli-review head=<sha> … -->`) | **On demand, one review per head** — run from the laptop: `app/scripts/request_codex_review.sh <PR#>` |
+| **Hosted Codex reviewer** (`chatgpt-codex-connector[bot]`) | OpenAI's GitHub connector | Dashboard | PR reviews/comments | **Not used.** Auto-review OFF; it answers only a hand-posted `@codex review` — a second review nobody reads (see below). Do not post one. |
+| **Codex Review Gate** | `codex-gate.yml` (commit status) | This repo | ✅ status check (**required**) | **Two-tier:** (1) **Python files changed** → RED until `codex-considered` label applied; (2) **docs/tooling only** → RED only while a Codex verdict comment (the marker above) is on the PR and not yet considered. Cleared on new commits. See below. |
 | **Strip Codex Footer** | `strip-codex-footer.yml` | This repo | Nothing — edits Codex's own summary comments in place (no status check) | Every PR comment authored by `chatgpt-codex-connector[bot]` — removes the boilerplate "About Codex in GitHub" `<details>` footer. See below. |
 
 ### ⚠️ Codex does not appear in `gh pr checks`
 
-This is by design — the Codex connector posts **PR reviews/comments**, never a
-status check. Its verdict may land as a *review* or as an **issue comment**
-depending on how it was invoked, so a verdict check must scan **both**. Open the
-PR's **Files changed / Conversation** tabs, or run:
+This is by design — the Codex review is a **PR comment** the review script posts
+(one per reviewed head), never a status check; the required **Codex Review Gate**
+is what shows in the checks. Read the verdicts on a PR with:
 
 ```bash
-gh pr view <PR#> --json reviews,comments \
-  -q '(.reviews[], .comments[]) | select(.author.login|test("codex|kody";"i")) | "\(.author.login)\t\(.state // "comment")\t\(.submittedAt // .createdAt)\n\(.body)\n"'
+gh pr view <PR#> --json comments \
+  -q '.comments[] | select(.body|contains("<!-- codex-cli-review ")) | "\(.createdAt)\n\(.body)\n"'
 ```
 
-> ⚠️ **A review has two finding surfaces, and they are independent.** Findings
-> arrive as inline (line-anchored) comments *and* in the review object's own
-> **body** — one review can carry both, or only the body. Measured on #1301: 20
-> inline comments and 1 body-only P1, across 9 reviews of which 8 carried nothing
-> but boilerplate. `request_codex_review.sh` prints both surfaces; a manual check
-> must read both too — the command above prints `.body` for that reason, since a
-> body-only finding otherwise shows as an empty `COMMENTED` review.
-> 
-> Also note that GitHub **re-points an outdated inline comment to a newer SHA** when its line still resolves, so `commit_id` does not tell you when a finding was made — `original_commit_id` does. For staleness, read `subject_type` first: a `"line"` comment with `line: null` is outdated (its line left the diff), but a `"file"` comment has `line: null` **by design** and may be perfectly current — treating null as stale would dismiss a live file-level finding.
+> GitHub **re-points an outdated inline review comment (Kody's) to a newer SHA** when its line still resolves, so `commit_id` does not tell you when a finding was made — `original_commit_id` does. For staleness, read `subject_type` first: a `"line"` comment with `line: null` is outdated (its line left the diff), but a `"file"` comment has `line: null` **by design** and may be perfectly current — treating null as stale would dismiss a live file-level finding.
 
 To confirm which GitHub App owns each *check*:
 
@@ -179,110 +170,58 @@ The PR-side gate is `dep_audit` in `ci.yml` (required, same script). The histori
 Run any of them locally: `./dev test --cov` + `./dev coverage-summary`, `./dev health-mypy`,
 `./dev health` + `./dev bloat`, and `./dev audit-deps`.
 
-## `codex-review.yml`
+## Requesting the Codex review
 
-> ⏸️ **This comment-bot stays DISABLED, and Codex cloud auto-review is also OFF
-> (2026-05-25) — so Codex reviews only on a human `@codex review`.** Two separate
-> things: (1) **This comment-bot trigger** is off: when `@codex review` is posted by
-> `github-actions[bot]`, Codex replies with only the cosmetic "create a Codex
-> account" line and no real review (a bot-posted comment isn't attributed to the
-> connected account), so its `pull_request:` trigger is commented out. (2) Codex
-> **cloud auto-review** (the dashboard feature) is **OFF**: at
-> `chatgpt.com/codex/cloud/settings/code-review` "Personal auto review preferences"
-> is off and `linguistic76/skuel`'s "Auto code review" = **"Follow personal
-> preferences"** (→ off). (It was briefly auto-ON on a paid plan earlier on
-> 2026-05-25, then turned off to consolidate both reviewers to on-demand.) **To turn
-> Codex auto-review back on,** enable the personal toggle or set the repo's "Auto code
-> review" to "Review my PRs".
-
-Historical note (why this workflow exists): across PRs #1–#10 Codex's cloud
-auto-review fired on only **3**, and **6 merged with no Codex review at all** — so
-this workflow was added to post `@codex review` automatically. That turned out
-**not** to yield real reviews: a comment posted by `github-actions[bot]` only
-draws Codex's cosmetic "create a Codex account" reply, not a substantive review
-(confirmed across PRs #12–#15). Hence the trigger is now commented out. Kept for
-re-enablement only.
-
-The bullets below describe the workflow **as it would behave if re-enabled** — the
-`pull_request:` trigger is commented out, so none of it runs today:
-
-- Would trigger on `opened` / `reopened` / `ready_for_review` / `synchronize`.
-- A `sleep 30` + per-PR `concurrency: cancel-in-progress` debounces bursts — a
-  flurry of pushes collapses to one trigger.
-- Job guard `if: github.event_name == 'pull_request' && …draft == false` — runs
-  only on real PR events (skips drafts) and **no-ops on the manual
-  `workflow_dispatch`**, which has no PR/issue context.
-- Uses the built-in `GITHUB_TOKEN` with `pull-requests: write` — enough to
-  **post** the comment (the `issues.createComment` call worked on PR #11), but
-  not enough to **get a review** (next bullet). So "no PAT needed" is true only
-  of posting; a re-enable that actually produces reviews does need one.
-- A bot-authored `@codex review` (this workflow's `GITHUB_TOKEN` →
-  `github-actions[bot]`) yields ONLY Codex's cosmetic "create a Codex account"
-  line and **no real review** — a bot comment isn't attributed to the connected
-  account. That's why the trigger stays disabled; a *human*-authored
-  `@codex review` is the working path (see next section).
-
-## Manually requesting a Codex review (the reliable recipe)
-
-Codex auto-review is **off**, so a manual `@codex review` is now the **only** way to
-get a Codex review (and the way to re-review after pushing more commits). What makes
-the manual call reliable is **who authors the comment**: a bot (`github-actions[bot]`) draws only
-the cosmetic "create a Codex account" reply, while the **connected human account**
-(`linguistic76`) gets a real review. The `gh` CLI posts as your authenticated
-account, so the dependable trigger — equivalent to posting it in the web UI — is:
+Every PR gets **one Codex review per head**, run from the development laptop:
 
 ```bash
-gh pr comment <PR#> --body "@codex review"   # authored as linguistic76 (a User) → real review
+# from the repo root (from app/, drop the leading app/)
+app/scripts/request_codex_review.sh <PR#> 540
+app/scripts/request_codex_review.sh <PR#> 540 --resume   # on exit 3: the same review, still running
 ```
 
-Verified on **PR #43** (2026-05-25): Codex replied with a substantive verdict
-plus the connected-account "About Codex" footer (not the cosmetic prompt).
-**Reading the result:** a substantive verdict — findings, or "Didn't find any
-major issues" — means it worked; a "create a Codex account / connect to github"
-reply with no verdict means it's off, disconnected, or weekly-usage-limited.
-(Codex also appends an "About Codex in GitHub" footer to every summary, but
-`strip-codex-footer.yml` removes it moments after posting — so don't read the
-footer's *absence* as the cosmetic-reply failure mode; the verdict is the signal.
-The original footer stays visible in the comment's edit history.)
+The script reviews the PR **by its number**: it fetches `refs/pull/<N>/head`, refuses
+unless that is GitHub's head sha, and reviews it in a detached worktree under
+`~/.local/state/skuel/codex-review/pr-<N>/<head>/` against `origin/<base>` — whatever
+branch or edits the laptop's own checkout holds. A PR a cloud session opened is reviewed
+the same way. The CLI runs detached (a review at `max` takes about twenty minutes), under
+a clean environment and a read sandbox narrowed to the worktree, the repository's git
+directory, the system tools and the CLI; the script checks that sandbox before each
+launch and refuses to launch if it can see a credential path or the repository's
+working tree. The verdict comes from the
+CLI's session record, checked for the model, effort, target and sandbox asked for; the
+script posts it as one comment (findings with repository-relative paths; on a clean
+verdict the consideration line too) and labels a clean verdict through
+`apply_codex_considered.sh`. It prints the account's two usage windows before the launch
+and after the run. Exits: 0 clean, 2 findings, 3 still running (`--resume` keeps waiting
+on the same review), 1 anything else. **AGENTS.md § Triggering a review** is the
+contract.
 
-> ⚠️ **That footer is not a statement of this repo's configuration.** It lists
-> "Open a pull request for review" among the triggers on *every* Codex summary —
-> identical boilerplate whatever the account's auto-review setting is (which is
-> why `strip-codex-footer.yml` deletes it). Read it as "Codex supports these
-> triggers", not "these triggers are enabled here". The repo's own behaviour is
-> the authority, and it says otherwise: across #949,
-> #957, #959, #960, #961 and #962, **no Codex review has ever appeared on PR
-> open** — every one followed a human `@codex review` by 2–5 minutes. #962 is a
-> clean control: opened with all checks running, it drew nothing until summoned.
-> Mistaking a capability list for a configuration is how the `codex-review.yml`
-> header went stale for ~2.5 months.
+### A hand-posted `@codex review`
 
-Optional — confirm the trigger comment was authored by a **User**, not a bot
-(the whole reliability hinge):
+Don't. The hosted reviewer (`chatgpt-codex-connector[bot]`, auto-review OFF) still answers
+a `@codex review` posted by a person: a second review, on a model nobody chose, that the
+script never reads and the gate does not count. `strip-codex-footer.yml` still
+de-boilerplates what it posts. Whether to disconnect the hosted reviewer is Mike's call.
 
-```bash
-gh pr view <PR#> --json comments \
-  -q '[.comments[]|select(.body|test("@codex review"))]|last|.author.login'
-# want: linguistic76 (a User account) — NOT github-actions[bot] (cosmetic-only)
-```
+## Codex Review Gate (`codex-gate.yml`) — mandatory on Python PRs, on a posted review for docs/tooling
 
-## Codex Review Gate (`codex-gate.yml`) — mandatory on Python PRs, on-request for docs/tooling
-
-Codex posts reviews/comments but **never a status check**, so it can't itself be
+The Codex review is a PR comment, **never a status check**, so it can't itself be
 required in branch protection. `codex-gate.yml` bridges that with the required
 status **`Codex Review Gate`**, operating in **two tiers**:
 
 **Tier 1 — Python files changed (app code):**
-- Gate is 🔴 **RED** immediately when the PR opens, regardless of whether `@codex review`
-  was posted.
+- Gate is 🔴 **RED** immediately when the PR opens.
 - Clears to 🟢 **GREEN** only when the **`codex-considered`** label is applied.
-- Run `app/scripts/request_codex_review.sh <PR#>` to summon Codex and wait for its verdict —
-  in a bounded foreground call on the development laptop (`… <PR#> 540`), then
-  `… <PR#> 540 --resume` to keep waiting without a second summon (PR_WORKFLOW.md step 5).
+- Run `app/scripts/request_codex_review.sh <PR#>` to review the head and wait for the
+  verdict — in a bounded foreground call on the development laptop (`… <PR#> 540`), then
+  `… <PR#> 540 --resume` to keep waiting on the same review (PR_WORKFLOW.md step 5).
 
 **Tier 2 — Docs/tooling only (no `.py` files):**
-- A PR with **no `@codex review` request** → 🟢 **GREEN automatically** (no friction).
-- Once a **human posts `@codex review`** → 🔴 **RED** until `codex-considered` is applied.
+- A PR with **no Codex verdict comment** → 🟢 **GREEN automatically** (no friction).
+- Once the review script posts a verdict (a comment by a User carrying
+  `<!-- codex-cli-review `) → 🔴 **RED** until `codex-considered` is applied. A
+  hand-posted `@codex review` does not count.
 
 **Both tiers:** A **new commit (`synchronize`) auto-removes the label**, so changed
 code must be re-considered.
@@ -296,25 +235,21 @@ code must be re-considered.
 > stripped). If labeling by hand, re-check the label + gate status immediately
 > before merging.
 
-(Codex auto-review is off, so there are no ambient auto-reviews. If you ever re-enable
-dashboard auto-review, those auto-reviews stay advisory and **do not gate** — only an
-explicit `@codex review` does.)
+**Codex is advisory** — the gate requires the review was *considered*, never that it
+was *agreed with*. Claude (the LLM) arbitrates what's actually true. To clear it:
 
-**Codex is advisory** — the gate requires the requested review was *considered*,
-never that it was *agreed with*. Claude (the LLM) arbitrates what's actually true.
-To gate a PR on Codex and clear it:
-
-1. `gh pr comment <PR#> --body "@codex review"` (as your account → a real review).
-2. Read the review; post a short **"Codex consideration"** comment — what you
-   accept / reject and why.
+1. `app/scripts/request_codex_review.sh <PR#>` — a clean verdict is posted and labeled
+   by the script (its comment carries the consideration line); stop here.
+2. On findings, fix each or answer it in a short **"Codex consideration"** comment —
+   what you accept / reject and why.
 3. Apply the label race-safely: `app/scripts/apply_codex_considered.sh <PR#>`
    (waits out in-flight gate runs and confirms the gate goes green; plain
    `gh pr edit <PR#> --add-label codex-considered` can be silently race-stripped
    by a gate run queued from the last push).
 
-The label is the auditable record that steps 1–2 happened. **Implementation note:**
+The label is the auditable record that the review was read and considered. **Implementation note:**
 the gate is a **commit status** (not a job check-run) so the `issue_comment`
-trigger can update it on the PR head SHA — an issue_comment check-run wouldn't
+trigger (the verdict comment) can update it on the PR head SHA — an issue_comment check-run wouldn't
 attach to the PR commit, but a posted status does. **Caveat:** `main` keeps
 admin-bypass (`enforce_admins=false`), so a RED gate is a strong, visible signal +
 audit trail, not an unbreakable lock — fitting "truth rests with Claude, who clears
@@ -332,20 +267,22 @@ the API. This workflow fires on each PR comment authored by
 `chatgpt-codex-connector[bot]` and edits the comment in place, removing just
 that block.
 
-What it deliberately leaves alone: the verdict line (the clean-signature grep
-in `request_codex_review.sh` reads it), the `**Reviewed commit:**` line, and
+The hosted reviewer posts only when someone hand-posts `@codex review` (which the
+docs say not to do); the review script never reads what it posts. What the strip
+deliberately leaves alone: the verdict line, the `**Reviewed commit:**` line, and
 inline review comments (their one-line "Useful? React with 👍 / 👎." footer).
 It cannot loop: it triggers on `created` only, and a stripped comment no longer
 contains the marker. It cannot affect the Codex Review Gate: `codex-gate.yml`
-scans only *human*-authored comments for `@codex review` (bot comments are
-excluded there precisely because this footer contains that literal string).
-The pre-edit body remains in the comment's edit-history dropdown.
+counts only *User*-authored comments carrying the review script's
+`<!-- codex-cli-review ` marker. The pre-edit body remains in the comment's
+edit-history dropdown.
 
 ## Verifying / re-enabling a reviewer
 
-To confirm a reviewer actually runs — after re-enabling Codex, changing config,
-or any "is it working?" doubt — open a throwaway PR, read what the reviewer posts,
-then close it. A verdict can be a *review* or an *issue comment*, so scan both.
+**Codex:** `codex debug models` must list the model the script names, with the effort it
+names (the script checks both and exits 1 naming them); then run the script on a
+throwaway PR and read the comment it posts. **Kody:** open a throwaway PR, summon it,
+read what it posts, then close the PR.
 
 ```bash
 # 1. Throwaway PR with a trivial diff
@@ -357,28 +294,29 @@ gh pr create --base main --head test/reviewer-check \
   --title "test: reviewer connectivity (throwaway — will be closed)" \
   --body "Throwaway. Will be closed; do not merge."
 
-# 2. After ~1-2 min, read what Kody / Codex posted (reviews AND comments)
+# 2. Review it: Codex from the laptop, Kody by its summon
+app/scripts/request_codex_review.sh <PR#> 540
+gh pr comment <PR#> --body "@kody start-review"
 gh pr view <PR#> --json reviews,comments \
-  -q '(.reviews[], .comments[]) | select((.author.login//"")|test("codex|kody|kodus";"i")) | "[\(.author.login)] \(.state // "comment"): \(.body | split("\n")[0])"'
+  -q '(.reviews[], .comments[]) | select(((.author.login//"")|test("kody|kodus";"i")) or (.body|contains("<!-- codex-cli-review "))) | "[\(.author.login)] \(.state // "comment"): \(.body | split("\n")[0:2] | join(" "))"'
 
 # 3. Clean up — the PR never merges
 gh pr close <PR#> --delete-branch
 ```
 
-Reading the result: a Codex "create a Codex account / connect to github" reply
-with **no substantive review following** means it's off, usage-limited, or
-disconnected — not live. A real review (or Kody's "Code Review Complete") means
-it's working.
+A Codex CLI refusal (sign-in, usage limit) is the script's exit 1 with the CLI's own
+lines — a stop for Mike, not something to work around. A Kody "Code Review Complete"
+check means Kody is working.
 
 ## Branch protection (`main`)
 
 Classic protection: **require a PR + two green checks ("CI Gate" and "Codex
-Review Gate"); no human approval required; admins can bypass.** As of 2026-05-25
-**neither AI reviewer auto-runs** — both are on-demand (`@codex review` /
-`@kody start-review`), and **CI Gate is the only automatic gate**. Codex posts no
-status check of its own; the required **`Codex Review Gate`** (see above) passes
-automatically unless someone posts `@codex review`, in which case it stays red until
-that review is considered (`codex-considered` label). Kody runs in request-changes
+Review Gate"); no human approval required; admins can bypass.** **Neither AI reviewer
+runs on its own** — the Codex review is the laptop's script, Kody is
+`@kody start-review` — and **CI Gate is the only automatic gate**. The Codex review
+posts no status check of its own; the required **`Codex Review Gate`** (see above) is red
+on a Python PR until `codex-considered`, and on a docs/tooling PR only while a posted
+verdict is unconsidered. Kody runs in request-changes
 mode, so a Kody `CHANGES_REQUESTED` holds the merge when summoned.
 
 ```bash
@@ -393,17 +331,16 @@ gh api -X PUT repos/linguistic76/skuel/branches/main/protection \
 
 ## One-time dashboard steps (cannot live in the repo)
 
-- **Codex:** auto-review is **OFF** (2026-05-25). At
+- **Hosted Codex reviewer:** auto-review is **OFF** (2026-05-25). At
   `chatgpt.com/codex/cloud/settings/code-review`: the "Personal auto review preferences"
   toggle is **off**, and `linguistic76/skuel`'s "Auto code review" = **"Follow personal
   preferences"** (→ off). (The "Personal Review Trigger Preference" dropdown only picks
   *when* auto-review fires — On PR open / On every push / Smart Trigger — it has **no
   "off" option**, so it is *not* the switch; the personal toggle + per-repo setting are.)
-  Codex therefore reviews **only** on a manual `@codex review` (from a human account).
-  The in-repo comment-bot (`codex-review.yml`) stays disabled — a bot-posted
-  `@codex review` is cosmetic-only. To turn auto-review back on, enable the personal
-  toggle or set the repo's "Auto code review" to "Review my PRs". (It was briefly
-  auto-ON on a paid plan earlier on 2026-05-25.)
+  The hosted reviewer therefore answers **only** a hand-posted `@codex review` — which
+  the docs say not to post: the Codex review is the laptop's CLI run
+  (`app/scripts/request_codex_review.sh`). Keep auto-review OFF; whether to disconnect
+  the hosted reviewer altogether is Mike's call.
 - **Kodus:** four dashboard steps at `app.kodus.io`:
   1. ensure a **BYOK** LLM key is configured (Kody can't review without it);
   2. **auto-review is OFF** (2026-05-25) via the **"enable automatic code review"**

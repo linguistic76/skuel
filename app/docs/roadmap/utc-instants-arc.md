@@ -1,6 +1,6 @@
 ---
 title: "UTC Instants Arc — Rulings & Contract"
-updated: 2026-12-05
+updated: 2026-12-06
 status: "active — ruled 2026-09-27; PRs 1–2b ran in the cloud; from PR 3, one local session per row; PR 4 deployed 2026-09-28; PR 5 merged 2026-09-28; PR 6 split, 6a and 6b merged 2026-09-28"
 registered: 2026-09-27
 ruled: 2026-09-27
@@ -1385,17 +1385,19 @@ passes, a docs-only PR marks ADR-089 implemented and moves this document and the
 - **Before the first Codex summon,** sweep every sibling of each change — the same pattern
   elsewhere, the same mechanism one layer up or down — and every comment or doc the change makes
   false; confirm the final commit is the pushed head.
-- **Review and merge** per `docs/development/PR_WORKFLOW.md`: `scripts/request_codex_review.sh
-  <PR#> 540` after the final push (`--resume` keeps waiting on the same head; any push needs a
-  fresh summon); a fix or a reasoned rejection for every finding, then a PR-side consideration
-  note, then `scripts/apply_codex_considered.sh <PR#>` (never a bare label edit), then
+- **Review and merge** per `docs/development/PR_WORKFLOW.md`: the review of a PR is requested from
+  the laptop with `scripts/request_codex_review.sh <PR#>` after the final push (`<PR#> 540`, then
+  `--resume`, keeps waiting on the same head; any push needs a fresh review); a PR opened by a cloud
+  session is reviewed the same way, by its number, and the cloud session hands the number back;
+  nobody posts `@codex review`. A fix or a reasoned rejection for every finding, then a PR-side
+  consideration note, then `scripts/apply_codex_considered.sh <PR#>` (never a bare label edit), then
   `gh pr merge <PR#> --squash --delete-branch` (never `--admin` or `--auto`), confirmed with
   `gh pr view <PR#> --json state,mergeCommit`. The ledger-row commit comes right after the PR is
   opened, before the first summon: a clean verdict labels the PR at once, and any later push drops
   the label. `main` merges only a branch that is up to date with it: when a row's branch falls
-  behind, merge `origin/main` into it, push, and summon Codex again (the push dropped the label). A `@codex <question>`
-  comment is a review trigger, never answered. **The verdict is Codex's** (Mike's rule, 2026-09-16):
-  `@kody start-review` only when Codex answers with its usage-limit reply (the script's exit 2), and
+  behind, merge `origin/main` into it, push, and request the review again (the push dropped the
+  label). **The verdict is Codex's** (Mike's rule, 2026-09-16): `@kody start-review` only when
+  Codex answers with its usage-limit refusal (the script's exit 1, with the CLI's own lines), and
   if Kody cannot complete either, return BLOCKED. `PR_WORKFLOW.md`'s older "summon Kody for anything
   non-trivial" is not this arc's practice; reconciling that text is Mike's call, not a PR's.
   PR 4 is the exception to autonomous merge: it merges in the deploy sitting.
@@ -1566,10 +1568,10 @@ before it merges (strict status checks), so the sitting is prepared while the ap
 
 0. **Merge PR 0b** (this runbook) — the runner follows `origin/main`, so the runbook must be there.
 1. **Connect GitHub as yourself.** Run `/web-setup` from a local Claude Code terminal session: it
-   hands your own `gh` login to cloud sessions. Codex reviews only a `@codex review` posted by a
-   person — the Codex gate counts only summons whose author is a user, and a bot-posted summon gets
-   no review — so a GitHub App connection that posts as a bot would stall the arc at its first
-   summon.
+   hands your own `gh` login to cloud sessions. The review of a PR is requested from the laptop
+   with `scripts/request_codex_review.sh <PR#>`: a PR opened by a cloud session is reviewed the
+   same way, by its number, and the cloud session hands the number back; nobody posts
+   `@codex review`.
 2. **Create a cloud environment** for the repository: network access **Trusted** (the default — do
    not add the AuraDB host); no secrets among its environment variables; this setup script, which
    warms caches:
@@ -1604,8 +1606,9 @@ and `./dev test-js` run (PRs 2a and 3 change pages, and CI checks the committed 
 > from the repository; stop on any stop condition and tell me why in plain words; prepare PR 4 and
 > stop without merging it. Never edit code yourself, and never connect to AuraDB. For this arc you
 > and your subagents are authorized to: create and push the `claude/utc-arc-pr-*` branches and open
-> PRs from them; post `@codex review` summons and consideration notes (through
-> `scripts/request_codex_review.sh`); apply the `codex-considered` label (through
+> PRs from them; hand each PR's number back for its Codex review, which is requested from the
+> laptop with `scripts/request_codex_review.sh <PR#>` (nobody posts `@codex review`); post
+> consideration notes; apply the `codex-considered` label (through
 > `scripts/apply_codex_considered.sh`); update a row's branch from `main` when it falls behind; and
 > squash-merge each row's PR with `gh pr merge --squash --delete-branch` once CI Gate and the Codex
 > Review Gate are green — never `--admin` or `--auto`, and never PR 4. Use `gh`, not the GitHub

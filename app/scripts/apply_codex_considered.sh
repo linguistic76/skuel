@@ -5,12 +5,12 @@
 # request_codex_review.sh contract). This script does NOT check that a verdict
 # exists — it solves a different problem:
 #
-# THE RACE (observed live on #584, 2026-07-10): the Codex Review Gate workflow
-# (.github/workflows/codex-gate.yml) removes `codex-considered` when it processes
-# a `synchronize` event. Workflow runs are queued, not instant — so a gate run
-# still in flight from the LAST push strips the label even when the label was
-# applied AFTER that push. The label then silently vanishes and the gate reads
-# RED at merge time. Re-adding once no runs were in flight stuck fine.
+# THE RACE: the Codex Review Gate workflow (.github/workflows/codex-gate.yml)
+# removes `codex-considered` when it processes a `synchronize` event. Workflow
+# runs are queued, not instant — so a gate run still in flight from the LAST
+# push strips the label even when the label was applied AFTER that push. The
+# label then silently vanishes and the gate reads RED at merge time. Re-adding
+# once no runs are in flight sticks.
 #
 # So the race-safe sequence, all in-script:
 #   1. wait for any in-flight "Codex Review Gate" runs on the PR head SHA to
@@ -147,9 +147,8 @@ while (( ELAPSED < DEADLINE )); do
     echo "  … ${ELAPSED}s / ${DEADLINE}s ($INFLIGHT gate run(s) in flight — label would be race-stripped)" >&2
   else
     # Phase 2: no runs in flight — apply (or re-apply once) the label.
-    # An unreadable label list is NOT a stripped label (same principle as
-    # request_codex_review.sh's rc-4 channel handling) — never spend the
-    # one re-add budget on an API blip.
+    # An unreadable label list is NOT a stripped label: a failed read is not
+    # an empty answer — never spend the one re-add budget on an API blip.
     label_present; LP=$?
     if (( LP == 2 )); then
       echo "  … ${ELAPSED}s / ${DEADLINE}s (label read FAILED — retrying)" >&2

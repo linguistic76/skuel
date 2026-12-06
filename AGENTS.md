@@ -77,19 +77,27 @@ invariants — keep comments focused on real, high-priority risks.
   format (PDF is reserved for finance invoices).
 
 ## Triggering a review
-- **Neither AI reviewer auto-runs — both are on-demand** (2026-05-25). The only thing
-  that runs automatically is the mechanical **CI Gate**. Summon a reviewer by comment:
-  **`@kody start-review`** (gating) and/or **`@codex review`** (advisory) — including for
-  a re-review after pushing more commits. A review you never request never runs, so
-  summon before merging anything non-trivial.
-- **Codex** (`chatgpt-codex-connector`): auto-review is **OFF** (dashboard
-  `chatgpt.com/codex/cloud/settings/code-review` → "Personal auto review preferences" OFF,
-  and repo `linguistic76/skuel` "Auto code review" = "Follow personal preferences", which
-  resolves to off). It reviews **only** on a manual `@codex review`, and posts a PR
-  review/comment — **never a status check**. The `@codex review` must come from a **human
-  account** (e.g. `gh pr comment`, which posts as `linguistic76`) — a bot-posted comment
-  yields only the cosmetic "create a Codex account" prompt, which is why the repo
-  comment-bot (`.github/workflows/codex-review.yml`) stays disabled.
+- **No AI reviewer runs on its own.** What runs automatically is the mechanical
+  **CI Gate** (and the Codex Review Gate below, which checks only that a review was
+  considered). Each PR gets **one Codex review per head**, run from the development
+  laptop: `app/scripts/request_codex_review.sh <PR#>`. A PR opened by a cloud session is
+  reviewed the same way, by its number, from the laptop.
+- **Codex** is the Codex CLI on the laptop, signed in to the business workspace, on its
+  top model at reasoning `max` (the script names both once and checks them against the
+  CLI's catalog, `codex debug models`). It reviews the PR's fetched head
+  (`refs/pull/<N>/head`) in a detached worktree outside the repository, against
+  `origin/<base>`, whatever the laptop's own checkout holds, with this file as its
+  guidelines — under a clean environment and a read sandbox narrowed to that worktree,
+  the repository's git directory, the system tools and the CLI's own files (no other
+  part of the home directory, no credentials). Its verdict is read from the CLI's session record, never
+  from its prose, and posted as **one PR comment** marked
+  `<!-- codex-cli-review head=<sha> model=… effort=… -->`; a clean verdict is labeled by
+  the script.
+- **Do not post `@codex review`.** It starts the hosted Codex reviewer
+  (`chatgpt-codex-connector`): a second review, on a model nobody chose, that no script
+  reads and the gate ignores. Whether to disconnect the hosted reviewer is Mike's call
+  (its dashboard, `chatgpt.com/codex/cloud/settings/code-review`, where auto-review is
+  OFF).
 - **Codex is ADVISORY — not authoritative.** Treat its findings as input; Claude /
   the LLM arbitrates what is actually correct (consider, then accept *or reject*).
   ⚠️ Codex sometimes reasons from this repo's *prior* configuration (e.g. asserting a
@@ -102,31 +110,34 @@ invariants — keep comments focused on real, high-priority risks.
   prove** — the four v2 categories (bug, security, performance, business logic) at
   `high` severity and above, plus the dashboard Kody Rules; it adds no generated PR
   summary.
-- **Waiting on Codex from an agent harness:** the wait lives in
-  `app/scripts/request_codex_review.sh` (portable bash, no harness scheduler). On the
-  development laptop the harness's low-memory guard stops *background* commands on
-  transient memory spikes, and a killed wait loses the poll, not the summon — so wait in a
-  bounded **foreground** call under the harness's tool timeout
-  (`app/scripts/request_codex_review.sh <PR#> 540`) and, on exit 3, keep waiting with
-  `app/scripts/request_codex_review.sh <PR#> 540 --resume`: it posts no new
-  `@codex review`; the script's summons record the head SHA they ask about, and a resumed
-  wait anchors at the oldest summon by the authenticated account for the current head
-  since the last `codex-considered`, and never re-nudges. A plain re-run posts a second summon and anchors at it, so a verdict
-  landing between the two is never read.
-- **Codex Review Gate** (required check, `.github/workflows/codex-gate.yml`) —
-  **scoped to on-request**: a PR with no `@codex review` passes automatically; once a
-  human posts `@codex review`, the gate is **RED** until the review is considered and
-  the **`codex-considered`** label is applied (a new commit clears the label). This
-  makes "the *requested* Codex review was read & considered" an enforced, auditable
-  step. Clear it: read the review → post a short "Codex consideration" note
-  (accept/reject + why) → `app/scripts/apply_codex_considered.sh <PR#>` (race-safe:
-  a gate run still queued from the last push strips a bare `gh pr edit --add-label`;
-  the script drains in-flight runs and confirms the gate goes green).
+- **Waiting on the review from an agent harness:** a review at `max` runs for about
+  twenty minutes, and the script launches it detached, so it outlives the call that
+  started it. Wait in bounded **foreground** calls under the harness's tool timeout:
+  `app/scripts/request_codex_review.sh <PR#> 540`, then, on exit 3,
+  `app/scripts/request_codex_review.sh <PR#> 540 --resume` until it ends. Every call after
+  the first waits on the same review; `--resume` never starts one, and a plain run starts
+  another only when the last attempt left no verdict. Exits: **0** clean (posted,
+  labeled), **2** findings (posted), **3** still running (nothing posted), **1** anything
+  else — a refusal by the CLI prints the CLI's own lines.
+- **A usage-limit refusal goes to Mike.** The script prints the account's two usage
+  windows (5-hour and weekly) before it launches and after the run. The first time the
+  CLI refuses on its usage limit, stop and tell Mike: Kody (`@kody start-review`) is the
+  fallback he can call, never a silent one, and `@codex review` is never the fallback.
+- **Codex Review Gate** (required check, `.github/workflows/codex-gate.yml`), two tiers:
+  a PR that changes Python files is **RED** until the **`codex-considered`** label is
+  applied; a PR with no Python files passes unless a Codex verdict comment (the marker
+  above) is on it and not yet considered. A new commit clears the label. Clear it: a
+  clean verdict is labeled by the review script; on findings, fix each or answer it in a
+  short PR-side "Codex consideration" note (accept/reject + why), then
+  `app/scripts/apply_codex_considered.sh <PR#>` (race-safe: a gate run still queued from
+  the last push strips a bare `gh pr edit --add-label`; the script drains in-flight runs
+  and confirms the gate goes green).
 - **Required checks on `main`:** **CI Gate** (mechanical — tests/types/lint/cypher/
   route-audit) **and Codex Review Gate**. `main` keeps admin-bypass.
-- To change a reviewer's auto-behavior, flip its **dashboard** toggle (Codex: the
-  settings URL above — "Personal auto review preferences" / the per-repo "Auto code
-  review"; Kody: app.kodus.io "enable automatic code review"). Kodus ignores the
+- To change a reviewer's auto-behavior, flip its **dashboard** toggle (the hosted
+  Codex reviewer: the settings URL above — "Personal auto review preferences" / the
+  per-repo "Auto code review", both OFF; Kody: app.kodus.io "enable automatic code
+  review"). Kodus ignores the
   committed `kodus-config.yml` entirely unless the repository setting
   `kodusConfigFileOverridesWebPreferences` is ON in app.kodus.io; only then is the
   file (read from `main`) merged over the dashboard values. Keep the dashboard toggle

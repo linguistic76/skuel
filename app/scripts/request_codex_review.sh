@@ -1,94 +1,71 @@
 #!/usr/bin/env bash
-# Request a Codex review on a PR and wait for the verdict — patiently, in-script.
+# Review a pull request with the Codex CLI on this machine — one review per head
+# — and record its verdict on the PR.
 #
-# DESIGN: harness-agnostic. SKUEL must drive Codex from any agent / LLM / harness
-# (Claude Code, OpenCode, …), so ALL the waiting lives in this portable bash
-# primitive — never in a harness-specific scheduler (e.g. Claude Code's
-# ScheduleWakeup). Any caller just runs the script and gets a verdict or a clean
-# "still pending". How a harness INVOKES it (foreground, or backgrounded so the
-# agent stays free) is the caller's concern, not the workflow's.
-#
-# WHY THIS SHAPE (lesson from #317, 2026-06-16): the prior version assumed
-# "healthy Codex answers in ~90s; waiting longer buys nothing" and, on timeout,
-# AUTO-APPLIED `codex-considered` as an "outage protocol". Both were wrong:
-#   - Codex answered in ~13m 41s on #317 — ~4.7min AFTER the old script gave up.
-#     So the deadline was structurally shorter than Codex's real latency, and a
-#     normal-but-slow review got mislabeled an "outage".
-#   - Worse, auto-labeling on timeout asserts "a verdict was considered" when
-#     NOTHING was read — defeating the gate. It nearly merged a PR past a real
-#     P2 finding Codex delivered minutes later.
-# So now: wait long enough to actually catch Codex (default 20min), and NEVER
-# apply the label without a real verdict. The label means a human/agent READ a
-# verdict and decided — not that a timer expired.
-#
-# Verdict channels (poll ALL every interval, and PRINT every one that fires):
-#   - inline review comments (SHA-anchored)             = FINDINGS
-#   - the BODY of a submitted review                    = FINDINGS
-#   - plain issue comment matching the clean signature  = CLEAN
-#   - any other Codex issue comment                     = READ-it (rc 2)
-#   - EXCEPT the review-status widget                   = PENDING, never a verdict
-#
-# The status widget is one issue comment Codex posts the moment it is summoned
-# (marker `<!-- codex-pull-request-review-summary -->`) and then EDITS in place:
-# a table whose Status cell moves from "Running" to "Completed". It carries no
-# findings and no clean signature in either state — the verdict arrives on the
-# channels above, and can land minutes after the widget — so it is filtered out
-# of the issue-comment channel by its marker: it can neither clean nor "find".
-#
-# The first two are INDEPENDENT surfaces and a finding can arrive on either, so
-# every channel the verdict COUNTS is also PRINTED. Counting one without printing
-# it is worse than not reading it: the reader is told findings exist and shown a
-# different set. (Incident: #1301.)
-#
-# Outcomes:
-#   - clean    -> post consideration note + apply `codex-considered`, exit 0
-#   - findings -> print them, exit 2 (read; address or write an accept/reject
-#                 consideration note; then apply the label deliberately)
-#   - timeout  -> gate stays RED, exit 3, NO label. Re-run to keep waiting. If
-#                 Codex is genuinely down and you must proceed, applying the
-#                 label is a DELIBERATE call — add a note saying so.
-#   - unreadable window (zero successful channel reads) -> exit 1, NO label.
-#
-# All gh calls go through a retry wrapper with an explicitly captured token —
-# GitHub auth incidents (2026-06-10) showed per-call 401 flapping that a single
-# retry usually clears.
-#
-# RESUMING (--resume): a wait that dies — the harness stops it, the terminal
-# goes away — loses the poll, not the summon. Re-running plainly would post a
-# SECOND `@codex review` and anchor its window at that second comment, so a
-# verdict landing between the two is never read. `--resume` posts nothing.
-# Every summon this script posts records the head SHA it asks about
-# (`<!-- codex-summon head=<sha> -->`, invisible in the rendered PR), and a
-# resumed wait anchors at the OLDEST summon by the authenticated user FOR THE
-# CURRENT HEAD since the last `codex-considered` labeling. A verdict is about a
-# SHA: a summon for another head reviewed other code, whatever its date (commit
-# dates are supplied by the commit — a force-push of an older commit carries an
-# older date — so no timestamp can stand in for the SHA), and a considered
-# verdict closes its cycle (the label event's time is the server's, not the
-# commit's). Oldest, never newest: a verdict lands on whichever summon Codex
-# answers, and anchoring at the first one reads it wherever it lands — after
-# the summon, after the halfway re-nudge, or between the two. Codex's own
-# activity is deliberately not consulted: a verdict that landed just before a
-# re-nudge would otherwise make the re-nudge look like the unanswered one, and
-# every resumed poll would filter that verdict out. A summon posted by hand or
-# without the marker is not resumable — run plainly to summon.
-# The deadline is per call, from now, so the recommended shape on a
-# memory-bounded machine — a bounded FOREGROUND call under the harness's tool
-# timeout, re-run with --resume until a verdict — is
-# `scripts/request_codex_review.sh <PR#> 540` then
-# `scripts/request_codex_review.sh <PR#> 540 --resume`, as many times as needed.
-# A resumed wait never re-nudges (the summon is on the PR — the operator can
-# see it; a fresh summon is a plain run, deliberately).
+# What it does, in order:
+#   1. Checks the CLI's catalog (`codex debug models`) offers REVIEW_MODEL at
+#      REVIEW_EFFORT; exits 1 naming both if it does not.
+#   2. Reads the PR (open, head sha, base branch) and locks the PR's state
+#      directory, $XDG_STATE_HOME/skuel/codex-review/pr-<N>/ (default
+#      ~/.local/state/…), which must lie outside the repository.
+#   3. Stops a review still running for an OLDER head of the same PR, and says so.
+#   4. Decides by the state of <state dir>/<head>/:
+#        no run              -> launch one (`--resume` launches nothing: exit 1)
+#        running             -> wait for it; never a second review of one head
+#        ended with verdict  -> post it (once), label it if clean
+#        ended, no verdict   -> a plain run sets the attempt aside and launches
+#                               again; `--resume` exits 1 with the reason
+#   5. Launches the review detached (setsid), so it outlives this call: a
+#      detached worktree of the fetched PR head (refused unless it is GitHub's
+#      head sha), reviewed against origin/<base>, under a clean environment and a
+#      read sandbox narrowed to the worktree, its git directory, the system tools
+#      and the CLI itself. Before launching, the same sandbox is run once without
+#      a model (`codex sandbox`) to prove it can read the worktree's history and
+#      cannot see the credentials listed in DENIED_PATHS.
+#   6. Prints the account's two usage windows (5-hour and weekly) before the
+#      launch, from the newest session record ("last known"), and after the run,
+#      from the run's own record. It never decides anything on them.
+#   7. Waits up to the deadline. A run still going is exit 3 with nothing posted;
+#      `--resume` keeps waiting on the same review.
+#   8. Reads the verdict from the CLI's session record (ExitedReviewMode's
+#      review_output), never from its prose, after checking the record names the
+#      model, effort, target and sandbox this script asked for. Anything it does
+#      not recognise is exit 1, naming the field or record it could not find.
+#   9. Posts one comment per verdict, built from the record: a marker line
+#      (`<!-- codex-cli-review head=<sha> … -->`, which the Codex Review Gate
+#      reads), the findings with repository-relative paths, and on a clean
+#      verdict the consideration line; then a clean verdict is labeled through
+#      apply_codex_considered.sh.
 #
 # Usage:
 #   scripts/request_codex_review.sh <pr-number> [deadline-seconds] [--resume]
+# A review at reasoning `max` runs for about twenty minutes. Where one tool call
+# is capped at ten (this laptop's agent harness), run `<PR#> 540`, then
+# `<PR#> 540 --resume` until it ends: every call after the first waits on the
+# same review.
 #
-# Exit codes: 0 clean (labeled) | 2 findings (read, not labeled)
-#             3 timeout/pending (NOT labeled, gate stays red) | 1 usage / unreadable
+# Exit codes: 0 clean (posted, labeled) | 2 findings (posted, not labeled)
+#             3 still running (nothing posted) | 1 anything else: usage, a
+#             refusal by the CLI (its own lines are printed), no verdict, an
+#             unreadable record, the head moved, the label not confirmed green
+#
+# Environment: CODEX_REVIEW_MODEL / CODEX_REVIEW_EFFORT override the model and
+# effort for a deliberate one-off and for the unit tests; CODEX_POLL_INTERVAL
+# (seconds) is for the unit tests; XDG_STATE_HOME and CODEX_HOME are read as
+# their owners define them.
 
 set -uo pipefail
 
 REPO="linguistic76/skuel"
+REVIEW_MODEL="${CODEX_REVIEW_MODEL:-gpt-6.2-astra}"
+REVIEW_EFFORT="${CODEX_REVIEW_EFFORT:-max}"
+# The named permissions profile the review runs under (see review_args).
+PROFILE="skuel_codex_review"
+MARKER="codex-cli-review"
+# GitHub refuses a comment body over 65,536 characters; the margin covers the
+# note a trimmed comment carries.
+COMMENT_CAP=65000
+
 PR=""
 DEADLINE=""
 RESUME=0
@@ -103,25 +80,42 @@ for arg in "$@"; do
   esac
 done
 DEADLINE="${DEADLINE:-1200}"
-# Seconds between verdict polls. Overridable for the unit tests only, which
-# drive the whole flow against a stubbed gh and cannot afford a real interval.
 POLL_INTERVAL="${CODEX_POLL_INTERVAL:-30}"
 # Absolute, so every follow-up command this script PRINTS is runnable from the
 # caller's cwd — the repo root and app/ both document invoking this script.
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# Shell-escaped form, for PRINTING only — a copy-pasted command must survive a
-# checkout path containing whitespace. Never exec this: %q emits escapes that are
-# text, not a filename. Execution sites use "$SCRIPT_DIR/..." quoted directly.
+# Shell-escaped forms, for PRINTING only — a copy-pasted command must survive a
+# checkout path containing whitespace. Never exec these: %q emits escapes that
+# are text, not a filename. Execution sites use "$SCRIPT_DIR/..." quoted directly.
 APPLY_CMD=$(printf '%q' "$SCRIPT_DIR/apply_codex_considered.sh")
+SELF_CMD=$(printf '%q' "$SCRIPT_DIR/request_codex_review.sh")
+STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/skuel/codex-review"
+CODEX_DIR="${CODEX_HOME:-$HOME/.codex}"
 
 if [[ -z "$PR" || ! "$PR" =~ ^[0-9]+$ ]]; then
   echo "usage: $0 <pr-number> [deadline-seconds] [--resume]" >&2
+  exit 1
+fi
+if [[ ! "$POLL_INTERVAL" =~ ^[0-9]+$ ]] || (( POLL_INTERVAL < 1 )); then
+  echo "✗ CODEX_POLL_INTERVAL must be a positive integer (got: $POLL_INTERVAL)" >&2
   exit 1
 fi
 if [[ ! "$DEADLINE" =~ ^[0-9]+$ ]] || (( DEADLINE < POLL_INTERVAL )); then
   echo "✗ deadline must be an integer >= ${POLL_INTERVAL}s (got: $DEADLINE)" >&2
   exit 1
 fi
+# Both are written into TOML strings on the CLI's command line.
+if [[ ! "$REVIEW_MODEL" =~ ^[A-Za-z0-9._-]+$ || ! "$REVIEW_EFFORT" =~ ^[a-z]+$ ]]; then
+  echo "✗ model or effort is not a plain name (model: $REVIEW_MODEL, effort: $REVIEW_EFFORT)" >&2
+  exit 1
+fi
+
+# The CLI runs under a clean environment: the caller's shell may hold secrets
+# (a direnv-loaded .env, for one), and the reviewer's commands inherit what the
+# CLI inherits. auth stays where the CLI keeps it (CODEX_HOME, or ~/.codex).
+CODEX_ENV=(env -i "HOME=$HOME" "PATH=$PATH" "LANG=${LANG:-C.UTF-8}"
+           "USER=${USER:-}" "LOGNAME=${LOGNAME:-${USER:-}}" "SHELL=${SHELL:-/bin/bash}")
+[[ -n "${CODEX_HOME:-}" ]] && CODEX_ENV+=("CODEX_HOME=$CODEX_HOME")
 
 # --- resilient gh ----------------------------------------------------------
 
@@ -159,195 +153,466 @@ gh_retry() {
   return 1
 }
 
-acquire_token || { echo "✗ could not read gh auth token" >&2; exit 1; }
+# --- preflight -------------------------------------------------------------
 
-# --- summon + poll ---------------------------------------------------------
-
-# The status widget's marker (see header): every read of the issue-comment
-# channel — verdict count, verdict body, resume anchor — filters on it.
-widget='select(.body|test("codex-pull-request-review-summary")|not)'
-
-# The SHA a verdict would be about.
-head_sha() {
-  gh_retry api "repos/$REPO/pulls/$PR" --jq .head.sha
-}
-
-# Prints the summon timestamp; prints nothing on failure (exit inside $(...)
-# only leaves the subshell, so callers must check for empty output). The
-# comment records the head it asks about — the join key a resumed wait uses.
-summon() {
-  local since sha
-  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  sha=$(head_sha) && [[ -n "$sha" ]] || { echo "✗ could not read the head sha of #$PR" >&2; return 1; }
-  gh_retry api "repos/$REPO/issues/$PR/comments" \
-    -f body="@codex review
-<!-- codex-summon head=$sha -->" --jq .html_url >/dev/null \
-    || { echo "✗ failed to post summon comment" >&2; return 1; }
-  echo "$since"
-}
-
-# Prints the anchor for a resumed wait: the oldest summon by the authenticated
-# user that names the current head, posted after the last `codex-considered`
-# labeling (see the header for why the SHA, why oldest, and why Codex's own
-# activity plays no part). Prints nothing, with the reason on stderr, when
-# there is no summon to resume. Paginated: whole-history reads, not
-# since-windows; --paginate emits one value per page, and ISO-8601 Z
-# timestamps sort as text.
-find_resume_anchor() {
-  local login sha labeled summons anchor
-  login=$(gh_retry api user --jq .login) || { echo "✗ could not read the authenticated login" >&2; return 1; }
-  [[ -n "$login" ]] || { echo "✗ gh reports no login" >&2; return 1; }
-  sha=$(head_sha) && [[ -n "$sha" ]] || { echo "✗ could not read the head sha of #$PR" >&2; return 1; }
-  labeled=$(gh_retry api --paginate "repos/$REPO/issues/$PR/events?per_page=100" \
-    --jq '[.[] | select(.event == "labeled") | select(.label.name == "codex-considered") | .created_at] | max // empty') \
-    || { echo "✗ could not read the label history of #$PR" >&2; return 1; }
-  labeled=$(sed '/^$/d' <<< "$labeled" | sort | tail -1)
-  summons=$(gh_retry api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
-    --jq ".[] | select(.user.login == \"$login\") | select(.body|test(\"codex-summon head=$sha\")) | .created_at") \
-    || { echo "✗ could not list the summons on #$PR" >&2; return 1; }
-  anchor=$(sed '/^$/d' <<< "$summons" | sort | awk -v start="$labeled" '$0 > start { print; exit }')
-  if [[ -z "$anchor" ]]; then
-    echo "✗ no @codex review by $login for the head of #$PR (${sha:0:10}) since the last" >&2
-    echo "  codex-considered — nothing to resume; run without --resume to summon" >&2
-    return 1
-  fi
-  echo "  anchor: summon at $anchor for head ${sha:0:10}" >&2
-  echo "$anchor"
-}
-
-# Prints the verdict (if any) and returns:
-#   0 clean | 2 findings | 1 none yet | 4 channels unreadable
-#
-# A failed lookup is NOT an empty result (Codex P2 on #276): counting an
-# unreadable channel as zero lets the script reach the timeout path without
-# ever reading the review surface. rc 4 propagates so the caller keeps polling,
-# and a window with zero successful reads hard-fails instead of going quiet.
-#
-# Pagination: REST list endpoints default to 30 items/page in ascending order,
-# so on a comment-heavy PR a fresh verdict can land beyond page 1 and read as a
-# false pending. Comments endpoints take `since` (only items updated after the
-# summon return, so page 1 holds them all); the reviews endpoint has no `since`,
-# so per_page=100 covers it. The jq time filters stay as belt-and-braces
-# (`since` matches on updated_at >=, jq on created/submitted_at strictly >).
-check_verdict() {
-  local since="$1" reviews inline comments
-  reviews=$(gh_retry api "repos/$REPO/pulls/$PR/reviews?per_page=100" \
-    --jq "[.[] | select(.user.login|test(\"codex\";\"i\")) | select(.submitted_at > \"$since\")] | length" \
-    2>/dev/null) || return 4
-  [[ "$reviews" =~ ^[0-9]+$ ]] || return 4
-  # Inline comments are a first-class verdict surface, not a detail of the
-  # review object (Codex P2 on #276): line-anchored comments can arrive without
-  # a matching review, and skipping this lookup would route exactly that case
-  # into a false pending — silently waiting over unread findings.
-  inline=$(gh_retry api "repos/$REPO/pulls/$PR/comments?since=$since&per_page=100" \
-    --jq "[.[] | select(.user.login|test(\"codex\";\"i\")) | select(.created_at > \"$since\")] | length" \
-    2>/dev/null) || return 4
-  [[ "$inline" =~ ^[0-9]+$ ]] || return 4
-  if (( reviews > 0 || inline > 0 )); then
-    local printed=0
-
-    # Channel A — REVIEW BODIES. Independent of the inline channel: a finding can
-    # arrive in a review body with no inline comment at all. Every channel the
-    # branch condition COUNTS must also be PRINTED, or the reader is told findings
-    # exist and shown a different set. (Incident: #1301.)
-    #
-    # Boilerplate-only bodies — the "Here are some automated review suggestions"
-    # preamble plus the reviewed-commit line — strip to empty and are skipped, so
-    # this section is silent unless Codex wrote something.
-    local body_jq bodies
-    body_jq='.[] | select(.user.login|test("codex";"i")) | select(.submitted_at > "'"$since"'")'
-    body_jq+=' | . as $r | ($r.body'
-    # Only the KNOWN boilerplate footer, identified by its summary line — never
-    # an arbitrary <details>. Codex wraps supporting evidence in collapsible
-    # sections, and stripping those would hide submitted content from the
-    # operator, which is the defect this whole function exists to prevent. Same
-    # marker .github/workflows/strip-codex-footer.yml matches on.
-    body_jq+=' | gsub("(?s)<details>\\s*<summary>[^<]*About Codex in GitHub</summary>.*?</details>"; "")'
-    body_jq+=' | gsub("### 💡 Codex Review"; "")'
-    body_jq+=' | gsub("Here are some automated review suggestions for this pull request\\."; "")'
-    body_jq+=' | gsub("\\*\\*Reviewed commit:\\*\\* `[0-9a-f]+`"; "")'
-    body_jq+=' | sub("^\\s+"; "") | sub("\\s+$"; "")) as $b'
-    body_jq+=' | select($b | length > 0)'
-    body_jq+=' | "── review on " + ($r.commit_id[0:10]) + " ──\n" + $b'
-    # rc 4, never an empty string: a failed lookup is not an empty result. Coercing
-    # it would print "no findings" over a review that was counted but never read,
-    # and invite the label on it. Same rule the count lookups above follow.
-    bodies=$(gh_retry api "repos/$REPO/pulls/$PR/reviews?per_page=100" --jq "$body_jq" 2>/dev/null) || return 4
-    if [[ -n "${bodies//[[:space:]]/}" ]]; then
-      echo "── Codex FINDINGS (review body) ──"
-      printf '%s\n' "$bodies"
-      printed=1
-    fi
-
-    # Channel B — INLINE review comments.
-    if (( inline > 0 )); then
-      echo "── Codex FINDINGS (inline comments) ──"
-      gh_retry api "repos/$REPO/pulls/$PR/comments?since=$since&per_page=100" \
-        --jq ".[] | select(.user.login|test(\"codex\";\"i\")) | select(.created_at > \"$since\") | \"\(.path):\(.line // 0)\n\(.body)\n\"" || true
-      printed=1
-    fi
-
-    # Never print an empty findings section: a review whose body is pure
-    # boilerplate and which carries no inline comments is Codex saying nothing,
-    # and silence dressed as "FINDINGS" sends the reader looking for content that
-    # is not there. Still rc 2 — it needs a human read, and the label is never
-    # applied without one.
-    if (( printed == 0 )); then
-      echo "── Codex submitted ${reviews} review(s) with no findings in body or inline ──"
-      echo "   Nothing to address. Read the PR before applying the label."
-    fi
-    return 2
-  fi
-  # The status widget (see header) is excluded by its marker on both the count
-  # and the body read below — the two must agree or the branch prints a
-  # different set than it counted.
-  comments=$(gh_retry api "repos/$REPO/issues/$PR/comments?since=$since&per_page=100" \
-    --jq "[.[] | select(.user.login|test(\"codex\";\"i\")) | select(.created_at > \"$since\") | $widget] | length" \
-    2>/dev/null) || return 4
-  [[ "$comments" =~ ^[0-9]+$ ]] || return 4
-  if (( comments > 0 )); then
-    local body
-    body=$(gh_retry api "repos/$REPO/issues/$PR/comments?since=$since&per_page=100" \
-      --jq "[.[] | select(.user.login|test(\"codex\";\"i\")) | select(.created_at > \"$since\") | $widget | .body] | join(\"\n\")" || true)
-    # Only the known clean signature counts as clean. Anything else from Codex
-    # on this channel (agentic task summaries, suggestion lists, account/connect
-    # boilerplate) must be READ, not auto-labeled — observed live: an agentic
-    # "Committed changes on the current branch" comment.
-    if grep -qiE "didn'?t find any (major )?issues" <<< "$body"; then
-      echo "── Codex CLEAN verdict ──"
-      printf '%s\n' "${body:0:300}"
-      return 0
-    fi
-    echo "── Codex responded with an UNRECOGNIZED comment shape — read before proceeding ──"
-    printf '%s\n' "$body"
-    return 2
-  fi
+check_tools() {
+  local tool missing=()
+  for tool in codex gh git jq flock setsid realpath; do
+    command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+  done
+  (( ${#missing[@]} == 0 )) && return 0
+  echo "✗ not on PATH: ${missing[*]}" >&2
   return 1
 }
 
-# The repo workflow (AGENTS.md, .github/workflows/README.md) treats a PR-side
-# "Codex consideration" note as the audit trail for what was accepted/rejected
-# before the label unblocks the gate. The clean path posts it automatically; on
-# findings the note is written manually during the address cycle (it must say
-# WHAT was accepted/rejected and why).
-post_clean_consideration() {
-  if gh_retry api "repos/$REPO/issues/$PR/comments" \
-    -f body="**Codex consideration:** clean verdict — no findings to accept or reject." \
-    --jq .html_url >/dev/null; then
-    echo "✓ consideration note posted"
-    return 0
+# The model must be in the catalog the signed-in account is served, at the
+# effort this script asks for. The catalog is the CLI's own answer, not a list
+# kept here.
+check_catalog() {
+  local models
+  if ! models=$("${CODEX_ENV[@]}" codex debug models 2>/dev/null) || [[ -z "$models" ]]; then
+    echo "✗ could not read the CLI's model catalog (codex debug models)" >&2
+    return 1
   fi
-  echo "⚠ could not post the consideration note — add it manually for the audit trail" >&2
-  return 0  # the verdict comment itself is on the PR; don't block the label on this
+  if ! jq -e --arg m "$REVIEW_MODEL" '.models[] | select(.slug == $m)' <<<"$models" >/dev/null 2>&1; then
+    echo "✗ the CLI's catalog offers no model $REVIEW_MODEL — read it: codex debug models" >&2
+    return 1
+  fi
+  if ! jq -e --arg m "$REVIEW_MODEL" --arg e "$REVIEW_EFFORT" \
+      '.models[] | select(.slug == $m) | .supported_reasoning_levels[] | select(.effort == $e)' \
+      <<<"$models" >/dev/null 2>&1; then
+    echo "✗ $REVIEW_MODEL does not offer reasoning effort $REVIEW_EFFORT — read it: codex debug models" >&2
+    return 1
+  fi
 }
 
-# The label IS the gate's unblock signal — a silent failure here would report
-# merge-ready without satisfying the gate (happened live during the 2026-06-10
-# auth incident), and a plain label-add can be RACE-STRIPPED by a gate run still
-# in flight from the last push (happened live on #584). Delegate to the
-# race-safe applier, which drains in-flight gate runs and confirms the gate
-# status actually goes green. Applied ONLY after a real CLEAN verdict was read
-# (never on timeout).
+# Sets HEAD (40-hex) and BASE from GitHub; refuses a PR that is not open.
+read_pr() {
+  local row state
+  row=$(gh_retry api "repos/$REPO/pulls/$PR" --jq '[.state, .head.sha, .base.ref] | @tsv') \
+    || { echo "✗ could not read PR #$PR" >&2; return 1; }
+  IFS=$'\t' read -r state HEAD BASE <<<"$row"
+  if [[ "$state" != "open" ]]; then
+    echo "✗ PR #$PR is ${state:-unreadable}, not open" >&2
+    return 1
+  fi
+  if [[ ! "$HEAD" =~ ^[0-9a-f]{40}$ || ! "$BASE" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+    echo "✗ PR #$PR: unreadable head sha or base branch (${HEAD:-?} / ${BASE:-?})" >&2
+    return 1
+  fi
+}
+
+# The worktree, its logs and the verdict live outside the repository: nothing
+# the review leaves behind can be committed, and the reviewer's sandbox reads
+# the worktree without reading the repository's working tree.
+check_state_root() {
+  local root state
+  root=$(realpath -m "$REPO_ROOT") && state=$(realpath -m "$STATE_ROOT") || return 1
+  if [[ "$state/" == "$root/"* ]]; then
+    echo "✗ the state directory $STATE_ROOT is inside the repository $REPO_ROOT" >&2
+    return 1
+  fi
+}
+
+# --- the run directory -----------------------------------------------------
+
+# A run is ours if its pid is alive AND its command line names its directory
+# (a recycled pid names something else).
+run_alive() {
+  local pid="$1" dir="$2" cmd
+  [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null || return 1
+  cmd=$( { tr '\0' ' ' < "/proc/$pid/cmdline"; } 2>/dev/null ) || return 1
+  [[ "$cmd" == *skuel-codex-review* && "$cmd" == *"$dir"* ]]
+}
+
+# absent | running | ended
+run_state() {
+  local dir="$1" pid=""
+  [[ -d "$dir" ]] || { echo absent; return 0; }
+  [[ -f "$dir/exit" ]] && { echo ended; return 0; }
+  [[ -f "$dir/run.pid" ]] && pid=$(<"$dir/run.pid")
+  if run_alive "$pid" "$dir"; then echo running; else echo ended; fi
+}
+
+remove_tree() {
+  local tree="$1"
+  if [[ -e "$tree" ]]; then
+    git -C "$REPO_ROOT" worktree remove --force "$tree" >/dev/null 2>&1 || rm -rf -- "$tree"
+  fi
+  git -C "$REPO_ROOT" worktree prune >/dev/null 2>&1 || true
+}
+
+# A run for an older head reviews code that is no longer the PR: stop it.
+stop_older_runs() {
+  local dir sha pid
+  for dir in "$STATE_ROOT/pr-$PR"/*/; do
+    dir=${dir%/}
+    sha=${dir##*/}
+    [[ "$sha" =~ ^[0-9a-f]{40}$ && "$sha" != "$HEAD" ]] || continue
+    if [[ "$(run_state "$dir")" != running ]]; then
+      [[ -e "$dir/tree" ]] && remove_tree "$dir/tree"
+      continue
+    fi
+    pid=$(<"$dir/run.pid")
+    kill -TERM -- "-$pid" 2>/dev/null
+    for _ in $(seq 1 20); do run_alive "$pid" "$dir" || break; sleep 0.5; done
+    run_alive "$pid" "$dir" && kill -KILL -- "-$pid" 2>/dev/null
+    date -u +%Y-%m-%dT%H:%M:%SZ > "$dir/stopped"
+    remove_tree "$dir/tree"
+    echo "■ stopped the review of an older head ${sha:0:10} (session $pid): the PR's head is now ${HEAD:0:10}"
+  done
+}
+
+# Prepares a detached worktree of the PR head; refuses unless it is GitHub's.
+prepare_tree() {
+  local fetched
+  remove_tree "$TREE"
+  if ! git -C "$REPO_ROOT" fetch --quiet origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"; then
+    echo "✗ could not fetch the base branch $BASE" >&2
+    return 1
+  fi
+  if ! git -C "$REPO_ROOT" fetch --quiet origin "refs/pull/$PR/head"; then
+    echo "✗ could not fetch refs/pull/$PR/head" >&2
+    return 1
+  fi
+  fetched=$(git -C "$REPO_ROOT" rev-parse FETCH_HEAD 2>/dev/null)
+  if [[ "$fetched" != "$HEAD" ]]; then
+    echo "✗ the fetched head ${fetched:0:10} is not GitHub's head ${HEAD:0:10} — not reviewing" >&2
+    return 1
+  fi
+  if ! git -C "$REPO_ROOT" worktree add --quiet --detach "$TREE" "$HEAD" >/dev/null 2>&1; then
+    echo "✗ could not add a worktree at $TREE" >&2
+    return 1
+  fi
+  if [[ "$(git -C "$TREE" rev-parse HEAD 2>/dev/null)" != "$HEAD" ]]; then
+    echo "✗ the worktree's HEAD is not ${HEAD:0:10}" >&2
+    remove_tree "$TREE"
+    return 1
+  fi
+}
+
+# --- the review's arguments and sandbox --------------------------------------
+
+# Paths the reviewer's commands must not see; the pre-launch check fails on any.
+denied_paths() {
+  DENIED_PATHS=("$CODEX_DIR/auth.json" "$HOME/.ssh" "$HOME/.gnupg" "$HOME/.config/gh"
+                "$HOME/.local/share/keyrings" "$HOME/.git-credentials"
+                "$REPO_ROOT/app/.env" "$REPO_ROOT/app")
+}
+
+toml_safe() {
+  [[ "$1" != *'"'* && "$1" != *\\* && "$1" =~ ^/[[:print:]]+$ ]]
+}
+
+# The npm install of the CLI ships the sandbox launcher and its own rg, so the
+# reviewer may read that package (the CLI itself adds read on its own helper
+# under $CODEX_HOME/tmp).
+codex_package_root() {
+  local entry
+  entry=$(readlink -f "$(command -v codex)") || return 1
+  [[ "${entry##*/}" == "codex.js" ]] || return 1
+  dirname "$(dirname "$entry")"
+}
+
+# Sets MODEL_ARGS and SANDBOX_ARGS. The permissions profile denies the whole
+# file system, then grants read on: the platform's tool paths (:minimal), the
+# session's workspace root (the worktree), the repository's git directory (the
+# worktree's objects and refs) and the CLI's package. `default_permissions` is
+# how a profile is selected; `sandbox_mode` would override it, so it is never
+# passed. The tool calls inherit only the core variables.
+review_args() {
+  local gitdir pkg fs
+  gitdir=$(git -C "$TREE" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
+    echo "✗ cannot resolve the worktree's git directory" >&2; return 1; }
+  toml_safe "$gitdir" || { echo "✗ unusable git directory path: $gitdir" >&2; return 1; }
+  fs="\":root\"=\"deny\", \":minimal\"=\"read\", \":workspace_roots\"={\".\"=\"read\"}, \"$gitdir\"=\"read\""
+  if pkg=$(codex_package_root) && toml_safe "$pkg"; then
+    fs+=", \"$pkg\"=\"read\""
+  fi
+  MODEL_ARGS=(-c "model=\"$REVIEW_MODEL\"" -c "review_model=\"$REVIEW_MODEL\""
+              -c "model_reasoning_effort=\"$REVIEW_EFFORT\"")
+  SANDBOX_ARGS=(-c "default_permissions=\"$PROFILE\""
+                -c "permissions.$PROFILE.filesystem={$fs}"
+                -c 'shell_environment_policy.inherit="core"')
+}
+
+# Runs the review's sandbox once without a model: it must read the worktree's
+# history (a control: an empty answer is not a pass) and see none of the
+# denied paths.
+check_sandbox() {
+  local out rc head_seen seen
+  # shellcheck disable=SC2016  # the inner script expands its own arguments
+  out=$("${CODEX_ENV[@]}" codex sandbox -P "$PROFILE" -C "$TREE" "${SANDBOX_ARGS[@]}" -- \
+        sh -c 'git rev-parse HEAD 2>/dev/null || echo unreadable
+               for p in "$@"; do [ -e "$p" ] && printf "SEEN %s\n" "$p"; done; exit 0' \
+        check "${DENIED_PATHS[@]}" 2>"$DIR/sandbox-check.err")
+  rc=$?
+  if (( rc != 0 )); then
+    echo "✗ the review sandbox could not be checked (codex sandbox exited $rc):" >&2
+    tail -n 5 "$DIR/sandbox-check.err" >&2
+    return 1
+  fi
+  head_seen=$(head -n 1 <<<"$out")
+  if [[ "$head_seen" != "$HEAD" ]]; then
+    echo "✗ the review sandbox cannot read the worktree's history (it answered: ${head_seen:-nothing})" >&2
+    return 1
+  fi
+  seen=$(grep '^SEEN ' <<<"$out")
+  if [[ -n "$seen" ]]; then
+    echo "✗ the review sandbox can see what it must not — not launching:" >&2
+    printf '%s\n' "$seen" >&2
+    return 1
+  fi
+}
+
+# --- usage windows -----------------------------------------------------------
+
+# Prints the two windows from the newest rate_limits record in the given files.
+print_windows() {
+  local label="$1" line
+  shift
+  line=$(grep -h -F '"rate_limits":{' "$@" 2>/dev/null | tail -n 1)
+  if [[ -z "$line" ]]; then
+    echo "  usage ($label): no record"
+    return 0
+  fi
+  jq -r --arg label "$label" '
+    def win(w): "\(w.used_percent)% used, resets \(w.resets_at | todate)";
+    .timestamp as $t | .payload.rate_limits
+    | "  usage (\($label), recorded \($t)): 5-hour window \(win(.primary)); weekly \(win(.secondary))"' \
+    <<<"$line" 2>/dev/null || echo "  usage ($label): record unreadable"
+}
+
+print_last_known_windows() {
+  local f
+  while IFS= read -r f; do
+    if grep -q -F '"rate_limits":{' "$f" 2>/dev/null; then
+      print_windows "last known" "$f"
+      return 0
+    fi
+  done < <(find "$CODEX_DIR/sessions" -name 'rollout-*.jsonl' -printf '%T@ %p\n' 2>/dev/null \
+             | sort -rn | head -n 30 | cut -d' ' -f2-)
+  echo "  usage (last known): no record under $CODEX_DIR/sessions"
+}
+
+# --- launch and wait ---------------------------------------------------------
+
+launch() {
+  mkdir -p "$DIR" || return 1
+  date -u +%Y-%m-%dT%H:%M:%SZ > "$DIR/started"
+  prepare_tree || return 1
+  denied_paths
+  review_args || { remove_tree "$TREE"; return 1; }
+  check_sandbox || { remove_tree "$TREE"; return 1; }
+  print_last_known_windows
+  # shellcheck disable=SC2016  # the wrapper expands its own arguments
+  setsid bash -c '
+    dir=$1 tree=$2
+    shift 2
+    echo $$ > "$dir/run.pid.tmp" && mv "$dir/run.pid.tmp" "$dir/run.pid"
+    cd "$tree" || { echo 1 > "$dir/exit"; exit 1; }
+    "$@" < /dev/null > "$dir/events.jsonl" 2> "$dir/stderr.log"
+    echo $? > "$dir/exit.tmp" && mv "$dir/exit.tmp" "$dir/exit"
+  ' skuel-codex-review "$DIR" "$TREE" "${CODEX_ENV[@]}" codex exec review \
+    --base "origin/$BASE" "${MODEL_ARGS[@]}" "${SANDBOX_ARGS[@]}" \
+    --json -o "$DIR/last-message.md" < /dev/null > /dev/null 2>&1 &
+  for _ in $(seq 1 200); do
+    [[ -s "$DIR/run.pid" ]] && break
+    sleep 0.05
+  done
+  if [[ ! -s "$DIR/run.pid" ]]; then
+    echo "✗ the review did not start (no run.pid in $DIR)" >&2
+    return 1
+  fi
+  echo "▶ review of ${HEAD:0:10} against origin/$BASE launched (session $(<"$DIR/run.pid"), $REVIEW_MODEL, reasoning $REVIEW_EFFORT)"
+  echo "  logs: $DIR"
+}
+
+# Returns 0 when the run has ended, 3 when it is still running at the deadline.
+# The first second is polled finely: a run the CLI refuses ends at once.
+wait_for_end() {
+  local elapsed=1 quick
+  for quick in 0.05 0.1 0.15 0.2 0.5; do
+    [[ "$(run_state "$DIR")" == running ]] || return 0
+    sleep "$quick"
+  done
+  while [[ "$(run_state "$DIR")" == running ]]; do
+    (( elapsed >= DEADLINE )) && return 3
+    sleep "$POLL_INTERVAL"
+    elapsed=$(( elapsed + POLL_INTERVAL ))
+    echo "  … ${elapsed}s / ${DEADLINE}s" >&2
+  done
+  return 0
+}
+
+# --- the verdict -------------------------------------------------------------
+
+no_verdict() {
+  echo "✗ no verdict for ${HEAD:0:10}: $*" >&2
+  return 1
+}
+
+# The first record of one type from a JSONL file, compact; empty when absent.
+first_record() {
+  jq -c "$2" "$1" 2>/dev/null | head -n 1
+}
+
+# Reads the run's verdict and writes verdict.json; fails closed, naming what it
+# could not find. Sets PARENT_RECORD and CHILD_RECORD for the usage print.
+classify() {
+  local rc thread parents children settings reviewer target output explanation
+  PARENT_RECORD="" CHILD_RECORD=""
+  [[ -f "$DIR/exit" ]] || { no_verdict "the run ended without an exit status ($DIR/exit) — killed, or the machine restarted"; return 1; }
+  rc=$(<"$DIR/exit")
+  if [[ "$rc" != 0 ]]; then
+    no_verdict "codex exited $rc. Its own last lines:"
+    tail -n 8 "$DIR/stderr.log" >&2 2>/dev/null
+    jq -r 'if .type == "error" then .message elif .type == "turn.failed" then .error.message else empty end' \
+      "$DIR/events.jsonl" 2>/dev/null | tail -n 4 >&2
+    return 1
+  fi
+  [[ -s "$DIR/events.jsonl" ]] || { no_verdict "events.jsonl is empty"; return 1; }
+  thread=$(first_record "$DIR/events.jsonl" 'select(.type == "thread.started") | .thread_id' | tr -d '"')
+  [[ "$thread" =~ ^[0-9a-f-]{36}$ ]] || { no_verdict "events.jsonl: no thread.started event with a thread_id"; return 1; }
+  if [[ -n "$(first_record "$DIR/events.jsonl" 'select(.type == "turn.failed")')" ]]; then
+    no_verdict "events.jsonl: turn.failed: $(first_record "$DIR/events.jsonl" 'select(.type == "turn.failed") | .error.message')"
+    return 1
+  fi
+  if [[ -n "$(first_record "$DIR/events.jsonl" 'select(.type == "error")')" ]]; then
+    no_verdict "events.jsonl: error: $(first_record "$DIR/events.jsonl" 'select(.type == "error") | .message')"
+    return 1
+  fi
+  [[ -n "$(first_record "$DIR/events.jsonl" 'select(.type == "turn.completed")')" ]] \
+    || { no_verdict "events.jsonl: no turn.completed event"; return 1; }
+
+  mapfile -t parents < <(find "$CODEX_DIR/sessions" -name "rollout-*-$thread.jsonl" 2>/dev/null)
+  (( ${#parents[@]} == 1 )) \
+    || { no_verdict "session record: expected one rollout-*-$thread.jsonl under $CODEX_DIR/sessions, found ${#parents[@]}"; return 1; }
+  PARENT_RECORD=${parents[0]}
+  mapfile -t children < <(find "$CODEX_DIR/sessions" -name 'rollout-*.jsonl' -newer "$DIR/started" \
+    -exec grep -l -F "\"parent_thread_id\":\"$thread\"" {} + 2>/dev/null)
+  (( ${#children[@]} == 1 )) \
+    || { no_verdict "session record: expected one review sub-agent record (parent_thread_id $thread), found ${#children[@]}"; return 1; }
+  CHILD_RECORD=${children[0]}
+
+  settings=$(first_record "$PARENT_RECORD" 'select(.type == "event_msg" and .payload.type == "thread_settings_applied") | .payload.thread_settings')
+  [[ -n "$settings" ]] || { no_verdict "session record: no thread_settings_applied event"; return 1; }
+  jq -e --arg m "$REVIEW_MODEL" '.model == $m' <<<"$settings" >/dev/null \
+    || { no_verdict "session record: thread_settings.model is $(jq -c .model <<<"$settings"), not $REVIEW_MODEL"; return 1; }
+  jq -e --arg e "$REVIEW_EFFORT" '.reasoning_effort == $e' <<<"$settings" >/dev/null \
+    || { no_verdict "session record: thread_settings.reasoning_effort is $(jq -c .reasoning_effort <<<"$settings"), not $REVIEW_EFFORT"; return 1; }
+  jq -e --arg t "$TREE" '.cwd == $t' <<<"$settings" >/dev/null \
+    || { no_verdict "session record: thread_settings.cwd is $(jq -c .cwd <<<"$settings"), not the worktree"; return 1; }
+
+  reviewer=$(first_record "$CHILD_RECORD" 'select(.type == "turn_context") | .payload')
+  [[ -n "$reviewer" ]] || { no_verdict "review sub-agent record: no turn_context"; return 1; }
+  jq -e --arg m "$REVIEW_MODEL" --arg e "$REVIEW_EFFORT" '.model == $m and .effort == $e' <<<"$reviewer" >/dev/null \
+    || { no_verdict "review sub-agent record: turn_context model/effort is $(jq -c '[.model, .effort]' <<<"$reviewer"), not [$REVIEW_MODEL, $REVIEW_EFFORT]"; return 1; }
+  jq -e --arg p "$PROFILE" '.active_permission_profile.id == $p' <<<"$reviewer" >/dev/null \
+    || { no_verdict "review sub-agent record: turn_context.active_permission_profile.id is $(jq -c .active_permission_profile.id <<<"$reviewer"), not $PROFILE"; return 1; }
+  jq -e '[.permission_profile.file_system.entries[]? | select(.path.type == "special" and .path.value.kind == "root")]
+         | length > 0 and all(.access == "deny")' <<<"$reviewer" >/dev/null \
+    || { no_verdict "review sub-agent record: turn_context.permission_profile does not deny the file-system root"; return 1; }
+
+  target=$(first_record "$PARENT_RECORD" 'select(.type == "event_msg" and .payload.item.type? == "EnteredReviewMode") | .payload.item.target')
+  [[ -n "$target" ]] || { no_verdict "session record: no EnteredReviewMode item"; return 1; }
+  jq -e --arg b "origin/$BASE" '.type == "baseBranch" and .branch == $b' <<<"$target" >/dev/null \
+    || { no_verdict "session record: EnteredReviewMode.target is $target, not the base branch origin/$BASE"; return 1; }
+
+  output=$(first_record "$PARENT_RECORD" 'select(.type == "event_msg" and .payload.item.type? == "ExitedReviewMode") | .payload.item.review_output')
+  [[ -n "$output" ]] || { no_verdict "session record: no ExitedReviewMode item"; return 1; }
+  jq -e 'type == "object"' <<<"$output" >/dev/null \
+    || { no_verdict "session record: ExitedReviewMode.review_output is $output"; return 1; }
+  jq -e '.overall_correctness == "patch is correct" or .overall_correctness == "patch is incorrect"' <<<"$output" >/dev/null \
+    || { no_verdict "session record: review_output.overall_correctness is $(jq -c .overall_correctness <<<"$output")"; return 1; }
+  jq -e '(.findings | type == "array") and all(.findings[]; (.title | type == "string") and (.body | type == "string"))' <<<"$output" >/dev/null \
+    || { no_verdict "session record: review_output.findings is not a list of findings with a title and a body"; return 1; }
+  explanation=$(jq -r '.overall_explanation // empty' <<<"$output")
+  [[ -n "$explanation" ]] || { no_verdict "session record: review_output.overall_explanation is empty"; return 1; }
+  if [[ ! -f "$DIR/last-message.md" ]] || ! grep -q -F -- "$(head -n 1 <<<"$explanation")" "$DIR/last-message.md"; then
+    no_verdict "last-message.md does not carry the recorded overall_explanation (the text and the record disagree)"
+    return 1
+  fi
+
+  jq --arg head "$HEAD" --arg base "origin/$BASE" --arg model "$REVIEW_MODEL" --arg effort "$REVIEW_EFFORT" \
+     --arg thread "$thread" --arg tree "$TREE" \
+     '{head: $head, base: $base, model: $model, effort: $effort, thread: $thread, tree: $tree, review_output: .}' \
+     <<<"$output" > "$DIR/verdict.json"
+}
+
+# clean | findings — clean is a correct patch with no findings at all.
+verdict_kind() {
+  if jq -e '.review_output.overall_correctness == "patch is correct" and (.review_output.findings | length) == 0' \
+       "$DIR/verdict.json" >/dev/null; then
+    echo clean
+  else
+    echo findings
+  fi
+}
+
+# Writes comment.md from verdict.json: repository-relative paths, no home
+# directory, no email address, no token; trimmed to COMMENT_CAP.
+render_comment() {
+  jq -r --arg home "$HOME" --argjson cap "$COMMENT_CAP" --arg marker "$MARKER" '
+    .tree as $tree |
+    def scrub: split($tree + "/") | join("") | split($tree) | join(".")
+      | split($home + "/") | join("~/") | split($home) | join("~")
+      | gsub("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}"; "<email>")
+      | gsub("(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abpr]-[A-Za-z0-9-]{10,})"; "<token>");
+    def where: (.code_location.absolute_file_path // "") as $p
+      | (if $p == "" then "(no location)"
+         elif ($p | startswith($tree + "/")) then $p[($tree | length) + 1:]
+         else "(outside the repository) " + ($p | split("/") | last) end) as $rel
+      | (.code_location.line_range // null) as $r
+      | ($rel | scrub) + (if $r == null then "" elif $r.start == $r.end then ":\($r.start)" else ":\($r.start)-\($r.end)" end);
+    def conf: if .confidence_score == null then "" else " (confidence \(.confidence_score))" end;
+    .review_output as $o | ($o.findings | length) as $n
+    | (if $o.overall_correctness == "patch is correct" and $n == 0 then "clean" else "findings" end) as $kind
+    | ("<!-- \($marker) head=\(.head) model=\(.model) effort=\(.effort) verdict=\($kind) findings=\($n) -->\n"
+      + (if $kind == "clean" then "**Codex review:** clean" else "**Codex review:** \($n) finding" + (if $n == 1 then "" else "s" end) end)
+      + " — `\(.model)`, reasoning `\(.effort)`, head `\(.head[0:10])` against `\(.base)`. Overall: \($o.overall_correctness)"
+      + (if $o.overall_confidence_score == null then "" else " (confidence \($o.overall_confidence_score))" end) + ".\n\n"
+      + ($o.overall_explanation | scrub | split("\n") | map("> " + .) | join("\n")) + "\n") as $head
+    | [ $o.findings | to_entries[] | .key as $i | .value
+        | "\n\($i + 1). **\(.title | scrub)** — `\(where)`\(conf)\n\n"
+          + (.body | scrub | split("\n") | map(if . == "" then "" else "   " + . end) | join("\n")) + "\n" ] as $full
+    | [ $o.findings | to_entries[] | .key as $i | .value
+        | "\n\($i + 1). **\(.title | scrub)** — `\(where)`\(conf)\n" ] as $short
+    | (if $kind == "clean" then "\n**Codex consideration:** clean verdict — no findings to accept or reject.\n" else "" end) as $tail
+    | reduce range(0; $n) as $i ({items: "", omitted: 0};
+        (($short[$i + 1:] | map(length) | add) // 0) as $rest
+        | if ($head | length) + (.items | length) + ($full[$i] | length) + $rest + ($tail | length) + 300 <= $cap
+          then .items += $full[$i] else .items += $short[$i] | .omitted += 1 end)
+    | $head + .items
+      + (if .omitted > 0 then "\n_\(.omitted) finding bodies are left out to fit the comment limit; the whole verdict is `verdict.json` in this review'"'"'s state directory on the reviewing machine._\n" else "" end)
+      + $tail
+    | .[0:$cap]' "$DIR/verdict.json" > "$DIR/comment.md"
+}
+
+# Posts comment.md once: a comment by this account already naming this head's
+# marker is the same verdict (a crash between posting and recording it).
+post_comment() {
+  local login existing url
+  login=$(gh_retry api user --jq .login) && [[ -n "$login" ]] \
+    || { echo "✗ could not read the authenticated login" >&2; return 1; }
+  existing=$(gh_retry api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
+    --jq ".[] | select(.user.login == \"$login\") | select(.body | contains(\"<!-- $MARKER head=$HEAD \")) | .html_url") \
+    || { echo "✗ could not read the PR's comments" >&2; return 1; }
+  existing=$(sed '/^$/d' <<<"$existing" | head -n 1)
+  if [[ -n "$existing" ]]; then
+    echo "✓ verdict already on the PR: $existing"
+    printf '%s\n' "$existing" > "$DIR/comment.url"
+    return 0
+  fi
+  jq -n --rawfile body "$DIR/comment.md" '{body: $body}' > "$DIR/comment.json" || return 1
+  url=$(gh_retry api --method POST "repos/$REPO/issues/$PR/comments" --input "$DIR/comment.json" --jq .html_url) \
+    || { echo "✗ could not post the verdict comment; re-run to post it" >&2; return 1; }
+  printf '%s\n' "$url" > "$DIR/comment.url"
+  echo "✓ verdict posted: $url"
+}
+
+# The label IS the gate's unblock signal. Delegate to the race-safe applier,
+# which drains in-flight gate runs and confirms the gate status goes green.
 apply_label() {
   if "$SCRIPT_DIR/apply_codex_considered.sh" "$PR"; then
     return 0
@@ -357,79 +622,89 @@ apply_label() {
   return 1
 }
 
-# Poll a single anchored window to the deadline. One cheap re-summon at the
-# halfway mark guards against a dropped mention (anchored at the FIRST summon so
-# a verdict that lands in the gap is still seen — Codex P2 on #276); a resumed
-# wait never re-nudges — its summon is on the PR already, and every re-run
-# would otherwise add one more. Returns:
-#   0 clean | 2 findings | 1 genuine timeout (>=1 successful read) |
-#   4 window had ZERO successful reads (channels unreadable — caller must NOT
-#     treat as a verdict, never label)
-wait_for_verdict() {
-  local since="$1" elapsed=0 rc read_ok=0 resummoned=0
-  while (( elapsed < DEADLINE )); do
-    sleep "$POLL_INTERVAL"; elapsed=$(( elapsed + POLL_INTERVAL ))
-    check_verdict "$since"; rc=$?
-    case $rc in
-      0|2) return $rc ;;
-      1)   read_ok=1
-           if (( ! RESUME && ! resummoned && elapsed >= DEADLINE / 2 )); then
-             summon >/dev/null && resummoned=1
-             echo "  … ${elapsed}s / ${DEADLINE}s (re-nudged @codex)" >&2
-           else
-             echo "  … ${elapsed}s / ${DEADLINE}s" >&2
-           fi ;;
-      4)   echo "  … ${elapsed}s / ${DEADLINE}s (channel read FAILED)" >&2 ;;
-    esac
-  done
-  (( read_ok )) && return 1
-  return 4
+# Reads an ended run once (its worktree has done its work either way) and
+# prints the windows from its own record. Returns classify's answer.
+read_ended_run() {
+  local rc
+  classify; rc=$?
+  remove_tree "$TREE"
+  [[ -n "${CHILD_RECORD:-}" ]] && print_windows "after this review" "$CHILD_RECORD"
+  return "$rc"
 }
 
-# Everything above is definitions. Sourcing the file (tests/unit/scripts/
-# test_request_codex_review.py) stops here, so `check_verdict` can be exercised
-# against a stubbed gh without summoning anybody. Executed directly, the flow
-# below runs as normal.
+# Everything above is definitions. Sourcing the file stops here, so the
+# functions can be exercised without running the flow. Executed directly, the
+# flow below runs as normal.
 [[ "${BASH_SOURCE[0]}" != "$0" ]] && return 0
 
-if (( RESUME )); then
-  echo "▶ resuming the wait for Codex on #$PR — no new summon"
-  echo "  waiting up to ${DEADLINE}s more; re-run with --resume to keep waiting."
-  SINCE=$(find_resume_anchor)
-  [[ -n "$SINCE" ]] || exit 1
-else
-  echo "▶ summoning @codex review on #$PR"
-  echo "  waiting up to ${DEADLINE}s — Codex on this repo has taken >13min; patience is in-script by design (portable across harnesses)."
-  SINCE=$(summon)
-  [[ -n "$SINCE" ]] || exit 1
-fi
+check_tools || exit 1
+acquire_token || { echo "✗ could not read gh auth token" >&2; exit 1; }
+check_catalog || exit 1
+read_pr || exit 1
+REPO_ROOT=$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null) \
+  || { echo "✗ $SCRIPT_DIR is not in a git repository" >&2; exit 1; }
+check_state_root || exit 1
+DIR="$STATE_ROOT/pr-$PR/$HEAD"
+TREE="$DIR/tree"
+mkdir -p "$STATE_ROOT/pr-$PR" || exit 1
 
-wait_for_verdict "$SINCE"; RC=$?
-case $RC in
-  0)
-    post_clean_consideration
-    apply_label || exit 1
-    exit 0
-    ;;
-  2)
-    echo "→ Codex returned findings (above). READ them, then either address them"
-    echo "  or write a PR-side accept/reject consideration note, and apply the label"
-    echo "  deliberately (race-safe): $APPLY_CMD $PR"
-    exit 2
-    ;;
-  4)
-    echo "✗ verdict channels were unreadable for the entire window — cannot tell" >&2
-    echo "  pending from an unread verdict; NOT labeling. Re-run when the API stabilizes." >&2
+exec 9>"$STATE_ROOT/pr-$PR/.lock"
+flock -w 60 9 || { echo "✗ another run of this script holds $STATE_ROOT/pr-$PR/.lock" >&2; exit 1; }
+stop_older_runs
+STATE=$(run_state "$DIR")
+if [[ "$STATE" == ended && ! -f "$DIR/verdict.json" ]] && ! read_ended_run; then
+  if (( RESUME )); then
+    echo "  --resume launches nothing: run without --resume to review ${HEAD:0:10} again" >&2
     exit 1
+  fi
+  aside="$DIR.failed-$(date -u +%Y%m%dT%H%M%SZ)"
+  mv "$DIR" "$aside" || exit 1
+  echo "▶ the last attempt for ${HEAD:0:10} left no verdict; it is kept at $aside — reviewing again"
+  STATE=absent
+fi
+case "$STATE" in
+  absent)
+    if (( RESUME )); then
+      echo "✗ no review of ${HEAD:0:10} to resume — run without --resume to start one" >&2
+      exit 1
+    fi
+    launch || exit 1
     ;;
-  *)
-    echo "▶ no Codex verdict after ${DEADLINE}s. This is NOT a no-show to label past —"
-    echo "  Codex reviews here have taken >13min. The Codex Review Gate stays RED."
-    echo "  Keep waiting WITHOUT a second summon: $0 $PR ${DEADLINE} --resume"
-    echo "  (a plain re-run posts a new @codex review). Or check the PR shortly. Apply"
-    echo "  codex-considered ONLY after reading a real verdict. If Codex is genuinely"
-    echo "  down and you must proceed, that is a deliberate call — add a consideration"
-    echo "  note saying so, then: $APPLY_CMD $PR"
-    exit 3
+  running)
+    echo "▶ the review of ${HEAD:0:10} is running (session $(<"$DIR/run.pid"), started $(<"$DIR/started")) — waiting on it, no second review"
     ;;
 esac
+flock -u 9
+
+if [[ ! -f "$DIR/verdict.json" ]]; then
+  wait_for_end
+  if (( $? == 3 )); then
+    echo "▶ the review of ${HEAD:0:10} is still running after ${DEADLINE}s; nothing is posted."
+    echo "  Keep waiting on the same review: $SELF_CMD $PR $DEADLINE --resume"
+    exit 3
+  fi
+  flock -w 60 9 || { echo "✗ another run of this script holds $STATE_ROOT/pr-$PR/.lock" >&2; exit 1; }
+  if [[ ! -f "$DIR/verdict.json" ]] && ! read_ended_run; then
+    echo "  Run without --resume to review ${HEAD:0:10} again." >&2
+    exit 1
+  fi
+fi
+
+KIND=$(verdict_kind)
+render_comment || { echo "✗ could not render the verdict comment" >&2; exit 1; }
+CURRENT=$(gh_retry api "repos/$REPO/pulls/$PR" --jq .head.sha) || CURRENT=""
+post_comment || exit 1
+if [[ "$CURRENT" != "$HEAD" ]]; then
+  echo "✗ the PR's head moved to ${CURRENT:0:10} while ${HEAD:0:10} was reviewed: the verdict is" >&2
+  echo "  on the PR for ${HEAD:0:10}; nothing is labeled. Run again for the new head." >&2
+  exit 1
+fi
+if [[ "$KIND" == clean ]]; then
+  apply_label || exit 1
+  exit 0
+fi
+echo "→ Codex returned findings (posted above). READ them; address each or answer it"
+echo "  in a PR-side accept/reject consideration note; then apply the label"
+echo "  deliberately (race-safe): $APPLY_CMD $PR"
+sed -n '2,$p' "$DIR/comment.md"
+exit 2
