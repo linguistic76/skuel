@@ -214,8 +214,8 @@ def build_revision_state(entity_alias: str = "entity") -> str:
     THE rule for a revision's progress; every reader composes it, so none can disagree: the
     `/search` card (``RevisedExerciseBackend._faceted_row_facts``), the Progress choices
     (``revision_to_do`` / ``revision_turned_in``), the user context's pending revisions
-    (``SUBMISSION_STATS_QUERY``), the review queue's Waiting view
-    (``get_review_queue_by_groups``) and the revision page, through
+    (``SUBMISSION_STATS_QUERY``), the review queue's Waiting view and the student page's
+    Revision Requested bucket (``_review_queue_tail``) and the revision page, through
     ``build_revision_standing``. Its arms, in order:
 
     - ``turned_in`` — its addressee turned in against it (``build_addressee_turned_in``);

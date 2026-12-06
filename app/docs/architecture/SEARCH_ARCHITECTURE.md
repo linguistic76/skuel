@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-12-04
+updated: 2026-12-06
 status: current
 category: architecture
 tags:
@@ -803,8 +803,8 @@ draws its badge from too.
 **One rule decides the state** — `build_revision_state`
 (`adapters/persistence/neo4j/query/cypher/relationship_filter_fragments.py`), composed by every
 reader: the card, both Progress choices, the user context's pending revisions
-(`SUBMISSION_STATS_QUERY`), the review queue's Waiting view (`get_review_queue_by_groups`,
-for the `revision_requested` read only) and the revision page's standing read, through
+(`SUBMISSION_STATS_QUERY`), the review queue's Waiting view and the student page's Revision
+Requested bucket (`_review_queue_tail`, for the `revision_requested` read only) and the revision page's standing read, through
 `build_revision_standing` (the same arms, written once, yielding the entry the winning arm
 matched). Its arms, in order: **turned in** — an entry whose
 `user_uid` is the revision's `student_uid` fulfils it (`FULFILLS_REVISED_EXERCISE`, or

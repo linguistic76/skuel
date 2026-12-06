@@ -61,6 +61,49 @@ _WAITING_FOR_A_REVISION = (
 )
 
 
+def _review_queue_tail(statuses: list[str]) -> str:
+    """The review queue's rows, from a bound ``teacher`` and each ``entry`` that asks her.
+
+    THE one text both queue reads compose (``get_review_queue_by_groups``, every request the
+    teacher holds; ``get_review_queue_for_student_entries``, the named entries of one student):
+    the ``teacher_review`` pipeline and ``statuses``; for the Waiting statuses the Waiting rule
+    (``_WAITING_FOR_A_REVISION``); the live exercise and the snapshot behind it; the owner; the
+    supersede check (``SUPERSEDED_COPY``); the report count; newest first. The caller binds
+    ``$pipeline`` and ``$statuses``.
+    """
+    return f"""WITH teacher, entry
+        WHERE entry.pipeline = $pipeline
+          AND entry.status IN $statuses
+          {_WAITING_FOR_A_REVISION if statuses == _WAITING_STATUSES else ""}
+        OPTIONAL MATCH (entry)-[r:{RelationshipName.FULFILLS_EXERCISE.value}]->(:Entity:Exercise)
+        OPTIONAL MATCH (ex:Entity:Exercise {{uid: entry.turn_in_exercise_uid}})
+        OPTIONAL MATCH (student:User)-[:{RelationshipName.OWNS.value}]->(entry)
+        WITH teacher, entry, r, ex, student,
+             entry.uid AS copy_uid,
+             entry.turn_in_exercise_uid AS copy_lineage,
+             entry.submitted_from_uid AS copy_note,
+             coalesce(r.revision, 0) AS copy_revision,
+             entry.created_at AS copy_created_at
+        WHERE NOT {SUPERSEDED_COPY}
+        OPTIONAL MATCH (report:Entity {{entity_type: 'entry_report'}})-[:{RelationshipName.REPORT_FOR.value}]->(entry)
+        WITH entry, r, ex, student, count(DISTINCT report) AS feedback_count
+        RETURN entry.uid AS entry_uid,
+               entry.title AS title,
+               entry.status AS status,
+               entry.entity_type AS entity_type,
+               entry.original_filename AS original_filename,
+               entry.created_at AS submitted_at,
+               student.uid AS student_uid,
+               coalesce(student.display_name, student.title, student.uid) AS student_name,
+               coalesce(ex.uid, entry.turn_in_exercise_uid) AS exercise_uid,
+               coalesce(ex.title, entry.turn_in_exercise_title) AS exercise_title,
+               ex.due_date AS due_date,
+               coalesce(r.revision, entry.turn_in_revision) AS revision,
+               feedback_count
+        ORDER BY datetime(entry.created_at) DESC
+        """
+
+
 class _UserEntryAssessmentMixin:
     """Assessment scoring + teacher-review workflow operations for ``UserEntry``.
 
@@ -128,7 +171,6 @@ class _UserEntryAssessmentMixin:
         self,
         teacher_uid: str,
         status_filter: list[str] | None = None,
-        student_uid: str | None = None,
     ) -> Result[list[Neo4jProperties]]:
         """Teacher's pending review queue — every feedback request sent to this teacher.
 
@@ -149,11 +191,10 @@ class _UserEntryAssessmentMixin:
         (``SHARED_WITH_GROUP``) never queues: it lets members see the work
         and asks nobody for feedback (ADR-088 §2).
 
-        ``student_uid`` narrows the queue to entries that student owns. This
-        is THE needs-review rule for per-student surfaces too: the student
-        page's Needs Review section reads through this same query, so the
-        queue and the student page can never disagree on what awaits review
-        (one collapse rule, two surfaces — feedback-loop UX arc C2).
+        Which rows stay, and what each row says, is the queue's one tail
+        (``_review_queue_tail``), which the student page's read of one
+        student's entries (``get_review_queue_for_student_entries``) composes
+        too: the two surfaces answer one rule.
 
         Superseded copies never queue: a pending entry with a newer sibling
         this teacher can see — in its exercise lineage (the turn-in snapshot)
@@ -163,60 +204,72 @@ class _UserEntryAssessmentMixin:
         ``exercise_uid`` / ``exercise_title`` read the live exercise, falling
         back to the snapshot once it is deleted.
 
-        The ``revision_requested`` read — the Waiting view, the student page's
-        Revision Requested bucket, the review-queue API asked for that status —
-        keeps an entry only while it waits for a resubmission: it has no revision
-        answering it, or a revision answering it is still to do under the one rule
-        (``build_revision_state``). An entry whose revision its student turned in —
-        against it, or as a later version, whatever reviewer that turn-in asks — leaves
-        it. Every other status set reads unfiltered.
+        The ``revision_requested`` read — the Waiting view, the review-queue API
+        asked for that status, and through the same tail the student page's
+        Revision Requested bucket — keeps an entry only while it waits for a
+        resubmission: it has no revision answering it, or a revision answering it
+        is still to do under the one rule (``build_revision_state``). An entry whose
+        revision its student turned in — against it, or as a later version, whatever
+        reviewer that turn-in asks — leaves it. Every other status set reads
+        unfiltered.
         """
         statuses = status_filter or _PENDING_STATUSES
         query = f"""
         MATCH (teacher:User {{uid: $teacher_uid}})
         // One row per entry, however many of this teacher's groups it asks.
         {feedback_requests_subquery("teacher", "entry")}
-        WITH teacher, entry
-        WHERE entry.pipeline = $pipeline
-          AND entry.status IN $statuses
-          AND ($student_uid IS NULL OR EXISTS {{
-              MATCH (:User {{uid: $student_uid}})-[:{RelationshipName.OWNS.value}]->(entry)
-          }})
-          {_WAITING_FOR_A_REVISION if statuses == _WAITING_STATUSES else ""}
-        OPTIONAL MATCH (entry)-[r:{RelationshipName.FULFILLS_EXERCISE.value}]->(:Entity:Exercise)
-        OPTIONAL MATCH (ex:Entity:Exercise {{uid: entry.turn_in_exercise_uid}})
-        OPTIONAL MATCH (student:User)-[:{RelationshipName.OWNS.value}]->(entry)
-        WITH teacher, entry, r, ex, student,
-             entry.uid AS copy_uid,
-             entry.turn_in_exercise_uid AS copy_lineage,
-             entry.submitted_from_uid AS copy_note,
-             coalesce(r.revision, 0) AS copy_revision,
-             entry.created_at AS copy_created_at
-        WHERE NOT {SUPERSEDED_COPY}
-        OPTIONAL MATCH (report:Entity {{entity_type: 'entry_report'}})-[:{RelationshipName.REPORT_FOR.value}]->(entry)
-        WITH entry, r, ex, student, count(DISTINCT report) AS feedback_count
-        RETURN entry.uid AS entry_uid,
-               entry.title AS title,
-               entry.status AS status,
-               entry.entity_type AS entity_type,
-               entry.original_filename AS original_filename,
-               entry.created_at AS submitted_at,
-               student.uid AS student_uid,
-               coalesce(student.display_name, student.title, student.uid) AS student_name,
-               coalesce(ex.uid, entry.turn_in_exercise_uid) AS exercise_uid,
-               coalesce(ex.title, entry.turn_in_exercise_title) AS exercise_title,
-               ex.due_date AS due_date,
-               coalesce(r.revision, entry.turn_in_revision) AS revision,
-               feedback_count
-        ORDER BY datetime(entry.created_at) DESC
-        """
+        {_review_queue_tail(statuses)}"""
         return await self.execute_query(
             query,
             {
                 "teacher_uid": teacher_uid,
                 "pipeline": Pipeline.TEACHER_REVIEW.value,
                 "statuses": statuses,
+            },
+        )
+
+    async def get_review_queue_for_student_entries(
+        self,
+        teacher_uid: str,
+        student_uid: str,
+        entry_uids: list[str],
+        status_filter: list[str] | None = None,
+    ) -> Result[list[Neo4jProperties]]:
+        """The review queue's rows for the named entries of one student.
+
+        Each uid is sought by its index; an entry is kept only if the student
+        owns it and it asks this teacher (``asks_teacher``), so a uid of
+        another student's entry, of an entry asking only another teacher, or
+        of no node yields no row, whatever the caller passes. A uid named twice
+        is read once. From there the rows are the queue's own
+        (``_review_queue_tail``): the same statuses, the same Waiting rule, the
+        same supersede check, columns and order as
+        ``get_review_queue_by_groups``. No uid sends no statement.
+
+        The student page passes the entries its list holds
+        (``get_student_entries_for_teacher``): its Needs Review and Revision
+        Requested buckets read the student's own entries, never every request
+        the teacher holds.
+        """
+        uids = list(dict.fromkeys(entry_uids))
+        if not uids:
+            return Result.ok([])
+        statuses = status_filter or _PENDING_STATUSES
+        query = f"""
+        MATCH (teacher:User {{uid: $teacher_uid}})
+        UNWIND $entry_uids AS entry_uid
+        MATCH (entry:Entity:UserEntry {{uid: entry_uid}})
+        WHERE EXISTS {{ MATCH (:User {{uid: $student_uid}})-[:{RelationshipName.OWNS.value}]->(entry) }}
+          AND {asks_teacher("entry", "teacher")}
+        {_review_queue_tail(statuses)}"""
+        return await self.execute_query(
+            query,
+            {
+                "teacher_uid": teacher_uid,
                 "student_uid": student_uid,
+                "entry_uids": uids,
+                "pipeline": Pipeline.TEACHER_REVIEW.value,
+                "statuses": statuses,
             },
         )
 

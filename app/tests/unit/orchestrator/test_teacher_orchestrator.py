@@ -14,6 +14,7 @@ def mock_teacher_review_service() -> MagicMock:
     mock = MagicMock()
     # Ensure all async methods return AsyncMocks
     mock.get_review_queue = AsyncMock()
+    mock.get_review_queue_for_student_entries = AsyncMock()
     mock.get_submission_detail = AsyncMock()
     mock.get_students_summary = AsyncMock()
     mock.get_student_submissions = AsyncMock()
@@ -48,10 +49,11 @@ async def test_get_bucketed_student_submissions_success(
 ) -> None:
     """Needs Review AND Revision Requested are queue membership, not status reads.
 
-    The student-scoped review queue (same query, same copy-revision collapse
-    as /teaching/queue) decides the pending bucket with its default statuses
-    and the revision bucket with status_filter='revision_requested'; anything
-    both queues omit is completed/history.
+    The review queue's rows for the entries the list holds (the queue's own
+    rule text, the same copy-revision collapse as /teaching/queue) decide the
+    pending bucket with the default statuses and the revision bucket with
+    status_filter='revision_requested'; anything both reads omit is
+    completed/history.
     """
     mock_submissions = [
         {"uid": "sub1", "status": "submitted", "student_name": "Alice M."},
@@ -67,13 +69,16 @@ async def test_get_bucketed_student_submissions_success(
     mock_teacher_review_service.get_student_submissions.return_value = Result.ok(mock_submissions)
 
     async def _scoped_queue(
-        teacher_uid: str, status_filter: str | None = None, student_uid: str | None = None
+        teacher_uid: str,
+        student_uid: str,
+        entry_uids: list[str],
+        status_filter: str | None = None,
     ) -> Result[list[dict[str, str]]]:
         if status_filter == "revision_requested":
             return Result.ok([{"submission_uid": "sub2"}])
         return Result.ok([{"submission_uid": "sub1"}])
 
-    mock_teacher_review_service.get_review_queue.side_effect = _scoped_queue
+    mock_teacher_review_service.get_review_queue_for_student_entries.side_effect = _scoped_queue
 
     result = await orchestrator.get_bucketed_student_submissions(
         teacher_uid="teacher-123", student_uid="student-456"
@@ -90,23 +95,29 @@ async def test_get_bucketed_student_submissions_success(
     mock_teacher_review_service.get_student_submissions.assert_called_once_with(
         teacher_uid="teacher-123", student_uid="student-456"
     )
-    queue_calls = mock_teacher_review_service.get_review_queue.await_args_list
+    listed = ["sub1", "sub2", "sub3", "sub4", "sub5"]
+    queue_calls = mock_teacher_review_service.get_review_queue_for_student_entries.await_args_list
     assert len(queue_calls) == 2
-    assert queue_calls[0].kwargs == {"teacher_uid": "teacher-123", "student_uid": "student-456"}
+    assert queue_calls[0].kwargs == {
+        "teacher_uid": "teacher-123",
+        "student_uid": "student-456",
+        "entry_uids": listed,
+    }
     assert queue_calls[1].kwargs == {
         "teacher_uid": "teacher-123",
-        "status_filter": "revision_requested",
         "student_uid": "student-456",
+        "entry_uids": listed,
+        "status_filter": "revision_requested",
     }
+    mock_teacher_review_service.get_review_queue.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_get_bucketed_student_submissions_empty(
     orchestrator: TeacherOrchestrator, mock_teacher_review_service: MagicMock
 ) -> None:
-    """Test bucketing works when submissions are empty."""
+    """An empty list buckets nothing and sends neither queue read."""
     mock_teacher_review_service.get_student_submissions.return_value = Result.ok([])
-    mock_teacher_review_service.get_review_queue.return_value = Result.ok([])
 
     result = await orchestrator.get_bucketed_student_submissions(
         teacher_uid="teacher-123", student_uid="student-456"
@@ -119,6 +130,7 @@ async def test_get_bucketed_student_submissions_empty(
     assert len(revision) == 0
     assert len(completed) == 0
     assert student_name == "student-456"  # falls back to uid when no names exist
+    mock_teacher_review_service.get_review_queue_for_student_entries.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -130,7 +142,7 @@ async def test_get_bucketed_student_submissions_queue_error_propagates(
     mock_teacher_review_service.get_student_submissions.return_value = Result.ok(
         [{"uid": "sub1", "status": "submitted"}]
     )
-    mock_teacher_review_service.get_review_queue.return_value = Result.fail(
+    mock_teacher_review_service.get_review_queue_for_student_entries.return_value = Result.fail(
         Errors.database("execute_query", "timeout")
     )
 
@@ -152,13 +164,16 @@ async def test_get_bucketed_student_submissions_waiting_queue_error_propagates(
     )
 
     async def _scoped_queue(
-        teacher_uid: str, status_filter: str | None = None, student_uid: str | None = None
+        teacher_uid: str,
+        student_uid: str,
+        entry_uids: list[str],
+        status_filter: str | None = None,
     ) -> Result[list[dict[str, str]]]:
         if status_filter == "revision_requested":
             return Result.fail(Errors.database("execute_query", "timeout"))
         return Result.ok([{"submission_uid": "sub1"}])
 
-    mock_teacher_review_service.get_review_queue.side_effect = _scoped_queue
+    mock_teacher_review_service.get_review_queue_for_student_entries.side_effect = _scoped_queue
 
     result = await orchestrator.get_bucketed_student_submissions(
         teacher_uid="teacher-123", student_uid="student-456"

@@ -79,7 +79,7 @@ logger = get_logger("skuel.routes.teaching.ui")
 _REVIEW_TAB_IDS = ("pending", "revision", "completed", "ku")
 
 # Queue views: needs-review (default) and waiting-for-resubmit. View ids are
-# UI naming; each maps to a status set on the SAME scoped queue query, so a
+# UI naming; each maps to a status set on the SAME queue query, so a
 # resubmit moves the copy from Waiting back to Needs review. The Waiting read
 # keeps an entry only while the revision answering it is still to do: one its
 # student turned in against, however it was turned in, leaves the view.

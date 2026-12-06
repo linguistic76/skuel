@@ -35,6 +35,7 @@ def _make_report_backend():
 def _make_user_entry_backend():
     backend = MagicMock()
     backend.get_review_queue_by_groups = AsyncMock(return_value=Result.ok([]))
+    backend.get_review_queue_for_student_entries = AsyncMock(return_value=Result.ok([]))
     backend.approve_and_get_linked_kus = AsyncMock(return_value=Result.ok([]))
     backend.get_entries_for_exercise_review = AsyncMock(return_value=Result.ok([]))
     backend.get_students_summary = AsyncMock(return_value=Result.ok([]))
@@ -707,9 +708,7 @@ class TestGetReviewQueue:
 
         await service.get_review_queue(TEACHER_UID, status_filter="submitted")
 
-        backend.get_review_queue_by_groups.assert_awaited_once_with(
-            TEACHER_UID, ["submitted"], None
-        )
+        backend.get_review_queue_by_groups.assert_awaited_once_with(TEACHER_UID, ["submitted"])
 
     @pytest.mark.asyncio
     async def test_no_status_filter_passes_none(self):
@@ -718,19 +717,56 @@ class TestGetReviewQueue:
 
         await service.get_review_queue(TEACHER_UID)
 
-        backend.get_review_queue_by_groups.assert_awaited_once_with(TEACHER_UID, None, None)
+        backend.get_review_queue_by_groups.assert_awaited_once_with(TEACHER_UID, None)
 
     @pytest.mark.asyncio
-    async def test_student_scope_passed_through(self):
-        """The per-student Needs Review surface reads the SAME queue query —
-        the student scope must reach the backend, not be re-filtered in the
-        service (that is how the queue/student-page drift was born)."""
+    async def test_student_entries_read_by_the_backend_with_the_queue_shape(self):
+        """The per-student Needs Review surface reads the queue's rows for the
+        named entries in the backend — never the whole queue re-filtered in
+        the service — and gets the queue's own item shape back."""
+        record = {
+            "entry_uid": SUBMISSION_UID,
+            "title": "Essay 1",
+            "status": "revision_requested",
+            "entity_type": "user_entry",
+            "submitted_at": "2026-03-20T10:00:00",
+            "student_uid": STUDENT_UID,
+            "student_name": "Alice",
+            "exercise_uid": EXERCISE_UID,
+            "exercise_title": "Essay Exercise",
+            "due_date": None,
+            "original_filename": None,
+            "revision": 1,
+            "feedback_count": 0,
+        }
         backend = _make_user_entry_backend()
+        backend.get_review_queue_by_groups.return_value = Result.ok([record])
+        backend.get_review_queue_for_student_entries.return_value = Result.ok([record])
         service = _make_service(user_entry_backend=backend)
 
-        await service.get_review_queue(TEACHER_UID, student_uid=STUDENT_UID)
+        scoped = await service.get_review_queue_for_student_entries(
+            TEACHER_UID, STUDENT_UID, [SUBMISSION_UID], status_filter="revision_requested"
+        )
+        whole = await service.get_review_queue(TEACHER_UID, status_filter="revision_requested")
 
-        backend.get_review_queue_by_groups.assert_awaited_once_with(TEACHER_UID, None, STUDENT_UID)
+        backend.get_review_queue_for_student_entries.assert_awaited_once_with(
+            TEACHER_UID, STUDENT_UID, [SUBMISSION_UID], ["revision_requested"]
+        )
+        assert scoped.value == whole.value
+
+    @pytest.mark.asyncio
+    async def test_student_entries_error_propagated(self):
+        db_error = Errors.database("execute_query", "timeout")
+        backend = _make_user_entry_backend()
+        backend.get_review_queue_for_student_entries.return_value = Result.fail(db_error)
+        service = _make_service(user_entry_backend=backend)
+
+        result = await service.get_review_queue_for_student_entries(
+            TEACHER_UID, STUDENT_UID, [SUBMISSION_UID]
+        )
+
+        assert result.is_error
+        assert result.error is db_error
 
     @pytest.mark.asyncio
     async def test_db_error_propagated(self):

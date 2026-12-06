@@ -4,8 +4,9 @@
 A revision's state — to do, turned in, closed — is written once
 (``build_revision_state``) and composed by each reader, so no two can disagree: the
 `/search` card's row facts, the Progress choices, the user context's pending revisions
-(newest first before the cut at five), the review queue's Waiting read, which alone of the
-queue's reads carries the filter, and the revision page's standing read, through
+(newest first before the cut at five), the review queue's Waiting reads — the whole queue and
+one student's named entries, through one tail — which alone of the queue's reads carry the
+filter, and the revision page's standing read, through
 ``build_revision_standing`` — the same arms, yielding the entry the winning one matched. The
 graph half — what each reader reads, per case — is pinned in
 ``tests/integration/test_revision_progress.py`` and ``tests/integration/test_revision_page.py``.
@@ -226,23 +227,37 @@ class TestThePendingRevisionsOrder:
         assert to_do < order < cut
 
 
+async def _the_whole_queue(queue: _Queue, statuses: list[str] | None) -> None:
+    await queue.get_review_queue_by_groups("user_teacher", statuses)
+
+
+async def _one_students_entries(queue: _Queue, statuses: list[str] | None) -> None:
+    await queue.get_review_queue_for_student_entries(
+        "user_teacher", "user_student", ["ue_0000000000000001"], statuses
+    )
+
+
+#: the queue's two reads: every request the teacher holds, and one student's named entries
+_QUEUE_READS = {"the whole queue": _the_whole_queue, "one student's entries": _one_students_entries}
+
+
 class TestTheWaitingFilterIsTheWaitingRead:
     @pytest.mark.asyncio
-    async def test_the_revision_requested_read_carries_it(self) -> None:
+    @pytest.mark.parametrize("read", list(_QUEUE_READS))
+    async def test_the_revision_requested_read_carries_it(self, read: str) -> None:
         queue = _Queue()
 
-        await queue.get_review_queue_by_groups(
-            "user_teacher", [EntityStatus.REVISION_REQUESTED.value]
-        )
+        await _QUEUE_READS[read](queue, [EntityStatus.REVISION_REQUESTED.value])
 
         assert _WAITING_FOR_A_REVISION in queue.statements[0]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("read", list(_QUEUE_READS))
     @pytest.mark.parametrize("statuses", [None, ["submitted"], ["submitted", "active"]])
-    async def test_every_other_read_does_not(self, statuses: list[str] | None) -> None:
+    async def test_every_other_read_does_not(self, read: str, statuses: list[str] | None) -> None:
         queue = _Queue()
 
-        await queue.get_review_queue_by_groups("user_teacher", statuses)
+        await _QUEUE_READS[read](queue, statuses)
 
         assert "RevisedExercise" not in queue.statements[0]
 
