@@ -294,6 +294,11 @@ if grep -q -s apply_codex_considered "/proc/$PPID/cmdline" && [[ "$path" =~ /pul
   for what in head base; do
     [[ -f "$BIN/move_${what}_on_applier_read.$reads" ]] && mv "$BIN/move_${what}_on_applier_read.$reads" "$BIN/$what"
   done
+  # fail_applier_read.<N>: that read answers an error, as a flaky API does.
+  if [[ -f "$BIN/fail_applier_read.$reads" ]]; then
+    echo "HTTP 502: Bad Gateway (https://api.github.com/$path)" >&2
+    exit 1
+  fi
 fi
 head=$(<"$BIN/head")
 base=main
@@ -718,8 +723,18 @@ class TestVerdicts:
             "The fixture sets NEO4J_PASSWORD=" + "q7" * 12 + " in plain text.",
             "It reads `SESSION_SECRET_KEY=" + "Zx9" * 8 + "` from the committed file.",
             'The JSON holds {"OPENAI_API_KEY": "' + "k4" * 12 + '"} verbatim.',
+            "Compose sets NEO4J_PASSWORD=${NEO4J_PASSWORD}" + "q7" * 12 + " by concatenation.",
+            "The env has export SESSION_SECRET_KEY=$SESSION_SECRET_KEY-" + "Zx9" * 8 + " today.",
+            "It falls back to ${NEO4J_PASSWORD:-" + "q7" * 12 + "} when unset.",
         ],
-        ids=["mid-sentence", "inline-code", "data-literal"],
+        ids=[
+            "mid-sentence",
+            "inline-code",
+            "data-literal",
+            "brace-reference",
+            "bare-reference",
+            "reference-fallback",
+        ],
     )
     def test_a_verdict_quoting_a_credential_assignment_is_withheld(
         self, rig: Rig, quoted: str
@@ -732,6 +747,20 @@ class TestVerdicts:
         assert "assignment in the verdict comment" in result.stderr
         assert "not posted" in result.stderr
         assert rig.posts() == []
+
+    @pytest.mark.parametrize(
+        "quoted",
+        [
+            "It reads NEO4J_PASSWORD from the environment and never prints it.",
+            "Compose sets NEO4J_PASSWORD=${NEO4J_PASSWORD} with no default.",
+        ],
+        ids=["name", "reference-only"],
+    )
+    def test_a_credential_name_with_no_value_is_posted(self, rig: Rig, quoted: str) -> None:
+        rig.configure(findings=[{**FINDING, "body": quoted}])
+        result = rig.run("60")
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert len(rig.posts()) == 1
 
     def test_a_posted_verdict_with_other_findings_of_the_same_count_stops(self, rig: Rig) -> None:
         rig.configure(findings=[FINDING])
@@ -1275,6 +1304,38 @@ class TestWhatIsReviewed:
         assert result.returncode == 1, result.stdout + result.stderr
         assert "to " + rig.pr_head[:8] + " against release" in result.stderr
         assert not rig.labeled()
+
+    def test_a_failed_read_while_the_applier_waits_is_not_an_unmoved_pr(self, rig: Rig) -> None:
+        # The PR is retargeted, and the applier's read of it fails: the applier
+        # tries again instead of labeling what it could not read.
+        (rig.bin / "move_base_on_applier_read.2").write_text("release")
+        (rig.bin / "fail_applier_read.2").write_text("")
+        result = rig.run("60")
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "to " + rig.pr_head[:8] + " against release" in result.stderr
+        assert not rig.labeled()
+
+    def test_the_applier_reads_the_pr_again_before_it_reports_green(self, rig: Rig) -> None:
+        # The retarget lands after the label is written: green is not reported.
+        (rig.bin / "move_base_on_applier_read.3").write_text("release")
+        result = rig.run("60")
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "GREEN" not in result.stdout
+        assert "to " + rig.pr_head[:8] + " against release" in result.stderr
+
+    def test_a_refusal_before_the_launch_leaves_no_attempt_behind(self, rig: Rig) -> None:
+        # Nothing ran and the refusal was printed: the next plain run reviews,
+        # and a resumed wait has nothing to wait on.
+        (rig.bin / "merge_base").write_text("d" * 40)
+        assert rig.run("60").returncode == 1
+        assert not rig.run_dir().exists()
+        resumed = rig.run("60", "--resume")
+        assert resumed.returncode == 1
+        assert "no review of" in resumed.stderr
+        (rig.bin / "merge_base").unlink()
+        result = rig.run("60")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert len(rig.reviews()) == 1
 
     def test_a_merge_base_github_does_not_name_is_not_reviewed(self, rig: Rig) -> None:
         (rig.bin / "merge_base").write_text("d" * 40)

@@ -16,6 +16,9 @@
 #        ended, no verdict   -> exit 1 with the reason (a usage limit is one, and
 #                               goes to a person); once that has been reported, a
 #                               plain run sets the attempt aside and launches again
+#      A refusal before the launch (the fetch, the merge base, the sandbox
+#      check) is printed and leaves no attempt: nothing ran, so the next plain
+#      run launches and `--resume` has nothing to wait on.
 #      An attempt made against another base branch or merge base (the PR was
 #      retargeted, or its base branch rewritten) is stopped if running and set
 #      aside: its verdict is not this diff's.
@@ -55,6 +58,22 @@
 #      something else stops the run for reconciliation. Then, if the PR still has
 #      the head, base and merge base that were reviewed, a clean verdict is
 #      labeled through apply_codex_considered.sh, which is told the head and base.
+#
+# What it defends, and what it does not. The gate asks that a verdict was
+# considered, not agreed with; the script holds that the verdict was read
+# from the CLI's record and is about the diff the PR holds: head, base and
+# merge base are read under its lock, again after the wait and at the post,
+# and the applier rereads head and base until the gate is green. It keeps
+# the laptop's secrets, sign-in and connected apps from the reviewer (a
+# sandbox proved before each launch), and a credential the repository's scan
+# recognises out of the comment. It does not defend against a PR whose
+# content argues with the reviewer (its code and its AGENTS.md are what the
+# reviewer reads: a person reads the verdict); a base branch rewritten under
+# its name after the label, which fires no event on the PR (main refuses
+# force pushes); the laptop's own configuration (which Codex sign-in or home
+# is used, git's template directory, a symlinked state directory); a process
+# running as the user, which can do whatever this script does; or a comment
+# edited on GitHub after it is posted.
 #
 # Usage:
 #   scripts/request_codex_review.sh <pr-number> [deadline-seconds] [--resume]
@@ -580,11 +599,13 @@ launch() {
   mkdir -p "$DIR" || return 1
   printf '%s-%s\n' "$(date +%s%N)" "$$" > "$DIR/attempt"
   date -u +%Y-%m-%dT%H:%M:%SZ > "$DIR/started"
-  prepare_tree || return 1
+  # A refusal before the review starts was printed and nothing ran: the attempt
+  # goes, so the next plain run launches.
+  prepare_tree || { rm -rf -- "$DIR"; return 1; }
   denied_paths
-  review_args || { remove_review_copy "$DIR"; return 1; }
-  check_sandbox || { remove_review_copy "$DIR"; return 1; }
-  write_settings || { remove_review_copy "$DIR"; return 1; }
+  review_args || { rm -rf -- "$DIR"; return 1; }
+  check_sandbox || { rm -rf -- "$DIR"; return 1; }
+  write_settings || { rm -rf -- "$DIR"; return 1; }
   print_last_known_windows
   # The review must not hold this script's lock (fd 9): the lock is for the
   # calls that decide and post, not for the twenty minutes the review runs.
@@ -795,18 +816,24 @@ render_comment() {
 # quotes a credential would publish another copy of it, where it outlives its
 # removal from the branch. The scan is git-hooks/secret-scan.sh itself, both
 # halves (a credential's own format; a credential name assigned a value), fed
-# the comment as added lines, broken before each credential name so a name
-# quoted mid-sentence starts a line the way its assignment half reads one. The
-# scan prints only redacted lines, and refuses on an empty or missing list.
+# the comment as added lines, broken before credential names so a name quoted
+# mid-sentence starts a line the way its assignment half reads one. It reads
+# two such views: one broken before every name, which puts a reference's
+# fallback (`${NAME:-value}`) at the start of a line, and one broken only
+# before a name that is not a reference (`$NAME`, `${NAME`), which keeps a
+# value built on one (`NAME=${NAME}value`) whole. The scan prints only
+# redacted lines, and refuses on an empty or missing list.
 check_secrets() {
-  local names
+  local names ref=$'\x01'
   names=$(grep -v -E '^[[:space:]]*(#|$)' "$CREDENTIAL_KEYS" 2>/dev/null | paste -sd '|')
   if [[ ! "$names" =~ ^[A-Z0-9_|]+$ || ! -r "$SECRET_SCAN" ]]; then
     echo "✗ cannot read the secret scan or its credential names ($SECRET_SCAN) — not posting" >&2
     return 1
   fi
-  if sed -E "s/([\"']?)($names)/\n\1\2/g" "$DIR/comment.md" | sed 's/^/+ /' \
-       | bash "$SECRET_SCAN" "the verdict comment for ${HEAD:0:10}"; then
+  if { sed -E "s/([\"']?)($names)/\n\1\2/g" "$DIR/comment.md"
+       sed -E -e "s/[\$](\{?)($names)/\$\1$ref\2/g" \
+              -e "s/(^|[^$ref])([\"']?)($names)/\1\n\2\3/g" -e "s/$ref//g" "$DIR/comment.md"
+     } | sed 's/^/+ /' | bash "$SECRET_SCAN" "the verdict comment for ${HEAD:0:10}"; then
     return 0
   fi
   echo "✗ the verdict is not posted: the secret scan (git-hooks/secret-scan.sh) did not pass it, above." >&2

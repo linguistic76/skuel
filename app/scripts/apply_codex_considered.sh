@@ -153,10 +153,17 @@ LABELED=0
 
 while (( ELAPSED < DEADLINE )); do
   # A new push means new code, a retarget another diff: the prior
-  # consideration no longer applies.
+  # consideration no longer applies. A failed read of the PR is not an
+  # unchanged PR: nothing is done until it is read.
   ROW=$(head_and_base) || ROW=""
+  CUR="" CUR_BASE=""
   read -r CUR CUR_BASE <<<"$ROW"
-  if [[ -n "$CUR" && ( "$CUR" != "$SHA" || "$CUR_BASE" != "$EXPECTED_BASE" ) ]]; then
+  if [[ -z "$CUR" || -z "$CUR_BASE" ]]; then
+    echo "  … ${ELAPSED}s / ${DEADLINE}s (PR read FAILED — retrying)" >&2
+    sleep "$POLL_INTERVAL"; ELAPSED=$(( ELAPSED + POLL_INTERVAL ))
+    continue
+  fi
+  if [[ "$CUR" != "$SHA" || "$CUR_BASE" != "$EXPECTED_BASE" ]]; then
     echo "✗ the PR moved from ${SHA:0:8} against $EXPECTED_BASE to ${CUR:0:8} against ${CUR_BASE:-?} — the" >&2
     echo "  consideration no longer applies. Re-review (request_codex_review.sh), then re-run this." >&2
     exit 4
@@ -197,8 +204,12 @@ while (( ELAPSED < DEADLINE )); do
       STATE=$(gate_status "$SHA") || STATE="unreadable"
       case "$STATE" in
         success)
-          echo "✓ Codex Review Gate is GREEN on ${SHA:0:8} — safe to merge"
-          exit 0 ;;
+          # Green is reported for the PR as it is now: one more read of it,
+          # and a move or a failed read goes round the loop again.
+          if [[ "$(head_and_base)" == "$SHA $EXPECTED_BASE" ]]; then
+            echo "✓ Codex Review Gate is GREEN on ${SHA:0:8} — safe to merge"
+            exit 0
+          fi ;;
         *)
           echo "  … ${ELAPSED}s / ${DEADLINE}s (gate status: $STATE)" >&2 ;;
       esac
