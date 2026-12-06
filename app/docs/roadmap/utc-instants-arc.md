@@ -1390,7 +1390,7 @@ passes, a docs-only PR marks ADR-089 implemented and moves this document and the
   `--resume`, keeps waiting on the same head; any push needs a fresh review); a PR opened by a cloud
   session is reviewed the same way, by its number, and the cloud session hands the number back;
   nobody posts `@codex review`. A fix or a reasoned rejection for every finding, then a PR-side
-  consideration note, then `scripts/apply_codex_considered.sh <PR#>` (never a bare label edit), then
+  consideration note, then the `scripts/apply_codex_considered.sh` line the review prints (never a bare label edit), then
   `gh pr merge <PR#> --squash --delete-branch` (never `--admin` or `--auto`), confirmed with
   `gh pr view <PR#> --json state,mergeCommit`. The ledger-row commit comes right after the PR is
   opened, before the first summon: a clean verdict labels the PR at once, and any later push drops

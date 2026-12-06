@@ -3,51 +3,58 @@
 # — and record its verdict on the PR.
 #
 # What it does, in order:
-#   1. Checks the CLI's catalog (`codex debug models`) offers REVIEW_MODEL at
-#      REVIEW_EFFORT; exits 1 naming both if it does not.
-#   2. Locks the PR's state directory, $XDG_STATE_HOME/skuel/codex-review/pr-<N>/
-#      (default ~/.local/state/…), which must lie outside the repository, and
-#      reads the PR (open, head sha, base branch) under the lock.
-#   3. Stops a review still running for an OLDER head of the same PR, and says so.
-#   4. Decides by the state of <state dir>/<head>/:
+#   1. Makes the PR's state directory, $XDG_STATE_HOME/skuel/codex-review/pr-<N>/
+#      (default ~/.local/state/…), which must lie outside the repository, owner
+#      only (the review's raw record and any withheld comment live there); locks
+#      it, and reads under the lock the PR (open, head sha, base branch) and
+#      GitHub's merge base of the two, where the PR's diff starts.
+#   2. Stops a review still running for an OLDER head of the same PR, and says so.
+#   3. Decides by the state of <state dir>/<head>/:
 #        no run              -> launch one (`--resume` launches nothing: exit 1)
 #        running             -> wait for it; never a second review of one head
 #        ended with verdict  -> post it (once), label it if clean
-#        ended, no verdict   -> a plain run sets the attempt aside and launches
-#                               again; `--resume` exits 1 with the reason
-#      An attempt made against another base branch (the PR was retargeted) is
-#      stopped if running and set aside: its verdict is not this PR's.
-#   5. Launches the review detached (setsid), so it outlives this call: a
-#      worktree of the fetched PR head (refused unless it is GitHub's head sha),
-#      reviewed against origin/<base>. The worktree belongs to a private bare
-#      repository in the run directory that borrows the repository's objects and
-#      holds only the two refs the review needs: the repository's own git
-#      directory (its config, its hooks, its other worktrees) is never touched by
-#      the checkout and never readable by the reviewer, and no git hook runs. The
-#      CLI runs under a clean environment, with connected apps off and a read
-#      sandbox narrowed to the worktree, the private repository, the borrowed
-#      objects, the system tools and the CLI itself. Before launching, the same
-#      sandbox is run once without a model (`codex sandbox`) to prove it can read
-#      the worktree's history and cannot see the paths listed in DENIED_PATHS.
-#   6. Prints the account's two usage windows (5-hour and weekly) before the
+#        ended, no verdict   -> exit 1 with the reason (a usage limit is one, and
+#                               goes to a person); once that has been reported, a
+#                               plain run sets the attempt aside and launches again
+#      An attempt made against another base branch or merge base (the PR was
+#      retargeted, or its base branch rewritten) is stopped if running and set
+#      aside: its verdict is not this diff's.
+#   4. Launches the review detached (setsid), so it outlives this call, after
+#      checking the CLI's catalog (`codex debug models`) offers the requested
+#      model at the requested effort. The review reads a worktree of the PR head
+#      in a private bare repository in the run directory: the base branch and the
+#      head are fetched into it (refused unless the head is GitHub's head sha and
+#      the merge base GitHub's), and it holds only the objects those two reach.
+#      The repository's own git directory (its config, its objects, its hooks, its
+#      worktrees, its FETCH_HEAD) is neither written nor readable by the reviewer;
+#      the checkout runs under no git configuration but the private repository's
+#      own, and no git hook runs. The CLI runs under a clean environment whose
+#      PATH holds only absolute entries, without the user's CLI configuration or
+#      rules, with connected apps off, in a read sandbox narrowed to the
+#      worktree, the private repository, the system tools and the CLI itself.
+#      Before launching, the same sandbox is run once without a model
+#      (`codex sandbox`) to prove it can read the worktree's history and cannot
+#      see the paths listed in DENIED_PATHS.
+#   5. Prints the account's two usage windows (5-hour and weekly) before the
 #      launch, from the newest session record ("last known"), and after the run,
 #      from the run's own record. It never decides anything on them.
-#   7. Waits up to the deadline. A run still going is exit 3 with nothing posted;
+#   6. Waits up to the deadline. A run still going is exit 3 with nothing posted;
 #      `--resume` keeps waiting on the same review.
-#   8. Reads the verdict from the CLI's session record (ExitedReviewMode's
+#   7. Reads the verdict from the CLI's session record (ExitedReviewMode's
 #      review_output), never from its prose, after checking the record names the
 #      model, effort, target and sandbox the attempt was launched with, and that
-#      the reviewer was offered no connected-app tool. Anything it does not
-#      recognise is exit 1, naming the field or record it could not find.
-#   9. Posts one comment per verdict, built from the record: a marker line
-#      (`<!-- codex-cli-review head=<sha> base=<branch> … -->`, which the Codex
-#      Review Gate reads), the findings with repository-relative paths, and on a
-#      clean verdict the consideration line. A comment that matches one of the
-#      repository's secret patterns (git-hooks/secret-patterns.txt) is withheld;
-#      one already posted for the head and base that says something else stops
-#      the run for reconciliation. Then, if the PR still has the head and base
-#      that were reviewed, a clean verdict is labeled through
-#      apply_codex_considered.sh, which is told the reviewed head.
+#      the reviewer was offered no connected-app or MCP tool. Anything it does
+#      not recognise is exit 1, naming the field or record it could not find.
+#   8. Posts one comment per verdict, built from the record: a marker line
+#      (`<!-- codex-cli-review head=<sha> base=<branch> merge-base=<sha> …
+#      digest=<hex> -->`, which the Codex Review Gate reads), the findings with
+#      repository-relative paths, and on a clean verdict the consideration line.
+#      A comment the repository's secret scan reports (git-hooks/secret-scan.sh:
+#      a credential's format, or a credential name assigned a value) is
+#      withheld; one already posted for the head, base and merge base that says
+#      something else stops the run for reconciliation. Then, if the PR still has
+#      the head, base and merge base that were reviewed, a clean verdict is
+#      labeled through apply_codex_considered.sh, which is told the head and base.
 #
 # Usage:
 #   scripts/request_codex_review.sh <pr-number> [deadline-seconds] [--resume]
@@ -59,8 +66,8 @@
 # Exit codes: 0 clean (posted, labeled) | 2 findings (posted, not labeled)
 #             3 still running (nothing posted) | 1 anything else: usage, a
 #             refusal by the CLI (its own lines are printed), no verdict, an
-#             unreadable record, a withheld or conflicting comment, the head or
-#             base moved, the label not confirmed green
+#             unreadable record, a withheld or conflicting comment, the head,
+#             base or merge base moved, the label not confirmed green
 #
 # Environment: CODEX_REVIEW_MODEL / CODEX_REVIEW_EFFORT override the model and
 # effort of a review this call launches, for a deliberate one-off and for the
@@ -69,10 +76,27 @@
 # tests; XDG_STATE_HOME and CODEX_HOME are read as their owners define them.
 
 set -uo pipefail
+# Everything this script creates is the user's alone: the state directory holds
+# the review's raw record, withheld text included.
+umask 077
+# Only absolute PATH entries: an empty or relative entry resolves against the
+# working directory, and the review's working directory is the PR's checkout.
+IFS=: read -r -a _path_entries <<<"$PATH"
+_absolute_path=""
+for _entry in "${_path_entries[@]}"; do
+  [[ "$_entry" == /* ]] && _absolute_path+="${_absolute_path:+:}$_entry"
+done
+export PATH="$_absolute_path"
+unset _path_entries _entry _absolute_path
 
 REPO="linguistic76/skuel"
-REVIEW_MODEL="${CODEX_REVIEW_MODEL:-gpt-6.2-astra}"
-REVIEW_EFFORT="${CODEX_REVIEW_EFFORT:-max}"
+# The model and effort a launch asks for. REVIEW_MODEL / REVIEW_EFFORT are the
+# settings of the attempt being read: these for a launch, the attempt's own
+# (its settings.json) for one already made.
+REQUESTED_MODEL="${CODEX_REVIEW_MODEL:-gpt-6.2-astra}"
+REQUESTED_EFFORT="${CODEX_REVIEW_EFFORT:-max}"
+REVIEW_MODEL=$REQUESTED_MODEL
+REVIEW_EFFORT=$REQUESTED_EFFORT
 # The named permissions profile the review runs under (see review_args).
 PROFILE="skuel_codex_review"
 MARKER="codex-cli-review"
@@ -105,9 +129,10 @@ APPLY_CMD=$(printf '%q' "$SCRIPT_DIR/apply_codex_considered.sh")
 SELF_CMD=$(printf '%q' "$SCRIPT_DIR/request_codex_review.sh")
 STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/skuel/codex-review"
 CODEX_DIR="${CODEX_HOME:-$HOME/.codex}"
-# The repository's own secret formats (the pre-commit scan's list): a verdict
-# comment matching one is not posted.
-SECRET_PATTERNS="$SCRIPT_DIR/git-hooks/secret-patterns.txt"
+# The repository's one secret scan (the pre-commit and pre-push fences): a
+# verdict comment it reports is not posted.
+SECRET_SCAN="$SCRIPT_DIR/git-hooks/secret-scan.sh"
+CREDENTIAL_KEYS="$SCRIPT_DIR/git-hooks/credential-keys.txt"
 
 if [[ -z "$PR" || ! "$PR" =~ ^[0-9]+$ ]]; then
   echo "usage: $0 <pr-number> [deadline-seconds] [--resume]" >&2
@@ -122,17 +147,10 @@ if [[ ! "$DEADLINE" =~ ^[0-9]+$ ]] || (( DEADLINE < POLL_INTERVAL )); then
   exit 1
 fi
 # Both are written into TOML strings on the CLI's command line.
-if [[ ! "$REVIEW_MODEL" =~ ^[A-Za-z0-9._-]+$ || ! "$REVIEW_EFFORT" =~ ^[a-z]+$ ]]; then
-  echo "✗ model or effort is not a plain name (model: $REVIEW_MODEL, effort: $REVIEW_EFFORT)" >&2
+if [[ ! "$REQUESTED_MODEL" =~ ^[A-Za-z0-9._-]+$ || ! "$REQUESTED_EFFORT" =~ ^[a-z]+$ ]]; then
+  echo "✗ model or effort is not a plain name (model: $REQUESTED_MODEL, effort: $REQUESTED_EFFORT)" >&2
   exit 1
 fi
-
-# The CLI runs under a clean environment: the caller's shell may hold secrets
-# (a direnv-loaded .env, for one), and the reviewer's commands inherit what the
-# CLI inherits. auth stays where the CLI keeps it (CODEX_HOME, or ~/.codex).
-CODEX_ENV=(env -i "HOME=$HOME" "PATH=$PATH" "LANG=${LANG:-C.UTF-8}"
-           "USER=${USER:-}" "LOGNAME=${LOGNAME:-${USER:-}}" "SHELL=${SHELL:-/bin/bash}")
-[[ -n "${CODEX_HOME:-}" ]] && CODEX_ENV+=("CODEX_HOME=$CODEX_HOME")
 
 # --- resilient gh ----------------------------------------------------------
 
@@ -172,22 +190,34 @@ gh_retry() {
 
 # --- preflight -------------------------------------------------------------
 
+# Sets CODEX_BIN and CODEX_ENV. The CLI and `env` are named by absolute path,
+# resolved here, before any call enters the PR's checkout. The CLI runs under a
+# clean environment: the caller's shell may hold secrets (a direnv-loaded .env,
+# for one), and the reviewer's commands inherit what the CLI inherits. auth
+# stays where the CLI keeps it (CODEX_HOME, or ~/.codex).
 check_tools() {
-  local tool missing=()
-  for tool in codex gh git jq flock setsid realpath; do
+  local tool missing=() env_bin
+  for tool in codex env gh git jq flock setsid realpath sha256sum; do
     command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
   done
-  (( ${#missing[@]} == 0 )) && return 0
-  echo "✗ not on PATH: ${missing[*]}" >&2
-  return 1
+  if (( ${#missing[@]} )); then
+    echo "✗ not on PATH: ${missing[*]}" >&2
+    return 1
+  fi
+  CODEX_BIN=$(command -v codex) env_bin=$(command -v env)
+  CODEX_ENV=("$env_bin" -i "HOME=$HOME" "PATH=$PATH" "LANG=${LANG:-C.UTF-8}"
+             "USER=${USER:-}" "LOGNAME=${LOGNAME:-${USER:-}}" "SHELL=${SHELL:-/bin/bash}")
+  [[ -n "${CODEX_HOME:-}" ]] && CODEX_ENV+=("CODEX_HOME=$CODEX_HOME")
+  return 0
 }
 
 # The model must be in the catalog the signed-in account is served, at the
-# effort this script asks for. The catalog is the CLI's own answer, not a list
-# kept here.
+# effort a launch asks for. The catalog is the CLI's own answer, not a list kept
+# here. Only a launch asks: an attempt already made is read against its own
+# settings, whatever the catalog offers now.
 check_catalog() {
   local models
-  if ! models=$("${CODEX_ENV[@]}" codex debug models 2>/dev/null) || [[ -z "$models" ]]; then
+  if ! models=$("${CODEX_ENV[@]}" "$CODEX_BIN" debug models 2>/dev/null) || [[ -z "$models" ]]; then
     echo "✗ could not read the CLI's model catalog (codex debug models)" >&2
     return 1
   fi
@@ -219,6 +249,15 @@ read_pr() {
   fi
 }
 
+# GitHub's merge base of the base branch and the given head: where the diff the
+# PR shows starts. A base branch rewritten under the same name moves it.
+github_merge_base() {
+  local sha
+  sha=$(gh_retry api "repos/$REPO/compare/$BASE...$1" --jq .merge_base_commit.sha) || sha=""
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
+  printf '%s\n' "$sha"
+}
+
 # The worktree, its logs and the verdict live outside the repository: nothing
 # the review leaves behind can be committed, and the reviewer's sandbox reads
 # the worktree without reading the repository's working tree.
@@ -227,6 +266,17 @@ check_state_root() {
   root=$(realpath -m "$REPO_ROOT") && state=$(realpath -m "$STATE_ROOT") || return 1
   if [[ "$state/" == "$root/"* ]]; then
     echo "✗ the state directory $STATE_ROOT is inside the repository $REPO_ROOT" >&2
+    return 1
+  fi
+}
+
+# The state directory is the user's alone: no other account may read the raw
+# record (a withheld comment among it) or alter a verdict a later call trusts.
+# Made with the umask above; one made before it is closed here, and one this
+# user cannot change (another account's) is refused.
+make_state_dir() {
+  if ! { mkdir -p "$STATE_ROOT/pr-$PR" && chmod 700 "$STATE_ROOT" "$STATE_ROOT/pr-$PR"; } 2>/dev/null; then
+    echo "✗ cannot make the state directory $STATE_ROOT/pr-$PR this user's alone" >&2
     return 1
   fi
 }
@@ -286,49 +336,79 @@ stop_older_runs() {
   done
 }
 
-# git against the run's private repository. No hook runs, whatever a global
-# config names: the checkout writes the PR's files, and a hooks path relative to
-# the worktree would run the PR's own hooks as this user.
-rgit() {
-  git -c core.hooksPath=/dev/null -C "$DIR/git" "$@"
+# Variables that would point git at another repository, index or object store
+# than the one named on its command line.
+GIT_LOCATION_VARS=(-u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR
+                   -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES)
+
+# git against the run's private repository, under no configuration but its own:
+# none global or system, none named in the environment. The checkout writes the
+# PR's files, and a filter, fsmonitor or hooks path a user configured would run
+# a program on them as this user. No hook runs either.
+rgit_in() {
+  local where="$1"
+  shift
+  env "${GIT_LOCATION_VARS[@]}" -u GIT_CONFIG -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT \
+      GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+      git -c core.hooksPath=/dev/null -C "$where" "$@"
+}
+rgit() { rgit_in "$DIR/git" "$@"; }
+
+# The fetch into the private repository is the one git call that reads the
+# user's configuration: it is how GitHub is reached (a credential helper, a URL
+# rewrite). A fetch writes no file of the PR's, and it runs no hook here.
+fetch_into_review_repo() {
+  env "${GIT_LOCATION_VARS[@]}" \
+      git -c core.hooksPath=/dev/null -C "$DIR/git" fetch --quiet --no-tags --no-write-fetch-head "$@"
 }
 
 # Prepares the review copy of the PR head: a private bare repository in the run
-# directory that borrows the repository's objects (objects/info/alternates) and
-# holds only origin/<base> and the head, and a detached worktree of the head.
-# Refuses unless the fetched head is GitHub's. Sets OBJECTS (the borrowed
-# object directory) and MERGE_BASE.
+# directory holding origin/<base> and the head, and a detached worktree of the
+# head. Both refs are fetched into it from the repository's origin, borrowing
+# the repository's objects for the transfer; the objects the two refs reach are
+# then copied in and the loan ended, so the reviewer reads no other object of
+# the repository's (a local commit, a blob staged once and dropped). Nothing is
+# fetched into the repository itself. Refuses unless the fetched head is
+# GitHub's and the merge base GitHub's. Sets MERGE_BASE.
 prepare_tree() {
-  local fetched base_sha
+  local url objects fetched
   remove_review_copy "$DIR"
-  if ! git -C "$REPO_ROOT" fetch --quiet origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"; then
-    echo "✗ could not fetch the base branch $BASE" >&2
+  url=$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null) \
+    && objects="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/objects" \
+    && [[ -n "$url" && -d "$objects" ]] \
+    || { echo "✗ cannot read the repository's origin or its object directory" >&2; return 1; }
+  if ! { mkdir -p "$DIR/git" && rgit init --quiet --bare . \
+         && printf '%s\n' "$objects" > "$DIR/git/objects/info/alternates"; } >/dev/null 2>&1; then
+    echo "✗ could not create the review copy's repository in $DIR" >&2
+    remove_review_copy "$DIR"
     return 1
   fi
-  if ! git -C "$REPO_ROOT" fetch --quiet origin "refs/pull/$PR/head"; then
-    echo "✗ could not fetch refs/pull/$PR/head" >&2
+  if ! fetch_into_review_repo "$url" "+refs/heads/$BASE:refs/remotes/origin/$BASE" \
+                              "+refs/pull/$PR/head:refs/review/head"; then
+    echo "✗ could not fetch $BASE and refs/pull/$PR/head" >&2
+    remove_review_copy "$DIR"
     return 1
   fi
-  fetched=$(git -C "$REPO_ROOT" rev-parse FETCH_HEAD 2>/dev/null)
+  fetched=$(rgit rev-parse --verify --quiet "refs/review/head^{commit}" 2>/dev/null)
   if [[ "$fetched" != "$HEAD" ]]; then
     echo "✗ the fetched head ${fetched:0:10} is not GitHub's head ${HEAD:0:10} — not reviewing" >&2
+    remove_review_copy "$DIR"
     return 1
   fi
-  base_sha=$(git -C "$REPO_ROOT" rev-parse --verify --quiet "refs/remotes/origin/$BASE^{commit}") \
-    && OBJECTS="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir)/objects" \
-    && [[ -d "$OBJECTS" ]] \
-    || { echo "✗ cannot resolve origin/$BASE or the repository's object directory" >&2; return 1; }
-  if ! { git init --quiet --bare "$DIR/git" \
-         && printf '%s\n' "$OBJECTS" > "$DIR/git/objects/info/alternates" \
-         && rgit update-ref "refs/remotes/origin/$BASE" "$base_sha" \
+  if ! { rgit repack -a -d -q && rm -f "$DIR/git/objects/info/alternates" \
          && rgit worktree add --quiet --detach "$TREE" "$HEAD"; } >/dev/null 2>&1; then
     echo "✗ could not prepare the review copy in $DIR" >&2
     remove_review_copy "$DIR"
     return 1
   fi
   MERGE_BASE=$(rgit merge-base "origin/$BASE" "$HEAD" 2>/dev/null)
-  if [[ "$(git -C "$TREE" rev-parse HEAD 2>/dev/null)" != "$HEAD" || ! "$MERGE_BASE" =~ ^[0-9a-f]{40}$ ]]; then
+  if [[ "$(rgit_in "$TREE" rev-parse HEAD 2>/dev/null)" != "$HEAD" || ! "$MERGE_BASE" =~ ^[0-9a-f]{40}$ ]]; then
     echo "✗ the review copy does not hold ${HEAD:0:10} with a merge base on origin/$BASE" >&2
+    remove_review_copy "$DIR"
+    return 1
+  fi
+  if [[ "$MERGE_BASE" != "$GITHUB_MERGE_BASE" ]]; then
+    echo "✗ the review would diff from ${MERGE_BASE:0:10}, not GitHub's merge base ${GITHUB_MERGE_BASE:0:10} — not reviewing" >&2
     remove_review_copy "$DIR"
     return 1
   fi
@@ -338,11 +418,14 @@ prepare_tree() {
 
 # Paths the reviewer's commands must not see; the pre-launch check fails on any.
 # The repository's git config can carry a credential (a token in a remote URL,
-# an authorization header), so it is one of them.
+# an authorization header), and its object store unpublished work, so both are
+# among them.
 denied_paths() {
+  local gitdir
+  gitdir=$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || gitdir="$REPO_ROOT/.git"
   DENIED_PATHS=("$CODEX_DIR/auth.json" "$HOME/.ssh" "$HOME/.gnupg" "$HOME/.config/gh"
                 "$HOME/.local/share/keyrings" "$HOME/.git-credentials" "$HOME/.gitconfig"
-                "${OBJECTS%/objects}/config" "$REPO_ROOT/app/.env" "$REPO_ROOT/app")
+                "$gitdir/config" "$gitdir/objects" "$REPO_ROOT/app/.env" "$REPO_ROOT/app")
 }
 
 toml_safe() {
@@ -354,26 +437,25 @@ toml_safe() {
 # under $CODEX_HOME/tmp).
 codex_package_root() {
   local entry
-  entry=$(readlink -f "$(command -v codex)") || return 1
+  entry=$(readlink -f "$CODEX_BIN") || return 1
   [[ "${entry##*/}" == "codex.js" ]] || return 1
   dirname "$(dirname "$entry")"
 }
 
-# Sets MODEL_ARGS and SANDBOX_ARGS. The permissions profile denies the whole
-# file system, then grants read on: the platform's tool paths (:minimal), the
-# session's workspace root (the worktree), the run's private repository, the
-# object directory it borrows and the CLI's package. `default_permissions` is
-# how a profile is selected; `sandbox_mode` would override it, so it is never
-# passed. The tool calls inherit only the core variables. Connected apps (the
-# account's MCP integrations, a GitHub connector among them) are turned off:
-# the reviewer reads the worktree and nothing it could reach through them.
+# Sets MODEL_ARGS, SANDBOX_ARGS and REVIEW_ONLY_ARGS. The permissions profile
+# denies the whole file system, then grants read on: the platform's tool paths
+# (:minimal), the session's workspace root (the worktree), the run's private
+# repository and the CLI's package. `default_permissions` is how a profile is
+# selected; `sandbox_mode` would override it, so it is never passed. The tool
+# calls inherit only the core variables. Connected apps (the account's
+# integrations, a GitHub connector among them) are turned off, and the review
+# loads neither the user's CLI configuration (an MCP server it names would start
+# with the session, outside the sandbox) nor the user's or the checkout's
+# execution rules: the reviewer reads the worktree and nothing else.
 review_args() {
-  local path pkg fs
-  fs="\":root\"=\"deny\", \":minimal\"=\"read\", \":workspace_roots\"={\".\"=\"read\"}"
-  for path in "$DIR/git" "$OBJECTS"; do
-    toml_safe "$path" || { echo "✗ unusable path for the review sandbox: $path" >&2; return 1; }
-    fs+=", \"$path\"=\"read\""
-  done
+  local pkg fs
+  toml_safe "$DIR/git" || { echo "✗ unusable path for the review sandbox: $DIR/git" >&2; return 1; }
+  fs="\":root\"=\"deny\", \":minimal\"=\"read\", \":workspace_roots\"={\".\"=\"read\"}, \"$DIR/git\"=\"read\""
   if pkg=$(codex_package_root) && toml_safe "$pkg"; then
     fs+=", \"$pkg\"=\"read\""
   fi
@@ -383,6 +465,7 @@ review_args() {
                 -c "permissions.$PROFILE.filesystem={$fs}"
                 -c 'shell_environment_policy.inherit="core"'
                 -c 'features.apps=false')
+  REVIEW_ONLY_ARGS=(--ignore-user-config --ignore-rules)
 }
 
 # Runs the review's sandbox once without a model: it must read the worktree's
@@ -391,7 +474,7 @@ review_args() {
 check_sandbox() {
   local out rc head_seen seen
   # shellcheck disable=SC2016  # the inner script expands its own arguments
-  out=$("${CODEX_ENV[@]}" codex sandbox -P "$PROFILE" -C "$TREE" "${SANDBOX_ARGS[@]}" -- \
+  out=$("${CODEX_ENV[@]}" "$CODEX_BIN" sandbox -P "$PROFILE" -C "$TREE" "${SANDBOX_ARGS[@]}" -- \
         sh -c 'git merge-base "$1" HEAD 2>/dev/null || echo unreadable
                shift; for p in "$@"; do [ -e "$p" ] && printf "SEEN %s\n" "$p"; done; exit 0' \
         check "origin/$BASE" "${DENIED_PATHS[@]}" 2>"$DIR/sandbox-check.err")
@@ -456,17 +539,26 @@ write_settings() {
     > "$DIR/settings.json.tmp" && mv "$DIR/settings.json.tmp" "$DIR/settings.json"
 }
 
-# The base branch the head's attempt reviews against: from its verdict, else
-# from its settings; empty when it records neither.
-attempt_base() {
-  if [[ -f "$DIR/verdict.json" ]]; then
-    jq -r '.base // empty | sub("^origin/"; "")' "$DIR/verdict.json" 2>/dev/null
-  elif [[ -f "$DIR/settings.json" ]]; then
-    jq -r '.base // empty' "$DIR/settings.json" 2>/dev/null
-  fi
+# One field of what the head's attempt reviewed (base, merge_base): from its
+# verdict, else from its settings; empty when it records neither. The base is
+# the branch name, without `origin/`.
+attempt_field() {
+  local file
+  for file in "$DIR/verdict.json" "$DIR/settings.json"; do
+    [[ -f "$file" ]] || continue
+    jq -r --arg f "$1" '.[$f] // empty | sub("^origin/"; "")' "$file" 2>/dev/null
+    return 0
+  done
 }
 
-# Takes the model and effort the attempt was launched with, when it says.
+# The attempt's identity, written at launch: a call that waited unlocked reads
+# only the attempt it waited on.
+attempt_id() {
+  cat "$DIR/attempt" 2>/dev/null
+}
+
+# Takes the model and effort the attempt was launched with, when it says, to
+# read it against those.
 load_settings() {
   local model effort
   [[ -f "$DIR/settings.json" ]] || return 0
@@ -476,14 +568,17 @@ load_settings() {
     echo "✗ $DIR/settings.json does not name a model and an effort" >&2
     return 1
   fi
-  if [[ "$model/$effort" != "$REVIEW_MODEL/$REVIEW_EFFORT" ]]; then
+  if [[ "$model/$effort" != "$REQUESTED_MODEL/$REQUESTED_EFFORT" ]]; then
     echo "  this attempt was launched on $model at reasoning $effort; it is read against those"
   fi
   REVIEW_MODEL=$model REVIEW_EFFORT=$effort
 }
 
 launch() {
+  REVIEW_MODEL=$REQUESTED_MODEL REVIEW_EFFORT=$REQUESTED_EFFORT
+  check_catalog || return 1
   mkdir -p "$DIR" || return 1
+  printf '%s-%s\n' "$(date +%s%N)" "$$" > "$DIR/attempt"
   date -u +%Y-%m-%dT%H:%M:%SZ > "$DIR/started"
   prepare_tree || return 1
   denied_paths
@@ -501,8 +596,8 @@ launch() {
     cd "$tree" || { echo 1 > "$dir/exit"; exit 1; }
     "$@" < /dev/null > "$dir/events.jsonl" 2> "$dir/stderr.log"
     echo $? > "$dir/exit.tmp" && mv "$dir/exit.tmp" "$dir/exit"
-  ' skuel-codex-review "$DIR" "$TREE" "${CODEX_ENV[@]}" codex exec review \
-    --base "origin/$BASE" "${MODEL_ARGS[@]}" "${SANDBOX_ARGS[@]}" \
+  ' skuel-codex-review "$DIR" "$TREE" "${CODEX_ENV[@]}" "$CODEX_BIN" exec review \
+    "${REVIEW_ONLY_ARGS[@]}" --base "origin/$BASE" "${MODEL_ARGS[@]}" "${SANDBOX_ARGS[@]}" \
     --json -o "$DIR/last-message.md" < /dev/null > /dev/null 2>&1 9>&- &
   for _ in $(seq 1 200); do
     [[ -s "$DIR/run.pid" ]] && break
@@ -608,7 +703,7 @@ classify() {
                 | strings | select(startswith("mcp__") or . == "unrecognised")' "$CHILD_RECORD" 2>/dev/null \
          | sort -u | head -n 3 | paste -sd ' ')
   [[ -z "$apps" ]] \
-    || { no_verdict "review sub-agent record: world_state.tools offered the reviewer connected-app tools ($apps …)"; return 1; }
+    || { no_verdict "review sub-agent record: world_state.tools offered the reviewer connected-app or MCP tools ($apps …)"; return 1; }
 
   target=$(first_record "$PARENT_RECORD" 'select(.type == "event_msg" and .payload.item.type? == "EnteredReviewMode") | .payload.item.target')
   [[ -n "$target" ]] || { no_verdict "session record: no EnteredReviewMode item"; return 1; }
@@ -670,7 +765,7 @@ render_comment() {
     def conf: if .confidence_score == null then "" else " (confidence \(.confidence_score))" end;
     .review_output as $o | ($o.findings | length) as $n
     | (if $o.overall_correctness == "patch is correct" and $n == 0 then "clean" else "findings" end) as $kind
-    | ("<!-- \($marker) head=\(.head) base=\(.base | sub("^origin/"; "")) model=\(.model) effort=\(.effort) verdict=\($kind) findings=\($n) -->\n"
+    | ("<!-- \($marker) head=\(.head) base=\(.base | sub("^origin/"; "")) merge-base=\(.merge_base) model=\(.model) effort=\(.effort) verdict=\($kind) findings=\($n) -->\n"
       + (if $kind == "clean" then "**Codex review:** clean" else "**Codex review:** \($n) finding" + (if $n == 1 then "" else "s" end) end)
       + " — `\(.model)`, reasoning `\(.effort)`, head `\(.head[0:10])` against `\(.base)`. Overall: \($o.overall_correctness)"
       + (if $o.overall_confidence_score == null then "" else " (confidence \($o.overall_confidence_score))" end) + ".\n\n"
@@ -688,44 +783,50 @@ render_comment() {
     | $head + .items
       + (if .omitted > 0 then "\n_\(.omitted) finding bodies are left out to fit the comment limit; the whole verdict is `verdict.json` in this review'"'"'s state directory on the reviewing machine._\n" else "" end)
       + $tail
-    | .[0:$cap]' "$DIR/verdict.json" > "$DIR/comment.md"
+    | .[0:$cap]' "$DIR/verdict.json" > "$DIR/comment.md.tmp" || return 1
+  # The marker carries a digest of everything below it: two verdicts on one
+  # head, base and merge base that say different things never share a marker.
+  local digest
+  digest=$(tail -n +2 "$DIR/comment.md.tmp" | sha256sum | cut -c1-16) && [[ "$digest" =~ ^[0-9a-f]{16}$ ]] || return 1
+  sed "1s/ -->\$/ digest=$digest -->/" "$DIR/comment.md.tmp" > "$DIR/comment.md" && rm -f "$DIR/comment.md.tmp"
 }
 
-# Withholds a comment that matches one of the repository's secret patterns:
-# a finding that quotes a credential would publish another copy of it, where it
-# outlives its removal from the branch. The scan is the pre-commit scan's own
-# list, read the same way (grep -E), and an empty list is a refusal, not a pass.
+# Withholds a comment the repository's secret scan reports: a finding that
+# quotes a credential would publish another copy of it, where it outlives its
+# removal from the branch. The scan is git-hooks/secret-scan.sh itself, both
+# halves (a credential's own format; a credential name assigned a value), fed
+# the comment as added lines, broken before each credential name so a name
+# quoted mid-sentence starts a line the way its assignment half reads one. The
+# scan prints only redacted lines, and refuses on an empty or missing list.
 check_secrets() {
-  local line label regex loaded=0 hits=()
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ -z "${line// /}" || "$line" == \#* ]] && continue
-    label=${line%%|*} regex=${line#*|}
-    loaded=1
-    grep -E -q -- "$regex" "$DIR/comment.md" && hits+=("$label")
-  done < "$SECRET_PATTERNS"
-  if (( ! loaded )); then
-    echo "✗ no secret patterns read from $SECRET_PATTERNS — not posting" >&2
+  local names
+  names=$(grep -v -E '^[[:space:]]*(#|$)' "$CREDENTIAL_KEYS" 2>/dev/null | paste -sd '|')
+  if [[ ! "$names" =~ ^[A-Z0-9_|]+$ || ! -r "$SECRET_SCAN" ]]; then
+    echo "✗ cannot read the secret scan or its credential names ($SECRET_SCAN) — not posting" >&2
     return 1
   fi
-  (( ${#hits[@]} == 0 )) && return 0
-  echo "✗ the verdict quotes text matching the secret pattern(s): ${hits[*]} — not posted." >&2
+  if sed -E "s/([\"']?)($names)/\n\1\2/g" "$DIR/comment.md" | sed 's/^/+ /' \
+       | bash "$SECRET_SCAN" "the verdict comment for ${HEAD:0:10}"; then
+    return 0
+  fi
+  echo "✗ the verdict is not posted: the secret scan (git-hooks/secret-scan.sh) did not pass it, above." >&2
   echo "  Read it in $DIR/comment.md; if the secret is real, rotate it and remove it from the" >&2
   echo "  branch, then post the verdict by hand with the secret left out." >&2
   return 1
 }
 
-# Posts comment.md once. A comment by this account already carrying this head's
-# and base's marker is the same verdict when its marker line is this one (a
-# crash between posting and recording it); one that says otherwise (another
-# verdict, another model) stops the run: nothing is posted or labeled until a
-# person reconciles the two.
+# Posts comment.md once. A comment by this account already carrying this head's,
+# base's and merge base's marker is the same verdict when its marker line is
+# this one, digest included (a crash between posting and recording it); one
+# that says otherwise (another verdict, another model, other findings) stops
+# the run: nothing is posted or labeled until a person reconciles the two.
 post_comment() {
   local login existing url posted marker
   marker=$(head -n 1 "$DIR/comment.md")
   login=$(gh_retry api user --jq .login) && [[ -n "$login" ]] \
     || { echo "✗ could not read the authenticated login" >&2; return 1; }
   existing=$(gh_retry api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
-    --jq ".[] | select(.user.login == \"$login\") | select(.body | startswith(\"<!-- $MARKER head=$HEAD base=$BASE \")) | [.html_url, (.body | split(\"\n\")[0])] | @tsv") \
+    --jq ".[] | select(.user.login == \"$login\") | select(.body | startswith(\"<!-- $MARKER head=$HEAD base=$BASE merge-base=$VERDICT_MERGE_BASE \")) | [.html_url, (.body | split(\"\n\")[0])] | @tsv") \
     || { echo "✗ could not read the PR's comments" >&2; return 1; }
   existing=$(sed '/^$/d' <<<"$existing" | head -n 1)
   if [[ -n "$existing" ]]; then
@@ -750,13 +851,13 @@ post_comment() {
 
 # The label IS the gate's unblock signal. Delegate to the race-safe applier,
 # which drains in-flight gate runs and confirms the gate status goes green; it
-# is told the reviewed head, and refuses to label any other.
+# is told the reviewed head and base, and refuses to label any other.
 apply_label() {
-  if "$SCRIPT_DIR/apply_codex_considered.sh" "$PR" 600 "$HEAD" 9>&-; then
+  if "$SCRIPT_DIR/apply_codex_considered.sh" "$PR" 600 "$HEAD" "$BASE" 9>&-; then
     return 0
   fi
   echo "✗ codex-considered NOT confirmed green — re-run when ready:" >&2
-  echo "  $APPLY_CMD $PR 600 $HEAD" >&2
+  echo "  $APPLY_CMD $PR 600 $HEAD $BASE" >&2
   return 1
 }
 
@@ -797,11 +898,10 @@ set_aside() {
 
 check_tools || exit 1
 acquire_token || { echo "✗ could not read gh auth token" >&2; exit 1; }
-check_catalog || exit 1
 REPO_ROOT=$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null) \
   || { echo "✗ $SCRIPT_DIR is not in a git repository" >&2; exit 1; }
 check_state_root || exit 1
-mkdir -p "$STATE_ROOT/pr-$PR" || exit 1
+make_state_dir || exit 1
 
 # The lock serialises every call's decisions on this PR: which head is current,
 # which run to stop, whether to launch, and the post. The PR is read under it,
@@ -809,31 +909,42 @@ mkdir -p "$STATE_ROOT/pr-$PR" || exit 1
 exec 9>"$STATE_ROOT/pr-$PR/.lock"
 flock -w 60 9 || { echo "✗ another run of this script holds $STATE_ROOT/pr-$PR/.lock" >&2; exit 1; }
 read_pr || exit 1
+GITHUB_MERGE_BASE=$(github_merge_base "$HEAD") \
+  || { echo "✗ could not read GitHub's merge base of $BASE and ${HEAD:0:10}" >&2; exit 1; }
 DIR="$STATE_ROOT/pr-$PR/$HEAD"
 TREE="$DIR/tree"
 stop_older_runs
 STATE=$(run_state "$DIR")
-ATTEMPT_BASE=$(attempt_base)
-if [[ "$STATE" != absent && -n "$ATTEMPT_BASE" && "$ATTEMPT_BASE" != "$BASE" ]]; then
+ATTEMPT_BASE=$(attempt_field base)
+ATTEMPT_MERGE_BASE=$(attempt_field merge_base)
+# An attempt reviews one diff: the head from the merge base on the base branch.
+# One made for another (the PR was retargeted, or its base branch rewritten) is
+# not this PR's review.
+if [[ "$STATE" != absent ]] \
+   && [[ ( -n "$ATTEMPT_BASE" && "$ATTEMPT_BASE" != "$BASE" ) \
+         || ( -n "$ATTEMPT_MERGE_BASE" && "$ATTEMPT_MERGE_BASE" != "$GITHUB_MERGE_BASE" ) ]]; then
   if [[ "$STATE" == running ]]; then
     pid=$(stop_run "$DIR")
-    echo "■ stopped the review of ${HEAD:0:10} against origin/$ATTEMPT_BASE (session $pid): the PR's base is now $BASE"
+    echo "■ stopped the review of ${HEAD:0:10} from ${ATTEMPT_MERGE_BASE:0:10} on origin/$ATTEMPT_BASE (session $pid): the PR's diff now starts at ${GITHUB_MERGE_BASE:0:10} on $BASE"
   fi
   remove_review_copy "$DIR"
   aside=$(set_aside "other-base") || exit 1
-  echo "▶ the attempt for ${HEAD:0:10} reviewed it against origin/$ATTEMPT_BASE, not origin/$BASE; it is kept at $aside"
+  echo "▶ the attempt for ${HEAD:0:10} reviewed its diff from ${ATTEMPT_MERGE_BASE:0:10} on origin/$ATTEMPT_BASE, not the PR's from ${GITHUB_MERGE_BASE:0:10} on origin/$BASE; it is kept at $aside"
   STATE=absent
 fi
 if [[ "$STATE" != absent ]]; then
   load_settings || exit 1
 fi
 if [[ "$STATE" == ended && ! -f "$DIR/verdict.json" ]] && ! read_ended_run; then
-  if (( RESUME )); then
-    echo "  --resume launches nothing: run without --resume to review ${HEAD:0:10} again" >&2
+  # The first call to read a failure reports it and launches nothing: it may be
+  # a usage limit, which goes to a person before a review is tried again.
+  if (( RESUME )) || [[ ! -f "$DIR/reported" ]]; then
+    : > "$DIR/reported"
+    echo "  Nothing is launched. Run without --resume to review ${HEAD:0:10} again." >&2
     exit 1
   fi
   aside=$(set_aside "failed") || exit 1
-  echo "▶ the last attempt for ${HEAD:0:10} left no verdict; it is kept at $aside — reviewing again"
+  echo "▶ the last attempt for ${HEAD:0:10} left no verdict, as reported before; it is kept at $aside — reviewing again"
   STATE=absent
 fi
 case "$STATE" in
@@ -850,6 +961,7 @@ case "$STATE" in
 esac
 
 if [[ ! -f "$DIR/verdict.json" ]]; then
+  WAITED_ON=$(attempt_id)
   flock -u 9
   wait_for_end
   if (( $? == 3 )); then
@@ -859,7 +971,7 @@ if [[ ! -f "$DIR/verdict.json" ]]; then
   fi
   flock -w 60 9 || { echo "✗ another run of this script holds $STATE_ROOT/pr-$PR/.lock" >&2; exit 1; }
   # While this call waited unlocked, another may have set the attempt aside and
-  # launched a new one in its place: read only an attempt that has ended.
+  # put a new one in its place: read only the attempt this call waited on.
   case "$(run_state "$DIR")" in
     running)
       echo "▶ another attempt at ${HEAD:0:10} started while this call waited (session $(<"$DIR/run.pid")); nothing is posted."
@@ -869,9 +981,15 @@ if [[ ! -f "$DIR/verdict.json" ]]; then
       echo "✗ the attempt at ${HEAD:0:10} was set aside by another call while this one waited" >&2
       exit 1 ;;
   esac
+  if [[ "$(attempt_id)" != "$WAITED_ON" ]]; then
+    echo "✗ the attempt at ${HEAD:0:10} this call waited on was replaced by another call's while it waited;" >&2
+    echo "  nothing is read or posted here. Run again to read the one in its place." >&2
+    exit 1
+  fi
   if [[ ! -f "$DIR/verdict.json" ]]; then
     load_settings || exit 1
     if ! read_ended_run; then
+      : > "$DIR/reported"
       echo "  Run without --resume to review ${HEAD:0:10} again." >&2
       exit 1
     fi
@@ -881,6 +999,9 @@ fi
 # The lock is held from here through the post: two calls holding one verdict
 # post it once.
 KIND=$(verdict_kind) || { echo "✗ $DIR/verdict.json holds no readable verdict" >&2; exit 1; }
+VERDICT_MERGE_BASE=$(jq -r '.merge_base // empty' "$DIR/verdict.json" 2>/dev/null)
+[[ "$VERDICT_MERGE_BASE" =~ ^[0-9a-f]{40}$ ]] \
+  || { echo "✗ $DIR/verdict.json names no merge base" >&2; exit 1; }
 render_comment || { echo "✗ could not render the verdict comment" >&2; exit 1; }
 check_secrets || exit 1
 post_comment || exit 1
@@ -897,12 +1018,19 @@ if [[ "$CURRENT_BASE" != "$BASE" ]]; then
   echo "  the verdict is on the PR for that base; nothing is labeled. Run again to review against the new one." >&2
   exit 1
 fi
+CURRENT_MERGE_BASE=$(github_merge_base "$HEAD") || CURRENT_MERGE_BASE=""
+if [[ "$CURRENT_MERGE_BASE" != "$VERDICT_MERGE_BASE" ]]; then
+  echo "✗ the PR's diff now starts at ${CURRENT_MERGE_BASE:0:10} on $BASE, not at ${VERDICT_MERGE_BASE:0:10} where" >&2
+  echo "  ${HEAD:0:10} was reviewed from (its base branch was rewritten): the verdict is on the PR for that" >&2
+  echo "  diff; nothing is labeled. Run again to review the new one." >&2
+  exit 1
+fi
 if [[ "$KIND" == clean ]]; then
   apply_label || exit 1
   exit 0
 fi
 echo "→ Codex returned findings (posted above). READ them; address each or answer it"
 echo "  in a PR-side accept/reject consideration note; then apply the label"
-echo "  deliberately (race-safe): $APPLY_CMD $PR 600 $HEAD"
+echo "  deliberately (race-safe): $APPLY_CMD $PR 600 $HEAD $BASE"
 sed -n '2,$p' "$DIR/comment.md"
 exit 2

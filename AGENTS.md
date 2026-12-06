@@ -87,16 +87,20 @@ invariants — keep comments focused on real, high-priority risks.
   CLI's catalog, `codex debug models`). It reviews the PR's fetched head
   (`refs/pull/<N>/head`) against `origin/<base>`, whatever the laptop's own checkout
   holds, with this file as its guidelines, in a worktree of a private repository outside
-  the repository that borrows its objects and holds only those two refs (the checkout
-  runs no git hook, and the repository's own git directory and config are never
-  readable) — under a clean environment, with the account's connected apps turned off,
-  and a read sandbox narrowed to that worktree, the private repository, the borrowed
-  objects, the system tools and the CLI's own files (no other part of the home
-  directory, no credentials). Its verdict is read from the CLI's session record, never
-  from its prose, and posted as **one PR comment** whose first line is the marker
-  `<!-- codex-cli-review head=<sha> base=<branch> model=… effort=… -->`; a verdict
-  that quotes one of the repository's secret formats is withheld. A clean verdict is
-  labeled by the script, only while the PR still has the head and base it reviewed.
+  the repository, fetched into and holding only what those two refs reach (the checkout
+  runs no git hook and reads no user git configuration; the repository's own git
+  directory, its config and its other objects are never readable, and nothing is
+  fetched into it) — under a clean environment whose PATH holds only absolute entries,
+  without the user's CLI configuration or rules, with the account's connected apps
+  turned off, and a read sandbox narrowed to that worktree, the private repository, the
+  system tools and the CLI's own files (no other part of the home directory, no
+  credentials). Its verdict is read from the CLI's session record, never from its
+  prose, and posted as **one PR comment** whose first line is the marker
+  `<!-- codex-cli-review head=<sha> base=<branch> merge-base=<sha> model=… effort=…
+  … digest=… -->`; a verdict the repository's secret scan reports (a credential's
+  format, or a credential name assigned a value) is withheld. A clean verdict is
+  labeled by the script, only while the PR still has the head, base and merge base it
+  reviewed.
 - **Do not post `@codex review`** — nor write the handle anywhere in a PR's body or
   comments, even in a code span: the hosted Codex reviewer (`chatgpt-codex-connector`)
   answers any mention, with a second review, on a model nobody chose, that no script
@@ -133,11 +137,11 @@ invariants — keep comments focused on real, high-priority risks.
 - **Codex Review Gate** (required check, `.github/workflows/codex-gate.yml`), two tiers:
   a PR that changes Python files is **RED** until the **`codex-considered`** label is
   applied; a PR with no Python files passes unless a Codex verdict comment (the marker
-  above) is on it and not yet considered. A new commit clears the label. Clear it: a
-  clean verdict is labeled by the review script; on findings, fix each or answer it in a
-  short PR-side "Codex consideration" note (accept/reject + why), then
-  `app/scripts/apply_codex_considered.sh <PR#> 600 <reviewed-head-sha>` — the review
-  script prints it with the head filled in, and the applier refuses any other head
+  above) is on it and not yet considered. A new commit or a change of base clears the
+  label. Clear it: a clean verdict is labeled by the review script; on findings, fix each
+  or answer it in a short PR-side "Codex consideration" note (accept/reject + why), then
+  `app/scripts/apply_codex_considered.sh <PR#> 600 <reviewed-head-sha> <reviewed-base>`
+  — the review script prints it filled in, and the applier refuses any other head or base
   (race-safe: a gate run still queued from the last push strips a bare
   `gh pr edit --add-label`; the script drains in-flight runs and confirms the gate goes
   green).

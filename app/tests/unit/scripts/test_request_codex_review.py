@@ -5,31 +5,38 @@ What these hold
 1. A label needs a verdict the script READ: the verdict is the CLI's session
    record (`ExitedReviewMode.review_output`), checked against the model, effort,
    target and sandbox the attempt was launched with, and for no connected-app
-   tool. A run that exits non-zero, prints nothing, never reaches a verdict,
-   records an unrecognised verdict, the wrong target, the wrong effort, the
-   wrong sandbox or an app tool is exit 1, nothing posted.
-2. One review per head and base: a running review is waited on, never launched
-   twice; a verdict already read is posted once, even by two calls at once, and
-   one already posted that says otherwise stops the run; `--resume` never
-   launches; a plain run launches again only after an attempt that left no
-   verdict or reviewed another base (kept aside). The PR is read under the
-   lock, and an attempt replaced while a call waited is neither read nor
-   removed.
-3. The review reads only what it must: the CLI runs under a clean environment,
+   or MCP tool. A run that exits non-zero, prints nothing, never reaches a
+   verdict, records an unrecognised verdict, the wrong target, the wrong effort,
+   the wrong sandbox or an app tool is exit 1, nothing posted.
+2. One review per diff (head, base, merge base): a running review is waited on,
+   never launched twice; a verdict already read is posted once, even by two
+   calls at once, and one already posted that says otherwise (findings
+   included) stops the run; `--resume` never launches; a failure is reported
+   before any review is tried again, and a plain run launches again only after
+   that, on the requested settings, or over an attempt that reviewed another
+   base or merge base (kept aside). The catalog is a launch's check alone. The
+   PR is read under the lock, and an attempt replaced while a call waited is
+   neither read nor removed.
+3. The review reads only what it must: the CLI runs under a clean environment
+   with an absolute-only PATH, without the user's CLI configuration or rules,
    with connected apps off and a permissions profile that denies the file
-   system's root and reads the worktree, its private repository, the borrowed
-   objects and the platform's tools, never the repository's git directory; the
-   script refuses to launch when its sandbox check can see a denied path or
-   cannot read the worktree's history.
+   system's root and reads the worktree, its private repository and the
+   platform's tools, never the repository's git directory; the script refuses
+   to launch when its sandbox check can see a denied path or cannot read the
+   worktree's history. The state directory is the user's alone.
 4. What is reviewed is the PR's fetched head, in a worktree of a private
-   repository outside the repository, whatever the repository's own checkout
-   holds; no git hook runs on its checkout, nothing is registered in the
-   repository, and the copy is removed once the run is read.
-5. The posted comment is built from the record, names its head, base, model and
-   effort in a marker the Codex Review Gate reads, carries no absolute path,
-   home directory, email address or token, and is withheld when it matches one
-   of the repository's secret patterns. A clean verdict is labeled only while
-   the PR has the head and base reviewed, and the applier is told the head.
+   repository outside the repository holding only what the head and base reach,
+   whatever the repository's own checkout holds; no git hook or user git filter
+   runs on its checkout, nothing is fetched into or registered in the
+   repository, and the copy is removed once the run is read. A merge base
+   GitHub does not name is not reviewed.
+5. The posted comment is built from the record, names its head, base, merge
+   base, model, effort and a digest of its text in a marker the Codex Review
+   Gate reads, carries no absolute path, home directory, email address or
+   token, and is withheld when the repository's secret scan reports it (a
+   format, or a credential name assigned a value). A clean verdict is labeled
+   only while the PR has the head, base and merge base reviewed, and the
+   applier is told the head and base.
 
 Approach: each test builds a throwaway "origin" (a bare repository holding
 `main` and `refs/pull/7/head`) and a clone of it; the real scripts are copied
@@ -47,6 +54,7 @@ import json
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import time
 from collections.abc import Callable, Iterator
@@ -153,6 +161,8 @@ if CONF.get("move_head"):
     (BIN / "head").write_text(CONF["move_head"])
 if CONF.get("move_base"):
     (BIN / "base").write_text(CONF["move_base"])
+if CONF.get("move_merge_base"):
+    (BIN / "merge_base").write_text(CONF["move_merge_base"])
 
 model = cfg.get("model")
 effort = cfg.get("model_reasoning_effort")
@@ -256,8 +266,9 @@ sys.exit(0)
 '''
 
 GH_STUB = r"""#!/usr/bin/env bash
-# Stub gh: the PR read, the comments, the label and the gate status, as the API
-# answers them: the PR and the comment list are JSON the caller's --jq runs on.
+# Stub gh: the PR read, the merge base, the comments, the label and the gate
+# status, as the API answers them: the PR, the comparison and the comment list
+# are JSON the caller's --jq runs on.
 BIN=$(cd "$(dirname "$0")" && pwd)
 printf '%s\n' "$*" >> "$BIN/gh.calls"
 if [[ "$1 $2" == "auth token" ]]; then echo stub-token; exit 0; fi
@@ -274,10 +285,15 @@ while (( $# )); do
     *) path=$1; shift ;;
   esac
 done
-# The applier reads the bare head sha; the reviewer reads rows. A push that
-# lands between the two is simulated on the applier's first read.
-if [[ "$jq_arg" == ".head.sha" && -f "$BIN/move_head_on_applier_read" ]]; then
-  mv "$BIN/move_head_on_applier_read" "$BIN/head"
+# A push or a retarget is simulated on the label applier's Nth read of the PR
+# (move_<head|base>_on_applier_read.<N>): before its first, it lands between
+# the reviewer's last read and the applier's; later, while the applier waits.
+if grep -q -s apply_codex_considered "/proc/$PPID/cmdline" && [[ "$path" =~ /pulls/[0-9]+$ ]]; then
+  reads=$(( $(cat "$BIN/applier_reads" 2>/dev/null || echo 0) + 1 ))
+  echo "$reads" > "$BIN/applier_reads"
+  for what in head base; do
+    [[ -f "$BIN/move_${what}_on_applier_read.$reads" ]] && mv "$BIN/move_${what}_on_applier_read.$reads" "$BIN/$what"
+  done
 fi
 head=$(<"$BIN/head")
 base=main
@@ -287,6 +303,14 @@ if [[ "$path" == user ]]; then
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/pulls/[0-9]+$ ]]; then
   jq -n -r --arg s "${STUB_PR_STATE:-open}" --arg h "$head" --arg b "$base" \
     '{state: $s, head: {sha: $h}, base: {ref: $b}}' | jq -r "$jq_arg"
+elif [[ "$path" =~ ^repos/[^/]+/[^/]+/compare/(.+)\.\.\.([0-9a-f]+)$ ]]; then
+  if [[ -f "$BIN/merge_base" ]]; then
+    merge_base=$(<"$BIN/merge_base")
+  else
+    merge_base=$(git -C "$(<"$BIN/origin")" merge-base "refs/heads/${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}") \
+      || { echo "HTTP 404: No common ancestor" >&2; exit 1; }
+  fi
+  jq -n --arg m "$merge_base" '{merge_base_commit: {sha: $m}}' | jq -r "$jq_arg"
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/comments ]]; then
   mkdir -p "$BIN/posts"
   if [[ "$method" == POST ]]; then
@@ -362,6 +386,7 @@ class Rig:
     state: Path
     codex_home: Path
     pr_head: str
+    base_sha: str
 
     def configure(self, **conf: object) -> None:
         current = json.loads((self.bin / "codex.json").read_text())
@@ -440,6 +465,19 @@ class Rig:
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
+    @property
+    def script(self) -> Path:
+        return self.repo / "app" / "scripts" / "request_codex_review.sh"
+
+    def applier(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", str(self.repo / "app" / "scripts" / "apply_codex_considered.sh"), PR, *args],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=self.env(),
+        )
+
     def push_pr_head(self, message: str, extra: dict[str, str] | None = None) -> str:
         src = self.tmp / "src"
         (src / "app" / "x.py").write_text(f"VALUE = {message!r}\n")
@@ -466,22 +504,22 @@ def rig(tmp_path: Path):
     git("commit", "-q", "-m", "base", cwd=src)
     git("remote", "add", "origin", str(origin), cwd=src)
     git("push", "-q", "origin", "main", cwd=src)
+    base_sha = git("rev-parse", "HEAD", cwd=src)
     repo = tmp_path / "repo"
     git("clone", "-q", str(origin), str(repo), cwd=tmp_path)
     (repo / "app" / "scripts").mkdir(parents=True)
     for name in ("request_codex_review.sh", "apply_codex_considered.sh"):
         shutil.copy(SCRIPTS / name, repo / "app" / "scripts" / name)
     (repo / "app" / "scripts" / "git-hooks").mkdir()
-    shutil.copy(
-        SCRIPTS / "git-hooks" / "secret-patterns.txt",
-        repo / "app" / "scripts" / "git-hooks" / "secret-patterns.txt",
-    )
+    for name in ("secret-scan.sh", "secret-patterns.txt", "credential-keys.txt"):
+        shutil.copy(SCRIPTS / "git-hooks" / name, repo / "app" / "scripts" / "git-hooks" / name)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name, text in (("codex", CODEX_STUB), ("gh", GH_STUB)):
         (bin_dir / name).write_text(text)
         (bin_dir / name).chmod(0o755)
     (bin_dir / "codex.json").write_text(json.dumps({"catalog": CATALOG, "mode": "clean"}))
+    (bin_dir / "origin").write_text(str(origin))
     home = tmp_path / "home"
     home.mkdir()
     r = Rig(
@@ -493,6 +531,7 @@ def rig(tmp_path: Path):
         state=tmp_path / "state",
         codex_home=tmp_path / "codex-home",
         pr_head="",
+        base_sha=base_sha,
     )
     r.pr_head = r.push_pr_head("rename")
     r.set_github_head(r.pr_head)
@@ -589,8 +628,8 @@ class TestVerdicts:
         assert len(posts) == 1
         body = posts[0]
         assert body.startswith(
-            f"<!-- codex-cli-review head={rig.pr_head} base=main model={MODEL} effort={EFFORT}"
-            " verdict=clean findings=0 -->"
+            f"<!-- codex-cli-review head={rig.pr_head} base=main merge-base={rig.base_sha}"
+            f" model={MODEL} effort={EFFORT} verdict=clean findings=0 digest="
         )
         assert "The change renames a constant" in body
         assert "**Codex consideration:** clean verdict — no findings to accept or reject." in body
@@ -602,7 +641,7 @@ class TestVerdicts:
         result = rig.run("60")
         assert result.returncode == 2, result.stdout + result.stderr
         (body,) = rig.posts()
-        assert "verdict=findings findings=1 -->" in body
+        assert "verdict=findings findings=1 digest=" in body
         assert "**[P2] Keep the value an integer** — `app/x.py:1`" in body
         assert str(rig.tmp) not in body
         assert "Codex consideration" not in body
@@ -643,8 +682,9 @@ class TestVerdicts:
         posts = rig.bin / "posts"
         posts.mkdir()
         (posts / "1.md").write_text(
-            f"<!-- codex-cli-review head={rig.pr_head} base=main model={MODEL} effort={EFFORT}"
-            " verdict=findings findings=1 -->\n**Codex review:** 1 finding\n"
+            f"<!-- codex-cli-review head={rig.pr_head} base=main merge-base={rig.base_sha}"
+            f" model={MODEL} effort={EFFORT} verdict=findings findings=1 digest=0123456789abcdef"
+            " -->\n**Codex review:** 1 finding\n"
         )
         result = rig.run("60")
         assert result.returncode == 1, result.stdout + result.stderr
@@ -672,11 +712,53 @@ class TestVerdicts:
         assert "not posted" in result.stderr
         assert rig.posts() == []
 
+    @pytest.mark.parametrize(
+        "quoted",
+        [
+            "The fixture sets NEO4J_PASSWORD=" + "q7" * 12 + " in plain text.",
+            "It reads `SESSION_SECRET_KEY=" + "Zx9" * 8 + "` from the committed file.",
+            'The JSON holds {"OPENAI_API_KEY": "' + "k4" * 12 + '"} verbatim.',
+        ],
+        ids=["mid-sentence", "inline-code", "data-literal"],
+    )
+    def test_a_verdict_quoting_a_credential_assignment_is_withheld(
+        self, rig: Rig, quoted: str
+    ) -> None:
+        # Prefix-free credentials (a password, a session key) have no format of
+        # their own: the scan's assignment half reads the name.
+        rig.configure(findings=[{**FINDING, "body": quoted}])
+        result = rig.run("60")
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "assignment in the verdict comment" in result.stderr
+        assert "not posted" in result.stderr
+        assert rig.posts() == []
+
+    def test_a_posted_verdict_with_other_findings_of_the_same_count_stops(self, rig: Rig) -> None:
+        rig.configure(findings=[FINDING])
+        assert rig.run("60").returncode == 2
+        shutil.rmtree(rig.run_dir())  # the state is lost; the PR keeps its comment
+        rig.configure(findings=[{**FINDING, "title": "[P1] Another finding entirely"}])
+        result = rig.run("60")
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "already carries a different verdict" in result.stderr
+        assert len(rig.posts()) == 1
+        assert not rig.labeled()
+
+    def test_a_verdict_already_read_needs_no_catalog(self, rig: Rig) -> None:
+        # The catalog is a launch's check: a verdict read before the model left
+        # it is still posted and read.
+        rig.configure(findings=[FINDING])
+        assert rig.run("60").returncode == 2
+        rig.configure(catalog={"models": []})
+        again = rig.run("60", "--resume")
+        assert again.returncode == 2, again.stdout + again.stderr
+        assert len(rig.reviews()) == 1
+
     def test_no_secret_patterns_is_a_refusal_to_post(self, rig: Rig) -> None:
         (rig.repo / "app" / "scripts" / "git-hooks" / "secret-patterns.txt").write_text("# none\n")
         result = rig.run("60")
         assert result.returncode == 1
-        assert "no secret patterns" in result.stderr
+        assert "no patterns loaded" in result.stderr
         assert rig.posts() == []
 
     @pytest.mark.parametrize(
@@ -747,6 +829,34 @@ class TestOneReviewPerHead:
         assert again.returncode == 0, again.stdout + again.stderr
         assert len(rig.reviews()) == 2
         assert list(rig.run_dir().parent.glob(f"{rig.pr_head}.failed-*"))
+
+    def test_a_failure_first_read_by_a_plain_run_is_reported_before_any_relaunch(
+        self, rig: Rig
+    ) -> None:
+        # The waiting call ran out of time before the CLI refused (a usage limit,
+        # say): the next plain run is the first to read the refusal, and reports
+        # it rather than trying again.
+        rig.configure(mode="hang", after_hang="fail")
+        assert rig.run("1").returncode == 3
+        rig.release()
+        assert wait_for(lambda: (rig.run_dir() / "exit").exists())
+        first = rig.run("60")
+        assert first.returncode == 1, first.stdout + first.stderr
+        assert "codex exited 1" in first.stderr and "Nothing is launched" in first.stderr
+        assert len(rig.reviews()) == 1
+        rig.configure(mode="clean")
+        again = rig.run("60")
+        assert again.returncode == 0, again.stdout + again.stderr
+        assert len(rig.reviews()) == 2
+
+    def test_a_retry_after_a_failed_attempt_uses_the_requested_settings(self, rig: Rig) -> None:
+        rig.configure(mode="fail")
+        assert rig.run("60", CODEX_REVIEW_EFFORT="low").returncode == 1
+        rig.configure(mode="clean")
+        again = rig.run("60")
+        assert again.returncode == 0, again.stdout + again.stderr
+        _, retry = rig.reviews()
+        assert f'model_reasoning_effort="{EFFORT}"' in retry["argv"]
 
     def test_a_run_that_died_without_an_exit_status_is_no_verdict(self, rig: Rig) -> None:
         rig.configure(mode="hang")
@@ -832,6 +942,44 @@ class TestOneReviewPerHead:
         finally:
             os.killpg(replacement.pid, signal.SIGTERM)
 
+    def test_a_replacement_that_ended_is_not_read_by_a_call_that_waited_on_another(
+        self, rig: Rig
+    ) -> None:
+        # As above, but the replacement has already ended with a verdict when the
+        # waiter takes the lock: it is not the attempt the waiter waited on.
+        rig.configure(mode="hang", after_hang="fail")
+        waiter = rig.popen("60")
+        assert wait_for(lambda: (rig.run_dir() / "run.pid").exists())
+        with holding(rig.lock()):
+            rig.release()
+            assert wait_for(lambda: (rig.run_dir() / "exit").exists())
+            assert wait_for(lambda: blocked_on_lock(waiter))
+            rig.run_dir().rename(rig.run_dir().parent / f"{rig.pr_head}.failed-x")
+            replacement = rig.run_dir()
+            replacement.mkdir()
+            (replacement / "attempt").write_text("another-attempt\n")
+            (replacement / "exit").write_text("0\n")
+            verdict = {
+                "head": rig.pr_head,
+                "base": "origin/main",
+                "merge_base": rig.base_sha,
+                "model": MODEL,
+                "effort": EFFORT,
+                "thread": "t",
+                "tree": str(replacement / "tree"),
+                "review_output": {
+                    "findings": [],
+                    "overall_correctness": "patch is correct",
+                    "overall_explanation": "The replacement's verdict.",
+                },
+            }
+            (replacement / "verdict.json").write_text(json.dumps(verdict))
+        out, err = waiter.communicate(timeout=60)
+        assert waiter.returncode == 1, out + err
+        assert "replaced by another call's" in err
+        assert rig.posts() == []
+        assert not rig.labeled()
+
     def test_the_head_is_read_under_the_lock(self, rig: Rig) -> None:
         # A call that read the PR before a push must not take the new head's
         # running review for an older head's.
@@ -901,6 +1049,7 @@ class TestWhatIsReviewed:
 
     def test_a_head_github_does_not_name_is_not_reviewed(self, rig: Rig) -> None:
         rig.set_github_head("f" * 40)
+        (rig.bin / "merge_base").write_text(rig.base_sha)
         result = rig.run("60")
         assert result.returncode == 1
         assert "is not GitHub's head" in result.stderr
@@ -929,6 +1078,10 @@ class TestWhatIsReviewed:
         for leftover in ("tree", "git"):
             (rig.run_dir() / leftover).mkdir(parents=True)
             (rig.run_dir() / leftover / "leftover").write_text("from a crash\n")
+        reported = rig.run("60")
+        assert reported.returncode == 1  # the crash is reported first
+        assert "without an exit status" in reported.stderr
+        assert rig.reviews() == []
         result = rig.run("60")
         assert result.returncode == 0, result.stdout + result.stderr
         assert rig.reviews()[0]["head"] == rig.pr_head
@@ -964,35 +1117,174 @@ class TestWhatIsReviewed:
         assert rig.reviews()[0]["head"] == rig.pr_head
         assert not marker.exists()
 
+    def test_no_hook_of_the_user_s_runs_while_the_review_copy_is_made(self, rig: Rig) -> None:
+        # The fetch into the review copy reads the user's git configuration (it
+        # reaches GitHub through it), and that configuration names a hooks
+        # directory: a fetch updates refs, which runs reference-transaction.
+        marker = rig.tmp / "a-user-hook-ran"
+        hooks = rig.tmp / "user-hooks"
+        hooks.mkdir()
+        for name in ("reference-transaction", "post-checkout"):
+            (hooks / name).write_text(f"#!/bin/sh\ntouch {marker}\n")
+            (hooks / name).chmod(0o755)
+        (rig.home / ".gitconfig").write_text(f"[core]\n\thooksPath = {hooks}\n")
+        result = rig.run("60")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert not marker.exists()
+
+    def test_no_git_filter_runs_on_the_checkout_of_the_pr_head(self, rig: Rig) -> None:
+        # The user's global config names a smudge filter, and the PR head asks
+        # for it on its files.
+        marker = rig.tmp / "the-filter-ran"
+        (rig.home / ".gitconfig").write_text(
+            f'[filter "pr"]\n\tsmudge = "touch {marker}; cat"\n\tclean = cat\n'
+        )
+        rig.pr_head = rig.push_pr_head("with a filter", {".gitattributes": "*.py filter=pr\n"})
+        rig.set_github_head(rig.pr_head)
+        result = rig.run("60")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert rig.reviews()[0]["head"] == rig.pr_head
+        assert not marker.exists()
+
+    def test_the_review_copy_holds_only_what_the_two_refs_reach(self, rig: Rig) -> None:
+        # Work the repository holds and GitHub does not: a blob staged once and
+        # dropped, and a local branch's commit.
+        dropped = subprocess.run(
+            ["git", "hash-object", "-w", "--stdin"],
+            input="a credential staged once\n",
+            cwd=rig.repo,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        git("checkout", "-q", "-b", "wip", cwd=rig.repo)
+        (rig.repo / "app" / "notes.py").write_text("UNPUBLISHED = 1\n")
+        git("add", "-A", cwd=rig.repo)
+        git("commit", "-q", "-m", "local only", cwd=rig.repo)
+        local = git("rev-parse", "HEAD", cwd=rig.repo)
+        rig.configure(mode="hang")
+        assert rig.run("1").returncode == 3
+        copy = rig.run_dir() / "git"
+
+        def present(sha: str) -> bool:
+            out = subprocess.run(
+                ["git", "-C", str(copy), "cat-file", "-e", sha],
+                capture_output=True,
+                env={**os.environ, **GIT_ENV},
+            )
+            return out.returncode == 0
+
+        assert not (copy / "objects" / "info" / "alternates").exists()
+        assert present(rig.pr_head) and present(rig.base_sha)
+        assert not present(dropped)
+        assert not present(local)
+
+    def test_nothing_is_fetched_into_the_repository(self, rig: Rig) -> None:
+        fetch_head = rig.repo / ".git" / "FETCH_HEAD"
+        fetch_head.write_text("the developer's own fetch\n")
+        tracking = git("rev-parse", "refs/remotes/origin/main", cwd=rig.repo)
+        src = rig.tmp / "src"
+        git("checkout", "-q", "-B", "later", rig.base_sha, cwd=src)
+        (src / "app" / "later.py").write_text("LATER = 1\n")
+        git("add", "-A", cwd=src)
+        git("commit", "-q", "-m", "main moves on", cwd=src)
+        git("push", "-q", "origin", "HEAD:refs/heads/main", cwd=src)
+        result = rig.run("60")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert fetch_head.read_text() == "the developer's own fetch\n"
+        assert git("rev-parse", "refs/remotes/origin/main", cwd=rig.repo) == tracking
+
+    def stack_pr_on(self, rig: Rig, content: str) -> None:
+        """Points the base branch `stack` at main plus one commit."""
+        src = rig.tmp / "src"
+        git("checkout", "-q", "-B", "stack", rig.base_sha, cwd=src)
+        (src / "app" / "stack.py").write_text(content)
+        git("add", "-A", cwd=src)
+        git("commit", "-q", "-m", f"stack: {content.strip()}", cwd=src)
+        git("push", "-q", "-f", "origin", "stack", cwd=src)
+
+    def test_a_base_branch_rewritten_under_its_name_is_reviewed_again(self, rig: Rig) -> None:
+        self.stack_pr_on(rig, "STACK = 1\n")
+        old_stack = git("rev-parse", "HEAD", cwd=rig.tmp / "src")
+        rig.pr_head = rig.push_pr_head("on the stack")
+        rig.set_github_head(rig.pr_head)
+        rig.set_github_base("stack")
+        first = rig.run("60")
+        assert first.returncode == 0, first.stdout + first.stderr
+        assert f"merge-base={old_stack} " in rig.posts()[0]
+        # The base branch is rewritten under its name: the PR's diff now starts
+        # at main, and takes in what the old stack commit held.
+        self.stack_pr_on(rig, "STACK = 2\n")
+        second = rig.run("60")
+        assert second.returncode == 0, second.stdout + second.stderr
+        assert len(rig.reviews()) == 2
+        assert list(rig.run_dir().parent.glob(f"{rig.pr_head}.other-base-*"))
+        assert f"merge-base={rig.base_sha} " in rig.posts()[1]
+
+    def test_a_merge_base_that_moves_during_the_review_is_not_labeled(self, rig: Rig) -> None:
+        rig.configure(move_merge_base="d" * 40)
+        result = rig.run("60")
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "its base branch was rewritten" in result.stderr
+        assert len(rig.posts()) == 1
+        assert not rig.labeled()
+
     def test_a_push_after_the_review_is_not_labeled_by_the_applier(self, rig: Rig) -> None:
         # The head moves after the reviewer's last read of the PR, before the
         # label applier's first: the applier is told the reviewed head.
-        (rig.bin / "move_head_on_applier_read").write_text("e" * 40)
+        (rig.bin / "move_head_on_applier_read.1").write_text("e" * 40)
         result = rig.run("60")
         assert result.returncode == 1, result.stdout + result.stderr
         assert "not the reviewed" in result.stderr
         assert len(rig.posts()) == 1
         assert not rig.labeled()
 
-    def test_the_applier_refuses_a_head_other_than_the_reviewed_one(self, rig: Rig) -> None:
-        result = subprocess.run(
-            [
-                "bash",
-                str(rig.repo / "app" / "scripts" / "apply_codex_considered.sh"),
-                PR,
-                "15",
-                "a" * 40,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            env=rig.env(),
-        )
+    @pytest.mark.parametrize(
+        ("head", "base"), [("a" * 40, "main"), (None, "release")], ids=["head", "base"]
+    )
+    def test_the_applier_refuses_a_head_or_base_other_than_the_reviewed_one(
+        self, rig: Rig, head: str | None, base: str
+    ) -> None:
+        result = rig.applier("15", head or rig.pr_head, base)
         assert result.returncode == 4, result.stdout + result.stderr
         assert not rig.labeled()
 
+    @pytest.mark.parametrize("args", [(), ("15",)], ids=["bare", "deadline-only"])
+    def test_the_applier_is_told_the_reviewed_head_and_base(
+        self, rig: Rig, args: tuple[str, ...]
+    ) -> None:
+        result = rig.applier(*args)
+        assert result.returncode == 1
+        assert "usage:" in result.stderr
+        assert not rig.labeled()
+        result = rig.applier("15", rig.pr_head)
+        assert result.returncode == 1
+        assert not rig.labeled()
+
+    def test_a_retarget_after_the_review_is_not_labeled_by_the_applier(self, rig: Rig) -> None:
+        (rig.bin / "move_base_on_applier_read.1").write_text("release")
+        result = rig.run("60")
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "against release, not the reviewed" in result.stderr
+        assert len(rig.posts()) == 1
+        assert not rig.labeled()
+
+    def test_a_retarget_while_the_applier_waits_is_not_labeled(self, rig: Rig) -> None:
+        (rig.bin / "move_base_on_applier_read.2").write_text("release")
+        result = rig.run("60")
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "to " + rig.pr_head[:8] + " against release" in result.stderr
+        assert not rig.labeled()
+
+    def test_a_merge_base_github_does_not_name_is_not_reviewed(self, rig: Rig) -> None:
+        (rig.bin / "merge_base").write_text("d" * 40)
+        result = rig.run("60")
+        assert result.returncode == 1
+        assert "not GitHub's merge base" in result.stderr
+        assert rig.reviews() == []
+
     def push_release_branch(self, rig: Rig) -> None:
-        git("push", "-q", "origin", "main:refs/heads/release", cwd=rig.tmp / "src")
+        git("push", "-q", "origin", f"{rig.base_sha}:refs/heads/release", cwd=rig.tmp / "src")
 
     def test_a_verdict_for_another_base_is_set_aside_and_the_head_reviewed_again(
         self, rig: Rig
@@ -1002,11 +1294,11 @@ class TestWhatIsReviewed:
         rig.set_github_base("release")
         result = rig.run("60")
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "not origin/release" in result.stdout
+        assert "on origin/main, not the PR's from" in result.stdout
         _, second = rig.reviews()
         assert second["argv"][second["argv"].index("--base") + 1] == "origin/release"
         assert list(rig.run_dir().parent.glob(f"{rig.pr_head}.other-base-*"))
-        assert f"head={rig.pr_head} base=release " in rig.posts()[1]
+        assert f"head={rig.pr_head} base=release merge-base={rig.base_sha} " in rig.posts()[1]
 
     def test_a_running_review_against_another_base_is_stopped(self, rig: Rig) -> None:
         rig.configure(mode="hang")
@@ -1017,7 +1309,8 @@ class TestWhatIsReviewed:
         rig.configure(mode="clean")
         result = rig.run("60")
         assert result.returncode == 0, result.stdout + result.stderr
-        assert "against origin/main" in result.stdout and "base is now release" in result.stdout
+        assert "on origin/main (session" in result.stdout
+        assert "the PR's diff now starts at" in result.stdout
         assert wait_for(lambda: gone(old_pid))
         assert len(rig.reviews()) == 2
 
@@ -1056,13 +1349,14 @@ class TestSandbox:
             '":minimal"="read"',
             '":workspace_roots"={"."="read"}',
             f'"{rig.run_dir() / "git"}"="read"',
-            f'"{rig.repo / ".git" / "objects"}"="read"',
             'shell_environment_policy.inherit="core"',
             "features.apps=false",
+            "--ignore-user-config",
+            "--ignore-rules",
         ):
             assert expected in joined, expected
-        # The repository's own git directory (its config) is not granted.
-        assert f'"{rig.repo / ".git"}"=' not in joined
+        # The repository's own git directory (its config, its objects) is not granted.
+        assert f'"{rig.repo / ".git"}' not in joined
         for forbidden in (
             "--dangerously",
             "--trust",
@@ -1081,7 +1375,11 @@ class TestSandbox:
         rig.configure(sandbox="leak")
         result = rig.run("60")
         assert result.returncode == 1
-        for seen in (rig.home / ".ssh", rig.repo / ".git" / "config"):
+        for seen in (
+            rig.home / ".ssh",
+            rig.repo / ".git" / "config",
+            rig.repo / ".git" / "objects",
+        ):
             assert f"SEEN {seen}" in result.stderr, seen
         assert rig.reviews() == []
 
@@ -1089,8 +1387,22 @@ class TestSandbox:
         rig.configure(mode="apps")
         result = rig.run("60")
         assert result.returncode == 1, result.stdout + result.stderr
-        assert "connected-app tools (mcp__codex_apps__github" in result.stderr
+        assert "connected-app or MCP tools (mcp__codex_apps__github" in result.stderr
         assert rig.posts() == []
+
+    def test_a_relative_path_entry_cannot_run_the_pr_s_programs(self, rig: Rig) -> None:
+        # An empty PATH entry is the working directory, and the review's working
+        # directory is the PR's checkout, which carries programs of those names.
+        marker = rig.tmp / "a-pr-program-ran"
+        program = f"#!/bin/sh\ntouch {marker}\n"
+        rig.pr_head = rig.push_pr_head(
+            "with programs", {name: program for name in ("env", "codex", "mv")}
+        )
+        rig.set_github_head(rig.pr_head)
+        result = rig.run("60", PATH=f":{rig.bin}:/usr/bin:/bin")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert not marker.exists()
+        assert len(rig.posts()) == 1
 
     @pytest.mark.parametrize(
         ("sandbox", "named"), [("blind", "cannot read"), ("fail", "could not be checked")]
@@ -1143,6 +1455,30 @@ class TestRecord:
             "usage (after this attempt, recorded 2026-12-06T09:00:00.000Z): 5-hour window 41.0% used"
             in result.stdout
         )
+
+    def test_the_state_directory_is_the_user_s_alone(self, rig: Rig) -> None:
+        root = rig.state / "skuel" / "codex-review"
+        (root / f"pr-{PR}").mkdir(parents=True)
+        root.chmod(0o755)
+        (root / f"pr-{PR}").chmod(0o775)
+        result = subprocess.run(
+            ["bash", "-c", 'umask 022; exec bash "$0" "$@"', str(rig.script), PR, "60"],
+            cwd=rig.repo,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=rig.env(),
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        for path, mode in (
+            (root, 0o700),
+            (root / f"pr-{PR}", 0o700),
+            (rig.run_dir(), 0o700),
+            (rig.run_dir() / "verdict.json", 0o600),
+            (rig.run_dir() / "events.jsonl", 0o600),
+            (rig.run_dir() / "comment.md", 0o600),
+        ):
+            assert stat.S_IMODE(path.stat().st_mode) == mode, path
 
     def test_the_comment_carries_no_path_home_email_token_or_mention(self, rig: Rig) -> None:
         tree = rig.run_dir() / "tree"
