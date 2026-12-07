@@ -86,10 +86,14 @@ CREATE INDEX interaction_source_entity_uid_idx IF NOT EXISTS FOR (n:Interaction)
 // Entity type discriminator index
 CREATE INDEX entity_type_idx IF NOT EXISTS FOR (n:Entity) ON (n.entity_type);
 
-// Composite indexes (3 — hot query paths)
+// Composite indexes (6 — hot query paths; the last three, a student's copies in one lineage,
+// are what the supersede rule SUPERSEDED_COPY seeks)
 CREATE INDEX task_user_status_idx IF NOT EXISTS FOR (n:Task) ON (n.user_uid, n.status);
 CREATE INDEX goal_user_status_idx IF NOT EXISTS FOR (n:Goal) ON (n.user_uid, n.status);
 CREATE INDEX entity_user_type_idx IF NOT EXISTS FOR (n:Entity) ON (n.user_uid, n.entity_type);
+CREATE INDEX user_entry_user_lineage_revision_idx IF NOT EXISTS FOR (n:UserEntry) ON (n.user_uid, n.turn_in_exercise_uid, n.turn_in_revision);
+CREATE INDEX user_entry_user_lineage_idx IF NOT EXISTS FOR (n:UserEntry) ON (n.user_uid, n.turn_in_exercise_uid);
+CREATE INDEX user_entry_user_note_idx IF NOT EXISTS FOR (n:UserEntry) ON (n.user_uid, n.submitted_from_uid);
 
 // Search behavioral log indexes (2 — :SearchEvent, discovery analytics)
 CREATE INDEX search_event_query_idx IF NOT EXISTS FOR (n:SearchEvent) ON (n.query_normalized);

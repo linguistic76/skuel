@@ -65,7 +65,7 @@ MATCH (submission:Entity {uid: $report_uid})
 MATCH (student:User)-[:OWNS]->(submission)          // a guard: no owner, no row
 OPTIONAL MATCH (teacher:User {uid: $reviewing_teacher_uid})
 WITH submission, student, teacher, ...
-WHERE teacher IS NULL OR NOT <SUPERSEDED_COPY>      // the student's other copies
+WHERE teacher IS NULL OR NOT <SUPERSEDED_COPY>      // his copies in its lineage
 WITH submission, student, <the subject's title> AS subject_title
 SET submission.`_sg_lock` = $lock_token REMOVE submission.`_sg_lock`  // lock_entry("submission")
 WITH submission, student, subject_title
@@ -147,12 +147,12 @@ if not records:
 **Trade-offs**:
 - One statement; the lock costs one property write and removal on the entry, a node the
   statement writes anyway.
-- A send the status refuses pays for the statement's reads before it is refused (160–219 db
-  hits at the test world's size, 2,037–2,094 after 40 more of the student's cycles, against
-  2–13 with the status in the first `MATCH`).
+- A send the status refuses pays for the statement's reads before it is refused (81–145 db
+  hits at the test world's size, 1,181–1,222 after 40 more of the student's cycles on the
+  entry's exercise, against 2–13 with the status in the first `MATCH`).
 - The lock covers what the statement reads of the entry after it. A guard that reads other
-  nodes before it (the supersession guard `SUPERSEDED_COPY` reads the student's other copies)
-  reads them without their locks.
+  nodes before it (the supersession guard `SUPERSEDED_COPY` reads the student's copies in the
+  entry's lineage) reads them without their locks.
 - Empty results are ambiguous (not found vs guard rejected) — resolve by checking existence separately first (e.g., `_verify_entry_asks_teacher`)
 
 **Real-world usage**: `EntryReportBackend.create_report_node()` (`submit_report`, the AI report

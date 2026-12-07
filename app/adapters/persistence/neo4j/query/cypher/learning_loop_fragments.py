@@ -202,6 +202,48 @@ def feedback_requests_subquery(teacher_alias: str, entry_alias: str) -> str:
     }}"""
 
 
+_EDGE_REVISION = (
+    f"coalesce(head([(newer)-[nr:{_FULFILLS_EXERCISE}]->(:Entity:Exercise) | nr.revision]), 0)"
+)
+_NEWER_BY_EDGE = (
+    f"({_EDGE_REVISION} > copy_revision OR ({_EDGE_REVISION} = copy_revision"
+    " AND datetime(newer.created_at) > datetime(copy_created_at)))"
+)
+_NEWER_BY_TIME = "datetime(newer.created_at) > datetime(copy_created_at)"
+
+
+def _newer_sibling(key: str, key_value: str, newer: str, *, from_copy_revision: bool) -> str:
+    """One read of the student's siblings that share ``key`` with the copy, the rule asked of each.
+
+    Composed only by ``SUPERSEDED_COPY``, whose three reads differ in the key, in where the
+    read starts (``from_copy_revision``: at the copy's own revision) and in what "newer" means.
+    """
+    from_copy = (
+        "\n          AND newer.turn_in_revision >= copy_revision" if from_copy_revision else ""
+    )
+    index_keys = ", ".join(["user_uid", key, *(["turn_in_revision"] if from_copy_revision else [])])
+    return f"""EXISTS {{
+        MATCH (newer:Entity:UserEntry {{user_uid: student.uid, {key}: {key_value}}})
+        USING INDEX SEEK newer:UserEntry({index_keys})
+        WHERE newer.uid <> copy_uid{from_copy}
+          AND newer.pipeline = $pipeline
+          AND EXISTS {{ (student)-[:{_OWNS}]->(newer) }}
+          AND {asks_teacher("newer", "teacher")}
+          AND {newer}
+    }}"""
+
+
+_LINEAGE_FROM_COPY = _newer_sibling(
+    "turn_in_exercise_uid", "copy_lineage", _NEWER_BY_EDGE, from_copy_revision=True
+)
+_WHOLE_LINEAGE = _newer_sibling(
+    "turn_in_exercise_uid", "copy_lineage", _NEWER_BY_EDGE, from_copy_revision=False
+)
+_NOTE_LINEAGE = _newer_sibling(
+    "submitted_from_uid", "copy_note", _NEWER_BY_TIME, from_copy_revision=False
+)
+
+
 # THE supersede rule for pending feedback requests — one predicate, read by the
 # review queue, its dashboard badge twin, the students summary and the teacher
 # detail, and held by the review writers themselves (their write statements refuse a
@@ -227,22 +269,37 @@ def feedback_requests_subquery(teacher_alias: str, entry_alias: str) -> str:
 # (the entry's owner), ``copy_uid``, ``copy_lineage`` (the entry's
 # ``turn_in_exercise_uid``), ``copy_note`` (its ``submitted_from_uid``),
 # ``copy_revision`` (its edge revision, 0 without one) and ``copy_created_at``.
-SUPERSEDED_COPY = f"""EXISTS {{
-    MATCH (student)-[:{_OWNS}]->(newer:Entity:UserEntry)
-    WHERE newer.uid <> copy_uid
-      AND newer.pipeline = $pipeline
-      AND {asks_teacher("newer", "teacher")}
-      AND ((copy_lineage IS NOT NULL
-            AND newer.turn_in_exercise_uid = copy_lineage
-            AND (coalesce(head([(newer)-[nr:{_FULFILLS_EXERCISE}]->(:Entity:Exercise) | nr.revision]), 0)
-                   > copy_revision
-                 OR (coalesce(head([(newer)-[nr:{_FULFILLS_EXERCISE}]->(:Entity:Exercise) | nr.revision]), 0)
-                       = copy_revision
-                     AND datetime(newer.created_at) > datetime(copy_created_at))))
-           OR (copy_note IS NOT NULL
-               AND newer.submitted_from_uid = copy_note
-               AND datetime(newer.created_at) > datetime(copy_created_at)))
-}}"""
+#
+# What it reads: the student's copies in the copy's own lineage, never every
+# node he owns. Each of its three reads seeks the siblings by the owner's uid and
+# the lineage key, and names the composite it seeks (``USING INDEX SEEK``:
+# ``user_entry_user_lineage_revision_idx``, ``user_entry_user_lineage_idx``,
+# ``user_entry_user_note_idx``), because while a composite holds few entries the
+# planner would otherwise scan it whole for every row; each sibling found is
+# held to the student's ``OWNS`` edge, read between the two bound nodes, before
+# the rule is asked of it. A server without those indexes answers the same
+# verdicts, reading more, and says nothing (a hint inside an ``EXISTS`` that
+# names no index draws no notification), so two tests hold the hints to an
+# index: ``test_supersede_index_declarations.py`` (each hint names a declared
+# index) and the plan pin in ``test_student_page_queue_reads_cost.py`` (each
+# read seeks its composite). On the exercise lineage the first read starts at
+# the copy's own revision (``turn_in_revision``, which the turn-in writer sets to
+# the edge's revision), so the first sibling it reads past the copy is the next
+# hand-in; only when that read finds no newer sibling does the second read the
+# whole lineage, which finds a sibling that carries the lineage key and no
+# ``turn_in_revision``.
+# Both reads ask the whole rule of every sibling they read: the first decides
+# where to look first, never what supersedes what.
+#
+# It rests on ``user_uid`` naming the entry's one ``OWNS`` owner (ADR-086), which
+# every door that writes a UserEntry keeps. An entry the student owns whose
+# ``user_uid`` names someone else is not found as a sibling; an entry whose
+# ``user_uid`` names the student but which someone else owns is found and then
+# refused by the ``OWNS`` check.
+SUPERSEDED_COPY = (
+    f"((copy_lineage IS NOT NULL AND ({_LINEAGE_FROM_COPY} OR {_WHOLE_LINEAGE}))"
+    f"\n    OR (copy_note IS NOT NULL AND {_NOTE_LINEAGE}))"
+)
 
 
 def learner_turn_ins_subquery(
@@ -337,8 +394,8 @@ def lock_entry(entry_alias: str) -> str:
 
     The lock covers what is read of the entry after it. The reads before it are
     not under it: the supersession guard (``SUPERSEDED_COPY``) reads the
-    student's other entries, and a newer copy committed after that read is not
-    seen.
+    student's other copies in the entry's lineage, and a newer copy committed
+    after that read is not seen.
     """
     validate_identifier(entry_alias)
     return f"SET {entry_alias}.`_sg_lock` = $lock_token REMOVE {entry_alias}.`_sg_lock`"
