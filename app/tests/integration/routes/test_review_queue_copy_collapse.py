@@ -782,3 +782,245 @@ class TestOneRowPerEntry:
         stats = await review_service.get_dashboard_stats(TEACHER)
         assert stats.is_ok, f"dashboard read failed: {stats}"
         assert stats.value["pending_count"] == 5
+
+
+# ----------------------------------------------------------------------------
+# The review page's single-row read answers the queue's rule, state by state
+# ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("entry", "superseded"),
+    [
+        pytest.param(S1_REV1, True, id="newer-by-the-edge-revision"),
+        pytest.param(S1_REV2, False, id="the-newer-is-a-private-pipeline"),
+        pytest.param(S2_EX1, False, id="the-newer-asks-another-teachers-group"),
+        pytest.param(S1_EX2_REV1, False, id="the-newer-asks-a-deactivated-group"),
+        pytest.param(S1_LONE, False, id="in-neither-lineage"),
+        pytest.param(S1_NOTE_A_V1, True, id="the-note-lineage-newer-by-created-at"),
+        pytest.param(S1_NOTE_A_V2, False, id="the-note-lineage-newer-is-a-share"),
+    ],
+)
+async def test_the_detail_read_answers_the_queues_rule(
+    review_service, seeded_notes, entry: str, superseded: bool
+) -> None:
+    """The review page reads one entry (``get_entry_detail_for_teacher``) and asks it the
+    queue's rule: each state the queue pins above, read one row at a time."""
+    rows = await review_service.user_entry_backend.get_entry_detail_for_teacher(entry, TEACHER)
+    assert rows.is_ok, f"detail read failed: {rows}"
+    assert [row["superseded"] for row in rows.value] == [superseded]
+
+
+EX_BOTH = "ex.qcc-both"
+NOTE_C = "ue.vault.qcc-note-c"
+S1_BOTH_V1 = "ue.qcc-s1-both-v1"  # a note copy turned in on EX_BOTH; superseded by v2
+S1_BOTH_V2 = "ue.qcc-s1-both-v2"  # the same note on the same exercise, filed later
+# Two more copies in both lineages, each with a newer copy in one of them only:
+S1_NOTE_ONLY = "ue.qcc-s1-note-only"  # on EX_NOTE_ONLY; a newer copy of its note, on no exercise
+S1_NOTE_ONLY_NEWER = "ue.qcc-s1-note-only-newer"
+S1_EXERCISE_ONLY = "ue.qcc-s1-exercise-only"  # a newer hand-in of its exercise, of another note
+S1_EXERCISE_ONLY_NEWER = "ue.qcc-s1-exercise-only-newer"
+EX_NOTE_ONLY = "ex.qcc-note-only"
+EX_EXERCISE_ONLY = "ex.qcc-exercise-only"
+NOTE_N = "ue.vault.qcc-note-n"
+NOTE_E = "ue.vault.qcc-note-e"
+NOTE_E_OTHER = "ue.vault.qcc-note-e-other"
+
+
+@pytest.fixture
+async def seeded_both_lineages(seeded, neo4j_driver) -> None:
+    """Two copies of one vault note turned in on one exercise: each carries both lineage keys
+    (the turn-in snapshot and the note it was filed from), the edge's revision alike. Then two
+    more copies carrying both keys, each with a newer copy in one lineage only: the note's (a
+    copy of it on no exercise) or the exercise's (a later hand-in of another note)."""
+    async with neo4j_driver.session() as session:
+        await session.run(
+            """
+            MATCH (s1:User {uid: $student_1}), (g:Group {uid: $group})
+            CREATE (ex:Entity:Exercise {
+                uid: $ex_both, entity_type: 'exercise', title: 'Exercise both',
+                status: 'active', created_at: datetime(), updated_at: datetime()
+            })
+            WITH s1, g, ex
+            UNWIND [[$v1, duration('PT2H')], [$v2, duration('PT1H')]] AS copy
+            CREATE (e:Entity:UserEntry {
+                uid: copy[0], entity_type: 'user_entry', title: 'Note C',
+                status: 'submitted', pipeline: 'teacher_review',
+                turn_in_exercise_uid: $ex_both, turn_in_exercise_title: 'Exercise both',
+                turn_in_revision: 1, submitted_from_uid: $note_c,
+                created_at: datetime() - copy[1], updated_at: datetime(), user_uid: s1.uid
+            })
+            MERGE (s1)-[:OWNS]->(e)
+            MERGE (e)-[:FULFILLS_EXERCISE {revision: 1}]->(ex)
+            MERGE (e)-[:SUBMITTED_TO_GROUP]->(g)
+            """,
+            student_1=STUDENT_1,
+            group=GROUP_UID,
+            ex_both=EX_BOTH,
+            note_c=NOTE_C,
+            v1=S1_BOTH_V1,
+            v2=S1_BOTH_V2,
+        )
+        await session.run(
+            """
+            MATCH (s1:User {uid: $student_1}), (g:Group {uid: $group})
+            UNWIND $copies AS c
+            CREATE (e:Entity:UserEntry {
+                uid: c.uid, entity_type: 'user_entry', title: 'Note copy',
+                status: 'submitted', pipeline: 'teacher_review', submitted_from_uid: c.note,
+                created_at: datetime() - duration(c.age), updated_at: datetime(),
+                user_uid: s1.uid
+            })
+            MERGE (s1)-[:OWNS]->(e)
+            MERGE (e)-[:SUBMITTED_TO_GROUP]->(g)
+            WITH e, c
+            WHERE c.exercise IS NOT NULL
+            MERGE (ex:Entity:Exercise {uid: c.exercise})
+              ON CREATE SET ex.entity_type = 'exercise', ex.title = c.exercise,
+                            ex.status = 'active', ex.created_at = datetime(),
+                            ex.updated_at = datetime()
+            SET e.turn_in_exercise_uid = c.exercise, e.turn_in_exercise_title = c.exercise,
+                e.turn_in_revision = c.revision
+            MERGE (e)-[:FULFILLS_EXERCISE {revision: c.revision}]->(ex)
+            """,
+            student_1=STUDENT_1,
+            group=GROUP_UID,
+            copies=[
+                {
+                    "uid": S1_NOTE_ONLY,
+                    "note": NOTE_N,
+                    "exercise": EX_NOTE_ONLY,
+                    "revision": 1,
+                    "age": "PT3H",
+                },
+                {
+                    "uid": S1_NOTE_ONLY_NEWER,
+                    "note": NOTE_N,
+                    "exercise": None,
+                    "revision": None,
+                    "age": "PT1H",
+                },
+                {
+                    "uid": S1_EXERCISE_ONLY,
+                    "note": NOTE_E,
+                    "exercise": EX_EXERCISE_ONLY,
+                    "revision": 1,
+                    "age": "PT3H",
+                },
+                {
+                    "uid": S1_EXERCISE_ONLY_NEWER,
+                    "note": NOTE_E_OTHER,
+                    "exercise": EX_EXERCISE_ONLY,
+                    "revision": 2,
+                    "age": "PT1H",
+                },
+            ],
+        )
+
+
+@pytest.mark.parametrize(
+    ("entry", "superseded"),
+    [
+        pytest.param(S1_BOTH_V1, True, id="the-older-copy"),
+        pytest.param(S1_BOTH_V2, False, id="the-newer-copy"),
+        pytest.param(S1_NOTE_ONLY, True, id="a-newer-copy-in-its-note-lineage-only"),
+        pytest.param(S1_EXERCISE_ONLY, True, id="a-newer-copy-in-its-exercise-lineage-only"),
+    ],
+)
+async def test_the_detail_read_answers_the_rule_in_both_lineages(
+    review_service, seeded_both_lineages, entry: str, superseded: bool
+) -> None:
+    """A copy in an exercise lineage and a note lineage at once reads the rule as the queue
+    does (``test_student_page_queue_truth_table.py`` pins the vault door's such copies there),
+    and a newer copy in either lineage alone retires it."""
+    rows = await review_service.user_entry_backend.get_entry_detail_for_teacher(entry, TEACHER)
+    assert rows.is_ok, f"detail read failed: {rows}"
+    assert [row["superseded"] for row in rows.value] == [superseded]
+
+
+# ----------------------------------------------------------------------------
+# The rule finds a student's siblings by his uid and holds each to his OWNS edge
+# ----------------------------------------------------------------------------
+
+S1_FOREIGN = "ue.qcc-s1-foreign"  # names STUDENT_1 in user_uid, OWNED by STUDENT_2
+
+
+@pytest.fixture
+async def seeded_foreign_owner(seeded, neo4j_driver) -> None:
+    """A newer copy in S1's EX_1 lineage that names S1 in ``user_uid`` and that S2 owns.
+
+    Everything else about it would retire S1_REV2: a ``teacher_review`` request to
+    TEACHER's classroom, revision 3 on the edge and on the snapshot, handed in last.
+    """
+    async with neo4j_driver.session() as session:
+        await session.run(
+            """
+            MATCH (s1:User {uid: $student_1}), (s2:User {uid: $student_2})
+            MATCH (g:Group {uid: $group}), (ex1:Entity:Exercise {uid: $ex_1})
+            CREATE (f:Entity:UserEntry {
+                uid: $foreign, entity_type: 'user_entry', title: 'S1 turn-in',
+                status: 'submitted', pipeline: 'teacher_review',
+                turn_in_exercise_uid: $ex_1, turn_in_exercise_title: 'Exercise one',
+                turn_in_revision: 3,
+                created_at: datetime(), updated_at: datetime(), user_uid: s1.uid
+            })
+            MERGE (s2)-[:OWNS]->(f)
+            MERGE (f)-[:FULFILLS_EXERCISE {revision: 3}]->(ex1)
+            MERGE (f)-[:SUBMITTED_TO_GROUP]->(g)
+            """,
+            student_1=STUDENT_1,
+            student_2=STUDENT_2,
+            group=GROUP_UID,
+            ex_1=EX_1,
+            foreign=S1_FOREIGN,
+        )
+
+
+@pytest.fixture
+async def seeded_door_copy(seeded, neo4j_driver) -> None:
+    """S1_REV1 carries the snapshot's revision as the turn-in writer stamps it; its newer
+    sibling S1_REV2 carries the lineage key and no revision."""
+    async with neo4j_driver.session() as session:
+        await session.run(
+            "MATCH (e:Entity:UserEntry {uid: $uid}) SET e.turn_in_revision = 1", uid=S1_REV1
+        )
+        result = await session.run(
+            """
+            MATCH (e:Entity:UserEntry) WHERE e.uid IN [$older, $newer]
+            RETURN e.uid AS uid, e.turn_in_exercise_uid AS lineage, e.turn_in_revision AS revision
+            """,
+            older=S1_REV1,
+            newer=S1_REV2,
+        )
+        rows = {row["uid"]: (row["lineage"], row["revision"]) async for row in result}
+    # Precondition: the copy has a revision, the newer sibling only the lineage key.
+    assert rows == {S1_REV1: (EX_1, 1), S1_REV2: (EX_1, None)}, rows
+
+
+class TestSiblingsAreTheStudentsOwnLineage:
+    """Each read finds the siblings by the student's uid and the lineage key, then holds
+    each to the student's ``OWNS`` edge; a sibling with no snapshot revision is still read."""
+
+    async def test_a_copy_someone_else_owns_never_supersedes(
+        self, review_service, seeded_foreign_owner
+    ) -> None:
+        """A newer copy that names S1 in ``user_uid`` but that S2 owns is not S1's: S1's
+        newest request stays current in the queue and on the review page."""
+        assert S1_REV2 in await _queue_uids(review_service)
+        rows = await review_service.user_entry_backend.get_entry_detail_for_teacher(
+            S1_REV2, TEACHER
+        )
+        assert rows.is_ok, f"detail read failed: {rows}"
+        assert [row["superseded"] for row in rows.value] == [False]
+
+    async def test_a_sibling_without_a_revision_still_supersedes(
+        self, review_service, seeded_door_copy
+    ) -> None:
+        """The read from the copy's own revision up cannot see a sibling with no
+        ``turn_in_revision``; the whole-lineage read does, and the copy is history."""
+        assert S1_REV1 not in await _queue_uids(review_service)
+        rows = await review_service.user_entry_backend.get_entry_detail_for_teacher(
+            S1_REV1, TEACHER
+        )
+        assert rows.is_ok, f"detail read failed: {rows}"
+        assert [row["superseded"] for row in rows.value] == [True]

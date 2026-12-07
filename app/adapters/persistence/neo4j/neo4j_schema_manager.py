@@ -959,7 +959,8 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
         - RevisedExercise key indexes: submission_uid and student_uid (2)
         - Interaction source index: source_entity_uid (1)
         - Entity type discriminator index (1)
-        - Composite indexes for hot query paths (3)
+        - Composite indexes for hot query paths (6; three are a student's copies in one
+          lineage, which the supersede rule seeks)
         - :SearchEvent behavioral-log indexes (2)
         """
         results: dict[str, Any] = {"created": [], "failed": []}
@@ -1105,6 +1106,23 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
         await _composite("task_user_status_idx", NeoLabel.TASK, ["user_uid", "status"])
         await _composite("goal_user_status_idx", NeoLabel.GOAL, ["user_uid", "status"])
         await _composite("entity_user_type_idx", NeoLabel.ENTITY, ["user_uid", "entity_type"])
+        # A student's copies in one lineage: the supersede rule (``SUPERSEDED_COPY``) seeks
+        # the siblings of a feedback request by its owner and its turn-in snapshot, from the
+        # copy's own revision up, else the whole lineage, or by the vault note it was filed
+        # from. A composite holds only the entries that carry all of its keys.
+        await _composite(
+            "user_entry_user_lineage_revision_idx",
+            NeoLabel.USER_ENTRY,
+            ["user_uid", "turn_in_exercise_uid", "turn_in_revision"],
+        )
+        await _composite(
+            "user_entry_user_lineage_idx",
+            NeoLabel.USER_ENTRY,
+            ["user_uid", "turn_in_exercise_uid"],
+        )
+        await _composite(
+            "user_entry_user_note_idx", NeoLabel.USER_ENTRY, ["user_uid", "submitted_from_uid"]
+        )
 
         # Search behavioral log (:SearchEvent, discovery analytics) — gap
         # aggregation groups by query_normalized and windows on created_at

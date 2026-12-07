@@ -545,8 +545,8 @@ confirmed existence). Of two sends at once for one entry, the second waits for t
 reads the status it wrote, and is refused as a second send made after it is: one report, one
 revision, one approval, one event of each kind, mastery written once
 (`tests/integration/test_review_writes_sent_at_once.py`). The supersession guard
-(`SUPERSEDED_COPY`) reads the student's other copies before the lock, which does not cover
-them; a send its status refuses pays those reads.
+(`SUPERSEDED_COPY`) reads the student's copies in the entry's lineage before the lock, which
+does not cover them; a send its status refuses pays those reads.
 
 Each feedback round creates a new `EntryReport` entity via `REPORT_FOR` —
 revision cycles are traceable as first-class graph entities. The loop publishes

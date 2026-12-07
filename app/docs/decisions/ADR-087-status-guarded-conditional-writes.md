@@ -1,6 +1,6 @@
 ---
 title: "ADR-087: Status-Guarded Conditional Writes"
-updated: 2026-12-05
+updated: 2026-12-07
 status: accepted
 category: decisions
 tags: [adr, decisions, concurrency, status, completion-stamp, neo4j, write-path]
@@ -227,11 +227,11 @@ deadlock ends one student statement and leaves nothing of it, and that statement
 (the amendment below addresses the deadlock classes).
 
 **The cost.** A send the status refuses now pays for the statement's reads before it is refused
-— 160 to 219 db hits at the test world's size and 2,037 to 2,094 after 40 more of the student's
-cycles, where the status in the first `MATCH` refused it for 2 to 13 — a cost accepted for a
-send that is refused. The lock covers what each statement reads of the entry after it; the
-supersession guard (`SUPERSEDED_COPY`) reads the student's other copies before it, which it does
-not cover.
+— 81 to 145 db hits at the test world's size and 1,181 to 1,222 after 40 more of the student's
+cycles on the entry's exercise, where the status in the first `MATCH` refused it for 2 to 13 — a
+cost accepted for a send that is refused. The lock covers what each statement reads of the entry
+after it; the supersession guard (`SUPERSEDED_COPY`) reads the student's copies in the entry's
+lineage before it, which it does not cover.
 
 **Amended 2026-12-05 — a statement a deadlock ended is sent again.** `TimedSession.run`
 (`adapters/persistence/neo4j/timed_driver.py`), the one door every auto-commit statement
