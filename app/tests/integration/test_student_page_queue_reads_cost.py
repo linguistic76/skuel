@@ -26,13 +26,15 @@ the same world, after the volumes above, every statement that composes it is cap
 its door, the dashboard's from its service call (no door reaches it), and each review writer's
 from its door's service call with the backend answering no row. Each is then planned afresh and
 profiled (a writer in a write transaction rolled back) before and after each of two steps of
-Sam's own requests to T2 on EX2: one lineage, and in no lineage T's reads ask about. None of
-T's reads, single-row or list, nor any writer, reads more (the Waiting reads and the revision
+Sam's own requests to T2 on EX2: one lineage, and in no lineage T's reads ask about (each of
+T's list reads holds Sam's pending request on EX4, so each asks the check of a row of his). None
+of T's reads, single-row or list, nor any writer, reads more (the Waiting reads and the revision
 page are not measured so: beside the check they read every node the student owns, in the
 revision state's later-version arm), and T2's review page of the copy before Sam's newest on EX2
 reads no more as his copies there grow. At the last size, where the plan holds the check's
-operators, each of its three reads seeks the composite it names, and nothing scans the newer
-copies or walks to them from the student's ``OWNS`` edges.
+operators, each of its three reads seeks the composite it names; in no plan does an operator
+seek the newer copies by another index, scan them or walk to them from the student's ``OWNS``
+edges.
 
 What the module cannot see: wall time and CPU (db hits only); concurrent writers and lock waits;
 an entry whose ``user_uid`` names someone other than its owner (no door writes one:
@@ -637,7 +639,18 @@ async def check_costs(world: tuple[World, Seeded], costs: Costs) -> CheckCosts:
     """After the student page's volumes (``costs``), on the same world: each source at three
     sizes, a step of Sam's requests to T2 between each; every source's plan at the last."""
     w, _ = world
+    review, teacher = w.services.teacher_review, UIDS["T"]
+    before = await review.get_dashboard_stats(teacher)
+    # Sam's one pending request to T: each of T's reads of pending requests asks the check of a
+    # row of his, so a check that read all he owns would grow there with his copies on EX2.
+    sams_pending = await w.hand_in("S1", CAST.ex4, "S1/EX4", from_step=True)
+    after = await review.get_dashboard_stats(teacher)
+    assert before.is_ok and after.is_ok, (before, after)
+    assert after.value["pending_count"] == before.value["pending_count"] + 1, (before, after)
     sources = await _check_sources(w)
+    for name in ("the queue, T", "the student page, T on Sam: Needs Review"):
+        listed = await run(w.driver, sources[name].statement, **sources[name].parameters)
+        assert sams_pending in [row["entry_uid"] for row in listed], (name, listed)
     sizes = [
         await _check_size(w.driver, sources, await _sams_requests_to_t2(w, "0", 1), every=False)
     ]
@@ -755,7 +768,9 @@ def test_the_check_reads_nothing_more_for_the_students_entries_outside_its_linea
     check_costs: CheckCosts,
 ) -> None:
     """T's reads, single-row and list, and the review writers, before and after each step of
-    Sam's requests to T2: the check reads his copies in each copy's lineage, never all he owns."""
+    Sam's requests to T2: the check reads his copies in each copy's lineage, never all he owns.
+    Each of T's list reads holds Sam's pending request on EX4, so each asks the check of a row
+    of his (``check_costs``)."""
     grew = {
         name: measured.table()
         for name, measured in check_costs.outside.items()
@@ -781,7 +796,7 @@ def test_the_copy_before_the_newest_reads_no_more_as_its_lineage_grows(
 _NEWER_SEEK = re.compile(r"\bINDEX newer:(\w+)\(([^)]*)\)")
 #: an operator that finds a newer copy: a seek or a scan of it, or an expand arriving at it
 _FINDS_NEWER = re.compile(r"\bnewer:|->\(newer\)|\(newer\)<-")
-#: main's walk: every node the student owns, expanded to from him
+#: the walk the check must not take: every node the student owns, expanded to from him
 _WALKS_TO_NEWER = re.compile(r"\(student\)-\[[^\]]*:OWNS\]->\(newer\)")
 
 
@@ -793,13 +808,12 @@ def _finds_newer(op: Any) -> bool:  # boundary: one operator of the driver's pla
 
 
 def _what_the_plan_finds_newer_by(check_costs: CheckCosts, source: str) -> list[str]:
-    """Where the plan holds the check's operators: what is wrong with how it finds the newer
-    copies (a composite it does not seek, a scan, an expand from the student's ``OWNS``).
-    Where it evaluates the check as an expression: any operator that finds them."""
+    """What is wrong with how the plan finds the newer copies: a seek of anything but the three
+    composites, a scan, an expand from the student's ``OWNS``. Where the plan holds the check's
+    operators, each of the three must be sought; where it evaluates the check as an expression
+    (``CHECK_AS_EXPRESSION``) it shows none of them, and what it does show is held to the same."""
     finds = [op for op in check_costs.plans[source] if _finds_newer(op)]
     shown = [f"{_kind(op)}[{_details(op)}]" for op in finds]
-    if source in CHECK_AS_EXPRESSION:
-        return shown
     by_keys = {keys: name for name, keys in check_costs.index_keys.items()}
     seeks = {
         by_keys.get((label, tuple(k.strip() for k in keys.split(","))), f"{label}({keys})")
@@ -807,11 +821,13 @@ def _what_the_plan_finds_newer_by(check_costs: CheckCosts, source: str) -> list[
         if _kind(op) == "NodeIndexSeek"
         for label, keys in _NEWER_SEEK.findall(_details(op))
     }
-    wrong = (
-        [f"seeks {sorted(seeks)}, not {sorted(CHECK_INDEXES)}"]
-        if seeks != set(CHECK_INDEXES)
-        else []
-    )
+    named = set(CHECK_INDEXES)
+    if source in CHECK_AS_EXPRESSION:
+        wrong = (
+            [f"seeks {sorted(seeks - named)}, not one of {sorted(named)}"] if seeks - named else []
+        )
+    else:
+        wrong = [f"seeks {sorted(seeks)}, not {sorted(named)}"] if seeks != named else []
     wrong += [
         f"scans: {line}" for op, line in zip(finds, shown, strict=True) if _kind(op) in _SCANS
     ]
@@ -824,9 +840,10 @@ def _what_the_plan_finds_newer_by(check_costs: CheckCosts, source: str) -> list[
 
 
 def test_the_check_seeks_the_composites_it_names(check_costs: CheckCosts) -> None:
-    """Where the plan holds the check's operators, the newer copies are found by a seek of each
-    of the three composites, never by a scan, never by an expand from the student's ``OWNS``.
-    Where it evaluates the check as an expression, no operator of the plan finds them."""
+    """The newer copies are found by a seek of the three composites, never by a scan, never by
+    an expand from the student's ``OWNS``: where the plan holds the check's operators, each of
+    the three is sought; where it evaluates the check as an expression, any operator it shows
+    is held to the same."""
     wrong = {
         source: found
         for source in CHECK_SOURCES

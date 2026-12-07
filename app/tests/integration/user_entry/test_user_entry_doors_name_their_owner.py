@@ -14,8 +14,9 @@ doors, each driven here as production drives it:
 - the directory ingest, end to end (``UnifiedIngestionService.ingest_directory`` over a
   personal vault, which routes each ``user_entry`` file through the single-file door).
 
-After each, every UserEntry in the graph has exactly one ``OWNS`` owner, and ``user_uid``
-names that owner, the user the door wrote for.
+After each write (a door's first and second alike, so a second cannot repair the first), every
+UserEntry in the graph has exactly one ``OWNS`` owner, and ``user_uid`` names that owner, the
+user the door wrote for.
 """
 
 from __future__ import annotations
@@ -88,7 +89,7 @@ async def test_the_turn_in(
     users, user_entry_service: UserEntryService, neo4j_driver, seed_exercise
 ) -> None:
     exercise = await seed_exercise("ex.doors-owner", teacher_uid=TEACHER, learner_uids=(STUDENT,))
-    for title in ("First hand-in", "Second hand-in"):
+    for written, title in enumerate(("First hand-in", "Second hand-in"), start=1):
         handed = await user_entry_service.create_entry(
             request=UserEntryCreateRequest(
                 title=title, pipeline=Pipeline.TEACHER_REVIEW, fulfills_exercise_uid=exercise
@@ -96,8 +97,7 @@ async def test_the_turn_in(
             user_uid=STUDENT,
         )
         assert handed.is_ok, handed.expect_error()
-
-    await _assert_each_names_its_owner(neo4j_driver, written=2)
+        await _assert_each_names_its_owner(neo4j_driver, written=written)
 
 
 async def test_the_vault_upsert(users, user_entry_service: UserEntryService, neo4j_driver) -> None:
@@ -110,6 +110,7 @@ async def test_the_vault_upsert(users, user_entry_service: UserEntryService, neo
         user_entry_service=user_entry_service,
     )
     assert first.is_ok, first
+    await _assert_each_names_its_owner(neo4j_driver, written=1)
     again = await ingest_user_entry(
         data={**data, "content": "second words"},
         file_path=note,
@@ -171,5 +172,4 @@ async def test_the_directory_ingest(
         synced = await service.ingest_directory(root, ingestion_mode="smart", user_uid=STUDENT)
         assert synced.is_ok, synced
         assert not synced.value.errors, synced.value.errors
-
-    await _assert_each_names_its_owner(neo4j_driver, written=1)
+        await _assert_each_names_its_owner(neo4j_driver, written=1)

@@ -815,12 +815,24 @@ EX_BOTH = "ex.qcc-both"
 NOTE_C = "ue.vault.qcc-note-c"
 S1_BOTH_V1 = "ue.qcc-s1-both-v1"  # a note copy turned in on EX_BOTH; superseded by v2
 S1_BOTH_V2 = "ue.qcc-s1-both-v2"  # the same note on the same exercise, filed later
+# Two more copies in both lineages, each with a newer copy in one of them only:
+S1_NOTE_ONLY = "ue.qcc-s1-note-only"  # on EX_NOTE_ONLY; a newer copy of its note, on no exercise
+S1_NOTE_ONLY_NEWER = "ue.qcc-s1-note-only-newer"
+S1_EXERCISE_ONLY = "ue.qcc-s1-exercise-only"  # a newer hand-in of its exercise, of another note
+S1_EXERCISE_ONLY_NEWER = "ue.qcc-s1-exercise-only-newer"
+EX_NOTE_ONLY = "ex.qcc-note-only"
+EX_EXERCISE_ONLY = "ex.qcc-exercise-only"
+NOTE_N = "ue.vault.qcc-note-n"
+NOTE_E = "ue.vault.qcc-note-e"
+NOTE_E_OTHER = "ue.vault.qcc-note-e-other"
 
 
 @pytest.fixture
 async def seeded_both_lineages(seeded, neo4j_driver) -> None:
     """Two copies of one vault note turned in on one exercise: each carries both lineage keys
-    (the turn-in snapshot and the note it was filed from), the edge's revision alike."""
+    (the turn-in snapshot and the note it was filed from), the edge's revision alike. Then two
+    more copies carrying both keys, each with a newer copy in one lineage only: the note's (a
+    copy of it on no exercise) or the exercise's (a later hand-in of another note)."""
     async with neo4j_driver.session() as session:
         await session.run(
             """
@@ -849,6 +861,61 @@ async def seeded_both_lineages(seeded, neo4j_driver) -> None:
             v1=S1_BOTH_V1,
             v2=S1_BOTH_V2,
         )
+        await session.run(
+            """
+            MATCH (s1:User {uid: $student_1}), (g:Group {uid: $group})
+            UNWIND $copies AS c
+            CREATE (e:Entity:UserEntry {
+                uid: c.uid, entity_type: 'user_entry', title: 'Note copy',
+                status: 'submitted', pipeline: 'teacher_review', submitted_from_uid: c.note,
+                created_at: datetime() - duration(c.age), updated_at: datetime(),
+                user_uid: s1.uid
+            })
+            MERGE (s1)-[:OWNS]->(e)
+            MERGE (e)-[:SUBMITTED_TO_GROUP]->(g)
+            WITH e, c
+            WHERE c.exercise IS NOT NULL
+            MERGE (ex:Entity:Exercise {uid: c.exercise})
+              ON CREATE SET ex.entity_type = 'exercise', ex.title = c.exercise,
+                            ex.status = 'active', ex.created_at = datetime(),
+                            ex.updated_at = datetime()
+            SET e.turn_in_exercise_uid = c.exercise, e.turn_in_exercise_title = c.exercise,
+                e.turn_in_revision = c.revision
+            MERGE (e)-[:FULFILLS_EXERCISE {revision: c.revision}]->(ex)
+            """,
+            student_1=STUDENT_1,
+            group=GROUP_UID,
+            copies=[
+                {
+                    "uid": S1_NOTE_ONLY,
+                    "note": NOTE_N,
+                    "exercise": EX_NOTE_ONLY,
+                    "revision": 1,
+                    "age": "PT3H",
+                },
+                {
+                    "uid": S1_NOTE_ONLY_NEWER,
+                    "note": NOTE_N,
+                    "exercise": None,
+                    "revision": None,
+                    "age": "PT1H",
+                },
+                {
+                    "uid": S1_EXERCISE_ONLY,
+                    "note": NOTE_E,
+                    "exercise": EX_EXERCISE_ONLY,
+                    "revision": 1,
+                    "age": "PT3H",
+                },
+                {
+                    "uid": S1_EXERCISE_ONLY_NEWER,
+                    "note": NOTE_E_OTHER,
+                    "exercise": EX_EXERCISE_ONLY,
+                    "revision": 2,
+                    "age": "PT1H",
+                },
+            ],
+        )
 
 
 @pytest.mark.parametrize(
@@ -856,13 +923,16 @@ async def seeded_both_lineages(seeded, neo4j_driver) -> None:
     [
         pytest.param(S1_BOTH_V1, True, id="the-older-copy"),
         pytest.param(S1_BOTH_V2, False, id="the-newer-copy"),
+        pytest.param(S1_NOTE_ONLY, True, id="a-newer-copy-in-its-note-lineage-only"),
+        pytest.param(S1_EXERCISE_ONLY, True, id="a-newer-copy-in-its-exercise-lineage-only"),
     ],
 )
 async def test_the_detail_read_answers_the_rule_in_both_lineages(
     review_service, seeded_both_lineages, entry: str, superseded: bool
 ) -> None:
     """A copy in an exercise lineage and a note lineage at once reads the rule as the queue
-    does (``test_student_page_queue_truth_table.py`` pins the vault door's such copies there)."""
+    does (``test_student_page_queue_truth_table.py`` pins the vault door's such copies there),
+    and a newer copy in either lineage alone retires it."""
     rows = await review_service.user_entry_backend.get_entry_detail_for_teacher(entry, TEACHER)
     assert rows.is_ok, f"detail read failed: {rows}"
     assert [row["superseded"] for row in rows.value] == [superseded]
