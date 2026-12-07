@@ -26,8 +26,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, NamedTuple
 
-from core.models.enums.entity_enums import EntityStatus
-from core.models.enums.learning_enums import RevisionBasis
+from core.models.enums.entity_enums import EntityStatus, EntityType
+from core.models.enums.learning_enums import RevisionBasis, TurnInRefusal
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 from core.models.search_request import (
@@ -44,8 +44,12 @@ if TYPE_CHECKING:
 __all__ = [
     "build_addressee_turned_in",
     "build_relationship_filter_fragments",
+    "build_revision_exercise_title",
     "build_revision_standing",
     "build_revision_state",
+    "build_revision_successor",
+    "build_turn_in_refusal",
+    "build_turn_in_standing",
 ]
 
 _FULFILLS = (
@@ -201,8 +205,9 @@ def build_addressee_turned_in(entity_alias: str = "entity") -> str:
     True when an entry its addressee owns (``user_uid`` = the entity's ``student_uid``)
     fulfils it — by ``FULFILLS_REVISED_EXERCISE``, or by ``FULFILLS_EXERCISE`` when the
     revision's own exercise is gone — whatever reviewer, if any, that entry asks. Anyone
-    else's turn-in does not count: the turn-in door admits a revision's owner too. The first
-    arm of ``build_revision_state``.
+    else's entry against it does not count: the turn-in door admits the addressee alone, but
+    an entry the revision's owner holds can stand in the graph. The first arm of
+    ``build_revision_state``.
     """
     validate_identifier(entity_alias, context="entity alias")
     return f"EXISTS {{ {_revision_arms(entity_alias)[0].pattern} }}"
@@ -229,8 +234,11 @@ def build_revision_state(entity_alias: str = "entity") -> str:
       through ``datetime()``), whatever reviewer, if any, it asks;
     - ``to_do`` — none of these.
 
-    A turn-in against it after the approval reads ``turned_in``; a later version after the
-    approval reads ``closed``. The entity must be bound to a revision.
+    A turn-in against it reads ``turned_in`` even when the entry it answers is approved, since
+    that arm comes first; the turn-in door refuses one sent after an approval, so the state
+    stands only where an approval landed while a turn-in was in flight (ADR-040 § Turning In
+    Against a Revision, the tie) or in data written before the door's rule. A later version
+    after the approval reads ``closed``. The entity must be bound to a revision.
     """
     validate_identifier(entity_alias, context="entity alias")
     arms = " ".join(
@@ -265,6 +273,82 @@ def build_revision_standing(entity_alias: str = "entity") -> str:
     return (
         f"CASE {' '.join(arms)} "
         f"ELSE {{state: '{REVISION_STATE_TO_DO}', basis: null, entry_uid: null}} END"
+    )
+
+
+def build_revision_exercise_title(entity_alias: str = "entity") -> str:
+    """The title of the exercise a revised exercise revises, as a Cypher expression.
+
+    Null once that exercise is gone. The revision page reads it (``exercise_title``), and a
+    revision whose exercise has no title is one whose exercise was removed
+    (``build_turn_in_refusal``). The entity must be bound to a revision.
+    """
+    validate_identifier(entity_alias, context="entity alias")
+    return (
+        f"COLLECT {{ MATCH ({entity_alias})-[:{RelationshipName.REVISES_EXERCISE.value}]->"
+        "(revised_exercise:Entity) RETURN revised_exercise.title }[0]"
+    )
+
+
+def build_revision_successor(entity_alias: str, rests_on_uid: str) -> str:
+    """The newest revision sent on the entry a revision's state rests on, as a Cypher map.
+
+    ``{uid, revision_number}`` of the newest revision whose ``submission_uid`` is
+    ``rests_on_uid`` (an expression for the entry ``build_revision_standing`` rests the state
+    on), the revision itself left out; null when none was sent, and a null uid matches none.
+    The revision page names it (``newer_revision``) and offers no turn-in while it stands; the
+    turn-in door refuses one (``build_turn_in_refusal``).
+    """
+    validate_identifier(entity_alias, context="entity alias")
+    label = f"{NeoLabel.ENTITY.value}:{NeoLabel.REVISED_EXERCISE.value}"
+    return (
+        f"COLLECT {{ MATCH (successor:{label} {{submission_uid: {rests_on_uid}}}) "
+        f"WHERE successor.uid <> {entity_alias}.uid "
+        "RETURN successor {.uid, .revision_number} "
+        "ORDER BY datetime(successor.created_at) DESC, successor.uid DESC LIMIT 1 }[0]"
+    )
+
+
+def build_turn_in_standing(entity_alias: str, student_uid: str) -> str:
+    """A revision's standing (``build_revision_standing``) for the student it is addressed to.
+
+    Null unless the entity is a revised exercise and ``student_uid`` (an expression) is its
+    ``student_uid``: the turn-in door asks the revision page's rule for its addressee alone,
+    and anyone else's turn-in is the claim check's to refuse.
+    """
+    validate_identifier(entity_alias, context="entity alias")
+    return (
+        f"CASE WHEN {entity_alias}.entity_type = '{EntityType.REVISED_EXERCISE.value}' "
+        f"AND {entity_alias}.student_uid = {student_uid} "
+        f"THEN {build_revision_standing(entity_alias)} END"
+    )
+
+
+def build_turn_in_refusal(entity_alias: str, standing_alias: str) -> str:
+    """Why a revision's page offers its student no turn-in, as one ``TurnInRefusal`` value.
+
+    ``student_turn_in``'s decision, in its order, from the reads the revision page makes: the
+    revision names no exercise or its exercise has no title (``build_revision_exercise_title``:
+    removed); a newer revision was sent on the entry its state rests on
+    (``build_revision_successor``); its state is closed. Null when the page offers a turn-in
+    (to do, or turned in with nothing newer), and when ``standing_alias`` — bound to
+    ``build_turn_in_standing`` — is null.
+    """
+    validate_identifier(entity_alias, context="entity alias")
+    validate_identifier(standing_alias, context="standing alias")
+    a, standing = entity_alias, standing_alias
+    removed = (
+        f"coalesce({a}.original_exercise_uid, '') = '' "
+        f"OR coalesce({build_revision_exercise_title(a)}, '') = ''"
+    )
+    newer = f"{build_revision_successor(a, f'{standing}.entry_uid')} IS NOT NULL"
+    return (
+        f"CASE WHEN {standing} IS NULL THEN null "
+        f"WHEN {removed} THEN '{TurnInRefusal.EXERCISE_REMOVED.value}' "
+        f"WHEN {newer} THEN '{TurnInRefusal.NEWER_REVISION_SENT.value}' "
+        f"WHEN {standing}.state = '{REVISION_STATE_CLOSED}' "
+        f"THEN '{TurnInRefusal.REVISION_CLOSED.value}' "
+        "ELSE null END"
     )
 
 

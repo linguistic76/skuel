@@ -230,7 +230,8 @@ def _turn_in_line(turn_in: ReportTurnIn | None) -> FT:
 
 def _revision_box(revision: ReportRevision, standing: RevisionStanding) -> FT:
     """The revision sent with the report, where it stands — the revision page's read, words,
-    lines and turn-in, for the student it is addressed to.
+    lines and turn-in, for the student it is addressed to. A removed exercise's revision shows no
+    state badge, as on its page.
 
     Amber only while something is still to do; no text link is drawn on amber (a line with a
     link appears only once the revision is turned in, closed, superseded or removed).
@@ -271,7 +272,8 @@ def _revision_box(revision: ReportRevision, standing: RevisionStanding) -> FT:
     return Div(
         Div(
             H3(f"Revision {revision['revision_number'] or 1}", cls="font-semibold"),
-            revision_badge(state, read_by_teacher=False, size=Size.sm),
+            # A removed exercise's revision is in no state a badge could name (the revision page's rule).
+            None if removed else revision_badge(state, read_by_teacher=False, size=Size.sm),
             cls="flex flex-wrap items-center gap-2 mb-3",
         ),
         Div(*lines, cls="mb-3") if lines else None,

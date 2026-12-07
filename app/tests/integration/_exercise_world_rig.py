@@ -18,7 +18,7 @@ C04   Al      EX1   a first turn-in asking no reviewer
 C05   Bo      EX1   a turn-in with an AI report
 C06   Jo      EX1   a turn-in with the teacher's report
 C07   Cy      EX1   an AI report, then T's revision R15 on the same turn-in
-C08   Lee     EX1   R2 to do; T turned in against R2 herself, asking no one (the control)
+C08   Lee     EX1   R2 to do; T's own turn-in against R2 stands, asking no one (the control)
 C09   Sam     EX2   R3 to do (T2's)
 C10   Sam     EX1   the chain R1 -> R5 -> R13; R13 to do
 C11   Lee     EX2   turned in against R4, awaiting review
@@ -26,7 +26,7 @@ C12   Ravi    EX1   R7, then a later version of EX1, awaiting review
 C13   Noor    EX1   R8, then a later version, reported
 C14   Mia     EX1   turned in against R10 asking no reviewer
 C15   Ana     EX1   R6, then T approved the entry
-C16   Ivo     EX1   R9, approved, then turned in against R9 anyway
+C16   Ivo     EX1   R9, turned in against while open, the approval landing before its request
 C17   Eva     EX1   R12, approved, then Eva deleted the entry it answers
 C18   Ola     EX3   R11; EX3 then removed from the content vault
 C19   Kim     EX1   a member not on the step
@@ -35,6 +35,9 @@ C21   Rex     EX1   a vault note flipped to ``status: submitted`` (the vault doo
 C22   Dee     EX1   T's revision R16, then an AI report on the same turn-in
 C23   T       EX1   the exercise's teacher: her own turn-in against R2
 ====  ======  ====  ===========================================================================
+
+C16 and C23 are states the turn-in door does not make and the graph can hold; the
+production writers below the door's rule write them (``_revision_rig``).
 """
 
 from __future__ import annotations
@@ -60,7 +63,11 @@ from tests.integration._activity_link_rig import (
     sync_vault_exercises,
     touch_forward,
 )
-from tests.integration._revision_rig import send_revision
+from tests.integration._revision_rig import (
+    request_after_approval,
+    send_revision,
+    turn_in_as_its_sender,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -441,8 +448,10 @@ async def exercise_world(
             await w.hand_in("S1", r["R5"], "S1/R5")
             r["R13"] = await send_revision(driver, c["T"], e["S1/R5"], f"{mark} R13")
             await w.hand_in("S2", r["R4"], "S2/R4")
-            await w.hand_in("T", r["R2"], "T/R2", review=False)
-            for entry in ("S3/EX1", "S6/EX1", "S8/EX1"):
+            e["T/R2"] = await turn_in_as_its_sender(
+                services, uids["T"], r["R2"], "T-R2", body=f"{mark} T/R2"
+            )
+            for entry in ("S3/EX1", "S8/EX1"):
                 approved = await c["T"].post(f"/api/teaching/review/{e[entry]}/approve")
                 assert "Submission approved." in approved.text, approved.text
             await w.hand_in("S4", ex1, "S4/EX1-again", from_step=True)
@@ -452,7 +461,13 @@ async def exercise_world(
                 files={"feedback_file": ("fb.md", f"{mark} good v2".encode(), "text/markdown")},
             )
             assert "Feedback submitted successfully." in reported.text, reported.text
-            await w.hand_in("S6", r["R9"], "S6/R9")
+
+            async def approve_s6() -> None:
+                approved = await c["T"].post(f"/api/teaching/review/{e['S6/EX1']}/approve")
+                assert "Submission approved." in approved.text, approved.text
+
+            async with request_after_approval(services, approve_s6):
+                await w.hand_in("S6", r["R9"], "S6/R9")
             await w.hand_in("S7", r["R10"], "S7/R10", review=False)
             deleted = await c["S8"].post("/api/user-entries/delete", params={"uid": e["S8/EX1"]})
             assert deleted.status_code == 200, deleted.text

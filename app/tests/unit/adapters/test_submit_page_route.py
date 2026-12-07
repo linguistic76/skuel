@@ -2,6 +2,7 @@
 
 The route names the preselected exercise, offers "Which class?" from the
 student's classes, and reuses the Share panel's targets read for "Share with".
+A revision its reader cannot turn in draws why in place of the form.
 """
 
 from __future__ import annotations
@@ -13,6 +14,13 @@ import pytest
 from fastcore.xml import to_xml
 
 from adapters.inbound.user_entry_ui import create_user_entry_ui_routes
+from core.models.enums.learning_enums import TurnInRefusal
+from core.models.exercises.revision_turn_in import (
+    EXERCISE_REMOVED_FOR_STUDENT,
+    REVISION_CLOSED_FOR_STUDENT,
+    SENT_BY_YOU,
+)
+from core.orchestrator.user_entry_orchestrator import SubmitTarget
 from core.utils.result_simplified import Errors, Result
 from tests.helpers.route_collector import route_collector
 
@@ -64,7 +72,7 @@ def _handler(*, groups: list[SimpleNamespace] | None = None, targets=None, exerc
 async def test_the_page_names_the_exercise_and_offers_the_share_targets() -> None:
     handler, orchestrator, groups_service, sharing = _handler(
         groups=[SimpleNamespace(uid="g_a", name="Physics")],
-        exercise=SimpleNamespace(uid="ex_1", title="The Gentle Return"),
+        exercise=SubmitTarget(uid="ex_1", title="The Gentle Return", is_revision=False),
     )
 
     html = to_xml(await handler(_request({"exercise_uid": "ex_1", "from_ps": "ps.a.b"})))
@@ -105,3 +113,75 @@ async def test_an_exercise_outside_the_callers_audience_is_a_404_not_a_title() -
     html = to_xml(response.content)
     assert "Exercise not found" in html
     assert "fulfills_exercise_uid" not in html
+
+
+_BACK = 'href="/revised-exercises/detail?uid=re_1"'
+
+
+@pytest.mark.asyncio
+async def test_the_teacher_who_sent_the_revision_is_told_only_its_student_turns_it_in() -> None:
+    handler, _o, groups_service, sharing = _handler(
+        exercise=SubmitTarget(uid="re_1", title="Revision 1", is_revision=True, sent_by_reader=True)
+    )
+
+    response = await handler(_request({"exercise_uid": "re_1"}))
+    html = to_xml(response)
+
+    assert SENT_BY_YOU in html and "← Back to the revision" in html and _BACK in html
+    assert "<form" not in html and "fulfills_exercise_uid" not in html
+    assert 'data-turn-in-withheld="sent-by-you"' in html
+    # nothing the form would need is read
+    groups_service.get_user_groups.assert_not_awaited()
+    sharing.targets.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("refusal", "words"),
+    [
+        (TurnInRefusal.REVISION_CLOSED, REVISION_CLOSED_FOR_STUDENT),
+        (TurnInRefusal.EXERCISE_REMOVED, EXERCISE_REMOVED_FOR_STUDENT),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_revision_the_door_refuses_draws_the_refusal_not_the_form(
+    refusal: TurnInRefusal, words: str
+) -> None:
+    handler, _o, _g, _s = _handler(
+        exercise=SubmitTarget(
+            uid="re_1",
+            title="Revision 1",
+            is_revision=True,
+            refusal={"refusal": refusal, "newer_revision": None},
+        )
+    )
+
+    html = to_xml(await handler(_request({"exercise_uid": "re_1"})))
+
+    assert words in html and "← Back to the revision" in html and _BACK in html
+    assert "<form" not in html
+    assert f'data-turn-in-withheld="{refusal.value}"' in html
+    assert "Open revision" not in html
+
+
+@pytest.mark.asyncio
+async def test_a_newer_revision_sent_is_named_and_linked_as_the_successor_line_does() -> None:
+    handler, _o, _g, _s = _handler(
+        exercise=SubmitTarget(
+            uid="re_1",
+            title="Revision 1",
+            is_revision=True,
+            refusal={
+                "refusal": TurnInRefusal.NEWER_REVISION_SENT,
+                "newer_revision": {"uid": "re_2", "revision_number": 2},
+            },
+        )
+    )
+
+    html = to_xml(await handler(_request({"exercise_uid": "re_1"})))
+
+    assert (
+        "Your teacher has sent a newer revision of this exercise, revision 2. "
+        "Turn in against it instead." in html
+    )
+    assert '<a href="/revised-exercises/detail?uid=re_2"' in html and "Open revision 2 →" in html
+    assert _BACK in html and "<form" not in html

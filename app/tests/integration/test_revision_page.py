@@ -3,8 +3,8 @@
 
 ``/revised-exercises/detail`` is read by the student a revision is addressed to and by the
 teacher who sent it. It names the revision's state in the words the `/search` card gives the
-same reader (one rule, ``build_revision_state``; one table of words, ``REVISION_BADGE``) and
-says in one line what that state rests on, linking the one entry that reader can open. The
+same reader (one rule, ``build_revision_state``; one table of words, ``REVISION_BADGE``) —
+none once its exercise is removed — and says in one line what that state rests on, linking the one entry that reader can open. The
 student is offered "Submit Revision" while it is to do, "Turn in again" once turned in, and no
 turn-in once it is closed, once a newer revision was sent on its turn-in or once its exercise
 is removed; the teacher no turn-in and no report. The page is headed by the exercise's title;
@@ -17,7 +17,7 @@ case:
 ====  =====  ====  ===============================================================================
 rev   to     from  the case
 ====  =====  ====  ===============================================================================
-R2    S2     T     open; T turned in against R2 herself, asking no one — the control
+R2    S2     T     open; T's own turn-in against R2 stands, asking no one — the control
 R1    S      T     S turned in against it; T sent R5 on that turn-in
 R5    S      T     S turned in against it; T sent R13 on that turn-in — the chain of three
 R13   S      T     open
@@ -25,14 +25,15 @@ R7    S4     T     S4 handed in a later version of EX1, awaiting review
 R8    S5     T     S5 handed in a later version of EX1 and T reported on it
 R10   S7     T     S7 turned in against it asking no reviewer
 R6    S3     T     T approved the entry it answers (closed)
-R9    S6     T     T approved the entry, then S6 turned in against it anyway (turned in wins)
+R9    S6     T     S6 turned in against it, T's approval landing before its request (turned in wins)
 R11   S9     T     open; its exercise EX3 then removed from the content vault
-R12   S8     T     approved, then S8 deleted the entry it answers (row 3c-xxxv: reads to do)
+R12   S8     T     approved, then S8 deleted the entry it answers (a residual: reads to do)
 R14   S2     D     S2 turned in against it for review; D is later demoted to member
 ====  =====  ====  ===============================================================================
 
 T2 is another teacher and X a member; neither may read a revision of T's. A is the admin who
-changes D's role.
+changes D's role. R2's and R9's states are ones the turn-in door does not make; the writers
+below its rule write them (``_revision_rig``).
 """
 
 from __future__ import annotations
@@ -58,7 +59,12 @@ from tests.integration._activity_link_rig import (
     touch_forward,
 )
 from tests.integration._app_boot import NEEDS_THE_APP
-from tests.integration._revision_rig import send_revision, turn_in
+from tests.integration._revision_rig import (
+    request_after_approval,
+    send_revision,
+    turn_in,
+    turn_in_as_its_sender,
+)
 from ui.learning_loop.revised_exercise import (
     ALL_YOUR_REVISIONS_LABEL,
     BACK_TO_GRADEBOOK_LABEL,
@@ -317,10 +323,14 @@ async def world(
             r["R5"] = await send_revision(driver, c["T"], e["S/R1"], f"{MARK} R5 kestrel")
             e["S/R5"] = await hand_in("S", r["R5"], "s-r5")
             r["R13"] = await send_revision(driver, c["T"], e["S/R5"], f"{MARK} R13 kestrel")
-            e["T/R2"] = await turn_in(
-                c["T"], r["R2"], "t-own-r2", body=f"{MARK} teacher answer", for_review=False
+            e["T/R2"] = await turn_in_as_its_sender(
+                skuel_app.state.services,
+                UIDS["T"],
+                r["R2"],
+                "t-own-r2",
+                body=f"{MARK} teacher answer",
             )
-            for entry in ("S3/EX1", "S6/EX1", "S8/EX1"):
+            for entry in ("S3/EX1", "S8/EX1"):
                 approved = await c["T"].post(f"/api/teaching/review/{e[entry]}/approve")
                 assert "Submission approved." in approved.text, approved.text
             e["S4/EX1-again"] = await hand_in("S4", EX1, "s4-ex1-again")
@@ -330,7 +340,14 @@ async def world(
                 files={"feedback_file": ("fb.md", f"{MARK} feedback".encode(), "text/markdown")},
             )
             assert "Feedback submitted successfully." in reported.text, reported.text
-            e["S6/R9"] = await hand_in("S6", r["R9"], "s6-r9")
+
+            async def approve_s6() -> None:
+                approved = await c["T"].post(f"/api/teaching/review/{e['S6/EX1']}/approve")
+                assert "Submission approved." in approved.text, approved.text
+
+            # R9 turned in while open, the approval landing before the turn-in's request.
+            async with request_after_approval(skuel_app.state.services, approve_s6):
+                e["S6/R9"] = await hand_in("S6", r["R9"], "s6-r9")
             e["S7/R10"] = await hand_in("S7", r["R10"], "s7-r10", review=False)
             e["S2/R14"] = await hand_in("S2", r["R14"], "s2-r14")
             deleted = await c["S8"].post("/api/user-entries/delete", params={"uid": e["S8/EX1"]})
@@ -394,6 +411,11 @@ async def test_the_page_names_the_state_the_card_gives_its_reader(
     page = await world.page(who, rev)
 
     assert page.status_code == 200, page.text[:300]
+    if rev == "R11":
+        # A removed exercise's revision names no state on its page; its card still does.
+        assert _STATE.search(_content(page.text)) is None
+        assert (await world.card(who, rev))[0] == STATE[rev]
+        return
     page_state = _state(_content(page.text))
     assert page_state == await world.card(who, rev)
     assert page_state[0] == STATE[rev]
@@ -459,8 +481,8 @@ async def test_the_teachers_link_reads_review_it_only_while_the_entry_awaits_her
 
 
 async def test_the_answered_entry_deleted_reads_the_rule_as_it_is(world: World) -> None:
-    """Row 3c-xxxv's case: the rule reads the deleted entry's revision as to do, and the page
-    agrees with the card. Not intended behaviour — the residual is that row's."""
+    """The rule reads the deleted entry's revision as to do, and the page agrees with the card.
+    Not intended behaviour: a residual, held here as it reads."""
     for who in ("S8", "T"):
         page = _content((await world.page(who, "R12")).text)
         assert _state(page) == await world.card(who, "R12")
@@ -635,6 +657,7 @@ async def test_a_removed_exercise_is_named_by_its_last_title_and_takes_no_turn_i
     assert heading and _plain(heading.group(1)) == TITLES[EX3]
     assert 'data-exercise-removed="1"' in content
     assert _note(content, "exercise-removed") is not None
+    assert _STATE.search(content) is None  # no state badge, for either reader
     assert VIEW_ORIGINAL_EXERCISE_LABEL not in labels
     assert not set(labels) & set(_TURN_INS)
 

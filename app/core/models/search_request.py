@@ -325,7 +325,7 @@ class SearchRequest(BaseModel):
     # ========================================================================
 
     # A revision is turned in when an entry its addressee owns fulfils it; anyone
-    # else's turn-in (its owner may turn in too) does not count.
+    # else's entry against it (one its owner holds) does not count.
     revision_to_do: bool = Field(
         default=False,
         description="Show revised exercises their addressee has not turned in against",

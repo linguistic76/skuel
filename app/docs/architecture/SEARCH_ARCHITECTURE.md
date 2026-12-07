@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-12-06
+updated: 2026-12-07
 status: current
 category: architecture
 tags:
@@ -814,12 +814,15 @@ that turn-in asks; **closed** — the entry the revision answers (`submission_ui
 addressee owns a later version of the same exercise (the answered entry's
 `turn_in_exercise_uid`, a higher `turn_in_revision`) handed in after the revision was sent (its
 `created_at`, an ISO string, later than the revision's zoned datetime, both read through
-`datetime()`); otherwise **to do**. A turn-in against it after an approval reads turned in; a
+`datetime()`); otherwise **to do**. A turn-in against it reads turned in even when the entry it
+answers is approved, since that arm comes first; the turn-in door refuses one sent after an
+approval, so the state stands only where an approval landed while a turn-in was in flight
+(ADR-040 § Turning In Against a Revision, the tie) or in data written before the door's rule. A
 later version after an approval reads closed; a version handed in before the revision was sent
-does not answer it. Anyone else's turn-in never counts: the turn-in door admits a revision's
-owner as well (`SharingBackend.query_user_can_use_exercise`), so the row's
-`_graph_context.submissions` lists the teacher's own turn-in when there is one; the card never
-reads it. The state is read in the search's own statement
+does not answer it. Anyone else's turn-in never counts: the turn-in door refuses everyone but
+the addressee (`SharingBackend.query_user_can_use_exercise`), yet an entry of the teacher's own
+can stand in the graph, and the row's `_graph_context.submissions` then lists it; the
+card never reads it. The state is read in the search's own statement
 (`RevisedExerciseBackend._faceted_row_facts`, returned as `row_facts` with the two names and
 carried to the page as `_row_facts`), and none is stored: every revision is written `draft`.
 

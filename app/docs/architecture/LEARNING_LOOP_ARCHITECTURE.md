@@ -1,6 +1,6 @@
 ---
 title: Four-Phase Learning Loop
-updated: 2026-12-05
+updated: 2026-12-07
 status: current
 category: architecture
 related:
@@ -599,7 +599,10 @@ names the state in the card's words for its reader (`REVISION_BADGE`) and links 
 the newer version or the approved work that state rests on, and the newer revision sent on
 that turn-in. It offers the student the turn-in the state allows (none once closed, once a newer
 revision was sent, or once the exercise is removed) and the teacher none
-([ROUTE_MAP § `/gradebook`](../ui/ROUTE_MAP.md#gradebook)). The report that asked for the
+([ROUTE_MAP § `/gradebook`](../ui/ROUTE_MAP.md#gradebook)); once the exercise is removed it names
+no state. The turn-in door admits exactly what the page offers: its write composes the same reads
+under the root exercise's turn-in lock and refuses the rest in the student's words, and it refuses
+the teacher who sent the revision (ADR-040 § Turning In Against a Revision). The report that asked for the
 revision (`/entry-reports/detail`, the student's own read) draws the same in its revision box:
 the same standing read, the same badge and lines, and the same turn-in from the one decision
 both pages call (`student_turn_in`), so the box and the page it links cannot disagree; the

@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-23
+updated: 2026-12-07
 related_skills: [learning-loop]
 ---
 
@@ -17,7 +17,7 @@ related_skills: [learning-loop]
 
 **Status:** Accepted
 **Date:** 2026-02-06
-**Updated:** 2026-02-16 (ReportProject → Assignment rename), 2026-04-02 (admin fallback + auto-enrollment), 2026-04-02 (teacher feedback as .md file upload), 2026-04-02 (fix status guards for submit_report + request_revision), 2026-04-02 (review queue + dashboard stats switch to OWNS-based approach), 2026-04-03 (Assignment → Exercise rename throughout), 2026-09-27 (one review body and revision form on both teacher surfaces; the exercise read server-side; superseded copies take no action)
+**Updated:** 2026-02-16 (ReportProject → Assignment rename), 2026-04-02 (admin fallback + auto-enrollment), 2026-04-02 (teacher feedback as .md file upload), 2026-04-02 (fix status guards for submit_report + request_revision), 2026-04-02 (review queue + dashboard stats switch to OWNS-based approach), 2026-04-03 (Assignment → Exercise rename throughout), 2026-09-27 (one review body and revision form on both teacher surfaces; the exercise read server-side; superseded copies take no action), 2026-12-07 (the turn-in door against a revision admits what its page offers; the sender's own turn-in refused)
 **Author:** Claude Code
 
 ## Related Skills
@@ -209,6 +209,47 @@ rule reads the same constant, so neither offers a form the service refuses; a su
 copy (a newer version the teacher can see was handed in) takes no action at all — the
 write statements refuse it themselves (`SUPERSEDED_COPY` for the reviewing teacher), so a
 newer copy filed between the page load and the click still wins.
+
+### Turning In Against a Revision (2026-12-07)
+
+The turn-in door admits a turn-in against a revised exercise exactly when the revision's page
+offers one (`student_turn_in`): to the student it is addressed to, while it is to do, or once
+turned in with nothing newer sent on that turn-in (a report on it, with no revision, changes
+nothing). Otherwise it refuses at 422, in the student's words (`TurnInRefusal.student_words`, named for
+the pages in `core/models/exercises/revision_turn_in.py`), in the page's order:
+
+| The revision | Code | Words |
+|--------------|------|-------|
+| its exercise is removed | `BUSINESS_EXERCISE_REMOVED` | "This exercise was removed, so a turn-in can no longer reach your teacher." |
+| a newer revision was sent on the turn-in its state rests on | `BUSINESS_NEWER_REVISION_SENT` | "Your teacher has sent a newer revision of this exercise, revision N. Turn in against it instead." |
+| it is closed (the entry it answers was approved) | `BUSINESS_REVISION_CLOSED` | "Your teacher approved the work this revision asked you to revise, so it is closed and takes no turn-in." |
+
+The write decides it: the turn-in statement composes the revision page's own reads
+(`build_turn_in_refusal`: the exercise title read, the successor read, the state rule) after it
+takes the root exercise's turn-in lock, so a turn-in whose statement reads the answered entry
+after an approval committed is refused, and nothing is written; an approval that commits while
+the turn-in is in flight is not read (the tie, below). Every door that files a turn-in goes through
+it: the upload, the JSON and the structured-form doors, and a vault note's frozen copy (its sync
+error says the same words). The Submit page draws the refusal in place of its form, and a form
+drawn before the revision changed shows the door's words inside it.
+
+Only the student a revision is addressed to answers it. The reference claim check
+(`query_user_can_use_exercise`) admits a student in progress on a step an exercise is linked to,
+or the student a revision names; owning the target is no claim, and neither is a step whose file
+lists a revision among its exercises, so the teacher who sent a revision is refused at 403
+(`FORBIDDEN_SUBMIT_FOR_EXERCISE`), like anyone else. The Submit page opens for her and says "You
+sent this revision. Only the student it is addressed to can turn it in."
+
+**The tie.** A turn-in writes its entry, then its feedback request, in two statements, and the
+approval is not locked against the turn-in. One at a time, the order decides: an approval then
+a turn-in refuses the turn-in; a turn-in asking for review then an approval refuses the approval
+(a newer version was handed in); a turn-in asking no one then an approval lands both. An approval
+that commits while a turn-in is in flight reads no feedback request on the newer turn-in, so both
+land: one that commits after the turn-in statement read the answered entry's status (the
+statement locks the root exercise, not that entry), or between the turn-in's entry and its
+feedback request. The revision then reads turned in (its state's first arm) and the entry it
+answers approved. That state stays possible, as before the door's rule, and its readers stay
+pinned (`tests/integration/_revision_rig.py`, `request_after_approval`).
 
 The three HTMX-targeted routes (`/api/teaching/review/{uid}/report`,
 `/api/teaching/review/{uid}/revision`, `/api/teaching/review/{uid}/approve`) return

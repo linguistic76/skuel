@@ -1,6 +1,6 @@
 ---
 title: "Activity Links Arc — Registered Residuals"
-updated: 2026-12-02
+updated: 2026-12-07
 status: "registered"
 registered: "2026-10-04 to 2026-10-08 (the censuses of Activity Links arc PRs 1c–5)"
 trigger: "the next touch of the subsystem an item names (each item carries its file and line), or the quarterly review walk"
@@ -198,8 +198,9 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
 
    Two hand-written patterns are live without one. `ExerciseService`'s config lists every
    submission's uid and title under `submissions`, whoever wrote it; `RevisedExerciseService`'s
-   lists the entries that answer a revision. Those include its owner's own turn-in (the turn-in
-   door admits a revision's owner as well as its addressee), and a revision's search answers its
+   lists the entries that answer a revision. Those include any entry its owner holds against it
+   (the turn-in door admits the addressee alone, but such an entry can stand in the graph), and
+   a revision's search answers its
    addressee too (ADR-085 §2), so the student's faceted row for a revision carries the teacher's
    entry, uid and title. The `/search` page receives that row when its Type is revised exercises
    and draws none of it: its card reads the row's `revises_exercise` title and the facts its own

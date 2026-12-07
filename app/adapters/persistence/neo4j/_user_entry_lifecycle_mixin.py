@@ -20,7 +20,14 @@ from uuid import uuid4
 from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     learner_turn_ins_subquery,
 )
+from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
+    build_revision_successor,
+    build_turn_in_refusal,
+    build_turn_in_standing,
+)
 from core.models.enums.entity_enums import EntityType
+from core.models.enums.learning_enums import TurnInRefusal
+from core.models.exercises.revision_turn_in import turn_in_refusal_error
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import Neo4jProperties
 from core.utils.error_boundary import safe_backend_operation
@@ -31,6 +38,7 @@ if TYPE_CHECKING:
 
     from core.models.enums.neo_labels import NeoLabel
     from core.models.user_entry.user_entry import UserEntry
+    from core.ports.query_types import TurnInRefusalRow
 
 _USER_ENTRY = EntityType.USER_ENTRY.value
 # The turn-in owner's entries on the root exercise, the prior turn-ins whose revisions the
@@ -38,6 +46,10 @@ _USER_ENTRY = EntityType.USER_ENTRY.value
 _PRIOR_TURN_INS = learner_turn_ins_subquery(
     "turn_in_owner", "root", "prior", keep_row=True, entry_type_param="entry_type"
 )
+# Why the revision page offers the turn-in owner no turn-in against the target, else null:
+# the page's own rule, asked for the revision's addressee alone (``build_turn_in_standing``).
+_TURN_IN_STANDING = build_turn_in_standing("exercise", "$turn_in_owner_uid")
+_TURN_IN_REFUSAL = build_turn_in_refusal("exercise", "turn_in_standing")
 
 
 class _UserEntryLifecycleMixin:
@@ -140,6 +152,18 @@ class _UserEntryLifecycleMixin:
         "<root title> v<revision>"; a title the student typed is kept (the
         PR 7 ruling). The returned model carries the stamped values.
 
+        A turn-in against a revision by the student it is addressed to is refused when its
+        revision page offers that student none (``build_turn_in_refusal``): the exercise it
+        revises is gone, a newer revision was sent on the turn-in its state rests on, or it
+        is closed. The statement decides it under the root's lock, after the prior turn-ins
+        are read, so a turn-in whose statement reads the answered entry after an approval
+        committed is refused. An approval that commits while the turn-in is in flight is not
+        read: the statement locks the root, not the answered entry (ADR-040 § Turning In
+        Against a Revision, the tie). Nothing is written, and the refusal is a business error
+        in the student's words (``turn_in_refusal_error``). Anyone else's turn-in is not asked: whether they
+        may answer the target at all is the reference claim check's
+        (``query_user_can_use_exercise``), which runs before this write.
+
         A target that is not an exercise is a not-found, and nothing is written.
         """
         fulfills = RelationshipName.FULFILLS_EXERCISE.value
@@ -164,6 +188,9 @@ class _UserEntryLifecycleMixin:
         WITH exercise, original, root,
              coalesce(max(coalesce(head([(prior)-[f:{fulfills}]->(root) | f.revision]), prior.turn_in_revision)), 0) + 1 AS revision
         REMOVE root.`_turn_in_lock`
+        WITH exercise, original, revision, {_TURN_IN_STANDING} AS turn_in_standing
+        WITH exercise, original, revision, {_TURN_IN_REFUSAL} AS refusal
+        WHERE refusal IS NULL
         WITH exercise, original, revision
         """
         extra_cypher = f"""
@@ -198,7 +225,12 @@ class _UserEntryLifecycleMixin:
         if created.is_ok:
             return created
 
-        # Nothing was written. Name the missing exercise when that is why.
+        # Nothing was written. Name the refusal when the write refused it.
+        refusal = await self.read_turn_in_refusal(exercise_uid, entry.user_uid)
+        if refusal.is_ok and refusal.value is not None:
+            return Result.fail(turn_in_refusal_error(refusal.value))
+
+        # Name the missing exercise when that is why.
         exercise_check = await self.execute_query(
             """
             MATCH (exercise:Entity {uid: $exercise_uid})
@@ -210,3 +242,43 @@ class _UserEntryLifecycleMixin:
         if exercise_check.is_ok and not exercise_check.value:
             return Result.fail(Errors.not_found(resource="Exercise", identifier=exercise_uid))
         return created
+
+    @safe_backend_operation("read_turn_in_refusal")
+    async def read_turn_in_refusal(
+        self, exercise_uid: str, student_uid: str
+    ) -> Result[TurnInRefusalRow | None]:
+        """Why the turn-in writer would refuse ``student_uid`` a turn-in against the target.
+
+        The same rule the writer decides under its lock (``build_turn_in_refusal``), read
+        without one: it names a refusal, it never admits a turn-in. ``None`` when the target is
+        not a revision addressed to ``student_uid``, or when its revision page offers that
+        student a turn-in. A newer revision sent is named as the revision page's successor read
+        names it (``build_revision_successor``).
+        """
+        result = await self.execute_query(
+            f"""
+            MATCH (exercise:Entity {{uid: $exercise_uid}})
+            WITH exercise, {_TURN_IN_STANDING} AS turn_in_standing
+            WITH exercise, turn_in_standing, {_TURN_IN_REFUSAL} AS refusal
+            WHERE refusal IS NOT NULL
+            RETURN refusal,
+                   CASE WHEN refusal = $newer_revision_sent
+                        THEN {build_revision_successor("exercise", "turn_in_standing.entry_uid")}
+                   END AS newer_revision
+            """,
+            {
+                "exercise_uid": exercise_uid,
+                "turn_in_owner_uid": student_uid,
+                "newer_revision_sent": TurnInRefusal.NEWER_REVISION_SENT.value,
+            },
+        )
+        if result.is_error:
+            return Result.fail(result)
+        rows = result.value or []
+        if not rows:
+            return Result.ok(None)
+        row = rows[0]
+        # A refusal the rule does not name is refused here (ValueError), never answered as another.
+        return Result.ok(
+            {"refusal": TurnInRefusal(row["refusal"]), "newer_revision": row["newer_revision"]}
+        )

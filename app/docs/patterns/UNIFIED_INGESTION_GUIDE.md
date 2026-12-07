@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-05
+updated: 2026-12-07
 category: patterns
 related_skills: []
 related_docs:
@@ -442,10 +442,19 @@ submit:
   `fulfills_exercise_uid:` is stored as the **node property — declared
   intent** ("exercise in progress"), never a `FULFILLS_EXERCISE` edge, no
   revision, no Interaction; removing the line withdraws it. Authorization
-  is validated every sync (`query_user_can_use_exercise` — owner, group
-  member, IN_PROGRESS on an anchored PathStep, or the student a revision
-  names) and fails the file loudly. `audience:` does nothing here (a sync
-  warning says so).
+  is validated every sync (`query_user_can_use_exercise` — IN_PROGRESS on a
+  PathStep an exercise is linked to, or the student a revision names) and
+  fails the file loudly. Owning the target is no claim: the teacher who sent
+  a revision, and anyone naming an entity of their own that is no exercise,
+  are refused like anyone else, and a step whose file lists a revision (or
+  any other entity that is no exercise) claims nothing on it. The sync reports the file among its errors
+  in the claim check's words ("Exercise <uid> belongs to no PathStep you are
+  in progress on, and it is not a revision addressed to you."), writes
+  nothing for it, and goes on with every other file. While the file stays,
+  every sync counts it as failed, so the end-of-sync retirement sweep is
+  held ("N vault retirement(s) held: …"): an open task whose 🆔 line was
+  deleted is not cancelled until a sync without it. `audience:` does
+  nothing here (a sync warning says so).
 - **`status: submitted` + sync = the submit signal.** After the note syncs,
   sync files a **frozen copy** through `create_entry` — a fresh node with the
   note's title, content, description, tags, `private` flag and exercise —
@@ -470,7 +479,12 @@ submit:
 - **A copy that cannot be filed is a sync ERROR** (stage `submission`) —
   never an ignored note: `audience: private` (nothing to submit to), a
   share on a `private: true` note or a `reference` note, an audience target
-  that is unknown or unreachable, a feedback request that reaches no teacher.
+  that is unknown or unreachable, a feedback request that reaches no teacher,
+  a turn-in against a revision its page offers no turn-in (its exercise
+  removed, a newer revision sent on the turn-in it rests on, or closed — the
+  turn-in door's own words, e.g. "'status: submitted' filed no copy — Your
+  teacher approved the work this revision asked you to revise, so it is
+  closed and takes no turn-in.").
   The note itself synced and keeps its uid (a pending tracker row, below);
   the next sync retries the copy on the same note.
 - **The review queue** (and its dashboard badge, and the students summary)

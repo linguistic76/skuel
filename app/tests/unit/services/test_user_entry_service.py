@@ -6,6 +6,7 @@ import pytest
 
 from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.interaction_enums import InteractionResult
+from core.models.enums.learning_enums import TurnInRefusal
 from core.models.enums.metadata_enums import Visibility
 from core.models.enums.pipeline import Pipeline
 from core.models.user_entry.submitted_copy import SubmittedCopy
@@ -17,7 +18,7 @@ from core.models.user_entry.user_entry_request import (
 from core.ports.query_types import AppliedKnowledgeWriteRow
 from core.ports.sharing_protocols import SharingBackendOperations
 from core.services.user_entry.user_entry_service import ShareOutcome, UserEntryService
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import ErrorCategory, Errors, Result
 
 
 def _make_entry(**kwargs) -> UserEntry:
@@ -42,6 +43,8 @@ def _make_backend(entry: UserEntry | None = None) -> MagicMock:
     backend.update = AsyncMock(return_value=Result.ok(entry))
     backend.delete = AsyncMock(return_value=Result.ok(True))
     backend.health_check = AsyncMock(return_value=Result.ok(True))
+    # The turn-in door's reason for a refused turn-in against a revision: none by default.
+    backend.read_turn_in_refusal = AsyncMock(return_value=Result.ok(None))
     return backend
 
 
@@ -298,8 +301,55 @@ class TestCreateEntryRouting:
         )
         result = await service.create_entry(request, user_uid="user_attacker")
         assert result.is_error
+        assert result.expect_error().category is ErrorCategory.FORBIDDEN
         backend.create_with_exercise_link.assert_not_called()
         backend.create.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_a_refused_turn_in_against_a_revision_answers_the_doors_reason(self):
+        """A refused reference check on a revision its page offers no turn-in is answered with
+        the door's reason, and nothing is written."""
+        backend = _make_backend()
+        backend.read_turn_in_refusal = AsyncMock(
+            return_value=Result.ok(
+                {"refusal": TurnInRefusal.REVISION_CLOSED, "newer_revision": None}
+            )
+        )
+        sharing = _make_sharing_service()
+        sharing.backend.query_user_can_use_exercise = AsyncMock(return_value=Result.ok(False))
+        service = _make_service(backend=backend, sharing_service=sharing)
+        request = UserEntryCreateRequest(
+            title="Again", pipeline=Pipeline.TEACHER_REVIEW, fulfills_exercise_uid="re_1"
+        )
+        result = await service.create_entry(request, user_uid="user_1")
+        assert result.expect_error().code == "BUSINESS_REVISION_CLOSED"
+        backend.read_turn_in_refusal.assert_awaited_once_with("re_1", "user_1")
+        backend.create_with_exercise_link.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_a_reference_check_that_failed_is_answered_as_it_failed(self):
+        """A check that failed (the database) is no refusal: its error is the answer, and the
+        door's reason is not read."""
+        backend = _make_backend()
+        backend.read_turn_in_refusal = AsyncMock(
+            return_value=Result.ok(
+                {"refusal": TurnInRefusal.REVISION_CLOSED, "newer_revision": None}
+            )
+        )
+        sharing = _make_sharing_service()
+        sharing.backend.query_user_can_use_exercise = AsyncMock(
+            return_value=Result.fail(
+                Errors.database(operation="query_user_can_use_exercise", message="timeout")
+            )
+        )
+        service = _make_service(backend=backend, sharing_service=sharing)
+        request = UserEntryCreateRequest(
+            title="Again", pipeline=Pipeline.TEACHER_REVIEW, fulfills_exercise_uid="re_1"
+        )
+        result = await service.create_entry(request, user_uid="user_1")
+        assert result.expect_error().category is ErrorCategory.DATABASE
+        backend.read_turn_in_refusal.assert_not_awaited()
+        backend.create_with_exercise_link.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_the_writer_mints_the_revision(self):

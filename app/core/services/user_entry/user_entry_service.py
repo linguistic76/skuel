@@ -56,6 +56,7 @@ from core.models.enums.interaction_enums import InteractionResult, InteractionTy
 from core.models.enums.metadata_enums import SearchVisibility, Visibility
 from core.models.enums.pipeline import Pipeline
 from core.models.enums.user_enums import UserRole
+from core.models.exercises.revision_turn_in import turn_in_refusal_error
 from core.models.interaction.interaction import Interaction
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import EntityUID, UserUID
@@ -83,7 +84,7 @@ from core.services.user_entry.audience_resolver import (
 from core.services.user_entry.entry_sharing_service import publish_entry_shared
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
-from core.utils.result_simplified import ErrorContext, Errors, Result
+from core.utils.result_simplified import ErrorCategory, ErrorContext, Errors, Result
 from core.utils.uid_generator import UIDGenerator
 
 if TYPE_CHECKING:
@@ -95,6 +96,7 @@ if TYPE_CHECKING:
         KnowledgeChip,
         KnowledgeEntryGroundingRow,
         OrganizerResult,
+        TurnInRefusalRow,
         VaultIdTaskRow,
         VaultRetiredTaskRow,
     )
@@ -107,6 +109,18 @@ if TYPE_CHECKING:
 # ``ShareOutcome`` lives in ``audience_resolver``; re-exported for callers
 # that import it from this module.
 __all__ = ["AppliedKnowledgeLinks", "ShareOutcome", "UserEntryService"]
+
+# How the reference check refuses a request (a rule, or a reader it may not reach), as against
+# how it fails (the database, an integration, the system). Only a refusal is answered with the
+# turn-in door's reason; a failure is propagated as it is.
+_REFUSALS = frozenset(
+    {
+        ErrorCategory.VALIDATION,
+        ErrorCategory.FORBIDDEN,
+        ErrorCategory.NOT_FOUND,
+        ErrorCategory.BUSINESS,
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -270,6 +284,22 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
             request=request,
         )
         if refs_check.is_error:
+            # A turn-in against a revision its page offers the student none is
+            # refused for that, whatever else the request named: the exercise
+            # it revises is gone (and with it the teacher a request asks),
+            # a newer revision was sent, or it is closed. Read only once the
+            # check refused, so an admitted turn-in pays nothing for it, and a
+            # check that failed is answered as it failed.
+            if (
+                request.fulfills_exercise_uid
+                and not request.uid
+                and refs_check.expect_error().category in _REFUSALS
+            ):
+                refusal = await self.backend.read_turn_in_refusal(
+                    request.fulfills_exercise_uid, user_uid
+                )
+                if refusal.is_ok and refusal.value is not None:
+                    return Result.fail(turn_in_refusal_error(refusal.value))
             return Result.fail(refs_check)
         resolved: ResolvedAudience = refs_check.value
 
@@ -544,6 +574,20 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
         if getattr(entity, "user_uid", None) != user_uid:
             return Result.ok(None)
         return Result.ok(entity)
+
+    @with_error_handling("read_turn_in_refusal")
+    async def read_turn_in_refusal(
+        self, exercise_uid: str, user_uid: UserUID
+    ) -> Result[TurnInRefusalRow | None]:
+        """Why the turn-in door would refuse the caller a turn-in against ``exercise_uid``.
+
+        ``None`` unless it is a revision addressed to the caller that its page offers them no
+        turn-in against. The door's own rule, read without its lock, for a page to say so
+        before the student writes anything.
+
+        Backend: UserEntryBackend.read_turn_in_refusal
+        """
+        return await self.backend.read_turn_in_refusal(exercise_uid, user_uid)
 
     # =========================================================================
     # PERIODIC NOTES (daily / weekly / monthly journal stubs)

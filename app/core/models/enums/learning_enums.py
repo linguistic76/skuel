@@ -8,6 +8,7 @@ Enums for learning levels, knowledge types, mastery tracking, and SEL framework.
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import assert_never
 
 
 class MasteryImpact(StrEnum):
@@ -201,6 +202,50 @@ class RevisionTurnIn(StrEnum):
 
     SUBMIT = "submit"
     AGAIN = "again"
+
+
+class TurnInRefusal(StrEnum):
+    """
+    Why the turn-in door refuses the student a revised exercise is addressed to: the turn-in
+    its revision page withholds (``student_turn_in``), in that decision's order.
+
+    The write decides it, under the root exercise's turn-in lock (``build_turn_in_refusal``).
+    Each value is its refusal's business rule, so its code is ``BUSINESS_<VALUE>``; its words
+    are ``student_words``, which the revision page and the Submit page say too.
+
+    Values:
+        EXERCISE_REMOVED: the exercise it revises is gone, so a turn-in could reach no teacher
+        NEWER_REVISION_SENT: a newer revision was sent on the turn-in its state rests on
+        REVISION_CLOSED: the entry it answers was approved
+    """
+
+    EXERCISE_REMOVED = "exercise_removed"
+    NEWER_REVISION_SENT = "newer_revision_sent"
+    REVISION_CLOSED = "revision_closed"
+
+    def student_words(self, newer_revision: str | None = None) -> str:
+        """What the student is told: the door's refusal, and the pages' line for it.
+
+        ``newer_revision`` is the newer revision a NEWER_REVISION_SENT refusal points at, as
+        the revision page's successor line names it ("revision 2"); unnamed, the words say
+        only that one was sent. The other refusals take no name.
+        """
+        match self:
+            case TurnInRefusal.EXERCISE_REMOVED:
+                return "This exercise was removed, so a turn-in can no longer reach your teacher."
+            case TurnInRefusal.NEWER_REVISION_SENT:
+                named = f", {newer_revision}" if newer_revision else ""
+                return (
+                    f"Your teacher has sent a newer revision of this exercise{named}. "
+                    "Turn in against it instead."
+                )
+            case TurnInRefusal.REVISION_CLOSED:
+                return (
+                    "Your teacher approved the work this revision asked you to revise, so it is "
+                    "closed and takes no turn-in."
+                )
+            case _:
+                assert_never(self)
 
 
 class FeedbackCategory(StrEnum):

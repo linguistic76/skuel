@@ -28,8 +28,10 @@ from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     superseded_copy_bindings,
 )
 from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
+    build_revision_exercise_title,
     build_revision_standing,
     build_revision_state,
+    build_revision_successor,
 )
 from adapters.persistence.neo4j.query.cypher.user_fragments import user_name
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
@@ -514,9 +516,7 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
                    asks_owner: coalesce({asks_teacher("rests_on", "teacher")}, false),
                    superseded: coalesce({SUPERSEDED_COPY}, false)
                }} END AS rests_on,
-               COLLECT {{
-                   MATCH (r)-[:{rel.REVISES_EXERCISE.value}]->(exercise:Entity) RETURN exercise.title
-               }}[0] AS exercise_title,
+               {build_revision_exercise_title("r")} AS exercise_title,
                coalesce(
                    COLLECT {{
                        MATCH (answered:{entry} {{uid: r.submission_uid}})
@@ -532,12 +532,7 @@ class RevisedExerciseBackend(UniversalNeo4jBackend["RevisedExercise"]):
                {user_name("teacher")} AS owner_name,
                {user_name("student")} AS addressee_name,
                teacher.role AS owner_role,
-               COLLECT {{
-                   MATCH (successor:Entity:RevisedExercise {{submission_uid: rests_on.uid}})
-                   WHERE successor.uid <> r.uid
-                   RETURN successor {{.uid, .revision_number}}
-                   ORDER BY datetime(successor.created_at) DESC, successor.uid DESC LIMIT 1
-               }}[0] AS newer_revision,
+               {build_revision_successor("r", "rests_on.uid")} AS newer_revision,
                EXISTS {{
                    MATCH (student)-[:{rel.OWNS.value}]->(lineage_entry:{entry}) WHERE {lineage}
                }} AS student_exchange,
