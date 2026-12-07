@@ -226,8 +226,9 @@ the pages in `core/models/exercises/revision_turn_in.py`), in the page's order:
 
 The write decides it: the turn-in statement composes the revision page's own reads
 (`build_turn_in_refusal`: the exercise title read, the successor read, the state rule) after it
-takes the root exercise's turn-in lock, so a turn-in that commits after an approval reads that
-approval and is refused, and nothing is written. Every door that files a turn-in goes through
+takes the root exercise's turn-in lock, so a turn-in whose statement reads the answered entry
+after an approval committed is refused, and nothing is written; an approval that commits while
+the turn-in is in flight is not read (the tie, below). Every door that files a turn-in goes through
 it: the upload, the JSON and the structured-form doors, and a vault note's frozen copy (its sync
 error says the same words). The Submit page draws the refusal in place of its form, and a form
 drawn before the revision changed shows the door's words inside it.

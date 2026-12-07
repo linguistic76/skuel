@@ -234,8 +234,11 @@ def build_revision_state(entity_alias: str = "entity") -> str:
       through ``datetime()``), whatever reviewer, if any, it asks;
     - ``to_do`` — none of these.
 
-    A turn-in against it after the approval reads ``turned_in``; a later version after the
-    approval reads ``closed``. The entity must be bound to a revision.
+    A turn-in against it reads ``turned_in`` even when the entry it answers is approved, since
+    that arm comes first; the turn-in door refuses one sent after an approval, so the state
+    stands only where an approval landed while a turn-in was in flight (ADR-040 § Turning In
+    Against a Revision, the tie) or in data written before the door's rule. A later version
+    after the approval reads ``closed``. The entity must be bound to a revision.
     """
     validate_identifier(entity_alias, context="entity alias")
     arms = " ".join(

@@ -156,9 +156,11 @@ class _UserEntryLifecycleMixin:
         revision page offers that student none (``build_turn_in_refusal``): the exercise it
         revises is gone, a newer revision was sent on the turn-in its state rests on, or it
         is closed. The statement decides it under the root's lock, after the prior turn-ins
-        are read, so a turn-in that commits after an approval reads the approval and is
-        refused. Nothing is written, and the refusal is a business error in the student's
-        words (``turn_in_refusal_error``). Anyone else's turn-in is not asked: whether they
+        are read, so a turn-in whose statement reads the answered entry after an approval
+        committed is refused. An approval that commits while the turn-in is in flight is not
+        read: the statement locks the root, not the answered entry (ADR-040 § Turning In
+        Against a Revision, the tie). Nothing is written, and the refusal is a business error
+        in the student's words (``turn_in_refusal_error``). Anyone else's turn-in is not asked: whether they
         may answer the target at all is the reference claim check's
         (``query_user_can_use_exercise``), which runs before this write.
 
