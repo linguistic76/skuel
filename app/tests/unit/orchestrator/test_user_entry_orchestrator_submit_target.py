@@ -5,7 +5,8 @@ revision's own audience read (``get_visible_to_user``: its owner, or the student
 it is addressed to), titled by its root; everything else one not-found. Who that
 read admits is measured over a real graph in
 ``tests/integration/test_revision_addressee_audience.py``; here the read is a
-double that admits ``STUDENT`` and ``TEACHER``.
+double that admits ``STUDENT`` and ``TEACHER``. Its owner is told she sent it; its
+student carries the turn-in door's refusal, when it would refuse.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from core.models.enums.learning_enums import TurnInRefusal
 from core.orchestrator.user_entry_orchestrator import UserEntryOrchestrator
 from core.utils.result_simplified import ErrorCategory, Errors, Result
 
@@ -26,8 +28,9 @@ def _not_found(uid: str, resource: str = "Exercise"):
     return Result.fail(Errors.not_found(resource=resource, identifier=uid))
 
 
-def _orchestrator(*, exercises: dict[str, str], revision=None, revision_error=None):
-    """``exercises`` maps uid → title for the scoped read; a revision is one model or none."""
+def _orchestrator(*, exercises: dict[str, str], revision=None, revision_error=None, refusal=None):
+    """``exercises`` maps uid → title for the scoped read; a revision is one model or none;
+    ``refusal`` is what the turn-in door's refusal read answers."""
 
     async def scoped(uid: str, user_uid: str):
         if uid in exercises:
@@ -45,8 +48,10 @@ def _orchestrator(*, exercises: dict[str, str], revision=None, revision_error=No
     exercise_service.get_exercise_for_user = AsyncMock(side_effect=scoped)
     revised = MagicMock()
     revised.get_visible_to_user = AsyncMock(side_effect=audience)
+    entries = MagicMock()
+    entries.read_turn_in_refusal = AsyncMock(return_value=Result.ok(refusal))
     return UserEntryOrchestrator(
-        user_entry_service=MagicMock(),
+        user_entry_service=entries,
         exercises_service=exercise_service,
         teacher_review_service=MagicMock(),
         user_service=MagicMock(),
@@ -93,10 +98,35 @@ async def test_the_revision_is_read_as_the_caller() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_revisions_owner_may_name_it_too() -> None:
+async def test_the_revisions_owner_is_told_she_sent_it_and_nothing_more_is_read() -> None:
     o = _orchestrator(exercises={"ex.root": "The Gentle Return"}, revision=_revision())
     result = await o.get_submit_target("re_1", TEACHER)
-    assert result.is_ok and result.value.title == "The Gentle Return"
+    assert result.is_ok and result.value.sent_by_reader is True
+    assert result.value.refusal is None
+    o._entries.read_turn_in_refusal.assert_not_awaited()
+    # the scoped exercise read ran once, for the uid itself; the root is not read
+    o._exercises.get_exercise_for_user.assert_awaited_once_with("re_1", TEACHER)
+
+
+@pytest.mark.asyncio
+async def test_a_revision_the_door_refuses_carries_the_refusal_and_reads_no_root() -> None:
+    refused = {"refusal": TurnInRefusal.REVISION_CLOSED, "newer_revision": None}
+    o = _orchestrator(
+        exercises={"ex.root": "The Gentle Return"}, revision=_revision(), refusal=refused
+    )
+    result = await o.get_submit_target("re_1", STUDENT)
+    assert result.is_ok and result.value.refusal == refused
+    assert result.value.sent_by_reader is False
+    o._entries.read_turn_in_refusal.assert_awaited_once_with("re_1", STUDENT)
+    o._exercises.get_exercise_for_user.assert_awaited_once_with("re_1", STUDENT)
+
+
+@pytest.mark.asyncio
+async def test_a_revision_the_door_admits_is_named_by_its_root_with_no_refusal() -> None:
+    o = _orchestrator(exercises={"ex.root": "The Gentle Return"}, revision=_revision())
+    result = await o.get_submit_target("re_1", STUDENT)
+    assert result.is_ok and result.value.refusal is None and not result.value.sent_by_reader
+    o._entries.read_turn_in_refusal.assert_awaited_once_with("re_1", STUDENT)
 
 
 @pytest.mark.asyncio

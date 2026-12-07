@@ -20,14 +20,14 @@ case:
 rev   to     from  the case
 ====  =====  ====  ===============================================================================
 R1    S      T     S turned in against it (then T sent R5 on that turn-in)
-R2    S2     T     open; T turned in against R2 himself — the control: never counts
+R2    S2     T     open; T's own turn-in against R2 stands — the control: never counts
 R3    S      T2    open, the second teacher's
 R4    S2     T2    S2 turned in against it
 R5    S      T     open, sent on S's R1 turn-in
 R6    S3     T     T approved the entry after sending R6
 R7    S4     T     S4 handed in a later version of EX1 (for review)
 R8    S5     T     S5 handed in a later version of EX1, and T reported on it
-R9    S6     T     T approved the entry, then S6 turned in against R9 anyway
+R9    S6     T     S6 turned in against R9, T's approval landing before its request
 R10   S7     T     S7 turned in against R10 asking no reviewer
 R11   S8     T     S8 handed in a later version of EX1 asking no reviewer
 R12   S9     T     T approved the entry, then S9 handed in a later version of EX1
@@ -39,7 +39,9 @@ R15   S11    T2    sent back to back with R14
 S12's entry is ``revision_requested`` with no revision answering it (no door writes one; the
 fixture sets the status on a turned-in entry). Other students' later versions of EX1 never
 close R2. X is a member with nothing; T3 a teacher who sent nothing. After every turn-in T's
-classroom takes S3, S4, S7, S8, S10 and S12, so their student pages open.
+classroom takes S3, S4, S7, S8, S10 and S12, so their student pages open. R2's and R9's states
+are ones the turn-in door does not make; the writers below its rule write them
+(``_revision_rig``).
 """
 
 from __future__ import annotations
@@ -64,7 +66,12 @@ from tests.helpers.seed_uids import seed_user_uid
 from tests.helpers.statement_recorder import record_statements
 from tests.integration._activity_link_rig import create, signed_in_client, sync_vault_exercises
 from tests.integration._app_boot import NEEDS_THE_APP
-from tests.integration._revision_rig import send_revision, turn_in
+from tests.integration._revision_rig import (
+    request_after_approval,
+    send_revision,
+    turn_in,
+    turn_in_as_its_sender,
+)
 
 if TYPE_CHECKING:
     from neo4j import AsyncDriver
@@ -286,12 +293,12 @@ async def world(
             e["S/R1"] = await hand_in("S", r["R1"], "s-r1")
             e["S2/R4"] = await hand_in("S2", r["R4"], "s2-r4")
             r["R5"] = await send_revision(driver, c["T"], e["S/R1"], f"{MARK} R5 kestrel")
-            e["T/R2"] = await turn_in(
-                c["T"], r["R2"], "t-own-r2", body=f"{MARK} teacher answer", for_review=False
+            e["T/R2"] = await turn_in_as_its_sender(
+                services, UIDS["T"], r["R2"], "t-own-r2", body=f"{MARK} teacher answer"
             )
             unrevised = await c["T2"].post(f"/api/teaching/review/{e['S2/R4']}/approve")
             doors["approve with no revision"] = _plain(unrevised.text)
-            for entry in ("S3/EX1", "S6/EX1", "S9/EX1"):
+            for entry in ("S3/EX1", "S9/EX1"):
                 approved = await c["T"].post(f"/api/teaching/review/{e[entry]}/approve")
                 assert "Submission approved." in approved.text, approved.text
             e["S4/EX1-again"] = await hand_in("S4", EX1, "s4-ex1-again")
@@ -301,7 +308,14 @@ async def world(
                 files={"feedback_file": ("fb.md", f"{MARK} feedback".encode(), "text/markdown")},
             )
             assert "Feedback submitted successfully." in reported.text, reported.text
-            e["S6/R9"] = await hand_in("S6", r["R9"], "s6-r9")
+
+            async def approve_s6() -> None:
+                approved = await c["T"].post(f"/api/teaching/review/{e['S6/EX1']}/approve")
+                assert "Submission approved." in approved.text, approved.text
+
+            # R9 turned in while open, the approval landing before the turn-in's request.
+            async with request_after_approval(services, approve_s6):
+                e["S6/R9"] = await hand_in("S6", r["R9"], "s6-r9")
             e["S7/R10"] = await hand_in("S7", r["R10"], "s7-r10", review=False)
             e["S8/EX1-again"] = await hand_in("S8", EX1, "s8-ex1-again", review=False)
             e["S9/EX1-again"] = await hand_in("S9", EX1, "s9-ex1-again")

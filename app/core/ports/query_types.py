@@ -44,6 +44,7 @@ from core.models.enums.learning_enums import (
     KuComplexity,
     RevisionBasis,
     SubstanceBand,
+    TurnInRefusal,
 )
 from core.models.type_hints import Neo4jProperties, UserUID
 
@@ -3954,6 +3955,18 @@ class RevisionStanding(TypedDict):
     newer_revision: NewerRevision | None
     student_exchange: bool
     teacher_exchange: bool
+
+
+class TurnInRefusalRow(TypedDict):
+    """Return shape for UserEntryBackend.read_turn_in_refusal() — why the turn-in writer refuses
+    the student a revision is addressed to.
+
+    ``newer_revision`` names the newer revision sent, as the revision page's successor read
+    names it (``RevisionStanding.newer_revision``); ``None`` for any other refusal.
+    """
+
+    refusal: TurnInRefusal
+    newer_revision: NewerRevision | None
 
 
 class RevisionChainResult(TypedDict):

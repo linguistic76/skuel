@@ -68,6 +68,7 @@ from ui.layout import Size
 from ui.layouts.base_page import BasePage, HtmlDocument
 from ui.learning_loop.entry_body import EntryBody
 from ui.learning_loop.report import render_activity_report_list, render_yours_list
+from ui.learning_loop.revised_exercise import turn_in_withheld
 from ui.learning_loop.turn_in_label import turn_in_label
 from ui.patterns.entity_links import entity_detail_href
 from ui.patterns.error_banner import render_error_banner, render_inline_error
@@ -88,6 +89,8 @@ if TYPE_CHECKING:
     from core.services.user_entry.user_entry_service import UserEntryService
 
 logger = get_logger("skuel.routes.user_entry.ui")
+
+_SUBMIT_SUBTITLE = "Send your work for feedback, and share it if you like"
 
 
 def _moc_child_href(child: OrganizerResult) -> str:
@@ -318,7 +321,9 @@ def create_user_entry_ui_routes(
 
         The PS learning-loop and exercise "Submit →" links arrive here with
         ``exercise_uid`` (+ ``from_ps``); without one the form is the
-        exercise-less turn-in.
+        exercise-less turn-in. A revision its reader cannot turn in draws no
+        form: the teacher who sent it is told only its student can, and its
+        student is shown the turn-in door's refusal (``turn_in_withheld``).
         """
         user_uid = require_authenticated_user(request)
         selected_exercise_uid = request.query_params.get("exercise_uid") or None
@@ -339,7 +344,23 @@ def create_user_entry_ui_routes(
                     partial(_submit_page_error, request=request),
                     "Exercise",
                 )
-            exercise_title = target_result.value.title
+            target = target_result.value
+            # A revision its reader cannot turn in draws why, in place of the form: the
+            # teacher who sent it, or its student once the turn-in door would refuse it.
+            if target.sent_by_reader or target.refusal is not None:
+                return render_submissions_sidebar_page(
+                    content=Div(
+                        PageHeader("Submit", subtitle=_SUBMIT_SUBTITLE),
+                        turn_in_withheld(
+                            target.uid,
+                            refusal=target.refusal,
+                            sent_by_reader=target.sent_by_reader,
+                        ),
+                    ),
+                    active="submit",
+                    request=request,
+                )
+            exercise_title = target.title
 
         # The classes the student studies in — "Which class?" when more than one
         # and no exercise names its own.
@@ -359,7 +380,7 @@ def create_user_entry_ui_routes(
                 targets = targets_result.value
 
         content = Div(
-            PageHeader("Submit", subtitle="Send your work for feedback, and share it if you like"),
+            PageHeader("Submit", subtitle=_SUBMIT_SUBTITLE),
             render_upload_form(
                 selected_exercise_uid=selected_exercise_uid,
                 exercise_title=exercise_title,

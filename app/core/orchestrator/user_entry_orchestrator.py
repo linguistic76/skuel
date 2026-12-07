@@ -38,6 +38,7 @@ if TYPE_CHECKING:
         RevisionStanding,
         StudentExchangeSummaries,
         SubmissionChain,
+        TurnInRefusalRow,
     )
     from core.services.exercises.exercise_service import ExerciseService
     from core.services.report.activity_report_service import ActivityReportService
@@ -65,11 +66,18 @@ class EntryReportView(TypedDict):
 
 @dataclass(frozen=True)
 class SubmitTarget:
-    """What the Submit page names: the exercise (or revision) a turn-in will answer."""
+    """What the Submit page names: the exercise (or revision) a turn-in will answer.
+
+    ``sent_by_reader`` — the reader sent this revision, so only its student turns it in.
+    ``refusal`` — why the turn-in door refuses the student a revision is addressed to a turn-in
+    against it (``read_turn_in_refusal``); the page draws it in place of the form.
+    """
 
     uid: str
     title: str
     is_revision: bool
+    sent_by_reader: bool = False
+    refusal: TurnInRefusalRow | None = None
 
 
 class UserEntryOrchestrator:
@@ -187,6 +195,11 @@ class UserEntryOrchestrator:
         revision's own once the root is gone. Anything else, and anything the
         caller may not use, is one not-found, so a stranger's revision discloses
         nothing by its uid.
+
+        A revision read by the teacher who sent it is ``sent_by_reader``, and is
+        read no further. One read by the student it is addressed to carries why
+        the turn-in door would refuse it, if it would; a refused revision's root
+        title is not read, since no form names it.
         """
         exercise = await self._exercises.get_exercise_for_user(uid, user_uid)
         if exercise.is_ok:
@@ -201,6 +214,18 @@ class UserEntryOrchestrator:
             return Result.fail(revision)
         rev = revision.value
         title = rev.title
+        if rev.student_uid != user_uid:
+            # The audience read admits the revision's owner and its addressee alone.
+            return Result.ok(
+                SubmitTarget(uid=uid, title=title, is_revision=True, sent_by_reader=True)
+            )
+        refusal = await self._entries.read_turn_in_refusal(uid, user_uid)
+        if refusal.is_error:
+            return Result.fail(refusal)
+        if refusal.value is not None:
+            return Result.ok(
+                SubmitTarget(uid=uid, title=title, is_revision=True, refusal=refusal.value)
+            )
         if rev.original_exercise_uid:
             root = await self._exercises.get_exercise_for_user(rev.original_exercise_uid, user_uid)
             if root.is_ok:

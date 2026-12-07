@@ -2974,6 +2974,17 @@
         // The pipeline and the feedback half of the audience are derived here
         // into hidden fields; the share checkboxes post their own values.
         // ---------------------------------------------------------------------
+        // The words a 4xx answer carries (the boundary's JSON ``message``), so the form can say
+        // them where the student is looking; '' for anything else. The file and fields stay.
+        function refusalWords(xhr) {
+            if (!xhr || xhr.status < 400 || xhr.status >= 500) return '';
+            try {
+                var said = JSON.parse(xhr.responseText).message;
+                if (typeof said === 'string' && said) return said;
+            } catch (_) {}
+            return 'Your work was not sent.';
+        }
+
         Alpine.data('submit', function(defaultFeedback, aiDisabled) {
             return {
                 feedback: defaultFeedback || 'teacher',
@@ -2981,6 +2992,8 @@
                 shareOpen: false,
                 file: null,
                 sent: false,
+                // The door's words when it refused the last send (any 4xx); '' otherwise.
+                refusal: '',
                 dragOver: false,
                 _st: null,
 
@@ -3057,6 +3070,7 @@
                 init: function() {
                     var self = this;
                     this.$el.addEventListener('htmx:afterRequest', function(e) {
+                        self.refusal = refusalWords(e.detail.xhr);
                         if (e.detail.successful) {
                             self.sent = true;
                             self.file = null;

@@ -19,8 +19,19 @@ from fasthtml.common import FT, H3, A, Div, P, Span
 
 from core.models.enums.learning_enums import FeedbackCategory, RevisionBasis, RevisionTurnIn
 from core.models.exercises.revised_exercise import FeedbackPoint, RevisedExercise
+from core.models.exercises.revision_turn_in import (
+    EXERCISE_REMOVED_FOR_STUDENT,
+    SENT_BY_YOU,
+    newer_revision_name,
+    turn_in_refusal_words,
+)
 from core.models.search_request import REVISION_STATE_TO_DO, REVISION_STATE_TURNED_IN
-from core.ports.query_types import RevisionRestsOn, RevisionStanding
+from core.ports.query_types import (
+    NewerRevision,
+    RevisionRestsOn,
+    RevisionStanding,
+    TurnInRefusalRow,
+)
 from ui.components import ButtonT
 from ui.feedback import Badge, BadgeT
 from ui.gradebook.summary import EXERCISE_REMOVED_LABEL
@@ -49,6 +60,7 @@ VIEW_ORIGINAL_EXERCISE_LABEL = "View Original Exercise"
 BACK_TO_THE_EXCHANGE_LABEL = "← Back to the exchange"
 BACK_TO_GRADEBOOK_LABEL = "← Back to GradeBook"
 BACK_TO_THE_REVIEW_QUEUE_LABEL = "← Review queue"
+BACK_TO_THE_REVISION_LABEL = "← Back to the revision"
 REVIEW_IT_LABEL = "Review it →"
 VIEW_THE_WORK_LABEL = "View the work →"
 
@@ -130,23 +142,59 @@ def _teacher_state_line(
     return _line(basis.value, f"{lead}. ", _link(label, f"/teaching/review/{rests_on['uid']}"))
 
 
+def revision_detail_href(uid: str) -> str:
+    """The revision page of ``uid``."""
+    return f"/revised-exercises/detail?{urlencode({'uid': uid})}"
+
+
+def _newer_revision_link(successor: NewerRevision) -> FT:
+    """The link to a newer revision, named as the revision page names it."""
+    name = newer_revision_name(successor["revision_number"])
+    return _link(f"Open {name} →", revision_detail_href(successor["uid"]))
+
+
 def successor_line(standing: RevisionStanding, *, by_owner: bool) -> FT | None:
     """A newer revision sent on the entry this one's state rests on: say so and link it."""
     successor = standing["newer_revision"]
     if successor is None:
         return None
-    number = successor["revision_number"]
-    name = f"revision {number}" if number else "a newer revision"
+    name = newer_revision_name(successor["revision_number"])
     sent = (
         f"You sent {name} on this turn-in. "
         if by_owner
         else f"Your teacher sent {name} on this turn-in. "
     )
-    return P(
-        sent,
-        _link(f"Open {name} →", f"/revised-exercises/detail?uid={successor['uid']}"),
-        cls=_LINE,
-        data_revision_note="successor",
+    return P(sent, _newer_revision_link(successor), cls=_LINE, data_revision_note="successor")
+
+
+def turn_in_withheld(
+    revision_uid: str, *, refusal: TurnInRefusalRow | None, sent_by_reader: bool
+) -> FT:
+    """What the Submit page draws in place of its form for a revision its reader cannot turn in.
+
+    For the teacher who sent it, that only its student turns it in; for that student, the turn-in
+    door's refusal in its words, with the newer revision linked when one was sent. Then the way
+    back to the revision.
+    """
+    if sent_by_reader:
+        words, kind, newer = SENT_BY_YOU, "sent-by-you", None
+    else:
+        assert refusal is not None  # the caller draws a form otherwise
+        words, kind, newer = (
+            turn_in_refusal_words(refusal),
+            refusal["refusal"].value,
+            refusal["newer_revision"],
+        )
+    return Div(
+        render_error_banner(words, severity="info"),
+        P(_newer_revision_link(newer), cls="text-sm mt-3") if newer is not None else None,
+        ButtonLink(
+            BACK_TO_THE_REVISION_LABEL,
+            href=revision_detail_href(revision_uid),
+            cls=(ButtonT.ghost, "mt-4"),
+            size="sm",
+        ),
+        data_turn_in_withheld=kind,
     )
 
 
@@ -158,7 +206,7 @@ def removed_line(standing: RevisionStanding, *, by_owner: bool) -> FT:
             f"This exercise was removed, so {student} can no longer turn in work that reaches you."
         )
     else:
-        text = "This exercise was removed, so a turn-in can no longer reach your teacher."
+        text = EXERCISE_REMOVED_FOR_STUDENT
     return P(text, cls=_LINE, data_revision_note="exercise-removed")
 
 
@@ -223,9 +271,9 @@ def render_revised_exercise_detail(
 
     Headed by the exercise it revises — its title, else its last title and "Exercise removed" —
     with "Revision N · from <teacher>" (to the student) or "· to <student>" (to the teacher)
-    beneath, as its `/search` card; the state badge in that reader's words and the line saying
-    what it rests on; a line naming the newer revision sent on that turn-in, and one saying the
-    exercise was removed. The student is offered "Submit Revision" while it is to do and "Turn in
+    beneath, as its `/search` card; the state badge in that reader's words (none once the
+    exercise is removed) and the line saying what it rests on; a line naming the newer revision
+    sent on that turn-in, and one saying the exercise was removed. The student is offered "Submit Revision" while it is to do and "Turn in
     again" once turned in — neither once it is closed, once a newer revision was sent on its
     turn-in or once the exercise is gone — and the report. The way back is the exchange the
     revision belongs to, while it has something to show; else the GradeBook (the student) or the
@@ -257,7 +305,8 @@ def render_revised_exercise_detail(
         meta_parts.append(date_str)
 
     badges: list[FT] = []
-    state_badge = revision_badge(state, read_by_teacher=by_owner, size=Size.sm)
+    # A removed exercise's revision takes no turn-in: it is in no state a badge could name.
+    state_badge = None if removed else revision_badge(state, read_by_teacher=by_owner, size=Size.sm)
     if state_badge is not None:
         badges.append(state_badge)
     if removed:

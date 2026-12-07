@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-12-06
+updated: 2026-12-07
 status: current
 category: architecture
 tags:
@@ -816,10 +816,10 @@ addressee owns a later version of the same exercise (the answered entry's
 `created_at`, an ISO string, later than the revision's zoned datetime, both read through
 `datetime()`); otherwise **to do**. A turn-in against it after an approval reads turned in; a
 later version after an approval reads closed; a version handed in before the revision was sent
-does not answer it. Anyone else's turn-in never counts: the turn-in door admits a revision's
-owner as well (`SharingBackend.query_user_can_use_exercise`), so the row's
-`_graph_context.submissions` lists the teacher's own turn-in when there is one; the card never
-reads it. The state is read in the search's own statement
+does not answer it. Anyone else's turn-in never counts: the turn-in door refuses everyone but
+the addressee (`SharingBackend.query_user_can_use_exercise`), yet an entry of the teacher's own
+can stand in the graph, and the row's `_graph_context.submissions` then lists it; the
+card never reads it. The state is read in the search's own statement
 (`RevisedExerciseBackend._faceted_row_facts`, returned as `row_facts` with the two names and
 carried to the page as `_row_facts`), and none is stored: every revision is written `draft`.
 

@@ -8,7 +8,9 @@ The Title field is optional: the title is the student's.
 
 from __future__ import annotations
 
+import os
 import re
+from pathlib import Path
 
 from fastcore.xml import to_xml
 
@@ -21,6 +23,8 @@ from ui.user_entry.forms import (
     render_upload_form,
     submit_page_href,
 )
+
+_FIXTURE = Path(__file__).resolve().parents[3] / "tests" / "js" / "fixtures" / "submit-form.html"
 
 _TARGETS = {
     "groups": [{"uid": "g_class", "name": "Physics 101"}],
@@ -131,3 +135,30 @@ def test_hidden_context_fields_ride_along() -> None:
     html = to_xml(render_upload_form(selected_exercise_uid="ex_1", from_ps="ps.a.b"))
     assert 'name="fulfills_exercise_uid" value="ex_1"' in html
     assert 'name="about_path_step_uid" value="ps.a.b"' in html
+
+
+def _fixture_form() -> str:
+    return to_xml(
+        render_upload_form(selected_exercise_uid="re_1", exercise_title="The Gentle Return")
+    )
+
+
+def test_a_refusal_box_sits_in_the_form_below_the_file_box() -> None:
+    html = _fixture_form()
+    form = re.search(r"<form\b.*?</form>", html, flags=re.DOTALL)
+    assert form, "no form"
+    box = re.search(r'<div[^>]*data-submit-refusal="1"[^>]*>', form.group(0))
+    assert box, "the refusal box is inside the form"
+    assert 'role="alert"' in box.group(0) and 'x-show="refusal"' in box.group(0)
+    assert "mt-5" in box.group(0)  # a gap from the file box above it
+    assert form.group(0).index("Your file") < form.group(0).index("data-submit-refusal")
+
+
+def test_js_fixture_matches_the_rendered_markup() -> None:
+    rendered = _fixture_form()
+    if os.environ.get("SKUEL_WRITE_JS_FIXTURES") == "1":
+        _FIXTURE.write_text(rendered)
+    assert _FIXTURE.exists() and _FIXTURE.read_text() == rendered, (
+        f"{_FIXTURE} is stale — regenerate with SKUEL_WRITE_JS_FIXTURES=1 "
+        "uv run pytest tests/unit/ui/test_submit_form.py"
+    )

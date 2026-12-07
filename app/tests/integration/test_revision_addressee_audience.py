@@ -24,9 +24,10 @@ Measured here, at every reader that answers a revision:
   over several kinds leaves revisions out without naming them as failed;
 - a share link neither grants a revision nor takes it away: with S's link to R1 deleted S
   still reads R1, and with a link from X to R1 X still reads nothing;
-- S's faceted row carries R1's turn-ins: S's own, and the owner's when the owner turns in
-  against R1 (a named residual); ``POST /api/search/unified`` sends none of it, and the
-  ``/search`` page, which receives the row, draws none of it
+- S's faceted row carries R1's turn-ins: S's own, and the owner's when an entry of the
+  owner's against R1 stands (a named residual; the turn-in door refuses the owner);
+  ``POST /api/search/unified`` sends none of it, and the ``/search`` page, which receives the
+  row, draws none of it
   (``tests/integration/test_search_page_revisions.py``);
 - the three by-uid doors answer the owner and the addressee 200, and a stranger and a uid
   that names nothing the same 404.
@@ -64,7 +65,7 @@ from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import signed_in_client, sync_vault_exercises
 from tests.integration._app_boot import NEEDS_THE_APP
-from tests.integration._revision_rig import send_revision, turn_in
+from tests.integration._revision_rig import send_revision, turn_in, turn_in_as_its_sender
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -613,9 +614,10 @@ async def test_the_students_faceted_row_carries_every_turn_in_against_the_revisi
     world: World,
 ) -> None:
     """S's faceted row for R1 carries R1's `submissions` neighbours: S's own turn-in, and any
-    other. The revision's owner may turn in against it too — the turn-in door admits a
-    revision's owner as well as its addressee — and the `submissions` enrichment reads no
-    owner, so S's row then carries T's entry, its uid and title. That is a residual
+    other. The turn-in door refuses the revision's owner, but an entry of hers against it can
+    stand in the graph (the turn-in statement below that door writes one), and the
+    `submissions` enrichment reads no owner, so S's row then carries T's entry, its uid and
+    title. That is a residual
     (docs/roadmap/activity-links-registered-residuals.md § 7), held here so a wall on the
     enrichment turns this test red on purpose. The `/search` page receives this row when
     its Type is revised exercises and draws none of its turn-ins
@@ -624,13 +626,18 @@ async def test_the_students_faceted_row_carries_every_turn_in_against_the_revisi
     r1 = world.revisions["R1"]
     assert await _turn_ins_in_the_students_row(world) == {world.entries["S/R1"]: UIDS["S"]}
 
-    answered = await world.clients["T"].post(
+    refused = await world.clients["T"].post(
         "/api/user-entries/upload",
         files={"file": ("t-own.md", f"{MARK} the teacher's own answer".encode(), "text/markdown")},
         data={"fulfills_exercise_uid": r1},
     )
-    assert answered.status_code == 201, answered.text
-    owners_entry = str(answered.json()["user_entry"]["uid"])
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["code"] == "FORBIDDEN_SUBMIT_FOR_EXERCISE"
+    assert await _turn_ins_in_the_students_row(world) == {world.entries["S/R1"]: UIDS["S"]}
+
+    owners_entry = await turn_in_as_its_sender(
+        world.services, UIDS["T"], r1, "t-own", body=f"{MARK} the teacher's own answer"
+    )
     try:
         assert await _turn_ins_in_the_students_row(world) == {
             world.entries["S/R1"]: UIDS["S"],

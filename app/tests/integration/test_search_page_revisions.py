@@ -50,7 +50,7 @@ from tests.integration._activity_link_rig import (
     sync_vault_exercises,
 )
 from tests.integration._app_boot import NEEDS_THE_APP
-from tests.integration._revision_rig import send_revision, turn_in
+from tests.integration._revision_rig import send_revision, turn_in, turn_in_as_its_sender
 
 if TYPE_CHECKING:
     from neo4j import AsyncDriver
@@ -221,9 +221,9 @@ async def world(
             entries["S/R1"] = await hand_in(s, revisions["R1"], "s-r1")
             entries["S2/R4"] = await hand_in(s2, revisions["R4"], "s2-r4")
             revisions["R5"] = await send_revision(driver, t, entries["S/R1"], INSTRUCTIONS["R5"])
-            # The control case: R2's owner turns in against R2 (its exercise alone).
-            entries["T/R2"] = await turn_in(
-                t, revisions["R2"], "t-own-r2", body=f"{MARK} teacher answer", for_review=False
+            # The control case: R2's owner's own turn-in against R2 stands (its exercise alone).
+            entries["T/R2"] = await turn_in_as_its_sender(
+                services, UIDS["T"], revisions["R2"], "t-own-r2", body=f"{MARK} teacher answer"
             )
             await create(s, "tasks", "Hedgerow walk on Saturday")
             await create(x, "tasks", "Hedgerow photos")

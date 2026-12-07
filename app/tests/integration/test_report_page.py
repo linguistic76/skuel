@@ -33,7 +33,7 @@ Q08   Noor   asked for R8: a later version, which T then reported on
 Q09   Noor   T's report on that later version (approves; no revision)
 Q10   Mia    asked for R10, turned in asking no reviewer
 Q11   Ana    asked for R6, closed: T approved the entry it answers
-Q12   Ivo    asked for R9, approved and then turned in anyway
+Q12   Ivo    asked for R9, turned in while open, T's approval landing before its request
 Q13   Eva    asked for R12, approved; then Eva deleted the entry it answers
 Q14   Ola    asked for R11, to do; its exercise then removed from the content vault
 Q15   Cy     asked for R15, to do; an AI report came before it on the same turn-in
@@ -402,16 +402,20 @@ async def test_the_box_names_the_state_and_offers_the_turn_in_the_revision_page_
 
     assert box is not None
     found = _STATE.search(box)
-    assert found is not None
-    box_state = (found.group(1), plain(found.group(2)))
     page_state, page_turn_ins = _revision_page_offer(revision.text)
     box_turn_ins = [
         (label, href)
         for label, href in _links(box)
         if label in (SUBMIT_REVISION_LABEL, TURN_IN_AGAIN_LABEL)
     ]
-    assert box_state == page_state
-    assert box_state == (STATE[case], REVISION_BADGE[(False, STATE[case])][0])
+    if case in REMOVED:
+        # A removed exercise's revision names no state, in the box as on its page.
+        assert found is None and page_state is None
+    else:
+        assert found is not None
+        box_state = (found.group(1), plain(found.group(2)))
+        assert box_state == page_state
+        assert box_state == (STATE[case], REVISION_BADGE[(False, STATE[case])][0])
     assert box_turn_ins == page_turn_ins
     expected = TURN_IN[case]
     assert [label for label, _href in box_turn_ins] == ([expected] if expected else [])
@@ -465,6 +469,7 @@ async def test_a_newer_revision_and_a_removed_exercise_are_said_and_offer_no_tur
     ) in _links(successor)
     assert 'data-revision-note="exercise-removed"' in removed
     assert TO_DO_SENTENCE not in plain(removed)
+    assert _STATE.search(removed) is None  # no state badge once the exercise is removed
 
 
 async def test_the_answered_entry_deleted_reads_the_rule_as_it_is(world: ReportWorld) -> None:

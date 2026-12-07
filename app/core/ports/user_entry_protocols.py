@@ -46,6 +46,7 @@ from core.ports.query_types import (
     KnowledgeChip,
     KnowledgeEntryGroundingRow,
     OrganizerResult,
+    TurnInRefusalRow,
     VaultIdTaskRow,
     VaultRetiredTaskRow,
 )
@@ -271,9 +272,28 @@ class UserEntryLifecycleOperations(Protocol):
         (``turn_in_exercise_uid`` / ``turn_in_exercise_title`` /
         ``turn_in_revision``) and its final title.
 
+        A turn-in by the student a revision is addressed to is refused when the revision
+        page offers that student none: the exercise it revises is gone, a newer revision was
+        sent on the turn-in its state rests on, or it is closed. The write decides it under the
+        root's turn-in lock; nothing is written, and the refusal is a business error in the
+        student's words.
+
         A target that is not an exercise is a not-found; nothing is written.
 
         Backend: UserEntryBackend.create_with_exercise_link
+        """
+        ...
+
+    async def read_turn_in_refusal(
+        self, exercise_uid: str, student_uid: str
+    ) -> Result[TurnInRefusalRow | None]:
+        """Why the turn-in writer would refuse ``student_uid`` a turn-in against the target.
+
+        The writer's own rule, read without its lock: it names a refusal and never admits a
+        turn-in. ``None`` when the target is not a revision addressed to ``student_uid``, or
+        when its revision page offers that student a turn-in.
+
+        Backend: UserEntryBackend.read_turn_in_refusal
         """
         ...
 

@@ -289,10 +289,10 @@ class AudienceResolver:
         """Verify every claim the request makes, and resolve its audience to uids.
 
         Reference claims (any door can name any uid):
-          - ``fulfills_exercise_uid``: the user must own the exercise, belong
-            to a group it is shared with, be in progress on a PathStep it is
-            linked to, or be the student a revision names — otherwise
-            ``forbidden``.
+          - ``fulfills_exercise_uid``: the user must be in progress on a
+            PathStep the exercise is linked to, or be the student a revision
+            names — otherwise ``forbidden``, the teacher who sent the revision
+            included (``query_user_can_use_exercise``).
           - ``transforms_of_uid``: the predecessor must be the user's own
             (``forbidden``), and must exist (``not_found``).
           - ``about_path_step_uid``: a published PathStep (``PATH_STEP_FAR_END``

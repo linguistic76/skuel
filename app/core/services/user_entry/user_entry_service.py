@@ -56,6 +56,7 @@ from core.models.enums.interaction_enums import InteractionResult, InteractionTy
 from core.models.enums.metadata_enums import SearchVisibility, Visibility
 from core.models.enums.pipeline import Pipeline
 from core.models.enums.user_enums import UserRole
+from core.models.exercises.revision_turn_in import turn_in_refusal_error
 from core.models.interaction.interaction import Interaction
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import EntityUID, UserUID
@@ -95,6 +96,7 @@ if TYPE_CHECKING:
         KnowledgeChip,
         KnowledgeEntryGroundingRow,
         OrganizerResult,
+        TurnInRefusalRow,
         VaultIdTaskRow,
         VaultRetiredTaskRow,
     )
@@ -270,6 +272,17 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
             request=request,
         )
         if refs_check.is_error:
+            # A turn-in against a revision its page offers the student none is
+            # refused for that, whatever else the request named: the exercise
+            # it revises is gone (and with it the teacher a request asks),
+            # a newer revision was sent, or it is closed. Read only once the
+            # check refused, so an admitted turn-in pays nothing for it.
+            if request.fulfills_exercise_uid and not request.uid:
+                refusal = await self.backend.read_turn_in_refusal(
+                    request.fulfills_exercise_uid, user_uid
+                )
+                if refusal.is_ok and refusal.value is not None:
+                    return Result.fail(turn_in_refusal_error(refusal.value))
             return Result.fail(refs_check)
         resolved: ResolvedAudience = refs_check.value
 
@@ -544,6 +557,20 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
         if getattr(entity, "user_uid", None) != user_uid:
             return Result.ok(None)
         return Result.ok(entity)
+
+    @with_error_handling("read_turn_in_refusal")
+    async def read_turn_in_refusal(
+        self, exercise_uid: str, user_uid: UserUID
+    ) -> Result[TurnInRefusalRow | None]:
+        """Why the turn-in door would refuse the caller a turn-in against ``exercise_uid``.
+
+        ``None`` unless it is a revision addressed to the caller that its page offers them no
+        turn-in against. The door's own rule, read without its lock, for a page to say so
+        before the student writes anything.
+
+        Backend: UserEntryBackend.read_turn_in_refusal
+        """
+        return await self.backend.read_turn_in_refusal(exercise_uid, user_uid)
 
     # =========================================================================
     # PERIODIC NOTES (daily / weekly / monthly journal stubs)

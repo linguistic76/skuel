@@ -203,6 +203,26 @@ class RevisionTurnIn(StrEnum):
     AGAIN = "again"
 
 
+class TurnInRefusal(StrEnum):
+    """
+    Why the turn-in door refuses the student a revised exercise is addressed to: the turn-in
+    its revision page withholds (``student_turn_in``), in that decision's order.
+
+    The write decides it, under the root exercise's turn-in lock (``build_turn_in_refusal``).
+    Each value is its refusal's business rule, so its code is ``BUSINESS_<VALUE>``; its words
+    are ``core.models.exercises.revision_turn_in``'s.
+
+    Values:
+        EXERCISE_REMOVED: the exercise it revises is gone, so a turn-in could reach no teacher
+        NEWER_REVISION_SENT: a newer revision was sent on the turn-in its state rests on
+        REVISION_CLOSED: the entry it answers was approved
+    """
+
+    EXERCISE_REMOVED = "exercise_removed"
+    NEWER_REVISION_SENT = "newer_revision_sent"
+    REVISION_CLOSED = "revision_closed"
+
+
 class FeedbackCategory(StrEnum):
     """
     Category of learning gap identified in an EntryReport.

@@ -41,7 +41,7 @@ from fasthtml.common import Input as FTInput
 
 from core.models.user_entry.audience import GROUP_PREFIX, PUBLIC, USER_PREFIX
 from ui.components import Checkbox, Icon, Input, Select
-from ui.feedback import Badge, BadgeT
+from ui.feedback import Alert, AlertT, Badge, BadgeT
 from ui.gradebook.share_panel import AudienceCheckbox
 from ui.layout import Size
 from ui.primitives import (
@@ -370,6 +370,17 @@ def render_upload_form(
         cls=("mt-[26px] pt-[22px] border-t border-muted flex items-center justify-between gap-4"),
     )
 
+    # The door's refusal, in its words, where the student is looking: a form drawn before the
+    # exercise changed is answered here, and keeps what was typed and attached.
+    refusal = Alert(
+        Span(**{"x-text": "refusal"}),
+        variant=AlertT.error,
+        cls="mt-5",
+        data_submit_refusal="1",
+        x_show="refusal",
+        x_cloak=True,
+    )
+
     toast = Div(
         Span(Icon("check", cls="w-[18px] h-[18px]"), cls="text-green-400 dark:text-green-700 flex"),
         Span("Submission sent", cls="text-sm font-semibold"),
@@ -415,6 +426,7 @@ def render_upload_form(
                 _feedback_question(has_exercise=has_exercise, teacher_groups=teacher_groups),
                 _share_question(targets, portfolio_mode=portfolio_mode),
                 Div(section_label("Your file"), dropzone, file_card),
+                refusal,
                 card_footer,
                 hx_post="/api/user-entries/upload",
                 hx_encoding="multipart/form-data",
