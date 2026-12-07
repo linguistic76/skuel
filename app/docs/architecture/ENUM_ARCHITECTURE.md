@@ -361,7 +361,7 @@ AlignmentLevel has `to_score()` / `from_score()` methods for the dual-track asse
 - `AssessmentOutcome` (APPROVED, NEEDS_REVISION, AI_EVALUATED — self-describing report decisions)
 - `RevisionBasis` (TURN_IN, APPROVED, LATER_VERSION — what a revised exercise's state rests on: the one rule's winning arm, `build_revision_standing`; the revision page branches on it exhaustively)
 - `RevisionTurnIn` (SUBMIT, AGAIN — the turn-in a revised exercise offers its student, decided once by `student_turn_in` and read by the revision page and the report page's revision box; none once closed, superseded by a newer revision or its exercise removed)
-- `TurnInRefusal` (EXERCISE_REMOVED, NEWER_REVISION_SENT, REVISION_CLOSED — why the turn-in door refuses a revision's student exactly where `student_turn_in` offers nothing; each value its refusal's business rule, so its code is `BUSINESS_<VALUE>`, its words `core/models/exercises/revision_turn_in.py`'s)
+- `TurnInRefusal` (EXERCISE_REMOVED, NEWER_REVISION_SENT, REVISION_CLOSED — why the turn-in door refuses a revision's student exactly where `student_turn_in` offers nothing; each value its refusal's business rule, so its code is `BUSINESS_<VALUE>`, its words `student_words()`, which the revision page and the Submit page say too, through `core/models/exercises/revision_turn_in.py`)
 - `FeedbackCategory` (ACCURACY, COMPLETENESS, DEPTH, CLARITY, APPLICATION, METHODOLOGY — classifies learning gap type on RevisedExercise.feedback_points, with `get_label()`, `get_color()`, `get_description()`)
 - `LearningLevel` (BEGINNER → EXPERT, with `to_numeric()`, `can_handle()`, `sort_order()`, `from_value()`)
 - `EducationalLevel` (ELEMENTARY → LIFELONG, with `get_age_range()`, `to_numeric()`)

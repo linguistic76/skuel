@@ -215,8 +215,8 @@ newer copy filed between the page load and the click still wins.
 The turn-in door admits a turn-in against a revised exercise exactly when the revision's page
 offers one (`student_turn_in`): to the student it is addressed to, while it is to do, or once
 turned in with nothing newer sent on that turn-in (a report on it, with no revision, changes
-nothing). Otherwise it refuses at 422, in the student's words (`TurnInRefusal`,
-`core/models/exercises/revision_turn_in.py`), in the page's order:
+nothing). Otherwise it refuses at 422, in the student's words (`TurnInRefusal.student_words`, named for
+the pages in `core/models/exercises/revision_turn_in.py`), in the page's order:
 
 | The revision | Code | Words |
 |--------------|------|-------|
@@ -233,18 +233,20 @@ error says the same words). The Submit page draws the refusal in place of its fo
 drawn before the revision changed shows the door's words inside it.
 
 Only the student a revision is addressed to answers it. The reference claim check
-(`query_user_can_use_exercise`) admits a student in progress on a step the exercise is linked to,
-or the student a revision names; owning the target is no claim, so the teacher who sent a
-revision is refused at 403 (`FORBIDDEN_SUBMIT_FOR_EXERCISE`), like anyone else. The Submit page
-opens for her and says "You sent this revision. Only the student it is addressed to can turn it
-in."
+(`query_user_can_use_exercise`) admits a student in progress on a step an exercise is linked to,
+or the student a revision names; owning the target is no claim, and neither is a step whose file
+lists a revision among its exercises, so the teacher who sent a revision is refused at 403
+(`FORBIDDEN_SUBMIT_FOR_EXERCISE`), like anyone else. The Submit page opens for her and says "You
+sent this revision. Only the student it is addressed to can turn it in."
 
 **The tie.** A turn-in writes its entry, then its feedback request, in two statements, and the
 approval is not locked against the turn-in. One at a time, the order decides: an approval then
 a turn-in refuses the turn-in; a turn-in asking for review then an approval refuses the approval
 (a newer version was handed in); a turn-in asking no one then an approval lands both. An approval
-that commits between a turn-in's entry and its feedback request reads no request on the newer
-turn-in, so both land: the revision reads turned in (its state's first arm) and the entry it
+that commits while a turn-in is in flight reads no feedback request on the newer turn-in, so both
+land: one that commits after the turn-in statement read the answered entry's status (the
+statement locks the root exercise, not that entry), or between the turn-in's entry and its
+feedback request. The revision then reads turned in (its state's first arm) and the entry it
 answers approved. That state stays possible, as before the door's rule, and its readers stay
 pinned (`tests/integration/_revision_rig.py`, `request_after_approval`).
 

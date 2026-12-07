@@ -84,7 +84,7 @@ from core.services.user_entry.audience_resolver import (
 from core.services.user_entry.entry_sharing_service import publish_entry_shared
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
-from core.utils.result_simplified import ErrorContext, Errors, Result
+from core.utils.result_simplified import ErrorCategory, ErrorContext, Errors, Result
 from core.utils.uid_generator import UIDGenerator
 
 if TYPE_CHECKING:
@@ -109,6 +109,18 @@ if TYPE_CHECKING:
 # ``ShareOutcome`` lives in ``audience_resolver``; re-exported for callers
 # that import it from this module.
 __all__ = ["AppliedKnowledgeLinks", "ShareOutcome", "UserEntryService"]
+
+# How the reference check refuses a request (a rule, or a reader it may not reach), as against
+# how it fails (the database, an integration, the system). Only a refusal is answered with the
+# turn-in door's reason; a failure is propagated as it is.
+_REFUSALS = frozenset(
+    {
+        ErrorCategory.VALIDATION,
+        ErrorCategory.FORBIDDEN,
+        ErrorCategory.NOT_FOUND,
+        ErrorCategory.BUSINESS,
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -276,8 +288,13 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
             # refused for that, whatever else the request named: the exercise
             # it revises is gone (and with it the teacher a request asks),
             # a newer revision was sent, or it is closed. Read only once the
-            # check refused, so an admitted turn-in pays nothing for it.
-            if request.fulfills_exercise_uid and not request.uid:
+            # check refused, so an admitted turn-in pays nothing for it, and a
+            # check that failed is answered as it failed.
+            if (
+                request.fulfills_exercise_uid
+                and not request.uid
+                and refs_check.expect_error().category in _REFUSALS
+            ):
                 refusal = await self.backend.read_turn_in_refusal(
                     request.fulfills_exercise_uid, user_uid
                 )

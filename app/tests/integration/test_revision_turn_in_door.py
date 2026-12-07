@@ -46,8 +46,9 @@ k14   pia     EX3 removed; a vault note flipped                               va
 For each case: the door's status, code and words; for the student it is addressed to, the
 revision page and the Submit page agree with the door (an offer and a form exactly when it
 admits, the door's own words in the Submit page's banner when it refuses); and a refused case
-changes no surface any reader reads. Then the orders, one at a time and at once, and the claim
-check's reach onto the two paths that are not turn-ins.
+changes no surface any reader reads. Then the orders, one at a time and at once, the claim
+check's reach onto the two paths that are not turn-ins, and a step that lists a revision, which
+is no claim on it.
 """
 
 from __future__ import annotations
@@ -143,6 +144,7 @@ class World:
         self.entries: dict[str, str] = {}
         self.drafts: dict[str, str] = {}
         self.reports: dict[str, str] = {}
+        self.vault: Path = Path()
 
 
 # boundary: neo4j query parameters and the rows a raw read returns
@@ -234,7 +236,7 @@ async def world(
                     uid=UIDS[who], name=who.capitalize(),
                     role="teacher" if who in TEACHERS else "member",
                 )  # fmt: skip
-            vault = tmp_path_factory.mktemp("content_vault")
+            vault = w.vault = tmp_path_factory.mktemp("content_vault")
             await sync_vault_exercises(
                 driver, vault, step_uid=STEP, exercises=EX_TITLE, teacher_uid=UIDS["T"],
                 teacher_of={EX2: UIDS["T2"]},
@@ -313,6 +315,8 @@ async def world(
                 m=MARK,
                 uids=list(UIDS.values()),
             )
+            # the classrooms: a generated uid, the teacher on ``owner_uid``, the mark in the name
+            await _run(driver, "MATCH (g:Group) WHERE g.name CONTAINS $m DETACH DELETE g", m=MARK)
 
 
 # ============================================================================
@@ -658,6 +662,11 @@ async def test_two_turn_ins_at_once_both_land_with_their_own_revisions(world: Wo
         assert [r["n"] for r in rows] == [2, 3]
 
 
+# The approval's refusals once a newer turn-in's feedback request stands: its review-page guard
+# (a newer version handed in), and its statement's own (the entry no longer approvable).
+APPROVAL_REFUSED = ("A newer version of this work has been handed in", "approvable status")
+
+
 async def test_an_approval_and_a_turn_in_at_once_leave_one_of_three_outcomes(world: World) -> None:
     """The turn-in is refused (the approval landed first), the approval is refused (the turn-in's
     request landed first), or both land: the tie the turn-in's two statements leave open. Never
@@ -678,6 +687,9 @@ async def test_an_approval_and_a_turn_in_at_once_leave_one_of_three_outcomes(wor
             assert landed and turned.json()["code"] == "BUSINESS_REVISION_CLOSED"
         else:
             assert turned.status_code == 201, turned.text
+        if not landed:
+            # refused for the newer turn-in, never a failure drawn as a fragment
+            assert any(why in approved.text for why in APPROVAL_REFUSED), approved.text[:300]
 
 
 # ============================================================================
@@ -701,7 +713,7 @@ async def test_an_admitted_turn_in_reads_no_refusal_and_a_refused_one_reads_it_o
 
 
 # ============================================================================
-# 4. The claim check on the two paths that are not turn-ins
+# 4. The claim check on the two paths that are not turn-ins, and on a step listing a revision
 # ============================================================================
 
 
@@ -817,3 +829,42 @@ async def test_a_sync_reports_the_refused_note_and_ingests_the_rest(
         titles=["own-revision.md", "own-task.md"],
     )
     assert refused[0]["n"] == 0
+
+
+async def test_a_step_that_lists_a_revision_is_no_claim_on_it(world: World) -> None:
+    """Only the student a revision names answers it: a learner in progress on a step whose
+    content-vault file lists the revision among its exercises is refused like anyone else, and
+    nothing is written."""
+    w = world
+    stray, revision = f"ps.{MARK}.stray", w.revisions["ada"]
+    step_file = w.vault / f"{stray}.md"
+    step_file.write_text(
+        f"---\ntype: ps\nuid: {stray}\ntitle: {stray}\nexercise_uids:\n  - {revision}\n"
+        "---\nA lesson.\n"
+    )
+    touch_forward(step_file)
+    await sync_vault(w.driver, w.vault)
+    listed = await _run(
+        w.driver,
+        "MATCH (:Entity {uid: $s})-[:HAS_EXERCISE]->(:Entity {uid: $r}) RETURN count(*) AS n",
+        s=stray,
+        r=revision,
+    )
+    assert listed[0]["n"] == 1  # the sync wrote the listing
+    started = await w.clients["ben"].post(
+        f"/explore/ps/{stray}/progress", data={"state": "learning", "review": "false"}
+    )
+    assert started.status_code == 200, started.text[:300]
+
+    for review in (True, False):
+        sent = await _upload(w, "ben", revision, f"ben/stray-{review}", review=review)
+        assert sent.status_code == 403, sent.text
+        assert sent.json()["code"] == CLAIM_REFUSED
+    answers = await _run(
+        w.driver,
+        "MATCH (e:Entity)-[:FULFILLS_REVISED_EXERCISE]->(:Entity {uid: $r}) "
+        "WHERE e.user_uid = $ben RETURN count(e) AS n",
+        r=revision,
+        ben=UIDS["ben"],
+    )
+    assert answers[0]["n"] == 0

@@ -95,7 +95,7 @@ below. The `forms` fragments are registered in `learning_loop_routes.py`
 
 | Fragment Endpoint | Service Method | Renderer |
 |---|---|---|
-| `GET /learning-loop/ps/{ps_uid}/exercises` | `ExerciseService.get_exercises_for_path_step_with_status()` — a listing, so a draft exercise is unlisted (the PUBLIC audience with the publication gate); the step itself is the caller's anchor and is not publication-gated, as the embedding page opens a step by uid | `render_exercise_list()` with `from_ps` context |
+| `GET /learning-loop/ps/{ps_uid}/exercises` | `ExerciseService.get_exercises_for_path_step_with_status()` — a listing, so a draft exercise is unlisted (the PUBLIC audience with the publication gate); the step itself is the caller's anchor and is not publication-gated, as the embedding page opens a step by uid. One statement; the learner's turn-ins are read from whichever end holds fewer edges, her owned nodes or the exercise's turn-ins (`learner_turn_ins_subquery`) | `render_exercise_list()` with `from_ps` context |
 | `GET /learning-loop/ps/{ps_uid}/submissions-and-feedback` | `LearningLoopQueryService.get_submissions_for_path_step()` — the learner's turn-ins on the step's current exercises, at most ten per exercise; one statement whose first part binds only what the learner owns (a `:User` uid seek, closed by `WITH DISTINCT`), so its cost is bounded by that, whatever the planner's statistics | `render_ps_submissions_and_feedback()` — one list, a row per turn-in with its reports under it |
 | `GET /learning-loop/ps/{ps_uid}/forms` | `ExploreOrchestrator.get_forms_for_path_step()` → `FormTemplateService` | `render_embedded_forms()` — empty div when no forms linked |
 | `POST /learning-loop/ps/{ps_uid}/forms/{template_uid}/submit` | `FormSubmissionService.submit_form()` | success card (outerHTML swap) or form re-render with error banner |
@@ -760,8 +760,8 @@ The detail page links the student to `/submissions/submit?exercise_uid={re_uid}`
 takes a turn-in — triggering the two-path Cypher for `FULFILLS_REVISED_EXERCISE`. The turn-in door
 admits exactly that: the turn-in statement decides the page's own rule under the root exercise's
 turn-in lock (`build_turn_in_refusal`) and refuses the student a revision whose exercise is removed,
-on which a newer revision was sent, or which is closed, at 422 in her words (`TurnInRefusal`,
-`core/models/exercises/revision_turn_in.py`); the Submit page draws the same refusal in place of its
+on which a newer revision was sent, or which is closed, at 422 in her words (`TurnInRefusal.student_words`,
+named for the pages in `core/models/exercises/revision_turn_in.py`); the Submit page draws the same refusal in place of its
 form. Only the student a revision is addressed to answers it: the claim check refuses the teacher
 who sent it (403), and the Submit page tells her so. ADR-040 § Turning In Against a Revision. The EntryReport detail at `/entry-reports/detail?uid=` carries the revision sent
 with the report as a box — its state badge, the revision page's lines and the same turn-in, from

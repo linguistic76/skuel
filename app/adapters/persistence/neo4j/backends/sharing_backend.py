@@ -718,12 +718,15 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
         """Verify the user may answer an exercise: the student it is set for.
 
         True if either holds:
-          - exercise is linked to a PathStep the user is currently in progress on
+          - the target is an Exercise linked to a PathStep the user is currently
+            in progress on
           - the target is a RevisedExercise addressed to the user (its
             ``student_uid``) — a revision is answered by the student it names
 
         Owning the target is no claim: the teacher who sent a revision does not
-        answer it, and an entity that is no exercise is answered by no one.
+        answer it, and an entity that is no exercise is answered by no one. A step
+        that lists a revision or another entity among its exercises is no claim
+        on it either.
 
         Prevents YAML uploads from smuggling ``fulfills_exercise_uid`` values
         for exercises the uploader has no legitimate tie to.
@@ -732,13 +735,15 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
             f"""
             MATCH (ex:Entity {{uid: $exercise_uid}})
             OPTIONAL MATCH (:User {{uid: $user_uid}})-[:{RelationshipName.IN_PROGRESS.value}]->(ps:Entity)-[:{RelationshipName.HAS_EXERCISE.value}]->(ex)
-            WITH count(ps) > 0 AS via_progress,
+            WITH ex, count(ps) > 0 AS in_progress_on_its_step
+            WITH (ex.entity_type = $exercise_type AND in_progress_on_its_step) AS via_progress,
                  (ex.entity_type = $revised_exercise_type AND ex.student_uid = $user_uid) AS is_revision_target
             RETURN (via_progress OR is_revision_target) AS allowed
             """,
             {
                 "exercise_uid": exercise_uid,
                 "user_uid": user_uid,
+                "exercise_type": EntityType.EXERCISE.value,
                 "revised_exercise_type": EntityType.REVISED_EXERCISE.value,
             },
         )

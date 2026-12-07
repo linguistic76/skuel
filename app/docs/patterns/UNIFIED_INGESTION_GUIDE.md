@@ -443,10 +443,11 @@ submit:
   intent** ("exercise in progress"), never a `FULFILLS_EXERCISE` edge, no
   revision, no Interaction; removing the line withdraws it. Authorization
   is validated every sync (`query_user_can_use_exercise` — IN_PROGRESS on a
-  PathStep the exercise is linked to, or the student a revision names) and
+  PathStep an exercise is linked to, or the student a revision names) and
   fails the file loudly. Owning the target is no claim: the teacher who sent
   a revision, and anyone naming an entity of their own that is no exercise,
-  are refused like anyone else. The sync reports the file among its errors
+  are refused like anyone else, and a step whose file lists a revision (or
+  any other entity that is no exercise) claims nothing on it. The sync reports the file among its errors
   in the claim check's words ("Exercise <uid> belongs to no PathStep you are
   in progress on, and it is not a revision addressed to you."), writes
   nothing for it, and goes on with every other file. While the file stays,
