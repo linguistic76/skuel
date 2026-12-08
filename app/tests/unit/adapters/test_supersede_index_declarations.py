@@ -44,8 +44,9 @@ REVISION_RULE = {
     "build_turn_in_standing": build_turn_in_standing("exercise", "$turn_in_owner_uid"),
 }
 
-#: the later-version arm's own predicate, once in each place the arm is composed
-_LATER_VERSION_ARM = "later_version.turn_in_revision > answered_entry.turn_in_revision"
+#: the later-version arm's own predicate on the composite's last key, once in each place the
+#: arm is composed
+_LATER_VERSION_ARM = "later_version.turn_in_revision IS NOT NULL"
 
 _SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "indexes.cypher"
 
@@ -118,8 +119,8 @@ async def test_the_supersede_indexes_are_declared_alike_and_are_what_the_rule_na
 async def test_the_revision_rule_names_the_lineage_composite_in_each_of_its_texts(
     rule: str,
 ) -> None:
-    """The revision state's later-version arm seeks the student's copies in the answered entry's
-    lineage from its revision up: each text of the rule names that composite, and only it."""
+    """The revision state's later-version arm seeks the student's copies in the revision's own
+    lineage: each text of the rule names that composite, and only it."""
     schema_manager = await _schema_manager_declaration()
     text = REVISION_RULE[rule]
 

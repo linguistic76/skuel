@@ -27,7 +27,7 @@ R10   S7     T     S7 turned in against it asking no reviewer
 R6    S3     T     T approved the entry it answers (closed)
 R9    S6     T     S6 turned in against it, T's approval landing before its request (turned in wins)
 R11   S9     T     open; its exercise EX3 then removed from the content vault
-R12   S8     T     approved, then S8 deleted the entry it answers (a residual: reads to do)
+R12   S8     T     approved, then S8 deleted the entry it answers: still closed (its own stamp)
 R14   S2     D     S2 turned in against it for review; D is later demoted to member
 ====  =====  ====  ===============================================================================
 
@@ -116,7 +116,7 @@ READERS = ("student", "teacher")
 #: rev -> the one rule's state for it (both readers read the same state).
 STATE = {
     "R2": "to_do", "R1": "turned_in", "R5": "turned_in", "R13": "to_do", "R7": "turned_in",
-    "R8": "turned_in", "R10": "turned_in", "R6": "closed", "R9": "turned_in", "R11": "to_do", "R12": "to_do",
+    "R8": "turned_in", "R10": "turned_in", "R6": "closed", "R9": "turned_in", "R11": "to_do", "R12": "closed",
     "R14": "turned_in",
 }  # fmt: skip
 
@@ -142,6 +142,9 @@ LINES: dict[tuple[str, str], tuple[str, str | None, str | None] | None] = {
     ("R9", "teacher"): ("turn_in", REVIEW_IT_LABEL, "S6/R9"),
     ("R11", "student"): None,
     ("R11", "teacher"): ("to_do", None, None),
+    # the approved entry deleted: the line keeps its state and links nothing
+    ("R12", "student"): ("approved", None, None),
+    ("R12", "teacher"): ("approved", None, None),
     ("R14", "student"): ("turn_in", "View what you turned in →", "S2/R14"),
     ("R14", "teacher"): ("turn_in", REVIEW_IT_LABEL, "S2/R14"),
 }
@@ -150,7 +153,7 @@ LINES: dict[tuple[str, str], tuple[str, str | None, str | None] | None] = {
 STUDENT_BUTTON = {
     "R2": SUBMIT_REVISION_LABEL, "R1": None, "R5": None, "R13": SUBMIT_REVISION_LABEL,
     "R7": TURN_IN_AGAIN_LABEL, "R8": TURN_IN_AGAIN_LABEL, "R10": TURN_IN_AGAIN_LABEL,
-    "R6": None, "R9": TURN_IN_AGAIN_LABEL, "R11": None, "R12": SUBMIT_REVISION_LABEL, "R14": TURN_IN_AGAIN_LABEL,
+    "R6": None, "R9": TURN_IN_AGAIN_LABEL, "R11": None, "R12": None, "R14": TURN_IN_AGAIN_LABEL,
 }  # fmt: skip
 
 #: rev -> the revision sent on the turn-in its state rests on.
@@ -482,12 +485,27 @@ async def test_the_teachers_link_reads_review_it_only_while_the_entry_awaits_her
     assert r8 is not None and [label for label, _href in r8[1]] == [VIEW_THE_WORK_LABEL]
 
 
-async def test_the_answered_entry_deleted_reads_the_rule_as_it_is(world: World) -> None:
-    """The rule reads the deleted entry's revision as to do, and the page agrees with the card.
-    Not intended behaviour: a residual, held here as it reads."""
-    for who in ("S8", "T"):
+#: R12's line for each reader once the approved entry is deleted: its state, no link
+APPROVED_AND_DELETED = {
+    "S8": "Your teacher approved your work: there is nothing more to turn in.",
+    "T": "You approved Eva's work. It has since been deleted.",
+}
+
+
+async def test_the_answered_entry_deleted_keeps_the_approval(world: World) -> None:
+    """The approval is the revision's own stamp, so deleting the entry it approved leaves it
+    closed: the page agrees with the card for both readers, each line keeps the state and links
+    nothing, and the student is offered no turn-in."""
+    for who, words in APPROVED_AND_DELETED.items():
         page = _content((await world.page(who, "R12")).text)
+        line = re.search(r'<p[^>]*data-revision-line="approved"[^>]*>(.*?)</p>', page, re.DOTALL)
+
         assert _state(page) == await world.card(who, "R12")
+        assert _state(page)[0] == "closed"
+        assert line is not None and _plain(line.group(1)) == words
+        assert not {SUBMIT_REVISION_LABEL, TURN_IN_AGAIN_LABEL} & {
+            label for label, _href in _links(page)
+        }
 
 
 # ============================================================================

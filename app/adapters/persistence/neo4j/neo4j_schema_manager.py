@@ -1110,8 +1110,8 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
         # the siblings of a feedback request by its owner and its turn-in snapshot, from the
         # copy's own revision up, else the whole lineage, or by the vault note it was filed
         # from; the revision state's later-version arm (``build_revision_state``) seeks the
-        # first of them, from the answered entry's revision up. A composite holds only the
-        # entries that carry all of its keys.
+        # student's entries on the revision's own exercise (``original_exercise_uid``) that
+        # carry a revision. A composite holds only the entries that carry all of its keys.
         await _composite(
             "user_entry_user_lineage_revision_idx",
             NeoLabel.USER_ENTRY,

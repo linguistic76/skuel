@@ -25,7 +25,7 @@ See: /docs/architecture/LEARNING_LOOP_ARCHITECTURE.md
 
 import json
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import FeedbackCategory
@@ -35,6 +35,11 @@ from core.models.user_owned_entity import UserOwnedEntity
 if TYPE_CHECKING:
     from core.models.entity_dto import EntityDTO
     from core.models.exercises.revised_exercise_dto import RevisedExerciseDTO
+
+
+#: The approval's stamp on a revision: when its teacher approved the entry it answers. Node
+#: state, registered on ``RevisedExercise``.
+ANSWER_APPROVED_AT: Final = "answer_approved_at"
 
 
 @dataclass(frozen=True)
@@ -78,6 +83,12 @@ class RevisedExercise(UserOwnedEntity):
     - revision_rationale: Why this revision was created
     - expected_modality: What submission format to expect (inherited from original Exercise)
     """
+
+    # Node state (core/models/node_state.py): ``answer_approved_at``, the approval's stamp,
+    # written on each revision answering the entry it approves
+    # (``UserEntryBackend.approve_and_get_linked_kus``) and read by the revision state rule as
+    # closed (``build_revision_state``), so the revision stays closed once that entry is deleted.
+    NODE_STATE: ClassVar[frozenset[str]] = frozenset({ANSWER_APPROVED_AT})
 
     # Honest leaf identity (G6): defaults to its own type; __post_init__
     # rejects a mismatch instead of silently correcting it.

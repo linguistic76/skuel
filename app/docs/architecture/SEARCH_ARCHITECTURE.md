@@ -809,15 +809,17 @@ Requested bucket (`_review_queue_tail`, for the `revision_requested` read only) 
 matched). Its arms, in order: **turned in** — an entry whose
 `user_uid` is the revision's `student_uid` fulfils it (`FULFILLS_REVISED_EXERCISE`, or
 `FULFILLS_EXERCISE` when its exercise is gone; `build_addressee_turned_in`), whatever reviewer
-that turn-in asks; **closed** — the entry the revision answers (`submission_uid`) is
-`completed`, which from `revision_requested` only the approve door writes; **turned in** — the
-addressee owns a later version of the same exercise (the answered entry's
-`turn_in_exercise_uid`, a higher `turn_in_revision`) handed in after the revision was sent (its
-`created_at`, an ISO string, later than the revision's zoned datetime, both read through
-`datetime()`); otherwise **to do**. The later version is sought by the addressee's uid and that
-snapshot on the composite `user_entry_user_lineage_revision_idx`, from the answered entry's
-revision up, the read naming the index (`USING INDEX SEEK`), and each one found is held to his
-`OWNS` edge: the arm reads his entries in that lineage, not everything he owns
+that turn-in asks; **closed** — the revision's own approval stamp (`answer_approved_at`), which
+the approval writes on each revision answering the entry it approves, in the statement that
+writes `completed`; **turned in** — the addressee owns a later version of the revision's own
+exercise (`original_exercise_uid`, the lineage the answered entry's `turn_in_exercise_uid`
+names) handed in after the revision was sent (its `created_at`, an ISO string, later than the
+revision's zoned datetime, both read through `datetime()`); otherwise **to do**. No arm reads
+the entry the revision answers, so its state outlives that entry's delete (ADR-040 § A Revision
+Outlives the Entry It Answers). The later version is sought by the addressee's uid and the
+revision's exercise on the composite `user_entry_user_lineage_revision_idx`, the read naming
+the index (`USING INDEX SEEK`), and each one found is held to his `OWNS` edge: the arm reads
+his entries in that lineage, not everything he owns
 (`tests/integration/test_revision_rule_reads_cost.py` holds each text that composes the rule,
 the turn-in statement included, to reading no more for it as he owns more outside that
 lineage). A turn-in
@@ -832,7 +834,8 @@ refuses everyone but the addressee (`SharingBackend.query_user_can_use_exercise`
 of the teacher's own can stand in the graph, and the row's `_graph_context.submissions` then
 lists it; the card never reads it. The state is read in the search's own statement
 (`RevisedExerciseBackend._faceted_row_facts`, returned as `row_facts` with the two names and
-carried to the page as `_row_facts`), and none is stored: every revision is written `draft`.
+carried to the page as `_row_facts`), and the state is never stored (every revision is written
+`draft`): closed reads the approval's stamp, a fact, not the state.
 
 **Progress** (All / To do / Turned in, form param `revision_state`) is the Type's one context
 filter, shown and enabled only while the Type is revised exercises (`entityTypeFilters`,

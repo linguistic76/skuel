@@ -48,9 +48,9 @@ Q23   Hal    asked for R23 (T4, account erased: the revision is gone)
 Q24   Ida    an AI reflection on a journal entry
 ====  =====  =====================================================================================
 
-Q13 reads "To do" and offers "Submit Revision", on this page as on the revision page: the rule
-reads a revision whose answered entry is deleted as to do, a residual whose remedy is decided
-elsewhere; that test says so, and turns red when that remedy lands.
+Q13 reads "Closed: work approved" and offers no turn-in, on this page as on the revision page:
+the approval is the revision's own stamp, so it outlives the entry it approved; the box keeps
+the revision page's sentence and links no entry.
 """
 
 from __future__ import annotations
@@ -132,14 +132,14 @@ REMOVED = ("Q14",)
 STATE = {
     "Q01": "to_do", "Q02": "to_do", "Q03": "turned_in", "Q04": "turned_in", "Q05": "to_do",
     "Q06": "turned_in", "Q07": "turned_in", "Q08": "turned_in", "Q10": "turned_in",
-    "Q11": "closed", "Q12": "turned_in", "Q13": "to_do", "Q14": "to_do", "Q15": "to_do",
+    "Q11": "closed", "Q12": "turned_in", "Q13": "closed", "Q14": "to_do", "Q15": "to_do",
     "Q17": "to_do", "Q21": "to_do", "Q22": "to_do",
 }  # fmt: skip
 #: case -> the turn-in the box offers (None: none — a newer revision sent, closed, removed)
 TURN_IN = {
     **{case: SUBMIT_REVISION_LABEL for case, state in STATE.items() if state == "to_do"},
     **{case: TURN_IN_AGAIN_LABEL for case, state in STATE.items() if state == "turned_in"},
-    "Q03": None, "Q04": None, "Q11": None, "Q14": None,
+    "Q03": None, "Q04": None, "Q11": None, "Q13": None, "Q14": None,
 }  # fmt: skip
 #: case -> the author line's lead ("" for an AI report: no person, its date alone)
 AUTHOR = {
@@ -450,7 +450,7 @@ async def test_the_box_is_amber_only_while_something_is_to_do_and_carries_no_tex
     if amber:
         assert TO_DO_SENTENCE in plain(box)
         assert _text_links(box) == []
-    elif STATE[case] in ("turned_in", "closed"):
+    elif STATE[case] in ("turned_in", "closed") and case != "Q13":
         # the control: the neutral box carries the revision page's line, and its link
         assert _text_links(box) != []
 
@@ -472,17 +472,24 @@ async def test_a_newer_revision_and_a_removed_exercise_are_said_and_offer_no_tur
     assert _STATE.search(removed) is None  # no state badge once the exercise is removed
 
 
-async def test_the_answered_entry_deleted_reads_the_rule_as_it_is(world: ReportWorld) -> None:
-    """A revision whose answered entry is deleted reads "To do" under the one rule and is
-    offered "Submit Revision", on the report page as on the revision page. Not the intended
-    behaviour: the remedy for a revision outliving its answered entry is decided elsewhere, and
-    this test turns red when it lands."""
+async def test_the_answered_entry_deleted_keeps_the_approval(world: ReportWorld) -> None:
+    """A revision whose approved entry is deleted stays closed (the approval is its own stamp):
+    the box reads "Closed: work approved", keeps the revision page's sentence without a link,
+    and offers no turn-in, as the revision page does."""
     box = _box((await world.page("Q13")).text)
 
     assert box is not None
     found = _STATE.search(box)
-    assert found is not None and found.group(1) == "to_do"
-    assert SUBMIT_REVISION_LABEL in [label for label, _href in _links(box)]
+    line = re.search(r'<p[^>]*data-revision-line="approved"[^>]*>(.*?)</p>', box, re.DOTALL)
+    assert found is not None and found.group(1) == "closed"
+    assert line is not None
+    assert (
+        plain(line.group(1)) == "Your teacher approved your work: there is nothing more to turn in."
+    )
+    assert _text_links(box) == []
+    assert not {SUBMIT_REVISION_LABEL, TURN_IN_AGAIN_LABEL} & {
+        label for label, _href in _links(box)
+    }
 
 
 @pytest.mark.parametrize("case", WITHOUT_A_REVISION)

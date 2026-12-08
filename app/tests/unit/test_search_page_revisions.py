@@ -32,6 +32,7 @@ from adapters.persistence.neo4j.backends.exercise_backends import RevisedExercis
 from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
     build_addressee_turned_in,
     build_relationship_filter_fragments,
+    build_revision_standing,
     build_revision_state,
 )
 from core.models.enums.entity_enums import EntityType
@@ -151,31 +152,49 @@ class TestTheFragments:
         rule = build_revision_state()
         arms = [rule.index(arm) for arm in (
             f"WHEN {build_addressee_turned_in()} THEN 'turned_in'",
-            "answered_entry.status = 'completed' } THEN 'closed'",
-            "later_version.turn_in_revision > answered_entry.turn_in_revision",
+            "WHEN entity.answer_approved_at IS NOT NULL THEN 'closed'",
+            "later_version.turn_in_revision IS NOT NULL",
             "ELSE 'to_do' END",
         )]  # fmt: skip
 
         assert arms == sorted(arms)
         assert ADDRESSEE_RULE in rule
 
+    def test_no_arm_reads_the_entry_the_revision_answers(self) -> None:
+        """Closed is the revision's own stamp and a later version is sought by the revision's own
+        exercise and time, so the rule reads the same once the answered entry is deleted."""
+        for rule in (build_revision_state("r"), build_revision_standing("r")):
+            assert "answered_entry" not in rule
+            assert "{uid: r.submission_uid}" not in rule
+
+    def test_the_approval_rests_on_the_entry_it_answers_whether_or_not_it_is_still_there(
+        self,
+    ) -> None:
+        standing = build_revision_standing("r")
+
+        assert (
+            "WHEN r.answer_approved_at IS NOT NULL THEN "
+            "{state: 'closed', basis: 'approved', entry_uid: r.submission_uid}"
+        ) in standing
+
     def test_a_later_version_is_one_handed_in_after_the_revision(self) -> None:
         rule = build_revision_state("r")
 
         assert "datetime(later_version.created_at) > datetime(r.created_at)" in rule
-        assert "later_version.turn_in_revision > answered_entry.turn_in_revision" in rule
+        assert "later_version.turn_in_revision IS NOT NULL" in rule
 
     def test_a_later_version_is_sought_by_its_student_and_lineage_and_held_to_his_owns_edge(
         self,
     ) -> None:
-        """Sought by the student's uid and the answered entry's turn-in snapshot on the composite
-        the hint names, then held to the student's ``OWNS`` edge, read between the two bound
-        nodes: the text names no expand to it from everything he owns."""
+        """Sought by the student's uid and the revision's own exercise (the lineage its answered
+        entry's turn-in snapshot names) on the composite the hint names, then held to the
+        student's ``OWNS`` edge, read between the two bound nodes: the text names no expand to
+        it from everything he owns."""
         rule = build_revision_state("r")
 
         assert (
             "MATCH (later_version:Entity:UserEntry {user_uid: r.student_uid, "
-            "turn_in_exercise_uid: answered_entry.turn_in_exercise_uid}) "
+            "turn_in_exercise_uid: r.original_exercise_uid}) "
             "USING INDEX SEEK later_version:UserEntry(user_uid, turn_in_exercise_uid, "
             "turn_in_revision) "
         ) in rule
@@ -185,7 +204,8 @@ class TestTheFragments:
     def test_the_rule_s_alias_is_the_callers_and_is_checked(self) -> None:
         rule = build_revision_state("r")
 
-        assert "->(r)" in rule and "r.submission_uid" in rule and "entity" not in rule
+        assert "->(r)" in rule and "r.answer_approved_at" in rule and "entity" not in rule
+        assert "r.original_exercise_uid" in rule
         with pytest.raises(ValueError):
             build_revision_state("r) DETACH DELETE (r")
 

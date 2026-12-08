@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-12-05
+updated: 2026-12-08
 category: patterns
 related_skills: []
 related_docs:
@@ -675,7 +675,8 @@ set aside before the check, and the embedding writer's properties are dropped fi
 Raw-Cypher writers are outside the gate; each takes a typed value. Some of what they
 write is **node state** — a property the class does not declare because only the
 backend's own Cypher writes and reads it (ADR-048 learning state, embedding and
-grounding stamps, the vault sweep's retirement marks, substance counters). Each such
+grounding stamps, the vault sweep's retirement marks, substance counters, the approval's
+stamp on a revision). Each such
 key is registered beside its class's fields as `NODE_STATE`, a `ClassVar` frozenset
 (`core/models/node_state.py`; `node_state(cls)` reads a class's with its bases'). A
 map writer of learning state checks its keys against its registered set before the

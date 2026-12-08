@@ -222,13 +222,13 @@ the pages in `core/models/exercises/revision_turn_in.py`), in the page's order:
 |--------------|------|-------|
 | its exercise is removed | `BUSINESS_EXERCISE_REMOVED` | "This exercise was removed, so a turn-in can no longer reach your teacher." |
 | a newer revision was sent on the turn-in its state rests on | `BUSINESS_NEWER_REVISION_SENT` | "Your teacher has sent a newer revision of this exercise, revision N. Turn in against it instead." |
-| it is closed (the entry it answers was approved) | `BUSINESS_REVISION_CLOSED` | "Your teacher approved the work this revision asked you to revise, so it is closed and takes no turn-in." |
+| it is closed (its teacher approved the entry it answers) | `BUSINESS_REVISION_CLOSED` | "Your teacher approved the work this revision asked you to revise, so it is closed and takes no turn-in." |
 
 The write decides it: the turn-in statement composes the revision page's own reads
 (`build_turn_in_refusal`: the exercise title read, the successor read, the state rule) after it
-takes the root exercise's turn-in lock, so a turn-in whose statement reads the answered entry
-after an approval committed is refused, and nothing is written; an approval that commits while
-the turn-in is in flight is not read (the tie, below). Every door that files a turn-in goes through
+takes the root exercise's turn-in lock, so a turn-in whose statement reads the revision's
+approval stamp after an approval committed is refused, and nothing is written; an approval that
+commits while the turn-in is in flight is not read (the tie, below). Every door that files a turn-in goes through
 it: the upload, the JSON and the structured-form doors, and a vault note's frozen copy (its sync
 error says the same words). The Submit page draws the refusal in place of its form, and a form
 drawn before the revision changed shows the door's words inside it.
@@ -245,9 +245,9 @@ approval is not locked against the turn-in. One at a time, the order decides: an
 a turn-in refuses the turn-in; a turn-in asking for review then an approval refuses the approval
 (a newer version was handed in); a turn-in asking no one then an approval lands both. An approval
 that commits while a turn-in is in flight reads no feedback request on the newer turn-in, so both
-land: one that commits after the turn-in statement read the answered entry's status (the
-statement locks the root exercise, not that entry), or between the turn-in's entry and its
-feedback request. Where both land, one at a time or in flight, the revision reads turned in
+land: one that commits after the turn-in statement read the revision's approval stamp (the
+statement locks the root exercise, not the entry the revision answers), or between the
+turn-in's entry and its feedback request. Where both land, one at a time or in flight, the revision reads turned in
 (its state's first arm) and the entry it answers approved. That state stays possible, as before
 the door's rule, and its readers stay pinned (`tests/integration/_revision_rig.py`,
 `request_after_approval`).
@@ -256,6 +256,102 @@ The three HTMX-targeted routes (`/api/teaching/review/{uid}/report`,
 `/api/teaching/review/{uid}/revision`, `/api/teaching/review/{uid}/approve`) return
 FastHTML FT components (not JSON) so HTMX can inject inline success/error banners
 into the submission's `#review-result-{uid}` div.
+
+### A Revision Outlives the Entry It Answers (2026-12-08)
+
+A revision answers one entry (`submission_uid`), and its teacher owns it. The entry can be
+deleted after the revision was sent: by its student (`POST /api/user-entries/delete`), by the
+teacher it asks (the student page's row delete, `POST /api/teaching/submissions/{uid}/delete`),
+and by an admin's erasure of the student's account (`hard_delete_user`), which deletes
+everything the student owns. The History page refuses to delete an entry that has feedback, and
+an entry a revision answers has its report from the request on (the one statement writes both). A vault note is never a feedback request (its
+filed copy is), so a vault deletion never takes an entry a revision answers. A delete takes the
+entry, its content and its edges, the report's `REPORT_FOR` among them. It leaves the revision,
+still naming the gone entry, and the report, every later version and every turn-in against the
+revision. The delete doors are as they were.
+
+**The revision's state reads nothing of the entry it answers** (`build_revision_state`):
+
+- **Closed** is the revision's own stamp, `answer_approved_at`. The approval
+  (`UserEntryBackend.approve_and_get_linked_kus`) writes it on every revision whose
+  `submission_uid` names the entry, in the statement that writes `completed`, under the
+  entry's lock (`lock_entry`), with the instant it writes as the entry's `updated_at`. It is
+  node state (`RevisedExercise.NODE_STATE`): the rule reads it, no model field does. An approval
+  refused writes none.
+- **The stamp's one writer.** The approval is the one writer that moves an entry a revision
+  answers to `completed`, and nothing moves such an entry out of it:
+  - the report and the revision request write from `submitted` or `active` only
+    (`REVIEWABLE_ENTRY_STATUSES`);
+  - a revision is written only on a `teacher_review` entry (the request door's detail read
+    refuses any other);
+  - no door changes a `teacher_review` entry's pipeline or status: the JSON upsert refuses a
+    filed submission (400), a vault note is never one, and the update door writes neither;
+  - processing does nothing on a `teacher_review` entry, and the process door refuses a
+    pipeline swap for one;
+  - no door writes a feedback request on an entry of another pipeline.
+
+  So the stamp and the entry's status say the same while the entry stands, and the stamp
+  outlives it.
+- **A later version** is sought by the revision's own exercise (`original_exercise_uid`) and
+  time (`created_at`): an entry of its student on that lineage, handed in after the revision
+  was sent. The revision door reads the revision's exercise from the answered entry's turn-in
+  snapshot (`turn_in_exercise_uid`; a turn-in against a revision snapshots the root). A
+  turn-in's revision number is the highest on its lineage plus one, under the root's lock. So
+  wherever the answered entry stands with its snapshot, this finds what its snapshot and
+  revision number found.
+- **Old data.** Where the answered entry carries no snapshot (written before turn-ins carried
+  one), no later version was ever found through it; the revision's own exercise finds one. On
+  the live graph when this shipped, 0 of 1 revisions read differently.
+
+What a delete leaves:
+
+| Deleted | The revision reads | Why |
+|---|---|---|
+| the entry an approval answered | **closed**; the turn-in door refuses it (`BUSINESS_REVISION_CLOSED`) | the stamp is the revision's |
+| the entry it answers, with a later version standing | **turned in**, resting on the later version | the later version is sought by the revision's exercise |
+| a turn-in against the revision | **to do** (re-opened), unless the approval or another turn-in or later version answers it | nothing that answers the revision exists any more |
+| a later version | **to do** (re-opened), on the same terms | the same |
+
+Deleting the entry a revision still to do answers leaves it to do. Its student can still answer
+it: a turn-in against it, or the exercise handed in afresh. The second now turns it in as a
+later version, as the same hand-in does with the answered entry present; while the later-version
+arm read the answered entry, the revision stayed to do.
+
+Where the approved work is gone, the pages keep the approval and link nothing:
+- the student's line keeps "Your teacher approved your work: there is nothing more to turn in.",
+  on the revision page and in the report page's box;
+- the teacher's line reads "You approved <student>'s work. It has since been deleted."
+
+An approval committed before the stamp existed wrote none. The live graph held no revision
+answering a completed entry when the stamp shipped, so none is backfilled.
+
+**The lock order.** The approval now writes the answering revisions while it holds the entry's
+lock: the entry first, then each revision that answers it. No review, turn-in or delete door
+takes the two in the other order:
+- the turn-in locks the root exercise and writes its edges onto the revision and the root; it
+  writes nothing on the entry the revision answers;
+- the revision request locks its entry and creates a new revision;
+- a delete of an entry locks the entry and the far end of each of its edges. A revision is a far
+  end only of a turn-in's `FULFILLS_REVISED_EXERCISE`, and that turn-in is not the entry the
+  revision answers.
+
+An account erasure (`hard_delete_user`) deletes everything the account owns in one statement,
+in no set order. The student's erasure can lock a revision (the far end of his turn-in against
+it) before the entry it answers; the teacher's can lock her revision before the entry her
+report names. Sent at once with an approval of that entry, the two can deadlock, which the
+approval alone, holding one lock, could not. The server ends one, and the driver sends an
+auto-commit statement a deadlock ended again (ADR-087, amendment 2026-12-05). This case is read
+from the statements, not measured.
+
+`tests/integration/test_revision_outlives_its_answered_entry.py` sends the approval at once with
+a turn-in against the revision, and with the delete of the entry, many times each. Each mix has
+its control, the same mix with the stamp taken out. Neither mix answers a server error, and
+each order leaves its state:
+- with the delete: approval first, the revision is closed and stays closed after the delete;
+  delete first, the approval is refused and the revision is to do;
+- with the turn-in: approval first, the turn-in is refused and the revision is closed;
+  turn-in first, the approval is refused (a newer version was handed in) and the revision is
+  turned in; both landing (the tie, above) leaves it turned in.
 
 ### Teacher Feedback as Markdown File Upload (2026-04-02)
 
