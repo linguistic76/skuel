@@ -4,8 +4,8 @@
 A revision's state (``build_revision_state``) and its standing (``build_revision_standing``)
 are one rule, composed by every reader of it and by the turn-in door's write. Its later-version
 arm asks whether the student handed in a later version of the exercise after the revision was
-sent; it seeks his entries in the answered entry's lineage on the composite it names, from the
-answered entry's revision up, and holds each to his ``OWNS`` edge. This module holds that no
+sent; it seeks his entries in the revision's own lineage (its exercise) on the composite it names,
+and holds each to his ``OWNS`` edge. This module holds that no
 statement composing the rule reads more for the rule as the student owns more that has nothing
 to do with the exercise.
 
@@ -137,8 +137,9 @@ READS_WHAT_HE_OWNS_BESIDE_THE_RULE = frozenset(
     }
 )
 
-#: The rule's place in a statement, by the alias the arm reads the revision through.
-_ANSWERED = re.compile(r"\(answered_entry:Entity:UserEntry \{uid: (\w+)\.submission_uid\}\)")
+#: The rule's place in a statement, by the alias the arm reads the revision through: the arm's
+#: own test of time, which holds however the arm finds a later version.
+_ARM_ON = re.compile(r"datetime\(later_version\.created_at\) > datetime\((\w+)\.created_at\)")
 #: What the rule is replaced by, to read what the statement reads without it.
 _STANDING_TO_DO = "{state: 'to_do', basis: null, entry_uid: null}"
 _STATE_TO_DO = "'to_do'"
@@ -146,7 +147,7 @@ _STATE_TO_DO = "'to_do'"
 
 def without_the_rule(statement: str) -> str:
     """``statement`` with every composition of the rule replaced by the state to do."""
-    aliases = set(_ANSWERED.findall(statement))
+    aliases = set(_ARM_ON.findall(statement))
     assert aliases, statement[:200]
     for alias in aliases:
         statement = statement.replace(build_revision_standing(alias), _STANDING_TO_DO)

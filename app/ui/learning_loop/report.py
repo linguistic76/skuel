@@ -234,7 +234,8 @@ def _revision_box(revision: ReportRevision, standing: RevisionStanding) -> FT:
     state badge, as on its page.
 
     Amber only while something is still to do; no text link is drawn on amber (a line with a
-    link appears only once the revision is turned in, closed, superseded or removed).
+    link appears only once the revision is turned in, closed, superseded or removed). An
+    approval whose work is deleted keeps its line, linking nothing, as on the revision page.
     """
     state = standing["revision_state"]
     removed = not standing["exercise_title"]

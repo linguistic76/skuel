@@ -25,6 +25,7 @@ from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     feedback_requests_subquery,
     in_classroom,
     lock_entry,
+    stamp_answering_revisions,
     superseded_copy_bindings,
 )
 from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
@@ -326,6 +327,22 @@ class _UserEntryAssessmentMixin:
         teacher) is read by this statement: a copy with a newer version the
         teacher can see, filed before it runs, is never approved, whatever an
         earlier read saw.
+
+        With the status it stamps each revision that answers the entry
+        (``stamp_answering_revisions``, read by the revision state rule as
+        closed), so the revision stays closed once the entry is deleted. Locks
+        are taken entry first, then each answering revision. No review,
+        turn-in or delete door takes them the other way: the turn-in locks the
+        root exercise and writes edges onto the revision, never onto the entry
+        it answers; the revision request locks its entry and creates a new
+        revision; a delete of an entry locks the entry and the far ends of its
+        edges, and a revision is a far end only of a turn-in against it, which
+        is not the entry it answers. An account erasure (``hard_delete_user``)
+        deletes everything the account owns in one statement, in no set
+        order, so it can take a revision before the entry it answers: the
+        server ends one of the two, and the driver sends an auto-commit
+        statement a deadlock ended again (ADR-040 § A Revision Outlives the
+        Entry It Answers).
         """
         query = f"""
         MATCH (teacher:User {{uid: $teacher_uid}})
@@ -342,6 +359,8 @@ class _UserEntryAssessmentMixin:
         WHERE locked.status IN $allowed_from_statuses
         SET ku.status = $status,
             ku.updated_at = datetime($now)
+        WITH ku
+        {stamp_answering_revisions("ku")}
         WITH ku
         OPTIONAL MATCH (student:User)-[:{RelationshipName.OWNS.value}]->(ku)
         OPTIONAL MATCH (ku)-[:{RelationshipName.APPLIES_KNOWLEDGE.value}]->(curriculum:Entity:Ku)

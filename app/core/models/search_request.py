@@ -136,7 +136,7 @@ SEARCH_LIMIT_MAX = 200
 #: A revised exercise's state, as the one rule reads it
 #: (``relationship_filter_fragments.build_revision_state``). The `/search` page's Progress
 #: facet sends the first two: still to do, and turned in (by the addressee, against it or as a
-#: later version of the answered entry's exercise).
+#: later version of the revision's exercise).
 REVISION_STATE_TO_DO = "to_do"
 REVISION_STATE_TURNED_IN = "turned_in"
 #: A revision whose answered entry its teacher approved: a card state, under "All" only. No

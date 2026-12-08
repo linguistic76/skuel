@@ -31,6 +31,7 @@ sides read as the same clock.
 from __future__ import annotations
 
 from core.models.enums.neo_labels import NeoLabel
+from core.models.exercises.revised_exercise import ANSWER_APPROVED_AT
 from core.models.relationship_names import RelationshipName
 
 from ._helpers import validate_expression, validate_identifier
@@ -393,6 +394,28 @@ def lock_entry(entry_alias: str) -> str:
     """
     validate_identifier(entry_alias)
     return f"SET {entry_alias}.`_sg_lock` = $lock_token REMOVE {entry_alias}.`_sg_lock`"
+
+
+def stamp_answering_revisions(entry_alias: str) -> str:
+    """Stamp each revision that answers the entry as approved, as one ``CALL`` block.
+
+    Every revised exercise whose ``submission_uid`` names the entry gets
+    ``answer_approved_at = datetime($now)`` (the caller binds ``$now``, the instant it writes
+    as the entry's ``updated_at``). The revision's state rule reads the stamp as closed
+    (``build_revision_state``), so a revision stays closed once the entry it answers is
+    deleted. Composed by the approval after it sets the entry's status, under the entry's
+    lock (``lock_entry``): the entry is locked first, then each revision answering it
+    (``approve_and_get_linked_kus`` names the statements that lock the two). The block
+    returns nothing, so the row it is called on passes through, whether or not a revision
+    answers the entry.
+    """
+    validate_identifier(entry_alias)
+    revision = f"{NeoLabel.ENTITY.value}:{NeoLabel.REVISED_EXERCISE.value}"
+    return (
+        f"CALL ({entry_alias}) {{ "
+        f"MATCH (answering:{revision} {{submission_uid: {entry_alias}.uid}}) "
+        f"SET answering.{ANSWER_APPROVED_AT} = datetime($now) }}"
+    )
 
 
 def superseded_copy_bindings(entry_alias: str) -> str:

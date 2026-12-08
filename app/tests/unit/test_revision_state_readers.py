@@ -127,7 +127,8 @@ class TestEveryReaderComposesTheRule:
         assert f"{build_revision_standing('r')} AS standing" in statement
 
 
-_ARM = re.compile(r"WHEN (EXISTS \{ .*? \}) THEN")
+#: one arm's test, whatever its form (a match, or the revision's own stamp)
+_ARM = re.compile(r"WHEN (.+?) THEN (?:'|\{state:)")
 
 
 class TestTheArmsAreWrittenOnce:

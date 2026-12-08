@@ -158,7 +158,11 @@ if not records:
 **Real-world usage**: `EntryReportBackend.create_report_node()` (`submit_report`, the AI report
 and the journal response — the last two decide no status, take the lock all the same, and two
 of them at once both write), `create_report_and_revised_exercise()` (`request_revision`) and
-`UserEntryBackend.approve_and_get_linked_kus()` (`approve_report`). The status guards
+`UserEntryBackend.approve_and_get_linked_kus()` (`approve_report`), which also stamps each
+revision answering the entry (`answer_approved_at`) after it sets the status, still holding the
+entry's lock: the entry first, then its revisions, an order no review, turn-in or delete door
+reverses (an account erasure, one statement in no set order, can: ADR-040 § A Revision Outlives
+the Entry It Answers). The status guards
 (submitted/active → completed or revision_requested, revision_requested → completed) sit beside
 a second in-write guard: a copy superseded for the reviewing teacher (`SUPERSEDED_COPY`,
 composed over names bound in a WITH) is refused by the same statement.

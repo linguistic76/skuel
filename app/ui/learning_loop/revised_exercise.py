@@ -82,9 +82,21 @@ def _line(kind: str, *parts: Any) -> FT:  # boundary: fasthtml-elements
     return P(*parts, cls=_LINE, data_revision_line=kind)
 
 
+#: the student's line once her teacher approved her work: the state is closed
+APPROVED_SENTENCE = "Your teacher approved your work: there is nothing more to turn in."
+
+
 def student_state_line(standing: RevisionStanding, rests_on: RevisionRestsOn | None) -> FT | None:
-    """What the student's state rests on, linking her own entry. Nothing while it is to do."""
+    """What the student's state rests on, linking her own entry. Nothing while it is to do.
+
+    The approval keeps its sentence once the approved entry is deleted (it is the revision's
+    own stamp) and links nothing. A turn-in or a later version that cannot be read draws no
+    line: deleting either re-opens the revision, so only a delete landing inside the standing's
+    own read leaves one.
+    """
     basis = standing["basis"]
+    if basis is RevisionBasis.APPROVED and rests_on is None:
+        return _line(basis.value, APPROVED_SENTENCE)
     if rests_on is None or basis is None:
         return None
     href = f"/gradebook/{rests_on['uid']}"
@@ -98,10 +110,7 @@ def student_state_line(standing: RevisionStanding, rests_on: RevisionRestsOn | N
                 _link("View it →", href),
             )
         case RevisionBasis.APPROVED:
-            words = (
-                "Your teacher approved your work: there is nothing more to turn in. ",
-                _link("View the approved work →", href),
-            )
+            words = (f"{APPROVED_SENTENCE} ", _link("View the approved work →", href))
         case _:
             assert_never(basis)
     return _line(basis.value, *words)
@@ -115,11 +124,26 @@ def _teacher_state_line(
     Its link opens the entry's review page — only where the entry asks her and she holds the
     teaching role the review page requires; it reads "Review it" while the entry awaits her
     review (the review page's own rule, ``awaits_review``) and "View the work" otherwise.
+
+    An entry that cannot be read is named without a link and without its date: the approved
+    entry once deleted, and a turn-in or a later version deleted inside the standing's own
+    read (deleting either re-opens the revision).
     """
     student = standing["addressee_name"] or "The student"
     basis = standing["basis"]
-    if rests_on is None or basis is None:
+    if basis is None:
         return _line(REVISION_STATE_TO_DO, f"{student} has not turned this in yet.")
+    if rests_on is None:
+        match basis:
+            case RevisionBasis.TURN_IN:
+                gone = f"{student} turned this in."
+            case RevisionBasis.LATER_VERSION:
+                gone = f"{student} turned in a newer version of the exercise."
+            case RevisionBasis.APPROVED:
+                gone = f"You approved {student}'s work. It has since been deleted."
+            case _:
+                assert_never(basis)
+        return _line(basis.value, gone)
     when = format_date(rests_on["created_at"])
     match basis:
         case RevisionBasis.TURN_IN:

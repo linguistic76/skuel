@@ -208,6 +208,21 @@ def test_the_box_carries_the_revision_pages_line(
     assert TO_DO_SENTENCE not in _plain(box)
 
 
+def test_an_approval_whose_work_is_deleted_keeps_its_line_without_a_link() -> None:
+    """Closed is the revision's own stamp, so it stays closed once the approved entry is
+    deleted: the box keeps the revision page's sentence, offers no turn-in and links no entry."""
+    box = _box(_page(standing=_standing("closed", rests_on=None)))
+    line = re.search(r'<p[^>]*data-revision-line="approved"[^>]*>(.*?)</p>', box, re.DOTALL)
+
+    assert line is not None
+    assert _plain(line.group(1)) == (
+        "Your teacher approved your work: there is nothing more to turn in."
+    )
+    assert _underlined(box) == []
+    assert not {SUBMIT_REVISION_LABEL, TURN_IN_AGAIN_LABEL} & set(_labels(box))
+    assert "bg-muted/30" in box[: box.index(">") + 1]
+
+
 def test_a_newer_revision_and_a_removed_exercise_are_said() -> None:
     successor = _box(
         _page(

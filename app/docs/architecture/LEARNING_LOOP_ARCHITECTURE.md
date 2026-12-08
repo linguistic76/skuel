@@ -506,6 +506,7 @@ revision cycle explicitly rather than implicitly.
 - `revision_number` auto-determined per-(exercise, student): `max(existing for the pair) + 1` — never a global per-exercise count (which would number one student's first revision of a shared exercise by the whole classroom's total), and never `len + 1` (which mints duplicate ordinals into gap-numbered chains after deletions), computed by the one writer, the single `create_report_and_revised_exercise` statement, from the student's own revisions (`RevisedExercise(student_uid)`), each asked whether it revises the exercise: the write reads what that student holds, never the exercise's revisions to the rest of the class, and asks the turn-in whether it fulfils the exercise named, found by its uid
 - `feedback_points` carries typed `FeedbackPoint` objects (`FeedbackCategory` + free-text detail) — enables pattern tracking across submissions
 - `expected_modality` and `submission_uid` resolved by the write from the original Exercise and the entry
+- `answer_approved_at` — node state, not a field (`RevisedExercise.NODE_STATE`): the approval's stamp, written on each revision answering the entry it approves by the statement that writes `completed`, under the entry's lock; the state rule's closed arm reads it, so the revision stays closed once that entry is deleted (ADR-040 § A Revision Outlives the Entry It Answers)
 - `parent_entity_uid` set to `report_uid` at creation — the EntryReport is the direct derivation parent. Mirror of the `RESPONDS_TO_REPORT` graph edge; makes the chain Python-model-readable without a graph query.
 
 **Graph relationships:**
@@ -516,7 +517,8 @@ revision cycle explicitly rather than implicitly.
     parent_entity_uid: '...',       // = report_uid — derivation chain mirror
     submission_uid: '...',
     student_uid: '...',
-    revision_number: 2
+    revision_number: 2,
+    answer_approved_at: datetime    // node state: the approval of the entry it answers
 })
 (re)-[:RESPONDS_TO_REPORT]->(feedback:Entity:EntryReport)
 (re)-[:REVISES_EXERCISE]->(exercise:Entity:Exercise)
@@ -567,9 +569,10 @@ its by-uid read (the owner or the addressee, `OWNER_OR_ADDRESSEE`, ADR-085 §2),
 list (`my-revisions`, `list_for_student`), and `pending_revised_exercises` on UserContext (read
 by `SUBMISSION_STATS_QUERY`, beside the MEGA-QUERY), which `get_ready_to_work_on_today()`
 surfaces at Priority 2.3. Each of those reads seeks the schema manager's
-`RevisedExercise(student_uid)` index, as the revision page's newer-revision lookup and the
-queue's *Waiting for resubmit* view seek `RevisedExercise(submission_uid)` (the entry a revision
-answers): none reads every revision on the platform. The exchange thread and the report page
+`RevisedExercise(student_uid)` index, as the revision page's newer-revision lookup, the
+queue's *Waiting for resubmit* view and the approval's stamp seek
+`RevisedExercise(submission_uid)` (the entry a revision answers): none reads every revision on
+the platform. The exchange thread and the report page
 reach it through the student's own entry and report: the thread expands from the entries it
 holds to their reports, and from those reports to the revisions answering them. The gate
 before a teacher's thread (`exchange_authority`: the student in her classroom, or a feedback
@@ -584,9 +587,12 @@ revision page's standing read is 1,953 where it would be 1,376. That pattern gro
 with every request any student files with her. The `/search` page finds it when its Type is "Revised
 exercises": the list of every revision its reader may read (the teacher's own too), each card
 naming its state — to do; turned in (the student's own turn-in against it, or a later version
-of the answered entry's exercise handed in after it); closed (the entry it answers is approved:
-its teacher accepted the work instead of waiting for a resubmission) — the last two read through
-the entry the revision answers — and a Progress control narrowing to "To do" or "Turned in"
+of the revision's exercise handed in after it was sent, sought by the revision's own
+`original_exercise_uid` and `created_at`); closed (the revision's own stamp,
+`answer_approved_at`, which the approval writes on each revision answering the entry it
+approves: its teacher accepted the work instead of waiting for a resubmission) — none read
+through the entry the revision answers, so a revision's state outlives that entry's delete
+(ADR-040 § A Revision Outlives the Entry It Answers) — and a Progress control narrowing to "To do" or "Turned in"
 ([SEARCH_ARCHITECTURE § Revised exercises on `/search`](SEARCH_ARCHITECTURE.md#revised-exercises-on-search)).
 
 **A revision's state is one rule** (`build_revision_state`), read in each reader's own statement
@@ -596,8 +602,8 @@ keeps an entry only while the revision answering it is still to do, and the revi
 (`/revised-exercises/detail`), whose standing read composes `build_revision_standing` — the
 same arms, yielding the state word and the entry the winning arm matched — so the page
 names the state in the card's words for its reader (`REVISION_BADGE`) and links the turn-in,
-the newer version or the approved work that state rests on, and the newer revision sent on
-that turn-in. It offers the student the turn-in the state allows (none once closed, once a newer
+the newer version or the approved work that state rests on (approved work since deleted is
+named, not linked), and the newer revision sent on that turn-in. It offers the student the turn-in the state allows (none once closed, once a newer
 revision was sent, or once the exercise is removed) and the teacher none
 ([ROUTE_MAP § `/gradebook`](../ui/ROUTE_MAP.md#gradebook)); once the exercise is removed it names
 no state. The turn-in door admits exactly what the page offers: its write composes the same reads

@@ -3936,7 +3936,9 @@ class RevisionStanding(TypedDict):
 
     ``revision_state`` / ``basis`` are the one rule's word and winning arm
     (``build_revision_standing``; the read turns the stored word into ``RevisionBasis`` and
-    refuses any other); ``rests_on`` the entry that arm matched. ``exercise_title``
+    refuses any other); ``rests_on`` the entry that arm rests on, null when it cannot be read:
+    the approved entry once deleted (the state stays closed, the approval being the revision's
+    own stamp), or a turn-in or later version deleted inside this read. ``exercise_title``
     is the live exercise's title, null once it is removed; ``last_title`` the answered entry's
     turn-in snapshot, else the newest snapshot in the student's exchange. ``owner_role`` is the
     owner's stored role. ``newer_revision`` is the newest revision sent on ``rests_on``.

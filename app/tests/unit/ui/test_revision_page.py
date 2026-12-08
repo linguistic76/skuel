@@ -37,6 +37,8 @@ from ui.teaching.forms import awaits_review, render_review_actions
 
 BASIS = {"to_do": None, "turned_in": RevisionBasis.TURN_IN, "closed": RevisionBasis.APPROVED}
 STATES = tuple(BASIS)
+#: the pages a state line's link opens: the student's entry, the teacher's review of it
+_ENTRY_PAGES = ("/gradebook/", "/teaching/review/")
 
 
 # boundary: a revision's fields, any of them overridden per test
@@ -265,6 +267,38 @@ def test_a_turn_in_that_asks_no_one_is_named_without_a_link() -> None:
 
     assert _line(markup) == "Lee turned this in on 01 Dec 2026, without asking you for a review."
     assert not [href for _label, href in _links(markup) if href.startswith("/teaching/review/")]
+
+
+#: (basis, the student's line, the teacher's line) where the entry the state rests on cannot be
+#: read: the approved entry once deleted (the approval is the revision's own stamp, so the state
+#: stays closed); a turn-in or a later version only when the entry is deleted between the
+#: standing's read and the read of the entry, since deleting either re-opens the revision.
+UNREAD = [
+    (
+        RevisionBasis.APPROVED,
+        "Your teacher approved your work: there is nothing more to turn in.",
+        "You approved Lee's work. It has since been deleted.",
+    ),
+    (RevisionBasis.TURN_IN, None, "Lee turned this in."),
+    (RevisionBasis.LATER_VERSION, None, "Lee turned in a newer version of the exercise."),
+]
+
+
+@pytest.mark.parametrize(("basis", "student", "teacher"), UNREAD)
+def test_a_line_whose_entry_cannot_be_read_keeps_its_state_and_links_nothing(
+    basis: RevisionBasis, student: str | None, teacher: str
+) -> None:
+    state = "closed" if basis is RevisionBasis.APPROVED else "turned_in"
+    standing = _standing(state, basis=basis, rests_on=None)
+
+    for by_owner, words in ((False, student), (True, teacher)):
+        markup = _page(standing, by_owner=by_owner)
+        kind = re.search(r'<p[^>]*data-revision-line="(\w+)"', markup)
+
+        assert _line(markup) == words
+        assert (kind.group(1) if kind else None) == (None if words is None else basis.value)
+        opens = [href for _label, href in _links(markup) if href.startswith(_ENTRY_PAGES)]
+        assert opens == []
 
 
 @pytest.mark.parametrize("status", [s.value for s in EntityStatus])
