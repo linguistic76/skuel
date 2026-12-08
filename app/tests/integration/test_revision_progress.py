@@ -39,9 +39,10 @@ R15   S11    T2    sent back to back with R14
 S12's entry is ``revision_requested`` with no revision answering it (no door writes one; the
 fixture sets the status on a turned-in entry). Other students' later versions of EX1 never
 close R2. X is a member with nothing; T3 a teacher who sent nothing. After every turn-in T's
-classroom takes S3, S4, S7, S8, S10 and S12, so their student pages open. R2's and R9's states
-are ones the turn-in door does not make; the writers below its rule write them
-(``_revision_rig``).
+classroom takes S3, S4, S7, S8, S10 and S12, so their student pages open. The writers below
+the turn-in door's rule write R2's and R9's cases (``_revision_rig``): R2's, the sender's own
+turn-in, the door does not make; R9's order is the tie (its state, turned in on an approved
+entry, a turn-in asking no one and then the approval also make).
 """
 
 from __future__ import annotations

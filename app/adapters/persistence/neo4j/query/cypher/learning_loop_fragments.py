@@ -30,12 +30,10 @@ sides read as the same clock.
 
 from __future__ import annotations
 
-import re
-
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 
-from ._helpers import validate_identifier
+from ._helpers import validate_expression, validate_identifier
 
 
 def build_review_standing_subquery(entity_alias: str = "entity") -> str:
@@ -171,12 +169,8 @@ def in_exchange(entry_alias: str, exercise_expr: str) -> str:
     page's standing read.
     """
     validate_identifier(entry_alias, context="entry alias")
-    if not _EXPRESSION.fullmatch(exercise_expr):
-        raise ValueError(f"in_exchange: not a parameter or a property: {exercise_expr!r}")
+    validate_expression(exercise_expr, context="exercise expression")
     return f"{entry_alias}.turn_in_exercise_uid = {exercise_expr}"
-
-
-_EXPRESSION = re.compile(r"\$[A-Za-z_]\w*|[A-Za-z_]\w*\.[A-Za-z_]\w*")
 
 
 def feedback_requests_subquery(teacher_alias: str, entry_alias: str) -> str:

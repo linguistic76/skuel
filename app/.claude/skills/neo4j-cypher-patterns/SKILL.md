@@ -274,13 +274,17 @@ All DDL is idempotent (`IF NOT EXISTS`) — safe on every startup.
 
 **Naming an index in a read.** While a composite holds few entries, the planner may scan it
 whole for every row instead of seeking it. Where a read runs once per row and must seek (the
-supersede rule's three lineage reads, `SUPERSEDED_COPY`), name the index:
+supersede rule's three lineage reads, `SUPERSEDED_COPY`, and the revision state's
+later-version arm, `build_revision_state`), name the index:
 `USING INDEX SEEK n:Label(a, b)` (`USING INDEX` alone still admits a scan). A server without
-the index answers the same rows, reading more; a hint inside an `EXISTS` draws no notification
-(one in the statement's own `MATCH` draws `HintedIndexNotFound`), so no server reports an unmet
-hint. Two tests hold the hints to an index: each names a declared index
-(`tests/unit/adapters/test_supersede_index_declarations.py`), and each read's plan seeks it
-(`tests/integration/test_student_page_queue_reads_cost.py`).
+the index answers the same rows, reading more; a hint inside an `EXISTS` or a `COLLECT` draws no
+notification (one in the statement's own `MATCH` draws `HintedIndexNotFound`), so no server
+reports an unmet hint. Each hint names a declared index
+(`tests/unit/adapters/test_supersede_index_declarations.py`, both rules). The supersede reads'
+plans seek it (`tests/integration/test_student_page_queue_reads_cost.py`); the revision rule is
+evaluated inside an expression, where no operator of the plan shows its seek, so its readers
+are held to reading no more for it as the student owns more outside the lineage
+(`tests/integration/test_revision_rule_reads_cost.py`).
 
 ## Best Practices
 

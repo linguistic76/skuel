@@ -87,7 +87,8 @@ CREATE INDEX interaction_source_entity_uid_idx IF NOT EXISTS FOR (n:Interaction)
 CREATE INDEX entity_type_idx IF NOT EXISTS FOR (n:Entity) ON (n.entity_type);
 
 // Composite indexes (6 — hot query paths; the last three, a student's copies in one lineage,
-// are what the supersede rule SUPERSEDED_COPY seeks)
+// are what the supersede rule SUPERSEDED_COPY seeks, and the first of those three is what the
+// revision state's later-version arm, build_revision_state, seeks)
 CREATE INDEX task_user_status_idx IF NOT EXISTS FOR (n:Task) ON (n.user_uid, n.status);
 CREATE INDEX goal_user_status_idx IF NOT EXISTS FOR (n:Goal) ON (n.user_uid, n.status);
 CREATE INDEX entity_user_type_idx IF NOT EXISTS FOR (n:Entity) ON (n.user_uid, n.entity_type);

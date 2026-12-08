@@ -163,8 +163,24 @@ class TestTheFragments:
         rule = build_revision_state("r")
 
         assert "datetime(later_version.created_at) > datetime(r.created_at)" in rule
-        assert "(:User {uid: r.student_uid})-[:OWNS]->(later_version:Entity:UserEntry)" in rule
-        assert "later_version.turn_in_exercise_uid = answered_entry.turn_in_exercise_uid" in rule
+        assert "later_version.turn_in_revision > answered_entry.turn_in_revision" in rule
+
+    def test_a_later_version_is_sought_by_its_student_and_lineage_and_held_to_his_owns_edge(
+        self,
+    ) -> None:
+        """Sought by the student's uid and the answered entry's turn-in snapshot on the composite
+        the hint names, then held to the student's ``OWNS`` edge, read between the two bound
+        nodes: the text names no expand to it from everything he owns."""
+        rule = build_revision_state("r")
+
+        assert (
+            "MATCH (later_version:Entity:UserEntry {user_uid: r.student_uid, "
+            "turn_in_exercise_uid: answered_entry.turn_in_exercise_uid}) "
+            "USING INDEX SEEK later_version:UserEntry(user_uid, turn_in_exercise_uid, "
+            "turn_in_revision) "
+        ) in rule
+        assert "EXISTS { (:User {uid: r.student_uid})-[:OWNS]->(later_version) }" in rule
+        assert "-[:OWNS]->(later_version:" not in rule
 
     def test_the_rule_s_alias_is_the_callers_and_is_checked(self) -> None:
         rule = build_revision_state("r")

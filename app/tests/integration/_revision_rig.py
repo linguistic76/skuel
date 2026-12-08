@@ -5,14 +5,18 @@
 page's one door (``POST /api/teaching/review/{entry}/revision``) and answers its uid, read
 back through the report it responds to.
 
-Two states the doors do not make, but the graph can hold, are written by the production
-writers below the door's rule, in an order the doors allow:
+Two cases a test cannot write through the doors one at a time are written by the production
+writers below the door's rule:
 
 - ``request_after_approval``: a turn-in against a revision whose node is written while the
   revision is open, the approval of the entry it answers landing next, its feedback request
-  last: the tie the turn-in door leaves to its two statements;
-- ``turn_in_as_its_sender``: the teacher who sent a revision turning in against it, written
-  by the turn-in statement itself, which the reference claim check stands in front of.
+  last: the tie the turn-in door leaves to its two statements, which the doors make when an
+  approval commits while a turn-in is in flight. The state it leaves (the revision turned in,
+  the entry it answers approved) the doors also make one at a time: a turn-in asking no one,
+  then the approval;
+- ``turn_in_as_its_sender``: the teacher who sent a revision turning in against it, a state
+  the doors do not make: written by the turn-in statement itself, which the reference claim
+  check stands in front of.
 """
 
 from __future__ import annotations

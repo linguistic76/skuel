@@ -28,10 +28,10 @@ from its door's service call with the backend answering no row. Each is then pla
 profiled (a writer in a write transaction rolled back) before and after each of two steps of
 Sam's own requests to T2 on EX2: one lineage, and in no lineage T's reads ask about (each of
 T's list reads holds Sam's pending request on EX4, so each asks the check of a row of his). None
-of T's reads, single-row or list, nor any writer, reads more (the Waiting reads and the revision
-page are not measured so: beside the check they read every node the student owns, in the
-revision state's later-version arm), and T2's review page of the copy before Sam's newest on EX2
-reads no more as his copies there grow. At the last size, where the plan holds the check's
+of T's reads, single-row or list, nor any writer, reads more (the revision page is not measured
+so: beside the check it reads from every node the student owns, in its exchange gates and its
+last-title fallback), and T2's review page of the copy before Sam's newest on EX2 reads no more
+as his copies there grow. At the last size, where the plan holds the check's
 operators, each of its three reads seeks the composite it names; in no plan does an operator
 seek the newer copies by another index, scan them or walk to them from the student's ``OWNS``
 edges.
@@ -418,17 +418,11 @@ CHECK_SOURCES = (
 #: Where the plan evaluates the check as an expression: no operator of it in the profile.
 CHECK_AS_EXPRESSION = frozenset({"the dashboard, T", "the revision page, Sam on R13"})
 
-#: Statements that also read every node the student owns, outside the check: the revision
-#: state's later-version arm (``build_revision_state``), in the Waiting reads and the revision
-#: page's standing. They grow with his entries whatever the check reads, so they are held by
-#: the plan's leaves and the site count, not by growth.
-READS_EVERYTHING_HE_OWNS = frozenset(
-    {
-        "the queue's Waiting view, T",
-        "the student page, T on Sam: Revision Requested",
-        "the revision page, Sam on R13",
-    }
-)
+#: Statements that also read from every node the student owns, outside the check: the revision
+#: page's standing read, whose exchange gates and last-title fallback read from his ``OWNS``
+#: edges. It grows with his entries whatever the check reads, so it is held by the plan's
+#: leaves and the site count, not by growth.
+READS_EVERYTHING_HE_OWNS = frozenset({"the revision page, Sam on R13"})
 
 #: The sources profiled before and after each step of Sam's requests to T2.
 OUTSIDE_SOURCES = tuple(name for name in CHECK_SOURCES if name not in READS_EVERYTHING_HE_OWNS)

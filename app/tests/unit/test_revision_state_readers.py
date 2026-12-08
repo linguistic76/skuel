@@ -15,6 +15,8 @@ graph half — what each reader reads, per case — is pinned in
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+from functools import partial
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -35,12 +37,21 @@ from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments impor
     build_relationship_filter_fragments,
     build_revision_standing,
     build_revision_state,
+    build_revision_successor,
+    build_turn_in_standing,
 )
 from adapters.persistence.neo4j.user_context_queries import SUBMISSION_STATS_QUERY
 from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.learning_enums import RevisionBasis
 from core.models.relationship_filters import RelationshipFilters
 from core.utils.result_simplified import Result
+
+#: The builders that interpolate a caller's expression, each with its alias already given.
+_TAKES_AN_EXPRESSION: dict[str, Callable[[str], str]] = {
+    "in_exchange": partial(in_exchange, "e"),
+    "build_revision_successor": partial(build_revision_successor, "r"),
+    "build_turn_in_standing": partial(build_turn_in_standing, "r"),
+}
 
 
 class _Statements:
@@ -212,10 +223,30 @@ class TestTheExchangeRulesAreComposed:
 
         assert result.is_error
 
-    @pytest.mark.parametrize("expression", ["$x) OR true //", "r.a OR 1=1", "", "a.b.c"])
-    def test_in_exchange_takes_a_parameter_or_a_property_only(self, expression: str) -> None:
+    @pytest.mark.parametrize("builder", list(_TAKES_AN_EXPRESSION))
+    @pytest.mark.parametrize(
+        "expression",
+        ["$x) OR true //", "r.a OR 1=1", "", "a.b.c", "x}) DETACH DELETE (y", "$a.b", "r.a "],
+    )
+    def test_a_builder_takes_a_parameter_or_a_property_only(
+        self, builder: str, expression: str
+    ) -> None:
         with pytest.raises(ValueError, match="not a parameter or a property"):
-            in_exchange("e", expression)
+            _TAKES_AN_EXPRESSION[builder](expression)
+
+    @pytest.mark.parametrize("builder", list(_TAKES_AN_EXPRESSION))
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "$exercise_uid",
+            "$turn_in_owner_uid",
+            "turn_in_standing.entry_uid",
+            "rests_on.uid",
+            "r.original_exercise_uid",
+        ],
+    )
+    def test_a_builder_takes_what_its_callers_pass(self, builder: str, expression: str) -> None:
+        assert expression in _TAKES_AN_EXPRESSION[builder](expression)
 
 
 class TestThePendingRevisionsOrder:
