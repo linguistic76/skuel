@@ -112,7 +112,6 @@ class _SchedulingMixin:
         Returns:
             Result with list of created event instances
         """
-        from dataclasses import replace
         from datetime import timedelta
 
         from core.models.event.event import Event as EventModel
@@ -174,9 +173,7 @@ class _SchedulingMixin:
             dto.recurrence_parent_uid = request.event_uid  # Link to template
 
             # Through the domain's create door, so its create rules (the span) hold here.
-            create_result = await self.core.create(
-                replace(EventModel.from_dto(dto), contributes_to_goal_uids=())
-            )
+            create_result = await self.core.create(EventModel.from_dto(dto))
             if create_result.is_error:
                 return Result.fail(create_result)
             created_events.append(create_result.value)

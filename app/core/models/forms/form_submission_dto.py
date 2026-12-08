@@ -7,7 +7,6 @@ Mutable DTO extending UserOwnedDTO with form submission fields.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -52,19 +51,12 @@ class FormSubmissionDTO(UserOwnedDTO):
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> FormSubmissionDTO:
         """Create DTO from dictionary (from database)."""
-        from core.models.dto_helpers import dto_from_dict
-
-        # Pre-parse form_data from JSON string
-        raw_data = data.get("form_data")
-        if isinstance(raw_data, str):
-            try:
-                data["form_data"] = json.loads(raw_data)
-            except json.JSONDecodeError, TypeError:
-                data["form_data"] = None
+        from core.models.dto_helpers import dto_from_dict, read_json_text
 
         return dto_from_dict(
             cls,
             data,
+            field_readers={"form_data": read_json_text},
             enum_fields=enum_fields_for(
                 "entity_type", "status", "domain", "visibility", "priority"
             ),

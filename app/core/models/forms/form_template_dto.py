@@ -7,7 +7,6 @@ Mutable DTO extending EntityDTO with form-specific fields.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -51,19 +50,12 @@ class FormTemplateDTO(EntityDTO):
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> FormTemplateDTO:
         """Create DTO from dictionary (from database)."""
-        from core.models.dto_helpers import dto_from_dict
-
-        # Pre-parse form_schema from JSON string
-        raw_schema = data.get("form_schema")
-        if isinstance(raw_schema, str):
-            try:
-                data["form_schema"] = json.loads(raw_schema)
-            except json.JSONDecodeError, TypeError:
-                data["form_schema"] = None
+        from core.models.dto_helpers import dto_from_dict, read_json_text
 
         return dto_from_dict(
             cls,
             data,
+            field_readers={"form_schema": read_json_text},
             enum_fields=enum_fields_for("entity_type", "status", "domain"),
             datetime_fields=["created_at", "updated_at"],
             list_fields=["tags"],

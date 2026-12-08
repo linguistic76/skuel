@@ -22,6 +22,8 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
+import pytest
+
 # Test extracted utilities
 from core.utils.decorators import requires_graph_intelligence, with_error_handling
 from core.utils.dto_converters import to_domain_model, to_domain_models
@@ -374,8 +376,14 @@ class TestDTOConverters:
         assert model.title == "Test DTO"
         assert model.count == 99
 
-    def test_to_domain_model_from_object_with_dict(self):
-        """to_domain_model converts object with __dict__ to domain model."""
+    def test_to_domain_model_returns_a_domain_model_as_it_is(self):
+        """to_domain_model returns a domain model as the same object."""
+        model = MockDomainModel(uid="test_3", title="Test Model", count=77)
+
+        assert to_domain_model(model, MockDTO, MockDomainModel) is model
+
+    def test_to_domain_model_refuses_an_object_that_is_no_model_dto_or_dict(self):
+        """to_domain_model reads no attributes off an unknown object."""
 
         class ObjectWithDict:
             def __init__(self):
@@ -383,13 +391,8 @@ class TestDTOConverters:
                 self.title = "Test Object"
                 self.count = 77
 
-        obj = ObjectWithDict()
-        model = to_domain_model(obj, MockDTO, MockDomainModel)
-
-        assert isinstance(model, MockDomainModel)
-        assert model.uid == "test_3"
-        assert model.title == "Test Object"
-        assert model.count == 77
+        with pytest.raises(TypeError, match="not ObjectWithDict"):
+            to_domain_model(ObjectWithDict(), MockDTO, MockDomainModel)
 
     def test_to_domain_models_batch_conversion(self):
         """to_domain_models converts list of dicts to domain models."""

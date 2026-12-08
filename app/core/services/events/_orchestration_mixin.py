@@ -348,9 +348,7 @@ class _OrchestrationMixin:
         # habit link rides on the entity, so the primitive admits it, writes
         # REINFORCES_HABIT, and only then announces the event.
         create_result = await self.core.create(
-            replace(
-                Event.from_dto(dto), reinforces_habit_uid=habit_uid, contributes_to_goal_uids=()
-            )
+            replace(Event.from_dto(dto), reinforces_habit_uid=habit_uid)
         )
         if create_result.is_error:
             return Result.fail(create_result)

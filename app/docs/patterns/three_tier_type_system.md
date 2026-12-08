@@ -1,6 +1,6 @@
 ---
 title: Three-Tier Type System
-updated: 2026-11-27
+updated: 2026-12-08
 category: patterns
 related_skills:
 - python
@@ -248,6 +248,8 @@ EntityDTO (~18 fields)
 ```
 
 Every domain has its own DTO. `Entity.from_dto` resolves a DTO to its leaf model class through `ENTITY_TYPE_CLASS_MAP` (`core/models/entity_types.py`). A DTO's `from_dict` reads each field it types as an enum as that enum, through the slice of `ENUM_FIELD_TYPES` it names; `tests/unit/models/test_enum_named_fields.py` holds that for every DTO.
+
+The converters leave their inputs as they found them: `to_domain_model` returns a domain model as the same object and refuses a value that is no model, DTO or dict; `from_dict` parses its own copy of the dictionary it is given (a field held in a stored form of its own — JSON text, a template offset — is named in `field_readers`); `from_dto` passes only the fields the DTO carries, so a field it lacks takes its declared default. `tests/unit/models/test_converters_leave_inputs_alone.py` holds all three for every type in `ENTITY_TYPE_CLASS_MAP`.
 
 ## Tier 1: Pydantic Request Models (External)
 
