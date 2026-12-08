@@ -29,6 +29,7 @@ import pytest
 from adapters.infrastructure.event_bus import InMemoryEventBus
 from adapters.persistence.neo4j.neo4j_schema_manager import Neo4jSchemaManager
 from adapters.persistence.neo4j.session_backend import SessionBackend
+from adapters.persistence.neo4j_adapter import Neo4jAdapter
 from core.config.unified_config import UnifiedConfig
 from core.services.ingestion.unified_ingestion_service import UnifiedIngestionService
 from core.utils.result_simplified import Result
@@ -300,14 +301,12 @@ class _NoDatabaseDriver:
         return None
 
 
-class _FakeNeo4jAdapter:
-    """Minimal GraphPort-shaped adapter: compose only calls get_driver() on it."""
+class _FakeNeo4jAdapter(Neo4jAdapter):
+    """A Neo4jAdapter that never connects: ``get_driver()`` answers the double it holds."""
 
     def __init__(self, driver: _NoDatabaseDriver) -> None:
-        self._driver = driver
-
-    def get_driver(self) -> _NoDatabaseDriver:
-        return self._driver
+        super().__init__()
+        self.driver = driver
 
 
 class _FakeConnection:

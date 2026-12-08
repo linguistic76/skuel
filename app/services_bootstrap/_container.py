@@ -123,13 +123,14 @@ class Services:
     # ACTIVITY DOMAINS (6) - All use facade pattern with embedded intelligence
     # Created by _create_activity_services(), access intelligence via .intelligence
     # Concrete types: facade service IS the contract — no parallel protocol needed.
+    # Required: the only fields without a default; both tiers compose all six.
     # ========================================================================
-    tasks: TasksService | None = None
-    goals: GoalsService | None = None
-    habits: HabitsService | None = None
-    events: EventsService | None = None
-    choices: ChoicesService | None = None
-    principles: PrinciplesService | None = None
+    tasks: TasksService
+    goals: GoalsService
+    habits: HabitsService
+    events: EventsService
+    choices: ChoicesService
+    principles: PrinciplesService
 
     # ========================================================================
     # FINANCE (1) - NOT an Activity Domain (standalone facade)

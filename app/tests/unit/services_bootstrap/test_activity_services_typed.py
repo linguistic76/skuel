@@ -4,15 +4,19 @@
 ``ActivityServices`` — one key per Activity Domain, each naming the facade built
 under it — and a function that takes the set as ``activity_services`` names that
 type, so a read of ``activity_services["goals"]`` is checked as a ``GoalsService``.
+The ``Services`` container holds the six as its required fields: a container
+cannot be built without one, and a read of ``services.goals`` is never ``None``.
 
 Annotations are read from source: the facade and port names are
 ``TYPE_CHECKING``-only where they are declared.
 """
 
 import ast
+import dataclasses
 from pathlib import Path
 
 from core.services.activity_services import ActivityServices
+from services_bootstrap._container import Services
 
 APP = Path(__file__).resolve().parents[3]
 FACTORY = APP / "services_bootstrap" / "_activity_services.py"
@@ -106,3 +110,12 @@ def test_every_function_handed_the_set_names_its_type() -> None:
                         weak.append(f"{path.relative_to(APP)}:{node.lineno} {node.name}")
     assert seen, "the sweep found no function that takes the set"
     assert weak == []
+
+
+def test_the_container_requires_exactly_the_six_facades() -> None:
+    required = {
+        field.name
+        for field in dataclasses.fields(Services)
+        if field.default is dataclasses.MISSING and field.default_factory is dataclasses.MISSING
+    }
+    assert required == set(ActivityServices.__required_keys__)

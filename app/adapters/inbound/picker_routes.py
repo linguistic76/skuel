@@ -106,17 +106,15 @@ def _resolve_search_service(
     services: Services, entity_type: EntityType
 ) -> DomainSearchOperations[Any] | None:
     """Map an activity ``EntityType`` to its domain search service."""
-    facade = {
-        EntityType.TASK: services.tasks,
-        EntityType.GOAL: services.goals,
-        EntityType.HABIT: services.habits,
-        EntityType.EVENT: services.events,
-        EntityType.CHOICE: services.choices,
-        EntityType.PRINCIPLE: services.principles,
-    }.get(entity_type)
-    if facade is None:
-        return None
-    return facade.search
+    search_services: dict[EntityType, DomainSearchOperations[Any]] = {
+        EntityType.TASK: services.tasks.search,
+        EntityType.GOAL: services.goals.search,
+        EntityType.HABIT: services.habits.search,
+        EntityType.EVENT: services.events.search,
+        EntityType.CHOICE: services.choices.search,
+        EntityType.PRINCIPLE: services.principles.search,
+    }
+    return search_services.get(entity_type)
 
 
 async def _build_exclusion_set(

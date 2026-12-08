@@ -95,8 +95,8 @@ def create_self_checkin_routes(
     services: Services,
 ) -> None:
     """Wire the self check-in page + results fragment."""
-    if not (services and services.tasks and services.events and services.choices and services.user):
-        logger.warning("Self check-in routes skipped: required services unavailable")
+    if not services.user:
+        logger.warning("Self check-in routes skipped: user service unavailable")
         return
     user_service = services.user
 

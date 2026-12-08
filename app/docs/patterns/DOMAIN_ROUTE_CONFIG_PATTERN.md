@@ -1,6 +1,6 @@
 ---
 title: Domain Route Configuration Pattern
-updated: 2026-11-02
+updated: 2026-12-08
 category: patterns
 related_skills:
 - fasthtml
@@ -860,24 +860,19 @@ ORCHESTRATION_CONFIG = DomainRouteConfig(
 def create_orchestration_routes(rt, services):
     register_domain_routes(rt, services, ORCHESTRATION_CONFIG)
 
-    if services and services.goal_task_generator and services.user:
+    if services.goal_task_generator and services.user:
         create_goal_task_bulk_routes(rt, services.goal_task_generator, services.user)
 
-    if services and services.habit_event_scheduler:
+    if services.habit_event_scheduler:
         create_habit_event_routes(rt, services.habit_event_scheduler, services.habits)
 
-    if services and services.goals:
-        create_goals_intelligence_routes(rt, services.goals.intelligence, services.goals)
-
-    if services and services.principles:
-        create_principle_alignment_routes(
-            rt, services.principles, services.goals, services.habits
-        )
+    create_goals_intelligence_routes(rt, services.goals.intelligence, services.goals)
+    create_principle_alignment_routes(rt, services.principles, services.goals, services.habits)
 ```
 
 **Key features:**
 - **Four extension factories** beyond the primary — the largest Multi-Factory in the codebase
-- Each extension factory is independently guarded: if its service is unavailable, only that group is skipped
+- The two extensions built on an orchestrator (`goal_task_generator`, `habit_event_scheduler`) are independently guarded: if that orchestrator is unavailable, only its group is skipped. The goals and principles extensions always register — the six activity facades are required fields on `Services`
 - **A factory whose routes take a goal or habit uid is handed the facade that owner-verifies it** (`OwnershipVerifier`) and refuses to register without one — every such route runs `verify_entity_ownership` before the service behind it reads the uid, so another user's uid is answered as a missing one
 - The three routes that write (`POST /goals/generate-tasks`, `POST /goals/generate-tasks-all`, `POST /habits/schedule-events`) are POST behind `@csrf_protected`; the eleven reads are GET
 - All 14 endpoints share a single bootstrap call (`create_orchestration_routes(rt, services)`)
