@@ -29,13 +29,18 @@ St    T approved v1                                                   nothing   
 Rf    t1 turned in against the revision; then T's approval refused    nothing       turned in
 ====  ==============================================================  ============  ===========
 
-Then the approval at once with what can race it, many times each: a turn-in against the
-revision, and the delete of the entry it answers. Each mix has its control: the same mix with
-the stamp taken out of the approval's statement. The stamp adds no server error, and decides
-what each order leaves: approval first, the revision is closed and stays closed after the
-delete; delete first, the approval is refused and the revision is to do. The control shows the
-instrument sees the stamp: without it an approval that landed is read as to do once the entry
-is deleted, and the turn-in door refuses nothing.
+Then the approval with what can race it: a turn-in against the revision, and the delete of the
+entry it answers. Each mix has its control: the same rounds with the stamp taken out of the
+approval's statement.
+
+- One after the other, each order leaves its state. Approval then delete: closed, and to do
+  without the stamp. Delete then approval: the approval is refused, to do. Approval then turn-in:
+  the turn-in is refused and the revision closed, and without the stamp the turn-in lands.
+  Turn-in then approval: the approval is refused (a newer version was handed in), turned in.
+- At once, the second request held back a little, not at all, or the first: no round answers a
+  server error, its two answers agree with each other and with the state it leaves, and that
+  state is one an order leaves (or both landing, for the turn-in). No round is required to have
+  sampled a given order.
 """
 
 from __future__ import annotations
@@ -43,7 +48,6 @@ from __future__ import annotations
 import asyncio
 import html
 import re
-from collections import Counter
 from contextlib import AsyncExitStack
 from typing import TYPE_CHECKING, Any
 
@@ -166,8 +170,10 @@ APPROVED = "Submission approved."
 #: how many times each mix is sent at once, per arm
 SENDS = 12
 #: how long one request of a pair waits before it is sent (seconds; negative: the approval
-#: waits), so that both orders are sampled
+#: waits), so that either order can come first; no round requires one
 OFFSETS = (0.0, 0.03, -0.03, 0.0, 0.01, -0.01)
+#: rounds per order and arm, one request awaited before the other is sent
+ROUNDS_IN_ORDER = 2
 
 
 class World:
@@ -472,7 +478,7 @@ async def test_a_refused_approval_stamps_nothing(world: World) -> None:
 
 
 # ============================================================================
-# 3. The approval at once with what can race it
+# 3. The approval with what can race it: one after the other, and at once
 # ============================================================================
 
 
@@ -518,97 +524,136 @@ async def _round(w: World, who: str) -> tuple[str, str]:
     return entry, await send_revision(w.driver, w.clients["T"], entry, f"{MARK} {who}")
 
 
-@pytest.mark.parametrize("arm", ["stamp", "control"])
-async def test_an_approval_and_the_delete_of_its_entry_at_once(world: World, arm: str) -> None:
-    w, who = world, AT_ONCE[("delete", arm)]
-    outcomes: Counter[str] = Counter()
-    with pytest.MonkeyPatch.context() as patch:
-        taken = (
-            _without_the_stamp(w.services.teacher_review.user_entry_backend, patch)
-            if arm == "control"
-            else []
-        )
-        for i in range(SENDS):
-            entry, revision = await _round(w, who)
-            deleter = "ST"[i % 2]
-            approved, deleted = await _paired(
-                w.approve(entry), w.delete(deleter, who, entry), OFFSETS[i % len(OFFSETS)]
-            )
-            assert approved.status_code < 500 and deleted.status_code < 500, (
-                approved.text[:300],
-                deleted.text[:300],
-            )
-            assert deleted.status_code == 200, deleted.text
-            assert not await _run(w.driver, "MATCH (e {uid: $u}) RETURN e", u=entry)
-            landed = APPROVED in approved.text
-            if not landed:
-                words = html.unescape(approved.text)
-                assert any(why in words for why in APPROVAL_OF_A_DELETED_ENTRY), words[:300]
-            state = await w.state(revision)
-            outcomes[f"{'approval' if landed else 'delete'} first: {state}"] += 1
-
-    if arm == "stamp":
-        assert set(outcomes) == {"approval first: closed", "delete first: to_do"}, outcomes
-    else:
-        # without the stamp, an approval that landed is lost with the entry it approved
-        assert taken, "the control took no stamp out"
-        assert set(outcomes) == {"approval first: to_do", "delete first: to_do"}, outcomes
+def _other(
+    w: World, mix: str, who: str, entry: str, revision: str, i: int, key: str
+) -> Awaitable[httpx.Response]:
+    """The request that races the approval: the delete of its entry (round ``i`` even, the
+    student's door; odd, the teacher's), or a turn-in against the revision asking for review."""
+    if mix == "delete":
+        return w.delete("ST"[i % 2], who, entry)
+    return w.clients[who].post(
+        "/api/user-entries/upload",
+        files={"file": (f"{key}.md", f"{MARK} {who} {key}".encode(), "text/markdown")},
+        data={
+            "fulfills_exercise_uid": revision,
+            "pipeline": "teacher_review",
+            "audience": "teachers",
+        },
+    )
 
 
-@pytest.mark.parametrize("arm", ["stamp", "control"])
-async def test_an_approval_and_a_turn_in_against_the_revision_at_once(
-    world: World, arm: str
+#: (mix, the request sent first, arm) -> (the approval lands, the other request's status, the
+#: revision's state): one awaited before the other is sent, so each order is the one asked for
+IN_ORDER = {
+    ("delete", "approval", "stamp"): (True, 200, "closed"),
+    ("delete", "approval", "control"): (True, 200, "to_do"),
+    ("delete", "other", "stamp"): (False, 200, "to_do"),
+    ("delete", "other", "control"): (False, 200, "to_do"),
+    ("turn-in", "approval", "stamp"): (True, 422, "closed"),
+    ("turn-in", "approval", "control"): (True, 201, "turned_in"),
+    ("turn-in", "other", "stamp"): (False, 201, "turned_in"),
+    ("turn-in", "other", "control"): (False, 201, "turned_in"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(("mix", "first", "arm"), list(IN_ORDER))
+async def test_one_after_the_other_each_order_leaves_its_state(
+    world: World, mix: str, first: str, arm: str
 ) -> None:
-    w, who = world, AT_ONCE[("turn-in", arm)]
-    outcomes: Counter[str] = Counter()
+    """Approval then delete: closed, and to do without the stamp. Delete then approval: the
+    approval refused, to do. Approval then turn-in: the turn-in refused and the revision closed,
+    and the turn-in landing without the stamp. Turn-in then approval: the approval refused (a
+    newer version was handed in), turned in."""
+    w, who = world, AT_ONCE[(mix, arm)]
+    lands, status, state = IN_ORDER[(mix, first, arm)]
     with pytest.MonkeyPatch.context() as patch:
         taken = (
             _without_the_stamp(w.services.teacher_review.user_entry_backend, patch)
             if arm == "control"
             else []
         )
+        for i in range(ROUNDS_IN_ORDER):
+            entry, revision = await _round(w, who)
+            key = f"in-order-{first}-{i}"
+            if first == "approval":
+                approved = await w.approve(entry)
+                other = await _other(w, mix, who, entry, revision, i, key)
+            else:
+                other = await _other(w, mix, who, entry, revision, i, key)
+                approved = await w.approve(entry)
+            words = html.unescape(approved.text)
+
+            assert approved.status_code < 500, words[:300]
+            assert (APPROVED in words) is lands, words[:300]
+            if not lands:
+                refusals = APPROVAL_OF_A_DELETED_ENTRY if mix == "delete" else APPROVAL_REFUSED
+                assert any(why in words for why in refusals), words[:300]
+            assert other.status_code == status, other.text[:300]
+            if status == 422:
+                assert other.json()["code"] == "BUSINESS_REVISION_CLOSED", other.text
+            if mix == "delete":
+                assert not await _run(w.driver, "MATCH (e {uid: $u}) RETURN e", u=entry)
+            assert await w.state(revision) == state
+
+    if arm == "control" and first == "approval":
+        assert taken, "the control took no stamp out"
+
+
+#: (mix, arm) -> what an at-once round may leave: which write came first, and the state
+AT_ONCE_LEAVES = {
+    ("delete", "stamp"): {"approval first: closed", "delete first: to_do"},
+    ("delete", "control"): {"approval first: to_do", "delete first: to_do"},
+    ("turn-in", "stamp"): {
+        "approval first: closed", "turn-in first: turned_in", "both landed: turned_in"
+    },
+    ("turn-in", "control"): {"turn-in first: turned_in", "both landed: turned_in"},
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("arm", ["stamp", "control"])
+@pytest.mark.parametrize("mix", ["delete", "turn-in"])
+async def test_at_once_each_round_answers_no_server_error_and_leaves_what_an_order_leaves(
+    world: World, mix: str, arm: str
+) -> None:
+    """Whatever order the schedule gives: no server error, the two answers agree with each other
+    and with the state the round leaves, and that state is one an order leaves. Without the
+    stamp no round is closed and the turn-in door refuses nothing."""
+    w, who = world, AT_ONCE[(mix, arm)]
+    with pytest.MonkeyPatch.context() as patch:
+        if arm == "control":
+            _without_the_stamp(w.services.teacher_review.user_entry_backend, patch)
         for i in range(SENDS):
             entry, revision = await _round(w, who)
-            approved, turned = await _paired(
+            approved, other = await _paired(
                 w.approve(entry),
-                w.clients[who].post(
-                    "/api/user-entries/upload",
-                    files={"file": (f"t{i}.md", f"{MARK} t{i}".encode(), "text/markdown")},
-                    data={
-                        "fulfills_exercise_uid": revision,
-                        "pipeline": "teacher_review",
-                        "audience": "teachers",
-                    },
-                ),
+                _other(w, mix, who, entry, revision, i, f"at-once-{i}"),
                 OFFSETS[i % len(OFFSETS)],
             )
-            assert approved.status_code < 500 and turned.status_code < 500, (
-                approved.text[:300],
-                turned.text[:300],
-            )
-            landed = APPROVED in approved.text
-            if turned.status_code == 422:
-                assert landed and turned.json()["code"] == "BUSINESS_REVISION_CLOSED", turned.text
-            else:
-                assert turned.status_code == 201, turned.text
-            if not landed:
-                assert any(why in html.unescape(approved.text) for why in APPROVAL_REFUSED), (
-                    approved.text[:300]
-                )
-            first = (
-                "approval first" if turned.status_code == 422
-                else "both landed" if landed
-                else "turn-in first"
-            )  # fmt: skip
-            outcomes[f"{first}: {await w.state(revision)}"] += 1
+            words = html.unescape(approved.text)
 
-    if arm == "stamp":
-        assert outcomes["approval first: closed"] and outcomes["turn-in first: turned_in"], outcomes
-        assert set(outcomes) <= {
-            "approval first: closed", "turn-in first: turned_in", "both landed: turned_in"
-        }, outcomes  # fmt: skip
-    else:
-        # without the stamp the turn-in door refuses nothing: closed is the stamp alone
-        assert taken, "the control took no stamp out"
-        assert "approval first: closed" not in outcomes, outcomes
-        assert set(outcomes) <= {"turn-in first: turned_in", "both landed: turned_in"}, outcomes
+            assert approved.status_code < 500 and other.status_code < 500, (
+                i,
+                words[:300],
+                other.text[:300],
+            )
+            landed = APPROVED in words
+            if mix == "delete":
+                assert other.status_code == 200, other.text
+                assert not await _run(w.driver, "MATCH (e {uid: $u}) RETURN e", u=entry)
+                if not landed:
+                    assert any(why in words for why in APPROVAL_OF_A_DELETED_ENTRY), words[:300]
+                first = "approval first" if landed else "delete first"
+            else:
+                if other.status_code == 422:
+                    assert landed and other.json()["code"] == "BUSINESS_REVISION_CLOSED", other.text
+                else:
+                    assert other.status_code == 201, other.text
+                if not landed:
+                    assert any(why in words for why in APPROVAL_REFUSED), words[:300]
+                first = (
+                    "approval first" if other.status_code == 422
+                    else "both landed" if landed
+                    else "turn-in first"
+                )  # fmt: skip
+            outcome = f"{first}: {await w.state(revision)}"
+            assert outcome in AT_ONCE_LEAVES[(mix, arm)], (i, outcome)

@@ -343,15 +343,19 @@ approval alone, holding one lock, could not. The server ends one, and the driver
 auto-commit statement a deadlock ended again (ADR-087, amendment 2026-12-05). This case is read
 from the statements, not measured.
 
-`tests/integration/test_revision_outlives_its_answered_entry.py` sends the approval at once with
-a turn-in against the revision, and with the delete of the entry, many times each. Each mix has
-its control, the same mix with the stamp taken out. Neither mix answers a server error, and
-each order leaves its state:
-- with the delete: approval first, the revision is closed and stays closed after the delete;
-  delete first, the approval is refused and the revision is to do;
-- with the turn-in: approval first, the turn-in is refused and the revision is closed;
-  turn-in first, the approval is refused (a newer version was handed in) and the revision is
-  turned in; both landing (the tie, above) leaves it turned in.
+`tests/integration/test_revision_outlives_its_answered_entry.py` sends the approval with a
+turn-in against the revision, and with the delete of the entry: one after the other in each
+order, and at once many times. Each mix has its control, the same rounds with the stamp taken
+out. One after the other, each order leaves its state:
+- with the delete: approval first, the revision is closed and stays closed after the delete
+  (to do without the stamp); delete first, the approval is refused and the revision is to do;
+- with the turn-in: approval first, the turn-in is refused and the revision is closed (without
+  the stamp the turn-in lands); turn-in first, the approval is refused (a newer version was
+  handed in) and the revision is turned in.
+
+At once, no round answers a server error, and each leaves a state one order leaves, or, for the
+turn-in, both landing (the tie, above), which leaves it turned in. No at-once round is required
+to have sampled a given order.
 
 ### Teacher Feedback as Markdown File Upload (2026-04-02)
 
