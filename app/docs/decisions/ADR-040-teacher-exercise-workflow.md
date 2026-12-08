@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-07
+updated: 2026-12-08
 related_skills: [learning-loop]
 ---
 
@@ -247,9 +247,10 @@ a turn-in refuses the turn-in; a turn-in asking for review then an approval refu
 that commits while a turn-in is in flight reads no feedback request on the newer turn-in, so both
 land: one that commits after the turn-in statement read the answered entry's status (the
 statement locks the root exercise, not that entry), or between the turn-in's entry and its
-feedback request. The revision then reads turned in (its state's first arm) and the entry it
-answers approved. That state stays possible, as before the door's rule, and its readers stay
-pinned (`tests/integration/_revision_rig.py`, `request_after_approval`).
+feedback request. Where both land, one at a time or in flight, the revision reads turned in
+(its state's first arm) and the entry it answers approved. That state stays possible, as before
+the door's rule, and its readers stay pinned (`tests/integration/_revision_rig.py`,
+`request_after_approval`).
 
 The three HTMX-targeted routes (`/api/teaching/review/{uid}/report`,
 `/api/teaching/review/{uid}/revision`, `/api/teaching/review/{uid}/approve`) return

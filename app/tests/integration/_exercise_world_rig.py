@@ -36,8 +36,10 @@ C22   Dee     EX1   T's revision R16, then an AI report on the same turn-in
 C23   T       EX1   the exercise's teacher: her own turn-in against R2
 ====  ======  ====  ===========================================================================
 
-C16 and C23 are states the turn-in door does not make and the graph can hold; the
-production writers below the door's rule write them (``_revision_rig``).
+The production writers below the door's rule write C16 and C23 (``_revision_rig``): C16's
+order is the tie, an approval committing while the turn-in is in flight (its state, a revision
+turned in on an approved entry, the doors also make one at a time: a turn-in asking no one, then
+the approval); C23 is a turn-in the turn-in door does not make, the sender's own.
 """
 
 from __future__ import annotations

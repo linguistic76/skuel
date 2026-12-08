@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-12-07
+updated: 2026-12-08
 status: current
 category: architecture
 tags:
@@ -814,15 +814,23 @@ that turn-in asks; **closed** — the entry the revision answers (`submission_ui
 addressee owns a later version of the same exercise (the answered entry's
 `turn_in_exercise_uid`, a higher `turn_in_revision`) handed in after the revision was sent (its
 `created_at`, an ISO string, later than the revision's zoned datetime, both read through
-`datetime()`); otherwise **to do**. A turn-in against it reads turned in even when the entry it
-answers is approved, since that arm comes first; the turn-in door refuses one sent after an
-approval, so the state stands only where an approval landed while a turn-in was in flight
-(ADR-040 § Turning In Against a Revision, the tie) or in data written before the door's rule. A
-later version after an approval reads closed; a version handed in before the revision was sent
-does not answer it. Anyone else's turn-in never counts: the turn-in door refuses everyone but
-the addressee (`SharingBackend.query_user_can_use_exercise`), yet an entry of the teacher's own
-can stand in the graph, and the row's `_graph_context.submissions` then lists it; the
-card never reads it. The state is read in the search's own statement
+`datetime()`); otherwise **to do**. The later version is sought by the addressee's uid and that
+snapshot on the composite `user_entry_user_lineage_revision_idx`, from the answered entry's
+revision up, the read naming the index (`USING INDEX SEEK`), and each one found is held to his
+`OWNS` edge: the arm reads his entries in that lineage, not everything he owns
+(`tests/integration/test_revision_rule_reads_cost.py` holds each text that composes the rule,
+the turn-in statement included, to reading no more for it as he owns more outside that
+lineage). A turn-in
+against it reads turned in even when the entry it answers is approved, since that arm comes
+first. The turn-in door refuses one sent after an approval, but the state stands where a
+turn-in asking no one is followed by an approval (it is no feedback request, so the approval's
+check for a newer version handed in does not count it), where an approval lands while a turn-in
+is in flight (ADR-040 § Turning In Against a Revision, the tie), and in data written before the
+door's rule. A later version after an approval reads closed; a version handed in before the
+revision was sent does not answer it. Anyone else's turn-in never counts: the turn-in door
+refuses everyone but the addressee (`SharingBackend.query_user_can_use_exercise`), yet an entry
+of the teacher's own can stand in the graph, and the row's `_graph_context.submissions` then
+lists it; the card never reads it. The state is read in the search's own statement
 (`RevisedExerciseBackend._faceted_row_facts`, returned as `row_facts` with the two names and
 carried to the page as `_row_facts`), and none is stored: every revision is written `draft`.
 
@@ -844,7 +852,8 @@ yet."; a search with no query text never quotes one ("No results found"). A fail
 search answers "Search error: …" (a search that names one kind answers its failure).
 Pinned by `tests/integration/test_search_page_revisions.py` (the teacher's own turn-in
 seeded), `tests/integration/test_revision_progress.py` (every case of the rule, each reader,
-the Waiting view) and `tests/unit/test_search_page_revisions.py`.
+the Waiting view), `tests/integration/test_revision_rule_reads_cost.py` (what the rule reads)
+and `tests/unit/test_search_page_revisions.py`.
 
 ### The search page's address
 

@@ -104,6 +104,7 @@ from .learning_enums import (
     RevisionTurnIn,
     SELCategory,
     SubstanceBand,
+    TurnInRefusal,
 )
 
 # Life path enums
@@ -202,6 +203,7 @@ __all__ = [
     "AssessmentOutcome",
     "RevisionBasis",
     "RevisionTurnIn",
+    "TurnInRefusal",
     "AnalyticsDomain",
     "AnalyticsPeriod",
     "CacheStrategy",

@@ -36,7 +36,7 @@ from core.models.search_request import (
     REVISION_STATE_TURNED_IN,
 )
 
-from ._helpers import CURRICULUM_COMPOSITION_EDGES, validate_identifier
+from ._helpers import CURRICULUM_COMPOSITION_EDGES, validate_expression, validate_identifier
 
 if TYPE_CHECKING:
     from core.models.relationship_filters import RelationshipFilters
@@ -166,10 +166,25 @@ class _RevisionArm(NamedTuple):
 
 
 def _revision_arms(entity_alias: str) -> tuple[_RevisionArm, ...]:
-    """The rule's arms, in order — written here once and composed by both builders below."""
+    """The rule's arms, in order — written here once and composed by both builders below.
+
+    The later-version arm seeks the student's entries by his uid and the answered entry's
+    turn-in snapshot on the composite it names (``USING INDEX SEEK``, the supersede rule's
+    lineage composite: ``user_entry_user_lineage_revision_idx``), from the answered entry's
+    revision up, and holds each to his ``OWNS`` edge, read between the two bound nodes: it reads
+    his entries in that lineage, not every node he owns. A server without the index answers
+    the same by another plan and says nothing (a hint inside an ``EXISTS`` or a ``COLLECT``
+    that names no index draws no notification), so ``test_supersede_index_declarations.py`` holds
+    the hint to a declared index, and ``test_revision_rule_reads_cost.py`` holds each text that
+    composes the rule to reading no more for it as he owns more outside that lineage. It rests on
+    ``user_uid`` naming the entry's one ``OWNS`` owner (ADR-086), which the doors that write a
+    UserEntry keep (``test_user_entry_doors_name_their_owner.py``): an entry he owns whose
+    ``user_uid`` names someone else is not found.
+    """
     a = entity_alias
     entry_label = f"{NeoLabel.ENTITY.value}:{NeoLabel.USER_ENTRY.value}"
     answered = f"MATCH (answered_entry:{entry_label} {{uid: {a}.submission_uid}})"
+    owns = RelationshipName.OWNS.value
     return (
         _RevisionArm(
             REVISION_STATE_TURNED_IN,
@@ -189,10 +204,12 @@ def _revision_arms(entity_alias: str) -> tuple[_RevisionArm, ...]:
             REVISION_STATE_TURNED_IN,
             RevisionBasis.LATER_VERSION,
             f"{answered} "
-            f"MATCH (:User {{uid: {a}.student_uid}})-[:{RelationshipName.OWNS.value}]->(later_version:{entry_label}) "
-            "WHERE later_version.turn_in_exercise_uid = answered_entry.turn_in_exercise_uid "
-            "AND later_version.turn_in_revision > answered_entry.turn_in_revision "
-            f"AND datetime(later_version.created_at) > datetime({a}.created_at)",
+            f"MATCH (later_version:{entry_label} "
+            f"{{user_uid: {a}.student_uid, turn_in_exercise_uid: answered_entry.turn_in_exercise_uid}}) "
+            "USING INDEX SEEK later_version:UserEntry(user_uid, turn_in_exercise_uid, turn_in_revision) "
+            "WHERE later_version.turn_in_revision > answered_entry.turn_in_revision "
+            f"AND datetime(later_version.created_at) > datetime({a}.created_at) "
+            f"AND EXISTS {{ (:User {{uid: {a}.student_uid}})-[:{owns}]->(later_version) }}",
             "later_version",
             True,
         ),
@@ -228,17 +245,20 @@ def build_revision_state(entity_alias: str = "entity") -> str:
       ``revision_requested`` only the approve door writes that, its teacher accepting the
       work instead of a resubmission;
     - ``turned_in`` — its addressee handed in a later version of the same exercise after it
-      was sent: an entry on the answered entry's turn-in snapshot (``turn_in_exercise_uid``)
-      with a higher ``turn_in_revision`` and a ``created_at`` after the revision's (an
-      entry's stamp is an ISO string, a revision's a native datetime: both sides are read
-      through ``datetime()``), whatever reviewer, if any, it asks;
+      was sent: an entry of his on the answered entry's turn-in snapshot
+      (``turn_in_exercise_uid``) with a higher ``turn_in_revision`` and a ``created_at`` after
+      the revision's (an entry's stamp is an ISO string, a revision's a native datetime: both
+      sides are read through ``datetime()``), whatever reviewer, if any, it asks — sought in
+      that lineage, not among everything he owns (``_revision_arms``);
     - ``to_do`` — none of these.
 
     A turn-in against it reads ``turned_in`` even when the entry it answers is approved, since
-    that arm comes first; the turn-in door refuses one sent after an approval, so the state
-    stands only where an approval landed while a turn-in was in flight (ADR-040 § Turning In
-    Against a Revision, the tie) or in data written before the door's rule. A later version
-    after the approval reads ``closed``. The entity must be bound to a revision.
+    that arm comes first. The turn-in door refuses one sent after an approval, but the state
+    stands where a turn-in asking no one is followed by an approval (it is no feedback request,
+    so the approval's check for a newer version handed in does not count it), where an
+    approval lands while a turn-in is in flight (ADR-040 § Turning In Against a Revision, the
+    tie), and in data written before the door's rule. A later version after the approval reads
+    ``closed``. The entity must be bound to a revision.
     """
     validate_identifier(entity_alias, context="entity alias")
     arms = " ".join(
@@ -295,11 +315,13 @@ def build_revision_successor(entity_alias: str, rests_on_uid: str) -> str:
 
     ``{uid, revision_number}`` of the newest revision whose ``submission_uid`` is
     ``rests_on_uid`` (an expression for the entry ``build_revision_standing`` rests the state
-    on), the revision itself left out; null when none was sent, and a null uid matches none.
+    on: a parameter or a property, anything else refused), the revision itself left out; null
+    when none was sent, and a null uid matches none.
     The revision page names it (``newer_revision``) and offers no turn-in while it stands; the
     turn-in door refuses one (``build_turn_in_refusal``).
     """
     validate_identifier(entity_alias, context="entity alias")
+    validate_expression(rests_on_uid, context="rests-on expression")
     label = f"{NeoLabel.ENTITY.value}:{NeoLabel.REVISED_EXERCISE.value}"
     return (
         f"COLLECT {{ MATCH (successor:{label} {{submission_uid: {rests_on_uid}}}) "
@@ -312,11 +334,13 @@ def build_revision_successor(entity_alias: str, rests_on_uid: str) -> str:
 def build_turn_in_standing(entity_alias: str, student_uid: str) -> str:
     """A revision's standing (``build_revision_standing``) for the student it is addressed to.
 
-    Null unless the entity is a revised exercise and ``student_uid`` (an expression) is its
-    ``student_uid``: the turn-in door asks the revision page's rule for its addressee alone,
-    and anyone else's turn-in is the claim check's to refuse.
+    Null unless the entity is a revised exercise and ``student_uid`` (an expression: a parameter
+    or a property, anything else refused) is its ``student_uid``: the turn-in door asks the
+    revision page's rule for its addressee alone, and anyone else's turn-in is the claim check's
+    to refuse.
     """
     validate_identifier(entity_alias, context="entity alias")
+    validate_expression(student_uid, context="student expression")
     return (
         f"CASE WHEN {entity_alias}.entity_type = '{EntityType.REVISED_EXERCISE.value}' "
         f"AND {entity_alias}.student_uid = {student_uid} "

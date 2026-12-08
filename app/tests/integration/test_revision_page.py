@@ -32,8 +32,10 @@ R14   S2     D     S2 turned in against it for review; D is later demoted to mem
 ====  =====  ====  ===============================================================================
 
 T2 is another teacher and X a member; neither may read a revision of T's. A is the admin who
-changes D's role. R2's and R9's states are ones the turn-in door does not make; the writers
-below its rule write them (``_revision_rig``).
+changes D's role. The writers below the turn-in door's rule write R2's and R9's cases
+(``_revision_rig``): R2's, the sender's own turn-in, the door does not make; R9's order is the
+tie (its state, turned in on an approved entry, a turn-in asking no one and then the approval
+also make).
 """
 
 from __future__ import annotations

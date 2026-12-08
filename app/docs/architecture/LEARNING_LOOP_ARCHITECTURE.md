@@ -1,6 +1,6 @@
 ---
 title: Four-Phase Learning Loop
-updated: 2026-12-07
+updated: 2026-12-08
 status: current
 category: architecture
 related:
@@ -580,7 +580,7 @@ is measured: the question costs what the student owns, most for a student who ow
 entries and filed none with this teacher. Asked by another teacher about a student with forty
 revision cycles of his own with someone else, it reads 691 db hits where a pattern entered
 from her requests would read 48; where he filed with her before those forty cycles, the
-revision page's standing read is 2,701 where it would be 2,124. That pattern grows instead
+revision page's standing read is 1,953 where it would be 1,376. That pattern grows instead
 with every request any student files with her. The `/search` page finds it when its Type is "Revised
 exercises": the list of every revision its reader may read (the teacher's own too), each card
 naming its state — to do; turned in (the student's own turn-in against it, or a later version
@@ -608,8 +608,9 @@ the same standing read, the same badge and lines, and the same turn-in from the 
 both pages call (`student_turn_in`), so the box and the page it links cannot disagree; the
 report's owner read reaches the revision through its `RESPONDS_TO_REPORT` edge. So the student's to-do, the
 daily plan and the teacher's Waiting view cannot disagree on a revision: an approval closes one
-(the review page's Approve "accept[s] the work as it stands and close[s] the loop"), and the
-student's next work on the exercise, whatever reviewer it asks, turns one in. The write also creates a `SHARES_WITH {role: 'student'}` from the student to the
+the student has not turned in against (the review page's Approve "accept[s] the work as it
+stands and close[s] the loop"; a turn-in against it comes first in the rule: ADR-040 § Turning
+In Against a Revision, the tie), and the student's next work on the exercise, whatever reviewer it asks, turns one in. The write also creates a `SHARES_WITH {role: 'student'}` from the student to the
 RevisedExercise, and no read consults it: the Shared page lists user entries and form submissions
 only (ADR-088 §1), and no search or by-uid read of a revision consults a share link.
 `/api/revised-exercises/for-student` scopes results to revisions owned by the requesting teacher.

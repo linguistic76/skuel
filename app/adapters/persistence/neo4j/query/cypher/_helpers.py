@@ -59,6 +59,16 @@ def validate_identifier(name: str, context: str = "field") -> None:
         raise ValueError(f"Invalid {context} name: {name!r}")
 
 
+_PARAMETER_OR_PROPERTY_RE = re.compile(r"\$[A-Za-z_]\w*|[A-Za-z_]\w*\.[A-Za-z_]\w*")
+
+
+def validate_expression(expression: str, context: str = "expression") -> None:
+    """Raise ValueError unless ``expression`` is a parameter (``$name``) or a property
+    (``alias.key``): the two shapes a builder interpolates where its caller names a value."""
+    if not _PARAMETER_OR_PROPERTY_RE.fullmatch(expression):
+        raise ValueError(f"Invalid {context}: not a parameter or a property: {expression!r}")
+
+
 def convert_value_for_neo4j(value: Any) -> Any:
     """
     Convert Python value to Neo4j-compatible value during query parameter binding.
@@ -151,6 +161,7 @@ __all__ = [
     "convert_value_for_neo4j",
     "get_filterable_fields",
     "get_supported_operators",
+    "validate_expression",
     "validate_identifier",
     "validate_label",
 ]
