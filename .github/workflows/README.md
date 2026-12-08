@@ -18,9 +18,8 @@ This directory holds SKUEL's CI. It also documents the **two AI reviewers**
 | **Generate Metrics** | Job in `ci.yml` | This repo | ✅ status check (skipped on PRs) | Push to `main` only |
 | **Kody** (`kody-ai[bot]`) | Kodus AI code review | **`kodus-config.yml`** (repo root) + app.kodus.io | ✅ "Code Review Skipped" check when not summoned; "Code Review Completed" check (conclusion `success`) **+ a PR review only on findings** (CHANGES_REQUESTED) when summoned — a clean run posts NO review object; the check-run success is its verdict signal | **On-demand only** — `@kody start-review`, first review and follow-ups (auto-review toggle OFF, 2026-05-25). The file is ignored unless the repo's `kodusConfigFileOverridesWebPreferences` is ON in app.kodus.io — see the dashboard steps below. |
 | **Codex review** (`app/scripts/request_codex_review.sh`) | The Codex CLI on the development laptop — the business workspace's top model at reasoning `max` | The script (model and effort named once) + **`AGENTS.md`**, read by the reviewer from the PR's own tree | ⚠️ **One PR comment per head — NOT a status check** (marked `<!-- codex-cli-review head=<sha> … -->`) | **On demand, one review per head** — run from the laptop: `app/scripts/request_codex_review.sh <PR#>` |
-| **Hosted Codex reviewer** (`chatgpt-codex-connector[bot]`) | OpenAI's GitHub connector | Dashboard | PR reviews/comments | **Not used.** Auto-review OFF; it answers any mention of its handle on a PR — a second review nobody reads (see below). Do not write one. |
+| **Hosted Codex reviewer** (`chatgpt-codex-connector[bot]`) | OpenAI's GitHub connector | GitHub → Settings → Applications | Nothing | **Switched off for this repo (2026-12-08).** It posts nothing; a mention of its handle requests no review (see below). Older PRs carry its comments. |
 | **Codex Review Gate** | `codex-gate.yml` (commit status) | This repo | ✅ status check (**required**) | **Two-tier:** (1) **Python files changed** → RED until `codex-considered` label applied; (2) **docs/tooling only** → RED only while a Codex verdict comment (the marker above) is on the PR and not yet considered. Cleared on a new commit or a change of base. See below. |
-| **Strip Codex Footer** | `strip-codex-footer.yml` | This repo | Nothing — edits Codex's own summary comments in place (no status check) | Every PR comment authored by `chatgpt-codex-connector[bot]` — removes the boilerplate "About Codex in GitHub" `<details>` footer. See below. |
 
 ### ⚠️ Codex does not appear in `gh pr checks`
 
@@ -210,12 +209,11 @@ anything else. **AGENTS.md § Triggering a review** is the contract.
 ### A hand-posted `@codex review`
 
 Don't — and don't write the handle anywhere in a PR's body or comments, even in a code
-span. The hosted reviewer (`chatgpt-codex-connector[bot]`, auto-review OFF) answers any
-mention: a second review, on a model nobody chose, that the script never reads and the
-gate does not count (or, with no cloud environment, a request to create one). The review
-script's comment puts a zero-width space after every `@`, so a verdict that quotes the
-handle summons nothing. `strip-codex-footer.yml` still
-de-boilerplates what it posts. Whether to disconnect the hosted reviewer is Mike's call.
+span. It requests no review: the hosted reviewer (`chatgpt-codex-connector[bot]`) is
+switched off for this repo (2026-12-08), the gate does not count a mention, and an `@`
+handle notifies whoever holds that login. The Codex review is the laptop's CLI run. The
+review script's comment puts a zero-width space after every `@`, so a verdict that
+quotes a handle notifies no one.
 
 ## Codex Review Gate (`codex-gate.yml`) — mandatory on Python PRs, on a posted review for docs/tooling
 
@@ -271,27 +269,6 @@ audit trail, not an unbreakable lock — fitting "truth rests with Claude, who c
 it." Set `enforce_admins=true` for a hard lock (also blocks legitimate bypasses,
 e.g. a Kody billing failure).
 
-## `strip-codex-footer.yml` — de-boilerplate Codex summaries
-
-Every Codex review summary ends with the same collapsed `<details>` block
-("Your team has set up Codex to review pull requests in this repo… Reviews are
-triggered when you …") — byte-identical on every summary regardless of the
-account's settings, with no OpenAI toggle to disable it. Collapsed for humans,
-but ~700 chars of repeated noise for every agent reading PR conversations via
-the API. This workflow fires on each PR comment authored by
-`chatgpt-codex-connector[bot]` and edits the comment in place, removing just
-that block.
-
-The hosted reviewer posts only when its handle is mentioned on a PR (which the docs
-say never to do); the review script never reads what it posts. What the strip
-deliberately leaves alone: the verdict line, the `**Reviewed commit:**` line, and
-inline review comments (their one-line "Useful? React with 👍 / 👎." footer).
-It cannot loop: it triggers on `created` only, and a stripped comment no longer
-contains the marker. It cannot affect the Codex Review Gate: `codex-gate.yml`
-counts only *User*-authored comments whose first line is the review script's
-`<!-- codex-cli-review head=<sha> ` marker. The pre-edit body remains in the comment's
-edit-history dropdown.
-
 ## Verifying / re-enabling a reviewer
 
 **Codex:** `codex debug models` must list the model the script names, with the effort it
@@ -346,17 +323,17 @@ gh api -X PUT repos/linguistic76/skuel/branches/main/protection \
 
 ## One-time dashboard steps (cannot live in the repo)
 
-- **Hosted Codex reviewer:** auto-review is **OFF** (2026-05-25). At
-  `chatgpt.com/codex/cloud/settings/code-review`: the "Personal auto review preferences"
-  toggle is **off**, and `linguistic76/skuel`'s "Auto code review" = **"Follow personal
-  preferences"** (→ off). (The "Personal Review Trigger Preference" dropdown only picks
-  *when* auto-review fires — On PR open / On every push / Smart Trigger — it has **no
-  "off" option**, so it is *not* the switch; the personal toggle + per-repo setting are.)
-  The hosted reviewer therefore answers **only** a mention of its handle on a PR (a
-  hand-posted `@codex review`, or the handle anywhere in a PR body or comment) — which
-  the docs say never to write: the Codex review is the laptop's CLI run
-  (`app/scripts/request_codex_review.sh`). Keep auto-review OFF; whether to disconnect
-  the hosted reviewer altogether is Mike's call.
+- **Hosted Codex reviewer:** **switched off for this repo** on GitHub (2026-12-08;
+  Settings → Applications → Installed GitHub Apps → ChatGPT Codex Connector). It posts
+  nothing here, and a mention of its handle requests no review. The Codex review is the
+  laptop's CLI run (`app/scripts/request_codex_review.sh`), which runs with connected
+  apps off and does not use that connector. Its own dashboard
+  (`chatgpt.com/codex/cloud/settings/code-review`) matters only if the connector is given
+  this repo again; auto-review is **OFF** there (2026-05-25): the "Personal auto review
+  preferences" toggle is **off**, and `linguistic76/skuel`'s "Auto code review" =
+  **"Follow personal preferences"** (→ off). (The "Personal Review Trigger Preference"
+  dropdown only picks *when* auto-review fires — it has **no "off" option**, so it is
+  *not* the switch; the personal toggle + per-repo setting are.)
 - **Kodus:** four dashboard steps at `app.kodus.io`:
   1. ensure a **BYOK** LLM key is configured (Kody can't review without it);
   2. **auto-review is OFF** (2026-05-25) via the **"enable automatic code review"**

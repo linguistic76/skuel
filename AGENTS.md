@@ -90,10 +90,10 @@ invariants — keep comments focused on real, high-priority risks.
   PR comment** whose first line is the marker `<!-- codex-cli-review head=<sha> … -->`;
   a clean verdict is labeled by the script.
 - **Do not post `@codex review`** — nor write the handle anywhere in a PR's body or
-  comments, even in a code span: the hosted Codex reviewer (`chatgpt-codex-connector`)
-  answers any mention, with a second review, on a model nobody chose, that no script
-  reads and the gate ignores. Whether to disconnect it is Mike's call (its dashboard,
-  `chatgpt.com/codex/cloud/settings/code-review`, where auto-review is OFF).
+  comments, even in a code span. It requests no review: the hosted Codex reviewer
+  (`chatgpt-codex-connector`) is switched off for this repo (2026-12-08), no script
+  reads a mention and the gate ignores it, and an `@` handle notifies whoever holds
+  that login.
 - **Codex is ADVISORY — not authoritative.** Treat its findings as input; Claude /
   the LLM arbitrates what is actually correct (consider, then accept *or reject*).
   ⚠️ Codex sometimes reasons from this repo's *prior* configuration (e.g. asserting a
