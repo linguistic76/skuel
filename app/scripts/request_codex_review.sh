@@ -769,8 +769,9 @@ verdict_kind() {
 
 # Writes comment.md from verdict.json: repository-relative paths, no home
 # directory, no email address, no token, and no live @-mention (a zero-width
-# space follows each `@`, so the text quotes `@codex` or a login without
-# summoning the hosted reviewer or notifying anyone); trimmed to COMMENT_CAP.
+# space follows each `@`, so the text quotes a handle or a login without
+# notifying anyone or summoning an app that answers mentions); trimmed to
+# COMMENT_CAP.
 render_comment() {
   jq -r --arg home "$HOME" --argjson cap "$COMMENT_CAP" --arg marker "$MARKER" '
     .tree as $tree |

@@ -1,8 +1,9 @@
 <!--
 No AI reviewer runs automatically — the Codex review (advisory, required on Python
 PRs) is run from the development laptop with `app/scripts/request_codex_review.sh
-<PR#>`; comment `@kody start-review` for Kody's gating review. Never write the
-hosted Codex reviewer's handle in a PR body or comment: it answers any mention. Kody generates no PR summary, so this
+<PR#>`; comment `@kody start-review` for Kody's gating review. The hosted Codex
+reviewer is switched off for this repo: never write its handle in a PR body or
+comment (it requests nothing). Kody generates no PR summary, so this
 description is the PR's only account of the change — write a real one. See
 app/docs/development/PR_WORKFLOW.md for who reviews this PR and which checks gate
 the merge.
