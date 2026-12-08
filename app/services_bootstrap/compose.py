@@ -3,7 +3,7 @@
 __version__ = "4.0"  # Entity type + cross-cutting system architecture
 
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from core.constants import EmbeddingGeometry
 from core.events.embedding_publisher import EMBEDDING_EVENT_TYPES
@@ -182,7 +182,7 @@ async def compose_services(
         # RuntimeError for everything that affects correctness or fundamental
         # functionality. drop_stale_indexes is cosmetic (leftover indexes cost
         # disk, not correctness) and stays warn-only.
-        def _check_schema_sync(result: Result[dict[str, Any]], label: str) -> list[str]:
+        def _check_schema_sync(result: Result[dict[str, list[str]]], label: str) -> list[str]:
             """The index names a sync created or verified; raises when any failed."""
             if result.is_error:
                 raise RuntimeError(
@@ -198,8 +198,7 @@ async def compose_services(
                     "constraint creation against existing duplicate rows, "
                     "or missing plugins. Bootstrap cannot proceed."
                 )
-            created: list[str] = payload.get("created", [])
-            return created
+            return payload.get("created", [])
 
         # Create auth-specific indexes (rate limiting, session lookup, email uniqueness).
         # User(email) UNIQUE failure means two accounts could share an email

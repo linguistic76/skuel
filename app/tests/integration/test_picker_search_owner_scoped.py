@@ -67,14 +67,14 @@ def _picker_services(services: Any) -> Any:
     """Expose the six activity facades the picker routes over.
 
     The integration ``services`` fixture supplies real Event/Choice/Principle
-    facades but no ``habits`` attribute; ``_resolve_search_service`` builds its
-    lookup dict eagerly, so ``habits`` must merely be accessible (never read for
-    these three types). ``None`` is a valid, unused placeholder.
+    facades but no ``habits`` attribute; ``_resolve_search_service`` reads every
+    facade's ``search`` when it builds its lookup, so ``habits`` carries one. It
+    is never searched for these three types.
     """
     return SimpleNamespace(
         tasks=services.tasks,
         goals=services.goals,
-        habits=None,
+        habits=SimpleNamespace(search=None),
         events=services.events,
         choices=services.choices,
         principles=services.principles,

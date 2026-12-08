@@ -308,6 +308,13 @@ class _FakeNeo4jAdapter(Neo4jAdapter):
         super().__init__()
         self.driver = driver
 
+    async def connect(self) -> NoReturn:
+        raise AssertionError(
+            "compose_services connected the Neo4j adapter during composition — "
+            "startup DB work must go through a seam patched in "
+            "_patch_db_startup_seams (see this test module)."
+        )
+
 
 class _FakeConnection:
     """Stands in for the get_connection() singleton (content/chunk adapters store it)."""
