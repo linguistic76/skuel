@@ -4,7 +4,8 @@ Five functions build the services that are not Activity facades — the curricul
 set, the core set, the two orchestration services, the two advanced services and
 the template set. Each returns a ``TypedDict`` whose keys are exactly the keys it
 builds, so a read by key is checked as the class declared under it; each takes
-every argument under a type, as do the wiring functions the sets are handed to.
+every argument under a type, as do the wiring functions the sets and the
+``Services`` container are handed to, and the entry point, ``compose_services``.
 
 Annotations are read from source: most of the names are ``TYPE_CHECKING``-only
 where they are declared.
@@ -53,8 +54,10 @@ PRODUCERS = (
 )
 PRODUCER_IDS = [producer for _, producer, _, _ in PRODUCERS]
 
-# The functions the curriculum set is handed to.
+# The functions the sets and the container are handed to, and the entry point.
 WIRING = (
+    (BOOTSTRAP / "compose.py", "compose_services"),
+    (BOOTSTRAP / "_system_health.py", "initialize_system_service"),
     (BOOTSTRAP / "_ai_wiring.py", "_wire_ai_services"),
     (BOOTSTRAP / "_event_wiring.py", "_wire_event_subscribers"),
     (BOOTSTRAP / "_intelligence_hub.py", "_filtered_context_providers"),
@@ -63,10 +66,10 @@ WIRING = (
 )
 
 
-def _function(path: Path, name: str) -> ast.FunctionDef:
+def _function(path: Path, name: str) -> ast.FunctionDef | ast.AsyncFunctionDef:
     tree = ast.parse(path.read_text(), filename=str(path))
     for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.name == name:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == name:
             return node
     raise AssertionError(f"{name} is not defined in {path.name}")
 
@@ -83,7 +86,7 @@ def _declared_keys(path: Path, name: str) -> set[str]:
     raise AssertionError(f"{name} is not defined in {path.name}")
 
 
-def _built_keys(function: ast.FunctionDef) -> set[str]:
+def _built_keys(function: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
     """The keys of the one dict literal the producer builds its result from."""
     literals = [
         node.value
@@ -99,7 +102,7 @@ def _built_keys(function: ast.FunctionDef) -> set[str]:
     return keys
 
 
-def weak_parameters(function: ast.FunctionDef) -> list[str]:
+def weak_parameters(function: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str]:
     """Each parameter with no annotation, or one that names ``Any``."""
     parameters = function.args.posonlyargs + function.args.args + function.args.kwonlyargs
     return [

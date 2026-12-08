@@ -39,16 +39,14 @@ def create_hierarchy_api_routes(
     rt: RouteDecorator,
     _primary: GoalsService,
     *,
-    goals_service: GoalsService | None,
-    habits_service: HabitsService | None,
-    events_service: EventsService | None,
-    choices_service: ChoicesService | None,
-    principles_service: PrinciplesService | None,
+    goals_service: GoalsService,
+    habits_service: HabitsService,
+    events_service: EventsService,
+    choices_service: ChoicesService,
+    principles_service: PrinciplesService,
 ) -> None:
     """
     Register hierarchy routes for all hierarchical domains.
-
-    A domain whose service is absent from the container registers nothing.
 
     Args:
         rt: FastHTML route decorator
@@ -64,6 +62,8 @@ def create_hierarchy_api_routes(
     # the typed *UpdateIntent (ADR-066), not a plain dict the facade can no longer accept.
     # Their GET /{uid}/children fragment comes from create_activity_hierarchy_api_routes
     # (registered per domain in *_api.py), NOT from this factory — One Path Forward.
+    # boundary: each facade's ``update`` takes its own ``*UpdateIntent``, which the
+    # ``SupportsToChanges`` parameter of ``HierarchicalService.update`` does not admit.
     domain_configs: list[tuple[str, Any, str, type[BaseModel]]] = [
         ("goals", goals_service, "Goal", GoalUpdateRequest),
         ("habits", habits_service, "Habit", HabitUpdateRequest),
@@ -73,8 +73,6 @@ def create_hierarchy_api_routes(
     ]
 
     for domain, service, entity_name, update_schema in domain_configs:
-        if not service:
-            continue
         factory = HierarchyRouteFactory(
             rt=rt,
             domain=domain,

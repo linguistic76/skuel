@@ -827,8 +827,8 @@ async def main() -> int:
             print(f"ERROR: {descriptor_result.expect_error()}", file=sys.stderr)
             return 1
         descriptor = descriptor_result.value
-        if services.tasks is None or services.user_entry is None:
-            print("ERROR: tasks / user_entry services are not wired", file=sys.stderr)
+        if services.user_entry is None:
+            print("ERROR: the user_entry service is not wired", file=sys.stderr)
             return 1
 
         driver: _ReadDriver = adapter.get_driver()

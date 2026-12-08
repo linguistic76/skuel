@@ -3,7 +3,7 @@
 __version__ = "4.0"  # Entity type + cross-cutting system architecture
 
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from core.constants import EmbeddingGeometry
 from core.events.embedding_publisher import EMBEDDING_EVENT_TYPES
@@ -25,6 +25,9 @@ from services_bootstrap._intelligence_hub import _create_intelligence_hub
 from services_bootstrap._learning_services import _create_learning_services
 
 if TYPE_CHECKING:
+    from adapters.persistence.neo4j_adapter import Neo4jAdapter
+    from core.config.unified_config import UnifiedConfig
+    from core.infrastructure.monitoring.metrics_cache import MetricsCache
     from core.infrastructure.monitoring.prometheus_metrics import PrometheusMetrics
 
 logger = get_logger("skuel.bootstrap")
@@ -54,11 +57,11 @@ def _bool_flag(name: str, *, default: bool) -> bool:
 
 
 async def compose_services(
-    neo4j_adapter: Any,
+    neo4j_adapter: Neo4jAdapter,
     event_bus: EventBusOperations | None = None,
-    config: Any = None,
+    config: UnifiedConfig | None = None,
     prometheus_metrics: PrometheusMetrics | None = None,
-    metrics_cache: Any = None,
+    metrics_cache: MetricsCache | None = None,
 ) -> Result[Services]:
     """
     Bootstrap function: creates all services with their dependencies.
@@ -72,7 +75,7 @@ async def compose_services(
     will fail immediately if any required API key or service is unavailable.
 
     Args:
-        neo4j_adapter: Database adapter (satisfies GraphPort) - REQUIRED,
+        neo4j_adapter: The connected Neo4j adapter - REQUIRED,
         event_bus: Event bus adapter (optional, will create default if None),
         config: UnifiedConfig for accessing configuration (optional, will load if None)
         prometheus_metrics: PrometheusMetrics for instrumentation (optional)
@@ -179,7 +182,8 @@ async def compose_services(
         # RuntimeError for everything that affects correctness or fundamental
         # functionality. drop_stale_indexes is cosmetic (leftover indexes cost
         # disk, not correctness) and stays warn-only.
-        def _check_schema_sync(result: Any, label: str, *, key: str = "created") -> dict[str, Any]:
+        def _check_schema_sync(result: Result[dict[str, list[str]]], label: str) -> list[str]:
+            """The index names a sync created or verified; raises when any failed."""
             if result.is_error:
                 raise RuntimeError(
                     f"Schema sync failed ({label}): {result.error}. "
@@ -194,16 +198,14 @@ async def compose_services(
                     "constraint creation against existing duplicate rows, "
                     "or missing plugins. Bootstrap cannot proceed."
                 )
-            created = payload.get(key, [])
-            return {"created": created}
+            return payload.get("created", [])
 
         # Create auth-specific indexes (rate limiting, session lookup, email uniqueness).
         # User(email) UNIQUE failure means two accounts could share an email
         # (data-integrity bug); Session(session_token) failure means every
         # authenticated request scans the Session label.
         auth_index_result = await schema_manager.sync_auth_indexes()
-        auth_summary = _check_schema_sync(auth_index_result, "auth indexes")
-        created = auth_summary["created"]
+        created = _check_schema_sync(auth_index_result, "auth indexes")
         logger.info(f"✅ Auth indexes synced: {', '.join(created) if created else 'all exist'}")
 
         # Create vector indexes for semantic search (FULL tier only — ADR-043).
@@ -216,8 +218,7 @@ async def compose_services(
                 dimension=EmbeddingGeometry.DIMENSION,
                 similarity="cosine",
             )
-            vector_summary = _check_schema_sync(vector_result, "vector indexes")
-            created = vector_summary["created"]
+            created = _check_schema_sync(vector_result, "vector indexes")
             logger.info(
                 f"✅ Vector indexes synced: {', '.join(created) if created else 'all exist'}"
             )
@@ -240,27 +241,23 @@ async def compose_services(
         # Sync domain indexes (UID, user_uid, status, date, composite).
         # Missing UID indexes turn every entity lookup into a full label scan.
         domain_idx_result = await schema_manager.sync_domain_indexes()
-        domain_summary = _check_schema_sync(domain_idx_result, "domain indexes")
-        logger.info(f"✅ Domain indexes synced: {len(domain_summary['created'])} created/verified")
+        domain_created = _check_schema_sync(domain_idx_result, "domain indexes")
+        logger.info(f"✅ Domain indexes synced: {len(domain_created)} created/verified")
 
         # Sync full-text indexes (Cypher-first search foundation — always created).
         # They back the SearchRouter hybrid rung's fulltext half for curriculum
         # domains (and the D1(b) domain-level follow-on); a missing index
         # degrades that domain's hybrid search to vector-only.
         fulltext_result = await schema_manager.sync_fulltext_indexes()
-        fulltext_summary = _check_schema_sync(fulltext_result, "fulltext indexes")
-        logger.info(
-            f"✅ Fulltext indexes synced: {len(fulltext_summary['created'])} created/verified"
-        )
+        fulltext_created = _check_schema_sync(fulltext_result, "fulltext indexes")
+        logger.info(f"✅ Fulltext indexes synced: {len(fulltext_created)} created/verified")
 
         # Conversation persistence indexes (ADR-078 — discussion sessions).
         # Missing session_id/turn_id uniqueness would let a MERGE double-create;
         # missing user_uid index turns the revisit-list query into a label scan.
         conversation_idx_result = await schema_manager.sync_conversation_indexes()
-        conversation_summary = _check_schema_sync(conversation_idx_result, "conversation indexes")
-        logger.info(
-            f"✅ Conversation indexes synced: {len(conversation_summary['created'])} created/verified"
-        )
+        conversation_created = _check_schema_sync(conversation_idx_result, "conversation indexes")
+        logger.info(f"✅ Conversation indexes synced: {len(conversation_created)} created/verified")
 
         # ========================================================================
         # SCHEMA-CHANGE MONITORING (opt-in — NEO4J_SCHEMA_MONITORING)

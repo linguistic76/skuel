@@ -10,40 +10,25 @@ Called once from ``scripts/dev/bootstrap.py`` during route wiring, after
 ``compose_services()`` and before ``create_system_routes()``.
 """
 
-from collections.abc import Callable, Coroutine
-from typing import Any
-
 from core.services.system_service import SystemService
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
+from services_bootstrap._container import Services
 
 logger = get_logger(__name__)
 
 
-def _make_service_checker(
-    services: Any, attr: str, _name: str
-) -> Callable[[], Coroutine[Any, Any, bool]]:
-    """Factory for simple service-presence health checkers.
-
-    Returns a plain ``bool`` per the ``register_component_checker`` contract;
-    ``SystemService.get_health_status`` records any raised exception as an
-    error component, so checkers signal failure by returning ``False``.
-    """
-
-    async def check() -> (
-        bool
-    ):  # skuel-lint: disable=SKUEL029 -- registered as an awaited health-checker
-        return bool(getattr(services, attr, None))
-
-    check.__name__ = f"check_{attr}"
-    return check
-
-
 async def initialize_system_service(  # skuel-lint: disable=SKUEL029 -- awaited in the async bootstrap lifecycle (_wire_all_routes -> startup_skuel)
-    system_service: SystemService, services: Any
+    system_service: SystemService, services: Services
 ) -> Result[None]:
     """
-    Initialize SystemService with health checkers for all components.
+    Initialize SystemService with its component health checkers.
+
+    A checker returns a plain ``bool`` per the ``register_component_checker``
+    contract; ``SystemService.get_health_status`` records any raised exception
+    as an error component, so a checker signals failure by returning ``False``.
+    A presence checker covers a container field that can be absent; the six
+    activity services are required fields and have none.
 
     Args:
         system_service: The SystemService instance to initialize,
@@ -73,6 +58,19 @@ async def initialize_system_service(  # skuel-lint: disable=SKUEL029 -- awaited 
         return False
 
     # ========================================================================
+    # SERVICE PRESENCE CHECKERS
+    # ========================================================================
+
+    async def check_user_service() -> bool:  # skuel-lint: disable=SKUEL029 -- awaited checker
+        return services.user is not None
+
+    async def check_knowledge() -> bool:  # skuel-lint: disable=SKUEL029 -- awaited checker
+        return services.ku is not None
+
+    async def check_context() -> bool:  # skuel-lint: disable=SKUEL029 -- awaited checker
+        return services.context is not None
+
+    # ========================================================================
     # REGISTER ALL CHECKERS
     # ========================================================================
 
@@ -80,18 +78,9 @@ async def initialize_system_service(  # skuel-lint: disable=SKUEL029 -- awaited 
     system_service.register_component_checker("database", check_database)
 
     # Core services
-    system_service.register_component_checker(
-        "user_service", _make_service_checker(services, "user", "User service")
-    )
-    system_service.register_component_checker(
-        "tasks", _make_service_checker(services, "tasks", "Tasks service")
-    )
-    system_service.register_component_checker(
-        "knowledge", _make_service_checker(services, "ku", "Knowledge service")
-    )
-    system_service.register_component_checker(
-        "context", _make_service_checker(services, "context", "Context service")
-    )
+    system_service.register_component_checker("user_service", check_user_service)
+    system_service.register_component_checker("knowledge", check_knowledge)
+    system_service.register_component_checker("context", check_context)
 
     logger.info(f"Registered {len(system_service.list_registered_components())} health checkers")
 

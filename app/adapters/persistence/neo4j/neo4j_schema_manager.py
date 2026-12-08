@@ -507,7 +507,7 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
         """
         return await self._create_unique_constraint(NeoLabel.MONTH, "key")
 
-    async def sync_auth_indexes(self) -> Result[dict[str, Any]]:
+    async def sync_auth_indexes(self) -> Result[dict[str, list[str]]]:
         """
         Create authentication-specific indexes for optimal query performance.
 
@@ -618,7 +618,7 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
 
         return Result.ok(results)
 
-    async def sync_conversation_indexes(self) -> Result[dict[str, Any]]:
+    async def sync_conversation_indexes(self) -> Result[dict[str, list[str]]]:
         """Create constraints + indexes for persisted discussion sessions (ADR-078).
 
         - UNIQUE on ConversationSession.session_id, ConversationTurn.turn_id
@@ -658,7 +658,7 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
         entity_labels: list[str],
         dimension: int = EmbeddingGeometry.DIMENSION,
         similarity: str = "cosine",
-    ) -> Result[dict[str, Any]]:
+    ) -> Result[dict[str, list[str]]]:
         """
         Sync vector indexes for all embedding-enabled entities.
 
@@ -753,7 +753,7 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
                 )
             )
 
-    async def sync_fulltext_indexes(self) -> Result[dict[str, Any]]:
+    async def sync_fulltext_indexes(self) -> Result[dict[str, list[str]]]:
         """
         Create full-text indexes for keyword search across all searchable domains.
 
@@ -768,7 +768,7 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
         the same reason powerless to change an index that already exists: a
         field-list edit needs a DROP + CREATE migration, not a restart.
         """
-        results: dict[str, Any] = {"created": [], "failed": []}
+        results: dict[str, list[str]] = {"created": [], "failed": []}
 
         for label, index_fields in FULLTEXT_INDEX_DEFINITIONS:
             index_name = NeoLabel.fulltext_index_name(label)
@@ -943,7 +943,7 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
 
         return Result.ok(results)
 
-    async def sync_domain_indexes(self) -> Result[dict[str, Any]]:
+    async def sync_domain_indexes(self) -> Result[dict[str, list[str]]]:
         """
         Create all domain indexes for optimal query performance.
 
@@ -963,7 +963,7 @@ class Neo4jSchemaManager(Neo4jSessionRunner):
           lineage, which the supersede rule seeks)
         - :SearchEvent behavioral-log indexes (2)
         """
-        results: dict[str, Any] = {"created": [], "failed": []}
+        results: dict[str, list[str]] = {"created": [], "failed": []}
 
         # Entity.uid is GLOBALLY UNIQUE — enforce it with a uniqueness
         # constraint, not a plain index. The constraint (a) makes MERGE-on-uid

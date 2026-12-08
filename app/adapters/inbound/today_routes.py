@@ -80,7 +80,6 @@ def create_today_routes(
     tasks = services.tasks
     calendar = services.calendar
     assert orchestrator is not None, "TodayOrchestrator not wired in Services container"
-    assert tasks is not None, "TasksService not wired in Services container"
     assert calendar is not None, "CalendarService not wired in Services container"
 
     def _render_today(

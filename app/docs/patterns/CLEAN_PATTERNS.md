@@ -1,6 +1,6 @@
 ---
 title: Clean Patterns Reference
-updated: '2026-09-23'
+updated: '2026-12-08'
 category: patterns
 related_skills: []
 related_docs: []
@@ -31,15 +31,15 @@ if isinstance(obj, EnumLike):
 
 ```python
 async def compose_services(
-    neo4j_adapter: Any,
+    neo4j_adapter: Neo4jAdapter,
     event_bus: EventBusOperations | None = None,
-    config: Any = None,
+    config: UnifiedConfig | None = None,
     prometheus_metrics: PrometheusMetrics | None = None,
-    metrics_cache: Any = None,
+    metrics_cache: MetricsCache | None = None,
 ) -> Result[Services]:
 ```
 
-It builds backends, then facades, then orchestrators, and returns them in one `Services` dataclass (`services_bootstrap/_container.py`).
+It builds backends, then facades, then orchestrators, and returns them in one `Services` dataclass (`services_bootstrap/_container.py`). The six Activity facades are its required fields; every other field has a default.
 
 ## Protocol-Based Dependency Injection
 

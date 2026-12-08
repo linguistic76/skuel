@@ -446,25 +446,23 @@ def create_orchestration_routes(rt: RouteDecorator, services: Services) -> None:
     Wire orchestration API routes using DomainRouteConfig (Multi-Factory variant).
 
     Primary: goal_task_generator routes via DomainRouteConfig.
-    Extensions: goal_task_bulk, habit_event, goals_intelligence, principle_alignment
-    factories appended conditionally after primary registration. Each factory
-    whose routes take a uid is handed the facade that owner-verifies it.
+    Extensions, appended after primary registration: goal_task_bulk and habit_event
+    where their orchestrator is wired; goals_intelligence and principle_alignment
+    always. Each factory whose routes take a uid is handed the facade that
+    owner-verifies it.
 
     See: /docs/patterns/DOMAIN_ROUTE_CONFIG_PATTERN.md
     """
     register_domain_routes(rt, services, ORCHESTRATION_CONFIG)
 
-    if services and services.goal_task_generator and services.user:
+    if services.goal_task_generator and services.user:
         create_goal_task_bulk_routes(rt, services.goal_task_generator, services.user)
 
-    if services and services.habit_event_scheduler:
+    if services.habit_event_scheduler:
         create_habit_event_routes(rt, services.habit_event_scheduler, services.habits)
 
-    if services and services.goals:
-        create_goals_intelligence_routes(rt, services.goals.intelligence, services.goals)
-
-    if services and services.principles:
-        create_principle_alignment_routes(rt, services.principles, services.goals, services.habits)
+    create_goals_intelligence_routes(rt, services.goals.intelligence, services.goals)
+    create_principle_alignment_routes(rt, services.principles, services.goals, services.habits)
 
 
 __all__ = ["create_orchestration_routes"]
