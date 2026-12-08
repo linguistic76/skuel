@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-03
+updated: 2026-12-08
 ---
 
 # SKUEL Troubleshooting Guide
@@ -70,7 +70,7 @@ curl -s -o /dev/null -w "HTTP %{http_code}\n" http://localhost:8000/tasks
 
 1. **UI routes not registered** (only API routes)
    - **Example**: Tasks routes (fixed 2026-01-31)
-   - **Solution**: Ensure both `create_*_api_routes()` and `create_*_ui_routes()` are called in bootstrap
+   - **Solution**: Ensure the domain's route config names both `create_*_api_routes` (`api_factory`) and `create_*_ui_routes` (`ui_factory`)
 
 2. **DomainRouteConfig not called**
    - **Symptom**: Routes defined in code but never registered
@@ -80,26 +80,26 @@ curl -s -o /dev/null -w "HTTP %{http_code}\n" http://localhost:8000/tasks
    - **Symptom**: ImportError in bootstrap
    - **Solution**: Add missing import in `_wire_all_routes()` function
 
-**Fix Template** (from Tasks routes fix):
+**Fix Template** (the Tasks routes):
 ```python
-# In /scripts/dev/bootstrap.py
+# In /adapters/inbound/tasks_routes.py — the config names BOTH factories
+TASKS_CONFIG = create_activity_domain_route_config(
+    domain_name="tasks",
+    primary_service_attr="tasks",
+    api_factory=create_tasks_api_routes,
+    ui_factory=create_tasks_ui_routes,  # ✅ Without it, only the API routes register
+    # ... schemas, related services
+)
 
-if services.tasks:
-    from adapters.inbound.tasks_api import create_tasks_api_routes
-    from adapters.inbound.tasks_ui import create_tasks_ui_routes  # ✅ Must import UI routes
 
-    # Register API routes
-    create_tasks_api_routes(
-        rt, services.tasks,
-        user_service=services.user,
-        # ... other services
-    )
+def create_tasks_routes(rt, services):
+    register_domain_routes(rt, services, TASKS_CONFIG)
 
-    # ✅ Register UI routes
-    create_tasks_ui_routes(
-        rt, services.tasks,
-        services=services,
-    )
+
+# In /scripts/dev/bootstrap.py (_wire_all_routes) — one call per domain
+from adapters.inbound.tasks_routes import create_tasks_routes
+
+create_tasks_routes(rt, services)
 ```
 
 ---
