@@ -517,8 +517,10 @@ def _nested_to_json_form(value: Any) -> Any:  # boundary: a value of any type in
     """``value`` with every enum, date, datetime and time inside it in JSON form."""
     if isinstance(value, dict):
         return {key: _nested_to_json_form(item) for key, item in value.items()}
-    if isinstance(value, list | tuple):
-        return type(value)(_nested_to_json_form(item) for item in value)
+    if isinstance(value, list):
+        return [_nested_to_json_form(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_nested_to_json_form(item) for item in value)
     if isinstance(value, Enum):
         return value.value
     if isinstance(value, date | time):

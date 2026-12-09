@@ -18,7 +18,7 @@ import typing
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from enum import Enum
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 
@@ -32,7 +32,7 @@ from core.models.declared_types import (
     record_fields,
     without_none,
 )
-from core.models.dto_helpers import ensure_list_field
+from core.models.dto_helpers import dto_to_dict, ensure_list_field
 from core.models.entity import Entity
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.principle_enums import AlignmentLevel
@@ -359,3 +359,38 @@ def test_a_stored_json_list_is_decoded_and_never_split_into_characters() -> None
 def test_stored_text_that_is_not_json_is_refused() -> None:
     with pytest.raises(ValueError, match="Field 'milestones': stored text is not JSON"):
         ensure_list_field({"milestones": "[{"}, "milestones")
+
+
+class _Span(NamedTuple):
+    start: date
+    end: date
+
+
+@dataclass
+class _Holder:
+    uid: str
+    spans: list[_Span]
+    notes: dict[str, Any]  # boundary: a free-form dictionary
+    pair: tuple[_Colour, time]
+
+
+def test_a_dictionary_writes_what_its_collections_hold_in_json_form() -> None:
+    holder = _Holder(
+        uid="h1",
+        spans=[_Span(date(2027, 1, 2), date(2027, 1, 3))],
+        notes={
+            "seen": datetime(2027, 1, 2, 3, 4, 5),
+            "kind": _Colour.BLUE,
+            "depth": [{"on": date(2027, 2, 1)}],
+        },
+        pair=(_Colour.RED, time(9, 30)),
+    )
+
+    assert dto_to_dict(holder, enum_fields=[]) == {
+        "uid": "h1",
+        "spans": [("2027-01-02", "2027-01-03")],
+        "notes": {"seen": "2027-01-02T03:04:05", "kind": "blue", "depth": [{"on": "2027-02-01"}]},
+        "pair": ("red", "09:30:00"),
+    }
+    assert holder.spans == [_Span(date(2027, 1, 2), date(2027, 1, 3))]
+    assert holder.notes["kind"] is _Colour.BLUE
