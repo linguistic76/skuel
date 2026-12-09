@@ -79,16 +79,16 @@ class HabitCompletionDTO:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HabitCompletionDTO:
-        """Create DTO from dictionary."""
-        from core.models.dto_helpers import ensure_dict_field, parse_datetime_fields
+        """Create DTO from dictionary; the input is not modified."""
+        from core.models.dto_helpers import dto_from_dict
 
-        # Parse datetimes
-        parse_datetime_fields(data, ["completed_at", "created_at", "updated_at"])
-
-        # Ensure metadata dict
-        ensure_dict_field(data, "metadata")
-
-        return cls(**data)
+        return dto_from_dict(
+            cls,
+            data,
+            enum_fields={},
+            datetime_fields=["completed_at", "created_at", "updated_at"],
+            dict_fields=["metadata"],
+        )
 
     def is_high_quality(self) -> bool:
         """Check if this completion has high quality rating."""

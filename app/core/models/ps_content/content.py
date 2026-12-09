@@ -233,7 +233,9 @@ class CurriculumContent:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CurriculumContent:
-        """Create from dictionary (e.g., from database)"""
+        """Create from dictionary (e.g., from database); the input is not modified."""
+        data = dict(data)
+
         # Handle datetime conversion
         if isinstance(data.get("created_at"), str):
             data["created_at"] = datetime.fromisoformat(data["created_at"])

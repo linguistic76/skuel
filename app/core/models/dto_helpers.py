@@ -18,6 +18,7 @@ Date: 2025-10-21
 """
 
 import json
+from collections.abc import Callable, Mapping
 from datetime import date, datetime, time
 from enum import Enum
 from typing import Any
@@ -196,6 +197,24 @@ def ensure_dict_field(data: dict, field_name: str) -> None:
         if not isinstance(parsed, dict):
             raise ValueError(f"Field '{field_name}': stored JSON is not an object")
         data[field_name] = parsed
+
+
+def read_json_text(value: object) -> object:
+    """
+    Read a property a node holds as JSON text; any other value is returned as it is.
+
+    Text that is not JSON reads as None.
+
+    Example:
+        read_json_text('{"fields": []}')  # {'fields': []}
+        read_json_text({"fields": []})    # the same dict
+    """
+    if not isinstance(value, str):
+        return value
+    try:
+        return json.loads(value)
+    except json.JSONDecodeError:
+        return None
 
 
 def convert_dates_to_iso(data: dict, field_names: list[str]) -> None:
@@ -495,6 +514,7 @@ def dto_from_dict[T](
     time_fields: list[str] | None = None,
     list_fields: list[str] | None = None,
     dict_fields: list[str] | None = None,
+    field_readers: Mapping[str, Callable[[object], object]] | None = None,
 ) -> T:
     """
     Generic dictionary to DTO deserialization.
@@ -503,15 +523,22 @@ def dto_from_dict[T](
     in 20+ DTOs. Keeps deserialization explicit while eliminating duplicated
     parsing logic.
 
+    Every parse is applied to this function's own copy of ``data``: the
+    caller's dictionary holds the same values under the same keys afterwards.
+    The copy is one level deep, so the DTO holds the caller's nested values.
+
     Args:
         cls: DTO class to instantiate
-        data: Dictionary with field data (modified in-place for efficiency)
+        data: Dictionary with field data; not modified
         enum_fields: Dict mapping field name -> Enum class for parsing
         date_fields: Fields to parse as date (ISO string or the driver's Date)
         datetime_fields: Fields to parse as datetime (ISO string or the driver's DateTime)
         time_fields: Fields to parse as time (ISO string or the driver's Time)
         list_fields: Fields to ensure are lists (None -> [])
         dict_fields: Fields to ensure are dicts (None -> {})
+        field_readers: Dict mapping field name -> the function that reads the
+            field's stored form (``read_json_text`` for a property held as JSON
+            text); applied first, to each named field the dictionary holds
 
     Returns:
         DTO instance of type cls
@@ -530,6 +557,14 @@ def dto_from_dict[T](
     """
     from dataclasses import fields as dataclass_fields
     from dataclasses import is_dataclass
+
+    data = dict(data)
+
+    # Read fields held in a stored form of their own
+    if field_readers:
+        for field_name, read in field_readers.items():
+            if field_name in data:
+                data[field_name] = read(data[field_name])
 
     # Parse date/datetime/time values (ISO strings and the driver's temporals)
     if date_fields:

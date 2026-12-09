@@ -65,13 +65,12 @@ def rich_entity_to_model[D: DTOProtocol, M: DomainModelProtocol](
 ) -> M | None:
     """Convert a raw rich-context entity dict to a domain model via the DTO layer.
 
-    Returns None for empty/uid-less dicts. Copies the dict before conversion —
-    ``from_dict`` parses in place, and the rich-context cache must keep its raw
-    (ISO-string) shape for other consumers.
+    Returns None for empty/uid-less dicts. The dict is read, not modified: the
+    rich-context cache keeps its raw (ISO-string) shape for other consumers.
     """
     if not entity_dict or not entity_dict.get("uid"):
         return None
-    return to_domain_model(dict(entity_dict), dto_class, model_class)
+    return to_domain_model(entity_dict, dto_class, model_class)
 
 
 def get_model_from_rich_context[D: DTOProtocol, M: DomainModelProtocol](

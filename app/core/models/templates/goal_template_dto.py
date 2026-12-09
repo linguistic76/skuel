@@ -89,12 +89,10 @@ class GoalTemplateDTO(EntityDTO):
     def from_dict(cls, data: dict[str, Any]) -> GoalTemplateDTO:
         from core.models.dto_helpers import dto_from_dict
 
-        for name in _OFFSET_FIELDS:
-            if name in data:
-                data[name] = jsonable_to_offset(data[name])
         return dto_from_dict(
             cls,
             data,
+            field_readers=dict.fromkeys(_OFFSET_FIELDS, jsonable_to_offset),
             enum_fields=enum_fields_for(
                 "entity_type",
                 "status",

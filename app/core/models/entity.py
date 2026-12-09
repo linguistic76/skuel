@@ -28,7 +28,7 @@ import dataclasses
 from dataclasses import dataclass, field
 from datetime import datetime
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, ClassVar, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
 
 if TYPE_CHECKING:
     from core.models.entity_dto import EntityDTO
@@ -39,6 +39,9 @@ from core.models.enums.metadata_enums import Visibility
 from core.models.node_state import EMBEDDING_STAMPS
 from core.models.type_hints import EntityUID
 from core.utils.timestamp_helpers import as_utc, now_utc
+
+# What ``_from_dto`` reads for a field the DTO does not carry.
+_ABSENT: Final = object()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -253,7 +256,8 @@ class Entity:
 
         Uses dataclasses.fields(cls) to determine which fields to extract,
         ensuring each subclass only gets its own fields + inherited Entity fields.
-        Converts lists to tuples for frozen dataclass compatibility.
+        A field the DTO does not carry is not passed, so it takes its declared
+        default. Converts lists to tuples for frozen dataclass compatibility.
         """
         from core.models.user_owned_entity import UserOwnedEntity
 
@@ -269,7 +273,9 @@ class Entity:
         field_names = {f.name for f in dataclasses.fields(cls) if not f.name.startswith("_")}
         kwargs: dict[str, Any] = {}
         for name in field_names:
-            value = getattr(dto, name, None)
+            value = getattr(dto, name, _ABSENT)
+            if value is _ABSENT:
+                continue
             if isinstance(value, list):
                 value = tuple(value)
             kwargs[name] = value

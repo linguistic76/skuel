@@ -15,7 +15,6 @@ See: /docs/patterns/three_tier_type_system.md
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -103,27 +102,13 @@ class ExerciseDTO(CurriculumDTO):
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ExerciseDTO:
         """Create ExerciseDTO from dictionary (from database)."""
-        from core.models.dto_helpers import dto_from_dict
+        from core.models.dto_helpers import dto_from_dict, read_json_text
 
-        # Neo4j stores form_schema and scoring_rubric as JSON strings — parse before dto_from_dict
-        raw_schema = data.get("form_schema")
-        raw_rubric = data.get("scoring_rubric")
-        if isinstance(raw_schema, str) or isinstance(raw_rubric, str):
-            data = dict(data)  # Don't mutate caller's dict
-            if isinstance(raw_schema, str):
-                try:
-                    data["form_schema"] = json.loads(raw_schema)
-                except json.JSONDecodeError, TypeError:
-                    data["form_schema"] = None
-            if isinstance(raw_rubric, str):
-                try:
-                    data["scoring_rubric"] = json.loads(raw_rubric)
-                except json.JSONDecodeError, TypeError:
-                    data["scoring_rubric"] = None
-
+        # A node holds form_schema and scoring_rubric as JSON text.
         return dto_from_dict(
             cls,
             data,
+            field_readers={"form_schema": read_json_text, "scoring_rubric": read_json_text},
             enum_fields=enum_fields_for(
                 "entity_type",
                 "status",
