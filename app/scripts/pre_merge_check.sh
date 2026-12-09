@@ -12,7 +12,7 @@
 #      or tooling PR to a real read and a recorded consideration.
 #   4. The second reviewer: CodeRabbit reviews every push on its own. Its read
 #      of this head passes; a review of it still running, or not yet started,
-#      fails (wait for it) until CODERABBIT_WAIT_MINUTES after the push; a
+#      fails (wait for it) until CODERABBIT_WAIT_MINUTES after it began; a
 #      review that ended without reading the head (skipped, rate limited) is a
 #      warning — the merge then stands on check 3's reviewer, and the
 #      consideration note says CodeRabbit did not read the head.
@@ -37,9 +37,10 @@ fi
 
 REPO="linguistic76/skuel"
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# How long after the push a CodeRabbit review of the head is waited on. The
-# push is review_evidence.sh's pushed_at, which a review that starts late or
-# is restarted does not move. A review takes about nine minutes.
+# How long a CodeRabbit review of the head is waited on, from the stamp
+# review_evidence.sh gives: a review under way, from its first run for this PR
+# on the head (a retry does not move it); one not started, from the head's
+# first check. A review takes about nine minutes.
 CODERABBIT_WAIT_MINUTES=30
 failed=0
 
@@ -141,15 +142,17 @@ case "$(state_of coderabbit)" in
     else
       DOING="has not started on this head" UNDONE="review of this head has not started"
     fi
-    PUSHED_AT=$(detail_of coderabbit)
-    PUSHED=""
-    [[ -n "$PUSHED_AT" ]] && PUSHED=$(date -d "$PUSHED_AT" +%s 2>/dev/null || echo "")
-    if [[ -z "$PUSHED" ]]; then
-      echo -e "   ${YELLOW}⚠ CodeRabbit's ${UNDONE}, and when the head was pushed could not be read — not waited on; say in the consideration note that it did not read the head${NC}"
-    elif (( ($(date +%s) - PUSHED) / 60 >= CODERABBIT_WAIT_MINUTES )); then
-      echo -e "   ${YELLOW}⚠ CodeRabbit's ${UNDONE} ${CODERABBIT_WAIT_MINUTES} minutes after the push — not waited on; say in the consideration note that it did not read the head${NC}"
+    BEGAN_AT=$(detail_of coderabbit)
+    BEGAN=""
+    [[ -n "$BEGAN_AT" ]] && BEGAN=$(date -d "$BEGAN_AT" +%s 2>/dev/null || echo "")
+    if [[ -z "$BEGAN" ]]; then
+      # Nothing has started on this head yet: the wait has not begun.
+      echo -e "   ${RED}✗ CodeRabbit ${DOING}, and no check has started on it yet — wait for it${NC}"
+      failed=1
+    elif (( ($(date +%s) - BEGAN) / 60 >= CODERABBIT_WAIT_MINUTES )); then
+      echo -e "   ${YELLOW}⚠ CodeRabbit's ${UNDONE} ${CODERABBIT_WAIT_MINUTES} minutes on — not waited on; say in the consideration note that it did not read the head${NC}"
     else
-      echo -e "   ${RED}✗ CodeRabbit ${DOING} — wait for it (about nine minutes from the push), then read it${NC}"
+      echo -e "   ${RED}✗ CodeRabbit ${DOING} — wait for it (a review takes about nine minutes), then read it${NC}"
       failed=1
     fi ;;
   none)

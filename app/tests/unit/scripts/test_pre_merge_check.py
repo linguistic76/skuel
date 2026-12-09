@@ -202,7 +202,7 @@ class TestTheSecondReviewer:
             labels=["codex-considered"],
         )
         assert result.returncode == 0, result.stdout
-        assert "still running 30 minutes after the push" in result.stdout
+        assert "still running 30 minutes on" in result.stdout
 
     def test_a_review_that_has_not_started_is_waited_on(self, tmp_path: Path) -> None:
         """Minutes after the push CodeRabbit has no check run yet: that is not a skip."""
@@ -221,7 +221,7 @@ class TestTheSecondReviewer:
         )
         result = run_script(tmp_path)
         assert result.returncode == 0, result.stdout
-        assert "has not started 30 minutes after the push" in result.stdout
+        assert "has not started 30 minutes on" in result.stdout
 
     def test_a_restarted_review_does_not_restart_the_wait(self, tmp_path: Path) -> None:
         """The wait is from the push: CI's first check on the head started then."""
@@ -237,11 +237,10 @@ class TestTheSecondReviewer:
         )
         result = run_script(tmp_path)
         assert result.returncode == 0, result.stdout
-        assert "still running 30 minutes after the push" in result.stdout
+        assert "still running 30 minutes on" in result.stdout
 
-    def test_a_running_review_with_no_start_on_record_is_not_waited_on(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_head_nothing_has_started_on_is_waited_on(self, tmp_path: Path) -> None:
+        """Seconds after a push: a queued review and no check started. The wait has not begun."""
         write_pull_request(
             tmp_path / "bin",
             comments=[codex_verdict()],
@@ -250,11 +249,10 @@ class TestTheSecondReviewer:
                 coderabbit_run(None, status="queued", started_minutes_ago=None),
             ],
             labels=["codex-considered"],
-            opened_minutes_ago=None,
         )
         result = run_script(tmp_path)
-        assert result.returncode == 0, result.stdout
-        assert "when the head was pushed could not be read" in result.stdout
+        assert result.returncode == 1, result.stdout
+        assert "no check has started on it yet" in result.stdout
 
     @pytest.mark.parametrize("conclusion", ["neutral", "skipped"])
     def test_no_read_warns_and_does_not_block_what_codex_read(

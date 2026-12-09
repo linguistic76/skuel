@@ -85,10 +85,13 @@ reviewer did not read the head (say which, and why the merge goes ahead without 
 CodeRabbit's review of the final head is read on every PR — not only when it happens to
 be there, because "read it when present" drops the second reviewer exactly when it is
 slow. But a rate-limited, paused or failed service must not deadlock a merge: when
-CodeRabbit has not read the head **thirty minutes after the push**, the merge goes ahead
+CodeRabbit has not read the head **thirty minutes after its review of it began** (or
+after the head's first check, when it never started one), the merge goes ahead
 on Codex's considered verdict and the consideration note says CodeRabbit did not read
 the head. `./dev pre-merge` (check 4) implements this: a review still running, or not yet
-started, fails until thirty minutes after the push; a review that ended without
+started, fails until those thirty minutes are up — counted from CodeRabbit's first run
+for this PR on the head, which a retry does not move, or from the head's first check
+while it has no run yet; a review that ended without
 reading the head (skipped, rate limited) is a warning. To ask for a review it
 has not run, post its command as a comment of its own — `@coderabbitai review` (the
 commits since its last review) or `@coderabbitai full review`. That is the one place a
@@ -113,7 +116,7 @@ When the CLI itself gave no verdict, in order:
    `scripts/apply_codex_considered.sh`, which checks that read for itself. The author's
    own verification of the change does not shrink because the reviewer changed.
 3. **No reviewer has read the final head: stop and tell the founder.** CodeRabbit
-   rate-limited, paused or failed, or not on the head thirty minutes after the push.
+   rate-limited, paused or failed, or not on the head thirty minutes after its review of it began.
    Kody (`@kody start-review`) is then his to call. Never `--admin`, never a
    hand-applied label, and `@codex review` is never the fallback.
 

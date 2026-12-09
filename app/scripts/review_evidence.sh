@@ -45,8 +45,9 @@
 #   read      its review of this head is on the PR
 #   running   its check run on this head has not concluded
 #   pending   coderabbit only: it has no check run for this PR on the head yet
-#             (detail of both: when the wait on it started — its first run for
-#             this PR on the head, or the push; see pushed_at below)
+#             (detail of both: when the wait on it began — a running review's
+#             first run for this PR on the head, a pending one's first check
+#             on the head; empty while nothing has started)
 #   blocking  kody only: its latest review is CHANGES_REQUESTED
 #   none      no review of this head (detail: what was found instead)
 #
@@ -92,7 +93,7 @@ gh_read api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
   || { echo "✗ could not read PR #$PR's comments" >&2; exit 1; }
 # filter=all: every attempt of every check. The default keeps only the newest
 # run per check name, which drops the first attempt of a check that was re-run
-# and with it the start pushed_at is read from.
+# and with it the start a wait is counted from.
 gh_read api --paginate "repos/$REPO/commits/$HEAD_SHA/check-runs?filter=all&per_page=100" \
   --jq '.check_runs[] | {id: .id, slug: .app.slug, details_url: .details_url, status: .status, conclusion: .conclusion, started_at: .started_at, completed_at: .completed_at} | tojson' > "$WORK/runs" \
   || { echo "✗ could not read the check runs on ${HEAD_SHA:0:8}" >&2; exit 1; }
@@ -125,17 +126,19 @@ REPORT=$(jq -r -n \
   # they were created (their ids): a queued retry has no start yet.
   def latest: sort_by(.id // 0) | last;
   ([$moves[] | select(.event != "head_ref_force_pushed") | .at] | max) as $base_changed
-  # pushed_at: when this PR took the head. A wait is counted from it, so a
-  # review that starts late or is restarted does not move it. It is the first
-  # check run on the head started since the PR was opened or its head last
-  # force-pushed (checks start within seconds of a push), or that moment when
-  # none has. A commit another PR had checked earlier does not move it back. A
-  # head fast-forwarded to a commit checked elsewhere while this PR was open
-  # reads early, so a running review is timed from its own first run for this
-  # PR instead (review_started_at); only a review with no run yet is left to
-  # this clock, for the minute or so until its run appears.
+  # The clock a wait on CodeRabbit is counted from. A review under way is
+  # timed from its own first run for this PR on the head (review_started_at,
+  # below): a stamp that belongs to this PR, and that a retry does not move.
+  # A review with no run yet has no stamp of its own, so it is timed from
+  # checks_began: the first check run on the head started since the PR was
+  # opened or its head last force-pushed (checks start within seconds of a
+  # push), so a commit another PR had checked earlier does not count. It is
+  # empty while no check has started: the wait has not begun. A head
+  # fast-forwarded to a commit checked elsewhere while this PR was open reads
+  # early there, for the minute until the review has a run of its own; that
+  # push also starts CI again, which holds the merge meanwhile.
   | ([$opened, ($moves[] | select(.event == "head_ref_force_pushed") | .at)] | max) as $took_head
-  | def pushed_at: ([$runs[].started_at | select(type == "string" and . >= $took_head)] | min) // $took_head;
+  | def checks_began: ([$runs[].started_at | select(type == "string" and . >= $took_head)] | min) // "";
   # A check run reviewed the diff the PR has now only when it started after
   # the base last changed.
   def on_this_base: $base_changed == null or (. != null and (.started_at // "") > $base_changed);
@@ -152,10 +155,8 @@ REPORT=$(jq -r -n \
     [$runs[] | select(.slug == "coderabbitai"
         and ((.details_url // "") | test("/pull/" + $pr + "([?#]|$)")))] as $mine
     | ($mine | latest) as $run
-    # When its first run for this PR on the head started: a stamp of the push
-    # that belongs to this PR, and that a retry (a later run) does not move.
     | def review_started_at:
-        ([$mine[].started_at | select(type == "string" and . >= $took_head)] | min) // pushed_at;
+        ([$mine[].started_at | select(type == "string" and . >= $took_head)] | min) // checks_began;
       [$comments[] | select(.login == "coderabbitai[bot]" and .type == "Bot")
        | (.updated_at // "") as $updated
        | .body | match("final_review_risk_coverage:(\\{[^{}]*\\})"; "g").captures[0].string
@@ -163,7 +164,7 @@ REPORT=$(jq -r -n \
        | select(type == "object" and .kind == "reviewed" and (.coveredCommitId | type) == "string")
        | {covered: .coveredCommitId, updated: $updated}] as $marks
     | if $run == null then
-        ["coderabbit", "pending", pushed_at]
+        ["coderabbit", "pending", checks_began]
       elif $run.status != "completed" then
         ["coderabbit", "running", review_started_at]
       elif $run.conclusion == "success" and ($run | on_this_base)
@@ -188,7 +189,7 @@ REPORT=$(jq -r -n \
     | if ($kody | length) > 0 and ($kody | last | .state) == "CHANGES_REQUESTED" then
         ["kody", "blocking", "latest review is CHANGES_REQUESTED"]
       elif $run != null and $run.status != "completed" then
-        ["kody", "running", pushed_at]
+        ["kody", "running", checks_began]
       elif ($here | length) > 0 and ($run | on_this_base) then
         ["kody", "read", "review \($here | last | .state) on \($head | short)"]
       elif $run != null and $run.conclusion == "success" and ($run | on_this_base)

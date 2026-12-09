@@ -20,7 +20,6 @@ the API's shape and runs the script's own ``--jq`` programs on it.
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 from pathlib import Path
@@ -254,18 +253,15 @@ class TestCodeRabbit:
         _, rows, _ = evidence(tmp_path)
         assert rows["coderabbit"] == ("running", here["started_at"])
 
-    def test_a_head_no_check_has_started_on_is_timed_from_the_pr_s_opening(
-        self, tmp_path: Path
+    @pytest.mark.parametrize("status", ["queued", None], ids=["queued", "no-run"])
+    def test_a_head_no_check_has_started_on_has_no_clock_yet(
+        self, tmp_path: Path, status: str | None
     ) -> None:
-        write_pull_request(
-            tmp_path / "bin",
-            check_runs=[coderabbit_run(None, status="queued", started_minutes_ago=None)],
-            opened_minutes_ago=7,
-        )
+        # Not the PR's opening, hours ago: the wait has not begun.
+        runs = [coderabbit_run(None, status=status, started_minutes_ago=None)] if status else []
+        write_pull_request(tmp_path / "bin", check_runs=runs)
         _, rows, _ = evidence(tmp_path)
-        state, pushed = rows["coderabbit"]
-        assert state == "running"
-        assert pushed == json.loads((tmp_path / "bin" / "pr.json").read_text())["created_at"]
+        assert rows["coderabbit"] == ("running" if status else "pending", "")
 
     def test_a_commit_checked_before_the_pr_was_opened_does_not_move_the_push_back(
         self, tmp_path: Path
