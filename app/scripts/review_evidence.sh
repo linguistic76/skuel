@@ -7,17 +7,18 @@
 #
 # A review is of one diff: a head, from a merge base, on a base branch. The
 # script first establishes since when the PR has had the diff it has now
-# (DIFF_SINCE, below), from facts GitHub records:
+# (below), from facts GitHub records:
 #
 #   - when the PR took this head: the push that put it on the head branch
-#     (the head repository's activity log), or the PR's opening when that came
-#     later;
+#     (the newest entry of the head repository's activity log, when it is for
+#     this head), or the PR's opening when that came later;
 #   - when the PR was last retargeted or its base force-pushed (issue events);
 #   - when a push to the base branch last moved the merge base. A base that
 #     fast-forwards to a commit in the PR's own history changes the diff and
 #     raises no event, so the pushes to the base since the two moments above
 #     are checked: was the merge base, from the base as it stood before them,
-#     the one it is now?
+#     the one it is now? The log must reach the base's tip for that to be
+#     answerable: when it does not, the read has failed.
 #
 # Then, per reviewer:
 #
@@ -31,10 +32,11 @@
 #   coderabbit  Two facts together, both about this PR. Its latest check run of
 #               this diff — app `coderabbitai`, named `CodeRabbit`, its details
 #               link naming this PR (a check run belongs to the commit, which
-#               two PRs can share), started since DIFF_SINCE — concluded
-#               `success`; and its summary comment on the PR (by
-#               `coderabbitai[bot]`, carrying its "summarize" marker) was
-#               updated since that run started and marks this head as covered:
+#               two PRs can share), started since the PR had this diff —
+#               concluded `success`; and its summary comment on the PR (the
+#               first one `coderabbitai[bot]` wrote carrying its "summarize"
+#               marker: it keeps one and edits it) was updated since that run
+#               started and marks this head as covered:
 #               `final_review_risk_coverage:{…"coveredCommitId":"<head>","kind":"reviewed"}`.
 #               Neither alone is a read: a skipped review also ends the check,
 #               a rate-limited one ends it `neutral`, and the comment keeps the
@@ -56,8 +58,10 @@
 #   running   its check run of this diff has not concluded
 #   pending   coderabbit only: it has no check run of this diff yet
 #             (detail of both: since when the PR has had this diff, which is
-#             when the wait on the review began; empty while the push that
-#             gave the PR this head is not in the activity log)
+#             when the wait on the review began. While the log does not hold
+#             the push that gave the PR this head, the first check to start on
+#             the head since the PR opened stands in for it; empty while none
+#             has started)
 #   blocking  kody only: its latest review is CHANGES_REQUESTED
 #   none      no review of this diff (detail: what was found instead)
 #
@@ -141,18 +145,21 @@ PR_ROW=$(gh_read api "repos/$REPO/pulls/$PR" \
   || { echo "✗ could not read PR #$PR" >&2; exit 1; }
 IFS='|' read -r OPENED HEAD_REPO HEAD_REF <<<"$PR_ROW"
 
-MERGE_BASE=$(gh_read api "repos/$REPO/compare/$BASE...$HEAD_SHA" --jq '.merge_base_commit.sha') \
-  && [[ "$MERGE_BASE" =~ ^[0-9a-f]{40}$ ]] \
+COMPARED=$(gh_read api "repos/$REPO/compare/$BASE...$HEAD_SHA" \
+  --jq '[.merge_base_commit.sha // "", .base_commit.sha // ""] | join(" ")') || COMPARED=""
+read -r MERGE_BASE BASE_TIP <<<"$COMPARED"
+[[ "${MERGE_BASE:-}" =~ ^[0-9a-f]{40}$ && "${BASE_TIP:-}" =~ ^[0-9a-f]{40}$ ]] \
   || { echo "✗ could not read the merge base of $BASE and ${HEAD_SHA:0:8}" >&2; exit 1; }
 
-# When the PR took this head: the latest push that put it on the head branch,
-# or the PR's opening when that came later. Unknown while the log does not
-# hold that push.
+# When the PR took this head: the push that put it on the head branch, or the
+# PR's opening when that came later. Only the log's newest entry can say: an
+# older entry for the same commit is an earlier visit to it. Unknown while the
+# newest entry is for another commit.
 TOOK_HEAD=""
 if [[ -n "$HEAD_REPO" && -n "$HEAD_REF" ]]; then
   HEAD_PUSHES=$(branch_activity "$HEAD_REPO" "$HEAD_REF") \
     || { echo "✗ could not read the pushes to $HEAD_REF" >&2; exit 1; }
-  PUSHED=$(awk -F'\t' -v head="$HEAD_SHA" '$3 == head { print $1; exit }' <<<"$HEAD_PUSHES")
+  PUSHED=$(awk -F'\t' -v head="$HEAD_SHA" 'NR == 1 && $3 == head { print $1 }' <<<"$HEAD_PUSHES")
   [[ -n "$PUSHED" ]] && TOOK_HEAD=$(latest_of "$PUSHED" "$OPENED")
 fi
 
@@ -172,6 +179,8 @@ RETARGETED=$(sort <<<"$RETARGETED" | tail -n 1)
 FLOOR=$(latest_of "${TOOK_HEAD:-$OPENED}" "$RETARGETED")
 BASE_PUSHES=$(branch_activity "$REPO" "$BASE") \
   || { echo "✗ could not read the pushes to $BASE" >&2; exit 1; }
+[[ "$(head -n 1 <<<"$BASE_PUSHES" | cut -f3)" == "$BASE_TIP" ]] \
+  || { echo "✗ could not read the pushes to $BASE: the log does not reach its tip ${BASE_TIP:0:8}" >&2; exit 1; }
 RECENT=$(awk -F'\t' -v floor="$FLOOR" '($1 "") > (floor "")' <<<"$BASE_PUSHES")
 BASE_MOVED=""
 if [[ -n "$RECENT" ]]; then
@@ -191,16 +200,22 @@ if [[ -n "$RECENT" ]]; then
   fi
 fi
 
-DIFF_SINCE=$(latest_of "${TOOK_HEAD:-$OPENED}" "$RETARGETED" "$BASE_MOVED")
-WAIT_FROM=""
-[[ -n "$TOOK_HEAD" ]] && WAIT_FROM=$DIFF_SINCE
+BASE_CHANGED=$(latest_of "$RETARGETED" "$BASE_MOVED")
+# The wait on a review of this diff began when the PR had it. While the log
+# does not hold the push, the first check to start on the head since the PR
+# opened stands in; while none has started, the wait has not begun.
+WAIT_FROM=$TOOK_HEAD
+[[ -n "$WAIT_FROM" ]] || WAIT_FROM=$(jq -rs --arg opened "$OPENED" \
+  '[.[].started_at | select(type == "string" and . >= $opened)] | min // ""' "$WORK/runs")
+[[ -n "$WAIT_FROM" ]] && WAIT_FROM=$(latest_of "$WAIT_FROM" "$BASE_CHANGED")
 
 # --- each reviewer -----------------------------------------------------------
 
 REPORT=$(jq -r -n \
   --arg head "$HEAD_SHA" \
   --arg pr "$PR" \
-  --arg since "$DIFF_SINCE" \
+  --arg took "${TOOK_HEAD:-$OPENED}" \
+  --arg base_changed "$BASE_CHANGED" \
   --arg wait_from "$WAIT_FROM" \
   --arg verdict "<!-- codex-cli-review head=$HEAD_SHA base=$BASE merge-base=$MERGE_BASE " \
   --slurpfile comments "$WORK/comments" \
@@ -210,9 +225,14 @@ REPORT=$(jq -r -n \
   # ISO-8601 UTC stamps compare as strings. Check runs are taken in the order
   # they were created (their ids): a queued retry has no start yet.
   def latest: sort_by(.id // 0) | last;
-  # A run is of the diff the PR has now when it started since the PR had it.
-  # One that has not started yet will review whatever the PR holds when it does.
-  def of_this_diff: (.started_at == null and .status != "completed") or ((.started_at // "") > $since);
+  # A moment is since the PR had the diff it has now when it is not before the
+  # PR took the head (stamps are whole seconds: a run can start in the second
+  # the PR opens) and is after the last change of its base (a tie there could
+  # be either side of it).
+  def since_this_diff: . >= $took and . > $base_changed;
+  # A run is of this diff when it started since then. One that has not started
+  # yet will review whatever the PR holds when it does.
+  def of_this_diff: (.started_at == null and .status != "completed") or ((.started_at // "") | since_this_diff);
 
   def codex_row:
     if ([$comments[] | select(.type == "User"
@@ -225,8 +245,12 @@ REPORT=$(jq -r -n \
     [$runs[] | select(.slug == "coderabbitai" and .name == "CodeRabbit"
         and ((.details_url // "") | test("/pull/" + $pr + "([?#]|$)")))] as $mine
     | ([$mine[] | select(of_this_diff)] | latest) as $run
-    | [$comments[] | select(.login == "coderabbitai[bot]" and .type == "Bot"
-          and (.body | contains("<!-- This is an auto-generated comment: summarize by coderabbit.ai -->")))
+    # Its summary is the first comment it wrote with the marker: a later one
+    # that quotes the summary is a reply.
+    | ([$comments[] | select(.login == "coderabbitai[bot]" and .type == "Bot"
+          and (.body | contains("<!-- This is an auto-generated comment: summarize by coderabbit.ai -->")))]
+       | sort_by(.created_at // "") | first) as $summary
+    | [$summary | select(. != null)
        | (.updated_at // "") as $updated
        | .body | match("final_review_risk_coverage:(\\{[^{}]*\\})"; "g").captures[0].string
        | (try fromjson catch empty)
@@ -256,14 +280,14 @@ REPORT=$(jq -r -n \
     | [$comments[] | select(.login == "kody-ai[bot]" and .type == "Bot") | .created_at // ""] as $opened
     # Its runs of this diff that are this PR-s: Kody opened a comment here
     # while the run was under way.
-    | ([$all[] | select(.status == "completed" and ((.started_at // "") > $since)) | . as $r
+    | ([$all[] | select(.status == "completed" and ((.started_at // "") | since_this_diff)) | . as $r
         | select([$opened[] | select(. >= ($r.started_at // "~") and . <= ($r.completed_at // ""))] | length > 0)]
        | latest) as $run
     # A review object is this PR-s. It is of this diff when it was made since
     # the PR had it, by a run that started since then too (when runs are listed).
-    | [$kody[] | select(.commit_id == $head and ((.submitted_at // "") > $since)) | . as $review
+    | [$kody[] | select(.commit_id == $head and ((.submitted_at // "") | since_this_diff)) | . as $review
        | select(($all | length) == 0
-           or ([$all[] | select(((.started_at // "") > $since)
+           or ([$all[] | select(((.started_at // "") | since_this_diff)
                   and (.started_at // "~") <= $review.submitted_at)] | length) > 0)] as $here
     | if ($kody | length) > 0 and ($kody | last | .state) == "CHANGES_REQUESTED" then
         ["kody", "blocking", "latest review is CHANGES_REQUESTED"]

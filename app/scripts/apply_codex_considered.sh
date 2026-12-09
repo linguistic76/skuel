@@ -32,9 +32,10 @@
 # the start when the PR's head or base is another (a push or a retarget that
 # lands between the review and this call is never labeled), and aborts if
 # either changes mid-flight — new code, or a diff against another base, must be
-# re-reviewed and re-considered, not auto-labeled. The PR is read again just
-# before the label is written and just after; a label this run wrote on a PR
-# that has moved is removed again.
+# re-reviewed and re-considered, not auto-labeled. So does a base branch that
+# moves the merge base under the same name. The PR is read again just before
+# the label is written and just after; a label this run wrote on a PR that had
+# already moved is removed again.
 #
 # Like request_codex_review.sh, all waiting lives in this portable bash
 # primitive (harness-agnostic), and all gh calls go through a 401-retry wrapper.
@@ -118,6 +119,11 @@ head_and_base() {
   gh_retry api "repos/$REPO/pulls/$PR" --jq '.head.sha + " " + .base.ref'
 }
 
+# GitHub's merge base of the reviewed head and base: with them, the diff.
+merge_base() {
+  gh_retry api "repos/$REPO/compare/$EXPECTED_BASE...$EXPECTED" --jq '.merge_base_commit.sha'
+}
+
 # Count queued/in-progress "Codex Review Gate" workflow runs on the head SHA.
 # These are the pull_request-event runs (synchronize/edited/labeled/…) —
 # exactly the ones that strip the label on a push or a change of base.
@@ -153,13 +159,16 @@ remove_label() {
   gh_retry api --method DELETE "repos/$REPO/issues/$PR/labels/codex-considered" >/dev/null
 }
 
-# The PR moved: this run's consideration is of another diff. A label this run
-# wrote comes off again — written in the seconds after a push, it would sit on
-# a diff nobody considered, with the gate run that drops it already past.
+# The PR moved: this run's consideration is of another diff. The gate drops
+# the label on a push or a retarget that comes after it. One that came just
+# before this run's write is past the gate already, and shows at the first
+# read of the PR after the write: the label this run wrote then comes off
+# again, or it would sit on a diff nobody considered.
 abort_moved() {
-  echo "✗ the PR moved from ${SHA:0:8} against $EXPECTED_BASE to ${CUR:0:8} against ${CUR_BASE:-?} — the" >&2
-  echo "  consideration no longer applies. Re-review (request_codex_review.sh), then re-run this." >&2
-  if (( WROTE )); then
+  echo "✗ the PR moved from ${SHA:0:8} against $EXPECTED_BASE (merge base ${MERGE_BASE:0:8})" >&2
+  echo "  to ${CUR:0:8} against ${CUR_BASE:-?} (merge base ${CUR_MERGE_BASE:0:8}) — the consideration" >&2
+  echo "  no longer applies. Re-review (request_codex_review.sh), then re-run this." >&2
+  if (( UNCONFIRMED_WRITE )); then
     if remove_label; then
       echo "  The label this run wrote is removed." >&2
     else
@@ -169,15 +178,19 @@ abort_moved() {
   exit 4
 }
 
-# Read the PR again. 0: it has the reviewed head and base | 1: the read failed
-# | exits through abort_moved when it has another.
+# Read the PR again. 0: it has the reviewed head, base and merge base | 1: a
+# read failed | exits through abort_moved when it has another.
 still_the_reviewed_pr() {
   local row
   row=$(head_and_base) || row=""
-  CUR="" CUR_BASE=""
+  CUR="" CUR_BASE="" CUR_MERGE_BASE=$MERGE_BASE
   read -r CUR CUR_BASE <<<"$row"
   [[ -n "$CUR" && -n "$CUR_BASE" ]] || return 1
   [[ "$CUR" == "$SHA" && "$CUR_BASE" == "$EXPECTED_BASE" ]] || abort_moved
+  CUR_MERGE_BASE=$(merge_base) || return 1
+  [[ "$CUR_MERGE_BASE" =~ ^[0-9a-f]{40}$ ]] || return 1
+  [[ "$CUR_MERGE_BASE" == "$MERGE_BASE" ]] || abort_moved
+  UNCONFIRMED_WRITE=0
   return 0
 }
 
@@ -191,6 +204,11 @@ if [[ "$SHA" != "$EXPECTED" || "$CUR_BASE" != "$EXPECTED_BASE" ]]; then
   echo "  Review what the PR now holds (request_codex_review.sh), then label it." >&2
   exit 4
 fi
+# The merge base the evidence below is read for. A base branch that moves it
+# afterwards (a rewrite, or a fast-forward into the PR's own history) changes
+# the diff under the same head and base name.
+MERGE_BASE=$(merge_base) && [[ "$MERGE_BASE" =~ ^[0-9a-f]{40}$ ]] \
+  || { echo "✗ could not read the merge base of $EXPECTED_BASE and ${SHA:0:8}" >&2; exit 1; }
 echo "▶ PR #$PR @ ${SHA:0:8} against $CUR_BASE — race-safe codex-considered application"
 
 # The label stands on a review of this head. A failed read is not "no review":
@@ -217,7 +235,7 @@ echo "✓ ${SHA:0:8} read by: $READ_BY"
 ELAPSED=0
 READDED=0
 LABELED=0
-WROTE=0
+UNCONFIRMED_WRITE=0
 
 while (( ELAPSED < DEADLINE )); do
   # A new push means new code, a retarget another diff: the prior
@@ -239,11 +257,14 @@ while (( ELAPSED < DEADLINE )); do
     # Phase 2: no runs in flight — apply (or re-apply once) the label.
     # An unreadable label list is NOT a stripped label: a failed read is not
     # an empty answer — never spend the one re-add budget on an API blip.
+    # ON_NOW: the label was seen on the PR, or written, in this pass.
+    ON_NOW=0
     label_present; LP=$?
     if (( LP == 2 )); then
       echo "  … ${ELAPSED}s / ${DEADLINE}s (label read FAILED — retrying)" >&2
     elif (( LP == 0 )); then
       LABELED=1
+      ON_NOW=1
     else
       if (( LABELED && READDED )); then
         echo "✗ label stripped again after one re-add — something keeps removing it;" >&2
@@ -257,9 +278,10 @@ while (( ELAPSED < DEADLINE )); do
       if ! still_the_reviewed_pr; then
         echo "  … ${ELAPSED}s / ${DEADLINE}s (PR read FAILED before the label was written — retrying)" >&2
       elif apply_label; then
-        WROTE=1
+        UNCONFIRMED_WRITE=1
         (( LABELED )) && { READDED=1; echo "  ↺ label was stripped — re-added once" >&2; }
         LABELED=1
+        ON_NOW=1
         echo "✓ codex-considered applied"
         still_the_reviewed_pr || true
       else
@@ -267,8 +289,10 @@ while (( ELAPSED < DEADLINE )); do
       fi
     fi
 
-    # Phase 3: labeled — wait for the labeled-event run to post a green status.
-    if (( LABELED )); then
+    # Phase 3: the label is on — wait for the labeled-event run to post a
+    # green status. A gate green with no label on the PR (it passes a PR with
+    # no Python file) is not this script's success.
+    if (( ON_NOW )); then
       STATE=$(gate_status "$SHA") || STATE="unreadable"
       case "$STATE" in
         success)

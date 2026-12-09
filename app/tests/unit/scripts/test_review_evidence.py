@@ -83,6 +83,15 @@ def stamp(tmp_path: Path, file: str, key: str, row: int | None = 0) -> str:
     return str((data if row is None else data[row])[key])
 
 
+def restamp_run(tmp_path: Path, started_at: str) -> None:
+    """Give the PR's one check run a start read from another answer: the same second."""
+    file = tmp_path / "bin" / "check_runs.json"
+    data = json.loads(file.read_text())
+    (run,) = data["check_runs"]
+    run["started_at"] = started_at
+    file.write_text(json.dumps(data))
+
+
 def calls(tmp_path: Path) -> str:
     return (tmp_path / "bin" / "gh.calls").read_text()
 
@@ -270,6 +279,21 @@ class TestCodeRabbit:
         assert rows["coderabbit"][0] == "none"
         assert OLDER_HEAD[:8] in rows["coderabbit"][1]
 
+    def test_a_later_comment_by_the_bot_quoting_its_whole_summary_is_not_the_summary(
+        self, tmp_path: Path
+    ) -> None:
+        # It keeps one summary, the first it wrote, and edits it.
+        quoted = bot_comment(coderabbit_summary_body(), "coderabbitai[bot]", created_minutes_ago=5)
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary(OLDER_HEAD), quoted],
+            check_runs=[coderabbit_run()],
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["coderabbit"][0] == "none"
+        assert OLDER_HEAD[:8] in rows["coderabbit"][1]
+
 
 class TestSinceWhenThePrHasHadThisDiff:
     """A bot's review is of the diff the PR had when its run started."""
@@ -325,6 +349,88 @@ class TestSinceWhenThePrHasHadThisDiff:
         write_pull_request(tmp_path / "bin", pushed_minutes_ago=None)
         _, rows, _ = evidence(tmp_path)
         assert rows["coderabbit"] == ("pending", "")
+
+    def test_an_earlier_visit_to_the_same_head_does_not_start_the_wait(
+        self, tmp_path: Path
+    ) -> None:
+        # The branch held this head an hour ago and has moved on since; the
+        # log does not yet hold the push that brought it back.
+        write_pull_request(
+            tmp_path / "bin", pushed_minutes_ago=60, head_branch_moved_on_minutes_ago=1
+        )
+        _, rows, _ = evidence(tmp_path)
+        assert rows["coderabbit"] == ("pending", "")
+
+    def test_the_head_s_first_check_stands_in_for_a_push_the_log_does_not_hold(
+        self, tmp_path: Path
+    ) -> None:
+        # The wait is bounded all the same: something started on the head.
+        first = ci_gate(started_minutes_ago=12)
+        write_pull_request(
+            tmp_path / "bin",
+            check_runs=[first, ci_gate(started_minutes_ago=3)],
+            pushed_minutes_ago=None,
+        )
+        _, rows, _ = evidence(tmp_path)
+        assert rows["coderabbit"] == ("pending", first["started_at"])
+
+    def test_a_check_from_before_the_pr_opened_does_not_stand_in(self, tmp_path: Path) -> None:
+        write_pull_request(
+            tmp_path / "bin",
+            check_runs=[ci_gate(started_minutes_ago=3000)],
+            pushed_minutes_ago=None,
+        )
+        _, rows, _ = evidence(tmp_path)
+        assert rows["coderabbit"] == ("pending", "")
+
+    def test_a_run_started_in_the_second_the_pr_opened_is_of_this_diff(
+        self, tmp_path: Path
+    ) -> None:
+        # Stamps are whole seconds.
+        run = coderabbit_run()
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[run],
+            pushed_minutes_ago=3000,
+        )
+        restamp_run(tmp_path, stamp(tmp_path, "pr.json", "created_at", None))
+        code, rows, _ = evidence(tmp_path)
+        assert code == 0
+        assert rows["coderabbit"][0] == "read"
+
+    def test_a_run_started_in_the_second_the_base_changed_is_not(self, tmp_path: Path) -> None:
+        # It could have started either side of the change.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[coderabbit_run()],
+            base_changed_minutes_ago=5,
+        )
+        restamp_run(tmp_path, stamp(tmp_path, "events.json", "created_at", 2))
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["coderabbit"][0] == "pending"
+
+    def test_a_log_that_does_not_reach_the_base_s_tip_is_a_failed_read(
+        self, tmp_path: Path
+    ) -> None:
+        # The comparison saw a push the log does not hold yet: whether it
+        # moved the merge base cannot be told, so nothing is answered.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[coderabbit_run()],
+            base_pushes=[base_push(20)],
+        )
+        log = tmp_path / "bin" / "activity.base.json"
+        rows = json.loads(log.read_text())
+        rows[0]["after"] = "8" * 40
+        log.write_text(json.dumps(rows))
+        code, answered, stderr = evidence(tmp_path)
+        assert code == 1
+        assert answered == {}
+        assert "does not reach its tip" in stderr
 
     def test_a_review_of_a_head_whose_push_the_log_does_not_hold_still_counts(
         self, tmp_path: Path
@@ -511,6 +617,7 @@ class TestCodeRabbitRuns:
                 coderabbit_run("success", started_minutes_ago=20),
                 coderabbit_run(None, status="in_progress", started_minutes_ago=1),
             ],
+            pushed_minutes_ago=30,
         )
         _, rows, _ = evidence(tmp_path)
         assert rows["coderabbit"][0] == "running"
@@ -524,6 +631,7 @@ class TestCodeRabbitRuns:
                 coderabbit_run("neutral", started_minutes_ago=20),
                 coderabbit_run(None, status="queued", started_minutes_ago=None),
             ],
+            pushed_minutes_ago=30,
         )
         _, rows, _ = evidence(tmp_path)
         assert rows["coderabbit"][0] == "running"

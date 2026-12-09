@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Verify a PR is ready to merge. Every check is anchored to the PR's current
-# head:
+# head, and the PR is read again at the end: one that moved meanwhile is not
+# ready.
 #
 #   1. CI Gate green.
 #   2. Codex Review Gate green (the label; its name is historical — it means an
@@ -177,6 +178,14 @@ case "$(state_of kody)" in
     echo "5. Kody..."
     echo -e "   ${YELLOW}⚠ Kody's review of this head is in progress${NC}" ;;
 esac
+
+# Every check above is of the head and base read at the start.
+NOW=$(gh api "repos/${REPO}/pulls/${PR}" --jq '.head.sha + " " + .base.ref' 2>/dev/null || echo "")
+if [[ "$NOW" != "$SHA $BASE" ]]; then
+  echo ""
+  echo -e "${RED}✗ PR #${PR} moved, or could not be read again, while this ran — re-run${NC}"
+  failed=1
+fi
 
 echo ""
 echo "=============================="

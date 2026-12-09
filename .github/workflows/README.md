@@ -306,8 +306,8 @@ runs must have started since the PR had that diff — since it took the head (th
 repository's activity log), was last retargeted (its issue events), and a push to its
 base last moved the merge base (each push to the base since, compared). The applier
 reads the evidence when it starts and again at the moment it writes the label, reads
-the PR itself just before the write and just after, and removes a label it wrote on a
-PR that moved. A hand-applied label skips that check and the race handling both —
+the PR itself (head, base and merge base) just before the write and just after, and
+removes a label it wrote on a PR that had moved by then. A hand-applied label skips that check and the race handling both —
 never apply one.
 
 **Every reviewer is advisory** — the gate requires a review was *considered*, never

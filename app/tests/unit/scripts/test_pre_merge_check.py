@@ -20,6 +20,7 @@ the API's shape and runs the scripts' own ``--jq`` programs on it; the real
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -31,6 +32,7 @@ from tests.unit.scripts._github_pr_stub import (
     CheckRun,
     Comment,
     Review,
+    check_run,
     ci_gate,
     coderabbit_run,
     coderabbit_summary,
@@ -296,17 +298,34 @@ class TestTheSecondReviewer:
         assert result.returncode == 1, result.stdout
         assert "CodeRabbit is still reviewing this head" in result.stdout
 
-    def test_a_head_whose_push_is_not_on_record_is_waited_on(self, tmp_path: Path) -> None:
-        """Seconds after a push the activity log may not hold it: the wait has not begun."""
-        result = run_pre_merge(
-            tmp_path,
+    def test_a_head_nothing_is_on_record_for_is_waited_on(self, tmp_path: Path) -> None:
+        """Seconds after a push: the log does not hold it and no check has started."""
+        write_pull_request(
+            tmp_path / "bin",
             comments=[codex_verdict()],
-            check_runs=[coderabbit_run(None, status="queued", started_minutes_ago=None)],
+            check_runs=[
+                check_run("github-actions", "success", name="CI Gate", started_minutes_ago=None),
+                coderabbit_run(None, status="queued", started_minutes_ago=None),
+            ],
             labels=["codex-considered"],
             pushed_minutes_ago=None,
         )
+        result = run_script(tmp_path)
         assert result.returncode == 1, result.stdout
         assert "when the PR took this head is not on record yet" in result.stdout
+
+    def test_a_push_never_on_record_does_not_hold_the_merge(self, tmp_path: Path) -> None:
+        """The head's first check stands in for the push: the wait still ends."""
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[codex_verdict()],
+            check_runs=[ci_gate(started_minutes_ago=45)],
+            labels=["codex-considered"],
+            pushed_minutes_ago=None,
+        )
+        result = run_script(tmp_path)
+        assert result.returncode == 0, result.stdout
+        assert "has not started 30 minutes on" in result.stdout
 
     @pytest.mark.parametrize("conclusion", ["neutral", "skipped"])
     def test_no_read_warns_and_does_not_block_what_codex_read(
@@ -358,20 +377,67 @@ class TestKody:
         assert "no reviewer has read this head" not in result.stdout
 
 
+def ready(
+    tmp_path: Path, *, ci: str | None = "success", gate: str | None = "success"
+) -> subprocess.CompletedProcess[str]:
+    """A PR every check passes, but for the gate a test turns."""
+    return run_pre_merge(
+        tmp_path,
+        comments=[codex_verdict(), coderabbit_summary()],
+        check_runs=[coderabbit_run()],
+        labels=["codex-considered"],
+        ci=ci,
+        gate=gate,
+    )
+
+
 class TestGatesAndReads:
-    @pytest.mark.parametrize("ci", ["failure", None, "cancelled"])
-    def test_ci_gate_must_be_green(self, tmp_path: Path, ci: str | None) -> None:
-        result = run_pre_merge(
-            tmp_path, comments=[codex_verdict()], labels=["codex-considered"], ci=ci
-        )
+    def test_the_control_is_ready(self, tmp_path: Path) -> None:
+        result = ready(tmp_path)
+        assert result.returncode == 0, result.stdout
+        assert "CI Gate: success" in result.stdout
+        assert "Codex Review Gate: success" in result.stdout
+
+    @pytest.mark.parametrize(
+        ("ci", "said"),
+        [
+            ("failure", "✗ CI Gate: failure"),
+            (None, "CI Gate: still running"),
+            ("cancelled", "✗ CI Gate: cancelled"),
+        ],
+    )
+    def test_ci_gate_must_be_green(self, tmp_path: Path, ci: str | None, said: str) -> None:
+        result = ready(tmp_path, ci=ci)
         assert result.returncode == 1, result.stdout
-        assert "CI Gate" in result.stdout
+        assert said in result.stdout
         assert "Ready to merge" not in result.stdout
 
-    @pytest.mark.parametrize("gate", ["failure", "pending", None])
-    def test_the_review_gate_must_be_green(self, tmp_path: Path, gate: str | None) -> None:
-        result = run_pre_merge(tmp_path, comments=[codex_verdict()], gate=gate)
+    @pytest.mark.parametrize(
+        ("gate", "said"),
+        [
+            ("failure", "Codex Review Gate: failure but codex-considered is set"),
+            ("pending", "⚠ Codex Review Gate: pending"),
+            (None, "⚠ Codex Review Gate: pending"),
+        ],
+    )
+    def test_the_review_gate_must_be_green(
+        self, tmp_path: Path, gate: str | None, said: str
+    ) -> None:
+        result = ready(tmp_path, gate=gate)
         assert result.returncode == 1, result.stdout
+        assert said in result.stdout
+        assert "Ready to merge" not in result.stdout
+
+    def test_a_pr_that_moved_while_it_was_checked_is_not_ready(self, tmp_path: Path) -> None:
+        """Every check was of the head read at the start; the merge takes the PR as it is."""
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "pr.3.json").write_text(
+            json.dumps({"head": {"sha": OLDER_HEAD}, "base": {"ref": "main"}})
+        )
+        result = ready(tmp_path)
+        assert result.returncode == 1, result.stdout
+        assert "moved, or could not be read again, while this ran" in result.stdout
         assert "Ready to merge" not in result.stdout
 
     def test_a_red_gate_under_a_set_label_says_the_label_may_be_stale(self, tmp_path: Path) -> None:

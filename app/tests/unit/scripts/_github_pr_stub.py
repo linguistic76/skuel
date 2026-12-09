@@ -24,7 +24,8 @@ measured on PRs #1794 to #1799 (2026-12-09):
   #1322 to #1324).
 - ``repos/<repo>/activity?ref=refs%2Fheads%2F<branch>`` lists the pushes to a
   branch newest first, each with ``timestamp``, ``before`` and ``after``
-  (measured on #1800's branch and on ``main``).
+  (measured on #1800's branch and on ``main``). A comparison of a base branch
+  and a head names the base's tip as ``base_commit``.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ PR_NUMBER = 999
 HEAD = "b572aa796aeb66a495d1948f4a9e492df02d9d32"
 OLDER_HEAD = "76a00025ceca029c98fb609996858529df5e160c"
 MERGE_BASE = "34bccf0881b82493d180015d7feb097efbb0401f"
+BASE_TIP = "ac50110600000000000000000000000000000000"
 
 GH_STUB = r"""#!/usr/bin/env bash
 # Stub gh: `gh api <path> [--paginate] [--jq <program>]`, answered from the JSON
@@ -59,7 +61,12 @@ query=""
 path=${path%%\?*}
 case "$path" in
   repos/*/pulls/[0-9]*/reviews) file=reviews.json ;;
-  repos/*/pulls/[0-9]*) file=pr.json ;;
+  repos/*/pulls/[0-9]*)
+    # pr.<N>.json: what the Nth read of the PR answers, when a test moves it.
+    reads=$(( $(cat "$BIN/pr_reads" 2>/dev/null || echo 0) + 1 ))
+    echo "$reads" > "$BIN/pr_reads"
+    file=pr.json
+    [[ -f "$BIN/pr.$reads.json" ]] && file=pr.$reads.json ;;
   repos/*/issues/[0-9]*/comments) file=comments.json ;;
   repos/*/issues/[0-9]*/labels) file=labels.json ;;
   repos/*/issues/[0-9]*/events) file=events.json ;;
@@ -318,12 +325,15 @@ def write_pull_request(
     pushed_minutes_ago: int | None = 15,
     base_pushes: list[BasePush] | None = None,
     head_repo: str = "linguistic76/skuel",
+    head_branch_moved_on_minutes_ago: int | None = None,
 ) -> None:
     """Install the stub and describe one PR: what each read of it answers.
 
     ``check_runs`` is in creation order: GitHub's ids rise the same way.
     ``pushed_minutes_ago`` is when the head branch took ``head`` (``None``: the
     activity log does not hold that push). ``base_pushes`` is newest first.
+    ``head_branch_moved_on_minutes_ago``: the log's newest entry is a later
+    push, to another commit.
     """
     runs = [{**run, "id": 148_000_000_000 + n} for n, run in enumerate(check_runs or [])]
     bin_dir.mkdir(exist_ok=True)
@@ -339,6 +349,13 @@ def write_pull_request(
         head_pushes.insert(
             0, {"timestamp": minutes_ago(pushed_minutes_ago), "before": OLDER_HEAD, "after": head}
         )
+    if head_branch_moved_on_minutes_ago is not None:
+        moved_on = {
+            "timestamp": minutes_ago(head_branch_moved_on_minutes_ago),
+            "before": head,
+            "after": "9" * 40,
+        }
+        head_pushes.insert(0, moved_on)
     files: dict[str, object] = {
         "pr.json": {
             "head": {"sha": head, "ref": HEAD_REF, "repo": {"full_name": head_repo}},
@@ -350,16 +367,21 @@ def write_pull_request(
         "reviews.json": reviews or [],
         "labels.json": [{"name": name} for name in labels or []],
         "statuses.json": statuses,
-        "compare.json": {"merge_base_commit": {"sha": merge_base}},
+        "compare.json": {
+            "merge_base_commit": {"sha": merge_base},
+            "base_commit": {"sha": BASE_TIP},
+        },
         "activity.head.json": head_pushes,
+        # The log reaches the base's tip: its newest entry ends there.
         "activity.base.json": [
             {
                 "timestamp": minutes_ago(push["minutes_ago"]),
                 "before": "0" * 40 if push["created_the_branch"] else base_before(n),
-                "after": f"{n:040x}",
+                "after": BASE_TIP if n == 0 else base_before(n - 1),
             }
             for n, push in enumerate(base_pushes or [])
-        ],
+        ]
+        or [{"timestamp": minutes_ago(900), "before": "f" * 40, "after": BASE_TIP}],
         "events.json": [
             {"event": "committed"},
             {"event": "labeled", "created_at": minutes_ago(1)},

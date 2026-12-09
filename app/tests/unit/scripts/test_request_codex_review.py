@@ -323,10 +323,18 @@ elif [[ "$path" =~ ^repos/[^/]+/[^/]+/pulls/[0-9]+$ ]]; then
     '{state: $s, created_at: "2026-01-01T00:00:00Z",
       head: {sha: $h, ref: "feature", repo: {full_name: "o/r"}}, base: {ref: $b}}' | jq -r "$jq_arg"
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/activity\? ]]; then
-  # The pushes to a branch: none on record unless a test writes them.
-  which=base
-  [[ "$path" == *"refs%2Fheads%2Ffeature&"* ]] && which=head
-  if [[ -f "$BIN/activity.$which.json" ]]; then jq -r "$jq_arg" "$BIN/activity.$which.json"; fi
+  # The pushes to a branch. The head's: none on record unless a test writes
+  # them. The base's: unless a test writes them, one old push ending at its tip.
+  branch=${path#*refs%2Fheads%2F}
+  branch=${branch%%&*}
+  if [[ "$branch" == feature ]]; then
+    if [[ -f "$BIN/activity.head.json" ]]; then jq -r "$jq_arg" "$BIN/activity.head.json"; fi
+  elif [[ -f "$BIN/activity.base.json" ]]; then
+    jq -r "$jq_arg" "$BIN/activity.base.json"
+  else
+    tip=$(git -C "$(<"$BIN/origin")" rev-parse "refs/heads/$branch") || exit 1
+    jq -n --arg t "$tip" '[{timestamp: "2026-01-01T00:00:00Z", before: ("f" * 40), after: $t}]' | jq -r "$jq_arg"
+  fi
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/compare/[0-9a-f]{40}\.\.\.[0-9a-f]+$ ]]; then
   # The merge base from the base branch as it stood at one commit.
   jq -n --arg m "$(<"$BIN/merge_base_before")" '{merge_base_commit: {sha: $m}}' | jq -r "$jq_arg"
@@ -337,7 +345,8 @@ elif [[ "$path" =~ ^repos/[^/]+/[^/]+/compare/(.+)\.\.\.([0-9a-f]+)$ ]]; then
     merge_base=$(git -C "$(<"$BIN/origin")" merge-base "refs/heads/${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}") \
       || { echo "HTTP 404: No common ancestor" >&2; exit 1; }
   fi
-  jq -n --arg m "$merge_base" '{merge_base_commit: {sha: $m}}' | jq -r "$jq_arg"
+  tip=$(git -C "$(<"$BIN/origin")" rev-parse "refs/heads/${BASH_REMATCH[1]}" 2>/dev/null || echo "")
+  jq -n --arg m "$merge_base" --arg t "$tip" '{merge_base_commit: {sha: $m}, base_commit: {sha: $t}}' | jq -r "$jq_arg"
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/comments ]]; then
   mkdir -p "$BIN/posts"
   if [[ "$method" == POST ]]; then
@@ -372,11 +381,23 @@ elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/labels/codex-considered$ && 
   rm -f "$BIN/labels"
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/labels(\?per_page=100)?$ ]]; then
   if [[ -n "$field" ]]; then echo codex-considered > "$BIN/labels"; echo codex-considered
-  else cat "$BIN/labels" 2>/dev/null; fi
+  else
+    # strip_label_on_read.<N>: a gate run removed the label before the Nth read of it.
+    reads=$(( $(cat "$BIN/label_reads" 2>/dev/null || echo 0) + 1 ))
+    echo "$reads" > "$BIN/label_reads"
+    [[ -f "$BIN/strip_label_on_read.$reads" ]] && rm -f "$BIN/labels"
+    cat "$BIN/labels" 2>/dev/null
+  fi
 elif [[ "$path" == *actions/runs* ]]; then
   echo 0
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/commits/[0-9a-f]+/status$ ]]; then
-  if [[ -f "$BIN/labels" ]]; then echo success; else echo failure; fi
+  # gate_states: the gate's answers in order, one per line, before it settles
+  # on green with the label and red without (a PR with no Python file is
+  # green with no label at all).
+  if [[ -s "$BIN/gate_states" ]]; then
+    head -n 1 "$BIN/gate_states"
+    sed -i 1d "$BIN/gate_states"
+  elif [[ -f "$BIN/labels" ]]; then echo success; else echo failure; fi
 else
   echo "gh stub: unexpected: $path" >&2
   exit 64
@@ -1396,11 +1417,11 @@ class TestWhatIsReviewed:
         assert "--method DELETE" not in (rig.bin / "gh.calls").read_text()
         assert not rig.labeled()
 
-    @pytest.mark.parametrize("read", [4, 5], ids=["straight-after-the-write", "before-green"])
-    def test_a_label_written_on_a_pr_that_moved_is_removed(self, rig: Rig, read: int) -> None:
-        # The move lands as the label is written: the gate run that drops a
-        # label on a push is already past, so the applier takes its own back.
-        (rig.bin / f"move_base_on_applier_read.{read}").write_text("release")
+    def test_a_label_written_on_a_pr_that_had_moved_is_removed(self, rig: Rig) -> None:
+        # The move landed just before the write and shows at the first read
+        # after it: the gate run that drops a label on a push is already past,
+        # so the applier takes its own back.
+        (rig.bin / "move_base_on_applier_read.4").write_text("release")
         result = rig.run("60")
         assert result.returncode == 1, result.stdout + result.stderr
         assert "GREEN" not in result.stdout
@@ -1408,6 +1429,43 @@ class TestWhatIsReviewed:
         assert "The label this run wrote is removed" in result.stderr
         assert "--method DELETE" in (rig.bin / "gh.calls").read_text()
         assert not rig.labeled()
+
+    def test_a_move_after_the_label_was_confirmed_is_the_gate_s_to_undo(self, rig: Rig) -> None:
+        # The PR was read unmoved after the write, then moved: the gate drops
+        # the label on that push or retarget. The label on the PR by then may
+        # be a later run's, for the new head: the applier removes nothing.
+        (rig.bin / "move_base_on_applier_read.5").write_text("release")
+        result = rig.run("60")
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "GREEN" not in result.stdout
+        assert "to " + rig.pr_head[:8] + " against release" in result.stderr
+        assert "--method DELETE" not in (rig.bin / "gh.calls").read_text()
+
+    def test_a_merge_base_moved_as_the_label_was_written_is_removed(self, rig: Rig) -> None:
+        # The base grew into the PR's own history: the same head and base name,
+        # no event for the gate to act on, and another diff.
+        (rig.bin / "move_merge_base_on_applier_read.4").write_text("d" * 40)
+        result = rig.run("60")
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "GREEN" not in result.stdout
+        assert "(merge base dddddddd)" in result.stderr
+        assert "The label this run wrote is removed" in result.stderr
+        assert not rig.labeled()
+
+    def test_a_label_stripped_and_not_put_back_is_not_reported_green(self, rig: Rig) -> None:
+        # The label was on the PR, a gate run stripped it, and the read of the
+        # PR before the re-add failed. The gate is green all the same (a PR
+        # with no Python file is): green with no label is not the applier's
+        # success, and the next pass puts the label back.
+        rig.comment(rig.codex_verdict())
+        (rig.bin / "labels").write_text("codex-considered\n")
+        (rig.bin / "gate_states").write_text("pending\nsuccess\n")
+        (rig.bin / "strip_label_on_read.2").write_text("")
+        (rig.bin / "fail_applier_read.4").write_text("")
+        result = rig.applier("60", rig.pr_head, "main")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "re-added once" in result.stderr
+        assert rig.labeled()
 
     def test_a_label_the_applier_did_not_write_is_left_to_the_gate(self, rig: Rig) -> None:
         # It was on the PR before this run; the gate drops it on the move.
@@ -1545,9 +1603,9 @@ class TestTheLabelNeedsAReviewOfTheHead:
         rig.comment(rig.codex_verdict())
         (rig.bin / "move_merge_base_on_applier_read.2").write_text("d" * 40)
         result = rig.applier("15", rig.pr_head, "main")
-        assert result.returncode == 5, result.stdout + result.stderr
+        assert result.returncode == 4, result.stdout + result.stderr
         assert f"{rig.pr_head[:8]} read by: codex" in result.stdout
-        assert "merge base" in result.stderr
+        assert "(merge base dddddddd)" in result.stderr
         assert not rig.labeled()
 
     def test_coderabbit_s_read_from_before_the_base_changed_is_not_labeled(self, rig: Rig) -> None:
@@ -1565,7 +1623,7 @@ class TestTheLabelNeedsAReviewOfTheHead:
         # The base fast-forwarded to a commit in the PR's own history: same
         # head, same base name, no event, and a smaller diff than was read.
         rig.coderabbit_reviewed(rig.pr_head)
-        push = {"timestamp": minutes_ago(0), "before": "a" * 40, "after": "b" * 40}
+        push = {"timestamp": minutes_ago(0), "before": "a" * 40, "after": rig.base_sha}
         (rig.bin / "activity.base.json").write_text(json.dumps([push]))
         (rig.bin / "merge_base_before").write_text("c" * 40)
         result = rig.applier("15", rig.pr_head, "main")
@@ -1577,7 +1635,7 @@ class TestTheLabelNeedsAReviewOfTheHead:
         self, rig: Rig
     ) -> None:
         rig.coderabbit_reviewed(rig.pr_head)
-        push = {"timestamp": minutes_ago(0), "before": "a" * 40, "after": "b" * 40}
+        push = {"timestamp": minutes_ago(0), "before": "a" * 40, "after": rig.base_sha}
         (rig.bin / "activity.base.json").write_text(json.dumps([push]))
         (rig.bin / "merge_base_before").write_text(rig.base_sha)
         result = rig.applier("15", rig.pr_head, "main")
