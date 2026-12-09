@@ -97,6 +97,7 @@ class RevisedExerciseDTO(UserOwnedDTO):
             list_fields=[
                 "tags",
                 "context_notes",
+                "feedback_points",
             ],
             dict_fields=["metadata"],
         )

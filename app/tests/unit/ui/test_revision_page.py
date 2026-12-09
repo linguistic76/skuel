@@ -18,7 +18,8 @@ import pytest
 from fasthtml.common import to_xml
 
 from core.models.enums.entity_enums import EntityStatus
-from core.models.enums.learning_enums import RevisionBasis
+from core.models.enums.learning_enums import FeedbackCategory, RevisionBasis
+from core.models.exercises.revised_exercise import FeedbackPoint
 from ui.learning_loop.revised_exercise import (
     ALL_YOUR_REVISIONS_LABEL,
     BACK_TO_GRADEBOOK_LABEL,
@@ -384,3 +385,17 @@ def test_with_no_title_left_the_revision_names_itself_once() -> None:
     heading = re.search(r'data-revision-heading="1"[^>]*>(.*?)</p>', markup)
     assert heading and heading.group(1) == "Revision 2"
     assert "Revision 2 ·" not in html.unescape(markup)
+
+
+def test_typed_feedback_points_render_category_label_and_detail() -> None:
+    markup = _page(
+        _standing("to_do"),
+        by_owner=False,
+        feedback_points=(
+            FeedbackPoint(category=FeedbackCategory.DEPTH, detail="Explore the turning point."),
+        ),
+    )
+
+    assert "Feedback Points" in markup
+    assert FeedbackCategory.DEPTH.get_label() in markup
+    assert "Explore the turning point." in markup

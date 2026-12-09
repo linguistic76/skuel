@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 
 from fasthtml.common import FT, H3, A, Div, P, Span
 
-from core.models.enums.learning_enums import FeedbackCategory, RevisionBasis, RevisionTurnIn
+from core.models.enums.learning_enums import RevisionBasis, RevisionTurnIn
 from core.models.exercises.revised_exercise import FeedbackPoint, RevisedExercise
 from core.models.exercises.revision_turn_in import (
     EXERCISE_REMOVED_FOR_STUDENT,
@@ -255,21 +255,14 @@ def student_turn_in(
 
 
 def _feedback_section(
-    # boundary: the model's own field type — a parsed FeedbackPoint, or a stored row it could not parse
-    feedback_points: tuple[FeedbackPoint, ...] | tuple[Any, ...],
+    feedback_points: tuple[FeedbackPoint, ...],
 ) -> FT | None:
     if not feedback_points:
         return None
     point_items = []
     for fp in feedback_points:
-        category = getattr(fp, "category", None)
-        detail = getattr(fp, "detail", "") or ""
-        if isinstance(category, FeedbackCategory):
-            category_label = category.get_label()
-            category_color = category.get_color()
-        else:
-            category_label = str(category or "")
-            category_color = "#6B7280"
+        category_label = fp.category.get_label()
+        category_color = fp.category.get_color()
         point_items.append(
             Div(
                 Span(
@@ -277,7 +270,7 @@ def _feedback_section(
                     cls="text-xs font-medium px-2 py-0.5 rounded-sm",
                     style=f"background-color: {category_color}20; color: {category_color}",
                 ),
-                P(detail, cls="text-sm mt-1"),
+                P(fp.detail, cls="text-sm mt-1"),
                 cls="mb-3",
             )
         )

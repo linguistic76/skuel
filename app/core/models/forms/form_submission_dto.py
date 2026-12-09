@@ -62,7 +62,7 @@ class FormSubmissionDTO(UserOwnedDTO):
             ),
             datetime_fields=["created_at", "updated_at"],
             list_fields=["tags"],
-            dict_fields=["metadata", "form_data"],
+            dict_fields=["metadata"],
         )
 
     def __eq__(self, other: object) -> bool:

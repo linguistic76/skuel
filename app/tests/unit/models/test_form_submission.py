@@ -125,6 +125,16 @@ class TestFormSubmissionDTOSerialization:
         assert isinstance(dto.form_data, dict)
         assert dto.form_data["q1"] == "answer"
 
+    def test_from_dict_preserves_none_form_data(self):
+        for data in (
+            {"uid": "fs_none", "title": "Test", "user_uid": "user_1", "form_data": None},
+            {"uid": "fs_absent", "title": "Test", "user_uid": "user_1"},
+        ):
+            dto = FormSubmissionDTO.from_dict(data)
+            assert dto.form_data is None
+            model = FormSubmission.from_dto(dto)
+            assert model.form_data is None
+
 
 class TestFormSubmissionSchemaHash:
     def test_schema_hash_roundtrip(self):
