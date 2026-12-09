@@ -16,6 +16,7 @@ REQUIRES (Mixin Dependencies, provided at runtime via BaseService MRO):
     - backend: B (a HierarchicalBackendOperations — CRUD + get_*_raw)
     - _dto_class / _model_class: the DomainConfig's conversion classes, copied at init
     - _to_domain_model: from ConversionHelpersMixin
+    - get: from CrudOperationsMixin
 
 Scoped to hierarchy-capable services only: its backend bound is
 ``HierarchicalBackendOperations`` (not plain ``BackendOperations``, which lacks
@@ -44,13 +45,15 @@ class HierarchyReadMixin[B: HierarchicalBackendOperations, T: DomainModelProtoco
     _model_class: type[T] | None
 
     if TYPE_CHECKING:
-        # Provided at runtime by ConversionHelpersMixin (via BaseService MRO). The
-        # signature must match that method exactly (an incompatible declaration would
-        # be an MRO override error), so `data` stays Any:
+        # Provided at runtime by ConversionHelpersMixin and CrudOperationsMixin
+        # (via BaseService MRO). Signatures must match those methods exactly (an
+        # incompatible declaration would be an MRO override error), so `data` stays Any:
         # boundary: mirrors ConversionHelpersMixin._to_domain_model — accepts model | DTO | dict.
         def _to_domain_model(
             self, data: Any, dto_class: type[DTOProtocol], model_class: type[T]
         ) -> T: ...
+
+        async def get(self, uid: str) -> Result[T]: ...
 
     def _ensure_conversion_classes(self) -> Result[tuple[type[DTOProtocol], type[T]]]:
         """Return the configured ``(dto_class, model_class)``, narrowed non-None.
@@ -110,6 +113,9 @@ class HierarchyReadMixin[B: HierarchicalBackendOperations, T: DomainModelProtoco
     async def get_entity_hierarchy(self, uid: str) -> Result[EntityHierarchy[T]]:
         """Full hierarchy context: ancestors, current, siblings, children, depth.
 
+        Returns not-found when ``uid`` does not exist, and a validation error
+        when ``uid`` is empty (via ``CrudOperationsMixin.get``).
+
         Backend: ``BackendOperations.get_hierarchy_raw`` (typed models — not to be
         confused with ``RelationshipOperationsMixin.get_hierarchy``).
         """
@@ -118,7 +124,7 @@ class HierarchyReadMixin[B: HierarchicalBackendOperations, T: DomainModelProtoco
             return Result.fail(classes)
         dto_class, model_class = classes.value
 
-        current_result = await self.backend.get(uid)
+        current_result = await self.get(uid)
         if current_result.is_error:
             return Result.fail(current_result)
         current = self._to_domain_model(current_result.value, dto_class, model_class)
