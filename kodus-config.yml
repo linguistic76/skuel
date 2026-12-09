@@ -21,16 +21,16 @@
 version: 2.0
 codeReviewVersion: 'v2'
 
-# On demand only: Kody reviews when a human comments `@kody start-review`, for the
-# first review and for every follow-up — as the Codex review runs only when the
-# laptop's app/scripts/request_codex_review.sh is run. The mechanical CI Gate is
-# the only automatic gate.
+# Kody is INACTIVE: the PR workflow asks for it nowhere (Codex is the first
+# reviewer, CodeRabbit the second and the fallback — AGENTS.md § Triggering a
+# review). It reviews only when a human comments `@kody start-review`, for the
+# first review and for every follow-up.
 automatedReviewActive: false
 reviewCadence:
   type: manual
 
-# Keep Kody's check-run: `./dev pre-merge` reads its conclusion as the verdict signal
-# of a clean run, which posts no review object.
+# Keep Kody's check-run: app/scripts/review_evidence.sh reads its conclusion on the
+# head as the verdict of a clean run, which posts no review object.
 showStatusFeedback: true
 
 # No bot approvals (false confidence on a solo repo), but a real CHANGES_REQUESTED on

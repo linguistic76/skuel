@@ -1,6 +1,6 @@
 ---
 title: "UTC Instants Arc — Rulings & Contract"
-updated: 2026-12-06
+updated: 2026-12-09
 status: "active — ruled 2026-09-27; PRs 1–2b ran in the cloud; from PR 3, one local session per row; PR 4 deployed 2026-09-28; PR 5 merged 2026-09-28; PR 6 split, 6a and 6b merged 2026-09-28"
 registered: 2026-09-27
 ruled: 2026-09-27
@@ -1396,10 +1396,11 @@ passes, a docs-only PR marks ADR-089 implemented and moves this document and the
   opened, before the first summon: a clean verdict labels the PR at once, and any later push drops
   the label. `main` merges only a branch that is up to date with it: when a row's branch falls
   behind, merge `origin/main` into it, push, and request the review again (the push dropped the
-  label). **The verdict is Codex's** (Mike's rule, 2026-09-16): `@kody start-review` only when
-  Codex answers with its usage-limit refusal (the script's exit 1, with the CLI's own lines), and
-  if Kody cannot complete either, return BLOCKED. `PR_WORKFLOW.md`'s older "summon Kody for anything
-  non-trivial" is not this arc's practice; reconciling that text is Mike's call, not a PR's.
+  label). **The first verdict is Codex's, and CodeRabbit's review of the final head is read
+  beside it.** When Codex answers with its usage-limit refusal (the script's exit 1, with the
+  CLI's own lines), CodeRabbit's review of the final head stands in, and the consideration note
+  says so (`PR_WORKFLOW.md` § When Codex has no verdict to give); when no reviewer has read the
+  final head, return BLOCKED.
   PR 4 is the exception to autonomous merge: it merges in the deploy sitting.
 - **Test craft for this arc:** seed stamps through the real writers, never hand-written Cypher that
   resembles them; a mixed-shape test reads the raw property back and asserts its type, so it pins

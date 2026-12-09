@@ -1,11 +1,17 @@
 name: Codex Review Gate
 
 # ============================================================================
-# Required merge gate enforcing Codex review on app-code (Python) PRs.
+# Required merge gate: an AI review of the PR's head was CONSIDERED.
+#
+# `Codex Review Gate` (the required status) and `codex-considered` (the label)
+# name one reviewer and mean any: "an AI review of this head was considered",
+# whichever reviewer read it: Codex first (app/scripts/request_codex_review.sh, the Codex CLI on the
+# laptop), CodeRabbit second and as the fallback when Codex has no verdict to
+# give, Kody only when summoned. AGENTS.md § Triggering a review is the rule.
 #
 # TWO-TIER GATE:
 #   Tier 1 — Python files changed: gate is RED until `codex-considered` label
-#     is applied. Codex review is mandatory for any PR touching .py files.
+#     is applied. A considered review is mandatory for any PR touching .py files.
 #   Tier 2 — No Python files (docs/tooling only): gate passes unless a Codex
 #     review was posted on the PR (the verdict comment
 #     app/scripts/request_codex_review.sh posts, whose first line is the
@@ -13,16 +19,26 @@ name: Codex Review Gate
 #     considered yet.
 #     No friction on routine non-code PRs.
 #
-# Codex is ADVISORY — the gate requires its review was *considered*, never that
-# it was *agreed with*. Claude (the LLM) arbitrates what is actually true and
-# clears the gate by:
-#   1. running the review (app/scripts/request_codex_review.sh <PR#>: the Codex
-#      CLI on the laptop; a clean verdict is labeled by the script itself),
-#   2. on findings, posting a short "Codex consideration" note (accept / reject
-#      + why),
+# WHAT THIS WORKFLOW READS: the label, the changed file names, and Codex verdict
+# comments posted by a User. It reads nothing a reviewer bot writes — CodeRabbit
+# documents no machine-readable verdict, and a required check does not hang on
+# a third party's comment format. Whether a review of the head stands behind the
+# label is held where the label is applied: app/scripts/apply_codex_considered.sh
+# refuses to label unless app/scripts/review_evidence.sh finds one (a Codex
+# verdict for the head, CodeRabbit's read of it, or a summoned Kody's).
+#
+# Every reviewer is ADVISORY — the gate requires a review was *considered*,
+# never that it was *agreed with*. Claude (the LLM) arbitrates what is actually
+# true and clears the gate by:
+#   1. running the review (app/scripts/request_codex_review.sh <PR#>; a clean
+#      verdict is labeled by the script itself) and reading CodeRabbit's review
+#      of the same head,
+#   2. on findings, posting a short "Review consideration" note (which reviewers
+#      read the head; each finding accepted / rejected + why),
 #   3. applying the label race-safely: app/scripts/apply_codex_considered.sh
 #      <PR#> 600 <reviewed-head-sha> <reviewed-base> (never a bare label edit: a
-#      gate run still in flight strips it).
+#      gate run still in flight strips it, and nothing checks what stands
+#      behind it).
 # A new commit or a change of base drops the label (a changed diff must be
 # re-considered).
 #
@@ -35,7 +51,7 @@ name: Codex Review Gate
 #
 # NOTE: `main` keeps admin-bypass, so this is a strong, visible, auditable gate
 # and discipline, not an unbreakable lock. Set enforce_admins=true for a hard
-# lock (also blocks legitimate bypasses, e.g. a Kody billing failure).
+# lock (also blocks legitimate bypasses, e.g. every reviewer being out at once).
 # ============================================================================
 
 on:
@@ -95,8 +111,8 @@ jobs:
               c.user && c.user.type === 'User' && verdictMarker.test(c.body || '')
             );
 
-            // Does this PR touch Python (app-code) files? If so, Codex review
-            // is mandatory — the gate is RED until codex-considered is applied.
+            // Does this PR touch Python (app-code) files? If so, a considered
+            // review is mandatory — the gate is RED until codex-considered is applied.
             const files = await github.paginate(github.rest.pulls.listFiles, {
               owner, repo, pull_number: prNumber, per_page: 100,
             });
@@ -105,15 +121,15 @@ jobs:
             let state, description;
             if (considered) {
               state = 'success';
-              description = 'Codex review considered (codex-considered label set).';
+              description = 'A review of this head was considered (codex-considered label set).';
             } else if (reviewed) {
               // A verdict is on the PR but has not been considered yet.
               state = 'failure';
               description = 'Codex review posted — consider it, then run app/scripts/apply_codex_considered.sh.';
             } else if (hasPythonFiles) {
-              // Python files changed: Codex review is required.
+              // Python files changed: a considered review is required.
               state = 'failure';
-              description = 'Python files changed — run app/scripts/request_codex_review.sh before merging.';
+              description = 'Python files changed — review the head (app/scripts/request_codex_review.sh), then consider it.';
             } else {
               // Docs/tooling only and no review posted → gate passes.
               state = 'success';
