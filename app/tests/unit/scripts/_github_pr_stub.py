@@ -14,8 +14,9 @@ measured on PRs #1794 to #1799 (2026-12-09):
   The repository is public: a comment's ``author_association`` says whether its
   author is the owner, a member or a collaborator, or anyone else.
 - Kody's check run (app ``kody-ai``) concludes ``skipped`` when it was not
-  summoned and ``success`` when it ran clean; a clean run posts no review, and
-  it comments on the PR it was summoned on.
+  summoned and ``success`` when it ran clean; a clean run posts no review. It
+  opens a comment on the PR it was summoned on seconds after the run starts and
+  edits it when the run ends (#1794, #1797).
 - A retarget or a force push of the base branch is a ``base_ref_changed`` /
   ``base_ref_force_pushed`` event on the PR's timeline.
 """
@@ -69,6 +70,7 @@ jq -r "$jq_arg" "$BIN/$file"
 class Comment(TypedDict):
     user: dict[str, str]
     author_association: str
+    created_at: str
     body: str
 
 
@@ -85,18 +87,25 @@ class Review(TypedDict):
     user: dict[str, str]
     state: str
     commit_id: str
+    submitted_at: str
 
 
 def user_comment(body: str, login: str = "someone", association: str = "OWNER") -> Comment:
     return {
         "user": {"login": login, "type": "User"},
         "author_association": association,
+        "created_at": minutes_ago(5),
         "body": body,
     }
 
 
-def bot_comment(body: str, login: str) -> Comment:
-    return {"user": {"login": login, "type": "Bot"}, "author_association": "NONE", "body": body}
+def bot_comment(body: str, login: str, *, created_minutes_ago: int = 5) -> Comment:
+    return {
+        "user": {"login": login, "type": "Bot"},
+        "author_association": "NONE",
+        "created_at": minutes_ago(created_minutes_ago),
+        "body": body,
+    }
 
 
 def codex_verdict_body(
@@ -121,8 +130,11 @@ def codex_verdict(
     )
 
 
-def kody_comment() -> Comment:
-    return bot_comment("Kody Review Complete", "kody-ai[bot]")
+def kody_comment(*, created_minutes_ago: int = 9) -> Comment:
+    """The comment Kody opens when a run starts (a check run starts 10 minutes ago)."""
+    return bot_comment(
+        "# Kody Review Complete", "kody-ai[bot]", created_minutes_ago=created_minutes_ago
+    )
 
 
 def coderabbit_summary_body(covered: str = HEAD, kind: str = "reviewed") -> str:
@@ -206,8 +218,13 @@ def ci_gate(conclusion: str | None = "success", *, started_minutes_ago: int = 10
     )
 
 
-def kody_review(state: str, commit_id: str = HEAD) -> Review:
-    return {"user": {"login": "kody-ai[bot]"}, "state": state, "commit_id": commit_id}
+def kody_review(state: str, commit_id: str = HEAD, *, submitted_minutes_ago: int = 2) -> Review:
+    return {
+        "user": {"login": "kody-ai[bot]"},
+        "state": state,
+        "commit_id": commit_id,
+        "submitted_at": minutes_ago(submitted_minutes_ago),
+    }
 
 
 def write_pull_request(

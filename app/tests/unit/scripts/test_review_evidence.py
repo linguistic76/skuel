@@ -30,6 +30,7 @@ from tests.unit.scripts._github_pr_stub import (
     HEAD,
     OLDER_HEAD,
     bot_comment,
+    check_run,
     ci_gate,
     coderabbit_run,
     coderabbit_summary,
@@ -336,11 +337,38 @@ class TestKody:
         assert code == 5
         assert rows["kody"][0] == "none"
 
+    @pytest.mark.parametrize("created_minutes_ago", [60, 0], ids=["before", "after"])
+    def test_a_clean_run_needs_the_comment_kody_opened_during_it(
+        self, tmp_path: Path, created_minutes_ago: int
+    ) -> None:
+        # Another PR with the same head was reviewed; this PR holds only a Kody
+        # comment from another time.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[kody_comment(created_minutes_ago=created_minutes_ago)],
+            check_runs=[kody_run("success", completed_minutes_ago=3)],
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["kody"][0] == "none"
+
+    def test_a_review_from_before_the_base_changed_is_not(self, tmp_path: Path) -> None:
+        write_pull_request(
+            tmp_path / "bin",
+            reviews=[kody_review("COMMENTED", submitted_minutes_ago=20)],
+            base_changed_minutes_ago=5,
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["kody"][0] == "none"
+
     def test_a_clean_run_from_before_the_base_changed_is_not(self, tmp_path: Path) -> None:
         write_pull_request(
             tmp_path / "bin",
-            comments=[kody_comment()],
-            check_runs=[kody_run("success", completed_minutes_ago=20)],
+            comments=[kody_comment(created_minutes_ago=25)],
+            check_runs=[
+                check_run("kody-ai", "success", started_minutes_ago=26, completed_minutes_ago=20)
+            ],
             base_changed_minutes_ago=5,
         )
         code, rows, _ = evidence(tmp_path)

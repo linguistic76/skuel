@@ -27,10 +27,11 @@
 #               the check run must also have ended after the PR's last change
 #               of base (a retarget, or a force push of the base branch).
 #   kody        Reviews only when summoned. A review object by `kody-ai[bot]`
-#               on the head; or, since a clean Kody run posts no review object,
-#               its check run on the head concluding `success` after the PR's
-#               last change of base, with a comment of its own on this PR (a
-#               check run belongs to the commit, which two PRs can share).
+#               on the head, made after the PR's last change of base; or, since
+#               a clean Kody run posts no review object, its check run on the
+#               head concluding `success` after that change, with the comment
+#               Kody opens on this PR when that run starts (a check run belongs
+#               to the commit, which two PRs can share, and names no PR).
 #
 # Usage:
 #   scripts/review_evidence.sh <pr-number> <head-sha> <base-branch>
@@ -80,7 +81,7 @@ trap 'rm -rf "$WORK"' EXIT
 # Each read lands in a file as a stream of one-line JSON objects (comment
 # bodies are too large to pass as arguments); an empty stream is no rows.
 gh_read api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
-  --jq '.[] | {login: .user.login, type: .user.type, association: .author_association, body: .body} | tojson' > "$WORK/comments" \
+  --jq '.[] | {login: .user.login, type: .user.type, association: .author_association, created_at: .created_at, body: .body} | tojson' > "$WORK/comments" \
   || { echo "✗ could not read PR #$PR's comments" >&2; exit 1; }
 gh_read api --paginate "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100" \
   --jq '.check_runs[] | {slug: .app.slug, status: .status, conclusion: .conclusion, started_at: .started_at, completed_at: .completed_at} | tojson' > "$WORK/runs" \
@@ -93,7 +94,7 @@ MERGE_BASE=$(gh_read api "repos/$REPO/compare/$BASE...$HEAD_SHA" --jq '.merge_ba
   && [[ "$MERGE_BASE" =~ ^[0-9a-f]{40}$ ]] \
   || { echo "✗ could not read the merge base of $BASE and ${HEAD_SHA:0:8}" >&2; exit 1; }
 gh_read api --paginate "repos/$REPO/pulls/$PR/reviews?per_page=100" \
-  --jq '.[] | {login: .user.login, state: .state, commit_id: .commit_id} | tojson' > "$WORK/reviews" \
+  --jq '.[] | {login: .user.login, state: .state, commit_id: .commit_id, submitted_at: .submitted_at} | tojson' > "$WORK/reviews" \
   || { echo "✗ could not read PR #$PR's reviews" >&2; exit 1; }
 
 REPORT=$(jq -r -n \
@@ -146,7 +147,8 @@ REPORT=$(jq -r -n \
 
   def kody_row:
     [$reviews[] | select(.login == "kody-ai[bot]")] as $kody
-    | [$kody[] | select(.commit_id == $head)] as $here
+    | [$kody[] | select(.commit_id == $head
+          and ($base_changed == null or ((.submitted_at // "") > $base_changed)))] as $here
     | last_run("kody-ai") as $run
     | if ($kody | length) > 0 and ($kody | last | .state) == "CHANGES_REQUESTED" then
         ["kody", "blocking", "latest review is CHANGES_REQUESTED"]
@@ -155,7 +157,9 @@ REPORT=$(jq -r -n \
       elif $run != null and $run.status != "completed" then
         ["kody", "running", pushed_at]
       elif ($run | passed_on_this_base)
-           and ([$comments[] | select(.login == "kody-ai[bot]" and .type == "Bot")] | length) > 0 then
+           and ([$comments[] | select(.login == "kody-ai[bot]" and .type == "Bot"
+                  and (.created_at // "") >= ($run.started_at // "~")
+                  and (.created_at // "") <= $run.completed_at)] | length) > 0 then
         ["kody", "read", "check run success on \($head | short) (a clean run posts no review)"]
       else
         ["kody", "none", "not summoned on \($head | short)"]
