@@ -49,6 +49,11 @@ class _AgeRange(NamedTuple):
     high: int
 
 
+class _TaggedRecord(NamedTuple):
+    label: str
+    items: list[str]
+
+
 def _entity_type_of(model: type[Entity]) -> EntityType:
     return next(et for et, cls in ENTITY_TYPE_CLASS_MAP.items() if cls is model)
 
@@ -410,6 +415,27 @@ def test_top_level_tuple_subclass_becomes_mutable_list_on_dto_export() -> None:
     assert dto.target_age_range == [8, 12]
     dto.target_age_range[0] = 10
     assert step.target_age_range == _AgeRange(8, 12)
+
+
+def test_nested_named_tuple_with_mutable_field_is_isolated_on_construction_and_export() -> None:
+    items = ["a"]
+    record = _TaggedRecord(label="one", items=items)
+    goal = Goal(
+        uid="goal.namedtuple",
+        title="NamedTuple",
+        user_uid=OWNER,
+        metadata={"record": record},
+    )
+
+    assert type(goal.metadata["record"]) is _TaggedRecord
+    assert goal.metadata["record"] is not record
+    items.append("from-source")
+    assert goal.metadata["record"] == _TaggedRecord(label="one", items=["a"])
+
+    dto = goal.to_dto()
+    assert type(dto.metadata["record"]) is _TaggedRecord
+    dto.metadata["record"].items.append("from-dto")
+    assert goal.metadata["record"] == _TaggedRecord(label="one", items=["a"])
 
 
 # ============================================================================

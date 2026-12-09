@@ -156,11 +156,12 @@ def copy_plain_data(value: Any) -> Any:  # boundary: plain nested data of any sh
     """An owned copy of plain nested data: mappings, lists, sets and tuples.
 
     Mappings (including ``MappingProxyType`` and ``UserDict``) become plain
-    dicts, and nested mappings, lists, sets and plain tuples are copied
-    recursively so the caller and the copy share no mutable container.
-    Dataclass instances whose own fields hold plain mutable data are rebuilt
-    with owned copies of those fields; dates, enums, named tuples and other
-    dataclass instances pass through as the same objects.
+    dicts, and nested mappings, lists, sets and tuples are copied recursively
+    so the caller and the copy share no mutable container. Tuple subclasses
+    (such as named tuples) keep their type and are rebuilt only when a child
+    changes. Dataclass instances whose own fields hold plain mutable data are
+    rebuilt with owned copies of those fields; dates, enums and other dataclass
+    instances pass through as the same objects.
     """
     if isinstance(value, Mapping):
         return {key: copy_plain_data(item) for key, item in value.items()}
@@ -170,6 +171,14 @@ def copy_plain_data(value: Any) -> Any:  # boundary: plain nested data of any sh
         return {copy_plain_data(item) for item in value}
     if type(value) is tuple:
         return tuple(copy_plain_data(item) for item in value)
+    if isinstance(value, tuple):
+        copied_items = [copy_plain_data(item) for item in value]
+        if all(copied is orig for copied, orig in zip(copied_items, value, strict=True)):
+            return value
+        make = getattr(type(value), "_make", None)
+        if callable(make):
+            return make(copied_items)
+        return type(value)(copied_items)
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         mutable = plain_data_fields(type(value))
         if not mutable:
