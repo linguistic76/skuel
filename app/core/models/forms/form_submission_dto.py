@@ -45,7 +45,7 @@ class FormSubmissionDTO(UserOwnedDTO):
             enum_fields=["entity_type", "status", "domain", "visibility", "priority"],
             datetime_fields=["created_at", "updated_at"],
         )
-        data["form_data"] = json.dumps(self.form_data) if self.form_data else None
+        data["form_data"] = json.dumps(self.form_data) if self.form_data is not None else None
         return data
 
     @classmethod
