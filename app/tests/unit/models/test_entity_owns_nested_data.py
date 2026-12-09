@@ -16,14 +16,17 @@ from __future__ import annotations
 import dataclasses
 import json
 import typing
+from collections import UserDict
+from collections.abc import Mapping
 from datetime import date, datetime, time
-from types import MappingProxyType
-from typing import Any, NamedTuple
+from types import MappingProxyType, UnionType
+from typing import Any, NamedTuple, Union
 
 import pytest
 from pydantic_core import to_jsonable_python
 
 from adapters.inbound.boundary import ENTITY_EMBEDDING_FIELDS, jsonable_content
+from core.models.askesis.learning_objective import StructuredLearningObjective
 from core.models.declared_types import copy_plain_data, plain_data_fields, without_none
 from core.models.entity import Entity
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
@@ -32,12 +35,18 @@ from core.models.forms.form_template import FormTemplate
 from core.models.goal.goal import Goal
 from core.models.goal.goal_dto import GoalDTO
 from core.models.goal.milestone import Milestone
+from core.models.pathways.path_step import PathStep
 from tests.helpers.entity_samples import OWNER, required_fields
 
 
 class _NamedSpan(NamedTuple):
     start: date
     end: date
+
+
+class _AgeRange(NamedTuple):
+    low: int
+    high: int
 
 
 def _entity_type_of(model: type[Entity]) -> EntityType:
@@ -108,12 +117,16 @@ def _build_entity(model: type[Entity], **extra: Any) -> Entity:  # boundary: kwa
 # ============================================================================
 
 
-def test_copy_plain_data_copies_dicts_lists_tuples_and_mapping_proxies_recursively() -> None:
+def test_copy_plain_data_copies_mappings_lists_sets_and_tuples_recursively() -> None:
     inner_list = ["a"]
-    inner_dict: dict[str, Any] = {"deep": inner_list}
+    inner_dict = {"deep": inner_list}
     proxy = MappingProxyType({"nested": [1, inner_dict]})
-    source: dict[str, Any] = {
+    user_mapping = UserDict({"items": [1, 2]})
+    labels = {"alpha", "beta"}
+    source: dict[str, Any] = {  # boundary: heterogeneous nested plain-data fixture
         "proxy": proxy,
+        "user_mapping": user_mapping,
+        "labels": labels,
         "tuple": ({"items": [10, 20]}, MappingProxyType({"flag": [True]})),
         "list": [{"k": [1]}],
     }
@@ -122,25 +135,36 @@ def test_copy_plain_data_copies_dicts_lists_tuples_and_mapping_proxies_recursive
 
     assert copied == {
         "proxy": {"nested": [1, {"deep": ["a"]}]},
+        "user_mapping": {"items": [1, 2]},
+        "labels": {"alpha", "beta"},
         "tuple": ({"items": [10, 20]}, {"flag": [True]}),
         "list": [{"k": [1]}],
     }
     assert type(copied["proxy"]) is dict
+    assert type(copied["user_mapping"]) is dict
+    assert type(copied["labels"]) is set
     assert type(copied["tuple"][1]) is dict
     assert copied is not source
     assert copied["proxy"]["nested"] is not proxy["nested"]
     assert copied["proxy"]["nested"][1] is not inner_dict
     assert copied["proxy"]["nested"][1]["deep"] is not inner_list
+    assert copied["user_mapping"]["items"] is not user_mapping["items"]
+    assert copied["labels"] is not labels
     assert copied["tuple"][0] is not source["tuple"][0]
     assert copied["tuple"][0]["items"] is not source["tuple"][0]["items"]
     assert copied["list"] is not source["list"]
     assert copied["list"][0] is not source["list"][0]
 
     inner_list.append("mutated")
+    user_mapping["extra"] = [99]
+    user_mapping["items"].append(3)
+    labels.add("gamma")
     source["tuple"][0]["items"].append(30)
     source["list"].append({"k": [2]})
 
     assert copied["proxy"]["nested"][1]["deep"] == ["a"]
+    assert copied["user_mapping"] == {"items": [1, 2]}
+    assert copied["labels"] == {"alpha", "beta"}
     assert copied["tuple"][0]["items"] == [10, 20]
     assert copied["list"] == [{"k": [1]}]
 
@@ -181,19 +205,51 @@ def test_copy_plain_data_leaves_dates_enums_dataclasses_and_namedtuples_unchange
 # ============================================================================
 
 
-def test_plain_data_fields_names_every_expected_mutable_field() -> None:
-    """The parametrisation below covers metadata on every entity plus each domain mutable field."""
-    for model in ENTITY_TYPE_CLASS_MAP.values():
-        assert "metadata" in plain_data_fields(model)
+def _annotation_may_hold_mutable(declared: Any) -> bool:  # boundary: resolved field annotation
+    """Independent check of whether an annotation names a mutable container or Any/object."""
+    if declared in (Any, object, dict, list, set):
+        return True
+    if isinstance(declared, type) and issubclass(declared, Mapping):
+        return True
+    origin = typing.get_origin(declared)
+    if origin in (dict, list, set) or (isinstance(origin, type) and issubclass(origin, Mapping)):
+        return True
+    if origin in (Union, UnionType, tuple):
+        args = typing.get_args(declared)
+        if origin is tuple and not args:
+            return True
+        return any(_annotation_may_hold_mutable(arg) for arg in args if arg is not ...)
+    return False
 
-    assert {"metadata", "progress_history", "dual_track_checkins"} <= set(plain_data_fields(Goal))
-    assert "dual_track_checkins" in plain_data_fields(ENTITY_TYPE_CLASS_MAP[EntityType.HABIT])
-    assert "dual_track_checkins" in plain_data_fields(ENTITY_TYPE_CLASS_MAP[EntityType.PRINCIPLE])
-    assert {"form_schema", "scoring_rubric"} <= set(
-        plain_data_fields(ENTITY_TYPE_CLASS_MAP[EntityType.EXERCISE])
-    )
-    assert "form_schema" in plain_data_fields(FormTemplate)
-    assert "form_data" in plain_data_fields(ENTITY_TYPE_CLASS_MAP[EntityType.FORM_SUBMISSION])
+
+def test_plain_data_fields_names_every_expected_mutable_field() -> None:
+    """The parametrisation covers metadata on every entity plus the exact complete mutable set."""
+    expected_non_metadata: dict[str, set[str]] = {
+        "Goal": {"progress_history", "dual_track_checkins"},
+        "Habit": {"dual_track_checkins"},
+        "Principle": {"dual_track_checkins"},
+        "PathStep": {"structured_learning_objectives"},
+        "LearningPath": {"structured_learning_objectives"},
+        "Exercise": {"structured_learning_objectives", "form_schema", "scoring_rubric"},
+        "FormTemplate": {"form_schema"},
+        "FormSubmission": {"form_data"},
+    }
+    observed_non_metadata: dict[str, set[str]] = {}
+    for model in ENTITY_TYPE_CLASS_MAP.values():
+        selected = set(plain_data_fields(model))
+        hints = typing.get_type_hints(model)
+        independent = {
+            field.name
+            for field in dataclasses.fields(model)
+            if _annotation_may_hold_mutable(hints[field.name])
+        }
+        assert "metadata" in selected
+        assert selected == independent, f"{model.__name__}: {selected} != {independent}"
+        others = selected - {"metadata"}
+        if others:
+            observed_non_metadata[model.__name__] = others
+
+    assert observed_non_metadata == expected_non_metadata
 
 
 @pytest.mark.parametrize(
@@ -286,13 +342,83 @@ def test_form_template_owns_list_form_schema_input() -> None:
     )
 
 
+def test_structured_learning_objective_rubric_is_isolated_on_construction_and_export() -> None:
+    rubric = {"surface": "recall", "deep": "apply"}
+    objective = StructuredLearningObjective(statement="Explain", depth_levels=rubric)
+    step = PathStep(
+        uid="ps.rubric",
+        title="Rubric Step",
+        structured_learning_objectives=(objective,),
+    )
+
+    rubric["deep"] = "mutated-source"
+    objective.depth_levels["deep"] = "mutated-objective"
+    assert step.structured_learning_objectives[0].depth_levels == {
+        "surface": "recall",
+        "deep": "apply",
+    }
+
+    dto = step.to_dto()
+    dto.structured_learning_objectives[0].depth_levels["deep"] = "mutated-dto"
+    assert step.structured_learning_objectives[0].depth_levels == {
+        "surface": "recall",
+        "deep": "apply",
+    }
+    assert json.loads(json.dumps(step.to_dto().to_dict()))["structured_learning_objectives"] == [
+        {
+            "statement": "Explain",
+            "assessment_type": "conceptual",
+            "evidence_markers": [],
+            "depth_levels": {"surface": "recall", "deep": "apply"},
+            "ku_uid": None,
+        }
+    ]
+
+
+def test_goal_metadata_detaches_sets_and_non_dict_mappings() -> None:
+    labels = {"focus", "health"}
+    nested_mapping = UserDict({"notes": ["a"]})
+    goal = Goal(
+        uid="goal.containers",
+        title="Containers",
+        user_uid=OWNER,
+        metadata={"labels": labels, "nested": nested_mapping},
+    )
+
+    labels.add("mutated")
+    nested_mapping["notes"].append("b")
+    nested_mapping["extra"] = ["z"]
+    assert goal.metadata["labels"] == {"focus", "health"}
+    assert goal.metadata["nested"] == {"notes": ["a"]}
+
+    dto = goal.to_dto()
+    dto.metadata["labels"].add("from-dto")
+    dto.metadata["nested"]["notes"].append("c")
+    assert goal.metadata["labels"] == {"focus", "health"}
+    assert goal.metadata["nested"] == {"notes": ["a"]}
+
+
+def test_top_level_tuple_subclass_becomes_mutable_list_on_dto_export() -> None:
+    step = PathStep(
+        uid="ps.age",
+        title="Age Range",
+        target_age_range=_AgeRange(8, 12),
+    )
+
+    dto = step.to_dto()
+    assert type(dto.target_age_range) is list
+    assert dto.target_age_range == [8, 12]
+    dto.target_age_range[0] = 10
+    assert step.target_age_range == _AgeRange(8, 12)
+
+
 # ============================================================================
 # Goal progress_history serialisation and HTTP boundary (F6, F7)
 # ============================================================================
 
 
 def test_populated_goal_with_history_serialises_through_to_dict_and_json() -> None:
-    entry: dict[str, Any] = {
+    entry: dict[str, str | float] = {
         "date": "2026-12-01T00:00:00",
         "progress_percentage": 25.0,
         "note": "First check-in",

@@ -22,7 +22,6 @@ import types
 from collections.abc import Mapping
 from datetime import date, datetime, time
 from enum import Enum
-from types import MappingProxyType
 from typing import Any, Final, Union, get_args, get_origin, get_type_hints
 
 from core.utils.type_converters import read_enum_value
@@ -154,19 +153,30 @@ def _holds_plain_mutable_data(declared: Any) -> bool:  # boundary: an annotation
 
 
 def copy_plain_data(value: Any) -> Any:  # boundary: plain nested data of any shape
-    """An owned copy of plain nested data: dicts, lists, tuples and mapping proxies.
+    """An owned copy of plain nested data: mappings, lists, sets and tuples.
 
-    Mapping proxies become plain dicts, and nested dicts, lists, tuples and
-    mapping proxies are copied recursively so the caller and the copy share no
-    mutable container. Dates, enums, dataclass instances and other values pass
-    through as the same objects.
+    Mappings (including ``MappingProxyType`` and ``UserDict``) become plain
+    dicts, and nested mappings, lists, sets and plain tuples are copied
+    recursively so the caller and the copy share no mutable container.
+    Dataclass instances whose own fields hold plain mutable data are rebuilt
+    with owned copies of those fields; dates, enums, named tuples and other
+    dataclass instances pass through as the same objects.
     """
-    if isinstance(value, dict | MappingProxyType):
+    if isinstance(value, Mapping):
         return {key: copy_plain_data(item) for key, item in value.items()}
     if isinstance(value, list):
         return [copy_plain_data(item) for item in value]
+    if isinstance(value, set):
+        return {copy_plain_data(item) for item in value}
     if type(value) is tuple:
         return tuple(copy_plain_data(item) for item in value)
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        mutable = plain_data_fields(type(value))
+        if not mutable:
+            return value
+        return dataclasses.replace(
+            value, **{name: copy_plain_data(getattr(value, name)) for name in mutable}
+        )
     return value
 
 

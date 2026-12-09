@@ -435,8 +435,9 @@ def domain_to_dto[T](domain_obj: Any, dto_class: type[T]) -> T:
 
         value = getattr(domain_obj, f.name)
 
-        # Export an owned copy; top-level tuples become lists for DTO mutability
-        if type(value) is tuple:
+        # Export an owned copy; top-level tuples (including tuple subclasses)
+        # become lists for DTO mutability
+        if isinstance(value, tuple):
             value = [copy_plain_data(item) for item in value]
         else:
             value = copy_plain_data(value)
