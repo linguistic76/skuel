@@ -159,18 +159,25 @@ fi
 echo "▶ PR #$PR @ ${SHA:0:8} against $CUR_BASE — race-safe codex-considered application"
 
 # The label stands on a review of this head. A failed read is not "no review":
-# it is exit 1, and nothing is labeled either way.
-EVIDENCE=$("$SCRIPT_DIR/review_evidence.sh" "$PR" "$SHA" "$CUR_BASE"); EVIDENCE_RC=$?
-if (( EVIDENCE_RC == 5 )); then
-  echo "✗ no reviewer has read ${SHA:0:8} — nothing labeled:" >&2
-  awk -F'\t' '{ printf "    %-10s %s (%s)\n", $1, $2, $3 }' <<<"$EVIDENCE" >&2
-  echo "  Review it (request_codex_review.sh), or wait for CodeRabbit's review of this head." >&2
-  exit 5
-elif (( EVIDENCE_RC != 0 )); then
-  echo "✗ could not read which reviewers have read ${SHA:0:8} — nothing labeled." >&2
-  exit 1
-fi
-echo "✓ ${SHA:0:8} read by: $(awk -F'\t' '$2 == "read" { printf "%s%s", sep, $1; sep = ", " }' <<<"$EVIDENCE")"
+# it is exit 1, and nothing is labeled either way. It is read here, before any
+# waiting, and again at each moment the label is written: the wait for gate
+# runs can last minutes, and a base branch rewritten in them is another diff.
+require_review_of_head() {
+  local evidence rc
+  evidence=$("$SCRIPT_DIR/review_evidence.sh" "$PR" "$SHA" "$EXPECTED_BASE"); rc=$?
+  if (( rc == 5 )); then
+    echo "✗ no reviewer has read ${SHA:0:8} — nothing labeled:" >&2
+    awk -F'\t' '{ printf "    %-10s %s (%s)\n", $1, $2, $3 }' <<<"$evidence" >&2
+    echo "  Review it (request_codex_review.sh), or wait for CodeRabbit's review of this head." >&2
+    exit 5
+  elif (( rc != 0 )); then
+    echo "✗ could not read which reviewers have read ${SHA:0:8} — nothing labeled." >&2
+    exit 1
+  fi
+  READ_BY=$(awk -F'\t' '$2 == "read" { printf "%s%s", sep, $1; sep = ", " }' <<<"$evidence")
+}
+require_review_of_head
+echo "✓ ${SHA:0:8} read by: $READ_BY"
 
 ELAPSED=0
 READDED=0
@@ -215,6 +222,7 @@ while (( ELAPSED < DEADLINE )); do
         echo "  inspect the PR's gate runs before forcing it." >&2
         exit 3
       fi
+      require_review_of_head
       if apply_label; then
         (( LABELED )) && { READDED=1; echo "  ↺ label was stripped — re-added once" >&2; }
         LABELED=1

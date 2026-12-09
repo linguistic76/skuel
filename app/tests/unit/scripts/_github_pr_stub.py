@@ -8,7 +8,9 @@ measured on PRs #1794 to #1799 (2026-12-09):
 - CodeRabbit posts one issue comment by ``coderabbitai[bot]`` (a Bot), edited in
   place on each push, carrying the marker
   ``final_review_risk_coverage:{"sourceCommitId":…,"coveredCommitId":…,"kind":"reviewed"}``,
-  and a check run by the app ``coderabbitai`` on the head.
+  and a check run by the app ``coderabbitai`` on the head, whose ``details_url``
+  ends ``/pull/<number>`` or ``/pull/<number>?scope=…``. The comment is updated
+  seconds before the run completes.
 - The Codex review script posts a comment by a User whose first line is
   ``<!-- codex-cli-review head=<sha> base=<branch> merge-base=<sha> … -->``.
   The repository is public: a comment's ``author_association`` says whether its
@@ -28,6 +30,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TypedDict
 
+PR_NUMBER = 999
 HEAD = "b572aa796aeb66a495d1948f4a9e492df02d9d32"
 OLDER_HEAD = "76a00025ceca029c98fb609996858529df5e160c"
 MERGE_BASE = "34bccf0881b82493d180015d7feb097efbb0401f"
@@ -71,10 +74,13 @@ class Comment(TypedDict):
     user: dict[str, str]
     author_association: str
     created_at: str
+    updated_at: str
     body: str
 
 
 class CheckRun(TypedDict):
+    id: int
+    details_url: str
     name: str
     app: dict[str, str]
     status: str
@@ -95,15 +101,19 @@ def user_comment(body: str, login: str = "someone", association: str = "OWNER") 
         "user": {"login": login, "type": "User"},
         "author_association": association,
         "created_at": minutes_ago(5),
+        "updated_at": minutes_ago(5),
         "body": body,
     }
 
 
-def bot_comment(body: str, login: str, *, created_minutes_ago: int = 5) -> Comment:
+def bot_comment(
+    body: str, login: str, *, created_minutes_ago: int = 5, updated_minutes_ago: int = 2
+) -> Comment:
     return {
         "user": {"login": login, "type": "Bot"},
         "author_association": "NONE",
         "created_at": minutes_ago(created_minutes_ago),
+        "updated_at": minutes_ago(min(created_minutes_ago, updated_minutes_ago)),
         "body": body,
     }
 
@@ -157,8 +167,16 @@ def coderabbit_summary_body(covered: str = HEAD, kind: str = "reviewed") -> str:
     )
 
 
-def coderabbit_summary(covered: str = HEAD, kind: str = "reviewed") -> Comment:
-    return bot_comment(coderabbit_summary_body(covered, kind), "coderabbitai[bot]")
+def coderabbit_summary(
+    covered: str = HEAD, kind: str = "reviewed", *, updated_minutes_ago: int = 2
+) -> Comment:
+    """The one summary comment, opened with the PR and edited as each review ends."""
+    return bot_comment(
+        coderabbit_summary_body(covered, kind),
+        "coderabbitai[bot]",
+        created_minutes_ago=600,
+        updated_minutes_ago=updated_minutes_ago,
+    )
 
 
 def minutes_ago(minutes: int) -> str:
@@ -173,9 +191,17 @@ def check_run(
     name: str | None = None,
     started_minutes_ago: int | None = 10,
     completed_minutes_ago: int = 1,
+    pr: int = PR_NUMBER,
 ) -> CheckRun:
+    """A check run. ``write_pull_request`` numbers a PR's runs in list order."""
     names = {"coderabbitai": "CodeRabbit", "kody-ai": "Kody Code Review"}
+    links = {
+        "coderabbitai": f"https://app.coderabbit.ai/change-stack/o/r/pull/{pr}?scope=ghh_x",
+        "kody-ai": "https://kodus.io",
+    }
     return {
+        "id": 148_000_000_000,
+        "details_url": links.get(slug, "https://github.com/o/r/actions/runs/1/job/2"),
         "name": name or names.get(slug, slug),
         "app": {"slug": slug},
         "status": status,
@@ -191,6 +217,7 @@ def coderabbit_run(
     status: str = "completed",
     started_minutes_ago: int | None = 10,
     completed_minutes_ago: int = 1,
+    pr: int = PR_NUMBER,
 ) -> CheckRun:
     return check_run(
         "coderabbitai",
@@ -198,6 +225,7 @@ def coderabbit_run(
         status=status,
         started_minutes_ago=started_minutes_ago,
         completed_minutes_ago=completed_minutes_ago,
+        pr=pr,
     )
 
 
@@ -205,10 +233,15 @@ def kody_run(
     conclusion: str | None = "skipped",
     *,
     status: str = "completed",
+    started_minutes_ago: int | None = 10,
     completed_minutes_ago: int = 1,
 ) -> CheckRun:
     return check_run(
-        "kody-ai", conclusion, status=status, completed_minutes_ago=completed_minutes_ago
+        "kody-ai",
+        conclusion,
+        status=status,
+        started_minutes_ago=started_minutes_ago,
+        completed_minutes_ago=completed_minutes_ago,
     )
 
 
@@ -239,17 +272,27 @@ def write_pull_request(
     gate: str | None = "success",
     merge_base: str = MERGE_BASE,
     base_changed_minutes_ago: int | None = None,
+    opened_minutes_ago: int | None = 600,
+    head_force_pushed_minutes_ago: int | None = None,
 ) -> None:
-    """Install the stub and describe one PR: what each read of it answers."""
+    """Install the stub and describe one PR: what each read of it answers.
+
+    ``check_runs`` is in creation order: GitHub's ids rise the same way.
+    """
+    runs = [{**run, "id": 148_000_000_000 + n} for n, run in enumerate(check_runs or [])]
     bin_dir.mkdir(exist_ok=True)
     gh = bin_dir / "gh"
     gh.write_text(GH_STUB)
     gh.chmod(0o755)
     statuses = [] if gate is None else [{"context": "Codex Review Gate", "state": gate}]
     files: dict[str, object] = {
-        "pr.json": {"head": {"sha": head}, "base": {"ref": base}},
+        "pr.json": {
+            "head": {"sha": head},
+            "base": {"ref": base},
+            "created_at": None if opened_minutes_ago is None else minutes_ago(opened_minutes_ago),
+        },
         "comments.json": comments or [],
-        "check_runs.json": {"check_runs": check_runs or []},
+        "check_runs.json": {"check_runs": runs},
         "reviews.json": reviews or [],
         "labels.json": [{"name": name} for name in labels or []],
         "statuses.json": statuses,
@@ -265,6 +308,16 @@ def write_pull_request(
                 {
                     "event": "base_ref_force_pushed",
                     "created_at": minutes_ago(base_changed_minutes_ago),
+                }
+            ]
+        )
+        + (
+            []
+            if head_force_pushed_minutes_ago is None
+            else [
+                {
+                    "event": "head_ref_force_pushed",
+                    "created_at": minutes_ago(head_force_pushed_minutes_ago),
                 }
             ]
         ),

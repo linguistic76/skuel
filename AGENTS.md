@@ -136,7 +136,9 @@ invariants — keep comments focused on real, high-priority risks.
   labeled), **2** findings (posted), **3** still running (nothing posted), **1** anything
   else — a refusal by the CLI prints the CLI's own lines.
 - **When Codex has no verdict to give** (a usage limit, a workspace out of credits, a
-  sign-in the CLI refuses): the script prints the account's two usage windows (5-hour
+  sign-in the CLI refuses — the output's "no verdict for `<head>`: codex exited …"; an
+  exit 1 that withheld, failed to post or failed to label a verdict Codex did give is
+  recovered at the stage the output names, never replaced): the script prints the account's two usage windows (5-hour
   and weekly) before it launches and after the run. Try another signed-in Codex account
   when one has room (`CODEX_HOME=<its home>` before the script, and before `--resume`).
   When none can review, CodeRabbit's review of the final head is the verdict: carry on

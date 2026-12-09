@@ -98,6 +98,32 @@ class TestAReviewOfTheHead:
         assert "CodeRabbit read this head" in result.stdout
         assert "Ready to merge" in result.stdout
 
+    def test_a_codex_verdict_with_no_label_is_not_ready_whatever_the_gate_says(
+        self, tmp_path: Path
+    ) -> None:
+        """A PR with no Python file: the gate is green until a workflow run sees the verdict."""
+        result = run_pre_merge(
+            tmp_path,
+            comments=[codex_verdict(), coderabbit_summary()],
+            check_runs=[coderabbit_run()],
+            gate="success",
+        )
+        assert result.returncode == 1, result.stdout
+        assert "Codex Review Gate: success" in result.stdout
+        assert "not marked considered" in result.stdout
+        assert "Ready to merge" not in result.stdout
+
+    def test_a_codex_verdict_whose_label_cannot_be_read_is_not_ready(self, tmp_path: Path) -> None:
+        result = run_pre_merge(
+            tmp_path,
+            comments=[codex_verdict(), coderabbit_summary()],
+            check_runs=[coderabbit_run()],
+            labels=["codex-considered"],
+            failing_read="labels.json",
+        )
+        assert result.returncode == 1, result.stdout
+        assert "labels could not be read" in result.stdout
+
     def test_coderabbit_alone_is_the_fallback(self, tmp_path: Path) -> None:
         """Codex gave no verdict; CodeRabbit read the head and the label is on."""
         result = run_pre_merge(
@@ -132,7 +158,9 @@ class TestAReviewOfTheHead:
 
     def test_a_summoned_kody_s_clean_run_is_a_review(self, tmp_path: Path) -> None:
         result = run_pre_merge(
-            tmp_path, comments=[kody_comment()], check_runs=[kody_run("success")]
+            tmp_path,
+            comments=[kody_comment()],
+            check_runs=[coderabbit_run("skipped"), kody_run("success")],
         )
         assert result.returncode == 0, result.stdout
         assert "read by: kody" in result.stdout
@@ -159,6 +187,25 @@ class TestTheSecondReviewer:
         )
         assert result.returncode == 0, result.stdout
         assert "still running 30 minutes after the push" in result.stdout
+
+    def test_a_review_that_has_not_started_is_waited_on(self, tmp_path: Path) -> None:
+        """Minutes after the push CodeRabbit has no check run yet: that is not a skip."""
+        result = run_pre_merge(tmp_path, comments=[codex_verdict()], labels=["codex-considered"])
+        assert result.returncode == 1, result.stdout
+        assert "CodeRabbit has not started on this head" in result.stdout
+
+    def test_a_review_that_never_started_is_not_waited_on_past_the_bound(
+        self, tmp_path: Path
+    ) -> None:
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[codex_verdict()],
+            check_runs=[ci_gate(started_minutes_ago=45)],
+            labels=["codex-considered"],
+        )
+        result = run_script(tmp_path)
+        assert result.returncode == 0, result.stdout
+        assert "has not started 30 minutes after the push" in result.stdout
 
     def test_a_restarted_review_does_not_restart_the_wait(self, tmp_path: Path) -> None:
         """The wait is from the push: CI's first check on the head started then."""
@@ -187,6 +234,7 @@ class TestTheSecondReviewer:
                 coderabbit_run(None, status="queued", started_minutes_ago=None),
             ],
             labels=["codex-considered"],
+            opened_minutes_ago=None,
         )
         result = run_script(tmp_path)
         assert result.returncode == 0, result.stdout
@@ -219,7 +267,12 @@ class TestTheSecondReviewer:
 
 class TestKody:
     def test_nothing_asks_for_kody(self, tmp_path: Path) -> None:
-        result = run_pre_merge(tmp_path, comments=[codex_verdict()], labels=["codex-considered"])
+        result = run_pre_merge(
+            tmp_path,
+            comments=[codex_verdict(), coderabbit_summary()],
+            check_runs=[coderabbit_run()],
+            labels=["codex-considered"],
+        )
         assert result.returncode == 0, result.stdout
         assert "Kody" not in result.stdout
 

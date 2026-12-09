@@ -87,8 +87,9 @@ be there, because "read it when present" drops the second reviewer exactly when 
 slow. But a rate-limited, paused or failed service must not deadlock a merge: when
 CodeRabbit has not read the head **thirty minutes after the push**, the merge goes ahead
 on Codex's considered verdict and the consideration note says CodeRabbit did not read
-the head. `./dev pre-merge` (check 4) implements this: a review still running fails
-until it has run thirty minutes; no review at all is a warning. To ask for a review it
+the head. `./dev pre-merge` (check 4) implements this: a review still running, or not yet
+started, fails until thirty minutes after the push; a review that ended without
+reading the head (skipped, rate limited) is a warning. To ask for a review it
 has not run, post its command as a comment of its own — `@coderabbitai review` (the
 commits since its last review) or `@coderabbitai full review`. That is the one place a
 reviewer's handle is written in a PR.
@@ -96,7 +97,11 @@ reviewer's handle is written in a PR.
 ### When Codex has no verdict to give
 
 A usage limit, a workspace out of credits, or a sign-in the CLI refuses ends the review
-script with exit 1 and the CLI's own lines. Then, in order:
+script with exit 1 and the CLI's own lines ("no verdict for `<head>`: codex exited …").
+Exit 1 has other causes, and they are not this case: a verdict the secret scan withheld,
+a comment that failed to post, a label that failed to apply. Those reviews produced a
+verdict — recover it (the output names the stage and what to re-run) and consider it.
+When the CLI itself gave no verdict, in order:
 
 1. **Another signed-in Codex account, when one has room.** Read the usage windows the
    script printed; run it again with `CODEX_HOME=<that account's home>` before the
@@ -144,7 +149,7 @@ Two AI reviewers read every PR and a third can be summoned; **two required statu
   ```
 
   **Five failure modes to rule out before you apply `codex-considered`:**
-  1. **No verdict is not a clean verdict.** The script reads the verdict from the CLI's own session record — never from its prose — and exits 1, naming the field or record it could not find, whenever that record is missing or has an unexpected shape. Exit 1 means Codex gave no verdict for the head: the gate is then cleared only on another reviewer's read of that head ([When Codex has no verdict to give](#when-codex-has-no-verdict-to-give)), never on the assumption "no news is good news".
+  1. **No verdict is not a clean verdict.** The script reads the verdict from the CLI's own session record — never from its prose — and exits 1, naming the field or record it could not find, whenever that record is missing or has an unexpected shape. Exit 1 is every other ending too — a verdict the secret scan withheld, a comment that could not be posted, a label that could not be applied — so read which one the output names: a verdict that was produced is recovered and considered, never replaced. Only when Codex gave no verdict for the head is the gate cleared on another reviewer's read of that head ([When Codex has no verdict to give](#when-codex-has-no-verdict-to-give)), and never on the assumption "no news is good news".
   2. **A verdict is for one diff: a head from a merge base on a base branch.** The marker names all three; a push makes it stale and so does a retarget (the gate drops the label on both), and a PR retargeted to another base, or whose base branch was rewritten under its name, is reviewed again. Run the script again for the new head. A finding's **premise** may already be gone from the code — `grep` for what it cites; a refuted finding is answered in a PR comment, then labeled.
   3. **The label can be race-stripped by an in-flight gate run.** The gate removes `codex-considered` when it processes a `synchronize` event (or a change of base) — and a gate run still **queued from the last push** does that *after* you apply the label. Apply it with **`scripts/apply_codex_considered.sh <PR#> 600 <reviewed-head> <reviewed-base>`** (the review script prints it filled in, and labels a clean verdict through it). It refuses any other head or base and any head no reviewer has read (a Codex verdict counts only from the repository's owner, a member or a collaborator, and only for the merge base the PR has now), waits for in-flight gate runs on the head SHA to finish, applies the label, and polls until the gate status actually reports green (re-adding once if stripped). A hand-applied label skips all of that.
   4. **A finding is a hypothesis, not a fact.** Measure it before acting on it, and never close one on the strength of a reviewer saying it was handled — the reviewer reads and reports; it changes nothing.
@@ -162,7 +167,7 @@ Two AI reviewers read every PR and a third can be summoned; **two required statu
   **Five things to know before you count it as a read:**
   1. **Its check's colour is not its verdict.** The check run named `CodeRabbit` reports that a review ended. It is green with a finding open; a skipped or paused review ends it `skipped`, a rate-limited or failed one `neutral`. Only its comments say what it found.
   2. **The summary comment names the head it covered** — "up to `<sha5>`" in its text. Its status line reads "No actionable comments were generated in the recent review." when it found nothing. A review object is for the push it was made on: after a later push its `commit_id` is an older head, while the summary may say its findings "still apply to this revision" — read both.
-  3. **`review_evidence.sh` counts it as a read only on two facts together:** the summary comment, by the bot's own account, marks the head as covered, and the check run on that head concluded `success` — after the PR's last change of base, since its marker names no base (after a retarget, ask it for a full review). The marker it reads (`final_review_risk_coverage`, in the comment's hidden lines) is not documented by CodeRabbit, so the script reads it strictly: when CodeRabbit changes its comment, the script answers `none`, the applier refuses, and the fix is to the script — never a hand-applied label.
+  3. **`review_evidence.sh` counts it as a read only on two facts together, both about this PR:** its latest check run for the PR on that head concluded `success`, having started after the PR's last change of base (its marker names no base: after a retarget, ask it for a full review); and the summary comment, by the bot's own account, was updated since that run started and marks the head as covered. The marker it reads (`final_review_risk_coverage`, in the comment's hidden lines) is not documented by CodeRabbit, so the script reads it strictly: when CodeRabbit changes its comment, the script answers `none`, the applier refuses, and the fix is to the script — never a hand-applied label.
   4. **Which configuration a review used is in its "Recent review info"** (the summary comment): the file, branch and commit. `.coderabbit.yaml` is read from the PR's own branch, so a change to it is in force on the PR that makes it.
   5. **It reads less deeply than Codex at `max`.** As the fallback it does not shrink the author's own verification of the change.
 - **Kody is inactive.** It reviews only on **`@kody start-review`**, and nothing in the workflow asks for it; it is the founder's to call when both other reviewers are out. *When* it runs, its `CHANGES_REQUESTED` review (configured via `isRequestChangesActive: true`) holds the merge, and its check-run concluding `success` on the head is its clean verdict.

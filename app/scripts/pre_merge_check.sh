@@ -10,8 +10,9 @@
 #      with no Python file and no verdict, so this is the check that holds a
 #      docs or tooling PR to a real read.
 #   4. The second reviewer: CodeRabbit reviews every push on its own. Its read
-#      of this head passes; a review of it still running fails (wait for it)
-#      until CODERABBIT_WAIT_MINUTES after the push; no read at all is a
+#      of this head passes; a review of it still running, or not yet started,
+#      fails (wait for it) until CODERABBIT_WAIT_MINUTES after the push; a
+#      review that ended without reading the head (skipped, rate limited) is a
 #      warning — the merge then stands on check 3's reviewer, and the
 #      consideration note says CodeRabbit did not read the head.
 #   5. Kody, which reviews only when summoned: its CHANGES_REQUESTED fails.
@@ -36,9 +37,8 @@ fi
 REPO="linguistic76/skuel"
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # How long after the push a CodeRabbit review of the head is waited on. The
-# push is read as the start of the head's first check run, so a review that
-# starts late or is restarted does not move it. A review takes about nine
-# minutes. When the start cannot be read, the review is not waited on.
+# push is review_evidence.sh's pushed_at, which a review that starts late or
+# is restarted does not move. A review takes about nine minutes.
 CODERABBIT_WAIT_MINUTES=30
 failed=0
 
@@ -69,6 +69,12 @@ else
   failed=1
 fi
 
+# The label, read from the PR itself: the gate's status is posted by a workflow
+# run, which trails a comment or a push by seconds to minutes.
+LABEL_SET=0
+LABELS=$(gh api "repos/${REPO}/issues/${PR}/labels" --jq '[.[].name] | join(",")' 2>/dev/null) || LABEL_SET=unread
+[[ "$LABEL_SET" == 0 && ",$LABELS," == *",codex-considered,"* ]] && LABEL_SET=1
+
 # 2. Codex Review Gate (commit status, required)
 echo ""
 echo "2. Codex Review Gate..."
@@ -79,8 +85,7 @@ if [[ "$CODEX_GATE" == "success" ]]; then
   echo -e "   ${GREEN}✓ Codex Review Gate: success${NC}"
 elif [[ "$CODEX_GATE" == "failure" ]]; then
   # Distinguish "no review considered yet" from "label set, gate not caught up".
-  LABELS=$(gh api "repos/${REPO}/issues/${PR}/labels" --jq '[.[].name] | join(",")' 2>/dev/null || echo "")
-  if [[ ",$LABELS," == *",codex-considered,"* ]]; then
+  if [[ "$LABEL_SET" == 1 ]]; then
     echo -e "   ${YELLOW}⚠ Codex Review Gate: failure but codex-considered is set (label may be stale)${NC}"
   else
     echo -e "   ${RED}✗ Codex Review Gate: failure — review the head (scripts/request_codex_review.sh ${PR}), consider it, then scripts/apply_codex_considered.sh${NC}"
@@ -102,6 +107,17 @@ echo "3. A review of this head (${SHA:0:8})..."
 if (( EVIDENCE_RC == 0 )); then
   READERS=$(awk -F'\t' '$2 == "read" { printf "%s%s", sep, $1; sep = ", " }' <<<"$EVIDENCE")
   echo -e "   ${GREEN}✓ read by: ${READERS}${NC}"
+  # A Codex verdict on the head is considered when the label says so. On a
+  # docs-only PR the gate is green until a workflow run has seen the verdict
+  # comment, so its status is no proof here; the label is.
+  if [[ "$(state_of codex)" == read && "$LABEL_SET" != 1 ]]; then
+    if [[ "$LABEL_SET" == unread ]]; then
+      echo -e "   ${RED}✗ the PR's labels could not be read — re-run${NC}"
+    else
+      echo -e "   ${RED}✗ Codex's verdict on this head is not marked considered (no codex-considered label) — answer it, then scripts/apply_codex_considered.sh${NC}"
+    fi
+    failed=1
+  fi
 elif (( EVIDENCE_RC == 5 )); then
   echo -e "   ${RED}✗ no reviewer has read this head — run scripts/request_codex_review.sh ${PR}, or wait for CodeRabbit's review of it${NC}"
   failed=1
@@ -116,16 +132,23 @@ echo "4. CodeRabbit (second reviewer)..."
 case "$(state_of coderabbit)" in
   read)
     echo -e "   ${GREEN}✓ CodeRabbit read this head ($(detail_of coderabbit))${NC}" ;;
-  running)
-    STARTED_AT=$(detail_of coderabbit)
-    STARTED=""
-    [[ -n "$STARTED_AT" ]] && STARTED=$(date -d "$STARTED_AT" +%s 2>/dev/null || echo "")
-    if [[ -z "$STARTED" ]]; then
-      echo -e "   ${YELLOW}⚠ CodeRabbit's review of this head is running, and when the head was pushed could not be read — not waited on; say in the consideration note that it did not read the head${NC}"
-    elif (( ($(date +%s) - STARTED) / 60 >= CODERABBIT_WAIT_MINUTES )); then
-      echo -e "   ${YELLOW}⚠ CodeRabbit's review of this head is still running ${CODERABBIT_WAIT_MINUTES} minutes after the push — not waited on; say in the consideration note that it did not read the head${NC}"
+  running | pending)
+    # Its review of this head is under way, or has not started: either way it
+    # is waited on until CODERABBIT_WAIT_MINUTES after the push.
+    if [[ "$(state_of coderabbit)" == running ]]; then
+      DOING="is still reviewing this head" UNDONE="review of this head is still running"
     else
-      echo -e "   ${RED}✗ CodeRabbit is still reviewing this head — wait for it (about nine minutes from the push), then read it${NC}"
+      DOING="has not started on this head" UNDONE="review of this head has not started"
+    fi
+    PUSHED_AT=$(detail_of coderabbit)
+    PUSHED=""
+    [[ -n "$PUSHED_AT" ]] && PUSHED=$(date -d "$PUSHED_AT" +%s 2>/dev/null || echo "")
+    if [[ -z "$PUSHED" ]]; then
+      echo -e "   ${YELLOW}⚠ CodeRabbit's ${UNDONE}, and when the head was pushed could not be read — not waited on; say in the consideration note that it did not read the head${NC}"
+    elif (( ($(date +%s) - PUSHED) / 60 >= CODERABBIT_WAIT_MINUTES )); then
+      echo -e "   ${YELLOW}⚠ CodeRabbit's ${UNDONE} ${CODERABBIT_WAIT_MINUTES} minutes after the push — not waited on; say in the consideration note that it did not read the head${NC}"
+    else
+      echo -e "   ${RED}✗ CodeRabbit ${DOING} — wait for it (about nine minutes from the push), then read it${NC}"
       failed=1
     fi ;;
   none)

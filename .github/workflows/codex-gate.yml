@@ -3,10 +3,9 @@ name: Codex Review Gate
 # ============================================================================
 # Required merge gate: an AI review of the PR's head was CONSIDERED.
 #
-# The names are historical. `Codex Review Gate` (the required status) and
-# `codex-considered` (the label) date from when Codex was the only reviewer;
-# they mean "an AI review of this head was considered", whichever reviewer read
-# it: Codex first (app/scripts/request_codex_review.sh, the Codex CLI on the
+# `Codex Review Gate` (the required status) and `codex-considered` (the label)
+# name one reviewer and mean any: "an AI review of this head was considered",
+# whichever reviewer read it: Codex first (app/scripts/request_codex_review.sh, the Codex CLI on the
 # laptop), CodeRabbit second and as the fallback when Codex has no verdict to
 # give, Kody only when summoned. AGENTS.md § Triggering a review is the rule.
 #

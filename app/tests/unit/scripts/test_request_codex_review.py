@@ -303,7 +303,7 @@ done
 if grep -q -s apply_codex_considered "/proc/$PPID/cmdline" && [[ "$path" =~ /pulls/[0-9]+$ ]]; then
   reads=$(( $(cat "$BIN/applier_reads" 2>/dev/null || echo 0) + 1 ))
   echo "$reads" > "$BIN/applier_reads"
-  for what in head base; do
+  for what in head base merge_base; do
     [[ -f "$BIN/move_${what}_on_applier_read.$reads" ]] && mv "$BIN/move_${what}_on_applier_read.$reads" "$BIN/$what"
   done
   # fail_applier_read.<N>: that read answers an error, as a flaky API does.
@@ -346,7 +346,8 @@ elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/comments ]]; then
       [[ "$login" == *"[bot]" ]] && kind=Bot assoc=NONE
       [[ -f "$BIN/posts/$n.assoc" ]] && assoc=$(<"$BIN/posts/$n.assoc")
       jq -n --rawfile body "$post" --arg u "https://example.invalid/comment/$n" --arg l "$login" --arg k "$kind" --arg a "$assoc" \
-        '{body: $body, html_url: $u, user: {login: $l, type: $k}, author_association: $a}'
+        --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        '{body: $body, html_url: $u, user: {login: $l, type: $k}, author_association: $a, created_at: $t, updated_at: $t}'
     done | jq -s . | jq -r "$jq_arg"
   fi
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/commits/[0-9a-f]+/check-runs ]]; then
@@ -526,7 +527,9 @@ class Rig:
     def coderabbit_reviewed(self, covered: str, conclusion: str | None = "success") -> None:
         """CodeRabbit's summary comment covering ``covered`` and its check run on the head."""
         self.comment(coderabbit_summary_body(covered), "coderabbitai[bot]")
-        run = coderabbit_run(conclusion, status="completed" if conclusion else "in_progress")
+        run = coderabbit_run(
+            conclusion, status="completed" if conclusion else "in_progress", pr=int(PR)
+        )
         (self.bin / "check_runs.json").write_text(json.dumps({"check_runs": [run]}))
 
     def push_pr_head(self, message: str, extra: dict[str, str] | None = None) -> str:
@@ -1488,6 +1491,17 @@ class TestTheLabelNeedsAReviewOfTheHead:
         rig.comment(rig.codex_verdict(), "passer-by", association)
         result = rig.applier("15", rig.pr_head, "main")
         assert result.returncode == 5, result.stdout + result.stderr
+        assert not rig.labeled()
+
+    def test_a_base_rewritten_while_the_applier_waits_is_not_labeled(self, rig: Rig) -> None:
+        # The evidence held when the applier started; the wait for gate runs can
+        # last minutes, and the label is written at the end of it.
+        rig.comment(rig.codex_verdict())
+        (rig.bin / "move_merge_base_on_applier_read.2").write_text("d" * 40)
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 5, result.stdout + result.stderr
+        assert f"{rig.pr_head[:8]} read by: codex" in result.stdout
+        assert "merge base" in result.stderr
         assert not rig.labeled()
 
     def test_coderabbit_s_read_from_before_the_base_changed_is_not_labeled(self, rig: Rig) -> None:

@@ -72,6 +72,10 @@ reviews:
     # reviewed commits, which would silently drop the second reviewer from a
     # long PR.
     auto_incremental_review: true
+    # Every base branch, not only the default one: a stacked PR, whose base is
+    # its parent's branch, is reviewed on each push like any other.
+    base_branches:
+      - ".*"
     auto_pause_after_reviewed_commits: 0
     drafts: false
 

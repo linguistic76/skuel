@@ -230,7 +230,8 @@ changes and every feature that proposes or pushes a commit.
   still replaces what the file says. A PR from a branch of this repository is reviewed
   with the file **on its own branch**, so a change to it is in force on the PR that
   makes it. Each review's summary comment says, under "Recent review info", which file,
-  branch and commit it used.
+  branch and commit it used. `auto_review.base_branches` is every branch, so a stacked
+  PR (whose base is its parent's branch) is reviewed like one against `main`.
 - **What it posts.** One summary comment, edited in place on each push, which names the
   head it covered ("up to `<sha5>`") and says "No actionable comments were generated in
   the recent review." when it found nothing; a review or inline comments when it has
@@ -239,11 +240,14 @@ changes and every feature that proposes or pushes a commit.
   a review ended, with findings open or not; a skipped or paused review ends it
   `skipped`, a rate-limited or failed one `neutral`. It is not a required check.
 - **Whether it has read a head** is `app/scripts/review_evidence.sh <PR#> <head-sha>
-  <base>`: `read` only when the summary comment, by the bot's own account, marks that
-  head as covered and the check run on it concluded `success`, after the PR's last
-  change of base (its marker names no base; after a retarget, ask it for a full
-  review). The marker it reads is not documented by CodeRabbit, so the script is
-  strict: a comment in another shape is `none`, and the fix is to the script.
+  <base>`: `read` only when its latest check run for this PR on that head concluded
+  `success`, having started after the PR's last change of base (its marker names no
+  base; after a retarget, ask it for a full review), and the summary comment, by the
+  bot's own account, was updated since that run started and marks the head as covered.
+  `pending` is no check run yet, `running` one not concluded, `none` a review that
+  ended without reading the head. The marker and the check run's link to its PR are
+  not documented by CodeRabbit, so the script is strict: another shape is not a read,
+  and the fix is to the script.
 - **A PR that changes `.coderabbit.yaml` is reviewed under its own version of it.** A
   path filter or a switched-off review in that diff changes what the "read" was; read
   the file's diff on such a PR as part of considering the review.
@@ -297,8 +301,9 @@ summoned Kody's verdict on it. It prints which. A review is of one diff, so each
 held to the diff the PR has now: the Codex comment must name GitHub's merge base of the
 head and base, and be by the repository's owner, a member or a collaborator (the
 repository is public, and anyone may write a comment); CodeRabbit's and Kody's check
-runs must have ended after the PR's last change of base. A hand-applied label skips
-that check and the race handling both — never apply one.
+runs must have started after the PR's last change of base. The applier reads the
+evidence when it starts and again at the moment it writes the label. A hand-applied
+label skips that check and the race handling both — never apply one.
 
 **Every reviewer is advisory** — the gate requires a review was *considered*, never
 that it was *agreed with*. Claude (the LLM) arbitrates what's actually true. To clear it:
@@ -354,7 +359,7 @@ gh pr close <PR#> --delete-branch
 ```
 
 A Codex CLI refusal (sign-in, usage limit) is the script's exit 1 with the CLI's own
-lines; on a real PR, CodeRabbit's review of the head then stands in (PR_WORKFLOW.md §
+lines (exit 1 is also a verdict withheld or not posted: read which); on a real PR, CodeRabbit's review of the head then stands in (PR_WORKFLOW.md §
 When Codex has no verdict to give). A Kody "Code Review Complete" check means Kody is
 working.
 
