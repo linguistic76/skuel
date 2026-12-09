@@ -240,10 +240,11 @@ changes and every feature that proposes or pushes a commit.
   a review ended, with findings open or not; a skipped or paused review ends it
   `skipped`, a rate-limited or failed one `neutral`. It is not a required check.
 - **Whether it has read a head** is `app/scripts/review_evidence.sh <PR#> <head-sha>
-  <base>`: `read` only when its latest check run for this PR on that head concluded
-  `success`, having started after the PR's last change of base (its marker names no
-  base; after a retarget, ask it for a full review), and the summary comment, by the
-  bot's own account, was updated since that run started and marks the head as covered.
+  <base>`: `read` only when its latest check run for this PR on that head (the one named
+  `CodeRabbit`) concluded `success`, having started since the PR had the diff it has
+  now (its marker names no base; after a retarget, or a base that grew into the PR's
+  own history, ask it for a full review), and its summary comment, by the bot's own
+  account, was updated since that run started and marks the head as covered.
   `pending` is no check run yet, `running` one not concluded, `none` a review that
   ended without reading the head. The marker and the check run's link to its PR are
   not documented by CodeRabbit, so the script is strict: another shape is not a read,
@@ -301,9 +302,13 @@ summoned Kody's verdict on it. It prints which. A review is of one diff, so each
 held to the diff the PR has now: the Codex comment must name GitHub's merge base of the
 head and base, and be by the repository's owner, a member or a collaborator (the
 repository is public, and anyone may write a comment); CodeRabbit's and Kody's check
-runs must have started after the PR's last change of base. The applier reads the
-evidence when it starts and again at the moment it writes the label. A hand-applied
-label skips that check and the race handling both — never apply one.
+runs must have started since the PR had that diff — since it took the head (the
+repository's activity log), was last retargeted (its issue events), and a push to its
+base last moved the merge base (each push to the base since, compared). The applier
+reads the evidence when it starts and again at the moment it writes the label, reads
+the PR itself just before the write and just after, and removes a label it wrote on a
+PR that moved. A hand-applied label skips that check and the race handling both —
+never apply one.
 
 **Every reviewer is advisory** — the gate requires a review was *considered*, never
 that it was *agreed with*. Claude (the LLM) arbitrates what's actually true. To clear it:

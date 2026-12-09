@@ -22,6 +22,9 @@ measured on PRs #1794 to #1799 (2026-12-09):
 - A retarget or a force push of the base branch is a ``base_ref_changed`` /
   ``base_ref_force_pushed`` event among the PR's issue events (measured on
   #1322 to #1324).
+- ``repos/<repo>/activity?ref=refs%2Fheads%2F<branch>`` lists the pushes to a
+  branch newest first, each with ``timestamp``, ``before`` and ``after``
+  (measured on #1800's branch and on ``main``).
 """
 
 from __future__ import annotations
@@ -51,6 +54,8 @@ while (( $# )); do
     *) path=$1; shift ;;
   esac
 done
+query=""
+[[ "$path" == *\?* ]] && query=${path#*\?}
 path=${path%%\?*}
 case "$path" in
   repos/*/pulls/[0-9]*/reviews) file=reviews.json ;;
@@ -58,7 +63,16 @@ case "$path" in
   repos/*/issues/[0-9]*/comments) file=comments.json ;;
   repos/*/issues/[0-9]*/labels) file=labels.json ;;
   repos/*/issues/[0-9]*/events) file=events.json ;;
-  repos/*/compare/*) file=compare.json ;;
+  repos/*/activity)
+    # The head branch's pushes, or the base branch's.
+    if [[ "$query" == *"refs%2Fheads%2F$(<"$BIN/head_ref")&"* ]]; then file=activity.head.json
+    else file=activity.base.json; fi ;;
+  repos/*/compare/*)
+    # The base branch by name, or the base as it stood at one commit.
+    left=${path##*/compare/}
+    left=${left%%...*}
+    file=compare.json
+    [[ -f "$BIN/compare.$left.json" ]] && file=compare.$left.json ;;
   repos/*/commits/*/check-runs) file=check_runs.json ;;
   repos/*/commits/*/statuses) file=statuses.json ;;
   *) echo "gh stub: unexpected path: $path" >&2; exit 64 ;;
@@ -88,6 +102,14 @@ class CheckRun(TypedDict):
     conclusion: str | None
     started_at: str | None
     completed_at: str | None
+
+
+class BasePush(TypedDict):
+    """A push to the base branch, and the merge base the PR had before it."""
+
+    minutes_ago: int
+    merge_base_before: str
+    created_the_branch: bool
 
 
 class Review(TypedDict):
@@ -252,6 +274,22 @@ def ci_gate(conclusion: str | None = "success", *, started_minutes_ago: int = 10
     )
 
 
+def base_push(
+    minutes_ago: int, *, merge_base_before: str = MERGE_BASE, created_the_branch: bool = False
+) -> BasePush:
+    """A push to the base branch; by default one that left the merge base alone."""
+    return {
+        "minutes_ago": minutes_ago,
+        "merge_base_before": merge_base_before,
+        "created_the_branch": created_the_branch,
+    }
+
+
+def base_before(n: int) -> str:
+    """The commit the base stood at before its ``n``th push, newest first."""
+    return f"{n + 1:040x}"
+
+
 def kody_review(state: str, commit_id: str = HEAD, *, submitted_minutes_ago: int = 2) -> Review:
     return {
         "user": {"login": "kody-ai[bot]"},
@@ -259,6 +297,9 @@ def kody_review(state: str, commit_id: str = HEAD, *, submitted_minutes_ago: int
         "commit_id": commit_id,
         "submitted_at": minutes_ago(submitted_minutes_ago),
     }
+
+
+HEAD_REF = "feature"
 
 
 def write_pull_request(
@@ -273,24 +314,36 @@ def write_pull_request(
     gate: str | None = "success",
     merge_base: str = MERGE_BASE,
     base_changed_minutes_ago: int | None = None,
-    opened_minutes_ago: int | None = 600,
-    head_force_pushed_minutes_ago: int | None = None,
+    opened_minutes_ago: int = 600,
+    pushed_minutes_ago: int | None = 15,
+    base_pushes: list[BasePush] | None = None,
+    head_repo: str = "linguistic76/skuel",
 ) -> None:
     """Install the stub and describe one PR: what each read of it answers.
 
     ``check_runs`` is in creation order: GitHub's ids rise the same way.
+    ``pushed_minutes_ago`` is when the head branch took ``head`` (``None``: the
+    activity log does not hold that push). ``base_pushes`` is newest first.
     """
     runs = [{**run, "id": 148_000_000_000 + n} for n, run in enumerate(check_runs or [])]
     bin_dir.mkdir(exist_ok=True)
     gh = bin_dir / "gh"
     gh.write_text(GH_STUB)
     gh.chmod(0o755)
+    (bin_dir / "head_ref").write_text(HEAD_REF)
     statuses = [] if gate is None else [{"context": "Codex Review Gate", "state": gate}]
+    head_pushes = [
+        {"timestamp": minutes_ago(900), "before": "0" * 40, "after": OLDER_HEAD},
+    ]
+    if pushed_minutes_ago is not None:
+        head_pushes.insert(
+            0, {"timestamp": minutes_ago(pushed_minutes_ago), "before": OLDER_HEAD, "after": head}
+        )
     files: dict[str, object] = {
         "pr.json": {
-            "head": {"sha": head},
+            "head": {"sha": head, "ref": HEAD_REF, "repo": {"full_name": head_repo}},
             "base": {"ref": base},
-            "created_at": None if opened_minutes_ago is None else minutes_ago(opened_minutes_ago),
+            "created_at": minutes_ago(opened_minutes_ago),
         },
         "comments.json": comments or [],
         "check_runs.json": {"check_runs": runs},
@@ -298,9 +351,18 @@ def write_pull_request(
         "labels.json": [{"name": name} for name in labels or []],
         "statuses.json": statuses,
         "compare.json": {"merge_base_commit": {"sha": merge_base}},
+        "activity.head.json": head_pushes,
+        "activity.base.json": [
+            {
+                "timestamp": minutes_ago(push["minutes_ago"]),
+                "before": "0" * 40 if push["created_the_branch"] else base_before(n),
+                "after": f"{n:040x}",
+            }
+            for n, push in enumerate(base_pushes or [])
+        ],
         "events.json": [
             {"event": "committed"},
-            {"event": "labeled", "created_at": minutes_ago(9)},
+            {"event": "labeled", "created_at": minutes_ago(1)},
         ]
         + (
             []
@@ -311,17 +373,11 @@ def write_pull_request(
                     "created_at": minutes_ago(base_changed_minutes_ago),
                 }
             ]
-        )
-        + (
-            []
-            if head_force_pushed_minutes_ago is None
-            else [
-                {
-                    "event": "head_ref_force_pushed",
-                    "created_at": minutes_ago(head_force_pushed_minutes_ago),
-                }
-            ]
         ),
     }
+    for n, push in enumerate(base_pushes or []):
+        files[f"compare.{base_before(n)}.json"] = {
+            "merge_base_commit": {"sha": push["merge_base_before"]}
+        }
     for name, value in files.items():
         (bin_dir / name).write_text(json.dumps(value))

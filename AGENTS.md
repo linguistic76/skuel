@@ -145,8 +145,8 @@ invariants — keep comments focused on real, high-priority risks.
   without waiting for Mike, and say in the consideration note and in the report that
   Codex refused and which reviewer read the head. **Stop and tell Mike only when no
   reviewer has read the final head** (CodeRabbit rate-limited, paused or failed, or not
-  on the head thirty minutes after its review of it began, or after the head's
-  first check when it never started one); Kody is then his to call. `@codex review`
+  on the head thirty minutes after the PR took it, or after a later change of its
+  base); Kody is then his to call. `@codex review`
   is never the fallback, and neither is `--admin` or a hand-applied label.
 - **Codex Review Gate** (required check, `.github/workflows/codex-gate.yml`), two tiers:
   a PR that changes Python files is **RED** until the **`codex-considered`** label is
@@ -161,8 +161,9 @@ invariants — keep comments focused on real, high-priority risks.
   and refuses a head no reviewer has read (`review_evidence.sh`: a Codex verdict comment
   for it, CodeRabbit's summary covering it with its check run concluded `success`, or a
   summoned Kody's verdict on it). It is race-safe: a gate run still queued from the last
-  push strips a bare `gh pr edit --add-label`; the script drains in-flight runs and
-  confirms the gate goes green. The gate workflow itself reads nothing a reviewer bot
+  push strips a bare `gh pr edit --add-label`; the script drains in-flight runs,
+  confirms the gate goes green, and removes the label it wrote when the PR moved as it
+  was written. The gate workflow itself reads nothing a reviewer bot
   writes.
 - **Before merging**, `./dev pre-merge <PR#>` (from `app/`) reads the head once more:
   both gates green, a review of the head on the PR with the `codex-considered` label

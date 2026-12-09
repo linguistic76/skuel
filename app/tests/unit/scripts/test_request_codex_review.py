@@ -40,7 +40,8 @@ What these hold
 6. The label needs a review of the head on the PR, whichever reviewer read it:
    the applier refuses (exit 5) unless a Codex verdict comment, CodeRabbit's
    summary covering the head with its check passed, or a summoned Kody's
-   verdict is there, and a read of them that failed labels nothing.
+   verdict is there, and a read of them that failed labels nothing. A label
+   the applier wrote on a PR that moved as it was written is removed again.
 
 Approach: each test builds a throwaway "origin" (a bare repository holding
 `main` and `refs/pull/7/head`) and a clone of it; the real scripts are copied
@@ -319,7 +320,16 @@ if [[ "$path" == user ]]; then
   echo someone
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/pulls/[0-9]+$ ]]; then
   jq -n -r --arg s "${STUB_PR_STATE:-open}" --arg h "$head" --arg b "$base" \
-    '{state: $s, head: {sha: $h}, base: {ref: $b}}' | jq -r "$jq_arg"
+    '{state: $s, created_at: "2026-01-01T00:00:00Z",
+      head: {sha: $h, ref: "feature", repo: {full_name: "o/r"}}, base: {ref: $b}}' | jq -r "$jq_arg"
+elif [[ "$path" =~ ^repos/[^/]+/[^/]+/activity\? ]]; then
+  # The pushes to a branch: none on record unless a test writes them.
+  which=base
+  [[ "$path" == *"refs%2Fheads%2Ffeature&"* ]] && which=head
+  if [[ -f "$BIN/activity.$which.json" ]]; then jq -r "$jq_arg" "$BIN/activity.$which.json"; fi
+elif [[ "$path" =~ ^repos/[^/]+/[^/]+/compare/[0-9a-f]{40}\.\.\.[0-9a-f]+$ ]]; then
+  # The merge base from the base branch as it stood at one commit.
+  jq -n --arg m "$(<"$BIN/merge_base_before")" '{merge_base_commit: {sha: $m}}' | jq -r "$jq_arg"
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/compare/(.+)\.\.\.([0-9a-f]+)$ ]]; then
   if [[ -f "$BIN/merge_base" ]]; then
     merge_base=$(<"$BIN/merge_base")
@@ -358,7 +368,9 @@ elif [[ "$path" =~ ^repos/[^/]+/[^/]+/pulls/[0-9]+/reviews ]]; then
   :
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/events ]]; then
   if [[ -f "$BIN/events.json" ]]; then jq -r "$jq_arg" "$BIN/events.json"; fi
-elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/labels$ ]]; then
+elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/labels/codex-considered$ && "$method" == DELETE ]]; then
+  rm -f "$BIN/labels"
+elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/labels(\?per_page=100)?$ ]]; then
   if [[ -n "$field" ]]; then echo codex-considered > "$BIN/labels"; echo codex-considered
   else cat "$BIN/labels" 2>/dev/null; fi
 elif [[ "$path" == *actions/runs* ]]; then
@@ -1375,13 +1387,47 @@ class TestWhatIsReviewed:
         assert "to " + rig.pr_head[:8] + " against release" in result.stderr
         assert not rig.labeled()
 
-    def test_the_applier_reads_the_pr_again_before_it_reports_green(self, rig: Rig) -> None:
-        # The retarget lands after the label is written: green is not reported.
+    def test_a_retarget_while_the_evidence_is_read_is_not_labeled(self, rig: Rig) -> None:
+        # The applier reads the PR once more between the evidence and the write.
         (rig.bin / "move_base_on_applier_read.3").write_text("release")
+        result = rig.run("60")
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "to " + rig.pr_head[:8] + " against release" in result.stderr
+        assert "--method DELETE" not in (rig.bin / "gh.calls").read_text()
+        assert not rig.labeled()
+
+    @pytest.mark.parametrize("read", [4, 5], ids=["straight-after-the-write", "before-green"])
+    def test_a_label_written_on_a_pr_that_moved_is_removed(self, rig: Rig, read: int) -> None:
+        # The move lands as the label is written: the gate run that drops a
+        # label on a push is already past, so the applier takes its own back.
+        (rig.bin / f"move_base_on_applier_read.{read}").write_text("release")
         result = rig.run("60")
         assert result.returncode == 1, result.stdout + result.stderr
         assert "GREEN" not in result.stdout
         assert "to " + rig.pr_head[:8] + " against release" in result.stderr
+        assert "The label this run wrote is removed" in result.stderr
+        assert "--method DELETE" in (rig.bin / "gh.calls").read_text()
+        assert not rig.labeled()
+
+    def test_a_label_the_applier_did_not_write_is_left_to_the_gate(self, rig: Rig) -> None:
+        # It was on the PR before this run; the gate drops it on the move.
+        rig.comment(rig.codex_verdict())
+        (rig.bin / "labels").write_text("codex-considered\n")
+        (rig.bin / "move_base_on_applier_read.2").write_text("release")
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 4, result.stdout + result.stderr
+        assert "--method DELETE" not in (rig.bin / "gh.calls").read_text()
+        assert rig.labeled()
+
+    def test_the_label_is_found_among_many(self, rig: Rig) -> None:
+        # Every page of labels is read, and the name matched whole.
+        rig.comment(rig.codex_verdict())
+        (rig.bin / "labels").write_text("not-codex-considered\ncodex-considered\n")
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 0, result.stdout + result.stderr
+        calls = (rig.bin / "gh.calls").read_text()
+        assert "--paginate repos/linguistic76/skuel/issues/" in calls
+        assert "labels[]=codex-considered" not in calls
 
     def test_a_refusal_before_the_launch_leaves_no_attempt_behind(self, rig: Rig) -> None:
         # Nothing ran and the refusal was printed: the next plain run reviews,
@@ -1510,8 +1556,33 @@ class TestTheLabelNeedsAReviewOfTheHead:
         (rig.bin / "events.json").write_text(json.dumps(changed))
         result = rig.applier("15", rig.pr_head, "main")
         assert result.returncode == 5, result.stdout + result.stderr
-        assert "before the base changed" in result.stderr
+        assert "coderabbit pending" in " ".join(result.stderr.split())
         assert not rig.labeled()
+
+    def test_coderabbit_s_read_from_before_the_base_grew_into_the_pr_is_not_labeled(
+        self, rig: Rig
+    ) -> None:
+        # The base fast-forwarded to a commit in the PR's own history: same
+        # head, same base name, no event, and a smaller diff than was read.
+        rig.coderabbit_reviewed(rig.pr_head)
+        push = {"timestamp": minutes_ago(0), "before": "a" * 40, "after": "b" * 40}
+        (rig.bin / "activity.base.json").write_text(json.dumps([push]))
+        (rig.bin / "merge_base_before").write_text("c" * 40)
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 5, result.stdout + result.stderr
+        assert "coderabbit pending" in " ".join(result.stderr.split())
+        assert not rig.labeled()
+
+    def test_a_base_push_that_left_the_merge_base_alone_does_not_undo_the_read(
+        self, rig: Rig
+    ) -> None:
+        rig.coderabbit_reviewed(rig.pr_head)
+        push = {"timestamp": minutes_ago(0), "before": "a" * 40, "after": "b" * 40}
+        (rig.bin / "activity.base.json").write_text(json.dumps([push]))
+        (rig.bin / "merge_base_before").write_text(rig.base_sha)
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert rig.labeled()
 
     def test_coderabbit_s_read_of_the_head_is_labeled_when_codex_gave_no_verdict(
         self, rig: Rig

@@ -32,7 +32,9 @@
 # the start when the PR's head or base is another (a push or a retarget that
 # lands between the review and this call is never labeled), and aborts if
 # either changes mid-flight — new code, or a diff against another base, must be
-# re-reviewed and re-considered, not auto-labeled.
+# re-reviewed and re-considered, not auto-labeled. The PR is read again just
+# before the label is written and just after; a label this run wrote on a PR
+# that has moved is removed again.
 #
 # Like request_codex_review.sh, all waiting lives in this portable bash
 # primitive (harness-agnostic), and all gh calls go through a 401-retry wrapper.
@@ -44,7 +46,7 @@
 #
 # Exit codes: 0 gate green with label | 3 timeout (gate NOT confirmed green)
 #             4 the PR's head or base is not the reviewed one, or moved
-#               (nothing labeled)
+#               (nothing labeled, or the label this run wrote removed)
 #             5 no reviewer has read that head (nothing labeled)
 #             1 usage / API failure
 
@@ -136,14 +138,47 @@ gate_status() {
     --jq '[.statuses[] | select(.context == "Codex Review Gate")] | (.[0].state // "none")'
 }
 
+# Every page of the PR's labels, one name per line.
 label_present() {
   local labels
-  labels=$(gh_retry api "repos/$REPO/issues/$PR/labels" --jq '[.[].name] | join(",")') || return 2
-  [[ ",$labels," == *",codex-considered,"* ]]
+  labels=$(gh_retry api --paginate "repos/$REPO/issues/$PR/labels?per_page=100" --jq '.[].name') || return 2
+  grep -Fxq codex-considered <<<"$labels"
 }
 
 apply_label() {
   gh_retry api "repos/$REPO/issues/$PR/labels" -f "labels[]=codex-considered" --jq '.[0].name' >/dev/null
+}
+
+remove_label() {
+  gh_retry api --method DELETE "repos/$REPO/issues/$PR/labels/codex-considered" >/dev/null
+}
+
+# The PR moved: this run's consideration is of another diff. A label this run
+# wrote comes off again — written in the seconds after a push, it would sit on
+# a diff nobody considered, with the gate run that drops it already past.
+abort_moved() {
+  echo "✗ the PR moved from ${SHA:0:8} against $EXPECTED_BASE to ${CUR:0:8} against ${CUR_BASE:-?} — the" >&2
+  echo "  consideration no longer applies. Re-review (request_codex_review.sh), then re-run this." >&2
+  if (( WROTE )); then
+    if remove_label; then
+      echo "  The label this run wrote is removed." >&2
+    else
+      echo "  ✗ the label this run wrote could NOT be removed — remove codex-considered from PR #$PR by hand." >&2
+    fi
+  fi
+  exit 4
+}
+
+# Read the PR again. 0: it has the reviewed head and base | 1: the read failed
+# | exits through abort_moved when it has another.
+still_the_reviewed_pr() {
+  local row
+  row=$(head_and_base) || row=""
+  CUR="" CUR_BASE=""
+  read -r CUR CUR_BASE <<<"$row"
+  [[ -n "$CUR" && -n "$CUR_BASE" ]] || return 1
+  [[ "$CUR" == "$SHA" && "$CUR_BASE" == "$EXPECTED_BASE" ]] || abort_moved
+  return 0
 }
 
 # --- main ------------------------------------------------------------------
@@ -182,23 +217,16 @@ echo "✓ ${SHA:0:8} read by: $READ_BY"
 ELAPSED=0
 READDED=0
 LABELED=0
+WROTE=0
 
 while (( ELAPSED < DEADLINE )); do
   # A new push means new code, a retarget another diff: the prior
   # consideration no longer applies. A failed read of the PR is not an
   # unchanged PR: nothing is done until it is read.
-  ROW=$(head_and_base) || ROW=""
-  CUR="" CUR_BASE=""
-  read -r CUR CUR_BASE <<<"$ROW"
-  if [[ -z "$CUR" || -z "$CUR_BASE" ]]; then
+  if ! still_the_reviewed_pr; then
     echo "  … ${ELAPSED}s / ${DEADLINE}s (PR read FAILED — retrying)" >&2
     sleep "$POLL_INTERVAL"; ELAPSED=$(( ELAPSED + POLL_INTERVAL ))
     continue
-  fi
-  if [[ "$CUR" != "$SHA" || "$CUR_BASE" != "$EXPECTED_BASE" ]]; then
-    echo "✗ the PR moved from ${SHA:0:8} against $EXPECTED_BASE to ${CUR:0:8} against ${CUR_BASE:-?} — the" >&2
-    echo "  consideration no longer applies. Re-review (request_codex_review.sh), then re-run this." >&2
-    exit 4
   fi
 
   # Phase 1: drain in-flight gate runs before touching the label.
@@ -222,11 +250,18 @@ while (( ELAPSED < DEADLINE )); do
         echo "  inspect the PR's gate runs before forcing it." >&2
         exit 3
       fi
+      # The label is written for the PR as it is at the write: the evidence is
+      # read, then the PR once more (reading the evidence takes seconds), and
+      # once more straight after the write.
       require_review_of_head
-      if apply_label; then
+      if ! still_the_reviewed_pr; then
+        echo "  … ${ELAPSED}s / ${DEADLINE}s (PR read FAILED before the label was written — retrying)" >&2
+      elif apply_label; then
+        WROTE=1
         (( LABELED )) && { READDED=1; echo "  ↺ label was stripped — re-added once" >&2; }
         LABELED=1
         echo "✓ codex-considered applied"
+        still_the_reviewed_pr || true
       else
         echo "  … ${ELAPSED}s / ${DEADLINE}s (label apply FAILED — retrying)" >&2
       fi
@@ -237,9 +272,9 @@ while (( ELAPSED < DEADLINE )); do
       STATE=$(gate_status "$SHA") || STATE="unreadable"
       case "$STATE" in
         success)
-          # Green is reported for the PR as it is now: one more read of it,
-          # and a move or a failed read goes round the loop again.
-          if [[ "$(head_and_base)" == "$SHA $EXPECTED_BASE" ]]; then
+          # Green is reported for the PR as it is now: one more read of it.
+          # A failed read goes round the loop again.
+          if still_the_reviewed_pr; then
             echo "✓ Codex Review Gate is GREEN on ${SHA:0:8} — safe to merge"
             exit 0
           fi ;;

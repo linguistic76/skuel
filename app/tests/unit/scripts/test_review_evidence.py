@@ -12,7 +12,10 @@ so what it holds is what a label and a merge stand on:
 3. CodeRabbit's check alone is no read, and neither is its comment alone: a
    skipped review ends the check, a rate-limited one ends it ``neutral``, and
    the comment keeps the last head it covered.
-4. A read that failed is exit 1, never "no review".
+4. A review is of one diff. A bot's run counts when it started since the PR
+   had the diff it has now: since it took this head, was last retargeted, and
+   a push to its base last moved the merge base.
+5. A read that failed is exit 1, never "no review".
 
 Approach: the stub ``gh`` in ``_github_pr_stub`` answers each read from JSON in
 the API's shape and runs the script's own ``--jq`` programs on it.
@@ -20,6 +23,7 @@ the API's shape and runs the script's own ``--jq`` programs on it.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -28,7 +32,10 @@ import pytest
 
 from tests.unit.scripts._github_pr_stub import (
     HEAD,
+    MERGE_BASE,
     OLDER_HEAD,
+    base_before,
+    base_push,
     bot_comment,
     check_run,
     ci_gate,
@@ -68,6 +75,16 @@ def evidence(
         reviewer, state, detail = line.split("\t")
         rows[reviewer] = (state, detail)
     return result.returncode, rows, result.stderr
+
+
+def stamp(tmp_path: Path, file: str, key: str, row: int | None = 0) -> str:
+    """A timestamp the stub answers: the one the script should print back."""
+    data = json.loads((tmp_path / "bin" / file).read_text())
+    return str((data if row is None else data[row])[key])
+
+
+def calls(tmp_path: Path) -> str:
+    return (tmp_path / "bin" / "gh.calls").read_text()
 
 
 class TestCodex:
@@ -222,102 +239,133 @@ class TestCodeRabbit:
         assert state == "running"
         assert started.endswith("Z")
 
-    def test_a_running_review_is_timed_from_its_first_run_for_this_pr(self, tmp_path: Path) -> None:
-        # A retry does not restart the wait: its first attempt started it.
-        first = coderabbit_run("neutral", started_minutes_ago=39)
+    def test_a_check_of_another_name_by_the_app_is_not_the_review(self, tmp_path: Path) -> None:
+        # The review was rate limited; a later check of the app's passed.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[
+                coderabbit_run("neutral"),
+                check_run("coderabbitai", "success", name="CodeRabbit Tools", pr=999),
+            ],
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["coderabbit"] == (
+            "none",
+            f"check run neutral; summary comment covers {HEAD[:8]}",
+        )
+
+    def test_a_reply_by_the_bot_quoting_coverage_is_not_its_summary(self, tmp_path: Path) -> None:
+        reply = bot_comment(
+            "As noted:\n" + coderabbit_summary_body().split("\n", 3)[3], "coderabbitai[bot]"
+        )
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary(OLDER_HEAD), reply],
+            check_runs=[coderabbit_run()],
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["coderabbit"][0] == "none"
+        assert OLDER_HEAD[:8] in rows["coderabbit"][1]
+
+
+class TestSinceWhenThePrHasHadThisDiff:
+    """A bot's review is of the diff the PR had when its run started."""
+
+    def test_the_wait_on_a_running_review_is_from_the_push(self, tmp_path: Path) -> None:
+        # A retry does not restart the wait, and the first attempt did not start it.
         write_pull_request(
             tmp_path / "bin",
             check_runs=[
-                ci_gate(started_minutes_ago=40),
-                first,
+                coderabbit_run("neutral", started_minutes_ago=39),
                 coderabbit_run(None, status="in_progress", started_minutes_ago=2),
             ],
+            pushed_minutes_ago=40,
         )
         _, rows, _ = evidence(tmp_path)
-        assert rows["coderabbit"] == ("running", first["started_at"])
+        assert rows["coderabbit"] == ("running", stamp(tmp_path, "activity.head.json", "timestamp"))
 
-    def test_a_head_fast_forwarded_to_a_commit_checked_elsewhere_is_not_timed_from_those_checks(
+    @pytest.mark.parametrize("status", ["queued", None], ids=["queued", "no-run"])
+    def test_the_wait_on_a_review_not_yet_started_is_from_the_push(
+        self, tmp_path: Path, status: str | None
+    ) -> None:
+        runs = [coderabbit_run(None, status=status, started_minutes_ago=None)] if status else []
+        write_pull_request(tmp_path / "bin", check_runs=runs, pushed_minutes_ago=3)
+        _, rows, _ = evidence(tmp_path)
+        assert rows["coderabbit"] == (
+            "running" if status else "pending",
+            stamp(tmp_path, "activity.head.json", "timestamp"),
+        )
+
+    def test_checks_another_branch_ran_on_the_commit_do_not_start_the_wait(
         self, tmp_path: Path
     ) -> None:
-        # The PR was open when another branch had this commit checked an hour
-        # ago; the PR took it three minutes ago, and its review is running.
-        here = coderabbit_run(None, status="in_progress", started_minutes_ago=3)
+        # Another branch had this commit checked an hour ago; this PR's branch
+        # took it three minutes ago.
         write_pull_request(
             tmp_path / "bin",
             check_runs=[
                 ci_gate(started_minutes_ago=60),
                 coderabbit_run("success", started_minutes_ago=59, pr=1000),
-                here,
             ],
+            pushed_minutes_ago=3,
         )
         _, rows, _ = evidence(tmp_path)
-        assert rows["coderabbit"] == ("running", here["started_at"])
+        assert rows["coderabbit"] == ("pending", stamp(tmp_path, "activity.head.json", "timestamp"))
 
-    @pytest.mark.parametrize("status", ["queued", None], ids=["queued", "no-run"])
-    def test_a_head_no_check_has_started_on_has_no_clock_yet(
-        self, tmp_path: Path, status: str | None
-    ) -> None:
-        # Not the PR's opening, hours ago: the wait has not begun.
-        runs = [coderabbit_run(None, status=status, started_minutes_ago=None)] if status else []
-        write_pull_request(tmp_path / "bin", check_runs=runs)
+    def test_a_pr_opened_after_the_push_took_the_head_when_it_opened(self, tmp_path: Path) -> None:
+        write_pull_request(tmp_path / "bin", pushed_minutes_ago=3000, opened_minutes_ago=20)
         _, rows, _ = evidence(tmp_path)
-        assert rows["coderabbit"] == ("running" if status else "pending", "")
+        assert rows["coderabbit"] == ("pending", stamp(tmp_path, "pr.json", "created_at", None))
 
-    def test_a_commit_checked_before_the_pr_was_opened_does_not_move_the_push_back(
+    def test_a_push_the_log_does_not_hold_starts_no_wait(self, tmp_path: Path) -> None:
+        # Not the PR's opening, hours ago: when the PR took the head is unknown.
+        write_pull_request(tmp_path / "bin", pushed_minutes_ago=None)
+        _, rows, _ = evidence(tmp_path)
+        assert rows["coderabbit"] == ("pending", "")
+
+    def test_a_review_of_a_head_whose_push_the_log_does_not_hold_still_counts(
         self, tmp_path: Path
     ) -> None:
-        # Another PR, or the branch itself, had this commit checked days ago.
-        here = coderabbit_run(None, status="in_progress", started_minutes_ago=2)
-        write_pull_request(
-            tmp_path / "bin",
-            check_runs=[ci_gate(started_minutes_ago=3000), here],
-            opened_minutes_ago=20,
-        )
-        _, rows, _ = evidence(tmp_path)
-        assert rows["coderabbit"] == ("running", here["started_at"])
-
-    def test_a_head_force_pushed_back_to_a_checked_commit_is_timed_from_that_push(
-        self, tmp_path: Path
-    ) -> None:
-        again = ci_gate(started_minutes_ago=14)
-        write_pull_request(
-            tmp_path / "bin",
-            check_runs=[ci_gate(started_minutes_ago=100), again],
-            head_force_pushed_minutes_ago=15,
-        )
-        _, rows, _ = evidence(tmp_path)
-        assert rows["coderabbit"] == ("pending", again["started_at"])
-
-    def test_a_check_that_passed_before_the_base_changed_is_not_a_read(
-        self, tmp_path: Path
-    ) -> None:
-        # Its marker names no base: a retarget or a rewritten base is another diff.
         write_pull_request(
             tmp_path / "bin",
             comments=[coderabbit_summary()],
-            check_runs=[coderabbit_run(started_minutes_ago=30, completed_minutes_ago=20)],
+            check_runs=[coderabbit_run()],
+            pushed_minutes_ago=None,
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 0
+        assert rows["coderabbit"][0] == "read"
+
+    def test_a_fork_s_pushes_are_read_from_the_fork(self, tmp_path: Path) -> None:
+        write_pull_request(tmp_path / "bin", head_repo="someone/skuel", pushed_minutes_ago=3)
+        _, rows, _ = evidence(tmp_path)
+        assert "repos/someone/skuel/activity?ref=refs%2Fheads%2Ffeature&" in calls(tmp_path)
+        assert rows["coderabbit"] == ("pending", stamp(tmp_path, "activity.head.json", "timestamp"))
+
+    @pytest.mark.parametrize(
+        ("started", "completed"), [(14, 12), (10, 2)], ids=["ended-before", "ended-after"]
+    )
+    def test_a_review_that_started_before_the_base_changed_is_of_another_diff(
+        self, tmp_path: Path, started: int, completed: int
+    ) -> None:
+        # Its marker names no base: a retarget or a rewritten base is another
+        # diff, and the wait on a review of this one starts there.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[
+                coderabbit_run(started_minutes_ago=started, completed_minutes_ago=completed)
+            ],
             base_changed_minutes_ago=5,
         )
         code, rows, _ = evidence(tmp_path)
         assert code == 5
-        assert rows["coderabbit"][0] == "none"
-        assert "check run success (started before the base changed)" in rows["coderabbit"][1]
+        assert rows["coderabbit"] == ("pending", stamp(tmp_path, "events.json", "created_at", 2))
 
-    def test_a_check_that_started_before_the_base_changed_and_ended_after_is_not_a_read(
-        self, tmp_path: Path
-    ) -> None:
-        # It was reviewing the old diff when the base moved under it.
-        write_pull_request(
-            tmp_path / "bin",
-            comments=[coderabbit_summary()],
-            check_runs=[coderabbit_run(started_minutes_ago=10, completed_minutes_ago=2)],
-            base_changed_minutes_ago=5,
-        )
-        code, rows, _ = evidence(tmp_path)
-        assert code == 5
-        assert rows["coderabbit"][0] == "none"
-
-    def test_a_check_that_passed_after_the_base_changed_is_a_read(self, tmp_path: Path) -> None:
+    def test_a_review_that_started_after_the_base_changed_is_a_read(self, tmp_path: Path) -> None:
         write_pull_request(
             tmp_path / "bin",
             comments=[coderabbit_summary()],
@@ -328,6 +376,133 @@ class TestCodeRabbit:
         assert code == 0
         assert rows["coderabbit"][0] == "read"
 
+    def test_a_base_that_grew_into_the_pr_s_history_is_another_diff(self, tmp_path: Path) -> None:
+        # The base fast-forwarded to a commit the PR already had: no event, a
+        # new merge base, and a smaller diff than the one that was reviewed.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[coderabbit_run(started_minutes_ago=10)],
+            base_pushes=[base_push(5, merge_base_before="d" * 40)],
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["coderabbit"] == ("pending", stamp(tmp_path, "activity.base.json", "timestamp"))
+
+    def test_a_review_since_the_base_grew_into_the_pr_s_history_is_a_read(
+        self, tmp_path: Path
+    ) -> None:
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[coderabbit_run(started_minutes_ago=4)],
+            base_pushes=[base_push(5, merge_base_before="d" * 40)],
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 0
+        assert rows["coderabbit"][0] == "read"
+
+    def test_base_pushes_that_left_the_merge_base_alone_change_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        # Other PRs merged: one comparison, from the base as it stood before
+        # the oldest of them, settles it.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[coderabbit_run(started_minutes_ago=10)],
+            base_pushes=[base_push(2), base_push(4), base_push(6)],
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 0
+        assert rows["coderabbit"][0] == "read"
+        compared = [line for line in calls(tmp_path).splitlines() if "/compare/0" in line]
+        assert len(compared) == 1
+        assert f"/compare/{base_before(2)}...{HEAD}" in compared[0]
+
+    @pytest.mark.parametrize("started", [5, 7], ids=["after-it", "before-it"])
+    def test_the_latest_base_push_that_moved_the_merge_base_is_found(
+        self, tmp_path: Path, started: int
+    ) -> None:
+        # Three pushes since the head. The middle one moved the merge base to
+        # where it is; an earlier one moved it too, and a later merge to the
+        # base changed nothing. A review counts from the middle one on.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[coderabbit_run(started_minutes_ago=started)],
+            base_pushes=[
+                base_push(2),
+                base_push(6, merge_base_before="d" * 40),
+                base_push(9, merge_base_before="e" * 40),
+            ],
+        )
+        code, rows, _ = evidence(tmp_path)
+        if started == 5:
+            assert code == 0
+            assert rows["coderabbit"][0] == "read"
+        else:
+            assert code == 5
+            assert rows["coderabbit"] == (
+                "pending",
+                stamp(tmp_path, "activity.base.json", "timestamp", 1),
+            )
+
+    def test_a_base_push_from_before_the_pr_took_the_head_is_not_looked_at(
+        self, tmp_path: Path
+    ) -> None:
+        # The head was pushed since: whatever reviewed it saw the base as it is.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[coderabbit_run(started_minutes_ago=10)],
+            base_pushes=[base_push(20, merge_base_before="d" * 40)],
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 0
+        assert rows["coderabbit"][0] == "read"
+        assert "/compare/0" not in calls(tmp_path)
+
+    def test_a_base_branch_created_since_is_another_diff(self, tmp_path: Path) -> None:
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[coderabbit_run(started_minutes_ago=10)],
+            base_pushes=[base_push(5, created_the_branch=True)],
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["coderabbit"][0] == "pending"
+
+    def test_a_full_page_of_base_pushes_hides_what_came_before(self, tmp_path: Path) -> None:
+        # A hundred pushes since the head, none moving the merge base: an older
+        # one out of sight may have. The diff is known only since the oldest seen.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[coderabbit_run(started_minutes_ago=199)],
+            base_pushes=[base_push(n + 1) for n in range(100)],
+            pushed_minutes_ago=200,
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["coderabbit"] == (
+            "pending",
+            stamp(tmp_path, "activity.base.json", "timestamp", 99),
+        )
+
+    def test_a_codex_verdict_names_its_diff_and_needs_no_clock(self, tmp_path: Path) -> None:
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[codex_verdict(merge_base=MERGE_BASE)],
+            base_pushes=[base_push(1, merge_base_before="d" * 40)],
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 0
+        assert rows["codex"][0] == "read"
+
+
+class TestCodeRabbitRuns:
     def test_the_latest_check_run_on_the_head_decides(self, tmp_path: Path) -> None:
         write_pull_request(
             tmp_path / "bin",
@@ -458,6 +633,42 @@ class TestKody:
         assert code == 5
         assert rows["kody"][0] == "none"
 
+    def test_a_review_by_a_run_that_started_before_the_base_changed_is_not(
+        self, tmp_path: Path
+    ) -> None:
+        # It was reviewing the old diff when the base moved under it.
+        write_pull_request(
+            tmp_path / "bin",
+            reviews=[kody_review("COMMENTED", submitted_minutes_ago=2)],
+            check_runs=[kody_run("success", started_minutes_ago=10)],
+            base_changed_minutes_ago=5,
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["kody"][0] == "none"
+
+    def test_a_later_run_for_another_pr_on_the_head_does_not_undo_a_clean_run_here(
+        self, tmp_path: Path
+    ) -> None:
+        # Two PRs share the head: opening the second adds a `skipped` run to
+        # the commit. The clean run Kody commented on here is still this PR's.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[kody_comment()],
+            check_runs=[kody_run("success"), kody_run("skipped", started_minutes_ago=1)],
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 0
+        assert rows["kody"][0] == "read"
+
+    def test_a_run_under_way_is_running(self, tmp_path: Path) -> None:
+        write_pull_request(
+            tmp_path / "bin",
+            check_runs=[kody_run(None, status="in_progress", started_minutes_ago=1)],
+        )
+        _, rows, _ = evidence(tmp_path)
+        assert rows["kody"] == ("running", stamp(tmp_path, "activity.head.json", "timestamp"))
+
     def test_a_clean_run_from_before_the_base_changed_is_not(self, tmp_path: Path) -> None:
         write_pull_request(
             tmp_path / "bin",
@@ -499,8 +710,15 @@ class TestReads:
         # GitHub answers only the newest run per check name unless asked for all.
         write_pull_request(tmp_path / "bin")
         evidence(tmp_path)
-        calls = (tmp_path / "bin" / "gh.calls").read_text()
-        assert f"commits/{HEAD}/check-runs?filter=all&per_page=100" in calls
+        assert f"commits/{HEAD}/check-runs?filter=all&per_page=100" in calls(tmp_path)
+
+    def test_the_check_runs_are_read_before_the_comments(self, tmp_path: Path) -> None:
+        # A reviewer edits its comment, then ends its run: a run read as ended
+        # has its comment written by the time the comments are read.
+        write_pull_request(tmp_path / "bin")
+        evidence(tmp_path)
+        log = calls(tmp_path)
+        assert log.index("/check-runs?") < log.index("/issues/999/comments?")
 
     def test_no_reviewer_is_exit_5_with_a_row_each(self, tmp_path: Path) -> None:
         write_pull_request(tmp_path / "bin")
@@ -521,6 +739,8 @@ class TestReads:
             "events.json",
             "compare.json",
             "pr.json",
+            "activity.head.json",
+            "activity.base.json",
         ],
     )
     def test_a_failed_read_is_exit_1_not_no_review(self, tmp_path: Path, file: str) -> None:
@@ -532,6 +752,14 @@ class TestReads:
         assert code == 1
         assert rows == {}
         assert "could not read" in stderr
+
+    def test_a_failed_read_of_the_base_as_it_stood_is_exit_1(self, tmp_path: Path) -> None:
+        write_pull_request(tmp_path / "bin", comments=[codex_verdict()], base_pushes=[base_push(5)])
+        (tmp_path / "bin" / f"fail.compare.{base_before(0)}.json").write_text("")
+        code, rows, stderr = evidence(tmp_path)
+        assert code == 1
+        assert rows == {}
+        assert "as it stood" in stderr
 
     @pytest.mark.parametrize(
         "args",

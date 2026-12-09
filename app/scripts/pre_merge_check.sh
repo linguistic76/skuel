@@ -12,10 +12,11 @@
 #      or tooling PR to a real read and a recorded consideration.
 #   4. The second reviewer: CodeRabbit reviews every push on its own. Its read
 #      of this head passes; a review of it still running, or not yet started,
-#      fails (wait for it) until CODERABBIT_WAIT_MINUTES after it began; a
-#      review that ended without reading the head (skipped, rate limited) is a
-#      warning — the merge then stands on check 3's reviewer, and the
-#      consideration note says CodeRabbit did not read the head.
+#      fails (wait for it) until the PR has had this diff for
+#      CODERABBIT_WAIT_MINUTES; a review that ended without reading the head
+#      (skipped, rate limited) is a warning — the merge then stands on check
+#      3's reviewer, and the consideration note says CodeRabbit did not read
+#      the head.
 #   5. Kody, which reviews only when summoned: its CHANGES_REQUESTED fails.
 #
 # Usage: ./dev pre-merge <PR#>
@@ -37,10 +38,9 @@ fi
 
 REPO="linguistic76/skuel"
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# How long a CodeRabbit review of the head is waited on, from the stamp
-# review_evidence.sh gives: a review under way, from its first run for this PR
-# on the head (a retry does not move it); one not started, from the head's
-# first check. A review takes about nine minutes.
+# How long a CodeRabbit review is waited on, from the stamp review_evidence.sh
+# gives: since when the PR has had the diff it has now (the push that gave it
+# this head, or a later change of its base). A review takes about nine minutes.
 CODERABBIT_WAIT_MINUTES=30
 failed=0
 
@@ -74,8 +74,8 @@ fi
 # The label, read from the PR itself: the gate's status is posted by a workflow
 # run, which trails a comment or a push by seconds to minutes.
 LABEL_SET=0
-LABELS=$(gh api "repos/${REPO}/issues/${PR}/labels" --jq '[.[].name] | join(",")' 2>/dev/null) || LABEL_SET=unread
-[[ "$LABEL_SET" == 0 && ",$LABELS," == *",codex-considered,"* ]] && LABEL_SET=1
+LABELS=$(gh api --paginate "repos/${REPO}/issues/${PR}/labels?per_page=100" --jq '.[].name' 2>/dev/null) || LABEL_SET=unread
+[[ "$LABEL_SET" == 0 ]] && grep -Fxq codex-considered <<<"$LABELS" && LABEL_SET=1
 
 # 2. Codex Review Gate (commit status, required)
 echo ""
@@ -136,20 +136,20 @@ case "$(state_of coderabbit)" in
     echo -e "   ${GREEN}✓ CodeRabbit read this head ($(detail_of coderabbit))${NC}" ;;
   running | pending)
     # Its review of this head is under way, or has not started: either way it
-    # is waited on until CODERABBIT_WAIT_MINUTES after the push.
+    # is waited on until the PR has had this diff for CODERABBIT_WAIT_MINUTES.
     if [[ "$(state_of coderabbit)" == running ]]; then
       DOING="is still reviewing this head" UNDONE="review of this head is still running"
     else
       DOING="has not started on this head" UNDONE="review of this head has not started"
     fi
-    BEGAN_AT=$(detail_of coderabbit)
-    BEGAN=""
-    [[ -n "$BEGAN_AT" ]] && BEGAN=$(date -d "$BEGAN_AT" +%s 2>/dev/null || echo "")
-    if [[ -z "$BEGAN" ]]; then
-      # Nothing has started on this head yet: the wait has not begun.
-      echo -e "   ${RED}✗ CodeRabbit ${DOING}, and no check has started on it yet — wait for it${NC}"
+    # jq reads the stamp: `date -d` is GNU's alone.
+    WAITED=$(jq -rn --arg since "$(detail_of coderabbit)" \
+      '((now - ($since | fromdateiso8601)) / 60) | floor' 2>/dev/null || echo "")
+    if [[ ! "$WAITED" =~ ^-?[0-9]+$ ]]; then
+      # The push that gave the PR this head is not on record yet.
+      echo -e "   ${RED}✗ CodeRabbit ${DOING}, and when the PR took this head is not on record yet — wait for it${NC}"
       failed=1
-    elif (( ($(date +%s) - BEGAN) / 60 >= CODERABBIT_WAIT_MINUTES )); then
+    elif (( WAITED >= CODERABBIT_WAIT_MINUTES )); then
       echo -e "   ${YELLOW}⚠ CodeRabbit's ${UNDONE} ${CODERABBIT_WAIT_MINUTES} minutes on — not waited on; say in the consideration note that it did not read the head${NC}"
     else
       echo -e "   ${RED}✗ CodeRabbit ${DOING} — wait for it (a review takes about nine minutes), then read it${NC}"

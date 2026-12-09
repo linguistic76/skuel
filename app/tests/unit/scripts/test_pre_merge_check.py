@@ -31,7 +31,6 @@ from tests.unit.scripts._github_pr_stub import (
     CheckRun,
     Comment,
     Review,
-    check_run,
     ci_gate,
     coderabbit_run,
     coderabbit_summary,
@@ -56,6 +55,8 @@ def run_pre_merge(
     gate: str | None = "success",
     ci: str | None = "success",
     failing_read: str | None = None,
+    pushed_minutes_ago: int | None = 15,
+    base_changed_minutes_ago: int | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run the real script against one PR state; CI Gate is green unless told."""
     write_pull_request(
@@ -65,6 +66,8 @@ def run_pre_merge(
         reviews=reviews,
         labels=labels,
         gate=gate,
+        pushed_minutes_ago=pushed_minutes_ago,
+        base_changed_minutes_ago=base_changed_minutes_ago,
     )
     if failing_read:
         (tmp_path / "bin" / f"fail.{failing_read}").write_text("")
@@ -127,6 +130,28 @@ class TestAReviewOfTheHead:
         assert f"read by: {reader}" in result.stdout
         assert "not marked considered" in result.stdout
         assert "Ready to merge" not in result.stdout
+
+    def test_the_label_is_found_among_many(self, tmp_path: Path) -> None:
+        """Every page of the labels is read, and the name matched whole."""
+        result = run_pre_merge(
+            tmp_path,
+            comments=[codex_verdict(), coderabbit_summary()],
+            check_runs=[coderabbit_run()],
+            labels=["not-codex-considered", "codex-considered-later", "codex-considered"],
+        )
+        assert result.returncode == 0, result.stdout
+        log = (tmp_path / "bin" / "gh.calls").read_text()
+        assert "--paginate repos/linguistic76/skuel/issues/999/labels?per_page=100" in log
+
+    def test_a_label_whose_name_only_contains_it_is_not_the_label(self, tmp_path: Path) -> None:
+        result = run_pre_merge(
+            tmp_path,
+            comments=[codex_verdict(), coderabbit_summary()],
+            check_runs=[coderabbit_run()],
+            labels=["not-codex-considered", "codex-considered-later"],
+        )
+        assert result.returncode == 1, result.stdout
+        assert "not marked considered" in result.stdout
 
     def test_a_codex_verdict_whose_label_cannot_be_read_is_not_ready(self, tmp_path: Path) -> None:
         result = run_pre_merge(
@@ -198,8 +223,9 @@ class TestTheSecondReviewer:
         result = run_pre_merge(
             tmp_path,
             comments=[codex_verdict()],
-            check_runs=[coderabbit_run(None, status="in_progress", started_minutes_ago=45)],
+            check_runs=[coderabbit_run(None, status="in_progress", started_minutes_ago=44)],
             labels=["codex-considered"],
+            pushed_minutes_ago=45,
         )
         assert result.returncode == 0, result.stdout
         assert "still running 30 minutes on" in result.stdout
@@ -213,46 +239,74 @@ class TestTheSecondReviewer:
     def test_a_review_that_never_started_is_not_waited_on_past_the_bound(
         self, tmp_path: Path
     ) -> None:
-        write_pull_request(
-            tmp_path / "bin",
-            comments=[codex_verdict()],
-            check_runs=[ci_gate(started_minutes_ago=45)],
-            labels=["codex-considered"],
+        result = run_pre_merge(
+            tmp_path, comments=[codex_verdict()], labels=["codex-considered"], pushed_minutes_ago=45
         )
-        result = run_script(tmp_path)
         assert result.returncode == 0, result.stdout
         assert "has not started 30 minutes on" in result.stdout
 
     def test_a_restarted_review_does_not_restart_the_wait(self, tmp_path: Path) -> None:
-        """The wait is from the push: CI's first check on the head started then."""
-        write_pull_request(
-            tmp_path / "bin",
+        """The wait is from the push, not from the latest attempt's start."""
+        result = run_pre_merge(
+            tmp_path,
             comments=[codex_verdict()],
             check_runs=[
-                ci_gate(started_minutes_ago=45),
                 coderabbit_run("neutral", started_minutes_ago=44),
                 coderabbit_run(None, status="in_progress", started_minutes_ago=2),
             ],
             labels=["codex-considered"],
+            pushed_minutes_ago=45,
         )
-        result = run_script(tmp_path)
         assert result.returncode == 0, result.stdout
         assert "still running 30 minutes on" in result.stdout
 
-    def test_a_head_nothing_has_started_on_is_waited_on(self, tmp_path: Path) -> None:
-        """Seconds after a push: a queued review and no check started. The wait has not begun."""
-        write_pull_request(
-            tmp_path / "bin",
+    def test_the_wait_is_read_where_date_has_no_d_flag(self, tmp_path: Path) -> None:
+        """BSD `date` refuses `-d`: a wait past its bound still reads as past it."""
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        bsd_date = bin_dir / "date"
+        bsd_date.write_text(
+            "#!/usr/bin/env bash\n"
+            'for arg in "$@"; do [[ "$arg" == -d* ]] && { echo "date: illegal option -- d" >&2; exit 1; }; done\n'
+            'exec /usr/bin/date "$@"\n'
+        )
+        bsd_date.chmod(0o755)
+        result = run_pre_merge(
+            tmp_path, comments=[codex_verdict()], labels=["codex-considered"], pushed_minutes_ago=45
+        )
+        assert result.returncode == 0, result.stdout
+        assert "has not started 30 minutes on" in result.stdout
+
+    def test_a_change_of_base_restarts_the_wait(self, tmp_path: Path) -> None:
+        """Retargeted two minutes ago: the review of this diff has had two minutes.
+
+        The review of the old diff, an hour back, is not this review's first attempt.
+        """
+        result = run_pre_merge(
+            tmp_path,
             comments=[codex_verdict()],
             check_runs=[
-                check_run("github-actions", "success", name="CI Gate", started_minutes_ago=None),
-                coderabbit_run(None, status="queued", started_minutes_ago=None),
+                coderabbit_run("success", started_minutes_ago=59, completed_minutes_ago=50),
+                coderabbit_run(None, status="in_progress", started_minutes_ago=1),
             ],
             labels=["codex-considered"],
+            pushed_minutes_ago=60,
+            base_changed_minutes_ago=2,
         )
-        result = run_script(tmp_path)
         assert result.returncode == 1, result.stdout
-        assert "no check has started on it yet" in result.stdout
+        assert "CodeRabbit is still reviewing this head" in result.stdout
+
+    def test_a_head_whose_push_is_not_on_record_is_waited_on(self, tmp_path: Path) -> None:
+        """Seconds after a push the activity log may not hold it: the wait has not begun."""
+        result = run_pre_merge(
+            tmp_path,
+            comments=[codex_verdict()],
+            check_runs=[coderabbit_run(None, status="queued", started_minutes_ago=None)],
+            labels=["codex-considered"],
+            pushed_minutes_ago=None,
+        )
+        assert result.returncode == 1, result.stdout
+        assert "when the PR took this head is not on record yet" in result.stdout
 
     @pytest.mark.parametrize("conclusion", ["neutral", "skipped"])
     def test_no_read_warns_and_does_not_block_what_codex_read(
