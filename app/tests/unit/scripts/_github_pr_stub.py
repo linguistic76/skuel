@@ -20,7 +20,8 @@ measured on PRs #1794 to #1799 (2026-12-09):
   opens a comment on the PR it was summoned on seconds after the run starts and
   edits it when the run ends (#1794, #1797).
 - A retarget or a force push of the base branch is a ``base_ref_changed`` /
-  ``base_ref_force_pushed`` event on the PR's timeline.
+  ``base_ref_force_pushed`` event among the PR's issue events (measured on
+  #1322 to #1324).
 """
 
 from __future__ import annotations
@@ -56,7 +57,7 @@ case "$path" in
   repos/*/pulls/[0-9]*) file=pr.json ;;
   repos/*/issues/[0-9]*/comments) file=comments.json ;;
   repos/*/issues/[0-9]*/labels) file=labels.json ;;
-  repos/*/issues/[0-9]*/timeline) file=timeline.json ;;
+  repos/*/issues/[0-9]*/events) file=events.json ;;
   repos/*/compare/*) file=compare.json ;;
   repos/*/commits/*/check-runs) file=check_runs.json ;;
   repos/*/commits/*/statuses) file=statuses.json ;;
@@ -297,7 +298,7 @@ def write_pull_request(
         "labels.json": [{"name": name} for name in labels or []],
         "statuses.json": statuses,
         "compare.json": {"merge_base_commit": {"sha": merge_base}},
-        "timeline.json": [
+        "events.json": [
             {"event": "committed"},
             {"event": "labeled", "created_at": minutes_ago(9)},
         ]

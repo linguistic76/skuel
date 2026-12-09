@@ -356,8 +356,8 @@ elif [[ "$path" =~ ^repos/[^/]+/[^/]+/commits/[0-9a-f]+/check-runs ]]; then
   if [[ -f "$BIN/check_runs.json" ]]; then jq -r "$jq_arg" "$BIN/check_runs.json"; fi
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/pulls/[0-9]+/reviews ]]; then
   :
-elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/timeline ]]; then
-  if [[ -f "$BIN/timeline.json" ]]; then jq -r "$jq_arg" "$BIN/timeline.json"; fi
+elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/events ]]; then
+  if [[ -f "$BIN/events.json" ]]; then jq -r "$jq_arg" "$BIN/events.json"; fi
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/labels$ ]]; then
   if [[ -n "$field" ]]; then echo codex-considered > "$BIN/labels"; echo codex-considered
   else cat "$BIN/labels" 2>/dev/null; fi
@@ -1507,7 +1507,7 @@ class TestTheLabelNeedsAReviewOfTheHead:
     def test_coderabbit_s_read_from_before_the_base_changed_is_not_labeled(self, rig: Rig) -> None:
         rig.coderabbit_reviewed(rig.pr_head)
         changed = [{"event": "base_ref_changed", "created_at": minutes_ago(0)}]
-        (rig.bin / "timeline.json").write_text(json.dumps(changed))
+        (rig.bin / "events.json").write_text(json.dumps(changed))
         result = rig.applier("15", rig.pr_head, "main")
         assert result.returncode == 5, result.stdout + result.stderr
         assert "before the base changed" in result.stderr

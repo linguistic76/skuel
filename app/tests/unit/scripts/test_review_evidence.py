@@ -505,7 +505,7 @@ class TestReads:
             "comments.json",
             "check_runs.json",
             "reviews.json",
-            "timeline.json",
+            "events.json",
             "compare.json",
             "pr.json",
         ],

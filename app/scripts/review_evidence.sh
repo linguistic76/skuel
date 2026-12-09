@@ -96,10 +96,11 @@ gh_read api --paginate "repos/$REPO/commits/$HEAD_SHA/check-runs?filter=all&per_
   --jq '.check_runs[] | {id: .id, slug: .app.slug, details_url: .details_url, status: .status, conclusion: .conclusion, started_at: .started_at, completed_at: .completed_at} | tojson' > "$WORK/runs" \
   || { echo "✗ could not read the check runs on ${HEAD_SHA:0:8}" >&2; exit 1; }
 # When the PR's base last changed (a retarget, or a force push of its base),
-# and when its head was last force-pushed.
-gh_read api --paginate "repos/$REPO/issues/$PR/timeline?per_page=100" \
+# and when its head was last force-pushed. Read from the issue events: GitHub
+# documents `base_ref_changed` there and not on the timeline endpoint.
+gh_read api --paginate "repos/$REPO/issues/$PR/events?per_page=100" \
   --jq '.[] | select(.event == "base_ref_changed" or .event == "base_ref_force_pushed" or .event == "head_ref_force_pushed") | {event: .event, at: .created_at} | tojson' > "$WORK/moves" \
-  || { echo "✗ could not read PR #$PR's timeline" >&2; exit 1; }
+  || { echo "✗ could not read PR #$PR's events" >&2; exit 1; }
 OPENED=$(gh_read api "repos/$REPO/pulls/$PR" --jq '.created_at // ""') \
   || { echo "✗ could not read PR #$PR" >&2; exit 1; }
 MERGE_BASE=$(gh_read api "repos/$REPO/compare/$BASE...$HEAD_SHA" --jq '.merge_base_commit.sha') \
