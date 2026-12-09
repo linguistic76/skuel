@@ -23,6 +23,7 @@ from datetime import date, datetime, time
 from enum import Enum
 from typing import Any
 
+from core.models.declared_types import copy_plain_data
 from core.models.enums.entity_enums import EntityStatus
 from core.utils.neo4j_temporal import (
     convert_neo4j_date,
@@ -405,8 +406,9 @@ def domain_to_dto[T](domain_obj: Any, dto_class: type[T]) -> T:
     """
     Convert a domain model to its DTO equivalent.
 
-    Replaces boilerplate iteration across dataclass fields in every domain model's to_dto() method.
-    Automatically handles unwrapping MappingProxyType and tuple conversions for deep immutability.
+    Exports an owned copy of plain nested data (dicts, lists, tuples and
+    mapping proxies) so edits to the DTO do not change the source entity.
+    Top-level tuples become lists and mapping proxies become plain dicts.
 
     Args:
         domain_obj: The frozen dataclass domain model
@@ -416,7 +418,6 @@ def domain_to_dto[T](domain_obj: Any, dto_class: type[T]) -> T:
         Instance of dto_class
     """
     import dataclasses
-    from types import MappingProxyType
 
     if not dataclasses.is_dataclass(domain_obj):
         raise ValueError("Domain object must be a dataclass")
@@ -434,11 +435,11 @@ def domain_to_dto[T](domain_obj: Any, dto_class: type[T]) -> T:
 
         value = getattr(domain_obj, f.name)
 
-        # Unwrap deep immutability types
-        if isinstance(value, MappingProxyType):
-            value = dict(value)
-        elif isinstance(value, tuple):
-            value = list(value)
+        # Export an owned copy; top-level tuples become lists for DTO mutability
+        if type(value) is tuple:
+            value = [copy_plain_data(item) for item in value]
+        else:
+            value = copy_plain_data(value)
 
         kwargs[f.name] = value
 

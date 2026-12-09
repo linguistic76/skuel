@@ -22,7 +22,6 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from core.utils.timestamp_helpers import today_in
@@ -64,16 +63,6 @@ class Goal(UserOwnedEntity):
                 f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
             )
         super().__post_init__()
-        # Enforce deep immutability: wrap each mutable dict inside progress_history
-        if self.progress_history:
-            object.__setattr__(
-                self,
-                "progress_history",
-                tuple(
-                    MappingProxyType(entry) if isinstance(entry, dict) else entry
-                    for entry in self.progress_history
-                ),
-            )
 
     # =========================================================================
     # CLASSIFICATION
