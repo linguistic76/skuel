@@ -5,10 +5,11 @@
 #   1. CI Gate green.
 #   2. Codex Review Gate green (the label; its name is historical — it means an
 #      AI review of this head was considered).
-#   3. A review of this head is on the PR: a Codex verdict, CodeRabbit's read,
-#      or a summoned Kody's verdict (review_evidence.sh). The gate passes a PR
-#      with no Python file and no verdict, so this is the check that holds a
-#      docs or tooling PR to a real read.
+#   3. A review of this head is on the PR — a Codex verdict, CodeRabbit's read,
+#      or a summoned Kody's verdict (review_evidence.sh) — and the
+#      `codex-considered` label says it was considered. The gate passes a PR
+#      with no Python file and no label, so this is the check that holds a docs
+#      or tooling PR to a real read and a recorded consideration.
 #   4. The second reviewer: CodeRabbit reviews every push on its own. Its read
 #      of this head passes; a review of it still running, or not yet started,
 #      fails (wait for it) until CODERABBIT_WAIT_MINUTES after the push; a
@@ -107,15 +108,15 @@ echo "3. A review of this head (${SHA:0:8})..."
 if (( EVIDENCE_RC == 0 )); then
   READERS=$(awk -F'\t' '$2 == "read" { printf "%s%s", sep, $1; sep = ", " }' <<<"$EVIDENCE")
   echo -e "   ${GREEN}✓ read by: ${READERS}${NC}"
-  # A Codex verdict on the head is considered when the label says so. On a
-  # docs-only PR the gate is green until a workflow run has seen the verdict
-  # comment, so its status is no proof here; the label is.
-  if [[ "$(state_of codex)" == read && "$LABEL_SET" != 1 ]]; then
-    if [[ "$LABEL_SET" == unread ]]; then
-      echo -e "   ${RED}✗ the PR's labels could not be read — re-run${NC}"
-    else
-      echo -e "   ${RED}✗ Codex's verdict on this head is not marked considered (no codex-considered label) — answer it, then scripts/apply_codex_considered.sh${NC}"
-    fi
+  # A review is considered when the label says so, whichever reviewer read the
+  # head and whatever the PR changes. The gate's status is no proof of it: a PR
+  # with no Python file is green with no label at all, and a status posted
+  # before a comment or a push is stale until a workflow run catches up.
+  if [[ "$LABEL_SET" == unread ]]; then
+    echo -e "   ${RED}✗ the PR's labels could not be read — re-run${NC}"
+    failed=1
+  elif [[ "$LABEL_SET" != 1 ]]; then
+    echo -e "   ${RED}✗ the review of this head is not marked considered (no codex-considered label) — answer its findings in the consideration note, then scripts/apply_codex_considered.sh ${PR} 600 ${SHA} ${BASE}${NC}"
     failed=1
   fi
 elif (( EVIDENCE_RC == 5 )); then

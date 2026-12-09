@@ -113,6 +113,21 @@ class TestAReviewOfTheHead:
         assert "not marked considered" in result.stdout
         assert "Ready to merge" not in result.stdout
 
+    @pytest.mark.parametrize("reader", ["coderabbit", "kody"])
+    def test_a_fallback_read_with_no_label_is_not_ready_whatever_the_gate_says(
+        self, tmp_path: Path, reader: str
+    ) -> None:
+        """No Python file, no Codex verdict: the gate is green with nothing considered."""
+        if reader == "coderabbit":
+            comments, runs = [coderabbit_summary()], [coderabbit_run()]
+        else:
+            comments, runs = [kody_comment()], [coderabbit_run("skipped"), kody_run("success")]
+        result = run_pre_merge(tmp_path, comments=comments, check_runs=runs, gate="success")
+        assert result.returncode == 1, result.stdout
+        assert f"read by: {reader}" in result.stdout
+        assert "not marked considered" in result.stdout
+        assert "Ready to merge" not in result.stdout
+
     def test_a_codex_verdict_whose_label_cannot_be_read_is_not_ready(self, tmp_path: Path) -> None:
         result = run_pre_merge(
             tmp_path,
@@ -161,6 +176,7 @@ class TestAReviewOfTheHead:
             tmp_path,
             comments=[kody_comment()],
             check_runs=[coderabbit_run("skipped"), kody_run("success")],
+            labels=["codex-considered"],
         )
         assert result.returncode == 0, result.stdout
         assert "read by: kody" in result.stdout

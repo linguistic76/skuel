@@ -223,19 +223,36 @@ class TestCodeRabbit:
         assert state == "running"
         assert started.endswith("Z")
 
-    def test_a_running_review_is_timed_from_the_head_s_first_check(self, tmp_path: Path) -> None:
-        # A review restarted, or started late, does not move the push.
-        first = ci_gate(started_minutes_ago=40)
+    def test_a_running_review_is_timed_from_its_first_run_for_this_pr(self, tmp_path: Path) -> None:
+        # A retry does not restart the wait: its first attempt started it.
+        first = coderabbit_run("neutral", started_minutes_ago=39)
         write_pull_request(
             tmp_path / "bin",
             check_runs=[
+                ci_gate(started_minutes_ago=40),
                 first,
-                coderabbit_run("neutral", started_minutes_ago=39),
                 coderabbit_run(None, status="in_progress", started_minutes_ago=2),
             ],
         )
         _, rows, _ = evidence(tmp_path)
         assert rows["coderabbit"] == ("running", first["started_at"])
+
+    def test_a_head_fast_forwarded_to_a_commit_checked_elsewhere_is_not_timed_from_those_checks(
+        self, tmp_path: Path
+    ) -> None:
+        # The PR was open when another branch had this commit checked an hour
+        # ago; the PR took it three minutes ago, and its review is running.
+        here = coderabbit_run(None, status="in_progress", started_minutes_ago=3)
+        write_pull_request(
+            tmp_path / "bin",
+            check_runs=[
+                ci_gate(started_minutes_ago=60),
+                coderabbit_run("success", started_minutes_ago=59, pr=1000),
+                here,
+            ],
+        )
+        _, rows, _ = evidence(tmp_path)
+        assert rows["coderabbit"] == ("running", here["started_at"])
 
     def test_a_head_no_check_has_started_on_is_timed_from_the_pr_s_opening(
         self, tmp_path: Path

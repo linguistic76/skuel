@@ -317,7 +317,8 @@ that it was *agreed with*. Claude (the LLM) arbitrates what's actually true. To 
    with the reviewed head and base (waits out in-flight gate runs and confirms the gate goes green; plain
    `gh pr edit <PR#> --add-label codex-considered` can be silently race-stripped
    by a gate run queued from the last push).
-4. `./dev pre-merge <PR#>` (from `app/`) reads the head once more before the merge.
+4. `./dev pre-merge <PR#>` (from `app/`) reads the head once more before the merge. It
+   requires the label on every PR, a docs-only one included, where the gate asks for none.
 
 The label is the auditable record that a review of the head was read and considered. **Implementation note:**
 the gate is a **commit status** (not a job check-run) so the `issue_comment`

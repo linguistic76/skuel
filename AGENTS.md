@@ -164,10 +164,11 @@ invariants — keep comments focused on real, high-priority risks.
   confirms the gate goes green. The gate workflow itself reads nothing a reviewer bot
   writes.
 - **Before merging**, `./dev pre-merge <PR#>` (from `app/`) reads the head once more:
-  both gates green, a review of the head on the PR, CodeRabbit's review of it read or
-  past its thirty-minute wait, and no Kody `CHANGES_REQUESTED`. A PR with no Python file
-  passes the gate with no review at all, so on such a PR this check is what holds the
-  merge to a real read.
+  both gates green, a review of the head on the PR with the `codex-considered` label
+  set, CodeRabbit's review of it read or past its thirty-minute wait, and no Kody
+  `CHANGES_REQUESTED`. A PR with no Python file passes the gate with no review and no
+  label at all, so on such a PR this check is what holds the merge to a real read and
+  a recorded consideration: apply the label there too, with the applier.
 - **Required checks on `main`:** **CI Gate** (mechanical — tests/types/lint/cypher/
   route-audit) **and Codex Review Gate**. CodeRabbit's check is not required. `main`
   keeps admin-bypass.

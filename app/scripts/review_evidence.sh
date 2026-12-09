@@ -45,7 +45,8 @@
 #   read      its review of this head is on the PR
 #   running   its check run on this head has not concluded
 #   pending   coderabbit only: it has no check run for this PR on the head yet
-#             (detail of both: when the head was pushed — see pushed_at below)
+#             (detail of both: when the wait on it started — its first run for
+#             this PR on the head, or the push; see pushed_at below)
 #   blocking  kody only: its latest review is CHANGES_REQUESTED
 #   none      no review of this head (detail: what was found instead)
 #
@@ -130,7 +131,9 @@ REPORT=$(jq -r -n \
   # force-pushed (checks start within seconds of a push), or that moment when
   # none has. A commit another PR had checked earlier does not move it back. A
   # head fast-forwarded to a commit checked elsewhere while this PR was open
-  # reads early: the wait is then shorter, never longer.
+  # reads early, so a running review is timed from its own first run for this
+  # PR instead (review_started_at); only a review with no run yet is left to
+  # this clock, for the minute or so until its run appears.
   | ([$opened, ($moves[] | select(.event == "head_ref_force_pushed") | .at)] | max) as $took_head
   | def pushed_at: ([$runs[].started_at | select(type == "string" and . >= $took_head)] | min) // $took_head;
   # A check run reviewed the diff the PR has now only when it started after
@@ -146,9 +149,14 @@ REPORT=$(jq -r -n \
     else ["codex", "none", "no verdict comment for \($head | short) against this base and merge base"] end;
 
   def coderabbit_row:
-    ([$runs[] | select(.slug == "coderabbitai"
-        and ((.details_url // "") | test("/pull/" + $pr + "([?#]|$)")))] | latest) as $run
-    | [$comments[] | select(.login == "coderabbitai[bot]" and .type == "Bot")
+    [$runs[] | select(.slug == "coderabbitai"
+        and ((.details_url // "") | test("/pull/" + $pr + "([?#]|$)")))] as $mine
+    | ($mine | latest) as $run
+    # When its first run for this PR on the head started: a stamp of the push
+    # that belongs to this PR, and that a retry (a later run) does not move.
+    | def review_started_at:
+        ([$mine[].started_at | select(type == "string" and . >= $took_head)] | min) // pushed_at;
+      [$comments[] | select(.login == "coderabbitai[bot]" and .type == "Bot")
        | (.updated_at // "") as $updated
        | .body | match("final_review_risk_coverage:(\\{[^{}]*\\})"; "g").captures[0].string
        | (try fromjson catch empty)
@@ -157,7 +165,7 @@ REPORT=$(jq -r -n \
     | if $run == null then
         ["coderabbit", "pending", pushed_at]
       elif $run.status != "completed" then
-        ["coderabbit", "running", pushed_at]
+        ["coderabbit", "running", review_started_at]
       elif $run.conclusion == "success" and ($run | on_this_base)
            and ([$marks[] | select(.covered == $head and .updated >= ($run.started_at // "~"))] | length) > 0 then
         ["coderabbit", "read", "summary comment covers \($head | short); check run success"]
