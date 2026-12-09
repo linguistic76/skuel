@@ -148,6 +148,20 @@ class TestFormSubmissionDTOSerialization:
         assert restored.form_data == {}
         assert FormSubmission.from_dto(restored).form_data == {}
 
+    @pytest.mark.parametrize(
+        "bad_form_data",
+        [json.dumps("answer"), json.dumps(["a"]), json.dumps(42), 123],
+    )
+    def test_from_dict_rejects_non_object_form_data(self, bad_form_data):
+        data = {
+            "uid": "fs_bad",
+            "title": "Test",
+            "user_uid": "user_1",
+            "form_data": bad_form_data,
+        }
+        with pytest.raises(ValueError, match="form_data"):
+            FormSubmissionDTO.from_dict(data)
+
 
 class TestFormSubmissionSchemaHash:
     def test_schema_hash_roundtrip(self):

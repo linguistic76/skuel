@@ -51,12 +51,12 @@ class FormSubmissionDTO(UserOwnedDTO):
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> FormSubmissionDTO:
         """Create DTO from dictionary (from database)."""
-        from core.models.dto_helpers import dto_from_dict, read_json_text
+        from core.models.dto_helpers import dto_from_dict
 
         return dto_from_dict(
             cls,
             data,
-            field_readers={"form_data": read_json_text},
+            field_readers={"form_data": _read_optional_form_data},
             enum_fields=enum_fields_for(
                 "entity_type", "status", "domain", "visibility", "priority"
             ),
@@ -70,3 +70,15 @@ class FormSubmissionDTO(UserOwnedDTO):
         if not isinstance(other, FormSubmissionDTO):
             return False
         return self.uid == other.uid
+
+
+def _read_optional_form_data(value: object) -> dict[str, object] | None:
+    """Read nullable form_data from a dict or JSON object string."""
+    from core.models.dto_helpers import read_json_text
+
+    decoded = read_json_text(value)
+    if decoded is None:
+        return None
+    if not isinstance(decoded, dict):
+        raise ValueError("Field 'form_data': stored JSON is not an object")
+    return decoded

@@ -272,6 +272,7 @@ def test_revised_exercise_feedback_points_reads_typed_json_and_refuses_plain_str
     assert read.feedback_points == (
         FeedbackPoint(category=FeedbackCategory.DEPTH, detail="Explore further."),
     )
+    assert read.feedback_points[0].category is FeedbackCategory.DEPTH
 
     plain_stored = {**base, "feedback_points": json.dumps(["Plain text feedback"])}
     with pytest.raises(UnreadableStoredValueError):
