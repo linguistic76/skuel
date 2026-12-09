@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
 # Apply the `codex-considered` label race-safely and confirm the gate goes green.
 #
-# WHEN TO RUN: only AFTER a real Codex verdict was read and considered (the
-# request_codex_review.sh contract). This script does NOT check that a verdict
-# exists — it solves a different problem:
+# WHEN TO RUN: after a review of the PR's head was read and considered. The
+# label says "an AI review of this head was considered" (its name is
+# historical: Codex is the first reviewer, not the only one).
+#
+# WHAT IT REQUIRES: a review of the head it is told, on the PR. It asks
+# review_evidence.sh, and refuses (exit 5, nothing labeled) unless one of the
+# reviewers has read that head: a Codex verdict comment for the head and base,
+# CodeRabbit's summary comment covering the head with its check run concluded
+# `success`, or a summoned Kody's verdict on the head. It prints which. Whether
+# each finding was answered is the consideration note's business, not this
+# script's.
 #
 # THE RACE: the Codex Review Gate workflow (.github/workflows/codex-gate.yml)
 # removes `codex-considered` when it processes a `synchronize` event, or an
@@ -36,11 +44,13 @@
 # Exit codes: 0 gate green with label | 3 timeout (gate NOT confirmed green)
 #             4 the PR's head or base is not the reviewed one, or moved
 #               (nothing labeled)
+#             5 no reviewer has read that head (nothing labeled)
 #             1 usage / API failure
 
 set -uo pipefail
 
 REPO="linguistic76/skuel"
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 PR="${1:-}"
 DEADLINE="${2:-}"
 EXPECTED="${3:-}"
@@ -146,6 +156,20 @@ if [[ "$SHA" != "$EXPECTED" || "$CUR_BASE" != "$EXPECTED_BASE" ]]; then
   exit 4
 fi
 echo "▶ PR #$PR @ ${SHA:0:8} against $CUR_BASE — race-safe codex-considered application"
+
+# The label stands on a review of this head. A failed read is not "no review":
+# it is exit 1, and nothing is labeled either way.
+EVIDENCE=$("$SCRIPT_DIR/review_evidence.sh" "$PR" "$SHA" "$CUR_BASE"); EVIDENCE_RC=$?
+if (( EVIDENCE_RC == 5 )); then
+  echo "✗ no reviewer has read ${SHA:0:8} — nothing labeled:" >&2
+  awk -F'\t' '{ printf "    %-10s %s (%s)\n", $1, $2, $3 }' <<<"$EVIDENCE" >&2
+  echo "  Review it (request_codex_review.sh), or wait for CodeRabbit's review of this head." >&2
+  exit 5
+elif (( EVIDENCE_RC != 0 )); then
+  echo "✗ could not read which reviewers have read ${SHA:0:8} — nothing labeled." >&2
+  exit 1
+fi
+echo "✓ ${SHA:0:8} read by: $(awk -F'\t' '$2 == "read" { printf "%s%s", sep, $1; sep = ", " }' <<<"$EVIDENCE")"
 
 ELAPSED=0
 READDED=0

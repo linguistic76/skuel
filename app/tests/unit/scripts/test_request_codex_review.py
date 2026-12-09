@@ -37,6 +37,10 @@ What these hold
    format, or a credential name assigned a value). A clean verdict is labeled
    only while the PR has the head, base and merge base reviewed, and the
    applier is told the head and base.
+6. The label needs a review of the head on the PR, whichever reviewer read it:
+   the applier refuses (exit 5) unless a Codex verdict comment, CodeRabbit's
+   summary covering the head with its check passed, or a summoned Kody's
+   verdict is there, and a read of them that failed labels nothing.
 
 Approach: each test builds a throwaway "origin" (a bare repository holding
 `main` and `refs/pull/7/head`) and a clone of it; the real scripts are copied
@@ -63,6 +67,12 @@ from pathlib import Path
 from typing import TypedDict
 
 import pytest
+
+from tests.unit.scripts._github_pr_stub import (
+    coderabbit_run,
+    coderabbit_summary_body,
+    codex_verdict_body,
+)
 
 APP_ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = APP_ROOT / "scripts"
@@ -266,9 +276,10 @@ sys.exit(0)
 '''
 
 GH_STUB = r"""#!/usr/bin/env bash
-# Stub gh: the PR read, the merge base, the comments, the label and the gate
-# status, as the API answers them: the PR, the comparison and the comment list
-# are JSON the caller's --jq runs on.
+# Stub gh: the PR read, the merge base, the comments, the reviewers' check runs,
+# the label and the gate status, as the API answers them: the PR, the
+# comparison, the comment list and the check runs are JSON the caller's --jq
+# runs on. A comment whose login ends in "[bot]" is a Bot's.
 BIN=$(cd "$(dirname "$0")" && pwd)
 printf '%s\n' "$*" >> "$BIN/gh.calls"
 if [[ "$1 $2" == "auth token" ]]; then echo stub-token; exit 0; fi
@@ -330,10 +341,18 @@ elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/comments ]]; then
       n=$(basename "$post" .md)
       login=someone
       [[ -f "$BIN/posts/$n.login" ]] && login=$(<"$BIN/posts/$n.login")
-      jq -n --rawfile body "$post" --arg u "https://example.invalid/comment/$n" --arg l "$login" \
-        '{body: $body, html_url: $u, user: {login: $l, type: "User"}}'
+      kind=User
+      [[ "$login" == *"[bot]" ]] && kind=Bot
+      jq -n --rawfile body "$post" --arg u "https://example.invalid/comment/$n" --arg l "$login" --arg k "$kind" \
+        '{body: $body, html_url: $u, user: {login: $l, type: $k}}'
     done | jq -s . | jq -r "$jq_arg"
   fi
+elif [[ "$path" =~ ^repos/[^/]+/[^/]+/commits/[0-9a-f]+/check-runs ]]; then
+  # fail_evidence_read: the reviewers' check runs cannot be read.
+  if [[ -f "$BIN/fail_evidence_read" ]]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
+  if [[ -f "$BIN/check_runs.json" ]]; then jq -r "$jq_arg" "$BIN/check_runs.json"; fi
+elif [[ "$path" =~ ^repos/[^/]+/[^/]+/pulls/[0-9]+/reviews ]]; then
+  :
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/labels$ ]]; then
   if [[ -n "$field" ]]; then echo codex-considered > "$BIN/labels"; echo codex-considered
   else cat "$BIN/labels" 2>/dev/null; fi
@@ -480,8 +499,22 @@ class Rig:
             capture_output=True,
             text=True,
             timeout=60,
-            env=self.env(),
+            env=self.env(REVIEW_EVIDENCE_RETRY_PAUSE="0"),
         )
+
+    def comment(self, body: str, login: str = "someone") -> None:
+        """Put a comment on the PR as GitHub holds one: by a User, or a "[bot]" account."""
+        posts = self.bin / "posts"
+        posts.mkdir(exist_ok=True)
+        n = len(list(posts.glob("*.md"))) + 1
+        (posts / f"{n}.md").write_text(body)
+        (posts / f"{n}.login").write_text(login)
+
+    def coderabbit_reviewed(self, covered: str, conclusion: str | None = "success") -> None:
+        """CodeRabbit's summary comment covering ``covered`` and its check run on the head."""
+        self.comment(coderabbit_summary_body(covered), "coderabbitai[bot]")
+        run = coderabbit_run(conclusion, status="completed" if conclusion else "in_progress")
+        (self.bin / "check_runs.json").write_text(json.dumps({"check_runs": [run]}))
 
     def push_pr_head(self, message: str, extra: dict[str, str] | None = None) -> str:
         src = self.tmp / "src"
@@ -513,7 +546,7 @@ def rig(tmp_path: Path):
     repo = tmp_path / "repo"
     git("clone", "-q", str(origin), str(repo), cwd=tmp_path)
     (repo / "app" / "scripts").mkdir(parents=True)
-    for name in ("request_codex_review.sh", "apply_codex_considered.sh"):
+    for name in ("request_codex_review.sh", "apply_codex_considered.sh", "review_evidence.sh"):
         shutil.copy(SCRIPTS / name, repo / "app" / "scripts" / name)
     (repo / "app" / "scripts" / "git-hooks").mkdir()
     for name in ("secret-scan.sh", "secret-patterns.txt", "credential-keys.txt"):
@@ -1402,6 +1435,69 @@ class TestWhatIsReviewed:
 
 
 # --- what the reviewer may read ---------------------------------------------------
+
+
+class TestTheLabelNeedsAReviewOfTheHead:
+    def test_no_review_on_the_pr_is_not_labeled(self, rig: Rig) -> None:
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 5, result.stdout + result.stderr
+        assert "no reviewer has read" in result.stderr
+        assert "coderabbit" in result.stderr
+        assert not rig.labeled()
+
+    def test_a_codex_verdict_for_the_head_is_labeled(self, rig: Rig) -> None:
+        rig.comment(codex_verdict_body(rig.pr_head))
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert f"{rig.pr_head[:8]} read by: codex" in result.stdout
+        assert rig.labeled()
+
+    def test_a_codex_verdict_for_an_older_head_is_not_labeled(self, rig: Rig) -> None:
+        rig.comment(codex_verdict_body("e" * 40))
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 5, result.stdout + result.stderr
+        assert not rig.labeled()
+
+    def test_coderabbit_s_read_of_the_head_is_labeled_when_codex_gave_no_verdict(
+        self, rig: Rig
+    ) -> None:
+        rig.coderabbit_reviewed(rig.pr_head)
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert f"{rig.pr_head[:8]} read by: coderabbit" in result.stdout
+        assert rig.labeled()
+
+    def test_coderabbit_s_read_of_an_older_head_is_not_labeled(self, rig: Rig) -> None:
+        rig.coderabbit_reviewed("e" * 40)
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 5, result.stdout + result.stderr
+        assert "not " + rig.pr_head[:8] in result.stderr
+        assert not rig.labeled()
+
+    @pytest.mark.parametrize("conclusion", ["neutral", "skipped", None])
+    def test_a_coderabbit_check_that_did_not_pass_is_not_labeled(
+        self, rig: Rig, conclusion: str | None
+    ) -> None:
+        # Rate limited, paused, still running: the comment naming the head is not a read.
+        rig.coderabbit_reviewed(rig.pr_head, conclusion)
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 5, result.stdout + result.stderr
+        assert not rig.labeled()
+
+    def test_a_user_quoting_coderabbit_s_marker_is_not_labeled(self, rig: Rig) -> None:
+        rig.coderabbit_reviewed("e" * 40)
+        rig.comment(coderabbit_summary_body(rig.pr_head))
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 5, result.stdout + result.stderr
+        assert not rig.labeled()
+
+    def test_a_failed_read_of_the_reviews_is_not_labeled(self, rig: Rig) -> None:
+        rig.comment(codex_verdict_body(rig.pr_head))
+        (rig.bin / "fail_evidence_read").write_text("")
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "could not read which reviewers" in result.stderr
+        assert not rig.labeled()
 
 
 class TestSandbox:

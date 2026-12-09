@@ -1,0 +1,133 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit code-review configuration.
+#
+# CodeRabbit is SKUEL's second reviewer: it reviews every push to a pull request
+# on its own, and its review of the final head is the fallback when the Codex
+# review (app/scripts/request_codex_review.sh) has no verdict to give. It is
+# advisory, as Codex is: it comments, it never approves, never requests changes,
+# and never pushes a commit. AGENTS.md § Triggering a review is the contract.
+#
+# This file is the whole configuration. It is the first layer CodeRabbit looks
+# for, and with `inheritance: false` nothing set in the organization's web
+# settings is merged under it: a key this file leaves out takes CodeRabbit's
+# default, not the dashboard's value. (Organization "global overrides", if any
+# are set in the dashboard, still replace what this file says.)
+#
+# A pull request from a branch of this repository is reviewed with the file on
+# its own branch, so a change here is in force on the PR that makes it. Each
+# review's "Recent review info" names the file, branch and commit it used.
+#
+# Schema and defaults: https://docs.coderabbit.ai/reference/configuration
+# Top-level keys outside the schema are rejected.
+
+language: en-US
+inheritance: false
+
+reviews:
+  # Every severity inline. The author verifies each finding against the code
+  # before acting on it, so breadth costs the author, not the reader of the PR.
+  profile: assertive
+
+  # No bot approval and no request for changes: the review is input, and the
+  # consideration note on the PR is where each finding is accepted or rejected.
+  auto_approvals:
+    enabled: false
+
+  # PR descriptions are written deliberately; CodeRabbit writes nothing into
+  # them. (The placeholder `@coderabbitai summary` in a description would still
+  # be replaced: do not write it.)
+  high_level_summary: false
+  high_level_summary_in_walkthrough: false
+
+  # Load-bearing for app/scripts/review_evidence.sh, which reads whether
+  # CodeRabbit reviewed a head from its summary comment and its check run:
+  # keep the status and review info in the comment, and the review reported as
+  # the check run named `CodeRabbit`.
+  review_status: true
+  review_info: true
+  review_progress: true
+  # A review that stops on an error ends `neutral`, never `failure`: the check
+  # is not a required one, and a flaky service does not turn a PR red.
+  fail_commit_status: false
+
+  # The walkthrough stays, collapsed, in CodeRabbit's own comment; the extras
+  # that guess at people, labels and neighbours are off.
+  collapse_walkthrough: true
+  changed_files_summary: true
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  auto_apply_labels: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+  in_progress_fortune: false
+  poem: false
+
+  auto_review:
+    enabled: true
+    # Every push is reviewed, however many: 0 turns off the pause after N
+    # reviewed commits, which would silently drop the second reviewer from a
+    # long PR.
+    auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 0
+    drafts: false
+
+  # A reviewer reads and reports; it changes nothing on the branch.
+  finishing_touches:
+    unit_tests:
+      enabled: false
+    simplify:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+
+  # Generated, vendored or mechanically drift-checked artifacts (the same set
+  # kodus-config.yml ignores). Ordinary Markdown and the skills stay reviewable.
+  path_filters:
+    - "!**/*.lock"
+    - "!app/package-lock.json"
+    - "!**/.env"
+    - "!app/static/vendor/**"
+    - "!**/*.min.js"
+    - "!app/static/css/output.css"
+    - "!app/docs/reference/GRAPH_CONTRACT.yaml"
+    - "!app/docs/reference/BASESERVICE_METHOD_INDEX.md"
+
+  # Off where CI or the repository's own tooling is the authority, so one rule
+  # is never reported under two configurations: Ruff, ShellCheck and the
+  # dependency audit run in the CI Gate; Ruff, the SKUEL linter and mypy cover
+  # what pylint and flake8 would; the docs have their own validators. The rest
+  # (workflow linters, secret scanners, Docker and infrastructure scanners,
+  # CI-failure reading) keep their defaults: CI runs none of them.
+  tools:
+    ruff:
+      enabled: false
+    shellcheck:
+      enabled: false
+    osvScanner:
+      enabled: false
+    pylint:
+      enabled: false
+    flake8:
+      enabled: false
+    markdownlint:
+      enabled: false
+    languagetool:
+      enabled: false
+
+chat:
+  art: false
+
+knowledge_base:
+  # AGENTS.md (the whole repository) and app/CLAUDE.md (everything under app/)
+  # are read as review criteria: both are among CodeRabbit's default guideline
+  # file patterns, and each applies to its own directory and below.
+  code_guidelines:
+    enabled: true

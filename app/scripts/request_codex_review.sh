@@ -13,9 +13,11 @@
 #        no run              -> launch one (`--resume` launches nothing: exit 1)
 #        running             -> wait for it; never a second review of one head
 #        ended with verdict  -> post it (once), label it if clean
-#        ended, no verdict   -> exit 1 with the reason (a usage limit is one, and
-#                               goes to a person); once that has been reported, a
-#                               plain run sets the attempt aside and launches again
+#        ended, no verdict   -> exit 1 with the reason (a usage limit is one:
+#                               the refusal is read before a review is tried
+#                               again, and AGENTS.md says which reviewer stands
+#                               in); once that has been reported, a plain run
+#                               sets the attempt aside and launches again
 #      A refusal before the launch (the fetch, the merge base, the sandbox
 #      check) is printed and leaves no attempt: nothing ran, so the next plain
 #      run launches and `--resume` has nothing to wait on.
@@ -967,7 +969,7 @@ if [[ "$STATE" != absent ]]; then
 fi
 if [[ "$STATE" == ended && ! -f "$DIR/verdict.json" ]] && ! read_ended_run; then
   # The first call to read a failure reports it and launches nothing: it may be
-  # a usage limit, which goes to a person before a review is tried again.
+  # a usage limit, which is read before a review is tried again.
   if (( RESUME )) || [[ ! -f "$DIR/reported" ]]; then
     : > "$DIR/reported"
     echo "  Nothing is launched. Run without --resume to review ${HEAD:0:10} again." >&2

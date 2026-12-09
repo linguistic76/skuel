@@ -1,0 +1,196 @@
+"""A stub ``gh`` that answers ``gh api`` reads of one pull request from JSON files.
+
+The scripts under test pass ``--jq`` programs; the stub runs each program with
+the real ``jq`` over the JSON the GitHub API would return, so the programs are
+exercised too, not only the bash around them. Shapes follow the API responses
+measured on PRs #1794 to #1799 (2026-12-09):
+
+- CodeRabbit posts one issue comment by ``coderabbitai[bot]`` (a Bot), edited in
+  place on each push, carrying the marker
+  ``final_review_risk_coverage:{"sourceCommitId":…,"coveredCommitId":…,"kind":"reviewed"}``,
+  and a check run by the app ``coderabbitai`` on the head.
+- The Codex review script posts a comment by a User whose first line is
+  ``<!-- codex-cli-review head=<sha> base=<branch> merge-base=<sha> … -->``.
+- Kody's check run (app ``kody-ai``) concludes ``skipped`` when it was not
+  summoned and ``success`` when it ran clean; a clean run posts no review.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import TypedDict
+
+HEAD = "b572aa796aeb66a495d1948f4a9e492df02d9d32"
+OLDER_HEAD = "76a00025ceca029c98fb609996858529df5e160c"
+MERGE_BASE = "34bccf0881b82493d180015d7feb097efbb0401f"
+
+GH_STUB = r"""#!/usr/bin/env bash
+# Stub gh: `gh api <path> [--paginate] [--jq <program>]`, answered from the JSON
+# files beside this script. `fail.<file>` makes that read answer an API error.
+BIN=$(cd "$(dirname "$0")" && pwd)
+printf '%s\n' "$*" >> "$BIN/gh.calls"
+[[ "$1" == api ]] || { echo "gh stub: unexpected invocation: $*" >&2; exit 64; }
+shift
+jq_arg="." path=""
+while (( $# )); do
+  case "$1" in
+    --jq) jq_arg=$2; shift 2 ;;
+    --paginate) shift ;;
+    *) path=$1; shift ;;
+  esac
+done
+path=${path%%\?*}
+case "$path" in
+  repos/*/pulls/[0-9]*/reviews) file=reviews.json ;;
+  repos/*/pulls/[0-9]*) file=pr.json ;;
+  repos/*/issues/[0-9]*/comments) file=comments.json ;;
+  repos/*/issues/[0-9]*/labels) file=labels.json ;;
+  repos/*/commits/*/check-runs) file=check_runs.json ;;
+  repos/*/commits/*/statuses) file=statuses.json ;;
+  *) echo "gh stub: unexpected path: $path" >&2; exit 64 ;;
+esac
+if [[ -f "$BIN/fail.$file" ]]; then
+  echo "HTTP 502: Bad Gateway (https://api.github.com/$path)" >&2
+  exit 1
+fi
+jq -r "$jq_arg" "$BIN/$file"
+"""
+
+
+class Comment(TypedDict):
+    user: dict[str, str]
+    body: str
+
+
+class CheckRun(TypedDict):
+    name: str
+    app: dict[str, str]
+    status: str
+    conclusion: str | None
+    started_at: str
+
+
+class Review(TypedDict):
+    user: dict[str, str]
+    state: str
+    commit_id: str
+
+
+def user_comment(body: str, login: str = "someone") -> Comment:
+    return {"user": {"login": login, "type": "User"}, "body": body}
+
+
+def bot_comment(body: str, login: str) -> Comment:
+    return {"user": {"login": login, "type": "Bot"}, "body": body}
+
+
+def codex_verdict_body(head: str = HEAD, base: str = "main", verdict: str = "clean") -> str:
+    return (
+        f"<!-- codex-cli-review head={head} base={base} merge-base={MERGE_BASE}"
+        f" model=gpt-6.2-astra effort=max verdict={verdict} findings=0 digest=0123456789abcdef -->\n"
+        "**Codex review:** clean\n"
+    )
+
+
+def codex_verdict(head: str = HEAD, base: str = "main") -> Comment:
+    return user_comment(codex_verdict_body(head, base))
+
+
+def coderabbit_summary_body(covered: str = HEAD, kind: str = "reviewed") -> str:
+    coverage = json.dumps(
+        {"sourceCommitId": covered, "coveredCommitId": covered, "kind": kind},
+        separators=(",", ":"),
+    )
+    return (
+        "<!-- coderabbit-ai-generated:v1 -->\n\n"
+        "<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n"
+        "<!-- recent_review_status_start -->\n\n"
+        "No actionable comments were generated in the recent review.\n\n"
+        "<!-- recent_review_status_end -->\n"
+        "<!-- final_review_risk_start -->\n"
+        "<!-- final_review_risk_label\n"
+        f"**Merge Risk:** **⚪ Minimal** · up to `{covered[:5]}`\n"
+        "-->\n"
+        f"<!-- final_review_risk_coverage:{coverage} -->\n"
+        "<!-- final_review_risk_end -->\n"
+    )
+
+
+def coderabbit_summary(covered: str = HEAD, kind: str = "reviewed") -> Comment:
+    return bot_comment(coderabbit_summary_body(covered, kind), "coderabbitai[bot]")
+
+
+def minutes_ago(minutes: int) -> str:
+    return (datetime.now(UTC) - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def check_run(
+    slug: str,
+    conclusion: str | None,
+    *,
+    status: str = "completed",
+    name: str | None = None,
+    started_minutes_ago: int = 10,
+) -> CheckRun:
+    names = {"coderabbitai": "CodeRabbit", "kody-ai": "Kody Code Review"}
+    return {
+        "name": name or names.get(slug, slug),
+        "app": {"slug": slug},
+        "status": status,
+        "conclusion": conclusion,
+        "started_at": minutes_ago(started_minutes_ago),
+    }
+
+
+def coderabbit_run(
+    conclusion: str | None = "success",
+    *,
+    status: str = "completed",
+    started_minutes_ago: int = 10,
+) -> CheckRun:
+    return check_run(
+        "coderabbitai", conclusion, status=status, started_minutes_ago=started_minutes_ago
+    )
+
+
+def kody_run(conclusion: str | None = "skipped", *, status: str = "completed") -> CheckRun:
+    return check_run("kody-ai", conclusion, status=status)
+
+
+def ci_gate(conclusion: str | None = "success") -> CheckRun:
+    return check_run("github-actions", conclusion, name="CI Gate")
+
+
+def kody_review(state: str, commit_id: str = HEAD) -> Review:
+    return {"user": {"login": "kody-ai[bot]"}, "state": state, "commit_id": commit_id}
+
+
+def write_pull_request(
+    bin_dir: Path,
+    *,
+    head: str = HEAD,
+    base: str = "main",
+    comments: list[Comment] | None = None,
+    check_runs: list[CheckRun] | None = None,
+    reviews: list[Review] | None = None,
+    labels: list[str] | None = None,
+    gate: str | None = "success",
+) -> None:
+    """Install the stub and describe one PR: what each read of it answers."""
+    bin_dir.mkdir(exist_ok=True)
+    gh = bin_dir / "gh"
+    gh.write_text(GH_STUB)
+    gh.chmod(0o755)
+    statuses = [] if gate is None else [{"context": "Codex Review Gate", "state": gate}]
+    files: dict[str, object] = {
+        "pr.json": {"head": {"sha": head}, "base": {"ref": base}},
+        "comments.json": comments or [],
+        "check_runs.json": {"check_runs": check_runs or []},
+        "reviews.json": reviews or [],
+        "labels.json": [{"name": name} for name in labels or []],
+        "statuses.json": statuses,
+    }
+    for name, value in files.items():
+        (bin_dir / name).write_text(json.dumps(value))

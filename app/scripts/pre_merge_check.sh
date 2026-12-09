@@ -1,8 +1,20 @@
 #!/usr/bin/env bash
-# Verify a PR is ready to merge: CI Gate green + Codex Review Gate green +
-# a review verdict considered on the current head (codex-considered label, or
-# a Kody verdict — a review object OR a clean check-run; a clean Kody run
-# posts no review object) + no Kody CHANGES_REQUESTED.
+# Verify a PR is ready to merge. Every check is anchored to the PR's current
+# head:
+#
+#   1. CI Gate green.
+#   2. Codex Review Gate green (the label; its name is historical — it means an
+#      AI review of this head was considered).
+#   3. A review of this head is on the PR: a Codex verdict, CodeRabbit's read,
+#      or a summoned Kody's verdict (review_evidence.sh). The gate passes a PR
+#      with no Python file and no verdict, so this is the check that holds a
+#      docs or tooling PR to a real read.
+#   4. The second reviewer: CodeRabbit reviews every push on its own. Its read
+#      of this head passes; a review still running fails (wait for it) until it
+#      has run past CODERABBIT_WAIT_MINUTES; no read at all is a warning — the
+#      merge then stands on check 3's reviewer, and the consideration note says
+#      CodeRabbit did not read the head.
+#   5. Kody, which reviews only when summoned: its CHANGES_REQUESTED fails.
 #
 # Usage: ./dev pre-merge <PR#>
 #
@@ -22,14 +34,19 @@ if [[ -z "$PR" || ! "$PR" =~ ^[0-9]+$ ]]; then
 fi
 
 REPO="linguistic76/skuel"
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# How long a CodeRabbit review may run on the head before the merge stops
+# waiting on it. A review takes about nine minutes.
+CODERABBIT_WAIT_MINUTES=30
 failed=0
 
 echo ""
 echo "Pre-merge check: PR #${PR}"
 echo "=============================="
 
-SHA=$(gh pr view "$PR" --json headRefOid -q '.headRefOid' 2>/dev/null || echo "")
-if [[ -z "$SHA" ]]; then
+ROW=$(gh api "repos/${REPO}/pulls/${PR}" --jq '.head.sha + " " + .base.ref' 2>/dev/null || echo "")
+read -r SHA BASE <<<"$ROW"
+if [[ ! "${SHA:-}" =~ ^[0-9a-f]{40}$ || -z "${BASE:-}" ]]; then
   echo -e "${RED}✗ Could not fetch PR #${PR} — is it open?${NC}" >&2
   exit 1
 fi
@@ -37,7 +54,7 @@ fi
 # 1. CI Gate (check-run, required)
 echo ""
 echo "1. CI Gate..."
-CI_GATE=$(gh api "repos/${REPO}/commits/${SHA}/check-runs" \
+CI_GATE=$(gh api "repos/${REPO}/commits/${SHA}/check-runs?per_page=100" \
   --jq '[.check_runs[] | select(.name == "CI Gate")] | first | .conclusion // "pending"' \
   2>/dev/null || echo "error")
 if [[ "$CI_GATE" == "success" ]]; then
@@ -59,82 +76,74 @@ CODEX_GATE=$(gh api "repos/${REPO}/commits/${SHA}/statuses" \
 if [[ "$CODEX_GATE" == "success" ]]; then
   echo -e "   ${GREEN}✓ Codex Review Gate: success${NC}"
 elif [[ "$CODEX_GATE" == "failure" ]]; then
-  # Distinguish "not summoned on Python PR" from "summoned but not considered"
-  LABELS=$(gh pr view "$PR" --json labels -q '[.labels[].name] | join(",")' 2>/dev/null || echo "")
-  if echo "$LABELS" | grep -q "codex-considered"; then
+  # Distinguish "no review considered yet" from "label set, gate not caught up".
+  LABELS=$(gh api "repos/${REPO}/issues/${PR}/labels" --jq '[.[].name] | join(",")' 2>/dev/null || echo "")
+  if [[ ",$LABELS," == *",codex-considered,"* ]]; then
     echo -e "   ${YELLOW}⚠ Codex Review Gate: failure but codex-considered is set (label may be stale)${NC}"
-    failed=1
   else
-    echo -e "   ${RED}✗ Codex Review Gate: failure — run: scripts/request_codex_review.sh ${PR}${NC}"
-    failed=1
+    echo -e "   ${RED}✗ Codex Review Gate: failure — review the head (scripts/request_codex_review.sh ${PR}), consider it, then scripts/apply_codex_considered.sh${NC}"
   fi
+  failed=1
 else
   echo -e "   ${YELLOW}⚠ Codex Review Gate: ${CODEX_GATE}${NC}"
   failed=1
 fi
 
-# Kody's completion signal, anchored to the current head like checks 1-2.
-# A CLEAN Kody run posts NO review object — its check-run conclusion is the
-# only completion evidence (measured 2026-08-31: ran clean = `success`,
-# never summoned = `skipped`). Matched on app.slug, the identity that cannot
-# drift with a display-name rename; ABSENT = no kody-ai check-run on this
-# commit at all; PENDING = run exists but has not concluded.
-KODY_RUN=$(gh api "repos/${REPO}/commits/${SHA}/check-runs" \
-  --jq '[.check_runs[] | select(.app.slug == "kody-ai")] | if length == 0 then "ABSENT" else (last | .conclusion // "PENDING") end' \
-  2>/dev/null || echo "UNKNOWN")
+# Which reviewers have read this head: one read of the PR, used by checks 3-5.
+EVIDENCE=$("$SCRIPT_DIR/review_evidence.sh" "$PR" "$SHA" "$BASE" 2>/dev/null); EVIDENCE_RC=$?
+state_of() { awk -F'\t' -v r="$1" '$1 == r { print $2 }' <<<"$EVIDENCE"; }
+detail_of() { awk -F'\t' -v r="$1" '$1 == r { print $3 }' <<<"$EVIDENCE"; }
 
-# 3. Review considered: codex-considered label OR a Kody verdict. Merge-policy
-#    condition 2 (PR_WORKFLOW.md § Merge policy) accepts either reviewer; the
-#    Codex Review Gate (check 2) still hard-requires Codex on Python-touching
-#    PRs, so the Kody alternative only ever clears docs/tooling-only PRs.
+# 3. A review of this head is on the PR.
 echo ""
-echo "3. Review considered (codex-considered label or Kody verdict)..."
-LABELS=$(gh pr view "$PR" --json labels -q '[.labels[].name] | join(",")' 2>/dev/null || echo "")
-if echo "$LABELS" | grep -q "codex-considered"; then
-  echo -e "   ${GREEN}✓ codex-considered label is set${NC}"
-else
-  # Exact bot identity + anchored to the current head: a review from any other
-  # account, or from before the latest push, must not clear the alternative.
-  # per_page=100: the reviews endpoint pages at 30 ascending and has no `since`,
-  # so a fresh verdict on a review-heavy PR can sit beyond page 1.
-  ALT_KODY=$(gh api "repos/${REPO}/pulls/${PR}/reviews?per_page=100" \
-    --jq "[.[] | select(.user.login == \"kody-ai[bot]\") | select(.commit_id == \"${SHA}\")] | last | .state // \"NOT_SUMMONED\"" \
-    2>/dev/null || echo "UNKNOWN")
-  if [[ "$ALT_KODY" != "NOT_SUMMONED" && "$ALT_KODY" != "UNKNOWN" ]]; then
-    echo -e "   ${GREEN}✓ no codex-considered, but a Kody verdict on the current head exists (${ALT_KODY}) — accepted per the Codex-or-Kody policy${NC}"
-  elif [[ "$KODY_RUN" == "success" ]]; then
-    # No review object, but the check-run passed: Kody ran and had nothing
-    # blocking. That IS the verdict. Only `success` clears — `skipped` means
-    # never summoned, and `failure` is Kody's own error, not a verdict.
-    echo -e "   ${GREEN}✓ no codex-considered, but Kody ran clean on the current head (check-run success; a clean run posts no review object) — accepted per the Codex-or-Kody policy${NC}"
-  else
-    echo -e "   ${RED}✗ neither codex-considered nor a Kody verdict — run scripts/request_codex_review.sh ${PR} or post @kody start-review${NC}"
-    failed=1
-  fi
-fi
-
-# 4. Kody review state (no CHANGES_REQUESTED). Blocking is review-only; when
-#    no review object exists, the check-run (fetched above) distinguishes
-#    "ran clean" from "never summoned" — a clean run posts no review.
-echo ""
-echo "4. Kody review..."
-KODY_STATE=$(gh pr view "$PR" --json reviews \
-  -q '[.reviews[] | select(.author.login | test("kody";"i"))] | last | .state // "NOT_SUMMONED"' \
-  2>/dev/null || echo "UNKNOWN")
-if [[ "$KODY_STATE" == "CHANGES_REQUESTED" ]]; then
-  echo -e "   ${RED}✗ Kody has CHANGES_REQUESTED — address findings, then re-summon: @kody start-review${NC}"
+echo "3. A review of this head (${SHA:0:8})..."
+if (( EVIDENCE_RC == 0 )); then
+  READERS=$(awk -F'\t' '$2 == "read" { printf "%s%s", sep, $1; sep = ", " }' <<<"$EVIDENCE")
+  echo -e "   ${GREEN}✓ read by: ${READERS}${NC}"
+elif (( EVIDENCE_RC == 5 )); then
+  echo -e "   ${RED}✗ no reviewer has read this head — run scripts/request_codex_review.sh ${PR}, or wait for CodeRabbit's review of it${NC}"
   failed=1
-elif [[ "$KODY_STATE" != "NOT_SUMMONED" && "$KODY_STATE" != "UNKNOWN" ]]; then
-  echo -e "   ${GREEN}✓ Kody: ${KODY_STATE}${NC}"
-elif [[ "$KODY_RUN" == "success" ]]; then
-  echo -e "   ${GREEN}✓ Kody ran clean on the current head (check-run success; a clean run posts no review object)${NC}"
-elif [[ "$KODY_RUN" == "PENDING" ]]; then
-  echo -e "   ${YELLOW}⚠ Kody review in progress on the current head${NC}"
-elif [[ "$KODY_RUN" == "skipped" || "$KODY_RUN" == "ABSENT" ]]; then
-  echo -e "   ${YELLOW}⚠ Kody not yet summoned — post @kody start-review for non-trivial PRs${NC}"
 else
-  echo -e "   ${YELLOW}⚠ Kody signal unclear (check-run: ${KODY_RUN}, review: ${KODY_STATE}) — verify manually${NC}"
+  echo -e "   ${RED}✗ could not read which reviewers have read this head — re-run${NC}"
+  failed=1
 fi
+
+# 4. The second reviewer (CodeRabbit).
+echo ""
+echo "4. CodeRabbit (second reviewer)..."
+case "$(state_of coderabbit)" in
+  read)
+    echo -e "   ${GREEN}✓ CodeRabbit read this head ($(detail_of coderabbit))${NC}" ;;
+  running)
+    STARTED=$(date -d "$(detail_of coderabbit)" +%s 2>/dev/null || echo "")
+    if [[ -n "$STARTED" ]] && (( ($(date +%s) - STARTED) / 60 >= CODERABBIT_WAIT_MINUTES )); then
+      echo -e "   ${YELLOW}⚠ CodeRabbit's review of this head has run past ${CODERABBIT_WAIT_MINUTES} minutes — not waited on; say in the consideration note that it did not read the head${NC}"
+    else
+      echo -e "   ${RED}✗ CodeRabbit is still reviewing this head — wait for it (about nine minutes from the push), then read it${NC}"
+      failed=1
+    fi ;;
+  none)
+    echo -e "   ${YELLOW}⚠ CodeRabbit has not read this head ($(detail_of coderabbit)) — say so in the consideration note${NC}" ;;
+  *)
+    echo -e "   ${YELLOW}⚠ CodeRabbit's state could not be read${NC}" ;;
+esac
+
+# 5. Kody reviews only when summoned; nothing is printed while it is not.
+case "$(state_of kody)" in
+  blocking)
+    echo ""
+    echo "5. Kody..."
+    echo -e "   ${RED}✗ Kody has CHANGES_REQUESTED — address its findings, then summon it again${NC}"
+    failed=1 ;;
+  read)
+    echo ""
+    echo "5. Kody..."
+    echo -e "   ${GREEN}✓ Kody: $(detail_of kody)${NC}" ;;
+  running)
+    echo ""
+    echo "5. Kody..."
+    echo -e "   ${YELLOW}⚠ Kody's review of this head is in progress${NC}" ;;
+esac
 
 echo ""
 echo "=============================="

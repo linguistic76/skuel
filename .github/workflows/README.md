@@ -1,7 +1,8 @@
 # GitHub Actions Workflows & PR Reviewers
 
-This directory holds SKUEL's CI. It also documents the **two AI reviewers**
-(Codex and Kodus) that review PRs but are configured outside these YAMLs.
+This directory holds SKUEL's CI. It also documents the **AI reviewers** (Codex first,
+CodeRabbit second and as the fallback, Kodus inactive) that review PRs but are
+configured outside these YAMLs.
 
 ## Who runs on a PR
 
@@ -16,10 +17,11 @@ This directory holds SKUEL's CI. It also documents the **two AI reviewers**
 | **Validate Documentation** | Job in `ci.yml` | This repo | ✅ status check + PR comment | When `app/docs/**`, `app/.claude/skills/**`, or the docs scripts change |
 | **JS Tests** | Job in `ci.yml` | This repo | ✅ status check | When `app/static/js/**`, `app/tests/js/**`, `package*.json`, or `vitest.config.mjs` change — vitest (jsdom) over `static/js/`, same as `./dev test-js` locally |
 | **Generate Metrics** | Job in `ci.yml` | This repo | ✅ status check (skipped on PRs) | Push to `main` only |
-| **Kody** (`kody-ai[bot]`) | Kodus AI code review | **`kodus-config.yml`** (repo root) + app.kodus.io | ✅ "Code Review Skipped" check when not summoned; "Code Review Completed" check (conclusion `success`) **+ a PR review only on findings** (CHANGES_REQUESTED) when summoned — a clean run posts NO review object; the check-run success is its verdict signal | **On-demand only** — `@kody start-review`, first review and follow-ups (auto-review toggle OFF, 2026-05-25). The file is ignored unless the repo's `kodusConfigFileOverridesWebPreferences` is ON in app.kodus.io — see the dashboard steps below. |
-| **Codex review** (`app/scripts/request_codex_review.sh`) | The Codex CLI on the development laptop — the business workspace's top model at reasoning `max` | The script (model and effort named once) + **`AGENTS.md`**, read by the reviewer from the PR's own tree | ⚠️ **One PR comment per head — NOT a status check** (marked `<!-- codex-cli-review head=<sha> … -->`) | **On demand, one review per head** — run from the laptop: `app/scripts/request_codex_review.sh <PR#>` |
+| **Codex review** — first reviewer (`app/scripts/request_codex_review.sh`) | The Codex CLI on the development laptop — the business workspace's top model at reasoning `max` | The script (model and effort named once) + **`AGENTS.md`**, read by the reviewer from the PR's own tree | ⚠️ **One PR comment per head — NOT a status check** (marked `<!-- codex-cli-review head=<sha> … -->`) | **On demand, one review per head** — run from the laptop: `app/scripts/request_codex_review.sh <PR#>` |
+| **CodeRabbit** — second reviewer and fallback (`coderabbitai[bot]`) | CodeRabbit AI code review | **`.coderabbit.yaml`** (repo root) — the whole configuration; see [CodeRabbit](#coderabbit-coderabbityaml) | One summary comment, edited in place on each push; a review or inline comments on findings; a check run named `CodeRabbit` (**not required**: it reports that a review ended, not what it found) | **Automatic** — every push to a PR, about nine minutes |
+| **Kody** — inactive (`kody-ai[bot]`) | Kodus AI code review | **`kodus-config.yml`** (repo root) + app.kodus.io | ✅ "Code Review Skipped" check when not summoned; "Code Review Completed" check (conclusion `success`) **+ a PR review only on findings** (CHANGES_REQUESTED) when summoned — a clean run posts NO review object; the check-run success is its verdict signal | **Only when summoned** — `@kody start-review` (auto-review toggle OFF, 2026-05-25); nothing in the workflow asks for it. The file is ignored unless the repo's `kodusConfigFileOverridesWebPreferences` is ON in app.kodus.io — see the dashboard steps below. |
 | **Hosted Codex reviewer** (`chatgpt-codex-connector[bot]`) | OpenAI's GitHub connector | GitHub → Settings → Applications | Nothing | **Switched off for this repo (2026-12-08).** It posts nothing; a mention of its handle requests no review (see below). Older PRs carry its comments. |
-| **Codex Review Gate** | `codex-gate.yml` (commit status) | This repo | ✅ status check (**required**) | **Two-tier:** (1) **Python files changed** → RED until `codex-considered` label applied; (2) **docs/tooling only** → RED only while a Codex verdict comment (the marker above) is on the PR and not yet considered. Cleared on a new commit or a change of base. See below. |
+| **Codex Review Gate** | `codex-gate.yml` (commit status) | This repo | ✅ status check (**required**) | **Two-tier:** (1) **Python files changed** → RED until `codex-considered` label applied; (2) **docs/tooling only** → RED only while a Codex verdict comment (the marker above) is on the PR and not yet considered. Cleared on a new commit or a change of base. Its name and the label's are historical: an AI review of the head was considered, whichever reviewer read it. See below. |
 
 ### ⚠️ Codex does not appear in `gh pr checks`
 
@@ -201,7 +203,8 @@ credential's format, or a credential name assigned a value), and labels a clean 
 through `apply_codex_considered.sh`, told the reviewed head and base, while the PR still
 has the head, base and merge base it reviewed. A PR retargeted to another base, or whose
 base branch was rewritten, is reviewed again. A run that ended with no verdict is
-reported (exit 1) before any review is tried again — a usage limit goes to a person.
+reported (exit 1) before any review is tried again — a usage limit is read first, and
+CodeRabbit's review of the head stands in when no Codex account can review.
 It prints the account's two usage windows before the launch and after the run. Exits:
 0 clean, 2 findings, 3 still running (`--resume` keeps waiting on the same review), 1
 anything else. **AGENTS.md § Triggering a review** is the contract.
@@ -215,11 +218,44 @@ handle notifies whoever holds that login. The Codex review is the laptop's CLI r
 review script's comment puts a zero-width space after every `@`, so a verdict that
 quotes a handle notifies no one.
 
+## CodeRabbit (`.coderabbit.yaml`)
+
+CodeRabbit is the second reviewer on every PR and the fallback when Codex has no
+verdict to give. It is advisory: `.coderabbit.yaml` turns off approvals, requests for
+changes and every feature that proposes or pushes a commit.
+
+- **The file is the whole configuration.** It is the first layer CodeRabbit looks for,
+  and with `inheritance: false` the organization's web settings are not merged under it;
+  a key the file leaves out takes CodeRabbit's default. A dashboard "global override"
+  still replaces what the file says. A PR from a branch of this repository is reviewed
+  with the file **on its own branch**, so a change to it is in force on the PR that
+  makes it. Each review's summary comment says, under "Recent review info", which file,
+  branch and commit it used.
+- **What it posts.** One summary comment, edited in place on each push, which names the
+  head it covered ("up to `<sha5>`") and says "No actionable comments were generated in
+  the recent review." when it found nothing; a review or inline comments when it has
+  findings; nothing into the PR description.
+- **Its check is not its verdict.** The check run named `CodeRabbit` ends `success` when
+  a review ended, with findings open or not; a skipped or paused review ends it
+  `skipped`, a rate-limited or failed one `neutral`. It is not a required check.
+- **Whether it has read a head** is `app/scripts/review_evidence.sh <PR#> <head-sha>
+  <base>`: `read` only when the summary comment, by the bot's own account, marks that
+  head as covered and the check run on it concluded `success`. The marker it reads is
+  not documented by CodeRabbit, so the script is strict: a comment in another shape is
+  `none`, and the fix is to the script.
+- **Asking for a review it has not run** (a paused PR, a push it skipped): a comment
+  that is only its command — `@coderabbitai review` (the commits since its last review)
+  or `@coderabbitai full review`. `@coderabbitai configuration` prints the resolved
+  configuration with the source of each setting.
+
 ## Codex Review Gate (`codex-gate.yml`) — mandatory on Python PRs, on a posted review for docs/tooling
 
-The Codex review is a PR comment, **never a status check**, so it can't itself be
+No reviewer posts a status check that says a review was read, so none can itself be
 required in branch protection. `codex-gate.yml` bridges that with the required
-status **`Codex Review Gate`**, operating in **two tiers**:
+status **`Codex Review Gate`**, operating in **two tiers**. The name, like the
+`codex-considered` label, is historical: it means an AI review of the head was
+considered, whichever reviewer read it. The workflow reads the label, the changed file
+names and Codex verdict comments — nothing a reviewer bot writes:
 
 **Tier 1 — Python files changed (app code):**
 - Gate is 🔴 **RED** immediately when the PR opens.
@@ -227,6 +263,8 @@ status **`Codex Review Gate`**, operating in **two tiers**:
 - Run `app/scripts/request_codex_review.sh <PR#>` to review the head and wait for the
   verdict — in a bounded foreground call on the development laptop (`… <PR#> 540`), then
   `… <PR#> 540 --resume` to keep waiting on the same review (PR_WORKFLOW.md step 5).
+- When Codex has no verdict to give, CodeRabbit's review of the head is what is
+  considered (PR_WORKFLOW.md § When Codex has no verdict to give).
 
 **Tier 2 — Docs/tooling only (no `.py` files):**
 - A PR with **no Codex verdict comment** → 🟢 **GREEN automatically** (no friction).
@@ -245,36 +283,46 @@ base changed) auto-removes the label**, so a changed diff must be re-considered.
 > (it refuses any other head or base; the review script prints it filled in), which waits for in-flight gate
 > runs on the head SHA to drain, applies the label, and polls the `Codex Review
 > Gate` commit status until it actually reports green (re-adding once if
-> stripped). If labeling by hand, re-check the label + gate status immediately
-> before merging.
+> stripped).
 
-**Codex is advisory** — the gate requires the review was *considered*, never that it
-was *agreed with*. Claude (the LLM) arbitrates what's actually true. To clear it:
+**The label needs a review of the head.** The applier asks
+`app/scripts/review_evidence.sh` and refuses (exit 5, nothing labeled) unless one of
+the reviewers has read the head it is told: a Codex verdict comment for that head and
+base, CodeRabbit's summary covering it with its check run concluded `success`, or a
+summoned Kody's verdict on it. It prints which. A hand-applied label skips that check
+and the race handling both — never apply one.
+
+**Every reviewer is advisory** — the gate requires a review was *considered*, never
+that it was *agreed with*. Claude (the LLM) arbitrates what's actually true. To clear it:
 
 1. `app/scripts/request_codex_review.sh <PR#>` — a clean verdict is posted and labeled
-   by the script (its comment carries the consideration line); stop here.
-2. On findings, fix each or answer it in a short **"Codex consideration"** comment —
-   what you accept / reject and why.
+   by the script (its comment carries the consideration line).
+2. Read CodeRabbit's review of the same head. Fix each finding, from either reviewer,
+   or answer it in a short **"Review consideration"** comment — which reviewers read the
+   head, and what you accept / reject and why.
 3. Apply the label race-safely: `app/scripts/apply_codex_considered.sh <PR#> 600 <head> <base>`
    with the reviewed head and base (waits out in-flight gate runs and confirms the gate goes green; plain
    `gh pr edit <PR#> --add-label codex-considered` can be silently race-stripped
    by a gate run queued from the last push).
+4. `./dev pre-merge <PR#>` (from `app/`) reads the head once more before the merge.
 
-The label is the auditable record that the review was read and considered. **Implementation note:**
+The label is the auditable record that a review of the head was read and considered. **Implementation note:**
 the gate is a **commit status** (not a job check-run) so the `issue_comment`
 trigger (the verdict comment) can update it on the PR head SHA — an issue_comment check-run wouldn't
 attach to the PR commit, but a posted status does. **Caveat:** `main` keeps
 admin-bypass (`enforce_admins=false`), so a RED gate is a strong, visible signal +
 audit trail, not an unbreakable lock — fitting "truth rests with Claude, who clears
 it." Set `enforce_admins=true` for a hard lock (also blocks legitimate bypasses,
-e.g. a Kody billing failure).
+e.g. every reviewer being out at once).
 
 ## Verifying / re-enabling a reviewer
 
 **Codex:** `codex debug models` must list the model the script names, with the effort it
 names (the script checks both and exits 1 naming them); then run the script on a
-throwaway PR and read the comment it posts. **Kody:** open a throwaway PR, summon it,
-read what it posts, then close the PR.
+throwaway PR and read the comment it posts. **CodeRabbit:** open a throwaway PR and
+wait about nine minutes; its summary comment's "Recent review info" names the
+`.coderabbit.yaml` it used. **Kody:** open a throwaway PR, summon it, read what it
+posts, then close the PR.
 
 ```bash
 # 1. Throwaway PR with a trivial diff
@@ -286,30 +334,33 @@ gh pr create --base main --head test/reviewer-check \
   --title "test: reviewer connectivity (throwaway — will be closed)" \
   --body "Throwaway. Will be closed; do not merge."
 
-# 2. Review it: Codex from the laptop, Kody by its summon
+# 2. Review it: Codex from the laptop, CodeRabbit by itself, Kody by its summon
 app/scripts/request_codex_review.sh <PR#> 540
 gh pr comment <PR#> --body "@kody start-review"
 gh pr view <PR#> --json reviews,comments \
-  -q '(.reviews[], .comments[]) | select(((.author.login//"")|test("kody|kodus";"i")) or (.body|contains("<!-- codex-cli-review "))) | "[\(.author.login)] \(.state // "comment"): \(.body | split("\n")[0:2] | join(" "))"'
+  -q '(.reviews[], .comments[]) | select(((.author.login//"")|test("kody|kodus|coderabbit";"i")) or (.body|contains("<!-- codex-cli-review "))) | "[\(.author.login)] \(.state // "comment"): \(.body | split("\n")[0:2] | join(" "))"'
+app/scripts/review_evidence.sh <PR#> "$(gh pr view <PR#> --json headRefOid -q .headRefOid)" main
 
 # 3. Clean up — the PR never merges
 gh pr close <PR#> --delete-branch
 ```
 
 A Codex CLI refusal (sign-in, usage limit) is the script's exit 1 with the CLI's own
-lines — a stop for Mike, not something to work around. A Kody "Code Review Complete"
-check means Kody is working.
+lines; on a real PR, CodeRabbit's review of the head then stands in (PR_WORKFLOW.md §
+When Codex has no verdict to give). A Kody "Code Review Complete" check means Kody is
+working.
 
 ## Branch protection (`main`)
 
 Classic protection: **require a PR + two green checks ("CI Gate" and "Codex
-Review Gate"); no human approval required; admins can bypass.** **Neither AI reviewer
-runs on its own** — the Codex review is the laptop's script, Kody is
-`@kody start-review` — and **CI Gate is the only automatic gate**. The Codex review
-posts no status check of its own; the required **`Codex Review Gate`** (see above) is red
-on a Python PR until `codex-considered`, and on a docs/tooling PR only while a posted
-verdict is unconsidered. Kody runs in request-changes
-mode, so a Kody `CHANGES_REQUESTED` holds the merge when summoned.
+Review Gate"); no human approval required; admins can bypass.** The Codex review is
+the laptop's script; CodeRabbit reviews every push on its own, and its `CodeRabbit`
+check is **not** a required one (it reports that a review ended, not what it found);
+Kody reviews only on `@kody start-review`. **CI Gate is the only automatic mechanical
+gate**. The required **`Codex Review Gate`** (see above) is red on a Python PR until
+`codex-considered`, and on a docs/tooling PR only while a posted verdict is
+unconsidered. Kody runs in request-changes mode, so a Kody `CHANGES_REQUESTED` holds
+the merge when summoned.
 
 ```bash
 gh api -X PUT repos/linguistic76/skuel/branches/main/protection \
@@ -334,6 +385,12 @@ gh api -X PUT repos/linguistic76/skuel/branches/main/protection \
   **"Follow personal preferences"** (→ off). (The "Personal Review Trigger Preference"
   dropdown only picks *when* auto-review fires — it has **no "off" option**, so it is
   *not* the switch; the personal toggle + per-repo setting are.)
+- **CodeRabbit:** the app is installed on `linguistic76/skuel` (GitHub → Settings →
+  Applications), and everything else is `.coderabbit.yaml`. Two things live only in its
+  dashboard (`app.coderabbit.ai`): the **configuration source** (Auto — a same-repository
+  PR is reviewed with the file on its own branch) and any organization **global
+  override**, which replaces what the file says for the keys it sets. Leave the
+  overrides empty so the file stays the whole truth.
 - **Kodus:** four dashboard steps at `app.kodus.io`:
   1. ensure a **BYOK** LLM key is configured (Kody can't review without it);
   2. **auto-review is OFF** (2026-05-25) via the **"enable automatic code review"**
