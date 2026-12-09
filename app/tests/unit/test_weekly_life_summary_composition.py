@@ -62,6 +62,7 @@ from core.models.pathways.path_step import PathStep
 from core.models.principle.principle import Principle
 from core.models.task.task import Task
 from core.ports.analytics_protocols import AnalyticsMetricsOperations
+from core.ports.query_types import JournalEntryRow
 from core.services.analytics.analytics_aggregation_service import AnalyticsAggregationService
 from core.services.analytics.analytics_metrics_service import AnalyticsMetricsService
 from core.services.analytics_service import AnalyticsService
@@ -771,7 +772,7 @@ class TestCurriculumMetricsFailures:
         }
 
 
-class _FailingDomainService:
+class _FailingDomainService[T]:
     """Stub domain facade whose range read fails with a database error."""
 
     def __init__(self, message: str = "range read failed") -> None:
@@ -783,8 +784,8 @@ class _FailingDomainService:
         start_date: date,
         end_date: date,
         include_completed: bool = False,
-        date_field: Any = None,
-    ) -> Result[list[Any]]:
+        date_field: str | list[str] | None = None,
+    ) -> Result[list[T]]:
         return Result.fail(
             Errors.database(operation="get_user_items_in_range", message=self._message)
         )
@@ -802,7 +803,7 @@ class _FailingCompletedGoalsService:
         start_date: date,
         end_date: date,
         include_completed: bool = False,
-        date_field: Any = None,
+        date_field: str | list[str] | None = None,
     ) -> Result[list[Goal]]:
         if include_completed:
             return Result.fail(
@@ -821,7 +822,7 @@ class _FailingJournalBackend:
 
     async def get_journal_entries_in_range(
         self, user_uid: str, start_datetime: str, end_datetime: str
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[JournalEntryRow]]:
         if self._raise_exc is not None:
             raise self._raise_exc
         return Result.fail(
@@ -883,6 +884,27 @@ class TestRangeReadFailuresPropagate:
 
         assert result.is_error
         assert result.expect_error().message == "completed goals read failed"
+
+    async def test_goal_completed_range_read_error_propagates_when_no_active_goals(self) -> None:
+        service = AnalyticsMetricsService(goals_service=_FailingCompletedGoalsService([]))
+
+        result = await service.calculate_goal_metrics(USER, START_DATE, END_DATE)
+
+        assert result.is_error
+        assert result.expect_error().message == "completed goals read failed"
+
+    async def test_goal_metrics_counts_completed_goals_when_no_active_goals(self) -> None:
+        completed = [
+            Goal(uid="g_done", title="Done goal", user_uid=USER, status=EntityStatus.COMPLETED)
+        ]
+        service = AnalyticsMetricsService(goals_service=_StubDomainService(completed))
+
+        result = await service.calculate_goal_metrics(USER, START_DATE, END_DATE)
+
+        assert result.is_ok
+        assert result.value["total_active"] == 0
+        assert result.value["total_completed"] == 1
+        assert result.value["completion_rate"] == 100.0
 
     async def test_journal_range_read_error_propagates(self) -> None:
         service = AnalyticsMetricsService(

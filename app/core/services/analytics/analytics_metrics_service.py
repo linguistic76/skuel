@@ -333,19 +333,7 @@ class AnalyticsMetricsService:
         if goals_result.is_error:
             return Result.fail(goals_result)
 
-        if not goals_result.value:
-            return Result.ok(
-                {
-                    "total_active": 0,
-                    "total_completed": 0,
-                    "on_track_count": 0,
-                    "at_risk_count": 0,
-                    "avg_progress_percentage": 0.0,
-                    "completion_rate": 0.0,
-                }
-            )
-
-        goals = goals_result.value
+        goals = goals_result.value or []
 
         # Calculate metrics
         on_track = 0
