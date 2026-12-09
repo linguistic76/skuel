@@ -216,13 +216,15 @@ class UserDTO:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> UserDTO:
-        """Create DTO from dictionary.
+        """Create DTO from dictionary; the input is not modified.
 
         Raises:
             ValueError: the preferences' ``timezone`` names no zone zoneinfo
                 lists (a blank or missing one is no choice).
         """
         from core.models.dto_helpers import ensure_dict_fields, parse_datetime_fields
+
+        data = dict(data)
 
         # Parse datetimes
         parse_datetime_fields(data, ["created_at", "last_active_at", "last_login_at"])

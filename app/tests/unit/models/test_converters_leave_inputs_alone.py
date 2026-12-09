@@ -15,19 +15,28 @@ entity type is covered without a new test:
 The stored forms a DTO reads through ``field_readers`` are covered where a
 registry names them (``TEMPLATE_OFFSET_FIELDS``); the three JSON-text fields no
 registry names have their own test.
+
+The second rule reaches past the class map: a census reads the source of every
+``from_dict`` under ``core/models`` and refuses one that writes into the
+dictionary it is given, so a reader that does not go through ``dto_from_dict``
+is held too. Three such readers are also run.
 """
 
 from __future__ import annotations
 
+import ast
 import copy
 import dataclasses
+import inspect
 import json
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from core.models import dto_helpers
 from core.models.entity import Entity
 from core.models.entity_dto import EntityDTO
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
@@ -37,9 +46,12 @@ from core.models.forms.form_submission_dto import FormSubmissionDTO
 from core.models.forms.form_template_dto import FormTemplateDTO
 from core.models.goal.goal import Goal
 from core.models.goal.goal_dto import GoalDTO
+from core.models.habit.completion_dto import HabitCompletionDTO
+from core.models.ps_content.content import CurriculumContent
 from core.models.templates.offset_helpers import TEMPLATE_OFFSET_FIELDS
 from core.models.templates.relative_offset import RelativeOffset
 from core.models.type_hints import UserUID
+from core.models.user.user_dto import UserDTO
 from core.models.user_owned_entity import UserOwnedEntity
 from core.utils.dto_converters import to_domain_model, to_domain_models
 
@@ -222,6 +234,215 @@ def test_from_dict_reads_json_text_on_its_own_copy(
     payload[field] = "not json"
     assert not getattr(dto_class.from_dict(payload), field)
     assert payload[field] == "not json"
+
+
+# ============================================================================
+# Every from_dict under core/models
+# ============================================================================
+
+_MODELS = Path(__file__).resolve().parents[3] / "core" / "models"
+
+# The helpers that parse the dictionary they are handed: every function in
+# ``dto_helpers`` whose first parameter is the dictionary.
+_IN_PLACE_HELPERS = frozenset(
+    name
+    for name, helper in vars(dto_helpers).items()
+    if inspect.isfunction(helper)
+    and helper.__module__ == dto_helpers.__name__
+    and next(iter(inspect.signature(helper).parameters), None) in {"data", "changes"}
+)
+_DICT_WRITERS = frozenset({"pop", "popitem", "setdefault", "update", "clear"})
+
+
+def _is_name(node: ast.AST, name: str) -> bool:
+    return isinstance(node, ast.Name) and node.id == name
+
+
+def _takes_its_own_copy(node: ast.AST, param: str) -> bool:
+    """``param = dict(param)``, ``param = param.copy()`` or ``param = {**param}``."""
+    if not (
+        isinstance(node, ast.Assign) and len(node.targets) == 1 and _is_name(node.targets[0], param)
+    ):
+        return False
+    value = node.value
+    if isinstance(value, ast.Call):
+        if _is_name(value.func, "dict") and len(value.args) == 1:
+            return _is_name(value.args[0], param)
+        return (
+            isinstance(value.func, ast.Attribute)
+            and value.func.attr == "copy"
+            and _is_name(value.func.value, param)
+        )
+    return isinstance(value, ast.Dict) and value.keys == [None] and _is_name(value.values[0], param)
+
+
+def _write(node: ast.AST, param: str) -> str | None:
+    """What the node writes into ``param``, or None."""
+    targets: list[ast.expr] = []
+    if isinstance(node, ast.Assign | ast.Delete):
+        targets = node.targets
+    elif isinstance(node, ast.AugAssign | ast.AnnAssign):
+        targets = [node.target]
+    for target in targets:
+        if isinstance(target, ast.Subscript) and _is_name(target.value, param):
+            return f"{param}[...] is assigned or deleted"
+    if isinstance(node, ast.Call):
+        func = node.func
+        if isinstance(func, ast.Attribute) and _is_name(func.value, param):
+            return f"{param}.{func.attr}()" if func.attr in _DICT_WRITERS else None
+        callee = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        if callee in _IN_PLACE_HELPERS and any(_is_name(arg, param) for arg in node.args):
+            return f"{callee}({param}) parses in place"
+    return None
+
+
+def _writes_into_its_argument(function: ast.FunctionDef) -> list[str]:
+    """Each write into the dictionary parameter made before the function owns a copy."""
+    param = function.args.args[1].arg
+    nodes = [node for node in ast.walk(function) if isinstance(node, ast.stmt | ast.expr)]
+    owned_from = min(
+        (node.lineno for node in nodes if _takes_its_own_copy(node, param)), default=None
+    )
+    return [
+        f"line {node.lineno}: {write}"
+        for node in nodes
+        if (write := _write(node, param)) is not None
+        and (owned_from is None or node.lineno < owned_from)
+    ]
+
+
+def _from_dict_functions() -> list[tuple[str, ast.FunctionDef]]:
+    found: list[tuple[str, ast.FunctionDef]] = []
+    for path in sorted(_MODELS.rglob("*.py")):
+        classes = [n for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.ClassDef)]
+        found.extend(
+            (f"{path.relative_to(_MODELS)}::{klass.name}", member)
+            for klass in classes
+            for member in klass.body
+            if isinstance(member, ast.FunctionDef)
+            and member.name == "from_dict"
+            and len(member.args.args) > 1
+        )
+    return found
+
+
+_FROM_DICTS = _from_dict_functions()
+
+
+def _parsed(source: str) -> ast.FunctionDef:
+    function = ast.parse(source).body[0]
+    assert isinstance(function, ast.FunctionDef)
+    return function
+
+
+def test_the_census_sees_a_write_and_a_copy_taken_first() -> None:
+    assert "parse_datetime_fields" in _IN_PLACE_HELPERS
+    assert "dto_from_dict" not in _IN_PLACE_HELPERS
+    assert len(_FROM_DICTS) > 40
+
+    writes = _parsed(
+        "def from_dict(cls, data):\n"
+        "    parse_datetime_fields(data, ['created_at'])\n"
+        "    data['chunks'] = ()\n"
+        "    data.pop('extra')\n"
+        "    return cls(**data)\n"
+    )
+    assert len(_writes_into_its_argument(writes)) == 3
+
+    copies_late = _parsed(
+        "def from_dict(cls, data):\n"
+        "    data['chunks'] = ()\n"
+        "    data = dict(data)\n"
+        "    return cls(**data)\n"
+    )
+    assert len(_writes_into_its_argument(copies_late)) == 1
+
+    copies_first = _parsed(
+        "def from_dict(cls, data):\n"
+        "    data = dict(data)\n"
+        "    parse_datetime_fields(data, ['created_at'])\n"
+        "    data['chunks'] = ()\n"
+        "    return cls(**data)\n"
+    )
+    assert _writes_into_its_argument(copies_first) == []
+
+
+@pytest.mark.parametrize(
+    "function", [f for _, f in _FROM_DICTS], ids=[name for name, _ in _FROM_DICTS]
+)
+def test_no_from_dict_writes_into_the_dictionary_it_is_given(function: ast.FunctionDef) -> None:
+    assert _writes_into_its_argument(function) == []
+
+
+_STAMP = "2026-12-01T09:00:00"
+
+
+@pytest.mark.parametrize(
+    ("reader", "payload", "parsed_field"),
+    [
+        (
+            HabitCompletionDTO,
+            {
+                "uid": "completion_0123456789abcdef",
+                "habit_uid": "habit_0123456789abcdef",
+                "user_uid": _OWNER,
+                "completed_at": _STAMP,
+                "created_at": _STAMP,
+                "updated_at": _STAMP,
+                "metadata": None,
+            },
+            "completed_at",
+        ),
+        (
+            UserDTO,
+            {
+                "uid": _OWNER,
+                "username": "probe",
+                "email": "probe@example.com",
+                "created_at": _STAMP,
+                "metadata": None,
+                "preferences": {"timezone": "UTC"},
+                "team_uids": ["team_0123456789abcdef"],
+            },
+            "created_at",
+        ),
+        (
+            CurriculumContent,
+            {
+                "unit_uid": "ps.probe.step",
+                "body": "Body",
+                "created_at": _STAMP,
+                "updated_at": _STAMP,
+                "chunks": [
+                    {
+                        "parent_uid": "ps.probe.step",
+                        "chunk_index": 0,
+                        "chunk_type": "definition",
+                        "text": "Body",
+                    }
+                ],
+            },
+            "created_at",
+        ),
+    ],
+    ids=["habit_completion", "user", "curriculum_content"],
+)
+def test_a_reader_outside_the_class_map_leaves_the_callers_dict_as_it_was(
+    reader: Any,  # boundary: three unrelated classes that share only ``from_dict``
+    payload: dict[str, Any],
+    parsed_field: str,
+) -> None:
+    held = dict(payload)
+    frozen = copy.deepcopy(payload)
+
+    read = reader.from_dict(payload)
+
+    assert isinstance(getattr(read, parsed_field), datetime)
+    assert payload.keys() == held.keys()
+    for key, value in held.items():
+        assert payload[key] is value, f"{reader.__name__}.from_dict replaced the caller's {key!r}"
+    assert payload == frozen
+    assert json.dumps(payload)
 
 
 # ============================================================================

@@ -165,7 +165,7 @@ class PrincipleReflectionDTO:
 
         return dto_from_dict(
             cls,
-            dict(data),
+            data,
             enum_fields=enum_fields_for("alignment_level", "trigger_type"),
             date_fields=["reflection_date"],
             datetime_fields=["created_at", "updated_at"],
