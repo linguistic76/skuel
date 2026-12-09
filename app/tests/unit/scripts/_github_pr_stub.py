@@ -11,8 +11,13 @@ measured on PRs #1794 to #1799 (2026-12-09):
   and a check run by the app ``coderabbitai`` on the head.
 - The Codex review script posts a comment by a User whose first line is
   ``<!-- codex-cli-review head=<sha> base=<branch> merge-base=<sha> … -->``.
+  The repository is public: a comment's ``author_association`` says whether its
+  author is the owner, a member or a collaborator, or anyone else.
 - Kody's check run (app ``kody-ai``) concludes ``skipped`` when it was not
-  summoned and ``success`` when it ran clean; a clean run posts no review.
+  summoned and ``success`` when it ran clean; a clean run posts no review, and
+  it comments on the PR it was summoned on.
+- A retarget or a force push of the base branch is a ``base_ref_changed`` /
+  ``base_ref_force_pushed`` event on the PR's timeline.
 """
 
 from __future__ import annotations
@@ -47,6 +52,8 @@ case "$path" in
   repos/*/pulls/[0-9]*) file=pr.json ;;
   repos/*/issues/[0-9]*/comments) file=comments.json ;;
   repos/*/issues/[0-9]*/labels) file=labels.json ;;
+  repos/*/issues/[0-9]*/timeline) file=timeline.json ;;
+  repos/*/compare/*) file=compare.json ;;
   repos/*/commits/*/check-runs) file=check_runs.json ;;
   repos/*/commits/*/statuses) file=statuses.json ;;
   *) echo "gh stub: unexpected path: $path" >&2; exit 64 ;;
@@ -61,6 +68,7 @@ jq -r "$jq_arg" "$BIN/$file"
 
 class Comment(TypedDict):
     user: dict[str, str]
+    author_association: str
     body: str
 
 
@@ -69,7 +77,8 @@ class CheckRun(TypedDict):
     app: dict[str, str]
     status: str
     conclusion: str | None
-    started_at: str
+    started_at: str | None
+    completed_at: str | None
 
 
 class Review(TypedDict):
@@ -78,24 +87,42 @@ class Review(TypedDict):
     commit_id: str
 
 
-def user_comment(body: str, login: str = "someone") -> Comment:
-    return {"user": {"login": login, "type": "User"}, "body": body}
+def user_comment(body: str, login: str = "someone", association: str = "OWNER") -> Comment:
+    return {
+        "user": {"login": login, "type": "User"},
+        "author_association": association,
+        "body": body,
+    }
 
 
 def bot_comment(body: str, login: str) -> Comment:
-    return {"user": {"login": login, "type": "Bot"}, "body": body}
+    return {"user": {"login": login, "type": "Bot"}, "author_association": "NONE", "body": body}
 
 
-def codex_verdict_body(head: str = HEAD, base: str = "main", verdict: str = "clean") -> str:
+def codex_verdict_body(
+    head: str = HEAD, base: str = "main", verdict: str = "clean", merge_base: str = MERGE_BASE
+) -> str:
     return (
-        f"<!-- codex-cli-review head={head} base={base} merge-base={MERGE_BASE}"
+        f"<!-- codex-cli-review head={head} base={base} merge-base={merge_base}"
         f" model=gpt-6.2-astra effort=max verdict={verdict} findings=0 digest=0123456789abcdef -->\n"
         "**Codex review:** clean\n"
     )
 
 
-def codex_verdict(head: str = HEAD, base: str = "main") -> Comment:
-    return user_comment(codex_verdict_body(head, base))
+def codex_verdict(
+    head: str = HEAD,
+    base: str = "main",
+    *,
+    merge_base: str = MERGE_BASE,
+    association: str = "OWNER",
+) -> Comment:
+    return user_comment(
+        codex_verdict_body(head, base, merge_base=merge_base), association=association
+    )
+
+
+def kody_comment() -> Comment:
+    return bot_comment("Kody Review Complete", "kody-ai[bot]")
 
 
 def coderabbit_summary_body(covered: str = HEAD, kind: str = "reviewed") -> str:
@@ -132,7 +159,8 @@ def check_run(
     *,
     status: str = "completed",
     name: str | None = None,
-    started_minutes_ago: int = 10,
+    started_minutes_ago: int | None = 10,
+    completed_minutes_ago: int = 1,
 ) -> CheckRun:
     names = {"coderabbitai": "CodeRabbit", "kody-ai": "Kody Code Review"}
     return {
@@ -140,7 +168,8 @@ def check_run(
         "app": {"slug": slug},
         "status": status,
         "conclusion": conclusion,
-        "started_at": minutes_ago(started_minutes_ago),
+        "started_at": None if started_minutes_ago is None else minutes_ago(started_minutes_ago),
+        "completed_at": minutes_ago(completed_minutes_ago) if status == "completed" else None,
     }
 
 
@@ -148,19 +177,33 @@ def coderabbit_run(
     conclusion: str | None = "success",
     *,
     status: str = "completed",
-    started_minutes_ago: int = 10,
+    started_minutes_ago: int | None = 10,
+    completed_minutes_ago: int = 1,
 ) -> CheckRun:
     return check_run(
-        "coderabbitai", conclusion, status=status, started_minutes_ago=started_minutes_ago
+        "coderabbitai",
+        conclusion,
+        status=status,
+        started_minutes_ago=started_minutes_ago,
+        completed_minutes_ago=completed_minutes_ago,
     )
 
 
-def kody_run(conclusion: str | None = "skipped", *, status: str = "completed") -> CheckRun:
-    return check_run("kody-ai", conclusion, status=status)
+def kody_run(
+    conclusion: str | None = "skipped",
+    *,
+    status: str = "completed",
+    completed_minutes_ago: int = 1,
+) -> CheckRun:
+    return check_run(
+        "kody-ai", conclusion, status=status, completed_minutes_ago=completed_minutes_ago
+    )
 
 
-def ci_gate(conclusion: str | None = "success") -> CheckRun:
-    return check_run("github-actions", conclusion, name="CI Gate")
+def ci_gate(conclusion: str | None = "success", *, started_minutes_ago: int = 10) -> CheckRun:
+    return check_run(
+        "github-actions", conclusion, name="CI Gate", started_minutes_ago=started_minutes_ago
+    )
 
 
 def kody_review(state: str, commit_id: str = HEAD) -> Review:
@@ -177,6 +220,8 @@ def write_pull_request(
     reviews: list[Review] | None = None,
     labels: list[str] | None = None,
     gate: str | None = "success",
+    merge_base: str = MERGE_BASE,
+    base_changed_minutes_ago: int | None = None,
 ) -> None:
     """Install the stub and describe one PR: what each read of it answers."""
     bin_dir.mkdir(exist_ok=True)
@@ -191,6 +236,21 @@ def write_pull_request(
         "reviews.json": reviews or [],
         "labels.json": [{"name": name} for name in labels or []],
         "statuses.json": statuses,
+        "compare.json": {"merge_base_commit": {"sha": merge_base}},
+        "timeline.json": [
+            {"event": "committed"},
+            {"event": "labeled", "created_at": minutes_ago(9)},
+        ]
+        + (
+            []
+            if base_changed_minutes_ago is None
+            else [
+                {
+                    "event": "base_ref_force_pushed",
+                    "created_at": minutes_ago(base_changed_minutes_ago),
+                }
+            ]
+        ),
     }
     for name, value in files.items():
         (bin_dir / name).write_text(json.dumps(value))

@@ -5,9 +5,16 @@
 # the PR has now. This script reads the PR and reports, for each reviewer,
 # whether its review of that head is on it. It reads; it writes nothing.
 #
-#   codex       The verdict comment request_codex_review.sh posts: a comment by
-#               a User whose first line is
-#               `<!-- codex-cli-review head=<head> base=<base> …`.
+# A review is of one diff: a head, from a merge base, on a base branch. So each
+# reviewer's evidence is held to the diff the PR has now, as far as what the
+# reviewer leaves on GitHub allows.
+#
+#   codex       The verdict comment request_codex_review.sh posts: a comment
+#               whose first line is `<!-- codex-cli-review head=<head>
+#               base=<base> merge-base=<GitHub's merge base of the two> …`, by
+#               a User who is the repository's owner, a member or a
+#               collaborator. The repository is public: anyone may comment, so
+#               a comment by anyone else is not a verdict.
 #   coderabbit  Both of: its summary comment (by `coderabbitai[bot]`, a Bot,
 #               edited in place on each push) names the head as covered — the
 #               marker `final_review_risk_coverage:{…,"coveredCommitId":"<head>",
@@ -16,17 +23,22 @@
 #               the check, a rate-limited or failed one ends it `neutral`, and
 #               the comment keeps the last head it covered. CodeRabbit documents
 #               no marker, so this one is read strictly: a comment in any other
-#               shape is `none`, never a guess.
+#               shape is `none`, never a guess. Its marker names no base, so
+#               the check run must also have ended after the PR's last change
+#               of base (a retarget, or a force push of the base branch).
 #   kody        Reviews only when summoned. A review object by `kody-ai[bot]`
-#               on the head, or its check run on the head concluding `success`
-#               (a clean Kody run posts no review object).
+#               on the head; or, since a clean Kody run posts no review object,
+#               its check run on the head concluding `success` after the PR's
+#               last change of base, with a comment of its own on this PR (a
+#               check run belongs to the commit, which two PRs can share).
 #
 # Usage:
 #   scripts/review_evidence.sh <pr-number> <head-sha> <base-branch>
 #
 # Output: one line per reviewer, tab-separated — <reviewer> <state> <detail>.
 #   read      its review of this head is on the PR
-#   running   its check run on this head has not concluded (detail: started_at)
+#   running   its check run on this head has not concluded (detail: when the
+#             head's first check run started — the push, to within seconds)
 #   blocking  kody only: its latest review is CHANGES_REQUESTED
 #   none      no review of this head (detail: what was found instead)
 #
@@ -68,28 +80,48 @@ trap 'rm -rf "$WORK"' EXIT
 # Each read lands in a file as a stream of one-line JSON objects (comment
 # bodies are too large to pass as arguments); an empty stream is no rows.
 gh_read api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
-  --jq '.[] | {login: .user.login, type: .user.type, body: .body} | tojson' > "$WORK/comments" \
+  --jq '.[] | {login: .user.login, type: .user.type, association: .author_association, body: .body} | tojson' > "$WORK/comments" \
   || { echo "✗ could not read PR #$PR's comments" >&2; exit 1; }
 gh_read api --paginate "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100" \
-  --jq '.check_runs[] | {slug: .app.slug, status: .status, conclusion: .conclusion, started_at: .started_at} | tojson' > "$WORK/runs" \
+  --jq '.check_runs[] | {slug: .app.slug, status: .status, conclusion: .conclusion, started_at: .started_at, completed_at: .completed_at} | tojson' > "$WORK/runs" \
   || { echo "✗ could not read the check runs on ${HEAD_SHA:0:8}" >&2; exit 1; }
+# When the PR's base last changed: a retarget, or a force push of its base.
+gh_read api --paginate "repos/$REPO/issues/$PR/timeline?per_page=100" \
+  --jq '.[] | select(.event == "base_ref_changed" or .event == "base_ref_force_pushed") | {at: .created_at} | tojson' > "$WORK/rebased" \
+  || { echo "✗ could not read PR #$PR's timeline" >&2; exit 1; }
+MERGE_BASE=$(gh_read api "repos/$REPO/compare/$BASE...$HEAD_SHA" --jq '.merge_base_commit.sha') \
+  && [[ "$MERGE_BASE" =~ ^[0-9a-f]{40}$ ]] \
+  || { echo "✗ could not read the merge base of $BASE and ${HEAD_SHA:0:8}" >&2; exit 1; }
 gh_read api --paginate "repos/$REPO/pulls/$PR/reviews?per_page=100" \
   --jq '.[] | {login: .user.login, state: .state, commit_id: .commit_id} | tojson' > "$WORK/reviews" \
   || { echo "✗ could not read PR #$PR's reviews" >&2; exit 1; }
 
 REPORT=$(jq -r -n \
   --arg head "$HEAD_SHA" \
-  --arg verdict "<!-- codex-cli-review head=$HEAD_SHA base=$BASE " \
+  --arg verdict "<!-- codex-cli-review head=$HEAD_SHA base=$BASE merge-base=$MERGE_BASE " \
   --slurpfile comments "$WORK/comments" \
   --slurpfile runs "$WORK/runs" \
+  --slurpfile rebased "$WORK/rebased" \
   --slurpfile reviews "$WORK/reviews" '
   def short: .[0:8];
   def last_run($slug): [$runs[] | select(.slug == $slug)] | sort_by(.started_at // "") | last;
+  # A wait on a running review is counted from the push, which a restarted or
+  # late review does not move: the first check run on the head started then.
+  def pushed_at: ([$runs[].started_at | select(type == "string")] | min) // "";
+  # A passed check run counts for the diff the PR has now only when it ended
+  # after the base last changed (ISO-8601 UTC stamps compare as strings).
+  ([$rebased[].at] | max) as $base_changed
+  | def passed_on_this_base: . != null and .conclusion == "success"
+      and ($base_changed == null or ((.completed_at // "") > $base_changed));
+  def stale_note: if . != null and .conclusion == "success" and (passed_on_this_base | not)
+      then " (before the base changed)" else "" end;
 
   def codex_row:
-    if ([$comments[] | select(.type == "User" and (.body | startswith($verdict)))] | length) > 0
+    if ([$comments[] | select(.type == "User"
+          and (.association == "OWNER" or .association == "MEMBER" or .association == "COLLABORATOR")
+          and (.body | startswith($verdict)))] | length) > 0
     then ["codex", "read", "verdict comment for \($head | short)"]
-    else ["codex", "none", "no verdict comment for \($head | short) against this base"] end;
+    else ["codex", "none", "no verdict comment for \($head | short) against this base and merge base"] end;
 
   def coderabbit_row:
     [$comments[] | select(.login == "coderabbitai[bot]" and .type == "Bot") | .body
@@ -99,13 +131,13 @@ REPORT=$(jq -r -n \
      | select(type == "string")] as $covered
     | last_run("coderabbitai") as $run
     | if $run != null and $run.status != "completed" then
-        ["coderabbit", "running", ($run.started_at // "")]
-      elif ($covered | index($head)) != null and $run != null and $run.conclusion == "success" then
+        ["coderabbit", "running", pushed_at]
+      elif ($covered | index($head)) != null and ($run | passed_on_this_base) then
         ["coderabbit", "read", "summary comment covers \($head | short); check run success"]
       else
         ["coderabbit", "none",
          (if $run == null then "no check run on \($head | short)"
-          else "check run \($run.conclusion // "unconcluded")" end)
+          else "check run \($run.conclusion // "unconcluded")\($run | stale_note)" end)
          + "; "
          + (if ($covered | length) == 0 then "no coverage marker on the PR"
             elif ($covered | index($head)) != null then "summary comment covers \($head | short)"
@@ -121,8 +153,9 @@ REPORT=$(jq -r -n \
       elif ($here | length) > 0 then
         ["kody", "read", "review \($here | last | .state) on \($head | short)"]
       elif $run != null and $run.status != "completed" then
-        ["kody", "running", ($run.started_at // "")]
-      elif $run != null and $run.conclusion == "success" then
+        ["kody", "running", pushed_at]
+      elif ($run | passed_on_this_base)
+           and ([$comments[] | select(.login == "kody-ai[bot]" and .type == "Bot")] | length) > 0 then
         ["kody", "read", "check run success on \($head | short) (a clean run posts no review)"]
       else
         ["kody", "none", "not summoned on \($head | short)"]

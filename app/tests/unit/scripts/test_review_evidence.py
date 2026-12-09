@@ -30,11 +30,13 @@ from tests.unit.scripts._github_pr_stub import (
     HEAD,
     OLDER_HEAD,
     bot_comment,
+    ci_gate,
     coderabbit_run,
     coderabbit_summary,
     coderabbit_summary_body,
     codex_verdict,
     codex_verdict_body,
+    kody_comment,
     kody_review,
     kody_run,
     user_comment,
@@ -82,6 +84,34 @@ class TestCodex:
         self, tmp_path: Path, head: str, base: str
     ) -> None:
         write_pull_request(tmp_path / "bin", comments=[codex_verdict(head, base)])
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["codex"][0] == "none"
+
+    def test_a_verdict_from_another_merge_base_is_not(self, tmp_path: Path) -> None:
+        # The base branch was rewritten under its name: the same head and base
+        # name, another diff.
+        write_pull_request(tmp_path / "bin", comments=[codex_verdict(merge_base="d" * 40)])
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["codex"] == (
+            "none",
+            f"no verdict comment for {HEAD[:8]} against this base and merge base",
+        )
+
+    @pytest.mark.parametrize("association", ["MEMBER", "COLLABORATOR"])
+    def test_a_verdict_by_a_member_or_collaborator_is_a_read(
+        self, tmp_path: Path, association: str
+    ) -> None:
+        write_pull_request(tmp_path / "bin", comments=[codex_verdict(association=association)])
+        code, rows, _ = evidence(tmp_path)
+        assert code == 0
+        assert rows["codex"][0] == "read"
+
+    @pytest.mark.parametrize("association", ["NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR"])
+    def test_a_verdict_by_anyone_else_is_not(self, tmp_path: Path, association: str) -> None:
+        # The repository is public: anyone may comment, and write the marker.
+        write_pull_request(tmp_path / "bin", comments=[codex_verdict(association=association)])
         code, rows, _ = evidence(tmp_path)
         assert code == 5
         assert rows["codex"][0] == "none"
@@ -166,6 +196,54 @@ class TestCodeRabbit:
         assert state == "running"
         assert started.endswith("Z")
 
+    def test_a_running_review_is_timed_from_the_head_s_first_check(self, tmp_path: Path) -> None:
+        # A review restarted, or started late, does not move the push.
+        first = ci_gate(started_minutes_ago=40)
+        write_pull_request(
+            tmp_path / "bin",
+            check_runs=[
+                first,
+                coderabbit_run("neutral", started_minutes_ago=39),
+                coderabbit_run(None, status="in_progress", started_minutes_ago=2),
+            ],
+        )
+        _, rows, _ = evidence(tmp_path)
+        assert rows["coderabbit"] == ("running", first["started_at"])
+
+    def test_a_running_review_with_no_start_on_record_says_so(self, tmp_path: Path) -> None:
+        write_pull_request(
+            tmp_path / "bin",
+            check_runs=[coderabbit_run(None, status="queued", started_minutes_ago=None)],
+        )
+        _, rows, _ = evidence(tmp_path)
+        assert rows["coderabbit"] == ("running", "")
+
+    def test_a_check_that_passed_before_the_base_changed_is_not_a_read(
+        self, tmp_path: Path
+    ) -> None:
+        # Its marker names no base: a retarget or a rewritten base is another diff.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[coderabbit_run(completed_minutes_ago=20)],
+            base_changed_minutes_ago=5,
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["coderabbit"][0] == "none"
+        assert "check run success (before the base changed)" in rows["coderabbit"][1]
+
+    def test_a_check_that_passed_after_the_base_changed_is_a_read(self, tmp_path: Path) -> None:
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[coderabbit_run(completed_minutes_ago=2)],
+            base_changed_minutes_ago=5,
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 0
+        assert rows["coderabbit"][0] == "read"
+
     def test_the_latest_check_run_on_the_head_decides(self, tmp_path: Path) -> None:
         write_pull_request(
             tmp_path / "bin",
@@ -240,10 +318,34 @@ class TestKody:
         assert rows["kody"][0] == "none"
 
     def test_a_clean_run_on_the_head_is_a_read(self, tmp_path: Path) -> None:
-        write_pull_request(tmp_path / "bin", check_runs=[kody_run("success")])
+        write_pull_request(
+            tmp_path / "bin", comments=[kody_comment()], check_runs=[kody_run("success")]
+        )
         code, rows, _ = evidence(tmp_path)
         assert code == 0
         assert rows["kody"][0] == "read"
+
+    def test_a_clean_run_with_no_comment_of_its_own_on_this_pr_is_not(self, tmp_path: Path) -> None:
+        # A check run belongs to the commit, and two PRs can share a commit.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[user_comment("Kody Review Complete", "kody-ai[bot]")],
+            check_runs=[kody_run("success")],
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["kody"][0] == "none"
+
+    def test_a_clean_run_from_before_the_base_changed_is_not(self, tmp_path: Path) -> None:
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[kody_comment()],
+            check_runs=[kody_run("success", completed_minutes_ago=20)],
+            base_changed_minutes_ago=5,
+        )
+        code, rows, _ = evidence(tmp_path)
+        assert code == 5
+        assert rows["kody"][0] == "none"
 
     def test_a_review_on_the_head_is_a_read(self, tmp_path: Path) -> None:
         write_pull_request(tmp_path / "bin", reviews=[kody_review("COMMENTED")])
@@ -276,7 +378,10 @@ class TestReads:
         assert {state for state, _ in rows.values()} == {"none"}
         assert set(rows) == {"codex", "coderabbit", "kody"}
 
-    @pytest.mark.parametrize("file", ["comments.json", "check_runs.json", "reviews.json"])
+    @pytest.mark.parametrize(
+        "file",
+        ["comments.json", "check_runs.json", "reviews.json", "timeline.json", "compare.json"],
+    )
     def test_a_failed_read_is_exit_1_not_no_review(self, tmp_path: Path, file: str) -> None:
         write_pull_request(
             tmp_path / "bin", comments=[codex_verdict()], check_runs=[coderabbit_run()]

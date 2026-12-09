@@ -240,9 +240,13 @@ changes and every feature that proposes or pushes a commit.
   `skipped`, a rate-limited or failed one `neutral`. It is not a required check.
 - **Whether it has read a head** is `app/scripts/review_evidence.sh <PR#> <head-sha>
   <base>`: `read` only when the summary comment, by the bot's own account, marks that
-  head as covered and the check run on it concluded `success`. The marker it reads is
-  not documented by CodeRabbit, so the script is strict: a comment in another shape is
-  `none`, and the fix is to the script.
+  head as covered and the check run on it concluded `success`, after the PR's last
+  change of base (its marker names no base; after a retarget, ask it for a full
+  review). The marker it reads is not documented by CodeRabbit, so the script is
+  strict: a comment in another shape is `none`, and the fix is to the script.
+- **A PR that changes `.coderabbit.yaml` is reviewed under its own version of it.** A
+  path filter or a switched-off review in that diff changes what the "read" was; read
+  the file's diff on such a PR as part of considering the review.
 - **Asking for a review it has not run** (a paused PR, a push it skipped): a comment
   that is only its command — `@coderabbitai review` (the commits since its last review)
   or `@coderabbitai full review`. `@coderabbitai configuration` prints the resolved
@@ -289,8 +293,12 @@ base changed) auto-removes the label**, so a changed diff must be re-considered.
 `app/scripts/review_evidence.sh` and refuses (exit 5, nothing labeled) unless one of
 the reviewers has read the head it is told: a Codex verdict comment for that head and
 base, CodeRabbit's summary covering it with its check run concluded `success`, or a
-summoned Kody's verdict on it. It prints which. A hand-applied label skips that check
-and the race handling both — never apply one.
+summoned Kody's verdict on it. It prints which. A review is of one diff, so each is
+held to the diff the PR has now: the Codex comment must name GitHub's merge base of the
+head and base, and be by the repository's owner, a member or a collaborator (the
+repository is public, and anyone may write a comment); CodeRabbit's and Kody's check
+runs must have ended after the PR's last change of base. A hand-applied label skips
+that check and the race handling both — never apply one.
 
 **Every reviewer is advisory** — the gate requires a review was *considered*, never
 that it was *agreed with*. Claude (the LLM) arbitrates what's actually true. To clear it:

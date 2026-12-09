@@ -7,9 +7,10 @@
 #
 # WHAT IT REQUIRES: a review of the head it is told, on the PR. It asks
 # review_evidence.sh, and refuses (exit 5, nothing labeled) unless one of the
-# reviewers has read that head: a Codex verdict comment for the head and base,
-# CodeRabbit's summary comment covering the head with its check run concluded
-# `success`, or a summoned Kody's verdict on the head. It prints which. Whether
+# reviewers has read that head: a Codex verdict comment for the head, base and
+# merge base, CodeRabbit's summary comment covering the head with its check run
+# concluded `success`, or a summoned Kody's verdict on the head (the exact
+# evidence is review_evidence.sh's header). It prints which. Whether
 # each finding was answered is the consideration note's business, not this
 # script's.
 #

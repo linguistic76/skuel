@@ -72,6 +72,7 @@ from tests.unit.scripts._github_pr_stub import (
     coderabbit_run,
     coderabbit_summary_body,
     codex_verdict_body,
+    minutes_ago,
 )
 
 APP_ROOT = Path(__file__).resolve().parents[3]
@@ -341,10 +342,11 @@ elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/comments ]]; then
       n=$(basename "$post" .md)
       login=someone
       [[ -f "$BIN/posts/$n.login" ]] && login=$(<"$BIN/posts/$n.login")
-      kind=User
-      [[ "$login" == *"[bot]" ]] && kind=Bot
-      jq -n --rawfile body "$post" --arg u "https://example.invalid/comment/$n" --arg l "$login" --arg k "$kind" \
-        '{body: $body, html_url: $u, user: {login: $l, type: $k}}'
+      kind=User assoc=OWNER
+      [[ "$login" == *"[bot]" ]] && kind=Bot assoc=NONE
+      [[ -f "$BIN/posts/$n.assoc" ]] && assoc=$(<"$BIN/posts/$n.assoc")
+      jq -n --rawfile body "$post" --arg u "https://example.invalid/comment/$n" --arg l "$login" --arg k "$kind" --arg a "$assoc" \
+        '{body: $body, html_url: $u, user: {login: $l, type: $k}, author_association: $a}'
     done | jq -s . | jq -r "$jq_arg"
   fi
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/commits/[0-9a-f]+/check-runs ]]; then
@@ -353,6 +355,8 @@ elif [[ "$path" =~ ^repos/[^/]+/[^/]+/commits/[0-9a-f]+/check-runs ]]; then
   if [[ -f "$BIN/check_runs.json" ]]; then jq -r "$jq_arg" "$BIN/check_runs.json"; fi
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/pulls/[0-9]+/reviews ]]; then
   :
+elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/timeline ]]; then
+  if [[ -f "$BIN/timeline.json" ]]; then jq -r "$jq_arg" "$BIN/timeline.json"; fi
 elif [[ "$path" =~ ^repos/[^/]+/[^/]+/issues/[0-9]+/labels$ ]]; then
   if [[ -n "$field" ]]; then echo codex-considered > "$BIN/labels"; echo codex-considered
   else cat "$BIN/labels" 2>/dev/null; fi
@@ -502,13 +506,22 @@ class Rig:
             env=self.env(REVIEW_EVIDENCE_RETRY_PAUSE="0"),
         )
 
-    def comment(self, body: str, login: str = "someone") -> None:
-        """Put a comment on the PR as GitHub holds one: by a User, or a "[bot]" account."""
+    def comment(self, body: str, login: str = "someone", association: str | None = None) -> None:
+        """Put a comment on the PR as GitHub holds one: by a User, or a "[bot]" account.
+
+        A User is the repository's owner unless ``association`` says otherwise.
+        """
         posts = self.bin / "posts"
         posts.mkdir(exist_ok=True)
         n = len(list(posts.glob("*.md"))) + 1
         (posts / f"{n}.md").write_text(body)
         (posts / f"{n}.login").write_text(login)
+        if association:
+            (posts / f"{n}.assoc").write_text(association)
+
+    def codex_verdict(self, head: str | None = None) -> str:
+        """A Codex verdict comment's body for the PR's diff, or for another head."""
+        return codex_verdict_body(head or self.pr_head, merge_base=self.base_sha)
 
     def coderabbit_reviewed(self, covered: str, conclusion: str | None = "success") -> None:
         """CodeRabbit's summary comment covering ``covered`` and its check run on the head."""
@@ -1446,16 +1459,44 @@ class TestTheLabelNeedsAReviewOfTheHead:
         assert not rig.labeled()
 
     def test_a_codex_verdict_for_the_head_is_labeled(self, rig: Rig) -> None:
-        rig.comment(codex_verdict_body(rig.pr_head))
+        rig.comment(rig.codex_verdict())
         result = rig.applier("15", rig.pr_head, "main")
         assert result.returncode == 0, result.stdout + result.stderr
         assert f"{rig.pr_head[:8]} read by: codex" in result.stdout
         assert rig.labeled()
 
     def test_a_codex_verdict_for_an_older_head_is_not_labeled(self, rig: Rig) -> None:
-        rig.comment(codex_verdict_body("e" * 40))
+        rig.comment(rig.codex_verdict("e" * 40))
         result = rig.applier("15", rig.pr_head, "main")
         assert result.returncode == 5, result.stdout + result.stderr
+        assert not rig.labeled()
+
+    def test_a_codex_verdict_from_another_merge_base_is_not_labeled(self, rig: Rig) -> None:
+        # The base branch was rewritten under its name: same head, same base
+        # name, another diff. The review script reviews it again; so the label waits.
+        rig.comment(codex_verdict_body(rig.pr_head, merge_base="d" * 40))
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 5, result.stdout + result.stderr
+        assert "merge base" in result.stderr
+        assert not rig.labeled()
+
+    @pytest.mark.parametrize("association", ["NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR"])
+    def test_a_verdict_comment_by_someone_outside_the_repository_is_not_labeled(
+        self, rig: Rig, association: str
+    ) -> None:
+        # The repository is public: anyone may comment, and write the marker.
+        rig.comment(rig.codex_verdict(), "passer-by", association)
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 5, result.stdout + result.stderr
+        assert not rig.labeled()
+
+    def test_coderabbit_s_read_from_before_the_base_changed_is_not_labeled(self, rig: Rig) -> None:
+        rig.coderabbit_reviewed(rig.pr_head)
+        changed = [{"event": "base_ref_changed", "created_at": minutes_ago(0)}]
+        (rig.bin / "timeline.json").write_text(json.dumps(changed))
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 5, result.stdout + result.stderr
+        assert "before the base changed" in result.stderr
         assert not rig.labeled()
 
     def test_coderabbit_s_read_of_the_head_is_labeled_when_codex_gave_no_verdict(
@@ -1492,7 +1533,7 @@ class TestTheLabelNeedsAReviewOfTheHead:
         assert not rig.labeled()
 
     def test_a_failed_read_of_the_reviews_is_not_labeled(self, rig: Rig) -> None:
-        rig.comment(codex_verdict_body(rig.pr_head))
+        rig.comment(rig.codex_verdict())
         (rig.bin / "fail_evidence_read").write_text("")
         result = rig.applier("15", rig.pr_head, "main")
         assert result.returncode == 1, result.stdout + result.stderr

@@ -31,10 +31,12 @@ from tests.unit.scripts._github_pr_stub import (
     CheckRun,
     Comment,
     Review,
+    check_run,
     ci_gate,
     coderabbit_run,
     coderabbit_summary,
     codex_verdict,
+    kody_comment,
     kody_review,
     kody_run,
     write_pull_request,
@@ -66,6 +68,10 @@ def run_pre_merge(
     )
     if failing_read:
         (tmp_path / "bin" / f"fail.{failing_read}").write_text("")
+    return run_script(tmp_path)
+
+
+def run_script(tmp_path: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["bash", str(SCRIPT), "999"],
         capture_output=True,
@@ -125,7 +131,9 @@ class TestAReviewOfTheHead:
         assert "no reviewer has read this head" in result.stdout
 
     def test_a_summoned_kody_s_clean_run_is_a_review(self, tmp_path: Path) -> None:
-        result = run_pre_merge(tmp_path, check_runs=[kody_run("success")])
+        result = run_pre_merge(
+            tmp_path, comments=[kody_comment()], check_runs=[kody_run("success")]
+        )
         assert result.returncode == 0, result.stdout
         assert "read by: kody" in result.stdout
 
@@ -150,7 +158,39 @@ class TestTheSecondReviewer:
             labels=["codex-considered"],
         )
         assert result.returncode == 0, result.stdout
-        assert "has run past 30 minutes" in result.stdout
+        assert "still running 30 minutes after the push" in result.stdout
+
+    def test_a_restarted_review_does_not_restart_the_wait(self, tmp_path: Path) -> None:
+        """The wait is from the push: CI's first check on the head started then."""
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[codex_verdict()],
+            check_runs=[
+                ci_gate(started_minutes_ago=45),
+                coderabbit_run("neutral", started_minutes_ago=44),
+                coderabbit_run(None, status="in_progress", started_minutes_ago=2),
+            ],
+            labels=["codex-considered"],
+        )
+        result = run_script(tmp_path)
+        assert result.returncode == 0, result.stdout
+        assert "still running 30 minutes after the push" in result.stdout
+
+    def test_a_running_review_with_no_start_on_record_is_not_waited_on(
+        self, tmp_path: Path
+    ) -> None:
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[codex_verdict()],
+            check_runs=[
+                check_run("github-actions", "success", name="CI Gate", started_minutes_ago=None),
+                coderabbit_run(None, status="queued", started_minutes_ago=None),
+            ],
+            labels=["codex-considered"],
+        )
+        result = run_script(tmp_path)
+        assert result.returncode == 0, result.stdout
+        assert "when the head was pushed could not be read" in result.stdout
 
     @pytest.mark.parametrize("conclusion", ["neutral", "skipped"])
     def test_no_read_warns_and_does_not_block_what_codex_read(
