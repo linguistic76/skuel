@@ -103,6 +103,10 @@ async def test_get_subentities_propagates_backend_error(service: TasksCoreServic
     result = await service.get_subentities("task.1")
 
     assert result.is_error
+    err = result.expect_error()
+    assert err.category == ErrorCategory.DATABASE
+    assert err.code == "DB_GET_CHILDREN_RAW"
+    assert err.message == "boom"
 
 
 @pytest.mark.asyncio
@@ -166,7 +170,10 @@ async def test_get_entity_hierarchy_propagates_get_backend_error(
     result = await service.get_entity_hierarchy("task.1")
 
     assert result.is_error
-    assert result.expect_error().category == ErrorCategory.DATABASE
+    err = result.expect_error()
+    assert err.category == ErrorCategory.DATABASE
+    assert err.code == "DB_GET"
+    assert err.message == "boom"
     service.backend.get_hierarchy_raw.assert_not_awaited()
 
 
@@ -183,4 +190,7 @@ async def test_get_entity_hierarchy_propagates_hierarchy_raw_error(
     result = await service.get_entity_hierarchy("task.1")
 
     assert result.is_error
-    assert result.expect_error().category == ErrorCategory.DATABASE
+    err = result.expect_error()
+    assert err.category == ErrorCategory.DATABASE
+    assert err.code == "DB_GET_HIERARCHY_RAW"
+    assert err.message == "boom"
