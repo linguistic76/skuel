@@ -45,13 +45,15 @@ already marked completed (P2).
 """
 
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from unittest.mock import create_autospec
 
 import pytest
+from neo4j.exceptions import ServiceUnavailable
 
 from core.models.choice.choice import Choice
-from core.models.enums import Domain, EntityStatus, PrincipleStrength
+from core.models.enums import AnalyticsDomain, Domain, EntityStatus, PrincipleStrength
 from core.models.event.event import Event
 from core.models.goal.goal import Goal
 from core.models.habit.habit import Habit
@@ -62,6 +64,7 @@ from core.models.task.task import Task
 from core.ports.analytics_protocols import AnalyticsMetricsOperations
 from core.services.analytics.analytics_aggregation_service import AnalyticsAggregationService
 from core.services.analytics.analytics_metrics_service import AnalyticsMetricsService
+from core.services.analytics_service import AnalyticsService
 from core.services.lp_service import LpService
 from core.services.user_progress_service import UserProgressService
 from core.utils.result_simplified import Errors, Result
@@ -766,3 +769,185 @@ class TestCurriculumMetricsFailures:
             "lp_title": "lp.b",
             "progress": 0.99,
         }
+
+
+class _FailingDomainService:
+    """Stub domain facade whose range read fails with a database error."""
+
+    def __init__(self, message: str = "range read failed") -> None:
+        self._message = message
+
+    async def get_user_items_in_range(
+        self,
+        user_uid: str,
+        start_date: date,
+        end_date: date,
+        include_completed: bool = False,
+        date_field: Any = None,
+    ) -> Result[list[Any]]:
+        return Result.fail(
+            Errors.database(operation="get_user_items_in_range", message=self._message)
+        )
+
+
+class _FailingCompletedGoalsService:
+    """Stub goals facade: active range read succeeds, completed range read fails."""
+
+    def __init__(self, active_goals: list[Goal]) -> None:
+        self._active_goals = active_goals
+
+    async def get_user_items_in_range(
+        self,
+        user_uid: str,
+        start_date: date,
+        end_date: date,
+        include_completed: bool = False,
+        date_field: Any = None,
+    ) -> Result[list[Goal]]:
+        if include_completed:
+            return Result.fail(
+                Errors.database(
+                    operation="get_user_items_in_range", message="completed goals read failed"
+                )
+            )
+        return Result.ok(list(self._active_goals))
+
+
+class _FailingJournalBackend:
+    """Stub cross-domain backend whose journal range read fails."""
+
+    def __init__(self, *, raise_exc: Exception | None = None) -> None:
+        self._raise_exc = raise_exc
+
+    async def get_journal_entries_in_range(
+        self, user_uid: str, start_datetime: str, end_datetime: str
+    ) -> Result[list[dict[str, Any]]]:
+        if self._raise_exc is not None:
+            raise self._raise_exc
+        return Result.fail(
+            Errors.database(operation="get_journal_entries_in_range", message="journal read failed")
+        )
+
+
+_LAYER1_METHODS: list[tuple[str, str, str]] = [
+    ("tasks_service", "calculate_task_metrics", "total_count"),
+    ("habits_service", "calculate_habit_metrics", "total_active"),
+    ("goals_service", "calculate_goal_metrics", "total_active"),
+    ("events_service", "calculate_event_metrics", "total_count"),
+    ("choices_service", "calculate_choice_metrics", "total_choices"),
+    ("principle_service", "calculate_principle_metrics", "total_principles"),
+]
+
+
+@pytest.mark.asyncio
+class TestRangeReadFailuresPropagate:
+    """A failed range read or unavailable service fails the metric instead of reporting zeros."""
+
+    @pytest.mark.parametrize(("kwarg", "method_name", "_zero_key"), _LAYER1_METHODS)
+    async def test_layer1_range_read_error_propagates(
+        self, kwarg: str, method_name: str, _zero_key: str
+    ) -> None:
+        service = AnalyticsMetricsService(**{kwarg: _FailingDomainService("unreadable node")})
+
+        result = await getattr(service, method_name)(USER, START_DATE, END_DATE)
+
+        assert result.is_error
+        assert result.expect_error().message == "unreadable node"
+
+    @pytest.mark.parametrize(("kwarg", "method_name", "zero_key"), _LAYER1_METHODS)
+    async def test_layer1_empty_range_still_returns_zero_metrics(
+        self, kwarg: str, method_name: str, zero_key: str
+    ) -> None:
+        service = AnalyticsMetricsService(**{kwarg: _StubDomainService([])})
+
+        result = await getattr(service, method_name)(USER, START_DATE, END_DATE)
+
+        assert result.is_ok
+        assert result.value[zero_key] == 0
+
+    @pytest.mark.parametrize(("_kwarg", "method_name", "_zero_key"), _LAYER1_METHODS)
+    async def test_unwired_layer1_service_fails_the_metric(
+        self, _kwarg: str, method_name: str, _zero_key: str
+    ) -> None:
+        service = AnalyticsMetricsService()
+
+        result = await getattr(service, method_name)(USER, START_DATE, END_DATE)
+
+        assert result.is_error
+
+    async def test_goal_completed_range_read_error_propagates(self) -> None:
+        active = [Goal(uid="g1", title="Active goal", user_uid=USER, status=EntityStatus.ACTIVE)]
+        service = AnalyticsMetricsService(goals_service=_FailingCompletedGoalsService(active))
+
+        result = await service.calculate_goal_metrics(USER, START_DATE, END_DATE)
+
+        assert result.is_error
+        assert result.expect_error().message == "completed goals read failed"
+
+    async def test_journal_range_read_error_propagates(self) -> None:
+        service = AnalyticsMetricsService(
+            content_enrichment=object(),
+            cross_domain_backend=_FailingJournalBackend(),
+        )
+
+        result = await service.calculate_journal_metrics(USER, START_DATE, END_DATE)
+
+        assert result.is_error
+        assert result.expect_error().message == "journal read failed"
+
+    async def test_journal_neo4j_exception_propagates(self) -> None:
+        service = AnalyticsMetricsService(
+            content_enrichment=object(),
+            cross_domain_backend=_FailingJournalBackend(raise_exc=ServiceUnavailable("neo4j down")),
+        )
+
+        result = await service.calculate_journal_metrics(USER, START_DATE, END_DATE)
+
+        assert result.is_error
+        assert "neo4j down" in result.expect_error().message
+
+    async def test_journal_unwired_cross_domain_backend_fails_the_metric(self) -> None:
+        service = AnalyticsMetricsService(content_enrichment=object(), cross_domain_backend=None)
+
+        result = await service.calculate_journal_metrics(USER, START_DATE, END_DATE)
+
+        assert result.is_error
+
+    async def test_journal_empty_range_still_returns_zero_metrics(self) -> None:
+        service = AnalyticsMetricsService(
+            content_enrichment=object(),
+            cross_domain_backend=_StubCrossDomainBackend([]),
+        )
+
+        result = await service.calculate_journal_metrics(USER, START_DATE, END_DATE)
+
+        assert result.is_ok
+        assert result.value["total_entries"] == 0
+
+    async def test_failed_layer1_domain_degrades_to_empty_dict_in_weekly_summary(
+        self, metrics: AnalyticsMetricsService, aggregation: AnalyticsAggregationService
+    ) -> None:
+        metrics.principles = _FailingDomainService("corrupt principle node")
+
+        summary = await aggregation.aggregate_weekly_life_summary(USER, START_DATE, END_DATE)
+
+        assert summary["layer_1_activities"]["principles"] == {}
+        assert summary["layer_1_activities"]["tasks"]["total_count"] == 2
+        # Average over the 5 surviving domains: (20 + 45 + 20 + 3 + 25) / 5 = 22.6
+        assert summary["total_activity_score"] == 22.6
+
+    async def test_generate_report_fails_and_writes_no_file_on_range_read_error(
+        self, tmp_path: Path
+    ) -> None:
+        analytics_service = AnalyticsService(
+            principle_service=_FailingDomainService("unreadable principle"),
+            report_dir=tmp_path,
+        )
+
+        result = await analytics_service.generate_report(
+            USER, AnalyticsDomain.PRINCIPLES, START_DATE, END_DATE
+        )
+
+        assert result.is_error
+        assert result.expect_error().message == "unreadable principle"
+        assert list(tmp_path.rglob("*.md")) == []

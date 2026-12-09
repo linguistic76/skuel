@@ -174,7 +174,10 @@ class AnalyticsMetricsService:
             include_completed=True,  # Include all statuses for reporting
         )
 
-        if tasks_result.is_error or not tasks_result.value:
+        if tasks_result.is_error:
+            return Result.fail(tasks_result)
+
+        if not tasks_result.value:
             return Result.ok(
                 {
                     "total_count": 0,
@@ -260,7 +263,10 @@ class AnalyticsMetricsService:
             include_completed=False,  # Exclude archived habits
         )
 
-        if habits_result.is_error or not habits_result.value:
+        if habits_result.is_error:
+            return Result.fail(habits_result)
+
+        if not habits_result.value:
             return Result.ok(
                 {
                     "total_active": 0,
@@ -324,7 +330,10 @@ class AnalyticsMetricsService:
             include_completed=False,  # Exclude completed/abandoned
         )
 
-        if goals_result.is_error or not goals_result.value:
+        if goals_result.is_error:
+            return Result.fail(goals_result)
+
+        if not goals_result.value:
             return Result.ok(
                 {
                     "total_active": 0,
@@ -363,14 +372,12 @@ class AnalyticsMetricsService:
             include_completed=True,  # Include all statuses
         )
 
-        # Count completed goals
-        completed_count = 0
-        if completed_goals_result.is_ok and completed_goals_result.value:
-            from core.models.enums import EntityStatus
+        if completed_goals_result.is_error:
+            return Result.fail(completed_goals_result)
 
-            completed_count = sum(
-                1 for g in completed_goals_result.value if g.status == EntityStatus.COMPLETED
-            )
+        completed_count = sum(
+            1 for g in (completed_goals_result.value or []) if g.status == EntityStatus.COMPLETED
+        )
 
         # Calculate completion rate
         total_goals = len(goals) + completed_count
@@ -415,7 +422,10 @@ class AnalyticsMetricsService:
             include_completed=True,  # Include all statuses for reporting
         )
 
-        if events_result.is_error or not events_result.value:
+        if events_result.is_error:
+            return Result.fail(events_result)
+
+        if not events_result.value:
             return Result.ok(
                 {
                     "total_count": 0,
@@ -491,13 +501,10 @@ class AnalyticsMetricsService:
         Note: Choices don't use date filtering (decision points in time).
         """
         if not self.choices:
-            return Result.ok(
-                {
-                    "total_choices": 0,
-                    "choices_by_domain": {},
-                    "decision_quality_avg": 0.0,
-                    "choices_reviewed_count": 0,
-                }
+            return Result.fail(
+                Errors.system(
+                    message="Choices service not available", operation="calculate_choice_metrics"
+                )
             )
 
         # Use unified API - dates ignored for choices
@@ -508,7 +515,10 @@ class AnalyticsMetricsService:
             include_completed=True,  # Include all statuses for reporting
         )
 
-        if choices_result.is_error or not choices_result.value:
+        if choices_result.is_error:
+            return Result.fail(choices_result)
+
+        if not choices_result.value:
             return Result.ok(
                 {
                     "total_choices": 0,
@@ -565,14 +575,11 @@ class AnalyticsMetricsService:
         Note: Principles are timeless values (no date filtering).
         """
         if not self.principles:
-            return Result.ok(
-                {
-                    "total_principles": 0,
-                    "active_principles": 0,
-                    "avg_strength": 0.0,
-                    "principles_by_category": {},
-                    "alignment_score": 0.0,
-                }
+            return Result.fail(
+                Errors.system(
+                    message="Principles service not available",
+                    operation="calculate_principle_metrics",
+                )
             )
 
         # Use unified API - dates ignored for principles
@@ -583,7 +590,10 @@ class AnalyticsMetricsService:
             include_completed=True,  # No status filtering for principles
         )
 
-        if principles_result.is_error or not principles_result.value:
+        if principles_result.is_error:
+            return Result.fail(principles_result)
+
+        if not principles_result.value:
             return Result.ok(
                 {
                     "total_principles": 0,
@@ -1021,7 +1031,10 @@ class AnalyticsMetricsService:
         try:
             # Query Report nodes directly instead of calling list_journals()
             # This ensures we capture journals created via the Report path
-            journals = await self._get_journal_reports(user_uid, start_date, end_date)
+            journals_result = await self._get_journal_reports(user_uid, start_date, end_date)
+            if journals_result.is_error:
+                return Result.fail(journals_result)
+            journals = journals_result.value
 
             if not journals:
                 return Result.ok(
@@ -1104,7 +1117,7 @@ class AnalyticsMetricsService:
 
     async def _get_journal_reports(
         self, user_uid: UserUID, start_date: date, end_date: date
-    ) -> list[JournalEntryRow]:
+    ) -> Result[list[JournalEntryRow]]:
         """Journal source entries for a user within a date range.
 
         Args:
@@ -1113,13 +1126,17 @@ class AnalyticsMetricsService:
             end_date: End of date range
 
         Returns:
-            The backend's typed rows, unchanged. The projection (and the
-            alias-drift guard that goes with it) lives in the backend's
-            processor — re-projecting here would be a second copy to drift.
+            Result holding the backend's typed rows, or a failed Result when the
+            backend is unavailable or the read fails.
         """
         # Use cross_domain_backend for journal queries
         if not self.cross_domain_backend:
-            return []
+            return Result.fail(
+                Errors.system(
+                    message="CrossDomainBackend not available",
+                    operation="calculate_journal_metrics",
+                )
+            )
 
         # The range's days are days in the user's zone: from the first instant of
         # the first to the last instant of the last, read on the stored clock — the
@@ -1137,19 +1154,28 @@ class AnalyticsMetricsService:
                 end_datetime=end_datetime.isoformat(),
             )
             if result.is_error:
-                logger.warning(f"Failed to query journal assignments: {result.error}")
-                return []
+                logger.warning(f"Failed to query journal entries: {result.error}")
+                return Result.fail(result)
 
-            return result.value
+            return Result.ok(result.value)
 
         except NEO4J_EXCEPTIONS as e:
-            logger.warning(f"Failed to query journal assignments: {e}")
-            return []
-        except Exception as e:  # safety-net: catch unexpected errors
-            logger.warning(
-                f"Unexpected error querying journal assignments: {type(e).__name__}: {e}"
+            logger.warning(f"Failed to query journal entries: {e}")
+            return Result.fail(
+                Errors.database(
+                    operation="get_journal_entries_in_range",
+                    message=f"Failed to query journal entries: {e}",
+                )
             )
-            return []
+        except Exception as e:  # safety-net: catch unexpected errors
+            logger.warning(f"Unexpected error querying journal entries: {type(e).__name__}: {e}")
+            return Result.fail(
+                Errors.system(
+                    message="Failed to query journal entries",
+                    exception=e,
+                    operation="get_journal_entries_in_range",
+                )
+            )
 
     # ========================================================================
     # HELPERS
