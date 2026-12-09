@@ -55,6 +55,16 @@ if [[ ! "${SHA:-}" =~ ^[0-9a-f]{40}$ || -z "${BASE:-}" ]]; then
   echo -e "${RED}✗ Could not fetch PR #${PR} — is it open?${NC}" >&2
   exit 1
 fi
+# The diff is the head, the base and their merge base: a base branch that
+# moves the merge base under its name changes it too.
+merge_base_now() {
+  gh api "repos/${REPO}/compare/${BASE}...${SHA}" --jq '.merge_base_commit.sha' 2>/dev/null || echo ""
+}
+MERGE_BASE=$(merge_base_now)
+if [[ ! "$MERGE_BASE" =~ ^[0-9a-f]{40}$ ]]; then
+  echo -e "${RED}✗ Could not read the merge base of ${BASE} and ${SHA:0:8}${NC}" >&2
+  exit 1
+fi
 
 # 1. CI Gate (check-run, required)
 echo ""
@@ -179,9 +189,9 @@ case "$(state_of kody)" in
     echo -e "   ${YELLOW}⚠ Kody's review of this head is in progress${NC}" ;;
 esac
 
-# Every check above is of the head and base read at the start.
+# Every check above is of the head, base and merge base read at the start.
 NOW=$(gh api "repos/${REPO}/pulls/${PR}" --jq '.head.sha + " " + .base.ref' 2>/dev/null || echo "")
-if [[ "$NOW" != "$SHA $BASE" ]]; then
+if [[ "$NOW" != "$SHA $BASE" || "$(merge_base_now)" != "$MERGE_BASE" ]]; then
   echo ""
   echo -e "${RED}✗ PR #${PR} moved, or could not be read again, while this ran — re-run${NC}"
   failed=1

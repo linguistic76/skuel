@@ -313,4 +313,10 @@ done
 
 echo "▶ gate not confirmed green after ${DEADLINE}s. The label may be applied but"
 echo "  UNVERIFIED — re-run this script, and re-check labels + gate before merging."
+if (( UNCONFIRMED_WRITE )); then
+  # The write landed and no read of the PR after it did: a PR that had moved
+  # by then holds a label nothing will take off.
+  echo "  ✗ this run wrote the label and could not read the PR after it. If PR #$PR is no longer" >&2
+  echo "    ${SHA:0:8} against $EXPECTED_BASE (merge base ${MERGE_BASE:0:8}), remove codex-considered from it by hand." >&2
+fi
 exit 3

@@ -171,7 +171,8 @@ RETARGETED=$(gh_read api --paginate "repos/$REPO/issues/$PR/events?per_page=100"
 RETARGETED=$(sort <<<"$RETARGETED" | tail -n 1)
 
 # When a push to the base last moved the merge base. Only the pushes since
-# the two moments above can matter. Between force pushes (each an event above)
+# the two moments above can matter (one in the same second as the later of
+# them counts as since: stamps are whole seconds). Between force pushes (each an event above)
 # a base only gains commits, and the merge base only moves forward with it: so
 # when the base as it stood before the oldest of those pushes already had
 # today's merge base, none of them moved it. Otherwise they are walked newest
@@ -181,7 +182,7 @@ BASE_PUSHES=$(branch_activity "$REPO" "$BASE") \
   || { echo "✗ could not read the pushes to $BASE" >&2; exit 1; }
 [[ "$(head -n 1 <<<"$BASE_PUSHES" | cut -f3)" == "$BASE_TIP" ]] \
   || { echo "✗ could not read the pushes to $BASE: the log does not reach its tip ${BASE_TIP:0:8}" >&2; exit 1; }
-RECENT=$(awk -F'\t' -v floor="$FLOOR" '($1 "") > (floor "")' <<<"$BASE_PUSHES")
+RECENT=$(awk -F'\t' -v floor="$FLOOR" '($1 "") >= (floor "")' <<<"$BASE_PUSHES")
 BASE_MOVED=""
 if [[ -n "$RECENT" ]]; then
   OLDEST=$(tail -n 1 <<<"$RECENT")

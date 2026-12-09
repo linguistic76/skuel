@@ -440,6 +440,25 @@ class TestGatesAndReads:
         assert "moved, or could not be read again, while this ran" in result.stdout
         assert "Ready to merge" not in result.stdout
 
+    def test_a_merge_base_that_moved_while_it_was_checked_is_not_ready(
+        self, tmp_path: Path
+    ) -> None:
+        """The base grew into the PR's own history: the same head and base name, another diff."""
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "compare.read3.json").write_text(
+            json.dumps({"merge_base_commit": {"sha": "d" * 40}})
+        )
+        result = ready(tmp_path)
+        assert result.returncode == 1, result.stdout
+        assert "moved, or could not be read again, while this ran" in result.stdout
+        assert "Ready to merge" not in result.stdout
+
+    def test_a_merge_base_that_cannot_be_read_is_exit_1(self, tmp_path: Path) -> None:
+        result = run_pre_merge(tmp_path, failing_read="compare.json")
+        assert result.returncode == 1
+        assert "Could not read the merge base" in result.stderr
+
     def test_a_red_gate_under_a_set_label_says_the_label_may_be_stale(self, tmp_path: Path) -> None:
         result = run_pre_merge(
             tmp_path, comments=[codex_verdict()], labels=["codex-considered"], gate="failure"

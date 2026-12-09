@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -412,6 +413,30 @@ class TestSinceWhenThePrHasHadThisDiff:
         assert code == 5
         assert rows["coderabbit"][0] == "pending"
 
+    @pytest.mark.parametrize("moved", [True, False], ids=["moved-it", "left-it"])
+    def test_a_base_push_in_the_second_the_pr_took_the_head_is_looked_at(
+        self, tmp_path: Path, moved: bool
+    ) -> None:
+        # Head push, base push and the review's start in one second: the run
+        # could have started either side of the base push, so one that moved
+        # the merge base leaves the run out, and one that did not changes nothing.
+        write_pull_request(
+            tmp_path / "bin",
+            comments=[coderabbit_summary()],
+            check_runs=[coderabbit_run()],
+            base_pushes=[base_push(10, merge_base_before="d" * 40 if moved else MERGE_BASE)],
+            pushed_minutes_ago=10,
+        )
+        took = stamp(tmp_path, "activity.head.json", "timestamp")
+        log = tmp_path / "bin" / "activity.base.json"
+        pushes = json.loads(log.read_text())
+        pushes[0]["timestamp"] = took
+        log.write_text(json.dumps(pushes))
+        restamp_run(tmp_path, took)
+        code, rows, _ = evidence(tmp_path)
+        assert rows["coderabbit"][0] == ("pending" if moved else "read")
+        assert code == (5 if moved else 0)
+
     def test_a_log_that_does_not_reach_the_base_s_tip_is_a_failed_read(
         self, tmp_path: Path
     ) -> None:
@@ -668,14 +693,19 @@ class TestCodeRabbitRuns:
     def test_a_marker_in_another_shape_is_none_not_an_error(
         self, tmp_path: Path, marker: str
     ) -> None:
+        # The summary itself, with only its coverage record in another shape.
+        body, replaced = re.subn(
+            r"<!-- final_review_risk_coverage:.* -->", lambda _: marker, coderabbit_summary_body()
+        )
+        assert replaced == 1
         write_pull_request(
             tmp_path / "bin",
-            comments=[bot_comment(marker, "coderabbitai[bot]")],
+            comments=[bot_comment(body, "coderabbitai[bot]", created_minutes_ago=600)],
             check_runs=[coderabbit_run()],
         )
         code, rows, stderr = evidence(tmp_path)
         assert code == 5, stderr
-        assert rows["coderabbit"][0] == "none"
+        assert rows["coderabbit"] == ("none", "check run success; no coverage marker on the PR")
 
     def test_a_long_thread_is_read(self, tmp_path: Path) -> None:
         # Comment bodies do not travel as arguments: 400 KB of them is read.

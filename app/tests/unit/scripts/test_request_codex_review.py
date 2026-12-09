@@ -1430,6 +1430,27 @@ class TestWhatIsReviewed:
         assert "--method DELETE" in (rig.bin / "gh.calls").read_text()
         assert not rig.labeled()
 
+    def test_a_timeout_with_the_write_unconfirmed_says_what_to_remove(self, rig: Rig) -> None:
+        # The retarget landed just before the write and every read of the PR
+        # after it failed: the label sits on a diff nobody considered, and a
+        # re-run for the reviewed base refuses at its first read.
+        rig.comment(rig.codex_verdict())
+        (rig.bin / "move_base_on_applier_read.4").write_text("release")
+        for read in (4, 5):
+            (rig.bin / f"fail_applier_read.{read}").write_text("")
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 3, result.stdout + result.stderr
+        assert "GREEN" not in result.stdout
+        assert "remove codex-considered from it by hand" in result.stderr
+
+    def test_a_timeout_with_the_label_confirmed_asks_for_nothing(self, rig: Rig) -> None:
+        rig.comment(rig.codex_verdict())
+        (rig.bin / "gate_states").write_text("pending\n")
+        result = rig.applier("15", rig.pr_head, "main")
+        assert result.returncode == 3, result.stdout + result.stderr
+        assert "by hand" not in result.stderr
+        assert rig.labeled()
+
     def test_a_move_after_the_label_was_confirmed_is_the_gate_s_to_undo(self, rig: Rig) -> None:
         # The PR was read unmoved after the write, then moved: the gate drops
         # the label on that push or retarget. The label on the PR by then may

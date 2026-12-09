@@ -79,7 +79,15 @@ case "$path" in
     left=${path##*/compare/}
     left=${left%%...*}
     file=compare.json
-    [[ -f "$BIN/compare.$left.json" ]] && file=compare.$left.json ;;
+    if [[ -f "$BIN/compare.$left.json" ]]; then
+      file=compare.$left.json
+    else
+      # compare.read<N>.json: what the Nth comparison by branch name answers,
+      # when a test moves the merge base.
+      reads=$(( $(cat "$BIN/compare_reads" 2>/dev/null || echo 0) + 1 ))
+      echo "$reads" > "$BIN/compare_reads"
+      [[ -f "$BIN/compare.read$reads.json" ]] && file=compare.read$reads.json
+    fi ;;
   repos/*/commits/*/check-runs) file=check_runs.json ;;
   repos/*/commits/*/statuses) file=statuses.json ;;
   *) echo "gh stub: unexpected path: $path" >&2; exit 64 ;;
