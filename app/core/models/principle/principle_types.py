@@ -38,8 +38,8 @@ class AlignmentHistoryRecord(TypedDict):
     """One stored ``alignment_history`` entry — ``AlignmentAssessment.to_record()``.
 
     The JSON-ready spellings: an ISO date, the level's value, the kind that
-    wrote it (``assessment`` | ``reflection`` | ``seeded``). ``Principle._from_dto``
-    reads it back into an ``AlignmentAssessment``.
+    wrote it (``assessment`` | ``reflection`` | ``seeded``). ``read_as``
+    (``core/models/declared_types.py``) reads it back into an ``AlignmentAssessment``.
     """
 
     assessed_date: str
@@ -68,7 +68,7 @@ class AlignmentAssessment:
 
     def to_record(self) -> AlignmentHistoryRecord:
         """The JSON-ready shape the node stores (``alignment_history`` is one
-        JSON string of these); ``Principle._from_dto`` reads it back."""
+        JSON string of these); ``read_as`` reads it back."""
         # A datetime is a date too (isinstance passes); the record is the DAY, so
         # the read-back (``date.fromisoformat``) never meets a time part.
         assessed = self.assessed_date

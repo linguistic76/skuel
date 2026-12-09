@@ -6,8 +6,8 @@ from datetime import date
 
 import pytest
 
+from core.models.declared_types import read_as
 from core.models.enums.principle_enums import AlignmentLevel
-from core.models.principle.principle import _to_alignment_assessment
 from core.models.principle.principle_types import AlignmentAssessment
 
 
@@ -28,7 +28,7 @@ def test_every_kind_and_level_round_trips_through_the_stored_record(
     record = entry.to_record()
     assert record["kind"] == kind
     assert record["alignment_level"] == level.value
-    assert _to_alignment_assessment(record) == entry
+    assert read_as(record, AlignmentAssessment) == entry
 
 
 def test_record_round_trips_with_its_kind() -> None:
@@ -46,7 +46,7 @@ def test_record_round_trips_with_its_kind() -> None:
         "reflection": None,
         "kind": "reflection",
     }
-    assert _to_alignment_assessment(record) == reflection
+    assert read_as(record, AlignmentAssessment) == reflection
 
 
 def test_a_stored_record_without_a_kind_reads_as_an_assessment() -> None:
@@ -56,6 +56,6 @@ def test_a_stored_record_without_a_kind_reads_as_an_assessment() -> None:
         "evidence": "Self-rated",
         "reflection": "Getting there",
     }
-    entry = _to_alignment_assessment(stored)
+    entry = read_as(stored, AlignmentAssessment)
     assert entry.kind == "assessment"
     assert entry.alignment_level is AlignmentLevel.PARTIAL
