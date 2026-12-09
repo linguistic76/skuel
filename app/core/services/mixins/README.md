@@ -102,7 +102,7 @@ It reads no attribute of the composing class: each call is given the DTO and mod
 - `update_for_user(uid, updates, user_uid)` - Update only if owned
 - `delete_for_user(uid, user_uid)` - Delete only if owned
 
-**Used By:** ContextOperationsMixin
+**Used By:** ContextOperationsMixin, HierarchyReadMixin (outside BaseService)
 
 **File:** `crud_operations_mixin.py`
 
