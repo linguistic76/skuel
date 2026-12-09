@@ -475,8 +475,11 @@ entity = from_neo4j_node(record["n"], Task)  # JSON strings → dicts/lists base
 
 # READ through a DTO (to_domain_model / {Domain}DTO.from_dict): a field named in
 # dto_from_dict's dict_fields is decoded by ensure_dict_field (JSON object → dict;
-# text that is not one raises). tests/unit/models/test_dto_driver_temporals.py
-# holds every DTO's dict fields to the stored JSON.
+# text that is not one raises), and one named in list_fields by ensure_list_field
+# (JSON list → list; a node holds a list of records as one JSON string).
+# tests/unit/models/test_dto_driver_temporals.py holds every DTO's dict fields to
+# the stored JSON; tests/unit/models/test_nested_values_round_trip.py holds every
+# record field equal after stored properties → from_dict → from_dto.
 ```
 
 **Custom Cypher Path** (services that bypass UniversalNeo4jBackend):

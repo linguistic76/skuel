@@ -18,14 +18,14 @@ import difflib
 import inspect
 import json
 import re
-import sys
 import types
 from collections.abc import Mapping
 from dataclasses import MISSING, Field, dataclass, fields, is_dataclass
 from datetime import date, datetime, time
 from enum import Enum
-from typing import Any, TypeVar, Union, get_args, get_origin, get_type_hints
+from typing import Any, TypeVar, get_args, get_origin
 
+from core.models.declared_types import field_types, without_none
 from core.models.node_state import node_state
 from core.models.type_hints import Neo4jProperties
 from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, UnreadableValueError
@@ -509,34 +509,6 @@ class Neo4jGenericMapper:
         if value is None:
             return None
 
-        # Guard: if target_type is still a string annotation (get_type_hints fallback),
-        # detect common dict/list patterns and attempt JSON parsing.
-        if isinstance(target_type, str):
-            # Always convert neo4j temporal types to Python natives, even when
-            # the target type annotation couldn't be resolved — prevents
-            # AttributeError on strftime/date operations in callers.
-            if is_neo4j_time(value):
-                return convert_neo4j_time(value)
-            if is_neo4j_date(value):
-                return convert_neo4j_date(value)
-            if is_neo4j_datetime(value):
-                return convert_neo4j_datetime(value)
-            if (
-                (
-                    target_type == "dict"
-                    or target_type.startswith("dict[")
-                    or target_type == "list"
-                    or target_type.startswith("list[")
-                )
-                and isinstance(value, str)
-                and value
-            ):
-                try:
-                    return json.loads(value)
-                except (json.JSONDecodeError, ValueError):  # fmt: skip
-                    pass
-            return value
-
         # Get origin for generic types
         origin = get_origin(target_type)
 
@@ -688,7 +660,7 @@ class _FieldSpec:
     """One dataclass field, its resolved type with ``| None`` unwrapped, and whether ``None`` is allowed."""
 
     field: Field[Any]  # boundary: a dataclass field of any type
-    target_type: Any  # boundary: a resolved annotation — a class, a generic alias, or a str
+    target_type: Any  # boundary: a resolved annotation — a class or a generic alias
     optional: bool
 
 
@@ -708,34 +680,15 @@ def _field_specs(entity_class: type) -> tuple[_FieldSpec, ...]:
 
 
 def _resolve_field_specs(entity_class: type) -> tuple[_FieldSpec, ...]:
+    """Each field with its resolved type (``field_types``, which refuses a class
+    whose annotations do not resolve: a field read untyped holds whatever is stored)."""
     if not is_dataclass(entity_class):
         raise ValueError(f"Entity class must be a dataclass, got {entity_class}")
-
-    # Get type hints for the class using the module namespace so that
-    # forward references from `from __future__ import annotations` resolve
-    # correctly (locals() here doesn't contain the class's own imports).
-    try:
-        module = sys.modules.get(entity_class.__module__)
-        globalns = getattr(module, "__dict__", {}) if module else {}
-        type_hints = get_type_hints(entity_class, globalns=globalns, localns={})
-    except (NameError, AttributeError):  # fmt: skip
-        # Fall back to field.type strings if resolution still fails
-        type_hints = {}
-
-    specs = []
-    for dataclass_field in fields(entity_class):
-        field_type = type_hints.get(dataclass_field.name, dataclass_field.type)
-        optional = False
-        # Unwrap Optional types (both Union and | syntax)
-        origin = get_origin(field_type)
-        if origin is Union or origin is types.UnionType:
-            args = get_args(field_type)
-            optional = type(None) in args
-            non_none_types = [t for t in args if t is not type(None)]
-            if len(non_none_types) == 1:
-                field_type = non_none_types[0]
-        specs.append(_FieldSpec(dataclass_field, field_type, optional))
-    return tuple(specs)
+    declared = field_types(entity_class)
+    return tuple(
+        _FieldSpec(dataclass_field, *without_none(declared[dataclass_field.name]))
+        for dataclass_field in fields(entity_class)
+    )
 
 
 def _read_node_field(

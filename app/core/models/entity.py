@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
 if TYPE_CHECKING:
     from core.models.entity_dto import EntityDTO
 
+from core.models.declared_types import read_as, record_fields
 from core.models.enums import Domain
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
@@ -257,7 +258,15 @@ class Entity:
         Uses dataclasses.fields(cls) to determine which fields to extract,
         ensuring each subclass only gets its own fields + inherited Entity fields.
         A field the DTO does not carry is not passed, so it takes its declared
-        default. Converts lists to tuples for frozen dataclass compatibility.
+        default. A field that declares records (a dataclass, an optional
+        dataclass, a tuple of dataclasses) is read as its declared type by
+        ``read_as``, so a DTO holding the plain form (dicts, ISO dates) builds
+        the same model as one holding the records. Any other list becomes a
+        tuple.
+
+        Raises:
+            ValueError: the DTO has no owner for a user-owned type, or holds a
+                value its field's declared records cannot be read from.
         """
         from core.models.user_owned_entity import UserOwnedEntity
 
@@ -271,12 +280,18 @@ class Entity:
             )
 
         field_names = {f.name for f in dataclasses.fields(cls) if not f.name.startswith("_")}
+        records = record_fields(cls)
         kwargs: dict[str, Any] = {}
         for name in field_names:
             value = getattr(dto, name, _ABSENT)
             if value is _ABSENT:
                 continue
-            if isinstance(value, list):
+            if name in records and value is not None:
+                try:
+                    value = read_as(value, records[name])
+                except ValueError as error:
+                    raise ValueError(f"{cls.__name__}.{name}: {error}") from error
+            elif isinstance(value, list):
                 value = tuple(value)
             kwargs[name] = value
         # Wrap uid as EntityUID at the DTO→Entity boundary (DTOs store uid as str).

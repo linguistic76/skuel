@@ -51,12 +51,9 @@ from core.models.habit.completion_dto import HabitCompletionDTO
 from core.models.ps_content.content import CurriculumContent
 from core.models.templates.offset_helpers import TEMPLATE_OFFSET_FIELDS
 from core.models.templates.relative_offset import RelativeOffset
-from core.models.type_hints import UserUID
 from core.models.user.user_dto import UserDTO
-from core.models.user_owned_entity import UserOwnedEntity
 from core.utils.dto_converters import to_domain_model, to_domain_models
-
-_OWNER = UserUID("user_0123456789abcdef")
+from tests.helpers.entity_samples import OWNER, required_fields
 
 _EVERY_TYPE = pytest.mark.parametrize(
     ("entity_type", "model"),
@@ -69,20 +66,17 @@ def test_the_class_map_names_every_entity_type() -> None:
     assert set(ENTITY_TYPE_CLASS_MAP) == set(EntityType)
 
 
-def _required(entity_type: EntityType, model: type[Entity]) -> dict[str, Any]:  # boundary: kwargs
-    owner = {"user_uid": _OWNER} if issubclass(model, UserOwnedEntity) else {}
-    return {"uid": f"{entity_type.value}.probe", "title": "Probe", **owner}
-
-
 def _minimal(entity_type: EntityType, model: type[Entity]) -> Entity:
     """An entity given its required fields and nothing else."""
-    return model(**_required(entity_type, model))
+    return model(**required_fields(entity_type, model))
 
 
 def _populated(entity_type: EntityType, model: type[Entity]) -> Entity:
     """An entity whose tuple, dict and offset fields hold values."""
     offsets = dict.fromkeys(TEMPLATE_OFFSET_FIELDS.get(entity_type, ()), RelativeOffset(days=1))
-    return model(**_required(entity_type, model), tags=("a", "b"), metadata={"k": [1]}, **offsets)
+    return model(
+        **required_fields(entity_type, model), tags=("a", "b"), metadata={"k": [1]}, **offsets
+    )
 
 
 def _dto_classes(dto: EntityDTO) -> list[type[EntityDTO]]:
@@ -146,7 +140,7 @@ def test_a_dto_and_a_dict_are_read_as_the_model(
 
 @pytest.mark.parametrize(
     "value",
-    [None, object(), SimpleNamespace(uid="goal.probe", title="Probe", user_uid=_OWNER)],
+    [None, object(), SimpleNamespace(uid="goal.probe", title="Probe", user_uid=OWNER)],
     ids=["none", "object", "attribute-bag"],
 )
 def test_a_value_that_is_no_model_dto_or_dict_is_refused(value: object) -> None:
@@ -222,7 +216,7 @@ def test_from_dict_reads_json_text_on_its_own_copy(
     payload = {
         "uid": f"{entity_type.value}.probe",
         "title": "Probe",
-        "user_uid": _OWNER,
+        "user_uid": OWNER,
         "entity_type": entity_type.value,
         field: text,
     }
@@ -500,7 +494,7 @@ _STAMP = "2026-12-01T09:00:00"
             {
                 "uid": "completion_0123456789abcdef",
                 "habit_uid": "habit_0123456789abcdef",
-                "user_uid": _OWNER,
+                "user_uid": OWNER,
                 "completed_at": _STAMP,
                 "created_at": _STAMP,
                 "updated_at": _STAMP,
@@ -511,7 +505,7 @@ _STAMP = "2026-12-01T09:00:00"
         (
             UserDTO,
             {
-                "uid": _OWNER,
+                "uid": OWNER,
                 "username": "probe",
                 "email": "probe@example.com",
                 "created_at": _STAMP,

@@ -18,8 +18,9 @@ from pathlib import Path
 
 import pytest
 
+from core.models.declared_types import read_as
 from core.models.enums.principle_enums import AlignmentLevel
-from core.models.principle.principle import _to_alignment_assessment
+from core.models.principle.principle_types import AlignmentAssessment
 from core.services.report.progress_report_generator import _alignment_history, _progress_history
 from tests.helpers.seed_uids import seed_user_uid
 
@@ -129,14 +130,14 @@ class TestSeedActivityHistory:
         raw = await _prop(neo4j_driver, "Principle", "principle.seed.stamped", "alignment_history")
         entries = _alignment_history(raw)
         assert len(entries) == 1
-        assessment = _to_alignment_assessment(entries[0])  # Principle._from_dto's parse
+        assessment = read_as(entries[0], AlignmentAssessment)  # the model's own read
         assert assessment.assessed_date == date(2026, 3, 29)
         assert assessment.alignment_level is AlignmentLevel.MOSTLY_ALIGNED
         assert assessment.kind == "seeded"
         assert "seed_activity_history_2026_09" in assessment.evidence
 
         raw = await _prop(neo4j_driver, "Principle", "principle.seed.empty", "alignment_history")
-        assessment = _to_alignment_assessment(_alignment_history(raw)[0])
+        assessment = read_as(_alignment_history(raw)[0], AlignmentAssessment)
         assert assessment.assessed_date == date(2026, 5, 5)
         assert assessment.alignment_level is AlignmentLevel.UNKNOWN
 

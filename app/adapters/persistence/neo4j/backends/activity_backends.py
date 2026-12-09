@@ -42,7 +42,6 @@ from core.models.habit.habit import Habit
 from core.models.habit.learning_state import HABIT_LEARNING_PROPERTIES
 from core.models.principle.choice_outcomes import PrincipleChoiceOutcomes
 from core.models.principle.principle import Principle
-from core.models.principle.principle_dto import PrincipleDTO
 from core.models.relationship_names import RelationshipName
 from core.models.task.task import Task
 from core.models.type_hints import Neo4jProperties, UserUID
@@ -1957,6 +1956,7 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
             return Result.fail(result)
         return Result.ok(cast("PrincipleStats", result.value))
 
+    @safe_backend_operation("get_user_items_in_range")
     async def get_user_items_in_range(
         self,
         user_uid: UserUID,
@@ -2002,13 +2002,9 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
         result = await self.execute_query(query, params)
         if result.is_error:
             return Result.fail(result)
-        principles = []
-        for record in result.value:
-            principle_data = record.get("n")
-            if principle_data:
-                dto = PrincipleDTO.from_dict(principle_data)
-                principles.append(Principle.from_dto(dto))
-        return Result.ok(principles)
+        return Result.ok(
+            [from_neo4j_node(dict(row["n"]), self.entity_class) for row in (result.value or [])]
+        )
 
     async def get_principles_needing_review(
         self,

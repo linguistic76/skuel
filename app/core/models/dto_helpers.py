@@ -143,24 +143,41 @@ def parse_enum_field(data: dict, field_name: str, enum_class: type[Enum]) -> Non
 
 def ensure_list_field(data: dict, field_name: str) -> None:
     """
-    Ensure field is a list, converting None to [].
+    Ensure field is a list: None or empty text is [], a tuple becomes a list,
+    and a stored JSON list is decoded.
 
-    Also converts tuples to lists (for frozen model compatibility).
+    A node holds a list of records as JSON text (the mapper's ``to_node`` writes
+    a collection of dicts or dataclasses with ``json.dumps``; Neo4j stores no
+    nested maps), so a node read raw hands this the text. A JSON value that is
+    not a list is read as the one item, and text that is not JSON is a corrupt
+    property and raises, both as the mapper's own read does. Text is never read
+    as a list of its characters.
 
     Args:
         data: Dictionary to modify
         field_name: Field name to ensure is a list
 
+    Raises:
+        ValueError: the field holds text that is not JSON
+
     Example:
-        data = {'tags': None}
-        ensure_list_field(data, 'tags')
-        # data['tags'] is now []
+        data = {'milestones': '[{"uid": "m1", "title": "First"}]'}
+        ensure_list_field(data, 'milestones')
+        # data['milestones'] is now [{'uid': 'm1', 'title': 'First'}]
     """
-    if field_name in data:
-        if data[field_name] is None:
-            data[field_name] = []
-        elif not isinstance(data[field_name], list):
-            data[field_name] = list(data[field_name])
+    if field_name not in data:
+        return
+    value = data[field_name]
+    if value is None or value == "":
+        data[field_name] = []
+    elif isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except ValueError as e:
+            raise ValueError(f"Field '{field_name}': stored text is not JSON") from e
+        data[field_name] = parsed if isinstance(parsed, list) else [parsed]
+    elif not isinstance(value, list):
+        data[field_name] = list(value)
 
 
 def ensure_dict_field(data: dict, field_name: str) -> None:
@@ -435,7 +452,6 @@ def dto_to_dict(
     date_fields: list[str] | None = None,
     datetime_fields: list[str] | None = None,
     time_fields: list[str] | None = None,
-    nested_date_fields: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
     """
     Generic DTO to dictionary serialization.
@@ -444,14 +460,17 @@ def dto_to_dict(
     that appears in 20+ DTOs. Keeps serialization explicit while eliminating
     duplicated conversion logic.
 
+    The named fields are the DTO's own. A value held inside a list or dict (a
+    milestone's dates, an alignment entry's level) is written in its JSON form
+    whatever its field: an enum as its value, a date, datetime or time as ISO
+    text. ``read_as`` (``core/models/declared_types.py``) reads each back.
+
     Args:
         obj: Dataclass instance to serialize
         enum_fields: Fields containing enums to convert to values
         date_fields: Fields containing dates to convert to ISO format
         datetime_fields: Fields containing datetimes to convert to ISO format
         time_fields: Fields containing times to convert to ISO format
-        nested_date_fields: Dict mapping list field name -> date field names within items
-                           For handling nested objects like GoalDTO.milestones
 
     Returns:
         Dictionary with all fields serialized to JSON-compatible types
@@ -463,15 +482,6 @@ def dto_to_dict(
             enum_fields=["status", "priority", "recurrence_pattern"],
             date_fields=["due_date", "scheduled_date", "completion_date"],
             datetime_fields=["created_at", "updated_at"],
-        )
-
-        # GoalDTO with nested milestones
-        return dto_to_dict(
-            self,
-            enum_fields=["goal_type", "domain", "timeframe", "status", "priority"],
-            date_fields=["start_date", "target_date", "achieved_date"],
-            datetime_fields=["created_at", "updated_at", "last_progress_update"],
-            nested_date_fields={"milestones": ["target_date", "achieved_date"]},
         )
     """
     from dataclasses import asdict
@@ -495,13 +505,27 @@ def dto_to_dict(
             if field_name in data and isinstance(data[field_name], time):
                 data[field_name] = data[field_name].isoformat()
 
-    # Handle nested objects (e.g., milestones in GoalDTO)
-    if nested_date_fields:
-        for list_field, fields in nested_date_fields.items():
-            for item in data.get(list_field, []):
-                convert_dates_to_iso(item, fields)
+    # Write what the collections hold (a milestone's dates) in JSON form
+    for field_name, value in data.items():
+        if isinstance(value, list | tuple | dict):
+            data[field_name] = _nested_to_json_form(value)
 
     return data
+
+
+def _nested_to_json_form(value: Any) -> Any:  # boundary: a value of any type inside a DTO
+    """``value`` with every enum, date, datetime and time inside it in JSON form."""
+    if isinstance(value, dict):
+        return {key: _nested_to_json_form(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_nested_to_json_form(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_nested_to_json_form(item) for item in value)
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, date | time):
+        return value.isoformat()
+    return value
 
 
 def dto_from_dict[T](
