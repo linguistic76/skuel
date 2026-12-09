@@ -32,15 +32,19 @@ from typing import Any
 
 import pytest
 
-from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
+from adapters.persistence.neo4j.neo4j_mapper import (
+    UnreadableStoredValueError,
+    from_neo4j_node,
+    to_neo4j_node,
+)
 from core.models.choice.choice import Choice
 from core.models.choice.choice_option import ChoiceOption
 from core.models.declared_types import record_fields
 from core.models.entity import Entity
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.entity_enums import EntityType
-from core.models.exercises.revised_exercise import RevisedExercise
-from core.models.forms.form_submission import FormSubmission
+from core.models.enums.learning_enums import FeedbackCategory
+from core.models.exercises.revised_exercise import FeedbackPoint, RevisedExercise
 from core.models.goal.goal import Goal
 from core.models.goal.milestone import Milestone
 from tests.helpers.entity_samples import (
@@ -52,20 +56,11 @@ from tests.helpers.entity_samples import (
 
 #: Fields whose declared type holds a dataclass but is no record type ``read_as``
 #: reads (a dataclass, an optional dataclass, a tuple of dataclasses), each with why.
-NOT_READ_AS_RECORDS: dict[tuple[type[Entity], str], str] = {
-    (RevisedExercise, "feedback_points"): (
-        "declared tuple[FeedbackPoint, ...] | tuple[Any, ...]: the mapper hands the stored "
-        "JSON text to RevisedExercise.__post_init__, which also reads the plain-string form "
-        "older nodes hold; a dictionary hands the field back as the dicts it carried"
-    ),
-}
+NOT_READ_AS_RECORDS: dict[tuple[type[Entity], str], str] = {}
 
 #: Fields the round trip does not compare, each with why.
 NOT_COMPARED: dict[tuple[type[Entity], str], str] = {
     **NOT_READ_AS_RECORDS,
-    (FormSubmission, "form_data"): (
-        "no record field: FormSubmissionDTO.from_dict reads an absent form as an empty one"
-    ),
 }
 
 
@@ -243,3 +238,42 @@ def test_a_populated_dto_dictionary_is_json(model: type[Entity]) -> None:
     payload = built.to_dto().to_dict()
 
     assert json.loads(json.dumps(payload)).keys() == payload.keys()
+
+
+def test_revised_exercise_empty_feedback_points_reads_as_tuple() -> None:
+    stored = {
+        "uid": "re.probe",
+        "title": "Probe",
+        "user_uid": OWNER,
+        "entity_type": EntityType.REVISED_EXERCISE.value,
+        "feedback_points": [],
+    }
+
+    read = from_neo4j_node(stored, RevisedExercise)
+
+    assert read.feedback_points == ()
+    assert isinstance(read.feedback_points, tuple)
+
+
+def test_revised_exercise_feedback_points_reads_typed_json_and_refuses_plain_strings() -> None:
+    base = {
+        "uid": "re.probe",
+        "title": "Probe",
+        "user_uid": OWNER,
+        "entity_type": EntityType.REVISED_EXERCISE.value,
+    }
+    typed_stored = {
+        **base,
+        "feedback_points": json.dumps([{"category": "depth", "detail": "Explore further."}]),
+    }
+
+    read = from_neo4j_node(typed_stored, RevisedExercise)
+
+    assert read.feedback_points == (
+        FeedbackPoint(category=FeedbackCategory.DEPTH, detail="Explore further."),
+    )
+    assert read.feedback_points[0].category is FeedbackCategory.DEPTH
+
+    plain_stored = {**base, "feedback_points": json.dumps(["Plain text feedback"])}
+    with pytest.raises(UnreadableStoredValueError):
+        from_neo4j_node(plain_stored, RevisedExercise)

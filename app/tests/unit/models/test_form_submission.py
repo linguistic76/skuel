@@ -125,6 +125,43 @@ class TestFormSubmissionDTOSerialization:
         assert isinstance(dto.form_data, dict)
         assert dto.form_data["q1"] == "answer"
 
+    def test_from_dict_preserves_none_form_data(self):
+        for data in (
+            {"uid": "fs_none", "title": "Test", "user_uid": "user_1", "form_data": None},
+            {"uid": "fs_absent", "title": "Test", "user_uid": "user_1"},
+        ):
+            dto = FormSubmissionDTO.from_dict(data)
+            assert dto.form_data is None
+            model = FormSubmission.from_dto(dto)
+            assert model.form_data is None
+
+    def test_to_dict_and_from_dict_preserve_empty_dict_form_data(self):
+        dto = FormSubmissionDTO(
+            uid="fs_empty_dict",
+            title="Test",
+            user_uid="user_1",
+            form_data={},
+        )
+        d = dto.to_dict()
+        assert d["form_data"] == "{}"
+        restored = FormSubmissionDTO.from_dict(d)
+        assert restored.form_data == {}
+        assert FormSubmission.from_dto(restored).form_data == {}
+
+    @pytest.mark.parametrize(
+        "bad_form_data",
+        [json.dumps("answer"), json.dumps(["a"]), json.dumps(42), 123],
+    )
+    def test_from_dict_rejects_non_object_form_data(self, bad_form_data):
+        data = {
+            "uid": "fs_bad",
+            "title": "Test",
+            "user_uid": "user_1",
+            "form_data": bad_form_data,
+        }
+        with pytest.raises(ValueError, match="form_data"):
+            FormSubmissionDTO.from_dict(data)
+
 
 class TestFormSubmissionSchemaHash:
     def test_schema_hash_roundtrip(self):

@@ -23,9 +23,8 @@ Hierarchy:
 See: /docs/architecture/LEARNING_LOOP_ARCHITECTURE.md
 """
 
-import json
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, ClassVar, Final
+from typing import TYPE_CHECKING, ClassVar, Final
 
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import FeedbackCategory
@@ -95,16 +94,11 @@ class RevisedExercise(UserOwnedEntity):
     entity_type: EntityType = field(default=EntityType.REVISED_EXERCISE, kw_only=True)
 
     def __post_init__(self) -> None:
-        """Validate entity_type=REVISED_EXERCISE, parse JSON feedback_points."""
+        """Validate entity_type=REVISED_EXERCISE."""
         if self.entity_type != EntityType.REVISED_EXERCISE:
             raise ValueError(
                 f"RevisedExercise constructed with entity_type={self.entity_type!r} "
                 f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        # Neo4j stores feedback_points as JSON string — parse on construction
-        if isinstance(self.feedback_points, str):
-            object.__setattr__(
-                self, "feedback_points", _parse_feedback_points_json(self.feedback_points)
             )
         super().__post_init__()
 
@@ -119,9 +113,7 @@ class RevisedExercise(UserOwnedEntity):
     instructions: str | None = None
     model: str = "claude-sonnet-4-6"
     context_notes: tuple[str, ...] = ()
-    feedback_points: (
-        tuple[FeedbackPoint, ...] | tuple[Any, ...]
-    ) = ()  # boundary: Neo4j JSON string parsed in __post_init__
+    feedback_points: tuple[FeedbackPoint, ...] = ()
     revision_rationale: str | None = None
     expected_modality: SubmissionModality | None = None
 
@@ -204,35 +196,3 @@ class RevisedExercise(UserOwnedEntity):
             f"RevisedExercise(uid='{self.uid}', title='{self.title}', "
             f"revision_number={self.revision_number}, student_uid={self.student_uid})"
         )
-
-
-def _parse_feedback_points_json(raw: str) -> tuple[FeedbackPoint, ...]:
-    """Parse feedback_points from Neo4j JSON string.
-
-    Handles both new format (list of {category, detail} dicts) and
-    legacy format (list of plain strings, assigned ACCURACY default).
-    """
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError, TypeError:
-        return ()
-
-    if not isinstance(parsed, list):
-        return ()
-
-    points: list[FeedbackPoint] = []
-    for item in parsed:
-        if isinstance(item, dict) and "category" in item and "detail" in item:
-            try:
-                points.append(
-                    FeedbackPoint(
-                        category=FeedbackCategory(item["category"]),
-                        detail=str(item["detail"]),
-                    )
-                )
-            except ValueError:
-                continue
-        elif isinstance(item, str):
-            # Legacy: plain string → default category
-            points.append(FeedbackPoint(category=FeedbackCategory.ACCURACY, detail=item))
-    return tuple(points)
