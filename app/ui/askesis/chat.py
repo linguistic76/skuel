@@ -13,6 +13,7 @@ from fasthtml.common import FT, A, Button, Div, Form, Option, P, Span, Template,
 from fasthtml.common import Input as FTInput
 
 from core.constants import LLMDefaults
+from ui.alpine import js_literal
 from ui.canon import CanonSourcesBlock
 from ui.components import COMPOSER_FOCUS_RING, Icon, Input, Select
 from ui.patterns.chat_shell import (
@@ -83,7 +84,9 @@ def render_askesis_shell(
             "x-data": (
                 "{ sidebarOpen: " + chat_sidebar_open_default() + ", settingsOpen: false,"
                 " responseMode: localStorage.getItem('askesis_mode') || 'direct',"
-                f" selectedModel: localStorage.getItem('askesis_model') || '{LLMDefaults.CHAT_MODEL}',"
+                " selectedModel: localStorage.getItem('askesis_model') || "
+                + js_literal(LLMDefaults.CHAT_MODEL)
+                + ","
                 " selectedNous: " + json.dumps(initial_nous) + ","
                 " selectedNousSubtopic: " + json.dumps(initial_nous_subtopic) + ","
                 " nousSubtopicMap: " + json.dumps(nous_subtopic_map or {}) + " }"
@@ -93,7 +96,7 @@ def render_askesis_shell(
             # the choice survives a reload (per-conversation, claude.ai pattern).
             "x-init": (
                 "if (!" + json.dumps(model_ids) + ".includes(selectedModel))"
-                f" selectedModel = '{LLMDefaults.CHAT_MODEL}';"
+                " selectedModel = " + js_literal(LLMDefaults.CHAT_MODEL) + ";"
                 " $watch('selectedModel', v => localStorage.setItem('askesis_model', v))"
             ),
             # Sub-topics go deeper into ONE topic: whenever the selected topic

@@ -26,6 +26,7 @@ from core.ports.output_generator_protocols import OutputInstruction
 from core.services.knowledge_grounding_service import GroundingConfig
 from core.services.llm_service import LLMConfig
 from core.services.prereq_suggestion_service import PrereqSuggestionConfig
+from ui.alpine import js_literal
 from ui.askesis.chat import render_askesis_shell
 
 APP_ROOT = Path(__file__).resolve().parents[3]
@@ -139,5 +140,5 @@ def test_domain_and_service_defaults_use_llm_defaults() -> None:
         == LLMDefaults.LIGHTWEIGHT_MODEL
     )
     shell_html = html.unescape(to_xml(render_askesis_shell()))
-    assert f"|| '{LLMDefaults.CHAT_MODEL}'" in shell_html
-    assert f"selectedModel = '{LLMDefaults.CHAT_MODEL}';" in shell_html
+    assert f"|| {js_literal(LLMDefaults.CHAT_MODEL)}" in shell_html
+    assert f"selectedModel = {js_literal(LLMDefaults.CHAT_MODEL)};" in shell_html
