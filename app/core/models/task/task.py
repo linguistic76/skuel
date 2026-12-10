@@ -19,7 +19,7 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
 from collections.abc import Collection
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING, ClassVar
 
@@ -40,7 +40,7 @@ from core.models.user_owned_entity import UserOwnedEntity
 
 
 @dataclass(frozen=True, kw_only=True)
-class Task(UserOwnedEntity):
+class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     """
     Immutable domain model for tasks (EntityType.TASK).
 
@@ -71,19 +71,6 @@ class Task(UserOwnedEntity):
         )
         | GROUNDING_STAMPS
     )
-
-    # Honest leaf identity (G6): defaults to its own type; __post_init__
-    # rejects a mismatch instead of silently correcting it.
-    entity_type: EntityType = field(default=EntityType.TASK, kw_only=True)
-
-    def __post_init__(self) -> None:
-        """Validate entity_type=TASK, then delegate to UserOwnedEntity for defaults."""
-        if self.entity_type != EntityType.TASK:
-            raise ValueError(
-                f"Task constructed with entity_type={self.entity_type!r} "
-                f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        super().__post_init__()
 
     # =========================================================================
     # SCHEDULING

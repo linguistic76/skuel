@@ -52,7 +52,7 @@ title from the snapshot, never from the title.
 See: /docs/decisions/ADR-054-user-entry-unified-submissions.md
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, ClassVar
 
@@ -102,7 +102,7 @@ def periodic_note_uid(entry_kind: str, user_uid: str, period_key: str) -> str:
 
 
 @dataclass(frozen=True, kw_only=True)
-class UserEntry(UserOwnedEntity):
+class UserEntry(UserOwnedEntity, entity_type=EntityType.USER_ENTRY):
     """
     Immutable domain model for unified user-authored content.
 
@@ -110,8 +110,6 @@ class UserEntry(UserOwnedEntity):
     status, sharing, meta, embedding, user_uid, priority) and adds the
     file + processing + modality fields needed for any user-authored
     artifact.
-
-    `entity_type` is forced to `EntityType.USER_ENTRY` in `__post_init__`.
     """
 
     # Node state: properties the node carries that the class does not declare
@@ -119,19 +117,6 @@ class UserEntry(UserOwnedEntity):
     # mastery score an approved submission earns (``update_entry_score``), read by the
     # ZPD's submission evidence.
     NODE_STATE: ClassVar[frozenset[str]] = frozenset({"score"}) | GROUNDING_STAMPS
-
-    # Honest leaf identity (G6): defaults to its own type; __post_init__
-    # rejects a mismatch instead of silently correcting it.
-    entity_type: EntityType = field(default=EntityType.USER_ENTRY, kw_only=True)
-
-    def __post_init__(self) -> None:
-        """Validate entity_type=USER_ENTRY, then delegate to UserOwnedEntity."""
-        if self.entity_type != EntityType.USER_ENTRY:
-            raise ValueError(
-                f"UserEntry constructed with entity_type={self.entity_type!r} "
-                f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        super().__post_init__()
 
     # =========================================================================
     # FILE (uploads) — all nullable; a text-only entry has none of these

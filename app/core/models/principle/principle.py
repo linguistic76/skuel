@@ -20,7 +20,7 @@ is_actionable, assess_alignment, get_summary, explain_existence, category, from_
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -44,7 +44,7 @@ from core.models.user_owned_entity import UserOwnedEntity
 
 
 @dataclass(frozen=True, kw_only=True)
-class Principle(UserOwnedEntity):
+class Principle(UserOwnedEntity, entity_type=EntityType.PRINCIPLE):
     """
     Immutable domain model for principles (EntityType.PRINCIPLE).
 
@@ -54,19 +54,6 @@ class Principle(UserOwnedEntity):
     Adds 20 principle-specific fields for classification, philosophical context,
     expressions, alignment tracking, conflicts, and personal reflection.
     """
-
-    # Honest leaf identity (G6): defaults to its own type; __post_init__
-    # rejects a mismatch instead of silently correcting it.
-    entity_type: EntityType = field(default=EntityType.PRINCIPLE, kw_only=True)
-
-    def __post_init__(self) -> None:
-        """Validate entity_type=PRINCIPLE, then delegate to Entity for timestamps/status defaults."""
-        if self.entity_type != EntityType.PRINCIPLE:
-            raise ValueError(
-                f"Principle constructed with entity_type={self.entity_type!r} "
-                f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        super().__post_init__()
 
     # =========================================================================
     # STATEMENT

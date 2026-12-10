@@ -16,6 +16,7 @@ Organized in 5 sections:
 from __future__ import annotations
 
 from enum import StrEnum
+from functools import cache
 
 # =============================================================================
 # 1. CORE IDENTITY
@@ -228,11 +229,11 @@ class EntityType(StrEnum):
 
     def requires_user_uid(self) -> bool:
         """Check if this EntityType requires a user_uid (ownership)."""
-        return self not in _SHARED_TYPES
+        return self.is_user_owned()
 
     def is_user_owned(self) -> bool:
-        """Check if this EntityType represents user-owned content."""
-        return self not in _SHARED_TYPES
+        """Check if this EntityType represents user-owned content (subclasses UserOwnedEntity)."""
+        return self in _user_owned_types()
 
     def is_addressed(self) -> bool:
         """Whether an entity of this type is addressed to a user who does not own it.
@@ -362,23 +363,19 @@ _TEMPLATE_TO_INSTANCE: dict[EntityType, EntityType] = {
 _INSTANCE_TO_TEMPLATE: dict[EntityType, EntityType] = {
     v: k for k, v in _TEMPLATE_TO_INSTANCE.items()
 }
-_SHARED_TYPES = frozenset(
-    {
-        EntityType.KU,
-        EntityType.RESOURCE,
-        EntityType.PATH_STEP,
-        EntityType.LEARNING_PATH,
-        EntityType.EXERCISE,
-        EntityType.FORM_TEMPLATE,
-        # Activity Templates (PS-owned curriculum content; spawn user-owned instances)
-        EntityType.TASK_TEMPLATE,
-        EntityType.GOAL_TEMPLATE,
-        EntityType.HABIT_TEMPLATE,
-        EntityType.EVENT_TEMPLATE,
-        EntityType.CHOICE_TEMPLATE,
-        EntityType.PRINCIPLE_TEMPLATE,
-    }
-)
+
+
+@cache
+def _user_owned_types() -> frozenset[EntityType]:
+    """Derive user-owned EntityTypes from the registered UserOwnedEntity hierarchy."""
+    from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
+    from core.models.user_owned_entity import UserOwnedEntity
+
+    return frozenset(
+        entity_type
+        for entity_type, model_cls in ENTITY_TYPE_CLASS_MAP.items()
+        if issubclass(model_cls, UserOwnedEntity)
+    )
 
 
 _ADDRESSED_TYPES = frozenset({EntityType.REVISED_EXERCISE})

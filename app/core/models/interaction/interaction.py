@@ -32,7 +32,7 @@ See: /home/mike/0bsidian/0design/layers - architecture 0.md
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from core.models.enums.entity_enums import EntityType
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, kw_only=True)
-class Interaction(UserOwnedEntity):
+class Interaction(UserOwnedEntity, entity_type=EntityType.INTERACTION):
     """
     Immutable domain model for situated learning-loop events (EntityType.INTERACTION).
 
@@ -62,19 +62,6 @@ class Interaction(UserOwnedEntity):
     - source_entity_uid:          UID of the artifact this interaction created (nullable)
     - result_status:              What happened as a result (PENDING, REPORT_GENERATED, ...)
     """
-
-    # Honest leaf identity (G6): defaults to its own type; __post_init__
-    # rejects a mismatch instead of silently correcting it.
-    entity_type: EntityType = field(default=EntityType.INTERACTION, kw_only=True)
-
-    def __post_init__(self) -> None:
-        """Validate entity_type=INTERACTION, then delegate to UserOwnedEntity."""
-        if self.entity_type != EntityType.INTERACTION:
-            raise ValueError(
-                f"Interaction constructed with entity_type={self.entity_type!r} "
-                f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        super().__post_init__()
 
     # =========================================================================
     # INTERACTION-SPECIFIC FIELDS (6)

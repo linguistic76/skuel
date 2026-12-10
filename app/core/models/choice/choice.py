@@ -20,7 +20,7 @@ explain_existence, category, from_dto.
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -40,7 +40,7 @@ from core.models.user_owned_entity import UserOwnedEntity
 
 
 @dataclass(frozen=True, kw_only=True)
-class Choice(UserOwnedEntity):
+class Choice(UserOwnedEntity, entity_type=EntityType.CHOICE):
     """
     Immutable domain model for choices (EntityType.CHOICE).
 
@@ -50,19 +50,6 @@ class Choice(UserOwnedEntity):
     Adds 17 choice-specific fields for decision context, timing, lifecycle,
     outcome tracking, and curriculum integration.
     """
-
-    # Honest leaf identity (G6): defaults to its own type; __post_init__
-    # rejects a mismatch instead of silently correcting it.
-    entity_type: EntityType = field(default=EntityType.CHOICE, kw_only=True)
-
-    def __post_init__(self) -> None:
-        """Validate entity_type=CHOICE, then delegate to Entity for timestamps/status defaults."""
-        if self.entity_type != EntityType.CHOICE:
-            raise ValueError(
-                f"Choice constructed with entity_type={self.entity_type!r} "
-                f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        super().__post_init__()
 
     # =========================================================================
     # DECISION

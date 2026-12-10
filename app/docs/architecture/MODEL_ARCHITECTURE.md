@@ -191,21 +191,26 @@ core/models/{domain}/
 
 ## Entity Type Dispatcher
 
-`entity_types.py` provides the dispatcher that maps `EntityType` enum → concrete class:
+Each concrete leaf model declares its `EntityType` once on its class header:
 
 ```python
-ENTITY_TYPE_CLASS_MAP: dict[EntityType, type[Entity]] = {
-    EntityType.TASK: Task,
-    EntityType.GOAL: Goal,
-    EntityType.HABIT: Habit,
-    # ... all 25 EntityType mappings
-}
+@dataclass(frozen=True, kw_only=True)
+class Task(UserOwnedEntity, entity_type=EntityType.TASK):
+    ...
+```
+
+`Entity.__init_subclass__` derives the leaf's `entity_type` field default, enforces that identity in `Entity.__post_init__`, and registers the class in `Entity._entity_registry`. `entity_types.py` imports all 25 leaf models and exposes that read-only registry as `ENTITY_TYPE_CLASS_MAP`, along with domain union aliases:
+
+```python
+ENTITY_TYPE_CLASS_MAP: Mapping[EntityType, type[Entity]] = Entity.registered_types()
 
 # Type aliases for services that handle subsets
 ActivityEntity = Task | Goal | Habit | Event | Choice | Principle
 CurriculumEntity = PathStep | LearningPath | Exercise
 ReportEntity = ActivityReport | EntryReport
 ```
+
+`EntityType.is_user_owned()` and `EntityType.requires_user_uid()` derive ownership from whether the registered class subclasses `UserOwnedEntity`.
 
 **Note:** `Ku` extends `Entity` directly (atomic reference node), while `PathStep`, `LearningPath`, and `Exercise` extend `Curriculum`.
 
