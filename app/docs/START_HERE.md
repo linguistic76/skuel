@@ -1,10 +1,11 @@
 ---
 title: Start Here — New Developer Onboarding
-updated: 2026-08-11
+updated: 2026-12-10
 status: current
 category: onboarding
 tags: [onboarding, getting-started, newcomer]
 related:
+- architecture/CORE_ARCHITECTURE_MAP.md
 - architecture/ENTITY_TYPE_ARCHITECTURE.md
 - tutorials/DATA_FLOW_WALKTHROUGH.md
 - development/STARTUP.md
@@ -14,7 +15,7 @@ related:
 
 SKUEL is a knowledge-centric productivity platform where every feature connects to learning. Users create activities (Tasks, Goals, Habits), study curriculum (PathSteps, Exercises), submit work, receive feedback, and refine — all grounded in a knowledge graph stored in Neo4j.
 
-Read this page first, then follow the links in order.
+Read this page first (or start with the plain-English [Core Architecture Map](architecture/CORE_ARCHITECTURE_MAP.md) for the 5 core pillars and Secondary/Later boundary), then follow the links in order.
 
 ---
 
@@ -110,8 +111,9 @@ These four patterns appear everywhere. Learn them early:
 
 Once you've read the links above, explore based on what you're working on:
 
+- **Understanding the 5 core pillars?** → [Core Architecture Map](architecture/CORE_ARCHITECTURE_MAP.md)
 - **Building UI?** → [UI Component Patterns](patterns/UI_COMPONENT_PATTERNS.md), [Component Catalog](ui/COMPONENT_CATALOG.md)
 - **Adding a service?** → [BaseService Quick Start](guides/BASESERVICE_QUICK_START.md)
 - **Working with Neo4j?** → [Query Architecture](patterns/query_architecture.md)
-- **Understanding a design decision?** → [ADR index](decisions/) (52 Architecture Decision Records)
+- **Understanding a design decision?** → [ADR index](decisions/)
 - **Curated documentation index** → [INDEX.md](INDEX.md) (hand-maintained, not a full listing)

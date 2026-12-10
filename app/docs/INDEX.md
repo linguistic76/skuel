@@ -1,6 +1,6 @@
 ---
 title: Documentation Index
-updated: 2026-12-05
+updated: 2026-12-10
 status: current
 category: index
 tags: [index, navigation, documentation]
@@ -37,7 +37,7 @@ related: []
 > add or edit a row — do not bulk-generate them, since a derived one-liner is exactly the kind of
 > approximate prose this index was rewritten to stop carrying.
 
-> **New here? Read [START_HERE.md](START_HERE.md) first.** It covers what SKUEL is, the entity types, how a request flows, and the key patterns — in 5 minutes.
+> **New here? Read [CORE_ARCHITECTURE_MAP.md](architecture/CORE_ARCHITECTURE_MAP.md) (the 5 core pillars in plain English) and [START_HERE.md](START_HERE.md) (developer onboarding) first.**
 
 > **📝 Documentation Standards:**
 > - **File Naming:** UPPERCASE for major reference docs/guides, lowercase for specific patterns
@@ -101,7 +101,7 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 | [LP (Learning Path)](domains/lp.md) | Complete learning sequences (path topology) |
 | [UserEntry](domains/user_entry.md) | All user-authored content — turn-ins, journal entries, uploads, periodic notes (ADR-054) |
 | [Submissions + Reports](architecture/LEARNING_LOOP_ARCHITECTURE.md) | Exercise→UserEntry→EntryReport→RevisedExercise (4-phase learning loop, anchored to PathStep via HAS_EXERCISE) |
-| [Journals](architecture/JOURNALS_DOMAIN_ARCHITECTURE.md) | Journal workflows on the UserEntry domain (JE_INPUT → JE_OUTPUT, AI-processed; ADR-054) |
+| [Journals](architecture/JOURNALS_DOMAIN_ARCHITECTURE.md) | 7th conceptual Activity Domain — periodic notes stored as `UserEntry` plus zero-persistence audio/file processing (`ProcessingMode`, ADR-073) |
 | Groups | Teacher-student class management (ADR-040) — doc pending |
 | [MOC (Map of Content)](domains/moc.md) | Non-linear navigation (graph topology via ORGANIZES) |
 | [LifePath](domains/lifepath.md) | "Am I living my life path?" |
@@ -114,6 +114,7 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 
 | Document | Description |
 |----------|-------------|
+| **[Core Architecture Map](architecture/CORE_ARCHITECTURE_MAP.md)** | **Front-door plain-English map of SKUEL's 5 core pillars, vocabulary bridge, and Secondary/Later boundary** |
 | [Admin Dashboard Architecture](architecture/ADMIN_DASHBOARD_ARCHITECTURE.md) | |
 | [Alpine.js Architecture](architecture/ALPINE_JS_ARCHITECTURE.md) | |
 | [Curriculum Grouping Patterns: KU, PS, LP + MOC Organization](architecture/CURRICULUM_GROUPING_PATTERNS.md) | |
