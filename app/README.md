@@ -61,11 +61,15 @@ See [`docs/roadmap/done/secrets-out-of-worktree.md`](docs/roadmap/done/secrets-o
 
 ### 3. Neo4j Infrastructure
 
-Daily development connects to **AuraDB Free** configured in `app/.env` (or you can run the opt-in local Docker Neo4j sandbox):
+Daily development connects to **AuraDB Free**: set `NEO4J_URI` and `NEO4J_USERNAME` in `app/.env` from the Aura console (note that `app/.env.example` defaults to `neo4j://localhost:7687` / `neo4j` for the local sandbox — see [`docs/deployment/AURADB_MIGRATION_GUIDE.md`](docs/deployment/AURADB_MIGRATION_GUIDE.md) for AuraDB setup and credentials).
+
+To use the opt-in local Docker Neo4j sandbox instead:
 
 ```bash
-./dev up-neo4j          # Opt-in local Docker Neo4j sandbox
+./dev up-neo4j          # Start local Docker Neo4j sandbox
 ```
+
+`./dev up-neo4j` does not change `NEO4J_URI`. Point `NEO4J_URI` in `app/.env` at the local server (`neo4j://localhost:7687`) with `NEO4J_USERNAME=neo4j` and the sandbox password from `~/.config/skuel/secrets.env`, then confirm the active target with `./dev neo4j-identity`. Restore the AuraDB URI and credentials to switch back to AuraDB.
 
 Alternatively, start both the app and local Neo4j via Docker Compose:
 
@@ -176,7 +180,8 @@ skuel/app/
 ├── adapters/                  # External interfaces
 │   ├── inbound/               #   Routes (FastHTML API + UI)
 │   ├── persistence/           #   Database backends (Neo4j + pure Cypher)
-│   └── external/              #   LLM, embeddings, audio, email adapters
+│   ├── external/              #   LLM, embeddings, and audio adapters
+│   └── outbound/              #   Email delivery, document renderers, Firefly client
 ├── ui/                        # Server-rendered FastHTML UI components & layouts
 ├── services_bootstrap/        # Composition root (wires backends, services, events)
 ├── static/                    # Frontend assets (CSS, JS, PWA)
@@ -386,14 +391,17 @@ ls "$V"/Lp/lp_mindfulness-101.md "$V"/Ps/Ps_dev/mindfulness-101_Ps.md \
    "$V"/Ps/Ps_dev/mindfulness-101_step-1_Ps.md "$V"/Ps/Ps_dev/mindfulness-101_step-2_Ps.md \
    "$V"/Exer/mindfulness-starter_exer.md
 
-# 2. Complete database reset
+# 2. Point app/.env at a disposable local sandbox (never live AuraDB) and verify the target
+./dev neo4j-identity
+
+# 3. Complete database reset (on the verified disposable sandbox only)
 uv run python scripts/clear_neo4j.py reset
 # Type: DELETE EVERYTHING
 
-# 3. Ingest the content vault
+# 4. Ingest the content vault
 ./dev vault-sync --vault content
 
-# 4. Explore in Neo4j Browser
+# 5. Explore in Neo4j Browser
 # Open: http://localhost:7474
 ```
 

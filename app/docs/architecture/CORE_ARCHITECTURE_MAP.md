@@ -58,7 +58,7 @@ This is the single front-door map of SKUEL's core design. It states what the sys
 
 Markdown files with YAML frontmatter enter Neo4j through the unified ingestion pipeline (`UnifiedIngestionService` in `core/services/ingestion/`). The YAML frontmatter defines graph properties and edges and aligns with how SKUEL searches content.
 
-Curriculum has **one authoring door**: the content vault (`POST /api/vault/sync/content` or `./dev vault-sync`). The app reads curriculum and records learner engagement; it does not author curriculum ([ADR-091](../decisions/ADR-091-one-door-for-curriculum.md)).
+Curriculum has **one authoring door**: the content vault (`POST /api/vault/sync/content` or `./dev vault-sync --vault content`). The app reads curriculum and records learner engagement; it does not author curriculum ([ADR-091](../decisions/ADR-091-one-door-for-curriculum.md)).
 
 Knowledge in the vault splits into two complementary levels:
 
@@ -84,10 +84,11 @@ Conceptually, SKUEL has **seven Activity Domains** covering a person's lived pra
 7. **Journals** — open capture for thoughts, reflections, and raw material
 
 #### How Activities enter the graph
-- **The 6 structured Activity Domains** (`Task`, `Goal`, `Habit`, `Event`, `Choice`, `Principle`) share common service, route, and ownership infrastructure (`UserOwnedEntity`). A user creates them directly in the UI, extracts them from notes via checkboxes / `@context(...)` lines, or receives spawned instances when engaging a Learning Step's **Activity Templates** (`TaskTemplate`, `GoalTemplate`, `HabitTemplate`, `EventTemplate`, `ChoiceTemplate`, `PrincipleTemplate` — stamped with `source_path_step_uid`).
-- **Journals (7th Activity Domain)** is an intentionally open, flexible capture domain: a means to capture information that is often later refined, re-categorized, reformatted, or reconstructed. In current code, Journals operates in **two forms**:
-  - **Periodic notes** (`/journals/daily` — daily, weekly, monthly, quarterly, yearly): stored in Neo4j as `UserEntry` nodes (`pipeline=extract_activities`, `metadata["entry_kind"]`), where checkboxes and `@context(...)` lines extract real Activity nodes with `EXTRACTED_FROM` provenance.
-  - **Audio / file journal transcription** (`/submissions/journal`): zero-persistence processing (`ProcessingMode`, [ADR-073](../decisions/ADR-073-journals-zero-persistence-vault-memory.md)) that transcribes and structures files to disk (`je_out/`) without storing a `UserEntry` in Neo4j, with optional saved discussions (`:ConversationSession`).
+- **The 6 structured Activity Domains** (`Task`, `Goal`, `Habit`, `Event`, `Choice`, `Principle`) share common service, route, and ownership infrastructure (`UserOwnedEntity`). A user creates them directly in the UI, syncs structured activity files (`type: task`, `type: goal`, etc.) directly from a personal vault (refused by the content vault), extracts them from vault-ingested notes configured with `pipeline: extract_activities` via checkboxes / `@context(...)` lines, or receives spawned instances when engaging a Learning Step's **Activity Templates** (`TaskTemplate`, `GoalTemplate`, `HabitTemplate`, `EventTemplate`, `ChoiceTemplate`, `PrincipleTemplate` — stamped with `source_path_step_uid`).
+- **Journals (7th Activity Domain)** is an intentionally open, flexible capture domain: a means to capture information that is often later refined, re-categorized, reformatted, or reconstructed. In current code, Journals operates across **three interactive/capture paths**:
+  - **Periodic notes** (`/journals/daily` — daily, weekly, monthly, quarterly, yearly): stored in Neo4j as `UserEntry` nodes identified by `metadata["entry_kind"]`. Notes opened and saved in-app at `/journals/daily` use `pipeline=none` and save text without running extraction; vault-ingested periodic notes configured with `pipeline: extract_activities` parse checkboxes and `@context(...)` lines into real Activity nodes with `EXTRACTED_FROM` provenance.
+  - **Typed journal discussions** (`/journals` → `POST /journals/start`): open, user-led AI reflection sessions that stay ephemeral in the browser until the user explicitly saves them as an owner-private `:ConversationSession` (never written into `UserEntry` or the understanding channel, [ADR-078](../decisions/ADR-078-discussion-sessions-stored-not-understood.md)).
+  - **Audio / file journal transcription** (`/submissions/journal`): zero-persistence processing (`ProcessingMode`, [ADR-073](../decisions/ADR-073-journals-zero-persistence-vault-memory.md)) that transcribes and structures uploaded files to disk (`je_out/`) without storing a `UserEntry` in Neo4j, with optional saved discussions (`:ConversationSession`).
 
 See [JOURNALS_DOMAIN_ARCHITECTURE.md](JOURNALS_DOMAIN_ARCHITECTURE.md) and [DSL_USAGE_GUIDE.md](../dsl/DSL_USAGE_GUIDE.md). *(Reconciling Journals and `UserEntry` under [ADR-054](../decisions/ADR-054-user-entry-unified-submissions.md) is an explicit future revisit.)*
 
@@ -103,11 +104,11 @@ SKUEL uses **one universal type**, `UserEntry` (`EntityType.USER_ENTRY`, `core/m
 
 | Role | How the code identifies it | Purpose |
 |------|----------------------------|---------|
-| **Exercise turn-in** | `pipeline=teacher_review` (or `none`), `FULFILLS_EXERCISE {revision}` edge, `turn_in_exercise_uid` snapshot | Performed response to an Exercise in the Learning Loop |
+| **Exercise turn-in** | `FULFILLS_EXERCISE {revision}` edge and `turn_in_exercise_uid` snapshot (survives exercise deletion), across pipelines (`teacher_review`, `llm_summary`, `none`) | Performed response to an Exercise in the Learning Loop |
 | **Living vault draft** | `metadata["vault_file_path"]` (optional `fulfills_exercise_uid` intent) | Editable Obsidian note synced from a personal vault |
-| **Frozen submission copy** | `submitted_from_uid` + `submission_fingerprint` | Immutable snapshot filed when a vault note sets `status: submitted` |
-| **Periodic note (Journal)** | `metadata["entry_kind"]` in `{daily, weekly, monthly, quarterly, yearly}`, `pipeline=extract_activities` | Time-anchored journal note; checkboxes & `@context(...)` lines extract real Activity nodes |
-| **Personal knowledge note** | `pipeline=knowledge` | Developed notes in the personal vault's `knowledge/` doorway; vector-grounded to `Ku`s |
+| **Frozen submission copy** | `submitted_from_uid` + `submission_fingerprint` | Immutable copy filed when a vault note sets `status: submitted`; submits or shares according to `audience:` (omitting `audience:` defaults to `teachers` — the exercise's teacher or the learner's group teachers — and fails if none is reachable) |
+| **Periodic note (Journal)** | `metadata["entry_kind"]` in `{daily, weekly, monthly, quarterly, yearly}` | Time-anchored journal note; in-app `/journals/daily` notes save with `pipeline=none` (no extraction), while vault-ingested notes with `pipeline=extract_activities` extract real Activity nodes |
+| **Personal knowledge note** | `pipeline=knowledge` | Developed notes in the personal vault's `knowledge/` doorway; non-private notes (`private: false`) are eligible for embedding and vector-grounding to `Ku`s (`private: true` opts out of embedding, grounding, and sharing) |
 | **Audio / text transform** | `pipeline=transcribe`, `transcribe_and_structure`, `llm_summary` (and reserved `reference`) | File/audio processing pipelines |
 
 ---
@@ -143,7 +144,7 @@ Sharing is core infrastructure governed by two separate verbs and graph edge fam
 | Verb | Meaning | Graph Edges | Who Reads It |
 |------|---------|-------------|--------------|
 | **Submit** | Ask for private feedback | `SUBMITTED_TO_TEACHER` (the exercise's `REVIEWED_BY` teacher) or `SUBMITTED_TO_GROUP` | Only the named teacher or the group's owning teachers (review queue) |
-| **Share** | Let others read your work | `SHARES_WITH` (person) or `SHARED_WITH_GROUP` (group) | Named recipients and active group members (`/profile/shared`, `/groups`) |
+| **Share** | Let others read your work | `SHARES_WITH` (person) or `SHARED_WITH_GROUP` (group) | Named recipients, plus members and owners (`MEMBER_OF` or `OWNS`) of an active group (`/profile/shared`, `/groups`) |
 
 - **Links are the single record of access:** A share link alone grants read access (showing the artifact, never teacher feedback or verdicts).
 - **Private by default:** `Visibility` has two values — `PRIVATE` and `PUBLIC` (public portfolios are not yet wired). Revoking a share (`Your wall` on `/profile/shared`) removes the share link and never touches a feedback request.
@@ -163,7 +164,8 @@ Everything below exists in the repository and moves with the core, but is **inte
 | **Askesis** | Cross-cutting (`core/services/askesis/`, `core/services/zpd/`) | ZPD-aware AI companion built atop `UserContext`; deferred priority |
 | **UserContext & Analytics** | `core/services/user/`, `core/services/analytics/`, `EntityType.ACTIVITY_REPORT` | Cross-cutting state aggregation and time-window activity rollups |
 | **Forms, Resources & Audit** | `FormTemplate`, `FormSubmission`, `Resource`, `Interaction` | Supporting form definitions, curated external references, and submission audit records |
-| **Supporting Non-Entity Systems** | `NonKuDomain`: `GROUP`, `CALENDAR`, `FINANCE`, `LEARNING` | Groups (sharing container), Calendar timeline, Firefly III finance sidecar (admin-only), Search |
+| **Search** | Cross-cutting `SearchRouter` (`core/orchestrator/search_router.py`) | Unified search across the 12 searchable domains |
+| **Supporting Non-Entity Systems** | `NonKuDomain`: `GROUP`, `CALENDAR`, `FINANCE`, `LEARNING` (DSL context modifier) | Groups (sharing container), Calendar timeline, Firefly III finance sidecar (admin-only), DSL learning modifier |
 
 ---
 
@@ -177,7 +179,7 @@ Use this table whenever plain-English discussion meets code identifiers:
 | Exercise Submission | `UserEntry` (`EntityType.USER_ENTRY`) with `FULFILLS_EXERCISE` edge |
 | Exercise Report | `EntryReport` (`EntityType.ENTRY_REPORT`) with `REPORT_FOR` edge |
 | Activity assigned by a Learning Step | `{Task,Goal,Habit,Event,Choice,Principle}Template` → spawns Activity with `source_path_step_uid` |
-| Journals (7th Activity Domain) | Periodic notes (`UserEntry` + `metadata["entry_kind"]`, `/journals/daily`) and zero-persistence audio/file processing (`ProcessingMode`, `/submissions/journal`) |
+| Journals (7th Activity Domain) | Periodic notes (`UserEntry` + `metadata["entry_kind"]`, `/journals/daily`), typed discussions (`POST /journals/start`, ephemeral until saved to `:ConversationSession`), and zero-persistence audio/file processing (`ProcessingMode`, `/submissions/journal`) |
 | Sharing & Feedback Requests | `UnifiedSharingService`, `EntrySharingService`, `/profile/shared`, `/groups` |
 
 ---
