@@ -26,7 +26,7 @@ from core.models.enum_field_registry import enum_fields_for
 from core.models.enums.entity_enums import EntityType
 
 
-@dataclass
+@dataclass(eq=False)
 class ResourceDTO(EntityDTO):
     """
     Mutable DTO for resources (EntityType.RESOURCE).
@@ -86,9 +86,3 @@ class ResourceDTO(EntityDTO):
             list_fields=["tags"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, ResourceDTO):
-            return False
-        return self.uid == other.uid

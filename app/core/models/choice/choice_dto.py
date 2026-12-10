@@ -32,7 +32,7 @@ from core.models.enums.metadata_enums import Visibility
 from core.models.user_owned_dto import UserOwnedDTO
 
 
-@dataclass
+@dataclass(eq=False)
 class ChoiceDTO(UserOwnedDTO):
     """
     Mutable DTO for choices (EntityType.CHOICE).
@@ -182,9 +182,3 @@ class ChoiceDTO(UserOwnedDTO):
             ],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, ChoiceDTO):
-            return False
-        return self.uid == other.uid

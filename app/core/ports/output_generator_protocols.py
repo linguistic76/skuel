@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from core.constants import LLMDefaults
 from core.utils.result_simplified import Result
 
 
@@ -24,7 +25,7 @@ class OutputInstruction:
 
     prompt_text: str
     source: Literal["template", "custom", "exercise"] = "template"
-    model: str = "gpt-4o-mini"
+    model: str = LLMDefaults.LIGHTWEIGHT_MODEL
     temperature: float = 0.7
     max_tokens: int = 4000
 

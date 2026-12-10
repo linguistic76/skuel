@@ -26,6 +26,7 @@ See: /docs/architecture/LEARNING_LOOP_ARCHITECTURE.md
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar, Final
 
+from core.constants import LLMDefaults
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import FeedbackCategory
 from core.models.enums.user_entry_enums import SubmissionModality
@@ -111,7 +112,7 @@ class RevisedExercise(UserOwnedEntity):
     submission_uid: str | None = None
     student_uid: str | None = None
     instructions: str | None = None
-    model: str = "claude-sonnet-4-6"
+    model: str = LLMDefaults.EXERCISE_MODEL
     context_notes: tuple[str, ...] = ()
     feedback_points: tuple[FeedbackPoint, ...] = ()
     revision_rationale: str | None = None

@@ -34,7 +34,7 @@ from core.models.enums.scheduling_enums import RecurrencePattern, TimeOfDay
 from core.models.user_owned_dto import UserOwnedDTO
 
 
-@dataclass
+@dataclass(eq=False)
 class HabitDTO(UserOwnedDTO):
     """
     Mutable DTO for habits (EntityType.HABIT).
@@ -216,9 +216,3 @@ class HabitDTO(UserOwnedDTO):
             list_fields=["tags", "reminder_days", "dual_track_checkins"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, HabitDTO):
-            return False
-        return self.uid == other.uid

@@ -53,7 +53,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar
 
-from core.constants import KnowledgeLinkConfidence
+from core.constants import KnowledgeLinkConfidence, LLMDefaults
 from core.events import publish_event
 from core.events.link_events import EntityLinksChanged
 from core.models.type_hints import UserUID
@@ -93,7 +93,7 @@ class GroundingConfig:
     threshold: float = 0.72
     max_candidates: int = 8
     # Classification workload — fast/cheap model (PrereqSuggestionService precedent).
-    judge_model: str = "gpt-4o-mini"
+    judge_model: str = LLMDefaults.LIGHTWEIGHT_MODEL
     judge_max_tokens: int = 1200
     judge_concurrency: int = 4
     excerpt_max_chars: int = 1500

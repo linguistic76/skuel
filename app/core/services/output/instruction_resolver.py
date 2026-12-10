@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from core.constants import LLMDefaults
 from core.models.enums.user_entry_enums import EnrichmentMode
 from core.ports.output_generator_protocols import OutputInstruction
 from core.prompts import PROMPT_REGISTRY
@@ -52,7 +53,7 @@ class InstructionResolver:
         enrichment_mode: EnrichmentMode | None = None,
         custom_instructions: str | None = None,
         exercise: Exercise | None = None,
-        model: str = "gpt-4o-mini",
+        model: str = LLMDefaults.LIGHTWEIGHT_MODEL,
         temperature: float = 0.7,
         max_tokens: int = 4000,
     ) -> Result[OutputInstruction]:

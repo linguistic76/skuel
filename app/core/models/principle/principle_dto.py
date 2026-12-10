@@ -37,7 +37,7 @@ from core.models.enums.principle_enums import (
 from core.models.user_owned_dto import UserOwnedDTO
 
 
-@dataclass
+@dataclass(eq=False)
 class PrincipleDTO(UserOwnedDTO):
     """
     Mutable DTO for principles (EntityType.PRINCIPLE).
@@ -203,9 +203,3 @@ class PrincipleDTO(UserOwnedDTO):
             ],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, PrincipleDTO):
-            return False
-        return self.uid == other.uid

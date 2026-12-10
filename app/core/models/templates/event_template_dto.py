@@ -24,7 +24,7 @@ from core.models.templates.relative_offset import RelativeOffset
 _OFFSET_FIELDS: tuple[str, ...] = TEMPLATE_OFFSET_FIELDS[EntityType.EVENT_TEMPLATE]
 
 
-@dataclass
+@dataclass(eq=False)
 class EventTemplateDTO(EntityDTO):
     """Mutable DTO for EventTemplate entities."""
 
@@ -103,8 +103,3 @@ class EventTemplateDTO(EntityDTO):
             list_fields=["tags"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, EventTemplateDTO):
-            return False
-        return self.uid == other.uid

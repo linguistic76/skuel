@@ -6,7 +6,7 @@ Core enums for entity type discrimination, processing lifecycle,
 content origin, and domain classification.
 
 Organized in 5 sections:
-1. Core Identity: EntityType, ContentOrigin (4 tiers)
+1. Core Identity: EntityType, ContentOrigin (4 tiers), Subsystem (7 functional subsystems)
 2. Processing Lifecycle: EntityStatus
 3. Domain Classification: Domain, NonKuDomain, DomainIdentifier
 4. Analytics: AnalyticsDomain, AnalyticsPeriod
@@ -196,13 +196,13 @@ class EntityType(StrEnum):
         """Check if this is in the content processing chain (submissions + reports)."""
         return self in _CONTENT_PROCESSING_TYPES
 
-    def is_journal(self) -> bool:
-        """Check if this is a journal-pipeline user entry."""
-        return False
-
     def content_origin(self) -> ContentOrigin:
         """Return the content origin tier (A-D) for this EntityType."""
         return _CONTENT_ORIGIN_BY_TYPE[self]
+
+    def subsystem(self) -> Subsystem:
+        """Return the primary functional Subsystem (SEVEN_SUBSYSTEMS.md) for this EntityType."""
+        return _SUBSYSTEM_BY_TYPE[self]
 
     def kind_domain(self) -> Domain:
         """The system ``Domain`` naming what kind of entity this is.
@@ -425,6 +425,64 @@ _CONTENT_ORIGIN_BY_TYPE: dict[EntityType, ContentOrigin] = {
     # D — Reports that act on user content
     EntityType.ACTIVITY_REPORT: ContentOrigin.REPORT,
     EntityType.ENTRY_REPORT: ContentOrigin.REPORT,
+}
+
+
+class Subsystem(StrEnum):
+    """
+    Top-level functional subsystems (docs/architecture/SEVEN_SUBSYSTEMS.md).
+
+    Coarse ontological rollup of all 25 EntityTypes plus cross-cutting
+    context and interpretation systems:
+        KU            → Atomic knowledge units and curated resources
+        CURRICULUM    → Composed curriculum (PathStep, LearningPath, Exercise, Activity Templates)
+        ACTIVITY      → User-authored life data (6 Activity Domains, LifePath)
+        LEARNING_LOOP → Exercise → UserEntry → EntryReport → RevisedExercise (+ ActivityReport, Interaction)
+        USER          → Person, identity, authorship, UserContext (non-Entity)
+        GROUPS        → Cohorts, sharing containers, Forms
+        ASKESIS       → Pedagogical guide / interpretation layer (non-Entity)
+    """
+
+    KU = "ku"
+    CURRICULUM = "curriculum"
+    ACTIVITY = "activity"
+    LEARNING_LOOP = "learning_loop"
+    USER = "user"
+    GROUPS = "groups"
+    ASKESIS = "askesis"
+
+
+_SUBSYSTEM_BY_TYPE: dict[EntityType, Subsystem] = {
+    # 1. Ku
+    EntityType.KU: Subsystem.KU,
+    EntityType.RESOURCE: Subsystem.KU,
+    # 2. Curriculum Domains (Exercise is authored here and seeds the Learning Loop)
+    EntityType.PATH_STEP: Subsystem.CURRICULUM,
+    EntityType.LEARNING_PATH: Subsystem.CURRICULUM,
+    EntityType.EXERCISE: Subsystem.CURRICULUM,
+    EntityType.TASK_TEMPLATE: Subsystem.CURRICULUM,
+    EntityType.GOAL_TEMPLATE: Subsystem.CURRICULUM,
+    EntityType.HABIT_TEMPLATE: Subsystem.CURRICULUM,
+    EntityType.EVENT_TEMPLATE: Subsystem.CURRICULUM,
+    EntityType.CHOICE_TEMPLATE: Subsystem.CURRICULUM,
+    EntityType.PRINCIPLE_TEMPLATE: Subsystem.CURRICULUM,
+    # 3. Activity Domains
+    EntityType.TASK: Subsystem.ACTIVITY,
+    EntityType.GOAL: Subsystem.ACTIVITY,
+    EntityType.HABIT: Subsystem.ACTIVITY,
+    EntityType.EVENT: Subsystem.ACTIVITY,
+    EntityType.CHOICE: Subsystem.ACTIVITY,
+    EntityType.PRINCIPLE: Subsystem.ACTIVITY,
+    EntityType.LIFE_PATH: Subsystem.ACTIVITY,
+    # 4. Learning Loop
+    EntityType.USER_ENTRY: Subsystem.LEARNING_LOOP,
+    EntityType.ENTRY_REPORT: Subsystem.LEARNING_LOOP,
+    EntityType.ACTIVITY_REPORT: Subsystem.LEARNING_LOOP,
+    EntityType.REVISED_EXERCISE: Subsystem.LEARNING_LOOP,
+    EntityType.INTERACTION: Subsystem.LEARNING_LOOP,
+    # 6. Groups
+    EntityType.FORM_TEMPLATE: Subsystem.GROUPS,
+    EntityType.FORM_SUBMISSION: Subsystem.GROUPS,
 }
 
 _ENTITY_TYPE_ALIASES: dict[str, EntityType] = {
@@ -1062,7 +1120,6 @@ class Domain(StrEnum):
     FINANCE = "finance"
     EVENTS = "events"
     REPORTS = "reports"
-    JOURNALS = "journals"  # Alias for REPORTS (migration aid)
     PRINCIPLES = "principles"
     GOALS = "goals"
     CHOICES = "choices"

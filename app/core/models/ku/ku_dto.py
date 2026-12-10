@@ -26,7 +26,7 @@ from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import KuComplexity, SELCategory
 
 
-@dataclass
+@dataclass(eq=False)
 class KuDTO(EntityDTO):
     """Mutable DTO for atomic knowledge unit entities (EntityType.KU).
 
@@ -85,9 +85,3 @@ class KuDTO(EntityDTO):
             list_fields=["tags", "aliases", "nous", "nous_subtopic"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, KuDTO):
-            return False
-        return self.uid == other.uid

@@ -39,7 +39,7 @@ Terminology
 - EntryReport = the teacher's or AI's response to the UserEntry
 
 Hierarchy:
-    Entity (~29 fields)
+    Entity (~19 fields)
     └── Curriculum(Entity) +21 fields
         └── Exercise(Curriculum) + exercise-specific fields
 
@@ -51,6 +51,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from core.constants import LLMDefaults
 from core.models.curriculum import Curriculum
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import MasteryImpact
@@ -145,7 +146,7 @@ class Exercise(Curriculum):
         None  # Human-readable exercise number (set in YAML, embedded in downloaded .md)
     )
     instructions: str | None = None  # LLM prompt for processing
-    model: str = "claude-sonnet-4-6"  # Which LLM to use
+    model: str = LLMDefaults.EXERCISE_MODEL  # Which LLM to use
     scope: ExerciseScope = ExerciseScope.CURRICULUM
     due_date: date | None = None
     enrichment_mode: EnrichmentMode | None = None

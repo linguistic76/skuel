@@ -35,7 +35,7 @@ from core.models.enums.scheduling_enums import RecurrencePattern
 from core.models.user_owned_dto import UserOwnedDTO
 
 
-@dataclass
+@dataclass(eq=False)
 class TaskDTO(UserOwnedDTO):
     """
     Mutable DTO for tasks (EntityType.TASK).
@@ -174,9 +174,3 @@ class TaskDTO(UserOwnedDTO):
             list_fields=["tags"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, TaskDTO):
-            return False
-        return self.uid == other.uid

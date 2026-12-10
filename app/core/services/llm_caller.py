@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from core.constants import LLMDefaults
 from core.ports.llm_protocols import ToolSelectionPort
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
@@ -49,7 +50,7 @@ class LLMCallerProtocol(Protocol):
     async def generate(
         self,
         prompt: str,
-        model: str = "gpt-4o-mini",
+        model: str = LLMDefaults.LIGHTWEIGHT_MODEL,
         temperature: float = 0.7,
         max_tokens: int = 4000,
         system_prompt: str | None = None,
@@ -62,7 +63,7 @@ class LLMCallerProtocol(Protocol):
         messages: list[ChatMessage],
         *,
         system_prompt: str | None = None,
-        model: str = "gpt-4o-mini",
+        model: str = LLMDefaults.LIGHTWEIGHT_MODEL,
         temperature: float = 0.7,
         max_tokens: int = 4000,
     ) -> Result[LLMCompletion]:
@@ -75,7 +76,7 @@ class LLMCallerProtocol(Protocol):
         tools: list[ToolSpec],
         *,
         system_prompt: str | None = None,
-        model: str = "gpt-4o-mini",
+        model: str = LLMDefaults.LIGHTWEIGHT_MODEL,
     ) -> Result[ToolSelection]:
         """Ask the routed provider to pick a tool (or none) for the question."""
         ...
@@ -152,7 +153,7 @@ class UnifiedLLMCaller:
     async def generate(
         self,
         prompt: str,
-        model: str = "gpt-4o-mini",
+        model: str = LLMDefaults.LIGHTWEIGHT_MODEL,
         temperature: float = 0.7,
         max_tokens: int = 4000,
         system_prompt: str | None = None,
@@ -189,7 +190,7 @@ class UnifiedLLMCaller:
         messages: list[ChatMessage],
         *,
         system_prompt: str | None = None,
-        model: str = "gpt-4o-mini",
+        model: str = LLMDefaults.LIGHTWEIGHT_MODEL,
         temperature: float = 0.7,
         max_tokens: int = 4000,
     ) -> Result[LLMCompletion]:
@@ -227,7 +228,7 @@ class UnifiedLLMCaller:
         tools: list[ToolSpec],
         *,
         system_prompt: str | None = None,
-        model: str = "gpt-4o-mini",
+        model: str = LLMDefaults.LIGHTWEIGHT_MODEL,
     ) -> Result[ToolSelection]:
         """Ask the routed provider to pick a tool (or none) for the question.
 

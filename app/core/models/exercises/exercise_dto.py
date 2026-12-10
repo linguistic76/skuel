@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from datetime import date
 
+from core.constants import LLMDefaults
 from core.models.curriculum_dto import CurriculumDTO
 from core.models.enum_field_registry import enum_fields_for
 from core.models.enums import MasteryImpact
@@ -28,7 +29,7 @@ from core.models.enums.entity_enums import EntityType
 from core.models.enums.user_entry_enums import ExerciseScope, SubmissionModality
 
 
-@dataclass
+@dataclass(eq=False)
 class ExerciseDTO(CurriculumDTO):
     """
     Mutable DTO for exercises (EntityType.EXERCISE).
@@ -53,7 +54,7 @@ class ExerciseDTO(CurriculumDTO):
     path_step_uid: str | None = None  # Optional reverse anchor, authored in the vault file
     exercise_number: int | None = None
     instructions: str | None = None
-    model: str = "claude-sonnet-4-6"
+    model: str = LLMDefaults.EXERCISE_MODEL
     scope: ExerciseScope = ExerciseScope.CURRICULUM
     due_date: date | None = None
     enrichment_mode: str | None = None
@@ -140,9 +141,3 @@ class ExerciseDTO(CurriculumDTO):
             ],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, ExerciseDTO):
-            return False
-        return self.uid == other.uid

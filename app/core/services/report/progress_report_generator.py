@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from core.services.user.unified_user_context import RichUserContext, UserContext
     from core.services.user.user_context_builder import UserContextBuilder
 
-from core.constants import ReportTimePeriod  # also: MIN_REPORT_COOLDOWN_MINUTES
+from core.constants import LLMDefaults, ReportTimePeriod  # also: MIN_REPORT_COOLDOWN_MINUTES
 from core.models.enums.pipeline import ReportSource
 from core.models.enums.user_entry_enums import ProgressDepth
 from core.models.report.activity_report import ActivityReport
@@ -721,7 +721,7 @@ class ProgressReportGenerator:
         )
         result = await self.chat_port.complete(
             [{"role": "user", "content": prompt}],
-            model="gpt-4o-mini",
+            model=LLMDefaults.LIGHTWEIGHT_MODEL,
             max_tokens=2000 if depth == "detailed" else 1000,
             temperature=0.7,
         )

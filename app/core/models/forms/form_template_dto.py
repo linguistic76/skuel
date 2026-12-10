@@ -16,7 +16,7 @@ from core.models.enums.entity_enums import EntityType
 from core.utils.type_converters import get_enum_value
 
 
-@dataclass
+@dataclass(eq=False)
 class FormTemplateDTO(EntityDTO):
     """Mutable DTO for FormTemplate entities."""
 
@@ -61,12 +61,6 @@ class FormTemplateDTO(EntityDTO):
             list_fields=["tags"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, FormTemplateDTO):
-            return False
-        return self.uid == other.uid
 
 
 # Suppress unused import warning — get_enum_value used in parent's to_dict

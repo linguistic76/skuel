@@ -20,7 +20,7 @@ from core.models.templates.relative_offset import RelativeOffset
 _OFFSET_FIELDS: tuple[str, ...] = TEMPLATE_OFFSET_FIELDS[EntityType.GOAL_TEMPLATE]
 
 
-@dataclass
+@dataclass(eq=False)
 class GoalTemplateDTO(EntityDTO):
     """Mutable DTO for GoalTemplate entities."""
 
@@ -110,8 +110,3 @@ class GoalTemplateDTO(EntityDTO):
             ],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, GoalTemplateDTO):
-            return False
-        return self.uid == other.uid

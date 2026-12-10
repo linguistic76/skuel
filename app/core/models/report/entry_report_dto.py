@@ -27,7 +27,7 @@ from core.models.enums.pipeline import ReportSource
 from core.models.user_owned_dto import UserOwnedDTO
 
 
-@dataclass
+@dataclass(eq=False)
 class EntryReportDTO(UserOwnedDTO):
     """
     Mutable DTO for exercise reports (EntityType.ENTRY_REPORT).
@@ -105,9 +105,3 @@ class EntryReportDTO(UserOwnedDTO):
             list_fields=["tags"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, EntryReportDTO):
-            return False
-        return self.uid == other.uid

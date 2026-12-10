@@ -31,7 +31,7 @@ Adds ~24 fields to Entity:
 - Cache (2): _cached_substance_score, _substance_cache_timestamp
 
 Hierarchy:
-    Entity (~29 fields)
+    Entity (~19 fields)
     ├── Ku(Entity) +5 fields                           ← EntityType.KU (lightweight, no curriculum metadata)
     └── Curriculum(Entity) +23 fields, ~30 methods     ← BASE CLASS
         ├── PathStep(Curriculum) +9 fields             ← EntityType.PATH_STEP

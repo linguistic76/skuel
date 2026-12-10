@@ -487,6 +487,22 @@ class EmbeddingGeometry:
     )
 
 
+class LLMDefaults:
+    """
+    Centralized default LLM model identifiers.
+
+    Domain models, protocols, and service signatures reference these constants
+    instead of repeating vendor model names across ``core/``. Provider routing
+    and user-facing model catalogs remain in ``core/services/llm_caller.py``
+    and ``core/services/chat/model_selection.py``.
+    """
+
+    EXERCISE_MODEL: Final = "claude-sonnet-4-6"
+    LIGHTWEIGHT_MODEL: Final = "gpt-4o-mini"
+    CHAT_MODEL: Final = "gpt-4o"
+    ASKESIS_MODEL: Final = "gpt-4"
+
+
 class RelationshipFanOut:
     """
     Ceiling on simultaneous per-entity relationship fetches from one caller.

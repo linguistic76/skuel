@@ -25,7 +25,7 @@ from core.models.enums.curriculum_enums import StepDifficulty
 from core.models.enums.entity_enums import EntityType
 
 
-@dataclass
+@dataclass(eq=False)
 class PathStepDTO(CurriculumDTO):
     """
     Mutable DTO for path steps (EntityType.PATH_STEP).
@@ -142,9 +142,3 @@ class PathStepDTO(CurriculumDTO):
             ],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, PathStepDTO):
-            return False
-        return self.uid == other.uid

@@ -15,7 +15,7 @@ from core.models.enums.entity_enums import EntityType
 from core.models.user_owned_dto import UserOwnedDTO
 
 
-@dataclass
+@dataclass(eq=False)
 class FormSubmissionDTO(UserOwnedDTO):
     """Mutable DTO for FormSubmission entities."""
 
@@ -64,12 +64,6 @@ class FormSubmissionDTO(UserOwnedDTO):
             list_fields=["tags"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, FormSubmissionDTO):
-            return False
-        return self.uid == other.uid
 
 
 def _read_optional_form_data(value: object) -> dict[str, object] | None:

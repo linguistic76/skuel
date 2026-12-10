@@ -28,7 +28,7 @@ from core.models.enums.metadata_enums import Visibility
 from core.models.type_hints import UserUID
 
 
-@dataclass
+@dataclass(eq=False)
 class UserOwnedDTO(EntityDTO):
     """
     Mutable DTO for user-owned entities.

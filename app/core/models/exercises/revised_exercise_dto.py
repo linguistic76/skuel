@@ -18,13 +18,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from core.constants import LLMDefaults
 from core.models.enum_field_registry import enum_fields_for
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.user_entry_enums import SubmissionModality
 from core.models.user_owned_dto import UserOwnedDTO
 
 
-@dataclass
+@dataclass(eq=False)
 class RevisedExerciseDTO(UserOwnedDTO):
     """
     Mutable DTO for revised exercises (EntityType.REVISED_EXERCISE).
@@ -55,7 +56,7 @@ class RevisedExerciseDTO(UserOwnedDTO):
     submission_uid: str | None = None
     student_uid: str | None = None
     instructions: str | None = None
-    model: str = "claude-sonnet-4-6"
+    model: str = LLMDefaults.EXERCISE_MODEL
     context_notes: list[str] = field(default_factory=list)
     feedback_points: list[dict[str, str]] = field(default_factory=list)
     revision_rationale: str | None = None
@@ -101,9 +102,3 @@ class RevisedExerciseDTO(UserOwnedDTO):
             ],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, RevisedExerciseDTO):
-            return False
-        return self.uid == other.uid

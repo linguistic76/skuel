@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from core.constants import PromptInput
+from core.constants import LLMDefaults, PromptInput
 from core.models.type_hints import UserUID
 from core.prompts import PROMPT_REGISTRY
 from core.services.dsl.activity_dsl_parser import VAULT_AUTHORED_CONTEXTS, resolve_context_value
@@ -214,7 +214,7 @@ class LLMDSLBridgeService:
     def __init__(
         self,
         chat_port: ChatCompletionPort | None = None,
-        model: str = "gpt-4o-mini",
+        model: str = LLMDefaults.LIGHTWEIGHT_MODEL,
         use_compact_prompt: bool = False,
     ) -> None:
         """
