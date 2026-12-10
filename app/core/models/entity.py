@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
 if TYPE_CHECKING:
     from core.models.entity_dto import EntityDTO
 
-from core.models.declared_types import read_as, record_fields
+from core.models.declared_types import copy_plain_data, plain_data_fields, read_as, record_fields
 from core.models.enums import Domain
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
@@ -131,9 +131,17 @@ class Entity:
         if self.word_count == 0 and self.content:
             object.__setattr__(self, "word_count", len(self.content.split()))
 
-        # Enforce deep immutability: wrap mutable dict in a read-only proxy
-        if isinstance(self.metadata, dict):
-            object.__setattr__(self, "metadata", MappingProxyType(self.metadata))
+        # Own every plain nested structure so caller edits cannot reach the entity.
+        # Keep a read-only top-level view of metadata (nested containers read from
+        # an entity remain plain Python lists and dicts).
+        for field_name in plain_data_fields(type(self)):
+            value = getattr(self, field_name)
+            if value is None:
+                continue
+            copied = copy_plain_data(value)
+            if field_name == "metadata" and isinstance(copied, dict):
+                copied = MappingProxyType(copied)
+            object.__setattr__(self, field_name, copied)
 
     # =========================================================================
     # USER OWNERSHIP

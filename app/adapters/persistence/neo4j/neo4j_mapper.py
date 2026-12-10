@@ -302,8 +302,7 @@ class Neo4jGenericMapper:
 
             value = getattr(entity, field.name)
 
-            # Unwrap read-only dict proxies — MappingProxyType wraps frozen model
-            # dicts for deep immutability; convert back to plain dict for serialization
+            # Unwrap read-only top-level dict views (e.g. Entity.metadata) for serialization
             if isinstance(value, types.MappingProxyType):
                 value = dict(value)
 

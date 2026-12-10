@@ -59,10 +59,9 @@ def with_progress_entry(
     """The goal's history with this event appended — the list the write persists.
 
     ``goal`` is the writer's read (``None`` when it had none, which starts the
-    history); its entries were written in this record shape and are carried as
-    read-only views, so they are copied out into plain records. ``note_only``
-    marks a note written without moving the figure (``figure`` is then the
-    figure as it stood).
+    history); its entries were written in this record shape and are copied into
+    new plain records before appending. ``note_only`` marks a note written
+    without moving the figure (``figure`` is then the figure as it stood).
     """
     existing = [
         cast("ProgressHistoryEntry", dict(entry))

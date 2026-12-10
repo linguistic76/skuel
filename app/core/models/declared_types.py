@@ -49,6 +49,7 @@ class UnresolvedAnnotationError(Exception):
 
 _field_types_by_class: dict[type, Mapping[str, Any]] = {}  # boundary: resolved annotations
 _record_fields_by_class: dict[type, Mapping[str, Any]] = {}  # boundary: resolved annotations
+_plain_data_fields_by_class: dict[type, tuple[str, ...]] = {}
 
 
 def field_types(cls: type) -> Mapping[str, Any]:  # boundary: resolved annotations
@@ -115,6 +116,77 @@ def _holds_records(declared: Any) -> bool:  # boundary: an annotation
 
 def _is_record_type(target: Any) -> bool:  # boundary: an annotation
     return isinstance(target, type) and dataclasses.is_dataclass(target)
+
+
+def plain_data_fields(cls: type) -> tuple[str, ...]:
+    """The fields of dataclass ``cls`` whose declared type can hold plain mutable data.
+
+    A field qualifies when its resolved annotation is or contains ``dict``,
+    ``list``, ``set``, ``Mapping``, ``Any`` or ``object`` (directly, optionally,
+    or inside a ``tuple``).
+    """
+    found = _plain_data_fields_by_class.get(cls)
+    if found is None:
+        declared = field_types(cls)
+        found = _plain_data_fields_by_class[cls] = tuple(
+            field.name for field in _fields(cls) if _holds_plain_mutable_data(declared[field.name])
+        )
+    return found
+
+
+def _holds_plain_mutable_data(declared: Any) -> bool:  # boundary: an annotation
+    if declared is Any or declared is object:
+        return True
+    origin = get_origin(declared)
+    if origin in (Union, types.UnionType):
+        return any(_holds_plain_mutable_data(arm) for arm in get_args(declared))
+    if declared in (dict, list, set) or origin in (dict, list, set):
+        return True
+    if isinstance(declared, type) and issubclass(declared, Mapping):
+        return True
+    if isinstance(origin, type) and issubclass(origin, Mapping):
+        return True
+    if origin is tuple:
+        args = get_args(declared)
+        return not args or any(_holds_plain_mutable_data(arg) for arg in args if arg is not ...)
+    return False
+
+
+def copy_plain_data(value: Any) -> Any:  # boundary: plain nested data of any shape
+    """An owned copy of plain nested data: mappings, lists, sets and tuples.
+
+    Mappings (including ``MappingProxyType`` and ``UserDict``) become plain
+    dicts, and nested mappings, lists, sets and tuples are copied recursively
+    so the caller and the copy share no mutable container. Tuple subclasses
+    (such as named tuples) keep their type and are rebuilt only when a child
+    changes. Dataclass instances whose own fields hold plain mutable data are
+    rebuilt with owned copies of those fields; dates, enums and other dataclass
+    instances pass through as the same objects.
+    """
+    if isinstance(value, Mapping):
+        return {key: copy_plain_data(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [copy_plain_data(item) for item in value]
+    if isinstance(value, set):
+        return {copy_plain_data(item) for item in value}
+    if type(value) is tuple:
+        return tuple(copy_plain_data(item) for item in value)
+    if isinstance(value, tuple):
+        copied_items = [copy_plain_data(item) for item in value]
+        if all(copied is orig for copied, orig in zip(copied_items, value, strict=True)):
+            return value
+        make = getattr(type(value), "_make", None)
+        if callable(make):
+            return make(copied_items)
+        return type(value)(copied_items)
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        mutable = plain_data_fields(type(value))
+        if not mutable:
+            return value
+        return dataclasses.replace(
+            value, **{name: copy_plain_data(getattr(value, name)) for name in mutable}
+        )
+    return value
 
 
 def read_as(value: object, declared: Any) -> Any:  # boundary: an annotation in, its value out
