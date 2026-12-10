@@ -22,7 +22,6 @@ Covers:
 7. Empty context — empty unsubmitted_exercises list → exercises empty, no crash
 """
 
-from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock
@@ -30,8 +29,10 @@ from unittest.mock import AsyncMock
 import pytest
 
 from core.models.context_types import ContextualExercise, DailyWorkPlan
+from core.ports.query_types import UnsubmittedExerciseItem
 from core.services.user.intelligence.daily_planning import DailyPlanningMixin
 from core.services.user.intelligence.temporal_momentum import TemporalMomentumMixin
+from core.services.user.unified_user_context import RichUserContext
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
@@ -45,30 +46,6 @@ if TYPE_CHECKING:
     from core.services.tasks_service import TasksService
 
 
-@dataclass
-class _StubContext:
-    user_uid: str = "user_test"
-    available_minutes_daily: int = 480
-    is_rich_context: bool = True
-    daily_habits: list[Any] = field(default_factory=list)
-    primary_goal_focus: Any = None
-    learning_goals: list[Any] = field(default_factory=list)
-    life_path_uid: str | None = None
-    knowledge_mastery: dict[str, Any] = field(default_factory=dict)
-    current_workload_score: float = 0.5
-    current_energy_level: str = "moderate"
-    latest_activity_report_uid: str | None = None
-    latest_activity_report_period: str | None = None
-    entities_rich: dict[str, Any] = field(default_factory=dict)
-    unsubmitted_exercises: list[Any] = field(default_factory=list)
-    pending_revised_exercises: list[Any] = field(default_factory=list)
-    zpd_assessment: Any = None
-    active_ps_engagements: Any = None
-
-    def estimated_minutes(self, uid: str, default: int) -> int:
-        return default
-
-
 # =============================================================================
 # HELPERS
 # =============================================================================
@@ -77,12 +54,13 @@ class _StubContext:
 def make_context(
     available_minutes: int = 480,
     user_uid: str = "user_test",
-    unsubmitted_exercises: list[dict[str, str | None]] | None = None,
-) -> _StubContext:
-    """Minimal UserContext stand-in for DailyPlanningMixin."""
-    return _StubContext(
+    unsubmitted_exercises: list[UnsubmittedExerciseItem] | None = None,
+) -> RichUserContext:
+    """Minimal RichUserContext for DailyPlanningMixin."""
+    return RichUserContext(
         user_uid=user_uid,
         available_minutes_daily=available_minutes,
+        current_workload_score=0.5,
         unsubmitted_exercises=unsubmitted_exercises or [],
     )
 
@@ -124,7 +102,7 @@ def make_no_op_service() -> AsyncMock:
     return mock
 
 
-def _assignment_dict_to_contextual(ex_dict: dict[str, str | None]) -> ContextualExercise:
+def _assignment_dict_to_contextual(ex_dict: UnsubmittedExerciseItem) -> ContextualExercise:
     """Mirror ExerciseService.get_actionable_exercises_for_user dict→model
     conversion (no prereq enrichment — tests don't populate knowledge_mastery)."""
     today = date.today()
@@ -138,7 +116,7 @@ def _assignment_dict_to_contextual(ex_dict: dict[str, str | None]) -> Contextual
         days_until_due = delta
         is_overdue = delta < 0
     return ContextualExercise(
-        uid=ex_dict["uid"],  # type: ignore[arg-type]
+        uid=ex_dict["uid"],
         title=ex_dict.get("title", "Untitled Exercise") or "Untitled Exercise",
         due_date=due_date,
         is_overdue=is_overdue,
@@ -149,7 +127,7 @@ def _assignment_dict_to_contextual(ex_dict: dict[str, str | None]) -> Contextual
 
 
 def make_exercises_mock(
-    unsubmitted: list[dict[str, str | None]] | None = None,
+    unsubmitted: list[UnsubmittedExerciseItem] | None = None,
     revisions: list[dict[str, Any]] | None = None,
 ) -> AsyncMock:
     """Mock ExerciseService with the daily-planning surface populated from dicts."""
@@ -174,7 +152,7 @@ class MockDailyPlanningService(TemporalMomentumMixin, DailyPlanningMixin):
 
     def __init__(
         self,
-        context: object,
+        context: RichUserContext,
         tasks: object,
         habits: object,
         goals: object,
@@ -185,7 +163,7 @@ class MockDailyPlanningService(TemporalMomentumMixin, DailyPlanningMixin):
         exercises: object,
         report: object,
     ) -> None:
-        self.context = cast("Any", context)
+        self.context = context
         self.tasks = cast("TasksService", tasks)
         self.habits = cast("HabitsService", habits)
         self.goals = cast("GoalsService", goals)
@@ -200,7 +178,7 @@ class MockDailyPlanningService(TemporalMomentumMixin, DailyPlanningMixin):
 
 
 def build_service(
-    unsubmitted_exercises: list[dict[str, str | None]] | None = None,
+    unsubmitted_exercises: list[UnsubmittedExerciseItem] | None = None,
 ) -> MockDailyPlanningService:
     """Build a service with exercises on context; all domain services are no-ops
     except for the exercises mock which receives the test inputs."""
@@ -445,7 +423,7 @@ def test_rationale_includes_report_reference_when_present() -> None:
 
 def test_rationale_excludes_report_reference_when_absent() -> None:
     """Rationale is silent about activity report when uid is None."""
-    service = build_service(make_no_op_service())
+    service = build_service()
 
     plan = DailyWorkPlan()
     rationale = service._generate_daily_rationale(plan, prioritize_life_path=False)

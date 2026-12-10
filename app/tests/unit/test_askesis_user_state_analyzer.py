@@ -11,19 +11,19 @@ Tests the askesis user state analyzer service:
 
 from __future__ import annotations
 
-from unittest.mock import Mock
-
 import pytest
 
+from core.models.enums import Domain
 from core.services.askesis.types import AskesisAnalysis
 from core.services.askesis.user_state_analyzer import UserStateAnalyzer
+from core.services.user.unified_user_context import RichUserContext
 
 # ============================================================================
-# MOCK FACTORIES
+# CONTEXT FACTORIES
 # ============================================================================
 
 
-def create_mock_user_context(
+def create_rich_user_context(
     active_tasks: int = 5,
     overdue_tasks: int = 1,
     active_habits: int = 3,
@@ -36,69 +36,26 @@ def create_mock_user_context(
     current_workload_score: float = 0.6,
     is_blocked: bool = False,
     ready_to_learn_count: int = 2,
-    domain_progress: dict | None = None,
-) -> Mock:
-    """Create mock UserContext with actual field names from unified_user_context.py."""
-    context = Mock()
-    context.user_uid = "test_user"
-    # Rich-only fields (at_risk_habits, blocked_task_uids) require rich context
-    context.is_rich_context = True
-
-    # Activity UIDs (lists)
-    context.active_task_uids = [f"task_{i}" for i in range(active_tasks)]
-    context.overdue_task_uids = [f"overdue_{i}" for i in range(overdue_tasks)]
-    context.today_task_uids = []
-    context.blocked_task_uids = []
-    context.has_overdue_items = overdue_tasks > 0
-
-    # Habit data
-    context.active_habit_uids = [f"habit_{i}" for i in range(active_habits)]
-    context.at_risk_habits = [f"risk_habit_{i}" for i in range(at_risk_habit_count)]
-    context.habit_streaks = {f"habit_{i}": habit_streak_avg for i in range(active_habits)}
-
-    # Goal data
-    context.active_goal_uids = [f"goal_{i}" for i in range(active_goals)]
-    context.goal_progress = {f"goal_{i}": goal_progress_avg for i in range(active_goals)}
-    context.get_goals_nearing_deadline = Mock(return_value=[])
-
-    # Knowledge data
-    context.mastered_knowledge_uids = {f"ku_{i}" for i in range(mastered_knowledge)}
-    context.in_progress_knowledge_uids = set()
-    context.ready_to_learn_uids = {f"ku.ready_{i}" for i in range(ready_to_learn_count)}
-    context.mastery_average = 0.5
-    context.current_learning_path_uid = None
-    context.unmet_prerequisites_by_ku = Mock(return_value={})
-    context.is_blocked = is_blocked
-
-    # Events
-    context.upcoming_event_uids = []
-    context.today_event_uids = []
-
-    # Life path
-    context.life_path_uid = None
-    context.life_path_alignment_score = 0.0
-
-    # Capacity
-    context.is_overwhelmed = False
-
-    # Domain progress (for calculate_domain_balance)
-    context.domain_progress = domain_progress or {"tech": 0.5, "personal": 0.5}
-
-    # Methods
-    context.calculate_learning_velocity = Mock(return_value=learning_velocity)
-    context.get_ready_to_learn = Mock(
-        return_value=[f"ku.ready_{i}" for i in range(ready_to_learn_count)]
+    domain_progress: dict[Domain, float] | None = None,
+) -> RichUserContext:
+    """Create a RichUserContext with populated state for analyzer tests."""
+    return RichUserContext(
+        user_uid="test_user",
+        active_task_uids=[f"task_{i}" for i in range(active_tasks)],
+        overdue_task_uids=[f"overdue_{i}" for i in range(overdue_tasks)],
+        active_habit_uids=[f"habit_{i}" for i in range(active_habits)],
+        at_risk_habits=[f"risk_habit_{i}" for i in range(at_risk_habit_count)],
+        habit_streaks={f"habit_{i}": habit_streak_avg for i in range(active_habits)},
+        active_goal_uids=[f"goal_{i}" for i in range(active_goals)],
+        goal_progress={f"goal_{i}": goal_progress_avg for i in range(active_goals)},
+        mastered_knowledge_uids={f"ku_{i}" for i in range(mastered_knowledge)},
+        knowledge_mastery={f"ku_{i}": 0.5 for i in range(mastered_knowledge)},
+        ready_to_learn_uids={f"ku.ready_{i}" for i in range(ready_to_learn_count)},
+        is_blocked=is_blocked,
+        domain_progress=domain_progress or {Domain.TECH: 0.5, Domain.PERSONAL: 0.5},
+        learning_velocity_by_domain={Domain.TECH: learning_velocity},
+        current_workload_score=current_workload_score,
     )
-    # Rich-only accessors — return containers matching the rich fields above
-    context.get_blocked_tasks = Mock(return_value=set(context.blocked_task_uids))
-    context.get_habits_needing_reinforcement = Mock(return_value=list(context.at_risk_habits))
-    context.blocked_task_uids_or_empty = Mock(return_value=set(context.blocked_task_uids))
-    context.at_risk_habits_or_empty = Mock(return_value=list(context.at_risk_habits))
-
-    # Workload
-    context.current_workload_score = current_workload_score
-
-    return context
 
 
 # ============================================================================
@@ -115,7 +72,7 @@ def analyzer():
 @pytest.fixture
 def healthy_context():
     """Context representing healthy user state."""
-    return create_mock_user_context(
+    return create_rich_user_context(
         active_tasks=5,
         overdue_tasks=0,
         at_risk_habit_count=0,
@@ -130,7 +87,7 @@ def healthy_context():
 @pytest.fixture
 def stressed_context():
     """Context representing stressed/overloaded user state."""
-    return create_mock_user_context(
+    return create_rich_user_context(
         active_tasks=20,
         overdue_tasks=8,
         at_risk_habit_count=3,
@@ -144,7 +101,7 @@ def stressed_context():
 @pytest.fixture
 def stagnant_context():
     """Context representing stagnant user state."""
-    return create_mock_user_context(
+    return create_rich_user_context(
         active_tasks=2,
         overdue_tasks=0,
         at_risk_habit_count=0,

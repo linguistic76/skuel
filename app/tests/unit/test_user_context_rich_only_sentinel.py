@@ -16,9 +16,9 @@ and silently absent at standard ``build()`` depth:
 
 Contract enforced here:
 
-1. At standard depth (``is_rich_context=False``), every rich-only field
-   defaults to ``None`` — not an empty container — so silent no-op reads
-   cannot masquerade as legitimate zero state.
+1. At standard depth (``UserContext``), every rich-only field defaults to
+   ``None`` — not an empty container — so silent no-op reads cannot masquerade
+   as legitimate zero state.
 2. Accessor methods for rich-only data (``get_tasks_for_goal``,
    ``get_habits_for_goal``, ``get_blocked_tasks``,
    ``get_habits_needing_reinforcement``) raise
@@ -26,16 +26,21 @@ Contract enforced here:
 3. The ``RichUserContext.RICH_ONLY_FIELDS`` ClassVar matches the fields
    we actually store as ``| None``. Drift between the registry and the
    dataclass is a silent-failure hazard.
-4. With ``is_rich_context=True`` + populated containers, accessors
-   return the expected data.
+4. Richness is determined by subtype membership (``RichUserContext``) — no
+   ``is_rich_context`` flag field exists, and neither a constructor argument
+   nor a later attribute assignment changes whether a context is rich.
+5. A ``RichUserContext`` always provides non-``None`` defaults for every field
+   in ``RICH_ONLY_FIELDS``, and accessors return the expected data.
 """
 
 from __future__ import annotations
 
+from dataclasses import fields
+
 import pytest
 
 from core.errors import RichContextRequiredError
-from core.services.user.unified_user_context import RichUserContext, UserContext
+from core.services.user.unified_user_context import RichUserContext, UserContext, is_rich
 
 # =============================================================================
 # Registry integrity
@@ -71,7 +76,8 @@ def standard_context() -> UserContext:
 
 
 def test_standard_depth_is_not_rich(standard_context: UserContext) -> None:
-    assert standard_context.is_rich_context is False
+    assert is_rich(standard_context) is False
+    assert not isinstance(standard_context, RichUserContext)
 
 
 @pytest.mark.parametrize(
@@ -255,7 +261,8 @@ def rich_context() -> RichUserContext:
 
 
 def test_rich_context_is_rich(rich_context: RichUserContext) -> None:
-    assert rich_context.is_rich_context is True
+    assert is_rich(rich_context) is True
+    assert isinstance(rich_context, RichUserContext)
 
 
 def test_get_tasks_for_goal_at_rich_depth(rich_context: RichUserContext) -> None:
@@ -356,3 +363,51 @@ def test_rich_context_error_names_operation(standard_context: UserContext) -> No
         standard_context.get_blocked_tasks()
     assert "get_blocked_tasks" in str(exc_info.value)
     assert "build_rich" in str(exc_info.value)
+
+
+# =============================================================================
+# Subtype-driven richness invariants
+# =============================================================================
+
+
+def test_is_rich_context_is_not_a_dataclass_field() -> None:
+    """Neither UserContext nor RichUserContext declares an is_rich_context field."""
+    assert "is_rich_context" not in {f.name for f in fields(UserContext)}
+    assert "is_rich_context" not in {f.name for f in fields(RichUserContext)}
+
+
+def test_constructor_rejects_is_rich_context_kwarg() -> None:
+    """Passing is_rich_context to either constructor raises TypeError."""
+    with pytest.raises(TypeError):
+        UserContext(user_uid="user_test", is_rich_context=True)  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        RichUserContext(user_uid="user_test", is_rich_context=False)  # type: ignore[call-arg]
+
+
+def test_later_assignment_does_not_make_standard_context_rich(
+    standard_context: UserContext,
+) -> None:
+    """Assigning is_rich_context=True on a standard context does not spoof richness."""
+    standard_context.is_rich_context = True  # type: ignore[attr-defined]
+
+    assert is_rich(standard_context) is False
+    with pytest.raises(RichContextRequiredError) as exc_info:
+        standard_context.get_tasks_for_goal("goal:a")
+    assert exc_info.value.operation == "get_tasks_for_goal"
+
+
+def test_later_assignment_does_not_demote_rich_context(
+    rich_context: RichUserContext,
+) -> None:
+    """Assigning is_rich_context=False on a RichUserContext does not revoke richness."""
+    rich_context.is_rich_context = False  # type: ignore[attr-defined]
+
+    assert is_rich(rich_context) is True
+    assert rich_context.get_tasks_for_goal("goal:a") == ["task:1", "task:2"]
+
+
+@pytest.mark.parametrize("field_name", sorted(RichUserContext.RICH_ONLY_FIELDS))
+def test_rich_context_provides_default_rich_only_fields(field_name: str) -> None:
+    """A default RichUserContext populates every RICH_ONLY_FIELDS slot with a non-None value."""
+    context = RichUserContext(user_uid="user_test")
+    assert getattr(context, field_name) is not None
