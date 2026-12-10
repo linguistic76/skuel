@@ -1,6 +1,6 @@
 ---
 title: Authentication Patterns in SKUEL
-updated: '2026-12-03'
+updated: '2026-12-10'
 category: patterns
 related_skills: [security]
 related_docs: []
@@ -77,7 +77,7 @@ from adapters.inbound.auth import UserUID
 user_uid: UserUID = require_authenticated_user(request)
 ```
 
-`UserUID` is implemented as a `NewType` (a nominal subtype of `str`). Zero runtime cost — `UserUID("user_5f2c8e1a9b3d7046")` returns `"user_5f2c8e1a9b3d7046"` — but MyPy treats it as a distinct type from plain `str`, catching accidental mixing of `UserUID`, `TaskUID`, `SessionUID`, etc.
+`UserUID` is implemented as a `NewType` (a nominal subtype of `str`). Zero runtime cost — `UserUID("user_5f2c8e1a9b3d7046")` returns `"user_5f2c8e1a9b3d7046"` — but MyPy treats it as a distinct type from plain `str`, catching accidental mixing of `UserUID` and `EntityUID`.
 
 - **Type safety**: Passing a raw `str` or wrong UID type where `UserUID` is required is a MyPy error
 - **Documentation**: Makes expected format clear at call sites

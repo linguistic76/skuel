@@ -11,12 +11,13 @@ ingestion-service factory relocation.
 from __future__ import annotations
 
 from adapters.external.llm.openai_adapter import OpenAIChatAdapter
+from core.constants import LLMDefaults
 from core.services.dsl.llm_dsl_bridge import LLMDSLBridgeService
 
 
 def create_llm_dsl_bridge(
     openai_api_key: str | None = None,
-    model: str = "gpt-4o-mini",
+    model: str = LLMDefaults.LIGHTWEIGHT_MODEL,
 ) -> LLMDSLBridgeService:
     """Create an LLM DSL Bridge with an OpenAI chat adapter.
 

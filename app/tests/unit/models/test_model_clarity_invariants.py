@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import html
 import importlib
+import inspect
 from pathlib import Path
 
+from fasthtml.common import to_xml
+
+from adapters.external.llm.dsl_bridge_factory import create_llm_dsl_bridge
 from core.config.unified_config import AskesisConfig
 from core.constants import LLMDefaults
 from core.models import entity_types
@@ -21,6 +26,7 @@ from core.ports.output_generator_protocols import OutputInstruction
 from core.services.knowledge_grounding_service import GroundingConfig
 from core.services.llm_service import LLMConfig
 from core.services.prereq_suggestion_service import PrereqSuggestionConfig
+from ui.askesis.chat import render_askesis_shell
 
 APP_ROOT = Path(__file__).resolve().parents[3]
 
@@ -93,6 +99,17 @@ def test_every_entity_type_maps_to_a_subsystem() -> None:
     assert EntityType.FORM_TEMPLATE.subsystem() == Subsystem.GROUPS
     assert EntityType.FORM_SUBMISSION.subsystem() == Subsystem.GROUPS
 
+    # Exercise belongs to both Curriculum and Learning Loop (SEVEN_SUBSYSTEMS.md)
+    assert EntityType.EXERCISE.subsystems() == frozenset(
+        {Subsystem.CURRICULUM, Subsystem.LEARNING_LOOP}
+    )
+    for entity_type in EntityType:
+        if entity_type is EntityType.EXERCISE:
+            continue
+        assert entity_type.subsystems() == frozenset({entity_type.subsystem()})
+    learning_loop_members = {t for t in EntityType if Subsystem.LEARNING_LOOP in t.subsystems()}
+    assert EntityType.EXERCISE in learning_loop_members
+
 
 def test_removed_dead_vocabulary_stays_absent() -> None:
     """Deleted dead aliases and enum members do not reappear."""
@@ -116,4 +133,11 @@ def test_domain_and_service_defaults_use_llm_defaults() -> None:
     assert LLMConfig().model_name == LLMDefaults.LIGHTWEIGHT_MODEL
     assert GroundingConfig().judge_model == LLMDefaults.LIGHTWEIGHT_MODEL
     assert PrereqSuggestionConfig().judge_model == LLMDefaults.LIGHTWEIGHT_MODEL
-    assert AskesisConfig().llm_model == LLMDefaults.ASKESIS_MODEL
+    assert AskesisConfig().llm_model == LLMDefaults.CHAT_MODEL
+    assert (
+        inspect.signature(create_llm_dsl_bridge).parameters["model"].default
+        == LLMDefaults.LIGHTWEIGHT_MODEL
+    )
+    shell_html = html.unescape(to_xml(render_askesis_shell()))
+    assert f"|| '{LLMDefaults.CHAT_MODEL}'" in shell_html
+    assert f"selectedModel = '{LLMDefaults.CHAT_MODEL}';" in shell_html

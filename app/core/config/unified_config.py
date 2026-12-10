@@ -479,7 +479,7 @@ class AskesisConfig:
     # LLM integration
     enable_llm: bool = False
     llm_provider: str = "mock"  # mock, openai, anthropic
-    llm_model: str = LLMDefaults.ASKESIS_MODEL
+    llm_model: str = LLMDefaults.CHAT_MODEL
     llm_temperature: float = 0.7
     llm_max_tokens: int = 500
 

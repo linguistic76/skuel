@@ -204,6 +204,14 @@ class EntityType(StrEnum):
         """Return the primary functional Subsystem (SEVEN_SUBSYSTEMS.md) for this EntityType."""
         return _SUBSYSTEM_BY_TYPE[self]
 
+    def subsystems(self) -> frozenset[Subsystem]:
+        """Return all functional Subsystems this EntityType belongs to (SEVEN_SUBSYSTEMS.md).
+
+        Most types belong to one subsystem; ``EntityType.EXERCISE`` belongs to both
+        ``CURRICULUM`` (as authored curriculum) and ``LEARNING_LOOP`` (as the seed of the loop).
+        """
+        return _SUBSYSTEMS_BY_TYPE.get(self, frozenset({_SUBSYSTEM_BY_TYPE[self]}))
+
     def kind_domain(self) -> Domain:
         """The system ``Domain`` naming what kind of entity this is.
 
@@ -483,6 +491,12 @@ _SUBSYSTEM_BY_TYPE: dict[EntityType, Subsystem] = {
     # 6. Groups
     EntityType.FORM_TEMPLATE: Subsystem.GROUPS,
     EntityType.FORM_SUBMISSION: Subsystem.GROUPS,
+}
+
+# Explicit multi-subsystem memberships (SEVEN_SUBSYSTEMS.md): Exercise is authored
+# curriculum and simultaneously seeds the four-phase Learning Loop.
+_SUBSYSTEMS_BY_TYPE: dict[EntityType, frozenset[Subsystem]] = {
+    EntityType.EXERCISE: frozenset({Subsystem.CURRICULUM, Subsystem.LEARNING_LOOP}),
 }
 
 _ENTITY_TYPE_ALIASES: dict[str, EntityType] = {

@@ -500,7 +500,6 @@ class LLMDefaults:
     EXERCISE_MODEL: Final = "claude-sonnet-4-6"
     LIGHTWEIGHT_MODEL: Final = "gpt-4o-mini"
     CHAT_MODEL: Final = "gpt-4o"
-    ASKESIS_MODEL: Final = "gpt-4"
 
 
 class RelationshipFanOut:
