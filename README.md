@@ -21,7 +21,7 @@ skuel/
 
 ## Key Technologies
 
-**Python 3.14** · **FastHTML** · **Neo4j** · **HTMX + Alpine.js** · **MonsterUI (Tailwind)** · **uv**
+**Python 3.14** · **FastHTML** · **Neo4j** · **HTMX + Alpine.js** · **Tailwind CSS** · **uv**
 
 ## Quick Start
 
@@ -36,7 +36,8 @@ Then open **http://localhost:8000**.
 
 ## Documentation
 
-Full setup guide, architecture overview, and development workflow: **[`app/README.md`](app/README.md)**
+- **Core conceptual map:** **[`app/docs/architecture/CORE_ARCHITECTURE_MAP.md`](app/docs/architecture/CORE_ARCHITECTURE_MAP.md)**
+- **Full setup guide and development workflow:** **[`app/README.md`](app/README.md)**
 
 ## License
 

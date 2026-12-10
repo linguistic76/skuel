@@ -55,22 +55,36 @@ It reads `~/.config/skuel/secrets.env` and `app/.env` (the latter filtered to cr
 
 **Docker note:** Docker Compose interpolates `${VAR}` directly from a `.env`-shaped file, bypassing `get_credential()`. The two keys it needs for the local Neo4j sandbox (`NEO4J_AUTH`, `NEO4J_PASSWORD`) are kept in `~/.config/skuel/secrets.env` (mode 0600, loaded by `app/.envrc`) for that reason alone — it is not a credential backend, and nothing selects it. To run docker-compose with keychain-only credentials, use `./scripts/dev/with-secrets docker compose up`.
 
-**Missing-credential behavior:** every credential the active intelligence tier needs is required at boot, not request time. Anything missing fails the bootstrap with a clear error (commit `fed4287f`). If the app starts, the credentials it needs are present.
+**Missing-credential behavior:** every credential the active intelligence tier needs is required at boot, not request time. Anything missing fails the bootstrap with a clear error. If the app starts, the credentials it needs are present.
 
-See `docs/roadmap/done/secrets-out-of-worktree.md` for how credentials got out of the worktree, and the table of where each key lives today.
+See [`docs/roadmap/done/secrets-out-of-worktree.md`](docs/roadmap/done/secrets-out-of-worktree.md) for the credential backend layout and where each key lives.
 
-### 3. Start Neo4j Infrastructure
+### 3. Neo4j Infrastructure
 
-The primary workflow uses `app/docker-compose.yml`, which includes both the app and Neo4j:
+Daily development connects to **AuraDB Free**: set `NEO4J_URI` and `NEO4J_USERNAME` in `app/.env` from the Aura console, and store the AuraDB `NEO4J_PASSWORD` in your active credential backend (note that `app/.env.example` defaults to `neo4j://localhost:7687` / `neo4j` for the local sandbox — see [`docs/deployment/AURADB_MIGRATION_GUIDE.md`](docs/deployment/AURADB_MIGRATION_GUIDE.md) for AuraDB setup and credentials).
+
+To run the opt-in local Docker Neo4j sandbox instead, first set `NEO4J_AUTH` for the container (in `~/.config/skuel/secrets.env` with mode `0600` loaded via `direnv allow`, or exported in your shell) before starting it:
 
 ```bash
-docker compose up -d
+export NEO4J_AUTH="neo4j/<sandbox-password>"
+./dev up-neo4j          # Start local Docker Neo4j sandbox
 ```
 
-Alternatively, start Neo4j only (for local development without Docker for the app):
+`./dev up-neo4j` does not change `NEO4J_URI` or the credential backend — with the default `keyring` backend, `get_credential("NEO4J_PASSWORD")` still returns the stored AuraDB password. To point the app and CLI commands at the local sandbox for a shell session without touching `app/.env` or the OS keychain:
 
 ```bash
-cd ~/skuel/infrastructure
+export SKUEL_CREDENTIAL_BACKEND=env
+export NEO4J_URI=neo4j://127.0.0.1:7687
+export NEO4J_USERNAME=neo4j
+export NEO4J_PASSWORD="<sandbox-password>"   # matches NEO4J_AUTH
+./dev neo4j-identity                         # confirm the local sandbox answers
+```
+
+Unset those four variables (or open a fresh shell) to switch back to AuraDB via `app/.env` and the OS keychain.
+
+Alternatively, start both the app and local Neo4j via Docker Compose:
+
+```bash
 docker compose up -d
 ```
 
@@ -102,28 +116,32 @@ Open your browser to: `http://localhost:8000`
 
 ## Architecture Overview
 
-### Entity Types, 7 Subsystems, 3 Layers
+### Core Architecture Map
 
-SKUEL organizes human experience into **entity types**, grouped into **7 subsystems** (Model A — Ku, Curriculum Domains, Activity Domains, Learning Loop, User, Groups, Askesis) and traced through **3 layers** (Model B — Curriculum → Action → Feedback). Five cross-cutting infrastructure systems (UserContext, Search, Calendar, Askesis, Messaging) span them. See [ADR-055](docs/decisions/ADR-055-architectural-lenses.md), [`SEVEN_SUBSYSTEMS.md`](docs/architecture/SEVEN_SUBSYSTEMS.md), and [`THREE_LAYER_LENS.md`](docs/architecture/THREE_LAYER_LENS.md).
+Start with **[`CORE_ARCHITECTURE_MAP.md`](docs/architecture/CORE_ARCHITECTURE_MAP.md)** for the plain-English overview of SKUEL's five core pillars and what is parked as Secondary / Later:
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                    CROSS-CUTTING SYSTEMS (5)                    │
-│   UserContext • Search • Calendar • Askesis • Messaging         │
-└─────────────────────────────────────────────────────────────────┘
-                              ↓ ↓ ↓
-┌─────────────────────────────────────────────────────────────────┐
-│  ACTIVITY (6)          Tasks • Goals • Habits • Events           │
-│                        Choices • Principles                     │
-│  FINANCE               Expenses & budgets (admin-only)          │
-│  CURRICULUM            Ku • PS • LP • Exercise                   │
-│  CURATED CONTENT       Resource (books, talks, films)           │
-│  CONTENT PROCESSING    Submission • Journal • ActivityReport    │
-│                        EntryReport                         │
-│  ORGANIZATION          Groups • MOC (emergent)                  │
-│  DESTINATION           LifePath — "Everything flows here"       │
-└─────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│                          FIVE CORE PILLARS                              │
+│  1. Files & Knowledge Graph   Markdown + YAML → Neo4j (Ku, PathStep)    │
+│  2. Activity Domains (7)      Tasks • Events • Goals • Habits           │
+│                               Choices • Principles • Journals           │
+│                               (+ 6 step-owned Activity Templates)       │
+│  3. Entry Capture             UserEntry (universal user-authored entry) │
+│  4. Learning Step & Loop      PathStep anchors:                         │
+│                               Exercise → UserEntry → EntryReport →      │
+│                               RevisedExercise                           │
+│  5. Sharing                   Submit (private feedback — teacher / AI)  │
+│                               Share  (opt-in people / group access)     │
+├─────────────────────────────────────────────────────────────────────────┤
+│  SECONDARY / LATER            LearningPath • LifePath • Askesis         │
+│                               UserContext • Analytics • ActivityReport  │
+│                               Forms • Resource • Interaction            │
+│                               Groups • Calendar • Finance • Search      │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
+
+For full technical reference across all **25 EntityTypes**, see [`ENTITY_TYPE_ARCHITECTURE.md`](docs/architecture/ENTITY_TYPE_ARCHITECTURE.md), [`SEVEN_SUBSYSTEMS.md`](docs/architecture/SEVEN_SUBSYSTEMS.md), [`THREE_LAYER_LENS.md`](docs/architecture/THREE_LAYER_LENS.md), and [ADR-055](docs/decisions/ADR-055-architectural-lenses.md).
 
 ### System Architecture Layers
 
@@ -165,26 +183,29 @@ External World (HTTP/Files)
 
 ```
 skuel/app/
-├── core/                      # Domain logic & services
-│   ├── models/                # Domain models (frozen dataclasses)
-│   ├── services/              # Business logic (protocol-based)
-│   └── utils/                 # Shared utilities
+├── core/                      # Domain models, ports, services, events, utils
+│   ├── models/                #   Domain models (frozen dataclasses + DTOs + requests)
+│   ├── ports/                 #   Protocol interfaces
+│   ├── services/              #   Business logic (protocol-based)
+│   └── utils/                 #   Shared utilities (Result[T], UID grammar, etc.)
 ├── adapters/                  # External interfaces
-│   ├── inbound/               # Routes (FastHTML)
-│   └── persistence/           # Database backends (Neo4j)
-├── static/                    # Frontend assets (CSS, JS)
-├── templates/                 # HTML templates
+│   ├── inbound/               #   Routes (FastHTML API + UI)
+│   ├── persistence/           #   Database backends (Neo4j + pure Cypher)
+│   ├── external/              #   LLM, embeddings, and audio adapters
+│   └── outbound/              #   Email delivery, document renderers, Firefly client
+├── ui/                        # Server-rendered FastHTML UI components & layouts
+├── services_bootstrap/        # Composition root (wires backends, services, events)
+├── static/                    # Frontend assets (CSS, JS, PWA)
 ├── docs/                      # Documentation (PRIMARY)
-│   ├── decisions/             # Architecture Decision Records (ADRs)
-│   ├── patterns/              # Implementation patterns
-│   ├── architecture/          # System architecture
-│   └── reference/             # Templates & references
-├── tests/                     # Test suite
-│   ├── integration/           # Integration tests
-│   └── unit/                  # Unit tests
+│   ├── architecture/          #   System architecture & Core Architecture Map
+│   ├── decisions/             #   Architecture Decision Records (ADRs)
+│   ├── patterns/              #   Implementation patterns
+│   └── reference/             #   Templates & references
+├── tests/                     # Unit + integration test suites
+├── scripts/                   # Quality checks, linters, migrations, dev CLIs
 ├── main.py                    # Application entry point
-├── pyproject.toml             # uv dependencies
-└── CLAUDE.md                  # Quick reference guide
+├── pyproject.toml             # uv dependencies & tool config
+└── CLAUDE.md                  # AI / developer quick-reference guide
 ```
 
 ---
@@ -263,10 +284,12 @@ uv run ruff format .
 
 ### Primary Documentation: `/docs/`
 
-- **[Architecture](docs/architecture/ENTITY_TYPE_ARCHITECTURE.md)** - Entity Type Architecture and system design
-- **[Architecture Decision Records (ADRs)](docs/decisions/)** - 20+ documented decisions
+- **[Core Architecture Map](docs/architecture/CORE_ARCHITECTURE_MAP.md)** - Plain-English map of the 5 core pillars and Secondary/Later systems
+- **[Start Here](docs/START_HERE.md)** - 5-minute developer onboarding
+- **[Entity Type Architecture](docs/architecture/ENTITY_TYPE_ARCHITECTURE.md)** - All 25 EntityTypes and behavioral traits
+- **[Architecture Decision Records (ADRs)](docs/decisions/)** - Documented architectural decisions
 - **[CLAUDE.md](CLAUDE.md)** - Quick reference for AI assistants and developers
-- **[TESTING.md](docs/TESTING.md)** - Test strategy and patterns
+- **[TESTING.md](TESTING.md)** - Test strategy and patterns
 
 ### Key ADRs
 
@@ -347,26 +370,18 @@ uv run ruff format .
 
 ### Frontend
 
-- **MonsterUI** - UI components
-- **HTMX** - Dynamic interactions
-- **Tailwind CSS** - Styling
+- **FastHTML** - Server-rendered Python HTML components (`ui/`)
+- **HTMX** - Server-driven partial updates and form interactions
+- **Alpine.js** - Lightweight client UI state (modals, toggles, filters)
+- **Tailwind CSS** + **Lucide icons** - Styling and iconography
 
 ---
 
 ## Status
 
-### Current State
-
-- **Architecture**: Stable - entity type + 5-system architecture complete
-- **Tests**: Unit + integration suites green in CI (see [TESTING.md](TESTING.md))
-- **Documentation**: 20+ ADRs, comprehensive `/docs/`
-- **Version Control**: Git integration developed but **not currently deployed**
-
-### Recent Improvements
-
-- Deleted 720KB of archived code (zarchives/, archive/ dirs, *.backup files)
-- Expanded README from 247 bytes to comprehensive guide
-- Enhanced .gitignore for future git adoption
+- **Architecture:** 5 core pillars backed by 25 EntityTypes + Neo4j graph persistence (see [`CORE_ARCHITECTURE_MAP.md`](docs/architecture/CORE_ARCHITECTURE_MAP.md))
+- **Quality & Tests:** `./dev quality` (Ruff, MyPy, SKUEL linter, route/Cypher audits) + unit and Neo4j integration suites (see [TESTING.md](TESTING.md))
+- **Documentation:** Curated architecture guides, patterns, and ADRs in [`docs/`](docs/INDEX.md)
 
 ---
 
@@ -387,14 +402,22 @@ ls "$V"/Lp/lp_mindfulness-101.md "$V"/Ps/Ps_dev/mindfulness-101_Ps.md \
    "$V"/Ps/Ps_dev/mindfulness-101_step-1_Ps.md "$V"/Ps/Ps_dev/mindfulness-101_step-2_Ps.md \
    "$V"/Exer/mindfulness-starter_exer.md
 
-# 2. Complete database reset
+# 2. Pin this shell explicitly to your disposable local sandbox (never live AuraDB),
+#    verify it answers, and stop here if verification fails
+export SKUEL_CREDENTIAL_BACKEND=env
+export NEO4J_URI=neo4j://127.0.0.1:7687
+export NEO4J_USERNAME=neo4j
+export NEO4J_PASSWORD="<sandbox-password>"   # matches NEO4J_AUTH
+./dev neo4j-identity || exit 1
+
+# 3. Complete database reset (confirm the printed URI matches your local sandbox)
 uv run python scripts/clear_neo4j.py reset
 # Type: DELETE EVERYTHING
 
-# 3. Ingest the content vault
+# 4. Ingest the content vault into the same sandbox
 ./dev vault-sync --vault content
 
-# 4. Explore in Neo4j Browser
+# 5. Explore in Neo4j Browser
 # Open: http://localhost:7474
 ```
 
@@ -408,10 +431,11 @@ The Mindfulness 101 bundle in the content vault (a learning path, its path steps
 
 ### Documentation Resources
 
-1. **Quick questions**: Check `CLAUDE.md`
-2. **Architecture decisions**: Review ADRs in `/docs/decisions/`
-3. **Implementation patterns**: See `/docs/patterns/`
-4. **System architecture**: Read `/docs/architecture/ENTITY_TYPE_ARCHITECTURE.md`
+1. **Core mental model**: Start with [`CORE_ARCHITECTURE_MAP.md`](docs/architecture/CORE_ARCHITECTURE_MAP.md)
+2. **Quick reference**: Check [`CLAUDE.md`](CLAUDE.md)
+3. **Architecture decisions**: Review ADRs in [`docs/decisions/`](docs/decisions/)
+4. **Implementation patterns**: See [`docs/patterns/`](docs/patterns/)
+5. **All 25 EntityTypes**: Read [`docs/architecture/ENTITY_TYPE_ARCHITECTURE.md`](docs/architecture/ENTITY_TYPE_ARCHITECTURE.md)
 
 ### External Library Docs
 
@@ -424,14 +448,10 @@ Always check local docs first:
 
 ## License
 
-**Proprietary** - This is personal productivity software. Contact the author for licensing inquiries.
+[MIT](../LICENSE)
 
 ---
 
 ## Project Scope
 
-**Important**: This repository contains SKUEL application code only. Neo4j infrastructure runs separately in `~/skuel/infrastructure`. Do not assume access to Docker, infrastructure configs, or system-level settings beyond this directory.
-
----
-
-**Last Updated**: March 5, 2026
+**Important**: This directory contains SKUEL application code. Local Neo4j sandbox configuration lives in `../infrastructure/`.
