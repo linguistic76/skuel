@@ -25,7 +25,6 @@ Covers:
 12. Tasks without goals cross-domain → warning
 """
 
-from dataclasses import dataclass, field
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Any, cast
@@ -39,33 +38,8 @@ from core.ports.filtered_context_protocols import FilteredContextProvider
 from core.services.choices_service import ChoicesService
 from core.services.user.intelligence.daily_planning import DailyPlanningMixin
 from core.services.user.intelligence.temporal_momentum import TemporalMomentumMixin
+from core.services.user.unified_user_context import RichUserContext
 from core.utils.result_simplified import Errors, Result
-
-
-@dataclass
-class _StubContext:
-    user_uid: str = "user_test"
-    available_minutes_daily: int = 480
-    is_rich_context: bool = True
-    daily_habits: list[Any] = field(default_factory=list)
-    primary_goal_focus: Any = None
-    learning_goals: list[Any] = field(default_factory=list)
-    life_path_uid: str | None = None
-    knowledge_mastery: dict[str, Any] = field(default_factory=dict)
-    current_workload_score: float = 0.5
-    current_energy_level: str = "moderate"
-    latest_activity_report_uid: str | None = None
-    latest_activity_report_period: str | None = None
-    entities_rich: dict[str, Any] = field(default_factory=dict)
-    habit_completion_rates: dict[str, float] = field(default_factory=dict)
-    unsubmitted_exercises: list[Any] = field(default_factory=list)
-    pending_revised_exercises: list[Any] = field(default_factory=list)
-    zpd_assessment: Any = None
-    active_ps_engagements: Any = None
-
-    def estimated_minutes(self, uid: str, default: int) -> int:
-        return default
-
 
 # =============================================================================
 # HELPERS
@@ -75,9 +49,13 @@ class _StubContext:
 def make_context(
     available_minutes: int = 480,
     user_uid: str = "user_test",
-) -> _StubContext:
-    """Minimal UserContext stand-in for DailyPlanningMixin."""
-    return _StubContext(user_uid=user_uid, available_minutes_daily=available_minutes)
+) -> RichUserContext:
+    """Minimal RichUserContext for DailyPlanningMixin."""
+    return RichUserContext(
+        user_uid=user_uid,
+        available_minutes_daily=available_minutes,
+        current_workload_score=0.5,
+    )
 
 
 def make_no_op_service() -> AsyncMock:
@@ -128,10 +106,10 @@ class MockDailyPlanningService(TemporalMomentumMixin, DailyPlanningMixin):
 
     def __init__(
         self,
-        context: object,
+        context: RichUserContext,
         filtered_providers: dict[str, object] | None = None,
     ) -> None:
-        self.context = cast("Any", context)
+        self.context = context
         no_op = make_no_op_service()
         self.tasks = no_op
         self.habits = no_op

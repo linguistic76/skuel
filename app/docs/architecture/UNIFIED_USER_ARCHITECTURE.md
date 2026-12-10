@@ -1,6 +1,6 @@
 ---
 title: User Architecture — User Model, Auth, Roles, and UserContext
-updated: 2026-12-08
+updated: 2026-12-10
 status: current
 category: architecture
 tags:
@@ -184,7 +184,7 @@ Graph (Neo4j) → MEGA-QUERY (one statement per read family, merged) + its side 
 `window` controls how far back the six activity sections look (`"7d"`, `"14d"`, `"30d"`, `"90d"`, or a calendar period such as `"2026-W37"` / `"2026-09"`): an entity is admitted if it is open or touched since the window's start.
 
 ```python
-context.is_rich_context      # bool — False for standard, True for rich
+is_rich(context)             # TypeGuard[RichUserContext] — False for UserContext, True for RichUserContext
 ```
 
 ### Rich-Only Fields — Two Mechanisms, Different Jobs
@@ -201,7 +201,7 @@ These are listed on `RichUserContext.RICH_ONLY_FIELDS` — metadata about what t
 
 | Mechanism | What it is | What it protects against |
 |-----------|------------|--------------------------|
-| **Compile-time guard** | `RichUserContext(UserContext)` — subclass that narrows the seven fields from `X \| None` to `X` and pins `is_rich_context=True`. Consumers that require rich data type their `context: RichUserContext`. | Calling rich-requiring methods with a standard context. mypy rejects it before runtime. |
+| **Compile-time guard** | `RichUserContext(UserContext)` — subclass that narrows the eight fields from `X \| None` to `X`. Consumers that require rich data type their `context: RichUserContext`. | Calling rich-requiring methods with a standard context. mypy rejects it before runtime. |
 | **Uniform read path** | `get_X()` / `X_or_empty()` accessors on `UserContext`. `get_X()` raises `RichContextRequiredError` at standard depth; `X_or_empty()` returns an empty container. SKUEL018 (lint) forbids direct `.<rich_only_field>` reads outside accessor-definition files. | Runtime None-leaks and inconsistent read shapes across consumers. |
 
 **They stack; they do not substitute.** Narrowing to `RichUserContext` does not license inlining `self.context.habits_by_goal` in place of `self.context.get_habits_by_goal()`. The reason is consistency: not every consumer is typed against `RichUserContext` (some take plain `UserContext` and branch on `is_rich()`), and SKUEL018 is name-based by design so the read path stays uniform across both. The accessor call is the single audit chokepoint if the rich/standard contract ever changes; the type is the static safety net.
@@ -441,18 +441,17 @@ There is no parallel layer of ISP "awareness slice" protocols. `UserContext` is 
 - Don't reintroduce slice protocols. If a service needs only one field, take that field as a primitive parameter instead of a wrapping protocol.
 - Adding a new context field is a one-file change: `unified_user_context.py`.
 
-**Cross-cutting fields:**
-- `is_rich_context: bool` — `RichUserContext` pins it `True` by class default, and of the production builders only `build_rich()` returns one; `build()` leaves it `False`. The base constructor accepts the flag too (the fixture below sets it on a plain `UserContext`), and `is_rich()` then narrows that instance even though its rich-only fields stay `None` — a test convenience, never a production state. The flag's runtime readers are `UserContext.is_rich()` and the `_as_rich()` accessor guard (raises `RichContextRequiredError`); no planning method checks it. The hub (`UserContextIntelligence`, `context: RichUserContext`) and the two planning entry points that need rich data (`TasksPlanningService.get_actionable_tasks_for_user`, `GoalsPlanningService.get_advancing_goals_for_user`) take `RichUserContext` in their signatures, so a standard context is a type error there; the other planning methods (Habits, Principles, the rest of Tasks and Goals) are typed `UserContext` and read `entities_rich`, which a standard context leaves empty.
+**Cross-cutting depth and data:**
+- `RichUserContext` vs `UserContext` — richness is determined by subtype membership (`isinstance(ctx, RichUserContext)`). Of the production builders, only `build_rich()` returns a `RichUserContext`; `build()` returns a plain `UserContext`. The runtime guards `is_rich()` (`TypeGuard[RichUserContext]`) and `_as_rich()` (raises `RichContextRequiredError`) both test `isinstance(..., RichUserContext)`; no planning method checks a flag. The hub (`UserContextIntelligence`, `context: RichUserContext`) and the two planning entry points that need rich data (`TasksPlanningService.get_actionable_tasks_for_user`, `GoalsPlanningService.get_advancing_goals_for_user`) take `RichUserContext` in their signatures, so a standard context is a type error there; the other planning methods (Habits, Principles, the rest of Tasks and Goals) are typed `UserContext` and read `entities_rich`, which a standard context leaves empty.
 - `entities_rich[domain]` — planning services read the rich entity lists directly (`context.entities_rich.get("tasks", [])`); `entities_rich` is not a SKUEL018 rich-only field, so direct reads are the canonical path.
 
-**Testing.** `UserContext` is a mutable `@dataclass` (see Mutation Rules below) with `default_factory` defaults on almost every field, so a minimal fixture is one line:
+**Testing.** `UserContext` and `RichUserContext` are mutable `@dataclass` types (see Mutation Rules below) with `default_factory` defaults on almost every field, so a minimal fixture is one line:
 
 ```python
 ctx = UserContext(user_uid="user_2b8e4d0a6c1f9573", username="alice")
-ctx_with_tasks = UserContext(
+ctx_with_tasks = RichUserContext(
     user_uid="user_2b8e4d0a6c1f9573",
     username="alice",
-    is_rich_context=True,
     active_task_uids=["task_abc"],
     overdue_task_uids=["task_xyz"],
     entities_rich={"tasks": [{"entity": {"uid": "task_abc", "title": "Fix bug"}, "graph_context": {}}]},
@@ -468,7 +467,6 @@ No slice-conforming stubs needed.
 | Field type | Mutable in context? |
 |-----------|---------------------|
 | Cache-local derived values (alignment score, workload) | Yes |
-| Session state (`is_rich_context`) | Yes |
 | Domain state (UIDs, progress) | **No** — go through domain service |
 | Graph-sourced data (dependencies, blockers) | **No** — go through domain service |
 

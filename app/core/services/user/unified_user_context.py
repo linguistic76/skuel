@@ -61,7 +61,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, Any, ClassVar, TypeGuard, cast
+from typing import TYPE_CHECKING, Any, ClassVar, TypeGuard
 
 from core.models.enums import (
     Domain,
@@ -110,7 +110,6 @@ class UserContext:
 
     **ALLOWED mutations** (cache-local, non-authoritative):
     - Derived/cached values: life_path_alignment_score, current_workload_score
-    - Session state: is_rich_context
 
     **FORBIDDEN mutations** (domain-authoritative state):
     - Task/Goal/Habit/Event UIDs or progress
@@ -159,10 +158,6 @@ class UserContext:
     context_version: str = "3.0"  # Bumped to 3.0 for services layer move
     last_refresh: datetime = field(default_factory=datetime.now)
     cache_ttl_seconds: int = 300  # 5 minutes default
-
-    # Context depth marker (January 2026)
-    # Standard (build) = UIDs only, Rich (build_rich) = UIDs + full entities + graph neighborhoods
-    is_rich_context: bool = False  # Set to True by build_rich() path
 
     # Rich-only derived fields. None at standard depth — populated only by
     # build_rich() via populate_derived_fields() / populate_principle_choice_integration().
@@ -605,18 +600,18 @@ class UserContext:
     # =========================================================================
 
     def _as_rich(self, operation: str) -> RichUserContext:
-        """Guard + cast chokepoint for strict rich-only accessors.
+        """Guard + narrowing chokepoint for strict rich-only accessors.
 
         Raises ``RichContextRequiredError`` on a standard-depth context,
         otherwise returns ``self`` narrowed to ``RichUserContext`` so callers
         read the ``RICH_ONLY_FIELDS`` as non-Optional without a separate
-        ``assert``. ``cast()`` is a runtime no-op — identity, not a copy.
+        ``assert``.
         """
-        if not self.is_rich_context:
+        if not isinstance(self, RichUserContext):
             from core.errors import RichContextRequiredError
 
             raise RichContextRequiredError(operation)
-        return cast("RichUserContext", self)
+        return self
 
     # =========================================================================
     # TASK QUERY METHODS
@@ -957,19 +952,19 @@ class UserContext:
 
 
 # =========================================================================
-# RICH USER CONTEXT — static-type split (ADR-like Step B, 2026-04-21)
+# RICH USER CONTEXT — static-type split
 # =========================================================================
 
 
 @dataclass
 class RichUserContext(UserContext):
     """
-    UserContext subclass whose type narrows the seven RICH_ONLY_FIELDS
+    UserContext subclass whose type narrows the eight RICH_ONLY_FIELDS
     to their populated container types (no `| None`).
 
-    `is_rich_context` is pinned `True`, so the runtime `_as_rich()` guard
-    is effectively compile-time enforced for any code typed against
-    `RichUserContext`.
+    Richness is determined by subtype membership (`isinstance(ctx, RichUserContext)`),
+    so both the static type and the runtime `_as_rich()` guard enforce the same
+    contract.
 
     **When to use:**
     - Builder `build_rich()` / `build_rich_user_context()` return this.
@@ -1019,9 +1014,6 @@ class RichUserContext(UserContext):
     recent_principle_aligned_choices: list[str] = field(default_factory=list)
     principle_integration_score: float = 0.0
 
-    # Pinned: every RichUserContext is — by construction — a rich context.
-    is_rich_context: bool = True
-
     # Canonical set of fields this subclass narrows. Populated only by the
     # rich build path; every entry has a matching `get_X()` strict accessor
     # and (except `principle_integration_score`) a matching `X_or_empty()`
@@ -1053,7 +1045,7 @@ def is_rich(ctx: UserContext) -> TypeGuard[RichUserContext]:
             # ctx is narrowed to RichUserContext in this block
             plan = await intelligence_factory.create(ctx).get_ready_to_work_on_today()
     """
-    return ctx.is_rich_context
+    return isinstance(ctx, RichUserContext)
 
 
 # =========================================================================

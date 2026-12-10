@@ -152,10 +152,6 @@ class UserContextBuilder:
         single authority for workload calculation. This method delegates to it
         rather than duplicating the logic. If workload calculation needs to change,
         modify UserContext.calculate_current_workload(), not here.
-
-        `is_rich_context` is pinned by class default — `UserContext` defaults
-        it to `False`, `RichUserContext` pins it to `True`. No runtime
-        assignment needed.
         """
         # Delegate workload calculation to UserContext (single authority)
         context.current_workload_score = context.calculate_current_workload()
@@ -592,7 +588,7 @@ class UserContextBuilder:
             context, entities_data.get("principles", []), rich_data
         )
 
-        # Calculate derived fields — `is_rich_context` is pinned by RichUserContext default
+        # Calculate derived fields
         self._finalize_context(context)
 
         # ── ZPD capstone — reads all prior fields ────────────────────────
