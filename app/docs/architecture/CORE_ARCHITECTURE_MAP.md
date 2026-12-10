@@ -48,7 +48,7 @@ This is the single front-door map of SKUEL's core design. It states what the sys
                                Exercise ──▶ UserEntry ──▶ EntryReport ──▶ RevisedExercise ──▶ ...
            │
            ▼
-5. Sharing                     Submit (private feedback request to teacher)
+5. Sharing                     Submit (private feedback request — teacher or AI)
                                Share  (opt-in visibility to people or groups)
 ```
 
@@ -86,7 +86,7 @@ Conceptually, SKUEL has **seven Activity Domains** covering a person's lived pra
 #### How Activities enter the graph
 - **The 6 structured Activity Domains** (`Task`, `Goal`, `Habit`, `Event`, `Choice`, `Principle`) share common service, route, and ownership infrastructure (`UserOwnedEntity`). A user creates them directly in the UI, syncs structured activity files (`type: task`, `type: goal`, etc.) directly from a personal vault (refused by the content vault), extracts them from vault-ingested notes configured with `pipeline: extract_activities` via checkboxes / `@context(...)` lines, or receives spawned instances when engaging a Learning Step's **Activity Templates** (`TaskTemplate`, `GoalTemplate`, `HabitTemplate`, `EventTemplate`, `ChoiceTemplate`, `PrincipleTemplate` — stamped with `source_path_step_uid`).
 - **Journals (7th Activity Domain)** is an intentionally open, flexible capture domain: a means to capture information that is often later refined, re-categorized, reformatted, or reconstructed. In current code, Journals operates across **three interactive/capture paths**:
-  - **Periodic notes** (`/journals/daily` — daily, weekly, monthly, quarterly, yearly): stored in Neo4j as `UserEntry` nodes identified by `metadata["entry_kind"]`. Notes opened and saved in-app at `/journals/daily` use `pipeline=none` and save text without running extraction; vault-ingested periodic notes configured with `pipeline: extract_activities` parse checkboxes and `@context(...)` lines into real Activity nodes with `EXTRACTED_FROM` provenance.
+  - **Periodic notes** (`/journals/daily` — daily, weekly, monthly, quarterly, yearly): stored in Neo4j as `UserEntry` nodes identified by `metadata["entry_kind"]`. Opening `/journals/daily` creates a new note with `pipeline=none` when none exists yet; saving in-app updates text without changing the existing pipeline or running activity extraction (an already-synced non-private `extract_activities` note keeps its pipeline and can still refresh its embedding on save). Vault-ingested periodic notes configured with `pipeline: extract_activities` parse checkboxes and `@context(...)` lines into real Activity nodes with `EXTRACTED_FROM` provenance.
   - **Typed journal discussions** (`/journals` → `POST /journals/start`): open, user-led AI reflection sessions that stay ephemeral in the browser until the user explicitly saves them as an owner-private `:ConversationSession` (never written into `UserEntry` or the understanding channel, [ADR-078](../decisions/ADR-078-discussion-sessions-stored-not-understood.md)).
   - **Audio / file journal transcription** (`/submissions/journal`): zero-persistence processing (`ProcessingMode`, [ADR-073](../decisions/ADR-073-journals-zero-persistence-vault-memory.md)) that transcribes and structures uploaded files to disk (`je_out/`) without storing a `UserEntry` in Neo4j, with optional saved discussions (`:ConversationSession`).
 
@@ -107,8 +107,8 @@ SKUEL uses **one universal type**, `UserEntry` (`EntityType.USER_ENTRY`, `core/m
 | **Exercise turn-in** | `FULFILLS_EXERCISE {revision}` edge and `turn_in_exercise_uid` snapshot (survives exercise deletion), across pipelines (`teacher_review`, `llm_summary`, `none`) | Performed response to an Exercise in the Learning Loop |
 | **Living vault draft** | `metadata["vault_file_path"]` (optional `fulfills_exercise_uid` intent) | Editable Obsidian note synced from a personal vault |
 | **Frozen submission copy** | `submitted_from_uid` + `submission_fingerprint` | Immutable copy filed when a vault note sets `status: submitted`; submits or shares according to `audience:` (omitting `audience:` defaults to `teachers` — the exercise's teacher or the learner's group teachers — and fails if none is reachable) |
-| **Periodic note (Journal)** | `metadata["entry_kind"]` in `{daily, weekly, monthly, quarterly, yearly}` | Time-anchored journal note; in-app `/journals/daily` notes save with `pipeline=none` (no extraction), while vault-ingested notes with `pipeline=extract_activities` extract real Activity nodes |
-| **Personal knowledge note** | `pipeline=knowledge` | Developed notes in the personal vault's `knowledge/` doorway; non-private notes (`private: false`) are eligible for embedding and vector-grounding to `Ku`s (`private: true` opts out of embedding, grounding, and sharing) |
+| **Periodic note (Journal)** | `metadata["entry_kind"]` in `{daily, weekly, monthly, quarterly, yearly}` | Time-anchored journal note; newly created in-app `/journals/daily` notes default to `pipeline=none` and saving in-app updates text without running extraction (preserving any existing pipeline), while vault-ingested notes with `pipeline=extract_activities` extract real Activity nodes |
+| **Personal knowledge note** | `pipeline=knowledge` | Developed notes in the personal vault's `knowledge/` doorway; non-private notes (`private: false`) are eligible for embedding and vector-grounding to `Ku`s (`private: true` opts out of embedding and grounding — retracting vectors and inferred links on re-sync — and prevents new shares) |
 | **Audio / text transform** | `pipeline=transcribe`, `transcribe_and_structure`, `llm_summary` (and reserved `reference`) | File/audio processing pipelines |
 
 ---
@@ -143,7 +143,7 @@ Sharing is core infrastructure governed by two separate verbs and graph edge fam
 
 | Verb | Meaning | Graph Edges | Who Reads It |
 |------|---------|-------------|--------------|
-| **Submit** | Ask for private feedback | `SUBMITTED_TO_TEACHER` (the exercise's `REVIEWED_BY` teacher) or `SUBMITTED_TO_GROUP` | Only the named teacher or the group's owning teachers (review queue) |
+| **Submit** | Ask for private feedback (teacher or AI) | Teacher branch (`pipeline=teacher_review`): `SUBMITTED_TO_TEACHER` (the exercise's `REVIEWED_BY` teacher) or `SUBMITTED_TO_GROUP`; AI branch (`llm_summary` / self-serve report): no teacher-request edge | Teacher branch: only the named teacher or the group's owning teachers (review queue); AI branch: owner only |
 | **Share** | Let others read your work | `SHARES_WITH` (person) or `SHARED_WITH_GROUP` (group) | Named recipients, plus members and owners (`MEMBER_OF` or `OWNS`) of an active group (`/profile/shared`, `/groups`) |
 
 - **Links are the single record of access:** A share link alone grants read access (showing the artifact, never teacher feedback or verdicts).
@@ -176,7 +176,7 @@ Use this table whenever plain-English discussion meets code identifiers:
 | Plain-English Concept | Current Code Identifier(s) |
 |-----------------------|----------------------------|
 | Learning Step (`Ls`) | `PathStep`, `EntityType.PATH_STEP`, `ps.*`, `PsService` |
-| Exercise Submission | `UserEntry` (`EntityType.USER_ENTRY`) with `FULFILLS_EXERCISE` edge |
+| Exercise Submission | `UserEntry` (`EntityType.USER_ENTRY`) identified by `FULFILLS_EXERCISE` edge or `turn_in_exercise_uid` snapshot (which survives exercise deletion) |
 | Exercise Report | `EntryReport` (`EntityType.ENTRY_REPORT`) with `REPORT_FOR` edge |
 | Activity assigned by a Learning Step | `{Task,Goal,Habit,Event,Choice,Principle}Template` → spawns Activity with `source_path_step_uid` |
 | Journals (7th Activity Domain) | Periodic notes (`UserEntry` + `metadata["entry_kind"]`, `/journals/daily`), typed discussions (`POST /journals/start`, ephemeral until saved to `:ConversationSession`), and zero-persistence audio/file processing (`ProcessingMode`, `/submissions/journal`) |

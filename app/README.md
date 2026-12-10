@@ -61,15 +61,26 @@ See [`docs/roadmap/done/secrets-out-of-worktree.md`](docs/roadmap/done/secrets-o
 
 ### 3. Neo4j Infrastructure
 
-Daily development connects to **AuraDB Free**: set `NEO4J_URI` and `NEO4J_USERNAME` in `app/.env` from the Aura console (note that `app/.env.example` defaults to `neo4j://localhost:7687` / `neo4j` for the local sandbox — see [`docs/deployment/AURADB_MIGRATION_GUIDE.md`](docs/deployment/AURADB_MIGRATION_GUIDE.md) for AuraDB setup and credentials).
+Daily development connects to **AuraDB Free**: set `NEO4J_URI` and `NEO4J_USERNAME` in `app/.env` from the Aura console, and store the AuraDB `NEO4J_PASSWORD` in your active credential backend (note that `app/.env.example` defaults to `neo4j://localhost:7687` / `neo4j` for the local sandbox — see [`docs/deployment/AURADB_MIGRATION_GUIDE.md`](docs/deployment/AURADB_MIGRATION_GUIDE.md) for AuraDB setup and credentials).
 
-To use the opt-in local Docker Neo4j sandbox instead:
+To run the opt-in local Docker Neo4j sandbox instead, first set `NEO4J_AUTH` for the container (in `~/.config/skuel/secrets.env` with mode `0600` loaded via `direnv allow`, or exported in your shell) before starting it:
 
 ```bash
+export NEO4J_AUTH="neo4j/<sandbox-password>"
 ./dev up-neo4j          # Start local Docker Neo4j sandbox
 ```
 
-`./dev up-neo4j` does not change `NEO4J_URI`. Point `NEO4J_URI` in `app/.env` at the local server (`neo4j://localhost:7687`) with `NEO4J_USERNAME=neo4j` and the sandbox password from `~/.config/skuel/secrets.env`, then confirm the active target with `./dev neo4j-identity`. Restore the AuraDB URI and credentials to switch back to AuraDB.
+`./dev up-neo4j` does not change `NEO4J_URI` or the credential backend — with the default `keyring` backend, `get_credential("NEO4J_PASSWORD")` still returns the stored AuraDB password. To point the app and CLI commands at the local sandbox for a shell session without touching `app/.env` or the OS keychain:
+
+```bash
+export SKUEL_CREDENTIAL_BACKEND=env
+export NEO4J_URI=neo4j://127.0.0.1:7687
+export NEO4J_USERNAME=neo4j
+export NEO4J_PASSWORD="<sandbox-password>"   # matches NEO4J_AUTH
+./dev neo4j-identity                         # confirm the local sandbox answers
+```
+
+Unset those four variables (or open a fresh shell) to switch back to AuraDB via `app/.env` and the OS keychain.
 
 Alternatively, start both the app and local Neo4j via Docker Compose:
 
@@ -120,7 +131,7 @@ Start with **[`CORE_ARCHITECTURE_MAP.md`](docs/architecture/CORE_ARCHITECTURE_MA
 │  4. Learning Step & Loop      PathStep anchors:                         │
 │                               Exercise → UserEntry → EntryReport →      │
 │                               RevisedExercise                           │
-│  5. Sharing                   Submit (private teacher feedback)         │
+│  5. Sharing                   Submit (private feedback — teacher / AI)  │
 │                               Share  (opt-in people / group access)     │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  SECONDARY / LATER            LearningPath • LifePath • Askesis         │
@@ -391,14 +402,19 @@ ls "$V"/Lp/lp_mindfulness-101.md "$V"/Ps/Ps_dev/mindfulness-101_Ps.md \
    "$V"/Ps/Ps_dev/mindfulness-101_step-1_Ps.md "$V"/Ps/Ps_dev/mindfulness-101_step-2_Ps.md \
    "$V"/Exer/mindfulness-starter_exer.md
 
-# 2. Point app/.env at a disposable local sandbox (never live AuraDB) and verify the target
-./dev neo4j-identity
+# 2. Pin this shell explicitly to your disposable local sandbox (never live AuraDB),
+#    verify it answers, and stop here if verification fails
+export SKUEL_CREDENTIAL_BACKEND=env
+export NEO4J_URI=neo4j://127.0.0.1:7687
+export NEO4J_USERNAME=neo4j
+export NEO4J_PASSWORD="<sandbox-password>"   # matches NEO4J_AUTH
+./dev neo4j-identity || exit 1
 
-# 3. Complete database reset (on the verified disposable sandbox only)
+# 3. Complete database reset (confirm the printed URI matches your local sandbox)
 uv run python scripts/clear_neo4j.py reset
 # Type: DELETE EVERYTHING
 
-# 4. Ingest the content vault
+# 4. Ingest the content vault into the same sandbox
 ./dev vault-sync --vault content
 
 # 5. Explore in Neo4j Browser
