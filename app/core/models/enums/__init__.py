@@ -5,7 +5,7 @@ SKUEL Enums - Centralized Enumeration Types
 This module provides unified access to all SKUEL enumerations.
 
 Module Organization:
-- entity_enums: EntityType, EntityStatus, ContentOrigin,
+- entity_enums: EntityType, EntityStatus, ContentOrigin, Subsystem,
                 Domain, NonKuDomain, DomainIdentifier, AnalyticsDomain, AnalyticsPeriod,
                 ContentScope, Context
 - activity_enums: Priority, Confidence, ActivityType, dual-track assessment levels
@@ -73,6 +73,7 @@ from .entity_enums import (
     EntityStatus,
     EntityType,
     NonKuDomain,
+    Subsystem,
 )
 
 # Event enums - event domain classification
@@ -294,6 +295,7 @@ __all__ = [
     "PublicationState",
     "StepDifficulty",
     "SubstanceBand",
+    "Subsystem",
     "SystemConstants",
     "ThemeCategory",
     "MigrationState",

@@ -41,28 +41,9 @@ if TYPE_CHECKING:
 # IDENTIFIER TYPES
 # ============================================================================
 
-# Strong typing for different kinds of UIDs to prevent mixing
+# Strong typing for UIDs to prevent mixing user and entity identifiers
 UserUID = NewType("UserUID", str)
-TaskUID = NewType("TaskUID", str)
-HabitUID = NewType("HabitUID", str)
-EventUID = NewType("EventUID", str)
-LearningUID = NewType("LearningUID", str)
-ProgressUID = NewType("ProgressUID", str)
-SessionUID = NewType("SessionUID", str)
-RelationshipUID = NewType("RelationshipUID", str)
-
-# Generic entity UID for when type doesn't matter
 EntityUID = NewType("EntityUID", str)
-
-# Graph-specific types
-NodeUID = NewType("NodeUID", str)
-EdgeUID = NewType("EdgeUID", str)
-GraphUID = NewType("GraphUID", str)
-
-# Type alias for any UID
-type AnyUID = (
-    UserUID | TaskUID | HabitUID | EventUID | LearningUID | ProgressUID | SessionUID | EntityUID
-)
 
 
 # ============================================================================
@@ -82,7 +63,6 @@ MasteryLevel = NewType("MasteryLevel", float)  # 0.0 to 1.0
 
 # Counts and quantities
 Count = NewType("Count", int)
-StreakDays = NewType("StreakDays", int)
 
 # Text types
 Title = NewType("Title", str)
@@ -90,10 +70,6 @@ Description = NewType("Description", str)
 Tag = NewType("Tag", str)
 Username = NewType("Username", str)
 Email = NewType("Email", str)
-
-# YAML/Markdown source tracking
-YamlSource = NewType("YamlSource", str)
-MarkdownSource = NewType("MarkdownSource", str)
 
 
 # ============================================================================
@@ -121,7 +97,6 @@ type FilterParams = dict[str, FilterValue]
 
 # Relationship mappings
 type UIDMapping = dict[EntityUID, EntityUID]
-type ProgressMapping = dict[EntityUID, ProgressUID]
 type ScoreMapping = dict[EntityUID, Score]
 
 # Time windows
@@ -467,7 +442,6 @@ def cached_property[T](func: Callable[[Any], T]) -> property:
 # ============================================================================
 
 __all__ = [
-    "AnyUID",
     "ComparisonOp",
     "Completable",
     # Literal types
@@ -476,21 +450,15 @@ __all__ = [
     "DateRange",
     "Days",
     "Description",
-    "EdgeUID",
     "Email",
     "EntityFilter",
     "EntityUID",
-    "EventUID",
     "Failure",
     "GraphOperation",
-    "GraphUID",
-    "HabitUID",
     "Hours",
     # Protocols
     "Identifiable",
     "Lazy",
-    "LearningUID",
-    "MarkdownSource",
     "MasteryLevel",
     "FilterParams",
     "FilterValue",
@@ -499,25 +467,18 @@ __all__ = [
     "Minutes",
     "Neo4jProperties",
     "Neo4jValue",
-    "NodeUID",
     "Percentage",
     "Prioritizable",
-    "ProgressMapping",
-    "ProgressUID",
-    "RelationshipUID",
     "Score",
     "ScoreMapping",
     "Scorer",
-    "SessionUID",
     "SortDirection",
-    "StreakDays",
     "Success",
     # Type variables
     "T",
     "Tag",
     # Collection types
     "TagList",
-    "TaskUID",
     "TimePeriod",
     "TimeRange",
     "Timestamp",
@@ -536,7 +497,6 @@ __all__ = [
     "ValidationResult",
     # Function types
     "Validator",
-    "YamlSource",
     "cached_property",
     "is_valid_email",
     "is_valid_percentage",

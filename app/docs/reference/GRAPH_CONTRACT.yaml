@@ -30,7 +30,7 @@ meta:
     findings: scripts/lint_skuel.py::SkuelLinter.SKUEL030_BASELINE
   coverage:
     relationships: {total: 166, with_contract: 86}
-    labels: {total: 58, with_contract: 16}
+    labels: {total: 57, with_contract: 16}
   legacy_label_config_aliases: []
 
 relationships:
@@ -1155,8 +1155,6 @@ labels:
   ContentChunk:
     contract: null
   ReferenceChunk:
-    contract: null
-  ReportProject:
     contract: null
   Transcription:
     contract: null

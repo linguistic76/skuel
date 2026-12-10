@@ -20,7 +20,7 @@ from core.models.templates.relative_offset import RelativeOffset
 _OFFSET_FIELDS: tuple[str, ...] = TEMPLATE_OFFSET_FIELDS[EntityType.CHOICE_TEMPLATE]
 
 
-@dataclass
+@dataclass(eq=False)
 class ChoiceTemplateDTO(EntityDTO):
     """Mutable DTO for ChoiceTemplate entities."""
 
@@ -79,8 +79,3 @@ class ChoiceTemplateDTO(EntityDTO):
             ],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, ChoiceTemplateDTO):
-            return False
-        return self.uid == other.uid

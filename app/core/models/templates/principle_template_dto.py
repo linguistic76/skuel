@@ -15,7 +15,7 @@ from core.models.enums.principle_enums import (
 )
 
 
-@dataclass
+@dataclass(eq=False)
 class PrincipleTemplateDTO(EntityDTO):
     """Mutable DTO for PrincipleTemplate entities."""
 
@@ -94,8 +94,3 @@ class PrincipleTemplateDTO(EntityDTO):
             ],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, PrincipleTemplateDTO):
-            return False
-        return self.uid == other.uid

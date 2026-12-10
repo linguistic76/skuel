@@ -138,11 +138,10 @@ class TestNoLegacyEnumValues:
         from core.models.enums.neo_labels import NeoLabel
 
         members = [m.name for m in NeoLabel]
-        assert "JOURNAL_PROJECT" not in members, (
-            "NeoLabel.JOURNAL_PROJECT is legacy — use REPORT_PROJECT"
-        )
+        assert "JOURNAL_PROJECT" not in members, "NeoLabel.JOURNAL_PROJECT is removed"
+        assert "REPORT_PROJECT" not in members, "NeoLabel.REPORT_PROJECT is removed"
         assert "JOURNAL" not in members, (
-            "NeoLabel.JOURNAL is legacy — label removed from DB, use JE_INPUT"
+            "NeoLabel.JOURNAL is legacy — label removed from DB, use USER_ENTRY"
         )
         assert "JOURNAL_SUBMISSION" not in members, (
             "NeoLabel.JOURNAL_SUBMISSION is legacy — renamed to JE_INPUT"

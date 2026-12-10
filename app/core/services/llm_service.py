@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from core.constants import LLMDefaults
 from core.ports.llm_protocols import ChatMessage, ToolSelection, ToolSpec
 from core.prompts import PROMPT_REGISTRY
 from core.services.chat import resolve_chat_model
@@ -59,7 +60,7 @@ class LLMConfig:
     """
 
     provider: LLMProvider = LLMProvider.MOCK
-    model_name: str = "gpt-4o-mini"
+    model_name: str = LLMDefaults.LIGHTWEIGHT_MODEL
     temperature: float = 0.7
     max_tokens: int = 500
     system_prompt: str | None = None

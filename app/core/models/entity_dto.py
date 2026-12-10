@@ -110,7 +110,7 @@ class EntityDTO:
             self.status = self.entity_type.default_status()
 
     def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, EntityDTO):
+        """Equality based on UID within the same DTO class."""
+        if type(self) is not type(other) or not isinstance(other, EntityDTO):
             return False
         return self.uid == other.uid

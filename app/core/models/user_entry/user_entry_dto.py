@@ -29,7 +29,7 @@ from core.models.enums.user_entry_enums import SubmissionModality
 from core.models.user_owned_dto import UserOwnedDTO
 
 
-@dataclass
+@dataclass(eq=False)
 class UserEntryDTO(UserOwnedDTO):
     """
     Mutable DTO for unified user-authored content (ADR-054).
@@ -145,9 +145,3 @@ class UserEntryDTO(UserOwnedDTO):
             list_fields=["tags"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, UserEntryDTO):
-            return False
-        return self.uid == other.uid

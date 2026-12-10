@@ -7,7 +7,7 @@ Type aliases and the EntityType→class map for all 25 entity types.
 For construction: Use the specific subclass (Task, Ku, Goal, etc.)
 For dispatched deserialization: Use Entity.from_dto(dto)
 For type annotations: Use Entity (base type for all domain models)
-For domain-specific annotations: Use ActivityEntity, CurriculumEntity, SubmissionEntity
+For domain-specific annotations: Use ActivityEntity, CurriculumEntity, ReportEntity
 
 ENTITY_TYPE_CLASS_MAP maps each EntityType enum to its domain-specific subclass.
 
@@ -54,15 +54,6 @@ ActivityEntity = Task | Goal | Habit | Event | Choice | Principle
 # Curriculum entities — carry learning_level, quality_score, sel_category, etc.
 # PathStep is THE curriculum content entity; Curriculum is the base class.
 CurriculumEntity = PathStep | LearningPath | Exercise
-
-# Atomic Ku — lightweight ontology/reference node (extends Entity directly, not Curriculum)
-KuEntity = Ku
-
-# User-authored entry — ADR-054 unified type. Replaces the old
-# SubmissionEntity/JournalEntity unions. Kept as aliases during the pre-6b
-# shelving window so existing imports resolve to UserEntry.
-SubmissionEntity = UserEntry
-JournalEntity = UserEntry
 
 # Report entities — report output (no file fields, report-specific fields)
 ReportEntity = ActivityReport | EntryReport

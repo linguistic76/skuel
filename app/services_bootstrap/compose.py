@@ -5,7 +5,7 @@ __version__ = "4.0"  # Entity type + cross-cutting system architecture
 import os
 from typing import TYPE_CHECKING
 
-from core.constants import EmbeddingGeometry
+from core.constants import EmbeddingGeometry, LLMDefaults
 from core.events.embedding_publisher import EMBEDDING_EVENT_TYPES
 from core.models.type_hints import UserUID
 from core.ports import EventBusOperations
@@ -657,7 +657,7 @@ async def compose_services(
                 chat_clients = create_chat_client()
                 llm_config = LLMConfig(
                     provider=LLMProvider.OPENAI,
-                    model_name="gpt-4o",  # modern default for RAG / intelligence; per-call overridable
+                    model_name=LLMDefaults.CHAT_MODEL,  # default for RAG / intelligence; per-call overridable
                 )
                 llm_service = LLMService(config=llm_config, caller=chat_clients.caller)
                 logger.info(

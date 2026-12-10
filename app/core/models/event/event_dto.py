@@ -33,7 +33,7 @@ from core.models.enums.scheduling_enums import RecurrencePattern
 from core.models.user_owned_dto import UserOwnedDTO
 
 
-@dataclass
+@dataclass(eq=False)
 class EventDTO(UserOwnedDTO):
     """
     Mutable DTO for events (EntityType.EVENT).
@@ -198,9 +198,3 @@ class EventDTO(UserOwnedDTO):
             list_fields=["tags", "attendee_emails"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, EventDTO):
-            return False
-        return self.uid == other.uid

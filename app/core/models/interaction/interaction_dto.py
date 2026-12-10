@@ -24,7 +24,7 @@ from core.models.enums.interaction_enums import InteractionResult, InteractionTy
 from core.models.user_owned_dto import UserOwnedDTO
 
 
-@dataclass
+@dataclass(eq=False)
 class InteractionDTO(UserOwnedDTO):
     """
     Mutable DTO for situated learning-loop events (EntityType.INTERACTION).
@@ -99,9 +99,3 @@ class InteractionDTO(UserOwnedDTO):
             list_fields=["tags"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, InteractionDTO):
-            return False
-        return self.uid == other.uid

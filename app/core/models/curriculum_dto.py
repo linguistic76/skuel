@@ -31,7 +31,7 @@ from core.models.enums import KuComplexity, LearningLevel, PublicationState, SEL
 from core.models.enums.activity_enums import Confidence
 
 
-@dataclass
+@dataclass(eq=False)
 class CurriculumDTO(EntityDTO):
     """
     Mutable DTO for curriculum entities.
@@ -150,9 +150,3 @@ class CurriculumDTO(EntityDTO):
             ],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, CurriculumDTO):
-            return False
-        return self.uid == other.uid

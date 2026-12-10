@@ -24,6 +24,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from core.constants import LLMDefaults
 from core.models.enums import EntityType
 from core.utils.logging import get_logger
 from core.utils.uid_grammar import is_generated_uid
@@ -478,7 +479,7 @@ class AskesisConfig:
     # LLM integration
     enable_llm: bool = False
     llm_provider: str = "mock"  # mock, openai, anthropic
-    llm_model: str = "gpt-4"
+    llm_model: str = LLMDefaults.CHAT_MODEL
     llm_temperature: float = 0.7
     llm_max_tokens: int = 500
 

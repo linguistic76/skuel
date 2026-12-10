@@ -130,7 +130,6 @@ class NeoLabel(StrEnum):
     CONTENT = "Content"  # Body-content root: (Entity)-[:HAS_CONTENT]->(Content)-[:HAS_CHUNK]->(ContentChunk)
     CONTENT_CHUNK = "ContentChunk"  # RAG chunks for semantic retrieval
     REFERENCE_CHUNK = "ReferenceChunk"  # Canon reference-book chunks (own vector index, invisible to SearchRouter)
-    REPORT_PROJECT = "ReportProject"  # Legacy — pre-Exercise report project nodes
     TRANSCRIPTION = "Transcription"
 
     # =========================================================================

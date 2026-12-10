@@ -30,7 +30,7 @@ from core.models.templates.relative_offset import RelativeOffset
 _OFFSET_FIELDS: tuple[str, ...] = TEMPLATE_OFFSET_FIELDS[EntityType.TASK_TEMPLATE]
 
 
-@dataclass
+@dataclass(eq=False)
 class TaskTemplateDTO(EntityDTO):
     """Mutable DTO for TaskTemplate entities."""
 
@@ -93,8 +93,3 @@ class TaskTemplateDTO(EntityDTO):
             list_fields=["tags"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, TaskTemplateDTO):
-            return False
-        return self.uid == other.uid

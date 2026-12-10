@@ -24,7 +24,7 @@ from core.models.enums.curriculum_enums import LpType
 from core.models.enums.entity_enums import EntityType
 
 
-@dataclass
+@dataclass(eq=False)
 class LearningPathDTO(CurriculumDTO):
     """
     Mutable DTO for learning paths (EntityType.LEARNING_PATH).
@@ -113,9 +113,3 @@ class LearningPathDTO(CurriculumDTO):
             ],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, LearningPathDTO):
-            return False
-        return self.uid == other.uid

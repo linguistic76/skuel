@@ -28,7 +28,7 @@ from core.models.enums.principle_enums import AlignmentLevel
 from core.models.user_owned_dto import UserOwnedDTO
 
 
-@dataclass
+@dataclass(eq=False)
 class LifePathDTO(UserOwnedDTO):
     """
     Mutable DTO for life paths (EntityType.LIFE_PATH).
@@ -118,9 +118,3 @@ class LifePathDTO(UserOwnedDTO):
             list_fields=["tags", "vision_themes"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        """Equality based on UID."""
-        if not isinstance(other, LifePathDTO):
-            return False
-        return self.uid == other.uid

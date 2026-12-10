@@ -40,9 +40,7 @@ from typing import Any
 from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType
 from core.models.choice.choice_dto import ChoiceDTO
 
-# Curriculum domain imports - (February 2026): PS/LP unified into Entity model
-# NOTE (February 2026): Habit imports removed — Habit merged into Entity model
-# NOTE (February 2026): Ku is now a Union type alias; use Entity (the actual class) for model_class
+# Entity subclasses deserialize polymorphically through Entity.from_dto()
 from core.models.entity import Entity
 from core.models.entity_dto import EntityDTO
 from core.models.enums import Domain
@@ -68,10 +66,6 @@ from core.models.task.task_dto import TaskDTO
 from core.models.user.user import User
 from core.models.user.user_dto import UserDTO
 from core.ports.base_protocols import Direction
-
-# Task and Goal domains unified into Entity model (February 2026)
-Task = Entity
-Goal = Entity
 
 # =============================================================================
 # RELATIONSHIP DEFINITION DATACLASSES
@@ -449,7 +443,7 @@ TASKS_CONFIG = DomainRelationshipConfig(
     domain=Domain.TASKS,
     entity_label=NeoLabel.ENTITY,
     dto_class=TaskDTO,
-    model_class=Task,
+    model_class=Entity,
     relationships=(
         # Outgoing: Task → Knowledge (with confidence filtering)
         UnifiedRelationshipDefinition(
@@ -652,7 +646,7 @@ GOALS_CONFIG = DomainRelationshipConfig(
     domain=Domain.GOALS,
     entity_label=NeoLabel.ENTITY,
     dto_class=GoalDTO,
-    model_class=Goal,
+    model_class=Entity,
     relationships=(
         # Outgoing: Goal → Knowledge (with confidence filtering)
         UnifiedRelationshipDefinition(

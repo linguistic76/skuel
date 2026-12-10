@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-21
+updated: 2026-12-10
 ---
 
 # Model Architecture
@@ -158,7 +158,7 @@ core/models/{domain}/
 | `user_owned_entity.py` | Intermediate class adding user_uid, priority |
 | `entity_dto.py` | Base DTO mirroring Entity fields |
 | `user_owned_dto.py` | Intermediate DTO adding visibility, priority |
-| `entity_types.py` | `ENTITY_TYPE_CLASS_MAP` dispatcher + `ActivityEntity`, `CurriculumEntity`, `SubmissionEntity` aliases |
+| `entity_types.py` | `ENTITY_TYPE_CLASS_MAP` dispatcher + `ActivityEntity`, `CurriculumEntity`, `ReportEntity` aliases |
 | `entity_requests.py` | Cross-domain Pydantic requests (progress reports and their annotations, activity feedback, admin account actions, insight dismissal, hierarchy and cross-domain links) |
 | `entity_converters.py` | Entity → response dict conversion |
 | `validation_rules.py` | Shared Pydantic validators (date, string, range, domain-specific) |
@@ -198,16 +198,16 @@ ENTITY_TYPE_CLASS_MAP: dict[EntityType, type[Entity]] = {
     EntityType.TASK: Task,
     EntityType.GOAL: Goal,
     EntityType.HABIT: Habit,
-    # ... all 16 mappings
+    # ... all 25 EntityType mappings
 }
 
 # Type aliases for services that handle subsets
 ActivityEntity = Task | Goal | Habit | Event | Choice | Principle
-CurriculumEntity = Ku | PathStep | LearningPath | Exercise  # Ku is the atomic leaf
-SubmissionEntity = UserEntry
+CurriculumEntity = PathStep | LearningPath | Exercise
+ReportEntity = ActivityReport | EntryReport
 ```
 
-**Note:** `Ku` is a leaf domain class (`Ku(Curriculum)`), not a union type alias. The old union `Ku = Task | Goal | ...` was dissolved when `core/models/ku/` was created as a dedicated directory for atomic knowledge units (February 2026).
+**Note:** `Ku` extends `Entity` directly (atomic reference node), while `PathStep`, `LearningPath`, and `Exercise` extend `Curriculum`.
 
 Cross-domain deserialization uses the dispatcher:
 ```python

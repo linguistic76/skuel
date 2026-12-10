@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-29
+updated: 2026-12-10
 ---
 
 # Any Usage Policy
@@ -114,7 +114,7 @@ validator: Validator[Habit]  # = Callable[[Habit], list[str]]
 
 **Phase 4 — Return types:** ~170 protocol methods migrated from `Result[Any]` to specific types (0 `Result[Any]` remain in protocols, 2 intentional: `base_service_interface.py` and `OwnershipVerifier.verify_ownership` in `service_protocols.py` — the latter is a narrow internal callback protocol used by `LateralRelationshipService` and `LateralRelationshipsOrchestrator` to accept any domain facade's `verify_ownership(uid, user_uid) -> Result[T]`; `Result[T]` is invariant, each facade returns a different concrete `T`, and callers only branch on `.is_error`):
 
-- **Domain model returns:** `Result[SubmissionEntity]`, `Result[EntryReport]`, `Result[Askesis]`,
+- **Domain model returns:** `Result[EntryReport]`, `Result[Askesis]`,
   `Result[CalendarData]`, `Result[Group]`, `Result[UserEntry]`, `Result[Exercise]`,
   `Result[FormTemplate]`, `Result[FormSubmission]`, `Result[ActivityReport]`
 - **110 output TypedDicts** in `query_types.py` for structured dict returns:

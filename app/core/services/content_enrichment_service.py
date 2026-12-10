@@ -19,7 +19,7 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from core.constants import PromptInput
+from core.constants import LLMDefaults, PromptInput
 from core.models.entity import Entity
 from core.models.entity_dto import EntityDTO
 from core.models.relationship_names import RelationshipName
@@ -334,7 +334,7 @@ class ContentEnrichmentService(BaseService[UserEntryOperations, UserEntry]):
         # path defaulted to gpt-4o-mini; the adapter's own default is gpt-4).
         ai_result = await self.chat_port.complete(
             [{"role": "user", "content": prompt}],
-            model="gpt-4o-mini",
+            model=LLMDefaults.LIGHTWEIGHT_MODEL,
             max_tokens=8000,
             temperature=0.3,  # Lower temperature for consistent formatting
         )

@@ -370,8 +370,8 @@ user_uid: UserUID = require_authenticated_user(request)
 user_uid: UserUID
 
 # Type checker catches identity mixing:
-task_uid = TaskUID("task_3f9a0c41d2e87b65")
-get_user_tasks(task_uid)  # Type error! TaskUID != UserUID
+entity_uid = EntityUID("task_3f9a0c41d2e87b65")
+get_user_tasks(entity_uid)  # Type error! EntityUID != UserUID
 ```
 
 ## Type Guards

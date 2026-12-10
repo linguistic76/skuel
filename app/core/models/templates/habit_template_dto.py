@@ -21,7 +21,7 @@ from core.models.templates.relative_offset import RelativeOffset
 _OFFSET_FIELDS: tuple[str, ...] = TEMPLATE_OFFSET_FIELDS[EntityType.HABIT_TEMPLATE]
 
 
-@dataclass
+@dataclass(eq=False)
 class HabitTemplateDTO(EntityDTO):
     """Mutable DTO for HabitTemplate entities."""
 
@@ -106,8 +106,3 @@ class HabitTemplateDTO(EntityDTO):
             list_fields=["tags", "reminder_days"],
             dict_fields=["metadata"],
         )
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, HabitTemplateDTO):
-            return False
-        return self.uid == other.uid

@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from core.constants import LLMDefaults
 from core.models.relationship_names import RelationshipName
 from core.prompts import PROMPT_REGISTRY
 from core.utils.llm_json import parse_json_reply
@@ -140,7 +141,7 @@ class PrereqSuggestionConfig:
     judge_concurrency: int = 4
     # Classification workload — the fast/cheap model is the right tool
     # (UnifiedLLMCaller precedent); the recall probe validates quality.
-    judge_model: str = "gpt-4o-mini"
+    judge_model: str = LLMDefaults.LIGHTWEIGHT_MODEL
     judge_max_tokens: int = 2000
     summary_max_chars: int = 280
 
