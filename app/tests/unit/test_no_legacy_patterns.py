@@ -14,6 +14,7 @@ See: /docs/patterns/linter_rules.md
 
 import ast
 import io
+import os
 import pathlib
 import re
 import subprocess
@@ -300,126 +301,91 @@ class TestNoLegacyMarkers:
 # TESTS: PYTHON 3.14 EXCEPT SYNTAX CONSISTENCY (PEP 758)
 # ============================================================================
 
-# Ruff's formatting directives are case-sensitive:
-# - Standalone own-line: `# fmt: off` / `# fmt: on` and `# yapf: disable` / `# yapf: enable`
-# - Inline on a header line (standalone or `#`-delimited segment): `# fmt: skip` / `# fmt: off` / `# yapf: disable`
 _FMT_PREFILTER_RE = re.compile(r"fmt:\s*(?:skip|off)|yapf:\s*disable")
-_FMT_OFF_DIRECTIVE_RE = re.compile(r"^#\s*(?:fmt:\s*off|yapf:\s*disable)\s*$")
-_FMT_ON_DIRECTIVE_RE = re.compile(r"^#\s*(?:fmt:\s*on|yapf:\s*enable)\s*$")
-_INLINE_FMT_SEGMENT_RE = re.compile(r"^\s*(?:fmt:\s*(?:skip|off)|yapf:\s*disable)\s*$")
-_NON_CODE_TOKENS = frozenset(
+_GIT_LOCATION_VARS = frozenset(
     {
-        tokenize.NEWLINE,
-        tokenize.NL,
-        tokenize.INDENT,
-        tokenize.DEDENT,
-        tokenize.COMMENT,
-        tokenize.ENDMARKER,
-        tokenize.ENCODING,
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     }
 )
+_PROBE_SPACES = "   "
 
 
-def _is_inline_fmt_suppression(comment: str) -> bool:
-    """Return True if a comment token contains an active Ruff inline suppression directive."""
-    return any(_INLINE_FMT_SEGMENT_RE.fullmatch(segment) for segment in comment.split("#")[1:])
+def _find_except_header_colons(source: str) -> list[tuple[int, int, int]]:
+    """Return ``(except_line, colon_line, colon_col)`` for every ``except`` header in ``source``."""
+    headers: list[tuple[int, int, int]] = []
+    paren_depth = 0
+    except_start: int | None = None
+    for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+        if tok.type == tokenize.NAME and tok.string == "except" and except_start is None:
+            except_start = tok.start[0]
+        elif except_start is not None and tok.type == tokenize.OP:
+            if tok.string in ("(", "[", "{"):
+                paren_depth += 1
+            elif tok.string in (")", "]", "}"):
+                paren_depth = max(0, paren_depth - 1)
+            elif tok.string == ":" and paren_depth == 0:
+                headers.append((except_start, tok.start[0], tok.start[1]))
+                except_start = None
+    return headers
 
 
-def _find_fmt_suppressed_except_lines(source: str) -> list[int]:
-    """Return 1-based line numbers where an ``except`` header is suppressed from Ruff formatting.
+def _find_fmt_suppressed_except_lines(source: str, *, filename: str = "core/probe.py") -> list[int]:
+    """Return 1-based line numbers where Ruff's formatter suppresses an ``except`` header.
 
-    Matches Ruff's actual pragma syntax and block-scoping rules:
-    - Prefilters on ``except`` and directive text before tokenizing.
-    - Ignores string literals and prose comments quoting directives.
-    - Scopes standalone ``# fmt: off`` / ``# yapf: disable`` to its enclosing indentation block.
-    - Detects inline ``# fmt: skip`` / ``# fmt: off`` / ``# yapf: disable`` on single-line,
-      multiline, and ``except*`` headers.
+    Uses Ruff itself as the oracle instead of reimplementing its directive parser:
+    - Prefilters on ``except`` and directive text so non-candidate files skip tokenization.
+    - Injects harmless probe spaces immediately before each ``except`` header's ``:``
+      and runs ``ruff format --stdin-filename``.
+    - Any handler Ruff formats has the probe spaces stripped; any handler Ruff suppresses
+      (via ``# fmt: skip``, ``# fmt: off``, or ``# yapf: disable``) retains them verbatim.
     """
     if "except" not in source or not _FMT_PREFILTER_RE.search(source):
         return []
 
-    violations: list[int] = []
-    fmt_off_col: int | None = None
-    paren_depth = 0
-    seen_code_on_line = False
-    except_start_line: int | None = None
-    except_colon_line: int | None = None
-    except_flagged = False
+    headers = _find_except_header_colons(source)
+    if not headers:
+        return []
 
-    for tok in tokenize.generate_tokens(io.StringIO(source).readline):
-        tok_type = tok.type
-        tok_str = tok.string
+    mutated = source.splitlines(keepends=True)
+    for _start_line, colon_line, colon_col in reversed(headers):
+        idx = colon_line - 1
+        line = mutated[idx]
+        mutated[idx] = line[:colon_col] + _PROBE_SPACES + line[colon_col:]
 
-        if tok_type in (tokenize.NEWLINE, tokenize.ENDMARKER):
-            if except_colon_line is not None:
-                if except_flagged and except_start_line is not None:
-                    violations.append(except_start_line)
-                except_start_line = None
-                except_colon_line = None
-                except_flagged = False
-            seen_code_on_line = False
-            continue
+    formatted = subprocess.run(
+        [sys.executable, "-m", "ruff", "format", "--stdin-filename", filename],
+        input="".join(mutated),
+        cwd=APP_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
 
-        if tok_type in (tokenize.NL, tokenize.ENCODING):
-            seen_code_on_line = False
-            continue
-
-        if tok_type == tokenize.COMMENT:
-            is_own_line = tok.line[: tok.start[1]].strip() == ""
-            if except_start_line is not None:
-                if _is_inline_fmt_suppression(tok_str):
-                    except_flagged = True
-            elif is_own_line and paren_depth == 0:
-                if _FMT_OFF_DIRECTIVE_RE.fullmatch(tok_str):
-                    if fmt_off_col is None or tok.start[1] < fmt_off_col:
-                        fmt_off_col = tok.start[1]
-                elif (
-                    _FMT_ON_DIRECTIVE_RE.fullmatch(tok_str)
-                    and fmt_off_col is not None
-                    and tok.start[1] <= fmt_off_col
-                ):
-                    fmt_off_col = None
-            continue
-
-        if tok_type in _NON_CODE_TOKENS:
-            continue
-
-        if (
-            not seen_code_on_line
-            and paren_depth == 0
-            and fmt_off_col is not None
-            and tok.start[1] < fmt_off_col
-        ):
-            fmt_off_col = None
-        seen_code_on_line = True
-
-        if tok_type == tokenize.NAME and tok_str == "except" and except_start_line is None:
-            except_start_line = tok.start[0]
-            except_colon_line = None
-            except_flagged = fmt_off_col is not None
-            continue
-
-        if tok_type == tokenize.OP:
-            if tok_str in ("(", "[", "{"):
-                paren_depth += 1
-            elif tok_str in (")", "]", "}"):
-                paren_depth = max(0, paren_depth - 1)
-            elif (
-                tok_str == ":"
-                and paren_depth == 0
-                and except_start_line is not None
-                and except_colon_line is None
-            ):
-                except_colon_line = tok.start[0]
-
-    return violations
+    fmt_lines = formatted.splitlines()
+    fmt_headers = _find_except_header_colons(formatted)
+    assert len(fmt_headers) == len(headers), (
+        f"Ruff format changed except-handler count in {filename}: {len(headers)} -> {len(fmt_headers)}"
+    )
+    probe_len = len(_PROBE_SPACES)
+    return [
+        orig_start
+        for (orig_start, _cl, _cc), (_fs, fl, fc) in zip(headers, fmt_headers, strict=True)
+        if fc >= probe_len and fmt_lines[fl - 1][fc - probe_len : fc] == _PROBE_SPACES
+    ]
 
 
 def _iter_tracked_python_files() -> list[pathlib.Path]:
-    """Return all git-tracked Python files under app/."""
+    """Return all git-tracked Python files under app/, ignoring inherited repo-location overrides."""
+    env = {key: value for key, value in os.environ.items() if key not in _GIT_LOCATION_VARS}
     out = subprocess.run(
         ["git", "ls-files", "-z", "--", "*.py"],
         cwd=APP_ROOT,
+        env=env,
         capture_output=True,
         text=True,
         check=True,
@@ -467,102 +433,141 @@ class TestPython314ExceptConsistency:
         assert _find_fmt_suppressed_except_lines(sample) == [3, 7, 15, 29]
 
     @pytest.mark.parametrize(
-        ("name", "snippet", "expected_suppressed"),
+        ("name", "snippet", "expected_lines"),
         [
             (
                 "quoted_fmt_off_in_prose",
                 "# Do not use '# fmt: off' here\ntry:\n    a = 1\nexcept (ValueError, TypeError):\n    pass\n",
-                False,
+                [],
             ),
             (
                 "quoted_fmt_on_inside_off_block",
                 "# fmt: off\n# Do not use '# fmt: on' here\ntry:\n    a = 1\nexcept (ValueError, TypeError):\n    pass\n# fmt: on\n",
-                True,
+                [5],
             ),
             (
                 "quoted_fmt_skip_in_prose",
                 "try:\n    a = 1\nexcept (ValueError, TypeError):  # do not write '# fmt: skip'\n    pass\n",
-                False,
+                [],
             ),
             (
                 "fmt_skip_with_trailing_comment",
                 "try:\n    a = 1\nexcept (ValueError, TypeError):  # fmt: skip  # reason\n    pass\n",
-                True,
+                [3],
+            ),
+            (
+                "fmt_off_with_trailing_comment_ignored",
+                "try:\n    a = 1\nexcept (ValueError, TypeError):  # fmt: off  # reason\n    pass\n",
+                [],
             ),
             (
                 "uppercase_fmt_skip_ignored",
                 "try:\n    a = 1\nexcept (ValueError, TypeError):  # FMT: SKIP\n    pass\n",
-                False,
+                [],
             ),
             (
                 "yapf_disable_block",
                 "# yapf: disable\ntry:\n    a = 1\nexcept (ValueError, TypeError):\n    pass\n# yapf: enable\n",
-                True,
+                [4],
             ),
             (
                 "fmt_off_ends_at_function_dedent",
                 "def f():\n    # fmt: off\n    x = (1, 2)\n\ntry:\n    a = 1\nexcept (ValueError, TypeError):\n    pass\n",
-                False,
+                [],
             ),
             (
                 "fmt_off_ends_before_next_function",
                 "def f():\n    # fmt: off\n    x = (1, 2)\n\ndef g():\n    try:\n        a = 1\n    except (ValueError, TypeError):\n        pass\n",
-                False,
+                [],
             ),
             (
                 "fmt_off_ends_at_inner_block_dedent",
                 "def f():\n    if True:\n        # fmt: off\n        x = (1, 2)\n    try:\n        a = 1\n    except (ValueError, TypeError):\n        pass\n",
-                False,
+                [],
             ),
             (
                 "module_level_fmt_off_between_functions",
                 "def f():\n    x = 1\n\n# fmt: off\ndef g():\n    try:\n        a = 1\n    except (ValueError, TypeError):\n        pass\n",
-                True,
+                [8],
             ),
             (
                 "nested_fmt_on_does_not_end_outer_fmt_off",
                 "# fmt: off\nif True:\n    # fmt: on\n    x = 1\ntry:\n    a = 1\nexcept (ValueError, TypeError):\n    pass\n",
-                True,
+                [7],
             ),
             (
-                "inline_fmt_off_on_except_does_not_leak",
+                "fmt_on_between_try_and_except_stays_suppressed",
+                "# fmt: off\ntry:\n    a = 1\n# fmt: on\nexcept (ValueError, TypeError):\n    pass\n",
+                [5],
+            ),
+            (
+                "fmt_off_between_try_and_except_does_not_suppress",
+                "try:\n    a = 1\n# fmt: off\nexcept (ValueError, TypeError):\n    pass\n",
+                [],
+            ),
+            (
+                "fmt_off_less_indented_before_try_suppresses",
+                "def f():\n  # fmt: off\n    try:\n        a = 1\n    except (ValueError, TypeError):\n        pass\n",
+                [5],
+            ),
+            (
+                "inline_fmt_off_only_suppresses_first_handler",
                 "try:\n    a = 1\nexcept (OSError, KeyError):  # fmt: off\n    pass\ntry:\n    b = 2\nexcept (ValueError, TypeError):\n    pass\n",
-                False,
+                [3],
+            ),
+            (
+                "own_line_skip_inside_tuple_not_header_suppression",
+                "try:\n    a = 1\nexcept (\n    # fmt: skip\n    ValueError,\n    TypeError,\n):\n    pass\n",
+                [],
+            ),
+            (
+                "after_lparen_skip_not_header_suppression",
+                "try:\n    a = 1\nexcept (  # fmt: skip\n    ValueError,\n    TypeError,\n):\n    pass\n",
+                [],
             ),
         ],
     )
     def test_detector_agrees_with_ruff_formatter(
-        self, name: str, snippet: str, expected_suppressed: bool
+        self, name: str, snippet: str, expected_lines: list[int]
     ) -> None:
         """Detector matches Ruff's py314 formatter behavior on pragma syntax and block scope."""
-        formatted = subprocess.run(
-            [sys.executable, "-m", "ruff", "format", "--stdin-filename", "core/probe.py"],
-            input=snippet,
-            cwd=APP_ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-        ruff_kept_parens = "except (ValueError, TypeError):" in formatted
-        assert ruff_kept_parens is expected_suppressed, (
-            f"Case {name!r}: expected Ruff suppression={expected_suppressed}, got {ruff_kept_parens}"
+        assert _find_fmt_suppressed_except_lines(snippet) == expected_lines, (
+            f"Case {name!r}: unexpected suppressed lines"
         )
-        target_line = next(
-            idx
-            for idx, line in enumerate(snippet.splitlines(), start=1)
-            if "except (ValueError, TypeError):" in line
-        )
-        detected = _find_fmt_suppressed_except_lines(snippet)
-        assert (target_line in detected) is ruff_kept_parens, (
-            f"Case {name!r}: detector ({detected}) disagreed with Ruff formatter on line {target_line}"
-        )
+        # For single-line parenthesized handlers, verify raw Ruff formatting independently
+        # agrees on which handlers retain parentheses.
+        if "except (\n" not in snippet and "except (  #" not in snippet:
+            raw_formatted = subprocess.run(
+                [sys.executable, "-m", "ruff", "format", "--stdin-filename", "core/probe.py"],
+                input=snippet,
+                cwd=APP_ROOT,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+            orig_headers = _find_except_header_colons(snippet)
+            raw_headers = _find_except_header_colons(raw_formatted)
+            raw_lines = raw_formatted.splitlines()
+            ruff_kept_lines = [
+                orig_start
+                for (orig_start, _cl, _cc), (r_start, _rcl, _rcc) in zip(
+                    orig_headers, raw_headers, strict=True
+                )
+                if "except (" in raw_lines[r_start - 1]
+            ]
+            assert ruff_kept_lines == expected_lines, (
+                f"Case {name!r}: raw Ruff kept parens on {ruff_kept_lines}, expected {expected_lines}"
+            )
 
     def test_no_fmt_skip_on_except_clauses(self) -> None:
         """Multi-exception ``except`` headers follow Ruff's py314 PEP 758 format without overrides."""
         violations = [
             f"  {py_file.relative_to(APP_ROOT)}:{lineno}"
             for py_file in _iter_tracked_python_files()
-            for lineno in _find_fmt_suppressed_except_lines(py_file.read_text(encoding="utf-8"))
+            for lineno in _find_fmt_suppressed_except_lines(
+                py_file.read_text(encoding="utf-8"),
+                filename=py_file.relative_to(APP_ROOT).as_posix(),
+            )
         ]
         assert not violations, (
             f"Found {len(violations)} `except` clause(s) suppressed from Ruff formatting.\n"
