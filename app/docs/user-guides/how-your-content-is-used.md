@@ -84,6 +84,8 @@ Deepgram processes audio under its own privacy terms. SKUEL uses Deepgram's API 
 |-------------|------------------------|---------|
 | Upload audio for transcription | Your audio file | Deepgram |
 | Request a journal AI response | Your discussion or upload text + a short context summary (goal/task/habit titles) | The configured AI provider — OpenAI or Anthropic, by the model selected |
+| See the "Suggested activities" panel under a journal reply | What you typed + up to ten of your active goal titles | OpenAI, whichever model answered |
+| Turn on a FOUNDER source dial (canon shelf or your notes) | What you typed, to find matching passages | The embedding provider (OpenAI), whichever model answers |
 | Request an activity report | Aggregate activity data (counts, completion rates — not entry text) | The configured AI provider (OpenAI or Anthropic) |
 | Use Askesis | PathStep content + your learning context | The configured AI provider (OpenAI or Anthropic) |
 | Sync your vault, or edit a synced note in SKUEL (AI features on) | The title and text of each knowledge note and activity note, periodic notes included, to embed it; after a sync, its title, first 1,500 characters and up to eight lesson titles, to judge which lessons it engages; a non-periodic activity note's text without its task lines, to recognize activities. A `private: true` note is neither embedded nor judged | The configured AI provider — OpenAI for embeddings |

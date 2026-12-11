@@ -7,7 +7,6 @@ import dataclasses
 import html
 import importlib
 import inspect
-import pkgutil
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,7 +17,6 @@ from fasthtml.common import to_xml
 
 from adapters.external.llm.dsl_bridge_factory import create_llm_dsl_bridge
 from adapters.persistence.neo4j.neo4j_mapper import to_neo4j_node, to_neo4j_patch
-from core import models as models_pkg
 from core.config.unified_config import AskesisConfig
 from core.constants import LLMDefaults
 from core.models import entity_types
@@ -59,6 +57,40 @@ from ui.askesis.chat import render_askesis_shell
 APP_ROOT = Path(__file__).resolve().parents[3]
 
 
+def _import_every_model_module() -> list[str]:
+    """Import each module under ``core/models`` and return their names.
+
+    Read from the files: ``core/models`` and ``core/models/graph`` hold no
+    ``__init__.py``, and a package walk passes over a directory without one.
+    """
+    models_root = APP_ROOT / "core/models"
+    names = sorted(
+        ".".join(path.relative_to(APP_ROOT).with_suffix("").parts)
+        for path in models_root.rglob("*.py")
+        if path.name != "__init__.py"
+    )
+    for name in names:
+        importlib.import_module(name)
+    return names
+
+
+def test_model_module_walk_reaches_directories_without_an_init() -> None:
+    """The helper both censuses rest on reaches a directory that holds no ``__init__.py``."""
+    bare = [
+        directory
+        for directory in (APP_ROOT / "core/models").rglob("*")
+        if directory.is_dir()
+        and directory.name != "__pycache__"
+        and any(directory.glob("*.py"))
+        and not (directory / "__init__.py").exists()
+    ]
+    assert bare, "no model directory is without an __init__.py: this control guards nothing"
+    walked = set(_import_every_model_module())
+    for directory in bare:
+        prefix = ".".join(directory.relative_to(APP_ROOT).parts) + "."
+        assert any(name.startswith(prefix) for name in walked), prefix
+
+
 def _all_subclasses[T](cls: type[T]) -> list[type[T]]:
     found: list[type[T]] = []
     for sub in cls.__subclasses__():
@@ -73,8 +105,7 @@ def test_all_entity_dto_subclasses_inherit_base_equality() -> None:
     A bare ``@dataclass`` on a subclass writes a field-wise ``__eq__`` (and
     ``__hash__ = None``) into the class, so it is reported here too.
     """
-    for module in pkgutil.walk_packages(models_pkg.__path__, f"{models_pkg.__name__}."):
-        importlib.import_module(module.name)
+    _import_every_model_module()
 
     subclasses = _all_subclasses(EntityDTO)
     # The walk is a census only if it reached a DTO for every EntityType.
@@ -328,9 +359,7 @@ def test_every_entity_subclass_declares_a_type_or_is_a_named_intermediate() -> N
     its instances take the base's Ku default. The registry cannot name such a class, so
     this reads the subclass tree of every module under ``core/models`` instead.
     """
-    models_pkg = importlib.import_module("core.models")
-    for info in pkgutil.walk_packages(models_pkg.__path__, "core.models."):
-        importlib.import_module(info.name)
+    _import_every_model_module()
 
     intermediates: set[type[Entity]] = {UserOwnedEntity, Curriculum}
     assert all(cls.ENTITY_TYPE is None for cls in intermediates)
