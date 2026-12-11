@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-01
+updated: 2026-12-11
 ---
 
 # Journal Privacy — What SKUEL Stores, Who Can See It, and Our Commitment
@@ -12,15 +12,16 @@ This document explains exactly what happens to the content you write in the SKUE
 
 ## What the journal stores
 
-**Nothing in the database, by default.** A typed discussion is processed for that request and shown to you. When you leave the page it is gone — no copy of what you typed or of the AI's reply is kept anywhere, and an unsaved discussion creates no record at all.
+**Nothing in the database, by default, for discussions and file uploads.** A typed discussion is processed for that request and shown to you. When you leave the page it is gone — no copy of what you typed or of the AI's reply is kept anywhere, and an unsaved discussion creates no record at all.
 
-An uploaded file or audio recording is different in one respect: its transcript, or its compiled output, is **written as a file** into the `je_out/` folder of your own vault. That file is the deliverable, and it stays where it was written until you delete it. Nothing about the upload enters SKUEL's database, and the vault sync never reads that folder back in.
+An uploaded file or audio recording is different in one respect: its transcript, or its compiled output, is **written as a file** into the `je_out/` folder of your own vault. That file is the deliverable, and it stays where it was written until you delete it. Uploading alone writes nothing to SKUEL's database, and the vault sync never reads `je_out/` back in — though on a single-file upload result (on either `/submissions/journal` or `/journals`), clicking **Save this chat** stores that file's text and compiled output as a private saved chat in Neo4j (below).
 
 What persists, and why:
 
-- **A saved chat** — only when you click **Save this chat**. It stores that discussion's turns and title under your account; nothing is saved until you click.
-- **The output file of an upload** — because you uploaded it. It lives in your vault's `je_out/` folder as a file for you to open in Obsidian, never in the database.
-- **Vault notes you sync** — because you put them in a sync doorway folder (`knowledge/`, your periodic notes). They are stored under your account as notes, and they always stay private: a note is a draft, and only the frozen copy that `status: submitted` files reaches the note's `audience:`. Mark one `private: true` and the journal companion will not read it, and it is not sent to the AI provider to be embedded or linked to lessons (below); the lesson links SKUEL made for it on its own are removed on the next sync.
+- **Periodic notes you open or edit in SKUEL** (`/journals/daily` and weekly, monthly, quarterly, or yearly notes) — opening a period creates a `UserEntry` stub in Neo4j immediately so the note is waiting for you when you return, even before you type or click Save. A new in-app periodic note starts private by default (`private=False`, `pipeline=none`) — not sent to AI for embedding or activity extraction while it stays on `pipeline=none`, though unlike a saved chat it can be explicitly shared with an eligible group or co-member via your GradeBook/sharing controls. If you also sync a same-date vault note authored with `pipeline: extract_activities` that resolves to the same periodic-note UID (no different authored `uid:`), that shared note moves onto `extract_activities` (parsing checkboxes and `@context(...)` lines into ordinary Activity nodes — which still run even if the note itself is `private: true` — and embedding/grounding the note itself to published Kus on FULL tier unless `private: true`). A vault note with a different authored `uid:` creates a separate entry, leaving the in-app note on `pipeline=none`.
+- **A saved chat** — only when you click **Save this chat** (in the optional `/journals` AI discussion workshop, on a single-file `FileOutputFragment` result from `/submissions/journal` or `/journals`, or after a FOUNDER audio upload finishes Stage 3 — the initial FOUNDER audio transcript review step offers review and Scribe rather than a Save control). It stores that discussion's turns (including the uploaded source text and compiled output when saved from an upload result) and title under your account as an owner-private conversation; nothing is saved until you click.
+- **The output file of an upload** — because you uploaded it (`/submissions/journal` or the `/journals` upload panel). Uploading alone writes only to your vault's `je_out/` folder for you to open in Obsidian, never to the database.
+- **Vault notes you sync** — because you put them in a sync doorway folder (`knowledge/`, `periodic_notes/`, or a frontmatter-consented `je_pro/` file). They are stored under your account as drafts, and only the frozen copy that `status: submitted` files reaches the note's `audience:`. Mark one `private: true` and the journal companion will not retrieve it, and the note itself is not sent to the AI provider to be embedded or linked to lessons (below); the lesson links SKUEL inferred from it are removed on the next sync. For a `je_pro/` file paired by filename stem with a `je_raw/` file, `private: true` prevents retrieval and embedding, while `je_use: understanding` is the separate setting that excludes it from being sent to the LLM as a style exemplar during journal compilation.
 
 A saved chat is **never used to understand you**. It is not searched, embedded, or fed into the context the journal companion or Askesis works from — the only channel into that context is the vault notes you choose to sync.
 
@@ -36,8 +37,8 @@ When you request an AI response, your text and a short summary of your active go
 
 | Role | Can read your journal content? |
 |------|-------------------------------|
-| You | ✅ Yes — your saved chats and synced notes only |
-| Other users | ❌ No — ownership is enforced at every query |
+| You | ✅ Yes — your periodic notes, saved chats, and synced vault notes only |
+| Other users | ❌ No by default — saved chats have no sharing surface; periodic notes and synced vault notes are private unless you explicitly share a note or file a frozen copy |
 | Teachers | ❌ No — a saved chat has no sharing surface, and a synced vault note is never visible to your teachers; only the frozen copy it files on `status: submitted` is |
 | SKUEL Admins | ❌ No — admin routes cover user accounts and platform statistics; no admin route reads journal content |
 
@@ -69,7 +70,7 @@ SKUEL.app commits to the following:
 
 ## What SKUEL is working toward (technical roadmap)
 
-The current architecture enforces journal privacy at the **application layer** — nothing is stored unless you save it, and the app will never expose what you saved to another user or to an admin. The remaining gap is at the **database layer**: raw database access by a server operator could in principle expose plaintext.
+The current architecture enforces journal privacy at the **application layer** — unsaved discussions and uploads leave no database record, and the app never exposes your saved chats or unshared notes to another user or to an admin. The remaining gap is at the **database layer**: raw database access by a server operator could in principle expose plaintext.
 
 SKUEL intends to close this gap with **field-level encryption**: encrypting saved chats and synced notes before writing them to the database, using a key that lives in the server environment (not in the database itself). With this in place, a raw database dump would show ciphertext — unreadable without the application's encryption key. This makes the policy commitment technically enforced rather than relying solely on operator conduct.
 
@@ -84,15 +85,16 @@ Until that is implemented, the protection rests on the combination of:
 | Protection | Status |
 |-----------|--------|
 | Unsaved typed discussions leave no record | ✅ Technically enforced |
-| Uploads persist only as a file in your vault's `je_out/`, never in the database | ✅ Technically enforced |
+| Uploads alone write only to your vault's `je_out/` (not the database unless you click *Save this chat* on a single-file result) | ✅ Technically enforced |
+| In-app periodic notes start private by default on `pipeline=none` (no AI processing while on `pipeline=none`; shareable only if you explicitly share them) | ⚠️ Enforced while on `pipeline=none` and unshared |
 | Admin cannot read your journals via the app | ✅ Technically enforced |
-| Other users cannot read your journals | ✅ Technically enforced |
+| Other users cannot read your saved chats or unshared notes | ✅ Technically enforced |
 | Journal counts excluded from admin analytics | ✅ Technically enforced |
 | AI responses use your content for that request only | ✅ By design |
-| Synced knowledge and activity notes are sent to the AI provider to embed them and link them to lessons; `private: true` keeps a note out | ✅ By design |
+| Synced knowledge and activity notes are sent to the AI provider to embed them and link them to Kus; `private: true` keeps the note itself out (extracted activity titles still embed on FULL tier, and `je_pro/` exemplar use is gated separately by `je_use`) | ✅ By design |
 | SKUEL operators commit not to access journal content | ✅ Policy commitment (this document) |
 | Journal content encrypted at rest in the database | 🔲 Planned — field-level encryption |
 
 ---
 
-*Last updated: 2026-12-01*
+*Last updated: 2026-12-11*

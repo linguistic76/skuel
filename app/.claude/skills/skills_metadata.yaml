@@ -602,8 +602,8 @@ skills:
     keywords: [zpd, zone-of-proximal-development, readiness, blocking-gaps, compound-evidence, recommended-actions, askesis, pedagogy]
 
   - name: journals
-    description: "Implementation guide for Journals domain — STANDARD/FOUNDER tiers, DNWF stages, JournalService, instruction_loader, EnrichmentMode distinction"
-    last_reviewed: "2026-10-17"
+    description: "Implementation guide for Journals (7th Activity Domain) — Periodic Notes (UserEntry), zero-persistence Audio/File Transcription (je_out/, ProcessingMode), and optional AI Reflection Workshop (STANDARD/FOUNDER tiers, DNWF stages, JournalService, instruction_loader)"
+    last_reviewed: "2026-12-11"
     foundation: [python, learning-loop]
     dependencies: [user-context-intelligence]
     library_package: null  # SKUEL domain, not external library

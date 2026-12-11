@@ -1,7 +1,7 @@
 ---
 title: UserEntry Domain
 created: 2026-09-01
-updated: 2026-12-03
+updated: 2026-12-11
 status: current
 category: domains
 tags: [user-entry, learning-loop, domain]
@@ -16,9 +16,12 @@ tags: [user-entry, learning-loop, domain]
 
 ## Purpose
 
-UserEntry is **all user-authored content**: exercise turn-ins, journal entries,
-uploaded files, periodic notes, free-form text. ADR-054 collapsed four separate
-types — `Submission`, `ExerciseSubmission`, `JeInput`, `JeOutput` — into this one.
+UserEntry is **all stored user-authored content**: exercise turn-ins, periodic notes
+(Journals), personal knowledge notes, uploaded submissions, and free-form text. ADR-054
+collapsed four separate types — `Submission`, `ExerciseSubmission`, `JeInput`, `JeOutput`
+— into this one. *(Audio/file journal uploads write zero Neo4j records — `je_out/` files
+only, ADR-073 — and optional AI journal discussions save to `:ConversationSession`,
+ADR-078, never `UserEntry`.)*
 
 It is the busiest domain in the app, because it is the phase of the learning loop
 the learner actually writes in: **Exercise → UserEntry → EntryReport →
@@ -322,8 +325,11 @@ the by-uid read (`GET /api/user-entries/get`). No door offers an owner a search 
 their entries: `/search` and `POST /api/search/unified` leave UserEntry out, and
 `/api/explore/search` refuses it.
 
-Journal *sessions* are never stored at all (ADR-073); periodic notes are the one
-deliberate stored journal feature.
+Journal audio/file uploads write zero Neo4j records (`je_out/` files only, ADR-073), and
+optional AI journal discussions persist only when explicitly saved as owner-private
+`:ConversationSession` nodes (ADR-078) — never `UserEntry`. Periodic notes
+(`daily`/`weekly`/`monthly`/`quarterly`/`yearly`) and consented vault doorway notes
+(`knowledge/`, `je_pro/`) are the journal-adjacent records stored on `UserEntry`.
 
 ## History
 
@@ -340,6 +346,8 @@ aliases in the relationship registry's entity-type map.
 - [ADR-054: UserEntry Unified Submissions](../decisions/ADR-054-user-entry-unified-submissions.md)
 - [ADR-069: Extract-Activities Pipeline](../decisions/ADR-069-extract-activities-pipeline-and-entry-report.md)
 - [ADR-073: Journals Zero Persistence](../decisions/ADR-073-journals-zero-persistence-vault-memory.md)
+- [ADR-078: Discussion Sessions Are Stored but Never Understood](../decisions/ADR-078-discussion-sessions-stored-not-understood.md)
+- [Journals Domain Architecture](../architecture/JOURNALS_DOMAIN_ARCHITECTURE.md)
 - [ADR-086: Universal OWNS](../decisions/ADR-086-universal-owns-and-attends-attendance.md)
 - [Learning Loop](../architecture/CURRICULUM_GROUPING_PATTERNS.md)
 - [Search Architecture](../architecture/SEARCH_ARCHITECTURE.md)

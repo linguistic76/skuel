@@ -1,24 +1,43 @@
 ---
 name: journals
 description: >
-  Implementation guide for SKUEL's Journals domain — the typed discussion door (both tiers)
-  and the file/audio door with FOUNDER's three-stage DNWF. Use when building or extending journal stages, working with
-  JournalService or instruction_loader, adding a JournalMode, or integrating journals with
-  UserContext or Askesis. Keywords: journals, DNWF, Scribe, Thought Partner, What Is Related,
-  JournalMode, JournalService, run_stage1, run_stage2, run_stage3.
+  Implementation guide for SKUEL's Journals domain (7th conceptual Activity Domain):
+  Periodic Notes (UserEntry), Audio/File Transcription (zero-persistence je_out/ via
+  ProcessingMode), and the optional AI Reflection Workshop (typed discussion + FOUNDER
+  three-stage DNWF). Use when working with periodic notes, JournalService,
+  JournalBatchService, instruction_loader, JournalMode, or integrating journals with
+  UserContext or Askesis. Keywords: journals, periodic notes, DNWF, Scribe, Thought
+  Partner, What Is Related, JournalMode, JournalService, run_stage1, run_stage2, run_stage3.
 allowed-tools: Read, Grep, Glob
 ---
 
 # Journals: Implementation Guide
 
-> "Not a curriculum companion. A personal thinking partner that meets you where you are — no enrollment required."
+> "An open, flexible capture space for raw material — thoughts, periodic notes, and voice recordings — later refined, re-categorized, reformatted, or reconstructed."
 
-The Journals domain provides AI-assisted reflection for any authenticated user. Two doors,
-one `JournalService`: typed text opens an open, user-led **discussion** for both tiers
-(`POST /journals/start` → `run_discussion`); files and audio (`POST /journals/upload`,
-`POST /journals/folder-process`) run the **DNWF** processing path, where FOUNDER's three
-stages (Scribe → Thought Partner → What Is Related) live. A discussion is ephemeral until the
-user presses *Save this chat*; the file/audio door persists nothing (ADR-073, ADR-078).
+Conceptually, **Journals is SKUEL's 7th Activity Domain**. It has **two core capture forms**
+plus **one optional AI reflection workshop** layered on top:
+
+1. **Periodic Notes (Core capture):** `/journals/daily` (Tasks+ sidebar → **Journal**),
+   `/journals/{kind}/...`, `/journals/{entry_uid}` — stored in Neo4j as `UserEntry`
+   (`metadata["entry_kind"]` in `PERIODIC_NOTE_KINDS`; in-app stubs use `Pipeline.NONE`,
+   while vault-synced `periodic_notes/` use their authored `pipeline:` frontmatter —
+   `Pipeline.EXTRACT_ACTIVITIES` extracts activities, whereas `pipeline: none` or
+   `knowledge` syncs without extraction).
+2. **Audio / File Transcription (Core capture):** `/submissions/journal` (Submissions sidebar
+   → **Journal**) and `/journals` right panel both post browser-selected files (including
+   browser-selected folders) to `POST /journals/upload`; `POST /journals/folder-process` is
+   a separate backend-only batch endpoint over the server's `je_in/` directory (not wired to
+   either capture form). Both run the zero-persistence `JournalBatchService` with
+   `ProcessingMode`, writing flat `.txt` / `_out.md` files to `je_out/` (ADR-073; never
+   writes `UserEntry`).
+3. **AI Reflection Workshop (Optional, layered on top):** `/journals` (direct URL) — open,
+   user-led **discussion** on typed text (`POST /journals/start` → `run_discussion`) and
+   FOUNDER's three-stage **DNWF** (Scribe → Thought Partner → What Is Related) on the
+   file/audio path. Ephemeral until the user presses *Save this chat* (`POST /journals/save`
+   → owner-private `:ConversationSession`, never `UserEntry`, never understood; ADR-078).
+
+The reference tables below cover `JournalService` and the AI workshop / batch processing layer.
 
 ---
 

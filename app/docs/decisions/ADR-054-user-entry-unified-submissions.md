@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-24
+updated: 2026-12-11
 related_skills: [journals, learning-loop, neo4j-cypher-patterns, prometheus-grafana, ui-error-handling]
 ---
 
@@ -20,11 +20,11 @@ entity type split. Revises the "learning loop" framing of ADR-040.
 > dropped; journals no longer auto-create Tasks/Goals via DSL.
 >
 > **The collapse is fully landed in code; see the [Postscript](#postscript-2026-06-02)
-> for execution outcomes and one material divergence from §5 (rich journaling
-> has since been abandoned). The body below is preserved as the decision record
-> — its decision-time service/backend names (`SubmissionsBackend`,
-> `submissions_processing_service.py`, …) were accurate when written and are
-> deliberately not back-renamed.**
+> for execution outcomes, rich journaling's abandonment, and the
+> [2026-12-11 Journals clarification](#journals-storage-clarification-2026-12-11)
+> (ADR-073 / ADR-078). The body below is preserved as the decision record — its
+> decision-time service/backend names (`SubmissionsBackend`, `submissions_processing_service.py`, …)
+> were accurate when written and are deliberately not back-renamed.**
 
 ## Related Skills
 
@@ -635,3 +635,34 @@ Open Question 2 is effectively decided: the derived entry persists
   `entity_type` strings) now matches `entity_type = 'user_entry'` only. The
   retired names survive solely where they are *rejected*: the ingestion
   detector's legacy-alias error and the lint catalog's stale-identifier rule.
+
+### Journals Storage Clarification (2026-12-11)
+
+After ADR-054 landed, [ADR-073](ADR-073-journals-zero-persistence-vault-memory.md) and
+[ADR-078](ADR-078-discussion-sessions-stored-not-understood.md) refined where Journals data
+lives while keeping `UserEntry` as the single stored user-authored entity type:
+
+- **Periodic notes (`daily`/`weekly`/`monthly`/`quarterly`/`yearly`):** stored on `UserEntry`
+  (`metadata["entry_kind"]` in `PERIODIC_NOTE_KINDS`). In-app stubs created via
+  `/journals/daily` use `Pipeline.NONE`. Vault-synced notes under `periodic_notes/` use
+  whichever `pipeline:` value their frontmatter declares — `Pipeline.EXTRACT_ACTIVITIES`
+  runs activity extraction ([ADR-069](ADR-069-extract-activities-pipeline-and-entry-report.md)),
+  while `pipeline: none` or `pipeline: knowledge` also syncs as a periodic note without
+  extracting checkboxes (the folder alone does not select the pipeline).
+- **Audio / file journal transcription:** moved off `UserEntry` to a zero-persistence
+  file workshop ([ADR-073](ADR-073-journals-zero-persistence-vault-memory.md)) driven by
+  `ProcessingMode` (`POST /journals/upload`, reached via `/submissions/journal` and the
+  `/journals` right panel), writing `.txt` / `_out.md` files into local `je_out/`. The
+  `/journals/submit` route named in §5 and the June 2026 postscript no longer exists.
+  `Pipeline.TRANSCRIBE_AND_STRUCTURE` remains mechanically wired on the API/processing layer
+  (and `GET /submit/journals/{uid}/download` in `adapters/inbound/user_entry_ui.py`), with
+  no journal UI form producing it.
+- **Optional AI journal discussions (`/journals`):** ephemeral by default and persisted
+  opt-in as owner-private `:ConversationSession` nodes ([ADR-078](ADR-078-discussion-sessions-stored-not-understood.md)),
+  never as `UserEntry`.
+- **No `journal` pipeline value (deleted 2026-09-02):** vault context notes use
+  `Pipeline.KNOWLEDGE` (with `private: true` opt-out); no `journal` pipeline value exists.
+
+For the live plain-English architecture of Journals as the 7th conceptual Activity Domain,
+see [JOURNALS_DOMAIN_ARCHITECTURE.md](../architecture/JOURNALS_DOMAIN_ARCHITECTURE.md) and
+[CORE_ARCHITECTURE_MAP.md](../architecture/CORE_ARCHITECTURE_MAP.md).
