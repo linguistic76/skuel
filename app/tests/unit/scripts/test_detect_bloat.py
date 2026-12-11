@@ -700,7 +700,8 @@ def test_unreferenced_template_stays_planned(monkeypatch, tmp_path):
 # ============================================================================
 
 # The model tree in miniature: a base that binds a member with a bare default
-# (as ``Entity`` does), concrete models binding theirs through ``field(...)``.
+# (as ``Entity`` does), a concrete DTO binding through ``field(...)``, and a
+# concrete frozen ``Entity`` leaf binding through the class-header keyword.
 MODELS_SRC = """
 class Entity:
     uid: str
@@ -713,8 +714,7 @@ class Report(Entity):
     entity_type: EntityType = field(default=EntityType.ENTRY_REPORT, kw_only=True)
     processed_content: str | None = None
 
-class Task(Entity):
-    entity_type: EntityType = field(default=EntityType.TASK, kw_only=True)
+class Task(Entity, entity_type=EntityType.TASK):
     description: str | None = None
 """
 
@@ -970,6 +970,18 @@ def test_live_embedding_map_tier_is_clean(live_codebase):
     assert set(by_kind) == {"embedding-map-awaiting-wiring"}, by_kind
     assert analysis.unexaminable == []
     assert not gate_fails(analysis.findings)
+
+
+def test_model_field_index_reads_class_header_entity_type_bindings(live_codebase):
+    """Frozen Entity leaves bind entity_type in the class header; ModelFieldIndex indexes them."""
+    index = detect_bloat.ModelFieldIndex(live_codebase).build()
+    habit_fields = index.fields("HABIT")
+    assert habit_fields is not None
+    # success_rate exists on Habit (frozen Entity) and not on HabitDTO.
+    assert "success_rate" in habit_fields
+    task_fields = index.fields("TASK")
+    assert task_fields is not None
+    assert "contributes_to_goal_uids" in task_fields
 
 
 # ============================================================================

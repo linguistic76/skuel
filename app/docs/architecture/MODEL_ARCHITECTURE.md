@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # Model Architecture
@@ -43,9 +43,9 @@ class TaskCreateRequest(BaseModel):
     priority: Priority | None     # Enum auto-validated
 
 # Tier 3 — Core domain (core/models/task/task.py)
-@dataclass(frozen=True)
-class Task(UserOwnedEntity):
-    entity_type: EntityType = EntityType.TASK  # Honest leaf default; __post_init__ rejects a mismatch (G6)
+@dataclass(frozen=True, kw_only=True)
+class Task(UserOwnedEntity, entity_type=EntityType.TASK):
+    # __init_subclass__ derives the entity_type default; Entity.__post_init__ rejects mismatches
 
 # Tier 2 — Transfer (core/models/task/task_dto.py)
 class TaskDTO(UserOwnedDTO):
@@ -87,7 +87,7 @@ Entity (~19 fields: uid, title, entity_type, status, visibility, tags, domain,
 └── Resource ──────────── + source_url, author, resource_type, year, medium
 ```
 
-Every leaf model declares its `entity_type` as an honest field default and `__post_init__()` **raises `ValueError` on a mismatch** — a wrong persisted type fails loudly instead of being silently corrected (G6, Arc C 2026-07-03). The write-path guard is on Tier 2: `EntityDTO.entity_type` is REQUIRED (kw_only, no default); only leaf DTOs default. The entity_type drives:
+Every concrete leaf model declares its `entity_type` once on its class header (`class Task(UserOwnedEntity, entity_type=EntityType.TASK):`). `Entity.__init_subclass__` derives the `entity_type` field default and registers the class in `ENTITY_TYPE_CLASS_MAP`, and `Entity.__post_init__()` **raises `ValueError` on a mismatch** — a wrong persisted type fails loudly instead of being silently corrected. The write-path guard is on Tier 2: `EntityDTO.entity_type` is REQUIRED (kw_only, no default); only leaf DTOs default. The entity_type drives:
 - **Status validation:** `EntityType.TASK.valid_statuses()` → which statuses a Task can have
 - **Default status:** `EntityType.HABIT.default_status()` → `ACTIVE` (not DRAFT)
 - **Neo4j labels:** `NeoLabel.from_entity_type(EntityType.TASK)` → `:Entity:Task`

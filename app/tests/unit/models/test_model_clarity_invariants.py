@@ -6,8 +6,9 @@ import dataclasses
 import html
 import importlib
 import inspect
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 from fasthtml.common import to_xml
@@ -206,6 +207,27 @@ def test_entity_registration_guards_and_subclass_inheritance() -> None:
         class BadTypeEntity(Entity, entity_type="task"):  # type: ignore[arg-type]
             pass
 
+    # Competing body-level entity_type field (or annotation) is rejected before registration.
+    saved_task = Entity._entity_registry.pop(EntityType.TASK)
+    try:
+        with pytest.raises(TypeError, match="both its class header and class body"):
+
+            @dataclass(frozen=True, kw_only=True)
+            class ConflictingBodyValue(UserOwnedEntity, entity_type=EntityType.TASK):
+                entity_type: EntityType = field(default=EntityType.KU, kw_only=True)
+
+        assert EntityType.TASK not in Entity._entity_registry
+
+        with pytest.raises(TypeError, match="both its class header and class body"):
+
+            @dataclass(frozen=True, kw_only=True)
+            class ConflictingBodyAnnotation(UserOwnedEntity, entity_type=EntityType.TASK):
+                entity_type: EntityType
+
+        assert EntityType.TASK not in Entity._entity_registry
+    finally:
+        Entity._entity_registry[EntityType.TASK] = saved_task
+
     @dataclass(frozen=True, kw_only=True)
     class SubTask(Task):
         note: str = ""
@@ -222,10 +244,24 @@ def test_entity_registration_guards_and_subclass_inheritance() -> None:
         )
 
 
-def test_entity_type_ownership_derives_from_user_owned_entity_hierarchy() -> None:
-    """EntityType.is_user_owned and requires_user_uid derive from UserOwnedEntity with no _SHARED_TYPES set."""
+def test_entity_type_ownership_derives_from_user_owned_entity_hierarchy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """EntityType.is_user_owned and requires_user_uid derive from UserOwnedEntity and fail closed."""
     assert "_SHARED_TYPES" not in entity_enums.__dict__
     for entity_type, model_cls in entity_types.ENTITY_TYPE_CLASS_MAP.items():
         expected_owned = issubclass(model_cls, UserOwnedEntity)
         assert entity_type.is_user_owned() is expected_owned
         assert entity_type.requires_user_uid() is expected_owned
+
+    # Missing registration fails closed instead of downgrading ownership to SHARED.
+    incomplete = MappingProxyType(
+        {k: v for k, v in entity_types.ENTITY_TYPE_CLASS_MAP.items() if k is not EntityType.TASK}
+    )
+    monkeypatch.setattr(entity_types, "ENTITY_TYPE_CLASS_MAP", incomplete)
+    entity_enums._user_owned_types.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="TASK"):
+            EntityType.TASK.is_user_owned()
+    finally:
+        entity_enums._user_owned_types.cache_clear()

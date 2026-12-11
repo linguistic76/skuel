@@ -26,6 +26,7 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 import annotationlib
 import dataclasses
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -49,8 +50,6 @@ _ABSENT: Final = object()
 
 def _set_leaf_entity_type_default(cls: type[Entity], entity_type: EntityType) -> None:
     """Declare a leaf's ``entity_type`` dataclass field default before ``@dataclass`` runs."""
-    if "entity_type" in cls.__dict__:
-        return
     orig_annotate = annotationlib.get_annotate_from_class_namespace(cls.__dict__)
     if orig_annotate is not None:
 
@@ -112,15 +111,29 @@ class Entity:
             raise TypeError(
                 f"{cls.__name__} entity_type must be an EntityType member, got {entity_type!r}"
             )
+        own_annotations = annotationlib.get_annotations(cls, format=annotationlib.Format.STRING)
+        if "entity_type" in cls.__dict__ or "entity_type" in own_annotations:
+            raise TypeError(
+                f"{cls.__name__} declares entity_type in both its class header and class body; "
+                "declare entity_type=EntityType.<TYPE> on the class header only"
+            )
         existing = Entity._entity_registry.get(entity_type)
         if existing is not None and existing is not cls:
-            raise TypeError(
-                f"EntityType.{entity_type.name} is already registered to {existing.__name__}; "
-                f"cannot also register {cls.__name__}"
+            is_module_level = "<locals>" not in existing.__qualname__
+            same_class_reload = (
+                is_module_level
+                and cls.__module__ == existing.__module__
+                and cls.__qualname__ == existing.__qualname__
             )
+            stale_failed_import = is_module_level and existing.__module__ not in sys.modules
+            if not (same_class_reload or stale_failed_import):
+                raise TypeError(
+                    f"EntityType.{entity_type.name} is already registered to {existing.__name__}; "
+                    f"cannot also register {cls.__name__}"
+                )
+        _set_leaf_entity_type_default(cls, entity_type)
         cls.ENTITY_TYPE = entity_type
         Entity._entity_registry[entity_type] = cls
-        _set_leaf_entity_type_default(cls, entity_type)
 
     @classmethod
     def registered_types(cls) -> Mapping[EntityType, type[Entity]]:
