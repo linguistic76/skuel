@@ -74,15 +74,15 @@ SKUEL measures knowledge by how it's LIVED. Substance accrues from lived activit
 
 **Core Principle:** "Everything flows toward the life path"
 
-**Two lenses (ADR-055):** Subsystems (7 subsystems × 3 sections) vs. 3-Layer (Curriculum → Action → Feedback). The **5 Cross-Cutting Systems** (UserContext, Search, Calendar, Askesis, Messaging) are infrastructure orthogonal to both lenses.
+**Two lenses (ADR-055):** Subsystems (7 subsystems × 3 sections; encoded in Python by `Subsystem` + `EntityType.subsystem()`/`subsystems()` in `core/models/enums/entity_enums.py`) vs. 3-Layer (Curriculum → Action → Feedback). The **5 Cross-Cutting Systems** (UserContext, Search, Calendar, Askesis, Messaging) are infrastructure orthogonal to both lenses.
 
-**The 25 EntityType values** cluster as: Activity (6: Task, Goal, Habit, Event, Choice, Principle), Activity Templates (6: TaskTemplate, GoalTemplate, HabitTemplate, EventTemplate, ChoiceTemplate, PrincipleTemplate — PS-owned, spawn instances on engagement), Curriculum (4: Ku, PathStep, LearningPath, Exercise), Forms (2: FormTemplate, FormSubmission), Learning loop (4: UserEntry, EntryReport, ActivityReport, Interaction), Other (3: RevisedExercise, LifePath, Resource).
+**The 25 EntityType values** cluster as: Activity (6: Task, Goal, Habit, Event, Choice, Principle — plus **Journals** conceptually as the 7th Activity Domain: Periodic Notes on `UserEntry`, zero-persistence Audio/File Transcription to `je_out/` via `ProcessingMode`, and the optional `/journals` AI reflection workshop, ephemeral until saved to `:ConversationSession`), Activity Templates (6: TaskTemplate, GoalTemplate, HabitTemplate, EventTemplate, ChoiceTemplate, PrincipleTemplate — PS-owned, spawn instances on engagement), Curriculum (4: Ku, PathStep, LearningPath, Exercise), Forms (2: FormTemplate, FormSubmission), Learning loop (4: UserEntry, EntryReport, ActivityReport, Interaction), Other (3: RevisedExercise, LifePath, Resource).
 
 **Not EntityTypes:** MOC is emergent (any Entity with ORGANIZES edges). Group lives in `NonKuDomain` (ADR-053). Finance is a Firefly III sidecar (ADR-052), admin-only.
 
 **Service architecture:** `UniversalNeo4jBackend[T]` → `{Domain}Service` facade → sub-services. `.core` / `.search` / `.intelligence` / `.ai` are the *common* slots, not the whole set — `PsService` has 14, `HabitsService` 13, `AnalyticsService` none of the four. Read the facade's `__init__`; calling a sub-service from a caller is the documented API, with two narrow exceptions. **See:** `/docs/architecture/SERVICE_TOPOLOGY.md § When a caller may reach a sub-service`
 
-**See:** `/docs/architecture/ENTITY_TYPE_ARCHITECTURE.md` (full table, traits, UID formats), `/docs/architecture/SEVEN_SUBSYSTEMS.md`, `/docs/architecture/THREE_LAYER_LENS.md`, `/docs/architecture/ASKESIS_PEDAGOGICAL_ARCHITECTURE.md`, `/docs/patterns/SERVICE_CONSOLIDATION_PATTERNS.md`
+**See:** `/docs/architecture/CORE_ARCHITECTURE_MAP.md` (plain-English 5-pillar entry map), `/docs/architecture/ENTITY_TYPE_ARCHITECTURE.md` (full table, traits, UID formats), `/docs/architecture/SEVEN_SUBSYSTEMS.md`, `/docs/architecture/THREE_LAYER_LENS.md`, `/docs/architecture/JOURNALS_DOMAIN_ARCHITECTURE.md`, `/docs/architecture/ASKESIS_PEDAGOGICAL_ARCHITECTURE.md`, `/docs/patterns/SERVICE_CONSOLIDATION_PATTERNS.md`
 
 ### Curriculum Grouping Patterns
 
@@ -155,7 +155,9 @@ Entity (~18 fields: uid, entity_type, title, description, status, tags, ...)
 +-- Curriculum(Entity) +21 fields → PathStep, LearningPath, Exercise
 +-- Resource(Entity) +7 fields (Curated content)
 ```
-DTOs mirror the hierarchy: `EntityDTO → UserOwnedDTO, KuDTO, CurriculumDTO → PathStepDTO, ResourceDTO`
+DTOs mirror the hierarchy: `EntityDTO → UserOwnedDTO, KuDTO, CurriculumDTO → PathStepDTO, ResourceDTO` (subclasses use `@dataclass(eq=False)` to inherit UID-based equality from `EntityDTO`).
+
+**Model invariants (`tests/unit/models/test_model_clarity_invariants.py`):** All 28 `Entity` classes declare `@dataclass(frozen=True, kw_only=True)`. Each of the 25 concrete leaves declares `entity_type=EntityType.<TYPE>` once in its class header (`Entity.__init_subclass__` derives the default field, populates `ENTITY_TYPE_CLASS_MAP`, and drives `EntityType` ownership). `Entity.visibility` defaults to `Visibility.PUBLIC` and `UserOwnedEntity.visibility` overrides it to `Visibility.PRIVATE`. Non-stored model fields declare `FieldStorage` metadata (`core/models/field_storage.py`), enforced per class by `Neo4jGenericMapper`.
 
 **Key enums:** `EntityType` (25 values), `EntityStatus` (14 values) — `entity_enums.py`. **Neo4j Multi-Label:** `:Entity` (universal) + domain label (`:Task`, `:Goal`, etc.). Backend uses `base_label=NeoLabel.ENTITY`.
 
@@ -427,7 +429,7 @@ Analytics is a meta-service, not a domain. No Analytics nodes in Neo4j. READ-ONL
 
 **Intelligence Tier Toggle (ADR-043):** `INTELLIGENCE_TIER=core` ($0, analytics only) vs `INTELLIGENCE_TIER=full` (default). All 6 Activity Domain + 2 Curriculum facades have `.ai` (optional, `None` when `INTELLIGENCE_TIER=core`).
 
-**LLM/embedding SDK clients (ADR-063):** `openai`/`anthropic`/`huggingface_hub` clients live in `adapters/external/llm/` + `adapters/external/embeddings/`, behind `ChatCompletionPort` / `EmbeddingClientOperations`. `core/` is SDK-client-free (only `exception_types.py` imports SDK exception classes). Guarded by `tests/unit/test_llm_sdk_boundary.py` (fails closed on any new vendor import).
+**LLM/embedding SDK clients (ADR-063):** `openai`/`anthropic`/`huggingface_hub` clients live in `adapters/external/llm/` + `adapters/external/embeddings/`, behind `ChatCompletionPort` / `EmbeddingClientOperations`. `core/` is SDK-client-free (only `exception_types.py` imports SDK exception classes). Guarded by `tests/unit/test_llm_sdk_boundary.py` (fails closed on any new vendor import). Default model IDs live in `LLMDefaults` (`core/constants.py`) — reference `LLMDefaults` rather than duplicating raw vendor default strings across models, services, routes, or UI.
 
 **No LLM-generated Cypher, and no GraphRAG framework in the product runtime.** SKUEL deliberately does not use `neo4j-graphrag` or `langchain-neo4j`'s `text2cypher` (both left the tree with the `langchain-*` removal, 2026-07-27). Intent is classified by embedding similarity — the LLM only generates the answer, and never writes a query. Retrieval is deterministic, reviewed, parameterized Cypher below `UniversalNeo4jBackend` (SKUEL001/SKUEL021 gate *where* Cypher may be authored; CYP003 gates parameterization). The decisive reason is multi-tenancy — generated Cypher has no enforced `user_uid` scoping, which is a data-leak *class*, not a tuning problem. The only shape we would consider for open-ended querying is **LLM tool-selection** (model picks a vetted tool + typed args; `user_uid` injected server-side) — a design sketch, not scheduled.
 
@@ -488,7 +490,7 @@ Auth: `require_authenticated_user(request) -> UserUID` (from `adapters.inbound.a
 - Use `require_found(result, resource, uid)` for the fetch + not-found guard pattern in routes
 - Use `Errors` factory for creating errors
 - Seven error types: Validation, NotFound, Database, Integration, Business, System, Forbidden
-- **Narrow exceptions:** Use specific types from `core/utils/exception_types.py` (`NEO4J_EXCEPTIONS`, `LLM_EXCEPTIONS`, `DATA_CONVERSION_EXCEPTIONS`, etc.) instead of bare `except Exception`. Annotate intentional broad catches with `# intentional-broad:`, `# safety-net:`, or `# skuel-lint: disable=SKUEL017` (SKUEL017). Convention: persistence layer uses `NEO4J_EXCEPTIONS`; API/UI boundaries use `# safety-net:` annotations.
+- **Narrow exceptions:** Use specific types from `core/utils/exception_types.py` (`NEO4J_EXCEPTIONS`, `LLM_EXCEPTIONS`, `DATA_CONVERSION_EXCEPTIONS`, etc.) instead of bare `except Exception`. Annotate intentional broad catches with `# intentional-broad:`, `# safety-net:`, or `# skuel-lint: disable=SKUEL017` (SKUEL017). Convention: persistence layer uses `NEO4J_EXCEPTIONS`; API/UI boundaries use `# safety-net:` annotations. Multi-exception handlers follow Ruff's Python 3.14 PEP 758 format (`except A, B:` when unbound, `except (A, B) as e:` when bound) without `# fmt: skip` overrides (`tests/unit/test_no_legacy_patterns.py`).
 - **Inline suppression:** `# skuel-lint: disable=SKUELXXX -- <reason>` (line) or `# skuel-lint: disable-file=SKUELXXX -- <reason>` (file-level). Supported: exactly `SkuelLinter.SUPPRESSIBLE_RULES` in `scripts/lint_skuel.py` (enumerated in `linter_rules.md`). Every lint run audits suppressions; one that suppresses nothing is flagged as SKUEL026 — delete it.
 
 **See:** `/docs/patterns/ERROR_HANDLING.md`
@@ -768,7 +770,8 @@ See [CROSS_REFERENCE_INDEX.md](/docs/CROSS_REFERENCE_INDEX.md) for the complete 
 | Error boundary | `/core/utils/error_boundary.py` |
 | Result helpers | `/adapters/inbound/result_helpers.py` (`require_found`) |
 | Route factories | `/adapters/inbound/route_factories/` |
-| UserEntry services | `/core/services/user_entry/` (ADR-054 — replaces former `submissions/` + `journal/`) |
+| UserEntry services | `/core/services/user_entry/` (ADR-054 — unified stored user-authored content) |
+| Journals services | `/core/services/journal/` (AI reflection workshop + zero-persistence `JournalBatchService`, ADR-073 / ADR-078 / ADR-081) |
 | Page contexts | `/ui/page_contexts.py` |
 | Deepgram config | `/config/deepgram.toml` |
 | ADRs | `/docs/decisions/` |
