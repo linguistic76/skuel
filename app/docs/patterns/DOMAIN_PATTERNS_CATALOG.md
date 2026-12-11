@@ -232,10 +232,7 @@ class TaskDTO:
     # Single UID fields (stored as properties)
     source_path_step_uid: str | None = None
     # NOT a property: a task's goals are (Task)-[:CONTRIBUTES_TO_GOAL]->(Goal) edges.
-    # NOT a property: reinforces_habit_uid is an edge carrier — the
-    # (Task)-[:REINFORCES_HABIT]->(Habit) edge owns it. It rides on the entity only
-    # so the create path can write that edge. See CROSS_DOMAIN_UID_PATTERNS.md.
-    reinforces_habit_uid: str | None = field(default=None, metadata=EDGE_CARRIER_META)
+    # The habit a task reinforces is an edge too; the DTO has no field for it (Tier 3).
 
     # Metadata
     created_at: datetime = field(default_factory=datetime.now)
@@ -321,13 +318,14 @@ class TaskDTO:
 ```python
 # core/models/task/task.py
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 
 from core.models.enums.entity_enums import EntityStatus, EntityType, Priority
+from core.models.field_storage import EDGE_CARRIER_META
 from core.models.user_owned_entity import UserOwnedEntity
 
 @dataclass(frozen=True, kw_only=True)
@@ -343,6 +341,12 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     due_date: date | None = None
     scheduled_date: date | None = None
     completion_date: date | None = None
+
+    # NOT a property: an edge carrier. The (Task)-[:REINFORCES_HABIT]->(Habit) edge
+    # owns it; it rides on the Task only so the create path can write that edge. The
+    # role is declared here, on the model the mapper writes and patches against.
+    # See CROSS_DOMAIN_UID_PATTERNS.md.
+    reinforces_habit_uid: str | None = field(default=None, metadata=EDGE_CARRIER_META)
 
     # ==========================================================================
     # BUSINESS LOGIC METHODS
