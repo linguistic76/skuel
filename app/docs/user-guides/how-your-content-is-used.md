@@ -10,7 +10,7 @@ This guide explains what happens to everything you put into SKUEL: your tasks an
 
 ## The short version
 
-- Everything you create in SKUEL is **private to you by default**.
+- Everything you create in SKUEL is **private to you by default**, with one exception on an install that several accounts share: the file a journal upload leaves in `je_out/` can be downloaded by any signed-in user who knows its name (see [Journal entries](#journal-entries) below).
 - You control what you share with teachers or peers — nothing is shared without your action. A synced vault note is a draft and always stays private; setting `status: submitted` files a frozen copy of it for the note's `audience:` (your teachers, when it names no one).
 - When you use an AI feature, the relevant content is sent to an external AI service for that request only. It is not retained by the AI service or used to train AI models.
 - When SKUEL's AI features are on, syncing your vault sends the text of your knowledge notes and activity notes (periodic notes included) to the AI service, so SKUEL can link each note to the lessons it engages. Mark a note `private: true` and it is not sent for that, and the lessons SKUEL linked it to on its own are unlinked on the next sync.
@@ -53,6 +53,8 @@ In addition, the journal staging folders below are **always** excluded — uncon
 | `je_out/` | Transcript staging — text files written by batch transcription |
 | `je_raw/` | Reference archive input |
 
+Excluded here means never read by a vault sync. The journal upload tool reads two of these folders for its own work: a single-pass compile of an upload reads up to three matching `je_raw/` and `je_pro/` example pairs from the install's vault and sends an excerpt of each to the AI model with the upload (the table under *What leaves SKUEL* below lists it).
+
 The wall works retroactively: if you narrow it — remove a folder from the allowlist, or a folder becomes disallowed — the entries that were previously synced from that folder are **removed from SKUEL on the next sync**, not just excluded going forward. Your vault file stays put (it is the source of truth), so re-allowing the folder re-ingests it.
 
 What a file in your vault can create is limited to your own things: your tasks, goals, habits, events, choices and principles, your life path, and your notes — journals, knowledge notes, and responses to exercises. Lessons and other curriculum, groups, and standalone link files belong to the shared content vault; if your vault holds one, the sync lists it as ignored and says why, and nothing is created from it. Whatever a vault file creates is yours alone: a file cannot take over or change another person's entry — even one with the same file name — and the links it declares reach only your own entries or shared lessons.
@@ -72,7 +74,7 @@ An activity note that is not a periodic note is also sent, without its task line
 
 ### Audio recordings
 
-When you upload an audio file through the journals page, it is sent to Deepgram's API for transcription. The transcript comes back to SKUEL, and what is written into the install's `je_out/` folder — one folder per install, see [Journal Privacy](journal-privacy.md) — depends on the upload: the transcript for a transcribe-only upload; the compiled note alone, with no separate transcript, for a single recording uploaded with instructions; both the transcript and the compiled note for each recording of a several-file upload with instructions; and the transcript only for a single recording on a FOUNDER account, where the stage responses stay on the page unless you save the chat. None of it is stored in SKUEL's database. SKUEL does not store the original audio file after transcription.
+When you upload an audio file through the journals page, it is sent to Deepgram's API for transcription. The transcript comes back to SKUEL, and what is written into the install's `je_out/` folder — one folder per install, see [Journal Privacy](journal-privacy.md) — depends on the upload: the transcript for a transcribe-only upload; the compiled note alone, with no separate transcript, for a single recording uploaded with instructions; both the transcript and the compiled note for each recording of a several-file upload with instructions; and the transcript only for a single recording on a FOUNDER account, where the stage responses appear on the page alone: saving the chat keeps your entry and the last stage's response, so copy the Scribe and Thought Partner responses before you move on. None of it is stored in SKUEL's database. SKUEL does not store the original audio file after transcription.
 
 Deepgram processes audio under its own privacy terms. SKUEL uses Deepgram's API in a way that does not permit Deepgram to retain or train on your audio.
 
@@ -83,7 +85,7 @@ Deepgram processes audio under its own privacy terms. SKUEL uses Deepgram's API 
 | What you do | What is sent externally | To whom |
 |-------------|------------------------|---------|
 | Upload audio for transcription | Your audio file | Deepgram |
-| Request a journal AI response | Your discussion or upload text; on a follow-up, the conversation so far as well. A typed discussion and the Thought Partner / What Is Related stages add a short context summary (display name, goal/task/habit titles, what you are studying, snippets of non-private synced notes); the Scribe stage sends your text alone; a single-pass upload compile adds up to three of the install's example pairs | The provider of the model that answers — OpenAI or Anthropic, by the model selected |
+| Request a journal AI response | Your discussion or upload text; on a follow-up, the conversation so far as well. A typed discussion and the Thought Partner / What Is Related stages add a short context summary (display name, goal/task/habit titles, what you are studying, snippets of non-private synced notes); the Scribe stage sends your text alone; a single-pass upload compile adds excerpts of up to three of the install's example pairs — files in the vault's `je_raw/` and `je_pro/` folders, read by the upload tool whatever vault sync excludes | The provider of the model that answers — OpenAI or Anthropic, by the model selected |
 | See the "Suggested activities" panel under a journal reply | What you typed + up to five of your active goal titles | OpenAI, whichever model answered |
 | Turn on a FOUNDER source dial (canon shelf or your notes) | What you typed, to find matching passages; then the passages found — excerpts of your non-private synced notes when the notes dial is on — with your text | What you typed: the embedding provider (OpenAI). The passages: the provider of the model that answers (OpenAI or Anthropic) |
 | Request an activity report | Aggregate activity data (counts, completion rates — not entry text) | The configured AI provider (OpenAI or Anthropic) |
@@ -101,7 +103,7 @@ All external AI calls go to the configured AI provider — OpenAI or Anthropic, 
 | Who | Can read your private content? |
 |-----|-------------------------------|
 | You | Yes — your content only |
-| Other users | No — ownership enforced at every query |
+| Other users | No — ownership enforced at every query. The exception is a journal upload's output file on a shared install: it is a file in the install's `je_out/` folder, not an entry in your account, and any signed-in user who knows its name can download it |
 | Teachers | Only what you explicitly send them — a submission from the Submit page, or the frozen copy a vault note files when you set `status: submitted` |
 | SKUEL admins | No — admin access covers user accounts and system metrics only; no admin route reads your content |
 | SKUEL's development team | No — policy commitment; see below |

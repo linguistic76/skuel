@@ -101,9 +101,8 @@ def test_model_module_names_cover_every_directory_shape(tmp_path: Path) -> None:
         "pkg.models.top",
     ]
 
-    # The real tree has the namespace shape: ``core/models/graph`` holds no initializer.
+    # The real tree: a module in a subdirectory is found whatever the directory's shape.
     real = _model_module_names(APP_ROOT / "core/models", APP_ROOT)
-    assert not (APP_ROOT / "core/models/graph/__init__.py").exists()
     assert any(name.startswith("core.models.graph.") for name in real)
 
 
