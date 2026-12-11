@@ -16,6 +16,8 @@ import ast
 import io
 import pathlib
 import re
+import subprocess
+import sys
 import tokenize
 
 import pytest
@@ -298,105 +300,138 @@ class TestNoLegacyMarkers:
 # TESTS: PYTHON 3.14 EXCEPT SYNTAX CONSISTENCY (PEP 758)
 # ============================================================================
 
-_FMT_DISABLE_RE = re.compile(r"#\s*fmt:\s*(skip|off)\b", re.IGNORECASE)
-_FMT_OFF_RE = re.compile(r"#\s*fmt:\s*off\b", re.IGNORECASE)
-_FMT_ON_RE = re.compile(r"#\s*fmt:\s*on\b", re.IGNORECASE)
-_FIRST_PARTY_TREES = (
-    "core",
-    "adapters",
-    "ui",
-    "services_bootstrap",
-    "agent",
-    "scripts",
-    "tests",
+# Ruff's formatting directives are case-sensitive:
+# - Standalone own-line: `# fmt: off` / `# fmt: on` and `# yapf: disable` / `# yapf: enable`
+# - Inline on a header line (standalone or `#`-delimited segment): `# fmt: skip` / `# fmt: off` / `# yapf: disable`
+_FMT_PREFILTER_RE = re.compile(r"fmt:\s*(?:skip|off)|yapf:\s*disable")
+_FMT_OFF_DIRECTIVE_RE = re.compile(r"^#\s*(?:fmt:\s*off|yapf:\s*disable)\s*$")
+_FMT_ON_DIRECTIVE_RE = re.compile(r"^#\s*(?:fmt:\s*on|yapf:\s*enable)\s*$")
+_INLINE_FMT_SEGMENT_RE = re.compile(r"^\s*(?:fmt:\s*(?:skip|off)|yapf:\s*disable)\s*$")
+_NON_CODE_TOKENS = frozenset(
+    {
+        tokenize.NEWLINE,
+        tokenize.NL,
+        tokenize.INDENT,
+        tokenize.DEDENT,
+        tokenize.COMMENT,
+        tokenize.ENDMARKER,
+        tokenize.ENCODING,
+    }
 )
 
 
-def _find_fmt_suppressed_except_lines(source: str) -> list[int]:
-    """Return 1-based line numbers where an ``except`` header suppresses Ruff formatting.
+def _is_inline_fmt_suppression(comment: str) -> bool:
+    """Return True if a comment token contains an active Ruff inline suppression directive."""
+    return any(_INLINE_FMT_SEGMENT_RE.fullmatch(segment) for segment in comment.split("#")[1:])
 
-    Tracks token streams directly so string literals and prose comments are ignored,
-    while single-line ``# fmt: skip``, multiline ``except (\\n...\\n):  # fmt: skip``,
-    and ``# fmt: off`` blocks containing an ``except`` clause are all caught.
+
+def _find_fmt_suppressed_except_lines(source: str) -> list[int]:
+    """Return 1-based line numbers where an ``except`` header is suppressed from Ruff formatting.
+
+    Matches Ruff's actual pragma syntax and block-scoping rules:
+    - Prefilters on ``except`` and directive text before tokenizing.
+    - Ignores string literals and prose comments quoting directives.
+    - Scopes standalone ``# fmt: off`` / ``# yapf: disable`` to its enclosing indentation block.
+    - Detects inline ``# fmt: skip`` / ``# fmt: off`` / ``# yapf: disable`` on single-line,
+      multiline, and ``except*`` headers.
     """
-    tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
-    comments_by_line: dict[int, list[str]] = {}
-    for tok in tokens:
-        if tok.type == tokenize.COMMENT:
-            comments_by_line.setdefault(tok.start[0], []).append(tok.string)
+    if "except" not in source or not _FMT_PREFILTER_RE.search(source):
+        return []
 
     violations: list[int] = []
-    in_fmt_off = False
-    i = 0
-    total = len(tokens)
-    while i < total:
-        tok = tokens[i]
-        if tok.type == tokenize.COMMENT:
-            if _FMT_OFF_RE.search(tok.string):
-                in_fmt_off = True
-            elif _FMT_ON_RE.search(tok.string):
-                in_fmt_off = False
-            i += 1
+    fmt_off_col: int | None = None
+    paren_depth = 0
+    seen_code_on_line = False
+    except_start_line: int | None = None
+    except_colon_line: int | None = None
+    except_flagged = False
+
+    for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+        tok_type = tok.type
+        tok_str = tok.string
+
+        if tok_type in (tokenize.NEWLINE, tokenize.ENDMARKER):
+            if except_colon_line is not None:
+                if except_flagged and except_start_line is not None:
+                    violations.append(except_start_line)
+                except_start_line = None
+                except_colon_line = None
+                except_flagged = False
+            seen_code_on_line = False
             continue
 
-        if tok.type == tokenize.NAME and tok.string == "except":
-            start_line = tok.start[0]
-            depth = 0
-            colon_line = start_line
-            header_in_fmt_off = in_fmt_off
-            j = i + 1
-            while j < total:
-                inner = tokens[j]
-                if inner.type == tokenize.COMMENT:
-                    if _FMT_OFF_RE.search(inner.string):
-                        in_fmt_off = True
-                        header_in_fmt_off = True
-                    elif _FMT_ON_RE.search(inner.string):
-                        in_fmt_off = False
-                elif inner.type == tokenize.OP:
-                    if inner.string in ("(", "[", "{"):
-                        depth += 1
-                    elif inner.string in (")", "]", "}"):
-                        depth = max(0, depth - 1)
-                    elif inner.string == ":" and depth == 0:
-                        colon_line = inner.start[0]
-                        break
-                j += 1
-
-            flagged = header_in_fmt_off or any(
-                _FMT_DISABLE_RE.search(comment)
-                for lineno in range(start_line, colon_line + 1)
-                for comment in comments_by_line.get(lineno, ())
-            )
-            if flagged:
-                violations.append(start_line)
-            i = j + 1
+        if tok_type in (tokenize.NL, tokenize.ENCODING):
+            seen_code_on_line = False
             continue
 
-        i += 1
+        if tok_type == tokenize.COMMENT:
+            is_own_line = tok.line[: tok.start[1]].strip() == ""
+            if except_start_line is not None:
+                if _is_inline_fmt_suppression(tok_str):
+                    except_flagged = True
+            elif is_own_line and paren_depth == 0:
+                if _FMT_OFF_DIRECTIVE_RE.fullmatch(tok_str):
+                    if fmt_off_col is None or tok.start[1] < fmt_off_col:
+                        fmt_off_col = tok.start[1]
+                elif (
+                    _FMT_ON_DIRECTIVE_RE.fullmatch(tok_str)
+                    and fmt_off_col is not None
+                    and tok.start[1] <= fmt_off_col
+                ):
+                    fmt_off_col = None
+            continue
+
+        if tok_type in _NON_CODE_TOKENS:
+            continue
+
+        if (
+            not seen_code_on_line
+            and paren_depth == 0
+            and fmt_off_col is not None
+            and tok.start[1] < fmt_off_col
+        ):
+            fmt_off_col = None
+        seen_code_on_line = True
+
+        if tok_type == tokenize.NAME and tok_str == "except" and except_start_line is None:
+            except_start_line = tok.start[0]
+            except_colon_line = None
+            except_flagged = fmt_off_col is not None
+            continue
+
+        if tok_type == tokenize.OP:
+            if tok_str in ("(", "[", "{"):
+                paren_depth += 1
+            elif tok_str in (")", "]", "}"):
+                paren_depth = max(0, paren_depth - 1)
+            elif (
+                tok_str == ":"
+                and paren_depth == 0
+                and except_start_line is not None
+                and except_colon_line is None
+            ):
+                except_colon_line = tok.start[0]
 
     return violations
 
 
-def _iter_all_first_party_python_files() -> list[pathlib.Path]:
-    """Return all tracked first-party Python files under app/."""
-    files = sorted(APP_ROOT.glob("*.py"))
-    for subdir in _FIRST_PARTY_TREES:
-        tree_root = APP_ROOT / subdir
-        if not tree_root.exists():
-            continue
-        for py_file in sorted(tree_root.rglob("*.py")):
-            if "__pycache__" in py_file.parts:
-                continue
-            files.append(py_file)
-    return files
+def _iter_tracked_python_files() -> list[pathlib.Path]:
+    """Return all git-tracked Python files under app/."""
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "--", "*.py"],
+        cwd=APP_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return [path for rel in out.split("\0") if rel and (path := APP_ROOT / rel).is_file()]
 
 
 class TestPython314ExceptConsistency:
     """Enforce consistent Python 3.14 PEP 758 except formatting via Ruff."""
 
     def test_detector_catches_fmt_suppressed_except_forms(self) -> None:
-        """Guardrail detector catches inline, multiline, and fmt:off suppressions."""
+        """Guardrail detector catches inline, multiline, except*, and active fmt:off blocks."""
         sample = (
             "try:\n"
             "    a = 1\n"
@@ -431,15 +466,106 @@ class TestPython314ExceptConsistency:
         )
         assert _find_fmt_suppressed_except_lines(sample) == [3, 7, 15, 29]
 
+    @pytest.mark.parametrize(
+        ("name", "snippet", "expected_suppressed"),
+        [
+            (
+                "quoted_fmt_off_in_prose",
+                "# Do not use '# fmt: off' here\ntry:\n    a = 1\nexcept (ValueError, TypeError):\n    pass\n",
+                False,
+            ),
+            (
+                "quoted_fmt_on_inside_off_block",
+                "# fmt: off\n# Do not use '# fmt: on' here\ntry:\n    a = 1\nexcept (ValueError, TypeError):\n    pass\n# fmt: on\n",
+                True,
+            ),
+            (
+                "quoted_fmt_skip_in_prose",
+                "try:\n    a = 1\nexcept (ValueError, TypeError):  # do not write '# fmt: skip'\n    pass\n",
+                False,
+            ),
+            (
+                "fmt_skip_with_trailing_comment",
+                "try:\n    a = 1\nexcept (ValueError, TypeError):  # fmt: skip  # reason\n    pass\n",
+                True,
+            ),
+            (
+                "uppercase_fmt_skip_ignored",
+                "try:\n    a = 1\nexcept (ValueError, TypeError):  # FMT: SKIP\n    pass\n",
+                False,
+            ),
+            (
+                "yapf_disable_block",
+                "# yapf: disable\ntry:\n    a = 1\nexcept (ValueError, TypeError):\n    pass\n# yapf: enable\n",
+                True,
+            ),
+            (
+                "fmt_off_ends_at_function_dedent",
+                "def f():\n    # fmt: off\n    x = (1, 2)\n\ntry:\n    a = 1\nexcept (ValueError, TypeError):\n    pass\n",
+                False,
+            ),
+            (
+                "fmt_off_ends_before_next_function",
+                "def f():\n    # fmt: off\n    x = (1, 2)\n\ndef g():\n    try:\n        a = 1\n    except (ValueError, TypeError):\n        pass\n",
+                False,
+            ),
+            (
+                "fmt_off_ends_at_inner_block_dedent",
+                "def f():\n    if True:\n        # fmt: off\n        x = (1, 2)\n    try:\n        a = 1\n    except (ValueError, TypeError):\n        pass\n",
+                False,
+            ),
+            (
+                "module_level_fmt_off_between_functions",
+                "def f():\n    x = 1\n\n# fmt: off\ndef g():\n    try:\n        a = 1\n    except (ValueError, TypeError):\n        pass\n",
+                True,
+            ),
+            (
+                "nested_fmt_on_does_not_end_outer_fmt_off",
+                "# fmt: off\nif True:\n    # fmt: on\n    x = 1\ntry:\n    a = 1\nexcept (ValueError, TypeError):\n    pass\n",
+                True,
+            ),
+            (
+                "inline_fmt_off_on_except_does_not_leak",
+                "try:\n    a = 1\nexcept (OSError, KeyError):  # fmt: off\n    pass\ntry:\n    b = 2\nexcept (ValueError, TypeError):\n    pass\n",
+                False,
+            ),
+        ],
+    )
+    def test_detector_agrees_with_ruff_formatter(
+        self, name: str, snippet: str, expected_suppressed: bool
+    ) -> None:
+        """Detector matches Ruff's py314 formatter behavior on pragma syntax and block scope."""
+        formatted = subprocess.run(
+            [sys.executable, "-m", "ruff", "format", "--stdin-filename", "core/probe.py"],
+            input=snippet,
+            cwd=APP_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        ruff_kept_parens = "except (ValueError, TypeError):" in formatted
+        assert ruff_kept_parens is expected_suppressed, (
+            f"Case {name!r}: expected Ruff suppression={expected_suppressed}, got {ruff_kept_parens}"
+        )
+        target_line = next(
+            idx
+            for idx, line in enumerate(snippet.splitlines(), start=1)
+            if "except (ValueError, TypeError):" in line
+        )
+        detected = _find_fmt_suppressed_except_lines(snippet)
+        assert (target_line in detected) is ruff_kept_parens, (
+            f"Case {name!r}: detector ({detected}) disagreed with Ruff formatter on line {target_line}"
+        )
+
     def test_no_fmt_skip_on_except_clauses(self) -> None:
-        """Multi-exception ``except`` headers follow Ruff's py314 PEP 758 format without ``# fmt: skip``."""
+        """Multi-exception ``except`` headers follow Ruff's py314 PEP 758 format without overrides."""
         violations = [
             f"  {py_file.relative_to(APP_ROOT)}:{lineno}"
-            for py_file in _iter_all_first_party_python_files()
+            for py_file in _iter_tracked_python_files()
             for lineno in _find_fmt_suppressed_except_lines(py_file.read_text(encoding="utf-8"))
         ]
         assert not violations, (
-            f"Found {len(violations)} `except` clause(s) carrying `# fmt: skip` / `# fmt: off`.\n"
+            f"Found {len(violations)} `except` clause(s) suppressed from Ruff formatting.\n"
             "SKUEL targets Python 3.14 (PEP 758); let `ruff format` format multi-exception "
             "`except` clauses consistently without formatter overrides:\n" + "\n".join(violations)
         )
