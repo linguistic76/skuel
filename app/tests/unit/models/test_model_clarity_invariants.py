@@ -57,38 +57,87 @@ from ui.askesis.chat import render_askesis_shell
 APP_ROOT = Path(__file__).resolve().parents[3]
 
 
-def _import_every_model_module() -> list[str]:
-    """Import each module under ``core/models`` and return their names.
+def _model_module_names(models_root: Path, import_root: Path) -> list[str]:
+    """The dotted name of every module and package under ``models_root``.
 
-    Read from the files: ``core/models`` and ``core/models/graph`` hold no
-    ``__init__.py``, and a package walk passes over a directory without one.
+    Read from the files, so a directory that holds no ``__init__.py`` is walked like
+    any other. An ``__init__.py`` is named as its package, so a package that holds
+    nothing else is imported too.
     """
-    models_root = APP_ROOT / "core/models"
-    names = sorted(
-        ".".join(path.relative_to(APP_ROOT).with_suffix("").parts)
-        for path in models_root.rglob("*.py")
-        if path.name != "__init__.py"
-    )
-    for name in names:
+    names: set[str] = set()
+    for path in models_root.rglob("*.py"):
+        parts = path.relative_to(import_root).with_suffix("").parts
+        names.add(".".join(parts[:-1] if path.name == "__init__.py" else parts))
+    return sorted(names)
+
+
+def _import_every_model_module() -> None:
+    """Import all of ``core/models``, so ``__subclasses__()`` is a census of it."""
+    for name in _model_module_names(APP_ROOT / "core/models", APP_ROOT):
         importlib.import_module(name)
-    return names
 
 
-def test_model_module_walk_reaches_directories_without_an_init() -> None:
-    """The helper both censuses rest on reaches a directory that holds no ``__init__.py``."""
-    bare = [
-        directory
-        for directory in (APP_ROOT / "core/models").rglob("*")
-        if directory.is_dir()
-        and directory.name != "__pycache__"
-        and any(directory.glob("*.py"))
-        and not (directory / "__init__.py").exists()
+def test_model_module_names_cover_every_directory_shape(tmp_path: Path) -> None:
+    """The census reaches a namespace directory and a package that is only its initializer."""
+    models = tmp_path / "pkg" / "models"
+    for relative in (
+        "top.py",
+        "only_init/__init__.py",
+        "regular/__init__.py",
+        "regular/leaf.py",
+        "bare/module.py",
+        "bare/deeper/module.py",
+    ):
+        file = models / relative
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("")
+
+    assert _model_module_names(models, tmp_path) == [
+        "pkg.models.bare.deeper.module",
+        "pkg.models.bare.module",
+        "pkg.models.only_init",
+        "pkg.models.regular",
+        "pkg.models.regular.leaf",
+        "pkg.models.top",
     ]
-    assert bare, "no model directory is without an __init__.py: this control guards nothing"
-    walked = set(_import_every_model_module())
-    for directory in bare:
-        prefix = ".".join(directory.relative_to(APP_ROOT).parts) + "."
-        assert any(name.startswith(prefix) for name in walked), prefix
+
+    # The real tree has the namespace shape: ``core/models/graph`` holds no initializer.
+    real = _model_module_names(APP_ROOT / "core/models", APP_ROOT)
+    assert not (APP_ROOT / "core/models/graph/__init__.py").exists()
+    assert any(name.startswith("core.models.graph.") for name in real)
+
+
+def test_entity_and_dto_classes_are_defined_only_under_core_models() -> None:
+    """The model censuses import ``core/models``; no model class is declared anywhere else.
+
+    Read statically from every other production module: a class whose base is named
+    like an Entity or EntityDTO class would be a model the import walk never loads.
+    """
+    _import_every_model_module()
+    model_names = {
+        cls.__name__
+        for root in (Entity, EntityDTO)
+        for cls in (root, *_all_subclasses(root))
+        if cls.__module__.startswith("core.models")
+    }
+    strays: list[str] = []
+    for tree_name in ("core", "adapters", "ui", "services_bootstrap"):
+        for path in sorted((APP_ROOT / tree_name).rglob("*.py")):
+            if path.is_relative_to(APP_ROOT / "core/models"):
+                continue
+            source = path.read_text()
+            if "class " not in source:
+                continue
+            for node in ast.walk(ast.parse(source)):
+                if not isinstance(node, ast.ClassDef):
+                    continue
+                bases = {
+                    base.id if isinstance(base, ast.Name) else getattr(base, "attr", "")
+                    for base in node.bases
+                }
+                if bases & model_names:
+                    strays.append(f"{path.relative_to(APP_ROOT)}:{node.lineno} {node.name}")
+    assert strays == [], f"model classes declared outside core/models: {strays}"
 
 
 def _all_subclasses[T](cls: type[T]) -> list[type[T]]:
