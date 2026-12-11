@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-28
+updated: 2026-12-11
 ---
 
 # Type Safety Architecture Overview
@@ -45,11 +45,11 @@ Database
 | Transfer (Tier 2) | Mutable DTOs | Move data between layers with explicit field names |
 | Core (Tier 3) | Frozen `@dataclass(frozen=True)` | Immutable business entities; can't be accidentally mutated |
 
-**Frozen dataclasses take `field(default_factory=...)` defaults** — `Entity.created_at`,
-`updated_at` and `metadata` are declared that way. Only a default that depends on another
-field or on the subclass is set in `__post_init__`, behind a `None` default and a
-`# type: ignore[assignment]` MyPy cannot see past — `Entity.status` (from `entity_type`)
-and `Entity.visibility` (PUBLIC, PRIVATE on `UserOwnedEntity`):
+**Frozen dataclasses take plain defaults or `field(default_factory=...)`** — `Entity.created_at`,
+`updated_at` and `metadata` use `default_factory`, and `Entity.visibility` (`PUBLIC`) is overridden
+directly on `UserOwnedEntity` (`PRIVATE`) as a typed field default. Only a default that depends on
+another field is set in `__post_init__`, behind a `None` sentinel and a `# type: ignore[assignment]`
+MyPy cannot see past — `Entity.status` (from `entity_type`):
 ```python
 @dataclass(frozen=True, kw_only=True)
 class Entity:

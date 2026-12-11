@@ -400,9 +400,14 @@ def test_all_entity_classes_are_frozen_and_kw_only() -> None:
         *entity_types.ENTITY_TYPE_CLASS_MAP.values(),
     ]
     for cls in all_entity_classes:
-        params = cls.__dataclass_params__  # type: ignore[attr-defined]
-        assert params.frozen is True, f"{cls.__name__} must be frozen=True"
-        assert params.kw_only is True, f"{cls.__name__} must be kw_only=True"
+        own_params = vars(cls).get("__dataclass_params__")
+        assert own_params is not None, f"{cls.__name__} must declare its own @dataclass decorator"
+        assert own_params.frozen is True, f"{cls.__name__} must be frozen=True"
+        assert own_params.kw_only is True, f"{cls.__name__} must be kw_only=True"
+        positional_fields = [f.name for f in dataclasses.fields(cls) if f.init and not f.kw_only]
+        assert positional_fields == [], (
+            f"{cls.__name__} has non-kw_only init fields: {positional_fields}"
+        )
 
 
 def test_visibility_defaults_are_real_typed_field_defaults() -> None:
