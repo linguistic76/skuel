@@ -22,9 +22,11 @@ from adapters.persistence.neo4j.neo4j_mapper import (
 from core.config.unified_config import AskesisConfig
 from core.constants import LLMDefaults
 from core.models import entity_types
+from core.models.curriculum import Curriculum
 from core.models.entity import Entity
 from core.models.entity_dto import EntityDTO
 from core.models.enums import Domain, EntityType, NeoLabel, Subsystem, entity_enums
+from core.models.enums.metadata_enums import Visibility
 from core.models.event.event import Event
 from core.models.exercises.exercise import Exercise
 from core.models.exercises.exercise_dto import ExerciseDTO
@@ -46,6 +48,8 @@ from core.models.type_hints import EntityUID, UserUID
 from core.models.user_owned_dto import UserOwnedDTO
 from core.models.user_owned_entity import UserOwnedEntity
 from core.ports.output_generator_protocols import OutputInstruction
+from core.services import chat as chat_pkg
+from core.services.chat import model_selection
 from core.services.knowledge_grounding_service import GroundingConfig
 from core.services.llm_service import LLMConfig
 from core.services.prereq_suggestion_service import PrereqSuggestionConfig
@@ -385,3 +389,56 @@ def test_field_storage_roles_live_on_models_and_drive_neo4j_mapper() -> None:
 
     with pytest.raises(TypeError, match="FieldStorage"):
         field_storage(dataclasses.fields(BadStorageModel)[0])
+
+
+def test_all_entity_classes_are_frozen_and_kw_only() -> None:
+    """Entity, intermediate bases, and all 25 concrete leaves declare frozen=True, kw_only=True."""
+    all_entity_classes: list[type[Entity]] = [
+        Entity,
+        UserOwnedEntity,
+        Curriculum,
+        *entity_types.ENTITY_TYPE_CLASS_MAP.values(),
+    ]
+    for cls in all_entity_classes:
+        own_params = vars(cls).get("__dataclass_params__")
+        assert own_params is not None, f"{cls.__name__} must declare its own @dataclass decorator"
+        assert own_params.frozen is True, f"{cls.__name__} must be frozen=True"
+        assert own_params.kw_only is True, f"{cls.__name__} must be kw_only=True"
+        positional_fields = [f.name for f in dataclasses.fields(cls) if f.init and not f.kw_only]
+        assert positional_fields == [], (
+            f"{cls.__name__} has non-kw_only init fields: {positional_fields}"
+        )
+
+
+def test_visibility_defaults_are_real_typed_field_defaults() -> None:
+    """Shared entities default visibility to PUBLIC; UserOwnedEntity overrides to PRIVATE."""
+    entity_vis = next(f.default for f in dataclasses.fields(Entity) if f.name == "visibility")
+    owned_vis = next(
+        f.default for f in dataclasses.fields(UserOwnedEntity) if f.name == "visibility"
+    )
+    assert entity_vis is Visibility.PUBLIC
+    assert owned_vis is Visibility.PRIVATE
+    assert "__post_init__" not in UserOwnedEntity.__dict__
+
+    shared = Entity(uid=EntityUID("ku_1"), title="Shared")
+    assert shared.visibility is Visibility.PUBLIC
+    task = Task(uid=EntityUID("task_1"), title="Owned", user_uid=UserUID("user_1"))
+    assert task.visibility is Visibility.PRIVATE
+
+    # Defensive fallback if an unvalidated dict/DTO passes None at runtime
+    shared_none = Entity(uid=EntityUID("ku_2"), title="Shared", visibility=None)  # type: ignore[arg-type]
+    assert shared_none.visibility is Visibility.PUBLIC
+    task_none = Task(
+        uid=EntityUID("task_2"), title="Owned", user_uid=UserUID("user_1"), visibility=None
+    )  # type: ignore[arg-type]
+    assert task_none.visibility is Visibility.PRIVATE
+
+
+def test_default_chat_model_alias_removed() -> None:
+    """LLMDefaults.CHAT_MODEL is the single public name for the default chat model."""
+    assert "DEFAULT_CHAT_MODEL" not in chat_pkg.__dict__
+    assert "DEFAULT_CHAT_MODEL" not in model_selection.__dict__
+    assert (
+        inspect.signature(model_selection.resolve_chat_model).parameters["default"].default
+        == LLMDefaults.CHAT_MODEL
+    )

@@ -28,11 +28,6 @@ from core.constants import LLMDefaults
 if TYPE_CHECKING:
     from core.services.llm_caller import LLMCallerProtocol
 
-# The app-safe default for a fresh conversation. OpenAI is required at FULL-tier
-# bootstrap (fail-fast), so ``gpt-4o`` is always reachable; Claude is opt-in per call
-# and never a global default (a Claude default would break the no-Anthropic-key env).
-DEFAULT_CHAT_MODEL = LLMDefaults.CHAT_MODEL
-
 # Curated headline models offered in a picker, in display order (value, label).
 # Mirrors the Exercise editor's set — the shared vocabulary for a model switcher. This
 # list carries curation + ordering + labels ONLY; whether an entry is actually *offered*
@@ -63,7 +58,7 @@ def resolve_chat_model(
     requested: str | None,
     caller: LLMCallerProtocol,
     *,
-    default: str = DEFAULT_CHAT_MODEL,
+    default: str = LLMDefaults.CHAT_MODEL,
 ) -> str:
     """Resolve a per-conversation model choice to a model the caller can serve.
 
@@ -99,7 +94,6 @@ def available_chat_models(caller: LLMCallerProtocol) -> list[tuple[str, str]]:
 
 
 __all__ = [
-    "DEFAULT_CHAT_MODEL",
     "HEADLINE_CHAT_MODELS",
     "available_chat_models",
     "resolve_chat_model",

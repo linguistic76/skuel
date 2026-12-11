@@ -35,11 +35,11 @@ from typing import TYPE_CHECKING, cast
 
 from adapters.persistence.neo4j._backend_helpers import to_native_datetime
 from adapters.persistence.neo4j.session_runner import Neo4jSessionRunner
+from core.constants import LLMDefaults
 from core.models.conversation import ROLE_ASSISTANT as _ROLE_ASSISTANT
 from core.models.conversation import ROLE_USER as _ROLE_USER
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
-from core.services.chat import DEFAULT_CHAT_MODEL
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
@@ -82,7 +82,7 @@ def _session_record(data: dict[str, object]) -> Neo4jProperties:
         "title": str(data["title"]),
         "source_selection": str(data["source_selection"]),
         # Pre-switcher sessions have no stored model → app-safe default.
-        "model": str(data.get("model") or DEFAULT_CHAT_MODEL),
+        "model": str(data.get("model") or LLMDefaults.CHAT_MODEL),
     }
 
 

@@ -170,7 +170,7 @@ class Entity:
     # =========================================================================
     # SHARING
     # =========================================================================
-    visibility: Visibility = None  # type: ignore[assignment]  # Set in __post_init__ (overridden by UserOwnedEntity)
+    visibility: Visibility = Visibility.PUBLIC
 
     # =========================================================================
     # META
@@ -202,10 +202,10 @@ class Entity:
         if self.status is None:
             object.__setattr__(self, "status", self.entity_type.default_status())
 
-        # Default visibility: PUBLIC for shared types (Entity direct children).
-        # UserOwnedEntity overrides to PRIVATE before calling super().__post_init__().
+        # Defensive fallback if an unvalidated dict/DTO passed visibility=None.
         if self.visibility is None:
-            object.__setattr__(self, "visibility", Visibility.PUBLIC)
+            default_vis = type(self).__dataclass_fields__["visibility"].default
+            object.__setattr__(self, "visibility", default_vis)
 
         # Compute word_count from content if not set
         if self.word_count == 0 and self.content:

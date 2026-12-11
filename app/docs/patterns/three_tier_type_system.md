@@ -1,6 +1,6 @@
 ---
 title: Three-Tier Type System
-updated: 2026-12-09
+updated: 2026-12-11
 category: patterns
 related_skills:
 - python
@@ -413,15 +413,15 @@ filter and progress requests.
 factory for every instance. `Entity` declares `created_at`, `updated_at`
 and `metadata` that way, and `tags` as an immutable `()`.
 
-Two `Entity` fields cannot: their default depends on something the field declaration
-cannot see.
+One `Entity` field cannot: its default depends on another field (`self.entity_type.default_status()`).
 
-- `status` — the default is `self.entity_type.default_status()`, so it depends on another field.
-- `visibility` — `Entity` defaults it to PUBLIC, and `UserOwnedEntity` to PRIVATE, so it
-  depends on the subclass.
-
-Each is declared `None` with a `# type: ignore[assignment]`, and `__post_init__` fills it
-through `object.__setattr__` (the one write a frozen instance allows, during initialization):
+- `status` — declared `None` with a `# type: ignore[assignment]`, and `__post_init__` fills it
+  through `object.__setattr__` (the one write a frozen instance allows, during initialization).
+- `visibility` — subclass-specific defaults need no sentinel: `Entity` declares
+  `visibility: Visibility = Visibility.PUBLIC`, and `UserOwnedEntity` overrides it as
+  `visibility: Visibility = Visibility.PRIVATE` directly on the class (`Entity.__post_init__`
+  keeps only a defensive fallback reading `type(self).__dataclass_fields__["visibility"].default`
+  if an unvalidated dict/DTO passes `None`).
 
 ```python
 # core/models/entity.py
@@ -429,27 +429,27 @@ through `object.__setattr__` (the one write a frozen instance allows, during ini
 class Entity:
     entity_type: EntityType = EntityType.KU
     status: EntityStatus = None  # type: ignore[assignment]  # Set in __post_init__ (depends on entity_type)
-    visibility: Visibility = None  # type: ignore[assignment]  # Set in __post_init__ (overridden by UserOwnedEntity)
+    visibility: Visibility = Visibility.PUBLIC
 
     def __post_init__(self) -> None:
         if self.status is None:
             object.__setattr__(self, "status", self.entity_type.default_status())
         if self.visibility is None:
-            object.__setattr__(self, "visibility", Visibility.PUBLIC)
+            default_vis = type(self).__dataclass_fields__["visibility"].default
+            object.__setattr__(self, "visibility", default_vis)
 
 # core/models/user_owned_entity.py
 @dataclass(frozen=True, kw_only=True)
 class UserOwnedEntity(Entity):
-    def __post_init__(self) -> None:
-        if self.visibility is None:
-            object.__setattr__(self, "visibility", Visibility.PRIVATE)
-        super().__post_init__()
+    user_uid: UserUID
+    priority: Priority | None = None
+    visibility: Visibility = Visibility.PRIVATE
 ```
 
-The ignore is there because the annotation says `EntityStatus` and the default is `None`;
-MyPy cannot see that `__post_init__` replaces it before anyone reads it. Reach for this
-shape only when the default depends on another field or on the subclass — anything else is
-a plain default or a `default_factory`, with no ignore.
+The ignore on `status` is there because the annotation says `EntityStatus` and the default is
+`None`; MyPy cannot see that `__post_init__` replaces it before anyone reads it. Reach for this
+shape only when the default depends on another field — anything else (including subclass-level
+overrides like `visibility`) is a plain default or a `default_factory`, with no ignore.
 
 `EntityDTO` takes `status` the same way (a plain assignment — a DTO is not frozen), so a
 DTO's default is its type's `default_status()` too: a node stored without a `status` reads

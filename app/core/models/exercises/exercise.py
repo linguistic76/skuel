@@ -64,7 +64,7 @@ if TYPE_CHECKING:
     from core.models.exercises.exercise_dto import ExerciseDTO
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Exercise(Curriculum, entity_type=EntityType.EXERCISE):
     """
     Immutable domain model for exercise instruction templates (EntityType.EXERCISE).

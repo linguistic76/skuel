@@ -49,17 +49,7 @@ class UserOwnedEntity(Entity):
     # =========================================================================
     user_uid: UserUID  # Owner user UID (e.g. "user_5f2c8e1a9b3d7046") — required on every persisted UserOwnedEntity
     priority: Priority | None = None
-
-    # =========================================================================
-    # INITIALIZATION
-    # =========================================================================
-
-    def __post_init__(self) -> None:
-        """Default visibility to PRIVATE for user-owned entities."""
-        # Set PRIVATE before calling Entity.__post_init__ (which defaults PUBLIC)
-        if self.visibility is None:
-            object.__setattr__(self, "visibility", Visibility.PRIVATE)
-        super().__post_init__()
+    visibility: Visibility = Visibility.PRIVATE
 
     # =========================================================================
     # USER OWNERSHIP CHECKS

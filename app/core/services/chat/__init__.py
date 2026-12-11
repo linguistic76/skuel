@@ -7,14 +7,12 @@ not scattered across the surfaces.
 """
 
 from core.services.chat.model_selection import (
-    DEFAULT_CHAT_MODEL,
     HEADLINE_CHAT_MODELS,
     available_chat_models,
     resolve_chat_model,
 )
 
 __all__ = [
-    "DEFAULT_CHAT_MODEL",
     "HEADLINE_CHAT_MODELS",
     "available_chat_models",
     "resolve_chat_model",

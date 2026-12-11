@@ -7,9 +7,9 @@ so a dev env with no Anthropic adapter never offers or errors on a Claude model.
 
 from unittest.mock import AsyncMock, MagicMock
 
+from core.constants import LLMDefaults
 from core.ports.llm_protocols import LLMCompletion
 from core.services.chat import (
-    DEFAULT_CHAT_MODEL,
     HEADLINE_CHAT_MODELS,
     available_chat_models,
     resolve_chat_model,
@@ -45,24 +45,24 @@ def test_supported_request_wins():
 
 
 def test_none_request_uses_default():
-    assert resolve_chat_model(None, _both()) == DEFAULT_CHAT_MODEL
-    assert resolve_chat_model("", _both()) == DEFAULT_CHAT_MODEL
+    assert resolve_chat_model(None, _both()) == LLMDefaults.CHAT_MODEL
+    assert resolve_chat_model("", _both()) == LLMDefaults.CHAT_MODEL
 
 
 def test_unavailable_claude_degrades_openai_safe():
     # dev: a forged/stale Claude request must fall back to the safe default, never error.
-    assert resolve_chat_model("claude-opus-4-6", _openai_only()) == DEFAULT_CHAT_MODEL
+    assert resolve_chat_model("claude-opus-4-6", _openai_only()) == LLMDefaults.CHAT_MODEL
 
 
 def test_forged_gpt_name_degrades_to_default():
     # Codex #781 P2: a prefix check would accept any gpt* string; the concrete
     # allowlist rejects an unlisted gpt-* name so it degrades OpenAI-safe, not errors.
-    assert resolve_chat_model("gpt-not-real", _openai_only()) == DEFAULT_CHAT_MODEL
-    assert resolve_chat_model("gpt-not-real", _both()) == DEFAULT_CHAT_MODEL
+    assert resolve_chat_model("gpt-not-real", _openai_only()) == LLMDefaults.CHAT_MODEL
+    assert resolve_chat_model("gpt-not-real", _both()) == LLMDefaults.CHAT_MODEL
 
 
 def test_unknown_model_degrades_to_default():
-    assert resolve_chat_model("llama-3", _both()) == DEFAULT_CHAT_MODEL
+    assert resolve_chat_model("llama-3", _both()) == LLMDefaults.CHAT_MODEL
 
 
 def test_falls_back_to_first_supported_when_default_unsupported():
