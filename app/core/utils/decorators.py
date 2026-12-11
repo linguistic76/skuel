@@ -152,7 +152,7 @@ def _extract_context(
                     idx = params.index(uid_param)
                     if idx < len(args):
                         context["uid"] = args[idx]
-            except (ValueError, IndexError):  # fmt: skip
+            except ValueError, IndexError:
                 pass
 
     return context

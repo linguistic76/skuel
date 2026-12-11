@@ -215,7 +215,7 @@ class CypherLinter:
         """
         try:
             tokens = list(tokenize.generate_tokens(io.StringIO(content).readline))
-        except (tokenize.TokenError, SyntaxError, IndentationError):  # fmt: skip
+        except tokenize.TokenError, SyntaxError, IndentationError:
             return content
 
         lines = content.splitlines(keepends=True)
@@ -247,7 +247,7 @@ class CypherLinter:
         """
         try:
             tree = ast.parse(content)
-        except (SyntaxError, ValueError):  # fmt: skip
+        except SyntaxError, ValueError:
             return set()
 
         lines: set[int] = set()

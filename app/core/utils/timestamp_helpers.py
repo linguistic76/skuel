@@ -367,7 +367,7 @@ def parse_stamp(value: object) -> datetime | date | None:
         if len(text) == len("YYYY-MM-DD"):
             return date.fromisoformat(text)
         return datetime.fromisoformat(text)
-    except (ValueError, TypeError):  # fmt: skip
+    except ValueError, TypeError:
         return None
 
 
