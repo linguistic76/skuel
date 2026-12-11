@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-01
+updated: 2026-12-11
 ---
 
 # How Your Content Is Used — SKUEL.app
@@ -29,9 +29,9 @@ When you request AI features that use these — for example, asking the Journal 
 
 ### Journal entries
 
-A typed journal discussion is not stored by default. It is processed for that request and shown to you; when you leave the page it is gone. Only a chat you explicitly **Save** is kept — under your account, always private, with no sharing option by design — and a saved chat is never used to build SKUEL's understanding of you. An uploaded file or recording leaves its transcript or compiled output as a file in your vault's `je_out/` folder, never in the database (see [Journal Privacy](journal-privacy.md)).
+A typed journal discussion is not stored by default. It is processed for that request and shown to you; when you leave the page it is gone. Only a chat you explicitly **Save** is kept — under your account, always private, with no sharing option by design — and a saved chat is never used to build SKUEL's understanding of you. An uploaded file or recording leaves its transcript or compiled output as a file in the `je_out/` folder of the vault the install runs against — your own vault on a single-user install, one folder shared by every account otherwise — never in the database (see [Journal Privacy](journal-privacy.md)).
 
-When you request an AI response (Scribe, Thought Partner, or What Is Related), your text is sent to the configured AI provider along with a short context summary of your active goals, tasks, and habits. The reply is shown to you and discarded with the discussion unless you save the chat.
+When you request an AI response (Scribe, Thought Partner, or What Is Related), your text is sent to the configured AI provider along with a short context summary: your display name, your active goals, tasks, and habits, what you are studying, and short snippets of your synced knowledge notes that are not marked `private: true` ([Journal Privacy](journal-privacy.md) has the full list). The reply is shown to you and discarded with the discussion unless you save the chat.
 
 **See:** [Journal Privacy](journal-privacy.md) for detail on journal-specific policy and the database-layer encryption roadmap.
 
@@ -72,7 +72,7 @@ An activity note that is not a periodic note is also sent, without its task line
 
 ### Audio recordings
 
-When you upload an audio file through the journals page, it is sent to Deepgram's API for transcription. The transcript comes back to SKUEL and is written as a file into your vault's `je_out/` folder (together with the compiled output, if you chose that mode) — it is not stored in SKUEL's database. SKUEL does not store the original audio file after transcription.
+When you upload an audio file through the journals page, it is sent to Deepgram's API for transcription. The transcript comes back to SKUEL and is written as a file into the install's `je_out/` folder — one folder per install, see [Journal Privacy](journal-privacy.md) — (together with the compiled output, if you chose that mode); it is not stored in SKUEL's database. SKUEL does not store the original audio file after transcription.
 
 Deepgram processes audio under its own privacy terms. SKUEL uses Deepgram's API in a way that does not permit Deepgram to retain or train on your audio.
 
@@ -120,4 +120,4 @@ SKUEL intends to close this gap with **field-level encryption**: encrypting sens
 
 ---
 
-*Last updated: 2026-12-01*
+*Last updated: 2026-12-11*

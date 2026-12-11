@@ -1,7 +1,7 @@
 ---
 title: Claude Quick Start Guide
 created: 2025-12-04
-updated: 2026-10-06
+updated: 2026-12-11
 status: current
 category: guides
 tags: [claude, quickstart, onboarding, ai-assistant]
@@ -32,10 +32,10 @@ related: [README.md, INDEX.md]
 
 ```
 Activity (6)             Curriculum (4)      Content/Processing    Other
-├── Tasks                ├── Ku              ├── Submission        ├── Resource
-├── Goals                ├── PathStep        ├── Journal           ├── Finance
-├── Habits               ├── LearningPath    ├── ActivityReport    ├── Groups
-├── Events               └── Exercise        └── EntryReport    ├── MOC (emergent)
+├── Tasks                ├── Ku              ├── UserEntry         ├── Resource
+├── Goals                ├── PathStep        ├── ActivityReport    ├── Finance
+├── Habits               ├── LearningPath    └── EntryReport       ├── Groups
+├── Events               └── Exercise                              ├── MOC (emergent)
 ├── Choices                                                        └── LifePath
 └── Principles
 ```
@@ -98,7 +98,7 @@ if result.is_error:
 3. **Don't use lambda** - Named functions only (SKU004)
 4. **Don't create string error messages** - Use `Errors` factory (SKU003)
 5. **Don't force Finance into Activity Domain patterns** - It's standalone
-6. **Don't mix up 6 vs 7 Activity Domains** - Finance is NOT one of the 6
+6. **Don't mix up 6 vs 7 Activity Domains** - six are EntityTypes with service facades; Journals is the conceptual 7th and has no EntityType (periodic notes are `UserEntry`); Finance is neither
 
 ---
 

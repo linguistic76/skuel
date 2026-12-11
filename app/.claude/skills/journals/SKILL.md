@@ -30,7 +30,8 @@ plus **one optional AI reflection workshop** layered on top:
    a separate backend-only batch endpoint over the server's `je_in/` directory (not wired to
    either capture form). Both run the zero-persistence `JournalBatchService` with
    `ProcessingMode`, writing flat `.txt` / `_out.md` files to `je_out/` (ADR-073; never
-   writes `UserEntry`).
+   writes `UserEntry`). `je_out/` is `VAULT_ROOT/je_out/` — one folder per install, not per
+   user (architecture doc §7): never describe it as private to the uploading account.
 3. **AI Reflection Workshop (Optional, layered on top):** `/journals` (direct URL) — open,
    user-led **discussion** on typed text (`POST /journals/start` → `run_discussion`) and
    FOUNDER's three-stage **DNWF** (Scribe → Thought Partner → What Is Related) on the
@@ -49,8 +50,8 @@ The reference tables below cover `JournalService` and the AI workshop / batch pr
 | Stage 2 — Thought Partner | `run_stage2(raw_entry, scribe_output, review_notes, user_uid)` | 4 instruction files + context digest | 4000 |
 | Stage 3 — What Is Related | `run_stage3(raw_entry, thought_partner_output, review_notes, user_uid)` | `dnwf 1.md` + context digest | 3000 |
 | Compiled (file upload) | `run_compiled(raw_entry, user_uid, summon_canon=False, summon_vault=False)` | Chains stage1 → stage2 → stage3; returns single markdown doc. `summon_canon` / `summon_vault` carry the grounding dials (no review gate on this path) | — |
-| Discussion (typed first message) | `run_discussion(raw_entry, user_uid, mode=None, summon_canon=False, summon_vault=False, canon_book_uids=None) -> Result[JournalFollowUp]` | `discussion_system_prompt()` — companion voice, user leads, no forced headings (same family as follow-up). The **typed door** for BOTH tiers (ruling: typed = discussion; DNWF staging lives on the file/audio door). UserContext always-on; `summon_canon`/`summon_vault` are FOUNDER dials the route gates server-side. Quote-on-demand (`to_discussion_block()`); `canon_book_uids` scopes the shelf draw to the composer's checked books (C3). Returns `JournalFollowUp(text, sources)`; `StandardResponseFragment` renders the sources block | 4000 |
-| Follow-up (conversation continuation) | `run_follow_up(...) -> Result[JournalFollowUp]` (`…, mode, summon_canon=False, summon_vault=False, canon_book_uids=None`) | `follow_up_system_prompt()` — mode base + continuation directive. The **quote-on-demand** surface (ADR-076): each dial (FOUNDER-gated server-side) retrieves on `user_reply` and injects its `to_discussion_block()` (name + quote verbatim, faithfulness contract) — canon shelf and/or the user's vault-minus-private (canon P3). `canon_book_uids` carries the session's book scope forward. Returns `JournalFollowUp(text, sources)` with canon + vault sources concatenated; kind-aware clickable links in `FollowUpFragment` (Resource page / `/gradebook/{uid}`) | 4000 |
+| Discussion (typed first message) | `run_discussion(raw_entry, user_uid, mode=None, summon_canon=False, summon_vault=False, canon_book_uids=None, model=None) -> Result[JournalFollowUp]` | `discussion_system_prompt()` — companion voice, user leads, no forced headings (same family as follow-up). The **typed door** for BOTH tiers (ruling: typed = discussion; DNWF staging lives on the file/audio door). UserContext always-on; `summon_canon`/`summon_vault` are FOUNDER dials the route gates server-side. Quote-on-demand (`to_discussion_block()`); `canon_book_uids` scopes the shelf draw to the composer's checked books (C3). Returns `JournalFollowUp(text, sources)`; `StandardResponseFragment` renders the sources block | 4000 |
+| Follow-up (conversation continuation) | `run_follow_up(...) -> Result[JournalFollowUp]` (`…, mode, summon_canon=False, summon_vault=False, canon_book_uids=None, model=None`) | `follow_up_system_prompt()` — mode base + continuation directive. The **quote-on-demand** surface (ADR-076): each dial (FOUNDER-gated server-side) retrieves on `user_reply` and injects its `to_discussion_block()` (name + quote verbatim, faithfulness contract) — canon shelf and/or the user's vault-minus-private (canon P3). `canon_book_uids` carries the session's book scope forward. Returns `JournalFollowUp(text, sources)` with canon + vault sources concatenated; kind-aware clickable links in `FollowUpFragment` (Resource page / `/gradebook/{uid}`) | 4000 |
 | Suggested activities (panel) | `suggest_activities(content, user_uid)` | LLM bridge (`transform_with_context`) → `@context()` lines re-rendered to checkbox DSL via `suggestion.py` (bridge tags preserved verbatim) | — |
 
 FOUNDER stages run in sequence and are gated at the route layer (`journal_tier.is_founder()`).
@@ -132,19 +133,34 @@ instructions the same way. A follow-up's history is fitted first by `render_foll
 ### Adding a new stage response handler in a route
 
 ```python
-# adapters/inbound/journals_routes.py
-@rt("/journals/stage1")
-async def journal_stage1(request: Request) -> FT:
+# adapters/inbound/journals_routes.py — inside create_journals_routes(rt, services),
+# where journal_service = services.journal (None under INTELLIGENCE_TIER=core)
+@rt("/journals/stage1", methods=["POST"])
+@csrf_protected
+async def journals_stage1(request: Request, raw_entry: str, title: str = "") -> FT:
+    from ui.journals import ErrorFragment, Stage1Fragment
+
     user_uid = require_authenticated_user(request)
-    if not (await _get_user(user_uid)).journal_tier.is_founder():
-        return error_fragment("FOUNDER tier required")
-    form = await request.form()
-    raw = str(form.get("raw_entry", ""))
-    result = await services.journal.run_stage1(raw, user_uid)
+    if not raw_entry or not raw_entry.strip():
+        return ErrorFragment("Please write something before proceeding.")
+    if journal_service is None:
+        return ErrorFragment("Journal AI features are not available (CORE tier).")
+    if not await _resolve_founder(user_uid):  # server-side tier gate, fail-closed
+        return ErrorFragment("Founder workflow is not available for your account.")
+    if not llm_quota_allowed(user_uid):  # after validation, right before the paid call
+        return ErrorFragment(LLM_QUOTA_MESSAGE)
+
+    result = await journal_service.run_stage1(raw_entry.strip(), user_uid)
     if result.is_error:
-        return error_fragment(result)
-    return stage1_output_fragment(result.value)
+        logger.error("Stage 1 failed for %s: %s", user_uid, result.expect_error())
+        return ErrorFragment("Stage 1 failed. Please try again.")
+    return Stage1Fragment(
+        raw_entry=raw_entry.strip(), title=title.strip(), scribe_output=result.value
+    )
 ```
+
+A stage handler stores nothing: the stage output rides back to the client in the fragment and
+is posted to the next stage. Log identifiers and the error, never the entry text.
 
 ### Extending the discussion / follow-up voice with a new JournalMode
 

@@ -327,6 +327,10 @@ faster and works for non-template scheduling paths too).
 
 ## 7. Adding a 7th Activity Domain
 
+This means a seventh *structured* Activity type — a new `EntityType` with its template pair.
+Journals, the conceptual 7th Activity Domain, is not one: it has no `EntityType` and none of
+these steps apply to it (`/docs/architecture/JOURNALS_DOMAIN_ARCHITECTURE.md`).
+
 The registry is the single change point. Steps:
 
 1. Define `XTemplate` and `X` model pair in `core/models/templates/` and

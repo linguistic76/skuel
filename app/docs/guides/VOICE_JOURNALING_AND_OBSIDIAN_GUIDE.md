@@ -1,6 +1,6 @@
 ---
 title: Voice Journaling and Obsidian Guide
-updated: 2026-11-22
+updated: 2026-12-11
 status: current
 category: guides
 tags: [obsidian, journaling, voice, vaultbridge, activity-domains, daily-workflow, user-guide]
@@ -23,7 +23,7 @@ SKUEL supports three ways of capturing your daily life:
 
 | Mode | What you do | What SKUEL does |
 |------|-------------|-----------------|
-| **Voice journaling** | Record audio on any device, upload to SKUEL | Transcribes, structures, and stores your entry |
+| **Voice journaling** | Record audio on any device, upload to SKUEL | Transcribes and structures it into a file in your vault's `je_out/` folder — nothing is stored in SKUEL |
 | **Written journaling** | Author daily or weekly notes in Obsidian | Reads the note, extracts tasks and habits, and keeps both apps in sync |
 | **Structured activities** | Write short YAML files for goals, habits, tasks, etc. | Creates activity items in your graph and connects them to your learning |
 
@@ -37,27 +37,18 @@ Obsidian is the recommended authoring environment for all three modes. Your vaul
 
 Record on whatever device is most natural: your phone's native voice recorder, a desktop mic, Whisper, or any other tool. SKUEL accepts:
 
-- **Audio:** `.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.webm`
-- **Video** (audio is extracted)
-- **Text:** `.txt`, `.md`, or pasted text
-- **PDF and document files**
+- **Audio** (the two transcribe modes): `.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.webm`
+- **Text** (*Instructions only* mode): `.txt`, `.md`, `.rst` — UTF-8
 
 You can upload up to 20 files at once in a single session.
 
-### Uploading at /journals
+### Uploading
 
-The page has two modes, toggled at the top:
+The upload form is in two places and works the same in both: the **Journal** row of the Submissions sidebar (**[/submissions/journal](/submissions/journal)**) and the upload panel on **[/journals](/journals)**.
 
-**Upload Files** — pick one or more files from your device:
-1. Go to **[/journals](/journals)**
-2. Optionally give the entry a title and connect it to a learning exercise
-3. Select your audio file(s) and click **Submit to AI**
-
-**Upload Folder** — batch-transcribe an entire directory server-side (same UX as the admin batch-transcribe console):
-1. Switch to the **Upload Folder** tab
-2. The input directory defaults to `/home/mike/0bsidian/skuel/transcribe_in`; the output directory defaults to `transcribe_out`
-3. Click **Preview Files** to see what will be processed without transcribing
-4. Click **Transcribe All** to run Deepgram — `.txt` files are written to the output directory
+1. Choose the **processing mode**: *Transcribe only* (audio → transcript), *Transcribe + Instructions* (audio → transcript → compiled note), or *Instructions only* (a text file → compiled note)
+2. Choose the **source** — files, or a whole folder from your device — and pick them
+3. Click **Process**
 
 SKUEL transcribes the audio (via Deepgram) and writes the transcript — or, with instructions attached, the compiled note — to your vault's `je_out/` folder. You'll see a status indicator as it processes. For most voice memos, transcription completes in seconds.
 
@@ -141,7 +132,7 @@ metadata:
 - **Notes** — free prose. Meeting notes, ideas, observations. No special syntax needed.
 - **End of Day** — a brief retrospective. Answering these two questions takes two minutes and makes a surprising difference over time.
 
-When this note is synced to SKUEL (via the vault sync button at [/submissions/sync](/submissions/sync)), the checkbox lines with `@context()` tags become Task activity items in your graph. The entire note is also stored as a journal entry so you can search and review it later.
+When this note is synced to SKUEL (via the vault sync button at [/submissions/sync](/submissions/sync)), the checkbox lines with `@context()` tags become Task activity items in your graph. The entire note is also stored as a periodic note (a `UserEntry`) so you can open and review it later from the Tasks+ sidebar's **Journal** row.
 
 ---
 

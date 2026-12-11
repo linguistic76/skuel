@@ -34,7 +34,8 @@ allowed-tools: Read, Grep, Glob
 > `core/services/user_entry/`; there is no `submissions/` package. Where this skill says
 > "submission", it means a turn-in `UserEntry`.
 >
-> **Journals are outside the loop's entities.** The journal doors run on `JournalService`
+> **The journal AI doors are outside the loop's entities** (periodic notes are the one Journals
+> surface stored as `UserEntry`). They run on `JournalService`
 > (`core/services/journal/`, the [journals skill](../journals/SKILL.md)): typed text opens a
 > discussion (`POST /journals/start`), and files/audio (`POST /journals/upload`) run the DNWF
 > path, which writes to `je_out/` and creates **no** `UserEntry` (ADR-073). Don't reintroduce

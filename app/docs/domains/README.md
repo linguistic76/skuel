@@ -1,7 +1,7 @@
 ---
 title: Domain Documentation
 created: 2025-12-04
-updated: 2026-10-23
+updated: 2026-12-11
 status: current
 category: domains
 tags: [domains, reference, architecture]
@@ -27,7 +27,7 @@ Each entity type is a peer — behavioral traits (not category membership) deter
 | [KU](ku.md) | Atomic knowledge unit (point topology) |
 | [PS](ps.md) | Sequential path steps (edge topology) |
 | [LP](lp.md) | Complete learning sequences (path topology) |
-| [UserEntry](user_entry.md) | All user-authored content — exercise turn-ins, journal entries, uploads, periodic notes (ADR-054) |
+| [UserEntry](user_entry.md) | All stored user-authored content — exercise turn-ins, periodic notes (Journals), personal knowledge notes, and uploads (ADR-054) |
 | [MOC](moc.md) | Non-linear navigation (graph topology via ORGANIZES) |
 | [LifePath](lifepath.md) | "Am I living my life path?" |
 
