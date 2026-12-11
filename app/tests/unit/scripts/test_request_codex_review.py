@@ -80,7 +80,7 @@ APP_ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = APP_ROOT / "scripts"
 PR = "7"
 MODEL = "gpt-6.2-astra"
-EFFORT = "max"
+EFFORT = "high"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
     "GIT_AUTHOR_EMAIL": "t@example.invalid",
@@ -409,7 +409,7 @@ CATALOG = {
     "models": [
         {
             "slug": MODEL,
-            "supported_reasoning_levels": [{"effort": "low"}, {"effort": "max"}],
+            "supported_reasoning_levels": [{"effort": "low"}, {"effort": EFFORT}],
         }
     ]
 }
@@ -878,7 +878,7 @@ class TestVerdicts:
             (
                 {
                     "models": [
-                        {"slug": "gpt-other", "supported_reasoning_levels": [{"effort": "max"}]}
+                        {"slug": "gpt-other", "supported_reasoning_levels": [{"effort": EFFORT}]}
                     ]
                 },
                 MODEL,

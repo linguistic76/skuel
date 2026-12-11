@@ -86,7 +86,7 @@ invariants — keep comments focused on real, high-priority risks.
   when summoned. A PR opened by a cloud session is reviewed the same way, by its number,
   from the laptop.
 - **Codex** is the Codex CLI on the laptop, signed in to the business workspace, on its
-  top model at reasoning `max`. It reviews the PR's head against its base by number,
+  top model at reasoning `high`. It reviews the PR's head against its base by number,
   whatever the laptop's own checkout holds, with this file as its guidelines. How the
   review is isolated is stated once, in the script's header ("What it defends, and what
   it does not"). Its verdict is read from the CLI's session record and posted as **one
@@ -126,8 +126,8 @@ invariants — keep comments focused on real, high-priority risks.
   prove** — the four v2 categories (bug, security, performance, business logic) at
   `high` severity and above, plus the dashboard Kody Rules; it adds no generated PR
   summary.
-- **Waiting on the review from an agent harness:** a review at `max` runs for about
-  twenty minutes, and the script launches it detached, so it outlives the call that
+- **Waiting on the review from an agent harness:** a review at `high` can outlive a
+  single tool call, and the script launches it detached, so it outlives the call that
   started it. Wait in bounded **foreground** calls under the harness's tool timeout:
   `app/scripts/request_codex_review.sh <PR#> 540`, then, on exit 3,
   `app/scripts/request_codex_review.sh <PR#> 540 --resume` until it ends. Every call after

@@ -79,10 +79,9 @@
 #
 # Usage:
 #   scripts/request_codex_review.sh <pr-number> [deadline-seconds] [--resume]
-# A review at reasoning `max` runs for about twenty minutes. Where one tool call
-# is capped at ten (this laptop's agent harness), run `<PR#> 540`, then
-# `<PR#> 540 --resume` until it ends: every call after the first waits on the
-# same review.
+# A review at reasoning `high` can outlive a single ten-minute tool call (this
+# laptop's agent harness). Run `<PR#> 540`, then `<PR#> 540 --resume` until it
+# ends: every call after the first waits on the same review.
 #
 # Exit codes: 0 clean (posted, labeled) | 2 findings (posted, not labeled)
 #             3 still running (nothing posted) | 1 anything else: usage, a
@@ -115,7 +114,7 @@ REPO="linguistic76/skuel"
 # settings of the attempt being read: these for a launch, the attempt's own
 # (its settings.json) for one already made.
 REQUESTED_MODEL="${CODEX_REVIEW_MODEL:-gpt-6.2-astra}"
-REQUESTED_EFFORT="${CODEX_REVIEW_EFFORT:-max}"
+REQUESTED_EFFORT="${CODEX_REVIEW_EFFORT:-high}"
 REVIEW_MODEL=$REQUESTED_MODEL
 REVIEW_EFFORT=$REQUESTED_EFFORT
 # The named permissions profile the review runs under (see review_args).
@@ -612,7 +611,7 @@ launch() {
   write_settings || { rm -rf -- "$DIR"; return 1; }
   print_last_known_windows
   # The review must not hold this script's lock (fd 9): the lock is for the
-  # calls that decide and post, not for the twenty minutes the review runs.
+  # calls that decide and post, not while the review runs.
   # shellcheck disable=SC2016  # the wrapper expands its own arguments
   setsid bash -c '
     dir=$1 tree=$2
