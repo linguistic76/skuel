@@ -5,7 +5,7 @@
 | Surface | Role | Entry Point | Storage | Mode / Pipeline |
 |---|---|---|---|---|
 | **Periodic Notes** | Core capture | `/journals/daily` (Tasks+ sidebar → Journal) | `UserEntry` (`metadata["entry_kind"]`) | `Pipeline.NONE` (in-app) / frontmatter-authored `pipeline:` (vault; `EXTRACT_ACTIVITIES` extracts) |
-| **Audio / File Transcription** | Core capture | `/submissions/journal` (Submissions sidebar → Journal) & `/journals` upload panel → `POST /journals/upload` *(backend-only `je_in/`: `POST /journals/folder-process`)* | Local `je_out/` files only (zero Neo4j, ADR-073; single-file result can opt-in save to `:ConversationSession`) | `ProcessingMode` (`transcribe_only`, `transcribe_and_instructions`, `instructions_only`) |
+| **Audio / File Transcription** | Core capture | `/submissions/journal` (Submissions sidebar → Journal) & `/journals` upload panel → `POST /journals/upload` *(backend-only `je_in/`: `POST /journals/folder-process`)* | Local `je_out/` files only (zero Neo4j, ADR-073; single-file `FileOutputFragment` or FOUNDER Stage 3 can opt-in save to `:ConversationSession`; initial FOUNDER `TranscriptReviewFragment` has no Save control) | `ProcessingMode` (`transcribe_only`, `transcribe_and_instructions`, `instructions_only`) |
 | **AI Reflection Discussion** | Optional workshop | `/journals` (direct URL) → `POST /journals/start` / `POST /journals/save` | Ephemeral → opt-in `:ConversationSession` (ADR-078; never `UserEntry`) | `JournalService` (`JournalMode`, `JournalTier`) |
 
 ---
