@@ -21,11 +21,16 @@ plus **one optional AI reflection workshop** layered on top:
 1. **Periodic Notes (Core capture):** `/journals/daily` (Tasks+ sidebar → **Journal**),
    `/journals/{kind}/...`, `/journals/{entry_uid}` — stored in Neo4j as `UserEntry`
    (`metadata["entry_kind"]` in `PERIODIC_NOTE_KINDS`; in-app stubs use `Pipeline.NONE`,
-   vault-synced `periodic_notes/` use `Pipeline.EXTRACT_ACTIVITIES`).
+   while vault-synced `periodic_notes/` use their authored `pipeline:` frontmatter —
+   `Pipeline.EXTRACT_ACTIVITIES` extracts activities, whereas `pipeline: none` or
+   `knowledge` syncs without extraction).
 2. **Audio / File Transcription (Core capture):** `/submissions/journal` (Submissions sidebar
-   → **Journal**) and `/journals` right panel → `POST /journals/upload` / `POST /journals/folder-process`
-   — zero-persistence workshop writing flat `.txt` / `_out.md` files to `je_out/` via
-   `JournalBatchService` and `ProcessingMode` (ADR-073; never writes `UserEntry`).
+   → **Journal**) and `/journals` right panel both post browser-selected files (including
+   browser-selected folders) to `POST /journals/upload`; `POST /journals/folder-process` is
+   a separate backend-only batch endpoint over the server's `je_in/` directory (not wired to
+   either capture form). Both run the zero-persistence `JournalBatchService` with
+   `ProcessingMode`, writing flat `.txt` / `_out.md` files to `je_out/` (ADR-073; never
+   writes `UserEntry`).
 3. **AI Reflection Workshop (Optional, layered on top):** `/journals` (direct URL) — open,
    user-led **discussion** on typed text (`POST /journals/start` → `run_discussion`) and
    FOUNDER's three-stage **DNWF** (Scribe → Thought Partner → What Is Related) on the

@@ -644,8 +644,11 @@ lives while keeping `UserEntry` as the single stored user-authored entity type:
 
 - **Periodic notes (`daily`/`weekly`/`monthly`/`quarterly`/`yearly`):** stored on `UserEntry`
   (`metadata["entry_kind"]` in `PERIODIC_NOTE_KINDS`). In-app stubs created via
-  `/journals/daily` use `Pipeline.NONE`; vault-synced notes from `periodic_notes/` use
-  `Pipeline.EXTRACT_ACTIVITIES` ([ADR-069](ADR-069-extract-activities-pipeline-and-entry-report.md)).
+  `/journals/daily` use `Pipeline.NONE`. Vault-synced notes under `periodic_notes/` use
+  whichever `pipeline:` value their frontmatter declares — `Pipeline.EXTRACT_ACTIVITIES`
+  runs activity extraction ([ADR-069](ADR-069-extract-activities-pipeline-and-entry-report.md)),
+  while `pipeline: none` or `pipeline: knowledge` also syncs as a periodic note without
+  extracting checkboxes (the folder alone does not select the pipeline).
 - **Audio / file journal transcription:** moved off `UserEntry` to a zero-persistence
   file workshop ([ADR-073](ADR-073-journals-zero-persistence-vault-memory.md)) driven by
   `ProcessingMode` (`POST /journals/upload`, reached via `/submissions/journal` and the

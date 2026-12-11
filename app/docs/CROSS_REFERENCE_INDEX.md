@@ -172,7 +172,7 @@ For each skill, this section shows all related documentation (architecture docs,
 
 ### @journals
 
-**Description:** Implementation guide for Journals domain — STANDARD/FOUNDER tiers, DNWF stages, JournalService, instruction_loader, EnrichmentMode distinction
+**Description:** Implementation guide for Journals (7th Activity Domain) — Periodic Notes (UserEntry), zero-persistence Audio/File Transcription (je_out/, ProcessingMode), and optional AI Reflection Workshop (STANDARD/FOUNDER tiers, DNWF stages, JournalService, instruction_loader)
 
 **Architecture:**
 - [JOURNALS_DOMAIN_ARCHITECTURE.md](architecture/JOURNALS_DOMAIN_ARCHITECTURE.md)
