@@ -333,5 +333,5 @@ This means the type safety system extends beyond code into content authoring. A 
 | Protocol return type | Specific model or TypedDict from `core.ports.query_types` |
 | Permanent Any boundary | Add `# boundary: reason` comment |
 | Service in route signature | Protocol from `core.ports.*` (never concrete class) |
-| Domain model | Frozen `@dataclass(frozen=True)` subclassing `Entity` |
+| Domain model | `@dataclass(frozen=True, kw_only=True)` subclassing `Entity` |
 | New entity type | `UniversalNeo4jBackend[YourType]` — no new backend needed |

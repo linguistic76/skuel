@@ -499,6 +499,10 @@ class LLMDefaults:
 
     EXERCISE_MODEL: Final = "claude-sonnet-4-6"
     LIGHTWEIGHT_MODEL: Final = "gpt-4o-mini"
+    # The model a conversation runs on when none is chosen. An OpenAI model: OpenAI is
+    # the one provider FULL-tier bootstrap requires, so it is always reachable. A Claude
+    # model is chosen per conversation and is never this default, which an environment
+    # with no ANTHROPIC_API_KEY could not serve.
     CHAT_MODEL: Final = "gpt-4o"
 
 

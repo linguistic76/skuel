@@ -61,6 +61,8 @@ SCAN_DIRS = [
 # code + docs are updated, move the entry to the archive comment at the bottom.
 #
 RENAMED: dict[str, str] = {
+    # The default chat model has one name, beside the other model defaults (`core/constants.py`).
+    "DEFAULT_CHAT_MODEL": "LLMDefaults.CHAT_MODEL",
     # Every backend carries the one locked rewrite (`CrudOperations`); no backend has its own.
     "rewrite_choice_under_lock": "rewrite_under_lock",
     # The row carries each taught Ku's title as well as its uid.
@@ -635,6 +637,7 @@ _adr066 = "ADR-066's 2026-11-21 amendment withdrawing path #3 names the in-place
 _adr073 = "ADR-073 § 3 amendment (2026-09-02) recording the Pipeline.JOURNAL deletion -- the decision names what it retired"
 _defiction = "the docs de-fiction arc's record names every route, symbol and decorator its sweeps retired -- a finding list is unreadable without the name it found"
 _symbol_queue = "the symbol-claim queue's verdict table teaches 'fictional namespace, real members' by naming its two worked instances -- the verdict is unintelligible without them"
+_adr083 = "ADR-083 § 5's shipped-with record names the constant the LLM factory default was aligned to, and what it is called now"
 _adr088_2b = "the retired EntryReport access check named where it stood -- ADR-038/042/054 sketches and the position-2 migration record are frozen decision text; ADR-088 §3 is the record that retired it"
 _adr088_2a = "the retired visibility ladder named where it stood -- ADR-038's Data Model record and ADR-040's Context inventory are frozen decision text; ADR-088 §4 is the record that collapsed the enum"
 _adr088_6a = "the retired create-request audience fields named where they stood -- ADR-054 §5's submit-time gate is frozen decision text; the PR 6a note above it names the one vocabulary that replaced them"
@@ -1291,6 +1294,9 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
     "docs/decisions/ADR-085-ownership-read-enforcement-contract.md": {
         (208, "ASSIGNS_TASK"): Allow(_step_templates),
         (208, "BUILDS_HABIT"): Allow(_step_templates),
+    },
+    "docs/decisions/ADR-083-qwen-bge-end-state-commitment.md": {
+        (100, "DEFAULT_CHAT_MODEL"): Allow(_adr083),
     },
 }
 

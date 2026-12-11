@@ -425,6 +425,16 @@ def test_visibility_defaults_are_real_typed_field_defaults() -> None:
     task = Task(uid=EntityUID("task_1"), title="Owned", user_uid=UserUID("user_1"))
     assert task.visibility is Visibility.PRIVATE
 
+    # No leaf re-declares the default: a user-owned type is PRIVATE, every other PUBLIC.
+    for model_cls in entity_types.ENTITY_TYPE_CLASS_MAP.values():
+        expected = (
+            Visibility.PRIVATE if issubclass(model_cls, UserOwnedEntity) else Visibility.PUBLIC
+        )
+        leaf_vis = next(f.default for f in dataclasses.fields(model_cls) if f.name == "visibility")
+        assert leaf_vis is expected, (
+            f"{model_cls.__name__}.visibility defaults to {leaf_vis!r}, expected {expected!r}"
+        )
+
     # Defensive fallback if an unvalidated dict/DTO passes None at runtime
     shared_none = Entity(uid=EntityUID("ku_2"), title="Shared", visibility=None)  # type: ignore[arg-type]
     assert shared_none.visibility is Visibility.PUBLIC

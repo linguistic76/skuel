@@ -176,20 +176,20 @@ class TaskDTO(UserOwnedDTO):
     ...
 
 # Tier 3: Domain Model (Core) — per-domain frozen dataclass hierarchy
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Entity:
     """~19 common fields. Base for all 25 EntityType domains."""
     uid: str
     title: str
     ...
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class UserOwnedEntity(Entity):
     """Adds user_uid, priority. Base for Activity Domains, Submissions, LifePath."""
-    user_uid: UserUID = ""
+    user_uid: UserUID  # required: kw_only lets it follow Entity's defaulted fields
     ...
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Task(UserOwnedEntity):
     """25 task-specific fields + business logic methods."""
     due_date: date | None = None
@@ -539,7 +539,7 @@ class Entity:
         ...
 
 # Per-domain models override from_dto/to_dto to use domain-specific DTOs
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Task(UserOwnedEntity):
     due_date: date | None = None
     ...

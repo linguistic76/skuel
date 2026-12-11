@@ -1,5 +1,5 @@
 ---
-updated: 2026-09-17
+updated: 2026-12-11
 ---
 
 # ADR-083: Qwen + BGE End-State — Committed Destination, Staged Convergence
@@ -97,7 +97,8 @@ These bind all new code from now until convergence:
 `GENAI_SETUP.md` → `EMBEDDINGS_SETUP.md` (the content was already rewritten to ADR-068 reality
 in June; the name lagged), `README_GENAI_SCRIPTS.md` → `README_EMBEDDING_SCRIPTS.md` (content
 still described the v2 HF era as current), `EmbeddingGeometry.DIMENSION` extraction, the LLM
-factory default aligned to `DEFAULT_CHAT_MODEL` (was a second literal, `gpt-4` vs `gpt-4o`),
+factory default aligned to `DEFAULT_CHAT_MODEL` (since renamed `LLMDefaults.CHAT_MODEL`; was a
+second literal, `gpt-4` vs `gpt-4o`),
 and the last plugin-era comment sweep (`entity.py`, `prometheus_metrics.py` docstring).
 
 ## Consequences

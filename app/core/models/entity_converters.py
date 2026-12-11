@@ -35,7 +35,7 @@ def entity_to_response(entity: Entity) -> dict[str, Any]:
         "created_at": entity.created_at.isoformat(),
         "updated_at": entity.updated_at.isoformat(),
         "metadata": entity.metadata,
-        "visibility": entity.visibility.value if entity.visibility else "private",
+        "visibility": entity.visibility.value,
         "content": entity.content,
         "summary": entity.summary,
         "word_count": entity.word_count,
