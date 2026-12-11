@@ -161,7 +161,7 @@ def codex_verdict_body(
 ) -> str:
     return (
         f"<!-- codex-cli-review head={head} base={base} merge-base={merge_base}"
-        f" model=gpt-6.2-astra effort=max verdict={verdict} findings=0 digest=0123456789abcdef -->\n"
+        f" model=gpt-6.2-astra effort=high verdict={verdict} findings=0 digest=0123456789abcdef -->\n"
         "**Codex review:** clean\n"
     )
 
