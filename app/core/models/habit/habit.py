@@ -28,7 +28,7 @@ readers read ``is_identity_habit``; there is no second predicate.
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -40,6 +40,7 @@ from core.models.enums.activity_enums import EngagementState
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.habit_enums import HabitCategory, HabitDifficulty, HabitPolarity
 from core.models.enums.scheduling_enums import RecurrencePattern, TimeOfDay
+from core.models.field_storage import PROJECTION_META
 from core.models.habit.learning_state import HABIT_LEARNING_PROPERTIES
 from core.models.user_owned_entity import UserOwnedEntity
 from core.utils.timestamp_helpers import day_of, today_in
@@ -76,15 +77,12 @@ class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):
     current_streak: int = 0
     best_streak: int = 0
     total_completions: int = 0
-    # DERIVED AT READ — never a node property. The habit's adherence now
-    # (core.models.habit.adherence.habit_adherence): its completions in the
-    # trailing window over what its cadence expects there. A stored number goes
-    # stale the first day nothing is done, so the mapper's RELATIONSHIP_SKIP_FIELDS
-    # keeps it out of the node and the DTO does not carry it; readers that need it
-    # hydrate it after the read with enrich_habits_with_adherence. ``None`` = no
-    # rate (not hydrated, nothing due yet, or a cadence the window cannot hold) —
-    # never read as 0.0.
-    success_rate: float | None = None
+    # PROJECTION — never a node property (FieldStorage.PROJECTION). The habit's
+    # adherence now (core.models.habit.adherence.habit_adherence): completions in
+    # the trailing window over what its cadence expects. Hydrated after read by
+    # enrich_habits_with_adherence. ``None`` = no rate (not hydrated, nothing due
+    # yet, or a cadence the window cannot hold) — never read as 0.0.
+    success_rate: float | None = field(default=None, metadata=PROJECTION_META)
     last_completed: datetime | None = None
 
     # =========================================================================
@@ -154,11 +152,11 @@ class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):
     engagement_state: EngagementState | None = None  # None = standalone instance
 
     # =========================================================================
-    # DERIVED FROM EDGE — never persisted.
-    # (Habit)-[:SUPPORTS_GOAL]->(Goal); populated at fetch time via
+    # PROJECTION from (Habit)-[:SUPPORTS_GOAL]->(Goal) — never persisted
+    # (FieldStorage.PROJECTION). Populated at fetch time via
     # enrich_habits_with_goal_links for scoring.
     # =========================================================================
-    supports_goal_uid: str | None = None  # DERIVED
+    supports_goal_uid: str | None = field(default=None, metadata=PROJECTION_META)
 
     # =========================================================================
     # HABIT-SPECIFIC METHODS

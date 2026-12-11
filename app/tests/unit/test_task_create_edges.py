@@ -107,7 +107,6 @@ import pytest
 
 from adapters.infrastructure.event_bus import InMemoryEventBus
 from adapters.persistence.neo4j.neo4j_mapper import (
-    RELATIONSHIP_SKIP_FIELDS,
     from_neo4j_node,
     to_neo4j_node,
 )
@@ -120,6 +119,7 @@ from core.events.knowledge_substance_events import (
 from core.events.task_events import TaskCreated
 from core.models.enums import Priority
 from core.models.event.event_request import EventCreateRequest
+from core.models.field_storage import FieldStorage, fields_with_storage, non_stored_fields
 from core.models.relationship_names import RelationshipName
 from core.models.relationship_registry import TASKS_CONFIG
 from core.models.task.task import Task
@@ -531,9 +531,9 @@ class TestTaskHabitEdgeIsWritten:
         )
 
     async def test_the_skip_set_is_what_enforces_it(self) -> None:
-        """Pin the mechanism, not just the outcome: the property is kept off the node by
-        the mapper's skip-set, so any future create path inherits the guarantee."""
-        assert "reinforces_habit_uid" in RELATIONSHIP_SKIP_FIELDS
+        """Pin the mechanism, not just the outcome: the field declares FieldStorage.EDGE_CARRIER
+        on Task so every serialization path inherits the guarantee."""
+        assert "reinforces_habit_uid" in fields_with_storage(Task, FieldStorage.EDGE_CARRIER)
 
     async def test_both_doors_carry_the_field_on_the_entity(self) -> None:
         """The edge can only be written from the shared path if BOTH doors put the value
@@ -709,7 +709,7 @@ class TestTaskGoalEdgesAreWritten:
         assert "contributes_to_goal_uids" not in created
         assert "contributes_to_goal_uid" not in created
         assert "fulfills_goal_uid" not in created
-        assert {"contributes_to_goal_uids", "contributes_to_goal_uid"} <= RELATIONSHIP_SKIP_FIELDS
+        assert {"contributes_to_goal_uids", "contributes_to_goal_uid"} <= non_stored_fields(Task)
         assert result.value.contributes_to_goal_uids == ()
 
     async def test_both_doors_carry_the_field_on_the_entity(self) -> None:
@@ -1123,7 +1123,7 @@ class TestTaskModelCarriesNoLists:
         from dataclasses import fields
 
         assert "contributes_to_goal_uids" in {f.name for f in fields(Task)}
-        assert "contributes_to_goal_uids" in RELATIONSHIP_SKIP_FIELDS
+        assert "contributes_to_goal_uids" in fields_with_storage(Task, FieldStorage.CREATE_INPUT)
 
 
 @pytest.mark.asyncio

@@ -74,7 +74,6 @@ import pytest
 
 from adapters.infrastructure.event_bus import InMemoryEventBus
 from adapters.persistence.neo4j.neo4j_mapper import (
-    RELATIONSHIP_SKIP_FIELDS,
     from_neo4j_node,
     to_neo4j_node,
 )
@@ -82,6 +81,7 @@ from core.events.calendar_event_events import CalendarEventCreated
 from core.events.embedding_events import EventEmbeddingRequested
 from core.models.event.event import Event
 from core.models.event.event_request import EventCreateRequest
+from core.models.field_storage import FieldStorage, fields_with_storage, non_stored_fields
 from core.models.relationship_names import RelationshipName
 from core.models.relationship_registry import EVENTS_CONFIG
 from core.services.conversion_service import ConversionServiceV2
@@ -299,8 +299,8 @@ class TestEventHabitEdgeIsWritten:
     async def test_the_uid_is_never_a_node_property(
         self, core: EventsCoreService, backend: StubBackend
     ) -> None:
-        """#967's half of the fix, pinned against the real serializer."""
-        assert "reinforces_habit_uid" in RELATIONSHIP_SKIP_FIELDS
+        """Pinned against the real serializer via FieldStorage.EDGE_CARRIER."""
+        assert "reinforces_habit_uid" in fields_with_storage(Event, FieldStorage.EDGE_CARRIER)
         await core.create(route_entity(make_request(reinforces_habit_uid=HABIT_UID)))
         assert "reinforces_habit_uid" not in backend.created[0], (
             "reinforces_habit_uid persisted as a node property"
@@ -451,7 +451,7 @@ class TestEventContributedGoalEdges:
     async def test_the_uids_are_never_a_node_property(
         self, core: EventsCoreService, backend: StubBackend
     ) -> None:
-        assert "contributes_to_goal_uids" in RELATIONSHIP_SKIP_FIELDS
+        assert "contributes_to_goal_uids" in non_stored_fields(Event)
         await core.create_event(make_request(contributes_to_goal_uids=[GOAL_UID]), USER_UID)
         assert "contributes_to_goal_uids" not in backend.created[0]
 

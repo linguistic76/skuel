@@ -14,17 +14,32 @@ import pytest
 from fasthtml.common import to_xml
 
 from adapters.external.llm.dsl_bridge_factory import create_llm_dsl_bridge
+from adapters.persistence.neo4j.neo4j_mapper import (
+    RELATIONSHIP_SKIP_FIELDS,
+    to_neo4j_node,
+    to_neo4j_patch,
+)
 from core.config.unified_config import AskesisConfig
 from core.constants import LLMDefaults
 from core.models import entity_types
 from core.models.entity import Entity
 from core.models.entity_dto import EntityDTO
 from core.models.enums import Domain, EntityType, NeoLabel, Subsystem, entity_enums
+from core.models.event.event import Event
 from core.models.exercises.exercise import Exercise
 from core.models.exercises.exercise_dto import ExerciseDTO
 from core.models.exercises.revised_exercise import RevisedExercise
 from core.models.exercises.revised_exercise_dto import RevisedExerciseDTO
+from core.models.field_storage import (
+    FieldStorage,
+    field_storage,
+    fields_with_storage,
+    non_stored_fields,
+)
 from core.models.goal.goal_dto import GoalDTO
+from core.models.habit.habit import Habit
+from core.models.report.activity_report import ActivityReport
+from core.models.report.entry_report import EntryReport
 from core.models.task.task import Task
 from core.models.task.task_dto import TaskDTO
 from core.models.type_hints import EntityUID, UserUID
@@ -265,3 +280,108 @@ def test_entity_type_ownership_derives_from_user_owned_entity_hierarchy(
             EntityType.TASK.is_user_owned()
     finally:
         entity_enums._user_owned_types.cache_clear()
+
+
+def test_field_storage_roles_live_on_models_and_drive_neo4j_mapper() -> None:
+    """Non-stored fields declare FieldStorage on the model, enforced per-class by Neo4j mapper."""
+    # Exact role declarations across Task, Event, Habit, EntryReport vs ActivityReport
+    assert fields_with_storage(Task, FieldStorage.CREATE_INPUT) == frozenset(
+        {"parent_uid", "contributes_to_goal_uids"}
+    )
+    assert fields_with_storage(Task, FieldStorage.PROJECTION) == frozenset(
+        {"contributes_to_goal_uid"}
+    )
+    assert fields_with_storage(Task, FieldStorage.EDGE_CARRIER) == frozenset(
+        {"reinforces_habit_uid"}
+    )
+
+    assert fields_with_storage(Event, FieldStorage.CREATE_INPUT) == frozenset(
+        {"contributes_to_goal_uids"}
+    )
+    assert fields_with_storage(Event, FieldStorage.PROJECTION) == frozenset(
+        {"contributes_to_goal_uid"}
+    )
+    assert fields_with_storage(Event, FieldStorage.EDGE_CARRIER) == frozenset(
+        {"reinforces_habit_uid"}
+    )
+
+    assert fields_with_storage(Habit, FieldStorage.PROJECTION) == frozenset(
+        {"success_rate", "supports_goal_uid"}
+    )
+    assert fields_with_storage(EntryReport, FieldStorage.PROJECTION) == frozenset({"subject_uid"})
+    assert non_stored_fields(ActivityReport) == frozenset()
+
+    # No Entity dataclass field overlaps with RELATIONSHIP_SKIP_FIELDS (One Path Forward)
+    overlaps = [
+        f"{cls.__name__}.{f.name}"
+        for cls in entity_types.ENTITY_TYPE_CLASS_MAP.values()
+        for f in dataclasses.fields(cls)
+        if f.name in RELATIONSHIP_SKIP_FIELDS
+    ]
+    assert overlaps == [], (
+        f"Entity fields should use FieldStorage metadata, not skip set: {overlaps}"
+    )
+
+    # Mapper enforces FieldStorage per class on both whole-model writes and patches
+    task = Task(
+        uid=EntityUID("task_1"),
+        title="T",
+        user_uid=UserUID("user_1"),
+        parent_uid="task_parent",
+        contributes_to_goal_uids=("goal_1",),
+        contributes_to_goal_uid="goal_1",
+        reinforces_habit_uid="habit_1",
+    )
+    task_props = to_neo4j_node(task, Task)
+    for skipped in non_stored_fields(Task):
+        assert skipped not in task_props
+
+    # DTO passed to to_neo4j_node(..., Task) also drops Task's non-stored fields
+    task_dto_props = to_neo4j_node(
+        TaskDTO(uid="task_1", title="T", user_uid=UserUID("user_1"), parent_uid="task_parent"),
+        Task,
+    )
+    assert "parent_uid" not in task_dto_props
+
+    # Per-class precision: EntryReport.subject_uid skipped, ActivityReport.subject_uid stored
+    entry_report = EntryReport(
+        uid=EntityUID("er_1"),
+        title="Feedback",
+        user_uid=UserUID("user_1"),
+        subject_uid="ue_1",
+    )
+    activity_report = ActivityReport(
+        uid=EntityUID("ar_1"),
+        title="Weekly",
+        user_uid=UserUID("user_1"),
+        subject_uid="user_1",
+    )
+    assert "subject_uid" not in to_neo4j_node(entry_report, EntryReport)
+    assert to_neo4j_node(activity_report, ActivityReport)["subject_uid"] == "user_1"
+    assert to_neo4j_patch({"subject_uid": "ue_1", "title": "Updated"}, EntryReport) == {
+        "title": "Updated"
+    }
+    assert to_neo4j_patch({"subject_uid": "user_1", "title": "Updated"}, ActivityReport) == {
+        "subject_uid": "user_1",
+        "title": "Updated",
+    }
+
+    # Enriched Habit drops both success_rate and supports_goal_uid
+    habit = Habit(
+        uid=EntityUID("habit_1"),
+        title="Meditate",
+        user_uid=UserUID("user_1"),
+        success_rate=0.9,
+        supports_goal_uid="goal_1",
+    )
+    habit_props = to_neo4j_node(habit, Habit)
+    assert "success_rate" not in habit_props
+    assert "supports_goal_uid" not in habit_props
+
+    # Invalid storage metadata fails fast
+    @dataclass(frozen=True)
+    class BadStorageModel:
+        x: str = field(default="", metadata={"storage": "derived"})
+
+    with pytest.raises(TypeError, match="FieldStorage"):
+        field_storage(dataclasses.fields(BadStorageModel)[0])
