@@ -491,10 +491,13 @@ class LLMDefaults:
     """
     Centralized default LLM model identifiers.
 
-    Domain models, protocols, and service signatures reference these constants
-    instead of repeating vendor model names across ``core/``. Provider routing
-    and user-facing model catalogs remain in ``core/services/llm_caller.py``
-    and ``core/services/chat/model_selection.py``.
+    Models, protocols, services, adapters and UI reference these constants
+    instead of repeating a vendor model name. The ids are spelled out again
+    only where a provider owns them: the routing table
+    (``core/services/llm_caller.py``), the picker catalog
+    (``core/services/chat/model_selection.py``) and a provider adapter's own
+    no-model fallback. ``tests/unit/models/test_model_clarity_invariants.py``
+    holds that list and fails on a raw id anywhere else.
     """
 
     EXERCISE_MODEL: Final = "claude-sonnet-4-6"

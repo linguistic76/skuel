@@ -529,7 +529,6 @@ class SearchRequest(BaseModel):
             "goals": "Goal",
             "choices": "Choice",
             "principles": "Principle",
-            "journals": "Journal",
         }
 
         return label_mapping.get(self.domain)

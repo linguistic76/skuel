@@ -163,13 +163,13 @@ class EntityDTO:
     entity_type: EntityType = field(kw_only=True)  # REQUIRED — no default (see below)
     ...
 
-@dataclass
+@dataclass(eq=False)  # every EntityDTO subclass inherits EntityDTO.__eq__ (same class + uid)
 class UserOwnedDTO(EntityDTO):
     """Adds user_uid, visibility, priority."""
     user_uid: UserUID = ""
     ...
 
-@dataclass
+@dataclass(eq=False)
 class TaskDTO(UserOwnedDTO):
     """Adds 25 task-specific fields (scheduling, hierarchy, cross-domain links)."""
     due_date: date | None = None

@@ -40,7 +40,7 @@ Terminology
 
 Hierarchy:
     Entity (~19 fields)
-    └── Curriculum(Entity) +21 fields
+    └── Curriculum(Entity) +24 fields
         └── Exercise(Curriculum) + exercise-specific fields
 
 See: /docs/decisions/ADR-091-one-door-for-curriculum.md

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import ast
 import dataclasses
 import html
 import importlib
 import inspect
 import pkgutil
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -20,6 +22,7 @@ from adapters.persistence.neo4j.neo4j_mapper import (
     to_neo4j_node,
     to_neo4j_patch,
 )
+from core import models as models_pkg
 from core.config.unified_config import AskesisConfig
 from core.constants import LLMDefaults
 from core.models import entity_types
@@ -60,8 +63,8 @@ from ui.askesis.chat import render_askesis_shell
 APP_ROOT = Path(__file__).resolve().parents[3]
 
 
-def _all_subclasses(cls: type[object]) -> list[type[object]]:
-    found: list[type[object]] = []
+def _all_subclasses[T](cls: type[T]) -> list[type[T]]:
+    found: list[type[T]] = []
     for sub in cls.__subclasses__():
         found.append(sub)
         found.extend(_all_subclasses(sub))
@@ -69,15 +72,32 @@ def _all_subclasses(cls: type[object]) -> list[type[object]]:
 
 
 def test_all_entity_dto_subclasses_inherit_base_equality() -> None:
-    """No EntityDTO subclass re-declares __eq__; all inherit EntityDTO.__eq__."""
-    for path in sorted((APP_ROOT / "core/models").rglob("*dto*.py")):
-        module = ".".join(path.relative_to(APP_ROOT).with_suffix("").parts)
-        importlib.import_module(module)
+    """Every EntityDTO descendant inherits ``EntityDTO.__eq__`` and declares no ``__hash__``.
+
+    A bare ``@dataclass`` on a subclass writes a field-wise ``__eq__`` (and
+    ``__hash__ = None``) into the class, so it is reported here too.
+    """
+    for module in pkgutil.walk_packages(models_pkg.__path__, f"{models_pkg.__name__}."):
+        importlib.import_module(module.name)
 
     subclasses = _all_subclasses(EntityDTO)
-    assert len(subclasses) >= 27
-    redeclared = [cls.__name__ for cls in subclasses if "__eq__" in cls.__dict__]
-    assert redeclared == [], f"EntityDTO subclasses re-declared __eq__: {redeclared}"
+    # The walk is a census only if it reached a DTO for every EntityType.
+    covered = {
+        f.default
+        for cls in subclasses
+        for f in dataclasses.fields(cls)
+        if f.name == "entity_type" and isinstance(f.default, EntityType)
+    }
+    assert covered == set(EntityType)
+
+    redeclared = [
+        f"{cls.__name__}.{name}"
+        for cls in subclasses
+        for name in ("__eq__", "__hash__")
+        if name in cls.__dict__
+    ]
+    assert redeclared == [], f"EntityDTO subclasses re-declared equality: {redeclared}"
+    assert all(cls.__eq__ is EntityDTO.__eq__ for cls in subclasses)
 
 
 def test_entity_dto_equality_is_uid_based_and_exact_type() -> None:
@@ -100,44 +120,36 @@ def test_entity_dto_equality_is_uid_based_and_exact_type() -> None:
 
 
 def test_every_entity_type_maps_to_a_subsystem() -> None:
-    """All 25 EntityTypes map to their documented Subsystem (SEVEN_SUBSYSTEMS.md)."""
+    """``EntityType.subsystems()`` is the Member EntityTypes column of SEVEN_SUBSYSTEMS.md.
+
+    The doc's table is the specification: each row's members are the types whose
+    ``subsystems()`` hold that row's subsystem, and a type's primary ``subsystem()``
+    is the first row that lists it.
+    """
+    doc = (APP_ROOT / "docs/architecture/SEVEN_SUBSYSTEMS.md").read_text()
+    rows = re.findall(r"^\| (\d) \| \*\*([^*|]+)\*\* \|[^|]*\|([^|]*)\|$", doc, flags=re.MULTILINE)
+    assert [int(number) for number, _, _ in rows] == list(range(1, len(Subsystem) + 1))
+
+    type_by_class_name = {
+        cls.__name__: entity_type for entity_type, cls in entity_types.ENTITY_TYPE_CLASS_MAP.items()
+    }
+    documented: dict[Subsystem, set[EntityType]] = {}
+    for subsystem, (_, row_name, members) in zip(Subsystem, rows, strict=True):
+        assert subsystem.value.replace("_", " ") in row_name.lower()
+        documented[subsystem] = {
+            type_by_class_name[name]
+            for name in re.findall(r"`(\w+)`", members)
+            if name in type_by_class_name
+        }
+
+    assert set().union(*documented.values()) == set(EntityType)
+    for subsystem, members in documented.items():
+        assert {t for t in EntityType if subsystem in t.subsystems()} == members, subsystem
+
     for entity_type in EntityType:
-        assert isinstance(entity_type.subsystem(), Subsystem)
-
-    assert EntityType.KU.subsystem() == Subsystem.KU
-    assert EntityType.RESOURCE.subsystem() == Subsystem.KU
-    assert EntityType.PATH_STEP.subsystem() == Subsystem.CURRICULUM
-    assert EntityType.EXERCISE.subsystem() == Subsystem.CURRICULUM
-    for template_type in (
-        EntityType.TASK_TEMPLATE,
-        EntityType.GOAL_TEMPLATE,
-        EntityType.HABIT_TEMPLATE,
-        EntityType.EVENT_TEMPLATE,
-        EntityType.CHOICE_TEMPLATE,
-        EntityType.PRINCIPLE_TEMPLATE,
-    ):
-        assert template_type.subsystem() == Subsystem.CURRICULUM
-
-    assert EntityType.TASK.subsystem() == Subsystem.ACTIVITY
-    assert EntityType.LIFE_PATH.subsystem() == Subsystem.ACTIVITY
-    assert EntityType.USER_ENTRY.subsystem() == Subsystem.LEARNING_LOOP
-    assert EntityType.ENTRY_REPORT.subsystem() == Subsystem.LEARNING_LOOP
-    assert EntityType.ACTIVITY_REPORT.subsystem() == Subsystem.LEARNING_LOOP
-    assert EntityType.REVISED_EXERCISE.subsystem() == Subsystem.LEARNING_LOOP
-    assert EntityType.INTERACTION.subsystem() == Subsystem.LEARNING_LOOP
-    assert EntityType.FORM_TEMPLATE.subsystem() == Subsystem.GROUPS
-    assert EntityType.FORM_SUBMISSION.subsystem() == Subsystem.GROUPS
-
-    # Exercise belongs to both Curriculum and Learning Loop (SEVEN_SUBSYSTEMS.md)
-    assert EntityType.EXERCISE.subsystems() == frozenset(
-        {Subsystem.CURRICULUM, Subsystem.LEARNING_LOOP}
-    )
-    for entity_type in EntityType:
-        if entity_type is EntityType.EXERCISE:
-            continue
-        assert entity_type.subsystems() == frozenset({entity_type.subsystem()})
-    learning_loop_members = {t for t in EntityType if Subsystem.LEARNING_LOOP in t.subsystems()}
-    assert EntityType.EXERCISE in learning_loop_members
+        first_row = next(s for s in Subsystem if entity_type in documented[s])
+        assert entity_type.subsystem() is first_row
+        assert entity_type.subsystem() in entity_type.subsystems()
 
 
 def test_removed_dead_vocabulary_stays_absent() -> None:
@@ -170,6 +182,41 @@ def test_domain_and_service_defaults_use_llm_defaults() -> None:
     shell_html = html.unescape(to_xml(render_askesis_shell()))
     assert f"|| {js_literal(LLMDefaults.CHAT_MODEL)}" in shell_html
     assert f"selectedModel = {js_literal(LLMDefaults.CHAT_MODEL)};" in shell_html
+
+
+# Where a default model id may be spelled out: the constants, the provider routing
+# table, the picker catalog, and a provider adapter's own no-model fallback.
+_MODEL_ID_HOMES = frozenset(
+    {
+        "core/constants.py",
+        "core/services/llm_caller.py",
+        "core/services/chat/model_selection.py",
+        "adapters/external/llm/anthropic_adapter.py",
+    }
+)
+
+
+def test_default_model_ids_are_spelled_only_in_their_homes() -> None:
+    """No string literal outside ``_MODEL_ID_HOMES`` equals an ``LLMDefaults`` value."""
+    default_ids = {value for name, value in vars(LLMDefaults).items() if name.isupper()}
+
+    spelled_in: dict[str, list[int]] = {}
+    for tree_name in ("core", "adapters", "ui", "services_bootstrap"):
+        for path in sorted((APP_ROOT / tree_name).rglob("*.py")):
+            source = path.read_text()
+            if not any(model_id in source for model_id in default_ids):
+                continue
+            lines = [
+                node.lineno
+                for node in ast.walk(ast.parse(source))
+                if isinstance(node, ast.Constant) and node.value in default_ids
+            ]
+            if lines:
+                spelled_in[path.relative_to(APP_ROOT).as_posix()] = lines
+
+    strays = {rel: lines for rel, lines in spelled_in.items() if rel not in _MODEL_ID_HOMES}
+    assert strays == {}, f"reference LLMDefaults instead of a raw model id: {strays}"
+    assert set(spelled_in) == _MODEL_ID_HOMES, "a listed home spells no default model id"
 
 
 def test_leaf_entities_register_via_init_subclass_with_derived_defaults_and_guard() -> None:

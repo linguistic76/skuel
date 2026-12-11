@@ -183,6 +183,12 @@ RENAMED: dict[str, str] = {
 # ── Deleted identifiers ──────────────────────────────────────────────────────
 # "deleted_identifier": "explanation / what replaced it"
 DELETED: dict[str, str] = {
+    # A user-authored entry is annotated as UserEntry; a uid is a UserUID or an EntityUID.
+    "SubmissionEntity": "deleted — annotate with UserEntry (core/models/entity_types.py keeps ActivityEntity, CurriculumEntity, ReportEntity)",
+    "JournalEntity": "deleted — annotate with UserEntry",
+    "KuEntity": "deleted — annotate with Ku",
+    "TaskUID": "deleted — core/models/type_hints.py types a uid as UserUID or EntityUID",
+    "SessionUID": "deleted — core/models/type_hints.py types a uid as UserUID or EntityUID",
     # The sync preview reads a refused file from the sync's own parse stage.
     "file_vault_refusal": "deleted — the preview runs the parse stage (UnifiedIngestionService.parse_verdicts), which applies vault_policy.vault_refusal",
     # Nothing reads a domain's mastery tracking from its config: a learner's mastery is
@@ -665,6 +671,7 @@ _m_health = "migration record -- enum inventory/table naming KuStatus pre-Entity
 _m_lifepath = "migration record -- module inventory naming sel_routes.py (since deleted)"
 _m_lateral = "superseded migration record -- code samples left as-written over the deleted tasks_lateral wrapper"
 _m_profile = "migration record -- narrates migrating off the legacy ProfileLayout"
+_m_uid_alias = "migration record -- its proposed-validation sketch spells per-domain uid aliases (plain `str`), not the type_hints NewType of the same name"
 _m_routecfg = (
     "migration record -- as-built 'Key Patterns' naming create_drawer_layout (since deleted)"
 )
@@ -966,6 +973,7 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
         (144, "DEFAULT_DEV_USER"): Allow(_m_devuser, hits=2),
         (151, "DEFAULT_DEV_USER"): Allow(_m_devuser),
         (154, "DEFAULT_DEV_USER"): Allow(_m_devuser),
+        (542, "TaskUID"): Allow(_m_uid_alias),
         (124, "generate_knowledge_uid"): Allow(_m_kuuid),
         (594, "generate_knowledge_uid"): Allow(_m_kuuid),
         (596, "generate_knowledge_uid"): Allow(_m_kuuid),
@@ -990,8 +998,8 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
     "docs/patterns/three_tier_type_system.md": {
         # These two move whenever the prose above them changes length. Re-derive
         # the anchors from the scanner's report, never by adding a diff delta.
-        (906, "KuType"): Allow(_three_tier),
-        (907, "KuStatus"): Allow(_three_tier),
+        (911, "KuType"): Allow(_three_tier),
+        (912, "KuStatus"): Allow(_three_tier),
     },
     # The arc's record, granted in bulk because naming the retired identifier IS the
     # finding. Every anchor re-derived from the scanner's own report (scan_file over the

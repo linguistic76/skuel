@@ -116,7 +116,7 @@ Neither question is answered here. The matrix above assumes **teacher-led + both
 ## Non-Goals
 
 - **Not a code structure.** Subsystems are a mental model; they don't map 1:1 to directories. Activity Domains live under `core/services/{tasks,goals,habits,...}/`, not under a shared `activity_domains/`.
-- **Not a replacement for EntityType membership.** An entity is still typed by its `EntityType`; subsystem membership is derived, not stored — `EntityType.subsystem()` / `subsystems()` read it from the `Subsystem` enum's mapping in `core/models/enums/entity_enums.py`.
+- **Not a replacement for EntityType membership.** An entity is still typed by its `EntityType`; subsystem membership is derived, not stored — `EntityType.<T>.subsystem()` (its primary subsystem) and `subsystems()` (all of them; two for `Exercise`) in `core/models/enums/entity_enums.py`, held to the table above by `tests/unit/models/test_model_clarity_invariants.py`.
 - **Not a fixed count.** If a new cross-cutting capability appears (e.g. a second Meta-layer system), this doc updates. The number 7 is current, not canonical.
 
 ## See Also
