@@ -1,6 +1,6 @@
 ---
 title: Start Here — New Developer Onboarding
-updated: 2026-12-10
+updated: 2026-12-11
 status: current
 category: onboarding
 tags: [onboarding, getting-started, newcomer]
@@ -30,7 +30,7 @@ Read this page first (or start with the plain-English [Core Architecture Map](ar
 | Domain logic | Python services + frozen dataclasses | `core/services/`, `core/models/` |
 | Package manager | uv | `pyproject.toml`, `uv.lock` |
 
-Run the app: `./dev up-neo4j` (Terminal 1), then `./dev serve` (Terminal 2). See [STARTUP.md](development/STARTUP.md) for details.
+Run the app: `./dev serve`. It connects to the Neo4j that `NEO4J_URI` names — a hosted AuraDB Free instance, or the local Docker sandbox that `./dev up-neo4j` starts (starting the sandbox does not repoint `NEO4J_URI`). See [STARTUP.md](development/STARTUP.md) for the commands and the [app README](../README.md) § Neo4j Infrastructure for choosing the graph.
 
 ---
 
@@ -42,7 +42,7 @@ Everything in SKUEL is an **Entity** — a frozen Python dataclass stored as a N
 
 **Activity Templates** (PS-owned, spawn Activity instances on engagement): TaskTemplate, GoalTemplate, HabitTemplate, EventTemplate, ChoiceTemplate, PrincipleTemplate
 
-**Curriculum** (admin-created, shared): Ku, PathStep, LearningPath, Exercise
+**Curriculum** (authored in the content vault, shared): Ku, PathStep, LearningPath, Exercise
 
 **Forms**: FormTemplate, FormSubmission
 
@@ -50,7 +50,7 @@ Everything in SKUEL is an **Entity** — a frozen Python dataclass stored as a N
 
 **Other**: RevisedExercise, LifePath, Resource
 
-Groups is *not* an EntityType — it lives in `NonKuDomain` (ADR-053), alongside Finance, Calendar, and Learning.
+Groups is *not* an EntityType — it lives in `NonKuDomain` (ADR-053), alongside Finance, Calendar, and Learning. Journals is not one either: it is conceptually the 7th Activity Domain, built on `UserEntry` periodic notes and zero-persistence transcription (see [Journals Domain Architecture](architecture/JOURNALS_DOMAIN_ARCHITECTURE.md)).
 
 The learning loop is SKUEL's core purpose (4 phases): **Exercise → UserEntry → EntryReport → RevisedExercise → ...** PathStep is the curriculum anchor, linked via `(PathStep)-[:HAS_EXERCISE]->(Exercise)`. See [Learning Loop Architecture](architecture/LEARNING_LOOP_ARCHITECTURE.md).
 
