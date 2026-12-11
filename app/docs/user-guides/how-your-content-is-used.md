@@ -72,7 +72,7 @@ An activity note that is not a periodic note is also sent, without its task line
 
 ### Audio recordings
 
-When you upload an audio file through the journals page, it is sent to Deepgram's API for transcription. The transcript comes back to SKUEL and is written as a file into the install's `je_out/` folder — one folder per install, see [Journal Privacy](journal-privacy.md) — (together with the compiled output, if you chose that mode); it is not stored in SKUEL's database. SKUEL does not store the original audio file after transcription.
+When you upload an audio file through the journals page, it is sent to Deepgram's API for transcription. The transcript comes back to SKUEL, and what is written into the install's `je_out/` folder — one folder per install, see [Journal Privacy](journal-privacy.md) — depends on the upload: the transcript for a transcribe-only upload; the compiled note alone, with no separate transcript, for a single recording uploaded with instructions; both the transcript and the compiled note for each recording of a several-file upload with instructions; and the transcript only for a single recording on a FOUNDER account, where the stage responses stay on the page unless you save the chat. None of it is stored in SKUEL's database. SKUEL does not store the original audio file after transcription.
 
 Deepgram processes audio under its own privacy terms. SKUEL uses Deepgram's API in a way that does not permit Deepgram to retain or train on your audio.
 

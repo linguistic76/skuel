@@ -249,12 +249,16 @@ updated = replace(task, status=EntityStatus.ACTIVE)
 ```python
 from dataclasses import dataclass, field
 
-# core/models/entity.py
+# core/models/entity.py (excerpt)
 @dataclass(frozen=True, kw_only=True)
 class Entity:
     uid: EntityUID
     title: str
     tags: tuple[str, ...] = ()  # immutable default
+
+    def __init_subclass__(cls, *, entity_type: EntityType | None = None, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        ...  # registers the leaf for entity_type and derives its field default
 
 
 # core/models/ku/ku.py

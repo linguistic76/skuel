@@ -249,7 +249,7 @@ async def enrich_habits_with_goal_links(
 - Fail-soft by convention — `SKUEL005` suppressed with explanation. A missing edge is common (not all habits support a goal); scoring should degrade gracefully, not error.
 - Call before the scoring/prioritization step, not at the top of `get_filtered_context()` or every list fetch.
 - Never write the derived field back — it vanishes at the end of the request. The edge IS the persistent state.
-- Adding a new enrichment link: add the helper module, call it in the scoring path, declare the field `field(default=None, metadata=PROJECTION_META)` on the model (`core/models/field_storage.py`), keep it absent from the DTO.
+- Adding a new enrichment link: add the helper module, call it in the scoring path, declare the field `field(default=None, metadata=PROJECTION_META)` on the model (`core/models/field_storage.py`), keep it absent from the DTO. A link a create request also supplies is dual-role and declares `EDGE_CARRIER_META` instead, as `Task.reinforces_habit_uid` and `Event.reinforces_habit_uid` do.
 
 **A derived measurement, not an edge — `Habit.success_rate`.** Declared the same way
 (`PROJECTION_META`, absent from `HabitDTO`) but hydrated by

@@ -227,7 +227,7 @@ All services use Python Protocol interfaces for maximum flexibility and testabil
 - **Frozen dataclasses** for domain models (immutable core)
 
 ### 5. Fail-Fast Philosophy
-Required infrastructure (Neo4j) must work — the system fails loud and clear at boot if a dependency of the active intelligence tier is unavailable. AI services are required only at `INTELLIGENCE_TIER=full`: OpenAI always, Deepgram unless `TRANSCRIPTION_ENABLED=false` turns transcription off; `INTELLIGENCE_TIER=core` runs the complete Analog layer (graph, CRUD, ingestion, keyword search, analytics) without them.
+Neo4j must be reachable, and every credential the active intelligence tier needs must be set — the system fails loud and clear at boot otherwise. Boot checks that an AI provider's credential is present, not that the provider answers: an outage surfaces at first use. AI credentials are required only at `INTELLIGENCE_TIER=full`: OpenAI always, Deepgram unless `TRANSCRIPTION_ENABLED=false` turns transcription off; `INTELLIGENCE_TIER=core` runs the complete Analog layer (graph, CRUD, ingestion, keyword search, analytics) without them.
 
 ### 6. LifePath Destination
 Everything flows toward your ultimate life vision. Every task, habit, and goal aligns with where you're going.

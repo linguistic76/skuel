@@ -52,6 +52,8 @@ Confusing the two produces either stale denormalized data (writing what should b
 
 ### Enrichment links (projected from an edge — never persisted)
 
+Every row is projected on read. The two `reinforces_habit_uid` rows are dual-role: a create request supplies them too, so they declare `EDGE_CARRIER_META`; the rest are read-only and declare `PROJECTION_META`.
+
 | Domain | Field | Graph edge | Populated by |
 |--------|-------|-----------|-------------|
 | Task | `reinforces_habit_uid` | `(Task)-[:REINFORCES_HABIT]->(Habit)` | `get_habit_links_for_tasks()` |
