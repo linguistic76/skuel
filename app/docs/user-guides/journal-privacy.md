@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-01
+updated: 2026-12-11
 ---
 
 # Journal Privacy — What SKUEL Stores, Who Can See It, and Our Commitment
@@ -18,9 +18,10 @@ An uploaded file or audio recording is different in one respect: its transcript,
 
 What persists, and why:
 
-- **A saved chat** — only when you click **Save this chat**. It stores that discussion's turns and title under your account; nothing is saved until you click.
-- **The output file of an upload** — because you uploaded it. It lives in your vault's `je_out/` folder as a file for you to open in Obsidian, never in the database.
-- **Vault notes you sync** — because you put them in a sync doorway folder (`knowledge/`, your periodic notes). They are stored under your account as notes, and they always stay private: a note is a draft, and only the frozen copy that `status: submitted` files reaches the note's `audience:`. Mark one `private: true` and the journal companion will not read it, and it is not sent to the AI provider to be embedded or linked to lessons (below); the lesson links SKUEL made for it on its own are removed on the next sync.
+- **Periodic notes you open or edit in SKUEL** (`/journals/daily` and weekly, monthly, quarterly, or yearly notes) — stored under your account as `UserEntry` notes so they are waiting for you when you return. A periodic note created in-app starts with `pipeline=none` (not sent to AI for embedding or activity extraction). A periodic note synced from your vault with `pipeline: extract_activities` parses checkbox and `@context(...)` lines into real activities and is embedded and linked to lessons unless marked `private: true`.
+- **A saved chat** — only when you click **Save this chat** in the optional `/journals` AI discussion workshop. It stores that discussion's turns and title under your account as a private conversation; nothing is saved until you click.
+- **The output file of an upload** — because you uploaded it (`/submissions/journal` or the `/journals` upload panel). It lives in your vault's `je_out/` folder as a file for you to open in Obsidian, never in the database.
+- **Vault notes you sync** — because you put them in a sync doorway folder (`knowledge/`, your periodic notes, or a consented `je_pro/` file). They are stored under your account as notes, and they always stay private: a note is a draft, and only the frozen copy that `status: submitted` files reaches the note's `audience:`. Mark one `private: true` and the journal companion will not read it, and it is not sent to the AI provider to be embedded or linked to lessons (below); the lesson links SKUEL made for it on its own are removed on the next sync.
 
 A saved chat is **never used to understand you**. It is not searched, embedded, or fed into the context the journal companion or Askesis works from — the only channel into that context is the vault notes you choose to sync.
 
@@ -36,7 +37,7 @@ When you request an AI response, your text and a short summary of your active go
 
 | Role | Can read your journal content? |
 |------|-------------------------------|
-| You | ✅ Yes — your saved chats and synced notes only |
+| You | ✅ Yes — your periodic notes, saved chats, and synced vault notes only |
 | Other users | ❌ No — ownership is enforced at every query |
 | Teachers | ❌ No — a saved chat has no sharing surface, and a synced vault note is never visible to your teachers; only the frozen copy it files on `status: submitted` is |
 | SKUEL Admins | ❌ No — admin routes cover user accounts and platform statistics; no admin route reads journal content |
@@ -85,6 +86,7 @@ Until that is implemented, the protection rests on the combination of:
 |-----------|--------|
 | Unsaved typed discussions leave no record | ✅ Technically enforced |
 | Uploads persist only as a file in your vault's `je_out/`, never in the database | ✅ Technically enforced |
+| In-app periodic notes stay owner-private (`pipeline=none` by default; no AI processing) | ✅ Technically enforced |
 | Admin cannot read your journals via the app | ✅ Technically enforced |
 | Other users cannot read your journals | ✅ Technically enforced |
 | Journal counts excluded from admin analytics | ✅ Technically enforced |
@@ -95,4 +97,4 @@ Until that is implemented, the protection rests on the combination of:
 
 ---
 
-*Last updated: 2026-12-01*
+*Last updated: 2026-12-11*

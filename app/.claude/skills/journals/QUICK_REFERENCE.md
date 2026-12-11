@@ -1,5 +1,15 @@
 # Journals: Quick Reference
 
+## Three Surfaces & Substrates (7th Activity Domain)
+
+| Surface | Role | Entry Point | Storage | Mode / Pipeline |
+|---|---|---|---|---|
+| **Periodic Notes** | Core capture | `/journals/daily` (Tasks+ sidebar → Journal) | `UserEntry` (`metadata["entry_kind"]`) | `Pipeline.NONE` (in-app) / `EXTRACT_ACTIVITIES` (vault) |
+| **Audio / File Transcription** | Core capture | `/submissions/journal` (Submissions sidebar → Journal) & `/journals` upload panel → `POST /journals/upload` | Local `je_out/` files only (zero Neo4j, ADR-073) | `ProcessingMode` (`transcribe_only`, `transcribe_and_instructions`, `instructions_only`) |
+| **AI Reflection Discussion** | Optional workshop | `/journals` (direct URL) → `POST /journals/start` / `POST /journals/save` | Ephemeral → opt-in `:ConversationSession` (ADR-078; never `UserEntry`) | `JournalService` (`JournalMode`, `JournalTier`) |
+
+---
+
 ## Stage → Method → Prompt Source → Token Limit
 
 | Stage | Method | Prompt source | Max tokens |

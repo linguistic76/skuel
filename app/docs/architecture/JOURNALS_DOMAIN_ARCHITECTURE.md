@@ -1,15 +1,15 @@
 ---
-updated: 2026-10-17
+updated: 2026-12-11
 related_skills: [journals]
 ---
 
 # Journals: Domain Architecture
 
-> "Not a curriculum companion. A personal thinking partner that meets you where you are — no enrollment required."
+> "An open, flexible capture space for raw material — thoughts, periodic notes, and voice recordings — that is often later refined, re-categorized, reformatted, or reconstructed."
 
-**Companion docs:** `ASKESIS_PEDAGOGICAL_ARCHITECTURE.md` (sibling AI system, §3.0 for the parallel comparison), `ENUM_ARCHITECTURE.md` (JournalTier + JournalMode enum definitions)
+**Companion docs:** [CORE_ARCHITECTURE_MAP.md](CORE_ARCHITECTURE_MAP.md), [SEVEN_SUBSYSTEMS.md](SEVEN_SUBSYSTEMS.md), [user_entry.md](../domains/user_entry.md), [ASKESIS_PEDAGOGICAL_ARCHITECTURE.md](ASKESIS_PEDAGOGICAL_ARCHITECTURE.md) (§3.0 for the companion comparison), `ENUM_ARCHITECTURE.md` (`JournalTier` + `JournalMode` enum definitions)
 
-**This doc:** architecture and design intent of the Journals domain — what drives it, how the two tiers differ, and how it relates to Askesis.
+**This doc:** what a Journal **is** in SKUEL (the 7th conceptual Activity Domain), how its two core capture forms and optional AI reflection workshop map onto routes and storage substrates, and how the AI workshop + vault privacy boundary work in code.
 
 ---
 
@@ -18,23 +18,49 @@ related_skills: [journals]
 For implementation guidance, see:
 - [@journals](../../.claude/skills/journals/SKILL.md)
 
-## 1. Purpose and Access Model
+## 1. What a Journal Is — The 7th Activity Domain
 
-The Journals domain is an AI companion for personal reflection, thinking-in-writing, and knowledge connection. It is SKUEL's second AI companion system alongside Askesis.
+Conceptually, **Journals is SKUEL's 7th Activity Domain**, sitting alongside the six structured Activity Domains (Tasks, Goals, Habits, Events, Choices, Principles). Where the six structured domains hold already-typed commitments, a **Journal** is an intentionally open, flexible capture surface: a place to receive raw life material before deciding whether it belongs as a Task, Goal, Habit, Knowledge note, Exercise turn-in, or simply stays a private reflection.
 
-**Access:** Any authenticated user. No LearningPath enrollment required.
+In code, Journals does not introduce its own `EntityType` — it spans **two core capture forms** plus **one optional AI reflection workshop** layered on top, each using the storage substrate that fits its privacy contract:
 
-**Contrast with Askesis:** Askesis requires an active PathStep or an LP enrollment (PS-first gate) and is driven by the curriculum graph (PathStep + KU bundle + ZPD). Journals has no enrollment gate and is driven by UserContext + the entry itself.
+| Surface | Role | URL & UI Entry Point | Storage Substrate | Pipeline / Mode | Feeds Understanding? |
+|---|---|---|---|---|---|
+| **Periodic Notes** *(Core capture)* | Time-anchored daily, weekly, monthly, quarterly, and yearly notes | `GET /journals/daily` (**Tasks+ sidebar → Journal**), `/journals/{kind}/...`, `/journals/{entry_uid}`, or vault `periodic_notes/` | Stored in Neo4j as `UserEntry` (`metadata["entry_kind"]` in `PERIODIC_NOTE_KINDS`) | In-app created stub: `Pipeline.NONE`; vault-synced: `Pipeline.EXTRACT_ACTIVITIES` (parses checkboxes & `@context(...)` into real Activity nodes, [ADR-069](../decisions/ADR-069-extract-activities-pipeline-and-entry-report.md)) | Vault-synced `extract_activities` notes embed & ground to Kus unless `private: true`; in-app `Pipeline.NONE` stubs do not |
+| **Audio / File Transcription** *(Core capture)* | Turn voice recordings or raw text files into transcripts and structured Markdown | `GET /submissions/journal` (**Submissions sidebar → Journal**) and `/journals` right panel → `POST /journals/upload`, `POST /journals/folder-process` | **Zero Neo4j persistence** ([ADR-073](../decisions/ADR-073-journals-zero-persistence-vault-memory.md)) — writes `.txt` / `_out.md` flat to local `je_out/` folder (`GET /journals/je-out/{filename}`) | `ProcessingMode` (`transcribe_only`, `transcribe_and_instructions`, `instructions_only`) — deliberately not `Pipeline` | **Never** — `je_out/` is unconditionally excluded from vault sync; the user manually promotes refined files into a doorway folder |
+| **AI Reflection Discussion** *(Optional workshop)* | Open, user-led AI reflection grounded on `UserContext` (plus FOUNDER canon/vault dials) | `GET /journals` *(direct URL; no navbar or sidebar link today)* → `POST /journals/start`, `POST /journals/follow-up`, `POST /journals/save`, `/journals/discussion/{session_id}` | Ephemeral in browser by default; pressing *Save this chat* persists an owner-private `:ConversationSession` ([ADR-078](../decisions/ADR-078-discussion-sessions-stored-not-understood.md)) — never `UserEntry` | `JournalService.run_discussion` / `run_follow_up` (`JournalMode`, `JournalTier`) | **Never** — even a saved chat stays strictly behind the understanding wall ([ADR-078](../decisions/ADR-078-discussion-sessions-stored-not-understood.md)) |
 
-**Two doors (discussion-first, `docs/roadmap/done/journals-discussion-first.md`):** typed text (`POST /journals/start`) opens an open, user-led **discussion** for both tiers (`run_discussion`, companion voice, no analysis template); files/audio (`POST /journals/upload`, `POST /journals/folder-process`) run the **DNWF** processing path. The Scribe → Thought-Partner → What-Is-Related staging lives on the file/audio door only, not on typed text.
+### Current UI Navigation Note
 
-**Persistence (ADR-073 + ADR-078, opt-in):** Journals are private on **two independent axes** — *understanding* (does it feed SKUEL's model of you? **never**, for any chat, saved or not — the vault doorway is the only channel in) and *persistence* (is it stored at all? **not by default** — a chat is ephemeral until the user explicitly saves it). The **file/audio door** is fully **zero-persistence** — it writes the processed output to the user's own `je_out/` folder (see §7), writing nothing to Neo4j. Every discussion (both doors) is **ephemeral by default** (ADR-078 §5, founder realignment 2026-07-13): its memory lives in a client-side transcript accumulator that dies on reload, and it reaches the **owner-private `:ConversationSession` + turns** store **only when the user explicitly presses *Save this chat*** (`POST /journals/save`) — there is no auto-save. The store is **understanding-agnostic**: even a *saved* chat writes **nothing** to the understanding channel (no `UserEntry`, no embeddings, no search/context), so ADR-073's understanding wall (§2) holds intact. Saved discussions are revisitable/continuable via `/journals/discussion/{id}`; the user still keeps whatever they copy or download. **Both doors share one ephemeral substrate** (a structured `transcript_json` accumulator): the typed door opens on the entry→reply pair, the file/audio + DNWF doors open on the source→output pair (the file text/transcript as the user turn, the compiled `_out.md`/Stage-3 output as the assistant turn) — both then expose the identical *Save this chat*. (There is no separate flat accumulator; it was removed with P3 PR2.) Audio transcription is synchronous and file-based (decision A). Periodic notes remain a deliberate stored feature.
+In the live navigation chrome today, **two sidebars carry a row labeled `Journal`** (same `book-open` icon):
+- **Tasks+ sidebar → `Journal`** ([`ui/activities/nav.py`](../../ui/activities/nav.py)) opens **Periodic Notes** (`GET /journals/daily`), rendered inside the Tasks+ activity sidebar alongside Tasks, Goals, Habits, Events, Principles, and Choices.
+- **Submissions sidebar → `Journal`** ([`ui/workbench/nav.py`](../../ui/workbench/nav.py)) opens **Audio / File Upload** (`GET /submissions/journal`), rendered inside the Submissions sidebar alongside Sync, Submit, History, and Knowledge.
+- The **optional AI reflection workshop** (`GET /journals`) renders a 3-column standalone layout (`JournalsLandingPage` in `ui/journals/chat_page.py`, including a compact upload panel on the right) and is currently reached by direct URL rather than a top-bar or sidebar link.
 
-**Intelligence tier:** Journals requires `INTELLIGENCE_TIER=full`. All AI endpoints (`/journals/start`, `/journals/follow-up`, `/journals/stage1`, `/journals/stage2`, `/journals/stage3`) return an error fragment under `INTELLIGENCE_TIER=core`.
+### How Periodic Notes Work (Core Capture #1)
+
+Periodic notes cover five nested cadences (`PERIODIC_NOTE_KINDS`: `daily`, `weekly`, `monthly`, `quarterly`, `yearly`) identified by deterministic UIDs (`periodic_note_uid(kind, user_uid, period_key)`) and `metadata["entry_kind"]` / `metadata["period_key"]`:
+- **In-app creation (`ensure_periodic_note`):** opening `/journals/daily` (or any period link in the right-hand period navigator or calendar) finds or creates a `UserEntry` stub with `Pipeline.NONE`. Editing and saving via `POST /journals/{entry_uid}/note` updates the note text without changing its pipeline or running activity extraction. In-app stubs carry no `vault_file_path`, so they are not outbound task-round-trip candidates.
+- **Vault-synced periodic notes:** authoring a note in Obsidian under `periodic_notes/` with `pipeline: extract_activities` and syncing via `/submissions/sync` creates/updates the `UserEntry` with `vault_file_path` stamped, parses checkbox / `@context(...)` lines into real Activity nodes (`EXTRACTED_FROM` provenance; see [DSL_USAGE_GUIDE.md](../dsl/DSL_USAGE_GUIDE.md)), and embeds/grounds the note to published `Ku`s/`PathStep`s unless `private: true`. Saving edits in-app preserves its `extract_activities` pipeline and refreshes its embedding (unless `private: true`).
+
+### How Audio / File Transcription Works (Core Capture #2)
+
+Audio and file processing (`POST /journals/upload`, `POST /journals/folder-process`) is a **zero-persistence workshop** ([ADR-073](../decisions/ADR-073-journals-zero-persistence-vault-memory.md)). Both `/submissions/journal` and the compact right panel on `/journals` post to `POST /journals/upload` with a `ProcessingMode` (`transcribe_only`, `transcribe_and_instructions`, `instructions_only`). `JournalBatchService` transcribes audio via Deepgram and/or compiles text via LLM in memory, writing the flat deliverable to `je_out/{stem}.txt` or `je_out/{stem}_out.md` — never creating a `UserEntry`. From there, the user refines what matters and moves it into a vault doorway folder if they want SKUEL to retain it.
+
+### How the Optional AI Reflection Workshop Works (Layered on Top)
+
+The `/journals` workshop is SKUEL's second AI companion surface alongside Askesis — secondary to the two core capture forms above, and optional for everyday journaling:
+
+- **Access:** Any authenticated user. No LearningPath enrollment required (unlike Askesis, which is gated on an active PathStep or LP enrollment and driven by the curriculum graph + ZPD).
+- **Two workshop doors (discussion-first, `docs/roadmap/done/journals-discussion-first.md`):** typed text (`POST /journals/start`) opens an open, user-led **discussion** for both tiers (`run_discussion`, companion voice, no analysis template); files/audio (`POST /journals/upload`, `POST /journals/folder-process`) run the **DNWF** processing path (Scribe → Thought-Partner → What-Is-Related staging lives on the file/audio door only, not on typed text).
+- **Persistence & Privacy ([ADR-073](../decisions/ADR-073-journals-zero-persistence-vault-memory.md) + [ADR-078](../decisions/ADR-078-discussion-sessions-stored-not-understood.md)):** Private on **two independent axes** — *understanding* (never feeds SKUEL's model of you, saved or not; the vault doorway is the only channel in) and *persistence* (ephemeral by default in a client-side `transcript_json` accumulator; reaches owner-private `:ConversationSession` + turns only when the user clicks *Save this chat* via `POST /journals/save`, with no auto-save). Both workshop doors share the `transcript_json` substrate (typed opens on entry→reply; file/audio + DNWF open on source→output). Saved discussions are revisitable/continuable at `/journals/discussion/{session_id}`.
+- **Intelligence tier & AI gating:** AI reflection and LLM-processing endpoints (`/journals/start`, `/journals/follow-up`, `/journals/stage1`, `/journals/stage2`, `/journals/stage3`) require `INTELLIGENCE_TIER=full` and return an error fragment under `INTELLIGENCE_TIER=core`. File/audio uploads (`POST /journals/upload`, `POST /journals/folder-process`) sit behind the per-user AI subscription gate (`_load_ai_gated_user`), since every mode invokes external Deepgram and/or LLM APIs. Periodic note viewing and editing (`/journals/daily`, `/journals/{entry_uid}`, `POST /journals/{entry_uid}/note`) require neither `INTELLIGENCE_TIER=full` nor an AI subscription.
+
+Sections 2–6 below detail the optional AI reflection workshop and batch processing layer.
 
 ---
 
-## 2. The Guidance Model
+## 2. Optional AI Workshop — Guidance Model
 
 The two AI companion systems operate on structurally parallel but distinct guidance models:
 
@@ -224,4 +250,6 @@ class JournalInsight:
 | `core/services/journal/journal_service.py` | Service implementation, context summary building |
 | `core/services/journal/instruction_loader.py` | Prompt composition, file loading, discussion/follow-up floor + override home (ADR-081) |
 | `adapters/inbound/journals_routes.py` | Route layer, FOUNDER tier enforcement |
+| `adapters/inbound/user_entry_ui.py` | Submissions sidebar Journal upload page (`GET /submissions/journal`) and legacy entry download (`GET /submit/journals/{uid}/download`) |
+| `ui/activities/nav.py`, `ui/workbench/nav.py` | Sidebar doors: Tasks+ → `Journal` (`/journals/daily`, periodic notes) and Submissions → `Journal` (`/submissions/journal`, audio/file upload) |
 | `core/services/journal/journal_batch_service.py` | `JournalBatchService` — the zero-persistence je_in/upload → je_out batch engine (transcribe, LLM compile, exemplar injection, output naming) |

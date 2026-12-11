@@ -1,6 +1,6 @@
 ---
 title: Core Architecture Map — SKUEL in Plain English
-updated: 2026-12-10
+updated: 2026-12-11
 status: current
 category: architecture
 tags:
@@ -85,12 +85,12 @@ Conceptually, SKUEL has **seven Activity Domains** covering a person's lived pra
 
 #### How Activities enter the graph
 - **The 6 structured Activity Domains** (`Task`, `Goal`, `Habit`, `Event`, `Choice`, `Principle`) share common service, route, and ownership infrastructure (`UserOwnedEntity`). A user creates them directly in the UI, syncs structured activity files (`type: task`, `type: goal`, etc.) directly from a personal vault (refused by the content vault), extracts them from vault-ingested notes configured with `pipeline: extract_activities` via checkboxes / `@context(...)` lines, or receives spawned instances when engaging a Learning Step's **Activity Templates** (`TaskTemplate`, `GoalTemplate`, `HabitTemplate`, `EventTemplate`, `ChoiceTemplate`, `PrincipleTemplate` — stamped with `source_path_step_uid`).
-- **Journals (7th Activity Domain)** is an intentionally open, flexible capture domain: a means to capture information that is often later refined, re-categorized, reformatted, or reconstructed. In current code, Journals operates across **three interactive/capture paths**:
-  - **Periodic notes** (`/journals/daily` — daily, weekly, monthly, quarterly, yearly): stored in Neo4j as `UserEntry` nodes identified by `metadata["entry_kind"]`. Opening `/journals/daily` creates a new note with `pipeline=none` when none exists yet; saving in-app updates text without changing the existing pipeline or running activity extraction (an already-synced non-private `extract_activities` note keeps its pipeline and can still refresh its embedding on save). Vault-ingested periodic notes configured with `pipeline: extract_activities` parse checkboxes and `@context(...)` lines into real Activity nodes with `EXTRACTED_FROM` provenance.
-  - **Typed journal discussions** (`/journals` → `POST /journals/start`): open, user-led AI reflection sessions that stay ephemeral in the browser until the user explicitly saves them as an owner-private `:ConversationSession` (never written into `UserEntry` or the understanding channel, [ADR-078](../decisions/ADR-078-discussion-sessions-stored-not-understood.md)).
-  - **Audio / file journal transcription** (`/submissions/journal`): zero-persistence processing (`ProcessingMode`, [ADR-073](../decisions/ADR-073-journals-zero-persistence-vault-memory.md)) that transcribes and structures uploaded files to disk (`je_out/`) without storing a `UserEntry` in Neo4j, with optional saved discussions (`:ConversationSession`).
+- **Journals (7th Activity Domain)** is an intentionally open, flexible capture domain: a means to capture information that is often later refined, re-categorized, reformatted, or reconstructed. In current code, Journals has **two core capture forms** plus **one optional AI reflection workshop** layered on top:
+  - **Periodic notes** *(Core capture — Tasks+ sidebar → Journal, `/journals/daily`)*: daily, weekly, monthly, quarterly, and yearly notes stored in Neo4j as `UserEntry` nodes identified by `metadata["entry_kind"]`. Opening `/journals/daily` creates a new note with `pipeline=none` when none exists yet; saving in-app updates text without changing the existing pipeline or running activity extraction (an already-synced non-private `extract_activities` note keeps its pipeline and can still refresh its embedding on save). Vault-ingested periodic notes configured with `pipeline: extract_activities` parse checkboxes and `@context(...)` lines into real Activity nodes with `EXTRACTED_FROM` provenance.
+  - **Audio / file journal transcription** *(Core capture — Submissions sidebar → Journal, `/submissions/journal`, and `/journals` upload panel → `POST /journals/upload`)*: zero-persistence processing (`ProcessingMode`, [ADR-073](../decisions/ADR-073-journals-zero-persistence-vault-memory.md)) that transcribes and structures uploaded files flat into local `je_out/` without storing a `UserEntry` in Neo4j.
+  - **AI reflection discussions** *(Optional workshop — `/journals`, direct URL → `POST /journals/start`)*: open, user-led AI reflection sessions layered on top of core capture; ephemeral in the browser until the user explicitly saves them as an owner-private `:ConversationSession` (never written into `UserEntry` or the understanding channel, [ADR-078](../decisions/ADR-078-discussion-sessions-stored-not-understood.md)).
 
-See [JOURNALS_DOMAIN_ARCHITECTURE.md](JOURNALS_DOMAIN_ARCHITECTURE.md) and [DSL_USAGE_GUIDE.md](../dsl/DSL_USAGE_GUIDE.md). *(Reconciling Journals and `UserEntry` under [ADR-054](../decisions/ADR-054-user-entry-unified-submissions.md) is an explicit future revisit.)*
+See [JOURNALS_DOMAIN_ARCHITECTURE.md](JOURNALS_DOMAIN_ARCHITECTURE.md), [DSL_USAGE_GUIDE.md](../dsl/DSL_USAGE_GUIDE.md), and [ADR-054 § Journals Storage Clarification](../decisions/ADR-054-user-entry-unified-submissions.md#journals-storage-clarification-2026-12-11).
 
 ---
 
@@ -179,7 +179,7 @@ Use this table whenever plain-English discussion meets code identifiers:
 | Exercise Submission | `UserEntry` (`EntityType.USER_ENTRY`) identified by `FULFILLS_EXERCISE` edge or `turn_in_exercise_uid` snapshot (which survives exercise deletion) |
 | Exercise Report | `EntryReport` (`EntityType.ENTRY_REPORT`) with `REPORT_FOR` edge |
 | Activity assigned by a Learning Step | `{Task,Goal,Habit,Event,Choice,Principle}Template` → spawns Activity with `source_path_step_uid` |
-| Journals (7th Activity Domain) | Periodic notes (`UserEntry` + `metadata["entry_kind"]`, `/journals/daily`), typed discussions (`POST /journals/start`, ephemeral until saved to `:ConversationSession`), and zero-persistence audio/file processing (`ProcessingMode`, `/submissions/journal`) |
+| Journals (7th Activity Domain) | Core capture: Periodic notes (`UserEntry` + `metadata["entry_kind"]`, `/journals/daily`) and zero-persistence audio/file transcription (`ProcessingMode`, `/submissions/journal` → `je_out/`); Optional workshop: AI reflection discussions (`/journals`, ephemeral until saved to `:ConversationSession`) |
 | Sharing & Feedback Requests | `UnifiedSharingService`, `EntrySharingService`, `/profile/shared`, `/groups` |
 
 ---
