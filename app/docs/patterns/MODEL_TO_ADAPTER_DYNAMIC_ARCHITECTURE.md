@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-12-08
+updated: 2026-12-11
 category: patterns
 related_skills: []
 related_docs:
@@ -671,6 +671,16 @@ field and reason, through `safe_backend_operation`); the vault door refuses the 
 that holds it, against its field, and writes the rest of the batch
 (`IngestionResult.unstorable_by_uid`); a file's relationship-config keys are edge sources,
 set aside before the check, and the embedding writer's properties are dropped first.
+
+A field a model carries but its node does not hold declares a non-stored role where it
+is declared — `metadata=CREATE_INPUT_META` (a create-time edge input), `PROJECTION_META`
+(a read-time projection) or `EDGE_CARRIER_META` (both), `core/models/field_storage.py` —
+and both writers leave it out, per class: `EntryReport.subject_uid` is a projection of
+its `REPORT_FOR` edge while `ActivityReport.subject_uid` is stored. The role governs the
+writers only. A read builds every field from the row its statement returns, which is how
+a projection reaches the model; a node that holds such a property is read with it. A
+non-stored field has a default, since no node supplies it
+(`/docs/architecture/CROSS_DOMAIN_UID_PATTERNS.md`).
 
 Raw-Cypher writers are outside the gate; each takes a typed value. Some of what they
 write is **node state** — a property the class does not declare because only the

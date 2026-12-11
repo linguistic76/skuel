@@ -1,7 +1,7 @@
 ---
 title: Tasks Domain
 created: 2025-12-04
-updated: 2026-11-29
+updated: 2026-12-11
 status: current
 category: domains
 tags:
@@ -113,8 +113,8 @@ Also handles: duration calibration (EMA on User node), cascade impact analysis a
 | `priority` | `Priority` | Low, Medium, High, Urgent (indexed) |
 | `project` | `str?` | Project grouping |
 | `tags` | `tuple[str, ...]` | Tags for categorization |
-| `parent_uid` | `str?` | Parent task UID. NOT a node property — an *edge carrier*: `RELATIONSHIP_SKIP_FIELDS` drops it and `TasksCoreService.create` writes `(parent)-[:HAS_SUBTASK]->(task)` from it, for both create doors |
-| `contributes_to_goal_uids` | `tuple[str, ...]` | Create-only input: the goals this task contributes to. Never a node property (`RELATIONSHIP_SKIP_FIELDS`) — the create primitive (`TasksCoreService._write_link_edges`) writes one `(task)-[:CONTRIBUTES_TO_GOAL]->(goal)` edge per uid, each admitted like every other link (goal must exist, be the caller's, be a Goal). The edges are the one record; the update request's `contributes_to_goal_uids` replaces the set (`[]` clears it, absent leaves it), and the vault authors it as `connections.contributes_to_goal` |
+| `parent_uid` | `str?` | Parent task UID. NOT a node property — a create-only edge input (`FieldStorage.CREATE_INPUT`): the mapper leaves it out and `TasksCoreService.create` writes `(parent)-[:HAS_SUBTASK]->(task)` from it, for both create doors |
+| `contributes_to_goal_uids` | `tuple[str, ...]` | Create-only input: the goals this task contributes to. Never a node property (`FieldStorage.CREATE_INPUT`) — the create primitive (`TasksCoreService._write_link_edges`) writes one `(task)-[:CONTRIBUTES_TO_GOAL]->(goal)` edge per uid, each admitted like every other link (goal must exist, be the caller's, be a Goal). The edges are the one record; the update request's `contributes_to_goal_uids` replaces the set (`[]` clears it, absent leaves it), and the vault authors it as `connections.contributes_to_goal` |
 | `contributes_to_goal_uid` | `str?` | Derived at read, never persisted: one of the task's goals (an active one preferred), projected by `enrich_with_goal_links` for the in-memory scorers |
 | `recurrence_pattern` | `RecurrencePattern?` | Daily, Weekly, etc. |
 
@@ -126,7 +126,7 @@ Also handles: duration calibration (EMA on User node), cascade impact analysis a
 |-----|--------------|--------|-------------|
 | `knowledge` | `APPLIES_KNOWLEDGE` | Ku | Knowledge applied in this task: the owner's links, and the ones Ku grounding inferred (`inferred: true`, see below) |
 | `prerequisite_knowledge` | `REQUIRES_KNOWLEDGE` | Ku | Knowledge required before starting |
-| `principles` | `ALIGNED_WITH_PRINCIPLE` | Principle | Principles this task is aligned with. Task create's `aligned_principle_uids` writes one edge per uid; the update request's `aligned_principle_uids` replaces the set (`[]` clears it, absent leaves it), each new edge admitted as at create (the principle must exist, be owned by the task's owner or by nobody, and be a Principle). Never a node property (`RELATIONSHIP_SKIP_FIELDS`); the principle reads the edge as `aligned_tasks` |
+| `principles` | `ALIGNED_WITH_PRINCIPLE` | Principle | Principles this task is aligned with. Task create's `aligned_principle_uids` writes one edge per uid; the update request's `aligned_principle_uids` replaces the set (`[]` clears it, absent leaves it), each new edge admitted as at create (the principle must exist, be owned by the task's owner or by nobody, and be a Principle). Never a node property (it names no `Task` field, so the mapper's writers refuse it); the principle reads the edge as `aligned_tasks` |
 | `enables` | `ENABLES_TASK` | Task | Tasks this enables |
 | `triggers` | `TRIGGERS_ON_COMPLETION` | Task | Tasks triggered when complete |
 | `unlocks_knowledge` | `UNLOCKS_KNOWLEDGE` | Ku | Knowledge unlocked by completion |

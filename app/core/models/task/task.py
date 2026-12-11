@@ -307,8 +307,8 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
         ride on the Task — ``parent_uid`` and ``reinforces_habit_uid`` — because the
         ENTITY door (``service.create(entity)``, where the generated CRUD route entered
         before it was bound to ``create_task``) has no request, so a link the entity
-        cannot carry is a link that door can never write. The mapper's
-        RELATIONSHIP_SKIP_FIELDS keeps both out of the node; ``TasksCoreService.create``
+        cannot carry is a link that door can never write. Each field's declared
+        ``FieldStorage`` role keeps it out of the node; ``TasksCoreService.create``
         turns them into HAS_SUBTASK and REINFORCES_HABIT. The list-typed fields
         (``applies_knowledge_uids``, ``prerequisite_knowledge_uids``) reach no Task field
         and stay request-only.

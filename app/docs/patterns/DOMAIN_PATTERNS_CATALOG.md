@@ -232,10 +232,10 @@ class TaskDTO:
     # Single UID fields (stored as properties)
     source_path_step_uid: str | None = None
     # NOT a property: a task's goals are (Task)-[:CONTRIBUTES_TO_GOAL]->(Goal) edges.
-    # NOT a property: reinforces_habit_uid is in RELATIONSHIP_SKIP_FIELDS — the
+    # NOT a property: reinforces_habit_uid is an edge carrier — the
     # (Task)-[:REINFORCES_HABIT]->(Habit) edge owns it. It rides on the entity only
     # so the create path can write that edge. See CROSS_DOMAIN_UID_PATTERNS.md.
-    reinforces_habit_uid: str | None = None
+    reinforces_habit_uid: str | None = field(default=None, metadata=EDGE_CARRIER_META)
 
     # Metadata
     created_at: datetime = field(default_factory=datetime.now)

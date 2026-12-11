@@ -19,8 +19,8 @@ Every cross-domain UID field on an entity falls into exactly one of three catego
 | Category | Storage | Populated | Authority |
 |----------|---------|-----------|-----------|
 | **Structural anchor** | Persisted node property (via DTO) | At creation time | Property IS the source of truth |
-| **Enrichment link** | Never a property — `DERIVED FROM EDGE` + skip-set | At read time (batch enrich step) | Graph edge is the source of truth |
-| **Edge carrier** | Never a property — skip-set | Set on the entity at CREATE, read back from the edge | Graph edge is the source of truth |
+| **Enrichment link** | Never a property — `FieldStorage.PROJECTION` | At read time (batch enrich step) | Graph edge is the source of truth |
+| **Edge carrier** | Never a property — `FieldStorage.EDGE_CARRIER` (`CREATE_INPUT` if create-only) | Set on the entity at CREATE, read back from the edge | Graph edge is the source of truth |
 
 **Structural anchor** — the UID encodes a permanent relationship the entity *is defined by*: hierarchy membership, spawn-time origin, scheduling appointment. It must survive restarts, queries, and graph traversal without a round-trip to read an edge.
 
@@ -50,7 +50,7 @@ Confusing the two produces either stale denormalized data (writing what should b
 | Choice | `source_path_step_uid` | CHOICE → PS | Spawn-time PS origin |
 | Principle | `source_path_step_uid` | PRINCIPLE → PS | Spawn-time PS origin |
 
-### Enrichment links (DERIVED FROM EDGE — never persisted)
+### Enrichment links (projected from an edge — never persisted)
 
 | Domain | Field | Graph edge | Populated by |
 |--------|-------|-----------|-------------|
@@ -147,4 +147,4 @@ Before adding a field, decide:
 4. **Is this a many-to-many relationship with metadata?** → pure graph edge, no UID field at all. A list-typed request field can only take this shape: it reaches no model field, so the generated route cannot carry it and the request door owns it alone.
 5. **Is this a structural anchor (1) that graph readers ALSO traverse?** → dual-write: the property AND the edge, on every door (both create doors, the update path, the vault preparer), the edge admitted through the same guard as (3). State the invariant once at the write site — *property == edge target, wherever both exist* — and clear the property when the edge is refused, so the two halves never disagree. `Exercise.path_step_uid` + `HAS_EXERCISE`. Two writers that each land one half is the defect this shape exists to prevent.
 
-A field that is "sometimes persisted and sometimes derived" is a design error — pick one. Declaring `FieldStorage` metadata directly on the dataclass field (`PROJECTION_META`, `CREATE_INPUT_META`, `EDGE_CARRIER_META`) makes (2) and (3) enforceable per class rather than relying on global name lists. (`RELATIONSHIP_SKIP_FIELDS` in `adapters/persistence/neo4j/neo4j_mapper.py` is reserved for edge-source keys that appear only in raw dicts/vault payloads and are not fields on any `Entity` dataclass.)
+A field that is "sometimes persisted and sometimes derived" is a design error — pick one. Declaring `FieldStorage` metadata directly on the dataclass field (`PROJECTION_META`, `CREATE_INPUT_META`, `EDGE_CARRIER_META`) makes (2) and (3) enforceable per class: the mapper's writers leave a non-stored field out of every node and patch. A key that names no field of the node's class is no concern of the role — the writers refuse it (`UnknownFieldError`), and a vault file's edge sources are its relationship-config keys, set aside before the node is written.

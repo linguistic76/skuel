@@ -9,7 +9,7 @@ was never the interesting half of this bug.
 What was broken (measured 2026-08-06, route door)
 --------------------------------------------------
 ``reinforces_habit_uid``  The route converter set it on the ``Event``, the mapper dropped
-                          it (#967 put it in RELATIONSHIP_SKIP_FIELDS), and nothing on
+                          it (it is no node property), and nothing on
                           that path wrote the REINFORCES_HABIT edge — only
                           ``create_event`` did. So ``POST /api/events/create`` dropped
                           the link cleanly instead of messily: no junk property anymore,

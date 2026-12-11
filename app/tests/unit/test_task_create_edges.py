@@ -12,9 +12,8 @@ suite closes them.
 WHAT WAS DROPPED (measured 2026-08-05, both doors, before this change)
 ----------------------------------------------------------------------
 ``parent_uid``
-    ``ConversionServiceV2.task_create_to_pure`` set it on the ``Task``, and the mapper's
-    RELATIONSHIP_SKIP_FIELDS then dropped it — correctly, because the hierarchy belongs in
-    the graph. But nothing on the route path wrote the edge either: only ``create_task``
+    ``ConversionServiceV2.task_create_to_pure`` set it on the ``Task``, and the mapper
+    then dropped it — correctly, because the hierarchy belongs in the graph. But nothing on the route path wrote the edge either: only ``create_task``
     called ``create_subtask_relationship``. So a subtask created through
     ``POST /api/tasks/create`` had no parent in the property AND no parent in the graph.
     It was invisible to ``get_subtasks`` / ``get_parent_task`` / ``get_task_hierarchy``
@@ -379,7 +378,7 @@ class TestTaskHierarchyEdgeIsWritten:
         assert result.is_ok, f"create failed: {result.error}"
         assert backend.hierarchy, (
             "no HAS_SUBTASK edge was written by the generated CRUD route — parent_uid is "
-            "dropped by RELATIONSHIP_SKIP_FIELDS, so this task has no parent anywhere"
+            "no node property (FieldStorage.CREATE_INPUT), so this task has no parent anywhere"
         )
         parent_uid, child_uid, _props = backend.hierarchy[0]
         assert parent_uid == PARENT_TASK
@@ -530,7 +529,7 @@ class TestTaskHabitEdgeIsWritten:
             "and it contradicts the model's own DERIVED FROM EDGE contract"
         )
 
-    async def test_the_skip_set_is_what_enforces_it(self) -> None:
+    async def test_the_declared_role_is_what_enforces_it(self) -> None:
         """Pin the mechanism, not just the outcome: the field declares FieldStorage.EDGE_CARRIER
         on Task so every serialization path inherits the guarantee."""
         assert "reinforces_habit_uid" in fields_with_storage(Task, FieldStorage.EDGE_CARRIER)
@@ -586,10 +585,9 @@ class TestTaskHabitEdgeIsWritten:
 
 
 class TestEventHabitUidIsNotAProperty:
-    """``Event`` carries the same field name with the same DERIVED FROM EDGE contract, and
-    ``POST /api/events/create`` had the identical property leak. Adding the field to
-    RELATIONSHIP_SKIP_FIELDS fixes both — this pins the second one, since a skip-set entry
-    is global and its blast radius is the census, not the domain that motivated it.
+    """``Event`` carries the same field name under the same contract — an edge carrier
+    (``FieldStorage.EDGE_CARRIER``), never a node property. The role is declared per
+    class, so this pins Event's own declaration.
 
     The Events ROUTE door has since been wired to write the edge too — its create
     primitive mirrors Tasks' (``EventsCoreService._write_link_edges``), covered by
@@ -612,11 +610,11 @@ class TestEventHabitUidIsNotAProperty:
         )
 
     def test_only_task_and_event_carry_the_field(self) -> None:
-        """The census that licensed the skip-set entry, as an assertion.
+        """The census of every dataclass that carries the field, as an assertion.
 
-        A skip-set entry is keyed on the NAME, so it reaches every dataclass with that
-        field. Both are documented DERIVED FROM EDGE, so both want the entry — but a
-        third, persisted, carrier would have made this change silently lossy.
+        The role is declared per class (``FieldStorage.EDGE_CARRIER`` on Task and on
+        Event), so a third model carrying the name would store it as a node property
+        unless it declared the role too.
         """
         import importlib
         import inspect

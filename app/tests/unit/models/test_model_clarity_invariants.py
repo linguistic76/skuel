@@ -17,11 +17,7 @@ import pytest
 from fasthtml.common import to_xml
 
 from adapters.external.llm.dsl_bridge_factory import create_llm_dsl_bridge
-from adapters.persistence.neo4j.neo4j_mapper import (
-    RELATIONSHIP_SKIP_FIELDS,
-    to_neo4j_node,
-    to_neo4j_patch,
-)
+from adapters.persistence.neo4j.neo4j_mapper import to_neo4j_node, to_neo4j_patch
 from core import models as models_pkg
 from core.config.unified_config import AskesisConfig
 from core.constants import LLMDefaults
@@ -412,16 +408,36 @@ def test_field_storage_roles_live_on_models_and_drive_neo4j_mapper() -> None:
     assert fields_with_storage(EntryReport, FieldStorage.PROJECTION) == frozenset({"subject_uid"})
     assert non_stored_fields(ActivityReport) == frozenset()
 
-    # No Entity dataclass field overlaps with RELATIONSHIP_SKIP_FIELDS (One Path Forward)
-    overlaps = [
-        f"{cls.__name__}.{f.name}"
-        for cls in entity_types.ENTITY_TYPE_CLASS_MAP.values()
-        for f in dataclasses.fields(cls)
-        if f.name in RELATIONSHIP_SKIP_FIELDS
+    # Every other Entity class stores all its fields: a declaration anywhere else in
+    # the hierarchy is an edit to this census.
+    entity_classes: list[type[Entity]] = [
+        Entity,
+        UserOwnedEntity,
+        Curriculum,
+        *entity_types.ENTITY_TYPE_CLASS_MAP.values(),
     ]
-    assert overlaps == [], (
-        f"Entity fields should use FieldStorage metadata, not skip set: {overlaps}"
-    )
+    assert {cls.__name__ for cls in entity_classes if non_stored_fields(cls)} == {
+        "Task",
+        "Event",
+        "Habit",
+        "EntryReport",
+    }
+    for cls in entity_classes:
+        for dc_field in dataclasses.fields(cls):
+            role = field_storage(dc_field)
+            # A field keeps the role its base declares: a redeclaration without the
+            # metadata would store what the base keeps off the node.
+            for base in cls.__mro__[1:]:
+                inherited = getattr(base, "__dataclass_fields__", {}).get(dc_field.name)
+                assert inherited is None or field_storage(inherited) is role, (
+                    f"{cls.__name__}.{dc_field.name} is {role}, {base.__name__}'s is "
+                    f"{field_storage(inherited)}"
+                )
+            # No node holds a non-stored field, so a read builds it from its default.
+            assert role is FieldStorage.STORED or (
+                dc_field.default is not dataclasses.MISSING
+                or dc_field.default_factory is not dataclasses.MISSING
+            ), f"{cls.__name__}.{dc_field.name} is {role} and has no default"
 
     # Mapper enforces FieldStorage per class on both whole-model writes and patches
     task = Task(
