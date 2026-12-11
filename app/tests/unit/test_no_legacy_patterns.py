@@ -351,7 +351,7 @@ def _find_fmt_suppressed_except_lines(source: str, *, filename: str = "core/prob
     if not headers:
         return []
 
-    mutated = source.splitlines(keepends=True)
+    mutated = io.StringIO(source).readlines()
     for _start_line, colon_line, colon_col in reversed(headers):
         idx = colon_line - 1
         line = mutated[idx]
@@ -362,11 +362,11 @@ def _find_fmt_suppressed_except_lines(source: str, *, filename: str = "core/prob
         input="".join(mutated),
         cwd=APP_ROOT,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     ).stdout
 
-    fmt_lines = formatted.splitlines()
+    fmt_lines = io.StringIO(formatted).readlines()
     fmt_headers = _find_except_header_colons(formatted)
     assert len(fmt_headers) == len(headers), (
         f"Ruff format changed except-handler count in {filename}: {len(headers)} -> {len(fmt_headers)}"
@@ -383,14 +383,18 @@ def _iter_tracked_python_files() -> list[pathlib.Path]:
     """Return all git-tracked Python files under app/, ignoring inherited repo-location overrides."""
     env = {key: value for key, value in os.environ.items() if key not in _GIT_LOCATION_VARS}
     out = subprocess.run(
-        ["git", "ls-files", "-z", "--", "*.py"],
+        ["git", "ls-files", "-z"],
         cwd=APP_ROOT,
         env=env,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     ).stdout
-    return [path for rel in out.split("\0") if rel and (path := APP_ROOT / rel).is_file()]
+    return [
+        path
+        for rel in out.split("\0")
+        if rel.endswith(".py") and (path := APP_ROOT / rel).is_file()
+    ]
 
 
 class TestPython314ExceptConsistency:
@@ -525,6 +529,16 @@ class TestPython314ExceptConsistency:
                 "try:\n    a = 1\nexcept (  # fmt: skip\n    ValueError,\n    TypeError,\n):\n    pass\n",
                 [],
             ),
+            (
+                "unicode_line_separator_before_except",
+                'S = "a\u2028b"  # fmt: skip\ntry:\n    a = 1\nexcept (ValueError, TypeError):\n    pass\n',
+                [],
+            ),
+            (
+                "unicode_line_separator_before_suppressed_except",
+                'S = "a\u2028b"\ntry:\n    a = 1\nexcept (ValueError, TypeError):  # fmt: skip\n    pass\n',
+                [4],
+            ),
         ],
     )
     def test_detector_agrees_with_ruff_formatter(
@@ -542,12 +556,12 @@ class TestPython314ExceptConsistency:
                 input=snippet,
                 cwd=APP_ROOT,
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
                 check=True,
             ).stdout
             orig_headers = _find_except_header_colons(snippet)
             raw_headers = _find_except_header_colons(raw_formatted)
-            raw_lines = raw_formatted.splitlines()
+            raw_lines = io.StringIO(raw_formatted).readlines()
             ruff_kept_lines = [
                 orig_start
                 for (orig_start, _cl, _cc), (r_start, _rcl, _rcc) in zip(
