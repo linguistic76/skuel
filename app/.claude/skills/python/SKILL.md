@@ -38,7 +38,7 @@ class TaskCreateRequest(CreateRequestBase):
 
 # Tier 2: Transfer (DTO) - mutable data movement
 # core/models/task/task_dto.py
-@dataclass
+@dataclass(eq=False)  # inherits EntityDTO.__eq__ (same class + uid)
 class TaskDTO(UserOwnedDTO):
     due_date: date | None = None
 
@@ -46,7 +46,7 @@ class TaskDTO(UserOwnedDTO):
 # Tier 3: Core (frozen dataclass) - immutable business logic
 # core/models/task/task.py
 @dataclass(frozen=True, kw_only=True)
-class Task(UserOwnedEntity):
+class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     due_date: date | None = None
 
     def is_overdue(self) -> bool:
@@ -249,17 +249,21 @@ updated = replace(task, status=EntityStatus.ACTIVE)
 ```python
 from dataclasses import dataclass, field
 
-# core/models/entity.py
+# core/models/entity.py (excerpt)
 @dataclass(frozen=True, kw_only=True)
 class Entity:
     uid: EntityUID
     title: str
     tags: tuple[str, ...] = ()  # immutable default
 
+    def __init_subclass__(cls, *, entity_type: EntityType | None = None, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        ...  # registers the leaf for entity_type and derives its field default
+
 
 # core/models/ku/ku.py
 @dataclass(frozen=True, kw_only=True)
-class Ku(Entity):
+class Ku(Entity, entity_type=EntityType.KU):
     aliases: tuple[str, ...] = field(default_factory=tuple)  # alternative names
 ```
 

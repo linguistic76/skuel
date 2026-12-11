@@ -111,7 +111,7 @@ class StubBackend:
     Mirrors ``UniversalNeo4jBackend._create_node``: whatever it receives is serialized
     with ``to_neo4j_node`` and the round-tripped DOMAIN ENTITY is returned via
     ``from_neo4j_node``. That round-trip is load-bearing here: ``reinforces_habit_uid``
-    is a skip-set field, so the persisted event CANNOT carry it — a stub returning the
+    is an edge carrier, so the persisted event CANNOT carry it — a stub returning the
     input unchanged would hide a service reading the habit off the wrong object.
 
     ``trace`` is an ORDERED log of side effects, so the tests can assert SEQUENCE rather

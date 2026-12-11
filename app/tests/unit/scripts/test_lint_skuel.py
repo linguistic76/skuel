@@ -2255,6 +2255,22 @@ class TestSKUEL017:
         violations = lint_content(linter, try_except("except (ValueError, Exception) as e:"))
         assert len(violations) == 1
 
+    @pytest.mark.parametrize(
+        "clause", ["except ValueError, Exception:", "except* ValueError, Exception:"]
+    )
+    def test_exception_inside_unparenthesized_tuple_caught(self, clause: str) -> None:
+        # PEP 758: the form `ruff format` writes for a clause that binds no name.
+        linter = make_linter(["SKUEL017"])
+        violations = lint_content(linter, try_except(clause))
+        assert [v.line_number for v in violations] == [3]
+
+    def test_unparenthesized_tuple_honors_marker(self) -> None:
+        linter = make_linter(["SKUEL017"])
+        violations = lint_content(
+            linter, try_except("except ValueError, Exception:  # safety-net: boundary")
+        )
+        assert len(violations) == 0
+
     def test_bare_colon_except_not_this_rules_territory(self) -> None:
         # `except:` is ruff E722's job.
         linter = make_linter(["SKUEL017"])

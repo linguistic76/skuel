@@ -622,6 +622,8 @@ except LLM_EXCEPTIONS as e:         # → Errors.integration()
 except DATA_CONVERSION_EXCEPTIONS:  # → Errors.validation() or Errors.system()
 ```
 
+**Several types in one clause (Python 3.14, PEP 758):** `except ValueError, TypeError:` when the clause binds no name, `except (ValueError, TypeError) as e:` when it does — `ruff format` writes both, so never add `# fmt: skip` to keep parentheses (`tests/unit/test_no_legacy_patterns.py` fails on it). The comma form catches both types and binds nothing. To add a class to a tuple constant, unpack it — `except (*NEO4J_EXCEPTIONS, ValueError):`; `except NEO4J_EXCEPTIONS, ValueError:` is a tuple inside a tuple and raises `TypeError` when an exception reaches it. Detail: `/docs/patterns/ERROR_HANDLING.md` § Several Types in One Clause.
+
 **Tuples:** `core/utils/exception_types.py` is the list — `NEO4J_EXCEPTIONS`, `LLM_EXCEPTIONS` (= `OPENAI_` + `ANTHROPIC_`), `DEEPGRAM_EXCEPTIONS`, `FILE_IO_EXCEPTIONS`, `PARSING_EXCEPTIONS`, `DATA_CONVERSION_EXCEPTIONS` and `CONFIG_EXCEPTIONS` among them. A vendor tuple is empty when its SDK is not installed.
 
 Bare `except Exception` requires `# intentional-broad:`, `# safety-net:`, or `# skuel-lint: disable=SKUEL017` comment (SKUEL017). ✅ Zero violations — persistence uses `NEO4J_EXCEPTIONS`, boundaries use `# safety-net:`.

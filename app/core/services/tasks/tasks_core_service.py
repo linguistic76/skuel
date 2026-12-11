@@ -329,8 +329,8 @@ class TasksCoreService(
 
         Mirrors ``GoalsCoreService._create_with_hierarchy``, with one difference that
         cost a RED test: Tasks' entity-carried links (``parent_uid``,
-        ``reinforces_habit_uid``, ``contributes_to_goal_uids``) are
-        RELATIONSHIP_SKIP_FIELDS, so they DO NOT SURVIVE THE ROUND-TRIP.
+        ``reinforces_habit_uid``, ``contributes_to_goal_uids``) are declared non-stored
+        (``core/models/field_storage.py``), so they DO NOT SURVIVE THE ROUND-TRIP.
         ``backend.create`` returns ``from_neo4j_node(props, Task)`` over the properties it
         wrote, and the mapper dropped these on the way in — so ``result.value.parent_uid``
         is always None. They are read off the INPUT entity and passed down explicitly.
@@ -381,8 +381,8 @@ class TasksCoreService(
         ``parent_uid`` is a parameter rather than read off ``task`` because the persisted
         task cannot carry it — see ``_create_with_links``.
 
-        ``Task.parent_uid`` reaches no node property at all: the mapper's
-        RELATIONSHIP_SKIP_FIELDS drops it precisely because the hierarchy belongs in the
+        ``Task.parent_uid`` reaches no node property at all: the field is declared
+        ``FieldStorage.CREATE_INPUT`` precisely because the hierarchy belongs in the
         graph. Until this write existed on the shared path, only ``create_task`` created
         the edge — so a subtask created through ``POST /api/tasks/create`` had no parent in
         the property AND no parent in the graph, invisible to every hierarchy reader
@@ -452,8 +452,8 @@ class TasksCoreService(
         - ``Task.reinforces_habit_uid`` → REINFORCES_HABIT — from the ENTITY, so BOTH
           doors write it. Passed in as ``habit_uid`` rather than read off ``task``, which
           cannot carry it once persisted (see ``_create_with_links``). Edge-only: the
-          mapper's RELATIONSHIP_SKIP_FIELDS keeps the uid off the node, and every reader
-          resolves the habit from the edge.
+          field's ``FieldStorage.EDGE_CARRIER`` role keeps the uid off the node, and every
+          reader resolves the habit from the edge.
         - ``Task.contributes_to_goal_uids`` → one CONTRIBUTES_TO_GOAL per goal — from the
           ENTITY too, passed in as ``goal_uids`` for the same reason. Edge-only: every
           reader of a task's goals traverses the edge.

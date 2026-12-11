@@ -4145,9 +4145,9 @@ class SkuelLinter:
     @staticmethod
     def _catches_bare_exception(handler_type: ast.expr | None) -> bool:
         """True if an except clause catches the bare ``Exception`` class —
-        directly (``except Exception``) or inside a tuple
-        (``except (ValueError, Exception)``). ``except:`` (type None) is ruff
-        E722's territory, not this rule's."""
+        directly (``except Exception``) or inside a tuple, parenthesized or not
+        (``except ValueError, Exception:``, ``except (ValueError, Exception) as e:``).
+        ``except:`` (type None) is ruff E722's territory, not this rule's."""
         if isinstance(handler_type, ast.Name):
             return handler_type.id == "Exception"
         if isinstance(handler_type, ast.Tuple):

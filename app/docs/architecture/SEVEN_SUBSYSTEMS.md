@@ -1,6 +1,6 @@
 ---
 title: The 7 Subsystems — SKUEL's Functional Organization
-updated: 2026-12-10
+updated: 2026-12-11
 status: current
 category: architecture
 tags:
@@ -88,7 +88,7 @@ Each cell asks: *Does the MVP need this subsystem in this layer?*
 
 The ✅ and 🟡 cells together describe a shippable product:
 
-**Curriculum layer (authored upstream).** An admin authors Kus and composes them into PathSteps. PathSteps are strung into LearningPaths. Each PathStep exposes Exercises. This is the Ku + Curriculum Domains + Learning Loop spine.
+**Curriculum layer (authored upstream).** Kus are authored in the content vault and composed into PathSteps ([ADR-091](../decisions/ADR-091-one-door-for-curriculum.md)). PathSteps are strung into LearningPaths. Each PathStep exposes Exercises. This is the Ku + Curriculum Domains + Learning Loop spine.
 
 **Action layer (user-authored).** A user records Tasks, Goals, Habits, Events, Choices, and Principles. They enroll in a PathStep, engage with its Exercises, and submit `UserEntry`s. Identity and ownership come from User. If the MVP is teacher-led, Groups gates what the student sees and where entries go.
 
@@ -115,8 +115,8 @@ Neither question is answered here. The matrix above assumes **teacher-led + both
 
 ## Non-Goals
 
-- **Not a code structure.** Subsystems are a mental model; they don't map 1:1 to directories. Activity Domains live under `core/services/{task,goal,habit,...}/`, not under a shared `activity_domains/`.
-- **Not a replacement for EntityType membership.** An entity is still typed by its `EntityType`; subsystem membership is derived, not stored.
+- **Not a code structure.** Subsystems are a mental model; they don't map 1:1 to directories. Activity Domains live under `core/services/{tasks,goals,habits,...}/`, not under a shared `activity_domains/`.
+- **Not a replacement for EntityType membership.** An entity is still typed by its `EntityType`; subsystem membership is derived, not stored — `EntityType.<T>.subsystem()` (its primary subsystem) and `subsystems()` (all of them; two for `Exercise`) in `core/models/enums/entity_enums.py`, held to the table above by `tests/unit/models/test_model_clarity_invariants.py`.
 - **Not a fixed count.** If a new cross-cutting capability appears (e.g. a second Meta-layer system), this doc updates. The number 7 is current, not canonical.
 
 ## See Also

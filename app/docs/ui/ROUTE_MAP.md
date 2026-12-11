@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Route Map
@@ -178,13 +178,14 @@ Nested hub (no sidebar) with 4 HTMX-loaded preview blocks (Needs Review, Revisio
 
 ### `/journals`
 
-Journal domain. The file/audio door is a zero-persistence workshop (ADR-073); the typed **discussion** door persists owner-private `:ConversationSession` + turns for revisit/continue (ADR-078) — understanding-agnostic (no `UserEntry`). Landing at `/journals`. Routes in `adapters/inbound/journals_routes.py`; UI in `ui/journals/__init__.py` + `ui/journals/chat_page.py`.
+Journal domain — the optional AI reflection workshop and the periodic-note pages (the three surfaces: [JOURNALS_DOMAIN_ARCHITECTURE.md](../architecture/JOURNALS_DOMAIN_ARCHITECTURE.md)). The file/audio door is a zero-persistence workshop (ADR-073); a typed **discussion** is ephemeral until the user presses *Save this chat*, which stores an owner-private `:ConversationSession` + turns for revisit/continue (ADR-078) — understanding-agnostic (no `UserEntry`). Landing at `/journals`. Routes in `adapters/inbound/journals_routes.py`; UI in `ui/journals/__init__.py` + `ui/journals/chat_page.py`.
 
-**FOUNDER tier** (`linguistic76`) — full three-stage DNWF. STANDARD tier sees a placeholder.
+**Both tiers** get the typed discussion. **FOUNDER tier** (`User.journal_tier`) adds the three-stage DNWF on the file/audio door and the canon/vault source dials.
 
 **Routes:**
 - `GET  /journals` — tier-aware 3-column landing (collapsible journal sidebar · chat input · upload panel — below `lg` an overlay from the right, opened by the header's Upload button; `BasePage(CUSTOM)`, no Tasks+ sidebar). The sidebar carries the **revisit list** of the user's past discussions (ADR-078, owner-private) plus the "New Journal" reset
-- `POST /journals/start` — open a discussion on typed text (both tiers; companion voice, user leads); returns the response **inline** (`HX-Retarget` `#journal-workspace`) and persists an owner-private `:ConversationSession` + opening turn pair (ADR-078 — revisit/continue) but **no `UserEntry`**, no redirect. FOUNDER source panel (canon-shelf checkboxes + vault toggle) grounds from message one
+- `POST /journals/start` — open a discussion on typed text (both tiers; companion voice, user leads); returns the response **inline** (`HX-Retarget` `#journal-workspace`) and persists **nothing** — the opening pair rides the composer as a client-side `transcript_json` (ADR-078 §5); no `UserEntry`, no redirect. FOUNDER source panel (canon-shelf checkboxes + vault toggle) grounds from message one
+- `POST /journals/save` — *Save this chat*: the one writer of a new discussion — folds the ephemeral `transcript_json` (typed, or an upload result's source→output pair) into an owner-private `:ConversationSession` + turns in one transaction, swaps in the session-backed composer and refreshes the revisit list (`@csrf_protected`)
 - `GET  /journals/discussion/{session_id}` — **continue** an owned discussion: rehydrate `#journal-workspace` from stored turns + restored source selection (404-not-403 on a non-owner)
 - `POST /journals/discussion/{session_id}/delete` — delete an owned discussion (session + all turns); removes the revisit-list row (`@csrf_protected`)
 - `GET  /journals/discussion/{session_id}/export` — download an owned discussion as a markdown transcript (a user-ownable copy, not a vault read-back)
@@ -196,12 +197,12 @@ Journal domain. The file/audio door is a zero-persistence workshop (ADR-073); th
 - `GET  /journals/daily/{date}` · `GET  /journals/weekly/{year}/{week}` · `GET  /journals/monthly/{year}/{month}` · `GET  /journals/quarterly/{year}/{quarter}` · `GET  /journals/yearly/{year}` — find-or-create the period's note (`UserEntryService.ensure_periodic_note` owns the UID scheme), then redirect to it. Declared **above** the `{entry_uid}` catch-all (FastHTML resolves in declaration order); an out-of-range quarter/year degrades to the current one rather than 500ing.
 - `GET  /journals/{entry_uid}` — **periodic-notes-only** (`entry_kind` ∈ `PERIODIC_NOTE_KINDS`: daily, weekly, monthly, quarterly, yearly) → `PeriodicNotePage` inside the **Tasks+ sidebar page** (`render_activity_sidebar_page`, Journal row lit, `max-w-none`): the note editor with the **period navigator** to its right (under it below `lg`) — a ← Calendar link, a mini month grid whose day cells open daily notes and whose leading ISO-week rail opens weekly notes (the same two doors the full month grid carries), and below it a **period rail** — one row per period kind (daily → yearly, the note's own row marked current), each opening that period's note and stepping to its neighbours with ‹ › arrows. The rail is the in-note door to every period; the top-level door is the sidebar's Journal row (the navbar carries no note door). No planning panel — the period's entities are read on the calendar views and Today. A note on a grounded pipeline (`Pipeline.grounds_knowledge`: activity and knowledge notes) shows its knowledge links as chips under the editor ("Knowledge in this note", `EntryKnowledgeChips` from `ui/user_entry/knowledge_notes.py`; a graph read in both tiers; × only on an inferred chip; nothing shown when it has none). Any non-periodic uid → 404 (discussions are served by `/journals/discussion/{session_id}`, not this route).
 - `GET  /journals/je-out/{filename}` — download a flat `je_out/` file (`.md`/`.txt`; single-user-local, path-containment-guarded)
-- `POST /journals/follow-up` — reply to an AI response, keeping the session's canon/vault scope; branches on `session_id` (session-backed reads/appends turns from Neo4j; file/audio doors keep the stateless accumulator) (`@csrf_protected`)
+- `POST /journals/follow-up` — reply to an AI response, keeping the session's canon/vault scope; branches on `session_id` (a saved chat reads/appends its turns in Neo4j; every unsaved discussion — both doors — grows the client-side `transcript_json`) (`@csrf_protected`)
 - `POST /journals/stage1` — Stage 1 Scribe: faithful structural record of the raw entry (FOUNDER file/audio door) (`@csrf_protected`)
 - `POST /journals/stage2` — Stage 2 Thought Partner: evaluative + reflective response across four roles (`@csrf_protected`)
 - `POST /journals/stage3` — Stage 3 What Is Related: proposed graph connections (`@csrf_protected`)
 
-Stages 1–3 and follow-up return HTMX fragments that swap `#journal-workspace` inline on `/journals`. `JournalService` (`core/services/journal/`) reads instruction files from `data/instructions/` and builds stage-specific system prompts. FULL tier only (requires `llm_caller`); returns an error fragment when `INTELLIGENCE_TIER=core`. File/DNWF compiled output is written to the user's own flat `je_out/` folder and surfaced as a download — nothing is persisted to Neo4j (ADR-073). Typed **discussions** persist to the owner-private `ConversationService` store (ADR-078) for revisit/continue — understanding-agnostic (never a `UserEntry`, embedding, or search entry).
+Stages 1–3 and follow-up return HTMX fragments that swap `#journal-workspace` inline on `/journals`. `JournalService` (`core/services/journal/`) reads instruction files from `data/instructions/` and builds stage-specific system prompts. FULL tier only (requires `llm_caller`); returns an error fragment when `INTELLIGENCE_TIER=core`. File/DNWF compiled output is written to the install's flat `je_out/` folder — one per install, shared by every account on it ([JOURNALS_DOMAIN_ARCHITECTURE.md](../architecture/JOURNALS_DOMAIN_ARCHITECTURE.md) §7) — and surfaced as a download — nothing is persisted to Neo4j (ADR-073). A discussion reaches the owner-private `ConversationService` store (ADR-078) only through `POST /journals/save`, for revisit/continue — understanding-agnostic (never a `UserEntry`, embedding, or search entry).
 
 ### `/tasks`, `/goals`
 

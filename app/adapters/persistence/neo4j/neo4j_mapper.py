@@ -147,59 +147,6 @@ def nearest_field_names(key: str, entity_class: type) -> tuple[str, ...]:
     return tuple(difflib.get_close_matches(key, names, n=1, cutoff=0.8))
 
 
-# ============================================================================
-# GRAPH-NATIVE MIGRATION - SKIP RELATIONSHIP KEYS IN RAW DICTS / VAULT PATCHES
-# ============================================================================
-# Dict/vault-patch keys that become graph edges rather than Neo4j node properties.
-# Non-stored dataclass fields declare their persistence role directly on the model
-# via ``core.models.field_storage`` (``FieldStorage.CREATE_INPUT``, ``PROJECTION``,
-# ``EDGE_CARRIER``); this set covers edge-source keys that are not fields on any
-# Entity model.
-RELATIONSHIP_SKIP_FIELDS = {
-    # Knowledge Unit relationships
-    "prerequisites",
-    "enables",
-    "related_to",
-    "prerequisite_uids",
-    "enables_uids",
-    "related_concept_uids",
-    "used_in_step_uids",
-    "featured_in_path_uids",
-    # Learning Path/Step relationships
-    "learning_path_uids",
-    "path_step_uids",
-    "step_uids",
-    "resource_uids",
-    "exercise_uids",
-    "builds_on_uids",
-    "see_also_uids",
-    "applies_to_uids",
-    # Hierarchical relationships (Task.parent_uid is declared FieldStorage.CREATE_INPUT on Task)
-    "child_uids",
-    "children",
-    "parent",
-    # Task/Event/Habit relationships (model-carried link fields declare FieldStorage on the model)
-    "depends_on_uids",
-    "blocks_uids",
-    "blocked_by_uids",
-    "related_task_uids",
-    "related_event_uids",
-    "related_habit_uids",
-    # Goal relationships
-    "supports_goal_uids",
-    "supported_by_uids",
-    "milestone_uids",
-    # A task's principles — (Task)-[:ALIGNED_WITH_PRINCIPLE]->(Principle), written by
-    # task create and update; any other door (a vault frontmatter key) must not land
-    # the uids as a node property no reader consults.
-    "aligned_principle_uids",
-    # Domain relationships
-    "domain_uids",
-    "used_by_uids",
-    "references_uids",
-    "referenced_by_uids",
-}
-
 # Properties the embeddings writer owns — ``EmbeddingsBackend.store_embedding_metadata``
 # is their ONE writer (ADR-074 §8). The first three are also ``Entity`` fields, which
 # ``to_node`` serialises as explicit nulls; under ``SET n += $props`` a null REMOVES
@@ -237,9 +184,10 @@ class Neo4jGenericMapper:
     Replaces thousands of lines of repetitive mapping code with a single
     implementation that uses type introspection.
 
-    Graph-Native Migration:
-    - Relationship fields are skipped during serialization
-    - Relationships stored ONLY as Neo4j edges, not node properties
+    Graph-native: a relationship is a Neo4j edge, never a node property. A field
+    a model carries for one (a create-time edge input, a read-time projection)
+    declares its role on the model (``core/models/field_storage.py``), and no
+    writer serializes it.
     """
 
     @staticmethod
@@ -258,16 +206,16 @@ class Neo4jGenericMapper:
         - Lists/sets to JSON strings
         - None values appropriately
 
-        Skips fields declared non-stored via ``FieldStorage`` metadata on the
-        dataclass, keys in ``extra_skip``, and keys in ``RELATIONSHIP_SKIP_FIELDS``.
+        Skips each field its dataclass declares non-stored (``FieldStorage``
+        metadata) and each name in ``extra_skip``.
 
         Serialization only: ``to_neo4j_node`` is the public writer, which also
         refuses a value its field's type cannot read.
 
         Args:
             entity: Domain entity (a dataclass instance)
-            extra_skip: Additional field names to skip (e.g. non-stored fields of
-                the target ``entity_class``)
+            extra_skip: The non-stored fields of the class the node is read as,
+                where ``entity`` is an instance of another class (a DTO)
 
         Returns:
             Dictionary of Neo4j-compatible properties
@@ -278,12 +226,8 @@ class Neo4jGenericMapper:
         node_data: dict[str, Any] = {}
 
         for field in fields(entity):
-            # Skip non-stored fields (CREATE_INPUT / PROJECTION / EDGE_CARRIER) and edge keys
-            if (
-                field_storage(field) is not FieldStorage.STORED
-                or field.name in extra_skip
-                or field.name in RELATIONSHIP_SKIP_FIELDS
-            ):
+            # A non-stored field (CREATE_INPUT / PROJECTION / EDGE_CARRIER) is no node property
+            if field_storage(field) is not FieldStorage.STORED or field.name in extra_skip:
                 continue
 
             value = getattr(entity, field.name)
@@ -383,7 +327,7 @@ class Neo4jGenericMapper:
 
         Args:
             entity: Dict of entity properties
-            extra_skip: Additional non-stored field names for the target entity class
+            extra_skip: The non-stored fields of the class the node is read as
 
         Returns:
             Dictionary of Neo4j-compatible properties
@@ -391,8 +335,8 @@ class Neo4jGenericMapper:
         node_data: dict[str, Any] = {}
 
         for key, value in entity.items():
-            # Skip non-stored model fields and relationship-only keys
-            if key in extra_skip or key in RELATIONSHIP_SKIP_FIELDS:
+            # A non-stored field is no node property
+            if key in extra_skip:
                 continue
 
             # Explicit null, as in to_node(): null-under-``+=`` retracts the property.
@@ -833,7 +777,8 @@ def to_neo4j_node(
     raises ``UnstorableValueError``, and a property that names no field of
     ``entity_class`` — a model of another class, whose own fields that read never reads
     — raises ``UnknownFieldError``; nothing is written. An enum value is stored as its
-    member's value.
+    member's value. A field ``entity_class`` declares non-stored
+    (``core/models/field_storage.py``) is left out: it is no node property.
 
     Example:
         node_props = to_neo4j_node(task, Task)
@@ -875,6 +820,8 @@ def to_neo4j_patch(
     be absent; on a field that requires a value and has no default it is refused.
     A key that names no field of ``entity_class`` refuses the patch
     (``UnknownFieldError``): stored, it would be a property no read reads.
+    A key that names a field ``entity_class`` declares non-stored
+    (``core/models/field_storage.py``) is left out of the result.
 
     Args:
         changes: The patch, in model types (enums, dates, collections, mappings).

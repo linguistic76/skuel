@@ -167,16 +167,16 @@ def test_ps_resource_uid_list_passes_through_verbatim() -> None:
 
 
 # ============================================================================
-# 4. BATCH ITEM PREPARATION — the #496 skip-field twin
+# 4. BATCH ITEM PREPARATION — edge-source survival
 # ============================================================================
 
 
-def test_batch_items_keep_resource_uids_dropped_by_mapper() -> None:
-    """to_neo4j_node strips RELATIONSHIP_SKIP_FIELDS (``resource_uids`` is in
-    the skip set), but the bulk-upsert Cypher template reads that key off the
-    item to MERGE the CITES_RESOURCE edges. prepare_batch_items must restore
-    it onto the item while keeping it out of _node_props — the exact #496 bug
-    shape (silently-zero edges)."""
+def test_batch_items_keep_resource_uids_off_the_node() -> None:
+    """``resource_uids`` is an edge source, no field of the node's class, and the
+    bulk-upsert Cypher template reads that key off the item to MERGE the
+    CITES_RESOURCE edges. prepare_batch_items must keep it on the item and out
+    of _node_props — an edge source that never reaches the item produces zero
+    edges, silently."""
     from adapters.persistence.neo4j.batch_preparer import prepare_batch_items
 
     rel_config = ENTITY_CONFIGS[EntityType.PATH_STEP].relationship_config
@@ -186,8 +186,8 @@ def test_batch_items_keep_resource_uids_dropped_by_mapper() -> None:
         "uid": "ps.test.step",
         "entity_type": "path_step",
         "title": "Test Step",
-        "resource_uids": ["resource.transcend"],  # in the mapper's skip set
-        "uses_kus": ["ku.test.one"],  # NOT in the skip set (control)
+        "resource_uids": ["resource.transcend"],
+        "uses_kus": ["ku.test.one"],
     }
     [item], refused = prepare_batch_items([entity], PathStep, rel_config=rel_config)
     assert refused == []

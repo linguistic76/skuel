@@ -32,11 +32,11 @@ Adds ~24 fields to Entity:
 
 Hierarchy:
     Entity (~19 fields)
-    ├── Ku(Entity) +5 fields                           ← EntityType.KU (lightweight, no curriculum metadata)
-    └── Curriculum(Entity) +23 fields, ~30 methods     ← BASE CLASS
+    ├── Ku(Entity) +6 fields                           ← EntityType.KU (lightweight, no curriculum metadata)
+    └── Curriculum(Entity) +24 fields, ~30 methods     ← BASE CLASS
         ├── PathStep(Curriculum) +9 fields             ← EntityType.PATH_STEP
         ├── LearningPath(Curriculum) +4 fields
-        └── Exercise(Curriculum) +8 fields
+        └── Exercise(Curriculum) +13 fields
 
 Note: Ku(Entity) and Resource(Entity) are NOT Curriculum subclasses.
 

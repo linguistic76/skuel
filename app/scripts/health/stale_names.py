@@ -61,6 +61,8 @@ SCAN_DIRS = [
 # code + docs are updated, move the entry to the archive comment at the bottom.
 #
 RENAMED: dict[str, str] = {
+    # The default chat model has one name, beside the other model defaults (`core/constants.py`).
+    "DEFAULT_CHAT_MODEL": "LLMDefaults.CHAT_MODEL",
     # Every backend carries the one locked rewrite (`CrudOperations`); no backend has its own.
     "rewrite_choice_under_lock": "rewrite_under_lock",
     # The row carries each taught Ku's title as well as its uid.
@@ -181,6 +183,12 @@ RENAMED: dict[str, str] = {
 # ── Deleted identifiers ──────────────────────────────────────────────────────
 # "deleted_identifier": "explanation / what replaced it"
 DELETED: dict[str, str] = {
+    # A user-authored entry is annotated as UserEntry; a uid is a UserUID or an EntityUID.
+    "SubmissionEntity": "deleted — annotate with UserEntry (core/models/entity_types.py keeps ActivityEntity, CurriculumEntity, ReportEntity)",
+    "JournalEntity": "deleted — annotate with UserEntry",
+    "KuEntity": "deleted — annotate with Ku",
+    "TaskUID": "deleted — core/models/type_hints.py types a uid as UserUID or EntityUID",
+    "SessionUID": "deleted — core/models/type_hints.py types a uid as UserUID or EntityUID",
     # The sync preview reads a refused file from the sync's own parse stage.
     "file_vault_refusal": "deleted — the preview runs the parse stage (UnifiedIngestionService.parse_verdicts), which applies vault_policy.vault_refusal",
     # Nothing reads a domain's mastery tracking from its config: a learner's mastery is
@@ -635,6 +643,7 @@ _adr066 = "ADR-066's 2026-11-21 amendment withdrawing path #3 names the in-place
 _adr073 = "ADR-073 § 3 amendment (2026-09-02) recording the Pipeline.JOURNAL deletion -- the decision names what it retired"
 _defiction = "the docs de-fiction arc's record names every route, symbol and decorator its sweeps retired -- a finding list is unreadable without the name it found"
 _symbol_queue = "the symbol-claim queue's verdict table teaches 'fictional namespace, real members' by naming its two worked instances -- the verdict is unintelligible without them"
+_adr083 = "ADR-083 § 5's shipped-with record names the constant the LLM factory default was aligned to, and what it is called now"
 _adr088_2b = "the retired EntryReport access check named where it stood -- ADR-038/042/054 sketches and the position-2 migration record are frozen decision text; ADR-088 §3 is the record that retired it"
 _adr088_2a = "the retired visibility ladder named where it stood -- ADR-038's Data Model record and ADR-040's Context inventory are frozen decision text; ADR-088 §4 is the record that collapsed the enum"
 _adr088_6a = "the retired create-request audience fields named where they stood -- ADR-054 §5's submit-time gate is frozen decision text; the PR 6a note above it names the one vocabulary that replaced them"
@@ -662,6 +671,7 @@ _m_health = "migration record -- enum inventory/table naming KuStatus pre-Entity
 _m_lifepath = "migration record -- module inventory naming sel_routes.py (since deleted)"
 _m_lateral = "superseded migration record -- code samples left as-written over the deleted tasks_lateral wrapper"
 _m_profile = "migration record -- narrates migrating off the legacy ProfileLayout"
+_m_uid_alias = "migration record -- its proposed-validation sketch spells per-domain uid aliases (plain `str`), not the type_hints NewType of the same name"
 _m_routecfg = (
     "migration record -- as-built 'Key Patterns' naming create_drawer_layout (since deleted)"
 )
@@ -963,6 +973,7 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
         (144, "DEFAULT_DEV_USER"): Allow(_m_devuser, hits=2),
         (151, "DEFAULT_DEV_USER"): Allow(_m_devuser),
         (154, "DEFAULT_DEV_USER"): Allow(_m_devuser),
+        (542, "TaskUID"): Allow(_m_uid_alias),
         (124, "generate_knowledge_uid"): Allow(_m_kuuid),
         (594, "generate_knowledge_uid"): Allow(_m_kuuid),
         (596, "generate_knowledge_uid"): Allow(_m_kuuid),
@@ -987,8 +998,8 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
     "docs/patterns/three_tier_type_system.md": {
         # These two move whenever the prose above them changes length. Re-derive
         # the anchors from the scanner's report, never by adding a diff delta.
-        (906, "KuType"): Allow(_three_tier),
-        (907, "KuStatus"): Allow(_three_tier),
+        (911, "KuType"): Allow(_three_tier),
+        (912, "KuStatus"): Allow(_three_tier),
     },
     # The arc's record, granted in bulk because naming the retired identifier IS the
     # finding. Every anchor re-derived from the scanner's own report (scan_file over the
@@ -1291,6 +1302,9 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
     "docs/decisions/ADR-085-ownership-read-enforcement-contract.md": {
         (208, "ASSIGNS_TASK"): Allow(_step_templates),
         (208, "BUILDS_HABIT"): Allow(_step_templates),
+    },
+    "docs/decisions/ADR-083-qwen-bge-end-state-commitment.md": {
+        (100, "DEFAULT_CHAT_MODEL"): Allow(_adr083),
     },
 }
 

@@ -14,7 +14,7 @@ SKUEL is a knowledge graph-based productivity system built on the principle that
 
 - Python 3.14
 - uv (package manager)
-- Neo4j — the calendar release pinned in `../infrastructure/docker-compose.yml` (ADR-067 § 3a), running separately
+- Neo4j — a hosted AuraDB Free instance, or the local Docker sandbox at the calendar release pinned in `../infrastructure/docker-compose.yml` (ADR-067 § 3a); see step 3
 - Node.js (for frontend assets)
 
 ### 1. Install Dependencies
@@ -216,7 +216,7 @@ skuel/app/
 All operations begin with knowledge discovery or application. Tasks emerge from understanding, not arbitrary lists.
 
 ### 2. One Path Forward
-Single, clear way to accomplish each task. No backward compatibility burden. Deprecated code is archived or deleted, never maintained.
+Single, clear way to accomplish each task. No backward compatibility burden. Replaced code is deleted — never archived, never maintained.
 
 ### 3. Protocol-Based Dependency Injection
 All services use Python Protocol interfaces for maximum flexibility and testability.
@@ -227,7 +227,7 @@ All services use Python Protocol interfaces for maximum flexibility and testabil
 - **Frozen dataclasses** for domain models (immutable core)
 
 ### 5. Fail-Fast Philosophy
-Required infrastructure (Neo4j) must work — the system fails loud and clear if core dependencies are unavailable. Optional AI services (OpenAI, embeddings) degrade gracefully: the app runs without them, falling back to keyword search and skipping LLM features.
+Neo4j must be reachable, and every credential the active intelligence tier needs must be set — the system fails loud and clear at boot otherwise. Boot checks that an AI provider's credential is present, not that the provider answers: an outage surfaces at first use. AI credentials are required only at `INTELLIGENCE_TIER=full`: OpenAI always, Deepgram unless `TRANSCRIPTION_ENABLED=false` turns transcription off; `INTELLIGENCE_TIER=core` runs the complete Analog layer (graph, CRUD, ingestion, keyword search, analytics) without them.
 
 ### 6. LifePath Destination
 Everything flows toward your ultimate life vision. Every task, habit, and goal aligns with where you're going.
@@ -307,9 +307,8 @@ uv run ruff format .
 
 ### Documentation Hierarchy
 
-1. **`/docs/`** - Primary source of truth (in-project)
+1. **`/docs/`** - Single source of truth (in-project)
 2. **`CLAUDE.md`** - Quick reference with pointers to detailed docs
-3. **`/home/mike/0bsidian/skuel/docs/`** - Secondary (Obsidian vault for prose)
 
 ---
 
@@ -440,9 +439,9 @@ The Mindfulness 101 bundle in the content vault (a learning path, its path steps
 ### External Library Docs
 
 Always check local docs first:
-- **FastHTML**: `/docs/fasthtml-llms.txt` (10K+ lines)
-- **Neo4j**: `/docs/architecture/NEO4J_DATABASE_ARCHITECTURE.md`
-- **Pydantic**: `/docs/patterns/three_tier_type_system.md`
+- **FastHTML**: [`docs/llms.txt/fasthtml-llms.txt`](docs/llms.txt/fasthtml-llms.txt) (10K+ lines)
+- **Neo4j**: [`docs/patterns/query_architecture.md`](docs/patterns/query_architecture.md), [`docs/patterns/NEO4J_SERVER_TUNING.md`](docs/patterns/NEO4J_SERVER_TUNING.md)
+- **Pydantic**: [`docs/patterns/three_tier_type_system.md`](docs/patterns/three_tier_type_system.md)
 
 ---
 

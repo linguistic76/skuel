@@ -1,6 +1,6 @@
 ---
 title: Graph Access Patterns Guide
-updated: 2026-11-29
+updated: 2026-12-11
 category: patterns
 related_skills:
 - pytest
@@ -14,8 +14,8 @@ related_docs: []
 A relationship reaches code one of two ways. A few relationship facts are stored on the entity's
 node as properties, and the model carries them (Pattern 1). Every other relationship is an edge,
 and only a graph read returns it (Pattern 2). Which one applies is a fact about the field, not a
-choice: `RELATIONSHIP_SKIP_FIELDS` (`adapters/persistence/neo4j/neo4j_mapper.py`) keeps a model's
-edge-backed fields off the node.
+choice: a model's edge-backed field declares a non-stored `FieldStorage` role
+(`core/models/field_storage.py`), and the mapper's writers keep it off the node.
 
 ---
 ## Related Skills
@@ -96,7 +96,7 @@ its parent is a graph read, `tasks_service.get_parent_task(task_uid)`.
 ```python
 # File: /core/models/habit/habit.py (excerpt)
 
-class Habit(UserOwnedEntity):
+class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):
     @property
     def is_from_path_step(self) -> bool:
         """Check if this habit originated from a path step."""
@@ -303,7 +303,7 @@ When reviewing code that accesses relationships, ask:
 
 ### Pattern 1 Usage
 
-- [ ] Is the field stored on the node (not in `RELATIONSHIP_SKIP_FIELDS`)?
+- [ ] Is the field stored on the node (no non-stored `FieldStorage` role on its declaration)?
 - [ ] Would a DB query be unnecessary overhead?
 - [ ] Is this for validation or business logic?
 
@@ -384,8 +384,8 @@ from_step = habit.is_from_path_step
 
 **A:** An edge, unless the fact is a stamp the entity carries for life and reads constantly, as
 `source_path_step_uid` is. The graph-native rule is that a relationship is an edge: a field kept
-on the model for create input belongs in `RELATIONSHIP_SKIP_FIELDS`, and the create path writes
-the edge.
+on the model for create input declares `CREATE_INPUT_META` (`core/models/field_storage.py`), and
+the create path writes the edge.
 
 ### Q: Can I mix both patterns in the same method?
 
@@ -477,5 +477,5 @@ async def test_task_context_traverses_the_registry_vocabulary(mock_graph_intelli
 
 - **Query Infrastructure**: `/adapters/persistence/neo4j/query/cypher/semantic_queries.py` (`build_domain_context_with_paths`, the context producer); `/adapters/persistence/neo4j/cross_domain_backend.py` (`_INTENT_EDGE_SETS`)
 - **Graph Intelligence**: `/core/services/infrastructure/graph_intelligence_service.py` (`query_with_intent`, `get_entity_context`); cross-domain reader `core/services/intelligence/_core_intelligence_mixin.py` (`get_with_context`)
-- **The skipped fields**: `/adapters/persistence/neo4j/neo4j_mapper.py` (`RELATIONSHIP_SKIP_FIELDS`)
+- **The non-stored fields**: `/core/models/field_storage.py` (`FieldStorage`, read by the mapper's writers in `/adapters/persistence/neo4j/neo4j_mapper.py`)
 - **CLAUDE.md**: Section on "Search & Query Architecture"

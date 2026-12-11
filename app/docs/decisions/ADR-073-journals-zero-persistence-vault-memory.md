@@ -1,5 +1,5 @@
 ---
-updated: 2026-09-29
+updated: 2026-12-11
 related_skills: [journals, prompt-templates, learning-loop]
 ---
 
@@ -17,7 +17,7 @@ only. This relaxes persistence (commitment 1) for discussions **without** touchi
 understanding wall (commitment 2) — discussion sessions/turns reach no context builder,
 embedding, search, ZPD, or intelligence surface. Full reconciliation, schema, access model, and
 shifted testability bar live in **ADR-078** (Discussion Sessions Are Stored but Never
-Understood).
+Understood). **Clarified 2026-12-11:** that carve-out is **opt-in** — ADR-078's 2026-07-13 realignment made a discussion ephemeral by default, stored only when the user presses *Save this chat* (`POST /journals/save`); the 2026-07-12 wording above predates it and is kept as written.
 **Date:** 2026-06-30
 **Related:** ADR-054 (UserEntry collapse), ADR-069 (EXTRACT_ACTIVITIES pipeline + EntryReport), ADR-070 (bidirectional VaultBridge), PR #475 (SyncAllowlist fail-closed vault privacy wall)
 

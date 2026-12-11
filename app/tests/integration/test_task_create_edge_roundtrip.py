@@ -9,7 +9,7 @@ was never the interesting half of this bug.
 What was broken (measured 2026-08-05, both doors)
 --------------------------------------------------
 ``parent_uid``  The generated CRUD route set it on the ``Task``, the mapper dropped it
-                (it is in RELATIONSHIP_SKIP_FIELDS), and nothing on that path wrote the
+                (it is no node property), and nothing on that path wrote the
                 edge — only ``create_task`` called ``create_subtask_relationship``. So a
                 subtask created through ``POST /api/tasks/create`` had no parent in the
                 property AND no parent in the graph. ``get_subtasks`` is exercised here

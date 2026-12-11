@@ -107,12 +107,12 @@ def test_ingestion_rejects_any_other_scope(scope: str) -> None:
 # ============================================================================
 
 
-def test_batch_items_keep_registry_edge_sources_dropped_by_mapper() -> None:
-    """to_neo4j_node strips RELATIONSHIP_SKIP_FIELDS (e.g. exercise_uids), but
+def test_batch_items_keep_registry_edge_sources_off_the_node() -> None:
+    """An edge source (e.g. exercise_uids) names no field of the node's class, and
     the bulk-upsert Cypher template reads those keys off the item to MERGE the
-    edges. prepare_batch_items must restore rel_config keys onto the item while
-    keeping them out of _node_props (2026-07-03: PathStep exercise_uids anchors
-    silently produced zero HAS_EXERCISE edges)."""
+    edges. prepare_batch_items must keep rel_config keys on the item and out of
+    _node_props (a PathStep's exercise_uids anchors that never reach the item
+    produce zero HAS_EXERCISE edges, silently)."""
     from adapters.persistence.neo4j.batch_preparer import prepare_batch_items
     from core.services.ingestion.config import ENTITY_CONFIGS
 
@@ -123,8 +123,8 @@ def test_batch_items_keep_registry_edge_sources_dropped_by_mapper() -> None:
         "uid": "ps.test.step",
         "entity_type": "path_step",
         "title": "Test Step",
-        "exercise_uids": ["ex.test.one"],  # in the mapper's skip set
-        "uses_kus": ["ku.test.one"],  # NOT in the skip set (control)
+        "exercise_uids": ["ex.test.one"],
+        "uses_kus": ["ku.test.one"],
     }
     [item], refused = prepare_batch_items([entity], PathStep, rel_config=rel_config)
     assert refused == []

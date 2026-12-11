@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-01
+updated: 2026-12-11
 ---
 
 # How Your Content Is Used — SKUEL.app
@@ -10,7 +10,7 @@ This guide explains what happens to everything you put into SKUEL: your tasks an
 
 ## The short version
 
-- Everything you create in SKUEL is **private to you by default**.
+- Everything you create in SKUEL is **private to you by default**, with one exception on an install that several accounts share: the file a journal upload leaves in `je_out/` can be downloaded by any signed-in user who knows its name (see [Journal entries](#journal-entries) below).
 - You control what you share with teachers or peers — nothing is shared without your action. A synced vault note is a draft and always stays private; setting `status: submitted` files a frozen copy of it for the note's `audience:` (your teachers, when it names no one).
 - When you use an AI feature, the relevant content is sent to an external AI service for that request only. It is not retained by the AI service or used to train AI models.
 - When SKUEL's AI features are on, syncing your vault sends the text of your knowledge notes and activity notes (periodic notes included) to the AI service, so SKUEL can link each note to the lessons it engages. Mark a note `private: true` and it is not sent for that, and the lessons SKUEL linked it to on its own are unlinked on the next sync.
@@ -29,9 +29,9 @@ When you request AI features that use these — for example, asking the Journal 
 
 ### Journal entries
 
-A typed journal discussion is not stored by default. It is processed for that request and shown to you; when you leave the page it is gone. Only a chat you explicitly **Save** is kept — under your account, always private, with no sharing option by design — and a saved chat is never used to build SKUEL's understanding of you. An uploaded file or recording leaves its transcript or compiled output as a file in your vault's `je_out/` folder, never in the database (see [Journal Privacy](journal-privacy.md)).
+A typed journal discussion is not stored by default. It is processed for that request and shown to you; when you leave the page it is gone. Only a chat you explicitly **Save** is kept — under your account, always private, with no sharing option by design — and a saved chat is never used to build SKUEL's understanding of you. An uploaded file or recording leaves its transcript or compiled output as a file in the `je_out/` folder of the vault the install runs against — your own vault on a single-user install, one folder shared by every account otherwise — never in the database (see [Journal Privacy](journal-privacy.md)).
 
-When you request an AI response (Scribe, Thought Partner, or What Is Related), your text is sent to the configured AI provider along with a short context summary of your active goals, tasks, and habits. The reply is shown to you and discarded with the discussion unless you save the chat.
+When you request an AI response, your text is sent to the provider of the model that answers. The FOUNDER Scribe stage sends your text alone. A typed discussion and its follow-ups, and the Thought Partner and What Is Related stages, send a short context summary with it: your display name, your active goals, tasks, and habits, what you are studying, and short snippets of your synced knowledge notes that are not marked `private: true` ([Journal Privacy](journal-privacy.md) has the full list). A follow-up sends the conversation so far along with your new message, so choosing a different model partway through a chat sends the earlier turns to the newly chosen provider. The reply is shown to you and discarded with the discussion unless you save the chat.
 
 **See:** [Journal Privacy](journal-privacy.md) for detail on journal-specific policy and the database-layer encryption roadmap.
 
@@ -53,6 +53,8 @@ In addition, the journal staging folders below are **always** excluded — uncon
 | `je_out/` | Transcript staging — text files written by batch transcription |
 | `je_raw/` | Reference archive input |
 
+Excluded here means never read by a vault sync. The journal upload tool reads two of these folders for its own work: a single-pass compile of an upload reads up to three matching `je_raw/` and `je_pro/` example pairs from the install's vault and sends an excerpt of each to the AI model with the upload (the table under *What leaves SKUEL* below lists it).
+
 The wall works retroactively: if you narrow it — remove a folder from the allowlist, or a folder becomes disallowed — the entries that were previously synced from that folder are **removed from SKUEL on the next sync**, not just excluded going forward. Your vault file stays put (it is the source of truth), so re-allowing the folder re-ingests it.
 
 What a file in your vault can create is limited to your own things: your tasks, goals, habits, events, choices and principles, your life path, and your notes — journals, knowledge notes, and responses to exercises. Lessons and other curriculum, groups, and standalone link files belong to the shared content vault; if your vault holds one, the sync lists it as ignored and says why, and nothing is created from it. Whatever a vault file creates is yours alone: a file cannot take over or change another person's entry — even one with the same file name — and the links it declares reach only your own entries or shared lessons.
@@ -72,7 +74,7 @@ An activity note that is not a periodic note is also sent, without its task line
 
 ### Audio recordings
 
-When you upload an audio file through the journals page, it is sent to Deepgram's API for transcription. The transcript comes back to SKUEL and is written as a file into your vault's `je_out/` folder (together with the compiled output, if you chose that mode) — it is not stored in SKUEL's database. SKUEL does not store the original audio file after transcription.
+When you upload an audio file through the journals page, it is sent to Deepgram's API for transcription. The transcript comes back to SKUEL, and what is written into the install's `je_out/` folder — one folder per install, see [Journal Privacy](journal-privacy.md) — depends on the upload: the transcript for a transcribe-only upload; the compiled note alone, with no separate transcript, for a single recording uploaded with instructions; both the transcript and the compiled note for each recording of a several-file upload with instructions; and the transcript only for a single recording on a FOUNDER account, where the stage responses appear on the page alone: saving the chat keeps your entry and the last stage's response, so copy the Scribe and Thought Partner responses before you move on. None of it is stored in SKUEL's database. SKUEL does not store the original audio file after transcription.
 
 Deepgram processes audio under its own privacy terms. SKUEL uses Deepgram's API in a way that does not permit Deepgram to retain or train on your audio.
 
@@ -83,7 +85,9 @@ Deepgram processes audio under its own privacy terms. SKUEL uses Deepgram's API 
 | What you do | What is sent externally | To whom |
 |-------------|------------------------|---------|
 | Upload audio for transcription | Your audio file | Deepgram |
-| Request a journal AI response | Your discussion or upload text + a short context summary (goal/task/habit titles) | The configured AI provider — OpenAI or Anthropic, by the model selected |
+| Request a journal AI response | Your discussion or upload text; on a follow-up, the conversation so far as well. A typed discussion and the Thought Partner / What Is Related stages add a short context summary (display name, goal/task/habit titles, what you are studying, snippets of non-private synced notes); the Scribe stage sends your text alone; a single-pass upload compile adds excerpts of up to three of the install's example pairs — files in the vault's `je_raw/` and `je_pro/` folders, read by the upload tool whatever vault sync excludes | The provider of the model that answers — OpenAI or Anthropic, by the model selected |
+| See the "Suggested activities" panel under a journal reply | What you typed + up to five of your active goal titles | OpenAI, whichever model answered |
+| Turn on a FOUNDER source dial (canon shelf or your notes) | What you typed, to find matching passages; then the passages found — excerpts of your non-private synced notes when the notes dial is on — with your text | What you typed: the embedding provider (OpenAI). The passages: the provider of the model that answers (OpenAI or Anthropic) |
 | Request an activity report | Aggregate activity data (counts, completion rates — not entry text) | The configured AI provider (OpenAI or Anthropic) |
 | Use Askesis | PathStep content + your learning context | The configured AI provider (OpenAI or Anthropic) |
 | Sync your vault, or edit a synced note in SKUEL (AI features on) | The title and text of each knowledge note and activity note, periodic notes included, to embed it; after a sync, its title, first 1,500 characters and up to eight lesson titles, to judge which lessons it engages; a non-periodic activity note's text without its task lines, to recognize activities. A `private: true` note is neither embedded nor judged | The configured AI provider — OpenAI for embeddings |
@@ -99,7 +103,7 @@ All external AI calls go to the configured AI provider — OpenAI or Anthropic, 
 | Who | Can read your private content? |
 |-----|-------------------------------|
 | You | Yes — your content only |
-| Other users | No — ownership enforced at every query |
+| Other users | No — ownership enforced at every query. The exception is a journal upload's output file on a shared install: it is a file in the install's `je_out/` folder, not an entry in your account, and any signed-in user who knows its name can download it |
 | Teachers | Only what you explicitly send them — a submission from the Submit page, or the frozen copy a vault note files when you set `status: submitted` |
 | SKUEL admins | No — admin access covers user accounts and system metrics only; no admin route reads your content |
 | SKUEL's development team | No — policy commitment; see below |
@@ -120,4 +124,4 @@ SKUEL intends to close this gap with **field-level encryption**: encrypting sens
 
 ---
 
-*Last updated: 2026-12-01*
+*Last updated: 2026-12-11*

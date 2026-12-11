@@ -329,9 +329,9 @@ class ContentEnrichmentService(BaseService[UserEntryOperations, UserEntry]):
         # Build AI prompt with context
         prompt = self._build_editing_prompt(raw_transcript, instructions, context)
 
-        # Call the chat adapter for intelligent editing. Pass the model
-        # explicitly to preserve the pre-W1 default (the former OpenAIService
-        # path defaulted to gpt-4o-mini; the adapter's own default is gpt-4).
+        # Call the chat adapter for intelligent editing. The model is passed
+        # explicitly: formatting runs on the lightweight model, not on the
+        # chat default the adapter falls back to.
         ai_result = await self.chat_port.complete(
             [{"role": "user", "content": prompt}],
             model=LLMDefaults.LIGHTWEIGHT_MODEL,

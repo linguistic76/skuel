@@ -1,5 +1,5 @@
 ---
-updated: 2026-09-15
+updated: 2026-12-11
 related_skills: [journals]
 ---
 
@@ -9,6 +9,10 @@ related_skills: [journals]
 Storage/route/service code NOT yet written; this ADR was the doc-first gate for P2 of the
 journals discussion-first arc, and the gate is now cleared — the storage-implementation PRs
 are unblocked and must be built to the shape decided here.
+**Status note 2026-12-11:** implemented as amended below — `ConversationService` /
+`ConversationBackend` hold the store, and `POST /journals/save` is the only writer of a new
+session (`POST /journals/follow-up` appends to one already saved). The "NOT yet written"
+sentence above is the 2026-07-13 state, kept as the record.
 **Date:** 2026-07-12
 **Amended 2026-07-13 (§3 + new *Learning from Askesis* section):** founder ruled "neutral seams,
 journals-only build." Backend placement resolved (dedicated thin `ConversationBackend`, NOT the

@@ -1,6 +1,6 @@
 ---
 title: Error Handling Architecture
-updated: '2026-12-03'
+updated: '2026-12-11'
 category: patterns
 related_skills:
 - result-pattern
@@ -944,6 +944,22 @@ except Exception as e:  # safety-net: catch unexpected errors
     logger.error(f"Unexpected {type(e).__name__} in query: {e}")
     return Result.fail(Errors.system(message="Unexpected error", exception=e))
 ```
+
+### Several Types in One Clause (PEP 758)
+
+SKUEL targets Python 3.14, where a clause that binds no name may list its exception types without parentheses. `ruff format` (`target-version = "py314"`) writes one form per case:
+
+```python
+except ValueError, TypeError:            # binds no name: no parentheses
+except (ValueError, TypeError) as e:     # binds a name: parentheses required
+except (*NEO4J_EXCEPTIONS, ValueError):  # unpacks a tuple: parentheses required
+```
+
+`except ValueError, TypeError:` catches both types. It binds nothing: only `as` binds a name.
+
+**Unpack a tuple constant to combine it.** `except NEO4J_EXCEPTIONS, ValueError:` is a tuple holding a tuple, which Python refuses with a `TypeError` when an exception reaches the clause; mypy reports it under `misc`. mypy accepts the unpacking only for a fixed-length tuple (`NEO4J_EXCEPTIONS`, `DATA_CONVERSION_EXCEPTIONS`); a variadic one such as `LLM_EXCEPTIONS` takes its own `except` clause.
+
+**Enforcement:** `ruff format --check` (`./dev quality`, the CI lint job) holds the form. A formatter override is the one way past it, so `TestPython314ExceptConsistency` in `tests/unit/test_no_legacy_patterns.py` asks Ruff which `except` headers it leaves unformatted (`# fmt: skip`, `# fmt: off`, `# yapf: disable`) and fails on any, in every tracked Python file. A stdlib-only script that must run under a bare `python3` older than 3.14 (`scripts/audit_untracked_refs.py`) keeps to one type per clause instead.
 
 ### When to Keep Broad Catches
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-07
+updated: 2026-12-11
 ---
 
 # Enum Architecture
@@ -17,7 +17,7 @@ Every enum lives in exactly one file. The `__init__.py` re-exports all public en
 
 | File | Purpose | Key Enums |
 |------|---------|-----------|
-| `entity_enums.py` | Core identity, lifecycle, domain classification | EntityType, EntityStatus, ContentOrigin, Domain, NonKuDomain, ContentScope |
+| `entity_enums.py` | Core identity, lifecycle, domain classification | EntityType, EntityStatus, ContentOrigin, Subsystem, Domain, NonKuDomain, ContentScope |
 | `activity_enums.py` | Priority, Confidence, calendar types, dual-track assessment | Priority, Confidence, ActivityType, 5 assessment levels |
 | `goal_enums.py` | Goal classification | GoalType, GoalTimeframe, MeasurementType, HabitEssentiality |
 | `habit_enums.py` | Habit classification and completion | HabitPolarity, HabitCategory, HabitDifficulty, CompletionStatus |
@@ -91,6 +91,8 @@ EntityType is the type discriminator for every entity in SKUEL. It lives on the 
 | `valid_statuses()` | frozenset[EntityStatus] | Which statuses are valid for this type? |
 | `default_status()` | EntityStatus | What status does a new entity get? |
 | `content_origin()` | ContentOrigin | Which content tier (A-D)? |
+| `subsystem()` | Subsystem | Which of the 7 subsystems is its primary home? ([SEVEN_SUBSYSTEMS.md](SEVEN_SUBSYSTEMS.md)) |
+| `subsystems()` | frozenset[Subsystem] | Every subsystem it belongs to — one, except Exercise (Curriculum and Learning Loop) |
 | `kind_domain()` | Domain | Which system domain names its kind (never a subject area)? |
 | `from_string(text)` | EntityType \| None | Parse with alias support ("ps" → PATH_STEP, "lp" → LEARNING_PATH, "ku" → KU, "book"/"film"/"talk" → RESOURCE) |
 

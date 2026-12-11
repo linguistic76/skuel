@@ -23,7 +23,9 @@ is a ``PROJECTION`` while ``ActivityReport.subject_uid`` is ``STORED``).
 
 ``Neo4jGenericMapper`` reads these declarations via ``field_storage()`` and
 ``non_stored_fields()`` on both whole-model writes (``to_neo4j_node``) and
-partial updates (``to_neo4j_patch``).
+partial updates (``to_neo4j_patch``). The role governs the writers only: a read
+builds every field from the row its statement returns, which is how a projection
+reaches the model, so a non-stored field declares a default.
 
 See: /docs/architecture/CROSS_DOMAIN_UID_PATTERNS.md
 """

@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from openai import AsyncOpenAI
 
+from core.constants import LLMDefaults
 from core.ports.llm_protocols import LLMCompletion
 from core.utils.exception_types import OPENAI_EXCEPTIONS
 from core.utils.logging import get_logger
@@ -28,13 +29,11 @@ if TYPE_CHECKING:
 
 logger = get_logger("skuel.adapters.llm.openai")
 
-DEFAULT_MODEL = "gpt-4"
-
 
 class OpenAIChatAdapter:
     """OpenAI chat-completion adapter implementing ``ChatCompletionPort``."""
 
-    def __init__(self, api_key: str, default_model: str = DEFAULT_MODEL) -> None:
+    def __init__(self, api_key: str, default_model: str = LLMDefaults.CHAT_MODEL) -> None:
         """Initialize with the OpenAI API key.
 
         Raises:

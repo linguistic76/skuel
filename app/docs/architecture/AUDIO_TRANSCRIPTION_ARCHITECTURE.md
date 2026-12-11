@@ -4,7 +4,7 @@ created: 2026-03-20
 status: current
 category: architecture
 tags: [deepgram, transcription, audio, batch, configuration]
-updated: 2026-09-05
+updated: 2026-12-11
 ---
 
 # Audio Transcription Architecture
@@ -190,12 +190,14 @@ BatchTranscriptionService.transcribe_batch()
 
 **Access points:**
 - **Admin console UI:** `/admin/batch-transcribe` — any server-side path, admin-only
-- **User journals UI:** `/journals` → "Upload Folder" tab — fixed server-side to
-  the personal vault's `je_in` → `je_out` (`JournalBatchService.je_in_dir/je_out_dir`,
-  the canonical je_* staging-folder layout), authenticated users
+- **User journals UI:** none — the journal upload forms (`/submissions/journal`, the
+  `/journals` upload panel) post browser-selected files or folders to
+  `POST /journals/upload`; no page renders the folder-transcribe panel
 - **CLI:** `uv run python scripts/batch_transcribe.py`
 - **API (admin):** `POST /api/journals/batch-transcribe`
-- **API (user):** `POST /api/journals/folder-transcribe`
+- **API (user):** `POST /api/journals/folder-transcribe` — backend-only; fixed server-side to
+  the personal vault's `je_in` → `je_out` (`JournalBatchService.je_in_dir/je_out_dir`, the
+  canonical je_* staging-folder layout), behind the per-user AI gate
 
 ## Intelligence Features (Prepared, Not Yet Extracted)
 
@@ -229,7 +231,7 @@ The config file exposes five Deepgram intelligence features:
 | `core/services/transcription/batch_transcription_service.py` | Batch transcription: audio -> txt |
 | `core/models/transcription/transcription.py` | Domain model + `TranscriptionProcessOptions` |
 | `adapters/inbound/batch_transcription_api.py` | Batch API routes: `POST /api/journals/batch-transcribe` (admin) + `POST /api/journals/folder-transcribe` (user) |
-| `adapters/inbound/journals_routes.py` | Journal upload UI (`/journals` file + folder modes, `/journals/browse`, DNWF stage fragments) |
+| `adapters/inbound/journals_routes.py` | Journal upload routes (`POST /journals/upload` file + folder sources, `POST /journals/folder-process`, DNWF stage fragments) |
 | `adapters/inbound/admin_dashboard_ui.py` | Admin batch transcription page (`/admin/batch-transcribe`) |
 | `scripts/batch_transcribe.py` | CLI for batch transcription |
 | `docs/configuration/DEEPGRAM_CONFIG.md` | Configuration guide |

@@ -1,6 +1,6 @@
 ---
 title: SKUEL Architecture — 25 Entity Types + 5 Cross-Cutting Systems
-updated: 2026-11-23
+updated: 2026-12-11
 status: current
 category: architecture
 version: 8.1.0
@@ -54,7 +54,7 @@ This doc is **Model A at the fine grain** per ADR-055 — the 25 EntityTypes. Fo
 | LearningPath | An ordered sequence of PathSteps | `lp.{namespace}.{slug}` authored | Admin-created, shared |
 | Exercise | Instruction template, assignment, or formal assessment | `ex.{ns}.{slug}` authored | Admin-created, shared |
 | RevisedExercise | Targeted revision after feedback | `re_{16 hex}` | Teacher-owned |
-| UserEntry | Unified user-authored content — submissions, journals, uploads (ADR-054) | `ue_{16 hex}` — minted, or a periodic note's `periodic_note_uid` | User-owned |
+| UserEntry | Unified stored user-authored content — submissions, periodic notes, vault notes, uploads (ADR-054) | `ue_{16 hex}` — minted, or a periodic note's `periodic_note_uid` | User-owned |
 | Interaction | Situated learning-loop event (curriculum context at submission time) | `ia_{16 hex}` | User-owned |
 | ActivityReport | Feedback about activity patterns over time | `ar_{16 hex}` | User-owned |
 | EntryReport | Report (teacher/AI assessment or LLM reflective response) tied to a specific UserEntry | `er_{16 hex}` | User-owned |
@@ -386,7 +386,7 @@ The educational loop: `PathStep -> Exercise -> UserEntry -> EntryReport -> Revis
 
 | EntityType | Inherits | Pipeline / ReportSource | Description |
 |------------|---------|------------------------|-------------|
-| `USER_ENTRY` | `UserOwnedEntity` | `Pipeline` (`NONE`, `TEACHER_REVIEW`, `TRANSCRIBE`, `LLM_SUMMARY`, `TRANSCRIBE_AND_STRUCTURE`, `EXTRACT_ACTIVITIES`, `REFERENCE`, `KNOWLEDGE`) | Unified user-authored content — exercise submissions, journal audio, uploads |
+| `USER_ENTRY` | `UserOwnedEntity` | `Pipeline` (`NONE`, `TEACHER_REVIEW`, `TRANSCRIBE`, `LLM_SUMMARY`, `TRANSCRIBE_AND_STRUCTURE`, `EXTRACT_ACTIVITIES`, `REFERENCE`, `KNOWLEDGE`) | Unified stored user-authored content — exercise submissions, periodic notes, vault notes, uploads (journal audio/file uploads store no `UserEntry`, ADR-073) |
 | `ENTRY_REPORT` | `UserOwnedEntity` | `ReportSource` (`HUMAN`, `LLM`) | Assessment tied to a `UserEntry` via `subject_uid` |
 | `ACTIVITY_REPORT` | `UserOwnedEntity` **directly** | `ReportSource` (`AUTOMATIC`, `LLM`, `HUMAN`) | Activity-level feedback (no file fields; covers a time window) |
 
@@ -396,7 +396,7 @@ The educational loop: `PathStep -> Exercise -> UserEntry -> EntryReport -> Revis
 
 `ACTIVITY_REPORT` also inherits `UserOwnedEntity` directly — no file fields. It responds to aggregate activity patterns over a time period, not to a specific artifact.
 
-**Ingestion aliases:** `exercise_submission`, `submission`, `journal`, `je_input`, `je_output` still parse via `_ENTITY_TYPE_ALIASES` — all of them map to `EntityType.USER_ENTRY`, with `pipeline` inferred from the alias. Legacy YAMLs in `/home/mike/0bsidian/0vault/` continue ingesting without rewrites.
+**Pre-collapse type names:** `EntityType.from_string()` still resolves `exercise_submission`, `je_input` and `je_output` to `EntityType.USER_ENTRY` (`_ENTITY_TYPE_ALIASES`, input-only), but a vault file declaring one as its `type:` is refused at ingestion with an error naming ADR-054 (`_LEGACY_USER_ENTRY_ALIASES` in `core/services/ingestion/detector.py`) — author `type: user_entry` with an explicit `pipeline:`. No pipeline is inferred from a type name, and `journal` / `submission` resolve to no type.
 
 **Services:**
 - `core/services/user_entry/` — `UserEntryService` (facade), `UserEntryProcessingService` (pipeline dispatch: Deepgram transcribe, LLM summarize, transcribe-and-structure, DSL activity extraction per ADR-069), `ReviewQueueService`, relationship + exercise linking helpers.

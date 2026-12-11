@@ -1,6 +1,6 @@
 ---
 title: Report Architecture
-updated: 2026-12-04
+updated: 2026-12-11
 status: current
 category: architecture
 version: 3.2.0
@@ -255,8 +255,8 @@ Every read that means "the user's own generation" — the cooldown, the period's
 
 **Key fields:**
 ```python
-@dataclass(frozen=True)
-class ActivityReport(UserOwnedEntity):
+@dataclass(frozen=True, kw_only=True)
+class ActivityReport(UserOwnedEntity, entity_type=EntityType.ACTIVITY_REPORT):
     processor_type: ReportSource | None = None
     subject_uid: str | None = None        # user whose activity was reviewed — the owner
     created_by: str | None = None         # (Entity) the admin behind a HUMAN report

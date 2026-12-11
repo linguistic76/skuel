@@ -163,34 +163,34 @@ class EntityDTO:
     entity_type: EntityType = field(kw_only=True)  # REQUIRED — no default (see below)
     ...
 
-@dataclass
+@dataclass(eq=False)  # every EntityDTO subclass inherits EntityDTO.__eq__ (same class + uid)
 class UserOwnedDTO(EntityDTO):
     """Adds user_uid, visibility, priority."""
     user_uid: UserUID = ""
     ...
 
-@dataclass
+@dataclass(eq=False)
 class TaskDTO(UserOwnedDTO):
     """Adds 25 task-specific fields (scheduling, hierarchy, cross-domain links)."""
     due_date: date | None = None
     ...
 
 # Tier 3: Domain Model (Core) — per-domain frozen dataclass hierarchy
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Entity:
     """~19 common fields. Base for all 25 EntityType domains."""
     uid: str
     title: str
     ...
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class UserOwnedEntity(Entity):
     """Adds user_uid, priority. Base for Activity Domains, Submissions, LifePath."""
-    user_uid: UserUID = ""
+    user_uid: UserUID  # required: kw_only lets it follow Entity's defaulted fields
     ...
 
-@dataclass(frozen=True)
-class Task(UserOwnedEntity):
+@dataclass(frozen=True, kw_only=True)
+class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     """25 task-specific fields + business logic methods."""
     due_date: date | None = None
     ...
@@ -214,11 +214,16 @@ The contract since 2026-07-03:
 - **Leaf DTOs** re-declare an honest default
   (`HabitDTO → EntityType.HABIT`, ...): a leaf default states what the class
   IS; only a base default lies.
-- **Tier 3 mirrors this**: every leaf frozen model defaults to its own type and
-  `__post_init__` **raises `ValueError` on a mismatch** instead of silently
+- **Tier 3 mirrors this**: every leaf frozen model names its own type once, on
+  its class header (`class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):`).
+  `Entity.__init_subclass__` derives the field default from it and registers the
+  class in `ENTITY_TYPE_CLASS_MAP`; an `entity_type` declared in a subclass body
+  is refused at class creation (`TypeError`).
+  `Entity.__post_init__` **raises `ValueError` on a mismatch** instead of silently
   correcting it — a wrong persisted type fails loudly at the read boundary.
-  (`Entity`/`Curriculum` keep a Ku-flavored default for direct generic
-  construction; they are not leaves.)
+  (`Entity`/`UserOwnedEntity`/`Curriculum` pass no `entity_type`, register
+  nothing and keep the Ku-flavored base default for direct generic construction;
+  they are not leaves.)
 
 ### Domain Model Hierarchy
 
@@ -539,8 +544,8 @@ class Entity:
         ...
 
 # Per-domain models override from_dto/to_dto to use domain-specific DTOs
-@dataclass(frozen=True)
-class Task(UserOwnedEntity):
+@dataclass(frozen=True, kw_only=True)
+class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     due_date: date | None = None
     ...
 

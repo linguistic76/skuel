@@ -651,7 +651,7 @@ async def compose_services(
 
             try:
                 # Askesis's RAG LLMService routes through the multi-provider caller
-                # (chat_clients.caller): modern gpt-4o default, overridable per call —
+                # (chat_clients.caller): LLMDefaults.CHAT_MODEL by default, overridable per call —
                 # Claude becomes reachable the moment ANTHROPIC_API_KEY is wired, no
                 # code change. LLMService holds no SDK or credential (ADR-063).
                 chat_clients = create_chat_client()
@@ -662,7 +662,8 @@ async def compose_services(
                 llm_service = LLMService(config=llm_config, caller=chat_clients.caller)
                 logger.info(
                     "✅ Chat clients created (OpenAI required, Anthropic optional); "
-                    "LLM service created (gpt-4o default for RAG generation, per-call overridable)"
+                    f"LLM service created ({LLMDefaults.CHAT_MODEL} default for RAG generation, "
+                    "per-call overridable)"
                 )
             except Exception as e:  # safety-net: surface FULL-tier LLM init failure loudly
                 logger.error(f"FULL-tier chat clients / LLM service failed to initialize: {e}")

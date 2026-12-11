@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from adapters.external.llm import OpenAIChatAdapter
+from core.constants import LLMDefaults
 
 
 def _adapter() -> OpenAIChatAdapter:
@@ -51,7 +52,8 @@ async def test_complete_returns_text_and_usage():
     assert result.is_ok
     completion = result.value
     assert completion.text == "the answer"
-    assert completion.model == "gpt-4"  # default model
+    # No model given, none set at construction: the default chat model.
+    assert completion.model == LLMDefaults.CHAT_MODEL
     assert completion.usage == {"prompt_tokens": 3, "completion_tokens": 5}
 
 

@@ -149,10 +149,10 @@ types (2+10+11+2) so they check themselves; `EntityType.<T>.content_origin()` is
 
 **Domain-First Model Hierarchy:**
 ```
-Entity (~18 fields: uid, entity_type, title, description, status, tags, ...)
+Entity (19 fields: uid, entity_type, title, description, status, tags, ...)
 +-- UserOwnedEntity(Entity) — Task, Goal, Habit, Event, Choice, Principle, LifePath, ActivityReport, UserEntry, EntryReport
 +-- Ku(Entity) — atomic knowledge unit (nous, aliases, sel_category, complexity; former namespace/ku_category/source fully removed 2026-07-06)
-+-- Curriculum(Entity) +21 fields → PathStep, LearningPath, Exercise
++-- Curriculum(Entity) +24 fields → PathStep, LearningPath, Exercise
 +-- Resource(Entity) +7 fields (Curated content)
 ```
 DTOs mirror the hierarchy: `EntityDTO → UserOwnedDTO, KuDTO, CurriculumDTO → PathStepDTO, ResourceDTO` (subclasses use `@dataclass(eq=False)` to inherit UID-based equality from `EntityDTO`).

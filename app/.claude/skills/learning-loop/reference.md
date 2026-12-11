@@ -222,9 +222,11 @@ processed and then evaluated. ADR-054 collapsed the former `Submission` / `Exerc
 **Neo4j labels:** `:Entity:UserEntry`
 **UID prefix:** `ue_` (e.g. `ue_3f9a0c41d2e87b65`)
 
-> **Note:** journals are not UserEntries. The journal doors run on `JournalService`
-> (`core/services/journal/`, the journals skill); `/journals/upload` writes to `je_out/` and
-> creates no `UserEntry` (ADR-073). `Pipeline.TRANSCRIBE_AND_STRUCTURE` is legacy, preserved
+> **Note:** of the three Journals surfaces only periodic notes are UserEntries
+> (`metadata["entry_kind"]`, `UserEntryService.ensure_periodic_note`). The journal AI doors run
+> on `JournalService` (`core/services/journal/`, the journals skill); `/journals/upload` writes
+> to `je_out/` and creates no `UserEntry` (ADR-073), and a saved discussion is a
+> `:ConversationSession` (ADR-078). `Pipeline.TRANSCRIBE_AND_STRUCTURE` is legacy, preserved
 > for existing nodes.
 
 **Key fields (added on top of `UserOwnedEntity`):**

@@ -1,6 +1,6 @@
 ---
 title: The 3-Layer Lens — A Cross-Cutting View of SKUEL
-updated: 2026-09-24
+updated: 2026-12-11
 status: current
 category: architecture
 tags:
@@ -56,7 +56,7 @@ Members: `Task`, `Goal`, `Habit`, `Event`, `Choice`, `Principle`, `UserEntry`, `
 
 - `Pipeline.NONE` — plain text submission, no processing
 - `Pipeline.TRANSCRIBE` — audio → text (Deepgram)
-- `Pipeline.TRANSCRIBE_AND_STRUCTURE` — audio → transcribed entry → LLM-structured entry (journal)
+- `Pipeline.TRANSCRIBE_AND_STRUCTURE` — audio → transcribed entry → LLM-structured entry (no journal door produces it: journal audio/file uploads are zero-persistence, `ProcessingMode` → `je_out/`, ADR-073)
 - `Pipeline.LLM_SUMMARY` — text/file → LLM summary
 - `Pipeline.EXTRACT_ACTIVITIES` — DSL parse → real entities with `EXTRACTED_FROM` provenance (ADR-069)
 - `Pipeline.TEACHER_REVIEW` — no processing; waits in a teacher review queue via `SUBMITTED_TO_GROUP` (the feedback request, ADR-088 §2)
