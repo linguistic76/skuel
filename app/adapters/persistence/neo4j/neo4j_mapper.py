@@ -26,6 +26,7 @@ from enum import Enum
 from typing import Any, TypeVar, get_args, get_origin
 
 from core.models.declared_types import field_types, without_none
+from core.models.field_storage import FieldStorage, field_storage, non_stored_fields
 from core.models.node_state import node_state
 from core.models.type_hints import Neo4jProperties
 from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, UnreadableValueError
@@ -147,14 +148,13 @@ def nearest_field_names(key: str, entity_class: type) -> tuple[str, ...]:
 
 
 # ============================================================================
-# GRAPH-NATIVE MIGRATION - SKIP RELATIONSHIP FIELDS
+# GRAPH-NATIVE MIGRATION - SKIP RELATIONSHIP KEYS IN RAW DICTS / VAULT PATCHES
 # ============================================================================
-# These fields should NOT be serialized to Neo4j node properties.
-# Relationships are stored as graph edges, not node properties.
-#
-# Migration Date: October 6, 2025
-# See: /docs/migrations/GRAPH_NATIVE_MIGRATION_PLAN.md
-#
+# Dict/vault-patch keys that become graph edges rather than Neo4j node properties.
+# Non-stored dataclass fields declare their persistence role directly on the model
+# via ``core.models.field_storage`` (``FieldStorage.CREATE_INPUT``, ``PROJECTION``,
+# ``EDGE_CARRIER``); this set covers edge-source keys that are not fields on any
+# Entity model.
 RELATIONSHIP_SKIP_FIELDS = {
     # Knowledge Unit relationships
     "prerequisites",
@@ -174,22 +174,11 @@ RELATIONSHIP_SKIP_FIELDS = {
     "builds_on_uids",
     "see_also_uids",
     "applies_to_uids",
-    # Hierarchical relationships
-    "parent_uid",
+    # Hierarchical relationships (Task.parent_uid is declared FieldStorage.CREATE_INPUT on Task)
     "child_uids",
     "children",
     "parent",
-    # Task/Event/Habit relationships
-    # Carried by BOTH the Task and Event dataclasses, and documented on both as
-    # DERIVED FROM EDGE — the link is (Task|Event)-[:REINFORCES_HABIT]->(Habit).
-    # Neither docstring's "never written to Neo4j" was true before this entry: it
-    # rested on the field being absent from the DTO, and the generated CRUD route
-    # persists the ENTITY, so ``POST /api/{tasks,events}/create`` wrote it as a node
-    # property that no reader consults. The create path now writes the EDGE instead
-    # (TasksCoreService._write_link_edges / EventsCoreService._write_link_edges); the
-    # update path already split this field off the property patch
-    # (TasksService._split_relationship_intent, EventsService's sibling).
-    "reinforces_habit_uid",
+    # Task/Event/Habit relationships (model-carried link fields declare FieldStorage on the model)
     "depends_on_uids",
     "blocks_uids",
     "blocked_by_uids",
@@ -200,26 +189,10 @@ RELATIONSHIP_SKIP_FIELDS = {
     "supports_goal_uids",
     "supported_by_uids",
     "milestone_uids",
-    # Carried by Task and Event, documented as DERIVED FROM EDGE — the link is
-    # (Task|Event)-[:CONTRIBUTES_TO_GOAL]->(Goal), populated at fetch time by the
-    # goal-link enrichers. Skipped so a writer persisting an ENRICHED entity cannot
-    # leak it.
-    "contributes_to_goal_uid",
-    # The same edge's create-only INPUT on Task and Event (plural — one edge per goal),
-    # turned into edges by TasksCoreService._write_link_edges and
-    # EventsCoreService._write_link_edges. Skipped so the uids never land as a node
-    # property no reader consults.
-    "contributes_to_goal_uids",
     # A task's principles — (Task)-[:ALIGNED_WITH_PRINCIPLE]->(Principle), written by
     # task create and update; any other door (a vault frontmatter key) must not land
     # the uids as a node property no reader consults.
     "aligned_principle_uids",
-    # Carried by Habit only and DERIVED AT READ, not from an edge: the habit's
-    # adherence now (core.models.habit.adherence), hydrated after the read by
-    # enrich_habits_with_adherence. A stored number goes stale the first day
-    # nothing is done, so no writer — an enriched Habit re-applied included —
-    # may persist it.
-    "success_rate",
     # Domain relationships
     "domain_uids",
     "used_by_uids",
@@ -270,7 +243,11 @@ class Neo4jGenericMapper:
     """
 
     @staticmethod
-    def to_node(entity: Any) -> dict[str, Any]:
+    def to_node(
+        entity: Any,  # boundary: any dataclass instance
+        *,
+        extra_skip: frozenset[str] = frozenset(),
+    ) -> dict[str, Any]:
         """
         Convert a dataclass instance to Neo4j node properties.
 
@@ -281,11 +258,16 @@ class Neo4jGenericMapper:
         - Lists/sets to JSON strings
         - None values appropriately
 
+        Skips fields declared non-stored via ``FieldStorage`` metadata on the
+        dataclass, keys in ``extra_skip``, and keys in ``RELATIONSHIP_SKIP_FIELDS``.
+
         Serialization only: ``to_neo4j_node`` is the public writer, which also
         refuses a value its field's type cannot read.
 
         Args:
             entity: Domain entity (a dataclass instance)
+            extra_skip: Additional field names to skip (e.g. non-stored fields of
+                the target ``entity_class``)
 
         Returns:
             Dictionary of Neo4j-compatible properties
@@ -296,8 +278,12 @@ class Neo4jGenericMapper:
         node_data: dict[str, Any] = {}
 
         for field in fields(entity):
-            # Skip relationship fields - these become graph edges
-            if field.name in RELATIONSHIP_SKIP_FIELDS:
+            # Skip non-stored fields (CREATE_INPUT / PROJECTION / EDGE_CARRIER) and edge keys
+            if (
+                field_storage(field) is not FieldStorage.STORED
+                or field.name in extra_skip
+                or field.name in RELATIONSHIP_SKIP_FIELDS
+            ):
                 continue
 
             value = getattr(entity, field.name)
@@ -383,7 +369,11 @@ class Neo4jGenericMapper:
         return node_data
 
     @staticmethod
-    def _dict_to_node(entity: dict[str, Any]) -> dict[str, Any]:
+    def _dict_to_node(
+        entity: dict[str, Any],  # boundary: raw patch properties
+        *,
+        extra_skip: frozenset[str] = frozenset(),
+    ) -> dict[str, Any]:
         """
         Convert a dict of properties to Neo4j node properties.
 
@@ -393,6 +383,7 @@ class Neo4jGenericMapper:
 
         Args:
             entity: Dict of entity properties
+            extra_skip: Additional non-stored field names for the target entity class
 
         Returns:
             Dictionary of Neo4j-compatible properties
@@ -400,8 +391,8 @@ class Neo4jGenericMapper:
         node_data: dict[str, Any] = {}
 
         for key, value in entity.items():
-            # Skip relationship fields - these become graph edges
-            if key in RELATIONSHIP_SKIP_FIELDS:
+            # Skip non-stored model fields and relationship-only keys
+            if key in extra_skip or key in RELATIONSHIP_SKIP_FIELDS:
                 continue
 
             # Explicit null, as in to_node(): null-under-``+=`` retracts the property.
@@ -859,7 +850,7 @@ def to_neo4j_node(
             "a patch is to_neo4j_patch(changes, entity_class)"
         )
     uid = getattr(entity, "uid", None)
-    props = _mapper.to_node(entity)
+    props = _mapper.to_node(entity, extra_skip=non_stored_fields(entity_class))
     field_names = {spec.field.name for spec in _field_specs(entity_class)}
     unknown = {key: value for key, value in props.items() if key not in field_names}
     if unknown:
@@ -898,7 +889,11 @@ def to_neo4j_patch(
     unknown = {key: value for key, value in changes.items() if key not in field_names}
     if unknown:
         raise UnknownFieldError(entity_class, uid, unknown)
-    return _stored_form(Neo4jGenericMapper._dict_to_node(dict(changes)), entity_class, uid)
+    return _stored_form(
+        Neo4jGenericMapper._dict_to_node(dict(changes), extra_skip=non_stored_fields(entity_class)),
+        entity_class,
+        uid,
+    )
 
 
 def _stored_form(

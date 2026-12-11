@@ -159,6 +159,7 @@ core/models/{domain}/
 | `entity_dto.py` | Base DTO mirroring Entity fields |
 | `user_owned_dto.py` | Intermediate DTO adding visibility, priority |
 | `entity_types.py` | `ENTITY_TYPE_CLASS_MAP` dispatcher + `ActivityEntity`, `CurriculumEntity`, `ReportEntity` aliases |
+| `field_storage.py` | Per-field `FieldStorage` roles (`STORED`, `CREATE_INPUT`, `PROJECTION`, `EDGE_CARRIER`) read by `Neo4jGenericMapper` |
 | `entity_requests.py` | Cross-domain Pydantic requests (progress reports and their annotations, activity feedback, admin account actions, insight dismissal, hierarchy and cross-domain links) |
 | `entity_converters.py` | Entity → response dict conversion |
 | `validation_rules.py` | Shared Pydantic validators (date, string, range, domain-specific) |

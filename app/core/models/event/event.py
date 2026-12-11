@@ -23,7 +23,7 @@ get_summary, explain_existence, category, is_from_path_step, from_dto.
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING
 
@@ -38,6 +38,7 @@ from core.models.enums.activity_enums import EngagementState
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.event_enums import EventType
 from core.models.enums.scheduling_enums import RecurrencePattern
+from core.models.field_storage import CREATE_INPUT_META, EDGE_CARRIER_META, PROJECTION_META
 from core.models.user_owned_entity import UserOwnedEntity
 
 
@@ -107,34 +108,19 @@ class Event(UserOwnedEntity, entity_type=EntityType.EVENT):
     # CROSS-DOMAIN LINKS
     # =========================================================================
     source_path_step_uid: str | None = None  # EVENT -> PS
-    # DERIVED FROM EDGE — never a node property. The Event↔Habit link is the graph edge
-    # (Event)-[:REINFORCES_HABIT]->(Habit), the single source of truth; the mapper's
-    # RELATIONSHIP_SKIP_FIELDS keeps this field out of the node. It is populated at fetch
-    # time (scoring, analytics, grouping) from the edge via enrich_events_with_habit_links
-    # so pure readers can use it.
-    #
-    # Absence from EventDTO used to be the whole argument for "never written", and it was
-    # not enough: the generated CRUD route converts the request and persists the ENTITY,
-    # so ``POST /api/events/create`` wrote this as a property no reader consults while
-    # writing no edge. Like Tasks (see task.py), the field is now the edge's INPUT on
-    # CREATE: the shared create primitive (``EventsCoreService._write_link_edges``) turns
-    # it into the REINFORCES_HABIT edge for BOTH doors. Note it does not survive the
-    # persistence round-trip — the mapper skips it, so it must be read off the INPUT
-    # entity, never off ``backend.create``'s return.
-    reinforces_habit_uid: str | None = None  # DERIVED — see note above
-    # DERIVED FROM EDGE — never persisted (enforced by the mapper's
-    # RELATIONSHIP_SKIP_FIELDS). The Event→Goal link is the graph edge
-    # (Event)-[:CONTRIBUTES_TO_GOAL]->(Goal); populated at fetch time via
-    # enrich_events_with_goal_links for scoring. The edge is the single source of truth.
-    contributes_to_goal_uid: str | None = None  # DERIVED — see note above
-    # CREATE-ONLY INPUT for the same edge — never persisted (RELATIONSHIP_SKIP_FIELDS),
-    # never populated on read. Plural because an event can contribute to several goals
-    # (a habit-scheduled event contributes to every goal its habit supports). The shared
-    # create primitive (``EventsCoreService._write_link_edges``) turns each uid into a
-    # CONTRIBUTES_TO_GOAL edge before ``CalendarEventCreated`` is published. Like
-    # ``reinforces_habit_uid`` it does not survive the round-trip, so it is read off the
-    # INPUT entity. The singular field above stays the read-side projection.
-    contributes_to_goal_uids: tuple[str, ...] = ()
+    # EDGE-CARRIER for (Event)-[:REINFORCES_HABIT]->(Habit) — never persisted
+    # (FieldStorage.EDGE_CARRIER). On create, EventsCoreService._write_link_edges
+    # turns this field into the edge from the input entity; on read,
+    # enrich_events_with_habit_links populates it from the edge for scoring and grouping.
+    reinforces_habit_uid: str | None = field(default=None, metadata=EDGE_CARRIER_META)
+    # PROJECTION from (Event)-[:CONTRIBUTES_TO_GOAL]->(Goal) — never persisted
+    # (FieldStorage.PROJECTION). Populated at fetch time via
+    # enrich_events_with_goal_links for scoring.
+    contributes_to_goal_uid: str | None = field(default=None, metadata=PROJECTION_META)
+    # CREATE-ONLY INPUT for (Event)-[:CONTRIBUTES_TO_GOAL]->(Goal) edges — never
+    # persisted (FieldStorage.CREATE_INPUT), never populated on read.
+    # EventsCoreService._write_link_edges turns each uid on the input entity into an edge.
+    contributes_to_goal_uids: tuple[str, ...] = field(default=(), metadata=CREATE_INPUT_META)
 
     # =========================================================================
     # CURRICULUM / MILESTONE INTEGRATION

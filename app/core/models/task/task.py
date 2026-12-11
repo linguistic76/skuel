@@ -19,7 +19,7 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
 from collections.abc import Collection
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import TYPE_CHECKING, ClassVar
 
@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 from core.models.enums.activity_enums import EngagementState, priority_sort_order
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.scheduling_enums import RecurrencePattern
+from core.models.field_storage import CREATE_INPUT_META, EDGE_CARRIER_META, PROJECTION_META
 from core.models.node_state import GROUNDING_STAMPS
 from core.models.user_owned_entity import UserOwnedEntity
 
@@ -92,37 +93,31 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     # =========================================================================
     # HIERARCHY
     # =========================================================================
-    parent_uid: str | None = None  # Parent task (not derivation chain)
+    # CREATE-ONLY INPUT for the (parent)-[:HAS_SUBTASK]->(task) edge — never
+    # persisted (FieldStorage.CREATE_INPUT). TasksCoreService._write_link_edges
+    # writes the hierarchy edge from the input entity.
+    parent_uid: str | None = field(default=None, metadata=CREATE_INPUT_META)
     project: str | None = None  # Project grouping
     assignee: str | None = None  # Task assignee
 
     # =========================================================================
     # CROSS-DOMAIN LINKS
     # =========================================================================
-    # CREATE-ONLY INPUT for the (Task)-[:CONTRIBUTES_TO_GOAL]->(Goal) edges — never
-    # persisted (RELATIONSHIP_SKIP_FIELDS), never populated on read. A task contributes to
-    # any number of goals; the edges are the single source of truth, and every reader
-    # traverses them. The shared create primitive (TasksCoreService._write_link_edges)
-    # turns each uid into an edge, so it is read off the INPUT entity, never off
-    # backend.create's return.
-    contributes_to_goal_uids: tuple[str, ...] = ()
-    # DERIVED FROM EDGE — never persisted (RELATIONSHIP_SKIP_FIELDS). One of the goals
-    # the task contributes to, projected at fetch time (``enrich_with_goal_links``) for
-    # the in-memory scorers; an active goal is preferred (``pick_goal``).
-    contributes_to_goal_uid: str | None = None
+    # CREATE-ONLY INPUT for (Task)-[:CONTRIBUTES_TO_GOAL]->(Goal) edges — never
+    # persisted (FieldStorage.CREATE_INPUT), never populated on read. The edges are
+    # the single source of truth; TasksCoreService._write_link_edges turns each uid
+    # on the input entity into an edge.
+    contributes_to_goal_uids: tuple[str, ...] = field(default=(), metadata=CREATE_INPUT_META)
+    # PROJECTION from (Task)-[:CONTRIBUTES_TO_GOAL]->(Goal) — never persisted
+    # (FieldStorage.PROJECTION). Populated at fetch time (``enrich_with_goal_links``)
+    # for in-memory scorers; an active goal is preferred (``pick_goal``).
+    contributes_to_goal_uid: str | None = field(default=None, metadata=PROJECTION_META)
     source_path_step_uid: str | None = None  # TASK -> PS
-    # EDGE-BACKED, never a node property. The Task↔Habit link is the graph edge
-    # (Task)-[:REINFORCES_HABIT]->(Habit), which is the single source of truth; the
-    # mapper's RELATIONSHIP_SKIP_FIELDS keeps this field out of the node. On READ it is
-    # derived — populated at fetch time (e.g. by the prioritization path) from the edge
-    # so pure scorers can see it. On CREATE it is the edge's INPUT: both doors carry it
-    # on the entity and TasksCoreService writes the edge from it.
-    #
-    # The DTO's silence is why this needed the skip-set. The old note here said the field
-    # "is absent from TaskDTO so it is never written to Neo4j" — true of the DTO, false of
-    # the entity door, which persists the ENTITY (#966). Absence from one serializer is not
-    # a persistence guarantee.
-    reinforces_habit_uid: str | None = None  # EDGE-BACKED — see note above
+    # EDGE-CARRIER for (Task)-[:REINFORCES_HABIT]->(Habit) — never persisted
+    # (FieldStorage.EDGE_CARRIER). On create, TasksCoreService._write_link_edges
+    # writes the edge from this field; on read, enrichers populate it from the edge
+    # for pure scorers.
+    reinforces_habit_uid: str | None = field(default=None, metadata=EDGE_CARRIER_META)
 
     # =========================================================================
     # PROGRESS IMPACT

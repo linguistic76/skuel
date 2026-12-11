@@ -34,7 +34,7 @@ See: /docs/architecture/REPORT_ARCHITECTURE.md
 See: /docs/decisions/ADR-040-teacher-exercise-workflow.md
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -45,6 +45,7 @@ if TYPE_CHECKING:
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import AssessmentOutcome
 from core.models.enums.pipeline import ReportSource
+from core.models.field_storage import PROJECTION_META
 from core.models.user_owned_entity import UserOwnedEntity
 
 
@@ -77,11 +78,12 @@ class EntryReport(UserOwnedEntity, entity_type=EntityType.ENTRY_REPORT):
     # text). Written by ``create_report_node`` as ``processed_content: $feedback``.
     processed_content: str | None = None
     report_generated_at: datetime | None = None
-    # GRAPH-NATIVE: projected from the REPORT_FOR edge on read by
-    # EntryReportBackend.get / list_for_submission, not stored as a
-    # Neo4j node property. create_report_node writes the REPORT_FOR relationship;
-    # reads hydrate this field via `RETURN n{.*, subject_uid: sub.uid}`.
-    subject_uid: str | None = None  # UID of the submission this report is about
+    # PROJECTION from the REPORT_FOR edge on read by
+    # EntryReportBackend.get / list_for_submission — never stored as a Neo4j
+    # node property (FieldStorage.PROJECTION). create_report_node writes the
+    # REPORT_FOR relationship; reads hydrate this field via
+    # ``RETURN n{.*, subject_uid: sub.uid}``.
+    subject_uid: str | None = field(default=None, metadata=PROJECTION_META)
     processor_type: ReportSource | None = None  # HUMAN/LLM/AUTOMATIC
     assessment_outcome: AssessmentOutcome | None = None  # APPROVED/NEEDS_REVISION/AI_EVALUATED
     report_file_path: str | None = None  # Generated output file path
