@@ -28,7 +28,7 @@ from core.models.enums.curriculum_enums import LpType
 from core.models.enums.entity_enums import EntityType
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class LearningPath(Curriculum, entity_type=EntityType.LEARNING_PATH):
     """
     Immutable domain model for learning paths (EntityType.LEARNING_PATH).

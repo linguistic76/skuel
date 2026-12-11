@@ -35,7 +35,7 @@ from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import KuComplexity, SELCategory
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Ku(Entity, entity_type=EntityType.KU):
     """
     Atomic Knowledge Unit — the smallest unit of knowledge in SKUEL.

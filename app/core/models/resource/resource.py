@@ -27,7 +27,7 @@ from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Resource(Entity, entity_type=EntityType.RESOURCE):
     """
     Immutable domain model for resources (EntityType.RESOURCE).

@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from core.models.forms.form_submission_dto import FormSubmissionDTO
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class FormSubmission(UserOwnedEntity, entity_type=EntityType.FORM_SUBMISSION):
     """
     Immutable domain model for form submissions (EntityType.FORM_SUBMISSION).

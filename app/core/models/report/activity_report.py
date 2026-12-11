@@ -35,7 +35,7 @@ from core.models.user_owned_entity import UserOwnedEntity
 from core.utils.timestamp_helpers import as_utc, day_of
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ActivityReport(UserOwnedEntity, entity_type=EntityType.ACTIVITY_REPORT):
     """
     Immutable domain model for Activity Report entities (EntityType.ACTIVITY_REPORT).

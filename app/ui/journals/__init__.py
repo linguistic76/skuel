@@ -16,7 +16,7 @@ from fasthtml.common import (
 )
 from fasthtml.common import Textarea as FTTextarea
 
-from core.services.chat import DEFAULT_CHAT_MODEL
+from core.constants import LLMDefaults
 from ui.canon import CanonSourcesBlock
 from ui.components import (
     COMPOSER_FOCUS_RING,
@@ -42,7 +42,7 @@ def ModelControl(model: str, model_options: list[tuple[str, str]] | None) -> Any
     the choice. Switching is free — because the composer form is never reset
     between turns, the select keeps its value and the next turn uses it.
     """
-    current = model or DEFAULT_CHAT_MODEL
+    current = model or LLMDefaults.CHAT_MODEL
     if not model_options:
         return Input(type="hidden", name="model", value=current)
     return Select(
@@ -166,7 +166,7 @@ def SessionBackedComposer(
     canon_book_uids: tuple[str, ...] = (),
     summon_canon: bool = False,
     summon_vault: bool = False,
-    model: str = DEFAULT_CHAT_MODEL,
+    model: str = LLMDefaults.CHAT_MODEL,
     model_options: list[tuple[str, str]] | None = None,
 ) -> FT:
     """Just the session-backed composer (``id=journal-composer``) — the *Save* swap.
@@ -246,7 +246,7 @@ def _Composer(
     canon_book_uids: tuple[str, ...] = (),
     summon_canon: bool = False,
     summon_vault: bool = False,
-    model: str = DEFAULT_CHAT_MODEL,
+    model: str = LLMDefaults.CHAT_MODEL,
     model_options: list[tuple[str, str]] | None = None,
 ) -> FT:
     """Sticky follow-up form pinned at the bottom of #journal-workspace.
@@ -595,7 +595,7 @@ def StandardResponseFragment(
     canon_book_uids: tuple[str, ...] = (),
     summon_canon: bool = False,
     summon_vault: bool = False,
-    model: str = DEFAULT_CHAT_MODEL,
+    model: str = LLMDefaults.CHAT_MODEL,
     model_options: list[tuple[str, str]] | None = None,
 ) -> Any:
     """Growing chat thread — opening discussion response with sticky composer.
@@ -656,7 +656,7 @@ def DiscussionThreadFragment(
     canon_book_uids: tuple[str, ...] = (),
     summon_canon: bool = False,
     summon_vault: bool = False,
-    model: str = DEFAULT_CHAT_MODEL,
+    model: str = LLMDefaults.CHAT_MODEL,
     model_options: list[tuple[str, str]] | None = None,
 ) -> Any:
     """Rehydrated discussion workspace for *continue* (ADR-078 revisit/continue).

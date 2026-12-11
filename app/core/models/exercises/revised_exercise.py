@@ -59,7 +59,7 @@ class FeedbackPoint:
         return {"category": self.category.value, "detail": self.detail}
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class RevisedExercise(UserOwnedEntity, entity_type=EntityType.REVISED_EXERCISE):
     """
     Immutable domain model for revised exercise instructions (EntityType.REVISED_EXERCISE).

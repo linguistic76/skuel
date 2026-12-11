@@ -41,7 +41,7 @@ from core.models.enums.curriculum_enums import StepDifficulty
 from core.models.enums.entity_enums import EntityType
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PathStep(Curriculum, entity_type=EntityType.PATH_STEP):
     """
     THE curriculum content entity (EntityType.PATH_STEP).

@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from core.models.forms.form_template_dto import FormTemplateDTO
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class FormTemplate(Entity, entity_type=EntityType.FORM_TEMPLATE):
     """
     Immutable domain model for form templates (EntityType.FORM_TEMPLATE).

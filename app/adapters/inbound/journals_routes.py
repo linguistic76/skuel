@@ -29,8 +29,8 @@ from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request
 from adapters.inbound.rate_limit import LLM_QUOTA_MESSAGE, llm_quota_allowed, rate_limited
 from adapters.inbound.route_factories import parse_bool_param_strict, refuse_malformed
+from core.constants import LLMDefaults
 from core.models.enums.pipeline import ProcessingMode
-from core.services.chat import DEFAULT_CHAT_MODEL
 from core.services.conversation import (
     build_source_selection,
     history_to_follow_up_context,
@@ -1441,7 +1441,7 @@ def create_journals_routes(
         )
         # The per-conversation model chosen for this discussion (the picker only
         # offers serveable models; empty → the app-safe default).
-        chosen_model = model.strip() or DEFAULT_CHAT_MODEL
+        chosen_model = model.strip() or LLMDefaults.CHAT_MODEL
 
         saved = await conversation_service.save_transcript(
             user_uid,
