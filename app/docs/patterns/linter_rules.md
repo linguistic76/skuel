@@ -1,6 +1,6 @@
 ---
 title: Code Quality Enforcement - Linter Rules
-updated: 2026-11-22
+updated: 2026-12-11
 category: patterns
 related_skills:
 - python
@@ -482,7 +482,8 @@ except Exception as e:  # safety-net: catch unexpected errors
 | `CONFIG_EXCEPTIONS` | FileNotFoundError, JSONDecodeError, ValueError, OSError, KeyError, TypeError | `Errors.system()` |
 
 **Detection (AST, 2026-07):** flags every `ast.ExceptHandler` whose type resolves to
-`Exception` — bare, inside a tuple (`except (ValueError, Exception)`), or
+`Exception` — bare, inside a tuple whether parenthesized or not
+(`except ValueError, Exception:`, `except (ValueError, Exception) as e:`), or
 formatter-wrapped across lines (`except (\n    Exception\n) as e:` — invisible to the
 old single-line regex). Bare `except:` is ruff E722's territory. File-level
 `disable-file=SKUEL017` is honored (previously documented but dead).

@@ -575,9 +575,16 @@ class TestPython314ExceptConsistency:
 
     def test_no_fmt_skip_on_except_clauses(self) -> None:
         """Multi-exception ``except`` headers follow Ruff's py314 PEP 758 format without overrides."""
+        tracked = _iter_tracked_python_files()
+        # A scan of no files passes. Git exits 0 and lists nothing when this tree sits
+        # untracked inside another repository, so the listing is held to a file it must name.
+        assert pathlib.Path(__file__) in tracked, (
+            f"`git ls-files` under {APP_ROOT} listed {len(tracked)} Python file(s) and not this "
+            "test file: the scan would cover the wrong tree, or nothing."
+        )
         violations = [
             f"  {py_file.relative_to(APP_ROOT)}:{lineno}"
-            for py_file in _iter_tracked_python_files()
+            for py_file in tracked
             for lineno in _find_fmt_suppressed_except_lines(
                 py_file.read_text(encoding="utf-8"),
                 filename=py_file.relative_to(APP_ROOT).as_posix(),
