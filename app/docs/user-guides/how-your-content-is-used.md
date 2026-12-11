@@ -84,7 +84,7 @@ Deepgram processes audio under its own privacy terms. SKUEL uses Deepgram's API 
 |-------------|------------------------|---------|
 | Upload audio for transcription | Your audio file | Deepgram |
 | Request a journal AI response | Your discussion or upload text; on a follow-up, the conversation so far as well. A typed discussion and the Thought Partner / What Is Related stages add a short context summary (display name, goal/task/habit titles, what you are studying, snippets of non-private synced notes); the Scribe stage sends your text alone; a single-pass upload compile adds up to three of the install's example pairs | The provider of the model that answers — OpenAI or Anthropic, by the model selected |
-| See the "Suggested activities" panel under a journal reply | What you typed + up to ten of your active goal titles | OpenAI, whichever model answered |
+| See the "Suggested activities" panel under a journal reply | What you typed + up to five of your active goal titles | OpenAI, whichever model answered |
 | Turn on a FOUNDER source dial (canon shelf or your notes) | What you typed, to find matching passages; then the passages found — excerpts of your non-private synced notes when the notes dial is on — with your text | What you typed: the embedding provider (OpenAI). The passages: the provider of the model that answers (OpenAI or Anthropic) |
 | Request an activity report | Aggregate activity data (counts, completion rates — not entry text) | The configured AI provider (OpenAI or Anthropic) |
 | Use Askesis | PathStep content + your learning context | The configured AI provider (OpenAI or Anthropic) |

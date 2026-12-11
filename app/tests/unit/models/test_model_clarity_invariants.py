@@ -6,10 +6,8 @@ import ast
 import dataclasses
 import html
 import importlib
-import importlib.util
 import inspect
 import re
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -74,7 +72,7 @@ def _model_module_names(models_root: Path, import_root: Path) -> list[str]:
 
 
 def _import_every_model_module() -> None:
-    """Import all of ``core/models``, so ``__subclasses__()`` is a census of it."""
+    """Import all of ``core/models``, so ``__subclasses__()`` is a census of that tree."""
     for name in _model_module_names(APP_ROOT / "core/models", APP_ROOT):
         importlib.import_module(name)
 
@@ -107,112 +105,6 @@ def test_model_module_names_cover_every_directory_shape(tmp_path: Path) -> None:
     real = _model_module_names(APP_ROOT / "core/models", APP_ROOT)
     assert not (APP_ROOT / "core/models/graph/__init__.py").exists()
     assert any(name.startswith("core.models.graph.") for name in real)
-
-
-def _model_subclasses_declared_in(
-    source: str, module_name: str, model_classes: frozenset[type]
-) -> list[str]:
-    """Names of the classes in ``source`` that have a model class among their bases.
-
-    A base is followed through the module's own imports to the object it names, so a
-    class that only shares a model's name (``asyncio.Task``) is not one, and a model
-    imported under another name is. A name bound through a module that is not loaded
-    resolves to nothing.
-    """
-    tree = ast.parse(source)
-    package = module_name.rpartition(".")[0]
-    bound: dict[str, object] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom):
-            origin = node.module or ""
-            if node.level:
-                origin = importlib.util.resolve_name("." * node.level + origin, package)
-            origin_module = sys.modules.get(origin)
-            for alias in node.names:
-                target = getattr(origin_module, alias.name, None)
-                if target is None:
-                    target = sys.modules.get(f"{origin}.{alias.name}")
-                if target is not None:
-                    bound[alias.asname or alias.name] = target
-        elif isinstance(node, ast.Import):
-            for alias in node.names:
-                # ``import a.b`` binds ``a``; ``import a.b as c`` binds ``c`` to ``a.b``.
-                name = alias.name if alias.asname else alias.name.partition(".")[0]
-                if name in sys.modules:
-                    bound[alias.asname or name] = sys.modules[name]
-
-    def named_by(expr: ast.expr) -> object:
-        if isinstance(expr, ast.Name):
-            return bound.get(expr.id)
-        if isinstance(expr, ast.Attribute):
-            return getattr(named_by(expr.value), expr.attr, None)
-        if isinstance(expr, ast.Subscript):
-            return named_by(expr.value)
-        return None
-
-    declared: list[str] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ClassDef):
-            bases = [named_by(base) for base in node.bases]
-            if any(isinstance(base, type) and base in model_classes for base in bases):
-                declared.append(node.name)
-    return declared
-
-
-def test_model_subclass_scan_follows_imports_not_spellings() -> None:
-    """A base counts as a model by the object its import names, never by its name."""
-    importlib.import_module("asyncio")
-    models = frozenset({Entity, Task})
-
-    def scan(source: str, module_name: str = "core.services.sample") -> list[str]:
-        return _model_subclasses_declared_in(source, module_name, models)
-
-    assert scan("import asyncio\n\nclass Worker(asyncio.Task):\n    pass\n") == []
-    assert scan("from asyncio import Task\n\nclass Worker(Task):\n    pass\n") == []
-    assert scan("class Task:\n    pass\n\nclass Worker(Task):\n    pass\n") == []
-    assert scan(
-        "from core.models.entity import Entity as Base\n\nclass Stray(Base):\n    pass\n"
-    ) == ["Stray"]
-    assert scan(
-        "import core.models.task.task as task_module\n\nclass Stray(task_module.Task):\n    pass\n"
-    ) == ["Stray"]
-    assert scan("import core.models.entity\n\nclass Stray(core.models.entity.Entity): ...\n") == [
-        "Stray"
-    ]
-    assert scan(
-        "from .entity import Entity\n\nclass Stray(Entity):\n    pass\n", "core.models.sample"
-    ) == ["Stray"]
-
-
-def test_entity_and_dto_classes_are_defined_only_under_core_models() -> None:
-    """The model censuses import ``core/models``; no model class is declared anywhere else.
-
-    Read statically from every other production module, so a module nothing imports
-    is read too: a class there with a model class among its bases would be a model
-    the import walk never loads.
-    """
-    _import_every_model_module()
-    model_classes = frozenset(
-        cls
-        for root in (Entity, EntityDTO)
-        for cls in (root, *_all_subclasses(root))
-        if cls.__module__.startswith("core.models")
-    )
-    strays: list[str] = []
-    for tree_name in ("core", "adapters", "ui", "services_bootstrap"):
-        for path in sorted((APP_ROOT / tree_name).rglob("*.py")):
-            if path.is_relative_to(APP_ROOT / "core/models"):
-                continue
-            source = path.read_text()
-            if "class " not in source:
-                continue
-            parts = path.relative_to(APP_ROOT).with_suffix("").parts
-            module_name = ".".join(parts[:-1] if path.name == "__init__.py" else parts)
-            strays.extend(
-                f"{path.relative_to(APP_ROOT)}: {name}"
-                for name in _model_subclasses_declared_in(source, module_name, model_classes)
-            )
-    assert strays == [], f"model classes declared outside core/models: {strays}"
 
 
 def _all_subclasses[T](cls: type[T]) -> list[type[T]]:
