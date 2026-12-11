@@ -847,7 +847,7 @@ class ChoicesCoreService(
             try:
                 sort_key = make_attribute_sort_key(order_by)
                 choices = sorted(choices, key=sort_key, reverse=reverse)
-            except (AttributeError, TypeError):  # fmt: skip
+            except AttributeError, TypeError:
                 # If order_by field doesn't exist or can't be compared, skip sorting
                 pass
 

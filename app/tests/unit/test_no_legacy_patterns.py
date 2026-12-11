@@ -13,7 +13,10 @@ See: /docs/patterns/linter_rules.md
 """
 
 import ast
+import io
 import pathlib
+import re
+import tokenize
 
 import pytest
 
@@ -288,4 +291,155 @@ class TestNoLegacyMarkers:
         assert not violations, (
             f"Found {len(violations)} 'Legacy' comment(s) in enum files.\n"
             "One Path Forward: delete legacy aliases, don't mark them.\n" + "\n".join(violations)
+        )
+
+
+# ============================================================================
+# TESTS: PYTHON 3.14 EXCEPT SYNTAX CONSISTENCY (PEP 758)
+# ============================================================================
+
+_FMT_DISABLE_RE = re.compile(r"#\s*fmt:\s*(skip|off)\b", re.IGNORECASE)
+_FMT_OFF_RE = re.compile(r"#\s*fmt:\s*off\b", re.IGNORECASE)
+_FMT_ON_RE = re.compile(r"#\s*fmt:\s*on\b", re.IGNORECASE)
+_FIRST_PARTY_TREES = (
+    "core",
+    "adapters",
+    "ui",
+    "services_bootstrap",
+    "agent",
+    "scripts",
+    "tests",
+)
+
+
+def _find_fmt_suppressed_except_lines(source: str) -> list[int]:
+    """Return 1-based line numbers where an ``except`` header suppresses Ruff formatting.
+
+    Tracks token streams directly so string literals and prose comments are ignored,
+    while single-line ``# fmt: skip``, multiline ``except (\\n...\\n):  # fmt: skip``,
+    and ``# fmt: off`` blocks containing an ``except`` clause are all caught.
+    """
+    tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
+    comments_by_line: dict[int, list[str]] = {}
+    for tok in tokens:
+        if tok.type == tokenize.COMMENT:
+            comments_by_line.setdefault(tok.start[0], []).append(tok.string)
+
+    violations: list[int] = []
+    in_fmt_off = False
+    i = 0
+    total = len(tokens)
+    while i < total:
+        tok = tokens[i]
+        if tok.type == tokenize.COMMENT:
+            if _FMT_OFF_RE.search(tok.string):
+                in_fmt_off = True
+            elif _FMT_ON_RE.search(tok.string):
+                in_fmt_off = False
+            i += 1
+            continue
+
+        if tok.type == tokenize.NAME and tok.string == "except":
+            start_line = tok.start[0]
+            depth = 0
+            colon_line = start_line
+            header_in_fmt_off = in_fmt_off
+            j = i + 1
+            while j < total:
+                inner = tokens[j]
+                if inner.type == tokenize.COMMENT:
+                    if _FMT_OFF_RE.search(inner.string):
+                        in_fmt_off = True
+                        header_in_fmt_off = True
+                    elif _FMT_ON_RE.search(inner.string):
+                        in_fmt_off = False
+                elif inner.type == tokenize.OP:
+                    if inner.string in ("(", "[", "{"):
+                        depth += 1
+                    elif inner.string in (")", "]", "}"):
+                        depth = max(0, depth - 1)
+                    elif inner.string == ":" and depth == 0:
+                        colon_line = inner.start[0]
+                        break
+                j += 1
+
+            flagged = header_in_fmt_off or any(
+                _FMT_DISABLE_RE.search(comment)
+                for lineno in range(start_line, colon_line + 1)
+                for comment in comments_by_line.get(lineno, ())
+            )
+            if flagged:
+                violations.append(start_line)
+            i = j + 1
+            continue
+
+        i += 1
+
+    return violations
+
+
+def _iter_all_first_party_python_files() -> list[pathlib.Path]:
+    """Return all tracked first-party Python files under app/."""
+    files = sorted(APP_ROOT.glob("*.py"))
+    for subdir in _FIRST_PARTY_TREES:
+        tree_root = APP_ROOT / subdir
+        if not tree_root.exists():
+            continue
+        for py_file in sorted(tree_root.rglob("*.py")):
+            if "__pycache__" in py_file.parts:
+                continue
+            files.append(py_file)
+    return files
+
+
+class TestPython314ExceptConsistency:
+    """Enforce consistent Python 3.14 PEP 758 except formatting via Ruff."""
+
+    def test_detector_catches_fmt_suppressed_except_forms(self) -> None:
+        """Guardrail detector catches inline, multiline, and fmt:off suppressions."""
+        sample = (
+            "try:\n"
+            "    a = 1\n"
+            "except (ValueError, TypeError):  # fmt: skip\n"
+            "    pass\n"
+            "try:\n"
+            "    b = 2\n"
+            "except (\n"
+            "    ValueError,\n"
+            "    KeyError,\n"
+            "):  # fmt: skip\n"
+            "    pass\n"
+            "# fmt: off\n"
+            "try:\n"
+            "    c = 3\n"
+            "except (OSError, RuntimeError):\n"
+            "    pass\n"
+            "# fmt: on\n"
+            'DOC = "except (ValueError, TypeError):  # fmt: skip"\n'
+            "try:\n"
+            "    d = 4\n"
+            "except ValueError, TypeError:\n"
+            "    pass\n"
+            "try:\n"
+            "    e = 5\n"
+            "except (ValueError, TypeError) as err:\n"
+            "    _ = err\n"
+            "try:\n"
+            "    f = 6\n"
+            "except* (ValueError, TypeError):  # fmt: skip\n"
+            "    pass\n"
+        )
+        assert _find_fmt_suppressed_except_lines(sample) == [3, 7, 15, 29]
+
+    def test_no_fmt_skip_on_except_clauses(self) -> None:
+        """Multi-exception ``except`` headers follow Ruff's py314 PEP 758 format without ``# fmt: skip``."""
+        violations = [
+            f"  {py_file.relative_to(APP_ROOT)}:{lineno}"
+            for py_file in _iter_all_first_party_python_files()
+            for lineno in _find_fmt_suppressed_except_lines(py_file.read_text(encoding="utf-8"))
+        ]
+        assert not violations, (
+            f"Found {len(violations)} `except` clause(s) carrying `# fmt: skip` / `# fmt: off`.\n"
+            "SKUEL targets Python 3.14 (PEP 758); let `ruff format` format multi-exception "
+            "`except` clauses consistently without formatter overrides:\n" + "\n".join(violations)
         )

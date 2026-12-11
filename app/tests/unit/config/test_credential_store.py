@@ -285,7 +285,7 @@ def _funnel_reads() -> set[str]:
         for path in (APP_ROOT / tree).rglob("*.py"):
             try:
                 parsed = ast.parse(path.read_text())
-            except (OSError, SyntaxError):  # fmt: skip
+            except OSError, SyntaxError:
                 continue
             for node in ast.walk(parsed):
                 if not isinstance(node, ast.Call) or not node.args:

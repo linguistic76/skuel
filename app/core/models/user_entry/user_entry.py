@@ -252,7 +252,7 @@ class UserEntry(UserOwnedEntity, entity_type=EntityType.USER_ENTRY):
         except AttributeError:
             try:
                 return float(delta)
-            except (TypeError, ValueError):  # fmt: skip
+            except TypeError, ValueError:
                 return None
 
     def get_summary(self, max_length: int = 200) -> str:

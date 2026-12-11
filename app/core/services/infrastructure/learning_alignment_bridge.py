@@ -369,7 +369,7 @@ class LearningAlignmentBridge[T]:
         # Step 4: Assess learning alignment
         try:
             alignment = learning_position.assess_goal_alignment(entity_desc, entity_domain_value)
-        except (AttributeError, KeyError):  # fmt: skip
+        except AttributeError, KeyError:
             # Fallback for entities without goal-style assessment
             alignment = {
                 "learning_path_support": 0.0,

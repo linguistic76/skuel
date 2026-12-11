@@ -769,7 +769,7 @@ def _render_comparison_banner(
         color = _TREND_COLOR[direction]
         try:
             delta_str = fmt.format(delta)
-        except (ValueError, TypeError):  # fmt: skip
+        except ValueError, TypeError:
             delta_str = str(delta)
 
         delta_chips.append(Span(f"{label} {arrow}{delta_str}", cls=f"text-xs font-medium {color}"))

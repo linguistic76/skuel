@@ -120,7 +120,7 @@ def validate_positive(value: Any, field_name: str) -> Result[float]:
                 )
             )
         return Result.ok(num_value)
-    except (TypeError, ValueError):  # fmt: skip
+    except TypeError, ValueError:
         return Result.fail(
             Errors.validation(message=f"{field_name} must be a number", field=field_name)
         )
@@ -168,7 +168,7 @@ def validate_enum(value: Any, enum_class: type[Enum], field_name: str) -> Result
                     field=field_name,
                 )
             )
-    except (ValueError, KeyError):  # fmt: skip
+    except ValueError, KeyError:
         valid_values = ", ".join(str(e.value) for e in enum_class)
         return Result.fail(
             Errors.validation(

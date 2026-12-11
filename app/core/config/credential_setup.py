@@ -131,7 +131,7 @@ class CredentialSetup:
             if idx < 0:
                 raise IndexError(choice)
             cred_name = list(CREDENTIAL_CATALOG)[idx]
-        except (ValueError, IndexError):  # fmt: skip
+        except ValueError, IndexError:
             print("❌ Invalid choice")
             return
 
@@ -234,7 +234,7 @@ class CredentialSetup:
             if idx < 0:
                 raise IndexError(choice)
             key_to_remove = keys[idx]
-        except (ValueError, IndexError):  # fmt: skip
+        except ValueError, IndexError:
             print("❌ Invalid choice")
             return
 

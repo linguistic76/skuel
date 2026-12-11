@@ -124,7 +124,7 @@ def coerce_int(value: object, default: int = 0) -> int:
     if isinstance(value, (int, float, str)):
         try:
             return int(value)
-        except (ValueError, TypeError):  # fmt: skip
+        except ValueError, TypeError:
             return default
     return default
 
@@ -147,7 +147,7 @@ def coerce_float(value: object, default: float = 0.0) -> float:
     if isinstance(value, (int, float, str)):
         try:
             return float(value)
-        except (ValueError, TypeError):  # fmt: skip
+        except ValueError, TypeError:
             return default
     return default
 
@@ -179,7 +179,7 @@ def parse_neo4j_json(value: Any, default: Any = None) -> Any:
         return default
     try:
         return json.loads(value)
-    except (json.JSONDecodeError, ValueError):  # fmt: skip
+    except json.JSONDecodeError, ValueError:
         return default
 
 

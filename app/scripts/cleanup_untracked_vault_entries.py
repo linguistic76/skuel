@@ -95,10 +95,7 @@ def select_orphans(
         if str(row["uid"]) in tracked_uids:
             continue
         # metadata is a JSON-string Neo4j property; anything else (None, a
-        # non-string) can't carry a vault_file_path key. The isinstance guard
-        # also lets us catch only JSONDecodeError below — no multi-exception
-        # tuple (which this repo's ruff-format version mis-rewrites into
-        # invalid `except A, B:`).
+        # non-string) can't carry a vault_file_path key.
         raw = row.get("metadata")
         if not isinstance(raw, str):
             continue
