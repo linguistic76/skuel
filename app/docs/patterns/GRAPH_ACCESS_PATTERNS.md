@@ -1,6 +1,6 @@
 ---
 title: Graph Access Patterns Guide
-updated: 2026-11-29
+updated: 2026-12-11
 category: patterns
 related_skills:
 - pytest
@@ -96,7 +96,7 @@ its parent is a graph read, `tasks_service.get_parent_task(task_uid)`.
 ```python
 # File: /core/models/habit/habit.py (excerpt)
 
-class Habit(UserOwnedEntity):
+class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):
     @property
     def is_from_path_step(self) -> bool:
         """Check if this habit originated from a path step."""

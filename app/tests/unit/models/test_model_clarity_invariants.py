@@ -6,6 +6,7 @@ import dataclasses
 import html
 import importlib
 import inspect
+import pkgutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -229,7 +230,7 @@ def test_entity_registration_guards_and_subclass_inheritance() -> None:
     # Competing body-level entity_type field (or annotation) is rejected before registration.
     saved_task = Entity._entity_registry.pop(EntityType.TASK)
     try:
-        with pytest.raises(TypeError, match="both its class header and class body"):
+        with pytest.raises(TypeError, match="in its class body"):
 
             @dataclass(frozen=True, kw_only=True)
             class ConflictingBodyValue(UserOwnedEntity, entity_type=EntityType.TASK):
@@ -237,7 +238,7 @@ def test_entity_registration_guards_and_subclass_inheritance() -> None:
 
         assert EntityType.TASK not in Entity._entity_registry
 
-        with pytest.raises(TypeError, match="both its class header and class body"):
+        with pytest.raises(TypeError, match="in its class body"):
 
             @dataclass(frozen=True, kw_only=True)
             class ConflictingBodyAnnotation(UserOwnedEntity, entity_type=EntityType.TASK):
@@ -246,6 +247,20 @@ def test_entity_registration_guards_and_subclass_inheritance() -> None:
         assert EntityType.TASK not in Entity._entity_registry
     finally:
         Entity._entity_registry[EntityType.TASK] = saved_task
+
+    # A body that declares it with no header keyword is refused all the same, under an
+    # intermediate and under a registered leaf.
+    with pytest.raises(TypeError, match="in its class body"):
+
+        @dataclass(frozen=True, kw_only=True)
+        class BodyOnlyField(UserOwnedEntity):
+            entity_type: EntityType = field(default=EntityType.TASK, kw_only=True)
+
+    with pytest.raises(TypeError, match="in its class body"):
+
+        @dataclass(frozen=True, kw_only=True)
+        class BodyOnlyAttribute(Task):
+            entity_type = EntityType.GOAL
 
     @dataclass(frozen=True, kw_only=True)
     class SubTask(Task):
@@ -263,6 +278,32 @@ def test_entity_registration_guards_and_subclass_inheritance() -> None:
         )
 
 
+def test_every_entity_subclass_declares_a_type_or_is_a_named_intermediate() -> None:
+    """No model escapes the header declaration.
+
+    A subclass that passes no ``entity_type`` raises nothing: it registers nothing and
+    its instances take the base's Ku default. The registry cannot name such a class, so
+    this reads the subclass tree of every module under ``core/models`` instead.
+    """
+    models_pkg = importlib.import_module("core.models")
+    for info in pkgutil.walk_packages(models_pkg.__path__, "core.models."):
+        importlib.import_module(info.name)
+
+    intermediates: set[type[Entity]] = {UserOwnedEntity, Curriculum}
+    assert all(cls.ENTITY_TYPE is None for cls in intermediates)
+    registered = set(entity_types.ENTITY_TYPE_CLASS_MAP.values())
+    first_party = [cls for cls in _all_subclasses(Entity) if cls.__module__.startswith("core.")]
+    undeclared = sorted(
+        f"{cls.__module__}.{cls.__qualname__}"
+        for cls in first_party
+        if cls not in registered and cls not in intermediates
+    )
+    assert undeclared == [], (
+        f"Entity subclasses with no entity_type on their class header: {undeclared}"
+    )
+    assert set(first_party) == registered | intermediates
+
+
 def test_entity_type_ownership_derives_from_user_owned_entity_hierarchy(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -272,6 +313,15 @@ def test_entity_type_ownership_derives_from_user_owned_entity_hierarchy(
         expected_owned = issubclass(model_cls, UserOwnedEntity)
         assert entity_type.is_user_owned() is expected_owned
         assert entity_type.requires_user_uid() is expected_owned
+
+    # A model's base class is the one declaration of ownership, so it is held to the
+    # origin tiers, which are declared apart from it: a user owns what users create
+    # and the reports on it, and nothing curated or curricular.
+    owned_origins = {entity_enums.ContentOrigin.USER_CREATED, entity_enums.ContentOrigin.REPORT}
+    for entity_type in EntityType:
+        assert entity_type.is_user_owned() is (entity_type.content_origin() in owned_origins), (
+            f"{entity_type.name}: ownership and content origin disagree"
+        )
 
     # Missing registration fails closed instead of downgrading ownership to SHARED.
     incomplete = MappingProxyType(

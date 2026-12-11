@@ -81,7 +81,10 @@ class Entity:
     Learning metadata and substance tracking live on Curriculum.
 
     Domain-specific subclasses inherit from Entity (shared types) or
-    UserOwnedEntity (user-owned types) and add their own fields.
+    UserOwnedEntity (user-owned types) and add their own fields. A concrete
+    leaf names its type on its class header
+    (``class Task(UserOwnedEntity, entity_type=EntityType.TASK)``); a subclass
+    that names none is an intermediate, registered for no type.
     """
 
     # Neo4j node label — all EntityType subclasses share the :Entity label
@@ -103,19 +106,24 @@ class Entity:
         entity_type: EntityType | None = None,
         **kwargs: object,
     ) -> None:
-        """Register concrete leaf models and derive their ``entity_type`` default."""
+        """Register concrete leaf models and derive their ``entity_type`` default.
+
+        A subclass that passes no ``entity_type`` is an intermediate: it registers
+        nothing and keeps the default it inherits. No subclass declares
+        ``entity_type`` in its body, with or without the header keyword.
+        """
         super().__init_subclass__(**kwargs)
+        own_annotations = annotationlib.get_annotations(cls, format=annotationlib.Format.STRING)
+        if "entity_type" in cls.__dict__ or "entity_type" in own_annotations:
+            raise TypeError(
+                f"{cls.__name__} declares entity_type in its class body; "
+                "declare entity_type=EntityType.<TYPE> on the class header only"
+            )
         if entity_type is None:
             return
         if not isinstance(entity_type, EntityType):
             raise TypeError(
                 f"{cls.__name__} entity_type must be an EntityType member, got {entity_type!r}"
-            )
-        own_annotations = annotationlib.get_annotations(cls, format=annotationlib.Format.STRING)
-        if "entity_type" in cls.__dict__ or "entity_type" in own_annotations:
-            raise TypeError(
-                f"{cls.__name__} declares entity_type in both its class header and class body; "
-                "declare entity_type=EntityType.<TYPE> on the class header only"
             )
         existing = Entity._entity_registry.get(entity_type)
         if existing is not None and existing is not cls:

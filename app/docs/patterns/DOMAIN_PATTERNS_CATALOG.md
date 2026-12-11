@@ -1,6 +1,6 @@
 ---
 title: Domain Patterns Catalog
-updated: 2026-11-21
+updated: 2026-12-11
 category: patterns
 related_skills:
 - python
@@ -327,11 +327,11 @@ from datetime import date
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 
-from core.models.enums.entity_enums import EntityStatus, Priority
+from core.models.enums.entity_enums import EntityStatus, EntityType, Priority
 from core.models.user_owned_entity import UserOwnedEntity
 
 @dataclass(frozen=True, kw_only=True)
-class Task(UserOwnedEntity):
+class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     """
     Immutable domain model representing a task (abridged).
 

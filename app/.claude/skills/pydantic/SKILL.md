@@ -54,7 +54,7 @@ class TaskDTO(UserOwnedDTO):
 
 # Tier 3: Domain Model (Core) - Immutable business logic
 @dataclass(frozen=True, kw_only=True)
-class Task(UserOwnedEntity):
+class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     due_date: date | None = None
 
     def is_overdue(self) -> bool:
@@ -443,7 +443,7 @@ re-checks what the request model already checked.)
 ```python
 # BAD - input validation in the domain model
 @dataclass(frozen=True, kw_only=True)
-class Task(UserOwnedEntity):
+class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     def __post_init__(self) -> None:
         if len(self.title) < 1:
             raise ValueError("Title required")  # Wrong layer!

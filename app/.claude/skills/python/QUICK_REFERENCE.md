@@ -52,7 +52,7 @@ Errors.system("Unexpected failure", exception=e)  # last resort
 from dataclasses import dataclass, replace
 
 @dataclass(frozen=True, kw_only=True)
-class Task(UserOwnedEntity):
+class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     ...
 
 updated = replace(task, status=EntityStatus.COMPLETED)  # immutable update

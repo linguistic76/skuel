@@ -46,7 +46,7 @@ class TaskDTO(UserOwnedDTO):
 # Tier 3: Core (frozen dataclass) - immutable business logic
 # core/models/task/task.py
 @dataclass(frozen=True, kw_only=True)
-class Task(UserOwnedEntity):
+class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     due_date: date | None = None
 
     def is_overdue(self) -> bool:
@@ -259,7 +259,7 @@ class Entity:
 
 # core/models/ku/ku.py
 @dataclass(frozen=True, kw_only=True)
-class Ku(Entity):
+class Ku(Entity, entity_type=EntityType.KU):
     aliases: tuple[str, ...] = field(default_factory=tuple)  # alternative names
 ```
 
