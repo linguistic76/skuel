@@ -13,7 +13,7 @@ Hierarchy:
 See: /docs/user-guides/form-submissions.md
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from core.models.enums.entity_enums import EntityType
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class FormSubmission(UserOwnedEntity):
+class FormSubmission(UserOwnedEntity, entity_type=EntityType.FORM_SUBMISSION):
     """
     Immutable domain model for form submissions (EntityType.FORM_SUBMISSION).
 
@@ -35,10 +35,6 @@ class FormSubmission(UserOwnedEntity):
     User-owned: requires user_uid.
     """
 
-    # Honest leaf identity (G6): defaults to its own type; __post_init__
-    # rejects a mismatch instead of silently correcting it.
-    entity_type: EntityType = field(default=EntityType.FORM_SUBMISSION, kw_only=True)
-
     # =========================================================================
     # FORM SUBMISSION FIELDS
     # =========================================================================
@@ -46,19 +42,6 @@ class FormSubmission(UserOwnedEntity):
     form_data: dict[str, Any] | None = None
     processed_content: str | None = None  # Flattened text for search/embedding
     template_schema_hash: str | None = None  # SHA-256 of template schema at submit time
-
-    # =========================================================================
-    # INITIALIZATION
-    # =========================================================================
-
-    def __post_init__(self) -> None:
-        """Validate entity_type=FORM_SUBMISSION."""
-        if self.entity_type != EntityType.FORM_SUBMISSION:
-            raise ValueError(
-                f"FormSubmission constructed with entity_type={self.entity_type!r} "
-                f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        super().__post_init__()
 
     # =========================================================================
     # QUERIES

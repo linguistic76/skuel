@@ -9,10 +9,13 @@ For dispatched deserialization: Use Entity.from_dto(dto)
 For type annotations: Use Entity (base type for all domain models)
 For domain-specific annotations: Use ActivityEntity, CurriculumEntity, ReportEntity
 
-ENTITY_TYPE_CLASS_MAP maps each EntityType enum to its domain-specific subclass.
+Importing this module loads all 25 leaf subclasses so ``Entity.__init_subclass__``
+registers each one. ``ENTITY_TYPE_CLASS_MAP`` exposes that registry directly.
 
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
+
+from collections.abc import Mapping
 
 from core.models.choice.choice import Choice
 from core.models.entity import Entity
@@ -59,36 +62,41 @@ CurriculumEntity = PathStep | LearningPath | Exercise
 ReportEntity = ActivityReport | EntryReport
 
 # =============================================================================
-# TYPE CLASS MAP — dispatcher for entity deserialization
+# TYPE CLASS MAP — derived from Entity.__init_subclass__ registrations
 #
 # Maps EntityType to domain-specific subclass. Used by Entity.from_dto() dispatcher
 # and cross-domain deserialization.
 # =============================================================================
-ENTITY_TYPE_CLASS_MAP: dict[EntityType, type[Entity]] = {
-    EntityType.TASK: Task,
-    EntityType.GOAL: Goal,
-    EntityType.HABIT: Habit,
-    EntityType.EVENT: Event,
-    EntityType.CHOICE: Choice,
-    EntityType.PRINCIPLE: Principle,
-    EntityType.KU: Ku,
-    EntityType.RESOURCE: Resource,
-    EntityType.PATH_STEP: PathStep,
-    EntityType.LEARNING_PATH: LearningPath,
-    EntityType.EXERCISE: Exercise,
-    EntityType.REVISED_EXERCISE: RevisedExercise,
-    EntityType.USER_ENTRY: UserEntry,
-    EntityType.ACTIVITY_REPORT: ActivityReport,
-    EntityType.ENTRY_REPORT: EntryReport,
-    EntityType.FORM_TEMPLATE: FormTemplate,
-    EntityType.FORM_SUBMISSION: FormSubmission,
-    EntityType.INTERACTION: Interaction,
-    EntityType.LIFE_PATH: LifePath,
-    # Activity Templates (Phase 2 — PS-owned, spawn user-owned instances)
-    EntityType.TASK_TEMPLATE: TaskTemplate,
-    EntityType.GOAL_TEMPLATE: GoalTemplate,
-    EntityType.HABIT_TEMPLATE: HabitTemplate,
-    EntityType.EVENT_TEMPLATE: EventTemplate,
-    EntityType.CHOICE_TEMPLATE: ChoiceTemplate,
-    EntityType.PRINCIPLE_TEMPLATE: PrincipleTemplate,
-}
+ENTITY_TYPE_CLASS_MAP: Mapping[EntityType, type[Entity]] = Entity.registered_types()
+
+__all__ = [
+    "ENTITY_TYPE_CLASS_MAP",
+    "ActivityEntity",
+    "ActivityReport",
+    "Choice",
+    "ChoiceTemplate",
+    "CurriculumEntity",
+    "EntryReport",
+    "Event",
+    "EventTemplate",
+    "Exercise",
+    "FormSubmission",
+    "FormTemplate",
+    "Goal",
+    "GoalTemplate",
+    "Habit",
+    "HabitTemplate",
+    "Interaction",
+    "Ku",
+    "LearningPath",
+    "LifePath",
+    "PathStep",
+    "Principle",
+    "PrincipleTemplate",
+    "ReportEntity",
+    "Resource",
+    "RevisedExercise",
+    "Task",
+    "TaskTemplate",
+    "UserEntry",
+]

@@ -3116,10 +3116,16 @@ def _entity_type_member(node: ast.expr | None) -> str | None:
 def _bound_entity_type(cls: ast.ClassDef) -> str | None:
     """The member a class binds as its ``entity_type`` default, if any.
 
-    Two shapes, both in the model tree today: ``entity_type: EntityType =
-    EntityType.X`` (the ``Entity`` base) and ``entity_type: EntityType =
-    field(default=EntityType.X, kw_only=True)`` (every concrete model).
+    Three shapes in the model tree: ``class Leaf(Base, entity_type=EntityType.X):``
+    (concrete frozen ``Entity`` models), ``entity_type: EntityType = EntityType.X``
+    (the ``Entity`` base), and ``entity_type: EntityType =
+    field(default=EntityType.X, kw_only=True)`` (concrete leaf DTOs).
     """
+    for keyword in cls.keywords:
+        if keyword.arg == "entity_type":
+            member = _entity_type_member(keyword.value)
+            if member is not None:
+                return member
     for stmt in cls.body:
         if not (
             isinstance(stmt, ast.AnnAssign)
@@ -3140,8 +3146,8 @@ def _bound_entity_type(cls: ast.ClassDef) -> str | None:
 class ModelFieldIndex:
     """EntityType member name → every annotated field name on the model that binds it.
 
-    Built from the parsed production tree: a model is any class whose body
-    annotates ``entity_type`` with an ``EntityType.X`` default
+    Built from the parsed production tree: a model is any class that binds
+    ``entity_type=EntityType.X`` in its class header or body
     (``_bound_entity_type``); its fields are its own annotated names plus
     those of every class its bases name, resolved by terminal name across the
     whole tree (``_base_name``) — so ``EntryReport`` sees ``Entity``'s

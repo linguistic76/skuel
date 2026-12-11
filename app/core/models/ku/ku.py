@@ -36,7 +36,7 @@ from core.models.enums.learning_enums import KuComplexity, SELCategory
 
 
 @dataclass(frozen=True)
-class Ku(Entity):
+class Ku(Entity, entity_type=EntityType.KU):
     """
     Atomic Knowledge Unit — the smallest unit of knowledge in SKUEL.
 
@@ -61,10 +61,6 @@ class Ku(Entity):
     NODE_STATE: ClassVar[frozenset[str]] = (
         SUBSTANCE_COUNTERS | SUBSTANCE_TIMESTAMPS | frozenset({"hub_score"})
     )
-
-    # Honest leaf identity (G6): defaults to its own type; __post_init__
-    # rejects a mismatch instead of silently correcting it.
-    entity_type: EntityType = field(default=EntityType.KU, kw_only=True)
 
     # =========================================================================
     # KU-SPECIFIC FIELDS
@@ -93,13 +89,7 @@ class Ku(Entity):
     nous_subtopic: tuple[str, ...] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
-        """Validate entity_type=KU, then delegate to Entity."""
-        if self.entity_type != EntityType.KU:
-            raise ValueError(
-                f"Ku constructed with entity_type={self.entity_type!r} "
-                f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        # Normalize list-authored fields to tuples (frozen dataclass)
+        """Normalize list-authored fields to tuples, then delegate to Entity."""
         if isinstance(self.aliases, list):
             object.__setattr__(self, "aliases", tuple(self.aliases))
         if isinstance(self.nous, list):

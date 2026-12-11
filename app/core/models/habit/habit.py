@@ -28,7 +28,7 @@ readers read ``is_identity_habit``; there is no second predicate.
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -47,7 +47,7 @@ from core.utils.zone_context import current_zone
 
 
 @dataclass(frozen=True, kw_only=True)
-class Habit(UserOwnedEntity):
+class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):
     """
     Immutable domain model for habits (EntityType.HABIT).
 
@@ -62,19 +62,6 @@ class Habit(UserOwnedEntity):
     # (core/models/node_state.py): the habit's ADR-048 learning state, written under its
     # lock by ``update_habit_learning_state`` and read raw by ``get_habit_learning_states``.
     NODE_STATE: ClassVar[frozenset[str]] = frozenset(HABIT_LEARNING_PROPERTIES)
-
-    # Honest leaf identity (G6): defaults to its own type; __post_init__
-    # rejects a mismatch instead of silently correcting it.
-    entity_type: EntityType = field(default=EntityType.HABIT, kw_only=True)
-
-    def __post_init__(self) -> None:
-        """Validate entity_type=HABIT, then delegate to Entity for timestamps/status defaults."""
-        if self.entity_type != EntityType.HABIT:
-            raise ValueError(
-                f"Habit constructed with entity_type={self.entity_type!r} "
-                f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        super().__post_init__()
 
     # =========================================================================
     # CLASSIFICATION

@@ -24,7 +24,10 @@ Hierarchy:
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
+import annotationlib
 import dataclasses
+import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from types import MappingProxyType
@@ -45,6 +48,27 @@ from core.utils.timestamp_helpers import as_utc, now_utc
 _ABSENT: Final = object()
 
 
+def _set_leaf_entity_type_default(cls: type[Entity], entity_type: EntityType) -> None:
+    """Declare a leaf's ``entity_type`` dataclass field default before ``@dataclass`` runs."""
+    orig_annotate = annotationlib.get_annotate_from_class_namespace(cls.__dict__)
+    if orig_annotate is not None:
+
+        def _annotate(fmt: annotationlib.Format) -> dict[str, Any]:  # boundary: Python annotations
+            ann = dict(annotationlib.call_annotate_function(orig_annotate, fmt, owner=cls))
+            ann.setdefault(
+                "entity_type",
+                "EntityType" if fmt == annotationlib.Format.STRING else EntityType,
+            )
+            return ann
+
+        cls.__annotate__ = _annotate
+    else:
+        existing_annotations = dict(annotationlib.get_annotations(cls))
+        existing_annotations.setdefault("entity_type", EntityType)
+        cls.__annotations__ = existing_annotations
+    cls.entity_type = field(default=entity_type, kw_only=True)
+
+
 @dataclass(frozen=True, kw_only=True)
 class Entity:
     """
@@ -63,19 +87,68 @@ class Entity:
     # Neo4j node label — all EntityType subclasses share the :Entity label
     _neo4j_label: ClassVar[str] = "Entity"
 
+    # Declared EntityType on concrete leaf subclasses (None on base/intermediate classes).
+    ENTITY_TYPE: ClassVar[EntityType | None] = None
+
+    # Concrete EntityType → subclass registry populated by __init_subclass__.
+    _entity_registry: ClassVar[dict[EntityType, type[Entity]]] = {}
+
     # Node state: properties the node carries that the class does not declare
     # (core/models/node_state.py): the embedding writer's freshness stamps.
     NODE_STATE: ClassVar[frozenset[str]] = EMBEDDING_STAMPS
+
+    def __init_subclass__(
+        cls,
+        *,
+        entity_type: EntityType | None = None,
+        **kwargs: object,
+    ) -> None:
+        """Register concrete leaf models and derive their ``entity_type`` default."""
+        super().__init_subclass__(**kwargs)
+        if entity_type is None:
+            return
+        if not isinstance(entity_type, EntityType):
+            raise TypeError(
+                f"{cls.__name__} entity_type must be an EntityType member, got {entity_type!r}"
+            )
+        own_annotations = annotationlib.get_annotations(cls, format=annotationlib.Format.STRING)
+        if "entity_type" in cls.__dict__ or "entity_type" in own_annotations:
+            raise TypeError(
+                f"{cls.__name__} declares entity_type in both its class header and class body; "
+                "declare entity_type=EntityType.<TYPE> on the class header only"
+            )
+        existing = Entity._entity_registry.get(entity_type)
+        if existing is not None and existing is not cls:
+            is_module_level = "<locals>" not in existing.__qualname__
+            same_class_reload = (
+                is_module_level
+                and cls.__module__ == existing.__module__
+                and cls.__qualname__ == existing.__qualname__
+            )
+            stale_failed_import = is_module_level and existing.__module__ not in sys.modules
+            if not (same_class_reload or stale_failed_import):
+                raise TypeError(
+                    f"EntityType.{entity_type.name} is already registered to {existing.__name__}; "
+                    f"cannot also register {cls.__name__}"
+                )
+        _set_leaf_entity_type_default(cls, entity_type)
+        cls.ENTITY_TYPE = entity_type
+        Entity._entity_registry[entity_type] = cls
+
+    @classmethod
+    def registered_types(cls) -> Mapping[EntityType, type[Entity]]:
+        """Read-only view of concrete EntityType → leaf subclass registrations."""
+        return MappingProxyType(cls._entity_registry)
 
     # =========================================================================
     # IDENTITY
     # =========================================================================
     uid: EntityUID
     title: str
-    # Base default is Ku-flavored for DIRECT Entity/Curriculum construction only
-    # (tests, seed scripts, the from_dto fallback). Every leaf model re-declares
-    # its own honest default and __post_init__-rejects a mismatch (G6). The
-    # write-path guard lives on the DTO tier: EntityDTO.entity_type is REQUIRED.
+    # Base default is Ku-flavored for direct Entity/Curriculum construction only
+    # (tests, seed scripts, the from_dto fallback). Concrete leaf models declare
+    # ``entity_type=EntityType.<X>`` on the class header; __init_subclass__ derives
+    # the field default and __post_init__ rejects a mismatch.
     entity_type: EntityType = EntityType.KU
     parent_entity_uid: EntityUID | None = None  # Derivation chain — what Entity this was based on
     domain: Domain = Domain.KNOWLEDGE
@@ -117,7 +190,14 @@ class Entity:
     # =========================================================================
 
     def __post_init__(self) -> None:
-        """Set conditional defaults based on entity_type."""
+        """Validate declared leaf identity and set conditional defaults."""
+        expected_type = type(self).ENTITY_TYPE
+        if expected_type is not None and self.entity_type != expected_type:
+            raise ValueError(
+                f"{type(self).__name__} constructed with entity_type={self.entity_type!r} "
+                f"(uid={self.uid!r}) — expected {expected_type!r}"
+            )
+
         # Default status from EntityType (type-aware)
         if self.status is None:
             object.__setattr__(self, "status", self.entity_type.default_status())

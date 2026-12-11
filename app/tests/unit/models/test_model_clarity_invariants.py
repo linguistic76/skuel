@@ -2,26 +2,34 @@
 
 from __future__ import annotations
 
+import dataclasses
 import html
 import importlib
 import inspect
+from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 
+import pytest
 from fasthtml.common import to_xml
 
 from adapters.external.llm.dsl_bridge_factory import create_llm_dsl_bridge
 from core.config.unified_config import AskesisConfig
 from core.constants import LLMDefaults
 from core.models import entity_types
+from core.models.entity import Entity
 from core.models.entity_dto import EntityDTO
-from core.models.enums import Domain, EntityType, NeoLabel, Subsystem
+from core.models.enums import Domain, EntityType, NeoLabel, Subsystem, entity_enums
 from core.models.exercises.exercise import Exercise
 from core.models.exercises.exercise_dto import ExerciseDTO
 from core.models.exercises.revised_exercise import RevisedExercise
 from core.models.exercises.revised_exercise_dto import RevisedExerciseDTO
 from core.models.goal.goal_dto import GoalDTO
+from core.models.task.task import Task
 from core.models.task.task_dto import TaskDTO
+from core.models.type_hints import EntityUID, UserUID
 from core.models.user_owned_dto import UserOwnedDTO
+from core.models.user_owned_entity import UserOwnedEntity
 from core.ports.output_generator_protocols import OutputInstruction
 from core.services.knowledge_grounding_service import GroundingConfig
 from core.services.llm_service import LLMConfig
@@ -142,3 +150,118 @@ def test_domain_and_service_defaults_use_llm_defaults() -> None:
     shell_html = html.unescape(to_xml(render_askesis_shell()))
     assert f"|| {js_literal(LLMDefaults.CHAT_MODEL)}" in shell_html
     assert f"selectedModel = {js_literal(LLMDefaults.CHAT_MODEL)};" in shell_html
+
+
+def test_leaf_entities_register_via_init_subclass_with_derived_defaults_and_guard() -> None:
+    """Every leaf Entity registers once via __init_subclass__, derives its default, and rejects mismatches."""
+    registry = entity_types.ENTITY_TYPE_CLASS_MAP
+    assert set(registry) == set(EntityType)
+
+    with pytest.raises(TypeError):
+        registry[EntityType.TASK] = Entity  # type: ignore[index]
+
+    custom_post_init_classes = {"Exercise", "FormTemplate", "Ku", "PathStep"}
+    for entity_type, model_cls in registry.items():
+        assert model_cls.ENTITY_TYPE is entity_type
+
+        field_default = next(
+            f.default for f in dataclasses.fields(model_cls) if f.name == "entity_type"
+        )
+        assert field_default is entity_type
+
+        kwargs: dict[str, object] = {
+            "uid": EntityUID(f"{entity_type.value}_test"),
+            "title": "Test",
+        }
+        if issubclass(model_cls, UserOwnedEntity):
+            kwargs["user_uid"] = UserUID("user_test")
+
+        instance = model_cls(**kwargs)  # type: ignore[arg-type]
+        assert instance.entity_type is entity_type
+
+        wrong_type = EntityType.KU if entity_type is not EntityType.KU else EntityType.TASK
+        with pytest.raises(ValueError, match="entity_type"):
+            model_cls(entity_type=wrong_type, **kwargs)  # type: ignore[arg-type]
+
+        if model_cls.__name__ in custom_post_init_classes:
+            assert "__post_init__" in model_cls.__dict__
+        else:
+            assert "__post_init__" not in model_cls.__dict__, (
+                f"{model_cls.__name__} should inherit Entity.__post_init__"
+            )
+
+
+def test_entity_registration_guards_and_subclass_inheritance() -> None:
+    """Duplicate or invalid entity_type registration fails fast; plain subclasses inherit cleanly."""
+    with pytest.raises(TypeError, match="already registered"):
+
+        @dataclass(frozen=True, kw_only=True)
+        class DuplicateTask(UserOwnedEntity, entity_type=EntityType.TASK):
+            pass
+
+    assert entity_types.ENTITY_TYPE_CLASS_MAP[EntityType.TASK] is Task
+
+    with pytest.raises(TypeError, match="EntityType member"):
+
+        @dataclass(frozen=True, kw_only=True)
+        class BadTypeEntity(Entity, entity_type="task"):  # type: ignore[arg-type]
+            pass
+
+    # Competing body-level entity_type field (or annotation) is rejected before registration.
+    saved_task = Entity._entity_registry.pop(EntityType.TASK)
+    try:
+        with pytest.raises(TypeError, match="both its class header and class body"):
+
+            @dataclass(frozen=True, kw_only=True)
+            class ConflictingBodyValue(UserOwnedEntity, entity_type=EntityType.TASK):
+                entity_type: EntityType = field(default=EntityType.KU, kw_only=True)
+
+        assert EntityType.TASK not in Entity._entity_registry
+
+        with pytest.raises(TypeError, match="both its class header and class body"):
+
+            @dataclass(frozen=True, kw_only=True)
+            class ConflictingBodyAnnotation(UserOwnedEntity, entity_type=EntityType.TASK):
+                entity_type: EntityType
+
+        assert EntityType.TASK not in Entity._entity_registry
+    finally:
+        Entity._entity_registry[EntityType.TASK] = saved_task
+
+    @dataclass(frozen=True, kw_only=True)
+    class SubTask(Task):
+        note: str = ""
+
+    assert entity_types.ENTITY_TYPE_CLASS_MAP[EntityType.TASK] is Task
+    sub = SubTask(uid=EntityUID("task_sub"), title="Sub", user_uid=UserUID("user_1"))
+    assert sub.entity_type is EntityType.TASK
+    with pytest.raises(ValueError, match="entity_type"):
+        SubTask(
+            uid=EntityUID("task_sub"),
+            title="Sub",
+            user_uid=UserUID("user_1"),
+            entity_type=EntityType.KU,
+        )
+
+
+def test_entity_type_ownership_derives_from_user_owned_entity_hierarchy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """EntityType.is_user_owned and requires_user_uid derive from UserOwnedEntity and fail closed."""
+    assert "_SHARED_TYPES" not in entity_enums.__dict__
+    for entity_type, model_cls in entity_types.ENTITY_TYPE_CLASS_MAP.items():
+        expected_owned = issubclass(model_cls, UserOwnedEntity)
+        assert entity_type.is_user_owned() is expected_owned
+        assert entity_type.requires_user_uid() is expected_owned
+
+    # Missing registration fails closed instead of downgrading ownership to SHARED.
+    incomplete = MappingProxyType(
+        {k: v for k, v in entity_types.ENTITY_TYPE_CLASS_MAP.items() if k is not EntityType.TASK}
+    )
+    monkeypatch.setattr(entity_types, "ENTITY_TYPE_CLASS_MAP", incomplete)
+    entity_enums._user_owned_types.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="TASK"):
+            EntityType.TASK.is_user_owned()
+    finally:
+        entity_enums._user_owned_types.cache_clear()

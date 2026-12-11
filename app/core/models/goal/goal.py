@@ -20,7 +20,7 @@ is_overdue, is_achieved, days_remaining, get_summary, explain_existence.
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -40,7 +40,7 @@ from core.utils.type_converters import finite_float
 
 
 @dataclass(frozen=True, kw_only=True)
-class Goal(UserOwnedEntity):
+class Goal(UserOwnedEntity, entity_type=EntityType.GOAL):
     """
     Immutable domain model for goals (EntityType.GOAL).
 
@@ -50,19 +50,6 @@ class Goal(UserOwnedEntity):
     Adds 24 goal-specific fields for classification, measurement, timeline,
     progress tracking, motivation, cross-domain links, and identity.
     """
-
-    # Honest leaf identity (G6): defaults to its own type; __post_init__
-    # rejects a mismatch instead of silently correcting it.
-    entity_type: EntityType = field(default=EntityType.GOAL, kw_only=True)
-
-    def __post_init__(self) -> None:
-        """Validate entity_type=GOAL, then delegate to Entity for timestamps/status defaults."""
-        if self.entity_type != EntityType.GOAL:
-            raise ValueError(
-                f"Goal constructed with entity_type={self.entity_type!r} "
-                f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        super().__post_init__()
 
     # =========================================================================
     # CLASSIFICATION

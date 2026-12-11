@@ -23,7 +23,7 @@ Hierarchy:
 See: /docs/architecture/LEARNING_LOOP_ARCHITECTURE.md
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Final
 
 from core.constants import LLMDefaults
@@ -60,7 +60,7 @@ class FeedbackPoint:
 
 
 @dataclass(frozen=True)
-class RevisedExercise(UserOwnedEntity):
+class RevisedExercise(UserOwnedEntity, entity_type=EntityType.REVISED_EXERCISE):
     """
     Immutable domain model for revised exercise instructions (EntityType.REVISED_EXERCISE).
 
@@ -89,19 +89,6 @@ class RevisedExercise(UserOwnedEntity):
     # (``UserEntryBackend.approve_and_get_linked_kus``) and read by the revision state rule as
     # closed (``build_revision_state``), so the revision stays closed once that entry is deleted.
     NODE_STATE: ClassVar[frozenset[str]] = frozenset({ANSWER_APPROVED_AT})
-
-    # Honest leaf identity (G6): defaults to its own type; __post_init__
-    # rejects a mismatch instead of silently correcting it.
-    entity_type: EntityType = field(default=EntityType.REVISED_EXERCISE, kw_only=True)
-
-    def __post_init__(self) -> None:
-        """Validate entity_type=REVISED_EXERCISE."""
-        if self.entity_type != EntityType.REVISED_EXERCISE:
-            raise ValueError(
-                f"RevisedExercise constructed with entity_type={self.entity_type!r} "
-                f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        super().__post_init__()
 
     # =========================================================================
     # REVISED EXERCISE-SPECIFIC FIELDS (12)

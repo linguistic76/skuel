@@ -15,7 +15,7 @@ structure; instance milestones are spawned alongside the goal).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from core.models.entity import Entity
@@ -30,20 +30,8 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, kw_only=True)
-class GoalTemplate(Entity):
+class GoalTemplate(Entity, entity_type=EntityType.GOAL_TEMPLATE):
     """Immutable domain model for goal templates (EntityType.GOAL_TEMPLATE)."""
-
-    # Honest leaf identity (G6): defaults to its own type; __post_init__
-    # rejects a mismatch instead of silently correcting it.
-    entity_type: EntityType = field(default=EntityType.GOAL_TEMPLATE, kw_only=True)
-
-    def __post_init__(self) -> None:
-        if self.entity_type != EntityType.GOAL_TEMPLATE:
-            raise ValueError(
-                f"GoalTemplate constructed with entity_type={self.entity_type!r} "
-                f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        super().__post_init__()
 
     # =========================================================================
     # CLASSIFICATION

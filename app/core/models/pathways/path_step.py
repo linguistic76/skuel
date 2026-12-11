@@ -28,7 +28,7 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, ClassVar
 
@@ -42,7 +42,7 @@ from core.models.enums.entity_enums import EntityType
 
 
 @dataclass(frozen=True)
-class PathStep(Curriculum):
+class PathStep(Curriculum, entity_type=EntityType.PATH_STEP):
     """
     THE curriculum content entity (EntityType.PATH_STEP).
 
@@ -73,18 +73,8 @@ class PathStep(Curriculum):
         }
     )
 
-    # Honest leaf identity (G6): defaults to its own type; __post_init__
-    # rejects a mismatch instead of silently correcting it.
-    entity_type: EntityType = field(default=EntityType.PATH_STEP, kw_only=True)
-
     def __post_init__(self) -> None:
-        """Validate entity_type=PATH_STEP, then delegate to Entity."""
-        if self.entity_type != EntityType.PATH_STEP:
-            raise ValueError(
-                f"PathStep constructed with entity_type={self.entity_type!r} "
-                f"(uid={self.uid!r}) — the writer persisted a wrong type (G6)"
-            )
-        # Normalize list-authored nous/nous_subtopic to tuple (frozen — mirrors Ku)
+        """Normalize list-authored NOUS fields to tuples, then delegate to Entity."""
         if isinstance(self.nous, list):
             object.__setattr__(self, "nous", tuple(self.nous))
         if isinstance(self.nous_subtopic, list):
