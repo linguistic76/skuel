@@ -31,6 +31,10 @@ from core.services.journal.journal_batch_service import (
     NO_JOURNAL_FOLDERS_MESSAGE,
     links_in_journal_folders_message,
 )
+from core.services.transcription.batch_transcription_service import (
+    BatchTranscriptionPreview,
+    hold_named_folders,
+)
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 
@@ -89,33 +93,28 @@ def create_batch_transcription_api_routes(
         skip_existing = body.get("skip_existing", True)
         preview_only = body.get("preview_only", False)
 
-        if preview_only:
-            logger.info(f"Admin {current_user.uid} previewing batch transcription: {input_dir}")
-            preview_result = batch_transcription_service.preview(input_dir, output_dir)
-            if preview_result.is_error:
-                return Result.fail(preview_result)
+        # The folders the admin names are followed as named, links included;
+        # they are then held open for the run like a journal run's.
+        held = hold_named_folders(input_dir, output_dir, create_output=not preview_only)
+        if held.is_error:
+            return Result.fail(held)
 
-            preview = preview_result.value
-            return Result.ok(
-                {
-                    "preview": True,
-                    "files": [{"name": f.name, "size_mb": f.size_mb} for f in preview.files],
-                    "total_files": preview.total_files,
-                    "total_size_mb": preview.total_size_mb,
-                    "already_transcribed": preview.already_transcribed,
-                }
+        with held.value as (held_input, held_output):
+            if preview_only:
+                logger.info(f"Admin {current_user.uid} previewing batch transcription: {input_dir}")
+                return _preview_answer(batch_transcription_service.preview(held_input, held_output))
+
+            logger.info(
+                f"Admin {current_user.uid} starting batch transcription: "
+                f"{input_dir} → {output_dir} (skip_existing={skip_existing})"
             )
-
-        logger.info(
-            f"Admin {current_user.uid} starting batch transcription: "
-            f"{input_dir} → {output_dir} (skip_existing={skip_existing})"
-        )
-
-        result = await batch_transcription_service.transcribe_batch(
-            input_dir=input_dir,
-            output_dir=output_dir,
-            skip_existing=skip_existing,
-        )
+            if held_output is None:  # create_output made and held it
+                return Result.fail(
+                    Errors.system("Output directory not held", operation="batch_transcribe")
+                )
+            result = await batch_transcription_service.transcribe_batch(
+                held_input, held_output, skip_existing=skip_existing
+            )
 
         if result.is_error:
             return Result.fail(result)
@@ -191,56 +190,45 @@ def create_batch_transcription_api_routes(
                 Errors.business(rule="journal_folders_required", message=NO_JOURNAL_FOLDERS_MESSAGE)
             )
 
-        # A link in je_in or je_out would carry a read or a write somewhere
-        # else; refuse before anything is read.
-        links = journal_batch.links_in_the_way(folders, folders.je_in)
-        if links:
-            return Result.fail(
-                Errors.business(
-                    rule="journal_folders_hold_no_links",
-                    message=links_in_journal_folders_message(links),
-                )
-            )
-
         body = await read_json_body(request)
-        input_dir = folders.je_in
-        output_dir = folders.je_out
         skip_existing = body.get("skip_existing", True)
         preview_only = body.get("preview_only", False)
 
-        if preview_only:
-            logger.info(f"User {user_uid} previewing folder transcription: {input_dir}")
-            preview_result = batch_transcription_service.preview(input_dir, output_dir)
-            if preview_result.is_error:
-                return Result.fail(preview_result)
+        # Held after the body is read, and checked as held: the run reads and
+        # writes only the folders checked here. A link in je_in or je_out would
+        # carry a read or a write somewhere else; refuse before anything is read.
+        with journal_batch.hold(folders) as held:
+            links = held.links_in_the_way()
+            if links:
+                return Result.fail(
+                    Errors.business(
+                        rule="journal_folders_hold_no_links",
+                        message=links_in_journal_folders_message(links),
+                    )
+                )
+            if held.input is None:
+                return Result.fail(
+                    Errors.validation("Input directory does not exist: je_in", field="input_dir")
+                )
 
-            preview = preview_result.value
-            return Result.ok(
-                {
-                    "preview": True,
-                    "files": [{"name": f.name, "size_mb": f.size_mb} for f in preview.files],
-                    "total_files": preview.total_files,
-                    "total_size_mb": preview.total_size_mb,
-                    "already_transcribed": preview.already_transcribed,
-                }
+            if preview_only:
+                logger.info(f"User {user_uid} previewing folder transcription")
+                return _preview_answer(
+                    batch_transcription_service.preview(held.input, held.je_out_if_made)
+                )
+
+            # Per-user daily LLM quota, checked after the preview branch so a
+            # preview (no Deepgram spend) never burns a unit — one unit per real
+            # batch run, recorded immediately before the spend.
+            if not llm_quota_allowed(user_uid):
+                return Result.fail(llm_quota_exceeded_error())
+
+            logger.info(
+                f"User {user_uid} starting folder transcription (skip_existing={skip_existing})"
             )
-
-        # Per-user daily LLM quota, checked after the preview branch so a
-        # preview (no Deepgram spend) never burns a unit — one unit per real
-        # batch run, recorded immediately before the spend.
-        if not llm_quota_allowed(user_uid):
-            return Result.fail(llm_quota_exceeded_error())
-
-        logger.info(
-            f"User {user_uid} starting folder transcription: "
-            f"{input_dir} → {output_dir} (skip_existing={skip_existing})"
-        )
-
-        result = await batch_transcription_service.transcribe_batch(
-            input_dir=input_dir,
-            output_dir=output_dir,
-            skip_existing=skip_existing,
-        )
+            result = await batch_transcription_service.transcribe_batch(
+                held.input, held.je_out(), skip_existing=skip_existing
+            )
 
         if result.is_error:
             return Result.fail(result)
@@ -259,6 +247,22 @@ def create_batch_transcription_api_routes(
         )
 
     logger.info("Batch transcription API routes created")
+
+
+def _preview_answer(preview_result: Result[BatchTranscriptionPreview]) -> Result[dict[str, Any]]:
+    """A preview's answer: the files a run would transcribe, and those already done."""
+    if preview_result.is_error:
+        return Result.fail(preview_result)
+    preview = preview_result.value
+    return Result.ok(
+        {
+            "preview": True,
+            "files": [{"name": f.name, "size_mb": f.size_mb} for f in preview.files],
+            "total_files": preview.total_files,
+            "total_size_mb": preview.total_size_mb,
+            "already_transcribed": preview.already_transcribed,
+        }
+    )
 
 
 __all__ = ["create_batch_transcription_api_routes"]

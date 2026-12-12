@@ -27,9 +27,11 @@ ingestion path; the ADR-054-retired submission-metadata flow stays retired).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from core.constants import PromptInput
@@ -815,7 +817,8 @@ class UserEntryProcessingService:
         """Call Deepgram adapter, narrowing exceptions to the expected set."""
         assert self.transcription_adapter is not None
         try:
-            result = await self.transcription_adapter.transcribe(audio_path=file_path)
+            audio = await asyncio.to_thread(Path(file_path).read_bytes)
+            result = await self.transcription_adapter.transcribe(audio, Path(file_path).name)
         except FILE_IO_EXCEPTIONS as e:
             return Result.fail(
                 Errors.system(message=f"Audio file read failed: {e}", service="user_entry")

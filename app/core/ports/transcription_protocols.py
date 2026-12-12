@@ -24,8 +24,6 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from core.models.transcription.transcription import TranscriptionProcessOptions
 
 
@@ -57,21 +55,29 @@ class TranscriptionPort(Protocol):
     port whose whole point is that the caller need not know the provider.
     Everything not in the options model comes from ``config/deepgram.toml``
     inside the adapter, which is where the remaining knobs already lived.
+
+    The port takes the audio itself, not a path: the caller reads the file
+    (a journal run through the folder it holds open — ``core/utils/held_folder.py``),
+    so nothing between the caller's check and the provider's read can swap
+    the file.
     """
 
     async def transcribe(
         self,
-        audio_path: str | Path,
+        audio: bytes,
+        audio_name: str,
         options: TranscriptionProcessOptions | None = None,
     ) -> Result[TranscriptionResult]:
-        """Transcribe an audio file.
+        """Transcribe ``audio``, the contents of the file called ``audio_name``.
 
-        ``options`` overrides the provider's configured defaults for this call
-        only; ``None`` uses the configuration as-is.
+        The name's extension tells the provider the audio's format; the name
+        is also what the logs show. ``options`` overrides the provider's
+        configured defaults for this call only; ``None`` uses the configuration
+        as-is.
 
         Returns ``Result.ok(TranscriptionResult)`` or
-        ``Result.fail(integration_error)``. File-read and transport errors are
-        the adapter's concern.
+        ``Result.fail(integration_error)``. Transport errors are the adapter's
+        concern.
         """
         ...
 

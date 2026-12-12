@@ -1,5 +1,5 @@
 ---
-updated: 2026-09-21
+updated: 2026-12-12
 ---
 
 # Canon — Book-as-Journaling-Companion
@@ -149,7 +149,7 @@ This **splits** the arc; it does not extend it.
   (`render_upload_form` / `render_right_panel`), Alpine-shown (and enabled) only
   for a single-file `instructions_only` upload — the sole upload shape that
   reaches `run_compiled`. A multi-file/folder upload takes the batch path
-  (`JournalBatchService.run_batch_over_dir`, no canon), so the toggle hides + disables itself there
+  (`JournalBatchService.run_batch`, no canon), so the toggle hides + disables itself there
   rather than submit an ignored flag. Default off — the dial stays explicit.
 - *Dial shape update (2026-08-21):* on the discussion path (`/journals/start`) the dial has
   since evolved past the single coarse checkbox — the landing panel offers **per-book

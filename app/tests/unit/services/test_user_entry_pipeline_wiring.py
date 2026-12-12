@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 from zoneinfo import ZoneInfo
 
@@ -43,6 +44,14 @@ class _FakeTranscriptionResult:
     confidence_score: float = 0.95
     duration_seconds: float = 1.0
     word_count: int = 3
+
+
+@pytest.fixture
+def audio_path(tmp_path: Path) -> str:
+    """An audio file the pipeline reads before it hands the bytes to the adapter."""
+    path = tmp_path / "audio.mp3"
+    path.write_bytes(b"audio")
+    return str(path)
 
 
 def _make_entry(
@@ -123,9 +132,9 @@ def _entry_service_with_updated(updated_entry: UserEntry) -> MagicMock:
 
 class TestTranscribe:
     @pytest.mark.asyncio
-    async def test_success_updates_processed_content(self):
-        entry = _make_entry(Pipeline.TRANSCRIBE, file_path="/tmp/audio.mp3")
-        updated = _make_entry(Pipeline.TRANSCRIBE, file_path="/tmp/audio.mp3")
+    async def test_success_updates_processed_content(self, audio_path: str):
+        entry = _make_entry(Pipeline.TRANSCRIBE, file_path=audio_path)
+        updated = _make_entry(Pipeline.TRANSCRIBE, file_path=audio_path)
         svc = _entry_service_with_updated(updated)
 
         adapter = MagicMock()
@@ -140,15 +149,15 @@ class TestTranscribe:
         result = await dispatcher.process(entry)
 
         assert result.is_ok
-        adapter.transcribe.assert_awaited_once_with(audio_path="/tmp/audio.mp3")
+        adapter.transcribe.assert_awaited_once_with(b"audio", "audio.mp3")
         svc.update_processed_content.assert_awaited_once_with(
             uid=entry.uid,
             processed_content="hello world",
         )
 
     @pytest.mark.asyncio
-    async def test_missing_adapter_fails_business_rule(self):
-        entry = _make_entry(Pipeline.TRANSCRIBE, file_path="/tmp/audio.mp3")
+    async def test_missing_adapter_fails_business_rule(self, audio_path: str):
+        entry = _make_entry(Pipeline.TRANSCRIBE, file_path=audio_path)
         svc = _entry_service_with_updated(entry)
 
         dispatcher = _make_dispatcher(entry_service=svc, transcription_adapter=None)
@@ -175,8 +184,8 @@ class TestTranscribe:
         svc.update_processing_state.assert_awaited_once()
 
     @pytest.mark.asyncio
-    async def test_adapter_failure_marks_entry_failed(self):
-        entry = _make_entry(Pipeline.TRANSCRIBE, file_path="/tmp/audio.mp3")
+    async def test_adapter_failure_marks_entry_failed(self, audio_path: str):
+        entry = _make_entry(Pipeline.TRANSCRIBE, file_path=audio_path)
         svc = _entry_service_with_updated(entry)
 
         adapter = MagicMock()
@@ -305,14 +314,14 @@ class TestLlmSummary:
 
 class TestTranscribeAndStructure:
     @pytest.mark.asyncio
-    async def test_success_creates_structured_child_entry(self):
+    async def test_success_creates_structured_child_entry(self, audio_path: str):
         source = _make_entry(
             Pipeline.TRANSCRIBE_AND_STRUCTURE,
-            file_path="/tmp/audio.mp3",
+            file_path=audio_path,
         )
         updated_source = _make_entry(
             Pipeline.TRANSCRIBE_AND_STRUCTURE,
-            file_path="/tmp/audio.mp3",
+            file_path=audio_path,
         )
         child = _make_entry(Pipeline.NONE)
 
@@ -353,10 +362,10 @@ class TestTranscribeAndStructure:
         assert svc.create_entry.await_args.kwargs["user_uid"] == source.user_uid
 
     @pytest.mark.asyncio
-    async def test_transcription_failure_aborts_structuring(self):
+    async def test_transcription_failure_aborts_structuring(self, audio_path: str):
         source = _make_entry(
             Pipeline.TRANSCRIBE_AND_STRUCTURE,
-            file_path="/tmp/audio.mp3",
+            file_path=audio_path,
         )
         svc = _entry_service_with_updated(source)
 
@@ -382,14 +391,14 @@ class TestTranscribeAndStructure:
         svc.update_processing_state.assert_awaited_once()
 
     @pytest.mark.asyncio
-    async def test_llm_failure_after_transcript_still_marks_failed(self):
+    async def test_llm_failure_after_transcript_still_marks_failed(self, audio_path: str):
         source = _make_entry(
             Pipeline.TRANSCRIBE_AND_STRUCTURE,
-            file_path="/tmp/audio.mp3",
+            file_path=audio_path,
         )
         updated_source = _make_entry(
             Pipeline.TRANSCRIBE_AND_STRUCTURE,
-            file_path="/tmp/audio.mp3",
+            file_path=audio_path,
         )
         svc = _entry_service_with_updated(updated_source)
 
@@ -1660,8 +1669,8 @@ class TestFailedPhaseEventTag:
         return bus, captured
 
     @pytest.mark.asyncio
-    async def test_transcribe_adapter_failure_tags_phase_transcribe(self):
-        entry = _make_entry(Pipeline.TRANSCRIBE, file_path="/tmp/a.mp3")
+    async def test_transcribe_adapter_failure_tags_phase_transcribe(self, audio_path: str):
+        entry = _make_entry(Pipeline.TRANSCRIBE, file_path=audio_path)
         svc = _entry_service_with_updated(entry)
         adapter = MagicMock()
         adapter.transcribe = AsyncMock(
@@ -1679,8 +1688,8 @@ class TestFailedPhaseEventTag:
         assert failed[0].failed_phase == "transcribe"
 
     @pytest.mark.asyncio
-    async def test_transcribe_missing_adapter_tags_phase_setup(self):
-        entry = _make_entry(Pipeline.TRANSCRIBE, file_path="/tmp/a.mp3")
+    async def test_transcribe_missing_adapter_tags_phase_setup(self, audio_path: str):
+        entry = _make_entry(Pipeline.TRANSCRIBE, file_path=audio_path)
         svc = _entry_service_with_updated(entry)
         bus, captured = self._event_bus_and_captured()
 
@@ -1692,10 +1701,10 @@ class TestFailedPhaseEventTag:
         assert failed[0].failed_phase == "setup"
 
     @pytest.mark.asyncio
-    async def test_transcribe_and_structure_llm_failure_tags_phase_structure(self):
+    async def test_transcribe_and_structure_llm_failure_tags_phase_structure(self, audio_path: str):
         """Multi-phase pipeline — LLM break after transcript lands tagged `structure`."""
-        source = _make_entry(Pipeline.TRANSCRIBE_AND_STRUCTURE, file_path="/tmp/a.mp3")
-        updated_source = _make_entry(Pipeline.TRANSCRIBE_AND_STRUCTURE, file_path="/tmp/a.mp3")
+        source = _make_entry(Pipeline.TRANSCRIBE_AND_STRUCTURE, file_path=audio_path)
+        updated_source = _make_entry(Pipeline.TRANSCRIBE_AND_STRUCTURE, file_path=audio_path)
         svc = _entry_service_with_updated(updated_source)
 
         adapter = MagicMock()
@@ -1724,9 +1733,11 @@ class TestFailedPhaseEventTag:
         assert failed[0].failed_phase == "structure"
 
     @pytest.mark.asyncio
-    async def test_transcribe_and_structure_transcribe_failure_tags_phase_transcribe(self):
+    async def test_transcribe_and_structure_transcribe_failure_tags_phase_transcribe(
+        self, audio_path: str
+    ):
         """Multi-phase pipeline — Deepgram break tagged `transcribe`, not `structure`."""
-        source = _make_entry(Pipeline.TRANSCRIBE_AND_STRUCTURE, file_path="/tmp/a.mp3")
+        source = _make_entry(Pipeline.TRANSCRIBE_AND_STRUCTURE, file_path=audio_path)
         svc = _entry_service_with_updated(source)
 
         adapter = MagicMock()

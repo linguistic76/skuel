@@ -27,7 +27,6 @@ Temporary directories stand in for both roots; no graph, no real vault.
 from __future__ import annotations
 
 import os
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,8 +36,11 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from adapters.inbound.rate_limit import reset_buckets_for_testing
-from core.services.journal.journal_batch_service import JournalFolders
-from core.services.transcription.batch_transcription_service import BatchTranscriptionService
+from core.services.transcription.batch_transcription_service import (
+    BatchTranscriptionService,
+    hold_named_folders,
+)
+from core.utils.held_folder import HeldFolder
 from core.utils.result_simplified import Result
 from tests.unit.adapters.test_journal_folders_per_user import (
     OTHER,
@@ -50,9 +52,6 @@ from tests.unit.adapters.test_journal_folders_per_user import (
     _swap_for_link,
     _write_pair,
 )
-
-#: A gap the held folders close; each must still fail until they do.
-_STILL_OPEN = pytest.mark.xfail(strict=True, reason="checked by path, then opened by name")
 
 OWNER_AUDIO = b"OWNER-PRIVATE-AUDIO"
 OWNER_TEXT = "OWNER-PRIVATE-TEXT"
@@ -75,7 +74,7 @@ def rig(tmp_path: Path) -> Rig:
 
 
 class ReadingTranscriber:
-    """Opens and reads the path it is given; the transcript is the bytes it read.
+    """Records the audio it is handed; the transcript is that audio's bytes.
 
     ``before_first`` runs at the start of the first call — the moment a later
     file is still waiting on the semaphore.
@@ -85,11 +84,11 @@ class ReadingTranscriber:
         self.before_first = before_first
         self.received: list[bytes] = []
 
-    async def transcribe(self, audio_path: str | Path, options: Any = None) -> Result[Any]:
+    async def transcribe(self, audio: bytes, audio_name: str, options: Any = None) -> Result[Any]:
         if self.before_first is not None:
             act, self.before_first = self.before_first, None
             act()
-        data = Path(audio_path).read_bytes()
+        data = audio
         self.received.append(data)
         return Result.ok(
             SimpleNamespace(
@@ -189,22 +188,43 @@ class TestTheAudioReadIsTheCheckedFolders:
 # ---------------------------------------------------------------------------
 
 
-def _swap_after_admits(
+def _swap_after_the_check(
     monkeypatch: pytest.MonkeyPatch, folder_name: str, swap: Callable[[], None]
 ) -> None:
-    """``admits`` answers as it does, then — once — ``swap`` runs before the open."""
-    real = JournalFolders.admits
+    """A run's last check on ``folder_name`` answers as it does, then — once — ``swap`` runs.
+
+    The check is ``HeldFolder.still_in_place``, made before each read and
+    write; the swap lands between it and the open that follows.
+    """
+    real = HeldFolder.still_in_place
     done = False
 
-    def _admits(path: Path, folder: Path) -> bool:
+    def _checked_then_swapped(folder: HeldFolder) -> bool:
         nonlocal done
-        answer = real(path, folder)
-        if answer and not done and folder.name == folder_name:
+        answer = real(folder)
+        if answer and not done and folder.label == folder_name:
             done = True
             swap()
         return answer
 
-    monkeypatch.setattr(JournalFolders, "admits", staticmethod(_admits))
+    monkeypatch.setattr(HeldFolder, "still_in_place", _checked_then_swapped)
+
+
+def _swap_before_each_write(
+    monkeypatch: pytest.MonkeyPatch, folder_name: str, swap: Callable[[], None]
+) -> None:
+    """Just before the first write into ``folder_name``, ``swap`` runs."""
+    real = HeldFolder.replace_text
+    done = False
+
+    def _swapped_then_written(folder: HeldFolder, name: str, content: str) -> None:
+        nonlocal done
+        if not done and folder.label == folder_name:
+            done = True
+            swap()
+        real(folder, name, content)
+
+    monkeypatch.setattr(HeldFolder, "replace_text", _swapped_then_written)
 
 
 class TestCheckThenOpen:
@@ -216,7 +236,6 @@ class TestCheckThenOpen:
 
         assert (rig.other_root / "je_out" / "a_out.md").read_text() == "compiled: ana's words"
 
-    @_STILL_OPEN
     async def test_an_input_swapped_after_its_check_is_not_read(
         self, rig: Rig, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -228,13 +247,13 @@ class TestCheckThenOpen:
         def _swap() -> None:
             _swap_for_link(rig.other_root / "je_in", rig.owner_root / "je_in")
 
-        _swap_after_admits(monkeypatch, "je_in", _swap)
+        _swap_after_the_check(monkeypatch, "je_in", _swap)
 
         await _folder_process(rig, OTHER)
 
+        assert (rig.other_root / "je_in").is_symlink(), "the swap was made"
         assert not any(OWNER_TEXT in p for p in rig.prompts())
 
-    @_STILL_OPEN
     async def test_an_example_swapped_after_its_check_is_not_read(
         self, rig: Rig, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -248,14 +267,14 @@ class TestCheckThenOpen:
             _swap_for_link(rig.other_root / "je_raw", rig.owner_root / "je_raw")
 
         # The last check before the pair is read: je_pro's.
-        _swap_after_admits(monkeypatch, "je_pro", _swap)
+        _swap_after_the_check(monkeypatch, "je_pro", _swap)
 
         await _folder_process(rig, OTHER)
 
+        assert (rig.other_root / "je_raw").is_symlink(), "the swap was made"
         assert rig.prompts()
         assert not any("OWNER-PAIR" in p for p in rig.prompts())
 
-    @_STILL_OPEN
     async def test_a_transcript_swapped_after_its_check_is_not_read(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -268,59 +287,47 @@ class TestCheckThenOpen:
         def _swap() -> None:
             _swap_for_link(rig.other_root / "je_out", rig.owner_root / "je_out")
 
-        _swap_after_admits(monkeypatch, "je_out", _swap)
+        _swap_after_the_check(monkeypatch, "je_out", _swap)
 
         await _folder_transcribe_mode(rig, "transcribe_and_instructions")
 
+        assert (rig.other_root / "je_out").is_symlink(), "the swap was made"
         assert not any(OWNER_TEXT in p for p in rig.prompts())
 
-    @_STILL_OPEN
     async def test_an_output_folder_swapped_before_the_write_is_not_written(
         self, rig: Rig, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import core.services.journal.journal_batch_service as module
-
         (rig.owner_root / "je_out").mkdir()
         (rig.other_root / "je_in").mkdir()
         (rig.other_root / "je_in" / "a.txt").write_text("ana's words")
         (rig.other_root / "je_out").mkdir()
-        real = module.replace_text
 
-        def _swap_then_replace(target: Path, content: str) -> None:
+        def _swap() -> None:
             _swap_for_link(rig.other_root / "je_out", rig.owner_root / "je_out")
-            real(target, content)
 
-        monkeypatch.setattr(module, "replace_text", _swap_then_replace)
+        _swap_before_each_write(monkeypatch, "je_out", _swap)
 
         await _folder_process(rig, OTHER)
 
+        assert (rig.other_root / "je_out").is_symlink(), "the swap was made"
         assert list((rig.owner_root / "je_out").iterdir()) == []
 
-    @_STILL_OPEN
     async def test_a_transcript_folder_swapped_before_the_write_is_not_written(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import core.services.transcription.batch_transcription_service as module
-
         rig = _audio_rig(tmp_path, ReadingTranscriber())
         (rig.owner_root / "je_out").mkdir()
-        real = module.replace_text
-        swapped = False
 
-        def _swap_then_replace(target: Path, content: str) -> None:
-            nonlocal swapped
-            if not swapped:
-                swapped = True
-                _swap_for_link(rig.other_root / "je_out", rig.owner_root / "je_out")
-            real(target, content)
+        def _swap() -> None:
+            _swap_for_link(rig.other_root / "je_out", rig.owner_root / "je_out")
 
-        monkeypatch.setattr(module, "replace_text", _swap_then_replace)
+        _swap_before_each_write(monkeypatch, "je_out", _swap)
 
         await _folder_transcribe_mode(rig, "transcribe_only")
 
+        assert (rig.other_root / "je_out").is_symlink(), "the swap was made"
         assert list((rig.owner_root / "je_out").iterdir()) == []
 
-    @_STILL_OPEN
     def test_a_download_swapped_after_its_check_serves_the_checked_file(
         self, rig: Rig, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -330,15 +337,11 @@ class TestCheckThenOpen:
         (rig.owner_root / "je_out" / "memo_out.md").write_text(OWNER_TEXT)
         (rig.other_root / "je_out").mkdir()
         (rig.other_root / "je_out" / "memo_out.md").write_text("ana's output")
-        batch = rig.services.journal_batch
-        real = batch.output_file
 
-        def _checked_then_swapped(user_uid: Any, filename: str) -> Path | None:
-            answer = real(user_uid, filename)
+        def _swap() -> None:
             _swap_for_link(rig.other_root / "je_out", rig.owner_root / "je_out")
-            return answer
 
-        monkeypatch.setattr(batch, "output_file", _checked_then_swapped)
+        _swap_after_the_check(monkeypatch, "je_out", _swap)
         request = SimpleNamespace(session={"user_uid": OTHER}, headers={}, cookies={})
         response = rig.handlers["/journals/je-out/{filename}", "GET"](
             request=request, filename="memo_out.md"
@@ -348,7 +351,72 @@ class TestCheckThenOpen:
             await response(scope, receive, send)
 
         body = TestClient(_app).get("/").content
+        assert (rig.other_root / "je_out").is_symlink(), "the swap was made"
         assert OWNER_TEXT.encode() not in body
+
+
+class TestARefusedFileIsReportedAndTheRunGoesOn:
+    async def test_an_output_folder_moved_mid_run_refuses_the_rest_by_name(self, rig: Rig) -> None:
+        (rig.owner_root / "je_out").mkdir()
+        (rig.other_root / "je_in").mkdir()
+        for name in ("a.txt", "b.txt", "c.txt"):
+            (rig.other_root / "je_in" / name).write_text(f"ana's {name}")
+        calls = 0
+        echo = rig.llm.generate.side_effect
+
+        async def _second_call_moves_je_out(**kwargs: Any) -> Result[str]:
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                _swap_for_link(rig.other_root / "je_out", rig.owner_root / "je_out")
+            result: Result[str] = await echo(**kwargs)
+            return result
+
+        rig.llm.generate.side_effect = _second_call_moves_je_out
+
+        html = await _folder_process(rig, OTHER)
+
+        markup = _markup(html)
+        # Every file was compiled — the run went on — and only the first was written.
+        assert calls == 3
+        assert "1 processed, 2 failed" in markup
+        assert "b.txt (the output folder changed during the run)" in markup
+        assert "c.txt (the output folder changed during the run)" in markup
+        assert "Processing failed" not in markup
+        assert (rig.other_root / "je_out_before" / "a_out.md").exists()
+        assert list((rig.owner_root / "je_out").iterdir()) == []
+
+    async def test_an_output_that_cannot_be_written_is_named_and_the_run_goes_on(
+        self, rig: Rig
+    ) -> None:
+        (rig.other_root / "je_in").mkdir()
+        (rig.other_root / "je_in" / "a.txt").write_text("ana's a")
+        (rig.other_root / "je_in" / "b.txt").write_text("ana's b")
+        (rig.other_root / "je_out").mkdir()
+        (rig.other_root / "je_out" / "a_out.md").mkdir()  # nothing can replace a folder
+
+        markup = _markup(await _folder_process(rig, OTHER))
+
+        assert "1 processed, 1 failed" in markup
+        assert "a.txt (the output could not be written)" in markup
+        assert (rig.other_root / "je_out" / "b_out.md").is_file()
+
+    async def test_a_transcript_or_note_that_cannot_be_written_is_named(
+        self, tmp_path: Path
+    ) -> None:
+        transcriber = ReadingTranscriber()
+        rig = _audio_rig(tmp_path, transcriber)
+        (rig.other_root / "je_out").mkdir()
+        (rig.other_root / "je_out" / "a.txt").mkdir()  # a's transcript cannot be written
+        (rig.other_root / "je_in" / "c.mp3").write_bytes(b"ana-third")
+        (rig.other_root / "je_out" / "c_out.md").mkdir()  # c's note cannot be written
+
+        html = await _folder_transcribe_mode(rig, "transcribe_and_instructions")
+
+        assert "a.mp3 (the transcript could not be written)" in html
+        assert "c_out.md (the output could not be written)" in html
+        assert "2 transcribed, 1 structured, 2 failed" in html
+        assert (rig.other_root / "je_out" / "b_out.md").is_file()
 
 
 # ---------------------------------------------------------------------------
@@ -416,7 +484,6 @@ class TestTheFolderTranscribeBodyWait:
         assert sorted(transcriber.received) == [b"ana-first", b"ana-second"]
         assert (rig.other_root / "je_out" / "a.txt").read_text() == "ana-first"
 
-    @_STILL_OPEN
     def test_an_output_folder_linked_during_the_body_wait_is_not_written(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -424,22 +491,26 @@ class TestTheFolderTranscribeBodyWait:
             (rig.owner_root / "je_out").mkdir(exist_ok=True)
             _swap_for_link(rig.other_root / "je_out", rig.owner_root / "je_out")
 
-        rig, _, _ = self._run(tmp_path, monkeypatch, _swap)
+        rig, response, transcriber = self._run(tmp_path, monkeypatch, _swap)
 
         assert list((rig.owner_root / "je_out").iterdir()) == []
+        # Held after the body wait, so the run is refused before any spend.
+        assert response.status_code == 422
+        assert "links: je_out" in response.text
+        assert transcriber.received == []
 
-    @_STILL_OPEN
     def test_an_input_folder_linked_during_the_body_wait_is_not_read(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         def _swap(rig: Rig) -> None:
             _swap_for_link(rig.other_root / "je_in", rig.owner_root / "je_in")
 
-        _, _, transcriber = self._run(tmp_path, monkeypatch, _swap)
+        _, response, transcriber = self._run(tmp_path, monkeypatch, _swap)
 
         assert OWNER_AUDIO not in transcriber.received
+        assert response.status_code == 422
+        assert "links: je_in" in response.text
 
-    @_STILL_OPEN
     def test_a_preview_after_the_body_wait_names_none_of_the_owners_files(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -450,6 +521,8 @@ class TestTheFolderTranscribeBodyWait:
         _, response, _ = self._run(tmp_path, monkeypatch, _swap, {"preview_only": True})
 
         assert "owner-secret-name" not in response.text
+        assert response.status_code == 422
+        assert "links: je_in" in response.text
 
 
 # ---------------------------------------------------------------------------
@@ -458,12 +531,9 @@ class TestTheFolderTranscribeBodyWait:
 
 
 class TestTheStagedWrite:
-    @_STILL_OPEN
     def test_a_private_output_is_never_open_to_others_while_staged(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from core.utils.file_replace import replace_text
-
         target = tmp_path / "memo_out.md"
         target.write_text("first draft")
         target.chmod(0o600)
@@ -472,23 +542,49 @@ class TestTheStagedWrite:
 
         def _watch(path: Any, flags: int, mode: int = 0o777, **kwargs: Any) -> int:
             fd = real_open(path, flags, mode, **kwargs)
-            widest.append(os.fstat(fd).st_mode & 0o777)
+            if flags & os.O_CREAT:
+                widest.append(os.fstat(fd).st_mode & 0o777)
             return fd
 
-        real_copymode = shutil.copymode
-
-        def _record_then_copymode(src: Any, dst: Any, **kwargs: Any) -> None:
-            widest.append(Path(dst).stat().st_mode & 0o777)
-            real_copymode(src, dst, **kwargs)
-
         monkeypatch.setattr(os, "open", _watch)
-        monkeypatch.setattr(shutil, "copymode", _record_then_copymode)
 
-        replace_text(target, "second draft")
+        with HeldFolder.open(tmp_path) as folder:
+            folder.replace_text("memo_out.md", "second draft")
 
         assert target.read_text() == "second draft"
         assert widest, "the staging file was observed"
         assert all(mode & 0o077 == 0 for mode in widest), widest
+
+    def test_a_new_output_is_readable_by_the_server_alone(self, tmp_path: Path) -> None:
+        with HeldFolder.open(tmp_path) as folder:
+            folder.replace_text("memo_out.md", "first draft")
+
+        assert (tmp_path / "memo_out.md").stat().st_mode & 0o777 == 0o600
+
+    def test_a_rewritten_output_keeps_a_wider_mode(self, tmp_path: Path) -> None:
+        # Control for the 0600 rule: a rewrite keeps the mode it found.
+        target = tmp_path / "memo_out.md"
+        target.write_text("first draft")
+        target.chmod(0o644)
+
+        with HeldFolder.open(tmp_path) as folder:
+            folder.replace_text("memo_out.md", "second draft")
+
+        assert target.read_text() == "second draft"
+        assert target.stat().st_mode & 0o777 == 0o644
+
+    def test_a_link_at_the_name_is_replaced_not_written_through(self, tmp_path: Path) -> None:
+        elsewhere = tmp_path / "elsewhere.md"
+        elsewhere.write_text("someone's note")
+        (tmp_path / "out").mkdir()
+        (tmp_path / "out" / "memo_out.md").symlink_to(elsewhere)
+
+        with HeldFolder.open(tmp_path / "out") as folder:
+            folder.replace_text("memo_out.md", "ana's words")
+
+        assert elsewhere.read_text() == "someone's note"
+        assert not (tmp_path / "out" / "memo_out.md").is_symlink()
+        assert (tmp_path / "out" / "memo_out.md").stat().st_mode & 0o777 == 0o600
 
 
 # ---------------------------------------------------------------------------
@@ -507,12 +603,27 @@ class TestTheAdminDoorUnchanged:
         real_out.mkdir()
         (tmp_path / "in").symlink_to(real_in, target_is_directory=True)
         (tmp_path / "out").symlink_to(real_out, target_is_directory=True)
+        (real_in / "linked.mp3").symlink_to(tmp_path / "elsewhere.mp3")
+        (tmp_path / "elsewhere.mp3").write_bytes(b"linked audio")
         transcriber = ReadingTranscriber()
         service = BatchTranscriptionService(deepgram_adapter=transcriber)
 
-        result = await service.transcribe_batch(tmp_path / "in", tmp_path / "out")
+        held = hold_named_folders(tmp_path / "in", tmp_path / "out")
+        with held.value as (held_in, held_out):
+            assert held_out is not None
+            result = await service.transcribe_batch(held_in, held_out)
+            preview = service.preview(held_in, held_out)
 
         assert result.is_ok
-        assert result.value.succeeded == 1
+        assert result.value.succeeded == 2
         assert (real_out / "memo.txt").read_text() == "admin audio"
-        assert service.preview(tmp_path / "in", tmp_path / "out").value.total_files == 1
+        assert (real_out / "linked.txt").read_text() == "linked audio"
+        assert preview.value.total_files == 2
+        assert sorted(preview.value.already_transcribed) == ["linked.mp3", "memo.mp3"]
+
+    def test_a_missing_input_folder_is_refused_in_the_words_it_was(self, tmp_path: Path) -> None:
+        held = hold_named_folders(tmp_path / "absent", tmp_path / "out")
+
+        assert held.is_error
+        assert "Input directory does not exist" in held.expect_error().message
+        assert not (tmp_path / "out").exists()

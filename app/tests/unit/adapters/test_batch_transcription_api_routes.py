@@ -25,6 +25,7 @@ from core.config.intelligence_tier import IntelligenceTier
 from core.constants import LLMQuota
 from core.models.enums import UserRole
 from core.models.type_hints import UserUID
+from core.utils.held_folder import HeldFolder
 from core.utils.result_simplified import Result
 from tests.helpers.journal_folders import journal_batch_over
 
@@ -87,8 +88,19 @@ def _make_harness(
             MagicMock(files=[], total_files=0, total_size_mb=0.0, already_transcribed=0)
         )
     )
-    batch_service.transcribe_batch = AsyncMock(return_value=Result.ok(_batch_result()))
 
+    async def _transcribe(
+        input_dir: HeldFolder, output_dir: HeldFolder, **_: object
+    ) -> Result[MagicMock]:
+        # Reports, through the folders it was handed, what it could see — so a
+        # test can tell whose folders those were.
+        output_dir.replace_text("seen.txt", ",".join(input_dir.files({".mp3"})))
+        return Result.ok(_batch_result())
+
+    batch_service.transcribe_batch = AsyncMock(side_effect=_transcribe)
+
+    (vault / "je_in").mkdir(parents=True, exist_ok=True)
+    (vault / "je_in" / "mine.mp3").write_bytes(b"the caller's audio")
     # The caller's own folders are the service's answer; the route only reads them.
     journal_batch = journal_batch_over(vault, owner=UserUID(_USER_UID))
 
@@ -200,9 +212,8 @@ class TestFolderTranscribePathPinning:
         )
 
         assert response.status_code == 200
-        harness.batch.transcribe_batch.assert_awaited_once_with(
-            input_dir=tmp_path / "je_in", output_dir=tmp_path / "je_out", skip_existing=False
-        )
+        assert harness.batch.transcribe_batch.await_args.kwargs == {"skip_existing": False}
+        assert (tmp_path / "je_out" / "seen.txt").read_text() == "mine.mp3"
 
     def test_preview_only_never_transcribes(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -215,7 +226,9 @@ class TestFolderTranscribePathPinning:
 
         assert response.status_code == 200
         assert response.json()["preview"] is True
-        harness.batch.preview.assert_called_once_with(tmp_path / "je_in", tmp_path / "je_out")
+        (held_in, held_out), _ = harness.batch.preview.call_args
+        assert (held_in.label, held_out) == ("je_in", None)  # no je_out made by a preview
+        assert not (tmp_path / "je_out").exists()
         harness.batch.transcribe_batch.assert_not_awaited()
 
 
@@ -271,7 +284,11 @@ class TestAdminBatchTranscribe:
     def test_defaults_applied_and_batch_awaited(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        harness = _make_harness(monkeypatch, tmp_path)
+        # The defaults are relative to the server's working directory.
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "data" / "je_inputs").mkdir(parents=True)
+        (tmp_path / "data" / "je_inputs" / "talk.mp3").write_bytes(b"admin audio")
+        harness = _make_harness(monkeypatch, tmp_path / "vault")
 
         response = _post_json(harness.client, "/api/journals/batch-transcribe", {})
 
@@ -279,8 +296,40 @@ class TestAdminBatchTranscribe:
         payload = response.json()
         assert payload["preview"] is False
         assert payload["succeeded"] == 2
-        harness.batch.transcribe_batch.assert_awaited_once_with(
-            input_dir=Path("data/je_inputs"),
-            output_dir=Path("data/je_outputs"),
-            skip_existing=True,
+        assert harness.batch.transcribe_batch.await_args.kwargs == {"skip_existing": True}
+        # Made when absent, as a run always made it, and written through.
+        assert (tmp_path / "data" / "je_outputs" / "seen.txt").read_text() == "talk.mp3"
+
+    def test_linked_folders_the_admin_names_are_followed(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        (tmp_path / "real_in").mkdir()
+        (tmp_path / "real_in" / "talk.mp3").write_bytes(b"admin audio")
+        (tmp_path / "real_out").mkdir()
+        (tmp_path / "in").symlink_to(tmp_path / "real_in", target_is_directory=True)
+        (tmp_path / "out").symlink_to(tmp_path / "real_out", target_is_directory=True)
+        harness = _make_harness(monkeypatch, tmp_path / "vault")
+
+        response = _post_json(
+            harness.client,
+            "/api/journals/batch-transcribe",
+            {"input_dir": str(tmp_path / "in"), "output_dir": str(tmp_path / "out")},
         )
+
+        assert response.status_code == 200
+        assert (tmp_path / "real_out" / "seen.txt").read_text() == "talk.mp3"
+
+    def test_a_missing_input_folder_is_a_400(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path / "vault")
+
+        response = _post_json(
+            harness.client,
+            "/api/journals/batch-transcribe",
+            {"input_dir": str(tmp_path / "absent"), "output_dir": str(tmp_path / "out")},
+        )
+
+        assert response.status_code == 400
+        assert "Input directory does not exist" in response.text
+        harness.batch.transcribe_batch.assert_not_awaited()

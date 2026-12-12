@@ -20,7 +20,7 @@ Usage:
 
     config = load_deepgram_config()
     adapter = DeepgramAdapter(api_key="...", config=config)
-    result = await adapter.transcribe(audio_path)
+    result = await adapter.transcribe(audio_bytes, "memo.mp3")
     if result.is_ok:
         print(result.value.transcript_text)
 """
@@ -30,7 +30,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import aiofiles  # type: ignore[import-untyped]
 from deepgram import DeepgramClient, PrerecordedOptions
 from deepgram.options import DeepgramClientOptions
 
@@ -160,49 +159,38 @@ class DeepgramAdapter:
     async def _transcribe_raw(  # skuel-lint: disable=SKUEL029 -- @async_retry wrapper awaits this unconditionally (core/utils/retry.py)
         self,
         audio_data: bytes,
-        path: Path,
+        suffix: str,
         options: PrerecordedOptions,
     ) -> Any:  # boundary: deepgram-sdk-response
         return self.client.listen.rest.v("1").transcribe_file(  # pyright: ignore[reportAttributeAccessIssue]
-            {"buffer": audio_data, "mimetype": self._get_mimetype(path.suffix)},
+            {"buffer": audio_data, "mimetype": self._get_mimetype(suffix)},
             options,
             timeout=self.timeout,
         )
 
     async def transcribe(
         self,
-        audio_path: str | Path,
+        audio: bytes,
+        audio_name: str,
         options: TranscriptionProcessOptions | None = None,
     ) -> Result[TranscriptionResult]:
         """
-        Transcribe audio file using Deepgram API.
+        Transcribe audio using Deepgram API.
 
         Options come from config/deepgram.toml by default; *options* overrides
         the fields it carries for this single call.
 
         Args:
-            audio_path: Path to audio file
+            audio: The audio file's contents (the caller reads the file)
+            audio_name: The file's name — its extension sets the MIME type
             options: Per-call overrides (language/model/punctuate/paragraphs/
                 diarize). Every other Deepgram knob stays on the config.
 
         Returns:
             Result containing TranscriptionResult or error
         """
-        # Validate file exists
-        path = Path(audio_path)
-        if not path.exists():
-            return Result.fail(
-                Errors.validation(
-                    f"Audio file not found: {audio_path}",
-                    field="audio_path",
-                )
-            )
-
+        suffix = Path(audio_name).suffix
         try:
-            # Read audio file asynchronously
-            async with aiofiles.open(path, "rb") as audio_file:
-                audio_data = await audio_file.read()
-
             # Build options from config + per-call overrides.
             # exclude_unset, not a plain model_dump: every field on
             # TranscriptionProcessOptions has a default, so a bare dump would
@@ -214,11 +202,11 @@ class DeepgramAdapter:
             )
 
             # Call Deepgram API (retried via _transcribe_raw)
-            file_size_mb = len(audio_data) / (1024 * 1024)
+            file_size_mb = len(audio) / (1024 * 1024)
             self.logger.info(
-                f"Sending audio to Deepgram: {path.name} ({file_size_mb:.2f}MB, timeout={self.timeout}s)"
+                f"Sending audio to Deepgram: {audio_name} ({file_size_mb:.2f}MB, timeout={self.timeout}s)"
             )
-            response = await self._transcribe_raw(audio_data, path, dg_options)
+            response = await self._transcribe_raw(audio, suffix, dg_options)
 
             # Extract results
             transcript_text = self._extract_transcript(response)
@@ -241,10 +229,6 @@ class DeepgramAdapter:
                 )
             )
 
-        except FileNotFoundError:
-            return Result.fail(
-                Errors.validation(f"Audio file not found: {audio_path}", field="audio_path")
-            )
         except Exception as e:  # safety-net: Deepgram SDK may raise various exception types
             self.logger.error(f"Deepgram API error: {e}")
             return Result.fail(

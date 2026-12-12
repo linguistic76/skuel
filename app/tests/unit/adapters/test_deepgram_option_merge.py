@@ -17,6 +17,7 @@ overridable values happen to equal the model's defaults — so the fixture uses 
 config that differs on every one of them, which is what makes it observable.
 """
 
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -56,10 +57,12 @@ async def _options_sent(audio_file: str, options: TranscriptionProcessOptions | 
     with patch.object(
         adapter, "_transcribe_raw", new=AsyncMock(return_value=_StubResponse())
     ) as raw:
-        result = await adapter.transcribe(audio_path=audio_file, options=options)
+        result = await adapter.transcribe(
+            Path(audio_file).read_bytes(), Path(audio_file).name, options=options
+        )
     assert result.is_ok, result.expect_error().message
     assert raw.await_args is not None, "transcribe() never reached the SDK call"
-    # _transcribe_raw(audio_data, path, options)
+    # _transcribe_raw(audio_data, suffix, options)
     return raw.await_args.args[2]
 
 

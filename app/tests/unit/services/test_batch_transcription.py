@@ -1,7 +1,8 @@
-"""Unit tests for BatchTranscriptionService file discovery.
+"""Unit tests for BatchTranscriptionService over held folders.
 
 Pure filesystem — no Deepgram call. Guards the case-insensitive audio-file
-scan (uppercase extensions from phone recorders must be found, #478).
+scan (uppercase extensions from phone recorders must be found, #478) and the
+transcript write through the held output folder.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 from core.services.transcription.batch_transcription_service import BatchTranscriptionService
+from core.utils.held_folder import HeldFolder
 from core.utils.result_simplified import Result
 
 
@@ -25,7 +27,8 @@ async def test_preview_finds_mixed_case_audio_extensions(tmp_path: Any) -> None:
     out_dir.mkdir()
 
     service = BatchTranscriptionService(deepgram_adapter=MagicMock())
-    result = service.preview(tmp_path, out_dir)
+    with HeldFolder.open(tmp_path) as held_in, HeldFolder.open(out_dir) as held_out:
+        result = service.preview(held_in, held_out)
 
     assert result.is_ok
     names = {f.name for f in result.value.files}
@@ -40,7 +43,7 @@ async def test_preview_finds_mixed_case_audio_extensions(tmp_path: Any) -> None:
 def _deepgram_that(act: Callable[[], None] | None = None) -> MagicMock:
     """A Deepgram stand-in that runs ``act`` while it 'transcribes', then answers."""
 
-    async def _transcribe(*, audio_path: str) -> Result[SimpleNamespace]:
+    async def _transcribe(audio: bytes, audio_name: str) -> Result[SimpleNamespace]:
         if act is not None:
             act()
         return Result.ok(
@@ -63,7 +66,8 @@ async def _transcribe_into(tmp_path: Path, act: Callable[[], None] | None = None
     out = tmp_path / "out"
     out.mkdir()
     service = BatchTranscriptionService(deepgram_adapter=_deepgram_that(act))
-    result = await service.transcribe_batch(tmp_path / "in", out)
+    with HeldFolder.open(tmp_path / "in") as held_in, HeldFolder.open(out) as held_out:
+        result = await service.transcribe_batch(held_in, held_out)
     assert result.is_ok
     return out
 

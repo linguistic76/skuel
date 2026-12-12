@@ -104,12 +104,19 @@ of `DeepgramConfig` field names, which is what the previous
 `transcribe(**overrides)` did.
 
 ```python
+from pathlib import Path
+
+# The port takes the audio's bytes and its file name (the extension sets the
+# MIME type); the caller reads the file — a journal run through its held folder.
+audio = Path("recording.mp3").read_bytes()
+
 # Uses config/deepgram.toml defaults
-result = await adapter.transcribe(audio_path="recording.mp3")
+result = await adapter.transcribe(audio, "recording.mp3")
 
 # Override the five option fields for this call only
 result = await adapter.transcribe(
-    audio_path="recording.mp3",
+    audio,
+    "recording.mp3",
     options=TranscriptionProcessOptions(model="nova-3", diarize=True),
 )
 ```
@@ -201,6 +208,18 @@ BatchTranscriptionService.transcribe_batch()
   the caller's own personal vault's `je_in` → `je_out` (`JournalBatchService.folders_for`, the
   canonical je_* staging-folder layout), behind the per-user AI gate; an account without
   journal folders is refused (422) before anything is read
+
+**The folders are held, not named.** `transcribe_batch` and `preview` take two
+`HeldFolder`s (`core/utils/held_folder.py`) — directories opened once — and every
+list, audio read and transcript write goes through them, never through a path. Each
+audio file is read through the held input folder and reaches the port as bytes, so
+no file can be swapped between the check and the read; a file whose folder was moved
+or replaced during the batch is counted as failed ("the input folder changed during
+the run", "the output folder changed during the run"). The user door holds the
+caller's folders after reading the request body, without following any link, and a
+link among them refuses the run before any quota is spent; the admin door holds the
+folders it names as named, links included (`hold_named_folders`). A new transcript is
+created `0600`; a rewrite keeps the old file's mode.
 
 ## Intelligence Features (Prepared, Not Yet Extracted)
 

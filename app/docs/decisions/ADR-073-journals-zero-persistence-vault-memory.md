@@ -278,6 +278,20 @@ The "stores zero / reads zero" contract is enforceable by tests, not policy alon
   *Save this chat*, but no output file is written; a several-file upload, `POST /journals/folder-process`
   and `POST /api/journals/folder-transcribe` are refused. The example pairs of §4 go with the
   folders: per-user.
+  **Amended 2026-12-12 (second) — a run reads and writes only the folders it checked.** The
+  first amendment checked a path and then opened it by name, which left a window at every read
+  and write — seconds to minutes for each audio file, which waited behind the files before it
+  before the transcription adapter opened it. A swap in that window carried another account's
+  audio to Deepgram and its transcript into this account's `je_out/`. Now a request holds the
+  folders open from its check to its last write (`JournalBatchService.hold`, over
+  `core/utils/held_folder.py`), and every list, read and write goes through the open folder,
+  each file opened with `O_NOFOLLOW`. The transcription port takes the audio's bytes, not a path,
+  and the download serves the bytes of the file it checked. A file whose folder changed during
+  the run is counted as failed in words that say so, and the run goes on. A new output is created
+  `0600`, readable by the server's OS account only; a rewrite keeps the old file's mode (Mike's
+  ruling, 2026-12-12). The admin batch-transcribe door holds the folders it names following
+  links as named, as it always has. POSIX only (`dir_fd`, `O_NOFOLLOW`); the laptop and the
+  droplet are Linux.
 - **Residual (fresh-vs-reuse transcription, PR 2):** `transcribe_and_instructions` forces
   fresh transcription (`skip_existing=False`) so the structured `_out.md` always reflects the
   *current* audio — a folder rerun after the audio was replaced under the same basename must not

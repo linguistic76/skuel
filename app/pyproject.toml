@@ -38,8 +38,6 @@ dependencies = [
     "markdown>=3.11.2",
     # Logging
     "structlog>=26.1.0",
-    # File operations for FastHTML
-    "aiofiles>=25.1.0",
     # Enhanced Type Safety Dependencies
     "typing-extensions>=4.16.0",
     "anthropic>=1.0.0",

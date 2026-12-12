@@ -12,7 +12,7 @@ Usage:
     from adapters.external.deepgram import DeepgramAdapter
 
     adapter = DeepgramAdapter(api_key="...")
-    result = await adapter.transcribe("/path/to/audio.mp3")
+    result = await adapter.transcribe(audio_bytes, "memo.mp3")
     if result.is_ok:
         print(result.value.transcript_text)
 

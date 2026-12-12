@@ -38,6 +38,11 @@ plus **one optional AI reflection workshop** layered on top:
    one on the `local_agent` transport, or one whose folders SKUEL cannot use (a link, not a
    directory, an unwritable `je_out` — `JournalFolders.unusable`) has no folders (`None`): single-file uploads only,
    shown inline with no file written; batch and folder runs refused (architecture doc §7).
+   A request then **holds** the folders (`JournalBatchService.hold` → `HeldJournalFolders`,
+   over `core/utils/held_folder.py`): every list, read and write goes through the folders
+   opened at its check, never a path — pass the held folders to `run_batch`, `compile_text`,
+   `write_output` and `transcribe_batch`, and never reopen a `je_*` folder by name. The
+   transcription port takes bytes (`transcribe(audio, audio_name)`). A new output is `0600`.
 3. **AI Reflection Workshop (Optional, layered on top):** `/journals` (direct URL) — open,
    user-led **discussion** on typed text (`POST /journals/start` → `run_discussion`) and
    FOUNDER's three-stage **DNWF** (Scribe → Thought Partner → What Is Related) on the

@@ -179,7 +179,7 @@ class ProcessingMode(StrEnum):
     Chosen in the upload composer and carried on the wire as the
     ``processing_mode`` form field. Drives BOTH upload doors: the single-file
     path (``_process_single_upload``) and the batch path
-    (``JournalBatchService.run_batch_over_dir``).
+    (``JournalBatchService.run_batch``).
 
     **Deliberately NOT ``Pipeline``.** The near-identical member names are a
     real trap: ``Pipeline`` is a *persisted* ``UserEntry`` field carrying

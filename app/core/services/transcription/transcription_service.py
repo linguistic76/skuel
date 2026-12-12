@@ -26,8 +26,10 @@ Everything else is inherited from BackendOperations or handled via events.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from core.events import publish_event
@@ -44,6 +46,7 @@ from core.models.transcription.transcription import (
 )
 from core.models.type_hints import UserUID
 from core.services.entity_timestamp_mixin import EntityTimestampMixin
+from core.utils.exception_types import FILE_IO_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from core.utils.uid_generator import UIDGenerator
@@ -283,10 +286,18 @@ class TranscriptionService(EntityTimestampMixin):
         # all-defaults TranscriptionProcessOptions() here would say nothing
         # extra and, under exclude_unset, dump to the same empty override set.
         self.logger.info(f"Processing transcription {uid}")
-        result = await self.deepgram.transcribe(
-            audio_path=transcription.audio_file_path,
-            options=options,
-        )
+        audio_path = Path(transcription.audio_file_path)
+        try:
+            audio = await asyncio.to_thread(audio_path.read_bytes)
+        except FILE_IO_EXCEPTIONS:
+            audio = None
+        if audio is None:
+            error = Errors.validation(
+                f"Audio file not found: {transcription.audio_file_path}", field="audio_path"
+            )
+            await self._mark_failed(uid, UserUID(transcription.user_uid or ""), error.message)
+            return Result.fail(error)
+        result = await self.deepgram.transcribe(audio, audio_path.name, options=options)
 
         if result.is_error:
             # Update status to FAILED

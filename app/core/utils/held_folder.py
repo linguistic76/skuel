@@ -1,0 +1,252 @@
+"""A folder opened once, whose entries are reached only through the open folder.
+
+``HeldFolder.open(path)`` opens a directory and keeps it open; every list, read
+and write after that goes through the open directory (``dir_fd``), never through
+its name again. A folder renamed or replaced by a link after it was opened is
+not followed: the held folder is still the one that was opened.
+
+Two policies, fixed when the folder is opened:
+
+- ``follow_links=False`` (the default — every journal run): the folder itself is
+  not a link, and no entry that is a link is read or listed as a file; an entry
+  is opened with ``O_NOFOLLOW``, so a link made after it was listed is refused
+  at the open.
+- ``follow_links=True`` (the admin batch-transcribe door, which may name any
+  server folder): the folder and its entries are followed as they are named.
+
+``still_in_place()`` answers whether the folder is still the one at its name, so
+a run can report a folder that changed during it instead of writing where the
+account will not look.
+
+A written file is staged beside its name, created ``0600`` in one call, and moved
+onto the name in one directory-entry swap: a link at the name is replaced, never
+written through, and no other account on the machine can open the staged text. A
+new file stays ``0600``; a rewritten file takes the old file's mode once its text
+is whole.
+
+POSIX only (``dir_fd`` / ``O_NOFOLLOW``): the laptop and the droplet are Linux.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import stat
+import uuid
+from pathlib import PurePath
+from typing import TYPE_CHECKING, Self
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from pathlib import Path
+    from types import TracebackType
+
+#: The mode a newly written file gets: readable and writable by the server's
+#: own OS account only.
+NEW_FILE_MODE = 0o600
+
+_READ_FLAGS = os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC
+_STAGE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+
+
+class HeldFolder:
+    """An open directory; see the module docstring."""
+
+    def __init__(
+        self,
+        fd: int,
+        *,
+        label: str,
+        follow_links: bool,
+        parent: HeldFolder | None = None,
+        path: Path | None = None,
+    ) -> None:
+        self._fd = fd
+        self.label = label
+        self.follow_links = follow_links
+        self._parent = parent
+        self._path = path
+
+    # ------------------------------------------------------------------
+    # Opening and closing
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def open(cls, path: Path, *, follow_links: bool = False) -> HeldFolder:
+        """Open the directory at ``path``; ``OSError`` when it is not one (or is a link)."""
+        flags = _READ_FLAGS | os.O_DIRECTORY | (0 if follow_links else os.O_NOFOLLOW)
+        fd = os.open(path, flags)
+        return cls(fd, label=path.name, follow_links=follow_links, path=path)
+
+    def open_child(self, name: str, *, create: bool = False) -> HeldFolder:
+        """Open the directory ``name`` inside this folder, never following a link.
+
+        With ``create`` a missing directory is made first. ``OSError`` when the
+        entry is a link, is not a directory, or (without ``create``) is absent.
+        """
+        _plain_name(name)
+        if create:
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(name, dir_fd=self._fd)
+        flags = _READ_FLAGS | os.O_DIRECTORY | os.O_NOFOLLOW
+        fd = os.open(name, flags, dir_fd=self._fd)
+        return HeldFolder(fd, label=name, follow_links=False, parent=self)
+
+    def close(self) -> None:
+        """Close the folder; it can no longer be used."""
+        if self._fd >= 0:
+            os.close(self._fd)
+            self._fd = -1
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    # ------------------------------------------------------------------
+    # Where it is
+    # ------------------------------------------------------------------
+
+    @property
+    def path(self) -> Path | None:
+        """The path it was opened by; ``None`` for a folder opened inside another."""
+        return self._path
+
+    def still_in_place(self) -> bool:
+        """Whether the folder at its name is still the folder that was opened."""
+        try:
+            if self._parent is not None:
+                at_name = os.stat(self.label, dir_fd=self._parent._fd, follow_symlinks=False)
+            elif self._path is not None:
+                at_name = self._path.stat(follow_symlinks=self.follow_links)
+            else:
+                return True
+        except OSError:
+            return False
+        held = os.fstat(self._fd)
+        return (at_name.st_dev, at_name.st_ino) == (held.st_dev, held.st_ino)
+
+    # ------------------------------------------------------------------
+    # Listing
+    # ------------------------------------------------------------------
+
+    def _names(self) -> list[str]:
+        # pathlib has no dir_fd: the listing must come from the held descriptor.
+        return os.listdir(self._fd)  # noqa: PTH208
+
+    def _entry(self, name: str, *, follow: bool) -> os.stat_result | None:
+        try:
+            return os.stat(name, dir_fd=self._fd, follow_symlinks=follow)
+        except OSError:
+            return None
+
+    def links(self) -> list[str]:
+        """The names of the entries that are links."""
+        return sorted(
+            name
+            for name in self._names()
+            if (entry := self._entry(name, follow=False)) is not None
+            and stat.S_ISLNK(entry.st_mode)
+        )
+
+    def files(self, extensions: Iterable[str]) -> list[str]:
+        """The files with one of ``extensions`` (any case), sorted by name.
+
+        A link is listed only when the folder follows links.
+        """
+        wanted = {extension.lower() for extension in extensions}
+        names = []
+        for name in self._names():
+            if PurePath(name).suffix.lower() not in wanted:
+                continue
+            entry = self._entry(name, follow=self.follow_links)
+            if entry is not None and stat.S_ISREG(entry.st_mode):
+                names.append(name)
+        return sorted(names)
+
+    def is_link(self, name: str) -> bool:
+        """Whether the entry ``name`` is a link."""
+        _plain_name(name)
+        entry = self._entry(name, follow=False)
+        return entry is not None and stat.S_ISLNK(entry.st_mode)
+
+    def exists(self, name: str) -> bool:
+        """Whether anything sits at ``name`` (a link counts unless links are followed)."""
+        _plain_name(name)
+        return self._entry(name, follow=self.follow_links) is not None
+
+    def size(self, name: str) -> int:
+        """The size in bytes of the file ``name``."""
+        _plain_name(name)
+        return os.stat(name, dir_fd=self._fd, follow_symlinks=self.follow_links).st_size
+
+    # ------------------------------------------------------------------
+    # Reading
+    # ------------------------------------------------------------------
+
+    def _open_file(self, name: str) -> int:
+        _plain_name(name)
+        flags = _READ_FLAGS | (0 if self.follow_links else os.O_NOFOLLOW)
+        fd = os.open(name, flags, dir_fd=self._fd)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
+            raise OSError(f"{name} is not a file")
+        return fd
+
+    def read_bytes(self, name: str) -> bytes:
+        """The whole of the file ``name``; ``OSError`` for a link, a non-file or no file."""
+        with os.fdopen(self._open_file(name), "rb") as handle:
+            return handle.read()
+
+    def read_text(self, name: str, *, max_chars: int | None = None) -> str:
+        """The UTF-8 text of the file ``name``, at most ``max_chars`` characters.
+
+        ``OSError`` as ``read_bytes``; ``UnicodeError`` when it is not UTF-8.
+        """
+        with os.fdopen(self._open_file(name), encoding="utf-8") as handle:
+            return handle.read() if max_chars is None else handle.read(max_chars)
+
+    # ------------------------------------------------------------------
+    # Writing
+    # ------------------------------------------------------------------
+
+    def replace_text(self, name: str, content: str) -> None:
+        """Write ``content`` as the whole text of ``name``; nothing is left behind on failure.
+
+        The staging name is short and independent of ``name``, so any name that
+        fits the folder fits the staging file too. ``OSError`` when the write fails.
+        """
+        _plain_name(name)
+        old = self._entry(name, follow=False)
+        mode = (
+            stat.S_IMODE(old.st_mode)
+            if old is not None and stat.S_ISREG(old.st_mode)
+            else NEW_FILE_MODE
+        )
+        staged = f".{uuid.uuid4().hex}.tmp"
+        fd = os.open(staged, _STAGE_FLAGS, NEW_FILE_MODE, dir_fd=self._fd)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fchmod(handle.fileno(), mode)
+            os.replace(staged, name, src_dir_fd=self._fd, dst_dir_fd=self._fd)
+        except OSError:
+            with contextlib.suppress(OSError):
+                os.unlink(staged, dir_fd=self._fd)
+            raise
+
+
+def _plain_name(name: str) -> None:
+    """Refuse a name that is not one entry of the folder."""
+    if not name or name in {".", ".."} or "/" in name or "\0" in name:
+        raise OSError(f"not a file name: {name!r}")
+
+
+__all__ = ["NEW_FILE_MODE", "HeldFolder"]
