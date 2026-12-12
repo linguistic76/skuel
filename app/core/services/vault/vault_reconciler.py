@@ -381,6 +381,12 @@ class VaultReconciler:
             if self._embedding_coverage is not None:
                 coverage_before = await self._probe_coverage()
 
+            # The lookup again, after the waits above and before the first vault
+            # read: the root must still be this account's alone.
+            served = self._still_served(descriptor)
+            if served.is_error:
+                return Result.fail(served)
+
             # Step 2: mirror refresh (ADR-075 Decision 4) — local_agent
             # transport only. Runs INSIDE the per-root lock (a preview can
             # never race a half-refreshed mirror) and AFTER the consent gate
@@ -507,6 +513,12 @@ class VaultReconciler:
                 )
             tracker = IngestionTracker(backend)
 
+            # The lookup again, after waiting for the lock and reading consent,
+            # before the scan: a queued preview lists no other account's files.
+            served = self._still_served(descriptor)
+            if served.is_error:
+                return Result.fail(served)
+
             # Inbound: which collected files would smart-mode ingest (new or
             # changed)? Tracker-level compare only — no ingest engine, no writes.
             files = collect_files(descriptor.root, "*", allowlist=descriptor.allowlist)
@@ -631,6 +643,19 @@ class VaultReconciler:
                     refusal_warning=plan.refusal_warning,
                 )
             )
+
+    def _still_served(self, descriptor: VaultDescriptor) -> Result[None]:
+        """Whether the registry still serves ``descriptor``'s vault to its owner.
+
+        ``VaultRegistry.resolve`` admitted the root when the operation began; a
+        sync or preview then waits (the per-root lock, the consent read) before
+        it reads the vault, and a root can move meanwhile. Asked again just
+        before the first read, the same lookup answers the same refusal.
+        """
+        again = self._registry.resolve(descriptor.kind, descriptor.owner_uid)
+        if again.is_error:
+            return Result.fail(again)
+        return Result.ok(None)
 
     def _root_lock(self, descriptor: VaultDescriptor) -> asyncio.Lock:
         """Per-root concurrency guard, shared by sync and preview.

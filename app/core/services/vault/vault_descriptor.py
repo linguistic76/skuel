@@ -150,6 +150,12 @@ class VaultRegistry:
         self._personal = personal
         self._user_vaults_root = user_vaults_root
         self._factory = personal_descriptor_factory
+        # Where the two composed roots landed when their descriptors were built:
+        # each descriptor's wall, bridge and mirror are bound to that directory,
+        # so a root that later lands elsewhere (a re-pointed link) is not that
+        # vault any more.
+        self._content_target = content.root.resolve() if content is not None else None
+        self._personal_target = personal.root.resolve() if personal is not None else None
 
     def resolve(self, kind: VaultKind, acting_user_uid: UserUID) -> Result[VaultDescriptor]:
         """Return the descriptor for ``kind`` as seen by ``acting_user_uid``.
@@ -165,8 +171,10 @@ class VaultRegistry:
         link or a move made after boot is caught too: a member directory that is
         a link is no vault, and a root that shares a directory with another
         registered root (``core/utils/vault_roots.py`` — the rule the boot check
-        applies) is no vault either. A refused root answers exactly as a missing
-        one; the log names the path, for the operator. Every vault door —
+        applies) is no vault either, nor is a composed root (content, primary)
+        that no longer lands where its descriptor was built. A refused root
+        answers exactly as a missing one; the log names the path, for the
+        operator. Every vault door —
         journals, sync, preview, describe, the ``local_agent`` mirror — gets its
         root here, so none can reach a directory another account's root reaches.
         """
@@ -216,11 +224,23 @@ class VaultRegistry:
         against the primary and the member family; the primary against the
         content root and the family (sparing the owner's seat); a member against
         the content root and the primary — it sits inside the family by
-        construction, and must not be a link out of it.
+        construction, and must not be a link out of it. A composed root (the
+        content root, the primary) must also still land where it did when its
+        descriptor was built: that descriptor's wall, bridge and mirror serve
+        that directory and no other.
         """
         content = self._content.root if self._content is not None else None
         personal = self._personal.root if self._personal is not None else None
         family = self._user_vaults_root
+        built_at = (
+            self._content_target
+            if kind is VaultKind.CONTENT
+            else self._personal_target
+            if primary
+            else None
+        )
+        if built_at is not None and root.resolve() != built_at:
+            return f"now lands in {root.resolve()}, not {built_at} where it was composed"
         if kind is VaultKind.CONTENT:
             others = [("the primary personal vault", personal), ("the member vaults", family)]
         elif primary:

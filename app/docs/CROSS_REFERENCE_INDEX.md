@@ -180,6 +180,7 @@ For each skill, this section shows all related documentation (architecture docs,
 **ADRs:**
 - [ADR-003](decisions/ADR-003-journals-service-query.md)
 - [ADR-054](decisions/ADR-054-user-entry-unified-submissions.md)
+- [ADR-070](decisions/ADR-070-bidirectional-vault-bridge.md)
 - [ADR-073](decisions/ADR-073-journals-zero-persistence-vault-memory.md)
 - [ADR-076](decisions/ADR-076-canon-quotation-and-citation-policy.md)
 - [ADR-077](decisions/ADR-077-askesis-canon-scoped-retrieval.md)
@@ -610,7 +611,7 @@ For each documentation category, this section shows which skills are relevant.
 - [ADR-066](decisions/ADR-066-typed-update-intents.md) → @activity-domains, @domain-route-config, @pydantic, @pytest, @python
 - [ADR-068](decisions/ADR-068-openai-embeddings-now-bge-later.md) → @neo4j-cypher-patterns
 - [ADR-069](decisions/ADR-069-extract-activities-pipeline-and-entry-report.md) → @learning-loop, @prompt-templates, @zpd
-- [ADR-070](decisions/ADR-070-bidirectional-vault-bridge.md) → @security
+- [ADR-070](decisions/ADR-070-bidirectional-vault-bridge.md) → @journals, @security
 - [ADR-071](decisions/ADR-071-skuel-tailwind-component-layer.md) → @fasthtml, @skuel-ui, @ui-browser, @ui-css
 - [ADR-072](decisions/ADR-072-server-rendered-inline-svg-icons.md) → @skuel-ui
 - [ADR-073](decisions/ADR-073-journals-zero-persistence-vault-memory.md) → @journals, @learning-loop, @prompt-templates

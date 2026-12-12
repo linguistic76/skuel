@@ -3,7 +3,8 @@
 A vault root belongs to one account, so no two registered roots may share a
 directory: not the same directory, and neither inside the other. Paths are
 compared resolved, so a root reached through a link is judged by where it lands —
-a linked ``VAULT_ROOT`` is allowed when its target overlaps nothing.
+a linked ``VAULT_ROOT`` is allowed when its target overlaps nothing — and by file
+identity, so a directory mounted at a second path is seen to be one directory.
 
 The one sanctioned overlap is the owner's own seat: ``VAULT_ROOT`` exactly
 ``{SKUEL_USER_VAULTS_ROOT}/{owner_uid}``, the layout that keeps every personal
@@ -31,9 +32,23 @@ def is_vault_segment(segment: str) -> bool:
 
 
 def roots_overlap(first: Path, second: Path) -> bool:
-    """Whether two directories, resolved, are the same or either holds the other."""
+    """Whether two directories are the same or either holds the other.
+
+    Compared resolved, and by file identity too: a directory mounted at a second
+    path (a bind mount) is not a link, so only its device and inode show it is
+    the same directory. A mount of a folder *inside* another vault cannot be
+    seen this way — an operator mounts only storage no other vault uses.
+    """
     a, b = first.resolve(), second.resolve()
-    return a == b or a.is_relative_to(b) or b.is_relative_to(a)
+    return a == b or a.is_relative_to(b) or b.is_relative_to(a) or _same_directory(a, b)
+
+
+def _same_directory(first: Path, second: Path) -> bool:
+    """Whether two existing paths are one directory (same device and inode)."""
+    try:
+        return first.samefile(second)
+    except OSError:
+        return False
 
 
 def is_owner_seat(personal_root: Path, user_vaults_root: Path, owner_uid: str) -> bool:

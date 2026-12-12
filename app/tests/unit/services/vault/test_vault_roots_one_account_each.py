@@ -477,3 +477,130 @@ def test_a_uid_that_is_no_path_segment_has_no_seat(tmp_path: Path, owner: str) -
 
     with pytest.raises(ValueError, match="overlap"):
         config.validate_roots()
+
+
+# ---------------------------------------------------------------------------
+# A root that moves after composition, and a directory mounted at two paths
+# ---------------------------------------------------------------------------
+
+
+def _linked_primary(tmp_path: Path) -> Layout:
+    """``VAULT_ROOT`` a link to a folder of its own, beside a real member vault."""
+    layout = _base(tmp_path)
+    _seed(tmp_path / "disk" / "personal", "owner")
+    _seed(layout.family / MEMBER, "member")
+    layout.primary.symlink_to(tmp_path / "disk" / "personal", target_is_directory=True)
+    return layout
+
+
+def _repoint(link: Path, target: Path) -> None:
+    link.unlink()
+    link.symlink_to(target, target_is_directory=True)
+
+
+def test_a_composed_root_that_lands_elsewhere_after_boot_is_refused(tmp_path: Path) -> None:
+    # The primary descriptor's wall, bridge and mirror were built for the
+    # directory the link reached at composition; a re-pointed link reaches a
+    # directory that descriptor does not govern — even one overlapping nothing.
+    layout = _linked_primary(tmp_path)
+    registry = _registry(layout)
+    assert registry.resolve(VaultKind.PERSONAL, OWNER).is_ok
+
+    _seed(tmp_path / "disk" / "elsewhere", "elsewhere")
+    _repoint(layout.primary, tmp_path / "disk" / "elsewhere")
+
+    assert registry.resolve(VaultKind.PERSONAL, OWNER).is_error
+    assert _journals(registry).folders_for(OWNER) is None
+    # Pointed back where it was composed, it is served again.
+    _repoint(layout.primary, tmp_path / "disk" / "personal")
+    assert registry.resolve(VaultKind.PERSONAL, OWNER).is_ok
+
+
+def test_the_content_root_is_held_to_where_it_was_composed(tmp_path: Path) -> None:
+    layout = _real_member(tmp_path)
+    (tmp_path / "disk" / "content").mkdir(parents=True)
+    (tmp_path / "disk" / "other").mkdir()
+    layout.content.rmdir()
+    layout.content.symlink_to(tmp_path / "disk" / "content", target_is_directory=True)
+    registry = _registry(layout)
+    assert registry.resolve(VaultKind.CONTENT, ADMIN).is_ok
+
+    _repoint(layout.content, tmp_path / "disk" / "other")
+
+    assert registry.resolve(VaultKind.CONTENT, ADMIN).is_error
+
+
+def _mount(monkeypatch: pytest.MonkeyPatch, alias: Path, source: Path) -> None:
+    """Make ``alias`` report ``source``'s device and inode, as a bind mount of it does."""
+    real_stat = Path.stat
+
+    def stat(self: Path, *, follow_symlinks: bool = True):
+        if self.resolve() == alias.resolve():
+            return real_stat(source, follow_symlinks=follow_symlinks)
+        return real_stat(self, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(Path, "stat", stat)
+
+
+def test_the_primary_mounted_at_a_members_directory_is_no_vault_for_the_member(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layout = _real_member(tmp_path)
+    registry = _registry(layout)
+    journals = _journals(registry)
+    assert registry.resolve(VaultKind.PERSONAL, MEMBER).is_ok  # control: its own directory
+
+    _mount(monkeypatch, layout.family / MEMBER, layout.primary)
+
+    assert registry.resolve(VaultKind.PERSONAL, MEMBER).is_error
+    assert journals.folders_for(MEMBER) is None
+    assert registry.resolve(VaultKind.PERSONAL, OWNER).is_ok
+
+
+# ---------------------------------------------------------------------------
+# A root that moves while a sync or preview waits
+# ---------------------------------------------------------------------------
+
+
+def _moves_during_consent_read(layout: Layout, tmp_path: Path, user_service: MagicMock) -> None:
+    """While the consent flag is read, ``VAULT_ROOT`` is re-pointed into the member's folder."""
+    consent = user_service.get_user.return_value
+
+    async def read_consent(_uid: UserUID) -> Result:
+        _repoint(layout.primary, layout.family / MEMBER / "knowledge" / "inner")
+        return consent
+
+    _seed(layout.family / MEMBER / "knowledge" / "inner", "owner")
+    user_service.get_user = AsyncMock(side_effect=read_consent)
+
+
+async def test_a_queued_preview_reads_nothing_once_its_root_stops_being_one_accounts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layout = _linked_primary(tmp_path)
+    reconciler, ingestion, user_service = _reconciler(_registry(layout), consented=True)
+    ingestion.ingestion_backend = MagicMock()
+    _moves_during_consent_read(layout, tmp_path, user_service)
+    scanned = MagicMock(return_value=[])
+    monkeypatch.setattr("core.services.vault.vault_reconciler.collect_files", scanned)
+
+    result = await reconciler.preview(VaultKind.PERSONAL, MEMBER)
+
+    assert result.is_error and result.expect_error().category is ErrorCategory.NOT_FOUND
+    scanned.assert_not_called()
+
+
+async def test_a_waiting_sync_never_refreshes_a_mirror_whose_root_moved(tmp_path: Path) -> None:
+    layout = _linked_primary(tmp_path)
+    transport = _agent_planting("knowledge/inner/knowledge/planted.md")
+    reconciler, _, user_service = _reconciler(
+        _registry(layout, transport=transport), consented=True
+    )
+    _moves_during_consent_read(layout, tmp_path, user_service)
+
+    result = await reconciler.sync(VaultKind.PERSONAL, MEMBER)
+
+    assert result.is_error and result.expect_error().category is ErrorCategory.NOT_FOUND
+    transport.list_changed_since.assert_not_called()
+    inner = layout.family / MEMBER / "knowledge" / "inner" / "knowledge"
+    assert sorted(p.name for p in inner.iterdir()) == ["owner.md"]
