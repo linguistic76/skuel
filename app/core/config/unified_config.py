@@ -28,6 +28,7 @@ from core.constants import LLMDefaults
 from core.models.enums import EntityType
 from core.utils.logging import get_logger
 from core.utils.uid_grammar import is_generated_uid
+from core.utils.vault_roots import personal_roots_overlap, roots_overlap
 from core.utils.zone_context import DEFAULT_TIMEZONE, configured_zone_name
 
 logger = get_logger("skuel.config")
@@ -696,29 +697,46 @@ class VaultConfig:
                 )
 
     def validate_roots(self) -> None:
-        """Refuse a personal vault root that overlaps the content vault (compose calls this).
+        """Refuse vault roots that share a directory (compose calls this).
 
-        A personal root — ``VAULT_ROOT`` or the member family under
-        ``SKUEL_USER_VAULTS_ROOT`` — may not be, contain, or sit inside
-        ``INGESTION_PATH``, on any transport. A path resolves to ONE vault, and a
-        personal vault holds no curriculum (ADR-070 Decision 11): curriculum nested in
-        a personal root would be read as that user's files and refused, so the
-        content vault could never sync. On ``local_agent`` there is a second
-        reason — the staging mirror's deletion sweep owns its root as a
-        pull-managed cache and would delete curriculum files (ADR-075 Decision 4).
+        A vault root belongs to one account, so no two roots may be the same
+        directory or sit one inside the other, compared resolved — a root reached
+        through a link is judged by where it lands (``core/utils/vault_roots.py``,
+        the rule ``VaultRegistry.resolve`` applies again on every lookup):
+
+        * A personal root — ``VAULT_ROOT`` or the member family under
+          ``SKUEL_USER_VAULTS_ROOT`` — may not overlap ``INGESTION_PATH``, on any
+          transport. A path resolves to ONE vault, and a personal vault holds no
+          curriculum (ADR-070 Decision 11): curriculum nested in a personal root
+          would be read as that user's files and refused, so the content vault
+          could never sync. On ``local_agent`` there is a second reason — the
+          staging mirror's deletion sweep owns its root as a pull-managed cache
+          and would delete curriculum files (ADR-075 Decision 4).
+        * ``VAULT_ROOT`` may not overlap ``SKUEL_USER_VAULTS_ROOT``, except as the
+          owner's own seat, exactly ``{SKUEL_USER_VAULTS_ROOT}/{owner_uid}``.
+          Anywhere else one directory would answer for two accounts: a member
+          would share the owner's journal folders, the owner's sync would read a
+          member's notes as the owner's, a member's mirror refresh would write and
+          delete in the owner's vault.
         """
         content = self.ingestion_path.resolve()
-        for name, root in (
-            ("VAULT_ROOT", self.vault_path.resolve()),
-            ("SKUEL_USER_VAULTS_ROOT", self.user_vaults_path.resolve()),
-        ):
-            if content == root or content.is_relative_to(root) or root.is_relative_to(content):
+        personal = self.vault_path.resolve()
+        members = self.user_vaults_path.resolve()
+        for name, root in (("VAULT_ROOT", personal), ("SKUEL_USER_VAULTS_ROOT", members)):
+            if roots_overlap(root, content):
                 raise ValueError(
                     f"{name} ({root}) must not overlap INGESTION_PATH ({content}) — the "
                     "content vault is its own folder: a personal vault holds no curriculum "
                     "(ADR-070), and a local_agent mirror's deletion sweep would treat "
                     "curriculum files as pull-managed cache (ADR-075 Decision 4)."
                 )
+        if personal_roots_overlap(personal, members, self.personal_vault_owner_uid):
+            raise ValueError(
+                f"VAULT_ROOT ({personal}) must not overlap SKUEL_USER_VAULTS_ROOT ({members}) "
+                "— a vault root belongs to one account, so the two may share no directory. "
+                "The one exception is the owner's own seat: VAULT_ROOT exactly "
+                f"{members / self.personal_vault_owner_uid} (ADR-070 Decision 5)."
+            )
 
     @property
     def vault_path(self) -> Path:

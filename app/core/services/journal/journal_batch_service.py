@@ -15,7 +15,9 @@ je_* staging folders are pipeline workspace, not synced vault content.
 Each account's je_* folders sit at the root of its own personal vault, found by
 ``JournalBatchService.folders_for`` through ``VaultRegistry.resolve`` — the one
 resolution every personal-vault reader uses (ADR-070 Decision 5): the install
-owner's ``VAULT_ROOT``, anyone else's ``{SKUEL_USER_VAULTS_ROOT}/{user_uid}/``. An
+owner's ``VAULT_ROOT``, anyone else's ``{SKUEL_USER_VAULTS_ROOT}/{user_uid}/``,
+and only a root that is that account's alone (never a linked member directory,
+never one sharing a directory with another vault's root). An
 account with no vault directory, or whose vault is reached through the local
 agent, has no folders: it uploads one file at a time and the result stays on the
 page (ADR-073 amendment 2026-12-12). SKUEL follows no link in the journal
@@ -280,6 +282,8 @@ class JournalBatchService:
         They sit at the root of the account's personal vault as
         ``VaultRegistry.resolve`` finds it. ``None`` when that vault is not a
         directory on this server (no member vault, or an absent ``VAULT_ROOT``),
+        when the registry refuses its root (a member directory that is a link, or
+        a root sharing a directory with another vault's),
         when one of the four folders is a link or not a directory, or ``je_out``
         cannot be written (``JournalFolders.unusable``), and when the vault is
         reached through the local agent: that root is the server's mirror of

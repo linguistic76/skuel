@@ -384,6 +384,7 @@ skills:
       - /docs/patterns/OWNERSHIP_VERIFICATION.md
     related_adrs:
       - ADR-022  # Graph-native authentication
+      - ADR-070  # Vault bridge (a vault root belongs to one account)
       - ADR-075  # Local-agent vault transport (device auth, pairing codes)
       - ADR-085  # Ownership read-enforcement contract
       - ADR-086  # Universal :OWNS edge + ATTENDS attendance

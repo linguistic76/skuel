@@ -263,7 +263,9 @@ The "stores zero / reads zero" contract is enforceable by tests, not policy alon
   **Amended 2026-12-12 — the hosting fix is made, by the first remedy.** Each account's `je_*`
   folders resolve per account: `JournalBatchService.folders_for(user_uid)` finds them under the
   account's own personal vault through `VaultRegistry.resolve` — the owner's `VAULT_ROOT`, any
-  other account's `{SKUEL_USER_VAULTS_ROOT}/{user_uid}/` (ADR-070 Decision 5). That is the
+  other account's `{SKUEL_USER_VAULTS_ROOT}/{user_uid}/` (ADR-070 Decision 5), and only a root
+  that is that account's alone: the registry serves no member directory that is a link and no
+  root sharing a directory with another vault's (ADR-070 amendment 2026-12-12). That is the
   per-user vault mount; the per-output token was not taken, so file names stay flat and
   openable in Obsidian, and the owner's folders and names are unchanged. The download serves
   only the caller's own `je_out/`, and every other name — another account's file, a malformed
