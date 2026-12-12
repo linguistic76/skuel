@@ -604,3 +604,31 @@ async def test_a_waiting_sync_never_refreshes_a_mirror_whose_root_moved(tmp_path
     transport.list_changed_since.assert_not_called()
     inner = layout.family / MEMBER / "knowledge" / "inner" / "knowledge"
     assert sorted(p.name for p in inner.iterdir()) == ["owner.md"]
+
+
+async def test_a_queued_sync_stops_when_its_uid_lands_in_another_family(tmp_path: Path) -> None:
+    # A linked family root re-pointed while the sync waits: the uid has a vault
+    # in the new family too, so the lookup succeeds — but not for the directory
+    # this sync locked and holds a descriptor for.
+    layout = _base(tmp_path)
+    _seed(layout.primary, "owner")
+    for family in ("family_a", "family_b"):
+        _seed(tmp_path / "disk" / family / MEMBER, family)
+    layout.family.rmdir()
+    layout.family.symlink_to(tmp_path / "disk" / "family_a", target_is_directory=True)
+    transport = _agent_planting("knowledge/planted.md")
+    reconciler, _, user_service = _reconciler(
+        _registry(layout, transport=transport), consented=True
+    )
+    consent = user_service.get_user.return_value
+
+    async def read_consent(_uid: UserUID) -> Result:
+        _repoint(layout.family, tmp_path / "disk" / "family_b")
+        return consent
+
+    user_service.get_user = AsyncMock(side_effect=read_consent)
+
+    result = await reconciler.sync(VaultKind.PERSONAL, MEMBER)
+
+    assert result.is_error and result.expect_error().category is ErrorCategory.NOT_FOUND
+    transport.list_changed_since.assert_not_called()

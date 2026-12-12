@@ -109,9 +109,10 @@ Notes for operators:
   write or delete in another account's vault), and refuses to boot with
   `VAULT_ROOT` and `SKUEL_USER_VAULTS_ROOT` overlapping (except `VAULT_ROOT`
   exactly `{SKUEL_USER_VAULTS_ROOT}/{owner_uid}`). Put the mirrors on another
-  disk by mounting it at `SKUEL_USER_VAULTS_ROOT`. A directory mounted at two
-  vault roots is seen and refused; a folder from *inside* another vault mounted
-  at a member directory is not — mount only storage no other vault uses.
+  disk by mounting it at `SKUEL_USER_VAULTS_ROOT`. A member directory that is
+  `VAULT_ROOT` mounted again is refused; two member directories mounted from
+  the same storage, or a folder from *inside* another vault mounted at a member
+  directory, cannot be seen — mount only storage no other vault uses.
 - Revoking a user's last device keeps their mirror (re-enrollment resumes
   cheaply); account-deletion flows own removing it (ADR-075 open-question
   ruling).

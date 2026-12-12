@@ -37,7 +37,9 @@ def roots_overlap(first: Path, second: Path) -> bool:
     Compared resolved, and by file identity too: a directory mounted at a second
     path (a bind mount) is not a link, so only its device and inode show it is
     the same directory. A mount of a folder *inside* another vault cannot be
-    seen this way — an operator mounts only storage no other vault uses.
+    seen this way, and the registry compares a member with the content and
+    primary roots, never with every other member — an operator mounts only
+    storage no other vault uses.
     """
     a, b = first.resolve(), second.resolve()
     return a == b or a.is_relative_to(b) or b.is_relative_to(a) or _same_directory(a, b)

@@ -645,16 +645,23 @@ class VaultReconciler:
             )
 
     def _still_served(self, descriptor: VaultDescriptor) -> Result[None]:
-        """Whether the registry still serves ``descriptor``'s vault to its owner.
+        """Whether the registry still serves ``descriptor``'s vault, in the same place.
 
         ``VaultRegistry.resolve`` admitted the root when the operation began; a
         sync or preview then waits (the per-root lock, the consent read) before
         it reads the vault, and a root can move meanwhile. Asked again just
-        before the first read, the same lookup answers the same refusal.
+        before the first read, the same lookup answers the same refusal — and
+        an answer naming another directory (a re-pointed family root holding
+        this uid too) is refused as well: the operation holds this root's lock
+        and descriptor, and must not read either directory under them.
         """
         again = self._registry.resolve(descriptor.kind, descriptor.owner_uid)
         if again.is_error:
             return Result.fail(again)
+        if again.value.root.resolve() != descriptor.root.resolve():
+            resource = "content vault" if descriptor.kind is VaultKind.CONTENT else "personal vault"
+            identifier = "content" if descriptor.kind is VaultKind.CONTENT else descriptor.owner_uid
+            return Result.fail(Errors.not_found(resource=resource, identifier=str(identifier)))
         return Result.ok(None)
 
     def _root_lock(self, descriptor: VaultDescriptor) -> asyncio.Lock:
