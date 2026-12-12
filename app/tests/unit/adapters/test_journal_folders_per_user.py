@@ -265,6 +265,7 @@ class TestDownloadReadsOnlyTheCallersFolder:
         assert isinstance(response, StreamingResponse)  # sent in parts, never held whole
         parts = [part async for part in response.body_iterator]
         assert b"".join(bytes(part) for part in parts) == b"compiled: the owner's secret"
+        assert response.headers["content-length"] == str(len(b"compiled: the owner's secret"))
 
     async def test_another_accounts_output_is_not_found_like_a_missing_file(self, rig: Rig) -> None:
         await _upload(rig, OWNER, ("secret.txt", b"the owner's secret"))

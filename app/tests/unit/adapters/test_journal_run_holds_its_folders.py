@@ -484,6 +484,72 @@ class TestTheHeldRootIsTheAdmittedOne:
 
         assert list((roots.family / "moved" / "je_out").iterdir()) == []
 
+    def test_the_root_is_held_without_following_a_link_even_if_admitted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A registry that admitted the root's path a moment before it became a
+        # link: the open itself refuses to follow it.
+        roots = _roots(tmp_path)
+        service = journal_batch_over(roots.owner, owner=OWNER, user_vaults_root=roots.family)
+        folders = service.folders_for(OTHER)
+        assert folders is not None
+        _swap_for_link(roots.other, roots.owner)
+        admitted = folders.root
+
+        def _admits_the_old_path(_user_uid: UserUID) -> Path:
+            return admitted
+
+        monkeypatch.setattr(service, "_admitted_root", _admits_the_old_path)
+
+        with pytest.raises(JournalFoldersChangedError), service.hold(folders):
+            pytest.fail("the request held the root a link pointed at")
+
+    def test_an_output_folder_moved_during_the_write_is_not_reported_written(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        roots = _roots(tmp_path)
+        service = journal_batch_over(roots.owner, owner=OWNER, user_vaults_root=roots.family)
+        (roots.other / "je_out").mkdir()
+        folders = service.folders_for(OTHER)
+        assert folders is not None
+        written = HeldFolder.replace_text
+
+        def _write_then_move(folder: HeldFolder, name: str, content: str) -> None:
+            written(folder, name, content)
+            (roots.other / "je_out").rename(roots.other / "je_out_moved")
+
+        monkeypatch.setattr(HeldFolder, "replace_text", _write_then_move)
+
+        with (
+            service.hold(folders) as held,
+            pytest.raises(OSError, match="output folder changed during the run"),
+        ):
+            service.write_output(held, "memo", "_out.md", "ana's words")
+
+    async def test_a_transcript_folder_moved_during_the_write_is_counted_failed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        transcriber = ReadingTranscriber()
+        rig = _audio_rig(tmp_path, transcriber)
+        (rig.other_root / "je_out").mkdir()
+        written = HeldFolder.replace_text
+        moved = False
+
+        def _write_then_move(folder: HeldFolder, name: str, content: str) -> None:
+            nonlocal moved
+            written(folder, name, content)
+            if not moved:
+                moved = True
+                (rig.other_root / "je_out").rename(rig.other_root / "je_out_moved")
+
+        monkeypatch.setattr(HeldFolder, "replace_text", _write_then_move)
+
+        html = await _folder_transcribe_mode(rig, "transcribe_only")
+
+        assert moved
+        assert "1 transcribed" not in html and "2 transcribed" not in html
+        assert "(the output folder changed during the run)" in html
+
 
 _NEEDS_PERMISSIONS = pytest.mark.skipif(
     os.geteuid() == 0, reason="the superuser opens a folder whatever its mode"
@@ -507,6 +573,44 @@ class TestAFolderTheServerCannotOpen:
 
         assert download.status_code == 200
         assert (rig.other_root / "je_out" / "again_out.md").is_file()
+
+    async def test_a_je_out_made_read_only_after_lookup_spends_no_quota(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (rig.other_root / "je_in").mkdir()
+        (rig.other_root / "je_in" / "a.txt").write_text("ana's a")
+        je_out = rig.other_root / "je_out"
+        je_out.mkdir()
+        journal_batch = rig.services.journal_batch
+        looked_up = journal_batch.folders_for
+
+        def _then_read_only(user_uid: UserUID) -> JournalFolders | None:
+            folders = looked_up(user_uid)
+            je_out.chmod(0o500)
+            return folders
+
+        monkeypatch.setattr(journal_batch, "folders_for", _then_read_only)
+        try:
+            markup = _markup(await _folder_process(rig, OTHER))
+        finally:
+            je_out.chmod(0o755)
+
+        assert "No file processed: the output could not be written" in markup
+        rig.llm.generate.assert_not_awaited()
+        for _ in range(LLMQuota.DAILY_LIMIT):
+            assert llm_quota_allowed(OTHER)
+
+    async def test_a_root_the_server_can_search_but_not_list_serves_a_download(
+        self, rig: Rig
+    ) -> None:
+        await _upload(rig, OTHER, ("memo.txt", b"ana's words"))
+        rig.other_root.chmod(0o100)  # search only: its folders are reached by name
+        try:
+            response = _download(rig, OTHER, "memo_out.md")
+        finally:
+            rig.other_root.chmod(0o755)
+
+        assert response.status_code == 200
 
     async def test_a_je_out_that_cannot_be_opened_spends_no_quota(self, rig: Rig) -> None:
         (rig.other_root / "je_in").mkdir()
@@ -726,6 +830,18 @@ class TestTheAdminDoorUnchanged:
         assert (real_out / "linked.txt").read_text() == "linked audio"
         assert preview.value.total_files == 2
         assert sorted(preview.value.already_transcribed) == ["linked.mp3", "memo.mp3"]
+
+    def test_an_output_path_the_os_cannot_name_is_refused_and_holds_nothing_open(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "in").mkdir()
+        open_before = sum(1 for _ in Path("/proc/self/fd").iterdir())
+
+        held = hold_named_folders(tmp_path / "in", tmp_path / "out\0x")
+
+        assert held.is_error
+        assert "Output directory is not valid" in held.expect_error().message
+        assert sum(1 for _ in Path("/proc/self/fd").iterdir()) == open_before
 
     def test_a_missing_input_folder_is_refused_in_the_words_it_was(self, tmp_path: Path) -> None:
         held = hold_named_folders(tmp_path / "absent", tmp_path / "out")

@@ -15,7 +15,7 @@ See: core/services/transcription/batch_transcription_service.py
 """
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, TypedDict
 
 from adapters.inbound.auth import make_service_getter, require_admin, require_authenticated_user
 from adapters.inbound.boundary import boundary_handler
@@ -35,7 +35,10 @@ from core.services.journal.journal_batch_service import (
     links_in_journal_folders_message,
 )
 from core.services.transcription.batch_transcription_service import (
+    BatchFileOutcome,
     BatchTranscriptionPreview,
+    BatchTranscriptionResult,
+    FileFailed,
     hold_named_folders,
 )
 from core.utils.logging import get_logger
@@ -74,9 +77,7 @@ def create_batch_transcription_api_routes(
     @csrf_protected
     @require_admin(get_user_service)
     @boundary_handler(success_status=200)
-    async def batch_transcribe(
-        request: Request, current_user: Any = None
-    ) -> Result[dict[str, Any]]:
+    async def batch_transcribe(request: Request, current_user: Any = None) -> Result[BatchAnswer]:
         """
         Admin: batch transcribe audio files to text (any server-side path).
 
@@ -123,22 +124,12 @@ def create_batch_transcription_api_routes(
             return Result.fail(result)
 
         batch = result.value
-        return Result.ok(
-            {
-                "preview": False,
-                "total_files": batch.total_files,
-                "succeeded": batch.succeeded,
-                "failed": batch.failed,
-                "skipped": batch.skipped,
-                "results": batch.results,
-                "errors": batch.errors,
-            }
-        )
+        return Result.ok(_run_answer(batch))
 
     @rt("/api/journals/folder-transcribe", methods=["POST"])
     @csrf_protected
     @boundary_handler(success_status=200)
-    async def folder_transcribe(request: Request) -> Result[dict[str, Any]]:
+    async def folder_transcribe(request: Request) -> Result[BatchAnswer]:
         """
         User: batch transcribe the audio in the caller's own ``je_in/`` to ``je_out/``.
 
@@ -213,7 +204,7 @@ def create_batch_transcription_api_routes(
         user_uid: UserUID,
         skip_existing: bool,
         preview_only: bool,
-    ) -> Result[Any]:
+    ) -> Result[BatchAnswer]:
         with journal_batch.hold(folders) as held:
             links = held.links_in_the_way()
             if links:
@@ -255,22 +246,45 @@ def create_batch_transcription_api_routes(
             return Result.fail(result)
 
         batch = result.value
-        return Result.ok(
-            {
-                "preview": False,
-                "total_files": batch.total_files,
-                "succeeded": batch.succeeded,
-                "failed": batch.failed,
-                "skipped": batch.skipped,
-                "results": batch.results,
-                "errors": batch.errors,
-            }
-        )
+        return Result.ok(_run_answer(batch))
 
     logger.info("Batch transcription API routes created")
 
 
-def _preview_answer(preview_result: Result[BatchTranscriptionPreview]) -> Result[dict[str, Any]]:
+class PreviewedFile(TypedDict):
+    """One audio file a run would transcribe."""
+
+    name: str
+    size_mb: float
+
+
+class PreviewAnswer(TypedDict):
+    """A preview's answer: the files a run would transcribe, and those already done."""
+
+    preview: Literal[True]
+    files: list[PreviewedFile]
+    total_files: int
+    total_size_mb: float
+    already_transcribed: list[str]
+
+
+class RunAnswer(TypedDict):
+    """A run's answer: what was transcribed, skipped and failed."""
+
+    preview: Literal[False]
+    total_files: int
+    succeeded: int
+    failed: int
+    skipped: int
+    results: list[BatchFileOutcome]
+    errors: list[FileFailed]
+
+
+#: What both batch doors answer; ``preview`` tells the two apart.
+BatchAnswer = PreviewAnswer | RunAnswer
+
+
+def _preview_answer(preview_result: Result[BatchTranscriptionPreview]) -> Result[BatchAnswer]:
     """A preview's answer: the files a run would transcribe, and those already done."""
     if preview_result.is_error:
         return Result.fail(preview_result)
@@ -284,6 +298,19 @@ def _preview_answer(preview_result: Result[BatchTranscriptionPreview]) -> Result
             "already_transcribed": preview.already_transcribed,
         }
     )
+
+
+def _run_answer(batch: BatchTranscriptionResult) -> RunAnswer:
+    """A run's answer, as the batch reports it."""
+    return {
+        "preview": False,
+        "total_files": batch.total_files,
+        "succeeded": batch.succeeded,
+        "failed": batch.failed,
+        "skipped": batch.skipped,
+        "results": batch.results,
+        "errors": batch.errors,
+    }
 
 
 __all__ = ["create_batch_transcription_api_routes"]

@@ -18,6 +18,7 @@ Routes:
 from __future__ import annotations
 
 import contextlib
+import os
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -868,6 +869,8 @@ def create_journals_routes(
             media_type=media_type,
             headers={
                 "Content-Disposition": f'attachment; filename="{filename}"',
+                # The size of the file opened, never of whatever is at its name now.
+                "Content-Length": str(os.fstat(opened.fileno()).st_size),
                 **_NO_STORE,
             },
         )

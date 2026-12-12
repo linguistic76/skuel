@@ -140,7 +140,7 @@ def hold_named_folders(
     """
     try:
         held_input = HeldFolder.open(input_dir, follow_links=True)
-    except FILE_IO_EXCEPTIONS:
+    except (*FILE_IO_EXCEPTIONS, ValueError):  # ValueError: a path the OS cannot name
         return Result.fail(
             Errors.validation(f"Input directory does not exist: {input_dir}", field="input_dir")
         )
@@ -151,6 +151,11 @@ def hold_named_folders(
             HeldFolder.open(output_dir, follow_links=True)
             if create_output or output_dir.is_dir()
             else None
+        )
+    except ValueError:
+        held_input.close()
+        return Result.fail(
+            Errors.validation(f"Output directory is not valid: {output_dir}", field="output_dir")
         )
     except FILE_IO_EXCEPTIONS as e:
         held_input.close()
@@ -360,6 +365,10 @@ class BatchTranscriptionService:
                 except OSError as e:
                     self.logger.warning(f"Transcript not written for {file_name}: {e}")
                     return self._failed(file_name, TRANSCRIPT_NOT_WRITTEN)
+                # Moved during the write: the transcript is not where the
+                # account looks for it, so it is not reported as written.
+                if not output_dir.still_in_place():
+                    return self._failed(file_name, OUTPUT_FOLDER_CHANGED)
 
                 self.logger.info(
                     f"Transcribed {file_name}: {deepgram_result.word_count} words, "

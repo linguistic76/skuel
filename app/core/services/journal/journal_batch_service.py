@@ -278,7 +278,9 @@ class HeldJournalFolders:
         self._linked: list[str] = []
         self._unopenable: set[str] = set()
         try:
-            self._root = self._stack.enter_context(HeldFolder.open(folders.root, follow_links=True))
+            # The root is the directory the registry admitted (its links
+            # resolved), opened without following a link and only as a way in.
+            self._root = self._stack.enter_context(HeldFolder.open(folders.root, search_only=True))
             for name in _JOURNAL_FOLDER_NAMES:
                 self._held[name] = self._open(name, create=False)
             self.input = (
@@ -369,16 +371,18 @@ class HeldJournalFolders:
     def refusal_before_a_run(self) -> str | None:
         """Why a run must not start — checked before any quota is spent.
 
-        A link a run would follow, or a ``je_out`` it cannot make or hold;
-        ``None`` when the run may start.
+        A link a run would follow, or a ``je_out`` it cannot make, hold or
+        create a file in; ``None`` when the run may start.
         """
         links = self.links_in_the_way()
         if links:
             return links_in_journal_folders_message(links)
         try:
-            self.je_out()
+            je_out = self.je_out()
         except OSError as e:
             return f"No file processed: {_why_not_written(e)}"
+        if not je_out.writable():
+            return f"No file processed: {OUTPUT_NOT_WRITTEN}"
         return None
 
     def links_in_the_way(self) -> list[str]:
@@ -479,7 +483,7 @@ class JournalBatchService:
         return folders
 
     def _admitted_root(self, user_uid: UserUID) -> Path | None:
-        """The root of the account's own personal vault as the registry admits it now.
+        """The directory of the account's own personal vault as the registry admits it now.
 
         ``None`` when the registry refuses it, when it is not a directory on
         this server, or when it is the ``local_agent`` mirror.
@@ -490,7 +494,9 @@ class JournalBatchService:
         descriptor = resolved.value
         if descriptor.mirror_pull is not None or not descriptor.root.is_dir():
             return None
-        return descriptor.root
+        # The directory the registry admitted, its links resolved: the one a
+        # request holds, and the one it must still be when held.
+        return descriptor.allowlist.governed_root
 
     @contextlib.contextmanager
     def hold(
@@ -593,11 +599,16 @@ class JournalBatchService:
         through); a new output is readable by the server's OS account only.
 
         Raises ``OutputFolderChangedError`` when ``je_out`` is no longer the
-        folder the request held, and ``OSError`` when the write fails; nothing
-        is left at the output's name then.
+        folder the request held — before the write, or once it is done (the
+        output then sits in the moved folder, not where the account looks) —
+        and ``OSError`` when the write fails, leaving nothing at the name.
         """
         filename = f"{Path(stem).name}{suffix}"
-        folders.je_out().replace_text(filename, content)
+        je_out = folders.je_out()
+        je_out.replace_text(filename, content)
+        # Moved during the write: the output is not where the account looks.
+        if not je_out.still_in_place():
+            raise OutputFolderChangedError
         return filename
 
     async def transcribe_upload(self, file_content: bytes, suffix: str) -> Result[str]:

@@ -46,6 +46,9 @@ if TYPE_CHECKING:
 NEW_FILE_MODE = 0o600
 
 _READ_FLAGS = os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC
+#: A descriptor that names a directory without reading it (Linux ``O_PATH``): it
+#: reaches entries by name but cannot list them, so it needs search permission only.
+_SEARCH_FLAGS = getattr(os, "O_PATH", os.O_RDONLY) | os.O_CLOEXEC
 _STAGE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
 
 
@@ -72,9 +75,16 @@ class HeldFolder:
     # ------------------------------------------------------------------
 
     @classmethod
-    def open(cls, path: Path, *, follow_links: bool = False) -> HeldFolder:
-        """Open the directory at ``path``; ``OSError`` when it is not one (or is a link)."""
-        flags = _READ_FLAGS | os.O_DIRECTORY | (0 if follow_links else os.O_NOFOLLOW)
+    def open(
+        cls, path: Path, *, follow_links: bool = False, search_only: bool = False
+    ) -> HeldFolder:
+        """Open the directory at ``path``; ``OSError`` when it is not one (or is a link).
+
+        ``search_only`` holds a folder that is only ever a way in — its entries
+        are opened by name, never listed — so it needs search permission alone.
+        """
+        base = _SEARCH_FLAGS if search_only else _READ_FLAGS
+        flags = base | os.O_DIRECTORY | (0 if follow_links else os.O_NOFOLLOW)
         fd = os.open(path, flags)
         return cls(fd, label=path.name, follow_links=follow_links, path=path)
 
@@ -137,6 +147,10 @@ class HeldFolder:
             return False
         held = os.fstat(self._fd)
         return (at_name.st_dev, at_name.st_ino) == (held.st_dev, held.st_ino)
+
+    def writable(self) -> bool:
+        """Whether the server may create a file in this folder (write and search permission)."""
+        return os.access(".", os.W_OK | os.X_OK, dir_fd=self._fd)
 
     # ------------------------------------------------------------------
     # Listing
