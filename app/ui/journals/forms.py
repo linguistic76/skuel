@@ -14,8 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from fasthtml.common import FT, Div, Form, Input, Label, P, Script, Span
 from fasthtml.common import Button as RawButton
-from fasthtml.common import Div, Form, Input, Label, P, Script, Span
 
 from core.models.enums.pipeline import ProcessingMode
 from ui.components import Icon
@@ -183,7 +183,7 @@ def _build_source_section() -> Any:
     )
 
 
-def _build_one_file_note(*, compact: bool = False) -> Any:
+def _build_one_file_note(*, compact: bool = False) -> FT:
     """The Source section for an account without journal folders: one line, no tabs."""
     return Div(
         section_label("Source"),
@@ -195,7 +195,7 @@ def _build_one_file_note(*, compact: bool = False) -> Any:
     )
 
 
-def _file_inputs(*, has_journal_folders: bool) -> list[Any]:
+def _file_inputs(*, has_journal_folders: bool) -> list[FT]:
     """The hidden pickers the Browse button opens: files (and a folder, with folders).
 
     Without journal folders the file picker takes one file and there is no
@@ -238,7 +238,7 @@ def _file_inputs(*, has_journal_folders: bool) -> list[Any]:
 # ---------------------------------------------------------------------------
 
 
-def _build_browse_area(*, has_journal_folders: bool) -> Any:
+def _build_browse_area(*, has_journal_folders: bool) -> FT:
     """Centered browse badge + browse button + helper text (no drag-and-drop)."""
     return Div(
         Div(
@@ -564,7 +564,7 @@ def _build_compact_source_section() -> Any:
     )
 
 
-def _build_compact_browse_area(*, has_journal_folders: bool) -> Any:
+def _build_compact_browse_area(*, has_journal_folders: bool) -> FT:
     """Compact browse area for the right panel."""
     return Div(
         Div(

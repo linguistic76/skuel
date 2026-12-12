@@ -15,7 +15,7 @@
 // the dedicated /service-worker.js route in adapters/inbound/pwa_routes.py;
 // cache invalidation is this manual bump (TECHNICAL_DEBT.md item 11).
 // What each bump purged: git log -L /CACHE_VERSION/,+1:static/service-worker.js
-const CACHE_VERSION = 'skuel-v44';
+const CACHE_VERSION = 'skuel-v45';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -96,10 +96,16 @@ async function cacheFirst(request) {
   }
 }
 
+// A response marked no-store (one account's file at a URL every account
+// shares) is never kept, so no later session can be answered with it offline.
+function storable(response) {
+  return response.ok && !/\bno-store\b/i.test(response.headers.get('Cache-Control') || '');
+}
+
 async function networkFirst(request) {
   try {
     const response = await fetch(request);
-    if (response.ok) {
+    if (storable(response)) {
       const cache = await caches.open(RUNTIME_CACHE);
       cache.put(request, response.clone());
     }

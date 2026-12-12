@@ -692,3 +692,186 @@ class TestThePagesOfferWhatTheServerDoes:
         assert "multiple" not in _file_input(html)
         assert "webkitdirectory" not in html
         assert ONE_FILE_NOTE in html
+
+
+# ---------------------------------------------------------------------------
+# Links never lead a journal door out of the account's vault
+# ---------------------------------------------------------------------------
+
+
+def _owners_secret(rig: Rig) -> Path:
+    """The owner's output, written as the owner's upload would leave it."""
+    (rig.owner_root / "je_out").mkdir(exist_ok=True)
+    secret = rig.owner_root / "je_out" / "secret_out.md"
+    secret.write_text("the owner's secret")
+    return secret
+
+
+class TestLinksStayInsideTheVault:
+    async def test_a_je_out_linked_out_of_the_vault_leaves_no_folders(self, rig: Rig) -> None:
+        _owners_secret(rig)
+        (rig.other_root / "je_out").symlink_to(rig.owner_root / "je_out")
+
+        download = _download(rig, OTHER, "secret_out.md")
+        html = _markup(await _upload(rig, OTHER, ("memo.txt", b"ana's words")))
+
+        assert _answer(download) == _answer(_download(rig, OTHER, "never_written_out.md"))
+        assert download.status_code == 404
+        assert UNSAVED_OUTPUT_NOTE in html
+        assert sorted(p.name for p in (rig.owner_root / "je_out").iterdir()) == ["secret_out.md"]
+
+    async def test_a_linked_output_file_is_not_found(self, rig: Rig) -> None:
+        secret = _owners_secret(rig)
+        (rig.other_root / "je_out").mkdir()
+        (rig.other_root / "je_out" / "secret_out.md").symlink_to(secret)
+
+        download = _download(rig, OTHER, "secret_out.md")
+
+        assert download.status_code == 404
+        assert _answer(download) == _answer(_download(rig, OTHER, "never_written_out.md"))
+
+    async def test_an_upload_replaces_a_linked_output_instead_of_writing_through(
+        self, rig: Rig
+    ) -> None:
+        (rig.owner_root / "je_out").mkdir()
+        owners = rig.owner_root / "je_out" / "memo_out.md"
+        owners.write_text("the owner's words")
+        (rig.other_root / "je_out").mkdir()
+        (rig.other_root / "je_out" / "memo_out.md").symlink_to(owners)
+
+        await _upload(rig, OTHER, ("memo.txt", b"ana's words"))
+
+        theirs = rig.other_root / "je_out" / "memo_out.md"
+        assert owners.read_text() == "the owner's words"
+        assert not theirs.is_symlink()
+        assert theirs.read_text() == "compiled: ana's words"
+
+    async def test_linked_example_pairs_are_never_read(self, rig: Rig) -> None:
+        _write_pair(rig.owner_root, "style", OWNER_EXEMPLAR_MARK)
+        for half in ("je_raw", "je_pro"):
+            (rig.other_root / half).mkdir()
+            (rig.other_root / half / "style.md").symlink_to(rig.owner_root / half / "style.md")
+
+        await _upload(rig, OTHER, ("memo.txt", b"ana's words"))
+
+        assert rig.prompts(), "the compile ran"
+        assert not any(OWNER_EXEMPLAR_MARK in prompt for prompt in rig.prompts())
+
+    async def test_folder_process_refuses_a_je_in_link_out_of_the_vault(self, rig: Rig) -> None:
+        (rig.owner_root / "je_in").mkdir()
+        (rig.owner_root / "je_in" / "a.txt").write_text("the owner's input")
+        (rig.other_root / "je_in").mkdir()
+        (rig.other_root / "je_in" / "a.txt").symlink_to(rig.owner_root / "je_in" / "a.txt")
+
+        html = _markup(await _folder_process(rig, OTHER))
+
+        assert "lead outside your vault: a.txt" in html
+        rig.llm.generate.assert_not_awaited()
+        assert not (rig.other_root / "je_out").exists()
+
+    async def test_folder_process_follows_a_je_in_link_inside_the_vault(self, rig: Rig) -> None:
+        # Control: a link is refused for where it leads, not for being a link.
+        (rig.other_root / "notes").mkdir()
+        (rig.other_root / "notes" / "b.txt").write_text("ana's input")
+        (rig.other_root / "je_in").mkdir()
+        (rig.other_root / "je_in" / "b.txt").symlink_to(rig.other_root / "notes" / "b.txt")
+
+        await _folder_process(rig, OTHER)
+
+        assert (rig.other_root / "je_out" / "b_out.md").read_text() == "compiled: ana's input"
+
+    async def test_a_batch_upload_refuses_while_je_out_holds_a_link_out(self, rig: Rig) -> None:
+        secret = _owners_secret(rig)
+        (rig.other_root / "je_out").mkdir()
+        (rig.other_root / "je_out" / "one.txt").symlink_to(secret)
+
+        html = _markup(await _upload(rig, OTHER, ("one.txt", b"first"), ("two.txt", b"second")))
+
+        assert "lead outside your vault: one.txt" in html
+        rig.llm.generate.assert_not_awaited()
+        assert secret.read_text() == "the owner's secret"
+
+    @pytest.mark.parametrize("preview_only", [False, True])
+    def test_folder_transcribe_refuses_a_je_in_link_out_of_the_vault(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preview_only: bool
+    ) -> None:
+        rig = _transcribe_rig(tmp_path)
+        (rig.roots.owner / "je_in").mkdir()
+        (rig.roots.owner / "je_in" / "a.mp3").write_bytes(b"owner audio")
+        (rig.roots.other / "je_in").mkdir()
+        (rig.roots.other / "je_in" / "a.mp3").symlink_to(rig.roots.owner / "je_in" / "a.mp3")
+
+        response = _folder_transcribe(rig, OTHER, monkeypatch, body={"preview_only": preview_only})
+
+        assert response.status_code == 422
+        assert "lead outside your vault: a.mp3" in response.text
+        rig.batch.transcribe_batch.assert_not_awaited()
+        rig.batch.preview.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# The owner's vault directory must exist
+# ---------------------------------------------------------------------------
+
+
+class TestAnAbsentOwnerVault:
+    async def test_an_absent_vault_root_is_never_created(self, rig: Rig) -> None:
+        rig.owner_root.rmdir()
+
+        single = _markup(await _upload(rig, OWNER, ("memo.txt", b"the owner's words")))
+        batch = _markup(await _upload(rig, OWNER, ("one.txt", b"a"), ("two.txt", b"b")))
+
+        assert UNSAVED_OUTPUT_NOTE in single
+        assert NO_JOURNAL_FOLDERS_MESSAGE in batch
+        assert not rig.owner_root.exists()
+
+
+# ---------------------------------------------------------------------------
+# The download is never kept by a shared cache
+# ---------------------------------------------------------------------------
+
+
+class TestTheDownloadIsNeverCached:
+    async def test_a_served_output_is_private_and_no_store(self, rig: Rig) -> None:
+        await _upload(rig, OWNER, ("memo.txt", b"the owner's words"))
+
+        response = _download(rig, OWNER, "memo_out.md")
+
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "private, no-store"
+
+
+# ---------------------------------------------------------------------------
+# The submissions form keeps its target for the next upload
+# ---------------------------------------------------------------------------
+
+
+class TestTheUploadTargetSurvivesAResult:
+    @pytest.mark.parametrize(("local_agent", "user_uid"), [*WITHOUT_FOLDERS, (False, OWNER)])
+    async def test_the_submissions_form_gets_a_new_upload_status(
+        self, tmp_path: Path, local_agent: bool, user_uid: UserUID
+    ) -> None:
+        rig = _rig(tmp_path, local_agent=local_agent)
+
+        first = _markup(await _upload(rig, user_uid, ("one.txt", b"first")))
+        second = _markup(await _upload(rig, user_uid, ("two.txt", b"second")))
+
+        for html in (first, second):
+            assert re.match(r'\s*<div id="upload-status"', html), html[:120]
+            assert 'id="journal-workspace"' in html
+
+    async def test_the_landing_form_retargets_the_workspace(self, rig: Rig) -> None:
+        # Control: the /journals landing posts workspace_target and the result
+        # goes to the centre workspace, not back into the panel.
+        items: list[tuple[str, Any]] = [
+            ("file", UploadFile(file=io.BytesIO(b"words"), filename="memo.txt")),
+            ("processing_mode", "instructions_only"),
+            ("workspace_target", "1"),
+        ]
+
+        response = await rig.handlers["/journals/upload", "POST"](
+            request=_post("/journals/upload", OTHER, items)
+        )
+
+        assert response.headers["HX-Retarget"] == "#journal-workspace"
+        assert not re.match(r'\s*<div id="upload-status"', _markup(response))

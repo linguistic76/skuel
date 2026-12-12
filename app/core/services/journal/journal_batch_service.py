@@ -18,7 +18,9 @@ resolution every personal-vault reader uses (ADR-070 Decision 5): the install
 owner's ``VAULT_ROOT``, anyone else's ``{SKUEL_USER_VAULTS_ROOT}/{user_uid}/``. An
 account with no vault directory, or whose vault is reached through the local
 agent, has no folders: it uploads one file at a time and the result stays on the
-page (ADR-073 amendment 2026-12-12).
+page (ADR-073 amendment 2026-12-12). Nothing a journal door reads or writes may
+resolve outside the account's own vault: a link that leads out of it is never
+followed (``JournalFolders.holds``).
 
 - ``je_in/``  — batch input folder scanned by folder-process
 - ``je_out/`` — output staging, excluded from vault sync by the fail-closed
@@ -94,6 +96,15 @@ NO_JOURNAL_FOLDERS_MESSAGE = (
 _OUTPUT_EXTENSIONS = (".md", ".txt")
 
 
+def links_leaving_vault_message(names: list[str]) -> str:
+    """The refusal for a run whose folders hold entries that lead out of the vault."""
+    listed = ", ".join(names)
+    return (
+        f"These entries in your journal folders lead outside your vault: {listed}. "
+        "Replace each link with the file itself and run again."
+    )
+
+
 # Bound token cost of injected exemplars: at most N pairs, each side truncated.
 EXEMPLAR_MAX_PAIRS = 3
 EXEMPLAR_MAX_CHARS = 2000
@@ -133,10 +144,26 @@ def output_extensions_for(processing_mode: ProcessingMode) -> set[str]:
 class JournalFolders:
     """One account's four journal folders, at the root of its own personal vault.
 
-    Production code gets one only from ``JournalBatchService.folders_for``.
+    Production code gets one only from ``JournalBatchService.folders_for``,
+    which hands out a set only when every folder lies inside the vault.
     """
 
     root: Path
+
+    def holds(self, path: Path) -> bool:
+        """Whether ``path``, every link followed, lies inside this account's vault."""
+        return path.resolve().is_relative_to(self.root.resolve())
+
+    def entries_leaving(self, directory: Path) -> list[str]:
+        """The names of entries in ``directory`` that resolve outside this vault."""
+        if not directory.is_dir():
+            return []
+        return sorted(entry.name for entry in directory.iterdir() if not self.holds(entry))
+
+    @property
+    def all(self) -> tuple[Path, Path, Path, Path]:
+        """The four folders: ``je_in``, ``je_out``, ``je_raw``, ``je_pro``."""
+        return (self.je_in, self.je_out, self.je_raw, self.je_pro)
 
     @property
     def je_in(self) -> Path:
@@ -218,20 +245,45 @@ class JournalBatchService:
         """The account's own journal folders, or ``None`` when SKUEL has none to write to.
 
         They sit at the root of the account's personal vault as
-        ``VaultRegistry.resolve`` finds it. ``None`` when the account has no
-        personal vault, and when its vault is reached through the local agent:
-        that root is the server's mirror of the device, the agent carries no
-        je_* folder in either direction, so a file written there would reach no
-        one's Obsidian and nothing would ever remove it (ADR-075). Such an
-        account uploads one file at a time and keeps the result on the page.
+        ``VaultRegistry.resolve`` finds it. ``None`` when that vault is not a
+        directory on this server (no member vault, or an absent ``VAULT_ROOT``),
+        when one of the four folders leads outside the vault, and when the vault
+        is reached through the local agent: that root is the server's mirror of
+        the device, and the agent never carries ``je_in``/``je_out``/``je_raw``
+        across (ADR-075), so a file written to the mirror's ``je_out`` would reach
+        no one's Obsidian and nothing would ever remove it. Such an account
+        uploads one file at a time and keeps the result on the page.
         """
         resolved = self._vault_registry.resolve(VaultKind.PERSONAL, user_uid)
         if resolved.is_error:
             return None
         descriptor = resolved.value
-        if descriptor.mirror_pull is not None:
+        if descriptor.mirror_pull is not None or not descriptor.root.is_dir():
             return None
-        return JournalFolders(root=descriptor.root)
+        folders = JournalFolders(root=descriptor.root)
+        if not all(folders.holds(folder) for folder in folders.all):
+            self.logger.warning(
+                "Journal folders refused for %s: a je_* folder leads outside the vault", user_uid
+            )
+            return None
+        return folders
+
+    def links_leaving_vault(self, folders: JournalFolders, input_dir: Path) -> list[str]:
+        """Entries a batch over ``input_dir`` would follow out of the account's vault.
+
+        A run reads every entry of ``input_dir`` and writes into ``je_out``; an
+        entry of either that resolves outside the vault would read or overwrite
+        a file that is not the account's. ``input_dir`` is ``je_in`` (held to the
+        vault) or a temporary directory of uploads (held to itself).
+        """
+        if folders.holds(input_dir) or not input_dir.is_dir():
+            leaving = folders.entries_leaving(input_dir)
+        else:
+            boundary = input_dir.resolve()
+            leaving = sorted(
+                e.name for e in input_dir.iterdir() if not e.resolve().is_relative_to(boundary)
+            )
+        return leaving + folders.entries_leaving(folders.je_out)
 
     def output_file(self, user_uid: UserUID, filename: str) -> Path | None:
         """The output called ``filename`` in the account's own ``je_out/``, or ``None``.
@@ -302,7 +354,11 @@ class JournalBatchService:
         """
         folders.je_out.mkdir(parents=True, exist_ok=True)
         filename = f"{Path(stem).name}{suffix}"
-        (folders.je_out / filename).write_text(content, encoding="utf-8")
+        target = folders.je_out / filename
+        # A link at the output's name is replaced, never written through.
+        if target.is_symlink():
+            target.unlink()
+        target.write_text(content, encoding="utf-8")
         return filename
 
     async def transcribe_upload(self, file_content: bytes, suffix: str) -> Result[str]:
@@ -453,8 +509,9 @@ class JournalBatchService:
 
         if folders is None:
             return []
-        raw_by_stem = _text_files(folders.je_raw)
-        pro_by_stem = _text_files(folders.je_pro)
+        # An entry leading out of the vault is never read as an example.
+        raw_by_stem = {s: p for s, p in _text_files(folders.je_raw).items() if folders.holds(p)}
+        pro_by_stem = {s: p for s, p in _text_files(folders.je_pro).items() if folders.holds(p)}
         pairs: list[tuple[str, str]] = []
         for stem in sorted(raw_by_stem.keys() & pro_by_stem.keys()):
             if len(pairs) >= EXEMPLAR_MAX_PAIRS:
@@ -500,6 +557,10 @@ class JournalBatchService:
         transcription, since an upload is new content that must not be shadowed
         by a stale same-stem transcript.
         """
+        leaving = self.links_leaving_vault(folders, input_dir)
+        if leaving:
+            return BatchRunReport(ok=False, message=links_leaving_vault_message(leaving))
+
         if processing_mode == ProcessingMode.INSTRUCTIONS_ONLY:
             return await self._run_instructions_batch(folders, input_dir, instructions)
 

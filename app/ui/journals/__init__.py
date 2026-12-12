@@ -846,7 +846,7 @@ def FileOutputFragment(
     )
 
 
-def _output_workspace(thread: tuple[Any, ...], composer: Any) -> Any:
+def _output_workspace(thread: tuple[FT, ...], composer: FT) -> FT:
     """The ``#journal-workspace`` shell of a file result: the thread, then the composer."""
     return Div(
         Div(*thread, id="journal-thread", cls="flex-1 overflow-y-auto p-6"),

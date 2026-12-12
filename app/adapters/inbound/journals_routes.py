@@ -135,7 +135,7 @@ async def _process_single_upload(
     (no personal vault, or one reached through the local agent) nothing is
     written and the fragment shows the result on the page.
     """
-    from fasthtml.common import to_xml
+    from fasthtml.common import Div, to_xml
 
     from core.models.conversation import ROLE_ASSISTANT, ROLE_USER
     from ui.journals import FileOutputFragment, TranscriptReviewFragment
@@ -151,11 +151,11 @@ async def _process_single_upload(
         # ``/journals`` landing (``retarget_workspace``) the form posts with
         # ``hx_target="#upload-status"`` (right panel), so retarget to the centre
         # workspace in place — mirrors ``/journals/start``. On pages without a
-        # workspace (``/submissions/journal``) return the fragment unwrapped so it
-        # swaps into the form's own ``#upload-status`` target instead of retargeting
-        # to a missing element.
+        # workspace (``/submissions/journal``) the fragment swaps into the form's
+        # own ``#upload-status`` target, inside a new ``#upload-status`` so the
+        # form keeps a target for its next upload.
         if not retarget_workspace:
-            return fragment
+            return Div(fragment, id="upload-status", cls="mt-4 max-w-[840px] mx-auto")
         return HTMLResponse(
             to_xml(fragment),
             headers={"HX-Retarget": "#journal-workspace", "HX-Reswap": "outerHTML"},
@@ -583,8 +583,7 @@ def create_journals_routes(
             raw_title = form.get("title")
             custom_title = str(raw_title).strip() if raw_title else ""
 
-            upload_source = str(form.get("upload_source", "file"))
-            status_id = "folder-upload-status" if upload_source == "folder" else "upload-status"
+            status_id = "upload-status"
 
             # Every upload mode spends external-API money (Deepgram and/or LLM),
             # so the whole route sits behind the per-user AI gate.
@@ -803,7 +802,9 @@ def create_journals_routes(
         download link is a convenience. Another account's file, a file that does
         not exist, a malformed name and an account with no journal folders all
         answer the same 404, so the door cannot be used to learn what another
-        account has written.
+        account has written. The same URL names a different file for each
+        account, so the answer is ``private, no-store``: no shared cache, the
+        service worker's included, may keep it.
         """
         from starlette.responses import FileResponse
 
@@ -822,7 +823,10 @@ def create_journals_routes(
             path=str(path),
             media_type=media_type,
             filename=filename,
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "private, no-store",
+            },
         )
 
     # ------------------------------------------------------------------

@@ -894,7 +894,7 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
         (544, "hierarchy_parser"): Allow(_adr070),
     },
     "docs/decisions/ADR-073-journals-zero-persistence-vault-memory.md": {
-        (125, "Pipeline.JOURNAL"): Allow(_adr073),
+        (129, "Pipeline.JOURNAL"): Allow(_adr073),
     },
     "docs/intelligence/ASKESIS_INTELLIGENCE.md": {
         (361, "ActivityReviewService"): Allow(_askesis_intel),
