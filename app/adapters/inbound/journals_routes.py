@@ -49,7 +49,7 @@ from core.services.journal.journal_batch_service import (
     NO_JOURNAL_FOLDERS_MESSAGE,
     TRANSCRIPT_SUFFIX,
     TRANSCRIPTION_UNAVAILABLE_MESSAGE,
-    links_leaving_vault_message,
+    links_in_journal_folders_message,
     output_extensions_for,
     unknown_mode_message,
 )
@@ -715,11 +715,11 @@ def create_journals_routes(
                             )
                         seen_stems.add(file_stem)
                     (tmp_path / name).write_bytes(await uploaded_file.read())
-                leaving = journal_batch.links_leaving_vault(folders, tmp_path)
-                if leaving:
+                links = journal_batch.links_in_the_way(folders, tmp_path)
+                if links:
                     return render_journal_upload_status(
                         "error",
-                        links_leaving_vault_message(leaving),
+                        links_in_journal_folders_message(links),
                         is_error=True,
                         status_id=status_id,
                     )
@@ -793,10 +793,10 @@ def create_journals_routes(
                 processing_mode=processing_mode,
             )
 
-            leaving = journal_batch.links_leaving_vault(folders, folders.je_in)
-            if leaving:
+            links = journal_batch.links_in_the_way(folders, folders.je_in)
+            if links:
                 return render_journal_upload_status(
-                    "error", links_leaving_vault_message(leaving), is_error=True
+                    "error", links_in_journal_folders_message(links), is_error=True
                 )
 
             # Daily LLM quota — right before the paid batch run (one unit per

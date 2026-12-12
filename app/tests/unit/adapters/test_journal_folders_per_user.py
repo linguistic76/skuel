@@ -34,11 +34,11 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx2
 import pytest
-from fasthtml.common import fast_app, to_xml
+from fasthtml.common import FT, fast_app, to_xml
 from starlette.datastructures import FormData, UploadFile
 from starlette.responses import HTMLResponse, Response
 from starlette.testclient import TestClient
@@ -85,7 +85,7 @@ def _echo_llm() -> MagicMock:
     return llm
 
 
-def _member(role: UserRole = UserRole.MEMBER) -> Any:
+def _member(role: UserRole = UserRole.MEMBER) -> MagicMock:
     user = MagicMock()
     user.journal_tier.is_founder.return_value = False
     user.role = role
@@ -138,7 +138,9 @@ class Rig:
         return [call.kwargs["prompt"] for call in self.llm.generate.await_args_list]
 
 
-def _rig(tmp_path: Path, *, local_agent: bool = False, transcription: Any = None) -> Rig:
+def _rig(
+    tmp_path: Path, *, local_agent: bool = False, transcription: MagicMock | None = None
+) -> Rig:
     from adapters.inbound.journals_routes import create_journals_routes
 
     roots = _roots(tmp_path)
@@ -166,7 +168,10 @@ def rig(tmp_path: Path) -> Rig:
     return _rig(tmp_path)
 
 
-def _post(path: str, user_uid: UserUID, items: list[tuple[str, Any]]) -> Any:
+FormItems = list[tuple[str, str | UploadFile]]
+
+
+def _post(path: str, user_uid: UserUID, items: FormItems) -> SimpleNamespace:
     form = FormData(items)
 
     async def _form() -> FormData:
@@ -185,17 +190,18 @@ def _post(path: str, user_uid: UserUID, items: list[tuple[str, Any]]) -> Any:
     )
 
 
-async def _upload(rig: Rig, user_uid: UserUID, *files: tuple[str, bytes]) -> Any:
-    items: list[tuple[str, Any]] = [
+async def _upload(rig: Rig, user_uid: UserUID, *files: tuple[str, bytes]) -> FT | HTMLResponse:
+    items: FormItems = [
         ("file", UploadFile(file=io.BytesIO(content), filename=name)) for name, content in files
     ]
     items.append(("processing_mode", "instructions_only"))
-    return await rig.handlers["/journals/upload", "POST"](
+    response: FT | HTMLResponse = await rig.handlers["/journals/upload", "POST"](
         request=_post("/journals/upload", user_uid, items)
     )
+    return response
 
 
-def _markup(response: Any) -> str:
+def _markup(response: FT | HTMLResponse) -> str:
     if isinstance(response, HTMLResponse):
         return bytes(response.body).decode()
     return to_xml(response)
@@ -352,12 +358,13 @@ class TestExemplarsStayWithTheirOwner:
 # ---------------------------------------------------------------------------
 
 
-async def _folder_process(rig: Rig, user_uid: UserUID) -> Any:
-    return await rig.handlers["/journals/folder-process", "POST"](
+async def _folder_process(rig: Rig, user_uid: UserUID) -> FT:
+    response: FT = await rig.handlers["/journals/folder-process", "POST"](
         request=_post(
             "/journals/folder-process", user_uid, [("processing_mode", "instructions_only")]
         )
     )
+    return response
 
 
 class TestFolderProcessReadsTheCallersInput:
@@ -431,7 +438,7 @@ def _folder_transcribe(
     user_uid: UserUID,
     monkeypatch: pytest.MonkeyPatch,
     body: dict[str, object] | None = None,
-) -> Any:
+) -> httpx2.Response:
     def _signed_in(request: object) -> UserUID:
         return user_uid
 
@@ -527,7 +534,7 @@ class TestAnAccountWithoutFolders:
         user = _member()
         user.journal_tier.is_founder.return_value = is_founder
         rig.services.user.get_user = AsyncMock(return_value=Result.ok(user))
-        items: list[tuple[str, Any]] = [
+        items: FormItems = [
             ("file", UploadFile(file=io.BytesIO(b"audio"), filename="memo.m4a")),
             ("processing_mode", mode),
         ]
@@ -590,7 +597,7 @@ class TestAnAccountWithoutFolders:
         rig.batch.preview.assert_not_called()
 
     @pytest.mark.parametrize(("local_agent", "user_uid"), WITHOUT_FOLDERS)
-    async def test_every_download_is_not_found(
+    def test_every_download_is_not_found(
         self, tmp_path: Path, local_agent: bool, user_uid: UserUID
     ) -> None:
         rig = _rig(tmp_path, local_agent=local_agent)
@@ -722,7 +729,7 @@ class TestLinksStayInsideTheVault:
         assert UNSAVED_OUTPUT_NOTE in html
         assert sorted(p.name for p in (rig.owner_root / "je_out").iterdir()) == ["secret_out.md"]
 
-    async def test_a_linked_output_file_is_not_found(self, rig: Rig) -> None:
+    def test_a_linked_output_file_is_not_found(self, rig: Rig) -> None:
         secret = _owners_secret(rig)
         (rig.other_root / "je_out").mkdir()
         (rig.other_root / "je_out" / "secret_out.md").symlink_to(secret)
@@ -767,31 +774,41 @@ class TestLinksStayInsideTheVault:
 
         html = _markup(await _folder_process(rig, OTHER))
 
-        assert "lead outside your vault: a.txt" in html
+        assert "are links: a.txt" in html
         rig.llm.generate.assert_not_awaited()
         assert not (rig.other_root / "je_out").exists()
 
-    async def test_folder_process_follows_a_je_in_link_inside_the_vault(self, rig: Rig) -> None:
-        # Control: a link is refused for where it leads, not for being a link.
+    async def test_folder_process_refuses_a_je_in_link_inside_the_vault_too(self, rig: Rig) -> None:
         (rig.other_root / "notes").mkdir()
         (rig.other_root / "notes" / "b.txt").write_text("ana's input")
         (rig.other_root / "je_in").mkdir()
         (rig.other_root / "je_in" / "b.txt").symlink_to(rig.other_root / "notes" / "b.txt")
 
-        await _folder_process(rig, OTHER)
+        html = _markup(await _folder_process(rig, OTHER))
 
-        assert (rig.other_root / "je_out" / "b_out.md").read_text() == "compiled: ana's input"
+        assert "are links: b.txt" in html
+        rig.llm.generate.assert_not_awaited()
 
-    async def test_a_batch_upload_refuses_while_je_out_holds_a_link_out(self, rig: Rig) -> None:
-        secret = _owners_secret(rig)
+    @pytest.mark.parametrize("inside_the_vault", [False, True])
+    async def test_a_batch_upload_refuses_while_je_out_holds_a_link(
+        self, rig: Rig, inside_the_vault: bool
+    ) -> None:
+        # Inside the vault, the link would carry a transcript into a synced note.
+        if inside_the_vault:
+            (rig.other_root / "knowledge").mkdir()
+            target = rig.other_root / "knowledge" / "note.md"
+            target.write_text("ana's note")
+        else:
+            target = _owners_secret(rig)
+        before = target.read_text()
         (rig.other_root / "je_out").mkdir()
-        (rig.other_root / "je_out" / "one.txt").symlink_to(secret)
+        (rig.other_root / "je_out" / "one.txt").symlink_to(target)
 
         html = _markup(await _upload(rig, OTHER, ("one.txt", b"first"), ("two.txt", b"second")))
 
-        assert "lead outside your vault: one.txt" in html
+        assert "are links: one.txt" in html
         rig.llm.generate.assert_not_awaited()
-        assert secret.read_text() == "the owner's secret"
+        assert target.read_text() == before
 
     @pytest.mark.parametrize("preview_only", [False, True])
     def test_folder_transcribe_refuses_a_je_in_link_out_of_the_vault(
@@ -806,7 +823,7 @@ class TestLinksStayInsideTheVault:
         response = _folder_transcribe(rig, OTHER, monkeypatch, body={"preview_only": preview_only})
 
         assert response.status_code == 422
-        assert "lead outside your vault: a.mp3" in response.text
+        assert "are links: a.mp3" in response.text
         rig.batch.transcribe_batch.assert_not_awaited()
         rig.batch.preview.assert_not_called()
 
@@ -865,7 +882,7 @@ class TestTheUploadTargetSurvivesAResult:
     async def test_the_landing_form_retargets_the_workspace(self, rig: Rig) -> None:
         # Control: the /journals landing posts workspace_target and the result
         # goes to the centre workspace, not back into the panel.
-        items: list[tuple[str, Any]] = [
+        items: FormItems = [
             ("file", UploadFile(file=io.BytesIO(b"words"), filename="memo.txt")),
             ("processing_mode", "instructions_only"),
             ("workspace_target", "1"),
@@ -972,7 +989,7 @@ class TestARefusedBatchSpendsNoQuota:
 
         html = _markup(await _folder_process(rig, OTHER))
 
-        assert "lead outside your vault" in html
+        assert "are links" in html
         assert _quota_left(OTHER) == LLMQuota.DAILY_LIMIT
 
     async def test_a_batch_upload_refused_for_a_link_spends_none(self, rig: Rig) -> None:
@@ -982,7 +999,7 @@ class TestARefusedBatchSpendsNoQuota:
 
         html = _markup(await _upload(rig, OTHER, ("one.txt", b"first"), ("two.txt", b"second")))
 
-        assert "lead outside your vault" in html
+        assert "are links" in html
         assert _quota_left(OTHER) == LLMQuota.DAILY_LIMIT
 
     async def test_a_batch_that_runs_spends_one_unit(self, rig: Rig) -> None:
@@ -993,8 +1010,45 @@ class TestARefusedBatchSpendsNoQuota:
 
 
 class TestTheDownloadMissIsNeverCached:
-    async def test_a_miss_is_private_and_no_store(self, rig: Rig) -> None:
+    def test_a_miss_is_private_and_no_store(self, rig: Rig) -> None:
         response = _download(rig, OTHER, "never_written_out.md")
 
         assert response.status_code == 404
         assert response.headers["cache-control"] == "private, no-store"
+
+
+# ---------------------------------------------------------------------------
+# What the write keeps
+# ---------------------------------------------------------------------------
+
+
+class TestTheWriteKeeps:
+    async def test_a_rewritten_output_keeps_its_permissions(self, rig: Rig) -> None:
+        (rig.other_root / "je_out").mkdir()
+        private = rig.other_root / "je_out" / "memo_out.md"
+        private.write_text("first draft")
+        private.chmod(0o600)
+
+        await _upload(rig, OTHER, ("memo.txt", b"second draft"))
+
+        assert private.read_text() == "compiled: second draft"
+        assert private.stat().st_mode & 0o777 == 0o600
+
+    async def test_a_long_name_that_fits_the_folder_is_written(self, rig: Rig) -> None:
+        stem = "a" * 240  # the output name, {stem}_out.md, is 247 bytes of 255
+
+        await _upload(rig, OTHER, (f"{stem}.txt", b"ana's words"))
+
+        assert (rig.other_root / "je_out" / f"{stem}_out.md").read_text() == (
+            "compiled: ana's words"
+        )
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root writes through any mode")
+    async def test_a_je_out_that_cannot_be_searched_leaves_no_folders(self, rig: Rig) -> None:
+        (rig.other_root / "je_out").mkdir(mode=0o600)
+        try:
+            batch = _markup(await _upload(rig, OTHER, ("one.txt", b"a"), ("two.txt", b"b")))
+        finally:
+            (rig.other_root / "je_out").chmod(0o755)
+
+        assert NO_JOURNAL_FOLDERS_MESSAGE in batch

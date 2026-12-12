@@ -18,9 +18,9 @@ resolution every personal-vault reader uses (ADR-070 Decision 5): the install
 owner's ``VAULT_ROOT``, anyone else's ``{SKUEL_USER_VAULTS_ROOT}/{user_uid}/``. An
 account with no vault directory, or whose vault is reached through the local
 agent, has no folders: it uploads one file at a time and the result stays on the
-page (ADR-073 amendment 2026-12-12). Nothing a journal door reads or writes may
-resolve outside the account's own vault: a link that leads out of it is never
-followed (``JournalFolders.holds``).
+page (ADR-073 amendment 2026-12-12). SKUEL follows no link in the journal
+folders: a link carries a read or a write somewhere else — out of the vault to
+another account's files, or into a folder the vault sync reads.
 
 - ``je_in/``  — batch input folder scanned by folder-process
 - ``je_out/`` — output staging, excluded from vault sync by the fail-closed
@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shutil
 import tempfile
 import uuid
 from dataclasses import dataclass
@@ -98,12 +99,12 @@ NO_JOURNAL_FOLDERS_MESSAGE = (
 _OUTPUT_EXTENSIONS = (".md", ".txt")
 
 
-def links_leaving_vault_message(names: list[str]) -> str:
-    """The refusal for a run whose folders hold entries that lead out of the vault."""
+def links_in_journal_folders_message(names: list[str]) -> str:
+    """The refusal for a run whose folders hold links SKUEL will not follow."""
     listed = ", ".join(names)
     return (
-        f"These entries in your journal folders lead outside your vault: {listed}. "
-        "Replace each link with the file itself and run again."
+        f"These entries in your journal folders are links: {listed}. SKUEL does not "
+        "follow links there; replace each with the file itself and run again."
     )
 
 
@@ -153,15 +154,12 @@ class JournalFolders:
 
     root: Path
 
-    def holds(self, path: Path) -> bool:
-        """Whether ``path``, every link followed, lies inside this account's vault."""
-        return path.resolve().is_relative_to(self.root.resolve())
-
-    def entries_leaving(self, directory: Path) -> list[str]:
-        """The names of entries in ``directory`` that resolve outside this vault."""
+    @staticmethod
+    def links_in(directory: Path) -> list[str]:
+        """The names of the entries in ``directory`` that are links."""
         if not directory.is_dir():
             return []
-        return sorted(entry.name for entry in directory.iterdir() if not self.holds(entry))
+        return sorted(entry.name for entry in directory.iterdir() if entry.is_symlink())
 
     @property
     def all(self) -> tuple[Path, Path, Path, Path]:
@@ -181,8 +179,9 @@ class JournalFolders:
             for folder in self.all
             if folder.is_symlink() or (folder.exists() and not folder.is_dir())
         ]
+        # Creating a file needs write and search permission on its directory.
         writable_at = self.je_out if self.je_out.is_dir() else self.root
-        if "je_out" not in names and not os.access(writable_at, os.W_OK):
+        if "je_out" not in names and not os.access(writable_at, os.W_OK | os.X_OK):
             names.append("je_out")
         return names
 
@@ -289,22 +288,14 @@ class JournalBatchService:
             return None
         return folders
 
-    def links_leaving_vault(self, folders: JournalFolders, input_dir: Path) -> list[str]:
-        """Entries a batch over ``input_dir`` would follow out of the account's vault.
+    def links_in_the_way(self, folders: JournalFolders, input_dir: Path) -> list[str]:
+        """The links a batch over ``input_dir`` would follow: its inputs' and ``je_out``'s.
 
-        A run reads every entry of ``input_dir`` and writes into ``je_out``; an
-        entry of either that resolves outside the vault would read or overwrite
-        a file that is not the account's. ``input_dir`` is ``je_in`` (held to the
-        vault) or a temporary directory of uploads (held to itself).
+        A run reads every entry of ``input_dir`` (``je_in``, or a temporary
+        directory of uploads) and writes into ``je_out``; a link among either
+        would carry the read or the write somewhere else.
         """
-        if folders.holds(input_dir) or not input_dir.is_dir():
-            leaving = folders.entries_leaving(input_dir)
-        else:
-            boundary = input_dir.resolve()
-            leaving = sorted(
-                e.name for e in input_dir.iterdir() if not e.resolve().is_relative_to(boundary)
-            )
-        return leaving + folders.entries_leaving(folders.je_out)
+        return folders.links_in(input_dir) + folders.links_in(folders.je_out)
 
     def output_file(self, user_uid: UserUID, filename: str) -> Path | None:
         """The output called ``filename`` in the account's own ``je_out/``, or ``None``.
@@ -321,9 +312,8 @@ class JournalBatchService:
             return None
         if not filename.endswith(_OUTPUT_EXTENSIONS):
             return None
-        out_dir = folders.je_out.resolve()
-        candidate = (folders.je_out / filename).resolve()
-        if not candidate.is_relative_to(out_dir) or not candidate.is_file():
+        candidate = folders.je_out / filename
+        if candidate.is_symlink() or not candidate.is_file():
             return None
         return candidate
 
@@ -382,12 +372,18 @@ class JournalBatchService:
         if folders.je_out.is_symlink() or not folders.je_out.is_dir():
             raise OSError(f"{folders.je_out} is not a directory of the vault")
         filename = f"{Path(stem).name}{suffix}"
-        staged = folders.je_out / f".{filename}.{uuid.uuid4().hex}.tmp"
+        target = folders.je_out / filename
+        # Short and independent of the output's name, so any name that fits the
+        # folder fits its staging file too.
+        staged = folders.je_out / f".{uuid.uuid4().hex}.tmp"
         try:
             staged.write_text(content, encoding="utf-8")
+            # A rewritten output keeps the permissions its file had.
+            if target.is_file() and not target.is_symlink():
+                shutil.copymode(target, staged)
             # ``replace`` swaps the directory entry: a link at the output's
             # name is replaced, never written through.
-            staged.replace(folders.je_out / filename)
+            staged.replace(target)
         except OSError:
             staged.unlink(missing_ok=True)
             raise
@@ -541,9 +537,9 @@ class JournalBatchService:
 
         if folders is None:
             return []
-        # An entry leading out of the vault is never read as an example.
-        raw_by_stem = {s: p for s, p in _text_files(folders.je_raw).items() if folders.holds(p)}
-        pro_by_stem = {s: p for s, p in _text_files(folders.je_pro).items() if folders.holds(p)}
+        # A link is never read as an example.
+        raw_by_stem = {s: p for s, p in _text_files(folders.je_raw).items() if not p.is_symlink()}
+        pro_by_stem = {s: p for s, p in _text_files(folders.je_pro).items() if not p.is_symlink()}
         pairs: list[tuple[str, str]] = []
         for stem in sorted(raw_by_stem.keys() & pro_by_stem.keys()):
             if len(pairs) >= EXEMPLAR_MAX_PAIRS:
@@ -589,9 +585,9 @@ class JournalBatchService:
         transcription, since an upload is new content that must not be shadowed
         by a stale same-stem transcript.
         """
-        leaving = self.links_leaving_vault(folders, input_dir)
-        if leaving:
-            return BatchRunReport(ok=False, message=links_leaving_vault_message(leaving))
+        links = self.links_in_the_way(folders, input_dir)
+        if links:
+            return BatchRunReport(ok=False, message=links_in_journal_folders_message(links))
 
         if processing_mode == ProcessingMode.INSTRUCTIONS_ONLY:
             return await self._run_instructions_batch(folders, input_dir, instructions)

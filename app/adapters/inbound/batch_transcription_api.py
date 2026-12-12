@@ -29,7 +29,7 @@ from core.services.intelligence_tier_service import get_user_intelligence_tier
 from core.services.journal import JournalBatchService
 from core.services.journal.journal_batch_service import (
     NO_JOURNAL_FOLDERS_MESSAGE,
-    links_leaving_vault_message,
+    links_in_journal_folders_message,
 )
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
@@ -191,14 +191,14 @@ def create_batch_transcription_api_routes(
                 Errors.business(rule="journal_folders_required", message=NO_JOURNAL_FOLDERS_MESSAGE)
             )
 
-        # An entry of je_in or je_out leading out of the vault would be read or
-        # written through; refuse before anything is read.
-        leaving = journal_batch.links_leaving_vault(folders, folders.je_in)
-        if leaving:
+        # A link in je_in or je_out would carry a read or a write somewhere
+        # else; refuse before anything is read.
+        links = journal_batch.links_in_the_way(folders, folders.je_in)
+        if links:
             return Result.fail(
                 Errors.business(
-                    rule="journal_folders_inside_vault",
-                    message=links_leaving_vault_message(leaving),
+                    rule="journal_folders_hold_no_links",
+                    message=links_in_journal_folders_message(links),
                 )
             )
 
