@@ -421,12 +421,17 @@ class HeldJournalFolders:
     def links_in_the_way(self) -> list[str]:
         """The links a run would follow: held folders that were links, and links in its input and ``je_out``."""
         found = list(self._linked)
+        seen = set(found)
         for folder in (self.input, self._held["je_out"]):
             # A je_out that cannot be listed is not scanned: every output is
             # written by replacing what sits at its name, and every transcript
             # read refuses a link, so a link in it is never followed either way.
-            if folder is not None and folder.listable:
-                found.extend(name for name in folder.links() if name not in found)
+            if folder is None or not folder.listable:
+                continue
+            for name in folder.links():
+                if name not in seen:
+                    seen.add(name)
+                    found.append(name)
         return found
 
 

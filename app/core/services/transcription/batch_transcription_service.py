@@ -167,7 +167,7 @@ def hold_named_folders(
         if create_output:
             output_dir.mkdir(parents=True, exist_ok=True)
         # Transcripts are looked up and written by name, never listed: search
-        # and write permission are enough, as they were by path.
+        # and write permission are enough.
         held_output = (
             HeldFolder.open(output_dir, follow_links=True, search_only=True)
             if create_output or output_dir.is_dir()
@@ -368,6 +368,8 @@ class BatchTranscriptionService:
         if skip_existing and output_dir.is_file(txt_name):
             # A transcript in a folder moved since the run held it is not where
             # the account looks, so it does not count as done.
+            if not input_dir.still_in_place():
+                return self._failed(file_name, INPUT_FOLDER_CHANGED)
             if not output_dir.still_in_place():
                 return self._failed(file_name, OUTPUT_FOLDER_CHANGED)
             self.logger.debug(f"Skipping {file_name} (already transcribed)")

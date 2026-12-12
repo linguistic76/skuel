@@ -909,6 +909,32 @@ class TestAnOutputFolderThatStopsTakingFilesCostsNothing:
 
 
 class TestASkipCountsOnlyInTheHeldFolder:
+    async def test_a_transcript_whose_input_folder_moved_is_not_a_skip(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        rig = _audio_rig(tmp_path, ReadingTranscriber())
+        (rig.other_root / "je_in" / "b.mp3").unlink()
+        (rig.other_root / "je_out").mkdir()
+        (rig.other_root / "je_out" / "a.txt").write_text("an earlier transcript")
+        looked = HeldFolder.is_file
+        moved = False
+
+        def _look_then_move_input(folder: HeldFolder, name: str) -> bool:
+            nonlocal moved
+            found = looked(folder, name)
+            if folder.label == "je_out" and not moved:
+                moved = True
+                (rig.other_root / "je_in").rename(rig.other_root / "je_in_moved")
+            return found
+
+        monkeypatch.setattr(HeldFolder, "is_file", _look_then_move_input)
+
+        html = await _folder_transcribe_mode(rig, "transcribe_only")
+
+        assert moved
+        assert "1 skipped" not in html
+        assert "a.mp3 (the input folder changed during the run)" in html
+
     @_NEEDS_PERMISSIONS
     async def test_a_link_in_an_unlistable_output_folder_is_not_a_transcript(
         self, tmp_path: Path
