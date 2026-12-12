@@ -305,8 +305,10 @@ class TestFolderTranscribeQuotaGate:
         (tmp_path / "je_out").mkdir()
         checked = HeldJournalFolders.refusal_before_a_run
 
-        def _check_then_move(held: HeldJournalFolders) -> str | None:
-            refusal = checked(held)
+        def _check_then_move(
+            held: HeldJournalFolders, *, links_checked: bool = False
+        ) -> str | None:
+            refusal = checked(held, links_checked=links_checked)
             (tmp_path / "je_out").rename(tmp_path / "je_out_moved")
             return refusal
 
@@ -319,6 +321,24 @@ class TestFolderTranscribeQuotaGate:
         harness.batch.transcribe_batch.assert_not_awaited()
         for _ in range(LLMQuota.DAILY_LIMIT):
             assert llm_quota_allowed(_USER_UID)
+
+    def test_a_run_scans_the_folders_for_links_once(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
+        scan = HeldJournalFolders.links_in_the_way
+        scans: list[None] = []
+
+        def _counted(held: HeldJournalFolders) -> list[str]:
+            scans.append(None)
+            return scan(held)
+
+        monkeypatch.setattr(HeldJournalFolders, "links_in_the_way", _counted)
+
+        response = _post_json(harness.client, "/api/journals/folder-transcribe", {})
+
+        assert response.status_code == 200
+        assert len(scans) == 1
 
     def test_real_run_records_one_unit(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

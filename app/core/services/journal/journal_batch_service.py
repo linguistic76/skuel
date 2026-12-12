@@ -346,7 +346,7 @@ class HeldJournalFolders:
         self.close()
 
     def root_still_in_place(self) -> bool:
-        """Whether the vault root at its path is still the directory that was opened."""
+        """Whether the vault root at its path is still the directory that was opened, and still admitted."""
         return self._root.still_in_place()
 
     @property
@@ -380,6 +380,10 @@ class HeldJournalFolders:
             raise OutputFolderChangedError
         held = self._held["je_out"]
         if held is None:
+            # Made only inside a root still in place: never a folder left in a
+            # vault the registry no longer admits.
+            if not self._root.still_in_place():
+                raise OutputFolderChangedError
             held = self._held["je_out"] = self._open("je_out", create=True)
             if held is None:
                 if "je_out" in self._linked:
@@ -389,13 +393,15 @@ class HeldJournalFolders:
             raise OutputFolderChangedError
         return held
 
-    def refusal_before_a_run(self) -> str | None:
+    def refusal_before_a_run(self, *, links_checked: bool = False) -> str | None:
         """Why a run must not start — checked before any quota is spent.
 
         A link a run would follow, an input it cannot read, or a ``je_out`` it
         cannot make, hold or create a file in; ``None`` when the run may start.
+        ``links_checked``: the caller has just refused on ``links_in_the_way``
+        itself, so the folders are not scanned twice.
         """
-        links = self.links_in_the_way()
+        links = [] if links_checked else self.links_in_the_way()
         if links:
             return links_in_journal_folders_message(links)
         if self.input is None:

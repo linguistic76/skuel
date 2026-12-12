@@ -360,6 +360,10 @@ class BatchTranscriptionService:
                 except FILE_IO_EXCEPTIONS:
                     return self._failed(file_name, AUDIO_NOT_READ)
 
+                # Paid only for a transcript that can still be delivered; checked
+                # again after the call, for a move during it.
+                if not output_dir.still_in_place():
+                    return self._failed(file_name, OUTPUT_FOLDER_CHANGED)
                 result = await self.deepgram.transcribe(audio, file_name)
                 if result.is_error:
                     return self._failed(file_name, str(result.error))

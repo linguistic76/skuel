@@ -25,7 +25,8 @@ async def read_stored_audio(audio_path: Path) -> Result[bytes]:
     """
     try:
         return Result.ok(await asyncio.to_thread(audio_path.read_bytes))
-    except FileNotFoundError:
+    except FileNotFoundError, NotADirectoryError:
+        # NotADirectoryError: a folder in the stored path is now a file.
         return Result.fail(
             Errors.validation(f"Audio file not found: {audio_path}", field="audio_path")
         )

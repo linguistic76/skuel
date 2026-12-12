@@ -542,6 +542,21 @@ class TestTheHeldRootIsTheAdmittedOne:
 
         assert list((roots.family / "moved" / "je_out").iterdir()) == []
 
+    def test_a_je_out_is_not_made_in_a_root_moved_during_the_run(self, tmp_path: Path) -> None:
+        roots = _roots(tmp_path)
+        service = journal_batch_over(roots.owner, owner=OWNER, user_vaults_root=roots.family)
+        folders = service.folders_for(OTHER)
+        assert folders is not None
+
+        with service.hold(folders) as held:
+            roots.other.rename(roots.family / "moved")
+            roots.other.mkdir()
+            with pytest.raises(OSError, match="output folder changed during the run"):
+                held.je_out()
+
+        assert not (roots.family / "moved" / "je_out").exists()
+        assert not (roots.other / "je_out").exists()
+
     def test_the_root_is_held_without_following_a_link_even_if_admitted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -736,9 +751,11 @@ class TestAFolderTheServerCannotOpen:
         (je_in / "a.txt").write_text("ana's a")
         checked = HeldJournalFolders.refusal_before_a_run
 
-        def _move_then_check(held: HeldJournalFolders) -> str | None:
+        def _move_then_check(
+            held: HeldJournalFolders, *, links_checked: bool = False
+        ) -> str | None:
             je_in.rename(rig.other_root / "je_in_moved")
-            return checked(held)
+            return checked(held, links_checked=links_checked)
 
         monkeypatch.setattr(HeldJournalFolders, "refusal_before_a_run", _move_then_check)
 
@@ -763,6 +780,29 @@ class TestAFolderTheServerCannotOpen:
         rig.llm.generate.assert_not_awaited()
         for _ in range(LLMQuota.DAILY_LIMIT):
             assert llm_quota_allowed(OTHER)
+
+
+class TestNothingIsPaidForAnUndeliverableTranscript:
+    async def test_audio_queued_behind_an_output_folder_move_never_reaches_the_provider(
+        self, tmp_path: Path
+    ) -> None:
+        holder: dict[str, Rig] = {}
+
+        def _move_je_out() -> None:
+            root = holder["rig"].other_root
+            (root / "je_out").rename(root / "je_out_moved")
+
+        transcriber = ReadingTranscriber(before_first=_move_je_out)
+        rig = holder["rig"] = _audio_rig(tmp_path, transcriber)
+        (rig.other_root / "je_out").mkdir()
+
+        html = await _folder_transcribe_mode(rig, "transcribe_only")
+
+        # The first was in flight when the folder moved; the second, waiting
+        # behind it, is refused before the paid call.
+        assert transcriber.received == [b"ana-first"]
+        assert "a.mp3 (the output folder changed during the run)" in html
+        assert "b.mp3 (the output folder changed during the run)" in html
 
 
 class TestASkipCountsOnlyInTheHeldFolder:

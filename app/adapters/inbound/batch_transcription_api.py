@@ -225,7 +225,7 @@ def create_batch_transcription_api_routes(
 
             # The output folder is made and held before the quota: a run that
             # cannot write spends nothing.
-            refusal = held.refusal_before_a_run()
+            refusal = held.refusal_before_a_run(links_checked=True)
             if refusal is not None:
                 return Result.fail(Errors.business(rule="journal_output_writable", message=refusal))
             # The handle the run writes through, taken before the quota too: a
