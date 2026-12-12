@@ -285,8 +285,10 @@ The "stores zero / reads zero" contract is enforceable by tests, not policy alon
   audio to Deepgram and its transcript into this account's `je_out/`. Now a request holds the
   folders open from its check to its last write (`JournalBatchService.hold`, over
   `core/utils/held_folder.py`), and every list, read and write goes through the open folder,
-  each file opened with `O_NOFOLLOW`. The transcription port takes the audio's bytes, not a path,
-  and the download serves the bytes of the file it checked. A file whose folder changed during
+  each file opened with `O_NOFOLLOW`. The vault root is admitted by the registry again once it is
+  held, so the directory held is the one the registry admits, not one swapped in after the
+  lookup. The transcription port takes the audio's bytes, not a path,
+  and the download streams the file it checked. A file whose folder changed during
   the run is counted as failed in words that say so, and the run goes on. A new output is created
   `0600`, readable by the server's OS account only; a rewrite keeps the old file's mode (Mike's
   ruling, 2026-12-12). The admin batch-transcribe door holds the folders it names following

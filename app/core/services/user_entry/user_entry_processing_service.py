@@ -818,11 +818,11 @@ class UserEntryProcessingService:
         assert self.transcription_adapter is not None
         try:
             audio = await asyncio.to_thread(Path(file_path).read_bytes)
-            result = await self.transcription_adapter.transcribe(audio, Path(file_path).name)
-        except FILE_IO_EXCEPTIONS as e:
+        except (*FILE_IO_EXCEPTIONS, ValueError) as e:  # ValueError: a path the OS cannot name
             return Result.fail(
                 Errors.system(message=f"Audio file read failed: {e}", service="user_entry")
             )
+        result = await self.transcription_adapter.transcribe(audio, Path(file_path).name)
         if result.is_error:
             return Result.fail(result)
         return Result.ok(result.value.transcript_text)

@@ -65,6 +65,19 @@ def transcription_uid() -> str:
     return UIDGenerator.generate_random_uid("transcription")
 
 
+async def _read_audio(audio_path: Path) -> bytes | str:
+    """The stored audio's bytes, or why it could not be read."""
+    try:
+        return await asyncio.to_thread(audio_path.read_bytes)
+    except FileNotFoundError:
+        return "Audio file not found"
+    except ValueError:
+        # A path the OS cannot name (an embedded NUL) is no file at all.
+        return "Audio file path is not valid"
+    except FILE_IO_EXCEPTIONS:
+        return "Audio file could not be read"
+
+
 class TranscriptionService(EntityTimestampMixin):
     """
     Simplified transcription service.
@@ -287,13 +300,10 @@ class TranscriptionService(EntityTimestampMixin):
         # extra and, under exclude_unset, dump to the same empty override set.
         self.logger.info(f"Processing transcription {uid}")
         audio_path = Path(transcription.audio_file_path)
-        try:
-            audio = await asyncio.to_thread(audio_path.read_bytes)
-        except FILE_IO_EXCEPTIONS:
-            audio = None
-        if audio is None:
+        audio = await _read_audio(audio_path)
+        if isinstance(audio, str):
             error = Errors.validation(
-                f"Audio file not found: {transcription.audio_file_path}", field="audio_path"
+                f"{audio}: {transcription.audio_file_path}", field="audio_path"
             )
             await self._mark_failed(uid, UserUID(transcription.user_uid or ""), error.message)
             return Result.fail(error)

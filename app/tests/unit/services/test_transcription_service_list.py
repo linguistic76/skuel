@@ -31,3 +31,25 @@ async def test_list_hands_its_filters_to_the_backend_as_filters() -> None:
         offset=0,
         filters={"user_uid": "user_owner", "status": TranscriptionStatus.COMPLETED.value},
     )
+
+
+async def test_an_audio_path_the_os_cannot_name_marks_the_transcription_failed() -> None:
+    from unittest.mock import AsyncMock
+
+    from core.models.transcription.transcription import Transcription
+
+    backend = create_autospec(UniversalNeo4jBackend, instance=True)
+    backend.update.return_value = Result.ok(None)
+    port = AsyncMock()
+    service = TranscriptionService(backend=backend, deepgram_adapter=port)
+    stored = Transcription(uid="tr_0123456789abcdef", audio_file_path="memo\0.mp3")
+    service.get = AsyncMock(return_value=Result.ok(stored))  # type: ignore[method-assign]
+
+    result = await service.process(stored.uid)
+
+    assert result.is_error
+    assert "Audio file path is not valid" in result.expect_error().message
+    port.transcribe.assert_not_awaited()
+    # Marked failed, never left in PROCESSING (which cannot be retried).
+    statuses = [call.args[1]["status"] for call in backend.update.await_args_list]
+    assert statuses == ["processing", "failed"]

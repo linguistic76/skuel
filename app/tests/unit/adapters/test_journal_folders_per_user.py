@@ -41,7 +41,7 @@ import httpx2
 import pytest
 from fasthtml.common import FT, fast_app, to_xml
 from starlette.datastructures import FormData, UploadFile
-from starlette.responses import HTMLResponse, Response
+from starlette.responses import HTMLResponse, Response, StreamingResponse
 from starlette.testclient import TestClient
 
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
@@ -262,7 +262,9 @@ class TestDownloadReadsOnlyTheCallersFolder:
         response = _download(rig, OWNER, "secret_out.md")
 
         assert response.status_code == 200
-        assert bytes(response.body).decode() == "compiled: the owner's secret"
+        assert isinstance(response, StreamingResponse)  # sent in parts, never held whole
+        parts = [part async for part in response.body_iterator]
+        assert b"".join(bytes(part) for part in parts) == b"compiled: the owner's secret"
 
     async def test_another_accounts_output_is_not_found_like_a_missing_file(self, rig: Rig) -> None:
         await _upload(rig, OWNER, ("secret.txt", b"the owner's secret"))

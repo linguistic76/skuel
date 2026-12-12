@@ -27,7 +27,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 from core.utils.exception_types import FILE_IO_EXCEPTIONS
 from core.utils.held_folder import HeldFolder
@@ -74,6 +74,36 @@ class BatchTranscriptionPreview:
     already_transcribed: list[str]  # filenames with existing .txt in output_dir
 
 
+class FileTranscribed(TypedDict):
+    """One audio file transcribed and its transcript written."""
+
+    name: str
+    status: Literal["success"]
+    word_count: int
+    confidence: float
+    duration_seconds: float
+    #: Where the transcript went — only for a folder named by its path (the admin door).
+    output_path: NotRequired[str]
+
+
+class FileSkipped(TypedDict):
+    """One audio file whose transcript already existed."""
+
+    name: str
+    status: Literal["skipped"]
+
+
+class FileFailed(TypedDict):
+    """One audio file not transcribed, and why."""
+
+    name: str
+    status: Literal["failed"]
+    error: str
+
+
+BatchFileOutcome = FileTranscribed | FileSkipped | FileFailed
+
+
 @dataclass(frozen=True)
 class BatchTranscriptionResult:
     """Result of batch transcription run."""
@@ -82,8 +112,8 @@ class BatchTranscriptionResult:
     succeeded: int
     failed: int
     skipped: int
-    results: list[dict[str, Any]] = field(default_factory=list)
-    errors: list[dict[str, str]] = field(default_factory=list)
+    results: list[BatchFileOutcome] = field(default_factory=list)
+    errors: list[FileFailed] = field(default_factory=list)
 
 
 @contextlib.contextmanager
@@ -252,11 +282,7 @@ class BatchTranscriptionService:
         succeeded = sum(1 for r in results if r["status"] == "success")
         failed = sum(1 for r in results if r["status"] == "failed")
         skipped = sum(1 for r in results if r["status"] == "skipped")
-        errors = [
-            {"name": r["name"], "error": r.get("error", "")}
-            for r in results
-            if r["status"] == "failed"
-        ]
+        errors = [r for r in results if r["status"] == "failed"]
 
         self.logger.info(
             f"Batch transcription complete: {succeeded} succeeded, {failed} failed, {skipped} skipped"
@@ -273,7 +299,7 @@ class BatchTranscriptionService:
             )
         )
 
-    def _failed(self, file_name: str, error_msg: str) -> dict[str, Any]:
+    def _failed(self, file_name: str, error_msg: str) -> FileFailed:
         self.logger.error(f"Not transcribed: {file_name}: {error_msg}")
         return {"name": file_name, "status": "failed", "error": error_msg}
 
@@ -284,7 +310,7 @@ class BatchTranscriptionService:
         output_dir: HeldFolder,
         semaphore: asyncio.Semaphore,
         skip_existing: bool,
-    ) -> dict[str, Any]:
+    ) -> BatchFileOutcome:
         """
         Transcribe a single audio file to .txt.
 
@@ -302,7 +328,7 @@ class BatchTranscriptionService:
             skip_existing: Whether to skip if .txt already exists
 
         Returns:
-            Dict with {name, status, word_count, confidence, error}
+            The file's outcome: transcribed, skipped or failed
         """
         txt_name = f"{_stem(file_name)}.txt"
 
@@ -340,7 +366,7 @@ class BatchTranscriptionService:
                     f"confidence={deepgram_result.confidence_score:.2f}"
                 )
 
-                outcome: dict[str, Any] = {
+                outcome: FileTranscribed = {
                     "name": file_name,
                     "status": "success",
                     "word_count": deepgram_result.word_count,
@@ -359,6 +385,10 @@ class BatchTranscriptionService:
 
 __all__ = [
     "AUDIO_NOT_READ",
+    "BatchFileOutcome",
+    "FileFailed",
+    "FileSkipped",
+    "FileTranscribed",
     "INPUT_FOLDER_CHANGED",
     "OUTPUT_FOLDER_CHANGED",
     "TRANSCRIPT_NOT_WRITTEN",

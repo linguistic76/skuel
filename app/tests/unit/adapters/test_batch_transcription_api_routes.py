@@ -10,6 +10,7 @@ dirs come from ``JournalBatchService`` server-side. Harness mirrors
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
@@ -264,6 +265,25 @@ class TestFolderTranscribeQuotaGate:
         assert response.status_code == 200
         assert response.json()["preview"] is True
         harness.batch.transcribe_batch.assert_not_awaited()
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="the superuser opens any folder")
+    def test_an_output_folder_that_cannot_be_opened_spends_nothing(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
+        je_out = tmp_path / "je_out"
+        je_out.mkdir()
+        je_out.chmod(0o300)  # writable, but the server cannot open it
+        try:
+            response = _post_json(harness.client, "/api/journals/folder-transcribe", {})
+        finally:
+            je_out.chmod(0o755)
+
+        assert response.status_code == 422
+        assert "the output could not be written" in response.text
+        harness.batch.transcribe_batch.assert_not_awaited()
+        for _ in range(LLMQuota.DAILY_LIMIT):
+            assert llm_quota_allowed(_USER_UID)
 
     def test_real_run_records_one_unit(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

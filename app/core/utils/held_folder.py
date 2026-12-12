@@ -34,7 +34,7 @@ import os
 import stat
 import uuid
 from pathlib import PurePath
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, BinaryIO, Self
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -119,7 +119,13 @@ class HeldFolder:
         return self._path
 
     def still_in_place(self) -> bool:
-        """Whether the folder at its name is still the folder that was opened."""
+        """Whether the folder at its name is still the folder that was opened.
+
+        A folder opened inside another is in place only while that one is too:
+        a vault root moved away carries its folders with it.
+        """
+        if self._parent is not None and not self._parent.still_in_place():
+            return False
         try:
             if self._parent is not None:
                 at_name = os.stat(self.label, dir_fd=self._parent._fd, follow_symlinks=False)
@@ -198,6 +204,14 @@ class HeldFolder:
             os.close(fd)
             raise OSError(f"{name} is not a file")
         return fd
+
+    def open_bytes(self, name: str) -> BinaryIO:
+        """The file ``name``, open for reading; ``OSError`` as ``read_bytes``.
+
+        The caller closes it; it reads the file that was opened, whatever is put
+        at its name after.
+        """
+        return os.fdopen(self._open_file(name), "rb")
 
     def read_bytes(self, name: str) -> bytes:
         """The whole of the file ``name``; ``OSError`` for a link, a non-file or no file."""

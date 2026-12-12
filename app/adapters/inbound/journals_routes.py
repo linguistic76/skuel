@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fasthtml.common import FT
-from starlette.responses import HTMLResponse, RedirectResponse, Response
+from starlette.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
 
 from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.csrf import csrf_protected
@@ -50,7 +50,6 @@ from core.services.journal.journal_batch_service import (
     NO_JOURNAL_FOLDERS_MESSAGE,
     TRANSCRIPT_SUFFIX,
     TRANSCRIPTION_UNAVAILABLE_MESSAGE,
-    links_in_journal_folders_message,
     output_extensions_for,
     unknown_mode_message,
 )
@@ -62,6 +61,9 @@ from ui.journals.components import render_upload_status as render_journal_upload
 from ui.layouts.base_page import HtmlDocument
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from typing import BinaryIO
+
     from adapters.inbound.fasthtml_types import RouteDecorator
     from core.models.type_hints import UserUID
     from core.models.user.user import User
@@ -74,6 +76,17 @@ logger = get_logger("skuel.routes.journals")
 # The journal download serves each account its own file at a URL every account
 # shares, so neither a file nor a miss may be kept by a shared or browser cache.
 _NO_STORE = {"Cache-Control": "private, no-store"}
+
+#: A download is sent in parts of this size, so a large output is never held whole.
+_DOWNLOAD_CHUNK_BYTES = 64 * 1024
+
+
+def _file_chunks(opened: BinaryIO) -> Iterator[bytes]:
+    """The opened file in parts; it is closed when the last part is sent or the send stops."""
+    with opened:
+        while chunk := opened.read(_DOWNLOAD_CHUNK_BYTES):
+            yield chunk
+
 
 # Shown to effective-CORE users on every gated fragment — mirrors the
 # Errors.forbidden reason used across the AI surfaces (askesis, exercises…).
@@ -728,16 +741,13 @@ def create_journals_routes(
                 # Held from the link check to the last write: the run reads and
                 # writes only the folders checked here.
                 with journal_batch.hold(folders, tmp_path) as held:
-                    links = held.links_in_the_way()
-                    if links:
+                    refusal = held.refusal_before_a_run()
+                    if refusal is not None:
                         return render_journal_upload_status(
-                            "error",
-                            links_in_journal_folders_message(links),
-                            is_error=True,
-                            status_id=status_id,
+                            "error", refusal, is_error=True, status_id=status_id
                         )
                     # Daily LLM quota — after every validation (incl. the stem
-                    # collision check and the link check above), right before the
+                    # collision check and the folder check above), right before the
                     # paid batch run. One unit per batch, not per file: a coarse
                     # cost ceiling.
                     if not llm_quota_allowed(user_uid):
@@ -808,11 +818,9 @@ def create_journals_routes(
             # Held from the link check to the last write: the run reads and
             # writes only the folders checked here.
             with journal_batch.hold(folders) as held:
-                links = held.links_in_the_way()
-                if links:
-                    return render_journal_upload_status(
-                        "error", links_in_journal_folders_message(links), is_error=True
-                    )
+                refusal = held.refusal_before_a_run()
+                if refusal is not None:
+                    return render_journal_upload_status("error", refusal, is_error=True)
 
                 # Daily LLM quota — right before the paid batch run (one unit per
                 # batch, not per file: a coarse cost ceiling).
@@ -835,7 +843,7 @@ def create_journals_routes(
         """Serve one of the caller's own journal outputs as a file download.
 
         Outputs live in the caller's own ``je_out/`` (ADR-073; read by
-        ``JournalBatchService.read_output`` through the folder it checked) under the rename formula (``.txt``
+        ``JournalBatchService.open_output`` through the folder it checked, and streamed from the file it opened) under the rename formula (``.txt``
         transcripts, ``_out.md`` compiled) and open in Obsidian directly — the
         download link is a convenience. Another account's file, a file that does
         not exist, a malformed name and an account with no journal folders all
@@ -846,8 +854,8 @@ def create_journals_routes(
         """
         user_uid = require_authenticated_user(request)
 
-        content = journal_batch.read_output(user_uid, filename)
-        if content is None:
+        opened = journal_batch.open_output(user_uid, filename)
+        if opened is None:
             return Response("Not found", status_code=404, headers=_NO_STORE)
 
         media_type = (
@@ -855,8 +863,8 @@ def create_journals_routes(
             if filename.endswith(".md")
             else "text/plain; charset=utf-8"
         )
-        return Response(
-            content=content,
+        return StreamingResponse(
+            _file_chunks(opened),
             media_type=media_type,
             headers={
                 "Content-Disposition": f'attachment; filename="{filename}"',

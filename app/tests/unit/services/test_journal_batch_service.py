@@ -87,7 +87,7 @@ def _make_service(
 
 def _folders(tmp_path: Path) -> JournalFolders:
     """The owner's folders under ``tmp_path`` — what ``folders_for`` answers for them."""
-    return JournalFolders(root=tmp_path)
+    return JournalFolders(root=tmp_path, owner=JOURNAL_OWNER)
 
 
 async def _compile(service: JournalBatchService, tmp_path: Path, *args: Any, **kwargs: Any) -> Any:

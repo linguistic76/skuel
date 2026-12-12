@@ -734,7 +734,9 @@ class TestJournalsUploadZeroPersistence:
 
 def _exemplars(service: Any, tmp_path: Any) -> list[tuple[str, str]]:
     """The owner's example pairs, read through the folders held as a request holds them."""
-    with service.hold(JournalFolders(root=tmp_path)) as held:
+    from tests.helpers.journal_folders import JOURNAL_OWNER
+
+    with service.hold(JournalFolders(root=tmp_path, owner=JOURNAL_OWNER)) as held:
         pairs: list[tuple[str, str]] = service._load_exemplars(held)
         return pairs
 

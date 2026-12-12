@@ -53,7 +53,7 @@ import contextlib
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, BinaryIO, Self
 
 from core.constants import PromptInput
 from core.models.enums.pipeline import JeUse, ProcessingMode
@@ -171,6 +171,8 @@ class JournalFolders:
     """
 
     root: Path
+    #: The account they belong to: holding them asks the registry again.
+    owner: UserUID
 
     @property
     def all(self) -> tuple[Path, Path, Path, Path]:
@@ -233,6 +235,13 @@ _REFUSALS = frozenset(
 )
 
 
+class JournalFoldersChangedError(OSError):
+    """The account's vault root, once held, is no longer the one the registry admits."""
+
+    def __init__(self) -> None:
+        super().__init__("the journal folders changed during the request")
+
+
 class OutputFolderChangedError(OSError):
     """The held ``je_out`` was a link, or is no longer the folder at its name."""
 
@@ -248,6 +257,7 @@ def _why_not_written(error: OSError) -> str:
 
 
 _INPUT_NOT_FOUND = "Input folder not found: je_in"
+_INPUT_NOT_OPENED = "Input folder could not be opened: je_in"
 
 
 class HeldJournalFolders:
@@ -266,6 +276,7 @@ class HeldJournalFolders:
         self._stack = contextlib.ExitStack()
         self._held: dict[str, HeldFolder | None] = {}
         self._linked: list[str] = []
+        self._unopenable: set[str] = set()
         try:
             self._root = self._stack.enter_context(HeldFolder.open(folders.root, follow_links=True))
             for name in _JOURNAL_FOLDER_NAMES:
@@ -286,11 +297,14 @@ class HeldJournalFolders:
             return None
         except OSError:
             # A link refuses the open (ELOOP, or ENOTDIR for a link to a
-            # directory); anything else is not ours to answer.
-            if not self._root.is_link(name):
-                raise
-            if name not in self._linked:
-                self._linked.append(name)
+            # directory) and is named by ``links_in_the_way``; a folder the
+            # server cannot open (no permission) is unavailable, as if absent,
+            # so it does not block a request that does not need it.
+            if self._root.is_link(name):
+                if name not in self._linked:
+                    self._linked.append(name)
+            else:
+                self._unopenable.add(name)
             return None
 
     def close(self) -> None:
@@ -307,6 +321,15 @@ class HeldJournalFolders:
         tb: TracebackType | None,
     ) -> None:
         self.close()
+
+    def root_still_in_place(self) -> bool:
+        """Whether the vault root at its path is still the directory that was opened."""
+        return self._root.still_in_place()
+
+    @property
+    def why_no_input(self) -> str:
+        """Why ``input`` is ``None``: ``je_in`` is absent, or could not be opened."""
+        return _INPUT_NOT_OPENED if "je_in" in self._unopenable else _INPUT_NOT_FOUND
 
     @property
     def je_raw(self) -> HeldFolder | None:
@@ -328,7 +351,7 @@ class HeldJournalFolders:
 
         ``OutputFolderChangedError`` when it was a link when the request held
         it, or became one before it was made, or when it is no longer the
-        folder at its name.
+        folder at its name; ``OSError`` when it cannot be made or opened.
         """
         if "je_out" in self._linked:
             raise OutputFolderChangedError
@@ -336,10 +359,27 @@ class HeldJournalFolders:
         if held is None:
             held = self._held["je_out"] = self._open("je_out", create=True)
             if held is None:
-                raise OutputFolderChangedError
+                if "je_out" in self._linked:
+                    raise OutputFolderChangedError
+                raise OSError(OUTPUT_NOT_WRITTEN)
         if not held.still_in_place():
             raise OutputFolderChangedError
         return held
+
+    def refusal_before_a_run(self) -> str | None:
+        """Why a run must not start — checked before any quota is spent.
+
+        A link a run would follow, or a ``je_out`` it cannot make or hold;
+        ``None`` when the run may start.
+        """
+        links = self.links_in_the_way()
+        if links:
+            return links_in_journal_folders_message(links)
+        try:
+            self.je_out()
+        except OSError as e:
+            return f"No file processed: {_why_not_written(e)}"
+        return None
 
     def links_in_the_way(self) -> list[str]:
         """The links a run would follow: held folders that were links, and links in its input and ``je_out``."""
@@ -428,18 +468,29 @@ class JournalBatchService:
         no one's Obsidian and nothing would ever remove it. Such an account
         uploads one file at a time and keeps the result on the page.
         """
+        root = self._admitted_root(user_uid)
+        if root is None:
+            return None
+        folders = JournalFolders(root=root, owner=user_uid)
+        unusable = folders.unusable()
+        if unusable:
+            self.logger.warning("Journal folders unusable for %s: %s", user_uid, unusable)
+            return None
+        return folders
+
+    def _admitted_root(self, user_uid: UserUID) -> Path | None:
+        """The root of the account's own personal vault as the registry admits it now.
+
+        ``None`` when the registry refuses it, when it is not a directory on
+        this server, or when it is the ``local_agent`` mirror.
+        """
         resolved = self._vault_registry.resolve(VaultKind.PERSONAL, user_uid)
         if resolved.is_error:
             return None
         descriptor = resolved.value
         if descriptor.mirror_pull is not None or not descriptor.root.is_dir():
             return None
-        folders = JournalFolders(root=descriptor.root)
-        unusable = folders.unusable()
-        if unusable:
-            self.logger.warning("Journal folders unusable for %s: %s", user_uid, unusable)
-            return None
-        return folders
+        return descriptor.root
 
     @contextlib.contextmanager
     def hold(
@@ -447,18 +498,29 @@ class JournalBatchService:
     ) -> Iterator[HeldJournalFolders]:
         """Hold the account's folders open for one request; see ``HeldJournalFolders``.
 
+        The vault root is opened, then the registry is asked again and the
+        directory held must be the one at the root it admits now — so a root
+        swapped between ``folders_for`` and the open is never held. The four
+        folders inside it are held and checked by ``HeldJournalFolders``.
         ``input_dir`` names a run's input outside the vault (a temporary folder
-        of uploads); without it the run reads ``je_in``. ``OSError`` when the
-        vault root cannot be opened.
+        of uploads); without it the run reads ``je_in``.
+        ``JournalFoldersChangedError`` when the root cannot be opened or is no
+        longer the one admitted.
         """
-        with HeldJournalFolders(folders, input_dir) as held:
+        try:
+            held = HeldJournalFolders(folders, input_dir)
+        except OSError as e:
+            raise JournalFoldersChangedError from e
+        with held:
+            if self._admitted_root(folders.owner) != folders.root or not held.root_still_in_place():
+                raise JournalFoldersChangedError
             yield held
 
-    def read_output(self, user_uid: UserUID, filename: str) -> bytes | None:
-        """The output called ``filename`` in the account's own ``je_out/``, or ``None``.
+    def open_output(self, user_uid: UserUID, filename: str) -> BinaryIO | None:
+        """The output called ``filename`` in the account's own ``je_out/``, open; or ``None``.
 
-        Read through the held ``je_out``, so the bytes are those of the file
-        checked. ``None`` alike for a name that is not a plain ``.md``/``.txt``
+        Opened through the held ``je_out``, so its bytes are those of the file
+        checked; the caller reads it in parts and closes it. ``None`` alike for a name that is not a plain ``.md``/``.txt``
         file name, a file that is not in the caller's own ``je_out/`` (another
         account's included, or a link), and an account with no folders — one
         answer, so a download cannot tell another account's file from one that
@@ -476,7 +538,7 @@ class JournalBatchService:
                 je_out = held.je_out_if_made
                 if je_out is None or not je_out.still_in_place():
                     return None
-                return je_out.read_bytes(filename)
+                return je_out.open_bytes(filename)
         except OSError:
             return None
 
@@ -774,11 +836,11 @@ class JournalBatchService:
         ):
             return BatchRunReport(ok=False, message=LLM_UNAVAILABLE_MESSAGE)
         if folders.input is None:
-            return BatchRunReport(ok=False, message=_INPUT_NOT_FOUND)
+            return BatchRunReport(ok=False, message=folders.why_no_input)
         try:
             je_out = folders.je_out()
-        except OSError:
-            return BatchRunReport(ok=False, message=f"No file processed: {OUTPUT_FOLDER_CHANGED}")
+        except OSError as e:
+            return BatchRunReport(ok=False, message=f"No file processed: {_why_not_written(e)}")
         # transcribe_and_instructions structures the transcript into ``_out.md``,
         # so the transcript must reflect the CURRENT audio — never reuse a stale
         # ``je_out/{stem}.txt`` from a prior run whose audio was since replaced
@@ -861,7 +923,7 @@ class JournalBatchService:
             return BatchRunReport(ok=False, message=LLM_UNAVAILABLE_MESSAGE)
         input_dir = folders.input
         if input_dir is None:
-            return BatchRunReport(ok=False, message=_INPUT_NOT_FOUND)
+            return BatchRunReport(ok=False, message=folders.why_no_input)
         text_files = input_dir.files(TEXT_EXTENSIONS)
         if not text_files:
             return BatchRunReport(ok=False, message="No text files found to process")

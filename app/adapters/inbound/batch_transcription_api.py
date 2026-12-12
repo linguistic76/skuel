@@ -25,10 +25,13 @@ from adapters.inbound.form_helpers import read_json_body
 from adapters.inbound.rate_limit import llm_quota_allowed, llm_quota_exceeded_error
 from adapters.inbound.result_helpers import require_found
 from core.config.intelligence_tier import IntelligenceTier
+from core.models.type_hints import UserUID
 from core.services.intelligence_tier_service import get_user_intelligence_tier
 from core.services.journal import JournalBatchService
 from core.services.journal.journal_batch_service import (
     NO_JOURNAL_FOLDERS_MESSAGE,
+    JournalFolders,
+    JournalFoldersChangedError,
     links_in_journal_folders_message,
 )
 from core.services.transcription.batch_transcription_service import (
@@ -197,6 +200,20 @@ def create_batch_transcription_api_routes(
         # Held after the body is read, and checked as held: the run reads and
         # writes only the folders checked here. A link in je_in or je_out would
         # carry a read or a write somewhere else; refuse before anything is read.
+        try:
+            return await _transcribe_held_folders(
+                journal_batch, folders, user_uid, skip_existing, preview_only
+            )
+        except JournalFoldersChangedError as e:
+            return Result.fail(Errors.business(rule="journal_folders_held", message=str(e)))
+
+    async def _transcribe_held_folders(
+        journal_batch: JournalBatchService,
+        folders: JournalFolders,
+        user_uid: UserUID,
+        skip_existing: bool,
+        preview_only: bool,
+    ) -> Result[Any]:
         with journal_batch.hold(folders) as held:
             links = held.links_in_the_way()
             if links:
@@ -207,15 +224,19 @@ def create_batch_transcription_api_routes(
                     )
                 )
             if held.input is None:
-                return Result.fail(
-                    Errors.validation("Input directory does not exist: je_in", field="input_dir")
-                )
+                return Result.fail(Errors.validation(held.why_no_input, field="input_dir"))
 
             if preview_only:
                 logger.info(f"User {user_uid} previewing folder transcription")
                 return _preview_answer(
                     batch_transcription_service.preview(held.input, held.je_out_if_made)
                 )
+
+            # The output folder is made and held before the quota: a run that
+            # cannot write spends nothing.
+            refusal = held.refusal_before_a_run()
+            if refusal is not None:
+                return Result.fail(Errors.business(rule="journal_output_writable", message=refusal))
 
             # Per-user daily LLM quota, checked after the preview branch so a
             # preview (no Deepgram spend) never burns a unit — one unit per real

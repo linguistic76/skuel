@@ -6,17 +6,20 @@ Two accounts, two temporary vault roots: the owner (``mike``) and a member
 of the owner's files is read or written. Each sits beside a control: the same
 run with nothing swapped does its work.
 
-The seams, longest window first:
+A request holds its folders open (``JournalBatchService.hold`` over
+``HeldFolder``) and reaches every entry through the held folder. The seams,
+longest window first:
 
-1. the audio read — between the run's link check and the transcription port's
-   open of each audio file (seconds to minutes: earlier files are transcribed
-   first);
-2. check, then open — a text, example or transcript read after ``admits``; the
-   output write after its folder check; the transcript write after its resolved
-   comparison; the download after ``output_file``;
-3. the folder-transcribe door's body wait, before the transcription service
-   takes its baseline;
-4. the staged write's mode, before ``copymode``.
+1. the audio read — each audio file waits behind the earlier ones, then is read
+   through the held input folder and handed to the transcription port as bytes;
+2. after a check — a swap right after ``HeldFolder.still_in_place`` answers, and
+   before an input, example or transcript read, an output or transcript write,
+   or the download's read;
+3. the folder-transcribe door's body wait, before the folders are held;
+4. the staged write — created ``0600`` in one call and moved onto its name.
+
+A file that cannot be read or written is counted as failed and named, and the
+run goes on.
 
 The admin batch-transcribe door shares the transcription service and may name
 any folder, a linked one included; it keeps working as it does.
@@ -35,21 +38,29 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from adapters.inbound.rate_limit import reset_buckets_for_testing
+from adapters.inbound.rate_limit import llm_quota_allowed, reset_buckets_for_testing
+from core.constants import LLMQuota
+from core.models.type_hints import UserUID
+from core.services.journal.journal_batch_service import JournalFolders, JournalFoldersChangedError
 from core.services.transcription.batch_transcription_service import (
     BatchTranscriptionService,
     hold_named_folders,
 )
 from core.utils.held_folder import HeldFolder
 from core.utils.result_simplified import Result
+from tests.helpers.journal_folders import journal_batch_over
 from tests.unit.adapters.test_journal_folders_per_user import (
     OTHER,
+    OWNER,
     Rig,
+    _download,
     _folder_process,
     _markup,
     _post,
     _rig,
+    _roots,
     _swap_for_link,
+    _upload,
     _write_pair,
 )
 
@@ -417,6 +428,101 @@ class TestARefusedFileIsReportedAndTheRunGoesOn:
         assert "c_out.md (the output could not be written)" in html
         assert "2 transcribed, 1 structured, 2 failed" in html
         assert (rig.other_root / "je_out" / "b_out.md").is_file()
+
+
+class TestTheHeldRootIsTheAdmittedOne:
+    def test_a_member_root_swapped_for_a_link_after_lookup_is_never_held(
+        self, tmp_path: Path
+    ) -> None:
+        roots = _roots(tmp_path)
+        service = journal_batch_over(roots.owner, owner=OWNER, user_vaults_root=roots.family)
+        folders = service.folders_for(OTHER)
+        assert folders is not None
+        (roots.owner / "je_out").mkdir()
+        _swap_for_link(roots.other, roots.owner)
+        assert roots.other.is_symlink()
+
+        with pytest.raises(JournalFoldersChangedError), service.hold(folders):
+            pytest.fail("the request held another account's vault root")
+
+        assert list((roots.owner / "je_out").iterdir()) == []
+
+    def test_a_download_whose_root_was_swapped_after_lookup_is_not_found(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (rig.owner_root / "je_out").mkdir()
+        (rig.owner_root / "je_out" / "secret_out.md").write_text(OWNER_TEXT)
+        journal_batch = rig.services.journal_batch
+        looked_up = journal_batch.folders_for
+
+        def _then_swap(user_uid: UserUID) -> JournalFolders | None:
+            folders = looked_up(user_uid)
+            _swap_for_link(rig.other_root, rig.owner_root)
+            return folders
+
+        monkeypatch.setattr(journal_batch, "folders_for", _then_swap)
+
+        response = _download(rig, OTHER, "secret_out.md")
+
+        assert rig.other_root.is_symlink()
+        assert response.status_code == 404
+
+    def test_a_root_moved_during_the_run_takes_its_folders_with_it(self, tmp_path: Path) -> None:
+        roots = _roots(tmp_path)
+        service = journal_batch_over(roots.owner, owner=OWNER, user_vaults_root=roots.family)
+        (roots.other / "je_out").mkdir()
+        folders = service.folders_for(OTHER)
+        assert folders is not None
+
+        with service.hold(folders) as held:
+            je_out = held.je_out()
+            roots.other.rename(roots.family / "moved")
+            roots.other.mkdir()
+            assert not je_out.still_in_place()
+            with pytest.raises(OSError, match="output folder changed during the run"):
+                service.write_output(held, "memo", "_out.md", "ana's words")
+
+        assert list((roots.family / "moved" / "je_out").iterdir()) == []
+
+
+_NEEDS_PERMISSIONS = pytest.mark.skipif(
+    os.geteuid() == 0, reason="the superuser opens a folder whatever its mode"
+)
+
+
+@_NEEDS_PERMISSIONS
+class TestAFolderTheServerCannotOpen:
+    async def test_an_unreadable_je_raw_blocks_neither_a_download_nor_an_upload(
+        self, rig: Rig
+    ) -> None:
+        await _upload(rig, OTHER, ("memo.txt", b"ana's words"))
+        je_raw = rig.other_root / "je_raw"
+        je_raw.mkdir()
+        je_raw.chmod(0)
+        try:
+            download = _download(rig, OTHER, "memo_out.md")
+            await _upload(rig, OTHER, ("again.txt", b"more of ana's words"))
+        finally:
+            je_raw.chmod(0o755)
+
+        assert download.status_code == 200
+        assert (rig.other_root / "je_out" / "again_out.md").is_file()
+
+    async def test_a_je_out_that_cannot_be_opened_spends_no_quota(self, rig: Rig) -> None:
+        (rig.other_root / "je_in").mkdir()
+        (rig.other_root / "je_in" / "a.txt").write_text("ana's a")
+        je_out = rig.other_root / "je_out"
+        je_out.mkdir()
+        je_out.chmod(0o300)  # writable, but the server cannot open it
+        try:
+            markup = _markup(await _folder_process(rig, OTHER))
+        finally:
+            je_out.chmod(0o755)
+
+        assert "No file processed: the output could not be written" in markup
+        rig.llm.generate.assert_not_awaited()
+        for _ in range(LLMQuota.DAILY_LIMIT):
+            assert llm_quota_allowed(OTHER)
 
 
 # ---------------------------------------------------------------------------
