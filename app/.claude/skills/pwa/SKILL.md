@@ -34,6 +34,10 @@ HTMX frags ──→  Network-first (partial updates need server state)
 Offline    ──→  /offline.html (self-contained fallback)
 ```
 
+A network-first response marked `Cache-Control: no-store` is never kept (`storable()`), so a
+URL that serves each account its own content (the journal download, `/login`) cannot answer a
+later session offline.
+
 A non-ok answer (404, 401, 403, 405) is passed through as it is and never cached. Every answer
 a navigation can receive must carry a `Content-Type`: Chrome refuses an untyped one the worker
 passes through and shows its own "This site can't be reached (ERR_INVALID_RESPONSE)" screen

@@ -29,12 +29,12 @@ from core.constants import PromptInput
 from core.models.enums.pipeline import Pipeline
 from core.models.enums.user_enums import JournalMode
 from core.models.exercises.exercise import Exercise
+from core.models.type_hints import UserUID
 from core.models.user_entry.user_entry import UserEntry
 from core.ports.llm_protocols import LLMCompletion
 from core.services.content_enrichment_service import ContentEnrichmentService
 from core.services.dsl.llm_dsl_bridge import LLMDSLBridgeService
 from core.services.journal.instruction_loader import journal_mode_addendum
-from core.services.journal.journal_batch_service import JournalBatchService
 from core.services.journal.journal_service import JournalService
 from core.services.lifepath.lifepath_vision_service import LifePathVisionService
 from core.services.llm_caller import UnifiedLLMCaller
@@ -44,12 +44,13 @@ from core.services.report.entry_report_service import AdmittedReport, EntryRepor
 from core.services.user_entry.user_entry_processing_service import UserEntryProcessingService
 from core.utils.result_simplified import Errors, Result
 from tests.fixtures.llm_doubles import ScriptedChatCaller
+from tests.helpers.journal_folders import journal_batch_over
 
 #: Far over every bound; words and sentences, so the cut has boundaries to find.
 LONG_TEXT = ("A sentence of ordinary words that runs on. " * 1200)[:50_000]
 SHORT_TEXT = "A short note about the morning walk."
 USER = "user_bounds"
-#: A vault with no exemplar folders, so the batch compile reads no settings and no files.
+#: A vault with no exemplar folders, so the batch compile reads no files.
 _NO_VAULT = Path(__file__).parent / "_no_vault_here"
 
 
@@ -99,10 +100,14 @@ async def _follow_up(port: ScriptedChatCaller, text: str) -> object:
 
 
 async def _batch_compile(port: ScriptedChatCaller, text: str) -> object:
-    batch = JournalBatchService(
-        llm_caller=UnifiedLLMCaller(openai=port, anthropic=port), vault_root=_NO_VAULT
+    batch = journal_batch_over(
+        _NO_VAULT,
+        owner=UserUID(USER),
+        llm_caller=UnifiedLLMCaller(openai=port, anthropic=port),
     )
-    return await batch.compile_text(text, text, user_uid=USER, is_founder=False)
+    return await batch.compile_text(
+        text, text, user_uid=USER, is_founder=False, folders=batch.folders_for(UserUID(USER))
+    )
 
 
 async def _entry_llm_summary(

@@ -1,6 +1,6 @@
 ---
 title: Voice Journaling and Obsidian Guide
-updated: 2026-12-11
+updated: 2026-12-12
 status: current
 category: guides
 tags: [obsidian, journaling, voice, vaultbridge, activity-domains, daily-workflow, user-guide]
@@ -23,7 +23,7 @@ SKUEL supports three ways of capturing your daily life:
 
 | Mode | What you do | What SKUEL does |
 |------|-------------|-----------------|
-| **Voice journaling** | Record audio on any device, upload to SKUEL | Transcribes and structures it into a file in the `je_out/` folder of the vault this install runs against — no database record is created. On an install several accounts share, that folder is shared too ([who can read the file](../user-guides/journal-privacy.md#what-the-journal-stores)) |
+| **Voice journaling** | Record audio on any device, upload to SKUEL | Transcribes and structures it into a file in the `je_out/` folder of your own vault — no database record is created. An account without vault folders SKUEL can write to gets the result on the page instead ([Journal Privacy](../user-guides/journal-privacy.md#what-the-journal-stores)) |
 | **Written journaling** | Author daily or weekly notes in Obsidian | Reads the note, extracts tasks and habits, and keeps both apps in sync |
 | **Structured activities** | Write short YAML files for goals, habits, tasks, etc. | Creates activity items in your graph and connects them to your learning |
 
@@ -40,21 +40,21 @@ Record on whatever device is most natural: your phone's native voice recorder, a
 - **Audio** (the two transcribe modes): `.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.webm`
 - **Text** (*Instructions only* mode): `.txt`, `.md`, `.rst` — UTF-8
 
-You can upload up to 20 files at once in a single session.
+You can upload up to 20 files at once in a single session — one at a time on an account without vault folders SKUEL can write to (below).
 
 ### Uploading
 
 The upload form is in two places and works the same in both: the **Journal** row of the Submissions sidebar (**[/submissions/journal](/submissions/journal)**) and the upload panel on **[/journals](/journals)**.
 
 1. Choose the **processing mode**: *Transcribe only* (audio → transcript), *Transcribe + Instructions* (audio → transcript → compiled note), or *Instructions only* (a text file → compiled note)
-2. Choose the **source** — files, or a whole folder from your device — and pick them
+2. Choose the **source** — files, or a whole folder from your device — and pick them (an account without vault folders picks one file, and the form says so)
 3. Click **Process**
 
-SKUEL transcribes the audio (via Deepgram) and writes the transcript — or, with instructions attached, the compiled note — to the `je_out/` folder of the vault this install runs against. You'll see a status indicator as it processes. For most voice memos, transcription completes in seconds.
+SKUEL transcribes the audio (via Deepgram) and writes the transcript — or, with instructions attached, the compiled note — to the `je_out/` folder of your own vault. You'll see a status indicator as it processes. For most voice memos, transcription completes in seconds.
 
 ### Where the output goes — and talking it through
 
-Uploading creates no record in SKUEL's database — the journal is a workshop whose only memory is the vault this install runs against; on your own machine that is your vault, and on an install several accounts share the output folder is shared ([Journal Privacy](../user-guides/journal-privacy.md#what-the-journal-stores)) ([ADR-073](../decisions/ADR-073-journals-zero-persistence-vault-memory.md)). Each processed file lands flat in `je_out/` as a `.txt` transcript or a `_out.md` compiled note; the result panel on **[/journals](/journals)** offers it for download and copy. One case writes less: on a FOUNDER account a single audio upload writes only the transcript, and the Scribe, Thought Partner and What Is Related responses you then run appear on the page alone. Copy the Scribe and the Thought Partner response before you start the next stage: **Save this chat**, offered after the last stage, keeps your entry and the What Is Related response only. Open it in Obsidian and move what you want to keep into your notes — `je_out/` itself is never synced.
+Uploading creates no record in SKUEL's database — the journal is a workshop whose only memory is your own vault, and only you can download what it writes there ([Journal Privacy](../user-guides/journal-privacy.md#what-the-journal-stores)) ([ADR-073](../decisions/ADR-073-journals-zero-persistence-vault-memory.md)). Each processed file lands flat in your `je_out/` as a `.txt` transcript or a `_out.md` compiled note; the result panel on **[/journals](/journals)** offers it for download and copy. One case writes less: on a FOUNDER account a single audio upload writes only the transcript, and the Scribe, Thought Partner and What Is Related responses you then run appear on the page alone. Copy the Scribe and the Thought Partner response before you start the next stage: **Save this chat**, offered after the last stage, keeps your entry and the What Is Related response only. Open it in Obsidian and move what you want to keep into your notes — `je_out/` itself is never synced. An account without vault folders SKUEL can write to — for example, no personal vault set up for it, or one reached through the vault agent on your device — gets no file: the result appears on the page, to copy or to keep with **Save this chat**.
 
 The same result panel carries a follow-up composer, so you can talk the entry through right there — the reply might acknowledge a pattern, ask a follow-up question, or surface a connection to something you've been studying. Later, paste any transcript into the **What's on your mind?** box on **[/journals](/journals)** to open a discussion on it. Every discussion is ephemeral until you press **Save this chat**; saved ones are listed on **[/journals](/journals)** to revisit ([ADR-078](../decisions/ADR-078-discussion-sessions-stored-not-understood.md)).
 
@@ -593,7 +593,7 @@ This retrospective is stored in your journal entry. Over months, patterns become
 
 **Optional: talk this morning's memo through**
 
-The transcript of the morning voice memo is a `.txt` file in the vault's `je_out/` folder — SKUEL's database kept nothing (see [Part 1](#part-1--voice-journaling)). Open it in Obsidian, and if you want a reflective response, paste it into the **What's on your mind?** box on **[/journals](/journals)**. The reply might surface a connection between what you said this morning and a habit you've been building, or ask a clarifying question you hadn't thought to ask yourself; press **Save this chat** if it is worth keeping.
+The transcript of the morning voice memo is a `.txt` file in your vault's `je_out/` folder — SKUEL's database kept nothing (see [Part 1](#part-1--voice-journaling)). Open it in Obsidian, and if you want a reflective response, paste it into the **What's on your mind?** box on **[/journals](/journals)**. The reply might surface a connection between what you said this morning and a habit you've been building, or ask a clarifying question you hadn't thought to ask yourself; press **Save this chat** if it is worth keeping.
 
 ---
 

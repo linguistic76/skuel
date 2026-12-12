@@ -700,20 +700,30 @@ def DiscussionThreadFragment(
     )
 
 
+# Shown above an upload's result when the account has no journal folders.
+UNSAVED_OUTPUT_NOTE = (
+    "Not saved as a file: SKUEL has no journal folders it can write to for your account. "
+    "Copy the result below, or use Save this chat to keep it."
+)
+
+
 def FileOutputFragment(
     title: str,
-    output_filename: str,
+    output_filename: str | None,
     response_output: str,
     is_founder: bool = False,
     transcript_json: str = "",
     summon_canon: bool = False,
     summon_vault: bool = False,
 ) -> Any:
-    """Shown after a compiled journal file is processed and saved to je_out/.
+    """Shown after an uploaded journal file is processed.
 
-    The user downloads the file and opens it in Obsidian. The prose is NOT
-    displayed inline (it can be very long). The copy button copies to clipboard.
-    je_out/ is excluded from vault sync — users decide what enters their vault.
+    With ``output_filename`` the output was saved to the account's own je_out/:
+    the user downloads the file or opens it in Obsidian, and the prose is NOT
+    displayed inline (it can be very long). je_out/ is excluded from vault sync —
+    users decide what enters their vault. With ``None`` the account has no
+    journal folders and nothing was written, so the prose is shown here, under a
+    note saying so — this page and *Save this chat* are where it lives.
 
     Includes an ephemeral follow-up composer (ADR-078 §5) for in-session
     questions about the output, and *Save this chat* to keep the conversation.
@@ -729,9 +739,32 @@ def FileOutputFragment(
     from core.models.enums.user_enums import JournalMode
     from ui.components import Icon
 
-    safe_href = urllib.parse.quote(output_filename, safe="")
-    resolved_mode = JournalMode.default()
+    composer = _Composer(
+        title,
+        JournalMode.default().value,
+        transcript_json=transcript_json,
+        is_founder=is_founder,
+        summon_canon=summon_canon,
+        summon_vault=summon_vault,
+    )
 
+    if output_filename is None:
+        return _output_workspace(
+            (
+                Div(
+                    Div(
+                        Icon("info", size=18, cls="text-muted-foreground shrink-0"),
+                        P(UNSAVED_OUTPUT_NOTE, cls="text-sm flex-1 min-w-0"),
+                        cls="flex items-center gap-3",
+                    ),
+                    cls="rounded-xl border border-border bg-muted/40 px-4 py-3 mb-5",
+                ),
+                _AiBubble("Daily Notes Workflow", response_output),
+            ),
+            composer,
+        )
+
+    safe_href = urllib.parse.quote(output_filename, safe="")
     alpine_data = (
         "{ copied: false,"
         f" responseText: {_json.dumps(response_output)},"
@@ -740,8 +773,8 @@ def FileOutputFragment(
         "      setTimeout(() => this.copied = false, 2000); }); } }"
     )
 
-    return Div(
-        Div(
+    return _output_workspace(
+        (
             # Saved banner + download
             Div(
                 Div(
@@ -808,17 +841,16 @@ def FileOutputFragment(
                 cls="flex gap-4 py-2",
                 **{"x-data": alpine_data},
             ),
-            id="journal-thread",
-            cls="flex-1 overflow-y-auto p-6",
         ),
-        _Composer(
-            title,
-            resolved_mode.value,
-            transcript_json=transcript_json,
-            is_founder=is_founder,
-            summon_canon=summon_canon,
-            summon_vault=summon_vault,
-        ),
+        composer,
+    )
+
+
+def _output_workspace(thread: tuple[FT, ...], composer: FT) -> FT:
+    """The ``#journal-workspace`` shell of a file result: the thread, then the composer."""
+    return Div(
+        Div(*thread, id="journal-thread", cls="flex-1 overflow-y-auto p-6"),
+        composer,
         id="journal-workspace",
         cls="flex flex-col h-full",
     )

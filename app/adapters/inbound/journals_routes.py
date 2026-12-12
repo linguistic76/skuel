@@ -5,7 +5,7 @@ Routes:
     POST /journals/start                — open a discussion on typed text; returns response inline (zero-persistence, ADR-073)
     POST /journals/upload               — file upload handler (DNWF door)
     POST /journals/folder-process       — batch folder processing
-    GET  /journals/je-out/{filename}    — download a journal output from je_out/
+    GET  /journals/je-out/{filename}    — download one of the caller's own outputs from their je_out/
     GET  /journals/daily                — find-or-create TODAY's daily note, redirect to it (the Tasks+ sidebar's Journal door)
     GET  /journals/{kind}/...           — find-or-create a period's note (daily/weekly/monthly/quarterly/yearly), redirect to it
     GET  /journals/{entry_uid}          — periodic-note page (editor + period navigator, inside the Tasks+ sidebar)
@@ -46,8 +46,10 @@ from core.services.intelligence_tier_service import get_user_intelligence_tier
 from core.services.journal.journal_batch_service import (
     COMPILED_SUFFIX,
     LLM_UNAVAILABLE_MESSAGE,
+    NO_JOURNAL_FOLDERS_MESSAGE,
     TRANSCRIPT_SUFFIX,
     TRANSCRIPTION_UNAVAILABLE_MESSAGE,
+    links_in_journal_folders_message,
     output_extensions_for,
     unknown_mode_message,
 )
@@ -62,11 +64,15 @@ if TYPE_CHECKING:
     from adapters.inbound.fasthtml_types import RouteDecorator
     from core.models.type_hints import UserUID
     from core.models.user.user import User
-    from core.services.journal import BatchRunReport, JournalBatchService
+    from core.services.journal import BatchRunReport, JournalBatchService, JournalFolders
     from services_bootstrap._container import Services
 
 
 logger = get_logger("skuel.routes.journals")
+
+# The journal download serves each account its own file at a URL every account
+# shares, so neither a file nor a miss may be kept by a shared or browser cache.
+_NO_STORE = {"Cache-Control": "private, no-store"}
 
 # Shown to effective-CORE users on every gated fragment — mirrors the
 # Errors.forbidden reason used across the AI surfaces (askesis, exercises…).
@@ -81,7 +87,9 @@ AI_SUBSCRIPTION_MESSAGE = (
 # The je_in/upload → je_out batch pipeline (transcription, LLM compile,
 # exemplar injection, the je_* staging-folder layout) lives in
 # ``core.services.journal.JournalBatchService`` — routes here only parse the
-# request, gate auth/tier, call the service, and render fragments.
+# request, gate auth/tier, ask the service for the caller's own folders
+# (``folders_for``, once per request, before any spend), call the service, and
+# render fragments.
 # ---------------------------------------------------------------------------
 
 
@@ -118,17 +126,21 @@ async def _process_single_upload(
     is_founder: bool,
     retarget_workspace: bool,
     journal_batch: JournalBatchService,
+    folders: JournalFolders | None,
     summon_canon: bool = False,
     summon_vault: bool = False,
 ) -> FT | HTMLResponse:
-    """Process one uploaded file to ``je_out/`` and return an inline fragment.
+    """Process one uploaded file and return an inline fragment.
 
     Zero-persistence (ADR-073): no ``UserEntry`` is created. Text files compile
     via the LLM; audio transcribes via Deepgram. FOUNDER audio hands the
-    transcript to the interactive DNWF review→Scribe flow; everyone else gets a
-    ``je_out/`` file plus a download fragment.
+    transcript to the interactive DNWF review→Scribe flow; everyone else gets
+    the result fragment. With ``folders`` the output is also written to the
+    account's own ``je_out/`` and the fragment offers its download; without
+    (no personal vault, or one reached through the local agent) nothing is
+    written and the fragment shows the result on the page.
     """
-    from fasthtml.common import to_xml
+    from fasthtml.common import Div, to_xml
 
     from core.models.conversation import ROLE_ASSISTANT, ROLE_USER
     from ui.journals import FileOutputFragment, TranscriptReviewFragment
@@ -144,17 +156,31 @@ async def _process_single_upload(
         # ``/journals`` landing (``retarget_workspace``) the form posts with
         # ``hx_target="#upload-status"`` (right panel), so retarget to the centre
         # workspace in place — mirrors ``/journals/start``. On pages without a
-        # workspace (``/submissions/journal``) return the fragment unwrapped so it
-        # swaps into the form's own ``#upload-status`` target instead of retargeting
-        # to a missing element.
+        # workspace (``/submissions/journal``) the fragment swaps into the form's
+        # own ``#upload-status`` target, inside a new ``#upload-status`` so the
+        # form keeps a target for its next upload.
         if not retarget_workspace:
-            return fragment
+            return Div(fragment, id="upload-status", cls="mt-4 max-w-[840px] mx-auto")
         return HTMLResponse(
             to_xml(fragment),
             headers={"HX-Retarget": "#journal-workspace", "HX-Reswap": "outerHTML"},
         )
 
     stem = Path(filename).stem
+
+    def _keep(suffix: str, content: str) -> str | None:
+        """Write the output to the account's ``je_out/``; ``None`` when it is not written.
+
+        Not written when the account has no folders, or when the write fails:
+        the result was already paid for, so it is shown on the page instead.
+        """
+        if folders is None:
+            return None
+        try:
+            return journal_batch.write_output(folders, stem, suffix, content)
+        except OSError as e:
+            logger.warning(f"Journal output not written for {user_uid}: {e}")
+            return None
 
     if processing_mode == ProcessingMode.INSTRUCTIONS_ONLY:
         try:
@@ -174,6 +200,7 @@ async def _process_single_upload(
             instructions,
             user_uid=user_uid,
             is_founder=is_founder,
+            folders=folders,
             summon_canon=summon_canon,
             summon_vault=summon_vault,
         )
@@ -181,7 +208,7 @@ async def _process_single_upload(
             return render_journal_upload_status(
                 "error", compiled.expect_error().display_message, is_error=True
             )
-        out_name = journal_batch.write_output(stem, COMPILED_SUFFIX, compiled.value)
+        out_name = _keep(COMPILED_SUFFIX, compiled.value)
         return _workspace(
             FileOutputFragment(
                 title=title,
@@ -227,9 +254,10 @@ async def _process_single_upload(
     transcript = transcript_result.value
 
     if is_founder:
-        # FOUNDER: save the raw transcript to je_out and hand it to the DNWF
-        # review→Scribe flow (stateless stage routes take over from here).
-        journal_batch.write_output(stem, TRANSCRIPT_SUFFIX, transcript)
+        # FOUNDER: keep the raw transcript in je_out (when the account has one)
+        # and hand it to the DNWF review→Scribe flow (stateless stage routes
+        # take over from here).
+        _keep(TRANSCRIPT_SUFFIX, transcript)
         return _workspace(TranscriptReviewFragment(transcript=transcript, title=title))
 
     if processing_mode == ProcessingMode.TRANSCRIBE_AND_INSTRUCTIONS:
@@ -238,12 +266,13 @@ async def _process_single_upload(
             instructions,
             user_uid=user_uid,
             is_founder=False,
+            folders=folders,
         )
         if compiled.is_error:
             return render_journal_upload_status(
                 "error", compiled.expect_error().display_message, is_error=True
             )
-        out_name = journal_batch.write_output(stem, COMPILED_SUFFIX, compiled.value)
+        out_name = _keep(COMPILED_SUFFIX, compiled.value)
         return _workspace(
             FileOutputFragment(
                 title=title,
@@ -259,7 +288,7 @@ async def _process_single_upload(
     # transcribe_only (STANDARD) — raw transcript download. source == output, so
     # a synthetic "Transcribe: {title}" user turn avoids duplicating the full
     # transcript in both turns (ADR-078 P3 decision 3, transcribe_only).
-    out_name = journal_batch.write_output(stem, TRANSCRIPT_SUFFIX, transcript)
+    out_name = _keep(TRANSCRIPT_SUFFIX, transcript)
     return _workspace(
         FileOutputFragment(
             title=title,
@@ -385,7 +414,11 @@ def create_journals_routes(
         model_options = journal_service.available_chat_models() if journal_service else []
 
         page_content = JournalsLandingPage(
-            user=user, shelf_books=shelf_books, sessions=sessions, model_options=model_options
+            user=user,
+            shelf_books=shelf_books,
+            sessions=sessions,
+            model_options=model_options,
+            has_journal_folders=journal_batch.folders_for(user_uid) is not None,
         )
 
         if request.headers.get("HX-Request"):
@@ -547,10 +580,11 @@ def create_journals_routes(
         - ``transcribe_and_instructions``— audio → transcript → LLM structuring
         - ``instructions_only``          — text file → LLM compile
 
-        Every path writes its output to the user's own ``je_out/`` folder and
-        returns an inline fragment — nothing is written to Neo4j. A single file
-        gets a rich inline result (FOUNDER audio → transcript review → Scribe);
-        multiple files run the shared batch engine to ``je_out/``.
+        Every path returns an inline fragment and writes nothing to Neo4j. A
+        single file gets a rich inline result (FOUNDER audio → transcript review
+        → Scribe), its output also written to the caller's own ``je_out/`` when
+        the account has journal folders. Multiple files run the shared batch
+        engine to that ``je_out/`` and are refused for an account without one.
         """
         import tempfile
 
@@ -562,8 +596,7 @@ def create_journals_routes(
             raw_title = form.get("title")
             custom_title = str(raw_title).strip() if raw_title else ""
 
-            upload_source = str(form.get("upload_source", "file"))
-            status_id = "folder-upload-status" if upload_source == "folder" else "upload-status"
+            status_id = "upload-status"
 
             # Every upload mode spends external-API money (Deepgram and/or LLM),
             # so the whole route sits behind the per-user AI gate.
@@ -609,6 +642,10 @@ def create_journals_routes(
             )
 
             is_founder = gated_user.journal_tier.is_founder()
+            # The caller's own folders, found once before any spend; ``None``
+            # (no vault, or a local-agent vault) keeps a single result on the
+            # page and refuses a batch.
+            folders = journal_batch.folders_for(user_uid)
 
             # Only the /journals landing form carries a #journal-workspace to
             # retarget into; the /submissions/journal form omits this flag and
@@ -639,8 +676,14 @@ def create_journals_routes(
                     is_founder=is_founder,
                     retarget_workspace=retarget_workspace,
                     journal_batch=journal_batch,
+                    folders=folders,
                     summon_canon=summon_canon,
                     summon_vault=summon_vault,
+                )
+
+            if folders is None:
+                return render_journal_upload_status(
+                    "error", NO_JOURNAL_FOLDERS_MESSAGE, is_error=True, status_id=status_id
                 )
 
             # Multiple files — write to a temp dir and run the shared batch engine
@@ -672,19 +715,29 @@ def create_journals_routes(
                             )
                         seen_stems.add(file_stem)
                     (tmp_path / name).write_bytes(await uploaded_file.read())
+                links = journal_batch.links_in_the_way(folders, tmp_path)
+                if links:
+                    return render_journal_upload_status(
+                        "error",
+                        links_in_journal_folders_message(links),
+                        is_error=True,
+                        status_id=status_id,
+                    )
                 # Daily LLM quota — after every validation (incl. the stem
-                # collision check above), right before the paid batch run. One
-                # unit per batch, not per file: a coarse cost ceiling.
+                # collision check and the link check above), right before the
+                # paid batch run. One unit per batch, not per file: a coarse
+                # cost ceiling.
                 if not llm_quota_allowed(user_uid):
                     return render_journal_upload_status(
                         "error", LLM_QUOTA_MESSAGE, is_error=True, status_id=status_id
                     )
                 report = await journal_batch.run_batch_over_dir(
+                    folders,
                     tmp_path,
                     processing_mode,
                     instructions,
                     # Uploads are fresh content — never reuse a stale same-stem
-                    # transcript already sitting in the flat je_out/ folder.
+                    # transcript already sitting in the caller's je_out/ folder.
                     skip_existing=False,
                 )
                 return _render_batch_report(report, status_id)
@@ -701,11 +754,12 @@ def create_journals_routes(
     @csrf_protected
     @rate_limited(per_user=5, window_s=60)
     async def journals_folder_process(request: Request) -> FT:
-        """HTMX endpoint: process every file in je_in/ with the selected pipeline.
+        """HTMX endpoint: process every file in the caller's je_in/ with the selected pipeline.
 
-        Zero-persistence (ADR-073): scans the user's own je_in/ folder, writes
-        outputs to je_out/ via the shared batch engine, and touches Neo4j zero
-        times — the same file-based cycle as multi-file upload.
+        Zero-persistence (ADR-073): scans the caller's own je_in/ folder, writes
+        outputs to their je_out/ via the shared batch engine, and touches Neo4j
+        zero times — the same file-based cycle as multi-file upload. Refused for
+        an account without journal folders.
         """
         try:
             user_uid = require_authenticated_user(request)
@@ -714,6 +768,12 @@ def create_journals_routes(
             gated_user = await _load_ai_gated_user(user_uid)
             if gated_user is None:
                 return render_journal_upload_status("error", AI_SUBSCRIPTION_MESSAGE, is_error=True)
+
+            folders = journal_batch.folders_for(user_uid)
+            if folders is None:
+                return render_journal_upload_status(
+                    "error", NO_JOURNAL_FOLDERS_MESSAGE, is_error=True
+                )
 
             form = await request.form()
             # Same fail-closed parse as /journals/upload — one rejection shape
@@ -733,13 +793,20 @@ def create_journals_routes(
                 processing_mode=processing_mode,
             )
 
+            links = journal_batch.links_in_the_way(folders, folders.je_in)
+            if links:
+                return render_journal_upload_status(
+                    "error", links_in_journal_folders_message(links), is_error=True
+                )
+
             # Daily LLM quota — right before the paid batch run (one unit per
             # batch, not per file: a coarse cost ceiling).
             if not llm_quota_allowed(user_uid):
                 return render_journal_upload_status("error", LLM_QUOTA_MESSAGE, is_error=True)
 
             report = await journal_batch.run_batch_over_dir(
-                journal_batch.je_in_dir,
+                folders,
+                folders.je_in,
                 processing_mode,
                 instructions,
             )
@@ -750,44 +817,30 @@ def create_journals_routes(
             return render_journal_upload_status("error", f"Processing failed: {e}", is_error=True)
 
     # ------------------------------------------------------------------
-    # GET /journals/je-out/{filename} — download compiled journal output
+    # GET /journals/je-out/{filename} — download one of the caller's own outputs
     # ------------------------------------------------------------------
 
     @rt("/journals/je-out/{filename}", methods=["GET"])
     def journals_download_output(request: Request, filename: str) -> Response:
-        """Serve a journal output from je_out/ as a file download.
+        """Serve one of the caller's own journal outputs as a file download.
 
-        je_out/ is the user's own, flat, local staging folder (ADR-073): outputs
-        are written there by the recognised rename formula (``.txt`` transcripts,
-        ``_out.md`` compiled) and opened directly in Obsidian — the download link
-        is a convenience. It is excluded from vault sync; SKUEL never auto-syncs
-        je_out/ into the vault. The filename guard blocks traversal out of it.
-
-        Single-user-local by design (one vault per install): the flat folder has
-        no per-user scoping, so on a hypothetical shared-filesystem multi-tenant
-        deployment one authenticated user could overwrite/download another's
-        output by basename. Accepted-as-designed for the local-Obsidian model;
-        hosting would resolve je_out/ per-user (or add a per-output token). See
-        ADR-073 § Consequences (residual, flat je_out) — Codex review, PR #478.
+        Outputs live in the caller's own ``je_out/`` (ADR-073; found by
+        ``JournalBatchService.output_file``) under the rename formula (``.txt``
+        transcripts, ``_out.md`` compiled) and open in Obsidian directly — the
+        download link is a convenience. Another account's file, a file that does
+        not exist, a malformed name and an account with no journal folders all
+        answer the same 404, so the door cannot be used to learn what another
+        account has written. The same URL names a different file for each
+        account, so the answer is ``private, no-store``: no shared cache, the
+        service worker's included, may keep it.
         """
         from starlette.responses import FileResponse
 
-        require_authenticated_user(request)
+        user_uid = require_authenticated_user(request)
 
-        # Guard: no path traversal; only the two recognised output extensions.
-        if "/" in filename or "\\" in filename or ".." in filename:
-            return Response("Not found", status_code=404)
-        if not (filename.endswith(".md") or filename.endswith(".txt")):
-            return Response("Not found", status_code=404)
-
-        candidate = (journal_batch.je_out_dir / filename).resolve()
-        try:
-            candidate.relative_to(journal_batch.je_out_dir.resolve())
-        except ValueError:
-            return Response("Not found", status_code=404)
-
-        if not candidate.is_file():
-            return Response("File not found", status_code=404)
+        path = journal_batch.output_file(user_uid, filename)
+        if path is None:
+            return Response("Not found", status_code=404, headers=_NO_STORE)
 
         media_type = (
             "text/markdown; charset=utf-8"
@@ -795,10 +848,13 @@ def create_journals_routes(
             else "text/plain; charset=utf-8"
         )
         return FileResponse(
-            path=str(candidate),
+            path=str(path),
             media_type=media_type,
             filename=filename,
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                **_NO_STORE,
+            },
         )
 
     # ------------------------------------------------------------------
@@ -1047,7 +1103,11 @@ def create_journals_routes(
         # The per-book source PICKER lives on the fresh-entry form only; a
         # continued session reuses its stored book scope via the composer dials.
         page_content = JournalsLandingPage(
-            user=user, shelf_books=[], sessions=sessions, workspace=workspace
+            user=user,
+            shelf_books=[],
+            sessions=sessions,
+            workspace=workspace,
+            has_journal_folders=journal_batch.folders_for(user_uid) is not None,
         )
 
         if request.headers.get("HX-Request"):

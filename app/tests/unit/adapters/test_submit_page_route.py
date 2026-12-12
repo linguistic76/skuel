@@ -64,6 +64,7 @@ def _handler(*, groups: list[SimpleNamespace] | None = None, targets=None, exerc
         orchestrator=orchestrator,
         groups_service=groups_service,
         entry_sharing=sharing,
+        journal_batch=SimpleNamespace(),
     )
     return registry["/submissions/submit", "GET"], orchestrator, groups_service, sharing
 

@@ -28,6 +28,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from starlette.exceptions import HTTPException
 
+from core.services.journal import JournalFolders
 from core.utils.result_simplified import Errors, Result
 from tests.fixtures.csrf import attach_csrf
 from tests.helpers.route_collector import RegisteredHandlers, route_collector
@@ -259,24 +260,24 @@ def _text_upload(filename: str, content: bytes) -> Any:
     return UploadFile(file=io.BytesIO(content), filename=filename)
 
 
-def _register(services: Any, vault_root: Any = None, llm_caller: Any = None) -> RegisteredHandlers:
+def _register(services: Any, vault_root: Any, llm_caller: Any = None) -> RegisteredHandlers:
     """Register journals routes against ``services`` → path → handler.
 
     Used by tests that customise a service the route closure captures at
     registration time (e.g. ``batch_transcription``), which the module-level
     ``handlers`` fixture can't do after the fact. Builds a real
-    ``JournalBatchService`` from the CURRENT ``services`` mocks — je_* staging
-    folders resolve under ``vault_root``, the LLM caller is injected directly
-    (``None`` = CORE-tier degradation).
+    ``JournalBatchService`` from the CURRENT ``services`` mocks — the signed-in
+    owner's je_* folders resolve under ``vault_root`` (their personal vault), the
+    LLM caller is injected directly (``None`` = CORE-tier degradation).
     """
     from adapters.inbound.journals_routes import create_journals_routes
-    from core.services.journal import JournalBatchService
+    from tests.helpers.journal_folders import journal_batch_over
 
-    services.journal_batch = JournalBatchService(
+    services.journal_batch = journal_batch_over(
+        vault_root,
         batch_transcription_service=services.batch_transcription,
         llm_caller=llm_caller,
         journal_service=services.journal,
-        vault_root=vault_root,
     )
 
     rt, registered = route_collector()
@@ -735,27 +736,27 @@ class TestJournalExemplarLoading:
     """`je_raw`/`je_pro` are read off disk as few-shot exemplars (ADR-073 §4).
 
     Read-only, in-memory, bounded — never ingested or persisted. Driven on the
-    service directly (``JournalBatchService._load_exemplars``) with the je_*
-    folders rooted under ``tmp_path``.
+    service directly (``JournalBatchService._load_exemplars``) with the owner's
+    je_* folders rooted under ``tmp_path``.
     """
 
     @staticmethod
     def _service(tmp_path: Any, *, make_dirs: bool = True) -> tuple[Any, Any, Any]:
-        from core.services.journal import JournalBatchService
+        from tests.helpers.journal_folders import journal_batch_over
 
         raw = tmp_path / "je_raw"
         pro = tmp_path / "je_pro"
         if make_dirs:
             raw.mkdir()
             pro.mkdir()
-        return JournalBatchService(vault_root=tmp_path), raw, pro
+        return journal_batch_over(tmp_path), raw, pro
 
     def test_matched_pairs_load_by_stem(self, tmp_path: Any) -> None:
         service, raw, pro = self._service(tmp_path)
         (raw / "example.md").write_text("RAW BODY")
         (pro / "example.md").write_text("PRO BODY")
 
-        pairs = service._load_exemplars()
+        pairs = service._load_exemplars(JournalFolders(root=tmp_path))
         assert pairs == [("RAW BODY", "PRO BODY")]
 
     def test_unmatched_files_are_skipped(self, tmp_path: Any) -> None:
@@ -763,11 +764,11 @@ class TestJournalExemplarLoading:
         (raw / "lonely.md").write_text("no partner")  # only in je_raw
         (pro / "orphan.md").write_text("no partner")  # only in je_pro
 
-        assert service._load_exemplars() == []
+        assert service._load_exemplars(JournalFolders(root=tmp_path)) == []
 
     def test_absent_folders_degrade_to_empty(self, tmp_path: Any) -> None:
         service, _raw, _pro = self._service(tmp_path, make_dirs=False)
-        assert service._load_exemplars() == []
+        assert service._load_exemplars(JournalFolders(root=tmp_path)) == []
 
     def test_pair_count_is_capped(self, tmp_path: Any) -> None:
         from core.services.journal.journal_batch_service import EXEMPLAR_MAX_PAIRS
@@ -777,7 +778,7 @@ class TestJournalExemplarLoading:
             (raw / f"e{i}.md").write_text(f"raw {i}")
             (pro / f"e{i}.md").write_text(f"pro {i}")
 
-        assert len(service._load_exemplars()) == EXEMPLAR_MAX_PAIRS
+        assert len(service._load_exemplars(JournalFolders(root=tmp_path))) == EXEMPLAR_MAX_PAIRS
 
     def test_each_side_is_truncated(self, tmp_path: Any) -> None:
         from core.services.journal.journal_batch_service import EXEMPLAR_MAX_CHARS
@@ -786,7 +787,7 @@ class TestJournalExemplarLoading:
         (raw / "big.md").write_text("R" * (EXEMPLAR_MAX_CHARS + 500))
         (pro / "big.md").write_text("P" * (EXEMPLAR_MAX_CHARS + 500))
 
-        (raw_body, pro_body) = service._load_exemplars()[0]
+        (raw_body, pro_body) = service._load_exemplars(JournalFolders(root=tmp_path))[0]
         assert len(raw_body) == EXEMPLAR_MAX_CHARS
         assert len(pro_body) == EXEMPLAR_MAX_CHARS
 
@@ -797,7 +798,9 @@ class TestJournalExemplarLoading:
         (raw / "bad.md").write_bytes(b"\xff\xfe not valid utf-8")
         (pro / "bad.md").write_text("valid partner")
 
-        assert service._load_exemplars() == []  # skipped cleanly, no exception
+        assert (
+            service._load_exemplars(JournalFolders(root=tmp_path)) == []
+        )  # skipped cleanly, no exception
 
     def test_preamble_empty_when_no_pairs(self) -> None:
         from core.services.journal.journal_batch_service import _build_exemplar_preamble
@@ -813,7 +816,7 @@ class TestJournalExemplarLoading:
             "---\npipeline: knowledge\nje_use: understanding\n---\nABOUT ME"
         )
 
-        assert service._load_exemplars() == []
+        assert service._load_exemplars(JournalFolders(root=tmp_path)) == []
 
     def test_garbled_je_use_skips_exemplar_use(self, tmp_path: Any) -> None:
         # Unrecognized je_use is honored in neither direction (fail-closed
@@ -822,7 +825,7 @@ class TestJournalExemplarLoading:
         (raw / "typo.md").write_text("RAW BODY")
         (pro / "typo.md").write_text("---\nje_use: exmplar\n---\nSTYLED")
 
-        assert service._load_exemplars() == []
+        assert service._load_exemplars(JournalFolders(root=tmp_path)) == []
 
     def test_frontmatter_stripped_from_exemplar_text(self, tmp_path: Any) -> None:
         # A consented je_pro file carries YAML frontmatter — consent metadata,
@@ -833,7 +836,7 @@ class TestJournalExemplarLoading:
             "---\ntype: user_entry\npipeline: knowledge\nje_use: both\n---\nSTYLED BODY"
         )
 
-        pairs = service._load_exemplars()
+        pairs = service._load_exemplars(JournalFolders(root=tmp_path))
         assert pairs == [("RAW BODY", "STYLED BODY")]
 
     def test_unterminated_frontmatter_fails_closed(self, tmp_path: Any) -> None:
@@ -852,7 +855,7 @@ class TestJournalExemplarLoading:
         )
         (pro / "big.md").write_text(oversized + "\n---\nSTYLED")
 
-        assert service._load_exemplars() == []
+        assert service._load_exemplars(JournalFolders(root=tmp_path)) == []
 
     def test_frontmatter_headroom_preserves_content_budget(self, tmp_path: Any) -> None:
         # The frontmatter block must not eat into the exemplar's char budget.
@@ -864,7 +867,7 @@ class TestJournalExemplarLoading:
             "---\npipeline: knowledge\n---\n" + "P" * (EXEMPLAR_MAX_CHARS + 500)
         )
 
-        (raw_body, pro_body) = service._load_exemplars()[0]
+        (raw_body, pro_body) = service._load_exemplars(JournalFolders(root=tmp_path))[0]
         assert len(raw_body) == EXEMPLAR_MAX_CHARS
         assert len(pro_body) == EXEMPLAR_MAX_CHARS
         assert pro_body == "P" * EXEMPLAR_MAX_CHARS

@@ -84,6 +84,7 @@ if TYPE_CHECKING:
     from core.orchestrator.user_entry_orchestrator import UserEntryOrchestrator
     from core.ports.query_types import OrganizerResult, ShareTargets
     from core.services.groups.group_service import GroupService
+    from core.services.journal import JournalBatchService
     from core.services.report.entry_report_service import EntryReportService
     from core.services.user_entry.entry_sharing_service import EntrySharingService
     from core.services.user_entry.user_entry_service import UserEntryService
@@ -199,8 +200,7 @@ def create_user_entry_ui_routes(
     entry_report_service: EntryReportService | None = None,
     groups_service: GroupService | None = None,
     entry_sharing: EntrySharingService | None = None,
-    batch_transcription_service: Any | None = None,
-    processing_service: Any | None = None,
+    journal_batch: JournalBatchService | None = None,
     user_service: Any | None = None,
     intelligence_tier: Any | None = None,
 ) -> None:
@@ -217,10 +217,9 @@ def create_user_entry_ui_routes(
             page's "Share with") and the Share panel's candidates
             (``/gradebook/{uid}/share-panel``); without it the owner's page
             renders no Share button and the Submit page offers nobody.
-        batch_transcription_service: Retained for API compatibility (journal upload
-            routes now live in journals_routes.py).
-        processing_service: Retained for API compatibility (journal upload
-            routes now live in journals_routes.py).
+        journal_batch: ``JournalBatchService`` — whether the caller has journal
+            folders decides the ``/submissions/journal`` form's shape (one file,
+            no Upload Folder tab, without them).
         user_service: Resolves the caller's role for the per-user AI tier
             gate (ADR-043) behind the "Request AI feedback" button.
         intelligence_tier: System ``IntelligenceTier``; with ``user_service``
@@ -230,6 +229,8 @@ def create_user_entry_ui_routes(
         raise RuntimeError("UserEntryService is required — check bootstrap wiring")
     if orchestrator is None:
         raise RuntimeError("UserEntryOrchestrator is required — check bootstrap wiring")
+    if journal_batch is None:
+        raise RuntimeError("JournalBatchService is required — check bootstrap wiring")
 
     logger.info("Creating UserEntry UI routes")
 
@@ -423,7 +424,10 @@ def create_user_entry_ui_routes(
                 "New Journal Entry",
                 subtitle="Upload a file to be processed by AI",
             ),
-            render_journal_form(is_founder=is_founder),
+            render_journal_form(
+                is_founder=is_founder,
+                has_journal_folders=journal_batch.folders_for(user_uid) is not None,
+            ),
             journal_script(),
         )
         return render_submissions_sidebar_page(

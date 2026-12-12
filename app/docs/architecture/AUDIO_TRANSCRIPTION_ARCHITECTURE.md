@@ -4,7 +4,7 @@ created: 2026-03-20
 status: current
 category: architecture
 tags: [deepgram, transcription, audio, batch, configuration]
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # Audio Transcription Architecture
@@ -34,7 +34,9 @@ SKUEL's audio transcription converts spoken audio into formatted text via Deepgr
 > **Journal uploads are zero-persistence (ADR-073).** The interactive
 > `/journals/upload` path transcribes via `BatchTranscriptionService.transcribe_one`
 > (single file) or `transcribe_batch` (multi-file/folder) and writes the result to
-> the user's own `je_out/` folder — it does **not** create a `UserEntry` or route
+> the user's own `je_out/` folder — the one in that account's personal vault, found by
+> `JournalBatchService.folders_for` (an account without one keeps single-file uploads,
+> shown on the page with no file written) — it does **not** create a `UserEntry` or route
 > through `UserEntryProcessingService`. The entry-backed flow diagrammed below is the
 > REST-API transcription path, not the journals UI.
 
@@ -196,8 +198,9 @@ BatchTranscriptionService.transcribe_batch()
 - **CLI:** `uv run python scripts/batch_transcribe.py`
 - **API (admin):** `POST /api/journals/batch-transcribe`
 - **API (user):** `POST /api/journals/folder-transcribe` — backend-only; fixed server-side to
-  the personal vault's `je_in` → `je_out` (`JournalBatchService.je_in_dir/je_out_dir`, the
-  canonical je_* staging-folder layout), behind the per-user AI gate
+  the caller's own personal vault's `je_in` → `je_out` (`JournalBatchService.folders_for`, the
+  canonical je_* staging-folder layout), behind the per-user AI gate; an account without
+  journal folders is refused (422) before anything is read
 
 ## Intelligence Features (Prepared, Not Yet Extracted)
 

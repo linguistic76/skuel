@@ -2,7 +2,7 @@
 
 The shared pipeline behind ``POST /journals/upload`` (single + multi-file) and
 ``POST /journals/folder-process``: transcribe audio (Deepgram), compile text
-(LLM / FOUNDER DNWF), and land outputs *flat* in the user's own ``je_out/``
+(LLM / FOUNDER DNWF), and land outputs *flat* in the account's own ``je_out/``
 folder via the doorway rename formula — ``{stem}.txt`` for raw transcripts,
 ``{stem}_out.md`` for compiled output.
 
@@ -12,8 +12,15 @@ and manually decides what (if anything) enters the vault via the doorway
 folders. Filesystem writes are deliberately direct (not VaultBridgePort): the
 je_* staging folders are pipeline workspace, not synced vault content.
 
-The je_* staging folders live under the *personal* vault root
-(``VaultConfig.vault_root``):
+Each account's je_* folders sit at the root of its own personal vault, found by
+``JournalBatchService.folders_for`` through ``VaultRegistry.resolve`` — the one
+resolution every personal-vault reader uses (ADR-070 Decision 5): the install
+owner's ``VAULT_ROOT``, anyone else's ``{SKUEL_USER_VAULTS_ROOT}/{user_uid}/``. An
+account with no vault directory, or whose vault is reached through the local
+agent, has no folders: it uploads one file at a time and the result stays on the
+page (ADR-073 amendment 2026-12-12). SKUEL follows no link in the journal
+folders: a link carries a read or a write somewhere else — out of the vault to
+another account's files, or into a folder the vault sync reads.
 
 - ``je_in/``  — batch input folder scanned by folder-process
 - ``je_out/`` — output staging, excluded from vault sync by the fail-closed
@@ -33,17 +40,19 @@ Instruction files resolve through the journal instruction-loading home:
 from __future__ import annotations
 
 import contextlib
+import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from core.config import get_settings
 from core.constants import PromptInput
 from core.models.enums.pipeline import JeUse, ProcessingMode
 from core.models.type_hints import UserUID
 from core.services.chat import resolve_chat_model
 from core.services.journal.instruction_loader import load_named_instruction
+from core.services.vault.vault_descriptor import VaultKind
+from core.utils.file_replace import replace_text
 from core.utils.frontmatter import parse_frontmatter, split_frontmatter
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
@@ -55,6 +64,7 @@ if TYPE_CHECKING:
     from core.services.transcription.batch_transcription_service import (
         BatchTranscriptionService,
     )
+    from core.services.vault.vault_descriptor import VaultRegistry
 
 logger = get_logger("skuel.services.journal.batch")
 
@@ -75,6 +85,26 @@ COMPILED_SUFFIX = "_out.md"
 # each call site.
 TRANSCRIPTION_UNAVAILABLE_MESSAGE = "Transcription service not available (requires INTELLIGENCE_TIER=full and TRANSCRIPTION_ENABLED)"
 LLM_UNAVAILABLE_MESSAGE = "LLM service not available (requires INTELLIGENCE_TIER=full)"
+
+# Every door that needs the account's journal folders (a several-file upload, a
+# folder run) answers an account without them in these words.
+NO_JOURNAL_FOLDERS_MESSAGE = (
+    "SKUEL has no journal folders it can write to for your account, so it processes "
+    "one uploaded file at a time and shows the result on the page."
+)
+
+# The two file names a journal output can carry (``TRANSCRIPT_SUFFIX`` /
+# ``COMPILED_SUFFIX``) end in one of these.
+_OUTPUT_EXTENSIONS = (".md", ".txt")
+
+
+def links_in_journal_folders_message(names: list[str]) -> str:
+    """The refusal for a run whose folders hold links SKUEL will not follow."""
+    listed = ", ".join(names)
+    return (
+        f"These entries in your journal folders are links: {listed}. SKUEL does not "
+        "follow links there; replace each with the file itself and run again."
+    )
 
 
 # Bound token cost of injected exemplars: at most N pairs, each side truncated.
@@ -113,6 +143,83 @@ def output_extensions_for(processing_mode: ProcessingMode) -> set[str]:
 
 
 @dataclass(frozen=True)
+class JournalFolders:
+    """One account's four journal folders, at the root of its own personal vault.
+
+    Production code gets one only from ``JournalBatchService.folders_for``,
+    which hands out a set only when each folder is a real directory of the
+    vault (or not made yet) and ``je_out`` can be written.
+    """
+
+    root: Path
+
+    @staticmethod
+    def admits(path: Path, folder: Path) -> bool:
+        """Whether ``path`` may be read now: a file directly in ``folder``, neither a link.
+
+        Checked at each read as well as before a run: a folder replaced by a link
+        while a run waits on a paid call would otherwise carry the read somewhere
+        else — into another account's files.
+        """
+        return (
+            not folder.is_symlink()
+            and not path.is_symlink()
+            and path.resolve().parent == folder.resolve()
+        )
+
+    @staticmethod
+    def links_in(directory: Path) -> list[str]:
+        """The names of the entries in ``directory`` that are links."""
+        if not directory.is_dir():
+            return []
+        return sorted(entry.name for entry in directory.iterdir() if entry.is_symlink())
+
+    @property
+    def all(self) -> tuple[Path, Path, Path, Path]:
+        """The four folders: ``je_in``, ``je_out``, ``je_raw``, ``je_pro``."""
+        return (self.je_in, self.je_out, self.je_raw, self.je_pro)
+
+    def unusable(self) -> list[str]:
+        """The folders SKUEL cannot use: a link, a non-directory, an unwritable ``je_out``.
+
+        A folder not made yet is usable — the first write makes it. A folder is
+        a real directory of the vault, never a link: a link would carry reads and
+        writes somewhere else, inside the vault (an output landing in a synced
+        folder) or out of it (another account's files).
+        """
+        names = [
+            folder.name
+            for folder in self.all
+            if folder.is_symlink() or (folder.exists() and not folder.is_dir())
+        ]
+        # Creating a file needs write and search permission on its directory.
+        writable_at = self.je_out if self.je_out.is_dir() else self.root
+        if "je_out" not in names and not os.access(writable_at, os.W_OK | os.X_OK):
+            names.append("je_out")
+        return names
+
+    @property
+    def je_in(self) -> Path:
+        """Batch input folder scanned by folder-process."""
+        return self.root / "je_in"
+
+    @property
+    def je_out(self) -> Path:
+        """Flat output folder — never synced, never ingested."""
+        return self.root / "je_out"
+
+    @property
+    def je_raw(self) -> Path:
+        """Raw half of the account's own example pairs."""
+        return self.root / "je_raw"
+
+    @property
+    def je_pro(self) -> Path:
+        """Processed half of the account's own example pairs."""
+        return self.root / "je_pro"
+
+
+@dataclass(frozen=True)
 class BatchRunReport:
     """Outcome of a batch run — routes render it as their status fragment.
 
@@ -141,53 +248,87 @@ def _build_exemplar_preamble(pairs: list[tuple[str, str]]) -> str:
 
 
 class JournalBatchService:
-    """Zero-persistence batch pipeline over the je_* staging folders.
+    """Zero-persistence batch pipeline over each account's own je_* folders.
 
-    Every dependency is optional so the service exists at every intelligence
-    tier: a missing transcription service or LLM caller degrades each mode to
-    its tier-error message (never a crash). ``vault_root`` overrides the je_*
-    folder root for tests; ``None`` (production) resolves lazily through
-    ``get_settings()`` so the service tracks ``VAULT_ROOT``.
+    The vault registry is required: it is the one place an account's folders are
+    found. Every other dependency is optional so the service exists at every
+    intelligence tier: a missing transcription service or LLM caller degrades
+    each mode to its tier-error message (never a crash).
     """
 
     def __init__(
         self,
         *,
+        vault_registry: VaultRegistry,
         batch_transcription_service: BatchTranscriptionService | None = None,
         llm_caller: UnifiedLLMCaller | None = None,
         journal_service: JournalService | None = None,
-        vault_root: Path | None = None,
     ) -> None:
+        self._vault_registry = vault_registry
         self.batch_transcription_service = batch_transcription_service
         self.llm_caller = llm_caller
         self.journal_service = journal_service
-        self._vault_root = vault_root
         self.logger = logger
 
     # ------------------------------------------------------------------
-    # Staging folders
+    # The account's folders
     # ------------------------------------------------------------------
 
-    def _vault(self) -> Path:
-        return self._vault_root or get_settings().vault.vault_path
+    def folders_for(self, user_uid: UserUID) -> JournalFolders | None:
+        """The account's own journal folders, or ``None`` when SKUEL has none to write to.
 
-    @property
-    def je_in_dir(self) -> Path:
-        """Batch input folder scanned by folder-process."""
-        return self._vault() / "je_in"
+        They sit at the root of the account's personal vault as
+        ``VaultRegistry.resolve`` finds it. ``None`` when that vault is not a
+        directory on this server (no member vault, or an absent ``VAULT_ROOT``),
+        when one of the four folders is a link or not a directory, or ``je_out``
+        cannot be written (``JournalFolders.unusable``), and when the vault is
+        reached through the local agent: that root is the server's mirror of
+        the device, and the agent never carries ``je_in``/``je_out``/``je_raw``
+        across (ADR-075), so a file written to the mirror's ``je_out`` would reach
+        no one's Obsidian and nothing would ever remove it. Such an account
+        uploads one file at a time and keeps the result on the page.
+        """
+        resolved = self._vault_registry.resolve(VaultKind.PERSONAL, user_uid)
+        if resolved.is_error:
+            return None
+        descriptor = resolved.value
+        if descriptor.mirror_pull is not None or not descriptor.root.is_dir():
+            return None
+        folders = JournalFolders(root=descriptor.root)
+        unusable = folders.unusable()
+        if unusable:
+            self.logger.warning("Journal folders unusable for %s: %s", user_uid, unusable)
+            return None
+        return folders
 
-    @property
-    def je_out_dir(self) -> Path:
-        """Flat output staging folder — never synced, never ingested."""
-        return self._vault() / "je_out"
+    def links_in_the_way(self, folders: JournalFolders, input_dir: Path) -> list[str]:
+        """The links a batch over ``input_dir`` would follow: its inputs' and ``je_out``'s.
 
-    @property
-    def _je_raw_dir(self) -> Path:
-        return self._vault() / "je_raw"
+        A run reads every entry of ``input_dir`` (``je_in``, or a temporary
+        directory of uploads) and writes into ``je_out``; a link among either
+        would carry the read or the write somewhere else.
+        """
+        return folders.links_in(input_dir) + folders.links_in(folders.je_out)
 
-    @property
-    def _je_pro_dir(self) -> Path:
-        return self._vault() / "je_pro"
+    def output_file(self, user_uid: UserUID, filename: str) -> Path | None:
+        """The output called ``filename`` in the account's own ``je_out/``, or ``None``.
+
+        ``None`` alike for a name that is not a plain ``.md``/``.txt`` file name,
+        a file that is not in the caller's own ``je_out/`` (another account's
+        included), and an account with no folders — one answer, so a download
+        cannot tell another account's file from one that never existed.
+        """
+        folders = self.folders_for(user_uid)
+        if folders is None:
+            return None
+        if "/" in filename or "\\" in filename or ".." in filename:
+            return None
+        if not filename.endswith(_OUTPUT_EXTENSIONS):
+            return None
+        candidate = folders.je_out / filename
+        if candidate.is_symlink() or not candidate.is_file():
+            return None
+        return candidate
 
     # ------------------------------------------------------------------
     # Availability (tier preflights)
@@ -227,17 +368,25 @@ class JournalBatchService:
             return None
         return load_named_instruction(instruction_filename)
 
-    def write_output(self, stem: str, suffix: str, content: str) -> str:
-        """Write processed content *flat* to ``je_out/`` and return the filename.
+    def write_output(self, folders: JournalFolders, stem: str, suffix: str, content: str) -> str:
+        """Write processed content *flat* to the account's ``je_out/`` and return the filename.
 
         The doorway rename formula is ``{stem}{suffix}`` (``.txt`` for raw
         transcripts, ``_out.md`` for compiled output) — one scheme across every
         entry point. ``Path(stem).name`` strips any path components from an
         untrusted upload filename.
+
+        Raises ``OSError`` when ``je_out`` is no longer a real directory of the
+        vault or the write fails; nothing is left at the output's name then.
         """
-        self.je_out_dir.mkdir(parents=True, exist_ok=True)
+        folders.je_out.mkdir(parents=True, exist_ok=True)
+        # Checked again at the write: the folder may have changed since the
+        # account's folders were found, and a paid result waited in between.
+        if folders.je_out.is_symlink() or not folders.je_out.is_dir():
+            raise OSError(f"{folders.je_out} is not a directory of the vault")
         filename = f"{Path(stem).name}{suffix}"
-        (self.je_out_dir / filename).write_text(content, encoding="utf-8")
+        # A link at the output's name is replaced, never written through.
+        replace_text(folders.je_out / filename, content)
         return filename
 
     async def transcribe_upload(self, file_content: bytes, suffix: str) -> Result[str]:
@@ -269,28 +418,32 @@ class JournalBatchService:
         *,
         user_uid: UserUID,
         is_founder: bool,
+        folders: JournalFolders | None,
         summon_canon: bool = False,
         summon_vault: bool = False,
     ) -> Result[str]:
         """Compile raw text to processed output — statelessly. Returns ``Result[str]``.
 
         FOUNDER runs the full DNWF compile (``run_compiled``); everyone else runs
-        a single LLM pass over the text with the supplied instructions. Neither
-        path touches Neo4j. ``summon_canon`` / ``summon_vault`` reach the FOUNDER
+        a single LLM pass over the text with the supplied instructions, shaped by
+        the example pairs in ``folders`` (none when ``None``). Neither path
+        touches Neo4j. ``summon_canon`` / ``summon_vault`` reach the FOUNDER
         compile only (ungrounded single passes have no stages to infuse).
         """
         if is_founder and self.journal_service is not None:
             return await self.journal_service.run_compiled(
                 text, user_uid, summon_canon=summon_canon, summon_vault=summon_vault
             )
-        return await self._call_llm_with_instructions(text, instructions)
+        return await self._call_llm_with_instructions(text, instructions, folders)
 
-    async def _call_llm_with_instructions(self, text: str, instructions: str | None) -> Result[str]:
+    async def _call_llm_with_instructions(
+        self, text: str, instructions: str | None, folders: JournalFolders | None
+    ) -> Result[str]:
         """Call the LLM directly on raw text (no database records).
 
-        When curated ``je_raw``/``je_pro`` example pairs are present, they are
-        injected as few-shot style exemplars (ADR-073 §4) — read-only,
-        zero-persistence.
+        When the account's own ``je_raw``/``je_pro`` example pairs are present,
+        they are injected as few-shot style exemplars (ADR-073 §4) — read-only,
+        zero-persistence. An account without folders gets the no-exemplar prompt.
         """
         if self.llm_caller is None:
             return Result.fail(
@@ -302,7 +455,7 @@ class JournalBatchService:
         # DNWF batch compile has no picker → the app-safe default via the shared
         # switcher seam (converges with JournalService; no implicit Claude default).
         model = resolve_chat_model(None, self.llm_caller)
-        preamble = _build_exemplar_preamble(self._load_exemplars())
+        preamble = _build_exemplar_preamble(self._load_exemplars(folders))
         if instructions:
             instructions = truncate_to_budget(instructions, PromptInput.DOCUMENT_MAX_CHARS)
         text = truncate_to_budget(text, PromptInput.DOCUMENT_MAX_CHARS)
@@ -315,8 +468,11 @@ class JournalBatchService:
         except Exception as e:  # safety-net: LLM call errors in folder-batch context
             return Result.fail(Errors.integration(service="llm", message=f"LLM failed: {e}"))
 
-    def _load_exemplars(self) -> list[tuple[str, str]]:
-        """Read matched ``je_raw``↔``je_pro`` example pairs from disk (ADR-073 §4).
+    def _load_exemplars(self, folders: JournalFolders | None) -> list[tuple[str, str]]:
+        """Read the account's matched ``je_raw``↔``je_pro`` example pairs from disk (ADR-073 §4).
+
+        Only the account's own folders are read: one account's pairs never shape
+        another's prompt. ``folders`` of ``None`` yields ``[]``.
 
         Pairs are matched by filename **stem**: a ``je_raw`` text file pairs with
         the ``je_pro`` text file sharing its stem. Unmatched files are skipped.
@@ -379,8 +535,20 @@ class JournalBatchService:
             frontmatter, body = parsed.value
             return frontmatter, body[:EXEMPLAR_MAX_CHARS]
 
-        raw_by_stem = _text_files(self._je_raw_dir)
-        pro_by_stem = _text_files(self._je_pro_dir)
+        if folders is None:
+            return []
+        # A link is never read as an example, and the folders are checked again
+        # here: a compile can run long after the folders were found.
+        raw_by_stem = {
+            s: p
+            for s, p in _text_files(folders.je_raw).items()
+            if folders.admits(p, folders.je_raw)
+        }
+        pro_by_stem = {
+            s: p
+            for s, p in _text_files(folders.je_pro).items()
+            if folders.admits(p, folders.je_pro)
+        }
         pairs: list[tuple[str, str]] = []
         for stem in sorted(raw_by_stem.keys() & pro_by_stem.keys()):
             if len(pairs) >= EXEMPLAR_MAX_PAIRS:
@@ -405,18 +573,20 @@ class JournalBatchService:
 
     async def run_batch_over_dir(  # skuel-lint: disable=SKUEL005 -- total function: every failure is a user-renderable BatchRunReport line, not an error channel
         self,
+        folders: JournalFolders,
         input_dir: Path,
         processing_mode: ProcessingMode,
         instructions: str | None,
         *,
         skip_existing: bool = True,
     ) -> BatchRunReport:
-        """Run a batch pipeline over every file in ``input_dir`` → ``je_out/``.
+        """Run a batch pipeline over every file in ``input_dir`` → the account's ``je_out/``.
 
         The shared, zero-persistence engine behind both folder-process (scans
-        ``je_in/``) and multi-file upload (scans a temp dir of uploads). Pure
-        filesystem: outputs land in ``je_out/`` via the rename formula, nothing
-        is written to Neo4j.
+        the account's ``je_in/``) and multi-file upload (scans a temp dir of
+        uploads). Pure filesystem: outputs land in ``folders.je_out`` via the
+        rename formula, shaped by the account's own example pairs; nothing is
+        written to Neo4j.
 
         ``skip_existing`` controls transcription reuse: ``True`` (folder-process)
         keeps idempotent rerun semantics — a file whose ``je_out/{stem}.txt``
@@ -424,8 +594,12 @@ class JournalBatchService:
         transcription, since an upload is new content that must not be shadowed
         by a stale same-stem transcript.
         """
+        links = self.links_in_the_way(folders, input_dir)
+        if links:
+            return BatchRunReport(ok=False, message=links_in_journal_folders_message(links))
+
         if processing_mode == ProcessingMode.INSTRUCTIONS_ONLY:
-            return await self._run_instructions_batch(input_dir, instructions)
+            return await self._run_instructions_batch(folders, input_dir, instructions)
 
         if processing_mode not in (
             ProcessingMode.TRANSCRIBE_ONLY,
@@ -439,13 +613,14 @@ class JournalBatchService:
 
         # transcribe_batch writes .txt outputs into je_out/ itself (outside
         # write_output), so the folder must exist before the batch starts.
-        self.je_out_dir.mkdir(parents=True, exist_ok=True)
+        folders.je_out.mkdir(parents=True, exist_ok=True)
         return await self._run_transcription_batch(
-            input_dir, processing_mode, instructions, skip_existing=skip_existing
+            folders, input_dir, processing_mode, instructions, skip_existing=skip_existing
         )
 
     async def _run_transcription_batch(
         self,
+        folders: JournalFolders,
         input_dir: Path,
         processing_mode: ProcessingMode,
         instructions: str | None,
@@ -473,7 +648,7 @@ class JournalBatchService:
             skip_existing if processing_mode == ProcessingMode.TRANSCRIBE_ONLY else False
         )
         transcribe_result = await self.batch_transcription_service.transcribe_batch(
-            input_dir, self.je_out_dir, skip_existing=effective_skip
+            input_dir, folders.je_out, skip_existing=effective_skip
         )
         if transcribe_result.is_error:
             return BatchRunReport(ok=False, message=str(transcribe_result.error))
@@ -502,16 +677,20 @@ class JournalBatchService:
         llm_ok = 0
         llm_fail = 0
         for stem in structurable_stems:
-            txt_path = self.je_out_dir / f"{stem}{TRANSCRIPT_SUFFIX}"
+            txt_path = folders.je_out / f"{stem}{TRANSCRIPT_SUFFIX}"
             if not txt_path.exists():
                 continue
+            if not folders.admits(txt_path, folders.je_out):
+                self.logger.warning(f"Transcript not read for {stem}: je_out holds a link")
+                llm_fail += 1
+                continue
             text = txt_path.read_text(encoding="utf-8")
-            llm_result = await self._call_llm_with_instructions(text, instructions)
+            llm_result = await self._call_llm_with_instructions(text, instructions, folders)
             if llm_result.is_error:
                 self.logger.error(f"LLM failed for {stem}: {llm_result.error}")
                 llm_fail += 1
             else:
-                self.write_output(stem, COMPILED_SUFFIX, llm_result.value)
+                self.write_output(folders, stem, COMPILED_SUFFIX, llm_result.value)
                 llm_ok += 1
         msg = (
             f"{r.succeeded} transcribed, {llm_ok} structured, "
@@ -522,7 +701,7 @@ class JournalBatchService:
         return BatchRunReport(ok=llm_ok > 0, message=msg)
 
     async def _run_instructions_batch(
-        self, input_dir: Path, instructions: str | None
+        self, folders: JournalFolders, input_dir: Path, instructions: str | None
     ) -> BatchRunReport:
         """instructions_only: LLM-compile every text file in ``input_dir``."""
         if self.llm_caller is None:
@@ -537,17 +716,21 @@ class JournalBatchService:
         ok = 0
         fail = 0
         for text_file in text_files:
+            if not folders.admits(text_file, input_dir):
+                self.logger.warning(f"Input not read for {text_file.name}: its folder holds a link")
+                fail += 1
+                continue
             try:
                 text = text_file.read_text(encoding="utf-8")
             except Exception:  # safety-net: per-file read error
                 fail += 1
                 continue
-            llm_result = await self._call_llm_with_instructions(text, instructions)
+            llm_result = await self._call_llm_with_instructions(text, instructions, folders)
             if llm_result.is_error:
                 self.logger.error(f"LLM failed for {text_file.name}: {llm_result.error}")
                 fail += 1
             else:
-                self.write_output(text_file.stem, COMPILED_SUFFIX, llm_result.value)
+                self.write_output(folders, text_file.stem, COMPILED_SUFFIX, llm_result.value)
                 ok += 1
         msg = f"{ok} processed, {fail} failed — results in je_out/"
         return BatchRunReport(ok=ok > 0, message=msg)

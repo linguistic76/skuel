@@ -1092,18 +1092,6 @@ async def compose_services(
             )
             logger.info("✅ JournalService created")
 
-        # JournalBatchService: the zero-persistence je_in/upload → je_out batch
-        # pipeline (ADR-073). Tier-independent — created in CORE too, where each
-        # mode degrades to its tier-error message (no Deepgram / no LLM).
-        from core.services.journal import JournalBatchService
-
-        journal_batch_service = JournalBatchService(
-            batch_transcription_service=batch_transcription,
-            llm_caller=llm_caller,
-            journal_service=journal_service,
-        )
-        logger.info("✅ JournalBatchService created (je_in/upload → je_out pipeline)")
-
         # DSL activity extractor (ADR-069 — Pipeline.EXTRACT_ACTIVITIES).
         # Domain facades are the create surfaces; calendar, lifepath and finance
         # have no create-capable service (finance: ADR-052), so those inject
@@ -1288,6 +1276,21 @@ async def compose_services(
         # entities is resolved from the vault a file lives in (by-path), identical
         # across every ingest surface.
         unified_ingestion.vault_registry = vault_registry
+
+        # JournalBatchService: the zero-persistence je_in/upload → je_out batch
+        # pipeline (ADR-073). Tier-independent — created in CORE too, where each
+        # mode degrades to its tier-error message (no Deepgram / no LLM). Each
+        # account's je_* folders are found through the same registry as its
+        # personal vault (ADR-070 Decision 5), so it is built after it.
+        from core.services.journal import JournalBatchService
+
+        journal_batch_service = JournalBatchService(
+            vault_registry=vault_registry,
+            batch_transcription_service=batch_transcription,
+            llm_caller=llm_caller,
+            journal_service=journal_service,
+        )
+        logger.info("✅ JournalBatchService created (je_in/upload → je_out pipeline, per account)")
         vault_reconciler = VaultReconciler(
             registry=vault_registry,
             unified_ingestion=unified_ingestion,

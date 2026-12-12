@@ -43,7 +43,11 @@ def handler():
     rt, registry = route_collector()
     sharing = SimpleNamespace(candidates=AsyncMock(return_value=Result.ok(_CANDIDATES)))
     create_user_entry_ui_routes(
-        rt, SimpleNamespace(), orchestrator=SimpleNamespace(), entry_sharing=sharing
+        rt,
+        SimpleNamespace(),
+        orchestrator=SimpleNamespace(),
+        entry_sharing=sharing,
+        journal_batch=SimpleNamespace(),
     )
     return registry["/gradebook/{uid}/share-panel", "GET"]
 

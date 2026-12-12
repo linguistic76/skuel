@@ -24,11 +24,11 @@ from adapters.inbound.rate_limit import llm_quota_allowed, reset_buckets_for_tes
 from core.config.intelligence_tier import IntelligenceTier
 from core.constants import LLMQuota
 from core.models.enums import UserRole
+from core.models.type_hints import UserUID
 from core.utils.result_simplified import Result
+from tests.helpers.journal_folders import journal_batch_over
 
 _USER_UID = "user_admin"
-_JE_IN = Path("/srv/vault/je_in")
-_JE_OUT = Path("/srv/vault/je_out")
 
 
 def _fake_auth(request: object) -> str:
@@ -73,6 +73,7 @@ class _Harness:
 
 def _make_harness(
     monkeypatch: pytest.MonkeyPatch,
+    vault: Path,
     *,
     authenticated: bool = True,
     role: UserRole = UserRole.ADMIN,
@@ -88,9 +89,8 @@ def _make_harness(
     )
     batch_service.transcribe_batch = AsyncMock(return_value=Result.ok(_batch_result()))
 
-    journal_batch = MagicMock()
-    journal_batch.je_in_dir = _JE_IN
-    journal_batch.je_out_dir = _JE_OUT
+    # The caller's own folders are the service's answer; the route only reads them.
+    journal_batch = journal_batch_over(vault, owner=UserUID(_USER_UID))
 
     user_service = MagicMock()
     user_service.get_user = AsyncMock(return_value=Result.ok(_caller(role)))
@@ -118,16 +118,20 @@ def _post_json(client: TestClient, path: str, json: dict[str, object] | None = N
 
 
 class TestAdminGate:
-    def test_batch_transcribe_unauthenticated_is_401(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        harness = _make_harness(monkeypatch, authenticated=False)
+    def test_batch_transcribe_unauthenticated_is_401(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path, authenticated=False)
 
         response = _post_json(harness.client, "/api/journals/batch-transcribe", {})
 
         assert response.status_code == 401
         harness.batch.transcribe_batch.assert_not_awaited()
 
-    def test_batch_transcribe_as_member_is_403(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        harness = _make_harness(monkeypatch, role=UserRole.MEMBER)
+    def test_batch_transcribe_as_member_is_403(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
 
         response = _post_json(harness.client, "/api/journals/batch-transcribe", {})
 
@@ -136,8 +140,10 @@ class TestAdminGate:
 
 
 class TestCsrfEnforcement:
-    def test_folder_transcribe_without_csrf_is_403(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        harness = _make_harness(monkeypatch)
+    def test_folder_transcribe_without_csrf_is_403(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path)
 
         response = harness.client.post("/api/journals/folder-transcribe", json={})
 
@@ -149,8 +155,8 @@ class TestFolderTranscribeTierGate:
     """Per-user AI gate (ADR-043): transcription spends Deepgram money, so
     effective-CORE (REGISTERED) users are denied before any work happens."""
 
-    def test_registered_user_is_403(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        harness = _make_harness(monkeypatch, role=UserRole.REGISTERED)
+    def test_registered_user_is_403(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.REGISTERED)
 
         response = _post_json(harness.client, "/api/journals/folder-transcribe", {})
 
@@ -158,17 +164,19 @@ class TestFolderTranscribeTierGate:
         harness.batch.transcribe_batch.assert_not_awaited()
         harness.batch.preview.assert_not_called()
 
-    def test_missing_tier_fails_secure(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_missing_tier_fails_secure(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
         # No system tier wired → the gate cannot be evaluated → deny, not allow.
-        harness = _make_harness(monkeypatch, role=UserRole.MEMBER, intelligence_tier=None)
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER, intelligence_tier=None)
 
         response = _post_json(harness.client, "/api/journals/folder-transcribe", {})
 
         assert response.status_code == 403
         harness.batch.transcribe_batch.assert_not_awaited()
 
-    def test_member_passes(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        harness = _make_harness(monkeypatch, role=UserRole.MEMBER)
+    def test_member_passes(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
 
         response = _post_json(harness.client, "/api/journals/folder-transcribe", {})
 
@@ -177,11 +185,13 @@ class TestFolderTranscribeTierGate:
 
 
 class TestFolderTranscribePathPinning:
-    def test_client_supplied_paths_are_ignored(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_client_supplied_paths_are_ignored(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
         # Codex P1: accepting client paths would let any authenticated user
         # read/write arbitrary server directories. The je_* staging dirs are
         # fixed server-side.
-        harness = _make_harness(monkeypatch, role=UserRole.MEMBER)
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
 
         response = _post_json(
             harness.client,
@@ -191,11 +201,13 @@ class TestFolderTranscribePathPinning:
 
         assert response.status_code == 200
         harness.batch.transcribe_batch.assert_awaited_once_with(
-            input_dir=_JE_IN, output_dir=_JE_OUT, skip_existing=False
+            input_dir=tmp_path / "je_in", output_dir=tmp_path / "je_out", skip_existing=False
         )
 
-    def test_preview_only_never_transcribes(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        harness = _make_harness(monkeypatch, role=UserRole.MEMBER)
+    def test_preview_only_never_transcribes(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
 
         response = _post_json(
             harness.client, "/api/journals/folder-transcribe", {"preview_only": True}
@@ -203,7 +215,7 @@ class TestFolderTranscribePathPinning:
 
         assert response.status_code == 200
         assert response.json()["preview"] is True
-        harness.batch.preview.assert_called_once_with(_JE_IN, _JE_OUT)
+        harness.batch.preview.assert_called_once_with(tmp_path / "je_in", tmp_path / "je_out")
         harness.batch.transcribe_batch.assert_not_awaited()
 
 
@@ -214,8 +226,10 @@ class TestFolderTranscribeQuotaGate:
         for _ in range(LLMQuota.DAILY_LIMIT):
             assert llm_quota_allowed(_USER_UID)
 
-    def test_member_over_quota_is_403(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        harness = _make_harness(monkeypatch, role=UserRole.MEMBER)
+    def test_member_over_quota_is_403(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
         self._exhaust_quota()
 
         response = _post_json(harness.client, "/api/journals/folder-transcribe", {})
@@ -223,9 +237,11 @@ class TestFolderTranscribeQuotaGate:
         assert response.status_code == 403
         harness.batch.transcribe_batch.assert_not_awaited()
 
-    def test_preview_at_quota_still_works(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_preview_at_quota_still_works(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
         # Preview spends no Deepgram money, so it neither burns nor requires quota.
-        harness = _make_harness(monkeypatch, role=UserRole.MEMBER)
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
         self._exhaust_quota()
 
         response = _post_json(
@@ -236,8 +252,10 @@ class TestFolderTranscribeQuotaGate:
         assert response.json()["preview"] is True
         harness.batch.transcribe_batch.assert_not_awaited()
 
-    def test_real_run_records_one_unit(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        harness = _make_harness(monkeypatch, role=UserRole.MEMBER)
+    def test_real_run_records_one_unit(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
 
         response = _post_json(harness.client, "/api/journals/folder-transcribe", {})
 
@@ -250,8 +268,10 @@ class TestFolderTranscribeQuotaGate:
 
 
 class TestAdminBatchTranscribe:
-    def test_defaults_applied_and_batch_awaited(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        harness = _make_harness(monkeypatch)
+    def test_defaults_applied_and_batch_awaited(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path)
 
         response = _post_json(harness.client, "/api/journals/batch-transcribe", {})
 

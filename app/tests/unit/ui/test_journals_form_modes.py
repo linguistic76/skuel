@@ -35,21 +35,27 @@ class TestModeConfigCoverage:
 
 
 @pytest.mark.parametrize("render", [render_upload_form, render_right_panel])
+@pytest.mark.parametrize("has_journal_folders", [True, False])
 class TestRenderedForm:
     """Both forms — the full ``/submissions/journal`` one and the compact
-    ``/journals`` right panel — carry the same wire contract."""
+    ``/journals`` right panel — carry the same wire contract, with and without
+    the caller's journal folders."""
 
-    def test_emits_every_mode_value(self, render: object) -> None:
-        html = to_xml(render(is_founder=True))  # type: ignore[operator]
+    def test_emits_every_mode_value(self, render: object, has_journal_folders: bool) -> None:
+        html = to_xml(render(is_founder=True, has_journal_folders=has_journal_folders))  # type: ignore[operator]
         for mode in ProcessingMode:
             assert f"processingMode === '{mode.value}'" in html
 
-    def test_alpine_default_matches_enum_default(self, render: object) -> None:
+    def test_alpine_default_matches_enum_default(
+        self, render: object, has_journal_folders: bool
+    ) -> None:
         # The JS literal and ProcessingMode.default() must not drift: the server
         # treats an absent field as default(), so the client must preselect it.
-        html = to_xml(render(is_founder=True))  # type: ignore[operator]
+        html = to_xml(render(is_founder=True, has_journal_folders=has_journal_folders))  # type: ignore[operator]
         assert f"processingMode: '{ProcessingMode.default().value}'" in html
 
-    def test_posts_the_mode_as_a_hidden_field(self, render: object) -> None:
-        html = to_xml(render(is_founder=True))  # type: ignore[operator]
+    def test_posts_the_mode_as_a_hidden_field(
+        self, render: object, has_journal_folders: bool
+    ) -> None:
+        html = to_xml(render(is_founder=True, has_journal_folders=has_journal_folders))  # type: ignore[operator]
         assert 'name="processing_mode"' in html

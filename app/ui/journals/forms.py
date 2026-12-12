@@ -3,18 +3,30 @@
 Layout: Processing → Source → Browse area → Process footer.
 Replaces: drag-and-drop zone (removed by design), MODE selector (removed by design),
 "Watch folder" renamed to "Upload Folder" (now client-side upload, not server folder).
+
+An account without journal folders (``JournalBatchService.folders_for`` is ``None``
+— no personal vault, or one reached through the local agent) gets a one-file
+picker and no Upload Folder tab: the server refuses a batch for it, so the page
+offers none (ADR-073 amendment 2026-12-12).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from fasthtml.common import FT, Div, Form, Input, Label, P, Script, Span
 from fasthtml.common import Button as RawButton
-from fasthtml.common import Div, Form, Input, Label, P, Script, Span
 
 from core.models.enums.pipeline import ProcessingMode
 from ui.components import Icon
 from ui.primitives import dropdown_menu, primary_btn, section_label
+
+# Shown in place of the Upload files / Upload Folder tabs to an account without
+# journal folders — the page-side half of NO_JOURNAL_FOLDERS_MESSAGE.
+ONE_FILE_NOTE = (
+    "One file at a time: SKUEL has no journal folders it can write to for your "
+    "account, so the result shows on this page instead of being saved as a file."
+)
 
 # Keyed by the enum so a new ProcessingMode member cannot ship without a card
 # here (enforced by tests/unit/ui/test_journals_form_modes.py).
@@ -171,12 +183,62 @@ def _build_source_section() -> Any:
     )
 
 
+def _build_one_file_note(*, compact: bool = False) -> FT:
+    """The Source section for an account without journal folders: one line, no tabs."""
+    return Div(
+        section_label("Source"),
+        P(
+            ONE_FILE_NOTE,
+            cls="text-sm text-muted-foreground" if compact else "text-15 text-muted-foreground",
+        ),
+        cls="mb-4",
+    )
+
+
+def _file_inputs(*, has_journal_folders: bool) -> list[FT]:
+    """The hidden pickers the Browse button opens: files (and a folder, with folders).
+
+    Without journal folders the file picker takes one file and there is no
+    folder picker — the server refuses a batch for such an account.
+    """
+    file_input = Input(
+        type="file",
+        name="file",
+        id="file-input",
+        multiple=has_journal_folders,
+        accept="audio/*,text/*,.pdf,.doc,.docx,image/*,video/*",
+        cls="hidden",
+        **{
+            "x-show": "source === 'files'",
+            ":disabled": "source !== 'files'",  # boundary: fasthtml-elements
+            "x-on:change": "handleFileSelect($event)",  # boundary: fasthtml-elements
+        },
+    )
+    if not has_journal_folders:
+        return [file_input]
+    # Folder picker — webkitdirectory for local folder upload
+    folder_input = Input(
+        type="file",
+        name="file",
+        id="folder-input",
+        multiple=True,
+        webkitdirectory="",
+        cls="hidden",
+        **{
+            "x-show": "source === 'folder'",
+            ":disabled": "source !== 'folder'",  # boundary: fasthtml-elements
+            "x-on:change": "handleFileSelect($event)",  # boundary: fasthtml-elements
+        },
+    )
+    return [file_input, folder_input]
+
+
 # ---------------------------------------------------------------------------
 # Browse area
 # ---------------------------------------------------------------------------
 
 
-def _build_browse_area() -> Any:
+def _build_browse_area(*, has_journal_folders: bool) -> FT:
     """Centered browse badge + browse button + helper text (no drag-and-drop)."""
     return Div(
         Div(
@@ -202,7 +264,16 @@ def _build_browse_area() -> Any:
             RawButton(
                 Icon("folder-open", cls="w-[19px] h-[19px]"),
                 Span("Browse "),
-                Span("", **{"x-text": "source === 'folder' ? 'folder' : 'files'"}),
+                Span(
+                    "",
+                    **{
+                        "x-text": (
+                            "source === 'folder' ? 'folder' : 'files'"
+                            if has_journal_folders
+                            else "'file'"
+                        )
+                    },
+                ),
                 type="button",
                 cls=(
                     "inline-flex items-center gap-2.5 px-7 py-3.5 rounded-[11px] "
@@ -295,13 +366,17 @@ def _build_vault_toggle(*, compact: bool = False) -> Any:
 # ---------------------------------------------------------------------------
 
 
-def render_upload_form(exercises: list[Any] | None = None, *, is_founder: bool = False) -> Any:
+def render_upload_form(
+    exercises: list[Any] | None = None, *, is_founder: bool = False, has_journal_folders: bool
+) -> Any:
     """Render journal capture form — Processing → Source → Browse → Process.
 
     Args:
         exercises: Unused — kept for call-site compatibility.
         is_founder: Whether the caller is a FOUNDER — gates the canon "summon"
             checkbox (file-path parity with the interactive stage dial).
+        has_journal_folders: Whether the caller has journal folders. Without,
+            the form takes one file and offers no Upload Folder tab.
     """
     alpine_data = """{
         source: 'files',
@@ -337,37 +412,10 @@ def render_upload_form(exercises: list[Any] | None = None, *, is_founder: bool =
                 ),
                 Input(type="hidden", name="instruction_filename", value=""),
                 Input(type="hidden", name="instruction_content", value=""),
-                # File picker — standard multi-file
-                Input(
-                    type="file",
-                    name="file",
-                    id="file-input",
-                    multiple=True,
-                    accept="audio/*,text/*,.pdf,.doc,.docx,image/*,video/*",
-                    cls="hidden",
-                    **{
-                        "x-show": "source === 'files'",
-                        ":disabled": "source !== 'files'",  # boundary: fasthtml-elements
-                        "x-on:change": "handleFileSelect($event)",  # boundary: fasthtml-elements
-                    },
-                ),
-                # Folder picker — webkitdirectory for local folder upload
-                Input(
-                    type="file",
-                    name="file",
-                    id="folder-input",
-                    multiple=True,
-                    webkitdirectory="",
-                    cls="hidden",
-                    **{
-                        "x-show": "source === 'folder'",
-                        ":disabled": "source !== 'folder'",  # boundary: fasthtml-elements
-                        "x-on:change": "handleFileSelect($event)",  # boundary: fasthtml-elements
-                    },
-                ),
+                *_file_inputs(has_journal_folders=has_journal_folders),
                 _build_processing_section(),
-                _build_source_section(),
-                _build_browse_area(),
+                _build_source_section() if has_journal_folders else _build_one_file_note(),
+                _build_browse_area(has_journal_folders=has_journal_folders),
                 *([_build_canon_toggle(), _build_vault_toggle()] if is_founder else []),
                 _build_footer(),
                 hx_post="/journals/upload",
@@ -516,7 +564,7 @@ def _build_compact_source_section() -> Any:
     )
 
 
-def _build_compact_browse_area() -> Any:
+def _build_compact_browse_area(*, has_journal_folders: bool) -> FT:
     """Compact browse area for the right panel."""
     return Div(
         Div(
@@ -540,7 +588,16 @@ def _build_compact_browse_area() -> Any:
             RawButton(
                 Icon("folder-open", cls="w-4 h-4"),
                 Span("Browse "),
-                Span("", **{"x-text": "source === 'folder' ? 'folder' : 'files'"}),
+                Span(
+                    "",
+                    **{
+                        "x-text": (
+                            "source === 'folder' ? 'folder' : 'files'"
+                            if has_journal_folders
+                            else "'file'"
+                        )
+                    },
+                ),
                 type="button",
                 cls=(
                     "inline-flex items-center gap-2 px-5 py-2.5 rounded-[11px] "
@@ -570,7 +627,7 @@ def _build_compact_process_btn() -> Any:
     return primary_btn("Process", icon="send", type="submit", cls="w-full justify-center")
 
 
-def render_right_panel(*, is_founder: bool = False) -> Any:
+def render_right_panel(*, is_founder: bool = False, has_journal_folders: bool) -> Any:
     """Compact upload panel for the 320px right column on /journals landing.
 
     Shares DOM IDs (upload-form, upload-status, file-input, folder-input) with
@@ -580,6 +637,8 @@ def render_right_panel(*, is_founder: bool = False) -> Any:
     Args:
         is_founder: Whether the caller is a FOUNDER — gates the canon "summon"
             checkbox (shown only in ``instructions_only`` mode).
+        has_journal_folders: Whether the caller has journal folders. Without,
+            the panel takes one file and offers no Upload Folder tab.
     """
     alpine_data = """{
         source: 'files',
@@ -612,35 +671,14 @@ def render_right_panel(*, is_founder: bool = False) -> Any:
             ),
             Input(type="hidden", name="instruction_filename", value=""),
             Input(type="hidden", name="instruction_content", value=""),
-            Input(
-                type="file",
-                name="file",
-                id="file-input",
-                multiple=True,
-                accept="audio/*,text/*,.pdf,.doc,.docx,image/*,video/*",
-                cls="hidden",
-                **{
-                    "x-show": "source === 'files'",
-                    ":disabled": "source !== 'files'",  # boundary: fasthtml-elements
-                    "x-on:change": "handleFileSelect($event)",  # boundary: fasthtml-elements
-                },
-            ),
-            Input(
-                type="file",
-                name="file",
-                id="folder-input",
-                multiple=True,
-                webkitdirectory="",
-                cls="hidden",
-                **{
-                    "x-show": "source === 'folder'",
-                    ":disabled": "source !== 'folder'",  # boundary: fasthtml-elements
-                    "x-on:change": "handleFileSelect($event)",  # boundary: fasthtml-elements
-                },
-            ),
+            *_file_inputs(has_journal_folders=has_journal_folders),
             _build_compact_processing_section(),
-            _build_compact_source_section(),
-            _build_compact_browse_area(),
+            (
+                _build_compact_source_section()
+                if has_journal_folders
+                else _build_one_file_note(compact=True)
+            ),
+            _build_compact_browse_area(has_journal_folders=has_journal_folders),
             *(
                 [_build_canon_toggle(compact=True), _build_vault_toggle(compact=True)]
                 if is_founder

@@ -1,6 +1,6 @@
 ---
 title: PWA Architecture
-updated: 2026-09-19
+updated: 2026-12-12
 status: current
 category: architecture
 tags: [pwa, service-worker, offline, mobile]
@@ -62,6 +62,8 @@ Browser / Installed PWA
 | HTML navigation | **Network-first** | Content must be fresh when online |
 | HTMX fragments (`HX-Request` header) | **Network-first** | Partial updates need server state |
 | Everything else | **Network-first** | Default to freshness |
+
+A network-first response is kept for offline use only when it is `ok` and not marked `Cache-Control: no-store` (`storable()` in `static/service-worker.js`). A route whose URL serves each account its own content marks its answer `no-store` — the journal download `GET /journals/je-out/{filename}` (`private, no-store`) and `/login` — so no later session on the same browser is answered with it offline (`tests/js/service-worker-no-store.test.js`).
 
 ### Cache Names
 

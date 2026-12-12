@@ -377,7 +377,9 @@ async def test_the_gradebook_header_carries_your_revisions_for_every_reader(
         ),
         get_activity_report_history=AsyncMock(return_value=Result.ok([])),
     )
-    create_user_entry_ui_routes(rt, SimpleNamespace(), orchestrator=orchestrator)
+    create_user_entry_ui_routes(
+        rt, SimpleNamespace(), orchestrator=orchestrator, journal_batch=SimpleNamespace()
+    )
     request = _request("/gradebook")
 
     markup = to_xml(await registry["/gradebook", "GET"](request))

@@ -195,7 +195,9 @@ async def handlers(neo4j_driver: Any) -> Any:
     )
 
     rt, registered = route_collector()
-    create_user_entry_ui_routes(rt, entries, orchestrator=orchestrator)
+    create_user_entry_ui_routes(
+        rt, entries, orchestrator=orchestrator, journal_batch=SimpleNamespace()
+    )
     yield registered
     await backend.execute_query(_CLEANUP, _CLEANUP_PARAMS)
 
