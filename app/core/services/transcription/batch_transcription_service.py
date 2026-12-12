@@ -26,12 +26,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import errno
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 from core.models.enums.transcription_enums import BatchFileStatus
-from core.utils.exception_types import FILE_IO_EXCEPTIONS
+from core.utils.exception_types import FILE_IO_EXCEPTIONS, UNNAMEABLE_PATH_ERRNOS
 from core.utils.held_folder import HeldFolder
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
@@ -130,10 +129,6 @@ def _closing(
                 output_dir.close()
 
 
-# A path no folder can be at: a component too long, or links that loop.
-_INVALID_PATH_ERRNOS = frozenset({errno.ENAMETOOLONG, errno.ELOOP})
-
-
 def hold_named_folders(
     input_dir: Path, output_dir: Path, *, create_output: bool = True
 ) -> Result[contextlib.AbstractContextManager[tuple[HeldFolder, HeldFolder | None]]]:
@@ -159,7 +154,7 @@ def hold_named_folders(
             Errors.validation(f"Input directory cannot be opened: {input_dir}", field="input_dir")
         )
     except FILE_IO_EXCEPTIONS as e:
-        if e.errno in _INVALID_PATH_ERRNOS:
+        if e.errno in UNNAMEABLE_PATH_ERRNOS:
             return Result.fail(
                 Errors.validation(f"Input directory is not valid: {input_dir}", field="input_dir")
             )
@@ -185,7 +180,7 @@ def hold_named_folders(
         )
     except FILE_IO_EXCEPTIONS as e:
         held_input.close()
-        if e.errno in _INVALID_PATH_ERRNOS:
+        if e.errno in UNNAMEABLE_PATH_ERRNOS:
             return Result.fail(
                 Errors.validation(
                     f"Output directory is not valid: {output_dir}", field="output_dir"

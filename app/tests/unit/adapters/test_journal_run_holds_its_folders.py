@@ -1093,11 +1093,19 @@ class TestTheStagedWrite:
         assert widest, "the staging file was observed"
         assert all(mode & 0o077 == 0 for mode in widest), widest
 
-    @pytest.mark.skipif(os.geteuid() == 0, reason="the superuser writes any file")
-    def test_a_read_only_output_is_left_as_it_is(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("as_superuser", [False, True])
+    def test_a_read_only_output_is_left_as_it_is(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, as_superuser: bool
+    ) -> None:
         target = tmp_path / "memo_out.md"
         target.write_text("kept as written")
         target.chmod(0o444)
+        if as_superuser:
+            # The superuser's answer: the OS lets it write any file.
+            def _may_write_anything(*args: object, **kwargs: object) -> bool:
+                return True
+
+            monkeypatch.setattr(os, "access", _may_write_anything)
         try:
             with HeldFolder.open(tmp_path) as folder:
                 assert not folder.can_replace("memo_out.md")

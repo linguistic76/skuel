@@ -219,6 +219,13 @@ def create_batch_transcription_api_routes(
 
             if preview_only:
                 logger.info(f"User {user_uid} previewing folder transcription")
+                # A preview describes only what a run would read: folders
+                # moved since they were held are refused, as a run refuses them.
+                je_out = held.je_out_if_made
+                if not held.input.still_in_place() or (
+                    je_out is not None and not je_out.still_in_place()
+                ):
+                    raise JournalFoldersChangedError
                 return _preview_answer(
                     batch_transcription_service.preview(held.input, held.je_out_if_made)
                 )

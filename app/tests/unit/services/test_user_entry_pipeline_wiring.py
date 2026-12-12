@@ -213,6 +213,19 @@ class TestTranscribe:
         adapter.transcribe.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_an_audio_path_no_file_can_be_at_is_the_clients_failure(self, tmp_path):
+        entry = _make_entry(Pipeline.TRANSCRIBE, file_path=str(tmp_path / ("x" * 300)))
+        svc = _entry_service_with_updated(entry)
+        adapter = MagicMock()
+        adapter.transcribe = AsyncMock()
+
+        dispatcher = _make_dispatcher(entry_service=svc, transcription_adapter=adapter)
+        result = await dispatcher.process(entry)
+
+        assert result.expect_error().category is ErrorCategory.VALIDATION
+        adapter.transcribe.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_adapter_failure_marks_entry_failed(self, audio_path: str):
         entry = _make_entry(Pipeline.TRANSCRIBE, file_path=audio_path)
         svc = _entry_service_with_updated(entry)

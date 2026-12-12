@@ -45,6 +45,7 @@ if TYPE_CHECKING:
 #: The mode a newly written file gets: readable and writable by the server's
 #: own OS account only.
 NEW_FILE_MODE = 0o600
+_ANY_WRITE_BIT = stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
 
 _READ_FLAGS = os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC
 #: A descriptor that names a directory without reading it (Linux ``O_PATH``): it
@@ -285,8 +286,9 @@ class HeldFolder:
 
         Yes when the server may create and rename a file in this folder and the
         name holds nothing, a link (replaced, never written through) or a
-        regular file it may write; no for a read-only file, a folder, or a name
-        whose entry cannot be read.
+        regular file it may write; no for a folder, a name whose entry cannot
+        be read, or a file marked read-only (no write bit) — even for a server
+        running as the superuser, which the OS lets write anything.
         """
         _plain_name(name)
         if not self.writable():
@@ -299,7 +301,7 @@ class HeldFolder:
             return False
         if stat.S_ISLNK(entry.st_mode):
             return True
-        if not stat.S_ISREG(entry.st_mode):
+        if not stat.S_ISREG(entry.st_mode) or not entry.st_mode & _ANY_WRITE_BIT:
             return False
         return os.access(name, os.W_OK, dir_fd=self._fd, follow_symlinks=False)
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from core.utils.exception_types import FILE_IO_EXCEPTIONS
+from core.utils.exception_types import FILE_IO_EXCEPTIONS, UNNAMEABLE_PATH_ERRNOS
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
@@ -36,6 +36,10 @@ async def read_stored_audio(audio_path: Path) -> Result[bytes]:
             Errors.validation(f"Audio file path is not valid: {audio_path}", field="audio_path")
         )
     except FILE_IO_EXCEPTIONS as e:
+        if e.errno in UNNAMEABLE_PATH_ERRNOS:
+            return Result.fail(
+                Errors.validation(f"Audio file path is not valid: {audio_path}", field="audio_path")
+            )
         return Result.fail(
             Errors.system(f"Audio file could not be read: {e}", operation="read_audio")
         )

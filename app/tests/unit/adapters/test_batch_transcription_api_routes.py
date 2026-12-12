@@ -238,6 +238,26 @@ class TestFolderTranscribePathPinning:
         assert not (tmp_path / "je_out").exists()
         harness.batch.transcribe_batch.assert_not_awaited()
 
+    def test_a_preview_of_a_moved_input_folder_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
+        scan = HeldJournalFolders.links_in_the_way
+
+        def _scan_then_move(held: HeldJournalFolders) -> list[str]:
+            found = scan(held)
+            (tmp_path / "je_in").rename(tmp_path / "je_in_moved")
+            return found
+
+        monkeypatch.setattr(HeldJournalFolders, "links_in_the_way", _scan_then_move)
+
+        response = _post_json(
+            harness.client, "/api/journals/folder-transcribe", {"preview_only": True}
+        )
+
+        assert response.status_code == 422
+        harness.batch.preview.assert_not_called()
+
 
 class TestFolderTranscribeQuotaGate:
     """Daily LLM quota on the user folder-transcribe door (PR C2)."""
