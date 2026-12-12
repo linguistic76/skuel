@@ -33,7 +33,8 @@ plus **one optional AI reflection workshop** layered on top:
    (ADR-073; never writes `UserEntry`). Each account's `je_*` folders sit in its own personal
    vault — `JournalBatchService.folders_for(user_uid)` through `VaultRegistry.resolve`, the one
    resolution point; never compute a `je_*` path in a route. An account with no vault directory,
-   or one on the `local_agent` transport, has no folders (`None`): single-file uploads only,
+   one on the `local_agent` transport, or one whose folders SKUEL cannot use (a link, not a
+   directory, an unwritable `je_out` — `JournalFolders.unusable`) has no folders (`None`): single-file uploads only,
    shown inline with no file written; batch and folder runs refused (architecture doc §7).
 3. **AI Reflection Workshop (Optional, layered on top):** `/journals` (direct URL) — open,
    user-led **discussion** on typed text (`POST /journals/start` → `run_discussion`) and
