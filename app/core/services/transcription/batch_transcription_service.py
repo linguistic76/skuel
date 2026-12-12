@@ -226,8 +226,12 @@ class BatchTranscriptionService:
 
         # Concurrent transcription with semaphore
         semaphore = asyncio.Semaphore(self.max_concurrent)
+        resolved_input_dir = input_dir.resolve()
+        resolved_output_dir = output_dir.resolve()
         tasks = [
-            self._transcribe_single(f, output_dir, output_dir.resolve(), semaphore, skip_existing)
+            self._transcribe_single(
+                f, resolved_input_dir, output_dir, resolved_output_dir, semaphore, skip_existing
+            )
             for f in audio_files
         ]
         results = await asyncio.gather(*tasks)
@@ -260,6 +264,7 @@ class BatchTranscriptionService:
     async def _transcribe_single(
         self,
         audio_path: Path,
+        resolved_input_dir: Path,
         output_dir: Path,
         resolved_output_dir: Path,
         semaphore: asyncio.Semaphore,
@@ -268,13 +273,17 @@ class BatchTranscriptionService:
         """
         Transcribe a single audio file to .txt.
 
-        The transcript is written only while ``output_dir`` still resolves to
+        The audio is read only while it is a file, not a link, directly in the
+        folder the batch started with: a file or folder swapped for a link while
+        earlier files were transcribed carries no read elsewhere. The transcript
+        is written only while ``output_dir`` still resolves to
         where it resolved when the batch started, and it replaces whatever sits
         at its name (``replace_text``): a folder or a name swapped for a link
         while the transcription ran carries no write elsewhere.
 
         Args:
             audio_path: Path to audio file
+            resolved_input_dir: Where the input folder resolved when the batch started
             output_dir: Directory for output .txt file
             resolved_output_dir: Where ``output_dir`` resolved when the batch started
             semaphore: Concurrency limiter
@@ -295,6 +304,10 @@ class BatchTranscriptionService:
             self.logger.info(f"Transcribing: {file_name}")
 
             try:
+                if audio_path.is_symlink() or audio_path.resolve().parent != resolved_input_dir:
+                    error_msg = "the input folder changed during the run"
+                    self.logger.error(f"Audio not read for {file_name}: {error_msg}")
+                    return {"name": file_name, "status": "failed", "error": error_msg}
                 result = await self.deepgram.transcribe(audio_path=str(audio_path))
 
                 if result.is_error:
