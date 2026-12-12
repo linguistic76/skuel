@@ -1,6 +1,6 @@
 ---
 title: Standalone Service Pattern
-updated: 2026-10-25
+updated: 2026-12-12
 category: patterns
 related_skills:
 - base-analytics-service
@@ -116,10 +116,10 @@ Keep external API adapters thin - no business logic:
 class DeepgramAdapter:
     """Thin wrapper - API calls only, no business logic."""
 
-    async def transcribe_audio(self, audio_path: Path, options: TranscriptionOptions) -> Result[TranscriptionResult]:
+    async def transcribe_audio(self, audio: bytes, options: TranscriptionOptions) -> Result[TranscriptionResult]:
         """Call Deepgram API and return raw result."""
-        # Direct API call, no business logic
-        response = await self.client.transcribe(audio_path, options)
+        # Direct API call, no business logic; the caller reads the file
+        response = await self.client.transcribe(audio, options)
         return Result.ok(TranscriptionResult.from_response(response))
 ```
 

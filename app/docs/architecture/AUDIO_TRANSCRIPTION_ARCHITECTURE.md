@@ -89,7 +89,7 @@ Thin adapter — no business logic, no persistence. One method: `transcribe()`.
 Options are resolved in three layers (later layers override earlier):
 
 1. **Config defaults** — `DeepgramConfig` loaded from `config/deepgram.toml`
-2. **Per-call overrides** — a `TranscriptionProcessOptions` passed as `transcribe(audio_path, options=...)`
+2. **Per-call overrides** — a `TranscriptionProcessOptions` passed as `transcribe(audio, audio_name, options=...)`
 3. **Conditional inclusion** — intelligence/vocabulary options are only sent to the API when enabled (avoids unnecessary Deepgram credit charges)
 
 Layer 2 covers exactly the five fields on `TranscriptionProcessOptions`
@@ -159,9 +159,9 @@ User uploads audio file
        |
        v
 TranscriptionService.process(uid, options)
-       |  (options override config defaults)
+       |  (reads the stored audio file; options override config defaults)
        v
-DeepgramAdapter.transcribe(audio_path, options=opts)
+DeepgramAdapter.transcribe(audio, audio_path.name, options=opts)
        |
        v
 TranscriptionResult stored in Neo4j
