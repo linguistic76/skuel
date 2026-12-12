@@ -531,12 +531,20 @@ def test_the_content_root_is_held_to_where_it_was_composed(tmp_path: Path) -> No
 
 
 def _mount(monkeypatch: pytest.MonkeyPatch, alias: Path, source: Path) -> None:
-    """Make ``alias`` report ``source``'s device and inode, as a bind mount of it does."""
+    """Make ``alias`` and everything under it report ``source``'s device and inode.
+
+    That is what a bind mount of ``source`` at ``alias`` shows ``stat``: the same
+    directories, reached by a second path that is not a link.
+    """
     real_stat = Path.stat
+    mounted = alias.resolve()
 
     def stat(self: Path, *, follow_symlinks: bool = True):
-        if self.resolve() == alias.resolve():
-            return real_stat(source, follow_symlinks=follow_symlinks)
+        resolved = self.resolve()
+        if resolved.is_relative_to(mounted):
+            return real_stat(
+                source / resolved.relative_to(mounted), follow_symlinks=follow_symlinks
+            )
         return real_stat(self, follow_symlinks=follow_symlinks)
 
     monkeypatch.setattr(Path, "stat", stat)
@@ -566,7 +574,7 @@ def _moves_during_consent_read(layout: Layout, tmp_path: Path, user_service: Mag
     """While the consent flag is read, ``VAULT_ROOT`` is re-pointed into the member's folder."""
     consent = user_service.get_user.return_value
 
-    async def read_consent(_uid: UserUID) -> Result:
+    def read_consent(_uid: UserUID) -> Result:
         _repoint(layout.primary, layout.family / MEMBER / "knowledge" / "inner")
         return consent
 
@@ -622,8 +630,75 @@ async def test_a_queued_sync_stops_when_its_uid_lands_in_another_family(tmp_path
     )
     consent = user_service.get_user.return_value
 
-    async def read_consent(_uid: UserUID) -> Result:
+    def read_consent(_uid: UserUID) -> Result:
         _repoint(layout.family, tmp_path / "disk" / "family_b")
+        return consent
+
+    user_service.get_user = AsyncMock(side_effect=read_consent)
+
+    result = await reconciler.sync(VaultKind.PERSONAL, MEMBER)
+
+    assert result.is_error and result.expect_error().category is ErrorCategory.NOT_FOUND
+    transport.list_changed_since.assert_not_called()
+
+
+def test_a_path_through_a_refused_member_directory_is_no_members_by_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # By-path ingestion must not attribute the owner's files, reached through a
+    # second mount of them at a member directory, to that member.
+    layout = _real_member(tmp_path)
+    registry = _registry(layout)
+    note = layout.family / MEMBER / "knowledge" / "member.md"
+    assert registry.resolve_by_path(note, ADMIN).value.owner_uid == MEMBER  # control
+
+    _mount(monkeypatch, layout.family / MEMBER, layout.primary)
+
+    governed = registry.resolve_by_path(note, ADMIN).value
+    assert governed.owner_uid != MEMBER
+    assert governed.kind is VaultKind.CONTENT  # the safe default: personal types refused
+
+
+def test_a_primary_inside_a_member_vault_by_the_mounts_other_path_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The family is a mount of ``source``; VAULT_ROOT names a folder inside a
+    # member vault by ``source``'s own path. No path holds the other, but an
+    # ancestor of VAULT_ROOT is the member's directory.
+    layout = _base(tmp_path)
+    source = tmp_path / "disk" / "members"
+    _seed(source / MEMBER, "member")
+    layout.primary = source / MEMBER / "knowledge" / "inner"
+    _seed(layout.primary, "owner")
+    _seed(layout.family / MEMBER, "member")
+    registry = _registry(layout)
+    assert registry.resolve(VaultKind.PERSONAL, MEMBER).is_ok  # control: no mount yet
+    _config(layout).validate_roots()
+
+    _mount(monkeypatch, layout.family, source)
+
+    assert registry.resolve(VaultKind.PERSONAL, MEMBER).is_error
+    assert registry.resolve(VaultKind.PERSONAL, OWNER).is_error
+    with pytest.raises(ValueError, match="overlap"):
+        _config(layout).validate_roots()
+
+
+async def test_a_queued_sync_stops_when_its_family_directory_is_swapped_for_a_link(
+    tmp_path: Path,
+) -> None:
+    # The lookup again resolves the member path through the new link; only the
+    # directory the descriptor's wall was built for shows the change.
+    layout = _real_member(tmp_path)
+    _seed(tmp_path / "disk" / "family_b" / MEMBER, "family_b")
+    transport = _agent_planting("knowledge/planted.md")
+    reconciler, _, user_service = _reconciler(
+        _registry(layout, transport=transport), consented=True
+    )
+    consent = user_service.get_user.return_value
+
+    def read_consent(_uid: UserUID) -> Result:
+        layout.family.rename(tmp_path / "family_old")
+        layout.family.symlink_to(tmp_path / "disk" / "family_b", target_is_directory=True)
         return consent
 
     user_service.get_user = AsyncMock(side_effect=read_consent)

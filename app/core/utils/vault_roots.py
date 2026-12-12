@@ -17,6 +17,7 @@ Two readers apply it: the boot check (``VaultConfig.validate_roots``) and
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 
@@ -36,21 +37,32 @@ def roots_overlap(first: Path, second: Path) -> bool:
 
     Compared resolved, and by file identity too: a directory mounted at a second
     path (a bind mount) is not a link, so only its device and inode show it is
-    the same directory. A mount of a folder *inside* another vault cannot be
-    seen this way, and the registry compares a member with the content and
-    primary roots, never with every other member — an operator mounts only
-    storage no other vault uses.
+    the same directory — and a root reached through one path sits inside another
+    reached through a second when one of its ancestors is that directory. A
+    mount of a folder *inside* another vault at a root of its own cannot be seen
+    this way, and the registry compares a member with the content and primary
+    roots, never with every other member — an operator mounts only storage no
+    other vault uses.
     """
     a, b = first.resolve(), second.resolve()
-    return a == b or a.is_relative_to(b) or b.is_relative_to(a) or _same_directory(a, b)
+    if a == b or a.is_relative_to(b) or b.is_relative_to(a):
+        return True
+    return _within(a, b) or _within(b, a)
 
 
-def _same_directory(first: Path, second: Path) -> bool:
-    """Whether two existing paths are one directory (same device and inode)."""
+def _within(inner: Path, outer: Path) -> bool:
+    """Whether ``inner`` or one of its ancestors is the directory ``outer`` is (same device and inode)."""
     try:
-        return first.samefile(second)
+        target = outer.stat()
     except OSError:
         return False
+    for candidate in (inner, *inner.parents):
+        try:
+            if os.path.samestat(candidate.stat(), target):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def is_owner_seat(personal_root: Path, user_vaults_root: Path, owner_uid: str) -> bool:
