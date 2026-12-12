@@ -159,7 +159,7 @@ User uploads audio file
        |
        v
 TranscriptionService.process(uid, options)
-       |  (reads the stored audio file; options override config defaults)
+       |  (read_stored_audio reads the stored file; options override config defaults)
        v
 DeepgramAdapter.transcribe(audio, audio_path.name, options=opts)
        |
@@ -250,6 +250,7 @@ The config file exposes five Deepgram intelligence features:
 | `core/config/deepgram_config.py` | TOML loader + `DeepgramConfig` frozen dataclass |
 | `adapters/external/deepgram/adapter.py` | API adapter — `transcribe()` + `_build_options()` |
 | `core/services/transcription/transcription_service.py` | Individual transcription lifecycle |
+| `core/services/transcription/stored_audio.py` | `read_stored_audio()` — the stored file's bytes; a missing file is a validation failure, a read failure the server's (shared with the user-entry pipeline) |
 | `core/services/transcription/batch_transcription_service.py` | Batch transcription: audio -> txt |
 | `core/models/transcription/transcription.py` | Domain model + `TranscriptionProcessOptions` |
 | `adapters/inbound/batch_transcription_api.py` | Batch API routes: `POST /api/journals/batch-transcribe` (admin) + `POST /api/journals/folder-transcribe` (user) |
