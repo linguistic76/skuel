@@ -141,9 +141,23 @@ def hold_named_folders(
     """
     try:
         held_input = HeldFolder.open(input_dir, follow_links=True)
-    except (*FILE_IO_EXCEPTIONS, ValueError):  # ValueError: a path the OS cannot name
+    except FileNotFoundError, NotADirectoryError:
         return Result.fail(
             Errors.validation(f"Input directory does not exist: {input_dir}", field="input_dir")
+        )
+    except ValueError:  # a path the OS cannot name
+        return Result.fail(
+            Errors.validation(f"Input directory is not valid: {input_dir}", field="input_dir")
+        )
+    except PermissionError:  # the folder the admin named, not the server, is at fault
+        return Result.fail(
+            Errors.validation(f"Input directory cannot be opened: {input_dir}", field="input_dir")
+        )
+    except FILE_IO_EXCEPTIONS as e:
+        return Result.fail(
+            Errors.system(
+                f"Input directory could not be opened: {e}", operation="hold_named_folders"
+            )
         )
     try:
         if create_output:
@@ -364,6 +378,8 @@ class BatchTranscriptionService:
                 # again after the call, for a move during it.
                 if not output_dir.still_in_place():
                     return self._failed(file_name, OUTPUT_FOLDER_CHANGED)
+                if not output_dir.can_replace(txt_name):
+                    return self._failed(file_name, TRANSCRIPT_NOT_WRITTEN)
                 result = await self.deepgram.transcribe(audio, file_name)
                 if result.is_error:
                     return self._failed(file_name, str(result.error))

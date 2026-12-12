@@ -30,6 +30,7 @@ POSIX only (``dir_fd`` / ``O_NOFOLLOW``): the laptop and the droplet are Linux.
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
 import stat
 import uuid
@@ -279,14 +280,31 @@ class HeldFolder:
     # Writing
     # ------------------------------------------------------------------
 
+    def can_replace(self, name: str) -> bool:
+        """Whether a write may put a new file at ``name``.
+
+        Yes for nothing there, a link (replaced, never written through) or a
+        regular file the server may write; no for a read-only file or a folder.
+        """
+        _plain_name(name)
+        entry = self._entry(name, follow=False)
+        if entry is None or stat.S_ISLNK(entry.st_mode):
+            return True
+        if not stat.S_ISREG(entry.st_mode):
+            return False
+        return os.access(name, os.W_OK, dir_fd=self._fd, follow_symlinks=False)
+
     def replace_text(self, name: str, content: str) -> None:
         """Write ``content`` as the whole text of ``name``; nothing is left behind on failure.
 
         The staging name is short and independent of ``name``, so any name that
-        fits the folder fits the staging file too. ``OSError`` when the write fails.
+        fits the folder fits the staging file too. A read-only file at ``name``
+        is left as it is (``PermissionError``). ``OSError`` when the write fails.
         """
         _plain_name(name)
         old = self._entry(name, follow=False)
+        if old is not None and stat.S_ISREG(old.st_mode) and not self.can_replace(name):
+            raise PermissionError(errno.EACCES, "the file at this name is read-only", name)
         mode = (
             stat.S_IMODE(old.st_mode)
             if old is not None and stat.S_ISREG(old.st_mode)

@@ -51,6 +51,7 @@ from core.services.journal.journal_batch_service import (
     NO_JOURNAL_FOLDERS_MESSAGE,
     TRANSCRIPT_SUFFIX,
     TRANSCRIPTION_UNAVAILABLE_MESSAGE,
+    JournalFoldersChangedError,
     output_extensions_for,
     unknown_mode_message,
 )
@@ -685,11 +686,14 @@ def create_journals_routes(
                 # the example pairs and the output are read and written through
                 # the folders checked here, never through their names again.
                 with contextlib.ExitStack() as stack:
-                    held = (
-                        stack.enter_context(journal_batch.hold(folders))
-                        if folders is not None
-                        else None
-                    )
+                    held = None
+                    if folders is not None:
+                        try:
+                            held = stack.enter_context(journal_batch.hold(folders))
+                        except JournalFoldersChangedError:
+                            # The vault went away during the upload: answer inline,
+                            # reading no examples and writing no file.
+                            held = None
                     return await _process_single_upload(
                         file_content=file_content,
                         filename=filename,
@@ -864,15 +868,19 @@ def create_journals_routes(
             if filename.endswith(".md")
             else "text/plain; charset=utf-8"
         )
+        headers = {
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            # The size of the file opened, never of whatever is at its name now.
+            "Content-Length": str(os.fstat(opened.fileno()).st_size),
+            **_NO_STORE,
+        }
+        if request.method == "HEAD":
+            opened.close()
+            return Response(media_type=media_type, headers=headers)
         return StreamingResponse(
             _file_chunks(opened),
             media_type=media_type,
-            headers={
-                "Content-Disposition": f'attachment; filename="{filename}"',
-                # The size of the file opened, never of whatever is at its name now.
-                "Content-Length": str(os.fstat(opened.fileno()).st_size),
-                **_NO_STORE,
-            },
+            headers=headers,
         )
 
     # ------------------------------------------------------------------

@@ -209,8 +209,8 @@ def _markup(response: FT | HTMLResponse) -> str:
     return to_xml(response)
 
 
-def _download(rig: Rig, user_uid: UserUID, filename: str) -> Response:
-    request = SimpleNamespace(session={"user_uid": user_uid}, headers={}, cookies={})
+def _download(rig: Rig, user_uid: UserUID, filename: str, method: str = "GET") -> Response:
+    request = SimpleNamespace(session={"user_uid": user_uid}, headers={}, cookies={}, method=method)
     response: Response = rig.handlers["/journals/je-out/{filename}", "GET"](
         request=request, filename=filename
     )

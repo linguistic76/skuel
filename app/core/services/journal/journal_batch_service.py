@@ -628,6 +628,21 @@ class JournalBatchService:
             return None
         return load_named_instruction(instruction_filename)
 
+    @staticmethod
+    def why_output_not_writable(folders: HeldJournalFolders, stem: str, suffix: str) -> str | None:
+        """Why the output ``write_output`` would make cannot be written now, or ``None``.
+
+        Asked before a paid compile, so nothing is paid for output that a moved
+        ``je_out``, a read-only file or a folder at the name would refuse.
+        """
+        try:
+            je_out = folders.je_out()
+        except OSError as e:
+            return _why_not_written(e)
+        if not je_out.can_replace(f"{Path(stem).name}{suffix}"):
+            return OUTPUT_NOT_WRITTEN
+        return None
+
     def write_output(
         self, folders: HeldJournalFolders, stem: str, suffix: str, content: str
     ) -> str:
@@ -951,6 +966,11 @@ class JournalBatchService:
                 refusals.append(f"{transcript_name} ({FILE_NOT_READ})")
                 llm_fail += 1
                 continue
+            why_not = self.why_output_not_writable(folders, stem, COMPILED_SUFFIX)
+            if why_not is not None:
+                refusals.append(f"{stem}{COMPILED_SUFFIX} ({why_not})")
+                llm_fail += 1
+                continue
             llm_result = await self._call_llm_with_instructions(text, instructions, folders)
             if llm_result.is_error:
                 self.logger.error(f"LLM failed for {stem}: {llm_result.error}")
@@ -1001,10 +1021,9 @@ class JournalBatchService:
                 fail += 1
                 continue
             # A paid compile only for an output that can still be delivered.
-            try:
-                folders.je_out()
-            except OSError as e:
-                refusals.append(f"{name} ({_why_not_written(e)})")
+            why_not = self.why_output_not_writable(folders, Path(name).stem, COMPILED_SUFFIX)
+            if why_not is not None:
+                refusals.append(f"{name} ({why_not})")
                 fail += 1
                 continue
             llm_result = await self._call_llm_with_instructions(text, instructions, folders)

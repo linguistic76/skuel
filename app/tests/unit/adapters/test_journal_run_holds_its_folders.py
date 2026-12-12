@@ -29,15 +29,20 @@ Temporary directories stand in for both roots; no graph, no real vault.
 
 from __future__ import annotations
 
+import errno
 import os
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, BinaryIO
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx2
 import pytest
+from starlette.testclient import TestClient
+from starlette.types import Receive, Scope, Send
 
+from adapters.inbound.fasthtml_types import Request
 from adapters.inbound.rate_limit import llm_quota_allowed, reset_buckets_for_testing
 from core.constants import LLMQuota
 from core.models.transcription.transcription import TranscriptionProcessOptions
@@ -53,7 +58,7 @@ from core.services.transcription.batch_transcription_service import (
     hold_named_folders,
 )
 from core.utils.held_folder import HeldFolder
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import ErrorCategory, Result
 from tests.helpers.journal_folders import journal_batch_over
 from tests.unit.adapters.test_journal_folders_per_user import (
     OTHER,
@@ -231,22 +236,23 @@ def _swap_after_the_check(
 
 def _swap_at_the_read(
     monkeypatch: pytest.MonkeyPatch, folder_name: str, swap: Callable[[], None]
-) -> list[str]:
+) -> dict[str, str]:
     """``swap`` runs once, as the run opens its first file in ``folder_name``.
 
     Every check before that read has passed, so the swap lands between the
-    last check and the open. Returns the names read there, so a test can show
-    the read was reached.
+    last check and the open. Returns each name read there with the text the
+    read gave, so a test can show the read was reached and whose file it read.
     """
     real = HeldFolder.read_text
-    reads: list[str] = []
+    reads: dict[str, str] = {}
 
     def _swap_then_read(folder: HeldFolder, name: str, *, max_chars: int | None = None) -> str:
-        if folder.label == folder_name:
-            if not reads:
-                swap()
-            reads.append(name)
-        return real(folder, name, max_chars=max_chars)
+        if folder.label != folder_name:
+            return real(folder, name, max_chars=max_chars)
+        if not reads:
+            swap()
+        reads[name] = real(folder, name, max_chars=max_chars)
+        return reads[name]
 
     monkeypatch.setattr(HeldFolder, "read_text", _swap_then_read)
     return reads
@@ -294,7 +300,7 @@ class TestCheckThenOpen:
         await _folder_process(rig, OTHER)
 
         assert (rig.other_root / "je_in").is_symlink(), "the swap was made"
-        assert reads == ["a.txt"]
+        assert reads == {"a.txt": "ana's words"}
         assert any("ana's words" in p for p in rig.prompts()), "the checked input was read"
         assert not any(OWNER_TEXT in p for p in rig.prompts())
 
@@ -336,10 +342,10 @@ class TestCheckThenOpen:
         await _folder_transcribe_mode(rig, "transcribe_and_instructions")
 
         assert (rig.other_root / "je_out").is_symlink(), "the swap was made"
-        assert reads, "the transcript read was reached"
-        prompts = rig.prompts()
-        assert any("ana-first" in p for p in prompts), "the member's own transcript was read"
-        assert not any(OWNER_TEXT in p for p in prompts)
+        # The read gave the member's own transcript; with je_out moved, nothing
+        # was compiled from it.
+        assert reads.get("a.txt") == "ana-first"
+        assert not any(OWNER_TEXT in p for p in rig.prompts())
 
     async def test_an_output_folder_swapped_before_the_write_is_not_written(
         self, rig: Rig, monkeypatch: pytest.MonkeyPatch
@@ -378,8 +384,6 @@ class TestCheckThenOpen:
     def test_a_download_swapped_after_its_check_serves_the_checked_file(
         self, rig: Rig, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from starlette.testclient import TestClient
-
         (rig.owner_root / "je_out").mkdir()
         (rig.owner_root / "je_out" / "memo_out.md").write_text(OWNER_TEXT)
         (rig.other_root / "je_out").mkdir()
@@ -389,17 +393,42 @@ class TestCheckThenOpen:
             _swap_for_link(rig.other_root / "je_out", rig.owner_root / "je_out")
 
         _swap_after_the_check(monkeypatch, "je_out", _swap)
-        request = SimpleNamespace(session={"user_uid": OTHER}, headers={}, cookies={})
+        request = SimpleNamespace(session={"user_uid": OTHER}, headers={}, cookies={}, method="GET")
         response = rig.handlers["/journals/je-out/{filename}", "GET"](
             request=request, filename="memo_out.md"
         )
 
-        async def _app(scope: Any, receive: Any, send: Any) -> None:
+        async def _app(scope: Scope, receive: Receive, send: Send) -> None:
             await response(scope, receive, send)
 
         body = TestClient(_app).get("/").content
         assert (rig.other_root / "je_out").is_symlink(), "the swap was made"
         assert body == b"ana's output", "the checked file was served"
+
+
+class TestTheDownloadHead:
+    def test_a_head_request_reads_no_body_and_closes_the_file(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (rig.other_root / "je_out").mkdir()
+        (rig.other_root / "je_out" / "memo_out.md").write_text("ana's output")
+        opened: list[BinaryIO] = []
+        real_open = rig.services.journal_batch.open_output
+
+        def _recorded(user_uid: UserUID, filename: str) -> BinaryIO | None:
+            handle = real_open(user_uid, filename)
+            if handle is not None:
+                opened.append(handle)
+            return handle
+
+        monkeypatch.setattr(rig.services.journal_batch, "open_output", _recorded)
+
+        response = _download(rig, OTHER, "memo_out.md", method="HEAD")
+
+        assert response.status_code == 200
+        assert response.headers["content-length"] == str(len("ana's output"))
+        assert response.body == b""
+        assert opened and opened[0].closed
 
 
 class TestARefusedFileIsReportedAndTheRunGoesOn:
@@ -556,6 +585,25 @@ class TestTheHeldRootIsTheAdmittedOne:
 
         assert not (roots.family / "moved" / "je_out").exists()
         assert not (roots.other / "je_out").exists()
+
+    async def test_a_single_upload_whose_vault_went_away_is_answered_inline(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        journal_batch = rig.services.journal_batch
+        looked_up = journal_batch.folders_for
+        moved = rig.other_root.parent / "moved"
+
+        def _then_gone(user_uid: UserUID) -> JournalFolders | None:
+            folders = looked_up(user_uid)
+            rig.other_root.rename(moved)  # gone while the upload was read
+            return folders
+
+        monkeypatch.setattr(journal_batch, "folders_for", _then_gone)
+
+        markup = _markup(await _upload(rig, OTHER, ("memo.txt", b"ana's words")))
+
+        assert "compiled: ana's words" in markup
+        assert not (moved / "je_out").exists()
 
     def test_the_root_is_held_without_following_a_link_even_if_admitted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -805,6 +853,35 @@ class TestNothingIsPaidForAnUndeliverableTranscript:
         assert "b.mp3 (the output folder changed during the run)" in html
 
 
+class TestAFolderAtTheOutputNameCostsNothing:
+    async def test_a_folder_at_the_transcript_name_is_refused_before_the_provider(
+        self, tmp_path: Path
+    ) -> None:
+        transcriber = ReadingTranscriber()
+        rig = _audio_rig(tmp_path, transcriber)
+        (rig.other_root / "je_out" / "a.txt").mkdir(parents=True)
+
+        html = await _folder_transcribe_mode(rig, "transcribe_only")
+
+        assert transcriber.received == [b"ana-second"]
+        assert "1 skipped" not in html
+        assert "a.mp3 (the transcript could not be written)" in html
+
+    async def test_a_folder_at_the_output_name_is_refused_before_the_compile(
+        self, rig: Rig
+    ) -> None:
+        (rig.other_root / "je_in").mkdir()
+        (rig.other_root / "je_in" / "a.txt").write_text("ana's a")
+        (rig.other_root / "je_in" / "b.txt").write_text("ana's b")
+        (rig.other_root / "je_out" / "a_out.md").mkdir(parents=True)
+
+        markup = _markup(await _folder_process(rig, OTHER))
+
+        assert [p for p in rig.prompts() if "ana's a" in p] == []
+        assert any("ana's b" in p for p in rig.prompts())
+        assert "a.txt (the output could not be written)" in markup
+
+
 class TestASkipCountsOnlyInTheHeldFolder:
     @_NEEDS_PERMISSIONS
     async def test_a_link_in_an_unlistable_output_folder_is_not_a_transcript(
@@ -867,9 +944,8 @@ class TestTheFolderTranscribeBodyWait:
         monkeypatch: pytest.MonkeyPatch,
         swap: Callable[[Rig], None] | None,
         body: dict[str, object] | None = None,
-    ) -> tuple[Rig, Any, ReadingTranscriber]:
+    ) -> tuple[Rig, httpx2.Response, ReadingTranscriber]:
         from fasthtml.common import fast_app
-        from starlette.testclient import TestClient
 
         import adapters.inbound.batch_transcription_api as api
         from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
@@ -881,7 +957,7 @@ class TestTheFolderTranscribeBodyWait:
         user_service.get_user = AsyncMock(return_value=rig.services.user.get_user.return_value)
         real_body = api.read_json_body
 
-        async def _body_then_swap(request: Any) -> dict[str, object]:
+        async def _body_then_swap(request: Request) -> dict[str, object]:
             got = await real_body(request)
             if swap is not None:
                 swap(rig)
@@ -889,7 +965,7 @@ class TestTheFolderTranscribeBodyWait:
 
         monkeypatch.setattr(api, "read_json_body", _body_then_swap)
 
-        def _signed_in(request: object) -> Any:
+        def _signed_in(request: object) -> UserUID:
             return OTHER
 
         monkeypatch.setattr(api, "require_authenticated_user", _signed_in)
@@ -991,6 +1067,22 @@ class TestTheStagedWrite:
         assert widest, "the staging file was observed"
         assert all(mode & 0o077 == 0 for mode in widest), widest
 
+    @pytest.mark.skipif(os.geteuid() == 0, reason="the superuser writes any file")
+    def test_a_read_only_output_is_left_as_it_is(self, tmp_path: Path) -> None:
+        target = tmp_path / "memo_out.md"
+        target.write_text("kept as written")
+        target.chmod(0o444)
+        try:
+            with HeldFolder.open(tmp_path) as folder:
+                assert not folder.can_replace("memo_out.md")
+                with pytest.raises(PermissionError):
+                    folder.replace_text("memo_out.md", "second draft")
+        finally:
+            target.chmod(0o644)
+
+        assert target.read_text() == "kept as written"
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["memo_out.md"]
+
     def test_a_new_output_is_readable_by_the_server_alone(self, tmp_path: Path) -> None:
         with HeldFolder.open(tmp_path) as folder:
             folder.replace_text("memo_out.md", "first draft")
@@ -1078,6 +1170,27 @@ class TestTheAdminDoorUnchanged:
 
         assert result.value.succeeded == 1
         assert (out / "memo.txt").read_text() == "admin audio"
+
+    def test_an_input_folder_the_server_cannot_open_is_its_own_failure(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "in").mkdir()
+
+        def _out_of_descriptors(*args: object, **kwargs: object) -> HeldFolder:
+            raise OSError(errno.EMFILE, "Too many open files")
+
+        monkeypatch.setattr(HeldFolder, "open", _out_of_descriptors)
+
+        held = hold_named_folders(tmp_path / "in", tmp_path / "out")
+
+        assert held.expect_error().category is ErrorCategory.SYSTEM
+
+    def test_an_input_path_through_a_file_is_the_admins_failure(self, tmp_path: Path) -> None:
+        (tmp_path / "in").write_text("a file")
+
+        held = hold_named_folders(tmp_path / "in" / "deeper", tmp_path / "out")
+
+        assert held.expect_error().category is ErrorCategory.VALIDATION
 
     def test_an_output_path_the_os_cannot_name_is_refused_and_holds_nothing_open(
         self, tmp_path: Path
