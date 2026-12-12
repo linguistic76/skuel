@@ -50,18 +50,32 @@ def roots_overlap(first: Path, second: Path) -> bool:
     return _within(a, b) or _within(b, a)
 
 
+# A path that is not there holds nothing and is nothing; any other failure to
+# read a directory's identity (a permission, an I/O error) is no answer.
+_ABSENT = (FileNotFoundError, NotADirectoryError)
+
+
 def _within(inner: Path, outer: Path) -> bool:
-    """Whether ``inner`` or one of its ancestors is the directory ``outer`` is (same device and inode)."""
+    """Whether ``inner`` or one of its ancestors is the directory ``outer`` is (same device and inode).
+
+    Fails closed: an identity that cannot be read for any reason but absence
+    counts as the same directory, so a root whose ancestry cannot be inspected
+    is refused rather than taken for one no other vault uses.
+    """
     try:
         target = outer.stat()
-    except OSError:
+    except _ABSENT:
         return False
+    except OSError:
+        return True
     for candidate in (inner, *inner.parents):
         try:
             if os.path.samestat(candidate.stat(), target):
                 return True
-        except OSError:
+        except _ABSENT:
             continue
+        except OSError:
+            return True
     return False
 
 

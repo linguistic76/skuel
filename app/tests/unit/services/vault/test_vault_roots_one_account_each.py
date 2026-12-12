@@ -827,3 +827,47 @@ async def test_a_sync_takes_the_lock_of_the_directory_it_was_admitted_for(
     await reconciler.sync(VaultKind.PERSONAL, OWNER)
 
     assert list(reconciler._root_locks) == [str(admitted)]
+
+
+def test_a_root_whose_identity_cannot_be_read_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A permission lost on the primary's ancestry hides whether a member
+    # directory is the primary mounted again: no answer is no admission.
+    layout = _real_member(tmp_path)
+    registry = _registry(layout)
+    assert registry.resolve(VaultKind.PERSONAL, MEMBER).is_ok  # control
+    real_stat = Path.stat
+    unreadable = layout.primary.resolve()
+
+    def stat(self: Path, *, follow_symlinks: bool = True):
+        if self == unreadable:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_stat(self, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(Path, "stat", stat)
+
+    assert registry.resolve(VaultKind.PERSONAL, MEMBER).is_error
+
+
+async def test_a_queued_sync_runs_in_a_mirror_created_since_it_was_admitted(
+    tmp_path: Path,
+) -> None:
+    # local_agent: the owner's mirror is absent until a first pull creates it.
+    layout = _base(tmp_path)
+    _seed(layout.family / MEMBER, "member")
+    transport = _agent_planting("knowledge/planted.md")
+    reconciler, _, user_service = _reconciler(
+        _registry(layout, transport=transport), consented=True
+    )
+    consent = user_service.get_user.return_value
+
+    def read_consent(_uid: UserUID) -> Result:
+        _seed(layout.primary, "owner")  # the earlier sync's first pull
+        return consent
+
+    user_service.get_user = AsyncMock(side_effect=read_consent)
+
+    await reconciler.sync(VaultKind.PERSONAL, OWNER)
+
+    transport.list_changed_since.assert_called()

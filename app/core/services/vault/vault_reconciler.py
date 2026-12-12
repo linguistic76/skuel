@@ -677,13 +677,19 @@ class VaultReconciler:
         swapped for a link) is refused as well: the operation holds this root's
         lock and descriptor, and must not read either directory under them. So
         is the same path holding another directory than the one admitted
-        (``admitted``, its device and inode then — a volume unmounted from it).
+        (``admitted``, its device and inode then — a volume unmounted from it);
+        a root absent when admitted may since have been created.
         """
         again = self._registry.resolve(descriptor.kind, descriptor.owner_uid)
         if again.is_error:
             return Result.fail(again)
         moved = again.value.root.resolve() != descriptor.allowlist.governed_root
-        if moved or _directory_identity(descriptor.allowlist.governed_root) != admitted:
+        # Nothing there when admitted (a mirror its first pull creates) has no
+        # directory to be swapped out; one that was there must still be it.
+        replaced = admitted is not None and (
+            _directory_identity(descriptor.allowlist.governed_root) != admitted
+        )
+        if moved or replaced:
             resource = "content vault" if descriptor.kind is VaultKind.CONTENT else "personal vault"
             identifier = "content" if descriptor.kind is VaultKind.CONTENT else descriptor.owner_uid
             return Result.fail(Errors.not_found(resource=resource, identifier=str(identifier)))
