@@ -155,6 +155,20 @@ class JournalFolders:
     root: Path
 
     @staticmethod
+    def admits(path: Path, folder: Path) -> bool:
+        """Whether ``path`` may be read now: a file directly in ``folder``, neither a link.
+
+        Checked at each read as well as before a run: a folder replaced by a link
+        while a run waits on a paid call would otherwise carry the read somewhere
+        else — into another account's files.
+        """
+        return (
+            not folder.is_symlink()
+            and not path.is_symlink()
+            and path.resolve().parent == folder.resolve()
+        )
+
+    @staticmethod
     def links_in(directory: Path) -> list[str]:
         """The names of the entries in ``directory`` that are links."""
         if not directory.is_dir():
@@ -539,9 +553,18 @@ class JournalBatchService:
 
         if folders is None:
             return []
-        # A link is never read as an example.
-        raw_by_stem = {s: p for s, p in _text_files(folders.je_raw).items() if not p.is_symlink()}
-        pro_by_stem = {s: p for s, p in _text_files(folders.je_pro).items() if not p.is_symlink()}
+        # A link is never read as an example, and the folders are checked again
+        # here: a compile can run long after the folders were found.
+        raw_by_stem = {
+            s: p
+            for s, p in _text_files(folders.je_raw).items()
+            if folders.admits(p, folders.je_raw)
+        }
+        pro_by_stem = {
+            s: p
+            for s, p in _text_files(folders.je_pro).items()
+            if folders.admits(p, folders.je_pro)
+        }
         pairs: list[tuple[str, str]] = []
         for stem in sorted(raw_by_stem.keys() & pro_by_stem.keys()):
             if len(pairs) >= EXEMPLAR_MAX_PAIRS:
@@ -673,6 +696,10 @@ class JournalBatchService:
             txt_path = folders.je_out / f"{stem}{TRANSCRIPT_SUFFIX}"
             if not txt_path.exists():
                 continue
+            if not folders.admits(txt_path, folders.je_out):
+                self.logger.warning(f"Transcript not read for {stem}: je_out holds a link")
+                llm_fail += 1
+                continue
             text = txt_path.read_text(encoding="utf-8")
             llm_result = await self._call_llm_with_instructions(text, instructions, folders)
             if llm_result.is_error:
@@ -705,6 +732,10 @@ class JournalBatchService:
         ok = 0
         fail = 0
         for text_file in text_files:
+            if not folders.admits(text_file, input_dir):
+                self.logger.warning(f"Input not read for {text_file.name}: its folder holds a link")
+                fail += 1
+                continue
             try:
                 text = text_file.read_text(encoding="utf-8")
             except Exception:  # safety-net: per-file read error

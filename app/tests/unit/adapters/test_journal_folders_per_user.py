@@ -31,6 +31,7 @@ from __future__ import annotations
 import io
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -51,7 +52,7 @@ from core.models.enums.user_enums import UserRole
 from core.models.type_hints import UserUID
 from core.models.user.user import User
 from core.services.journal.journal_batch_service import NO_JOURNAL_FOLDERS_MESSAGE
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import Errors, Result
 from tests.fixtures.csrf import attach_csrf
 from tests.helpers.journal_folders import journal_batch_over
 from tests.helpers.route_collector import RegisteredHandlers, route_collector
@@ -1073,3 +1074,120 @@ class TestTheWriteKeeps:
             (rig.other_root / "je_out").chmod(0o755)
 
         assert NO_JOURNAL_FOLDERS_MESSAGE in batch
+
+
+# ---------------------------------------------------------------------------
+# A folder swapped for a link during a run is checked again at each read
+# ---------------------------------------------------------------------------
+
+
+def _swap_for_link(folder: Path, target: Path) -> None:
+    """Replace ``folder`` with a link to ``target``, as a vault sync could mid-run."""
+    if folder.exists():
+        folder.rename(folder.with_name(folder.name + "_before"))
+    folder.symlink_to(target, target_is_directory=True)
+
+
+def _llm_that_first(rig: Rig, act: Callable[[], None], *, first: Result[str] | None = None) -> None:
+    """The rig's LLM runs ``act`` during its first call (then answers ``first`` if given)."""
+    calls = 0
+    echo = rig.llm.generate.side_effect
+
+    async def _generate(*, prompt: str, model: str, max_tokens: int) -> Result[str]:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            act()
+            if first is not None:
+                return first
+        result: Result[str] = await echo(prompt=prompt, model=model, max_tokens=max_tokens)
+        return result
+
+    rig.llm.generate.side_effect = _generate
+
+
+def _prompts(rig: Rig) -> str:
+    return "\n".join(call.kwargs["prompt"] for call in rig.llm.generate.await_args_list)
+
+
+class TestAFolderSwappedDuringARun:
+    async def test_example_folders_linked_mid_run_are_not_read(self, rig: Rig) -> None:
+        _write_pair(rig.owner_root, "sample", "OWNER")
+        (rig.other_root / "je_in").mkdir()
+        (rig.other_root / "je_in" / "a.txt").write_text("first")
+        (rig.other_root / "je_in" / "b.txt").write_text("second")
+
+        def _swap() -> None:
+            _swap_for_link(rig.other_root / "je_raw", rig.owner_root / "je_raw")
+            _swap_for_link(rig.other_root / "je_pro", rig.owner_root / "je_pro")
+
+        _llm_that_first(rig, _swap)
+
+        await _folder_process(rig, OTHER)
+
+        assert rig.llm.generate.await_count == 2
+        assert "OWNER" not in _prompts(rig)
+
+    async def test_an_input_folder_linked_mid_run_is_not_read(self, rig: Rig) -> None:
+        (rig.owner_root / "je_in").mkdir()
+        (rig.owner_root / "je_in" / "b.txt").write_text("the owner's words")
+        (rig.other_root / "je_in").mkdir()
+        (rig.other_root / "je_in" / "a.txt").write_text("first")
+        (rig.other_root / "je_in" / "b.txt").write_text("second")
+
+        def _swap() -> None:
+            _swap_for_link(rig.other_root / "je_in", rig.owner_root / "je_in")
+
+        _llm_that_first(rig, _swap)
+
+        html = _markup(await _folder_process(rig, OTHER))
+
+        assert "1 processed, 1 failed" in html
+        assert "the owner's words" not in _prompts(rig)
+
+    async def test_a_transcript_folder_linked_mid_run_is_not_read(self, tmp_path: Path) -> None:
+        transcription = MagicMock()
+        rig = _rig(tmp_path, transcription=transcription)
+        (rig.owner_root / "je_out").mkdir()
+        # Both names: the run reads its transcripts back in no fixed order.
+        for name in ("a.txt", "b.txt"):
+            (rig.owner_root / "je_out" / name).write_text("the owner's transcript")
+
+        async def _transcribe(input_dir: Path, output_dir: Path, **_: object) -> Result[object]:
+            output_dir.mkdir(exist_ok=True)
+            names = ("a.mp3", "b.mp3")
+            for name in names:
+                (output_dir / name).with_suffix(".txt").write_text(f"spoken {name}")
+            return Result.ok(
+                SimpleNamespace(
+                    total_files=2,
+                    succeeded=2,
+                    failed=0,
+                    skipped=0,
+                    results=[{"name": n, "status": "success"} for n in names],
+                )
+            )
+
+        transcription.transcribe_batch = AsyncMock(side_effect=_transcribe)
+        (rig.other_root / "je_in").mkdir()
+        for name in ("a.mp3", "b.mp3"):
+            (rig.other_root / "je_in" / name).write_bytes(b"audio")
+
+        # The first compile fails, so nothing is written before the second read.
+        def _swap() -> None:
+            _swap_for_link(rig.other_root / "je_out", rig.owner_root / "je_out")
+
+        _llm_that_first(
+            rig, _swap, first=Result.fail(Errors.integration(service="llm", message="down"))
+        )
+
+        await rig.handlers["/journals/folder-process", "POST"](
+            request=_post(
+                "/journals/folder-process",
+                OTHER,
+                [("processing_mode", "transcribe_and_instructions"), ("instruction_content", "x")],
+            )
+        )
+
+        assert rig.llm.generate.await_count == 1
+        assert "the owner's transcript" not in _prompts(rig)

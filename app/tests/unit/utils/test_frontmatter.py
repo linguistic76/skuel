@@ -54,13 +54,19 @@ class TestParseFrontmatter:
         assert result.is_error
         assert result.expect_error().category is ErrorCategory.VALIDATION
 
-    @pytest.mark.parametrize("fence", ["- foo\n- bar", "just a sentence", "42"])
+    @pytest.mark.parametrize(
+        "fence", ["- foo\n- bar", "just a sentence", "42", "[]", "false", "0", "''"]
+    )
     def test_a_fence_that_is_not_a_mapping_fails(self, fence: str):
         # Every caller reads the frontmatter with ``.get``; a list or a bare
         # value would raise there instead of being reported.
         result = parse_frontmatter(f"---\n{fence}\n---\nbody")
         assert result.is_error
         assert result.expect_error().category is ErrorCategory.VALIDATION
+
+    def test_an_empty_fence_is_no_fields(self):
+        # Control for the falsy values above: an empty fence is not refused.
+        assert parse_frontmatter("---\n\n---\nbody").value == ({}, "body")
 
     def test_a_mapping_fence_parses(self):
         # Control: the refusal above is for the shape, not for having a fence.

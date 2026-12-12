@@ -96,7 +96,7 @@ def parse_frontmatter(content: str) -> Result[tuple[dict[str, Any], str]]:
         return Result.ok(({}, content))
 
     try:
-        frontmatter = yaml.safe_load(raw) or {}
+        frontmatter = yaml.safe_load(raw)
     except yaml.YAMLError as e:
         location = yaml_error_location(e, line_offset=FRONTMATTER_LINE_OFFSET)
         return Result.fail(
@@ -107,6 +107,9 @@ def parse_frontmatter(content: str) -> Result[tuple[dict[str, Any], str]]:
             )
         )
 
+    # An empty fence is no fields; any other value that is not a mapping is refused.
+    if frontmatter is None:
+        frontmatter = {}
     if not isinstance(frontmatter, dict):
         return Result.fail(
             Errors.validation(
