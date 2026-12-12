@@ -695,10 +695,13 @@ class VaultReconciler:
         Two concurrent syncs of the same root would interleave ingest and
         outbound writes (only the per-file SHA-256 stale-read guard protects
         individual writes). A second operation on the SAME root simply waits
-        its turn — it serializes, it does not error. Keyed by resolved root so
+        its turn — it serializes, it does not error. Keyed by the directory the
+        descriptor's wall was built for (``allowlist.governed_root``), never the
+        live path, so a root moved while an operation waits cannot hand it
+        another directory's lock (the move itself is :meth:`_still_served`'s);
         distinct vault roots never block each other.
         """
-        return self._root_locks.setdefault(str(descriptor.root.resolve()), asyncio.Lock())
+        return self._root_locks.setdefault(str(descriptor.allowlist.governed_root), asyncio.Lock())
 
     async def _needs_first_run_consent(self, descriptor: VaultDescriptor) -> Result[bool]:
         """Whether the first-run consent gate blocks this vault operation.

@@ -65,15 +65,29 @@ def _within(inner: Path, outer: Path) -> bool:
     return False
 
 
+def holds_by_identity(outer: Path, inner: Path) -> bool:
+    """Whether ``outer`` is, by device and inode, ``inner`` or one of its ancestors.
+
+    The reverse of a path's nesting: a directory sitting inside the family by
+    path can be a second mount of the family, or of a folder above it, and hold
+    it.
+    """
+    return _within(inner.resolve(), outer.resolve())
+
+
 def is_owner_seat(personal_root: Path, user_vaults_root: Path, owner_uid: str) -> bool:
     """Whether ``personal_root`` is exactly ``{user_vaults_root}/{owner_uid}``, resolved.
 
     Only a uid that is one plain path segment has a seat: an empty or
     multi-segment one would name the family root itself, or a folder elsewhere.
+    A seat that is a second mount of the family, or of a folder above it, holds
+    every member vault, and is no seat.
     """
     if not is_vault_segment(owner_uid):
         return False
-    return personal_root.resolve() == user_vaults_root.resolve() / owner_uid
+    if personal_root.resolve() != user_vaults_root.resolve() / owner_uid:
+        return False
+    return not holds_by_identity(personal_root, user_vaults_root)
 
 
 def personal_roots_overlap(personal_root: Path, user_vaults_root: Path, owner_uid: str) -> bool:
@@ -83,4 +97,10 @@ def personal_roots_overlap(personal_root: Path, user_vaults_root: Path, owner_ui
     return roots_overlap(personal_root, user_vaults_root)
 
 
-__all__ = ["is_owner_seat", "is_vault_segment", "personal_roots_overlap", "roots_overlap"]
+__all__ = [
+    "holds_by_identity",
+    "is_owner_seat",
+    "is_vault_segment",
+    "personal_roots_overlap",
+    "roots_overlap",
+]

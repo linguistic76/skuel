@@ -738,3 +738,92 @@ async def test_a_queued_sync_stops_when_another_directory_appears_at_its_root(
 
     assert result.is_error and result.expect_error().category is ErrorCategory.NOT_FOUND
     transport.list_changed_since.assert_not_called()
+
+
+def _family_below(tmp_path: Path) -> tuple[Layout, Path]:
+    """The family under an ancestor's ``knowledge/`` folder; returns the ancestor."""
+    layout = _base(tmp_path)
+    above = tmp_path / "above"
+    layout.family = above / "knowledge" / "user_vaults"
+    layout.family.mkdir(parents=True)
+    _seed(layout.primary, "owner")
+    _seed(layout.family / MEMBER, "member")
+    _seed(layout.family / OTHER, "other")
+    return layout, above
+
+
+def test_a_member_directory_that_mounts_the_familys_ancestor_is_no_vault(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Its mirror sweep would reach every other member's notes.
+    layout, above = _family_below(tmp_path)
+    registry = _registry(layout)
+    assert registry.resolve(VaultKind.PERSONAL, MEMBER).is_ok  # control
+
+    _mount(monkeypatch, layout.family / MEMBER, above)
+
+    assert registry.resolve(VaultKind.PERSONAL, MEMBER).is_error
+    assert registry.resolve(VaultKind.PERSONAL, OTHER).is_ok
+
+
+def test_a_seat_that_mounts_the_familys_ancestor_is_no_seat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layout, above = _family_below(tmp_path)
+    layout.primary = layout.family / OWNER
+    _seed(layout.primary, "owner")
+    _config(layout).validate_roots()  # control: a real seat
+
+    _mount(monkeypatch, layout.primary, above)
+
+    with pytest.raises(ValueError, match="overlap"):
+        _config(layout).validate_roots()
+    assert _registry(layout).resolve(VaultKind.PERSONAL, OWNER).is_error
+
+
+def test_the_registry_trusts_the_directory_the_wall_was_built_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A link re-pointed between the descriptor's build and the registry's.
+    layout = _linked_primary(tmp_path)
+    _seed(tmp_path / "disk" / "elsewhere", "elsewhere")
+    built = VaultRegistry.__init__
+
+    def init_after_a_move(self: VaultRegistry, *args, **kwargs) -> None:
+        _repoint(layout.primary, tmp_path / "disk" / "elsewhere")
+        built(self, *args, **kwargs)
+
+    monkeypatch.setattr(VaultRegistry, "__init__", init_after_a_move)
+    registry = _registry(layout)
+
+    assert registry.resolve(VaultKind.PERSONAL, OWNER).is_error
+    _repoint(layout.primary, tmp_path / "disk" / "personal")
+    assert registry.resolve(VaultKind.PERSONAL, OWNER).is_ok
+
+
+async def test_a_sync_takes_the_lock_of_the_directory_it_was_admitted_for(
+    tmp_path: Path,
+) -> None:
+    # Moved while the zone is read, restored while consent is read: the live
+    # path at lock time names another directory.
+    layout = _linked_primary(tmp_path)
+    _seed(tmp_path / "disk" / "elsewhere", "elsewhere")
+    registry = _registry(layout)
+    admitted = registry.resolve(VaultKind.PERSONAL, OWNER).value.allowlist.governed_root
+    reconciler, _, user_service = _reconciler(registry, consented=True)
+    zone, consent = user_service.get_user_zone.return_value, user_service.get_user.return_value
+
+    def read_zone(_uid: UserUID) -> Result:
+        _repoint(layout.primary, tmp_path / "disk" / "elsewhere")
+        return zone
+
+    def read_consent(_uid: UserUID) -> Result:
+        _repoint(layout.primary, tmp_path / "disk" / "personal")
+        return consent
+
+    user_service.get_user_zone = AsyncMock(side_effect=read_zone)
+    user_service.get_user = AsyncMock(side_effect=read_consent)
+
+    await reconciler.sync(VaultKind.PERSONAL, OWNER)
+
+    assert list(reconciler._root_locks) == [str(admitted)]

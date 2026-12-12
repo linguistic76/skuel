@@ -54,7 +54,12 @@ from typing import TYPE_CHECKING
 from core.models.type_hints import UserUID
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
-from core.utils.vault_roots import is_vault_segment, personal_roots_overlap, roots_overlap
+from core.utils.vault_roots import (
+    holds_by_identity,
+    is_vault_segment,
+    personal_roots_overlap,
+    roots_overlap,
+)
 
 if TYPE_CHECKING:
     from core.ports.vault_bridge_protocol import VaultBridgePort
@@ -150,12 +155,12 @@ class VaultRegistry:
         self._personal = personal
         self._user_vaults_root = user_vaults_root
         self._factory = personal_descriptor_factory
-        # Where the two composed roots landed when their descriptors were built:
-        # each descriptor's wall, bridge and mirror are bound to that directory,
-        # so a root that later lands elsewhere (a re-pointed link) is not that
-        # vault any more.
-        self._content_target = content.root.resolve() if content is not None else None
-        self._personal_target = personal.root.resolve() if personal is not None else None
+        # Where the two composed roots landed when their descriptors were built —
+        # the directory each wall was resolved to then: the descriptor's wall,
+        # bridge and mirror are bound to it, so a root that later lands
+        # elsewhere (a re-pointed link) is not that vault any more.
+        self._content_target = content.allowlist.governed_root if content is not None else None
+        self._personal_target = personal.allowlist.governed_root if personal is not None else None
 
     def resolve(self, kind: VaultKind, acting_user_uid: UserUID) -> Result[VaultDescriptor]:
         """Return the descriptor for ``kind`` as seen by ``acting_user_uid``.
@@ -224,7 +229,8 @@ class VaultRegistry:
         against the primary and the member family; the primary against the
         content root and the family (sparing the owner's seat); a member against
         the content root and the primary — it sits inside the family by
-        construction, and must not be a link out of it. A composed root (the
+        construction, and must not be a link out of it, nor a second mount of
+        the family or a folder above it (which would hold every member). A composed root (the
         content root, the primary) must also still land where it did when its
         descriptor was built: that descriptor's wall, bridge and mirror serve
         that directory and no other.
@@ -252,6 +258,8 @@ class VaultRegistry:
         else:
             if root.is_symlink():
                 return f"is a link (to {root.resolve()})"
+            if family is not None and holds_by_identity(root, family):
+                return f"is a second mount of the member vaults ({family.resolve()}) or a folder above them"
             others = [("the content vault", content), ("the primary personal vault", personal)]
         for name, other in others:
             if other is not None and roots_overlap(root, other):
