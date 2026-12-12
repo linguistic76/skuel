@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 from fasthtml.common import FT
 from starlette.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
+from starlette.types import Receive, Scope, Send
 
 from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.csrf import csrf_protected
@@ -84,10 +85,28 @@ _DOWNLOAD_CHUNK_BYTES = 64 * 1024
 
 
 def _file_chunks(opened: BinaryIO) -> Iterator[bytes]:
-    """The opened file in parts; it is closed when the last part is sent or the send stops."""
-    with opened:
-        while chunk := opened.read(_DOWNLOAD_CHUNK_BYTES):
-            yield chunk
+    """The opened file in parts."""
+    while chunk := opened.read(_DOWNLOAD_CHUNK_BYTES):
+        yield chunk
+
+
+class _OpenedFileResponse(StreamingResponse):
+    """Streams a file already opened and closes it however the send ends.
+
+    A client that disconnects mid-send leaves a plain streamed iterator
+    suspended; this response closes the file itself rather than leaving it
+    to garbage collection.
+    """
+
+    def __init__(self, opened: BinaryIO, *, media_type: str, headers: dict[str, str]) -> None:
+        super().__init__(_file_chunks(opened), media_type=media_type, headers=headers)
+        self._opened = opened
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._opened.close()
 
 
 # Shown to effective-CORE users on every gated fragment — mirrors the
@@ -877,11 +896,7 @@ def create_journals_routes(
         if request.method == "HEAD":
             opened.close()
             return Response(media_type=media_type, headers=headers)
-        return StreamingResponse(
-            _file_chunks(opened),
-            media_type=media_type,
-            headers=headers,
-        )
+        return _OpenedFileResponse(opened, media_type=media_type, headers=headers)
 
     # ------------------------------------------------------------------
     # GET /journals/daily/{date_str}  — find-or-create daily note

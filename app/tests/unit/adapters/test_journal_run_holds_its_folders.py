@@ -39,8 +39,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import httpx2
 import pytest
+from starlette.requests import ClientDisconnect
 from starlette.testclient import TestClient
-from starlette.types import Receive, Scope, Send
+from starlette.types import Message, Receive, Scope, Send
 
 from adapters.inbound.fasthtml_types import Request
 from adapters.inbound.rate_limit import llm_quota_allowed, reset_buckets_for_testing
@@ -429,6 +430,36 @@ class TestTheDownloadHead:
         assert response.status_code == 200
         assert response.headers["content-length"] == str(len("ana's output"))
         assert response.body == b""
+        assert opened and opened[0].closed
+
+    async def test_a_send_that_fails_mid_download_closes_the_file(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (rig.other_root / "je_out").mkdir()
+        (rig.other_root / "je_out" / "memo_out.md").write_text("ana's output")
+        opened: list[BinaryIO] = []
+        real_open = rig.services.journal_batch.open_output
+
+        def _recorded(user_uid: UserUID, filename: str) -> BinaryIO | None:
+            handle = real_open(user_uid, filename)
+            if handle is not None:
+                opened.append(handle)
+            return handle
+
+        monkeypatch.setattr(rig.services.journal_batch, "open_output", _recorded)
+        response = _download(rig, OTHER, "memo_out.md")
+
+        async def _receive() -> Message:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def _send(message: Message) -> None:
+            if message["type"] == "http.response.body":
+                raise OSError("the client went away")
+
+        scope: Scope = {"type": "http", "method": "GET", "asgi": {"spec_version": "2.4"}}
+        with pytest.raises((OSError, ClientDisconnect)):
+            await response(scope, _receive, _send)
+
         assert opened and opened[0].closed
 
 
