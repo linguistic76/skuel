@@ -364,6 +364,26 @@ class TestCompileText:
         assert prompt.index("INSTR") < prompt.index("RAW_MARKER") < prompt.index("PRO_MARKER")
         assert prompt.endswith("body")
 
+    @pytest.mark.asyncio
+    async def test_a_pair_whose_frontmatter_is_a_list_is_skipped(self, tmp_path: Path) -> None:
+        (tmp_path / "je_raw").mkdir()
+        (tmp_path / "je_pro").mkdir()
+        (tmp_path / "je_raw" / "listed.md").write_text("LISTED_RAW")
+        (tmp_path / "je_pro" / "listed.md").write_text("---\n- foo\n---\nLISTED_PRO")
+        (tmp_path / "je_raw" / "sample.md").write_text("RAW_MARKER")
+        (tmp_path / "je_pro" / "sample.md").write_text("PRO_MARKER")
+        llm = _llm()
+        service = _make_service(tmp_path, llm_caller=llm)
+
+        result = await service.compile_text(
+            "body", "INSTR", user_uid="user_1", is_founder=False, folders=_folders(tmp_path)
+        )
+
+        assert not result.is_error
+        prompt = llm.generate.await_args.kwargs["prompt"]
+        assert "PRO_MARKER" in prompt
+        assert "LISTED_PRO" not in prompt
+
     def test_preamble_empty_without_pairs(self) -> None:
         assert _build_exemplar_preamble([]) == ""
 

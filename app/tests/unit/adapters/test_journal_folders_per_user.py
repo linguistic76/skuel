@@ -1034,6 +1034,27 @@ class TestTheWriteKeeps:
         assert private.read_text() == "compiled: second draft"
         assert private.stat().st_mode & 0o777 == 0o600
 
+    async def test_a_private_output_is_never_readable_while_rewritten(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (rig.other_root / "je_out").mkdir()
+        private = rig.other_root / "je_out" / "memo_out.md"
+        private.write_text("first draft")
+        private.chmod(0o600)
+        modes: list[int] = []
+        write_text = Path.write_text
+
+        def _recording(path: Path, data: str, *args: object, **kwargs: object) -> int:
+            if path.parent == rig.other_root / "je_out":
+                modes.append(path.stat().st_mode & 0o777)
+            return write_text(path, data, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "write_text", _recording)
+
+        await _upload(rig, OTHER, ("memo.txt", b"second draft"))
+
+        assert modes == [0o600]
+
     async def test_a_long_name_that_fits_the_folder_is_written(self, rig: Rig) -> None:
         stem = "a" * 240  # the output name, {stem}_out.md, is 247 bytes of 255
 

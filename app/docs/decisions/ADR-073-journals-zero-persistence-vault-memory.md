@@ -273,7 +273,7 @@ The "stores zero / reads zero" contract is enforceable by tests, not policy alon
   refused, skipped or replaced, never read or written through. An account with no
   vault directory, or one on the `local_agent` transport (ADR-075: its root is a server-side
   mirror, and the agent never carries `je_in`/`je_out`/`je_raw` across), has no folders: a single-file upload still runs and its result is shown on the page with
-  *Save this chat*, but no file is written; a several-file upload, `POST /journals/folder-process`
+  *Save this chat*, but no output file is written; a several-file upload, `POST /journals/folder-process`
   and `POST /api/journals/folder-transcribe` are refused. The example pairs of §4 go with the
   folders: per-user.
 - **Residual (fresh-vs-reuse transcription, PR 2):** `transcribe_and_instructions` forces

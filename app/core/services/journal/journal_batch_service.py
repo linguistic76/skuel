@@ -377,10 +377,12 @@ class JournalBatchService:
         # folder fits its staging file too.
         staged = folders.je_out / f".{uuid.uuid4().hex}.tmp"
         try:
-            staged.write_text(content, encoding="utf-8")
-            # A rewritten output keeps the permissions its file had.
+            staged.touch(exist_ok=False)
+            # A rewritten output keeps the permissions its file had, set before
+            # any of the content is written.
             if target.is_file() and not target.is_symlink():
                 shutil.copymode(target, staged)
+            staged.write_text(content, encoding="utf-8")
             # ``replace`` swaps the directory entry: a link at the output's
             # name is replaced, never written through.
             staged.replace(target)

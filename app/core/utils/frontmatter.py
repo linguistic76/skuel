@@ -86,8 +86,10 @@ def parse_frontmatter(content: str) -> Result[tuple[dict[str, Any], str]]:
     Parse markdown content into frontmatter dict and body.
 
     No fence → ok with ``({}, content)``: a plain note, which is a legitimate
-    thing to be. A fence that does not parse → VALIDATION failure carrying the
-    author's line/column, because a broken opt-in is not an absent one.
+    thing to be. A fence that does not parse, or parses to something other than
+    a mapping of fields (a YAML list or a bare value) → VALIDATION failure
+    carrying the author's line/column where YAML gives one, because a broken
+    opt-in is not an absent one.
     """
     raw, body = split_frontmatter(content)
     if raw is None:
@@ -105,6 +107,14 @@ def parse_frontmatter(content: str) -> Result[tuple[dict[str, Any], str]]:
             )
         )
 
+    if not isinstance(frontmatter, dict):
+        return Result.fail(
+            Errors.validation(
+                f"Frontmatter is a YAML {type(frontmatter).__name__}, not a mapping of fields",
+                field="yaml_syntax",
+                user_message="Frontmatter must be 'key: value' fields, not a list or a single value",
+            )
+        )
     return Result.ok((frontmatter, body))
 
 

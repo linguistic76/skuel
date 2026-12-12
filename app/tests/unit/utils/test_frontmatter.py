@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from core.utils.frontmatter import parse_frontmatter, split_frontmatter
 from core.utils.result_simplified import ErrorCategory
 
@@ -51,6 +53,21 @@ class TestParseFrontmatter:
         result = parse_frontmatter("---\n: [unclosed\n---\nbody")
         assert result.is_error
         assert result.expect_error().category is ErrorCategory.VALIDATION
+
+    @pytest.mark.parametrize("fence", ["- foo\n- bar", "just a sentence", "42"])
+    def test_a_fence_that_is_not_a_mapping_fails(self, fence: str):
+        # Every caller reads the frontmatter with ``.get``; a list or a bare
+        # value would raise there instead of being reported.
+        result = parse_frontmatter(f"---\n{fence}\n---\nbody")
+        assert result.is_error
+        assert result.expect_error().category is ErrorCategory.VALIDATION
+
+    def test_a_mapping_fence_parses(self):
+        # Control: the refusal above is for the shape, not for having a fence.
+        assert parse_frontmatter("---\nje_use: exemplar\n---\nbody").value == (
+            {"je_use": "exemplar"},
+            "body",
+        )
 
     def test_the_failure_names_the_author_s_line_not_yaml_s_offset(self):
         # File line 4 is `- stray`; YAML alone would say 3, never having seen
