@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-07
+updated: 2026-12-12
 category: patterns
 related_skills: []
 related_docs:
@@ -892,6 +892,14 @@ is only an **acting-user hint**:
 | A member vault (`{user_vaults_root}/{uid}/`) | `{uid}` — the directory's user | ignored |
 | Neither root                     | content acts-as (safe default)          | ignored |
 
+No two of these roots share a directory, so the owner a file's path names is the
+account the vault is served to: boot refuses `VAULT_ROOT` and `SKUEL_USER_VAULTS_ROOT`
+overlapping (except `VAULT_ROOT` exactly `{SKUEL_USER_VAULTS_ROOT}/{owner_uid}`), and
+`VaultRegistry.resolve` serves no member directory that is a link and no root that
+overlaps another (ADR-070 Decision 5, amendment 2026-12-12). By-path resolution admits a
+member directory by the same rule: a path in a refused one is no member's, and falls to
+the content default in the last row, where a personal type is refused.
+
 In the content vault the acts-as account owns only Group files: every user-owned type is
 refused there (§ What the content vault may hold).
 
@@ -1422,8 +1430,9 @@ authored or periodic uid).
 personal vault lives on the user's machine, `VaultReconciler.sync` runs a mirror-refresh
 pre-phase (`VaultMirrorPuller`, `core/services/vault/mirror_sync.py`) before ingest — it
 pulls changed/new allowed files from the user's connected `skuel-vault-agent` into the
-member-vault directory (`{SKUEL_USER_VAULTS_ROOT}/{user_uid}/`, which IS the mirror) and
-deletes mirror files absent from the agent's listing. Everything below the mirror phase —
+member-vault directory (`{SKUEL_USER_VAULTS_ROOT}/{user_uid}/`, which IS the mirror —
+a real directory, never a link, and holding no other vault's root, or the registry
+serves no vault there) and deletes mirror files absent from the agent's listing. Everything below the mirror phase —
 smart-mode skip, this deletion propagation, both valves, owner scoping, preview — runs on
 the mirror byte-for-byte unchanged; the ingestion engine cannot tell Stage 2 from Stage 1.
 `force=True` keeps its meaning: it re-processes unchanged files, never re-fetches

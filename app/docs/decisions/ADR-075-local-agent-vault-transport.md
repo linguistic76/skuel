@@ -1,6 +1,6 @@
 ---
 title: "ADR-075: Stage-2 LocalAgentVaultAdapter — Hosted Vault Sync Transport"
-updated: 2026-10-24
+updated: 2026-12-12
 status: accepted
 category: decisions
 tags: [adr, decisions, vault, vault-bridge, local-agent, security, websocket, ed25519]
@@ -381,9 +381,13 @@ Every invariant from #521–#527 survives the transport swap. Stated one by one:
   `PersonalDescriptorFactory` builds the descriptor's `bridge` as a `LocalAgentVaultAdapter`
   bound to the user's device channel (resolved from the channel registry at call time)
   instead of a `FilesystemVaultAdapter` bound to a filesystem root. Root, owner, allowlist,
-  and `supports_task_round_trip` are untouched; `resolve_by_path`, the nested-root guards,
-  and the surface-independence guard all keep working because the mirror root lives in the
-  member-vault layout they already govern.
+  and `supports_task_round_trip` are untouched; `resolve_by_path` and the nested-root guards
+  keep working because the mirror root lives in the member-vault layout they already govern.
+  The mirror refresh writes and deletes in the root it is given, before ingest — so the root
+  must be one account's alone: `VaultRegistry.resolve` serves no linked member directory and
+  no root sharing a directory with another vault's (ADR-070 Decision 5, amendment 2026-12-12,
+  which measured a member's refresh deleting the owner's notes when `VAULT_ROOT` sat inside
+  that member's folder).
 
 ---
 
@@ -577,3 +581,4 @@ Three PRs, in dependency order. This ADR is B1 of the Stage-2 sub-arc following 
 | 2026-07-06 | Claude Code | B3 shipped — `agent/skuel_vault_agent.py` (enroll/run/status, four RPC ops, agent-side wall; line mutations shared via `/core/ports/vault_bridge_protocol.py`). See `/docs/guides/VAULT_AGENT_GUIDE.md` | 0.2 |
 | 2026-07-06 | Claude Code | B4 shipped — sub-arc complete. `LocalAgentVaultAdapter` (`adapters/vault/local_agent_adapter.py`) + `RemoteVaultBridgePort`; `VaultMirrorPuller` mirror-refresh pre-phase in `VaultReconciler.sync` (Decision 4, inside the per-root lock; preview never dials); `describe` sources the wall from `describe_wall` (intersection); `VAULT_TRANSPORT=filesystem\|local_agent` (Decision 6, filesystem default, personal descriptors only). Open questions RESOLVED: mirror retained on last-device revocation (account deletion owns the purge); `list_vault_notes` harmonized to vault-relative for all adapters. In-process end-to-end proof: `tests/unit/test_local_agent_transport.py` (real agent handler ↔ real registry/adapter/reconciler, no sockets) | 1.0 |
 | 2026-07-06 | Claude Code | Kody #531 hardening: mirror populate scope is the ENFORCED agent ∩ server intersection (`describe_wall` binding, not decorative; sweep keeps the wider server scope so a newly-hidden agent folder retracts retroactively); `VAULT_TRANSPORT=local_agent` fails startup when `VAULT_ROOT`/`SKUEL_USER_VAULTS_ROOT` overlaps `INGESTION_PATH` (either direction — the mirror sweep treats its root as pull-managed cache, a combined layout would delete curriculum) | 1.1 |
+| 2026-12-12 | Claude Code | A mirror root is one account's alone: `VaultRegistry.resolve` serves no linked member directory and no root sharing a directory with another vault's; boot refuses `VAULT_ROOT` overlapping `SKUEL_USER_VAULTS_ROOT` except as the owner's seat (ADR-070 Decision 5, amendment 2026-12-12 — a member's refresh had deleted the owner's notes with `VAULT_ROOT` inside that member's folder) | 1.2 |

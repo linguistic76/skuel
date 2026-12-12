@@ -384,6 +384,7 @@ skills:
       - /docs/patterns/OWNERSHIP_VERIFICATION.md
     related_adrs:
       - ADR-022  # Graph-native authentication
+      - ADR-070  # Vault bridge (a vault root belongs to one account)
       - ADR-075  # Local-agent vault transport (device auth, pairing codes)
       - ADR-085  # Ownership read-enforcement contract
       - ADR-086  # Universal :OWNS edge + ATTENDS attendance
@@ -613,6 +614,7 @@ skills:
     related_adrs:
       - ADR-003
       - ADR-054
+      - ADR-070  # Vault bridge (each account's folders sit in a root that is its alone)
       - ADR-073  # Journals are a zero-persistence private workshop
       - ADR-076  # Canon Quotation & Citation Policy
       - ADR-077  # Companion Grounding via a Shared Corpus-Scope Seam

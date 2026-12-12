@@ -19,7 +19,8 @@ one user. Personal roots are **per-user** (ADR-070 Decision 5):
 * Every **other** user resolves to their own member vault at
   ``{user_vaults_root}/{user_uid}/``, built on demand by the injected
   ``personal_descriptor_factory`` (per-root allowlist + bridge). A user with no
-  vault directory gets ``Result.fail`` — never someone else's vault.
+  vault directory — or whose directory is a link, or shares a directory with
+  another vault's root — gets ``Result.fail``, never someone else's vault.
 
 **The "acts-as" ownership model (canonical explanation — ADR-070).**
 The content vault account (``content_owner_uid``) is the account the content vault
@@ -33,7 +34,9 @@ owned (``vault_policy.content_vault_refusal``).
 per vault by *path*, so the same file yields the same owner via any ingest
 surface (dashboard, reconciler, watcher, bare script) — and since personal roots
 are per-user, that owner is now truly caller-independent: a path in the primary
-root belongs to its bound owner, a path in ``user_vaults/{uid}/`` to ``{uid}``.
+root belongs to its bound owner, a path in ``user_vaults/{uid}/`` to ``{uid}`` —
+and since no two roots share a directory (``core/utils/vault_roots.py``), the
+by-path owner of a root is the one :meth:`VaultRegistry.resolve` serves it to.
 Anything else that needs to explain this ownership model should point here
 rather than restate it.
 
@@ -49,12 +52,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from core.models.type_hints import UserUID
+from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.vault_roots import is_vault_segment, personal_roots_overlap, roots_overlap
 
 if TYPE_CHECKING:
     from core.ports.vault_bridge_protocol import VaultBridgePort
     from core.services.ingestion.config import SyncAllowlist
     from core.services.vault.mirror_sync import VaultMirrorPuller
+
+logger = get_logger("skuel.services.vault.registry")
 
 
 class VaultKind(Enum):
@@ -110,17 +117,6 @@ class VaultDescriptor:
 PersonalDescriptorFactory = Callable[[UserUID, Path], VaultDescriptor]
 
 
-def _is_safe_vault_segment(segment: str) -> bool:
-    """True when ``segment`` is a single, non-hidden path component.
-
-    Guards the ``{user_vaults_root}/{user_uid}`` join: a UID that is empty,
-    hidden, ``.``/``..``, absolute, or multi-segment must never become a vault
-    directory. (Directory layout under ``user_vaults_root`` is server-controlled;
-    this is defense in depth, not UID sniffing — the segment IS the owner.)
-    """
-    return segment == Path(segment).name and bool(segment) and not segment.startswith(".")
-
-
 class VaultRegistry:
     """Resolves a :class:`VaultDescriptor` for a ``(kind, acting_user)`` pair.
 
@@ -129,7 +125,9 @@ class VaultRegistry:
     **member-vault family** rooted at ``user_vaults_root``: any other user's
     personal vault lives at ``{user_vaults_root}/{user_uid}/`` and its descriptor
     is built on demand by ``personal_descriptor_factory``. Resolution never hands
-    one user another user's vault (ADR-070 Decision 5).
+    one user another user's vault (ADR-070 Decision 5): a vault root belongs to
+    one account, so :meth:`resolve` serves no root that is a linked member
+    directory or shares a directory with another registered root.
     """
 
     def __init__(
@@ -152,6 +150,12 @@ class VaultRegistry:
         self._personal = personal
         self._user_vaults_root = user_vaults_root
         self._factory = personal_descriptor_factory
+        # Where the two composed roots landed when their descriptors were built:
+        # each descriptor's wall, bridge and mirror are bound to that directory,
+        # so a root that later lands elsewhere (a re-pointed link) is not that
+        # vault any more.
+        self._content_target = content.root.resolve() if content is not None else None
+        self._personal_target = personal.root.resolve() if personal is not None else None
 
     def resolve(self, kind: VaultKind, acting_user_uid: UserUID) -> Result[VaultDescriptor]:
         """Return the descriptor for ``kind`` as seen by ``acting_user_uid``.
@@ -162,31 +166,104 @@ class VaultRegistry:
         user resolves to their own ``{user_vaults_root}/{user_uid}/`` member
         vault — or ``Result.fail`` when that directory does not exist. No code
         path serves a personal vault to a non-owner.
+
+        A vault root belongs to one account, checked here on every lookup so a
+        link or a move made after boot is caught too: a member directory that is
+        a link is no vault, and a root that shares a directory with another
+        registered root (``core/utils/vault_roots.py`` — the rule the boot check
+        applies) is no vault either, nor is a composed root (content, primary)
+        that no longer lands where its descriptor was built. A refused root
+        answers exactly as a missing one; the log names the path, for the
+        operator. Every vault door —
+        journals, sync, preview, describe, the ``local_agent`` mirror — gets its
+        root here, so none can reach a directory another account's root reaches.
         """
         if kind is VaultKind.CONTENT:
-            if self._content is None:
-                return Result.fail(Errors.not_found(resource="content vault", identifier="content"))
-            return Result.ok(self._content)
+            if self._content is not None and self._admits(self._content.root, kind):
+                return Result.ok(self._content)
+            return Result.fail(Errors.not_found(resource="content vault", identifier="content"))
 
         if self._personal is not None and acting_user_uid == self._personal.owner_uid:
-            return Result.ok(self._personal)
+            if self._admits(self._personal.root, kind, primary=True):
+                return Result.ok(self._personal)
+        else:
+            member = self._member_vault_root(acting_user_uid)
+            if (
+                member is not None
+                and self._factory is not None
+                and member.is_dir()
+                and self._admits(member, kind)
+            ):
+                return Result.ok(self._factory(acting_user_uid, member))
 
-        member = self._member_vault_root(acting_user_uid)
-        if member is not None and member.is_dir() and self._factory is not None:
-            return Result.ok(self._factory(acting_user_uid, member))
-
-        # No member directory exists (or no family is wired): this user has no
-        # personal vault. Fail — never fall through to someone else's root.
+        # No vault directory exists, no family is wired, or the root is refused:
+        # this user has no personal vault. Fail — never fall through to someone
+        # else's root.
         return Result.fail(
             Errors.not_found(resource="personal vault", identifier=str(acting_user_uid))
         )
+
+    def _admits(self, root: Path, kind: VaultKind, *, primary: bool = False) -> bool:
+        """Whether ``root`` belongs to one account, so the vault it holds may be served.
+
+        Refused, with a warning naming the path: a member directory that is a
+        link (it lands in some other folder), and a root that overlaps another
+        registered root — the content vault, the primary personal vault, or the
+        member family (the primary's one sanctioned overlap is the owner's own
+        seat, ``{user_vaults_root}/{owner_uid}``).
+        """
+        refusal = self._refusal(root, kind, primary=primary)
+        if refusal is not None:
+            logger.warning("Vault root refused — it is no vault for anyone: %s %s", root, refusal)
+        return refusal is None
+
+    def _refusal(self, root: Path, kind: VaultKind, *, primary: bool) -> str | None:
+        """Why ``root`` is refused, or ``None`` when it shares a directory with no other root.
+
+        Each root is held against every other registered root: the content root
+        against the primary and the member family; the primary against the
+        content root and the family (sparing the owner's seat); a member against
+        the content root and the primary — it sits inside the family by
+        construction, and must not be a link out of it. A composed root (the
+        content root, the primary) must also still land where it did when its
+        descriptor was built: that descriptor's wall, bridge and mirror serve
+        that directory and no other.
+        """
+        content = self._content.root if self._content is not None else None
+        personal = self._personal.root if self._personal is not None else None
+        family = self._user_vaults_root
+        built_at = (
+            self._content_target
+            if kind is VaultKind.CONTENT
+            else self._personal_target
+            if primary
+            else None
+        )
+        if built_at is not None and root.resolve() != built_at:
+            return f"now lands in {root.resolve()}, not {built_at} where it was composed"
+        if kind is VaultKind.CONTENT:
+            others = [("the primary personal vault", personal), ("the member vaults", family)]
+        elif primary:
+            others = [("the content vault", content)]
+            if family is not None and self._personal is not None:
+                owner = str(self._personal.owner_uid)
+                if personal_roots_overlap(root, family, owner):
+                    return f"overlaps the member vaults ({family.resolve()})"
+        else:
+            if root.is_symlink():
+                return f"is a link (to {root.resolve()})"
+            others = [("the content vault", content), ("the primary personal vault", personal)]
+        for name, other in others:
+            if other is not None and roots_overlap(root, other):
+                return f"overlaps {name} ({other.resolve()})"
+        return None
 
     def _member_vault_root(self, user_uid: UserUID) -> Path | None:
         """``{user_vaults_root}/{user_uid}`` when the family is wired and the UID is joinable."""
         if self._user_vaults_root is None:
             return None
         segment = str(user_uid)
-        if not _is_safe_vault_segment(segment):
+        if not is_vault_segment(segment):
             return None
         return self._user_vaults_root.resolve() / segment
 
@@ -207,7 +284,9 @@ class VaultRegistry:
            bound owner. A content root nested inside it (the old **combined
            vault**) would therefore be read as that user's files — and a personal
            vault holds no curriculum (ADR-070 Decision 11) — so compose refuses that layout at
-           boot (``VaultConfig.validate_roots``).
+           boot (``VaultConfig.validate_roots``), and so it refuses a member family
+           inside the primary root, or the primary inside a member vault (only the
+           owner's own seat, ``{user_vaults_root}/{owner_uid}``, is both).
         2. **Member vault family.** A path under ``{user_vaults_root}/{uid}/`` is
            owned by ``{uid}`` — the directory the file lives in, never the caller.
            (``user_vaults_root`` itself, hidden entries, and non-directories fall
@@ -245,8 +324,11 @@ class VaultRegistry:
         """The member-vault descriptor governing ``resolved``, if any.
 
         Only a path *strictly inside* an existing, non-hidden member directory
-        qualifies; ``user_vaults_root`` itself and direct stray files under it
-        belong to no user's vault.
+        qualifies, and only one :meth:`resolve` would serve (``_admits``): a path
+        in a refused member directory belongs to no member's vault — it falls
+        through to the content default, where a personal type is refused.
+        ``user_vaults_root`` itself and direct stray files under it belong to no
+        user's vault.
         """
         if self._user_vaults_root is None or self._factory is None:
             return None
@@ -255,7 +337,9 @@ class VaultRegistry:
             return None
         segment = resolved.relative_to(family_root).parts[0]
         member_root = family_root / segment
-        if not _is_safe_vault_segment(segment) or not member_root.is_dir():
+        if not is_vault_segment(segment) or not member_root.is_dir():
+            return None
+        if not self._admits(member_root, VaultKind.PERSONAL):
             return None
         return self._factory(UserUID(segment), member_root)
 
@@ -274,9 +358,12 @@ class VaultRegistry:
         (or IS it), every existing member directory is a nested personal root —
         a scan of that ancestor would sweep multiple users' vaults.
 
+        A member directory that is a link is no member vault, and is not listed.
+
         Sibling roots (the split-root config) and coincident roots (refused at
-        boot, ``VaultConfig.validate_roots``) are *not* strict descendants, so
-        neither trips this — only a scan of a genuine ancestor directory does.
+        boot, ``VaultConfig.validate_roots``, and by :meth:`resolve`) are *not*
+        strict descendants, so neither trips this — only a scan of a genuine
+        ancestor directory does.
         """
         resolved = directory.resolve()
         nested: list[Path] = []
@@ -299,7 +386,7 @@ class VaultRegistry:
         return nested
 
     def _member_vault_roots(self) -> list[Path]:
-        """Existing member-vault directories under ``user_vaults_root``."""
+        """Existing member-vault directories under ``user_vaults_root`` — a link is none."""
         if self._user_vaults_root is None:
             return []
         family_root = self._user_vaults_root.resolve()
@@ -308,7 +395,7 @@ class VaultRegistry:
         return [
             child
             for child in sorted(family_root.iterdir())
-            if child.is_dir() and _is_safe_vault_segment(child.name)
+            if child.is_dir() and not child.is_symlink() and is_vault_segment(child.name)
         ]
 
     def conflicting_nested_roots(self, directory: Path, acting_user_uid: UserUID) -> list[Path]:
@@ -321,16 +408,15 @@ class VaultRegistry:
         would have its files swept under the wrong owner — the caller rejects
         such a scan.
 
-        Returns ``[]`` for a content root nested inside a personal root (it
-        resolves to the *same* personal descriptor as the enclosing directory) —
-        a layout compose refuses at boot (``VaultConfig.validate_roots``). Returns
-        the offending roots for an **ancestor** scan (roots resolve to differing
-        descriptors), a **personal vault nested inside a content scan**, a scan
-        of the user-vaults root itself (each member resolves to its own PERSONAL
-        owner, the umbrella directory to the content default), or a member vault
-        nested under the primary personal root (same kind, different owner) —
-        every case that would otherwise stamp users' private files with the
-        wrong owner.
+        Returns ``[]`` for a root nested inside a personal root — a content root,
+        or the member family (each resolves by path to the *same* personal
+        descriptor as the enclosing directory): layouts compose refuses at boot
+        (``VaultConfig.validate_roots``). Returns the offending roots for an
+        **ancestor** scan (roots resolve to differing descriptors), a **personal
+        vault nested inside a content scan**, and a scan of the user-vaults root
+        itself (each member resolves to its own PERSONAL owner, the umbrella
+        directory to the content default) — every case that would otherwise stamp
+        users' private files with the wrong owner.
         """
         directory_descriptor = self.resolve_by_path(directory, acting_user_uid)
         if directory_descriptor.is_error:
