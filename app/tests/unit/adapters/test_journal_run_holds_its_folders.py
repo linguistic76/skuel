@@ -432,6 +432,17 @@ class TestTheDownloadHead:
         assert response.body == b""
         assert opened and opened[0].closed
 
+    def test_a_download_named_outside_ascii_is_served(self, rig: Rig) -> None:
+        (rig.other_root / "je_out").mkdir()
+        (rig.other_root / "je_out" / "会议_out.md").write_text("ana's output")
+
+        response = _download(rig, OTHER, "会议_out.md")
+
+        assert response.status_code == 200
+        assert response.headers["content-disposition"] == (
+            "attachment; filename*=utf-8''%E4%BC%9A%E8%AE%AE_out.md"
+        )
+
     async def test_a_send_that_fails_mid_download_closes_the_file(
         self, rig: Rig, monkeypatch: pytest.MonkeyPatch
     ) -> None:

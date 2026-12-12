@@ -22,6 +22,7 @@ import os
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 from fasthtml.common import FT
 from starlette.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
@@ -82,6 +83,18 @@ _NO_STORE = {"Cache-Control": "private, no-store"}
 
 #: A download is sent in parts of this size, so a large output is never held whole.
 _DOWNLOAD_CHUNK_BYTES = 64 * 1024
+
+
+def _attachment(filename: str) -> str:
+    """The ``Content-Disposition`` value naming ``filename`` (RFC 6266).
+
+    A name a header cannot carry as it is (outside ASCII, or holding a quote)
+    is sent percent-encoded as ``filename*``.
+    """
+    quoted = quote(filename)
+    if quoted != filename:
+        return f"attachment; filename*=utf-8''{quoted}"
+    return f'attachment; filename="{filename}"'
 
 
 def _file_chunks(opened: BinaryIO) -> Iterator[bytes]:
@@ -888,7 +901,7 @@ def create_journals_routes(
             else "text/plain; charset=utf-8"
         )
         headers = {
-            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Disposition": _attachment(filename),
             # The size of the file opened, never of whatever is at its name now.
             "Content-Length": str(os.fstat(opened.fileno()).st_size),
             **_NO_STORE,
