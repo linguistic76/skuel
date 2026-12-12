@@ -357,7 +357,8 @@ class VaultRegistry:
         (or IS it), every existing member directory is a nested personal root —
         a scan of that ancestor would sweep multiple users' vaults.
 
-        A member directory that is a link is no member vault, and is not listed.
+        A member directory that is a link is listed: it is no member's vault,
+        but a scan through it would sweep the vault it names.
 
         Sibling roots (the split-root config) and coincident roots (refused at
         boot, ``VaultConfig.validate_roots``, and by :meth:`resolve`) are *not*
@@ -385,7 +386,12 @@ class VaultRegistry:
         return nested
 
     def _member_vault_roots(self) -> list[Path]:
-        """Existing member-vault directories under ``user_vaults_root`` — a link is none."""
+        """Existing member-vault directories under ``user_vaults_root``, links included.
+
+        A linked member directory is never *served* (:meth:`resolve` refuses it),
+        but a scan through it would sweep the vault it names, so the scan guard
+        must still see it.
+        """
         if self._user_vaults_root is None:
             return []
         family_root = self._user_vaults_root.resolve()
@@ -394,7 +400,7 @@ class VaultRegistry:
         return [
             child
             for child in sorted(family_root.iterdir())
-            if child.is_dir() and not child.is_symlink() and is_vault_segment(child.name)
+            if child.is_dir() and is_vault_segment(child.name)
         ]
 
     def conflicting_nested_roots(self, directory: Path, acting_user_uid: UserUID) -> list[Path]:

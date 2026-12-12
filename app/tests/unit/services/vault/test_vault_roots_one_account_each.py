@@ -361,11 +361,15 @@ def test_a_member_link_made_after_boot_is_refused_on_the_next_lookup(tmp_path: P
     assert _journals(registry).folders_for(MEMBER) is None
 
 
-def test_nested_vault_roots_counts_no_linked_member(tmp_path: Path) -> None:
-    layout = _member_link_to_member(tmp_path)
+def test_a_family_scan_still_conflicts_with_a_linked_member(tmp_path: Path) -> None:
+    # Never served, but visible to the scan guard: a scan of the family through
+    # a member link into the primary would sweep the owner's files under the
+    # family's content-default policy.
+    layout = _member_link_to_primary(tmp_path)
     registry = _registry(layout)
 
-    assert registry.nested_vault_roots(layout.family) == [(layout.family / OTHER).resolve()]
+    assert registry.resolve(VaultKind.PERSONAL, MEMBER).is_error
+    assert layout.family / MEMBER in registry.conflicting_nested_roots(layout.family, ADMIN)
 
 
 # ---------------------------------------------------------------------------
@@ -700,6 +704,32 @@ async def test_a_queued_sync_stops_when_its_family_directory_is_swapped_for_a_li
     def read_consent(_uid: UserUID) -> Result:
         layout.family.rename(tmp_path / "family_old")
         layout.family.symlink_to(tmp_path / "disk" / "family_b", target_is_directory=True)
+        return consent
+
+    user_service.get_user = AsyncMock(side_effect=read_consent)
+
+    result = await reconciler.sync(VaultKind.PERSONAL, MEMBER)
+
+    assert result.is_error and result.expect_error().category is ErrorCategory.NOT_FOUND
+    transport.list_changed_since.assert_not_called()
+
+
+async def test_a_queued_sync_stops_when_another_directory_appears_at_its_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The same path, another directory: a volume unmounted from the member
+    # directory while the sync waits leaves the mount point, which resolves to
+    # the same path but is not the directory admitted.
+    layout = _real_member(tmp_path)
+    (tmp_path / "mount_point").mkdir()
+    transport = _agent_planting("knowledge/planted.md")
+    reconciler, _, user_service = _reconciler(
+        _registry(layout, transport=transport), consented=True
+    )
+    consent = user_service.get_user.return_value
+
+    def read_consent(_uid: UserUID) -> Result:
+        _mount(monkeypatch, layout.family / MEMBER, tmp_path / "mount_point")
         return consent
 
     user_service.get_user = AsyncMock(side_effect=read_consent)

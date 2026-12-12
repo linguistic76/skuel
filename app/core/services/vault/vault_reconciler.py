@@ -228,6 +228,19 @@ def _find_line_by_hash(content: str, target_hash: str, claimed: set[int]) -> int
     return None
 
 
+# A directory's device and inode: what tells two directories at one path apart.
+DirectoryIdentity = tuple[int, int]
+
+
+def _directory_identity(directory: Path) -> DirectoryIdentity | None:
+    """The device and inode of ``directory``, or ``None`` when it cannot be read."""
+    try:
+        status = directory.stat()
+    except OSError:
+        return None
+    return (status.st_dev, status.st_ino)
+
+
 class VaultReconciler:
     """Bidirectional vault sync orchestrator (ADR-070).
 
@@ -318,6 +331,7 @@ class VaultReconciler:
         if descriptor_result.is_error:
             return Result.fail(descriptor_result)
         descriptor = descriptor_result.value
+        admitted = _directory_identity(descriptor.allowlist.governed_root)
         zone_result = await self._vault_zone(descriptor)
         if zone_result.is_error:
             return Result.fail(zone_result)
@@ -325,7 +339,7 @@ class VaultReconciler:
         # undated event's day — is a day in the vault's zone, however deep in
         # the ingest it is read, and whichever door started the sync.
         with zone_scope(zone_result.value):
-            return await self._sync_in_zone(descriptor, force=force)
+            return await self._sync_in_zone(descriptor, force=force, admitted=admitted)
 
     async def _vault_zone(self, descriptor: VaultDescriptor) -> Result[ZoneInfo]:
         """The zone a vault's calendar values belong to.
@@ -338,9 +352,12 @@ class VaultReconciler:
         return await self._user_service.get_user_zone(descriptor.owner_uid)
 
     async def _sync_in_zone(
-        self, descriptor: VaultDescriptor, *, force: bool
+        self, descriptor: VaultDescriptor, *, force: bool, admitted: DirectoryIdentity | None
     ) -> Result[VaultSyncStats]:
-        """:meth:`sync` for a resolved vault, run in the vault's zone."""
+        """:meth:`sync` for a resolved vault, run in the vault's zone.
+
+        ``admitted`` is the root directory's identity when the lookup admitted it.
+        """
         owner = descriptor.owner_uid
 
         async with self._root_lock(descriptor):
@@ -383,7 +400,7 @@ class VaultReconciler:
 
             # The lookup again, after the waits above and before the first vault
             # read: the root must still be this account's alone.
-            served = self._still_served(descriptor)
+            served = self._still_served(descriptor, admitted)
             if served.is_error:
                 return Result.fail(served)
 
@@ -492,6 +509,7 @@ class VaultReconciler:
         if descriptor_result.is_error:
             return Result.fail(descriptor_result)
         descriptor = descriptor_result.value
+        admitted = _directory_identity(descriptor.allowlist.governed_root)
 
         # Same per-root lock as sync(): a preview racing a live sync would
         # compare against a half-updated tracker state and report noise.
@@ -515,7 +533,7 @@ class VaultReconciler:
 
             # The lookup again, after waiting for the lock and reading consent,
             # before the scan: a queued preview lists no other account's files.
-            served = self._still_served(descriptor)
+            served = self._still_served(descriptor, admitted)
             if served.is_error:
                 return Result.fail(served)
 
@@ -644,7 +662,9 @@ class VaultReconciler:
                 )
             )
 
-    def _still_served(self, descriptor: VaultDescriptor) -> Result[None]:
+    def _still_served(
+        self, descriptor: VaultDescriptor, admitted: DirectoryIdentity | None
+    ) -> Result[None]:
         """Whether the registry still serves ``descriptor``'s vault, in the same place.
 
         ``VaultRegistry.resolve`` admitted the root when the operation began; a
@@ -655,12 +675,15 @@ class VaultReconciler:
         was built for (``allowlist.governed_root``, resolved when it was built —
         a re-pointed family root holding this uid too, a family directory
         swapped for a link) is refused as well: the operation holds this root's
-        lock and descriptor, and must not read either directory under them.
+        lock and descriptor, and must not read either directory under them. So
+        is the same path holding another directory than the one admitted
+        (``admitted``, its device and inode then — a volume unmounted from it).
         """
         again = self._registry.resolve(descriptor.kind, descriptor.owner_uid)
         if again.is_error:
             return Result.fail(again)
-        if again.value.root.resolve() != descriptor.allowlist.governed_root:
+        moved = again.value.root.resolve() != descriptor.allowlist.governed_root
+        if moved or _directory_identity(descriptor.allowlist.governed_root) != admitted:
             resource = "content vault" if descriptor.kind is VaultKind.CONTENT else "personal vault"
             identifier = "content" if descriptor.kind is VaultKind.CONTENT else descriptor.owner_uid
             return Result.fail(Errors.not_found(resource=resource, identifier=str(identifier)))
