@@ -50,6 +50,7 @@ Instruction files resolve through the journal instruction-loading home:
 from __future__ import annotations
 
 import contextlib
+import functools
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -74,7 +75,7 @@ from core.utils.result_simplified import Errors, Result
 from core.utils.text_truncation import truncate_to_budget
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from types import TracebackType
 
     from core.services.journal.journal_service import JournalService
@@ -271,7 +272,12 @@ class HeldJournalFolders:
     folder the run reads: ``je_in``, or a temporary folder of uploads.
     """
 
-    def __init__(self, folders: JournalFolders, input_dir: Path | None) -> None:
+    def __init__(
+        self,
+        folders: JournalFolders,
+        input_dir: Path | None,
+        admitted: Callable[[], bool] | None = None,
+    ) -> None:
         self.folders = folders
         self._stack = contextlib.ExitStack()
         self._held: dict[str, HeldFolder | None] = {}
@@ -279,8 +285,11 @@ class HeldJournalFolders:
         self._unopenable: set[str] = set()
         try:
             # The root is the directory the registry admitted (its links
-            # resolved), opened without following a link and only as a way in.
-            self._root = self._stack.enter_context(HeldFolder.open(folders.root, search_only=True))
+            # resolved), opened without following a link and only as a way in;
+            # it is in place only while the registry still admits it.
+            self._root = self._stack.enter_context(
+                HeldFolder.open(folders.root, search_only=True, admitted=admitted)
+            )
             for name in _JOURNAL_FOLDER_NAMES:
                 self._held[name] = self._open(name, create=False)
             self.input = (
@@ -296,6 +305,17 @@ class HeldJournalFolders:
         try:
             return self._stack.enter_context(self._root.open_child(name, create=create))
         except FileNotFoundError:
+            return None
+        except PermissionError:
+            # A je_out the server may write and search but not list is still
+            # reached by name, as every output is; the other folders are read
+            # by listing them, so for them it is unavailable.
+            if name == "je_out":
+                with contextlib.suppress(OSError):
+                    return self._stack.enter_context(
+                        self._root.open_child(name, create=create, search_only=True)
+                    )
+            self._unopenable.add(name)
             return None
         except OSError:
             # A link refuses the open (ELOOP, or ENOTDIR for a link to a
@@ -371,12 +391,14 @@ class HeldJournalFolders:
     def refusal_before_a_run(self) -> str | None:
         """Why a run must not start — checked before any quota is spent.
 
-        A link a run would follow, or a ``je_out`` it cannot make, hold or
-        create a file in; ``None`` when the run may start.
+        A link a run would follow, an input it cannot read, or a ``je_out`` it
+        cannot make, hold or create a file in; ``None`` when the run may start.
         """
         links = self.links_in_the_way()
         if links:
             return links_in_journal_folders_message(links)
+        if self.input is None:
+            return self.why_no_input
         try:
             je_out = self.je_out()
         except OSError as e:
@@ -389,7 +411,10 @@ class HeldJournalFolders:
         """The links a run would follow: held folders that were links, and links in its input and ``je_out``."""
         found = list(self._linked)
         for folder in (self.input, self._held["je_out"]):
-            if folder is not None:
+            # A je_out that cannot be listed is not scanned: every output is
+            # written by replacing what sits at its name, and every transcript
+            # read refuses a link, so a link in it is never followed either way.
+            if folder is not None and folder.listable:
                 found.extend(name for name in folder.links() if name not in found)
         return found
 
@@ -514,13 +539,19 @@ class JournalBatchService:
         longer the one admitted.
         """
         try:
-            held = HeldJournalFolders(folders, input_dir)
+            held = HeldJournalFolders(
+                folders, input_dir, admitted=functools.partial(self._still_admits, folders)
+            )
         except OSError as e:
             raise JournalFoldersChangedError from e
         with held:
-            if self._admitted_root(folders.owner) != folders.root or not held.root_still_in_place():
+            if not held.root_still_in_place():
                 raise JournalFoldersChangedError
             yield held
+
+    def _still_admits(self, folders: JournalFolders) -> bool:
+        """Whether the registry still admits ``folders``' root as its account's vault."""
+        return self._admitted_root(folders.owner) == folders.root
 
     def open_output(self, user_uid: UserUID, filename: str) -> BinaryIO | None:
         """The output called ``filename`` in the account's own ``je_out/``, open; or ``None``.

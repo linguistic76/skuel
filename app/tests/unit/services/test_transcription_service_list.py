@@ -53,3 +53,31 @@ async def test_an_audio_path_the_os_cannot_name_marks_the_transcription_failed()
     # Marked failed, never left in PROCESSING (which cannot be retried).
     statuses = [call.args[1]["status"] for call in backend.update.await_args_list]
     assert statuses == ["processing", "failed"]
+
+
+async def test_an_audio_file_the_server_cannot_read_is_a_system_failure(tmp_path) -> None:
+    import os
+    from unittest.mock import AsyncMock
+
+    import pytest
+
+    from core.models.transcription.transcription import Transcription
+    from core.utils.result_simplified import ErrorCategory
+
+    if os.geteuid() == 0:
+        pytest.skip("the superuser reads any file")
+    audio = tmp_path / "memo.mp3"
+    audio.write_bytes(b"audio")
+    audio.chmod(0)
+    backend = create_autospec(UniversalNeo4jBackend, instance=True)
+    backend.update.return_value = Result.ok(None)
+    service = TranscriptionService(backend=backend, deepgram_adapter=AsyncMock())
+    stored = Transcription(uid="tr_0123456789abcdef", audio_file_path=str(audio))
+    service.get = AsyncMock(return_value=Result.ok(stored))  # type: ignore[method-assign]
+    try:
+        result = await service.process(stored.uid)
+    finally:
+        audio.chmod(0o644)
+
+    assert result.is_error
+    assert result.expect_error().category is ErrorCategory.SYSTEM

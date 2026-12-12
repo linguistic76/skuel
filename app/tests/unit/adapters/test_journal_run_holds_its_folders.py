@@ -467,6 +467,27 @@ class TestTheHeldRootIsTheAdmittedOne:
         assert rig.other_root.is_symlink()
         assert response.status_code == 404
 
+    def test_a_primary_root_link_repointed_during_the_run_is_not_written_as_delivered(
+        self, tmp_path: Path
+    ) -> None:
+        # VAULT_ROOT may be a link (the operator's choice). Repointed mid-run,
+        # the held folder is the old target, which the registry no longer admits.
+        first = tmp_path / "first"
+        (first / "je_out").mkdir(parents=True)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        vault_root = tmp_path / "vault_root"
+        vault_root.symlink_to(first, target_is_directory=True)
+        service = journal_batch_over(vault_root, owner=OWNER)
+        folders = service.folders_for(OWNER)
+        assert folders is not None
+
+        with service.hold(folders) as held:
+            vault_root.unlink()
+            vault_root.symlink_to(elsewhere, target_is_directory=True)
+            with pytest.raises(OSError, match="output folder changed during the run"):
+                service.write_output(held, "memo", "_out.md", "the owner's words")
+
     def test_a_root_moved_during_the_run_takes_its_folders_with_it(self, tmp_path: Path) -> None:
         roots = _roots(tmp_path)
         service = journal_batch_over(roots.owner, owner=OWNER, user_vaults_root=roots.family)
@@ -612,18 +633,58 @@ class TestAFolderTheServerCannotOpen:
 
         assert response.status_code == 200
 
-    async def test_a_je_out_that_cannot_be_opened_spends_no_quota(self, rig: Rig) -> None:
+    async def test_a_je_out_that_cannot_be_opened_spends_no_quota(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         (rig.other_root / "je_in").mkdir()
         (rig.other_root / "je_in" / "a.txt").write_text("ana's a")
         je_out = rig.other_root / "je_out"
         je_out.mkdir()
-        je_out.chmod(0o300)  # writable, but the server cannot open it
+        journal_batch = rig.services.journal_batch
+        looked_up = journal_batch.folders_for
+
+        def _then_shut(user_uid: UserUID) -> JournalFolders | None:
+            folders = looked_up(user_uid)
+            je_out.chmod(0)  # after the lookup: the server can no longer open it
+            return folders
+
+        monkeypatch.setattr(journal_batch, "folders_for", _then_shut)
         try:
             markup = _markup(await _folder_process(rig, OTHER))
         finally:
             je_out.chmod(0o755)
 
         assert "No file processed: the output could not be written" in markup
+        rig.llm.generate.assert_not_awaited()
+        for _ in range(LLMQuota.DAILY_LIMIT):
+            assert llm_quota_allowed(OTHER)
+
+    async def test_a_je_out_that_can_be_written_but_not_listed_takes_an_upload(
+        self, rig: Rig
+    ) -> None:
+        je_out = rig.other_root / "je_out"
+        je_out.mkdir()
+        je_out.chmod(0o300)  # write and search, no list: reached by name, as outputs are
+        try:
+            await _upload(rig, OTHER, ("memo.txt", b"ana's words"))
+            download = _download(rig, OTHER, "memo_out.md")
+        finally:
+            je_out.chmod(0o755)
+
+        assert (je_out / "memo_out.md").read_text().startswith("compiled:")
+        assert download.status_code == 200
+
+    async def test_an_input_folder_that_cannot_be_read_spends_no_quota(self, rig: Rig) -> None:
+        je_in = rig.other_root / "je_in"
+        je_in.mkdir()
+        (je_in / "a.txt").write_text("ana's a")
+        je_in.chmod(0o300)
+        try:
+            markup = _markup(await _folder_process(rig, OTHER))
+        finally:
+            je_in.chmod(0o755)
+
+        assert "Input folder could not be opened: je_in" in markup
         rig.llm.generate.assert_not_awaited()
         for _ in range(LLMQuota.DAILY_LIMIT):
             assert llm_quota_allowed(OTHER)

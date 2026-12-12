@@ -26,6 +26,7 @@ from core.config.intelligence_tier import IntelligenceTier
 from core.constants import LLMQuota
 from core.models.enums import UserRole
 from core.models.type_hints import UserUID
+from core.services.journal.journal_batch_service import JournalBatchService, JournalFolders
 from core.utils.held_folder import HeldFolder
 from core.utils.result_simplified import Result
 from tests.helpers.journal_folders import journal_batch_over
@@ -71,6 +72,7 @@ def _batch_result() -> MagicMock:
 class _Harness:
     client: TestClient
     batch: MagicMock
+    journal_batch: JournalBatchService
 
 
 def _make_harness(
@@ -121,7 +123,7 @@ def _make_harness(
         user_service=user_service,
         intelligence_tier=intelligence_tier,
     )
-    return _Harness(client=TestClient(app), batch=batch_service)
+    return _Harness(client=TestClient(app), batch=batch_service, journal_batch=journal_batch)
 
 
 def _post_json(client: TestClient, path: str, json: dict[str, object] | None = None):
@@ -273,7 +275,14 @@ class TestFolderTranscribeQuotaGate:
         harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
         je_out = tmp_path / "je_out"
         je_out.mkdir()
-        je_out.chmod(0o300)  # writable, but the server cannot open it
+        looked_up = harness.journal_batch.folders_for
+
+        def _then_shut(user_uid: UserUID) -> JournalFolders | None:
+            folders = looked_up(user_uid)
+            je_out.chmod(0)  # after the lookup: the server can no longer open it
+            return folders
+
+        monkeypatch.setattr(harness.journal_batch, "folders_for", _then_shut)
         try:
             response = _post_json(harness.client, "/api/journals/folder-transcribe", {})
         finally:

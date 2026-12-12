@@ -37,7 +37,7 @@ from pathlib import PurePath
 from typing import TYPE_CHECKING, BinaryIO, Self
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
     from types import TracebackType
 
@@ -63,12 +63,17 @@ class HeldFolder:
         follow_links: bool,
         parent: HeldFolder | None = None,
         path: Path | None = None,
+        admitted: Callable[[], bool] | None = None,
+        listable: bool = True,
     ) -> None:
         self._fd = fd
         self.label = label
         self.follow_links = follow_links
         self._parent = parent
         self._path = path
+        self._admitted = admitted
+        #: Whether its entries can be listed; a search-only folder is reached by name only.
+        self.listable = listable
 
     # ------------------------------------------------------------------
     # Opening and closing
@@ -76,31 +81,48 @@ class HeldFolder:
 
     @classmethod
     def open(
-        cls, path: Path, *, follow_links: bool = False, search_only: bool = False
+        cls,
+        path: Path,
+        *,
+        follow_links: bool = False,
+        search_only: bool = False,
+        admitted: Callable[[], bool] | None = None,
     ) -> HeldFolder:
         """Open the directory at ``path``; ``OSError`` when it is not one (or is a link).
 
         ``search_only`` holds a folder that is only ever a way in — its entries
         are opened by name, never listed — so it needs search permission alone.
+        ``admitted`` is asked by ``still_in_place`` too: whether whoever named
+        the path would still name this folder.
         """
         base = _SEARCH_FLAGS if search_only else _READ_FLAGS
         flags = base | os.O_DIRECTORY | (0 if follow_links else os.O_NOFOLLOW)
         fd = os.open(path, flags)
-        return cls(fd, label=path.name, follow_links=follow_links, path=path)
+        return cls(
+            fd,
+            label=path.name,
+            follow_links=follow_links,
+            path=path,
+            admitted=admitted,
+            listable=not search_only,
+        )
 
-    def open_child(self, name: str, *, create: bool = False) -> HeldFolder:
+    def open_child(
+        self, name: str, *, create: bool = False, search_only: bool = False
+    ) -> HeldFolder:
         """Open the directory ``name`` inside this folder, never following a link.
 
-        With ``create`` a missing directory is made first. ``OSError`` when the
-        entry is a link, is not a directory, or (without ``create``) is absent.
+        With ``create`` a missing directory is made first. ``search_only`` as for
+        ``open``. ``OSError`` when the entry is a link, is not a directory, or
+        (without ``create``) is absent.
         """
         _plain_name(name)
         if create:
             with contextlib.suppress(FileExistsError):
                 os.mkdir(name, dir_fd=self._fd)
-        flags = _READ_FLAGS | os.O_DIRECTORY | os.O_NOFOLLOW
-        fd = os.open(name, flags, dir_fd=self._fd)
-        return HeldFolder(fd, label=name, follow_links=False, parent=self)
+        base = _SEARCH_FLAGS if search_only else _READ_FLAGS
+        fd = os.open(name, base | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=self._fd)
+        return HeldFolder(fd, label=name, follow_links=False, parent=self, listable=not search_only)
 
     def close(self) -> None:
         """Close the folder; it can no longer be used."""
@@ -132,9 +154,12 @@ class HeldFolder:
         """Whether the folder at its name is still the folder that was opened.
 
         A folder opened inside another is in place only while that one is too:
-        a vault root moved away carries its folders with it.
+        a vault root moved away carries its folders with it. A folder opened
+        with ``admitted`` is in place only while that still answers yes.
         """
         if self._parent is not None and not self._parent.still_in_place():
+            return False
+        if self._admitted is not None and not self._admitted():
             return False
         try:
             if self._parent is not None:

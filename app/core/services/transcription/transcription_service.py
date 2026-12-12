@@ -65,17 +65,23 @@ def transcription_uid() -> str:
     return UIDGenerator.generate_random_uid("transcription")
 
 
-async def _read_audio(audio_path: Path) -> bytes | str:
-    """The stored audio's bytes, or why it could not be read."""
+async def _read_audio(audio_path: Path) -> Result[bytes]:
+    """The stored audio's bytes; a missing or unnameable file is the caller's, any other failure the server's."""
     try:
-        return await asyncio.to_thread(audio_path.read_bytes)
+        return Result.ok(await asyncio.to_thread(audio_path.read_bytes))
     except FileNotFoundError:
-        return "Audio file not found"
+        return Result.fail(
+            Errors.validation(f"Audio file not found: {audio_path}", field="audio_path")
+        )
     except ValueError:
         # A path the OS cannot name (an embedded NUL) is no file at all.
-        return "Audio file path is not valid"
-    except FILE_IO_EXCEPTIONS:
-        return "Audio file could not be read"
+        return Result.fail(
+            Errors.validation(f"Audio file path is not valid: {audio_path}", field="audio_path")
+        )
+    except FILE_IO_EXCEPTIONS as e:
+        return Result.fail(
+            Errors.system(f"Audio file could not be read: {e}", operation="read_audio")
+        )
 
 
 class TranscriptionService(EntityTimestampMixin):
@@ -301,13 +307,11 @@ class TranscriptionService(EntityTimestampMixin):
         self.logger.info(f"Processing transcription {uid}")
         audio_path = Path(transcription.audio_file_path)
         audio = await _read_audio(audio_path)
-        if isinstance(audio, str):
-            error = Errors.validation(
-                f"{audio}: {transcription.audio_file_path}", field="audio_path"
-            )
+        if audio.is_error:
+            error = audio.expect_error()
             await self._mark_failed(uid, UserUID(transcription.user_uid or ""), error.message)
-            return Result.fail(error)
-        result = await self.deepgram.transcribe(audio, audio_path.name, options=options)
+            return Result.fail(audio)
+        result = await self.deepgram.transcribe(audio.value, audio_path.name, options=options)
 
         if result.is_error:
             # Update status to FAILED
