@@ -18,7 +18,7 @@ An uploaded file or audio recording is different in one respect: its transcript,
 
 **Your `je_out/` is yours alone.** Each account's upload output goes to the `je_out/` folder of that account's own vault, so two people who upload a file with the same name each keep their own output. The download link on a result (`/journals/je-out/{filename}`) serves a file from your own `je_out/` only; any other name answers *Not found*, the same answer as for a file that does not exist.
 
-**An account without vault folders SKUEL can write to uploads one file at a time.** That is an account with no personal vault set up for it, or one whose vault SKUEL reaches through the vault agent on your device. The result of the upload is shown on the page and no file is written anywhere: copy it, or click **Save this chat** where the result offers it. Uploading several files at once, and processing a `je_in/` folder, are refused for such an account.
+**An account without vault folders SKUEL can write to uploads one file at a time.** For example, an account with no personal vault set up for it, or one whose vault SKUEL reaches through the vault agent on your device. The result of the upload is shown on the page and no file is written anywhere: copy it, or click **Save this chat** where the result offers it. Uploading several files at once, and processing a `je_in/` folder, are refused for such an account.
 
 What persists, and why:
 

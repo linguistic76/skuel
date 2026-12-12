@@ -49,6 +49,7 @@ from core.services.journal.journal_batch_service import (
     NO_JOURNAL_FOLDERS_MESSAGE,
     TRANSCRIPT_SUFFIX,
     TRANSCRIPTION_UNAVAILABLE_MESSAGE,
+    links_leaving_vault_message,
     output_extensions_for,
     unknown_mode_message,
 )
@@ -68,6 +69,10 @@ if TYPE_CHECKING:
 
 
 logger = get_logger("skuel.routes.journals")
+
+# The journal download serves each account its own file at a URL every account
+# shares, so neither a file nor a miss may be kept by a shared or browser cache.
+_NO_STORE = {"Cache-Control": "private, no-store"}
 
 # Shown to effective-CORE users on every gated fragment — mirrors the
 # Errors.forbidden reason used across the AI surfaces (askesis, exercises…).
@@ -164,10 +169,18 @@ async def _process_single_upload(
     stem = Path(filename).stem
 
     def _keep(suffix: str, content: str) -> str | None:
-        """Write the output to the account's ``je_out/``; ``None`` when it has no folders."""
+        """Write the output to the account's ``je_out/``; ``None`` when it is not written.
+
+        Not written when the account has no folders, or when the write fails:
+        the result was already paid for, so it is shown on the page instead.
+        """
         if folders is None:
             return None
-        return journal_batch.write_output(folders, stem, suffix, content)
+        try:
+            return journal_batch.write_output(folders, stem, suffix, content)
+        except OSError as e:
+            logger.warning(f"Journal output not written for {user_uid}: {e}")
+            return None
 
     if processing_mode == ProcessingMode.INSTRUCTIONS_ONLY:
         try:
@@ -702,9 +715,18 @@ def create_journals_routes(
                             )
                         seen_stems.add(file_stem)
                     (tmp_path / name).write_bytes(await uploaded_file.read())
+                leaving = journal_batch.links_leaving_vault(folders, tmp_path)
+                if leaving:
+                    return render_journal_upload_status(
+                        "error",
+                        links_leaving_vault_message(leaving),
+                        is_error=True,
+                        status_id=status_id,
+                    )
                 # Daily LLM quota — after every validation (incl. the stem
-                # collision check above), right before the paid batch run. One
-                # unit per batch, not per file: a coarse cost ceiling.
+                # collision check and the link check above), right before the
+                # paid batch run. One unit per batch, not per file: a coarse
+                # cost ceiling.
                 if not llm_quota_allowed(user_uid):
                     return render_journal_upload_status(
                         "error", LLM_QUOTA_MESSAGE, is_error=True, status_id=status_id
@@ -771,6 +793,12 @@ def create_journals_routes(
                 processing_mode=processing_mode,
             )
 
+            leaving = journal_batch.links_leaving_vault(folders, folders.je_in)
+            if leaving:
+                return render_journal_upload_status(
+                    "error", links_leaving_vault_message(leaving), is_error=True
+                )
+
             # Daily LLM quota — right before the paid batch run (one unit per
             # batch, not per file: a coarse cost ceiling).
             if not llm_quota_allowed(user_uid):
@@ -812,7 +840,7 @@ def create_journals_routes(
 
         path = journal_batch.output_file(user_uid, filename)
         if path is None:
-            return Response("Not found", status_code=404)
+            return Response("Not found", status_code=404, headers=_NO_STORE)
 
         media_type = (
             "text/markdown; charset=utf-8"
@@ -825,7 +853,7 @@ def create_journals_routes(
             filename=filename,
             headers={
                 "Content-Disposition": f'attachment; filename="{filename}"',
-                "Cache-Control": "private, no-store",
+                **_NO_STORE,
             },
         )
 

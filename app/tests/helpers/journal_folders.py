@@ -15,13 +15,20 @@ descriptor's ``root`` and ``mirror_pull`` and nothing else.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 from core.models.type_hints import UserUID
 from core.services.journal import JournalBatchService
 from core.services.vault.vault_descriptor import VaultDescriptor, VaultKind, VaultRegistry
 from tests.helpers.seed_uids import seed_user_uid
+
+if TYPE_CHECKING:
+    from core.services.journal.journal_service import JournalService
+    from core.services.llm_caller import UnifiedLLMCaller
+    from core.services.transcription.batch_transcription_service import (
+        BatchTranscriptionService,
+    )
 
 JOURNAL_OWNER = seed_user_uid("mike")
 
@@ -60,9 +67,9 @@ def journal_batch_over(
     owner: UserUID = JOURNAL_OWNER,
     user_vaults_root: Path | None = None,
     local_agent: bool = False,
-    batch_transcription_service: Any = None,
-    llm_caller: Any = None,
-    journal_service: Any = None,
+    batch_transcription_service: BatchTranscriptionService | None = None,
+    llm_caller: UnifiedLLMCaller | None = None,
+    journal_service: JournalService | None = None,
 ) -> JournalBatchService:
     """The journal service over temporary roots — see the module docstring."""
     return JournalBatchService(

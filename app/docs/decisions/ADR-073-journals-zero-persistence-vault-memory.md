@@ -268,8 +268,10 @@ The "stores zero / reads zero" contract is enforceable by tests, not policy alon
   openable in Obsidian, and the owner's folders and names are unchanged. The download serves
   only the caller's own `je_out/`, and every other name — another account's file, a malformed
   name, a missing file — answers the same 404. "Newest wins" now holds within one account's
-  folder only. Nothing a journal door reads or writes may resolve outside the account's own
-  vault: a link leading out of it is refused or replaced, never followed. An account with no
+  folder only. The four folders are real directories of the vault, never links, and `je_out`
+  must be writable, or the account has none; nothing a journal door reads or writes may resolve
+  outside the account's own vault — a link leading out of it is refused or replaced, never
+  followed. An account with no
   vault directory, or one on the `local_agent` transport (ADR-075: its root is a server-side
   mirror, and the agent never carries `je_in`/`je_out`/`je_raw` across), has no folders: a single-file upload still runs and its result is shown on the page with
   *Save this chat*, but no file is written; a several-file upload, `POST /journals/folder-process`

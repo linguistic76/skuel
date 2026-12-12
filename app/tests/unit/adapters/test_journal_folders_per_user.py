@@ -29,6 +29,7 @@ Temporary directories stand in for both roots; no graph, no real vault.
 from __future__ import annotations
 
 import io
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,8 +44,9 @@ from starlette.responses import HTMLResponse, Response
 from starlette.testclient import TestClient
 
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
-from adapters.inbound.rate_limit import reset_buckets_for_testing
+from adapters.inbound.rate_limit import llm_quota_allowed, reset_buckets_for_testing
 from core.config.intelligence_tier import IntelligenceTier
+from core.constants import LLMQuota
 from core.models.enums.user_enums import UserRole
 from core.models.type_hints import UserUID
 from core.models.user.user import User
@@ -875,3 +877,124 @@ class TestTheUploadTargetSurvivesAResult:
 
         assert response.headers["HX-Retarget"] == "#journal-workspace"
         assert not re.match(r'\s*<div id="upload-status"', _markup(response))
+
+
+# ---------------------------------------------------------------------------
+# A folder SKUEL cannot use is no folder at all
+# ---------------------------------------------------------------------------
+
+
+class TestUnusableFolders:
+    async def test_a_je_out_linked_inside_the_vault_leaves_no_folders(self, rig: Rig) -> None:
+        # An output would otherwise land in a folder the vault sync reads.
+        (rig.other_root / "knowledge").mkdir()
+        (rig.other_root / "je_out").symlink_to(rig.other_root / "knowledge")
+
+        html = _markup(await _upload(rig, OTHER, ("memo.txt", b"ana's words")))
+        batch = _markup(await _upload(rig, OTHER, ("one.txt", b"a"), ("two.txt", b"b")))
+
+        assert UNSAVED_OUTPUT_NOTE in html
+        assert NO_JOURNAL_FOLDERS_MESSAGE in batch
+        assert list((rig.other_root / "knowledge").iterdir()) == []
+
+    async def test_a_je_out_that_is_a_file_leaves_no_folders(self, rig: Rig) -> None:
+        (rig.other_root / "je_out").write_text("not a folder")
+
+        html = _markup(await _upload(rig, OTHER, ("memo.txt", b"ana's words")))
+        batch = _markup(await _upload(rig, OTHER, ("one.txt", b"a"), ("two.txt", b"b")))
+
+        assert UNSAVED_OUTPUT_NOTE in html
+        assert "compiled: ana" in html
+        assert NO_JOURNAL_FOLDERS_MESSAGE in batch
+        assert (rig.other_root / "je_out").read_text() == "not a folder"
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root writes through any mode")
+    async def test_a_vault_skuel_cannot_write_leaves_no_folders(self, rig: Rig) -> None:
+        rig.other_root.chmod(0o555)
+        try:
+            html = _markup(await _upload(rig, OTHER, ("memo.txt", b"ana's words")))
+            batch = _markup(await _upload(rig, OTHER, ("one.txt", b"a"), ("two.txt", b"b")))
+        finally:
+            rig.other_root.chmod(0o755)
+
+        assert UNSAVED_OUTPUT_NOTE in html
+        assert "compiled: ana" in html
+        assert NO_JOURNAL_FOLDERS_MESSAGE in batch
+
+    async def test_a_failed_write_shows_the_paid_result_on_the_page(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def _disk_full(*args: object, **kwargs: object) -> str:
+            raise OSError("No space left on device")
+
+        monkeypatch.setattr(rig.services.journal_batch, "write_output", _disk_full)
+
+        html = _markup(await _upload(rig, OTHER, ("memo.txt", b"ana's words")))
+
+        assert UNSAVED_OUTPUT_NOTE in html
+        assert "compiled: ana" in html
+        assert "Upload failed" not in html
+
+    def test_a_je_out_swapped_for_a_link_after_lookup_is_never_written_through(
+        self, tmp_path: Path
+    ) -> None:
+        roots = _roots(tmp_path)
+        service = journal_batch_over(roots.owner, owner=OWNER, user_vaults_root=roots.family)
+        folders = service.folders_for(OTHER)
+        assert folders is not None
+        (roots.owner / "je_out").mkdir()
+        (roots.other / "je_out").symlink_to(roots.owner / "je_out")
+
+        with pytest.raises(OSError, match="not a directory of the vault"):
+            service.write_output(folders, "memo", "_out.md", "ana's words")
+
+        assert list((roots.owner / "je_out").iterdir()) == []
+
+
+# ---------------------------------------------------------------------------
+# A refused batch spends no quota
+# ---------------------------------------------------------------------------
+
+
+def _quota_left(user_uid: UserUID) -> int:
+    """Units ``user_uid`` may still record today (each probe records one)."""
+    left = 0
+    while left <= LLMQuota.DAILY_LIMIT and llm_quota_allowed(user_uid):
+        left += 1
+    return left
+
+
+class TestARefusedBatchSpendsNoQuota:
+    async def test_folder_process_refused_for_a_link_spends_none(self, rig: Rig) -> None:
+        _owners_secret(rig)
+        (rig.other_root / "je_in").mkdir()
+        (rig.other_root / "je_in" / "a.txt").symlink_to(rig.owner_root / "je_out" / "secret_out.md")
+
+        html = _markup(await _folder_process(rig, OTHER))
+
+        assert "lead outside your vault" in html
+        assert _quota_left(OTHER) == LLMQuota.DAILY_LIMIT
+
+    async def test_a_batch_upload_refused_for_a_link_spends_none(self, rig: Rig) -> None:
+        secret = _owners_secret(rig)
+        (rig.other_root / "je_out").mkdir()
+        (rig.other_root / "je_out" / "one.txt").symlink_to(secret)
+
+        html = _markup(await _upload(rig, OTHER, ("one.txt", b"first"), ("two.txt", b"second")))
+
+        assert "lead outside your vault" in html
+        assert _quota_left(OTHER) == LLMQuota.DAILY_LIMIT
+
+    async def test_a_batch_that_runs_spends_one_unit(self, rig: Rig) -> None:
+        # Control: the probe above can see a unit spent.
+        await _upload(rig, OTHER, ("one.txt", b"first"), ("two.txt", b"second"))
+
+        assert _quota_left(OTHER) == LLMQuota.DAILY_LIMIT - 1
+
+
+class TestTheDownloadMissIsNeverCached:
+    async def test_a_miss_is_private_and_no_store(self, rig: Rig) -> None:
+        response = _download(rig, OTHER, "never_written_out.md")
+
+        assert response.status_code == 404
+        assert response.headers["cache-control"] == "private, no-store"

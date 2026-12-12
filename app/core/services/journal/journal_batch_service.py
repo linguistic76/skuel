@@ -40,7 +40,9 @@ Instruction files resolve through the journal instruction-loading home:
 from __future__ import annotations
 
 import contextlib
+import os
 import tempfile
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -145,7 +147,8 @@ class JournalFolders:
     """One account's four journal folders, at the root of its own personal vault.
 
     Production code gets one only from ``JournalBatchService.folders_for``,
-    which hands out a set only when every folder lies inside the vault.
+    which hands out a set only when each folder is a real directory of the
+    vault (or not made yet) and ``je_out`` can be written.
     """
 
     root: Path
@@ -164,6 +167,24 @@ class JournalFolders:
     def all(self) -> tuple[Path, Path, Path, Path]:
         """The four folders: ``je_in``, ``je_out``, ``je_raw``, ``je_pro``."""
         return (self.je_in, self.je_out, self.je_raw, self.je_pro)
+
+    def unusable(self) -> list[str]:
+        """The folders SKUEL cannot use: a link, a non-directory, an unwritable ``je_out``.
+
+        A folder not made yet is usable — the first write makes it. A folder is
+        a real directory of the vault, never a link: a link would carry reads and
+        writes somewhere else, inside the vault (an output landing in a synced
+        folder) or out of it (another account's files).
+        """
+        names = [
+            folder.name
+            for folder in self.all
+            if folder.is_symlink() or (folder.exists() and not folder.is_dir())
+        ]
+        writable_at = self.je_out if self.je_out.is_dir() else self.root
+        if "je_out" not in names and not os.access(writable_at, os.W_OK):
+            names.append("je_out")
+        return names
 
     @property
     def je_in(self) -> Path:
@@ -247,8 +268,9 @@ class JournalBatchService:
         They sit at the root of the account's personal vault as
         ``VaultRegistry.resolve`` finds it. ``None`` when that vault is not a
         directory on this server (no member vault, or an absent ``VAULT_ROOT``),
-        when one of the four folders leads outside the vault, and when the vault
-        is reached through the local agent: that root is the server's mirror of
+        when one of the four folders is a link or not a directory, or ``je_out``
+        cannot be written (``JournalFolders.unusable``), and when the vault is
+        reached through the local agent: that root is the server's mirror of
         the device, and the agent never carries ``je_in``/``je_out``/``je_raw``
         across (ADR-075), so a file written to the mirror's ``je_out`` would reach
         no one's Obsidian and nothing would ever remove it. Such an account
@@ -261,10 +283,9 @@ class JournalBatchService:
         if descriptor.mirror_pull is not None or not descriptor.root.is_dir():
             return None
         folders = JournalFolders(root=descriptor.root)
-        if not all(folders.holds(folder) for folder in folders.all):
-            self.logger.warning(
-                "Journal folders refused for %s: a je_* folder leads outside the vault", user_uid
-            )
+        unusable = folders.unusable()
+        if unusable:
+            self.logger.warning("Journal folders unusable for %s: %s", user_uid, unusable)
             return None
         return folders
 
@@ -351,14 +372,25 @@ class JournalBatchService:
         transcripts, ``_out.md`` for compiled output) — one scheme across every
         entry point. ``Path(stem).name`` strips any path components from an
         untrusted upload filename.
+
+        Raises ``OSError`` when ``je_out`` is no longer a real directory of the
+        vault or the write fails; nothing is left at the output's name then.
         """
         folders.je_out.mkdir(parents=True, exist_ok=True)
+        # Checked again at the write: the folder may have changed since the
+        # account's folders were found, and a paid result waited in between.
+        if folders.je_out.is_symlink() or not folders.je_out.is_dir():
+            raise OSError(f"{folders.je_out} is not a directory of the vault")
         filename = f"{Path(stem).name}{suffix}"
-        target = folders.je_out / filename
-        # A link at the output's name is replaced, never written through.
-        if target.is_symlink():
-            target.unlink()
-        target.write_text(content, encoding="utf-8")
+        staged = folders.je_out / f".{filename}.{uuid.uuid4().hex}.tmp"
+        try:
+            staged.write_text(content, encoding="utf-8")
+            # ``replace`` swaps the directory entry: a link at the output's
+            # name is replaced, never written through.
+            staged.replace(folders.je_out / filename)
+        except OSError:
+            staged.unlink(missing_ok=True)
+            raise
         return filename
 
     async def transcribe_upload(self, file_content: bytes, suffix: str) -> Result[str]:
