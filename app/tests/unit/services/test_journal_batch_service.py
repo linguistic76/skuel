@@ -21,6 +21,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from core.models.enums.pipeline import ProcessingMode
+from core.models.type_hints import UserUID
 from core.services.journal.journal_batch_service import (
     LLM_UNAVAILABLE_MESSAGE,
     TEXT_EXTENSIONS,
@@ -90,24 +91,45 @@ def _folders(tmp_path: Path) -> JournalFolders:
     return JournalFolders(root=tmp_path, owner=JOURNAL_OWNER)
 
 
-async def _compile(service: JournalBatchService, tmp_path: Path, *args: Any, **kwargs: Any) -> Any:
+async def _compile(
+    service: JournalBatchService,
+    tmp_path: Path,
+    text: str,
+    instructions: str | None,
+    *,
+    user_uid: str,
+    is_founder: bool,
+    summon_canon: bool = False,
+    summon_vault: bool = False,
+) -> Result[str]:
     """``compile_text`` with the owner's folders held for the call, as a request holds them."""
     with service.hold(_folders(tmp_path)) as held:
-        return await service.compile_text(*args, folders=held, **kwargs)
+        return await service.compile_text(
+            text,
+            instructions,
+            user_uid=UserUID(user_uid),
+            is_founder=is_founder,
+            folders=held,
+            summon_canon=summon_canon,
+            summon_vault=summon_vault,
+        )
 
 
 async def _run(
     service: JournalBatchService,
     tmp_path: Path,
     input_dir: Path,
-    processing_mode: Any,
+    processing_mode: ProcessingMode,
     instructions: str | None,
-    **kwargs: Any,
+    *,
+    skip_existing: bool = True,
 ) -> BatchRunReport:
     """``run_batch`` over ``input_dir`` (``je_in`` itself, or a folder outside the vault)."""
     outside = None if input_dir == tmp_path / "je_in" else input_dir
     with service.hold(_folders(tmp_path), outside) as held:
-        return await service.run_batch(held, processing_mode, instructions, **kwargs)
+        return await service.run_batch(
+            held, processing_mode, instructions, skip_existing=skip_existing
+        )
 
 
 def _write(service: JournalBatchService, tmp_path: Path, stem: str, suffix: str, text: str) -> str:

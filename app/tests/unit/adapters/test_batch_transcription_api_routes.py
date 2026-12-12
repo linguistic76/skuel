@@ -26,7 +26,11 @@ from core.config.intelligence_tier import IntelligenceTier
 from core.constants import LLMQuota
 from core.models.enums import UserRole
 from core.models.type_hints import UserUID
-from core.services.journal.journal_batch_service import JournalBatchService, JournalFolders
+from core.services.journal.journal_batch_service import (
+    HeldJournalFolders,
+    JournalBatchService,
+    JournalFolders,
+)
 from core.utils.held_folder import HeldFolder
 from core.utils.result_simplified import Result
 from tests.helpers.journal_folders import journal_batch_over
@@ -290,6 +294,28 @@ class TestFolderTranscribeQuotaGate:
 
         assert response.status_code == 422
         assert "the output could not be written" in response.text
+        harness.batch.transcribe_batch.assert_not_awaited()
+        for _ in range(LLMQuota.DAILY_LIMIT):
+            assert llm_quota_allowed(_USER_UID)
+
+    def test_an_output_folder_moved_after_its_check_is_a_refusal_not_a_failure(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
+        (tmp_path / "je_out").mkdir()
+        checked = HeldJournalFolders.refusal_before_a_run
+
+        def _check_then_move(held: HeldJournalFolders) -> str | None:
+            refusal = checked(held)
+            (tmp_path / "je_out").rename(tmp_path / "je_out_moved")
+            return refusal
+
+        monkeypatch.setattr(HeldJournalFolders, "refusal_before_a_run", _check_then_move)
+
+        response = _post_json(harness.client, "/api/journals/folder-transcribe", {})
+
+        assert response.status_code == 422
+        assert "the output folder changed during the run" in response.text
         harness.batch.transcribe_batch.assert_not_awaited()
         for _ in range(LLMQuota.DAILY_LIMIT):
             assert llm_quota_allowed(_USER_UID)

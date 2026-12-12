@@ -58,6 +58,7 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Self
 
 from core.constants import PromptInput
 from core.models.enums.pipeline import JeUse, ProcessingMode
+from core.models.enums.transcription_enums import BatchFileStatus
 from core.models.type_hints import UserUID
 from core.services.chat import resolve_chat_model
 from core.services.journal.instruction_loader import load_named_instruction
@@ -399,6 +400,8 @@ class HeldJournalFolders:
             return links_in_journal_folders_message(links)
         if self.input is None:
             return self.why_no_input
+        if not self.input.searchable():
+            return _INPUT_NOT_OPENED
         try:
             je_out = self.je_out()
         except OSError as e:
@@ -918,7 +921,11 @@ class JournalBatchService:
         # skip_existing=False (see above), so every audio file yields a ``success``
         # with a current transcript — no ``skipped`` stems to worry about staleness.
         structurable_stems = sorted(
-            {Path(res["name"]).stem for res in r.results if res.get("status") == "success"}
+            {
+                Path(res["name"]).stem
+                for res in r.results
+                if res["status"] == BatchFileStatus.SUCCESS
+            }
         )
         llm_ok = 0
         llm_fail = 0

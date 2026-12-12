@@ -228,6 +228,16 @@ def create_batch_transcription_api_routes(
             refusal = held.refusal_before_a_run()
             if refusal is not None:
                 return Result.fail(Errors.business(rule="journal_output_writable", message=refusal))
+            # The handle the run writes through, taken before the quota too: a
+            # folder moved since the check is refused here, at no cost.
+            try:
+                je_out = held.je_out()
+            except OSError as e:
+                return Result.fail(
+                    Errors.business(
+                        rule="journal_output_writable", message=f"No file processed: {e}"
+                    )
+                )
 
             # Per-user daily LLM quota, checked after the preview branch so a
             # preview (no Deepgram spend) never burns a unit — one unit per real
@@ -239,7 +249,7 @@ def create_batch_transcription_api_routes(
                 f"User {user_uid} starting folder transcription (skip_existing={skip_existing})"
             )
             result = await batch_transcription_service.transcribe_batch(
-                held.input, held.je_out(), skip_existing=skip_existing
+                held.input, je_out, skip_existing=skip_existing
             )
 
         if result.is_error:

@@ -29,6 +29,7 @@ import contextlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
+from core.models.enums.transcription_enums import BatchFileStatus
 from core.utils.exception_types import FILE_IO_EXCEPTIONS
 from core.utils.held_folder import HeldFolder
 from core.utils.logging import get_logger
@@ -78,7 +79,7 @@ class FileTranscribed(TypedDict):
     """One audio file transcribed and its transcript written."""
 
     name: str
-    status: Literal["success"]
+    status: Literal[BatchFileStatus.SUCCESS]
     word_count: int
     confidence: float
     duration_seconds: float
@@ -90,14 +91,14 @@ class FileSkipped(TypedDict):
     """One audio file whose transcript already existed."""
 
     name: str
-    status: Literal["skipped"]
+    status: Literal[BatchFileStatus.SKIPPED]
 
 
 class FileFailed(TypedDict):
     """One audio file not transcribed, and why."""
 
     name: str
-    status: Literal["failed"]
+    status: Literal[BatchFileStatus.FAILED]
     error: str
 
 
@@ -147,8 +148,10 @@ def hold_named_folders(
     try:
         if create_output:
             output_dir.mkdir(parents=True, exist_ok=True)
+        # Transcripts are looked up and written by name, never listed: search
+        # and write permission are enough, as they were by path.
         held_output = (
-            HeldFolder.open(output_dir, follow_links=True)
+            HeldFolder.open(output_dir, follow_links=True, search_only=True)
             if create_output or output_dir.is_dir()
             else None
         )
@@ -284,10 +287,10 @@ class BatchTranscriptionService:
         results = await asyncio.gather(*tasks)
 
         # Aggregate results
-        succeeded = sum(1 for r in results if r["status"] == "success")
-        failed = sum(1 for r in results if r["status"] == "failed")
-        skipped = sum(1 for r in results if r["status"] == "skipped")
-        errors = [r for r in results if r["status"] == "failed"]
+        succeeded = sum(1 for r in results if r["status"] == BatchFileStatus.SUCCESS)
+        failed = sum(1 for r in results if r["status"] == BatchFileStatus.FAILED)
+        skipped = sum(1 for r in results if r["status"] == BatchFileStatus.SKIPPED)
+        errors = [r for r in results if r["status"] == BatchFileStatus.FAILED]
 
         self.logger.info(
             f"Batch transcription complete: {succeeded} succeeded, {failed} failed, {skipped} skipped"
@@ -306,7 +309,7 @@ class BatchTranscriptionService:
 
     def _failed(self, file_name: str, error_msg: str) -> FileFailed:
         self.logger.error(f"Not transcribed: {file_name}: {error_msg}")
-        return {"name": file_name, "status": "failed", "error": error_msg}
+        return {"name": file_name, "status": BatchFileStatus.FAILED, "error": error_msg}
 
     async def _transcribe_single(
         self,
@@ -339,8 +342,12 @@ class BatchTranscriptionService:
 
         # Skip if already transcribed
         if skip_existing and output_dir.exists(txt_name):
+            # A transcript in a folder moved since the run held it is not where
+            # the account looks, so it does not count as done.
+            if not output_dir.still_in_place():
+                return self._failed(file_name, OUTPUT_FOLDER_CHANGED)
             self.logger.debug(f"Skipping {file_name} (already transcribed)")
-            return {"name": file_name, "status": "skipped"}
+            return {"name": file_name, "status": BatchFileStatus.SKIPPED}
 
         async with semaphore:
             self.logger.info(f"Transcribing: {file_name}")
@@ -377,7 +384,7 @@ class BatchTranscriptionService:
 
                 outcome: FileTranscribed = {
                     "name": file_name,
-                    "status": "success",
+                    "status": BatchFileStatus.SUCCESS,
                     "word_count": deepgram_result.word_count,
                     "confidence": deepgram_result.confidence_score,
                     "duration_seconds": deepgram_result.duration_seconds,

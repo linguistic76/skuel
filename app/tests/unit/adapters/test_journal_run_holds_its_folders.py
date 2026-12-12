@@ -40,7 +40,9 @@ import pytest
 
 from adapters.inbound.rate_limit import llm_quota_allowed, reset_buckets_for_testing
 from core.constants import LLMQuota
+from core.models.transcription.transcription import TranscriptionProcessOptions
 from core.models.type_hints import UserUID
+from core.ports.transcription_protocols import TranscriptionResult
 from core.services.journal.journal_batch_service import JournalFolders, JournalFoldersChangedError
 from core.services.transcription.batch_transcription_service import (
     BatchTranscriptionService,
@@ -95,14 +97,16 @@ class ReadingTranscriber:
         self.before_first = before_first
         self.received: list[bytes] = []
 
-    async def transcribe(self, audio: bytes, audio_name: str, options: Any = None) -> Result[Any]:
+    async def transcribe(
+        self, audio: bytes, audio_name: str, options: TranscriptionProcessOptions | None = None
+    ) -> Result[TranscriptionResult]:
         if self.before_first is not None:
             act, self.before_first = self.before_first, None
             act()
         data = audio
         self.received.append(data)
         return Result.ok(
-            SimpleNamespace(
+            TranscriptionResult(
                 transcript_text=data.decode(errors="replace"),
                 word_count=1,
                 confidence_score=0.9,
@@ -674,6 +678,23 @@ class TestAFolderTheServerCannotOpen:
         assert (je_out / "memo_out.md").read_text().startswith("compiled:")
         assert download.status_code == 200
 
+    async def test_an_input_folder_that_can_be_listed_but_not_searched_spends_no_quota(
+        self, rig: Rig
+    ) -> None:
+        je_in = rig.other_root / "je_in"
+        je_in.mkdir()
+        (je_in / "a.txt").write_text("ana's a")
+        je_in.chmod(0o400)  # its names can be read, its files cannot be opened
+        try:
+            markup = _markup(await _folder_process(rig, OTHER))
+        finally:
+            je_in.chmod(0o755)
+
+        assert "Input folder could not be opened: je_in" in markup
+        rig.llm.generate.assert_not_awaited()
+        for _ in range(LLMQuota.DAILY_LIMIT):
+            assert llm_quota_allowed(OTHER)
+
     async def test_an_input_folder_that_cannot_be_read_spends_no_quota(self, rig: Rig) -> None:
         je_in = rig.other_root / "je_in"
         je_in.mkdir()
@@ -688,6 +709,35 @@ class TestAFolderTheServerCannotOpen:
         rig.llm.generate.assert_not_awaited()
         for _ in range(LLMQuota.DAILY_LIMIT):
             assert llm_quota_allowed(OTHER)
+
+
+class TestASkipCountsOnlyInTheHeldFolder:
+    async def test_a_transcript_in_a_moved_output_folder_is_not_a_skip(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        transcriber = ReadingTranscriber()
+        rig = _audio_rig(tmp_path, transcriber)
+        (rig.other_root / "je_in" / "b.mp3").unlink()
+        (rig.other_root / "je_out").mkdir()
+        (rig.other_root / "je_out" / "a.txt").write_text("an earlier transcript")
+        looked = HeldFolder.exists
+        moved = False
+
+        def _look_then_move(folder: HeldFolder, name: str) -> bool:
+            nonlocal moved
+            found = looked(folder, name)
+            if folder.label == "je_out" and not moved:
+                moved = True
+                (rig.other_root / "je_out").rename(rig.other_root / "je_out_moved")
+            return found
+
+        monkeypatch.setattr(HeldFolder, "exists", _look_then_move)
+
+        html = await _folder_transcribe_mode(rig, "transcribe_only")
+
+        assert moved
+        assert "1 skipped" not in html
+        assert "a.mp3 (the output folder changed during the run)" in html
 
 
 # ---------------------------------------------------------------------------
@@ -891,6 +941,28 @@ class TestTheAdminDoorUnchanged:
         assert (real_out / "linked.txt").read_text() == "linked audio"
         assert preview.value.total_files == 2
         assert sorted(preview.value.already_transcribed) == ["linked.mp3", "memo.mp3"]
+
+    @_NEEDS_PERMISSIONS
+    async def test_an_output_folder_it_may_write_but_not_list_takes_the_transcripts(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "in").mkdir()
+        (tmp_path / "in" / "memo.mp3").write_bytes(b"admin audio")
+        out = tmp_path / "out"
+        out.mkdir()
+        out.chmod(0o300)  # write and search: transcripts are written by name
+        service = BatchTranscriptionService(deepgram_adapter=ReadingTranscriber())
+        try:
+            held = hold_named_folders(tmp_path / "in", out)
+            assert held.is_ok
+            with held.value as (held_in, held_out):
+                assert held_out is not None
+                result = await service.transcribe_batch(held_in, held_out)
+        finally:
+            out.chmod(0o755)
+
+        assert result.value.succeeded == 1
+        assert (out / "memo.txt").read_text() == "admin audio"
 
     def test_an_output_path_the_os_cannot_name_is_refused_and_holds_nothing_open(
         self, tmp_path: Path

@@ -173,6 +173,10 @@ class HeldFolder:
         held = os.fstat(self._fd)
         return (at_name.st_dev, at_name.st_ino) == (held.st_dev, held.st_ino)
 
+    def searchable(self) -> bool:
+        """Whether the server may reach this folder's entries by name (search permission)."""
+        return os.access(".", os.X_OK, dir_fd=self._fd)
+
     def writable(self) -> bool:
         """Whether the server may create a file in this folder (write and search permission)."""
         return os.access(".", os.W_OK | os.X_OK, dir_fd=self._fd)

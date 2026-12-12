@@ -27,3 +27,11 @@ class TranscriptionStatus(StrEnum):
     def can_retry(self) -> bool:
         """Check if transcription can be retried."""
         return self == TranscriptionStatus.FAILED
+
+
+class BatchFileStatus(StrEnum):
+    """What a batch transcription did with one audio file (the API's ``status`` values)."""
+
+    SUCCESS = "success"
+    SKIPPED = "skipped"
+    FAILED = "failed"
