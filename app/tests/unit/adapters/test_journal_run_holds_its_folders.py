@@ -43,7 +43,11 @@ from core.constants import LLMQuota
 from core.models.transcription.transcription import TranscriptionProcessOptions
 from core.models.type_hints import UserUID
 from core.ports.transcription_protocols import TranscriptionResult
-from core.services.journal.journal_batch_service import JournalFolders, JournalFoldersChangedError
+from core.services.journal.journal_batch_service import (
+    HeldJournalFolders,
+    JournalFolders,
+    JournalFoldersChangedError,
+)
 from core.services.transcription.batch_transcription_service import (
     BatchTranscriptionService,
     hold_named_folders,
@@ -225,6 +229,29 @@ def _swap_after_the_check(
     monkeypatch.setattr(HeldFolder, "still_in_place", _checked_then_swapped)
 
 
+def _swap_at_the_read(
+    monkeypatch: pytest.MonkeyPatch, folder_name: str, swap: Callable[[], None]
+) -> list[str]:
+    """``swap`` runs once, as the run opens its first file in ``folder_name``.
+
+    Every check before that read has passed, so the swap lands between the
+    last check and the open. Returns the names read there, so a test can show
+    the read was reached.
+    """
+    real = HeldFolder.read_text
+    reads: list[str] = []
+
+    def _swap_then_read(folder: HeldFolder, name: str, *, max_chars: int | None = None) -> str:
+        if folder.label == folder_name:
+            if not reads:
+                swap()
+            reads.append(name)
+        return real(folder, name, max_chars=max_chars)
+
+    monkeypatch.setattr(HeldFolder, "read_text", _swap_then_read)
+    return reads
+
+
 def _swap_before_each_write(
     monkeypatch: pytest.MonkeyPatch, folder_name: str, swap: Callable[[], None]
 ) -> None:
@@ -262,11 +289,13 @@ class TestCheckThenOpen:
         def _swap() -> None:
             _swap_for_link(rig.other_root / "je_in", rig.owner_root / "je_in")
 
-        _swap_after_the_check(monkeypatch, "je_in", _swap)
+        reads = _swap_at_the_read(monkeypatch, "je_in", _swap)
 
         await _folder_process(rig, OTHER)
 
         assert (rig.other_root / "je_in").is_symlink(), "the swap was made"
+        assert reads == ["a.txt"]
+        assert any("ana's words" in p for p in rig.prompts()), "the checked input was read"
         assert not any(OWNER_TEXT in p for p in rig.prompts())
 
     async def test_an_example_swapped_after_its_check_is_not_read(
@@ -281,13 +310,13 @@ class TestCheckThenOpen:
             _swap_for_link(rig.other_root / "je_pro", rig.owner_root / "je_pro")
             _swap_for_link(rig.other_root / "je_raw", rig.owner_root / "je_raw")
 
-        # The last check before the pair is read: je_pro's.
-        _swap_after_the_check(monkeypatch, "je_pro", _swap)
+        # je_pro is read first; the swap lands as the pair's second half is opened.
+        _swap_at_the_read(monkeypatch, "je_raw", _swap)
 
         await _folder_process(rig, OTHER)
 
         assert (rig.other_root / "je_raw").is_symlink(), "the swap was made"
-        assert rig.prompts()
+        assert any("processed ana" in p for p in rig.prompts()), "the checked pair was read"
         assert not any("OWNER-PAIR" in p for p in rig.prompts())
 
     async def test_a_transcript_swapped_after_its_check_is_not_read(
@@ -302,12 +331,15 @@ class TestCheckThenOpen:
         def _swap() -> None:
             _swap_for_link(rig.other_root / "je_out", rig.owner_root / "je_out")
 
-        _swap_after_the_check(monkeypatch, "je_out", _swap)
+        reads = _swap_at_the_read(monkeypatch, "je_out", _swap)
 
         await _folder_transcribe_mode(rig, "transcribe_and_instructions")
 
         assert (rig.other_root / "je_out").is_symlink(), "the swap was made"
-        assert not any(OWNER_TEXT in p for p in rig.prompts())
+        assert reads, "the transcript read was reached"
+        prompts = rig.prompts()
+        assert any("ana-first" in p for p in prompts), "the member's own transcript was read"
+        assert not any(OWNER_TEXT in p for p in prompts)
 
     async def test_an_output_folder_swapped_before_the_write_is_not_written(
         self, rig: Rig, monkeypatch: pytest.MonkeyPatch
@@ -367,7 +399,7 @@ class TestCheckThenOpen:
 
         body = TestClient(_app).get("/").content
         assert (rig.other_root / "je_out").is_symlink(), "the swap was made"
-        assert OWNER_TEXT.encode() not in body
+        assert body == b"ana's output", "the checked file was served"
 
 
 class TestARefusedFileIsReportedAndTheRunGoesOn:
@@ -392,8 +424,9 @@ class TestARefusedFileIsReportedAndTheRunGoesOn:
         html = await _folder_process(rig, OTHER)
 
         markup = _markup(html)
-        # Every file was compiled — the run went on — and only the first was written.
-        assert calls == 3
+        # The run went on, naming every file; c.txt, read after the move, was
+        # never sent to the provider, since nothing could deliver its output.
+        assert calls == 2
         assert "1 processed, 2 failed" in markup
         assert "b.txt (the output folder changed during the run)" in markup
         assert "c.txt (the output folder changed during the run)" in markup
@@ -695,6 +728,27 @@ class TestAFolderTheServerCannotOpen:
         for _ in range(LLMQuota.DAILY_LIMIT):
             assert llm_quota_allowed(OTHER)
 
+    async def test_an_input_folder_moved_after_it_was_held_spends_no_quota(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        je_in = rig.other_root / "je_in"
+        je_in.mkdir()
+        (je_in / "a.txt").write_text("ana's a")
+        checked = HeldJournalFolders.refusal_before_a_run
+
+        def _move_then_check(held: HeldJournalFolders) -> str | None:
+            je_in.rename(rig.other_root / "je_in_moved")
+            return checked(held)
+
+        monkeypatch.setattr(HeldJournalFolders, "refusal_before_a_run", _move_then_check)
+
+        markup = _markup(await _folder_process(rig, OTHER))
+
+        assert "No file processed: the input folder changed during the run" in markup
+        rig.llm.generate.assert_not_awaited()
+        for _ in range(LLMQuota.DAILY_LIMIT):
+            assert llm_quota_allowed(OTHER)
+
     async def test_an_input_folder_that_cannot_be_read_spends_no_quota(self, rig: Rig) -> None:
         je_in = rig.other_root / "je_in"
         je_in.mkdir()
@@ -712,6 +766,27 @@ class TestAFolderTheServerCannotOpen:
 
 
 class TestASkipCountsOnlyInTheHeldFolder:
+    @_NEEDS_PERMISSIONS
+    async def test_a_link_in_an_unlistable_output_folder_is_not_a_transcript(
+        self, tmp_path: Path
+    ) -> None:
+        # je_out writable and searchable but not listable is never scanned for
+        # links, so a dangling one named like a transcript must not count as one.
+        rig = _audio_rig(tmp_path, ReadingTranscriber())
+        (rig.other_root / "je_in" / "b.mp3").unlink()
+        je_out = rig.other_root / "je_out"
+        je_out.mkdir()
+        (je_out / "a.txt").symlink_to(tmp_path / "nowhere.txt")
+        je_out.chmod(0o300)
+        try:
+            html = await _folder_transcribe_mode(rig, "transcribe_only")
+        finally:
+            je_out.chmod(0o755)
+
+        assert "1 skipped" not in html
+        assert not (je_out / "a.txt").is_symlink()
+        assert (je_out / "a.txt").read_text() == "ana-first"
+
     async def test_a_transcript_in_a_moved_output_folder_is_not_a_skip(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -720,7 +795,7 @@ class TestASkipCountsOnlyInTheHeldFolder:
         (rig.other_root / "je_in" / "b.mp3").unlink()
         (rig.other_root / "je_out").mkdir()
         (rig.other_root / "je_out" / "a.txt").write_text("an earlier transcript")
-        looked = HeldFolder.exists
+        looked = HeldFolder.is_file
         moved = False
 
         def _look_then_move(folder: HeldFolder, name: str) -> bool:
@@ -731,7 +806,7 @@ class TestASkipCountsOnlyInTheHeldFolder:
                 (rig.other_root / "je_out").rename(rig.other_root / "je_out_moved")
             return found
 
-        monkeypatch.setattr(HeldFolder, "exists", _look_then_move)
+        monkeypatch.setattr(HeldFolder, "is_file", _look_then_move)
 
         html = await _folder_transcribe_mode(rig, "transcribe_only")
 

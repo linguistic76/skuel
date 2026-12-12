@@ -239,7 +239,7 @@ class BatchTranscriptionService:
                 continue
             total_size += size_mb
             files_info.append(BatchFileInfo(name=name, size_mb=round(size_mb, 2)))
-            if output_dir is not None and output_dir.exists(f"{_stem(name)}.txt"):
+            if output_dir is not None and output_dir.is_file(f"{_stem(name)}.txt"):
                 already_transcribed.append(name)
 
         return Result.ok(
@@ -341,7 +341,7 @@ class BatchTranscriptionService:
         txt_name = f"{_stem(file_name)}.txt"
 
         # Skip if already transcribed
-        if skip_existing and output_dir.exists(txt_name):
+        if skip_existing and output_dir.is_file(txt_name):
             # A transcript in a folder moved since the run held it is not where
             # the account looks, so it does not count as done.
             if not output_dir.still_in_place():

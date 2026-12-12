@@ -27,7 +27,6 @@ ingestion path; the ADR-054-retired submission-metadata flow stays retired).
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 from datetime import datetime
@@ -56,7 +55,8 @@ from core.services.dsl.activity_extractor import (
 )
 from core.services.dsl.grounding import active_goal_titles as fetch_active_goal_titles
 from core.services.dsl.grounding import goals_as_context
-from core.utils.exception_types import FILE_IO_EXCEPTIONS, LLM_EXCEPTIONS
+from core.services.transcription.stored_audio import read_stored_audio
+from core.utils.exception_types import LLM_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from core.utils.text_truncation import truncate_to_budget
@@ -816,13 +816,10 @@ class UserEntryProcessingService:
     async def _transcribe(self, file_path: str) -> Result[str]:
         """Call Deepgram adapter, narrowing exceptions to the expected set."""
         assert self.transcription_adapter is not None
-        try:
-            audio = await asyncio.to_thread(Path(file_path).read_bytes)
-        except (*FILE_IO_EXCEPTIONS, ValueError) as e:  # ValueError: a path the OS cannot name
-            return Result.fail(
-                Errors.system(message=f"Audio file read failed: {e}", service="user_entry")
-            )
-        result = await self.transcription_adapter.transcribe(audio, Path(file_path).name)
+        audio = await read_stored_audio(Path(file_path))
+        if audio.is_error:
+            return Result.fail(audio)
+        result = await self.transcription_adapter.transcribe(audio.value, Path(file_path).name)
         if result.is_error:
             return Result.fail(result)
         return Result.ok(result.value.transcript_text)

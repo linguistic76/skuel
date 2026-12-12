@@ -230,6 +230,12 @@ class HeldFolder:
         _plain_name(name)
         return self._entry(name, follow=self.follow_links) is not None
 
+    def is_file(self, name: str) -> bool:
+        """Whether ``name`` is a regular file (a link counts only when links are followed)."""
+        _plain_name(name)
+        entry = self._entry(name, follow=self.follow_links)
+        return entry is not None and stat.S_ISREG(entry.st_mode)
+
     def size(self, name: str) -> int:
         """The size in bytes of the file ``name``."""
         _plain_name(name)

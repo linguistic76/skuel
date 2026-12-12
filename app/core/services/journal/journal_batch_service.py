@@ -402,6 +402,8 @@ class HeldJournalFolders:
             return self.why_no_input
         if not self.input.searchable():
             return _INPUT_NOT_OPENED
+        if not self.input.still_in_place():
+            return f"No file processed: {INPUT_FOLDER_CHANGED}"
         try:
             je_out = self.je_out()
         except OSError as e:
@@ -990,6 +992,13 @@ class JournalBatchService:
             except OSError, UnicodeError:
                 self.logger.warning(f"Input not read for {name}: {FILE_NOT_READ}")
                 refusals.append(f"{name} ({FILE_NOT_READ})")
+                fail += 1
+                continue
+            # A paid compile only for an output that can still be delivered.
+            try:
+                folders.je_out()
+            except OSError as e:
+                refusals.append(f"{name} ({_why_not_written(e)})")
                 fail += 1
                 continue
             llm_result = await self._call_llm_with_instructions(text, instructions, folders)

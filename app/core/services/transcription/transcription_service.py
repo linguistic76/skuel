@@ -26,7 +26,6 @@ Everything else is inherited from BackendOperations or handled via events.
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -46,7 +45,7 @@ from core.models.transcription.transcription import (
 )
 from core.models.type_hints import UserUID
 from core.services.entity_timestamp_mixin import EntityTimestampMixin
-from core.utils.exception_types import FILE_IO_EXCEPTIONS
+from core.services.transcription.stored_audio import read_stored_audio
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from core.utils.uid_generator import UIDGenerator
@@ -63,25 +62,6 @@ logger = get_logger(__name__)
 def transcription_uid() -> str:
     """A fresh Transcription uid: ``transcription_{16 hex}``."""
     return UIDGenerator.generate_random_uid("transcription")
-
-
-async def _read_audio(audio_path: Path) -> Result[bytes]:
-    """The stored audio's bytes; a missing or unnameable file is the caller's, any other failure the server's."""
-    try:
-        return Result.ok(await asyncio.to_thread(audio_path.read_bytes))
-    except FileNotFoundError:
-        return Result.fail(
-            Errors.validation(f"Audio file not found: {audio_path}", field="audio_path")
-        )
-    except ValueError:
-        # A path the OS cannot name (an embedded NUL) is no file at all.
-        return Result.fail(
-            Errors.validation(f"Audio file path is not valid: {audio_path}", field="audio_path")
-        )
-    except FILE_IO_EXCEPTIONS as e:
-        return Result.fail(
-            Errors.system(f"Audio file could not be read: {e}", operation="read_audio")
-        )
 
 
 class TranscriptionService(EntityTimestampMixin):
@@ -306,7 +286,7 @@ class TranscriptionService(EntityTimestampMixin):
         # extra and, under exclude_unset, dump to the same empty override set.
         self.logger.info(f"Processing transcription {uid}")
         audio_path = Path(transcription.audio_file_path)
-        audio = await _read_audio(audio_path)
+        audio = await read_stored_audio(audio_path)
         if audio.is_error:
             error = audio.expect_error()
             await self._mark_failed(uid, UserUID(transcription.user_uid or ""), error.message)

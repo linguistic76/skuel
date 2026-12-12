@@ -31,7 +31,7 @@ from core.services.user_entry.user_entry_processing_service import (
     UserEntryProcessingService,
 )
 from core.services.user_entry.user_entry_service import AppliedKnowledgeLinks, ShareOutcome
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import ErrorCategory, Errors, Result
 
 # ---------------------------------------------------------------------------
 # Fixtures / helpers
@@ -180,6 +180,21 @@ class TestTranscribe:
         result = await dispatcher.process(entry)
 
         assert result.is_error
+        adapter.transcribe.assert_not_awaited()
+        svc.update_processing_state.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_an_audio_file_that_is_gone_is_the_clients_failure(self, tmp_path):
+        entry = _make_entry(Pipeline.TRANSCRIBE, file_path=str(tmp_path / "gone.mp3"))
+        svc = _entry_service_with_updated(entry)
+        adapter = MagicMock()
+        adapter.transcribe = AsyncMock()
+
+        dispatcher = _make_dispatcher(entry_service=svc, transcription_adapter=adapter)
+        result = await dispatcher.process(entry)
+
+        assert result.is_error
+        assert result.expect_error().category is ErrorCategory.VALIDATION
         adapter.transcribe.assert_not_awaited()
         svc.update_processing_state.assert_awaited_once()
 

@@ -21,6 +21,7 @@ Mirrors the harness in `test_today_routes.py`.
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -28,7 +29,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from starlette.exceptions import HTTPException
 
-from core.services.journal import JournalFolders
+from core.services.journal import JournalBatchService, JournalFolders
 from core.utils.result_simplified import Errors, Result
 from tests.fixtures.csrf import attach_csrf
 from tests.helpers.route_collector import RegisteredHandlers, route_collector
@@ -732,7 +733,7 @@ class TestJournalsUploadZeroPersistence:
         _assert_understanding_channel_untouched(mock_services)
 
 
-def _exemplars(service: Any, tmp_path: Any) -> list[tuple[str, str]]:
+def _exemplars(service: JournalBatchService, tmp_path: Path) -> list[tuple[str, str]]:
     """The owner's example pairs, read through the folders held as a request holds them."""
     from tests.helpers.journal_folders import JOURNAL_OWNER
 
