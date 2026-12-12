@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
@@ -129,6 +130,10 @@ def _closing(
                 output_dir.close()
 
 
+# A path no folder can be at: a component too long, or links that loop.
+_INVALID_PATH_ERRNOS = frozenset({errno.ENAMETOOLONG, errno.ELOOP})
+
+
 def hold_named_folders(
     input_dir: Path, output_dir: Path, *, create_output: bool = True
 ) -> Result[contextlib.AbstractContextManager[tuple[HeldFolder, HeldFolder | None]]]:
@@ -154,6 +159,10 @@ def hold_named_folders(
             Errors.validation(f"Input directory cannot be opened: {input_dir}", field="input_dir")
         )
     except FILE_IO_EXCEPTIONS as e:
+        if e.errno in _INVALID_PATH_ERRNOS:
+            return Result.fail(
+                Errors.validation(f"Input directory is not valid: {input_dir}", field="input_dir")
+            )
         return Result.fail(
             Errors.system(
                 f"Input directory could not be opened: {e}", operation="hold_named_folders"
@@ -176,6 +185,12 @@ def hold_named_folders(
         )
     except FILE_IO_EXCEPTIONS as e:
         held_input.close()
+        if e.errno in _INVALID_PATH_ERRNOS:
+            return Result.fail(
+                Errors.validation(
+                    f"Output directory is not valid: {output_dir}", field="output_dir"
+                )
+            )
         return Result.fail(
             Errors.system(f"Cannot create output directory: {e}", operation="transcribe_batch")
         )

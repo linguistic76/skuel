@@ -283,12 +283,21 @@ class HeldFolder:
     def can_replace(self, name: str) -> bool:
         """Whether a write may put a new file at ``name``.
 
-        Yes for nothing there, a link (replaced, never written through) or a
-        regular file the server may write; no for a read-only file or a folder.
+        Yes when the server may create and rename a file in this folder and the
+        name holds nothing, a link (replaced, never written through) or a
+        regular file it may write; no for a read-only file, a folder, or a name
+        whose entry cannot be read.
         """
         _plain_name(name)
-        entry = self._entry(name, follow=False)
-        if entry is None or stat.S_ISLNK(entry.st_mode):
+        if not self.writable():
+            return False
+        try:
+            entry = os.stat(name, dir_fd=self._fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        if stat.S_ISLNK(entry.st_mode):
             return True
         if not stat.S_ISREG(entry.st_mode):
             return False

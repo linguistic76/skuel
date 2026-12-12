@@ -34,7 +34,7 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, BinaryIO
+from typing import BinaryIO
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx2
@@ -63,6 +63,7 @@ from tests.helpers.journal_folders import journal_batch_over
 from tests.unit.adapters.test_journal_folders_per_user import (
     OTHER,
     OWNER,
+    FormItems,
     Rig,
     _download,
     _folder_process,
@@ -137,7 +138,7 @@ def _audio_rig(tmp_path: Path, transcriber: ReadingTranscriber) -> Rig:
 
 
 async def _folder_transcribe_mode(rig: Rig, mode: str) -> str:
-    items: list[tuple[str, Any]] = [("processing_mode", mode)]
+    items: FormItems = [("processing_mode", mode)]
     if mode == "transcribe_and_instructions":
         items.append(("instruction_content", "tidy it"))
     response = await rig.handlers["/journals/folder-process", "POST"](
@@ -440,7 +441,7 @@ class TestARefusedFileIsReportedAndTheRunGoesOn:
         calls = 0
         echo = rig.llm.generate.side_effect
 
-        async def _second_call_moves_je_out(**kwargs: Any) -> Result[str]:
+        async def _second_call_moves_je_out(**kwargs: object) -> Result[str]:
             nonlocal calls
             calls += 1
             if calls == 2:
@@ -882,6 +883,31 @@ class TestAFolderAtTheOutputNameCostsNothing:
         assert "a.txt (the output could not be written)" in markup
 
 
+class TestAnOutputFolderThatStopsTakingFilesCostsNothing:
+    @pytest.mark.skipif(os.geteuid() == 0, reason="the superuser writes any folder")
+    async def test_files_after_je_out_turns_read_only_are_not_compiled(self, rig: Rig) -> None:
+        (rig.other_root / "je_in").mkdir()
+        for name in ("a.txt", "b.txt"):
+            (rig.other_root / "je_in" / name).write_text(f"ana's {name}")
+        je_out = rig.other_root / "je_out"
+        je_out.mkdir()
+        echo = rig.llm.generate.side_effect
+
+        async def _first_call_shuts_je_out(**kwargs: object) -> Result[str]:
+            result: Result[str] = await echo(**kwargs)
+            je_out.chmod(0o500)
+            return result
+
+        rig.llm.generate.side_effect = _first_call_shuts_je_out
+        try:
+            markup = _markup(await _folder_process(rig, OTHER))
+        finally:
+            je_out.chmod(0o755)
+
+        assert rig.llm.generate.await_count == 1
+        assert "b.txt (the output could not be written)" in markup
+
+
 class TestASkipCountsOnlyInTheHeldFolder:
     @_NEEDS_PERMISSIONS
     async def test_a_link_in_an_unlistable_output_folder_is_not_a_transcript(
@@ -1052,8 +1078,8 @@ class TestTheStagedWrite:
         widest: list[int] = []
         real_open = os.open
 
-        def _watch(path: Any, flags: int, mode: int = 0o777, **kwargs: Any) -> int:
-            fd = real_open(path, flags, mode, **kwargs)
+        def _watch(path: str, flags: int, mode: int = 0o777, *, dir_fd: int | None = None) -> int:
+            fd = real_open(path, flags, mode, dir_fd=dir_fd)
             if flags & os.O_CREAT:
                 widest.append(os.fstat(fd).st_mode & 0o777)
             return fd
@@ -1184,6 +1210,33 @@ class TestTheAdminDoorUnchanged:
         held = hold_named_folders(tmp_path / "in", tmp_path / "out")
 
         assert held.expect_error().category is ErrorCategory.SYSTEM
+
+    def test_an_input_path_no_folder_can_be_at_is_the_admins_failure(self, tmp_path: Path) -> None:
+        held = hold_named_folders(tmp_path / ("x" * 300), tmp_path / "out")
+
+        assert held.expect_error().category is ErrorCategory.VALIDATION
+
+    @_NEEDS_PERMISSIONS
+    async def test_an_output_folder_it_cannot_write_is_paid_for_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "in").mkdir()
+        (tmp_path / "in" / "memo.mp3").write_bytes(b"admin audio")
+        out = tmp_path / "out"
+        out.mkdir()
+        out.chmod(0o500)  # listed and searched, not written
+        transcriber = ReadingTranscriber()
+        service = BatchTranscriptionService(deepgram_adapter=transcriber)
+        try:
+            held = hold_named_folders(tmp_path / "in", out)
+            with held.value as (held_in, held_out):
+                assert held_out is not None
+                result = await service.transcribe_batch(held_in, held_out)
+        finally:
+            out.chmod(0o755)
+
+        assert transcriber.received == []
+        assert result.value.failed == 1
 
     def test_an_input_path_through_a_file_is_the_admins_failure(self, tmp_path: Path) -> None:
         (tmp_path / "in").write_text("a file")
