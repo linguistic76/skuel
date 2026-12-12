@@ -152,8 +152,6 @@ def _preview_harness(tmp_path, *, consented: bool = True):
     )
     registry = MagicMock()
     registry.resolve = MagicMock(return_value=Result.ok(descriptor))
-    registry.resolve_by_path = MagicMock(return_value=Result.ok(descriptor))
-    registry.conflicting_nested_roots = MagicMock(return_value=[])
 
     backend = MagicMock()
     backend.get_ingestion_metadata = AsyncMock(return_value=Result.ok([]))
@@ -234,22 +232,6 @@ class TestVaultPreview:
             "periodic_notes/old.md → periodic_notes/renamed.md",
         )
         assert result.value.stale_cleanup_count == 1
-
-    @pytest.mark.asyncio
-    async def test_preview_refuses_conflicting_nested_roots(self, tmp_path) -> None:
-        """Kody #527: sync() gets the single-vault guard from ingest_directory;
-        preview scans the root itself, so it must run the same guard — a
-        nested different-owner vault must not have its filenames listed."""
-        reconciler, backend, _notes = _preview_harness(tmp_path)
-        reconciler._registry.conflicting_nested_roots = MagicMock(
-            return_value=[tmp_path / "user_vaults" / "user_other"]
-        )
-
-        result = await reconciler.preview(VaultKind.PERSONAL, "user_owner")
-        assert result.is_error
-        assert "nested vault" in result.expect_error().message
-        backend.get_ingestion_metadata.assert_not_called()
-        backend.get_tracked_files_under.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_preview_requires_consent_before_any_read(self, tmp_path) -> None:

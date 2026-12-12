@@ -251,6 +251,11 @@ fields were removed — they had no readers):
 - **Vault descriptor / reconciler** — `is_relative_to()` containment checks resolve
   both sides so `..` segments cannot escape a vault root, backing the fail-closed
   `SyncAllowlist` (see the sync privacy wall section below).
+- **A vault root belongs to one account** — `VaultRegistry.resolve` serves no member
+  directory that is a link and no root sharing a directory with another vault's
+  (`core/utils/vault_roots.py`), on every lookup; boot refuses `VAULT_ROOT` overlapping
+  `SKUEL_USER_VAULTS_ROOT` except exactly `{SKUEL_USER_VAULTS_ROOT}/{owner_uid}`. A
+  refused root answers as a missing one (ADR-070 Decision 5, amendment 2026-12-12).
 
 ---
 

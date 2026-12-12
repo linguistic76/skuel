@@ -243,9 +243,9 @@ def test_member_family_nested_under_primary_is_governed_by_primary(tmp_path: Pat
     # Misconfiguration: the member family placed INSIDE the primary personal
     # root. By-path the primary template wins (everything under the primary
     # root is the bound owner's), so a member path attributes to the primary
-    # owner; the member's by-kind sync is refused by the reconciler's
-    # surface-independence guard (owner mismatch), tested in
-    # test_reconciler_nested_root_guard.py.
+    # owner; the member's by-kind lookup is refused by the registry (its root
+    # overlaps the primary's), at every door — test_vault_roots_one_account_each.py
+    # — and boot refuses the layout (VaultConfig.validate_roots).
     content_root = tmp_path / "content"
     primary_root = tmp_path / "personal"
     family_root = primary_root / "user_vaults"

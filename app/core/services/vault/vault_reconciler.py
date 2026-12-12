@@ -228,6 +228,19 @@ def _find_line_by_hash(content: str, target_hash: str, claimed: set[int]) -> int
     return None
 
 
+# A directory's device and inode: what tells two directories at one path apart.
+DirectoryIdentity = tuple[int, int]
+
+
+def _directory_identity(directory: Path) -> DirectoryIdentity | None:
+    """The device and inode of ``directory``, or ``None`` when it cannot be read."""
+    try:
+        status = directory.stat()
+    except OSError:
+        return None
+    return (status.st_dev, status.st_ino)
+
+
 class VaultReconciler:
     """Bidirectional vault sync orchestrator (ADR-070).
 
@@ -314,10 +327,11 @@ class VaultReconciler:
            Tasks facade and the stamp cleared only when that write lands
            (R4 rule 1). Skipped entirely over an incomplete inbound pass.
         """
-        descriptor_result = self._resolve_guarded(kind, user_uid)
+        descriptor_result = self._registry.resolve(kind, user_uid)
         if descriptor_result.is_error:
             return Result.fail(descriptor_result)
         descriptor = descriptor_result.value
+        admitted = _directory_identity(descriptor.allowlist.governed_root)
         zone_result = await self._vault_zone(descriptor)
         if zone_result.is_error:
             return Result.fail(zone_result)
@@ -325,7 +339,7 @@ class VaultReconciler:
         # undated event's day — is a day in the vault's zone, however deep in
         # the ingest it is read, and whichever door started the sync.
         with zone_scope(zone_result.value):
-            return await self._sync_in_zone(descriptor, force=force)
+            return await self._sync_in_zone(descriptor, force=force, admitted=admitted)
 
     async def _vault_zone(self, descriptor: VaultDescriptor) -> Result[ZoneInfo]:
         """The zone a vault's calendar values belong to.
@@ -338,9 +352,12 @@ class VaultReconciler:
         return await self._user_service.get_user_zone(descriptor.owner_uid)
 
     async def _sync_in_zone(
-        self, descriptor: VaultDescriptor, *, force: bool
+        self, descriptor: VaultDescriptor, *, force: bool, admitted: DirectoryIdentity | None
     ) -> Result[VaultSyncStats]:
-        """:meth:`sync` for a resolved vault, run in the vault's zone."""
+        """:meth:`sync` for a resolved vault, run in the vault's zone.
+
+        ``admitted`` is the root directory's identity when the lookup admitted it.
+        """
         owner = descriptor.owner_uid
 
         async with self._root_lock(descriptor):
@@ -381,6 +398,12 @@ class VaultReconciler:
             if self._embedding_coverage is not None:
                 coverage_before = await self._probe_coverage()
 
+            # The lookup again, after the waits above and before the first vault
+            # read: the root must still be this account's alone.
+            served = self._still_served(descriptor, admitted)
+            if served.is_error:
+                return Result.fail(served)
+
             # Step 2: mirror refresh (ADR-075 Decision 4) — local_agent
             # transport only. Runs INSIDE the per-root lock (a preview can
             # never race a half-refreshed mirror) and AFTER the consent gate
@@ -402,8 +425,8 @@ class VaultReconciler:
             # read; entries are attributed to the descriptor's owner. Passing
             # ``user_uid``/``allowlist`` explicitly is belt-and-suspenders: the
             # ingestion mechanism resolves the same owner and wall by path
-            # (resolve_by_path), and the guard above enforces that by-kind and
-            # by-path agree on this root.
+            # (resolve_by_path), and the registry serves only a root that shares
+            # no directory with another vault's, so by-kind and by-path agree.
             # ``validate_targets=True`` (G10): dangling relationship targets
             # no-op inside the relationship Cypher, so real syncs must run the
             # pre-check and surface every phantom UID as a warning — not a
@@ -448,8 +471,9 @@ class VaultReconciler:
     async def preview(self, kind: VaultKind, user_uid: UserUID) -> Result[VaultSyncPreview]:
         """Dry-run: report what :meth:`sync` WOULD do without writing anything.
 
-        Same descriptor resolution, surface-independence guards, per-root lock,
-        and first-run consent gate as :meth:`sync` — consent covers READING
+        Same descriptor resolution (``VaultRegistry.resolve``: a root that is
+        one account's alone), per-root lock, and first-run consent gate as
+        :meth:`sync` — consent covers READING
         (ADR-070 Decision 6 amendment), and preview hashes/compares vault
         files, which is a read; a not-yet-consented user gets
         ``first_run_notice`` so the routes render the same consent form.
@@ -481,10 +505,11 @@ class VaultReconciler:
         the last refresh — read-only against server-local files, like every
         other preview.
         """
-        descriptor_result = self._resolve_guarded(kind, user_uid)
+        descriptor_result = self._registry.resolve(kind, user_uid)
         if descriptor_result.is_error:
             return Result.fail(descriptor_result)
         descriptor = descriptor_result.value
+        admitted = _directory_identity(descriptor.allowlist.governed_root)
 
         # Same per-root lock as sync(): a preview racing a live sync would
         # compare against a half-updated tracker state and report noise.
@@ -506,23 +531,11 @@ class VaultReconciler:
                 )
             tracker = IngestionTracker(backend)
 
-            # Single-vault guard (Kody #527): sync() inherits this check from
-            # ingest_directory, but preview scans the root itself — without it
-            # a preview of a directory nesting ANOTHER owner's vault would
-            # list that owner's filenames and plan deletions sync would
-            # refuse. Same predicate, same refusal.
-            conflicting = self._registry.conflicting_nested_roots(
-                descriptor.root, descriptor.owner_uid
-            )
-            if conflicting:
-                return Result.fail(
-                    Errors.validation(
-                        "Directory scan would sweep a nested vault with a different "
-                        f"owner (nested vault root(s): {', '.join(str(r) for r in conflicting)}); "
-                        "scan a single vault root instead.",
-                        field="directory",
-                    )
-                )
+            # The lookup again, after waiting for the lock and reading consent,
+            # before the scan: a queued preview lists no other account's files.
+            served = self._still_served(descriptor, admitted)
+            if served.is_error:
+                return Result.fail(served)
 
             # Inbound: which collected files would smart-mode ingest (new or
             # changed)? Tracker-level compare only — no ingest engine, no writes.
@@ -649,35 +662,38 @@ class VaultReconciler:
                 )
             )
 
-    def _resolve_guarded(self, kind: VaultKind, user_uid: UserUID) -> Result[VaultDescriptor]:
-        """Resolve the descriptor for ``(kind, user_uid)`` with the surface-independence guards.
+    def _still_served(
+        self, descriptor: VaultDescriptor, admitted: DirectoryIdentity | None
+    ) -> Result[None]:
+        """Whether the registry still serves ``descriptor``'s vault, in the same place.
 
-        By-kind and by-path resolution must agree on the root, otherwise the
-        ingestion mechanism (which resolves owner + wall by path) would
-        attribute a different owner than this by-kind sync. A personal root
-        overlapping the content vault — the only way the two could disagree on
-        the KIND — is refused at boot (``VaultConfig.validate_roots``). What
-        remains is owner disagreement, a nested-roots misconfiguration (e.g. a
-        member vault placed inside the primary personal root): by-path
-        governance belongs to the enclosing vault's owner, so syncing it as
-        anyone else would split attribution. Refuse it.
+        ``VaultRegistry.resolve`` admitted the root when the operation began; a
+        sync or preview then waits (the per-root lock, the consent read) before
+        it reads the vault, and a root can move meanwhile. Asked again just
+        before the first read, the same lookup answers the same refusal — and
+        an answer naming another directory than the one this descriptor's wall
+        was built for (``allowlist.governed_root``, resolved when it was built —
+        a re-pointed family root holding this uid too, a family directory
+        swapped for a link) is refused as well: the operation holds this root's
+        lock and descriptor, and must not read either directory under them. So
+        is the same path holding another directory than the one admitted
+        (``admitted``, its device and inode then — a volume unmounted from it);
+        a root absent when admitted may since have been created.
         """
-        descriptor_result = self._registry.resolve(kind, user_uid)
-        if descriptor_result.is_error:
-            return Result.fail(descriptor_result)
-        descriptor = descriptor_result.value
-
-        by_path = self._registry.resolve_by_path(descriptor.root, descriptor.owner_uid)
-        if by_path.is_ok and by_path.value.owner_uid != descriptor.owner_uid:
-            return Result.fail(
-                Errors.validation(
-                    "vault sync refused: this vault root is governed by another "
-                    "vault's owner by path (nested vault roots misconfiguration) — "
-                    "move the vault outside the enclosing vault root.",
-                    field="kind",
-                )
-            )
-        return Result.ok(descriptor)
+        again = self._registry.resolve(descriptor.kind, descriptor.owner_uid)
+        if again.is_error:
+            return Result.fail(again)
+        moved = again.value.root.resolve() != descriptor.allowlist.governed_root
+        # Nothing there when admitted (a mirror its first pull creates) has no
+        # directory to be swapped out; one that was there must still be it.
+        replaced = admitted is not None and (
+            _directory_identity(descriptor.allowlist.governed_root) != admitted
+        )
+        if moved or replaced:
+            resource = "content vault" if descriptor.kind is VaultKind.CONTENT else "personal vault"
+            identifier = "content" if descriptor.kind is VaultKind.CONTENT else descriptor.owner_uid
+            return Result.fail(Errors.not_found(resource=resource, identifier=str(identifier)))
+        return Result.ok(None)
 
     def _root_lock(self, descriptor: VaultDescriptor) -> asyncio.Lock:
         """Per-root concurrency guard, shared by sync and preview.
@@ -685,10 +701,13 @@ class VaultReconciler:
         Two concurrent syncs of the same root would interleave ingest and
         outbound writes (only the per-file SHA-256 stale-read guard protects
         individual writes). A second operation on the SAME root simply waits
-        its turn — it serializes, it does not error. Keyed by resolved root so
+        its turn — it serializes, it does not error. Keyed by the directory the
+        descriptor's wall was built for (``allowlist.governed_root``), never the
+        live path, so a root moved while an operation waits cannot hand it
+        another directory's lock (the move itself is :meth:`_still_served`'s);
         distinct vault roots never block each other.
         """
-        return self._root_locks.setdefault(str(descriptor.root.resolve()), asyncio.Lock())
+        return self._root_locks.setdefault(str(descriptor.allowlist.governed_root), asyncio.Lock())
 
     async def _needs_first_run_consent(self, descriptor: VaultDescriptor) -> Result[bool]:
         """Whether the first-run consent gate blocks this vault operation.

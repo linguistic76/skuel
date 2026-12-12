@@ -1191,8 +1191,10 @@ async def compose_services(
         # The content vault above is server-local by definition and stays
         # filesystem regardless.
         _vault_transport = config.vault.validated_transport()
-        # Every personal root is its own folder, apart from the content vault —
-        # a combined layout is refused here, on every transport.
+        # Every vault root is its own folder: no personal root overlaps the
+        # content vault, and VAULT_ROOT overlaps the member family only as the
+        # owner's own seat — refused here, on every transport (and again by
+        # VaultRegistry.resolve on every lookup).
         config.vault.validate_roots()
 
         def _build_personal_descriptor(owner_uid: UserUID, root: Path) -> VaultDescriptor:

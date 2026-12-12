@@ -47,7 +47,8 @@ def journal_vault_registry(
             kind=VaultKind.PERSONAL,
             root=root,
             owner_uid=owner_uid,
-            allowlist=MagicMock(),
+            # The registry pins a vault to the directory its wall was built for.
+            allowlist=MagicMock(governed_root=root.resolve()),
             bridge=MagicMock(),
             supports_task_round_trip=True,
             mirror_pull=MagicMock() if local_agent else None,

@@ -1,5 +1,5 @@
 ---
-updated: 2026-08-25
+updated: 2026-12-12
 ---
 
 # Vault Agent Guide — Enroll, Run, Revoke
@@ -103,6 +103,16 @@ Notes for operators:
   stores). It is server-internal state — never a git repo, never synced
   anywhere; disk encryption at the hosting layer is part of the deployment
   checklist.
+- A user's mirror directory must be a real directory, not a link, and must
+  hold no other vault's root: SKUEL treats a linked member directory as no
+  vault, refuses one that overlaps another root (so a mirror refresh can never
+  write or delete in another account's vault), and refuses to boot with
+  `VAULT_ROOT` and `SKUEL_USER_VAULTS_ROOT` overlapping (except `VAULT_ROOT`
+  exactly `{SKUEL_USER_VAULTS_ROOT}/{owner_uid}`). Put the mirrors on another
+  disk by mounting it at `SKUEL_USER_VAULTS_ROOT`. A member directory that is
+  `VAULT_ROOT` mounted again is refused; two member directories mounted from
+  the same storage, or a folder from *inside* another vault mounted at a member
+  directory, cannot be seen — mount only storage no other vault uses.
 - Revoking a user's last device keeps their mirror (re-enrollment resumes
   cheaply); account-deletion flows own removing it (ADR-075 open-question
   ruling).
