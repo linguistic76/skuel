@@ -324,11 +324,12 @@ class VaultRegistry:
         """The member-vault descriptor governing ``resolved``, if any.
 
         Only a path *strictly inside* an existing, non-hidden member directory
-        qualifies, and only one :meth:`resolve` would serve (``_admits``): a path
-        in a refused member directory belongs to no member's vault — it falls
-        through to the content default, where a personal type is refused.
-        ``user_vaults_root`` itself and direct stray files under it belong to no
-        user's vault.
+        qualifies; ``user_vaults_root`` itself and direct stray files under it
+        belong to no user's vault. The path arrives resolved, so a linked member
+        directory never reaches here — its target governs. A member directory
+        :meth:`resolve` refuses for another reason (a second mount of another
+        root) still yields its member's descriptor here: a refusal that
+        ingestion carries as a hard failure is filed, not built.
         """
         if self._user_vaults_root is None or self._factory is None:
             return None
@@ -338,8 +339,6 @@ class VaultRegistry:
         segment = resolved.relative_to(family_root).parts[0]
         member_root = family_root / segment
         if not is_vault_segment(segment) or not member_root.is_dir():
-            return None
-        if not self._admits(member_root, VaultKind.PERSONAL):
             return None
         return self._factory(UserUID(segment), member_root)
 

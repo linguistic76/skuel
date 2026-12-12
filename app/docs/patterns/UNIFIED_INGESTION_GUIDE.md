@@ -896,9 +896,12 @@ No two of these roots share a directory, so the owner a file's path names is the
 account the vault is served to: boot refuses `VAULT_ROOT` and `SKUEL_USER_VAULTS_ROOT`
 overlapping (except `VAULT_ROOT` exactly `{SKUEL_USER_VAULTS_ROOT}/{owner_uid}`), and
 `VaultRegistry.resolve` serves no member directory that is a link and no root that
-overlaps another (ADR-070 Decision 5, amendment 2026-12-12). By-path resolution admits a
-member directory by the same rule: a path in a refused one is no member's, and falls to
-the content default in the last row, where a personal type is refused.
+overlaps another (ADR-070 Decision 5, amendment 2026-12-12). `resolve_by_path` resolves a
+path before it picks a vault, so a path under a member link belongs to the directory the
+link names. It does not apply `resolve`'s refusal to a real member directory: a member
+directory that is a second mount of another vault still names its own uid by path. No
+door ingests such a path — the reconciler's sync is refused at `resolve` — but a direct
+`ingest_file` / `ingest_directory` call through it would.
 
 In the content vault the acts-as account owns only Group files: every user-owned type is
 refused there (§ What the content vault may hold).

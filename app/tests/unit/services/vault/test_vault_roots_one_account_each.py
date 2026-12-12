@@ -642,21 +642,22 @@ async def test_a_queued_sync_stops_when_its_uid_lands_in_another_family(tmp_path
     transport.list_changed_since.assert_not_called()
 
 
-def test_a_path_through_a_refused_member_directory_is_no_members_by_path(
+def test_a_path_through_a_refused_member_directory_never_gets_content_authority(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # By-path ingestion must not attribute the owner's files, reached through a
-    # second mount of them at a member directory, to that member.
+    # resolve refuses a member directory that is the primary mounted again; by
+    # path it still names its member, whose personal policy refuses curriculum.
+    # Falling through to the content default would let a direct ingest through
+    # it admit the owner's curriculum notes to the shared graph.
     layout = _real_member(tmp_path)
     registry = _registry(layout)
-    note = layout.family / MEMBER / "knowledge" / "member.md"
-    assert registry.resolve_by_path(note, ADMIN).value.owner_uid == MEMBER  # control
-
     _mount(monkeypatch, layout.family / MEMBER, layout.primary)
+    assert registry.resolve(VaultKind.PERSONAL, MEMBER).is_error
 
+    note = layout.family / MEMBER / "knowledge" / "member.md"
     governed = registry.resolve_by_path(note, ADMIN).value
-    assert governed.owner_uid != MEMBER
-    assert governed.kind is VaultKind.CONTENT  # the safe default: personal types refused
+
+    assert governed.kind is VaultKind.PERSONAL
 
 
 def test_a_primary_inside_a_member_vault_by_the_mounts_other_path_is_refused(
