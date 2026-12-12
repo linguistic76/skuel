@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-12
 related_skills: [journals, prompt-templates, learning-loop]
 ---
 
@@ -18,6 +18,10 @@ understanding wall (commitment 2) — discussion sessions/turns reach no context
 embedding, search, ZPD, or intelligence surface. Full reconciliation, schema, access model, and
 shifted testability bar live in **ADR-078** (Discussion Sessions Are Stored but Never
 Understood). **Clarified 2026-12-11:** that carve-out is **opt-in** — ADR-078's 2026-07-13 realignment made a discussion ephemeral by default, stored only when the user presses *Save this chat* (`POST /journals/save`); the 2026-07-12 wording above predates it and is kept as written.
+**Amended 2026-12-12 (§4, § Consequences):** the `je_*` folders resolve per account
+(`JournalBatchService.folders_for`, through `VaultRegistry.resolve`). The fix deferred for hosting
+under *Residual (flat `je_out/`)* is made by its first remedy, the per-user vault mount, and the
+example pairs are per-user with the folders.
 **Date:** 2026-06-30
 **Related:** ADR-054 (UserEntry collapse), ADR-069 (EXTRACT_ACTIVITIES pipeline + EntryReport), ADR-070 (bidirectional VaultBridge), PR #475 (SyncAllowlist fail-closed vault privacy wall)
 
@@ -168,6 +172,11 @@ for the #2b stored layer and has **no producer today**; disk-only exemplars sati
 functional need without it. Splitting #1 (product-default) from #2b (per-user stored) is deferred
 until there is more than one user.
 
+*Amended 2026-12-12:* the disk pairs are now read per account — each account's own
+`je_raw/`↔`je_pro/`, and none for an account without journal folders, which compiles on the
+no-exemplar prompt (§ Consequences, *Residual (flat `je_out/`)*). No account's pairs reach
+another's prompt. The #1 product-default layer and the stored #2b layer both remain PLANNED.
+
 ## Implementation Status
 
 Progress against target (PR 1 + PR 2 shipped; PR 3 remains):
@@ -251,6 +260,20 @@ The "stores zero / reads zero" contract is enforceable by tests, not policy alon
   The same flatness means a folder rerun keyed by `{stem}` overwrites a prior same-stem output
   ("newest wins" in the user's own folder) — intended for one vault; the per-user-mount fix
   above covers it for hosting (Kody, PR #478).
+  **Amended 2026-12-12 — the hosting fix is made, by the first remedy.** Each account's `je_*`
+  folders resolve per account: `JournalBatchService.folders_for(user_uid)` finds them under the
+  account's own personal vault through `VaultRegistry.resolve` — the owner's `VAULT_ROOT`, any
+  other account's `{SKUEL_USER_VAULTS_ROOT}/{user_uid}/` (ADR-070 Decision 5). That is the
+  per-user vault mount; the per-output token was not taken, so file names stay flat and
+  openable in Obsidian, and the owner's folders and names are unchanged. The download serves
+  only the caller's own `je_out/`, and every other name — another account's file, a malformed
+  name, a missing file — answers the same 404. "Newest wins" now holds within one account's
+  folder only. An account with no vault directory, or one on the `local_agent` transport
+  (ADR-075: its root is a server-side mirror, and the agent carries no `je_*` file either way),
+  has no folders: a single-file upload still runs and its result is shown on the page with
+  *Save this chat*, but no file is written; a several-file upload, `POST /journals/folder-process`
+  and `POST /api/journals/folder-transcribe` are refused. The example pairs of §4 go with the
+  folders: per-user.
 - **Residual (fresh-vs-reuse transcription, PR 2):** `transcribe_and_instructions` forces
   fresh transcription (`skip_existing=False`) so the structured `_out.md` always reflects the
   *current* audio — a folder rerun after the audio was replaced under the same basename must not

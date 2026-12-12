@@ -9,7 +9,7 @@ inside ``UserEntryProcessingService`` per the unified hub.
 
 Endpoints:
 - POST /api/journals/batch-transcribe     — admin console (any server path)
-- POST /api/journals/folder-transcribe    — user journals UI (defaults to vault paths)
+- POST /api/journals/folder-transcribe    — the caller's own je_in/ → je_out/
 
 See: core/services/transcription/batch_transcription_service.py
 """
@@ -27,6 +27,7 @@ from adapters.inbound.result_helpers import require_found
 from core.config.intelligence_tier import IntelligenceTier
 from core.services.intelligence_tier_service import get_user_intelligence_tier
 from core.services.journal import JournalBatchService
+from core.services.journal.journal_batch_service import NO_JOURNAL_FOLDERS_MESSAGE
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 
@@ -50,9 +51,10 @@ def create_batch_transcription_api_routes(
     Args:
         rt: Route decorator
         batch_transcription_service: BatchTranscriptionService
-        journal_batch: canonical home of the je_in/je_out staging-folder layout —
-            folder-transcribe reads/writes ``journal_batch.je_in_dir/je_out_dir``
-            so this surface writes where download/folder-process reads
+        journal_batch: finds the caller's own journal folders
+            (``journal_batch.folders_for``) — folder-transcribe reads that
+            ``je_in/`` and writes that ``je_out/``, where download and
+            folder-process read
         user_service: UserService for admin role checks + the per-user tier gate
         intelligence_tier: System intelligence tier for the per-user gate (ADR-043)
     """
@@ -133,12 +135,13 @@ def create_batch_transcription_api_routes(
     @boundary_handler(success_status=200)
     async def folder_transcribe(request: Request) -> Result[dict[str, Any]]:
         """
-        User: batch transcribe audio files to text from the vault transcription dirs.
+        User: batch transcribe the audio in the caller's own ``je_in/`` to ``je_out/``.
 
-        Paths are fixed server-side (``JournalBatchService.je_in_dir/je_out_dir`` —
-        the canonical je_* staging-folder layout). Client-supplied paths are ignored —
+        Paths are fixed server-side (``JournalBatchService.folders_for`` — the
+        caller's own journal folders). Client-supplied paths are ignored —
         accepting them would let any authenticated user read from and write to
-        arbitrary server directories.
+        arbitrary server directories. An account without journal folders is
+        refused (422) before anything is read.
 
         POST body (JSON):
             skip_existing: bool — skip already-transcribed files (default: true)
@@ -175,12 +178,19 @@ def create_batch_transcription_api_routes(
                 )
             )
 
+        # Paths are fixed server-side — the caller's own folders, never sourced
+        # from the request body. Accepting client-supplied paths would let any
+        # authenticated user read from and write to arbitrary server
+        # directories (Codex P1).
+        folders = journal_batch.folders_for(user_uid)
+        if folders is None:
+            return Result.fail(
+                Errors.business(rule="journal_folders_required", message=NO_JOURNAL_FOLDERS_MESSAGE)
+            )
+
         body = await read_json_body(request)
-        # Paths are fixed server-side — never sourced from the request body.
-        # Accepting client-supplied paths would let any authenticated user
-        # read from and write to arbitrary server directories (Codex P1).
-        input_dir = journal_batch.je_in_dir
-        output_dir = journal_batch.je_out_dir
+        input_dir = folders.je_in
+        output_dir = folders.je_out
         skip_existing = body.get("skip_existing", True)
         preview_only = body.get("preview_only", False)
 

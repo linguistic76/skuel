@@ -54,6 +54,8 @@ def JournalsLandingPage(
     sessions: list[ConversationSession] | None = None,
     workspace: Any = None,
     model_options: list[tuple[str, str]] | None = None,
+    *,
+    has_journal_folders: bool,
 ) -> FT:
     """3-column journal landing page — Claude.ai project-view style.
 
@@ -71,6 +73,8 @@ def JournalsLandingPage(
     ``workspace`` pre-fills ``#journal-workspace`` for a continued session.
     ``model_options`` are the ``(value, label)`` models the caller can serve — the
     LLM switcher's options on the start form (empty → no picker, safe default).
+    ``has_journal_folders`` is whether the caller has journal folders; without,
+    the upload panel takes one file and offers no Upload Folder tab.
     """
     is_founder = user.journal_tier.is_founder()
     from ui.journals.forms import render_right_panel, upload_form_script
@@ -82,7 +86,10 @@ def JournalsLandingPage(
         ),
         # A processed upload lands in #journal-workspace: on a phone the panel closes onto it.
         chat_side_panel(
-            [render_right_panel(is_founder=is_founder), upload_form_script()],
+            [
+                render_right_panel(is_founder=is_founder, has_journal_folders=has_journal_folders),
+                upload_form_script(),
+            ],
             closes_on_swap_into="journal-workspace",
         ),
         cls=f"relative flex overflow-hidden bg-background {CHAT_SHELL_HEIGHT}",

@@ -24,11 +24,14 @@ from adapters.inbound.rate_limit import llm_quota_allowed, reset_buckets_for_tes
 from core.config.intelligence_tier import IntelligenceTier
 from core.constants import LLMQuota
 from core.models.enums import UserRole
+from core.models.type_hints import UserUID
 from core.utils.result_simplified import Result
+from tests.helpers.journal_folders import journal_batch_over
 
 _USER_UID = "user_admin"
-_JE_IN = Path("/srv/vault/je_in")
-_JE_OUT = Path("/srv/vault/je_out")
+_VAULT = Path("/srv/vault")
+_JE_IN = _VAULT / "je_in"
+_JE_OUT = _VAULT / "je_out"
 
 
 def _fake_auth(request: object) -> str:
@@ -88,9 +91,8 @@ def _make_harness(
     )
     batch_service.transcribe_batch = AsyncMock(return_value=Result.ok(_batch_result()))
 
-    journal_batch = MagicMock()
-    journal_batch.je_in_dir = _JE_IN
-    journal_batch.je_out_dir = _JE_OUT
+    # The caller's own folders are the service's answer; the route only reads them.
+    journal_batch = journal_batch_over(_VAULT, owner=UserUID(_USER_UID))
 
     user_service = MagicMock()
     user_service.get_user = AsyncMock(return_value=Result.ok(_caller(role)))

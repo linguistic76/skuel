@@ -79,7 +79,7 @@ def _fixture_markup() -> str:
 
 def _journals_landing() -> str:
     user = User(uid="user_x", title="ada", email="ada@example.com", display_name="Ada")
-    return to_xml(JournalsLandingPage(user))
+    return to_xml(JournalsLandingPage(user, has_journal_folders=True))
 
 
 def test_js_fixture_matches_the_rendered_markup() -> None:

@@ -52,7 +52,9 @@ def gradebook_handler():
         ),
         get_activity_report_history=AsyncMock(return_value=Result.ok([])),
     )
-    create_user_entry_ui_routes(rt, SimpleNamespace(), orchestrator=orchestrator)
+    create_user_entry_ui_routes(
+        rt, SimpleNamespace(), orchestrator=orchestrator, journal_batch=SimpleNamespace()
+    )
     return registry["/gradebook", "GET"]
 
 
