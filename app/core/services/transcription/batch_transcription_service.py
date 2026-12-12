@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from core.utils.exception_types import FILE_IO_EXCEPTIONS
+from core.utils.file_replace import replace_text
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 
@@ -226,7 +227,8 @@ class BatchTranscriptionService:
         # Concurrent transcription with semaphore
         semaphore = asyncio.Semaphore(self.max_concurrent)
         tasks = [
-            self._transcribe_single(f, output_dir, semaphore, skip_existing) for f in audio_files
+            self._transcribe_single(f, output_dir, output_dir.resolve(), semaphore, skip_existing)
+            for f in audio_files
         ]
         results = await asyncio.gather(*tasks)
 
@@ -259,15 +261,22 @@ class BatchTranscriptionService:
         self,
         audio_path: Path,
         output_dir: Path,
+        resolved_output_dir: Path,
         semaphore: asyncio.Semaphore,
         skip_existing: bool,
     ) -> dict[str, Any]:
         """
         Transcribe a single audio file to .txt.
 
+        The transcript is written only while ``output_dir`` still resolves to
+        where it resolved when the batch started, and it replaces whatever sits
+        at its name (``replace_text``): a folder or a name swapped for a link
+        while the transcription ran carries no write elsewhere.
+
         Args:
             audio_path: Path to audio file
             output_dir: Directory for output .txt file
+            resolved_output_dir: Where ``output_dir`` resolved when the batch started
             semaphore: Concurrency limiter
             skip_existing: Whether to skip if .txt already exists
 
@@ -295,8 +304,11 @@ class BatchTranscriptionService:
 
                 deepgram_result = result.value
 
-                # Write transcript to .txt
-                txt_path.write_text(deepgram_result.transcript_text, encoding="utf-8")
+                if output_dir.resolve() != resolved_output_dir:
+                    error_msg = "the output folder changed during the run"
+                    self.logger.error(f"Transcript not written for {file_name}: {error_msg}")
+                    return {"name": file_name, "status": "failed", "error": error_msg}
+                replace_text(txt_path, deepgram_result.transcript_text)
 
                 self.logger.info(
                     f"Transcribed {file_name}: {deepgram_result.word_count} words, "

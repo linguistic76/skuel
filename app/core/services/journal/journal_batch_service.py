@@ -41,9 +41,7 @@ from __future__ import annotations
 
 import contextlib
 import os
-import shutil
 import tempfile
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -54,6 +52,7 @@ from core.models.type_hints import UserUID
 from core.services.chat import resolve_chat_model
 from core.services.journal.instruction_loader import load_named_instruction
 from core.services.vault.vault_descriptor import VaultKind
+from core.utils.file_replace import replace_text
 from core.utils.frontmatter import parse_frontmatter, split_frontmatter
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
@@ -386,23 +385,8 @@ class JournalBatchService:
         if folders.je_out.is_symlink() or not folders.je_out.is_dir():
             raise OSError(f"{folders.je_out} is not a directory of the vault")
         filename = f"{Path(stem).name}{suffix}"
-        target = folders.je_out / filename
-        # Short and independent of the output's name, so any name that fits the
-        # folder fits its staging file too.
-        staged = folders.je_out / f".{uuid.uuid4().hex}.tmp"
-        try:
-            staged.touch(exist_ok=False)
-            # A rewritten output keeps the permissions its file had, set before
-            # any of the content is written.
-            if target.is_file() and not target.is_symlink():
-                shutil.copymode(target, staged)
-            staged.write_text(content, encoding="utf-8")
-            # ``replace`` swaps the directory entry: a link at the output's
-            # name is replaced, never written through.
-            staged.replace(target)
-        except OSError:
-            staged.unlink(missing_ok=True)
-            raise
+        # A link at the output's name is replaced, never written through.
+        replace_text(folders.je_out / filename, content)
         return filename
 
     async def transcribe_upload(self, file_content: bytes, suffix: str) -> Result[str]:
