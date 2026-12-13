@@ -251,7 +251,13 @@ class HeldFolder:
         _plain_name(name)
         flags = _READ_FLAGS | (0 if self.follow_links else os.O_NOFOLLOW)
         fd = os.open(name, flags, dir_fd=self._fd)
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        # Closed here unless it is handed on: a failed look at it leaks nothing.
+        try:
+            is_file = stat.S_ISREG(os.fstat(fd).st_mode)
+        except BaseException:
+            os.close(fd)
+            raise
+        if not is_file:
             os.close(fd)
             raise OSError(f"{name} is not a file")
         return fd

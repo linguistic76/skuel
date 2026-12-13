@@ -456,6 +456,46 @@ class TestTheDownloadHead:
                 _download(rig, OTHER, "memo_out.md")
             assert raised.value.errno == failure
 
+    def test_a_name_too_long_for_the_disk_is_not_found(self, rig: Rig) -> None:
+        (rig.other_root / "je_out").mkdir()
+
+        response = _download(rig, OTHER, f"{'a' * 300}_out.md")
+
+        assert response.status_code == 404
+
+    def test_a_file_that_cannot_be_looked_at_is_closed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "memo_out.md").write_text("ana's output")
+        opened: list[int] = []
+        closed: list[int] = []
+        opening, closing, looking = os.open, os.close, os.fstat
+
+        def _recorded_open(path: str, flags: int, *args: object, **kwargs: object) -> int:
+            fd = opening(path, flags, *args, **kwargs)  # type: ignore[arg-type]
+            if path == "memo_out.md":
+                opened.append(fd)
+            return fd
+
+        def _recorded_close(fd: int) -> None:
+            closed.append(fd)
+            closing(fd)
+
+        def _stale(fd: int) -> os.stat_result:
+            if fd in opened:
+                raise OSError(errno.ESTALE, "Stale file handle")
+            return looking(fd)
+
+        with HeldFolder.open(tmp_path) as folder:
+            monkeypatch.setattr(os, "open", _recorded_open)
+            monkeypatch.setattr(os, "close", _recorded_close)
+            monkeypatch.setattr(os, "fstat", _stale)
+            with pytest.raises(OSError):
+                folder.open_bytes("memo_out.md")
+            monkeypatch.undo()
+
+        assert opened and set(opened) <= set(closed)
+
     def test_a_download_named_outside_ascii_is_served(self, rig: Rig) -> None:
         (rig.other_root / "je_out").mkdir()
         (rig.other_root / "je_out" / "会议_out.md").write_text("ana's output")

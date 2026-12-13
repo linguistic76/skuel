@@ -70,6 +70,7 @@ from core.services.transcription.batch_transcription_service import (
     TRANSCRIPT_NOT_WRITTEN,
 )
 from core.services.vault.vault_descriptor import VaultKind
+from core.utils.exception_types import UNNAMEABLE_PATH_ERRNOS
 from core.utils.frontmatter import parse_frontmatter, split_frontmatter
 from core.utils.held_folder import HeldFolder
 from core.utils.logging import get_logger
@@ -266,17 +267,19 @@ _INPUT_NOT_FOUND = "Input folder not found: je_in"
 _FOLDER_UNAVAILABLE_ERRNOS = frozenset(
     {errno.ENOENT, errno.ENOTDIR, errno.ELOOP, errno.EACCES, errno.EPERM}
 )
+_THE_FOLDERS_ANSWERS = _FOLDER_UNAVAILABLE_ERRNOS | UNNAMEABLE_PATH_ERRNOS | {errno.EROFS}
 
 
 def _is_the_folders_answer(error: OSError) -> bool:
     """Whether ``error`` is the folder's own answer, not a failure of the server's.
 
     A folder or file that is gone, moved, a link, not what was asked for, shut
-    to the server or on a read-only disk answers so; an error SKUEL raises
-    itself (a folder changed, a name that is not a file) carries no errno. No
-    descriptor left, a full disk or an I/O error is the server's.
+    to the server, on a read-only disk or named past what the disk can name
+    answers so; an error SKUEL raises itself (a folder changed, a name that is
+    not a file) carries no errno. No descriptor left, a full disk or an I/O
+    error is the server's.
     """
-    return error.errno is None or error.errno in _FOLDER_UNAVAILABLE_ERRNOS | {errno.EROFS}
+    return error.errno is None or error.errno in _THE_FOLDERS_ANSWERS
 
 
 INPUT_NOT_OPENED = "Input folder could not be opened: je_in"
