@@ -60,7 +60,10 @@ if TYPE_CHECKING:
     from core.services.resource_service import ResourceService
     from core.services.tasks.task_grounding_service import TaskGroundingService
     from core.services.tasks_service import TasksService
-    from core.services.transcription.batch_transcription_service import BatchTranscriptionService
+    from core.services.transcription.batch_transcription_service import (
+        BatchStagingRoots,
+        BatchTranscriptionService,
+    )
     from core.services.transcription.transcription_service import TranscriptionService
     from core.services.user.intelligence.factory import (
         UserContextIntelligenceFactory,
@@ -167,9 +170,10 @@ class Services:
     form_templates: FormTemplateOperations | None = None
     form_submissions: FormSubmissionOperations | None = None
 
-    # Batch transcription service (audio → txt). The LLM-driven txt→md path is
-    # UserEntryProcessingService's (ADR-054).
+    # Batch transcription service (audio → txt) and its confined staging roots.
+    # The LLM-driven txt→md path is UserEntryProcessingService's (ADR-054).
     batch_transcription: BatchTranscriptionService | None = None
+    batch_staging_roots: BatchStagingRoots | None = None
 
     # Sharing (cross-domain)
     sharing: SharingOperations | None = (

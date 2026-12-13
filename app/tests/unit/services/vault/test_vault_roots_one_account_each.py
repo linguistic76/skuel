@@ -873,3 +873,65 @@ async def test_a_queued_sync_runs_in_a_mirror_created_since_it_was_admitted(
     await reconciler.sync(VaultKind.PERSONAL, OWNER)
 
     transport.list_changed_since.assert_called()
+
+
+# ---------------------------------------------------------------------------
+# Admin batch-transcription staging roots stay disjoint from every vault root
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "field_name", ["batch_transcribe_input_root", "batch_transcribe_output_root"]
+)
+@pytest.mark.parametrize(
+    "target_kind",
+    [
+        "primary",
+        "inside-primary",
+        "family",
+        "inside-family",
+        "parent-of-family",
+        "content",
+        "symlink-to-primary",
+    ],
+)
+def test_boot_refuses_batch_staging_root_overlapping_any_vault_root(
+    tmp_path: Path, field_name: str, target_kind: str
+) -> None:
+    layout = _base(tmp_path)
+    config = _config(layout)
+    config.batch_transcribe_input_root = str(tmp_path / "staging_in")
+    config.batch_transcribe_output_root = str(tmp_path / "staging_out")
+    config.validate_roots()  # control: disjoint staging roots pass
+
+    if target_kind == "primary":
+        bad = layout.primary
+    elif target_kind == "inside-primary":
+        bad = layout.primary / "je_out"
+    elif target_kind == "family":
+        bad = layout.family
+    elif target_kind == "inside-family":
+        bad = layout.family / MEMBER / "je_in"
+    elif target_kind == "parent-of-family":
+        bad = layout.family.parent
+    elif target_kind == "content":
+        bad = layout.content
+    else:
+        bad = tmp_path / "linked_staging"
+        bad.symlink_to(layout.primary, target_is_directory=True)
+
+    setattr(config, field_name, str(bad))
+
+    with pytest.raises(ValueError, match="overlap"):
+        config.validate_roots()
+
+
+@pytest.mark.parametrize(
+    "field_name", ["batch_transcribe_input_root", "batch_transcribe_output_root"]
+)
+def test_boot_refuses_blank_batch_staging_root(tmp_path: Path, field_name: str) -> None:
+    config = _config(_base(tmp_path))
+    setattr(config, field_name, "   ")
+
+    with pytest.raises(ValueError, match="must not be blank"):
+        config.validate_roots()

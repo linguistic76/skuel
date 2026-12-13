@@ -616,6 +616,16 @@ def _personal_vault_owner_from_env() -> str:
     return os.getenv("SKUEL_PERSONAL_VAULT_OWNER", _default_user_uid_from_env())
 
 
+def _batch_transcribe_input_root_from_env() -> str:
+    """``SKUEL_BATCH_TRANSCRIBE_INPUT_ROOT``, read when the config is built — after ``.env`` loads."""
+    return os.getenv("SKUEL_BATCH_TRANSCRIBE_INPUT_ROOT", "data/je_inputs")
+
+
+def _batch_transcribe_output_root_from_env() -> str:
+    """``SKUEL_BATCH_TRANSCRIBE_OUTPUT_ROOT``, read when the config is built — after ``.env`` loads."""
+    return os.getenv("SKUEL_BATCH_TRANSCRIBE_OUTPUT_ROOT", "data/je_outputs")
+
+
 @dataclass
 class VaultConfig:
     """Configuration for Obsidian vault and file sync"""
@@ -652,6 +662,15 @@ class VaultConfig:
 
     # Per-user vault uploads directory
     user_vaults_root: str = os.getenv("SKUEL_USER_VAULTS_ROOT", "data/user_vaults")
+
+    # Admin batch-transcription staging roots (POST /api/journals/batch-transcribe).
+    # Must stay disjoint from VAULT_ROOT, SKUEL_USER_VAULTS_ROOT, and INGESTION_PATH
+    # so admin batch runs can neither read a user's vault audio nor write transcripts
+    # into any vault or curriculum folder (validated in validate_roots).
+    batch_transcribe_input_root: str = field(default_factory=_batch_transcribe_input_root_from_env)
+    batch_transcribe_output_root: str = field(
+        default_factory=_batch_transcribe_output_root_from_env
+    )
 
     # Personal-vault transport (ADR-075 Decision 6): "filesystem" (Stage 1
     # default — vault on the server's disk) or "local_agent" (Stage 2 — vaults
@@ -718,6 +737,12 @@ class VaultConfig:
           would share the owner's journal folders, the owner's sync would read a
           member's notes as the owner's, a member's mirror refresh would write and
           delete in the owner's vault.
+        * ``SKUEL_BATCH_TRANSCRIBE_INPUT_ROOT`` and
+          ``SKUEL_BATCH_TRANSCRIBE_OUTPUT_ROOT`` must be non-blank and may not
+          overlap ``VAULT_ROOT``, ``SKUEL_USER_VAULTS_ROOT``, or
+          ``INGESTION_PATH``, so admin batch transcription can neither read
+          personal vault audio nor write transcripts into any vault or
+          curriculum directory.
         """
         content = self.ingestion_path.resolve()
         personal = self.vault_path.resolve()
@@ -737,6 +762,33 @@ class VaultConfig:
                 "The one exception is the owner's own seat: VAULT_ROOT exactly "
                 f"{members / self.personal_vault_owner_uid} (ADR-070 Decision 5)."
             )
+        vault_roots = (
+            ("VAULT_ROOT", personal),
+            ("SKUEL_USER_VAULTS_ROOT", members),
+            ("INGESTION_PATH", content),
+        )
+        for env_name, raw_root, staging_path in (
+            (
+                "SKUEL_BATCH_TRANSCRIBE_INPUT_ROOT",
+                self.batch_transcribe_input_root,
+                self.batch_transcribe_input_path,
+            ),
+            (
+                "SKUEL_BATCH_TRANSCRIBE_OUTPUT_ROOT",
+                self.batch_transcribe_output_root,
+                self.batch_transcribe_output_path,
+            ),
+        ):
+            if not raw_root.strip():
+                raise ValueError(f"{env_name} must not be blank")
+            staging = staging_path.resolve()
+            for vault_name, vault_root in vault_roots:
+                if roots_overlap(staging, vault_root):
+                    raise ValueError(
+                        f"{env_name} ({staging}) must not overlap {vault_name} ({vault_root}) — "
+                        "admin batch transcription staging directories must stay outside every "
+                        "vault and curriculum root."
+                    )
 
     @property
     def vault_path(self) -> Path:
@@ -755,6 +807,18 @@ class VaultConfig:
         p = Path(self.user_vaults_root)
         return p if p.is_absolute() else Path.cwd() / p
 
+    @property
+    def batch_transcribe_input_path(self) -> Path:
+        """Admin batch-transcription input staging root as an absolute Path."""
+        p = Path(self.batch_transcribe_input_root)
+        return p if p.is_absolute() else Path.cwd() / p
+
+    @property
+    def batch_transcribe_output_path(self) -> Path:
+        """Admin batch-transcription output staging root as an absolute Path."""
+        p = Path(self.batch_transcribe_output_root)
+        return p if p.is_absolute() else Path.cwd() / p
+
     @classmethod
     def from_env(cls) -> VaultConfig:
         """Create config from environment variables"""
@@ -763,6 +827,8 @@ class VaultConfig:
             vault_enabled=os.getenv("VAULT_ENABLED", "true").lower() == "true",
             ingestion_root=os.getenv("INGESTION_PATH", "/home/mike/0bsidian/0vault"),
             user_vaults_root=os.getenv("SKUEL_USER_VAULTS_ROOT", "data/user_vaults"),
+            batch_transcribe_input_root=_batch_transcribe_input_root_from_env(),
+            batch_transcribe_output_root=_batch_transcribe_output_root_from_env(),
             content_owner_uid=_content_owner_uid_from_env(),
             default_user_uid=_default_user_uid_from_env(),
             personal_vault_owner_uid=_personal_vault_owner_from_env(),

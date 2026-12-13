@@ -1192,10 +1192,14 @@ async def compose_services(
         # filesystem regardless.
         _vault_transport = config.vault.validated_transport()
         # Every vault root is its own folder: no personal root overlaps the
-        # content vault, and VAULT_ROOT overlaps the member family only as the
-        # owner's own seat — refused here, on every transport (and again by
-        # VaultRegistry.resolve on every lookup).
+        # content vault, VAULT_ROOT overlaps the member family only as the
+        # owner's own seat, and admin batch-transcription staging roots stay
+        # disjoint from every vault root — refused here, on every transport.
         config.vault.validate_roots()
+
+        from core.services.transcription import BatchStagingRoots
+
+        batch_staging_roots = BatchStagingRoots.from_vault_config(config.vault)
 
         def _build_personal_descriptor(owner_uid: UserUID, root: Path) -> VaultDescriptor:
             """One user's personal vault: per-root doorway wall + root-bound bridge.
@@ -1613,6 +1617,7 @@ async def compose_services(
             interaction_service=interaction_service,  # User Interaction Contract
             # Batch transcription (audio → txt); txt→md is UserEntryProcessingService's
             batch_transcription=batch_transcription,
+            batch_staging_roots=batch_staging_roots,
             # Group & Teaching (ADR-040: Teacher exercise workflow)
             groups=group_service,
             teacher_review=teacher_review_service,

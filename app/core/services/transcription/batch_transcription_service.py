@@ -13,11 +13,13 @@ each audio file is read through the open input folder and handed to the
 transcription port as bytes, and each transcript is written through the open
 output folder. A folder renamed or replaced by a link during the batch is never
 followed; a file whose folder changed is counted as failed in words that say so.
-A journal run holds its folders without following any link; the admin door
-holds the folders it names as they are named (``hold_named_folders``).
+Both user journal runs and the admin batch-transcribe door hold folders without
+following links; the admin door is confined to server-configured staging roots
+(``BatchStagingRoots``) disjoint from every vault and curriculum root.
 
 Usage:
-    held = hold_named_folders(Path("data/je_inputs"), Path("data/je_outputs"))
+    roots = BatchStagingRoots(Path("data/je_inputs"), Path("data/je_outputs"))
+    held = roots.hold()
     with held.value as (input_dir, output_dir):
         result = await service.transcribe_batch(input_dir, output_dir)
 """
@@ -26,25 +28,37 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
+import stat
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 from core.models.enums.transcription_enums import BatchFileStatus
 from core.utils.exception_types import FILE_IO_EXCEPTIONS, UNNAMEABLE_PATH_ERRNOS
-from core.utils.held_folder import HeldFolder
+from core.utils.held_folder import FolderReplacedError, HeldFolder, MountCrossingError
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.vault_roots import (
+    DirectoryIdentity,
+    holds_by_identity,
+    identity_of,
+    roots_overlap,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-    from pathlib import Path
+    from collections.abc import Callable, Iterator
 
+    from core.config.unified_config import VaultConfig
     from core.ports.transcription_protocols import TranscriptionPort
 
 logger = get_logger("skuel.services.transcription.batch")
 
 # Audio extensions supported by DeepgramAdapter._get_mimetype()
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".webm"}
+#: Maximum subdirectory depth beneath a batch-transcription staging root.
+#: Bounds open descriptors per request and ``still_in_place()`` parent-chain recursion.
+MAX_STAGING_SUBDIR_DEPTH = 16
 
 #: Why a file of a batch was not transcribed, in the words its report shows.
 INPUT_FOLDER_CHANGED = "the input folder changed during the run"
@@ -119,78 +133,575 @@ class BatchTranscriptionResult:
 
 
 @contextlib.contextmanager
-def _closing(
-    input_dir: HeldFolder, output_dir: HeldFolder | None
+def _closing_stack(
+    stack: contextlib.ExitStack,
+    input_dir: HeldFolder,
+    output_dir: HeldFolder | None,
 ) -> Iterator[tuple[HeldFolder, HeldFolder | None]]:
-    with input_dir:
-        try:
-            yield input_dir, output_dir
-        finally:
-            if output_dir is not None:
-                output_dir.close()
+    with stack:
+        yield input_dir, output_dir
 
 
-def hold_named_folders(
-    input_dir: Path, output_dir: Path, *, create_output: bool = True
-) -> Result[contextlib.AbstractContextManager[tuple[HeldFolder, HeldFolder | None]]]:
-    """Hold two server folders named by an admin, following links as they are named.
+def _parse_staging_segments(
+    raw: object,
+    *,
+    configured_root: Path,
+    built_at: Path,
+    base: Path,
+    field_name: str,
+    label: str,
+) -> Result[tuple[str, ...]]:
+    """Validate a requested staging path and return its relative segments inside the root.
 
-    The admin batch-transcribe door may name any server folder, a linked one
-    included. ``create_output`` makes a missing output folder (a transcription
-    run); without it a missing output folder is ``None`` (a preview). The
-    result is a context manager that closes both folders.
+    Lexical only — never touches the filesystem and never resolves symlinks.
+    ``None`` selects the root itself; any ``..`` component, null byte, empty
+    string, non-string, or path outside ``configured_root`` is refused.
     """
-    try:
-        held_input = HeldFolder.open(input_dir, follow_links=True)
-    except FileNotFoundError, NotADirectoryError:
+    if raw is None:
+        return Result.ok(())
+    if isinstance(raw, Path):
+        raw_str = str(raw)
+    elif isinstance(raw, str):
+        raw_str = raw
+    else:
+        return Result.fail(Errors.validation(f"{label} must be a string path", field=field_name))
+    if not raw_str.strip():
+        return Result.fail(Errors.validation(f"{label} must not be empty", field=field_name))
+    if "\x00" in raw_str:
+        return Result.fail(Errors.validation(f"{label} is not valid: {raw_str}", field=field_name))
+    raw_path = Path(raw_str)
+    if ".." in raw_path.parts:
         return Result.fail(
-            Errors.validation(f"Input directory does not exist: {input_dir}", field="input_dir")
-        )
-    except ValueError:  # a path the OS cannot name
-        return Result.fail(
-            Errors.validation(f"Input directory is not valid: {input_dir}", field="input_dir")
-        )
-    except PermissionError:  # the folder the admin named, not the server, is at fault
-        return Result.fail(
-            Errors.validation(f"Input directory cannot be opened: {input_dir}", field="input_dir")
-        )
-    except FILE_IO_EXCEPTIONS as e:
-        if e.errno in UNNAMEABLE_PATH_ERRNOS:
-            return Result.fail(
-                Errors.validation(f"Input directory is not valid: {input_dir}", field="input_dir")
-            )
-        return Result.fail(
-            Errors.system(
-                f"Input directory could not be opened: {e}", operation="hold_named_folders"
+            Errors.validation(
+                f"{label} must stay within {configured_root}: {raw_str}",
+                field=field_name,
             )
         )
-    try:
-        if create_output:
-            output_dir.mkdir(parents=True, exist_ok=True)
-        # Transcripts are looked up and written by name, never listed: search
-        # and write permission are enough.
-        held_output = (
-            HeldFolder.open(output_dir, follow_links=True, search_only=True)
-            if create_output or output_dir.is_dir()
-            else None
-        )
-    except ValueError:
-        held_input.close()
+    candidate = raw_path if raw_path.is_absolute() else base / raw_path
+    if candidate.is_relative_to(configured_root):
+        rel = candidate.relative_to(configured_root)
+    elif candidate.is_relative_to(built_at):
+        rel = candidate.relative_to(built_at)
+    else:
         return Result.fail(
-            Errors.validation(f"Output directory is not valid: {output_dir}", field="output_dir")
+            Errors.validation(
+                f"{label} must stay within {configured_root}: {raw_str}",
+                field=field_name,
+            )
         )
-    except FILE_IO_EXCEPTIONS as e:
-        held_input.close()
-        if e.errno in UNNAMEABLE_PATH_ERRNOS:
+    segments = tuple(part for part in rel.parts if part != ".")
+    if len(segments) > MAX_STAGING_SUBDIR_DEPTH:
+        return Result.fail(
+            Errors.validation(
+                f"{label} exceeds maximum nesting depth ({MAX_STAGING_SUBDIR_DEPTH}): {raw_str}",
+                field=field_name,
+            )
+        )
+    return Result.ok(segments)
+
+
+def _make_admitted_check(
+    configured_root: Path,
+    *,
+    built_at: Path,
+    expected_identity: DirectoryIdentity,
+    forbidden_roots: tuple[Path, ...],
+) -> Callable[[], bool]:
+    """Return a fail-closed predicate verifying a staging root has not moved or overlapped a vault."""
+
+    def _still_admitted() -> bool:
+        try:
+            now_landed = configured_root.resolve()
+            if now_landed != built_at:
+                return False
+            now_st = now_landed.stat(follow_symlinks=False)
+            if not stat.S_ISDIR(now_st.st_mode) or identity_of(now_st) != expected_identity:
+                return False
+            return not any(
+                roots_overlap(now_landed, forbidden, first_status=now_st)
+                for forbidden in forbidden_roots
+            )
+        except OSError:
+            return False
+
+    return _still_admitted
+
+
+@dataclass(frozen=True)
+class BatchStagingRoots:
+    """Server-configured directory roots that confine admin batch transcription.
+
+    Both ``input_root`` and ``output_root`` are pinned to their resolved paths
+    at construction time and checked against ``forbidden_roots`` (``VAULT_ROOT``,
+    ``SKUEL_USER_VAULTS_ROOT``, ``INGESTION_PATH``) both at boot
+    (``VaultConfig.validate_roots``) and before every request opens or creates a
+    folder. Every child segment inside either root is opened through
+    ``HeldFolder.open_child`` (``O_DIRECTORY | O_NOFOLLOW``), so no symlink,
+    ``..`` traversal, or post-boot root repointing can escape the staging tree.
+    """
+
+    input_root: Path
+    output_root: Path
+    forbidden_roots: tuple[Path, ...] = ()
+    base_dir: Path | None = None
+    _base: Path = field(init=False, repr=False)
+    _configured_input: Path = field(init=False, repr=False)
+    _configured_output: Path = field(init=False, repr=False)
+    _input_built_at: Path = field(init=False, repr=False)
+    _output_built_at: Path = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        base = self.base_dir if self.base_dir is not None else Path.cwd()
+        configured_input = (
+            self.input_root if self.input_root.is_absolute() else base / self.input_root
+        )
+        configured_output = (
+            self.output_root if self.output_root.is_absolute() else base / self.output_root
+        )
+        object.__setattr__(self, "_base", base)
+        object.__setattr__(self, "_configured_input", configured_input)
+        object.__setattr__(self, "_configured_output", configured_output)
+        object.__setattr__(self, "_input_built_at", configured_input.resolve())
+        object.__setattr__(self, "_output_built_at", configured_output.resolve())
+
+    @classmethod
+    def from_vault_config(cls, vault: VaultConfig) -> BatchStagingRoots:
+        """Build confined staging roots from validated ``VaultConfig``.
+
+        ``forbidden_roots`` keeps the configured vault root paths unresolved so
+        each runtime ``roots_overlap`` check re-resolves them live and catches
+        a vault symlink repointed onto a staging directory after boot.
+        """
+        vault_path = vault.vault_path
+        personal_abs = vault_path if vault_path.is_absolute() else Path.cwd() / vault_path
+        return cls(
+            input_root=vault.batch_transcribe_input_path,
+            output_root=vault.batch_transcribe_output_path,
+            forbidden_roots=(
+                personal_abs,
+                vault.user_vaults_path,
+                vault.ingestion_path,
+            ),
+        )
+
+    def _admit_existing_root(
+        self,
+        configured_root: Path,
+        built_at: Path,
+        *,
+        label: str,
+    ) -> Result[tuple[Path, DirectoryIdentity, Callable[[], bool]]]:
+        """Verify an existing staging root still lands at ``built_at`` and overlaps no vault."""
+        landed = configured_root.resolve()
+        if landed != built_at:
             return Result.fail(
-                Errors.validation(
-                    f"Output directory is not valid: {output_dir}", field="output_dir"
+                Errors.system(
+                    f"{label} root now lands in {landed}, not {built_at}",
+                    operation="hold_staging_folders",
                 )
             )
-        return Result.fail(
-            Errors.system(f"Cannot create output directory: {e}", operation="transcribe_batch")
+        st = landed.stat(follow_symlinks=False)
+        if not stat.S_ISDIR(st.st_mode):
+            raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(landed))
+        for forbidden in self.forbidden_roots:
+            if roots_overlap(landed, forbidden, first_status=st):
+                return Result.fail(
+                    Errors.system(
+                        f"{label} root ({landed}) overlaps a vault root",
+                        operation="hold_staging_folders",
+                    )
+                )
+        expected_identity = identity_of(st)
+        admitted = _make_admitted_check(
+            configured_root,
+            built_at=built_at,
+            expected_identity=expected_identity,
+            forbidden_roots=self.forbidden_roots,
         )
-    return Result.ok(_closing(held_input, held_output))
+        return Result.ok((landed, expected_identity, admitted))
+
+    def _ensure_root_via_held_ancestor(
+        self,
+        configured_root: Path,
+        built_at: Path,
+        *,
+        field_name: str,
+        label: str,
+    ) -> Result[None]:
+        """Create a missing staging root relative to its deepest held existing ancestor.
+
+        Walks up to the deepest existing ancestor, verifies the target still
+        resolves to ``built_at`` without overlapping any vault root and that the
+        existing ancestor is neither equal to nor inside any vault root (by path
+        or inode), holds that ancestor via ``HeldFolder.open(..., identity=...)``,
+        and creates each missing component through ``open_child(..., create=True,
+        forbid_mount_crossing=True)`` (``O_DIRECTORY | O_NOFOLLOW``).
+        """
+        missing: list[str] = []
+        ancestor = configured_root
+        while not ancestor.exists():
+            if ancestor.is_symlink():
+                return Result.fail(
+                    Errors.validation(
+                        f"{label} root traverses a broken symlink: {ancestor}",
+                        field=field_name,
+                    )
+                )
+            parent = ancestor.parent
+            if parent == ancestor:
+                break
+            missing.append(ancestor.name)
+            ancestor = parent
+
+        if not missing:
+            return Result.ok(None)
+
+        if len(missing) > MAX_STAGING_SUBDIR_DEPTH:
+            return Result.fail(
+                Errors.system(
+                    f"{label} root requires too many missing parent directories ({len(missing)})",
+                    operation="hold_staging_folders",
+                )
+            )
+
+        landed_pre = configured_root.resolve()
+        if landed_pre != built_at:
+            return Result.fail(
+                Errors.system(
+                    f"{label} root now lands in {landed_pre}, not {built_at}",
+                    operation="hold_staging_folders",
+                )
+            )
+        for forbidden in self.forbidden_roots:
+            if roots_overlap(landed_pre, forbidden):
+                return Result.fail(
+                    Errors.system(
+                        f"{label} root ({landed_pre}) overlaps a vault root",
+                        operation="hold_staging_folders",
+                    )
+                )
+
+        ancestor_landed = ancestor.resolve()
+        ancestor_st = ancestor_landed.stat(follow_symlinks=False)
+        if not stat.S_ISDIR(ancestor_st.st_mode):
+            raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(ancestor_landed))
+
+        for forbidden in self.forbidden_roots:
+            forbidden_resolved = forbidden.resolve()
+            if (
+                ancestor_landed == forbidden_resolved
+                or ancestor_landed.is_relative_to(forbidden_resolved)
+                or holds_by_identity(forbidden, ancestor_landed)
+            ):
+                return Result.fail(
+                    Errors.system(
+                        f"{label} ancestor ({ancestor_landed}) is inside a vault root",
+                        operation="hold_staging_folders",
+                    )
+                )
+
+        with contextlib.ExitStack() as create_stack:
+            current = create_stack.enter_context(
+                HeldFolder.open(
+                    ancestor_landed,
+                    search_only=True,
+                    identity=identity_of(ancestor_st),
+                )
+            )
+            for segment in reversed(missing):
+                try:
+                    current = create_stack.enter_context(
+                        current.open_child(
+                            segment,
+                            create=True,
+                            search_only=True,
+                            forbid_mount_crossing=True,
+                        )
+                    )
+                except MountCrossingError:
+                    return Result.fail(
+                        Errors.system(
+                            f"{label} root crosses a mount boundary at {segment}",
+                            operation="hold_staging_folders",
+                        )
+                    )
+                except OSError as child_err:
+                    if child_err.errno in (errno.ELOOP, errno.ENOTDIR) and current.is_link(segment):
+                        return Result.fail(
+                            Errors.validation(
+                                f"{label} root must not traverse a symlink: {configured_root}",
+                                field=field_name,
+                            )
+                        )
+                    raise
+        return Result.ok(None)
+
+    def _open_branch(
+        self,
+        stack: contextlib.ExitStack,
+        *,
+        configured_root: Path,
+        built_at: Path,
+        segments: tuple[str, ...],
+        display: str,
+        field_name: str,
+        label: str,
+        leaf_search_only: bool,
+        create: bool,
+        allow_absent: bool,
+    ) -> Result[HeldFolder | None]:
+        """Open a confined root and walk ``segments`` strictly via ``O_NOFOLLOW`` with no mount crossings."""
+        try:
+            if create:
+                ensured = self._ensure_root_via_held_ancestor(
+                    configured_root,
+                    built_at,
+                    field_name=field_name,
+                    label=label,
+                )
+                if ensured.is_error:
+                    return Result.fail(ensured)
+            elif allow_absent:
+                landed_pre = configured_root.resolve()
+                if landed_pre != built_at:
+                    return Result.fail(
+                        Errors.system(
+                            f"{label} root now lands in {landed_pre}, not {built_at}",
+                            operation="hold_staging_folders",
+                        )
+                    )
+                if configured_root.is_symlink() and not configured_root.exists():
+                    return Result.fail(
+                        Errors.validation(
+                            f"{label} root is a broken symlink: {configured_root}",
+                            field=field_name,
+                        )
+                    )
+                for forbidden in self.forbidden_roots:
+                    if roots_overlap(landed_pre, forbidden):
+                        return Result.fail(
+                            Errors.system(
+                                f"{label} root ({landed_pre}) overlaps a vault root",
+                                operation="hold_staging_folders",
+                            )
+                        )
+
+            admitted_result = self._admit_existing_root(configured_root, built_at, label=label)
+            if admitted_result.is_error:
+                return Result.fail(admitted_result)
+            landed, expected_identity, admitted = admitted_result.value
+
+            root_search_only = leaf_search_only or bool(segments)
+            current = stack.enter_context(
+                HeldFolder.open(
+                    landed,
+                    search_only=root_search_only,
+                    identity=expected_identity,
+                    admitted=admitted,
+                )
+            )
+            current_path = landed
+            for idx, segment in enumerate(segments):
+                is_leaf = idx == len(segments) - 1
+                next_search_only = leaf_search_only if is_leaf else True
+                next_path = current_path / segment
+                try:
+                    current = stack.enter_context(
+                        current.open_child(
+                            segment,
+                            create=create,
+                            search_only=next_search_only,
+                            path=next_path,
+                            forbid_mount_crossing=True,
+                        )
+                    )
+                except MountCrossingError:
+                    return Result.fail(
+                        Errors.validation(
+                            f"{label} must not cross a mount boundary: {display}",
+                            field=field_name,
+                        )
+                    )
+                except OSError as child_err:
+                    if child_err.errno in (errno.ELOOP, errno.ENOTDIR) and current.is_link(segment):
+                        return Result.fail(
+                            Errors.validation(
+                                f"{label} must not traverse a symlink: {display}",
+                                field=field_name,
+                            )
+                        )
+                    raise
+                child_st = current.status
+                for forbidden in self.forbidden_roots:
+                    if roots_overlap(next_path, forbidden, first_status=child_st):
+                        return Result.fail(
+                            Errors.validation(
+                                f"{label} overlaps a vault root: {display}",
+                                field=field_name,
+                            )
+                        )
+                current_path = next_path
+            return Result.ok(current)
+        except FileNotFoundError:
+            if allow_absent:
+                return Result.ok(None)
+            return Result.fail(
+                Errors.validation(f"{label} does not exist: {display}", field=field_name)
+            )
+        except NotADirectoryError:
+            return Result.fail(
+                Errors.validation(f"{label} is not a directory: {display}", field=field_name)
+            )
+        except ValueError:
+            return Result.fail(
+                Errors.validation(f"{label} is not valid: {display}", field=field_name)
+            )
+        except PermissionError as e:
+            if field_name == "input_dir":
+                return Result.fail(
+                    Errors.validation(f"{label} cannot be opened: {display}", field=field_name)
+                )
+            return Result.fail(
+                Errors.system(
+                    f"Cannot create output directory: {e}", operation="hold_staging_folders"
+                )
+            )
+        except FolderReplacedError:
+            return Result.fail(
+                Errors.system(
+                    f"{label} changed while being opened", operation="hold_staging_folders"
+                )
+            )
+        except FILE_IO_EXCEPTIONS as e:
+            if e.errno in UNNAMEABLE_PATH_ERRNOS:
+                return Result.fail(
+                    Errors.validation(f"{label} is not valid: {display}", field=field_name)
+                )
+            if e.errno == errno.ELOOP:
+                return Result.fail(
+                    Errors.validation(
+                        f"{label} must not traverse a symlink: {display}", field=field_name
+                    )
+                )
+            op = "hold_staging_folders"
+            verb = "could not be opened" if field_name == "input_dir" else "could not be prepared"
+            return Result.fail(Errors.system(f"{label} {verb}: {e}", operation=op))
+
+    def hold(
+        self,
+        input_dir: object = None,
+        output_dir: object = None,
+        *,
+        create_output: bool = True,
+    ) -> Result[contextlib.AbstractContextManager[tuple[HeldFolder, HeldFolder | None]]]:
+        """Hold confined input and output folders inside the configured staging roots.
+
+        Validates both requested paths lexically before touching the filesystem,
+        holds the input directory first (refusing missing, unsearchable, or
+        symlink-containing inputs before creating any output directory), then
+        holds the output directory search-only. Any failure closes every open
+        descriptor before returning.
+        """
+        in_segments_res = _parse_staging_segments(
+            input_dir,
+            configured_root=self._configured_input,
+            built_at=self._input_built_at,
+            base=self._base,
+            field_name="input_dir",
+            label="Input directory",
+        )
+        if in_segments_res.is_error:
+            return Result.fail(in_segments_res)
+
+        out_segments_res = _parse_staging_segments(
+            output_dir,
+            configured_root=self._configured_output,
+            built_at=self._output_built_at,
+            base=self._base,
+            field_name="output_dir",
+            label="Output directory",
+        )
+        if out_segments_res.is_error:
+            return Result.fail(out_segments_res)
+
+        input_display = str(self._configured_input) if input_dir is None else str(input_dir)
+        output_display = str(self._configured_output) if output_dir is None else str(output_dir)
+
+        stack = contextlib.ExitStack()
+        try:
+            in_res = self._open_branch(
+                stack,
+                configured_root=self._configured_input,
+                built_at=self._input_built_at,
+                segments=in_segments_res.value,
+                display=input_display,
+                field_name="input_dir",
+                label="Input directory",
+                leaf_search_only=False,
+                create=False,
+                allow_absent=False,
+            )
+            if in_res.is_error or in_res.value is None:
+                stack.close()
+                return (
+                    Result.fail(in_res)
+                    if in_res.is_error
+                    else Result.fail(
+                        Errors.validation(
+                            f"Input directory does not exist: {input_display}", field="input_dir"
+                        )
+                    )
+                )
+            held_input = in_res.value
+            try:
+                searchable = held_input.searchable()
+                links = held_input.links() if searchable else []
+            except FILE_IO_EXCEPTIONS as e:
+                stack.close()
+                return Result.fail(
+                    Errors.system(
+                        f"Input directory could not be inspected: {e}",
+                        operation="hold_staging_folders",
+                    )
+                )
+            if not searchable:
+                stack.close()
+                return Result.fail(
+                    Errors.validation(
+                        f"Input directory cannot be opened: {input_display}", field="input_dir"
+                    )
+                )
+            if links:
+                stack.close()
+                listed = ", ".join(links)
+                return Result.fail(
+                    Errors.validation(
+                        f"Input directory contains symlinks ({listed}); symlinks are not followed.",
+                        field="input_dir",
+                    )
+                )
+
+            out_res = self._open_branch(
+                stack,
+                configured_root=self._configured_output,
+                built_at=self._output_built_at,
+                segments=out_segments_res.value,
+                display=output_display,
+                field_name="output_dir",
+                label="Output directory",
+                leaf_search_only=True,
+                create=create_output,
+                allow_absent=not create_output,
+            )
+            if out_res.is_error:
+                stack.close()
+                return Result.fail(out_res)
+            held_output = out_res.value
+        except BaseException:
+            stack.close()
+            raise
+
+        return Result.ok(_closing_stack(stack, held_input, held_output))
 
 
 class BatchTranscriptionService:
@@ -463,11 +974,12 @@ __all__ = [
     "FOLDERS_NOT_CHECKED",
     "FileTranscribed",
     "INPUT_FOLDER_CHANGED",
+    "MAX_STAGING_SUBDIR_DEPTH",
     "OUTPUT_FOLDER_CHANGED",
     "TRANSCRIPT_NOT_WRITTEN",
     "BatchFileInfo",
+    "BatchStagingRoots",
     "BatchTranscriptionPreview",
     "BatchTranscriptionResult",
     "BatchTranscriptionService",
-    "hold_named_folders",
 ]
