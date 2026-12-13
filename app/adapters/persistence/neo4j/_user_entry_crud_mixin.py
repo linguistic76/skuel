@@ -126,13 +126,15 @@ class _UserEntryCrudMixin:
         naming one of the owner's own submissions would otherwise edit what a
         teacher or a reader was handed (R9).
 
-        **A private note never overwrites a shared entry** — in the same
-        statement: when ``entry.private`` is ``True`` and the matched node is
-        already shared (``SHARES_WITH``, ``SHARED_WITH_GROUP``, or
+        **A private note or private pipeline never overwrites a shared entry**
+        — in the same statement: when ``entry.private`` is ``True`` or
+        ``not entry.pipeline.allows_sharing()`` and the matched node is already
+        shared (``SHARES_WITH``, ``SHARED_WITH_GROUP``, or
         ``visibility = 'public'``), no property is written and no link is
-        retracted, and the upsert returns a validation error on ``private``
-        (ADR-088 §1). That prevents private vault text from reaching an
-        existing recipient.
+        retracted, and the upsert returns a business error (ADR-088 §1). That
+        prevents private vault text from reaching an existing recipient and
+        ensures batch sync reports the conflict as a sync failure rather than
+        malformed frontmatter.
 
         ``created_at`` is preserved across re-syncs (set only ``ON CREATE``);
         every other property — including ``updated_at`` and the note body in
@@ -207,17 +209,18 @@ class _UserEntryCrudMixin:
         }}"""
             owns_params = {"owns_timestamp": datetime.now().isoformat()}
 
-        # ON CREATE stamps the owner from $props; after MERGE, the pre-write
-        # gates (owned, frozen, private_on_shared) are evaluated in WITH —
-        # Cypher forbids EXISTS subqueries inside MERGE ... ON MATCH SET — and
-        # the property update and inferred-link retraction run only when all
-        # three gates pass.
+        # ON CREATE stamps the owner from $props; on ON MATCH when the write
+        # forbids sharing, acquire the node write lock before evaluating the
+        # share predicate in WITH (Cypher forbids EXISTS subqueries inside
+        # MERGE ... ON MATCH SET). The property update and inferred-link
+        # retraction run only when all three gates pass.
+        forbids_sharing = entry.private or not entry.pipeline.allows_sharing()
         frozen = (
             "(n.turn_in_exercise_uid IS NOT NULL OR n.submitted_from_uid IS NOT NULL"
             " OR n.pipeline = $frozen_pipeline)"
         )
         shared = (
-            f"(n.visibility = $public_visibility"
+            f"(coalesce(n.visibility = $public_visibility, false)"
             f" OR EXISTS {{ (:User)-[:{RelationshipName.SHARES_WITH.value}]->(n) }}"
             f" OR EXISTS {{ (n)-[:{RelationshipName.SHARED_WITH_GROUP.value}]->(:Group) }})"
         )
@@ -225,12 +228,12 @@ class _UserEntryCrudMixin:
         {owner_match}
         MERGE (n:{self._create_labels} {{uid: $uid}})
           ON CREATE SET n = $props
-          ON MATCH SET n += (CASE WHEN n.user_uid = $owner AND NOT {frozen} AND $is_private
+          ON MATCH SET n += (CASE WHEN n.user_uid = $owner AND NOT {frozen} AND $forbids_sharing
                                   THEN {{uid: n.uid}} ELSE {{}} END)
         WITH n{owner_with},
              coalesce(n.user_uid = $owner, false) AS owned,
              {frozen} AS frozen,
-             ($is_private AND {shared}) AS private_on_shared
+             ($forbids_sharing AND {shared}) AS private_on_shared
         SET n += (CASE WHEN owned AND NOT frozen AND NOT private_on_shared
                        THEN $on_match_props ELSE {{}} END)
         {owns_clause}
@@ -260,7 +263,7 @@ class _UserEntryCrudMixin:
                 "on_match_props": on_match_props,
                 "owner": user_uid,
                 "ungrounded": ungrounded,
-                "is_private": entry.private,
+                "forbids_sharing": forbids_sharing,
                 "public_visibility": Visibility.PUBLIC.value,
                 "frozen_pipeline": Pipeline.TEACHER_REVIEW.value,
                 **owns_params,
@@ -290,13 +293,16 @@ class _UserEntryCrudMixin:
                 )
             )
         if record["private_on_shared"]:
-            # ADR-088 §1: a private: true note cannot overwrite an entry that is
-            # already shared — nothing was written.
+            # ADR-088 §1: a private note or private pipeline cannot overwrite an
+            # entry that is already shared — nothing was written. Business error
+            # (not a content validation fault) so vault sync reports a failure.
             return Result.fail(
-                Errors.validation(
-                    f"uid {node_data['uid']} is already shared — unshare it before syncing a "
-                    "private: true note onto it, or remove private: true.",
-                    field="private",
+                Errors.business(
+                    rule="private_on_shared",
+                    message=(
+                        f"uid {node_data['uid']} is already shared — unshare it before syncing a "
+                        "private note or private pipeline onto it."
+                    ),
                 )
             )
         upserted = from_neo4j_node(dict(record["n"]), self.entity_class)
