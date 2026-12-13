@@ -52,6 +52,9 @@ _READ_FLAGS = os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC
 #: reaches entries by name but cannot list them, so it needs search permission only.
 _SEARCH_FLAGS = getattr(os, "O_PATH", os.O_RDONLY) | os.O_CLOEXEC
 _STAGE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+#: What a look at a name answers when nothing a read could open is there: no
+#: entry, a link that leads nowhere or loops, a name no entry could have.
+_NOTHING_AT_THE_NAME = frozenset({errno.ENOENT, errno.ENOTDIR, errno.ELOOP, errno.ENAMETOOLONG})
 
 
 class HeldFolder:
@@ -233,10 +236,21 @@ class HeldFolder:
         return self._entry(name, follow=self.follow_links) is not None
 
     def is_file(self, name: str) -> bool:
-        """Whether ``name`` is a regular file (a link counts only when links are followed)."""
+        """Whether ``name`` is a regular file (a link counts only when links are followed).
+
+        ``False`` when nothing is at the name (or a link there leads nowhere);
+        ``OSError`` when the look itself fails (``EIO``, ``ESTALE``): a file
+        that may be there is not answered as absent, so a run never replaces a
+        transcript it was asked to keep.
+        """
         _plain_name(name)
-        entry = self._entry(name, follow=self.follow_links)
-        return entry is not None and stat.S_ISREG(entry.st_mode)
+        try:
+            entry = os.stat(name, dir_fd=self._fd, follow_symlinks=self.follow_links)
+        except OSError as e:
+            if e.errno in _NOTHING_AT_THE_NAME:
+                return False
+            raise
+        return stat.S_ISREG(entry.st_mode)
 
     def size(self, name: str) -> int:
         """The size in bytes of the file ``name``."""

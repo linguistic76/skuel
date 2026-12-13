@@ -65,6 +65,7 @@ from core.services.chat import resolve_chat_model
 from core.services.journal.instruction_loader import load_named_instruction
 from core.services.transcription.batch_transcription_service import (
     AUDIO_NOT_READ,
+    FOLDERS_NOT_CHECKED,
     INPUT_FOLDER_CHANGED,
     OUTPUT_FOLDER_CHANGED,
     TRANSCRIPT_NOT_WRITTEN,
@@ -234,6 +235,7 @@ _REFUSALS = frozenset(
         OUTPUT_NOT_WRITTEN,
         FILE_NOT_READ,
         AUDIO_NOT_READ,
+        FOLDERS_NOT_CHECKED,
         TRANSCRIPT_NOT_WRITTEN,
     }
 )

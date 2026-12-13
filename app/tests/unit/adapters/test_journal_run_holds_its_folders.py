@@ -1091,34 +1091,41 @@ class TestNothingIsPaidForAnUndeliverableTranscript:
     async def test_a_skip_check_the_server_cannot_make_fails_that_file_alone(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        (tmp_path / "in").mkdir()
-        (tmp_path / "in" / "a.mp3").write_bytes(b"ana-first")
-        (tmp_path / "in" / "b.mp3").write_bytes(b"ana-second")
-        (tmp_path / "out").mkdir()
-        (tmp_path / "out" / "a.txt").write_text("an earlier transcript")
-        looking = HeldFolder.is_file
-
-        def _stale(folder: HeldFolder, name: str) -> bool:
-            if name == "a.txt":
-                raise OSError(errno.EIO, "Input/output error", name)
-            return looking(folder, name)
-
-        monkeypatch.setattr(HeldFolder, "is_file", _stale)
+        # One transient failure of the look at a kept transcript: the file is
+        # failed by name, never taken as untranscribed and replaced.
         transcriber = ReadingTranscriber()
-        service = BatchTranscriptionService(deepgram_adapter=transcriber)
-        with (
-            HeldFolder.open(tmp_path / "in") as held_in,
-            HeldFolder.open(tmp_path / "out") as held_out,
-        ):
-            result = await service.transcribe_batch(held_in, held_out)
+        rig = _audio_rig(tmp_path, transcriber)
+        (rig.other_root / "je_out").mkdir()
+        transcript = rig.other_root / "je_out" / "a.txt"
+        transcript.write_text("an earlier transcript, edited")
+        looking, asking = os.stat, HeldFolder.is_file
+        failed_once: list[str] = []
+        in_the_skip_check: list[bool] = []
 
+        def _transient(path: str | int | Path, *args: object, **kwargs: object) -> os.stat_result:
+            # The first look at the transcript made by the skip check fails.
+            if path == "a.txt" and in_the_skip_check and not failed_once:
+                failed_once.append(path)
+                raise OSError(errno.EIO, "Input/output error", path)
+            return looking(path, *args, **kwargs)  # type: ignore[arg-type]
+
+        def _the_skip_check(folder: HeldFolder, name: str) -> bool:
+            in_the_skip_check.append(True)
+            try:
+                return asking(folder, name)
+            finally:
+                in_the_skip_check.pop()
+
+        monkeypatch.setattr(os, "stat", _transient)
+        monkeypatch.setattr(HeldFolder, "is_file", _the_skip_check)
+
+        html = await _folder_transcribe_mode(rig, "transcribe_only")
+
+        assert failed_once
         assert transcriber.received == [b"ana-second"]
-        assert (result.value.succeeded, result.value.failed) == (1, 1)
-        assert result.value.errors[0] == {
-            "name": "a.mp3",
-            "status": "failed",
-            "error": FOLDERS_NOT_CHECKED,
-        }
+        assert transcript.read_text() == "an earlier transcript, edited"
+        assert f"a.mp3 ({FOLDERS_NOT_CHECKED})" in html
+        assert "1 transcribed, 1 failed" in html
 
     @_NEEDS_PERMISSIONS
     async def test_a_recording_whose_transcript_is_read_only_is_never_loaded(
