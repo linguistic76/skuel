@@ -1,6 +1,6 @@
 ---
 title: Code Quality Enforcement - Linter Rules
-updated: 2026-12-11
+updated: 2026-12-13
 category: patterns
 related_skills:
 - python
@@ -85,7 +85,7 @@ warnings without failing, which is the on-ramp for prototyping a new rule.
 | **SKUEL018** | Direct read of `RichUserContext` rich-only fields | Use accessor methods (`get_X()` / `X_or_empty()`) |
 | **SKUEL019** | Credential reads bypassing `get_credential()` | ERROR for catalog keys, WARNING for credential-shape names |
 | **SKUEL026** | Suppression comment that suppresses nothing | Delete the rotted comment — see "Suppression audit" below |
-| **SKUEL030** | Unregistered label / relationship type in persistence Cypher | Register it in `NeoLabel` / `RelationshipName`, or fix the name (AST rule, docstring-aware) |
+| **SKUEL030** | Unregistered label / relationship type / `entity_type` value in persistence Cypher | Register it in `NeoLabel` / `RelationshipName` / `EntityType`, or fix the name (AST rule, docstring-aware) |
 | **SKUEL031** | Stale pip references (`pip/pip3 install\|uninstall\|freeze`, `python -m pip`, incl. `uv pip install`) | SKUEL is lockfile-managed by uv — `uv add` / `uv sync` / `uv remove` / `uv export`; the `pip-audit` tool name is not caught |
 | **SKUEL033** | A docstring in `core/services/`, `core/orchestrator/`, `core/ports/`, `core/models/` that *opens* with a Cypher clause, or *hosts* a query (≥2 clause-leading lines) | State intent and the guarantee; mechanism belongs in the backend docstring (AST rule, shares SKUEL021's head anchor; `core/utils/` excluded by the same table it enforces) |
 | **SKUEL034** | A string-literal membership test against a *singular* uid (`"tech" in knowledge_uid.lower()`) | Read the field that carries the fact — `entity_type`, the Neo4j label, `sel_category`, or the edge (AST rule, ADR-013 never-sniff; collections, `startswith`, and `split` are out of scope) |
@@ -1016,7 +1016,8 @@ Every relationship type and node label written in persistence-layer Cypher must 
 registered member of `RelationshipName` / `NeoLabel`. Both enums document themselves as
 the single source of truth for the graph vocabulary ("All valid Neo4j relationship type
 names" / "All valid Neo4j node labels in SKUEL"); an edge or label the registry has never
-heard of makes that claim false.
+heard of makes that claim false. A quoted value the `entity_type` property is matched or
+compared against is held to `EntityType` the same way.
 
 **Why it matters:** Neo4j validates neither labels nor relationship types. A typo'd
 `(:KnowlegeDomain)` or `[:OWNS_ENTITY]` raises no error — the pattern simply matches zero
@@ -1050,6 +1051,20 @@ never the syntax around it.
   carrying a name nothing will ever match. `SET n.prop = $x` is a dot, not a colon,
   and is left alone; so is a map literal (`SET n = {a:Foo}`), which splits into items
   that are not a bare `var:Label`.
+- **Value** — the `entity_type` property against a quoted literal:
+  `{entity_type: 'exercise'}`, `n.entity_type = 'task'`, `n.entity_type <> 'ku'`,
+  `n.entity_type IN ['exercise', 'revised_exercise']` (each list member judged on its
+  own line). The property key is the anchor, so the value gets no shape test: `'Task'`
+  is as wrong as `'taks'`. A parameter (`= $entry_type`) and an interpolated value
+  (`'{EntityType.CHOICE.value}'`) carry no static value and are skipped; `=~`,
+  `STARTS WITH` and `CONTAINS` compare against a pattern, not a member, and are not
+  read. Three valid spellings are unread because no site writes them: the reversed
+  comparison (`'task' = n.entity_type`), `CASE n.entity_type WHEN 'task'`, and a
+  backtick-escaped key. A literal is fine here for the same reason a literal label is:
+  the rule reads the value, never the syntax around it. `entity_type` on a node that is
+  not an `:Entity` (an `:IngestionError` records which type a failed file was about)
+  may hold other words; no query matches one by literal today, and the suppression is
+  the answer if one does.
 
 **Comments are masked before both the gate and the scan** (`mask_cypher_comments`,
 shared with `cypher_linter`'s statement splitter — one implementation, not two).
@@ -1168,7 +1183,7 @@ fail, and all four known sites carried a registered sibling.
   the vocabulary it is renaming away.
 
 **The registry is read, not mirrored.** `scripts/cypher_vocabulary.py` recovers the enum
-members by AST-parsing the two declaration sites — no import, so the linters still carry
+members by AST-parsing the three declaration sites — no import, so the linters still carry
 no runtime dependency on `core/`. This replaced SKUEL013's 170-entry hand-mirror, which
 had already drifted once to a ~30-value subset with four stale names, silently
 under-enforcing for months. A parser cannot drift; a mirror always eventually does. An
@@ -1203,8 +1218,8 @@ into a mask: one fails if a baselined name later gets registered, the other if a
 path no longer exists.
 
 **Suppress:** `# skuel-lint: disable=SKUEL030 -- <reason>` (line) /
-`disable-file=SKUEL030` (file) for a label or edge genuinely owned by an external or
-infrastructural schema the domain registry should not absorb. The `.cypher` equivalents
+`disable-file=SKUEL030` (file) for a label, edge or `entity_type` value genuinely owned
+by an external or infrastructural schema the domain registry should not absorb. The `.cypher` equivalents
 are `// noqa: CYP011 - <reason>` and, for a file that is dead end to end,
 `// noqa-file: CYP011 - <reason>`.
 

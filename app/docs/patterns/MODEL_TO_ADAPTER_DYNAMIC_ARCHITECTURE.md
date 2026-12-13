@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-12-11
+updated: 2026-12-13
 category: patterns
 related_skills: []
 related_docs:
@@ -207,7 +207,7 @@ Four new domain backends added under `adapters/persistence/neo4j/backends/`:
 | `HabitsBackend` | HAS_SUBHABIT / SUBHABIT_OF, Habit |
 | `EventsBackend` | HAS_SUBEVENT / SUBEVENT_OF, Entity |
 | `PrinciplesBackend` | HAS_SUBPRINCIPLE / SUBPRINCIPLE_OF, Principle |
-| `ChoicesBackend` | HAS_SUBCHOICE / SUBCHOICE_OF, Entity (node_filter: entity_type='choice') |
+| `ChoicesBackend` | HAS_SUBCHOICE / SUBCHOICE_OF, Entity (`entity_type=EntityType.CHOICE`) |
 
 **Curriculum backends extended:**
 

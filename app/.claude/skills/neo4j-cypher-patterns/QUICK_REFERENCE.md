@@ -113,7 +113,7 @@ CALL db.index.vector.queryNodes('entity_embedding_idx', 10, $embedding) YIELD no
 | A colon-spelled entity uid (`ps:x:y`) | Not a UID spelling — authored = stored in dot form (`ps.x.y`); ingestion rejects the colon form. No node uid has a colon (`core/utils/uid_grammar.py`); a shape code still mints with one is a named `UID_EXEMPTIONS` entry until migrated |
 | Cartesian product from stacked OPTIONAL MATCH | `collect(DISTINCT ...)` per branch before the next MATCH |
 | `backend.update({"status": ...})` | ADR-087 — a status-bearing write goes through `update_with_status_guard(uid, updates, guard)`; the verdict comes from the prior the statement returns |
-| A label or edge name Neo4j silently matches zero rows on | SKUEL030 / CYP011 — every label / edge in persistence Cypher is a `NeoLabel` / `RelationshipName` member |
+| A label, edge name or `entity_type` value Neo4j silently matches zero rows on | SKUEL030 / CYP011 — every label / edge / `entity_type` literal in persistence Cypher is a `NeoLabel` / `RelationshipName` / `EntityType` member |
 
 ---
 

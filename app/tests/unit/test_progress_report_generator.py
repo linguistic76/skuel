@@ -439,7 +439,7 @@ class TestExtractZpdSummary:
             recommended_actions=(
                 ZPDAction(
                     entity_uid="ku.b",
-                    entity_type="path_step",
+                    entity_type=EntityType.PATH_STEP,
                     action_type="learn",
                     priority=0.8,
                     rationale="ready",

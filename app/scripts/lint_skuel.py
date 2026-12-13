@@ -944,13 +944,18 @@ document themselves as THE single source of truth ("All valid Neo4j relationship
 names" / "All valid Neo4j node labels in SKUEL"); an edge or label the registry has
 never heard of makes that claim false.
 
+The same holds for the `entity_type` discriminator: a quoted value the property is
+matched or compared against (`{entity_type: 'exercise'}`, `n.entity_type = 'task'`,
+`<>`, `IN [...]`) must be an `EntityType` value.
+
 This is a VOCABULARY rule, not an interpolation-style rule. `[:OWNS]` written as a plain
 literal is fine — SKUEL013's `[:{RelationshipName.OWNS}]` interpolation is NOT required
 below the boundary. What is checked is only that the NAME exists in the registry.
 
-Why it matters: Neo4j does not validate labels or relationship types. A typo'd
-`(:KnowlegeDomain)` or `[:OWNS_ENTITY]` raises no error — the MATCH simply returns zero
-rows, silently, forever. This rule is the only thing standing between a one-character
+Why it matters: Neo4j does not validate labels or relationship types, and a property
+value is only a string to it. A typo'd `(:KnowlegeDomain)`, `[:OWNS_ENTITY]` or
+`{entity_type: 'exercize'}` raises no error — the MATCH simply returns zero rows,
+silently, forever. This rule is the only thing standing between a one-character
 typo and a feature that quietly returns nothing in production.
 
 Scope: `adapters/persistence/**` (.py string literals + .cypher templates). Docstrings
@@ -974,7 +979,10 @@ query = f"MATCH (u:User)-[:{RelationshipName.OWNS}]->(t:Task) RETURN t\"""",
 query = "MATCH (u:User)-[:OWNS_ENTITY]->(t:Task) RETURN t"
 
 # 'Taskk' is a typo — not a NeoLabel member, so the query matches zero rows
-query = "MATCH (u:User)-[:OWNS]->(t:Taskk) RETURN t\"""",
+query = "MATCH (u:User)-[:OWNS]->(t:Taskk) RETURN t"
+
+# 'exercize' is not an EntityType value — no node stores it
+query = "MATCH (e:Entity {entity_type: 'exercize'}) RETURN e\"""",
     },
     "SKUEL031": {
         "title": "No Stale pip References",
@@ -7160,13 +7168,14 @@ class SkuelLinter:
         tree: ast.Module | None,
     ) -> None:
         """
-        SKUEL030 [WARNING]: Unregistered relationship type / node label in Cypher.
+        SKUEL030 [WARNING]: Unregistered relationship type / node label /
+        ``entity_type`` value in Cypher.
 
-        Neo4j silently matches zero rows against a label or relationship type that
-        does not exist, so a typo below the boundary is invisible until a feature
-        is quietly empty in production. Every name written in persistence Cypher is
-        checked against ``RelationshipName`` / ``NeoLabel`` — the enums that declare
-        themselves the single source of truth for the graph vocabulary.
+        Neo4j silently matches zero rows against a label, a relationship type or
+        an ``entity_type`` value that does not exist, so a typo below the boundary
+        is invisible until a feature is quietly empty in production. Every name
+        written in persistence Cypher is checked against ``RelationshipName`` /
+        ``NeoLabel`` / ``EntityType`` — the enums that declare the graph vocabulary.
 
         Vocabulary only: a plain ``[:OWNS]`` literal is fine. This rule does NOT
         require SKUEL013-style interpolation below the boundary — it reads the NAME,

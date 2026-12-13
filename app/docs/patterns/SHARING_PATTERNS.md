@@ -1,6 +1,6 @@
 ---
 title: Content Sharing Patterns
-updated: '2026-12-05'
+updated: '2026-12-13'
 category: patterns
 related_skills:
 - pytest
@@ -679,7 +679,7 @@ await sharing_service.share(...)
 # _verify_owned_and_shareable() applies the rule before any write.
 result = await sharing_service.share(...)
 if result.is_error:
-    ...  # "Only completed Ku can be shared. Current status: processing"
+    ...  # "Only a completed entity can be shared. Current status: processing"
 # There is no pre-flight to call first: a caller that already holds the entity's
 # status and type can read the answer off them; the service re-checks regardless.
 ```

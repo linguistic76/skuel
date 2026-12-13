@@ -579,7 +579,7 @@ async def test_only_completed_reports_can_be_shared(neo4j_driver, sharing_servic
         )
 
         assert share_result.is_error
-        assert "Only completed Ku" in str(share_result.error)
+        assert "Only a completed entity" in str(share_result.error)
 
     finally:
         # Cleanup

@@ -299,6 +299,36 @@ async def test_share_not_owner(mock_backend, sharing_service):
     mock_backend.create_share.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ("status", "entity_type", "shareable"),
+    [
+        # Activities and a revised exercise: while active, or once completed.
+        ("active", "task", True),
+        ("completed", "goal", True),
+        ("active", "revised_exercise", True),
+        ("draft", "task", False),
+        ("paused", "habit", False),
+        # Curriculum: any status but archived.
+        ("draft", "path_step", True),
+        ("archived", "exercise", False),
+        # Everything else: only once completed.
+        ("completed", "entry_report", True),
+        ("processing", "entry_report", False),
+        ("active", "activity_report", False),
+        # A stored value no enum member spells takes the last rule.
+        ("completed", "not_a_type", True),
+        ("active", "not_a_type", False),
+        ("not_a_status", "task", False),
+    ],
+)
+def test_check_shareable_reads_stored_values_against_the_enums(
+    status: str, entity_type: str, shareable: bool
+) -> None:
+    """The rule takes the stored strings as read and compares them with enum members."""
+    result = UnifiedSharingService._check_shareable(status, entity_type)
+    assert result.is_error is not shareable
+
+
 @pytest.mark.asyncio
 async def test_share_not_completed(mock_backend, sharing_service):
     """Test sharing fails if entity is not shareable (e.g. processing)."""
@@ -322,7 +352,7 @@ async def test_share_not_completed(mock_backend, sharing_service):
     )
 
     assert result.is_error
-    assert "Only completed Ku" in str(result.error)
+    assert "Only a completed entity" in str(result.error)
     mock_backend.create_share.assert_not_called()
 
 

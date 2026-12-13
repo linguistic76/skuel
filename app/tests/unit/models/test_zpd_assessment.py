@@ -10,6 +10,7 @@ Covers:
 
 from __future__ import annotations
 
+from core.models.enums.entity_enums import EntityType
 from core.models.zpd.zpd_assessment import ZoneEvidence, ZPDAction, ZPDAssessment
 
 # ============================================================================
@@ -84,7 +85,7 @@ class TestZPDAction:
     def test_basic_action(self) -> None:
         action = ZPDAction(
             entity_uid="ku_1",
-            entity_type="path_step",
+            entity_type=EntityType.PATH_STEP,
             action_type="learn",
             priority=0.8,
             rationale="all prerequisites met",
@@ -97,7 +98,7 @@ class TestZPDAction:
     def test_action_without_ku(self) -> None:
         action = ZPDAction(
             entity_uid="task_1",
-            entity_type="task",
+            entity_type=EntityType.TASK,
             action_type="practice",
             priority=0.5,
             rationale="Apply knowledge",
@@ -152,9 +153,9 @@ class TestTopProximalKuUids:
 class TestTopRecommendedActions:
     def test_sorts_by_priority_descending(self) -> None:
         actions = (
-            ZPDAction("ku_a", "lesson", "learn", 0.3, "low"),
-            ZPDAction("ku_b", "lesson", "learn", 0.9, "high"),
-            ZPDAction("ku_c", "lesson", "learn", 0.6, "mid"),
+            ZPDAction("ku_a", EntityType.PATH_STEP, "learn", 0.3, "low"),
+            ZPDAction("ku_b", EntityType.PATH_STEP, "learn", 0.9, "high"),
+            ZPDAction("ku_c", EntityType.PATH_STEP, "learn", 0.6, "mid"),
         )
         a = _make_assessment(recommended_actions=actions)
         top = a.top_recommended_actions(2)

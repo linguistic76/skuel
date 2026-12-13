@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 
     from structlog.typing import FilteringBoundLogger
 
+    from core.models.enums.entity_enums import EntityType
     from core.models.enums.neo_labels import NeoLabel
 
 
@@ -44,16 +45,23 @@ class HierarchyConfig:
         inverse_rel: Inverse relationship name, e.g. ``"SUBTASK_OF"``.
         node_label: Neo4j node label for MATCH clauses, e.g. ``"Entity"``.
         domain_name: Human-readable child name for error messages, e.g. ``"subtask"``.
-        node_filter: Extra property filter appended inside MATCH ``{{}}``,
-            e.g. ``", entity_type: 'choice'"`` for Choices multi-label pattern.
-            Defaults to ``""`` (no extra filter).
+        entity_type: The one entity type the hierarchy's nodes hold, when
+            ``node_label`` alone does not say it (Choices match on ``:Entity``).
+            ``None`` adds no filter.
     """
 
     forward_rel: str
     inverse_rel: str
     node_label: NeoLabel
     domain_name: str
-    node_filter: str = ""
+    entity_type: EntityType | None = None
+
+    @property
+    def node_filter(self) -> str:
+        """The ``entity_type`` entry to append inside a MATCH property map, or ``""``."""
+        if self.entity_type is None:
+            return ""
+        return f", entity_type: '{self.entity_type.value}'"
 
 
 class _HierarchyMixin:
