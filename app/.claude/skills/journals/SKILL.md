@@ -31,8 +31,10 @@ plus **one optional AI reflection workshop** layered on top:
    to either capture form). Both run the zero-persistence `JournalBatchService` with
    `ProcessingMode`, writing flat `.txt` / `_out.md` files to the caller's own `je_out/`
    (ADR-073; never writes `UserEntry`). Each account's `je_*` folders sit in its own personal
-   vault — `JournalBatchService.folders_for(user_uid)` through `VaultRegistry.resolve`, the one
-   resolution point; never compute a `je_*` path in a route. An account with no vault directory,
+   vault — `JournalBatchService.folders_for(user_uid)` through `VaultRegistry.admit`, the one
+   resolution point, which names the root directory it admitted (device and inode): a request
+   holds the root only as that directory and compares it again at every place check
+   (`VaultRegistry.admitted_root`); never compute a `je_*` path in a route. An account with no vault directory,
    one whose vault root the registry refuses (a linked member directory, or a root sharing a
    directory with another vault's — ADR-070 amendment 2026-12-12),
    one on the `local_agent` transport, or one whose folders SKUEL cannot use (a link, not a
