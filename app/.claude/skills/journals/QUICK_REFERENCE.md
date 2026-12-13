@@ -98,8 +98,8 @@ explicit `JOURNAL_GROUNDING_FIELDS` list, test-enforced):
 - Up to 8 **Personal project notes** (vault-synced, title + 300-char snippet, newest-first;
   `private: true` notes excluded)
 
-`context_builder` unwired or build failure → plain six-titles digest (the pre-ADR-081
-floor). Goals/Tasks/Habits services are optional — those sections degrade to empty if `None`.
+`context_builder` unwired or build failure → `render_journal_grounding_fallback` (same
+active-status rules as `UserContext`, up to six titles per domain). Goals/Tasks/Habits services are optional — those sections degrade to empty if `None`.
 Vault notes come from `self._user_entry` (always present) via `get_vault_notes_for_context()`.
 Discriminator: `pipeline=knowledge` + `"vault_file_path"` in metadata (stamps set at ingestion). `knowledge` = developed files in the `knowledge/` doorway, shared to teach SKUEL; a consented `je_pro/` file carries the same pipeline.
 Injected into Stage 2 + Stage 3 system prompts and the discussion / follow-up prompts.

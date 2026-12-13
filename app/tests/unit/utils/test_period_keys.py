@@ -14,9 +14,13 @@ from __future__ import annotations
 from datetime import date
 
 from core.utils.period_keys import (
+    monthly_period_key,
     monthly_period_start,
+    quarterly_period_key,
     quarterly_period_start,
+    weekly_period_key,
     weekly_period_start,
+    yearly_period_key,
     yearly_period_start,
 )
 
@@ -79,3 +83,23 @@ def test_every_parser_rejects_every_foreign_key_form() -> None:
             if foreign == own_key:
                 continue
             assert parser(foreign) is None, f"{parser.__name__} accepted {foreign}"
+
+
+def test_builders_round_trip_with_parsers_including_boundaries() -> None:
+    assert weekly_period_key(date(2026, 6, 22)) == "2026-W26"
+    # ISO week 2026-W01 begins in December 2025; 2026-W53 extends into January 2027.
+    assert weekly_period_key(date(2025, 12, 29)) == "2026-W01"
+    assert weekly_period_key(date(2027, 1, 1)) == "2026-W53"
+    assert weekly_period_start(weekly_period_key(date(2025, 12, 29))) == date(2025, 12, 29)
+
+    assert monthly_period_key(date(2026, 6, 24)) == "2026-06"
+    assert monthly_period_start(monthly_period_key(date(2026, 6, 24))) == date(2026, 6, 1)
+
+    assert quarterly_period_key(date(2026, 3, 31)) == "2026-Q1"
+    assert quarterly_period_key(date(2026, 4, 1)) == "2026-Q2"
+    assert quarterly_period_key(date(2026, 7, 1)) == "2026-Q3"
+    assert quarterly_period_key(date(2026, 10, 15)) == "2026-Q4"
+    assert quarterly_period_start(quarterly_period_key(date(2026, 7, 15))) == date(2026, 7, 1)
+
+    assert yearly_period_key(date(2026, 8, 4)) == "2026"
+    assert yearly_period_start(yearly_period_key(date(2026, 8, 4))) == date(2026, 1, 1)

@@ -25,9 +25,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from core.models.enums.entity_enums import EntityStatus
 from core.models.protocols.domain_model_protocol import DomainModelProtocol
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from core.models.goal.goal import Goal
     from core.models.habit.habit import Habit
     from core.models.task.task import Task
@@ -52,9 +55,32 @@ JOURNAL_GROUNDING_FIELDS: tuple[str, ...] = (
     "in_progress_knowledge_uids",
 )
 
-# Same per-domain cap as the pre-ADR-081 title digest — grounding stays light.
+# Same per-domain cap as the plain title digest — grounding stays light.
 _MAX_ITEMS_PER_DOMAIN = 6
 _MAX_PATH_STEPS = 3
+
+# Mirrors UserContext's open_task_statuses (adapters/persistence/neo4j/user_context_queries.py)
+# so the fallback digest and join-skew fallback apply the same status rules as the projection.
+OPEN_TASK_STATUSES: frozenset[EntityStatus] = frozenset(
+    {
+        EntityStatus.DRAFT,
+        EntityStatus.SCHEDULED,
+        EntityStatus.ACTIVE,
+        EntityStatus.BLOCKED,
+    }
+)
+
+
+def _is_active_goal(goal: Goal) -> bool:
+    return goal.is_active
+
+
+def _is_open_task(task: Task) -> bool:
+    return task.status in OPEN_TASK_STATUSES
+
+
+def _is_active_habit(habit: Habit) -> bool:
+    return habit.is_active
 
 
 def render_journal_grounding(
@@ -79,18 +105,23 @@ def render_journal_grounding(
     if context.display_name:
         lines.append(f"You are speaking with {context.display_name}.")
 
-    goal_entries = [_goal_entry(goal) for goal in _select(goals, context.active_goal_uids)]
+    goal_entries = [
+        _goal_entry(goal)
+        for goal in _select(goals, context.active_goal_uids, fallback_predicate=_is_active_goal)
+    ]
     if goal_entries:
         lines.append("Active goals: " + ", ".join(goal_entries))
 
     task_entries = [
-        _task_entry(task, context) for task in _select(tasks, _ordered_task_uids(context))
+        _task_entry(task, context)
+        for task in _select(tasks, _ordered_task_uids(context), fallback_predicate=_is_open_task)
     ]
     if task_entries:
         lines.append("Current tasks: " + ", ".join(task_entries))
 
     habit_entries = [
-        _habit_entry(habit, context) for habit in _select(habits, context.active_habit_uids)
+        _habit_entry(habit, context)
+        for habit in _select(habits, context.active_habit_uids, fallback_predicate=_is_active_habit)
     ]
     if habit_entries:
         lines.append("Active habits: " + ", ".join(habit_entries))
@@ -109,20 +140,49 @@ def render_journal_grounding(
     return lines
 
 
-def _select[E: DomainModelProtocol](entities: list[E], relevant_uids: list[str]) -> list[E]:
+def render_journal_grounding_fallback(
+    *,
+    goals: list[Goal],
+    tasks: list[Task],
+    habits: list[Habit],
+) -> list[str]:
+    """Render the plain title digest when ``UserContext`` is unavailable.
+
+    Applies the same status rules as ``UserContext`` so completed, paused,
+    cancelled, archived, or draft items never appear under active labels.
+    """
+    lines: list[str] = []
+    active_goals = [g for g in goals if _is_active_goal(g)][:_MAX_ITEMS_PER_DOMAIN]
+    if active_goals:
+        lines.append("Active goals: " + ", ".join(g.title for g in active_goals))
+    open_tasks = [t for t in tasks if _is_open_task(t)][:_MAX_ITEMS_PER_DOMAIN]
+    if open_tasks:
+        lines.append("Current tasks: " + ", ".join(t.title for t in open_tasks))
+    active_habits = [h for h in habits if _is_active_habit(h)][:_MAX_ITEMS_PER_DOMAIN]
+    if active_habits:
+        lines.append("Active habits: " + ", ".join(h.title for h in active_habits))
+    return lines
+
+
+def _select[E: DomainModelProtocol](
+    entities: list[E],
+    relevant_uids: list[str],
+    *,
+    fallback_predicate: Callable[[E], bool],
+) -> list[E]:
     """Pick the entities the context deems relevant, in the context's order.
 
-    Falls back to fetch order ONLY on join skew — relevant UIDs exist but none
-    matched the title fetch (a stale fetch or just-built context), where
-    dropping the section would ground below the digest floor. A genuinely
-    empty relevance list is real signal (the user has no active items): the
-    section is omitted rather than reviving completed/archived entities under
-    an "Active …" label (Codex #784 P2).
+    Falls back to status-filtered fetch order ONLY on join skew — relevant UIDs
+    exist but none matched the title fetch (a stale fetch or just-built
+    context), where dropping the section would ground below the digest floor. A
+    genuinely empty relevance list is real signal (the user has no active
+    items): the section is omitted rather than reviving inactive entities under
+    an "Active …" label.
     """
     by_uid = {entity.uid: entity for entity in entities}
     picked = [by_uid[uid] for uid in relevant_uids if uid in by_uid]
     if not picked and relevant_uids:
-        picked = list(entities)
+        picked = [entity for entity in entities if fallback_predicate(entity)]
     return picked[:_MAX_ITEMS_PER_DOMAIN]
 
 

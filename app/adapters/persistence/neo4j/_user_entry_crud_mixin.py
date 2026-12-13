@@ -26,8 +26,10 @@ from adapters.persistence.neo4j.neo4j_mapper import (
 )
 from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     learner_turn_ins_subquery,
+    lock_entry,
 )
 from core.models.enums.entity_enums import EntityType
+from core.models.enums.metadata_enums import Visibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.pipeline import Pipeline
 from core.models.relationship_names import RelationshipName
@@ -125,6 +127,16 @@ class _UserEntryCrudMixin:
         naming one of the owner's own submissions would otherwise edit what a
         teacher or a reader was handed (R9).
 
+        **A private note or private pipeline never overwrites a shared entry**
+        — in the same statement: when ``entry.private`` is ``True`` or
+        ``not entry.pipeline.allows_sharing()`` and the matched node is already
+        shared (``SHARES_WITH``, ``SHARED_WITH_GROUP``, or
+        ``visibility = 'public'``), no property is written and no link is
+        retracted, and the upsert returns a business error (ADR-088 §1). That
+        prevents private vault text from reaching an existing recipient and
+        ensures batch sync reports the conflict as a sync failure rather than
+        malformed frontmatter.
+
         ``created_at`` is preserved across re-syncs (set only ``ON CREATE``);
         every other property — including ``updated_at`` and the note body in
         ``content`` — is refreshed from ``entry``, EXCEPT the embedding triple:
@@ -180,12 +192,13 @@ class _UserEntryCrudMixin:
         #      caller an :OWNS edge onto someone else's entry, which the
         #      edge-anchored faceted path reads as ownership.
         owner_match = ""
+        owner_with = ""
         owns_clause = ""
         owns_params: Neo4jProperties = {}
         if user_uid:
             owner_match = "MATCH (owner:User {uid: $owner})"
+            owner_with = ", owner"
             owns_clause = f"""
-        WITH n, owner
         CALL (n, owner) {{
           WITH n, owner WHERE n.user_uid = owner.uid
           MERGE (owner)-[owns:{RelationshipName.OWNS.value}]->(n)
@@ -197,27 +210,47 @@ class _UserEntryCrudMixin:
         }}"""
             owns_params = {"owns_timestamp": datetime.now().isoformat()}
 
-        # ON CREATE stamps the owner from $props; ON MATCH only writes when the
-        # existing owner matches $owner AND the node is not a frozen
-        # submission (UserEntry.is_frozen_submission — the same three tests),
-        # else it is a no-op. A living entry's props never make a node frozen,
-        # so `frozen` read after the write is the node's state before it. The
-        # retraction of inferred links rides the same gate: it runs only where
-        # the write did.
-        frozen = (
+        # ON CREATE stamps the owner from $props; when the write forbids
+        # sharing, take the entry's ADR-087 write lock (`_sg_lock`) and re-match
+        # `locked` before evaluating the share predicate so no query plan can
+        # read visibility or share edges before the lock is held. The property
+        # update and inferred-link retraction run only when all three gates pass.
+        forbids_sharing = entry.private or not entry.pipeline.allows_sharing()
+        frozen_n = (
             "(n.turn_in_exercise_uid IS NOT NULL OR n.submitted_from_uid IS NOT NULL"
             " OR n.pipeline = $frozen_pipeline)"
+        )
+        frozen_locked = (
+            "(locked.turn_in_exercise_uid IS NOT NULL OR locked.submitted_from_uid IS NOT NULL"
+            " OR locked.pipeline = $frozen_pipeline)"
+        )
+        shared = (
+            f"(coalesce(locked.visibility = $public_visibility, false)"
+            f" OR EXISTS {{ (:User)-[:{RelationshipName.SHARES_WITH.value}]->(locked) }}"
+            f" OR EXISTS {{ (locked)-[:{RelationshipName.SHARED_WITH_GROUP.value}]->(:Group) }})"
         )
         query = f"""
         {owner_match}
         MERGE (n:{self._create_labels} {{uid: $uid}})
           ON CREATE SET n = $props
-          ON MATCH SET n += (CASE WHEN n.user_uid = $owner AND NOT {frozen}
-                                  THEN $on_match_props ELSE {{}} END)
+        WITH n{owner_with}
+        FOREACH (_ IN CASE WHEN coalesce(n.user_uid = $owner, false) AND NOT {frozen_n} AND $forbids_sharing
+                           THEN [1] ELSE [] END |
+            {lock_entry("n")}
+        )
+        WITH n{owner_with}
+        MATCH (locked:{self._create_labels} {{uid: $uid}})
+        WITH n{owner_with},
+             coalesce(locked.user_uid = $owner, false) AS owned,
+             {frozen_locked} AS frozen,
+             ($forbids_sharing AND {shared}) AS private_on_shared
+        SET n += (CASE WHEN owned AND NOT frozen AND NOT private_on_shared
+                       THEN $on_match_props ELSE {{}} END)
         {owns_clause}
-        WITH n
-        CALL (n) {{
-          WITH n WHERE $ungrounded AND n.user_uid = $owner AND NOT {frozen}
+        WITH n, owned, frozen, private_on_shared
+        CALL (n, owned, frozen, private_on_shared) {{
+          WITH n, owned, frozen, private_on_shared
+          WHERE $ungrounded AND owned AND NOT frozen AND NOT private_on_shared
           OPTIONAL MATCH (n)-[r:{RelationshipName.APPLIES_KNOWLEDGE.value}]->(k:Entity)
           WHERE coalesce(r.inferred, false)
           WITH n, collect(r) AS inferred, collect(k.uid) AS retracted
@@ -229,7 +262,7 @@ class _UserEntryCrudMixin:
           )
           REMOVE n.grounded_text_hash
         }}
-        RETURN n, coalesce(n.user_uid = $owner, false) AS owned, {frozen} AS frozen
+        RETURN n, owned, frozen, private_on_shared
         """
 
         record = await self._run_single(
@@ -240,7 +273,10 @@ class _UserEntryCrudMixin:
                 "on_match_props": on_match_props,
                 "owner": user_uid,
                 "ungrounded": ungrounded,
+                "forbids_sharing": forbids_sharing,
+                "public_visibility": Visibility.PUBLIC.value,
                 "frozen_pipeline": Pipeline.TEACHER_REVIEW.value,
+                "lock_token": uuid4().hex,
                 **owns_params,
             },
         )
@@ -265,6 +301,19 @@ class _UserEntryCrudMixin:
                     "or a feedback request is never edited in place. Give the entry its "
                     "own uid, or none.",
                     field="uid",
+                )
+            )
+        if record["private_on_shared"]:
+            # ADR-088 §1: a private note or private pipeline cannot overwrite an
+            # entry that is already shared — nothing was written. Business error
+            # (not a content validation fault) so vault sync reports a failure.
+            return Result.fail(
+                Errors.business(
+                    rule="private_on_shared",
+                    message=(
+                        f"uid {node_data['uid']} is already shared — unshare it before syncing a "
+                        "private note or private pipeline onto it."
+                    ),
                 )
             )
         upserted = from_neo4j_node(dict(record["n"]), self.entity_class)

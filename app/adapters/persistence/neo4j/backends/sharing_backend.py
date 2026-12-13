@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 from adapters.persistence.neo4j.query.cypher.crud_queries import build_audience_fragment
 from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     build_review_standing_subquery,
+    lock_entry,
 )
 from adapters.persistence.neo4j.query.cypher.user_fragments import user_name
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import Visibility
+from core.models.enums.pipeline import Pipeline
 from core.models.enums.user_enums import UserRole
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import EntityUID, Neo4jProperties, UserUID
@@ -191,6 +194,11 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
             MATCH (entity:Entity {{uid: $entity_uid}})
             WHERE recipient.uid <> owner.uid
               AND (NOT $require_co_membership OR {co_member})
+            {lock_entry("entity")}
+            WITH recipient, entity
+            MATCH (locked:Entity {{uid: $entity_uid}})
+            WHERE NOT coalesce(locked.private, false)
+              AND NOT coalesce(locked.pipeline, '') IN $private_pipelines
             MERGE (recipient)-[r:{RelationshipName.SHARES_WITH.value}]->(entity)
             WITH r, r.shared_at IS NULL AS created
             SET r.shared_at = coalesce(r.shared_at, datetime($shared_at)),
@@ -206,6 +214,8 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
                 "role": role,
                 "share_version": share_version,
                 "require_co_membership": require_co_membership,
+                "private_pipelines": Pipeline.private_values(),
+                "lock_token": uuid4().hex,
             },
         )
         if result.is_error:
@@ -301,11 +311,21 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
         owner_uid: str,
         visibility: Visibility,
     ) -> Result[list[Neo4jProperties]]:
-        """Set visibility property on an owned entity."""
+        """Set visibility property on an owned entity, rechecking privacy under lock for PUBLIC."""
         result = await self.execute_query(
-            """
-            MATCH (ku:Entity {uid: $entity_uid})
+            f"""
+            MATCH (ku:Entity {{uid: $entity_uid}})
             WHERE ku.user_uid = $owner_uid
+            {lock_entry("ku")}
+            WITH ku
+            MATCH (locked:Entity {{uid: $entity_uid}})
+            WHERE NOT (
+                $is_public
+                AND (
+                    coalesce(locked.private, false)
+                    OR coalesce(locked.pipeline, '') IN $private_pipelines
+                )
+            )
             SET ku.visibility = $visibility,
                 ku.updated_at = datetime()
             RETURN ku.uid as uid
@@ -314,6 +334,9 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
                 "entity_uid": entity_uid,
                 "owner_uid": owner_uid,
                 "visibility": visibility.value,
+                "is_public": visibility is Visibility.PUBLIC,
+                "private_pipelines": Pipeline.private_values(),
+                "lock_token": uuid4().hex,
             },
         )
         if result.is_error:
@@ -561,16 +584,21 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
         preventing users from sharing to groups they have no relationship to.
         """
         result = await self.execute_query(
-            """
-            MATCH (entity:Entity {uid: $entity_uid})
-            MATCH (group:Group {uid: $group_uid})
+            f"""
+            MATCH (entity:Entity {{uid: $entity_uid}})
+            MATCH (group:Group {{uid: $group_uid}})
             WHERE coalesce(group.is_active, true) = true
-            OPTIONAL MATCH (owner:User {uid: $owner_uid})-[:MEMBER_OF]->(group)
+            OPTIONAL MATCH (owner:User {{uid: $owner_uid}})-[:MEMBER_OF]->(group)
               WHERE coalesce(owner.is_active, true) = true
-            OPTIONAL MATCH (owner2:User {uid: $owner_uid})-[:OWNS]->(group)
+            OPTIONAL MATCH (owner2:User {{uid: $owner_uid}})-[:OWNS]->(group)
               WHERE coalesce(owner2.is_active, true) = true
             WITH entity, group, owner, owner2
             WHERE owner IS NOT NULL OR owner2 IS NOT NULL
+            {lock_entry("entity")}
+            WITH entity, group
+            MATCH (locked:Entity {{uid: $entity_uid}})
+            WHERE NOT coalesce(locked.private, false)
+              AND NOT coalesce(locked.pipeline, '') IN $private_pipelines
             MERGE (entity)-[r:SHARED_WITH_GROUP]->(group)
               ON CREATE SET r.shared_at = datetime($shared_at),
                             r.share_version = $share_version
@@ -582,6 +610,8 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
                 "group_uid": group_uid,
                 "shared_at": shared_at,
                 "share_version": share_version,
+                "private_pipelines": Pipeline.private_values(),
+                "lock_token": uuid4().hex,
             },
         )
         if result.is_error:

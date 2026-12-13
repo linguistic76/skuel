@@ -95,6 +95,11 @@ class Pipeline(StrEnum):
             Pipeline.REFERENCE,
         )
 
+    @classmethod
+    def private_values(cls) -> list[str]:
+        """Stored pipeline values that may never be shared (ADR-088 §1)."""
+        return [p.value for p in cls if not p.allows_sharing()]
+
     def awaits_report(self) -> bool:
         """Whether an entry on this pipeline waits on someone else for its report.
 

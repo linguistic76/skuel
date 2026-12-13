@@ -12,8 +12,8 @@ Four acts, each with the review write it deadlocks against:
 =========  ===============  ====================================================================
 act        review write     the cycle
 =========  ===============  ====================================================================
-share      report           the share holds the entry's edge group, waits on the entry; the
-                            report holds the entry, waits on its edge group
+share      revision         the share holds the entry, waits on the teacher's edge group; the
+                            revision holds the teacher's edge group, waits on the entry
 unshare    revision         the unshare holds the teacher's edge group (shared), waits on the
                             entry's; the revision holds the entry's, waits on the teacher's
 delete     report           the delete holds the entry's edge group, waits on the entry; the
@@ -166,9 +166,9 @@ class _Case:
 CASES = {
     "share": _Case(
         "share",
-        "report",
+        "revision",
         "MERGE (recipient)-[r:SHARES_WITH]",
-        "MATCH (e:Entity {uid: $entry}) SET e.`_held` = true REMOVE e.`_held`",
+        "MATCH (t:User {uid: $teacher}) MERGE (t)-[r:HELD_BY_TEST]->(t) DELETE r",
     ),
     "unshare": _Case(
         "unshare",
@@ -439,7 +439,12 @@ async def _killed(w: World, case: _Case, student: str) -> _Run:
     with capture_logs() as logs:
         async with (
             events.recording(),
-            holder.holding(case.wait_on, entry=entry, student=CAST.uids[student]),
+            holder.holding(
+                case.wait_on,
+                entry=entry,
+                student=CAST.uids[student],
+                teacher=CAST.uids["T"],
+            ),
             holder.writer_statement_runs_here(),
         ):
             act = asyncio.create_task(_acts(w, student, teacher)[case.act](entry))
@@ -470,7 +475,7 @@ def _assert_the_control_landed(case: _Case, control: _Run) -> None:
         assert holds["revisions"] == 1, holds
         assert events["UserEntryRevisionRequested"] == 1, events
     if case.act == "share":
-        assert holds["reports"] == ["approved"], holds
+        assert holds["reports"] == ["needs_revision"], holds
         assert holds["shares"] == 1 and events["EntryShared"] == 1, (holds, events)
     elif case.act == "unshare":
         assert holds["shares"] == 0, holds

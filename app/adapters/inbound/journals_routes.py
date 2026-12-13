@@ -386,15 +386,16 @@ def create_journals_routes(
         """Load the user behind the per-user AI gate (ADR-043) — ``None`` = denied.
 
         REGISTERED signups resolve to effective CORE even on a FULL system, so
-        they must never reach ``run_discussion``/``run_follow_up``/the upload
-        pipeline — each call spends OpenAI/Deepgram money. Fail-secure: a
-        missing tier or a failed user lookup means the gate cannot be
-        evaluated, so deny rather than allow (mirrors ``askesis_ui.py``).
+        they must never reach ``run_discussion``, ``run_follow_up``, the upload
+        pipeline, or ``stage1``-``stage3`` — each call spends OpenAI/Deepgram
+        money. Fail-secure: a missing tier or a failed user lookup means the
+        gate cannot be evaluated, so deny rather than allow (mirrors
+        ``askesis_ui.py``).
 
         The daily LLM quota is deliberately NOT checked here: this gate runs
         before request validation, and a rejected request must never burn a
-        unit (Codex #800 P2). Each route checks ``llm_quota_allowed``
-        immediately before its money-spending service call instead.
+        unit. Each route checks ``llm_quota_allowed`` immediately before its
+        money-spending service call instead.
 
         Returns the loaded ``User`` so ONE lookup serves both this gate and any
         FOUNDER entitlement check on the same request — callers read
@@ -410,6 +411,21 @@ def create_journals_routes(
         if not get_user_intelligence_tier(intelligence_tier, user_result.value.role).ai_enabled:
             return None
         return user_result.value
+
+    async def _require_ai_founder(user_uid: UserUID) -> FT | None:
+        """Enforce the per-user AI subscription gate and FOUNDER tier in one lookup.
+
+        Returns an ``ErrorFragment`` on denial, or ``None`` when the caller passes
+        both gates.
+        """
+        from ui.journals import ErrorFragment
+
+        gated_user = await _load_ai_gated_user(user_uid)
+        if gated_user is None:
+            return ErrorFragment(AI_SUBSCRIPTION_MESSAGE)
+        if not gated_user.journal_tier.is_founder():
+            return ErrorFragment("Founder workflow is not available for your account.")
+        return None
 
     async def _resolve_founder(user_uid: UserUID) -> bool:
         """THE FOUNDER-tier gate for journals entitlements (fail-closed).
@@ -968,7 +984,7 @@ def create_journals_routes(
         if user_entry_service is None:
             return Response("Service unavailable", status_code=503)
         ensured = await user_entry_service.ensure_periodic_note(
-            user_uid, "weekly", f"{year}-W{week:02d}", f"Weekly Note: W{week}, {year}"
+            user_uid, "weekly", f"{year:04d}-W{week:02d}", f"Weekly Note: W{week}, {year}"
         )
         if ensured.is_error:
             return Response("Error loading note", status_code=500)
@@ -981,7 +997,7 @@ def create_journals_routes(
             return Response("Service unavailable", status_code=503)
         month_name = date(year, month, 1).strftime("%B")
         ensured = await user_entry_service.ensure_periodic_note(
-            user_uid, "monthly", f"{year}-{month:02d}", f"Monthly Note: {month_name} {year}"
+            user_uid, "monthly", f"{year:04d}-{month:02d}", f"Monthly Note: {month_name} {year}"
         )
         if ensured.is_error:
             return Response("Error loading note", status_code=500)
@@ -998,7 +1014,7 @@ def create_journals_routes(
         if not 1 <= quarter <= 4:
             quarter = (today_in(current_zone()).month - 1) // 3 + 1
         ensured = await user_entry_service.ensure_periodic_note(
-            user_uid, "quarterly", f"{year}-Q{quarter}", f"Quarterly Note: Q{quarter} {year}"
+            user_uid, "quarterly", f"{year:04d}-Q{quarter}", f"Quarterly Note: Q{quarter} {year}"
         )
         if ensured.is_error:
             return Response("Error loading note", status_code=500)
@@ -1610,16 +1626,17 @@ def create_journals_routes(
 
         user_uid = require_authenticated_user(request)
 
-        if not raw_entry or not raw_entry.strip():
-            return ErrorFragment("Please write something before proceeding.")
-
         if journal_service is None:
             return ErrorFragment("Journal AI features are not available (CORE tier).")
 
-        if not await _resolve_founder(user_uid):
-            return ErrorFragment("Founder workflow is not available for your account.")
+        denial = await _require_ai_founder(user_uid)
+        if denial is not None:
+            return denial
 
-        # Daily LLM quota — after validation + founder gate, immediately
+        if not raw_entry or not raw_entry.strip():
+            return ErrorFragment("Please write something before proceeding.")
+
+        # Daily LLM quota — after validation + AI/founder gate, immediately
         # before the paid stage call.
         if not llm_quota_allowed(user_uid):
             return ErrorFragment(LLM_QUOTA_MESSAGE)
@@ -1661,10 +1678,11 @@ def create_journals_routes(
         if journal_service is None:
             return ErrorFragment("Journal AI features are not available (CORE tier).")
 
-        if not await _resolve_founder(user_uid):
-            return ErrorFragment("Founder workflow is not available for your account.")
+        denial = await _require_ai_founder(user_uid)
+        if denial is not None:
+            return denial
 
-        # Daily LLM quota — after the founder gate, immediately before the
+        # Daily LLM quota — after the AI/founder gate, immediately before the
         # paid stage call.
         if not llm_quota_allowed(user_uid):
             return ErrorFragment(LLM_QUOTA_MESSAGE)
@@ -1715,10 +1733,11 @@ def create_journals_routes(
         if journal_service is None:
             return ErrorFragment("Journal AI features are not available (CORE tier).")
 
-        if not await _resolve_founder(user_uid):
-            return ErrorFragment("Founder workflow is not available for your account.")
+        denial = await _require_ai_founder(user_uid)
+        if denial is not None:
+            return denial
 
-        # Daily LLM quota — after the founder gate, immediately before the
+        # Daily LLM quota — after the AI/founder gate, immediately before the
         # paid stage call.
         if not llm_quota_allowed(user_uid):
             return ErrorFragment(LLM_QUOTA_MESSAGE)

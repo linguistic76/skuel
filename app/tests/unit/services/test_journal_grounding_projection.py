@@ -16,12 +16,16 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from core.constants import QueryLimit
+from core.models.enums.entity_enums import EntityStatus
 from core.models.goal.goal import Goal
 from core.models.habit.habit import Habit
 from core.models.task.task import Task
 from core.services.journal.grounding_projection import (
     JOURNAL_GROUNDING_FIELDS,
+    OPEN_TASK_STATUSES,
     render_journal_grounding,
+    render_journal_grounding_fallback,
 )
 from core.services.journal.journal_service import JournalService
 from core.services.user.unified_user_context import UserContext
@@ -30,16 +34,33 @@ from core.utils.result_simplified import Errors, Result
 _USER = "user_mike"
 
 
-def _goal(uid: str, title: str, progress: float = 0.0) -> Goal:
-    return Goal(uid=uid, title=title, user_uid=_USER, progress_percentage=progress)
+def _goal(
+    uid: str,
+    title: str,
+    progress: float = 0.0,
+    *,
+    status: EntityStatus = EntityStatus.ACTIVE,
+) -> Goal:
+    return Goal(uid=uid, title=title, user_uid=_USER, progress_percentage=progress, status=status)
 
 
-def _task(uid: str, title: str) -> Task:
-    return Task(uid=uid, title=title, user_uid=_USER)
+def _task(
+    uid: str,
+    title: str,
+    *,
+    status: EntityStatus = EntityStatus.ACTIVE,
+) -> Task:
+    return Task(uid=uid, title=title, user_uid=_USER, status=status)
 
 
-def _habit(uid: str, title: str, streak: int = 0) -> Habit:
-    return Habit(uid=uid, title=title, user_uid=_USER, current_streak=streak)
+def _habit(
+    uid: str,
+    title: str,
+    streak: int = 0,
+    *,
+    status: EntityStatus = EntityStatus.ACTIVE,
+) -> Habit:
+    return Habit(uid=uid, title=title, user_uid=_USER, current_streak=streak, status=status)
 
 
 def _context(**overrides) -> UserContext:
@@ -109,13 +130,44 @@ class TestRenderJournalGrounding:
         lines = render_journal_grounding(context, goals=goals, tasks=[], habits=[])
         assert "Active goals: The live one" in lines
 
-    def test_join_skew_falls_back_to_fetch_order(self):
-        # Relevant UIDs exist but none matched the fetch (skew) — never ground
-        # below the plain title digest.
-        context = _context(active_goal_uids=["g_gone"])
-        goals = [_goal("g1", "Still visible")]
-        lines = render_journal_grounding(context, goals=goals, tasks=[], habits=[])
+    def test_join_skew_falls_back_to_active_items_only(self):
+        # Relevant UIDs exist but none matched the fetch (skew) — fall back to
+        # status-filtered fetch order, never reviving completed/archived items.
+        context = _context(
+            active_goal_uids=["g_gone"], active_task_uids=["t_gone"], active_habit_uids=["h_gone"]
+        )
+        goals = [
+            _goal("g_done", "Completed long ago", status=EntityStatus.COMPLETED),
+            _goal("g_draft", "Unstarted draft", status=EntityStatus.DRAFT),
+            _goal("g1", "Still visible", status=EntityStatus.ACTIVE),
+        ]
+        tasks = [
+            _task("t_done", "Old task", status=EntityStatus.COMPLETED),
+            _task("t_paused", "Paused task", status=EntityStatus.PAUSED),
+            _task("t1", "Open task", status=EntityStatus.BLOCKED),
+        ]
+        habits = [
+            _habit("h_paused", "Paused habit", status=EntityStatus.PAUSED),
+            _habit("h1", "Live habit", status=EntityStatus.ACTIVE),
+        ]
+        lines = render_journal_grounding(context, goals=goals, tasks=tasks, habits=habits)
         assert "Active goals: Still visible" in lines
+        assert "Current tasks: Open task" in lines
+        assert "Active habits: Live habit" in lines
+
+    def test_join_skew_with_only_inactive_items_omits_sections(self):
+        context = _context(
+            active_goal_uids=["g_gone"], active_task_uids=["t_gone"], active_habit_uids=["h_gone"]
+        )
+        lines = render_journal_grounding(
+            context,
+            goals=[_goal("g_done", "Done", status=EntityStatus.COMPLETED)],
+            tasks=[_task("t_done", "Done", status=EntityStatus.ARCHIVED)],
+            habits=[_habit("h_paused", "Paused", status=EntityStatus.PAUSED)],
+        )
+        assert not any(line.startswith("Active goals:") for line in lines)
+        assert not any(line.startswith("Current tasks:") for line in lines)
+        assert not any(line.startswith("Active habits:") for line in lines)
 
     def test_genuinely_empty_active_list_omits_the_section(self):
         # No active goals is real signal — completed/archived fetches must not
@@ -199,39 +251,141 @@ def _domain_service(method_name: str, entities: list) -> MagicMock:
     return service
 
 
-def _make_service(context_builder=None, user_entry=None) -> JournalService:
+def _make_service(
+    context_builder=None,
+    user_entry=None,
+    *,
+    goals: list[Goal] | None = None,
+    tasks: list[Task] | None = None,
+    habits: list[Habit] | None = None,
+    goals_service: MagicMock | None = None,
+    tasks_service: MagicMock | None = None,
+    habits_service: MagicMock | None = None,
+) -> JournalService:
     if user_entry is None:
         user_entry = MagicMock()
         user_entry.get_vault_notes_for_context = AsyncMock(return_value=Result.ok([]))
     return JournalService(
         llm_caller=MagicMock(),
         user_entry_service=user_entry,
-        goals_service=_domain_service("get_user_goals", [_goal("g1", "Learn Spanish")]),
-        tasks_service=_domain_service("get_user_tasks", [_task("t1", "Fix bug")]),
-        habits_service=_domain_service("get_user_habits", [_habit("h1", "Meditation")]),
+        goals_service=goals_service
+        or _domain_service(
+            "get_active",
+            [_goal("g1", "Learn Spanish")] if goals is None else goals,
+        ),
+        tasks_service=tasks_service
+        or _domain_service(
+            "get_active",
+            [_task("t1", "Fix bug")] if tasks is None else tasks,
+        ),
+        habits_service=habits_service
+        or _domain_service(
+            "get_active",
+            [_habit("h1", "Meditation")] if habits is None else habits,
+        ),
         dsl_bridge=None,
         canon_retrieval_service=None,
         context_builder=context_builder,
     )
 
 
+class TestFallbackStatusRules:
+    def test_open_task_statuses_match_user_context_query_params(self):
+        from adapters.persistence.neo4j.user_context_queries import STATUS_PARAMS
+
+        assert {s.value for s in OPEN_TASK_STATUSES} == set(STATUS_PARAMS["open_task_statuses"])
+
+    def test_fallback_excludes_non_active_goals_tasks_and_habits(self):
+        goals = [
+            _goal("g_done", "Completed Goal", status=EntityStatus.COMPLETED),
+            _goal("g_cancel", "Cancelled Goal", status=EntityStatus.CANCELLED),
+            _goal("g_arch", "Archived Goal", status=EntityStatus.ARCHIVED),
+            _goal("g_fail", "Failed Goal", status=EntityStatus.FAILED),
+            _goal("g_pause", "Paused Goal", status=EntityStatus.PAUSED),
+            _goal("g_draft", "Draft Goal", status=EntityStatus.DRAFT),
+            _goal("g_live", "Active Goal", status=EntityStatus.ACTIVE),
+        ]
+        tasks = [
+            _task("t_done", "Done Task", status=EntityStatus.COMPLETED),
+            _task("t_arch", "Archived Task", status=EntityStatus.ARCHIVED),
+            _task("t_pause", "Paused Task", status=EntityStatus.PAUSED),
+            _task("t_post", "Postponed Task", status=EntityStatus.POSTPONED),
+            _task("t_draft", "Draft Task", status=EntityStatus.DRAFT),
+            _task("t_sched", "Scheduled Task", status=EntityStatus.SCHEDULED),
+            _task("t_act", "Active Task", status=EntityStatus.ACTIVE),
+            _task("t_blk", "Blocked Task", status=EntityStatus.BLOCKED),
+        ]
+        habits = [
+            _habit("h_done", "Done Habit", status=EntityStatus.COMPLETED),
+            _habit("h_pause", "Paused Habit", status=EntityStatus.PAUSED),
+            _habit("h_arch", "Archived Habit", status=EntityStatus.ARCHIVED),
+            _habit("h_live", "Live Habit", status=EntityStatus.ACTIVE),
+        ]
+
+        lines = render_journal_grounding_fallback(goals=goals, tasks=tasks, habits=habits)
+
+        assert lines == [
+            "Active goals: Active Goal",
+            "Current tasks: Draft Task, Scheduled Task, Active Task, Blocked Task",
+            "Active habits: Live Habit",
+        ]
+
+    def test_fallback_omits_lines_when_all_items_are_inactive(self):
+        lines = render_journal_grounding_fallback(
+            goals=[_goal("g1", "Old Goal", status=EntityStatus.COMPLETED)],
+            tasks=[_task("t1", "Old Task", status=EntityStatus.CANCELLED)],
+            habits=[_habit("h1", "Paused Habit", status=EntityStatus.PAUSED)],
+        )
+        assert lines == []
+
+
 class TestGroundingDegradation:
     @pytest.mark.asyncio
     async def test_no_builder_falls_back_to_title_digest(self):
-        service = _make_service(context_builder=None)
+        goals_svc = _domain_service("get_active", [_goal("g1", "Learn Spanish")])
+        tasks_svc = _domain_service("get_active", [_task("t1", "Fix bug")])
+        habits_svc = _domain_service("get_active", [_habit("h1", "Meditation")])
+        service = _make_service(
+            context_builder=None,
+            goals_service=goals_svc,
+            tasks_service=tasks_svc,
+            habits_service=habits_svc,
+        )
         summary = await service._build_context_summary(_USER)
         assert summary == (
             "Active goals: Learn Spanish\nCurrent tasks: Fix bug\nActive habits: Meditation"
         )
+        goals_svc.get_active.assert_awaited_once_with(_USER, limit=QueryLimit.MAXIMUM)
+        tasks_svc.get_active.assert_awaited_once_with(_USER, limit=QueryLimit.MAXIMUM)
+        habits_svc.get_active.assert_awaited_once_with(_USER, limit=QueryLimit.MAXIMUM)
 
     @pytest.mark.asyncio
-    async def test_failed_build_falls_back_to_title_digest(self):
+    async def test_failed_build_falls_back_to_active_title_digest_only(self):
         builder = MagicMock()
         builder.build = AsyncMock(return_value=Result.fail(Errors.not_found("User", _USER)))
-        service = _make_service(context_builder=builder)
+        service = _make_service(
+            context_builder=builder,
+            goals=[
+                _goal("g_old", "Achieved Goal", status=EntityStatus.COMPLETED),
+                _goal("g_pause", "Paused Goal", status=EntityStatus.PAUSED),
+                _goal("g1", "Learn Spanish", status=EntityStatus.ACTIVE),
+            ],
+            tasks=[
+                _task("t_done", "Shipped Task", status=EntityStatus.COMPLETED),
+                _task("t1", "Fix bug", status=EntityStatus.ACTIVE),
+            ],
+            habits=[
+                _habit("h_pause", "Paused Habit", status=EntityStatus.PAUSED),
+                _habit("h1", "Meditation", status=EntityStatus.ACTIVE),
+            ],
+        )
         summary = await service._build_context_summary(_USER)
         assert "You are speaking with" not in summary
         assert "Active goals: Learn Spanish" in summary
+        assert "Achieved Goal" not in summary
+        assert "Paused Goal" not in summary
+        assert "Shipped Task" not in summary
+        assert "Paused Habit" not in summary
 
     @pytest.mark.asyncio
     async def test_built_context_renders_the_projection(self):
