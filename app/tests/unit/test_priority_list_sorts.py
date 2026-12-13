@@ -1,10 +1,11 @@
 """A list sorted by priority puts an item with no priority after LOW.
 
-Every priority sort reads one rank, ``priority_sort_order``: the Activity list pages'
-keys (``core/utils/entity_filters.py``), the facades' ``get_filtered_context`` keys,
-and the calendar's peak-energy bucket. The task page's priority sort is
-``get_task_urgency`` — within one priority the earlier due date first, an undated
-task last. Goals and choices share the rank, and their ties keep the order they had.
+Every priority sort reads one rank, ``priority_sort_order``: the Activity lists'
+declarations (``core/utils/activity_list_views.py`` — the list pages and the facades'
+``get_filtered_context`` read the same one) and the calendar's peak-energy bucket.
+The task list's priority sort is ``get_task_urgency`` — within one priority the
+earlier due date first, an undated task last. Goals and choices share the rank, and
+their ties keep the order they had.
 """
 
 from __future__ import annotations
@@ -18,10 +19,7 @@ from core.models.enums import Priority
 from core.models.goal.goal import Goal
 from core.models.task.task import Task
 from core.services.calendar_optimization_service import CalendarOptimizationService
-from core.services.choices_service import _apply_choice_sort
-from core.services.goals_service import _apply_goal_sort
-from core.services.tasks_service import _apply_task_sort
-from core.utils.entity_filters import filter_choices, filter_goals, filter_tasks
+from core.utils.activity_list_views import CHOICE_LIST_VIEW, GOAL_LIST_VIEW, TASK_LIST_VIEW
 
 USER = "user_test"
 EARLY = date(2026, 12, 1)
@@ -72,9 +70,9 @@ def _choices_with_none() -> list[Choice]:
     ]
 
 
-class TestTheListPages:
+class TestTheActivityLists:
     def test_tasks_no_priority_after_low(self) -> None:
-        ordered = filter_tasks(_tasks_with_none(), status_filter="all", sort_by="priority")
+        ordered = TASK_LIST_VIEW.select(_tasks_with_none(), group="all", sort_by="priority")
 
         assert _uids(ordered) == ["task_high", "task_medium", "task_low", "task_none"]
 
@@ -86,41 +84,24 @@ class TestTheListPages:
             _task("task_early", Priority.HIGH, EARLY),
         ]
 
-        ordered = filter_tasks(tasks, status_filter="all", sort_by="priority")
+        ordered = TASK_LIST_VIEW.select(tasks, group="all", sort_by="priority")
 
         assert _uids(ordered) == ["task_early", "task_late", "task_undated", "task_low_early"]
 
     def test_goals_no_priority_after_low(self) -> None:
-        ordered = filter_goals(_goals_with_none(), status_filter="all", sort_by="priority")
+        ordered = GOAL_LIST_VIEW.select(_goals_with_none(), group="all", sort_by="priority")
 
         assert _uids(ordered) == ["goal_high", "goal_medium", "goal_low", "goal_none"]
 
     def test_goals_tie_keeps_listed_order(self) -> None:
         goals = [_goal("goal_b", Priority.HIGH), _goal("goal_a", Priority.HIGH)]
 
-        ordered = filter_goals(goals, status_filter="all", sort_by="priority")
+        ordered = GOAL_LIST_VIEW.select(goals, group="all", sort_by="priority")
 
         assert _uids(ordered) == ["goal_b", "goal_a"]
 
     def test_choices_no_priority_after_low(self) -> None:
-        ordered = filter_choices(_choices_with_none(), status_filter="all", sort_by="priority")
-
-        assert _uids(ordered) == ["choice_high", "choice_medium", "choice_low", "choice_none"]
-
-
-class TestTheFacadeSorts:
-    def test_tasks_no_priority_after_low(self) -> None:
-        ordered = _apply_task_sort(_tasks_with_none(), "priority")
-
-        assert _uids(ordered) == ["task_high", "task_medium", "task_low", "task_none"]
-
-    def test_goals_no_priority_after_low(self) -> None:
-        ordered = _apply_goal_sort(_goals_with_none(), "priority")
-
-        assert _uids(ordered) == ["goal_high", "goal_medium", "goal_low", "goal_none"]
-
-    def test_choices_no_priority_after_low(self) -> None:
-        ordered = _apply_choice_sort(_choices_with_none(), "priority")
+        ordered = CHOICE_LIST_VIEW.select(_choices_with_none(), group="all", sort_by="priority")
 
         assert _uids(ordered) == ["choice_high", "choice_medium", "choice_low", "choice_none"]
 

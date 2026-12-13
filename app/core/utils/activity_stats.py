@@ -3,8 +3,11 @@
 Pure functions for aggregating statistics from lists of activity domain models
 (Tasks, Goals, Habits, Events, Choices, Principles). No I/O, no service calls.
 
-This module is THE single source of truth for activity domain stats. Two views
-exist over each computation:
+A stat that counts a group of the list — active, overdue, pending — is that group's
+count in the domain's ``ListView`` (``core/utils/activity_list_views.py``), the same
+declaration the list page's tabs read, so a tile and the tab it links to agree.
+
+Two views exist over each computation:
 
 * **Typed dataclass** (`compute_*_stats`) — used by UI view components that want
   attribute access and rich extras (e.g. ``GoalStats.wobbly_count``).
@@ -18,13 +21,17 @@ each metric.
 """
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.principle_enums import PrincipleStrength
-from core.utils.timestamp_helpers import today_in
-from core.utils.type_converters import get_enum_attr_str
-from core.utils.zone_context import current_zone
+from core.utils.activity_list_views import (
+    CHOICE_LIST_VIEW,
+    EVENT_LIST_VIEW,
+    GOAL_LIST_VIEW,
+    HABIT_LIST_VIEW,
+    PRINCIPLE_LIST_VIEW,
+    TASK_LIST_VIEW,
+)
 
 if TYPE_CHECKING:
     from core.models.choice.choice import Choice
@@ -53,21 +60,14 @@ class TaskStats:
 def compute_task_stats(tasks: list[Task]) -> TaskStats:
     """Compute aggregate stats from a list of Task domain models.
 
-    Semantics:
-        active = total - completed (everything not in COMPLETED state)
-        overdue = past due_date and not completed
+    ``active``, ``completed`` and ``overdue`` are the task list's groups of those
+    names: each counts what its tab lists.
     """
-    today = today_in(current_zone())
-    total = len(tasks)
-    completed = sum(1 for t in tasks if t.status == EntityStatus.COMPLETED)
-    overdue = sum(
-        1 for t in tasks if t.due_date and t.due_date < today and t.status != EntityStatus.COMPLETED
-    )
     return TaskStats(
-        total=total,
-        active=total - completed,
-        completed=completed,
-        overdue=overdue,
+        total=len(tasks),
+        active=TASK_LIST_VIEW.count(tasks, "active"),
+        completed=TASK_LIST_VIEW.count(tasks, "completed"),
+        overdue=TASK_LIST_VIEW.count(tasks, "overdue"),
     )
 
 
@@ -105,41 +105,23 @@ class GoalStats:
         return ", ".join(parts) if parts else None
 
 
-_GOAL_TERMINAL_STATUSES = (
-    EntityStatus.COMPLETED,
-    EntityStatus.CANCELLED,
-    EntityStatus.ARCHIVED,
-)
-
-
 def compute_goal_stats(goals: list[Goal]) -> GoalStats:
     """Compute aggregate stats from a list of Goal domain models.
 
-    Semantics:
-        active = status not in (COMPLETED, CANCELLED, ARCHIVED)
-        completed = status == COMPLETED
-        on_track / overdue / behind use the Goal model's own predicates.
+    ``active``, ``completed``, ``on_track`` and ``wobbly_count`` are the goal list's
+    groups of those names. The wobbly goals divide in two: the overdue ones and the
+    rest, which are behind.
     """
-    total = len(goals)
-    active = sum(
-        1 for g in goals if get_enum_attr_str(g, "status", "active") not in _GOAL_TERMINAL_STATUSES
-    )
-    completed = sum(
-        1 for g in goals if get_enum_attr_str(g, "status", "active") == EntityStatus.COMPLETED
-    )
-    on_track = sum(1 for g in goals if g.is_on_track() and not g.is_completed)
-    overdue_count = sum(1 for g in goals if g.is_overdue())
-    behind_count = sum(
-        1 for g in goals if not g.is_on_track() and not g.is_completed and not g.is_overdue()
-    )
+    wobbly = GOAL_LIST_VIEW.members(goals, "wobbly")
+    overdue_count = sum(1 for g in wobbly if g.is_overdue())
     return GoalStats(
-        total=total,
-        active=active,
-        completed=completed,
-        on_track=on_track,
-        wobbly_count=overdue_count + behind_count,
+        total=len(goals),
+        active=GOAL_LIST_VIEW.count(goals, "active"),
+        completed=GOAL_LIST_VIEW.count(goals, "completed"),
+        on_track=GOAL_LIST_VIEW.count(goals, "on_track"),
+        wobbly_count=len(wobbly),
         overdue_count=overdue_count,
-        behind_count=behind_count,
+        behind_count=len(wobbly) - overdue_count,
     )
 
 
@@ -166,23 +148,18 @@ class HabitStats:
 def compute_habit_stats(habits: list[Habit]) -> HabitStats:
     """Compute aggregate stats from a list of Habit domain models.
 
-    Semantics:
-        active = status == ACTIVE (strict)
-        streaks = count of habits with current_streak > 0
-        avg_streak = mean current_streak across habits with streak > 0
+    ``active`` and ``keystone_count`` are the habit list's groups (``active``,
+    ``keystone``). ``streaks`` counts the habits with a streak running;
+    ``avg_streak`` is the mean streak across those.
     """
-    total = len(habits)
-    active = sum(1 for h in habits if h.status == EntityStatus.ACTIVE)
-    streak_values = [h.current_streak for h in habits if getattr(h, "current_streak", 0) > 0]
+    streak_values = [h.current_streak for h in habits if (h.current_streak or 0) > 0]
     streaks = len(streak_values)
-    avg_streak = sum(streak_values) / streaks if streaks else 0.0
-    keystone_count = sum(1 for h in habits if h.is_identity_habit)  # keystone = identity habit
     return HabitStats(
-        total=total,
-        active=active,
+        total=len(habits),
+        active=HABIT_LIST_VIEW.count(habits, "active"),
         streaks=streaks,
-        avg_streak=avg_streak,
-        keystone_count=keystone_count,
+        avg_streak=sum(streak_values) / streaks if streaks else 0.0,
+        keystone_count=HABIT_LIST_VIEW.count(habits, "keystone"),
     )
 
 
@@ -193,39 +170,31 @@ def compute_habit_stats(habits: list[Habit]) -> HabitStats:
 
 @dataclass(frozen=True)
 class EventStats:
-    """Aggregated stats for a list of Event entities."""
+    """Aggregated stats for a list of Event entities.
+
+    Each count but ``total`` is the event list's group of that name. ``active`` is
+    the cross-domain contract's open count — an event neither completed, cancelled
+    nor archived, whatever its date; the page's tiles show ``upcoming``, ``today``
+    and ``completed``.
+    """
 
     total: int
     active: int
     scheduled: int
     today: int
-
-
-_EVENT_TERMINAL_STATUSES = frozenset({"completed", "cancelled", "archived"})
+    upcoming: int
+    completed: int
 
 
 def compute_event_stats(events: list[Event]) -> EventStats:
-    """Compute aggregate stats from a list of Event domain models.
-
-    Semantics:
-        active = status not in (completed, cancelled, archived)
-        scheduled = status == "scheduled"
-        today = event_date == today
-    """
-    today = today_in(current_zone())
-    total = len(events)
-    active = sum(
-        1
-        for e in events
-        if get_enum_attr_str(e, "status", "scheduled") not in _EVENT_TERMINAL_STATUSES
-    )
-    scheduled = sum(1 for e in events if get_enum_attr_str(e, "status", "scheduled") == "scheduled")
-    today_count = sum(1 for e in events if getattr(e, "event_date", None) == today)
+    """Compute aggregate stats from a list of Event domain models."""
     return EventStats(
-        total=total,
-        active=active,
-        scheduled=scheduled,
-        today=today_count,
+        total=len(events),
+        active=EVENT_LIST_VIEW.count(events, "active"),
+        scheduled=EVENT_LIST_VIEW.count(events, "scheduled"),
+        today=EVENT_LIST_VIEW.count(events, "today"),
+        upcoming=EVENT_LIST_VIEW.count(events, "upcoming"),
+        completed=EVENT_LIST_VIEW.count(events, "completed"),
     )
 
 
@@ -253,14 +222,12 @@ class ChoiceStats:
 
 def compute_choice_stats(choices: list[Choice]) -> ChoiceStats:
     """Compute aggregate stats from a list of Choice domain models."""
-    total = len(choices)
-    pending = sum(1 for c in choices if c.is_pending())
-    decided = sum(1 for c in choices if c.is_decided())
+    pending = CHOICE_LIST_VIEW.count(choices, "pending")
     return ChoiceStats(
-        total=total,
+        total=len(choices),
         active=pending,
         pending=pending,
-        decided=decided,
+        decided=CHOICE_LIST_VIEW.count(choices, "decided"),
     )
 
 
@@ -271,29 +238,23 @@ def compute_choice_stats(choices: list[Choice]) -> ChoiceStats:
 
 @dataclass(frozen=True)
 class PrincipleStats:
-    """Aggregated stats for a list of Principle entities."""
+    """Aggregated stats for a list of Principle entities.
+
+    ``core`` counts the principles held at CORE strength — what the list shows
+    under Strength: Core. ``active`` is the principle list's group of that name.
+    """
 
     total: int
     core: int
     active: int
 
 
-def _principle_strength_rank(p: Any) -> int:
-    """Numeric rank for PrincipleStrength values (CORE=5 ... EXPLORING=1)."""
-    return PrincipleStrength.from_value(getattr(p, "strength", PrincipleStrength.MODERATE)).rank()
-
-
 def compute_principle_stats(principles: list[Principle]) -> PrincipleStats:
-    """Compute aggregate stats from a list of Principle domain models.
-
-    Semantics:
-        core = strength rank >= 5 (i.e. PrincipleStrength.CORE)
-        active = is_active flag (defaults True if missing)
-    """
+    """Compute aggregate stats from a list of Principle domain models."""
     return PrincipleStats(
         total=len(principles),
-        core=sum(1 for p in principles if _principle_strength_rank(p) >= 5),
-        active=sum(1 for p in principles if getattr(p, "is_active", True)),
+        core=PRINCIPLE_LIST_VIEW.count_facet(principles, "strength", PrincipleStrength.CORE.value),
+        active=PRINCIPLE_LIST_VIEW.count(principles, "active"),
     )
 
 

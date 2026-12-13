@@ -24,6 +24,7 @@ from fasthtml.common import (
 
 from core.constants import SatisfactionScale
 from core.models.enums.principle_enums import AlignmentLevel
+from core.utils.activity_stats import compute_principle_stats
 from core.utils.palette import StrengthColor
 from ui.activities._shared import (
     ActivityList,
@@ -54,9 +55,6 @@ if TYPE_CHECKING:
     from core.models.principle.principle import Principle
     from core.ports.query_types import EntityConnection
 
-# Strength ordering: Core is strongest (0), Exploring is weakest (4)
-_STRENGTH_ORDER = {"core": 0, "strong": 1, "moderate": 2, "developing": 3, "exploring": 4}
-
 _ALIGNMENT_COLORS = {
     "flourishing": "text-success",
     "aligned": "text-success",
@@ -71,15 +69,7 @@ _ALIGNMENT_COLORS = {
 
 def PrincipleStatsBar(principles: list[Principle]) -> FT:
     """Quick stats bar showing principle counts."""
-    total = len(principles)
-    core = sum(
-        1 for p in principles if p.strength and _STRENGTH_ORDER.get(p.strength.value, 5) <= 1
-    )
-    active = sum(
-        1
-        for p in principles
-        if p.is_active is None or p.is_active  # Default to active
-    )
+    s = compute_principle_stats(principles)
     well_aligned = sum(
         1
         for p in principles
@@ -88,14 +78,15 @@ def PrincipleStatsBar(principles: list[Principle]) -> FT:
     )
 
     stats = [
-        StatItem(label="Total", value=total, href="/principles?status=all"),
+        StatItem(label="Total", value=s.total, href="/principles?status=all"),
         StatItem(
             label="Core",
-            value=core,
-            color="primary" if core > 0 else None,
-            href="/principles?strength=core",
+            value=s.core,
+            color="primary" if s.core > 0 else None,
+            # Every principle held at CORE, active or not: the link asks for all of them.
+            href="/principles?status=all&strength=core",
         ),
-        StatItem(label="Active", value=active, color="success", href="/principles?status=active"),
+        StatItem(label="Active", value=s.active, color="success", href="/principles?status=active"),
         StatItem(
             label="Well-Aligned", value=well_aligned, color="success" if well_aligned > 0 else None
         ),

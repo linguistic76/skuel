@@ -115,7 +115,7 @@ from core.services.relationships import UnifiedRelationshipService
 
 ## Filtered List Query Method
 
-Eight facades (the 6 Activity facades + PS, LP; not Ku or Exercise) expose `get_filtered_context()` → `Result[ListContext]`, satisfying the `FilteredContextProvider` protocol. Uses shared `build_filtered_context()` skeleton. Stats always include `total` + `active` (BaseStats contract). Its one caller is daily planning's domain-health warnings; the Activity list pages use the UI factory's `get_all` + `filter_fn` instead.
+Eight facades (the 6 Activity facades + PS, LP; not Ku or Exercise) expose `get_filtered_context()` → `Result[ListContext]`, satisfying the `FilteredContextProvider` protocol. Uses shared `build_filtered_context()` skeleton. Stats always include `total` + `active` (BaseStats contract). Its one caller is daily planning's domain-health warnings; the Activity list pages fetch with the UI factory's `get_all` and select through the same `ListView` declaration the facade reads (`core/utils/activity_list_views.py`), so both answer in the same words.
 
 ```python
 result = await habits_service.get_filtered_context(user_uid)
@@ -127,19 +127,23 @@ habits, stats = result.value["entities"], result.value["stats"]
 # Principles/Goals/Habits metadata: ["metadata"]["categories"]
 ```
 
-| Service | Default sort | Default filter |
-|---------|-------------|----------------|
-| Habits | `streak` | `active` |
-| Tasks | `due_date` | `active` |
-| Goals | `target_date` | `active` |
-| Events | `start_time` | `scheduled` |
-| Choices | `deadline` | `pending` (matches no Choice status — see PATTERNS.md) |
-| Principles | `strength` | `all` |
-| PS/LP/Exercise | `title` | `all` |
+The defaults are the list page's (`{DOMAIN}_LIST_VIEW.default_group` / `.default_sort`):
 
-Module-level helpers: **Activity domain stats** (`compute_{domain}_stats` for 6 Activity Domains) live in `core/utils/activity_stats.py`, returning frozen dataclasses; facade wrappers project to dicts. Sort/filter configs stay in facade files: `_{DOMAIN}_SORT_CONFIG` + `_apply_{domain}_sort` (all 9, config-driven via `apply_entity_sort`), `_{DOMAIN}_FILTER_CONFIG` (Tasks, Goals, Habits, Events, Choices, PS; config-driven via `apply_entity_filter`), plus `_apply_task_secondary_filters` (Tasks), `_apply_principle_filters` (Principles multi-dimensional), `_compute_*_metadata` (Tasks/Principles/Goals/Habits). Generics in `core/utils/list_helpers.py`. **Cross-domain reads** go through `CrossDomainQueryService` (`core/services/cross_domain/`) — 9 methods, one backend query per call, returns frozen typed dataclasses. **UI-layer:** `ActivityList(items, domain, card_fn, connections_map)` in `ui/activities/_shared.py` — generic list renderer used by all 6 `{Domain}List` functions. `FILTER_CONFIGS: dict[str, FilterBarConfig]` in `ui/activities/filter_bar.py` — centralised filter bar configs for all 6 Activity Domains.
+| Service | Default sort | Default group | Other groups | Facets |
+|---------|-------------|---------------|--------------|--------|
+| Tasks | `priority` | `active` (active, draft, blocked) | `completed`, `overdue` | `priority`, `project`, `assignee`, `due` |
+| Goals | `target_date` | `active` | `completed`, `on_track`, `wobbly` | `category` |
+| Habits | `streak` | `active` | `paused`, `completed`, `keystone` | `category` |
+| Events | `date` | `upcoming` | `today`, `completed`, `scheduled`, `cancelled`, `active` | — |
+| Choices | `deadline` | `pending` (a Choice predicate, not a status — see PATTERNS.md) | `decided` | — |
+| Principles | `strength` | `active` | `archived` | `category`, `strength` |
+| PS / LP | `title` | `all` | PS: `published`, `draft`, `archived` | — |
 
-**Key files:** `core/services/filtered_context.py` (skeleton), `core/ports/filtered_context_protocols.py` (protocol), `core/ports/query_types.py` (ListContext + BaseStats)
+`all` is every item, on every list; a word that names no group narrows nothing.
+
+Module-level helpers: **Activity domain stats** (`compute_{domain}_stats` for 6 Activity Domains) live in `core/utils/activity_stats.py`, returning frozen dataclasses; facade wrappers project to dicts. Groups, facets and sort orders are one `ListView` per domain (`TASK_LIST_VIEW` … `PRINCIPLE_LIST_VIEW` in `core/utils/activity_list_views.py`; the generic is `core/utils/list_view.py`) — the stats count its groups, the list page and the facade select through it. PS and LP declare a private one in their facade file. Facade files keep `_compute_*_stats` wrappers and `_compute_*_metadata` (Tasks/Principles/Goals/Habits). **Cross-domain reads** go through `CrossDomainQueryService` (`core/services/cross_domain/`) — 9 methods, one backend query per call, returns frozen typed dataclasses. **UI-layer:** `ActivityList(items, domain, card_fn, connections_map)` in `ui/activities/_shared.py` — generic list renderer used by all 6 `{Domain}List` functions. `FILTER_CONFIGS: dict[str, FilterBarConfig]` in `ui/activities/filter_bar.py` — centralised filter bar configs for all 6 Activity Domains.
+
+**Key files:** `core/utils/activity_list_views.py` (the six declarations), `core/services/filtered_context.py` (skeleton), `core/ports/filtered_context_protocols.py` (protocol), `core/ports/query_types.py` (ListContext + BaseStats)
 
 **See:** `PATTERNS.md` → "Filtered List Queries" section
 

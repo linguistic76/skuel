@@ -184,8 +184,8 @@ omitted from forms — assign those via the detail-page relationship picker.
 - Returns `dict[str, list[EntityConnection]]` (`heading`, `rel_type`, `connected_uid`, `title`, `connected_type`, `inferred`, `confidence`), ordered by the page views; a far end is listed once under its view's heading, however many edges of the view reach it, and is `inferred` only when every one of those edges is (`coalesce(r.inferred, false)`, as the grounding removal door reads it). A connected entity is the entity owner's own or published shared content (`build_far_node_clause`) — another user's node, or a draft, is left out.
 - `tests/unit/test_activity_link_invariant.py` holds the rules: every end that reads a link between two Activities shows it, no edge is listed twice on a page, and no two views on one config share a heading (Rule 5).
 
-**Entity filtering** (`core/utils/entity_filters.py`):
-- `filter_tasks()`, `filter_goals()`, `filter_habits()`, `filter_events()`, `filter_choices()`, `filter_principles()` — pure functions applying status/category/priority filtering and sorting to domain model lists. Business rules (what "active" or "overdue" means) live here, not in UI views.
+**List declarations** (`core/utils/activity_list_views.py`):
+- `TASK_LIST_VIEW`, `GOAL_LIST_VIEW`, `HABIT_LIST_VIEW`, `EVENT_LIST_VIEW`, `CHOICE_LIST_VIEW`, `PRINCIPLE_LIST_VIEW` — one `ListView` per domain naming its groups (the Status tabs), facets (priority, category, strength, …) and sort orders. Business rules (what "active" or "overdue" means) live here, once: the list page selects through it (`select_page`), the stat tiles count its groups (`core/utils/activity_stats.py`), and the facade's `get_filtered_context()` reads the same declaration. A new tab or sort order is one entry here plus its option in `ui/activities/filter_bar.py`.
 
 **Shared UI utilities** (`ui/activities/_shared.py`):
 - `MetadataField(label, *value)` — label + value pair for detail page metadata grids. Variadic `*value` supports simple (`Span`), paragraph (`P`), list (`Ul`), and multi-element (stars + score) content. Used ~60 times across all 6 detail views.

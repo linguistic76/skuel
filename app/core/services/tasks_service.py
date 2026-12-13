@@ -16,12 +16,11 @@ Sub-Services:
 from __future__ import annotations
 
 import dataclasses
-from datetime import date, timedelta
+from datetime import date
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from core.models.type_hints import EntityUID, UserUID
-from core.utils.timestamp_helpers import today_in
-from core.utils.zone_context import current_zone
+from core.utils.activity_list_views import TASK_LIST_VIEW
 
 if TYPE_CHECKING:
     from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType
@@ -38,7 +37,7 @@ if TYPE_CHECKING:
 
 # Domain models
 from core.events import GoalContributionsChanged, TaskUpdated, publish_event
-from core.models.enums import EntityStatus, priority_sort_order
+from core.models.enums import EntityStatus
 from core.models.relationship_names import RelationshipName
 from core.models.sentinels import UNSET, Unset
 from core.models.task.task import Task
@@ -80,13 +79,7 @@ from core.services.tasks import (
 )
 from core.services.tasks._orchestration_mixin import _OrchestrationMixin
 from core.utils.activity_stats import compute_task_stats
-from core.utils.list_helpers import FilterConfig, SortConfig, apply_entity_filter, apply_entity_sort
 from core.utils.result_simplified import Result
-from core.utils.sort_functions import (
-    get_created_at_attr,
-    get_project_and_title,
-    get_task_due_date_sort_key,
-)
 
 if TYPE_CHECKING:
     from core.models.context_types import ContextualDependencies, ContextualTask
@@ -197,7 +190,7 @@ class TaskAnalyticsDashboard(TypedDict):
     analytics_status: AnalyticsStatus
 
 
-def _compute_task_stats(all_tasks: list[Any]) -> dict[str, int | float]:
+def _compute_task_stats(all_tasks: list[Task]) -> dict[str, int | float]:
     """Dict projection of TaskStats for the cross-domain ListContext contract."""
     s = compute_task_stats(all_tasks)
     return {
@@ -208,82 +201,12 @@ def _compute_task_stats(all_tasks: list[Any]) -> dict[str, int | float]:
     }
 
 
-def _compute_task_metadata(all_tasks: list[Any]) -> dict[str, Any]:
+def _compute_task_metadata(all_tasks: list[Task]) -> dict[str, Any]:
     """Compute task-specific metadata for UI dropdowns."""
     projects = sorted({t.project for t in all_tasks if t.project})
     assignees_set = {getattr(t, "assignee", None) for t in all_tasks}
     assignees_set.discard(None)
     return {"projects": list(projects), "assignees": sorted(assignees_set)}
-
-
-def _is_task_not_completed(e: Any) -> bool:
-    """Filter predicate: task is not completed."""
-    return e.status != EntityStatus.COMPLETED
-
-
-def _is_task_completed(e: Any) -> bool:
-    """Filter predicate: task is completed."""
-    return e.status == EntityStatus.COMPLETED
-
-
-_TASK_FILTER_CONFIG: FilterConfig = {
-    "active": _is_task_not_completed,
-    "completed": _is_task_completed,
-}
-
-
-def _apply_task_secondary_filters(
-    tasks: list[Any],
-    project: str | None = None,
-    assignee: str | None = None,
-    due_filter: str | None = None,
-) -> list[Any]:
-    """Apply secondary filter criteria (project, assignee, due date) to task list.
-
-    The status filter is applied beside it, through ``_TASK_FILTER_CONFIG``.
-    """
-    today = today_in(current_zone())
-
-    if project:
-        tasks = [t for t in tasks if t.project == project]
-
-    if assignee:
-        tasks = [t for t in tasks if getattr(t, "assignee", None) == assignee]
-
-    if due_filter == "today":
-        tasks = [t for t in tasks if t.due_date == today]
-    elif due_filter == "tomorrow":
-        tomorrow = today + timedelta(days=1)
-        tasks = [t for t in tasks if t.due_date == tomorrow]
-    elif due_filter == "week":
-        week_end = today + timedelta(days=7)
-        tasks = [t for t in tasks if t.due_date and t.due_date <= week_end]
-    elif due_filter == "overdue":
-        tasks = [
-            t
-            for t in tasks
-            if t.due_date and t.due_date < today and t.status != EntityStatus.COMPLETED
-        ]
-
-    return tasks
-
-
-def _get_task_priority_order(task: Task) -> int:
-    """Sort key for priority: HIGH, MEDIUM, LOW, then a task with no priority."""
-    return priority_sort_order(task.priority)
-
-
-_TASK_SORT_CONFIG: SortConfig = {
-    "due_date": (get_task_due_date_sort_key, False),
-    "priority": (_get_task_priority_order, False),
-    "created_at": (get_created_at_attr, True),
-    "project": (get_project_and_title, False),
-}
-
-
-def _apply_task_sort(tasks: list[Any], sort_by: str = "due_date") -> list[Any]:
-    """Sort tasks using declarative config."""
-    return apply_entity_sort(tasks, sort_by, _TASK_SORT_CONFIG, "due_date")
 
 
 class TasksService(
@@ -1221,23 +1144,21 @@ class TasksService(
         project: str | None = None,
         assignee: str | None = None,
         due_filter: str | None = None,
-        status_filter: str = "active",
-        sort_by: str = "due_date",
+        status_filter: str = TASK_LIST_VIEW.default_group,
+        sort_by: str = TASK_LIST_VIEW.default_sort,
     ) -> Result[ListContext]:
-        """Get filtered and sorted tasks with pre-filter stats in a single query."""
+        """Tasks as the task list page groups, narrows and orders them
+        (``TASK_LIST_VIEW``), with pre-filter stats, in a single read."""
 
-        async def fetch_all() -> Result[list[Any]]:
+        async def fetch_all() -> Result[list[Task]]:
             return await self.core.get_all_for_user(user_uid)
 
-        def apply_filters(all_tasks: list[Any]) -> list[Any]:
-            filtered = apply_entity_filter(all_tasks, status_filter, _TASK_FILTER_CONFIG)
-            return _apply_task_secondary_filters(filtered, project, assignee, due_filter)
-
         return await build_filtered_context(
-            fetch_all=fetch_all,
-            compute_stats=_compute_task_stats,
-            apply_filters=apply_filters,
-            apply_sort=_apply_task_sort,
+            fetch_all,
+            _compute_task_stats,
+            TASK_LIST_VIEW,
+            group=status_filter,
             sort_by=sort_by,
+            facets={"project": project, "assignee": assignee, "due": due_filter},
             compute_metadata=_compute_task_metadata,
         )

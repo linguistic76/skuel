@@ -54,16 +54,15 @@ from core.services.ps.ps_prerequisite_gate import PREREQUISITE_GATE_DEPTH
 from core.services.ps.ps_progress_service import PsProgressService
 from core.services.whole_set_read import find_all_by
 from core.utils.error_boundary import safe_event_handler
-from core.utils.list_helpers import (
-    FilterConfig,
-    SortConfig,
-    apply_entity_filter,
-    apply_entity_sort,
-    get_sequence_attr,
-)
+from core.utils.list_view import ALL, ListView
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
-from core.utils.sort_functions import get_created_at_attr, get_second_item, get_title_lower
+from core.utils.sort_functions import (
+    get_created_at_attr,
+    get_second_item,
+    get_sequence_attr,
+    get_title_lower,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -95,12 +94,12 @@ def _compute_ps_stats(all_steps: list[Any]) -> dict[str, int | float]:
     (``PublicationState``) — never ``status``, which is lifecycle and has no
     published value. ``active`` is the published count.
     """
-    published = sum(bool(_is_ps_published(s)) for s in all_steps)
+    published = _PS_LIST_VIEW.count(all_steps, "published")
     return {
         "total": len(all_steps),
         "active": published,
         "published": published,
-        "draft": sum(bool(_is_ps_draft(s)) for s in all_steps),
+        "draft": _PS_LIST_VIEW.count(all_steps, "draft"),
     }
 
 
@@ -116,22 +115,20 @@ def _is_ps_archived(step: Any) -> bool:
     return getattr(step, "status", None) == EntityStatus.ARCHIVED
 
 
-_PS_FILTER_CONFIG: FilterConfig = {
-    "published": _is_ps_published,
-    "draft": _is_ps_draft,
-    "archived": _is_ps_archived,
-}
-
-_PS_SORT_CONFIG: SortConfig = {
-    "title": (get_title_lower, False),
-    "sequence": (get_sequence_attr, False),
-    "created_at": (get_created_at_attr, True),
-}
-
-
-def _apply_ps_sort(steps: list[Any], sort_by: str) -> list[Any]:
-    """Sort path steps using declarative config."""
-    return apply_entity_sort(steps, sort_by, _PS_SORT_CONFIG, "title")
+_PS_LIST_VIEW: ListView[Any] = ListView(
+    groups={
+        "published": _is_ps_published,
+        "draft": _is_ps_draft,
+        "archived": _is_ps_archived,
+    },
+    sorts={
+        "title": (get_title_lower, False),
+        "sequence": (get_sequence_attr, False),
+        "created_at": (get_created_at_attr, True),
+    },
+    default_group=ALL,
+    default_sort="title",
+)
 
 
 class PsService:
@@ -1031,8 +1028,8 @@ class PsService:
         self,
         user_uid: UserUID,
         *,
-        status_filter: str = "all",
-        sort_by: str = "title",
+        status_filter: str = _PS_LIST_VIEW.default_group,
+        sort_by: str = _PS_LIST_VIEW.default_sort,
     ) -> Result[ListContext]:
         """Get filtered and sorted path steps with pre-filter stats."""
 
@@ -1042,13 +1039,10 @@ class PsService:
                 return Result.fail(result)
             return Result.ok(list(result.value))
 
-        def apply_filters(all_steps: list[Any]) -> list[Any]:
-            return apply_entity_filter(all_steps, status_filter, _PS_FILTER_CONFIG)
-
         return await build_filtered_context(
-            fetch_all=fetch_all,
-            compute_stats=_compute_ps_stats,
-            apply_filters=apply_filters,
-            apply_sort=_apply_ps_sort,
+            fetch_all,
+            _compute_ps_stats,
+            _PS_LIST_VIEW,
+            group=status_filter,
             sort_by=sort_by,
         )

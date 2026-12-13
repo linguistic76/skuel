@@ -30,7 +30,7 @@ from adapters.inbound.route_factories import refuse, refuse_not_found
 from core.models.enums.activity_enums import ConsistencyLevel
 from core.models.enums.neo_labels import NeoLabel
 from core.models.habit.habit_request import HabitCreateRequest, HabitUpdateRequest
-from core.utils.entity_filters import filter_habits
+from core.utils.activity_list_views import HABIT_LIST_VIEW
 from core.utils.logging import get_logger
 from ui.activities.filter_bar import FILTER_CONFIGS
 from ui.activities.habits_form import HabitCreateForm, HabitEditForm
@@ -71,13 +71,13 @@ def create_habits_ui_routes(
         domain_name="habits",
         domain_singular="habit",
         page_title="Habits",
-        filter_params=(("status", "active"), ("category", "all"), ("sort_by", "streak")),
+        list_view=HABIT_LIST_VIEW,
+        page_facets=("category",),
         get_all=habits_service.get_user_habits,
         # get_for_user, not verify_ownership: the same owner check, and the habit
         # comes back carrying its derived success_rate for the detail page.
         get_owned=habits_service.get_for_user,
         backend=connection_fetch_backend,
-        filter_fn=filter_habits,
         link_label=NeoLabel.HABIT,
         filter_config=FILTER_CONFIGS["habits"],
         list_component=HabitList,

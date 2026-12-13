@@ -7,7 +7,7 @@ Following clean code principle: no lambdas, only named functions.
 """
 
 from collections.abc import Callable, Mapping
-from datetime import datetime
+from datetime import date, datetime, time
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -19,6 +19,7 @@ from core.utils.timestamp_helpers import (
     as_utc,
     instant_key,
     instant_of,
+    today_in,
 )
 from core.utils.zone_context import current_zone
 
@@ -575,3 +576,33 @@ def get_principle_frequency_rank(item: tuple[str, int]) -> tuple[int, str]:
     """
     uid, count = item
     return (-count, uid)
+
+
+def get_sequence_attr(item: Any) -> int:
+    """Sort key: sequence attribute, defaulting to 0."""
+    return getattr(item, "sequence", 0) or 0
+
+
+def get_event_sort_datetime(event: Any) -> datetime:
+    """Sort key: combine event_date + start_time into a single datetime.
+
+    Handles both proper ``date``/``time`` objects and string representations.
+    """
+    event_date = getattr(event, "event_date", None) or today_in(current_zone())
+    if not isinstance(event_date, date) and getattr(event_date, "year", None) is not None:
+        event_date = date(event_date.year, event_date.month, event_date.day)
+    start_time_val = getattr(event, "start_time", None)
+    if start_time_val is None:
+        return datetime.combine(event_date, time(0, 0))
+    if not isinstance(start_time_val, time) and getattr(start_time_val, "hour", None) is not None:
+        start_time_val = time(
+            start_time_val.hour,
+            start_time_val.minute,
+            getattr(start_time_val, "second", 0) or 0,
+        )
+    elif isinstance(start_time_val, str):
+        try:
+            start_time_val = datetime.strptime(start_time_val, "%H:%M:%S").time()
+        except ValueError:
+            start_time_val = time(0, 0)
+    return datetime.combine(event_date, start_time_val)

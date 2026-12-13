@@ -18,8 +18,8 @@ from fasthtml.common import to_xml
 from core.models.choice.choice import Choice
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.services.choices_service import ChoicesService
+from core.utils.activity_list_views import CHOICE_LIST_VIEW
 from core.utils.activity_stats import compute_choice_stats
-from core.utils.entity_filters import filter_choices
 from core.utils.result_simplified import Result
 from ui.activities.choices_views import ChoiceStatsBar
 
@@ -95,9 +95,9 @@ def test_stats_count_by_the_models_predicates() -> None:
 def test_the_list_filter_selects_by_the_models_predicates() -> None:
     choices = _one_of_each()
 
-    assert {c.uid for c in filter_choices(choices, status_filter="pending")} == _PENDING_UIDS
-    assert {c.uid for c in filter_choices(choices, status_filter="decided")} == _DECIDED_UIDS
-    assert len(filter_choices(choices, status_filter="all")) == 8
+    assert {c.uid for c in CHOICE_LIST_VIEW.select(choices, group="pending")} == _PENDING_UIDS
+    assert {c.uid for c in CHOICE_LIST_VIEW.select(choices, group="decided")} == _DECIDED_UIDS
+    assert len(CHOICE_LIST_VIEW.select(choices, group="all")) == 8
 
 
 def test_the_stats_bar_shows_the_same_counts() -> None:

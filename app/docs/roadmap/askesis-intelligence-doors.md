@@ -1,6 +1,6 @@
 ---
 title: "Askesis Intelligence Doors — the Hub Methods' Second Door"
-updated: 2026-11-13
+updated: 2026-12-13
 status: "staged"
 registered: "2026-10-08 (F8 — the hub methods, realized)"
 ruled: "2026-10-08 — the founder: the Insights cards are the first door; the Askesis catalog entries are the staged second door"
@@ -62,7 +62,10 @@ beside the context's map. Its one caller, the daily plan, passes `status_filter=
 was built for the Activity list pages, which moved to the CRUD factory within a week, so an
 improved means replaced that half — and it stays, by ruling, as the typed, vetted per-domain
 read a tool-selection entry would call ("my overdue tasks by due date"). Ruled 2026-10-08 (Q7):
-*"keep"*. Registered `_ZOOM_LENS_FILTER_HALF`, blocked by this heading. The PS stats read
+*"keep"*. Registered `_ZOOM_LENS_FILTER_HALF`, blocked by this heading. The six Activity lenses
+select through the `ListView` their list page reads (`core/utils/activity_list_views.py`), so
+"my active tasks" asked here is the page's Active tab, and the `active` the stats count is that
+tab's length — a tool-selection entry inherits the page's vocabulary. The PS stats read
 beside it (`_compute_ps_stats`) counts `publication_state`, the authoring gate, not `status`.
 
 ## Method 2 waits on something else

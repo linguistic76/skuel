@@ -27,7 +27,7 @@ from adapters.inbound.form_helpers import parse_form_body
 from adapters.inbound.route_factories import refuse
 from core.models.choice.choice_request import ChoiceCreateRequest, ChoiceUpdateRequest
 from core.models.enums.neo_labels import NeoLabel
-from core.utils.entity_filters import filter_choices
+from core.utils.activity_list_views import CHOICE_LIST_VIEW
 from core.utils.logging import get_logger
 from ui.activities.choices_form import ChoiceCreateForm, ChoiceEditForm
 from ui.activities.choices_views import ChoiceDetailView, ChoiceList, ChoiceStatsBar
@@ -58,11 +58,10 @@ def create_choices_ui_routes(
         domain_name="choices",
         domain_singular="choice",
         page_title="Choices",
-        filter_params=(("status", "pending"), ("sort_by", "deadline")),
+        list_view=CHOICE_LIST_VIEW,
         get_all=choices_service.get_user_choices,
         get_owned=choices_service.verify_ownership,
         backend=connection_fetch_backend,
-        filter_fn=filter_choices,
         link_label=NeoLabel.CHOICE,
         filter_config=FILTER_CONFIGS["choices"],
         list_component=ChoiceList,

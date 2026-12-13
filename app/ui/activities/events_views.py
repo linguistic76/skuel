@@ -18,6 +18,7 @@ from fasthtml.common import (
 )
 
 from core.models.relationship_names import RelationshipName
+from core.utils.activity_stats import compute_event_stats
 from ui.activities._shared import (
     ActivityList,
     ConnectionRows,
@@ -48,22 +49,20 @@ if TYPE_CHECKING:
 
 def EventStatsBar(events: list[Event]) -> FT:
     """Quick stats bar showing event counts."""
-    total = len(events)
-    upcoming = sum(1 for e in events if e.is_upcoming())
-    today = sum(1 for e in events if e.is_today())
-    completed = sum(1 for e in events if e.status and e.status.value == "completed")
-
+    s = compute_event_stats(events)
     stats = [
-        StatItem(label="Total", value=total, href="/events?status=all"),
-        StatItem(label="Upcoming", value=upcoming, color="primary", href="/events?status=upcoming"),
+        StatItem(label="Total", value=s.total, href="/events?status=all"),
+        StatItem(
+            label="Upcoming", value=s.upcoming, color="primary", href="/events?status=upcoming"
+        ),
         StatItem(
             label="Today",
-            value=today,
-            color="warning" if today > 0 else None,
+            value=s.today,
+            color="warning" if s.today > 0 else None,
             href="/events?status=today",
         ),
         StatItem(
-            label="Completed", value=completed, color="success", href="/events?status=completed"
+            label="Completed", value=s.completed, color="success", href="/events?status=completed"
         ),
     ]
     return StatsGrid(stats, cols=4)

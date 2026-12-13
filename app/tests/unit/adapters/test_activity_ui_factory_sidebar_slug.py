@@ -18,6 +18,7 @@ from starlette.testclient import TestClient
 
 from adapters.inbound.activity_ui_factory import ActivityUIConfig, create_activity_ui_routes
 from core.models.enums.neo_labels import NeoLabel
+from core.utils.list_view import ALL, ListView
 from core.utils.result_simplified import Result
 from ui.activities.filter_bar import FilterBarConfig
 
@@ -32,8 +33,13 @@ def _fake_authenticated_user(request: object) -> str:
     return "user_test"
 
 
-def _keep_all(items: list[_Item], status: str) -> list[_Item]:
-    return list(items)
+def _by_uid(item: _Item) -> str:
+    return item.uid
+
+
+_LIST_VIEW: ListView[_Item] = ListView(
+    groups={}, sorts={"uid": (_by_uid, False)}, default_group=ALL, default_sort="uid"
+)
 
 
 def _list_component(filtered: list[_Item], connections_map: dict[str, Any]) -> FT:
@@ -76,11 +82,10 @@ def _client(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, list[str]]:
         domain_name="events",
         domain_singular="event",
         page_title="Events",
-        filter_params=(("status", "upcoming"),),
+        list_view=_LIST_VIEW,
         get_all=get_all,
         get_owned=get_owned,
         backend=backend,
-        filter_fn=_keep_all,
         link_label=NeoLabel.TASK,
         filter_config=FilterBarConfig(
             fragment_url="/events/list-fragment", list_target_id="event-list", filters=[]

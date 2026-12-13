@@ -29,7 +29,7 @@ from adapters.inbound.route_factories import refuse
 from core.models.enums.neo_labels import NeoLabel
 from core.models.event.event_request import EventCreateRequest, EventUpdateRequest
 from core.models.type_hints import UserUID
-from core.utils.entity_filters import filter_events
+from core.utils.activity_list_views import EVENT_LIST_VIEW
 from core.utils.logging import get_logger
 from ui.activities.events_form import EventCreateForm, EventEditForm
 from ui.activities.events_views import EventDetailView, EventList, EventStatsBar
@@ -65,11 +65,10 @@ def create_events_ui_routes(
         domain_name="events",
         domain_singular="event",
         page_title="Events",
-        filter_params=(("status", "upcoming"), ("sort_by", "date")),
+        list_view=EVENT_LIST_VIEW,
         get_all=events_service.get_user_events,
         get_owned=events_service.verify_ownership,
         backend=connection_fetch_backend,
-        filter_fn=filter_events,
         link_label=NeoLabel.EVENT,
         filter_config=FILTER_CONFIGS["events"],
         list_component=EventList,

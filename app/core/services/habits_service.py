@@ -75,16 +75,10 @@ from core.services.habits.habits_scheduling_service import DEFAULT_MAX_DAILY_LOA
 from core.services.infrastructure.graph_intelligence_service import GraphIntelligenceService
 from core.services.mixins import KnowledgeIntelligenceDelegationMixin
 from core.services.relationships import UnifiedRelationshipService
+from core.utils.activity_list_views import HABIT_LIST_VIEW
 from core.utils.activity_stats import compute_habit_stats
-from core.utils.list_helpers import FilterConfig, SortConfig, apply_entity_filter, apply_entity_sort
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
-from core.utils.sort_functions import (
-    get_created_at_attr,
-    get_current_streak,
-    get_name_lower,
-    get_recurrence_pattern,
-)
 
 if TYPE_CHECKING:
     from core.models.context_types import ContextualDependencies, ContextualHabit
@@ -103,51 +97,17 @@ if TYPE_CHECKING:
     from core.services.user import UserContext
 
 
-def _compute_habit_metadata(_all_habits: list[Any]) -> dict[str, Any]:
+def _compute_habit_metadata(_all_habits: list[Habit]) -> dict[str, Any]:
     """Compute habit metadata — categories from HabitCategory enum."""
     from core.models.enums.habit_enums import HabitCategory
 
     return {"categories": [c.value for c in HabitCategory if c != HabitCategory.OTHER]}
 
 
-def _compute_habit_stats(all_habits: list[Any]) -> dict[str, int | float]:
+def _compute_habit_stats(all_habits: list[Habit]) -> dict[str, int | float]:
     """Dict projection of HabitStats for the cross-domain ListContext contract."""
     s = compute_habit_stats(all_habits)
     return {"total": s.total, "active": s.active, "streaks": s.streaks}
-
-
-def _is_habit_active(h: Any) -> bool:
-    """Filter predicate: habit is active."""
-    return h.status == EntityStatus.ACTIVE
-
-
-def _is_habit_paused(h: Any) -> bool:
-    """Filter predicate: habit is paused."""
-    return h.status == EntityStatus.PAUSED
-
-
-def _is_habit_completed(h: Any) -> bool:
-    """Filter predicate: habit is completed."""
-    return h.status == EntityStatus.COMPLETED
-
-
-_HABIT_FILTER_CONFIG: FilterConfig = {
-    "active": _is_habit_active,
-    "paused": _is_habit_paused,
-    "completed": _is_habit_completed,
-}
-
-_HABIT_SORT_CONFIG: SortConfig = {
-    "streak": (get_current_streak, True),
-    "name": (get_name_lower, False),
-    "created_at": (get_created_at_attr, True),
-    "frequency": (get_recurrence_pattern, False),
-}
-
-
-def _apply_habit_sort(habits: list[Any], sort_by: str = "streak") -> list[Any]:
-    """Sort habits using declarative config."""
-    return apply_entity_sort(habits, sort_by, _HABIT_SORT_CONFIG, "streak")
 
 
 class HabitsService(
@@ -710,25 +670,20 @@ class HabitsService(
         self,
         user_uid: UserUID,
         *,
-        status_filter: str = "active",
-        sort_by: str = "streak",
+        status_filter: str = HABIT_LIST_VIEW.default_group,
+        sort_by: str = HABIT_LIST_VIEW.default_sort,
     ) -> Result[ListContext]:
-        """Get filtered and sorted habits with pre-filter stats in a single query."""
+        """Habits as the habit list page groups, narrows and orders them
+        (``HABIT_LIST_VIEW``), with pre-filter stats, in a single read."""
 
-        async def fetch_all() -> Result[list[Any]]:
+        async def fetch_all() -> Result[list[Habit]]:
             return await self._list_with_adherence(await self.core.get_all_for_user(user_uid))
 
-        def apply_filters(all_habits: list[Any]) -> list[Any]:
-            return apply_entity_filter(all_habits, status_filter, _HABIT_FILTER_CONFIG)
-
         return await build_filtered_context(
-            fetch_all=fetch_all,
-            compute_stats=_compute_habit_stats,
-            apply_filters=apply_filters,
-            apply_sort=_apply_habit_sort,
+            fetch_all,
+            _compute_habit_stats,
+            HABIT_LIST_VIEW,
+            group=status_filter,
             sort_by=sort_by,
             compute_metadata=_compute_habit_metadata,
         )
-
-
-# Legacy alias removed - class renamed directly to HabitsService

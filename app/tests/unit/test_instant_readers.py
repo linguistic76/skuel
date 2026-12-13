@@ -42,7 +42,7 @@ from core.services.report.period_eligibility import PeriodEligibility
 from core.services.tasks.task_relationships import TaskRelationships
 from core.services.user.unified_user_context import UserContext
 from core.services.user.user_context_populator import UserContextPopulator
-from core.utils.entity_filters import filter_choices
+from core.utils.activity_list_views import CHOICE_LIST_VIEW
 from core.utils.report_periods import resolve_report_period
 from core.utils.result_simplified import Result
 from core.utils.sort_functions import (
@@ -141,7 +141,7 @@ class TestSortKeys:
             Choice(uid="c2", title="none", user_uid="u"),
             Choice(uid="c3", title="sooner", user_uid="u", decision_deadline=self.EARLY),
         ]
-        ordered = filter_choices(choices, status_filter="all", sort_by="deadline")
+        ordered = CHOICE_LIST_VIEW.select(choices, group="all", sort_by="deadline")
         assert [c.uid for c in ordered] == ["c3", "c1", "c2"]
 
 

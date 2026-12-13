@@ -7,7 +7,7 @@ Pins the two halves of the shell-first query-param fix
    in the content-fragment placeholder URL. Before the fix the placeholder
    was hardcoded to ``/{domain}/content``, so stat-card links, bookmarks,
    and refreshes of a filtered view silently rendered the default filter.
-   Only params declared in ``config.filter_params`` are forwarded (whitelist).
+   Only the page's own params (``config.list_view.page_params``) are forwarded (whitelist).
 2. URL sync: ``GET /{domain}/list-fragment`` (the filter bar's endpoint)
    must answer with an ``HX-Push-Url`` header pointing at the canonical
    page URL, omitting default-valued params.
@@ -31,6 +31,7 @@ from starlette.testclient import TestClient
 
 from adapters.inbound.activity_ui_factory import ActivityUIConfig, create_activity_ui_routes
 from core.models.enums.neo_labels import NeoLabel
+from core.utils.list_view import ListView
 from core.utils.result_simplified import Result
 from ui.activities.filter_bar import FilterBarConfig, FilterSelect
 
@@ -54,10 +55,24 @@ def _fake_sidebar_page(content: Any, **kwargs: Any) -> Any:
     return content
 
 
-def _filter_items(items: list[_Item], status: str, sort_by: str) -> list[_Item]:
-    if status == "all":
-        return list(items)
-    return [i for i in items if i.status == status]
+def _is_active(item: _Item) -> bool:
+    return item.status == "active"
+
+
+def _is_completed(item: _Item) -> bool:
+    return item.status == "completed"
+
+
+def _by_uid(item: _Item) -> str:
+    return item.uid
+
+
+_LIST_VIEW: ListView[_Item] = ListView(
+    groups={"active": _is_active, "completed": _is_completed},
+    sorts={"priority": (_by_uid, False), "title": (_by_uid, False)},
+    default_group="active",
+    default_sort="priority",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -97,11 +112,10 @@ def _client() -> TestClient:
         domain_name="tasks",
         domain_singular="task",
         page_title="Tasks",
-        filter_params=(("status", "active"), ("sort_by", "priority")),
+        list_view=_LIST_VIEW,
         get_all=get_all,
         get_owned=get_owned,
         backend=backend,
-        filter_fn=_filter_items,
         link_label=NeoLabel.TASK,
         filter_config=FilterBarConfig(
             fragment_url="/tasks/list-fragment",
@@ -148,7 +162,7 @@ def test_shell_forwarding_is_whitelisted() -> None:
     client = _client()
     resp = client.get("/tasks?status=all&evil=payload")
     assert resp.status_code == 200
-    # Only declared filter_params reach the fragment URL; unknown params are
+    # Only the page's own params reach the fragment URL; unknown params are
     # dropped (the page head may still echo the raw request URL elsewhere).
     fragment_urls = re.findall(r'hx-get="(/tasks/content[^"]*)"', resp.text)
     assert fragment_urls == ["/tasks/content?status=all"]

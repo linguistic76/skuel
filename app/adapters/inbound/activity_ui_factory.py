@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from core.models.type_hints import UserUID
     from core.ports import ConnectionFetchOperations
     from core.ports.query_types import EntityConnection
+    from core.utils.list_view import ListView
     from ui.activities.filter_bar import FilterBarConfig
 
 
@@ -94,15 +95,18 @@ class ActivityUIConfig[E: ActivityEntity, L: StrEnum = StrEnum]:
         domain_name: URL path segment, e.g. "tasks"
         domain_singular: Singular form for IDs/messages, e.g. "task"
         page_title: Display title, e.g. "Tasks"
-        filter_params: Ordered (param_name, default) pairs extracted from query string.
-            Passed positionally (after items) to filter_fn.
+        list_view: The domain's list declaration — its groups, facets and sort
+            orders (``core/utils/activity_list_views.py``). The page lists what it
+            selects; the stat tiles count the same groups.
+        page_facets: The facets of ``list_view`` the page reads from the query
+            string, in filter-bar order, between ``status`` and ``sort_by``
+            (``list_view.page_params`` names the parameters and their defaults).
         get_all: Service method (user_uid) -> Result[list[Entity]]
         get_owned: The facade's owner-checked read (uid, user_uid) -> Result[Entity] —
             the entity when the caller owns it, NOT_FOUND otherwise (ADR-085);
             ``verify_ownership``, or ``get_for_user`` where the facade hydrates
             derived fields the detail page shows (Habits)
         backend: ConnectionFetchOperations port for connection / source-PathStep fetching
-        filter_fn: Domain filter function (items, *param_values) -> filtered
         link_label: the domain's label — its page views in the relationship
             registry are the links the list card and the detail page show (ADR-090 §2)
         filter_config: The FilterBarConfig ActivityFilterBar renders
@@ -129,16 +133,16 @@ class ActivityUIConfig[E: ActivityEntity, L: StrEnum = StrEnum]:
     domain_name: str
     domain_singular: str
     page_title: str
-    filter_params: tuple[tuple[str, str], ...]
+    list_view: ListView[E]
     get_all: Callable[[UserUID], Awaitable[Result[list[E]]]]
     get_owned: Callable[[str, UserUID], Awaitable[Result[E]]]
     backend: ConnectionFetchOperations
-    filter_fn: Callable[..., list[E]]
     link_label: NeoLabel
     filter_config: FilterBarConfig
     list_component: Callable[[list[E], dict[str, list[EntityConnection]]], FT]
     stats_component: Callable[[list[E]], FT]
     detail_component: Callable[[E, list[EntityConnection]], FT]
+    page_facets: tuple[str, ...] = ()
     create_href: str | None = None
     create_label: str | None = None
     # Dual-track per-entity self-assessment (ADR-030) — optional
@@ -184,6 +188,7 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
     domain = config.domain_name
     singular = config.domain_singular
     title = config.page_title
+    filter_params = config.list_view.page_params(*config.page_facets)
 
     # ------------------------------------------------------------------
     # Shared data-loading helper (used by content + list-fragment routes)
@@ -200,10 +205,9 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
         all_items = result.value
 
         param_values = {
-            name: request.query_params.get(name, default) for name, default in config.filter_params
+            name: request.query_params.get(name, default) for name, default in filter_params
         }
-        filter_args = [param_values[name] for name, _ in config.filter_params]
-        filtered = config.filter_fn(all_items, *filter_args)
+        filtered = config.list_view.select_page(all_items, param_values)
 
         uids = [item.uid for item in filtered]
         connections_map = await config.backend.fetch_entity_connections(config.link_label, uids)
@@ -234,7 +238,7 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
         # silently dropped and the fragment renders with defaults.
         forwarded = {
             name: request.query_params[name]
-            for name, _default in config.filter_params
+            for name, _default in filter_params
             if name in request.query_params
         }
         fragment_url = f"/{domain}/content"
@@ -300,7 +304,7 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
         # params). Default-valued params are omitted to keep the URL canonical.
         non_default = {
             name: view.param_values[name]
-            for name, default in config.filter_params
+            for name, default in filter_params
             if view.param_values[name] != default
         }
         page_url = f"/{domain}?{urlencode(non_default)}" if non_default else f"/{domain}"

@@ -1,6 +1,6 @@
 ---
 title: "UTC Instants Arc — Rulings & Contract"
-updated: 2026-12-09
+updated: 2026-12-13
 status: "active — ruled 2026-09-27; PRs 1–2b ran in the cloud; from PR 3, one local session per row; PR 4 deployed 2026-09-28; PR 5 merged 2026-09-28; PR 6 split, 6a and 6b merged 2026-09-28"
 registered: 2026-09-27
 ruled: 2026-09-27
@@ -968,8 +968,8 @@ list, sort and window; forced `TZ=America/Vancouver` unit tests on the touched d
   `now_utc()`. Their naive `now` stays only where it becomes a stored bound (the trailing window's
   anchor, `data_cutoff`, `review_date`): a writer, for PR 8. `PeriodEligibility` runs on aware UTC.
 - **Sorts over instants compare instants, never strings**: the shared keys (`get_created_at_attr`,
-  `get_decision_deadline`, `get_updated_timestamp`, `make_attribute_sort_key`), `entity_filters`'
-  created, updated and deadline keys, the search router's cross-domain sweep. The dead
+  `get_decision_deadline`, `get_updated_timestamp`, `make_attribute_sort_key`), the Activity lists'
+  created, updated and deadline keys (`core/utils/activity_list_views.py`), the search router's cross-domain sweep. The dead
   `get_completed_at` and `get_due_date` are deleted.
 - **`validate_future_date` / `validate_past_date`** compare a `datetime` as the instant it names.
   A `ClientDateTime` value is on the stored clock by the time a field validator runs, so

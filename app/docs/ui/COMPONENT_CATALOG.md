@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-02
+updated: 2026-12-13
 ---
 
 # SKUEL UI Component Catalog
@@ -1143,7 +1143,7 @@ All 6 domain filter configs are centralised in `FILTER_CONFIGS: dict[str, Filter
 
 Read-focused task view components (2026-03-30). A clean list with HTMX status toggle, priority/status filtering, and knowledge connections. Uses shared utilities from `_shared.py`.
 
-Components: `TaskStatsBar`, `TaskList` (delegates to generic `ActivityList` in `_shared.py`), `TaskCard`. Filter config: `FILTER_CONFIGS["tasks"]` from `filter_bar.py`. Filter logic: `filter_tasks()` in `core/utils/entity_filters.py`.
+Components: `TaskStatsBar`, `TaskList` (delegates to generic `ActivityList` in `_shared.py`), `TaskCard`. Filter config: `FILTER_CONFIGS["tasks"]` from `filter_bar.py`. Groups, facets and sort orders: `TASK_LIST_VIEW` in `core/utils/activity_list_views.py` (the page, its stat tiles and the facade read the one declaration).
 
 Routes: `GET /tasks` (page), `GET /tasks/list-fragment` (HTMX), `POST /api/tasks/{uid}/status` (status update).
 

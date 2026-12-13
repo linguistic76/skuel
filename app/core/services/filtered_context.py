@@ -14,16 +14,20 @@ from core.ports.query_types import ListContext
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
+
+    from core.utils.list_view import ListView
 
 
-async def build_filtered_context(
-    fetch_all: Callable[[], Awaitable[Result[list[Any]]]],
-    compute_stats: Callable[[list[Any]], dict[str, int | float]],
-    apply_filters: Callable[[list[Any]], list[Any]],
-    apply_sort: Callable[[list[Any], str], list[Any]],
+async def build_filtered_context[E](
+    fetch_all: Callable[[], Awaitable[Result[list[E]]]],
+    compute_stats: Callable[[list[E]], dict[str, int | float]],
+    view: ListView[E],
+    *,
+    group: str,
     sort_by: str,
-    compute_metadata: Callable[[list[Any]], dict[str, Any]] | None = None,
+    facets: Mapping[str, str | None] | None = None,
+    compute_metadata: Callable[[list[E]], dict[str, Any]] | None = None,
 ) -> Result[ListContext]:
     """Build a filtered, sorted entity list with pre-filter stats.
 
@@ -34,13 +38,17 @@ async def build_filtered_context(
     that answers a typed per-domain read — "my overdue tasks by due date". Registered
     staged in ``scripts/detect_bloat.py`` (``_ZOOM_LENS_FILTER_HALF``): keep it.
 
+    The list is selected through the domain's ``ListView`` — the declaration its list
+    page reads — so a group, a facet or an order named here is the one the page shows.
+
     Args:
         fetch_all: Async callable that fetches ALL entities (pre-filtering).
         compute_stats: Computes stats dict from the full entity set (before filtering).
-        apply_filters: Applies domain-specific filters. Should capture filter params
-            via closure or functools.partial.
-        apply_sort: Sorts filtered entities by the given sort_by field.
-        sort_by: Sort field name, passed to apply_sort.
+        view: The domain's list declaration.
+        group: The group to list (``"all"`` for every entity).
+        sort_by: The order to list it in.
+        facets: Facet name -> value, for the facets that narrow the group; an
+            absent value narrows nothing.
         compute_metadata: Optional. Computes domain-specific metadata from the full
             entity set (e.g., tasks' project/assignee lists for UI dropdowns).
 
@@ -52,11 +60,10 @@ async def build_filtered_context(
         return Result.fail(all_result)
     all_entities = all_result.value
 
-    stats = compute_stats(all_entities)
-    filtered = apply_filters(all_entities)
-    sorted_entities = apply_sort(filtered, sort_by)
-
-    context: ListContext = {"entities": sorted_entities, "stats": stats}
+    context: ListContext = {
+        "entities": view.select(all_entities, group=group, sort_by=sort_by, facets=facets),
+        "stats": compute_stats(all_entities),
+    }
     if compute_metadata is not None:
         context["metadata"] = compute_metadata(all_entities)
     return Result.ok(context)

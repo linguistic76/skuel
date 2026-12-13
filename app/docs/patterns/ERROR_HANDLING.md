@@ -1,6 +1,6 @@
 ---
 title: Error Handling Architecture
-updated: '2026-12-12'
+updated: '2026-12-13'
 category: patterns
 related_skills:
 - result-pattern
@@ -184,7 +184,7 @@ async def _fetch_filtered(request: Request) -> Result[_FilteredView[E]]:
     result = await config.get_all(user_uid)
     if result.is_error:
         return Result.fail(result)
-    filtered = config.filter_fn(result.value, *filter_args)
+    filtered = config.list_view.select_page(result.value, param_values)
     ...
     return Result.ok(_FilteredView(result.value, filtered, connections_map, param_values))
 

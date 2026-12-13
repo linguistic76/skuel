@@ -82,19 +82,24 @@ None`), never an exception caught into a "basic mode".
 
 ### 2. Declared Query Parameters
 
-An Activity list declares its filters on its `ActivityUIConfig` as `(name, default)` pairs; the
-factory reads each from the query string and passes them positionally to a pure `filter_fn`:
+An Activity list's groups, facets and sort orders are declared once, as the domain's `ListView`
+(`core/utils/activity_list_views.py`). Its `ActivityUIConfig` names that declaration and the
+facets the page reads; the factory derives the query parameters from it (`status`, the facets,
+`sort_by`, each with its default) and selects the rows through it:
 
 ```python
 # adapters/inbound/tasks_ui.py
 config = ActivityUIConfig(
     domain_name="tasks",
-    filter_params=(("status", "active"), ("priority", "all"), ("sort_by", "priority")),
     get_all=tasks_service.get_user_tasks,
-    filter_fn=filter_tasks,          # core/utils/entity_filters.py
+    list_view=TASK_LIST_VIEW,        # core/utils/activity_list_views.py
+    page_facets=("priority",),       # ?status=active&priority=all&sort_by=priority
     ...
 )
 ```
+
+A word in the query string that names no group or order narrows nothing — the list falls back
+to every item, or to its default order — so a hand-edited URL never errors.
 
 Other routes parse query parameters with the shared readers in
 `adapters/inbound/route_factories/route_helpers.py`
@@ -127,9 +132,10 @@ render_error_banner(
 
 Separate I/O from computation:
 - **I/O**: the service method, returning `Result[T]`
-- **Computation**: pure functions — filtering and sorting in `core/utils/entity_filters.py`
-  (`filter_tasks`, `filter_goals`, …), stats in `core/utils/activity_stats.py`
-  (`compute_task_stats`, …, read by the stats bars in `ui/activities/`)
+- **Computation**: pure functions — selection and sorting through the domain's `ListView`
+  (`TASK_LIST_VIEW.select(...)`, `core/utils/activity_list_views.py`), stats in
+  `core/utils/activity_stats.py` (`compute_task_stats`, …, read by the stats bars in
+  `ui/activities/`; each counts the declared groups, so a tile matches its tab)
 - **Form parsing**: `parse_form_body` into the domain's Pydantic request model (§5)
 
 **Benefits:**
@@ -239,7 +245,7 @@ When implementing error handling for a new domain:
 - [ ] All route handlers check `.is_error` before `.value`
 - [ ] Error banners rendered for failures (not empty lists), with the error's `display_message`
 - [ ] Errors logged with context (user_uid, operation, error details)
-- [ ] An Activity list's filters are declared `filter_params`, applied by a pure `filter_fn`
+- [ ] An Activity list's groups, facets and orders are its `ListView` declaration, named by the config's `list_view`
 - [ ] Pure computation helpers extracted (testable without mocks)
 - [ ] Forms bound to a Pydantic request model with `parse_form_body` — Pydantic is the one validator
 - [ ] HTMX fragments return error banners under their target id (not full pages)
@@ -255,15 +261,15 @@ import pytest
 from pydantic import ValidationError
 
 from core.models.task.task_request import TaskCreateRequest
-from core.utils.entity_filters import filter_tasks
+from core.utils.activity_list_views import TASK_LIST_VIEW
 
 
-def test_filter_tasks_active_drops_completed():
+def test_the_active_group_drops_completed():
     """Pure function: plain data in, plain data out."""
     open_task = make_task(status=EntityStatus.ACTIVE)      # a test's own Task builder
     done_task = make_task(status=EntityStatus.COMPLETED)
 
-    assert filter_tasks([open_task, done_task], status_filter="active") == [open_task]
+    assert TASK_LIST_VIEW.select([open_task, done_task], group="active") == [open_task]
 
 
 def test_create_request_rejects_an_unknown_priority():

@@ -152,7 +152,9 @@ ui/activities/{domain}_views.py          # Pure view components (StatsBar, List,
 ui/activities/{domain}_form.py           # Create/edit forms (render_activity_form)
 ui/activities/filter_bar.py              # Shared config-driven filter bar (plain <select>, not <uk-select>)
 ui/activities/_shared.py                 # Shared helpers (MetadataField, ConnectionsSection, ConnectionRows, safe_id)
-core/utils/entity_filters.py            # filter_tasks/goals/habits/events/choices/principles (business rules)
+core/utils/activity_list_views.py       # {DOMAIN}_LIST_VIEW — each list's groups, facets and sort orders, declared once
+                                         #   (read by the list page, its stat tiles and the facade's get_filtered_context)
+core/utils/activity_stats.py            # compute_{domain}_stats — the tiles, counting the declared groups
 ```
 
 ## Common Operations
