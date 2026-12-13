@@ -1,6 +1,6 @@
 ---
 title: Error Handling Architecture
-updated: '2026-12-11'
+updated: '2026-12-12'
 category: patterns
 related_skills:
 - result-pattern
@@ -929,6 +929,8 @@ from core.utils.exception_types import (
     CONFIG_EXCEPTIONS,          # FileNotFoundError, JSONDecodeError, ValueError, OSError, etc.
 )
 ```
+
+Beside the tuples, `UNNAMEABLE_PATH_ERRNOS` (`ENAMETOOLONG`, `ELOOP`) names the `OSError.errno` values of a path no file can be at. Caught under `FILE_IO_EXCEPTIONS`, such a path is the caller's failure (`Errors.validation`), not an I/O one (`Errors.system`).
 
 ### Pattern: Narrowed Catch with Safety Net
 

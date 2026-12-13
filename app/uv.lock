@@ -2577,7 +2577,6 @@ name = "skuel"
 version = "1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "aiofiles" },
     { name = "anthropic" },
     { name = "bcrypt" },
     { name = "cryptography" },
@@ -2639,7 +2638,6 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aiofiles", specifier = ">=25.1.0" },
     { name = "anthropic", specifier = ">=1.0.0" },
     { name = "bcrypt", specifier = ">=5.0.0" },
     { name = "cryptography", specifier = ">=50.0.2" },

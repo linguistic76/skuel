@@ -20,6 +20,7 @@ Neo4j container:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -58,8 +59,12 @@ async def test_transcribe_and_structure_creates_linked_pair(
     user_entry_service,
     neo4j_driver,
     seed_user,
+    tmp_path: Path,
 ) -> None:
     student_uid = await seed_user(seed_user_uid("ue_journaler"), name="Journaler")
+    # The pipeline reads the stored audio file and hands its bytes to the adapter.
+    audio_file = tmp_path / "reflection.mp3"
+    audio_file.write_bytes(b"spoken audio")
 
     # Mock the external I/O the processing service reaches out to.
     transcript_text = "Today I learned about protocols in Python."
@@ -88,7 +93,7 @@ async def test_transcribe_and_structure_creates_linked_pair(
         request=UserEntryCreateRequest(
             title="Morning audio reflection",
             pipeline=Pipeline.TRANSCRIBE_AND_STRUCTURE,
-            file_path="/tmp/does-not-matter.mp3",
+            file_path=str(audio_file),
             original_filename="reflection.mp3",
             file_type="audio/mpeg",
         ),
@@ -102,7 +107,7 @@ async def test_transcribe_and_structure_creates_linked_pair(
     assert process_result.is_ok, process_result.expect_error()
 
     # Adapters were called with the expected inputs
-    transcription_adapter.transcribe.assert_awaited_once_with(audio_path="/tmp/does-not-matter.mp3")
+    transcription_adapter.transcribe.assert_awaited_once_with(b"spoken audio", "reflection.mp3")
     llm_caller.generate.assert_awaited_once()
     llm_kwargs = llm_caller.generate.await_args.kwargs
     assert transcript_text in llm_kwargs["prompt"]

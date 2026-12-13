@@ -89,7 +89,7 @@ Thin adapter — no business logic, no persistence. One method: `transcribe()`.
 Options are resolved in three layers (later layers override earlier):
 
 1. **Config defaults** — `DeepgramConfig` loaded from `config/deepgram.toml`
-2. **Per-call overrides** — a `TranscriptionProcessOptions` passed as `transcribe(audio_path, options=...)`
+2. **Per-call overrides** — a `TranscriptionProcessOptions` passed as `transcribe(audio, audio_name, options=...)`
 3. **Conditional inclusion** — intelligence/vocabulary options are only sent to the API when enabled (avoids unnecessary Deepgram credit charges)
 
 Layer 2 covers exactly the five fields on `TranscriptionProcessOptions`
@@ -104,12 +104,19 @@ of `DeepgramConfig` field names, which is what the previous
 `transcribe(**overrides)` did.
 
 ```python
+from pathlib import Path
+
+# The port takes the audio's bytes and its file name (the extension sets the
+# MIME type); the caller reads the file — a journal run through its held folder.
+audio = Path("recording.mp3").read_bytes()
+
 # Uses config/deepgram.toml defaults
-result = await adapter.transcribe(audio_path="recording.mp3")
+result = await adapter.transcribe(audio, "recording.mp3")
 
 # Override the five option fields for this call only
 result = await adapter.transcribe(
-    audio_path="recording.mp3",
+    audio,
+    "recording.mp3",
     options=TranscriptionProcessOptions(model="nova-3", diarize=True),
 )
 ```
@@ -152,9 +159,9 @@ User uploads audio file
        |
        v
 TranscriptionService.process(uid, options)
-       |  (options override config defaults)
+       |  (read_stored_audio reads the stored file; options override config defaults)
        v
-DeepgramAdapter.transcribe(audio_path, options=opts)
+DeepgramAdapter.transcribe(audio, audio_path.name, options=opts)
        |
        v
 TranscriptionResult stored in Neo4j
@@ -202,6 +209,18 @@ BatchTranscriptionService.transcribe_batch()
   canonical je_* staging-folder layout), behind the per-user AI gate; an account without
   journal folders is refused (422) before anything is read
 
+**The folders are held, not named.** `transcribe_batch` and `preview` take two
+`HeldFolder`s (`core/utils/held_folder.py`) — directories opened once — and every
+list, audio read and transcript write goes through them, never through a path. Each
+audio file is read through the held input folder and reaches the port as bytes, so
+no file can be swapped between the check and the read; a file whose folder was moved
+or replaced during the batch is counted as failed ("the input folder changed during
+the run", "the output folder changed during the run"). The user door holds the
+caller's folders after reading the request body, without following any link, and a
+link among them refuses the run before any quota is spent; the admin door holds the
+folders it names as named, links included (`hold_named_folders`). A new transcript is
+created `0600`; a rewrite keeps the old file's mode.
+
 ## Intelligence Features (Prepared, Not Yet Extracted)
 
 The config file exposes five Deepgram intelligence features:
@@ -231,6 +250,7 @@ The config file exposes five Deepgram intelligence features:
 | `core/config/deepgram_config.py` | TOML loader + `DeepgramConfig` frozen dataclass |
 | `adapters/external/deepgram/adapter.py` | API adapter — `transcribe()` + `_build_options()` |
 | `core/services/transcription/transcription_service.py` | Individual transcription lifecycle |
+| `core/services/transcription/stored_audio.py` | `read_stored_audio()` — the stored file's bytes; a missing file is a validation failure, a read failure the server's (shared with the user-entry pipeline) |
 | `core/services/transcription/batch_transcription_service.py` | Batch transcription: audio -> txt |
 | `core/models/transcription/transcription.py` | Domain model + `TranscriptionProcessOptions` |
 | `adapters/inbound/batch_transcription_api.py` | Batch API routes: `POST /api/journals/batch-transcribe` (admin) + `POST /api/journals/folder-transcribe` (user) |

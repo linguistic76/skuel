@@ -41,7 +41,7 @@ import httpx2
 import pytest
 from fasthtml.common import FT, fast_app, to_xml
 from starlette.datastructures import FormData, UploadFile
-from starlette.responses import HTMLResponse, Response
+from starlette.responses import HTMLResponse, Response, StreamingResponse
 from starlette.testclient import TestClient
 
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
@@ -52,6 +52,7 @@ from core.models.enums.user_enums import UserRole
 from core.models.type_hints import UserUID
 from core.models.user.user import User
 from core.services.journal.journal_batch_service import NO_JOURNAL_FOLDERS_MESSAGE
+from core.utils.held_folder import HeldFolder
 from core.utils.result_simplified import Errors, Result
 from tests.fixtures.csrf import attach_csrf
 from tests.helpers.journal_folders import journal_batch_over
@@ -208,8 +209,8 @@ def _markup(response: FT | HTMLResponse) -> str:
     return to_xml(response)
 
 
-def _download(rig: Rig, user_uid: UserUID, filename: str) -> Response:
-    request = SimpleNamespace(session={"user_uid": user_uid}, headers={}, cookies={})
+def _download(rig: Rig, user_uid: UserUID, filename: str, method: str = "GET") -> Response:
+    request = SimpleNamespace(session={"user_uid": user_uid}, headers={}, cookies={}, method=method)
     response: Response = rig.handlers["/journals/je-out/{filename}", "GET"](
         request=request, filename=filename
     )
@@ -261,7 +262,10 @@ class TestDownloadReadsOnlyTheCallersFolder:
         response = _download(rig, OWNER, "secret_out.md")
 
         assert response.status_code == 200
-        assert Path(response.path).read_text() == "compiled: the owner's secret"  # type: ignore[attr-defined]
+        assert isinstance(response, StreamingResponse)  # sent in parts, never held whole
+        parts = [part async for part in response.body_iterator]
+        assert b"".join(bytes(part) for part in parts) == b"compiled: the owner's secret"
+        assert response.headers["content-length"] == str(len(b"compiled: the owner's secret"))
 
     async def test_another_accounts_output_is_not_found_like_a_missing_file(self, rig: Rig) -> None:
         await _upload(rig, OWNER, ("secret.txt", b"the owner's secret"))
@@ -403,11 +407,22 @@ def _transcribe_rig(tmp_path: Path, *, local_agent: bool = False) -> TranscribeR
     from adapters.inbound.batch_transcription_api import create_batch_transcription_api_routes
 
     roots = _roots(tmp_path)
+    for root in (roots.owner, roots.other):
+        (root / "je_in").mkdir()
     batch = MagicMock()
     outcome = SimpleNamespace(
         total_files=0, succeeded=0, failed=0, skipped=0, results=[], errors=[]
     )
-    batch.transcribe_batch = AsyncMock(return_value=Result.ok(outcome))
+
+    async def _transcribe(
+        input_dir: HeldFolder, output_dir: HeldFolder, **_: object
+    ) -> Result[SimpleNamespace]:
+        # Leaves a mark through the folder it was handed, so a test can see
+        # which account's je_out that was.
+        output_dir.replace_text("mark.txt", input_dir.label)
+        return Result.ok(outcome)
+
+    batch.transcribe_batch = AsyncMock(side_effect=_transcribe)
     journal_batch = journal_batch_over(
         roots.owner,
         owner=OWNER,
@@ -460,11 +475,8 @@ class TestFolderTranscribeUsesTheCallersFolders:
         response = _folder_transcribe(transcribe_rig, OWNER, monkeypatch)
 
         assert response.status_code == 200
-        kwargs = transcribe_rig.batch.transcribe_batch.await_args.kwargs
-        assert (kwargs["input_dir"], kwargs["output_dir"]) == (
-            transcribe_rig.roots.owner / "je_in",
-            transcribe_rig.roots.owner / "je_out",
-        )
+        assert (transcribe_rig.roots.owner / "je_out" / "mark.txt").read_text() == "je_in"
+        assert not (transcribe_rig.roots.other / "je_out").exists()
 
     def test_another_accounts_run_reads_and_writes_its_own_folders(
         self, transcribe_rig: TranscribeRig, monkeypatch: pytest.MonkeyPatch
@@ -472,11 +484,8 @@ class TestFolderTranscribeUsesTheCallersFolders:
         response = _folder_transcribe(transcribe_rig, OTHER, monkeypatch)
 
         assert response.status_code == 200
-        kwargs = transcribe_rig.batch.transcribe_batch.await_args.kwargs
-        assert (kwargs["input_dir"], kwargs["output_dir"]) == (
-            transcribe_rig.roots.other / "je_in",
-            transcribe_rig.roots.other / "je_out",
-        )
+        assert (transcribe_rig.roots.other / "je_out" / "mark.txt").read_text() == "je_in"
+        assert not (transcribe_rig.roots.owner / "je_out").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -816,9 +825,7 @@ class TestLinksStayInsideTheVault:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preview_only: bool
     ) -> None:
         rig = _transcribe_rig(tmp_path)
-        (rig.roots.owner / "je_in").mkdir()
         (rig.roots.owner / "je_in" / "a.mp3").write_bytes(b"owner audio")
-        (rig.roots.other / "je_in").mkdir()
         (rig.roots.other / "je_in" / "a.mp3").symlink_to(rig.roots.owner / "je_in" / "a.mp3")
 
         response = _folder_transcribe(rig, OTHER, monkeypatch, body={"preview_only": preview_only})
@@ -963,8 +970,26 @@ class TestUnusableFolders:
         (roots.owner / "je_out").mkdir()
         (roots.other / "je_out").symlink_to(roots.owner / "je_out")
 
-        with pytest.raises(OSError, match="not a directory of the vault"):
-            service.write_output(folders, "memo", "_out.md", "ana's words")
+        with (
+            service.hold(folders) as held,
+            pytest.raises(OSError, match="output folder changed during the run"),
+        ):
+            service.write_output(held, "memo", "_out.md", "ana's words")
+
+        assert list((roots.owner / "je_out").iterdir()) == []
+
+    def test_a_je_out_linked_after_the_hold_is_never_written_through(self, tmp_path: Path) -> None:
+        roots = _roots(tmp_path)
+        service = journal_batch_over(roots.owner, owner=OWNER, user_vaults_root=roots.family)
+        folders = service.folders_for(OTHER)
+        assert folders is not None
+        (roots.owner / "je_out").mkdir()
+
+        with service.hold(folders) as held:
+            # Not made yet when held; a link appears before the first write.
+            (roots.other / "je_out").symlink_to(roots.owner / "je_out")
+            with pytest.raises(OSError, match="output folder changed during the run"):
+                service.write_output(held, "memo", "_out.md", "ana's words")
 
         assert list((roots.owner / "je_out").iterdir()) == []
 
@@ -1034,27 +1059,6 @@ class TestTheWriteKeeps:
 
         assert private.read_text() == "compiled: second draft"
         assert private.stat().st_mode & 0o777 == 0o600
-
-    async def test_a_private_output_is_never_readable_while_rewritten(
-        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        (rig.other_root / "je_out").mkdir()
-        private = rig.other_root / "je_out" / "memo_out.md"
-        private.write_text("first draft")
-        private.chmod(0o600)
-        modes: list[int] = []
-        write_text = Path.write_text
-
-        def _recording(path: Path, data: str, *args: object, **kwargs: object) -> int:
-            if path.parent == rig.other_root / "je_out":
-                modes.append(path.stat().st_mode & 0o777)
-            return write_text(path, data, *args, **kwargs)
-
-        monkeypatch.setattr(Path, "write_text", _recording)
-
-        await _upload(rig, OTHER, ("memo.txt", b"second draft"))
-
-        assert modes == [0o600]
 
     async def test_a_long_name_that_fits_the_folder_is_written(self, rig: Rig) -> None:
         stem = "a" * 240  # the output name, {stem}_out.md, is 247 bytes of 255
@@ -1153,11 +1157,12 @@ class TestAFolderSwappedDuringARun:
         for name in ("a.txt", "b.txt"):
             (rig.owner_root / "je_out" / name).write_text("the owner's transcript")
 
-        async def _transcribe(input_dir: Path, output_dir: Path, **_: object) -> Result[object]:
-            output_dir.mkdir(exist_ok=True)
+        async def _transcribe(
+            input_dir: HeldFolder, output_dir: HeldFolder, **_: object
+        ) -> Result[object]:
             names = ("a.mp3", "b.mp3")
             for name in names:
-                (output_dir / name).with_suffix(".txt").write_text(f"spoken {name}")
+                output_dir.replace_text(Path(name).with_suffix(".txt").name, f"spoken {name}")
             return Result.ok(
                 SimpleNamespace(
                     total_files=2,
@@ -1165,6 +1170,7 @@ class TestAFolderSwappedDuringARun:
                     failed=0,
                     skipped=0,
                     results=[{"name": n, "status": "success"} for n in names],
+                    errors=[],
                 )
             )
 

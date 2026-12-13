@@ -303,7 +303,7 @@ def test_journal_folders_are_absent_for_a_refused_root(
         assert journals.folders_for(uid) is None, uid
         # The download door: no output of anyone's is served.
         for marker in ("owner", "member", "other"):
-            assert journals.output_file(uid, f"{marker}_out.md") is None, (uid, marker)
+            assert journals.open_output(uid, f"{marker}_out.md") is None, (uid, marker)
 
 
 @pytest.mark.parametrize(("build", "refused"), HARMFUL)
@@ -338,7 +338,9 @@ async def test_every_door_serves_a_root_that_belongs_to_one_account(tmp_path: Pa
         assert resolved.value.owner_uid == uid
         folders = journals.folders_for(uid)
         assert folders is not None, uid
-        assert journals.output_file(uid, f"{marker}_out.md") is not None
+        opened = journals.open_output(uid, f"{marker}_out.md")
+        assert opened is not None
+        opened.close()
         # Consent not yet given: the sync and preview stop at the consent form,
         # which only an admitted vault reaches.
         synced = await reconciler.sync(VaultKind.PERSONAL, uid)

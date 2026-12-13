@@ -21,6 +21,7 @@ Mirrors the harness in `test_today_routes.py`.
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -28,7 +29,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from starlette.exceptions import HTTPException
 
-from core.services.journal import JournalFolders
+from core.services.journal import JournalBatchService, JournalFolders
 from core.utils.result_simplified import Errors, Result
 from tests.fixtures.csrf import attach_csrf
 from tests.helpers.route_collector import RegisteredHandlers, route_collector
@@ -732,6 +733,15 @@ class TestJournalsUploadZeroPersistence:
         _assert_understanding_channel_untouched(mock_services)
 
 
+def _exemplars(service: JournalBatchService, tmp_path: Path) -> list[tuple[str, str]]:
+    """The owner's example pairs, read through the folders held as a request holds them."""
+    from tests.helpers.journal_folders import JOURNAL_OWNER
+
+    with service.hold(JournalFolders(root=tmp_path, owner=JOURNAL_OWNER)) as held:
+        pairs: list[tuple[str, str]] = service._load_exemplars(held)
+        return pairs
+
+
 class TestJournalExemplarLoading:
     """`je_raw`/`je_pro` are read off disk as few-shot exemplars (ADR-073 §4).
 
@@ -756,7 +766,7 @@ class TestJournalExemplarLoading:
         (raw / "example.md").write_text("RAW BODY")
         (pro / "example.md").write_text("PRO BODY")
 
-        pairs = service._load_exemplars(JournalFolders(root=tmp_path))
+        pairs = _exemplars(service, tmp_path)
         assert pairs == [("RAW BODY", "PRO BODY")]
 
     def test_unmatched_files_are_skipped(self, tmp_path: Any) -> None:
@@ -764,11 +774,11 @@ class TestJournalExemplarLoading:
         (raw / "lonely.md").write_text("no partner")  # only in je_raw
         (pro / "orphan.md").write_text("no partner")  # only in je_pro
 
-        assert service._load_exemplars(JournalFolders(root=tmp_path)) == []
+        assert _exemplars(service, tmp_path) == []
 
     def test_absent_folders_degrade_to_empty(self, tmp_path: Any) -> None:
         service, _raw, _pro = self._service(tmp_path, make_dirs=False)
-        assert service._load_exemplars(JournalFolders(root=tmp_path)) == []
+        assert _exemplars(service, tmp_path) == []
 
     def test_pair_count_is_capped(self, tmp_path: Any) -> None:
         from core.services.journal.journal_batch_service import EXEMPLAR_MAX_PAIRS
@@ -778,7 +788,7 @@ class TestJournalExemplarLoading:
             (raw / f"e{i}.md").write_text(f"raw {i}")
             (pro / f"e{i}.md").write_text(f"pro {i}")
 
-        assert len(service._load_exemplars(JournalFolders(root=tmp_path))) == EXEMPLAR_MAX_PAIRS
+        assert len(_exemplars(service, tmp_path)) == EXEMPLAR_MAX_PAIRS
 
     def test_each_side_is_truncated(self, tmp_path: Any) -> None:
         from core.services.journal.journal_batch_service import EXEMPLAR_MAX_CHARS
@@ -787,7 +797,7 @@ class TestJournalExemplarLoading:
         (raw / "big.md").write_text("R" * (EXEMPLAR_MAX_CHARS + 500))
         (pro / "big.md").write_text("P" * (EXEMPLAR_MAX_CHARS + 500))
 
-        (raw_body, pro_body) = service._load_exemplars(JournalFolders(root=tmp_path))[0]
+        (raw_body, pro_body) = _exemplars(service, tmp_path)[0]
         assert len(raw_body) == EXEMPLAR_MAX_CHARS
         assert len(pro_body) == EXEMPLAR_MAX_CHARS
 
@@ -798,9 +808,7 @@ class TestJournalExemplarLoading:
         (raw / "bad.md").write_bytes(b"\xff\xfe not valid utf-8")
         (pro / "bad.md").write_text("valid partner")
 
-        assert (
-            service._load_exemplars(JournalFolders(root=tmp_path)) == []
-        )  # skipped cleanly, no exception
+        assert _exemplars(service, tmp_path) == []  # skipped cleanly, no exception
 
     def test_preamble_empty_when_no_pairs(self) -> None:
         from core.services.journal.journal_batch_service import _build_exemplar_preamble
@@ -816,7 +824,7 @@ class TestJournalExemplarLoading:
             "---\npipeline: knowledge\nje_use: understanding\n---\nABOUT ME"
         )
 
-        assert service._load_exemplars(JournalFolders(root=tmp_path)) == []
+        assert _exemplars(service, tmp_path) == []
 
     def test_garbled_je_use_skips_exemplar_use(self, tmp_path: Any) -> None:
         # Unrecognized je_use is honored in neither direction (fail-closed
@@ -825,7 +833,7 @@ class TestJournalExemplarLoading:
         (raw / "typo.md").write_text("RAW BODY")
         (pro / "typo.md").write_text("---\nje_use: exmplar\n---\nSTYLED")
 
-        assert service._load_exemplars(JournalFolders(root=tmp_path)) == []
+        assert _exemplars(service, tmp_path) == []
 
     def test_frontmatter_stripped_from_exemplar_text(self, tmp_path: Any) -> None:
         # A consented je_pro file carries YAML frontmatter — consent metadata,
@@ -836,7 +844,7 @@ class TestJournalExemplarLoading:
             "---\ntype: user_entry\npipeline: knowledge\nje_use: both\n---\nSTYLED BODY"
         )
 
-        pairs = service._load_exemplars(JournalFolders(root=tmp_path))
+        pairs = _exemplars(service, tmp_path)
         assert pairs == [("RAW BODY", "STYLED BODY")]
 
     def test_unterminated_frontmatter_fails_closed(self, tmp_path: Any) -> None:
@@ -855,7 +863,7 @@ class TestJournalExemplarLoading:
         )
         (pro / "big.md").write_text(oversized + "\n---\nSTYLED")
 
-        assert service._load_exemplars(JournalFolders(root=tmp_path)) == []
+        assert _exemplars(service, tmp_path) == []
 
     def test_frontmatter_headroom_preserves_content_budget(self, tmp_path: Any) -> None:
         # The frontmatter block must not eat into the exemplar's char budget.
@@ -867,7 +875,7 @@ class TestJournalExemplarLoading:
             "---\npipeline: knowledge\n---\n" + "P" * (EXEMPLAR_MAX_CHARS + 500)
         )
 
-        (raw_body, pro_body) = service._load_exemplars(JournalFolders(root=tmp_path))[0]
+        (raw_body, pro_body) = _exemplars(service, tmp_path)[0]
         assert len(raw_body) == EXEMPLAR_MAX_CHARS
         assert len(pro_body) == EXEMPLAR_MAX_CHARS
         assert pro_body == "P" * EXEMPLAR_MAX_CHARS

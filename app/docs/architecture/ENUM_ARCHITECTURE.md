@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # Enum Architecture
@@ -34,7 +34,7 @@ Every enum lives in exactly one file. The `__init__.py` re-exports all public en
 | `learning_enums.py` | Education, knowledge, mastery, assessment, feedback | MasteryImpact, SubstanceBand, AssessmentOutcome, RevisionBasis, RevisionTurnIn, FeedbackCategory, KuComplexity, LearningLevel, EducationalLevel, MasteryStatus, ContentType, SELCategory |
 | `metadata_enums.py` | Relationships, search, system config | RelationshipType (59 values), Intent, Visibility, SystemConstants |
 | `user_enums.py` | User roles, health scoring, and journal config | UserRole, ContextHealthScore, JournalTier, JournalMode |
-| `transcription_enums.py` | Transcription processing | TranscriptionStatus |
+| `transcription_enums.py` | Transcription processing | TranscriptionStatus, BatchFileStatus |
 | `interaction_enums.py` | Learning-loop interaction records | InteractionType, InteractionResult |
 | `relationship_enums.py` | Knowledge-relationship qualifiers | ProficiencyLevel, KnowledgeRelevance |
 | `neo_labels.py` | Neo4j node labels | NeoLabel (60 labels) |
@@ -387,6 +387,7 @@ AlignmentLevel has `to_score()` / `from_score()` methods for the dual-track asse
 
 **Transcription** (`transcription_enums.py`):
 - `TranscriptionStatus` — PENDING, PROCESSING, COMPLETED, FAILED. Has `is_terminal()` and `can_retry()`.
+- `BatchFileStatus` — SUCCESS, SKIPPED, FAILED: what a batch transcription did with one audio file (the batch doors' `status` values).
 
 **Interaction** (`interaction_enums.py`):
 - `InteractionType` (4 values) — what kind of learning-loop event an Interaction records; `InteractionResult` (5 values) — the outcome stamped on the record (its `result_status` field — Interaction's EntityStatus never transitions).

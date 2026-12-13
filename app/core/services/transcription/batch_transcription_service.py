@@ -8,24 +8,35 @@ Processes multiple audio files through Deepgram concurrently with
 semaphore-bounded parallelism. Supports preview (dry-run) and
 skip-existing logic for idempotent reruns.
 
+Both folders are held open for the whole batch (``core/utils/held_folder.py``):
+each audio file is read through the open input folder and handed to the
+transcription port as bytes, and each transcript is written through the open
+output folder. A folder renamed or replaced by a link during the batch is never
+followed; a file whose folder changed is counted as failed in words that say so.
+A journal run holds its folders without following any link; the admin door
+holds the folders it names as they are named (``hold_named_folders``).
+
 Usage:
-    service = BatchTranscriptionService(deepgram_adapter)
-    preview = service.preview(Path("data/je_inputs"), Path("data/je_outputs"))
-    result = await service.transcribe_batch(Path("data/je_inputs"), Path("data/je_outputs"))
+    held = hold_named_folders(Path("data/je_inputs"), Path("data/je_outputs"))
+    with held.value as (input_dir, output_dir):
+        result = await service.transcribe_batch(input_dir, output_dir)
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
-from core.utils.exception_types import FILE_IO_EXCEPTIONS
-from core.utils.file_replace import replace_text
+from core.models.enums.transcription_enums import BatchFileStatus
+from core.utils.exception_types import FILE_IO_EXCEPTIONS, UNNAMEABLE_PATH_ERRNOS
+from core.utils.held_folder import HeldFolder
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
     from core.ports.transcription_protocols import TranscriptionPort
@@ -35,10 +46,16 @@ logger = get_logger("skuel.services.transcription.batch")
 # Audio extensions supported by DeepgramAdapter._get_mimetype()
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".webm"}
 
+#: Why a file of a batch was not transcribed, in the words its report shows.
+INPUT_FOLDER_CHANGED = "the input folder changed during the run"
+OUTPUT_FOLDER_CHANGED = "the output folder changed during the run"
+AUDIO_NOT_READ = "the audio file could not be read (a link or not a file)"
+TRANSCRIPT_NOT_WRITTEN = "the transcript could not be written"
+FOLDERS_NOT_CHECKED = "the server could not check the folders"
 
-def _path_name(p: Path) -> str:
-    """Sort key for paths by name (SKUEL012: named function, not lambda)."""
-    return p.name
+
+def _stem(name: str) -> str:
+    return name.rsplit(".", 1)[0] if "." in name[1:] else name
 
 
 @dataclass(frozen=True)
@@ -47,7 +64,6 @@ class BatchFileInfo:
 
     name: str
     size_mb: float
-    path: Path
 
 
 @dataclass(frozen=True)
@@ -60,6 +76,36 @@ class BatchTranscriptionPreview:
     already_transcribed: list[str]  # filenames with existing .txt in output_dir
 
 
+class FileTranscribed(TypedDict):
+    """One audio file transcribed and its transcript written."""
+
+    name: str
+    status: Literal[BatchFileStatus.SUCCESS]
+    word_count: int
+    confidence: float
+    duration_seconds: float
+    #: Where the transcript went — only for a folder named by its path (the admin door).
+    output_path: NotRequired[str]
+
+
+class FileSkipped(TypedDict):
+    """One audio file whose transcript already existed."""
+
+    name: str
+    status: Literal[BatchFileStatus.SKIPPED]
+
+
+class FileFailed(TypedDict):
+    """One audio file not transcribed, and why."""
+
+    name: str
+    status: Literal[BatchFileStatus.FAILED]
+    error: str
+
+
+BatchFileOutcome = FileTranscribed | FileSkipped | FileFailed
+
+
 @dataclass(frozen=True)
 class BatchTranscriptionResult:
     """Result of batch transcription run."""
@@ -68,8 +114,83 @@ class BatchTranscriptionResult:
     succeeded: int
     failed: int
     skipped: int
-    results: list[dict[str, Any]] = field(default_factory=list)
-    errors: list[dict[str, str]] = field(default_factory=list)
+    results: list[BatchFileOutcome] = field(default_factory=list)
+    errors: list[FileFailed] = field(default_factory=list)
+
+
+@contextlib.contextmanager
+def _closing(
+    input_dir: HeldFolder, output_dir: HeldFolder | None
+) -> Iterator[tuple[HeldFolder, HeldFolder | None]]:
+    with input_dir:
+        try:
+            yield input_dir, output_dir
+        finally:
+            if output_dir is not None:
+                output_dir.close()
+
+
+def hold_named_folders(
+    input_dir: Path, output_dir: Path, *, create_output: bool = True
+) -> Result[contextlib.AbstractContextManager[tuple[HeldFolder, HeldFolder | None]]]:
+    """Hold two server folders named by an admin, following links as they are named.
+
+    The admin batch-transcribe door may name any server folder, a linked one
+    included. ``create_output`` makes a missing output folder (a transcription
+    run); without it a missing output folder is ``None`` (a preview). The
+    result is a context manager that closes both folders.
+    """
+    try:
+        held_input = HeldFolder.open(input_dir, follow_links=True)
+    except FileNotFoundError, NotADirectoryError:
+        return Result.fail(
+            Errors.validation(f"Input directory does not exist: {input_dir}", field="input_dir")
+        )
+    except ValueError:  # a path the OS cannot name
+        return Result.fail(
+            Errors.validation(f"Input directory is not valid: {input_dir}", field="input_dir")
+        )
+    except PermissionError:  # the folder the admin named, not the server, is at fault
+        return Result.fail(
+            Errors.validation(f"Input directory cannot be opened: {input_dir}", field="input_dir")
+        )
+    except FILE_IO_EXCEPTIONS as e:
+        if e.errno in UNNAMEABLE_PATH_ERRNOS:
+            return Result.fail(
+                Errors.validation(f"Input directory is not valid: {input_dir}", field="input_dir")
+            )
+        return Result.fail(
+            Errors.system(
+                f"Input directory could not be opened: {e}", operation="hold_named_folders"
+            )
+        )
+    try:
+        if create_output:
+            output_dir.mkdir(parents=True, exist_ok=True)
+        # Transcripts are looked up and written by name, never listed: search
+        # and write permission are enough.
+        held_output = (
+            HeldFolder.open(output_dir, follow_links=True, search_only=True)
+            if create_output or output_dir.is_dir()
+            else None
+        )
+    except ValueError:
+        held_input.close()
+        return Result.fail(
+            Errors.validation(f"Output directory is not valid: {output_dir}", field="output_dir")
+        )
+    except FILE_IO_EXCEPTIONS as e:
+        held_input.close()
+        if e.errno in UNNAMEABLE_PATH_ERRNOS:
+            return Result.fail(
+                Errors.validation(
+                    f"Output directory is not valid: {output_dir}", field="output_dir"
+                )
+            )
+        return Result.fail(
+            Errors.system(f"Cannot create output directory: {e}", operation="transcribe_batch")
+        )
+    return Result.ok(_closing(held_input, held_output))
 
 
 class BatchTranscriptionService:
@@ -101,41 +222,23 @@ class BatchTranscriptionService:
         self.max_concurrent = max_concurrent
         self.logger = logger
 
-    async def transcribe_one(self, audio_path: str) -> Result[str]:
-        """Transcribe a single audio file and return the transcript text.
+    async def transcribe_one(self, audio: bytes, audio_name: str) -> Result[str]:
+        """Transcribe one audio payload and return the transcript text.
 
-        Stateless: calls the Deepgram port directly and returns the transcript
-        in memory — no ``.txt`` write, no Neo4j. Used by the FOUNDER interactive
-        upload path, which needs the transcript string to render the review
-        card before the DNWF stages. The batch/file-write variant lives in
-        :meth:`transcribe_batch`.
+        Stateless: calls the transcription port directly and returns the
+        transcript in memory — no ``.txt`` write, no Neo4j, no file. Used by
+        the single-file upload, which holds the uploaded bytes already. The
+        batch/file-write variant lives in :meth:`transcribe_batch`.
         """
-        try:
-            result = await self.deepgram.transcribe(audio_path=audio_path)
-        except FILE_IO_EXCEPTIONS as e:
-            return Result.fail(
-                Errors.system(f"Audio file read failed: {e}", operation="transcribe_one")
-            )
+        result = await self.deepgram.transcribe(audio, audio_name)
         if result.is_error:
             return Result.fail(result)
         return Result.ok(result.value.transcript_text)
 
-    def _find_audio_files(self, input_dir: Path) -> list[Path]:
-        """Find all audio files in directory (non-recursive, case-insensitive).
-
-        Matches on the lowercased suffix so uppercase extensions (``VOICE.MP3``,
-        ``Interview.WAV`` — common from phone recorders) are picked up, not just
-        the lowercase ``*.mp3`` glob.
-        """
-        files = [
-            f for f in input_dir.iterdir() if f.is_file() and f.suffix.lower() in AUDIO_EXTENSIONS
-        ]
-        return sorted(files, key=_path_name)
-
     def preview(
         self,
-        input_dir: Path,
-        output_dir: Path,
+        input_dir: HeldFolder,
+        output_dir: HeldFolder | None,
     ) -> Result[BatchTranscriptionPreview]:
         """
         Preview what a batch transcription would do.
@@ -143,39 +246,26 @@ class BatchTranscriptionService:
         Lists audio files, sizes, and which already have .txt output.
 
         Args:
-            input_dir: Directory containing audio files
-            output_dir: Directory where .txt files would be written
+            input_dir: The held folder of audio files
+            output_dir: The held folder where .txt files would be written
+                (``None`` when it does not exist yet)
 
         Returns:
             Result[BatchTranscriptionPreview]
         """
-        if not input_dir.is_dir():
-            return Result.fail(
-                Errors.validation(f"Input directory does not exist: {input_dir}", field="input_dir")
-            )
-
-        audio_files = self._find_audio_files(input_dir)
-        if not audio_files:
-            return Result.ok(
-                BatchTranscriptionPreview(
-                    files=[], total_files=0, total_size_mb=0.0, already_transcribed=[]
-                )
-            )
-
         files_info = []
         already_transcribed = []
         total_size = 0.0
 
-        for audio_path in audio_files:
-            size_mb = audio_path.stat().st_size / (1024 * 1024)
+        for name in input_dir.files(AUDIO_EXTENSIONS):
+            try:
+                size_mb = input_dir.size(name) / (1024 * 1024)
+            except FILE_IO_EXCEPTIONS:
+                continue
             total_size += size_mb
-            files_info.append(
-                BatchFileInfo(name=audio_path.name, size_mb=round(size_mb, 2), path=audio_path)
-            )
-
-            txt_path = output_dir / f"{audio_path.stem}.txt"
-            if txt_path.exists():
-                already_transcribed.append(audio_path.name)
+            files_info.append(BatchFileInfo(name=name, size_mb=round(size_mb, 2)))
+            if output_dir is not None and output_dir.is_file(f"{_stem(name)}.txt"):
+                already_transcribed.append(name)
 
         return Result.ok(
             BatchTranscriptionPreview(
@@ -188,59 +278,44 @@ class BatchTranscriptionService:
 
     async def transcribe_batch(
         self,
-        input_dir: Path,
-        output_dir: Path,
+        input_dir: HeldFolder,
+        output_dir: HeldFolder,
         skip_existing: bool = True,
     ) -> Result[BatchTranscriptionResult]:
         """
-        Transcribe all audio files in a directory to .txt files.
+        Transcribe all audio files in a held folder to .txt files in another.
 
         Args:
-            input_dir: Directory containing audio files
-            output_dir: Directory for .txt output files
+            input_dir: The held folder of audio files
+            output_dir: The held folder for .txt output files
             skip_existing: Skip files that already have .txt output (default True)
 
         Returns:
             Result[BatchTranscriptionResult]
         """
-        if not input_dir.is_dir():
-            return Result.fail(
-                Errors.validation(f"Input directory does not exist: {input_dir}", field="input_dir")
-            )
-
-        # Ensure output directory exists
-        try:
-            output_dir.mkdir(parents=True, exist_ok=True)
-        except FILE_IO_EXCEPTIONS as e:
-            return Result.fail(
-                Errors.system(f"Cannot create output directory: {e}", operation="transcribe_batch")
-            )
-
-        audio_files = self._find_audio_files(input_dir)
+        audio_files = input_dir.files(AUDIO_EXTENSIONS)
         if not audio_files:
             return Result.ok(
                 BatchTranscriptionResult(total_files=0, succeeded=0, failed=0, skipped=0)
             )
 
-        self.logger.info(f"Starting batch transcription: {len(audio_files)} files from {input_dir}")
+        self.logger.info(
+            f"Starting batch transcription: {len(audio_files)} files from {input_dir.label}"
+        )
 
         # Concurrent transcription with semaphore
         semaphore = asyncio.Semaphore(self.max_concurrent)
         tasks = [
-            self._transcribe_single(f, output_dir, output_dir.resolve(), semaphore, skip_existing)
-            for f in audio_files
+            self._transcribe_single(name, input_dir, output_dir, semaphore, skip_existing)
+            for name in audio_files
         ]
         results = await asyncio.gather(*tasks)
 
         # Aggregate results
-        succeeded = sum(1 for r in results if r["status"] == "success")
-        failed = sum(1 for r in results if r["status"] == "failed")
-        skipped = sum(1 for r in results if r["status"] == "skipped")
-        errors = [
-            {"name": r["name"], "error": r.get("error", "")}
-            for r in results
-            if r["status"] == "failed"
-        ]
+        succeeded = sum(1 for r in results if r["status"] == BatchFileStatus.SUCCESS)
+        failed = sum(1 for r in results if r["status"] == BatchFileStatus.FAILED)
+        skipped = sum(1 for r in results if r["status"] == BatchFileStatus.SKIPPED)
+        errors = [r for r in results if r["status"] == BatchFileStatus.FAILED]
 
         self.logger.info(
             f"Batch transcription complete: {succeeded} succeeded, {failed} failed, {skipped} skipped"
@@ -257,81 +332,142 @@ class BatchTranscriptionService:
             )
         )
 
+    @staticmethod
+    def _why_not_deliverable(output_dir: HeldFolder, txt_name: str) -> str | None:
+        """Why a transcript called ``txt_name`` could not be written now, or ``None``."""
+        if not output_dir.still_in_place():
+            return OUTPUT_FOLDER_CHANGED
+        if not output_dir.can_replace(txt_name):
+            return TRANSCRIPT_NOT_WRITTEN
+        return None
+
+    def _failed(self, file_name: str, error_msg: str) -> FileFailed:
+        self.logger.error(f"Not transcribed: {file_name}: {error_msg}")
+        return {"name": file_name, "status": BatchFileStatus.FAILED, "error": error_msg}
+
     async def _transcribe_single(
         self,
-        audio_path: Path,
-        output_dir: Path,
-        resolved_output_dir: Path,
+        file_name: str,
+        input_dir: HeldFolder,
+        output_dir: HeldFolder,
         semaphore: asyncio.Semaphore,
         skip_existing: bool,
-    ) -> dict[str, Any]:
+    ) -> BatchFileOutcome:
         """
         Transcribe a single audio file to .txt.
 
-        The transcript is written only while ``output_dir`` still resolves to
-        where it resolved when the batch started, and it replaces whatever sits
-        at its name (``replace_text``): a folder or a name swapped for a link
-        while the transcription ran carries no write elsewhere.
+        The audio is read through the held input folder, while that folder is
+        still the one at its name, and reaches the port as bytes; the
+        transcript is written through the held output folder, while it is
+        still the one at its name, replacing whatever sits at the
+        transcript's name. Nothing is opened by a path in between.
 
         Args:
-            audio_path: Path to audio file
-            output_dir: Directory for output .txt file
-            resolved_output_dir: Where ``output_dir`` resolved when the batch started
+            file_name: The audio file's name in ``input_dir``
+            input_dir: The held input folder
+            output_dir: The held output folder
             semaphore: Concurrency limiter
             skip_existing: Whether to skip if .txt already exists
 
         Returns:
-            Dict with {name, status, word_count, confidence, error}
+            The file's outcome: transcribed, skipped or failed
         """
-        txt_path = output_dir / f"{audio_path.stem}.txt"
-        file_name = audio_path.name
+        txt_name = f"{_stem(file_name)}.txt"
 
         # Skip if already transcribed
-        if skip_existing and txt_path.exists():
-            self.logger.debug(f"Skipping {file_name} (already transcribed)")
-            return {"name": file_name, "status": "skipped"}
+        if skip_existing:
+            # Inside the file's own error boundary: a check the server cannot
+            # make fails this file, never the batch its siblings are running in.
+            try:
+                if output_dir.is_file(txt_name):
+                    # A transcript in a folder moved since the run held it is
+                    # not where the account looks, so it does not count as done.
+                    if not input_dir.still_in_place():
+                        return self._failed(file_name, INPUT_FOLDER_CHANGED)
+                    if not output_dir.still_in_place():
+                        return self._failed(file_name, OUTPUT_FOLDER_CHANGED)
+                    self.logger.debug(f"Skipping {file_name} (already transcribed)")
+                    return {"name": file_name, "status": BatchFileStatus.SKIPPED}
+            except OSError as e:
+                self.logger.warning(f"Skip check failed for {file_name}: {e}")
+                return self._failed(file_name, FOLDERS_NOT_CHECKED)
 
         async with semaphore:
             self.logger.info(f"Transcribing: {file_name}")
 
             try:
-                result = await self.deepgram.transcribe(audio_path=str(audio_path))
+                if not input_dir.still_in_place():
+                    return self._failed(file_name, INPUT_FOLDER_CHANGED)
+                # Read, and paid for, only for a transcript that can still be
+                # delivered: checked before the recording is loaded, after it
+                # for a move during the read, and after the call for one during it.
+                refusal = self._why_not_deliverable(output_dir, txt_name)
+                if refusal is not None:
+                    return self._failed(file_name, refusal)
+                try:
+                    audio = await asyncio.to_thread(input_dir.read_bytes, file_name)
+                except FILE_IO_EXCEPTIONS:
+                    return self._failed(file_name, AUDIO_NOT_READ)
+                # Moved during the read: the recording is no longer one the
+                # account's folder holds, so it is not sent.
+                if not input_dir.still_in_place():
+                    return self._failed(file_name, INPUT_FOLDER_CHANGED)
 
+                refusal = self._why_not_deliverable(output_dir, txt_name)
+                if refusal is not None:
+                    return self._failed(file_name, refusal)
+                result = await self.deepgram.transcribe(audio, file_name)
                 if result.is_error:
-                    error_msg = str(result.error)
-                    self.logger.error(f"Transcription failed for {file_name}: {error_msg}")
-                    return {"name": file_name, "status": "failed", "error": error_msg}
-
+                    return self._failed(file_name, str(result.error))
                 deepgram_result = result.value
 
-                if output_dir.resolve() != resolved_output_dir:
-                    error_msg = "the output folder changed during the run"
-                    self.logger.error(f"Transcript not written for {file_name}: {error_msg}")
-                    return {"name": file_name, "status": "failed", "error": error_msg}
-                replace_text(txt_path, deepgram_result.transcript_text)
+                if not output_dir.still_in_place():
+                    return self._failed(file_name, OUTPUT_FOLDER_CHANGED)
+                try:
+                    output_dir.replace_text(txt_name, deepgram_result.transcript_text)
+                except OSError as e:
+                    self.logger.warning(f"Transcript not written for {file_name}: {e}")
+                    return self._failed(file_name, TRANSCRIPT_NOT_WRITTEN)
+                # Moved during the write: the transcript is not where the
+                # account looks for it, so it is not reported as written.
+                if not output_dir.still_in_place():
+                    return self._failed(file_name, OUTPUT_FOLDER_CHANGED)
 
                 self.logger.info(
                     f"Transcribed {file_name}: {deepgram_result.word_count} words, "
                     f"confidence={deepgram_result.confidence_score:.2f}"
                 )
 
-                return {
+                outcome: FileTranscribed = {
                     "name": file_name,
-                    "status": "success",
+                    "status": BatchFileStatus.SUCCESS,
                     "word_count": deepgram_result.word_count,
                     "confidence": deepgram_result.confidence_score,
                     "duration_seconds": deepgram_result.duration_seconds,
-                    "output_path": str(txt_path),
                 }
+                # A folder named by its path (the admin door's) reports where the
+                # transcript went; a journal run names no server path to a member.
+                if output_dir.path is not None:
+                    outcome["output_path"] = str(output_dir.path / txt_name)
+                return outcome
 
             except Exception as e:  # safety-net: single file failure must not stop batch
-                self.logger.error(f"Error transcribing {file_name}: {e}")
-                return {"name": file_name, "status": "failed", "error": str(e)}
+                return self._failed(file_name, str(e))
 
 
 __all__ = [
+    "AUDIO_NOT_READ",
+    "BatchFileOutcome",
+    "FileFailed",
+    "FileSkipped",
+    "FOLDERS_NOT_CHECKED",
+    "FileTranscribed",
+    "INPUT_FOLDER_CHANGED",
+    "OUTPUT_FOLDER_CHANGED",
+    "TRANSCRIPT_NOT_WRITTEN",
     "BatchFileInfo",
     "BatchTranscriptionPreview",
     "BatchTranscriptionResult",
     "BatchTranscriptionService",
+    "hold_named_folders",
 ]

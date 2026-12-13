@@ -1,5 +1,5 @@
 ---
-updated: 2026-09-21
+updated: 2026-12-13
 ---
 
 # Deepgram Configuration Guide
@@ -144,19 +144,24 @@ five fields on `TranscriptionProcessOptions` — `language`, `model`,
 `punctuate`, `paragraphs`, `diarize`:
 
 ```python
+from pathlib import Path
+
 from core.models.transcription.transcription import TranscriptionProcessOptions
 
+# The adapter takes the audio's bytes and its file name (the caller reads the file)
+audio = Path("file.mp3").read_bytes()
+
 # Uses config/deepgram.toml defaults
-result = await adapter.transcribe(audio_path="file.mp3")
+result = await adapter.transcribe(audio, "file.mp3")
 
 # Override model for this one call
 result = await adapter.transcribe(
-    audio_path="file.mp3", options=TranscriptionProcessOptions(model="nova-3")
+    audio, "file.mp3", options=TranscriptionProcessOptions(model="nova-3")
 )
 
 # Enable diarize for this call only
 result = await adapter.transcribe(
-    audio_path="file.mp3", options=TranscriptionProcessOptions(diarize=True)
+    audio, "file.mp3", options=TranscriptionProcessOptions(diarize=True)
 )
 ```
 
@@ -177,7 +182,7 @@ take `DeepgramConfig` field names per call. Change them in
 When intelligence features are enabled, the raw response is in `TranscriptionResult.raw_response`:
 
 ```python
-result = await adapter.transcribe("file.mp3")
+result = await adapter.transcribe(audio, "file.mp3")
 raw = result.value.raw_response
 
 # Topics (when intelligence.topics = true)

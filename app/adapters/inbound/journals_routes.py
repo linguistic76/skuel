@@ -17,12 +17,16 @@ Routes:
 
 from __future__ import annotations
 
+import contextlib
+import os
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 from fasthtml.common import FT
-from starlette.responses import HTMLResponse, RedirectResponse, Response
+from starlette.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
+from starlette.types import Receive, Scope, Send
 
 from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.csrf import csrf_protected
@@ -49,7 +53,7 @@ from core.services.journal.journal_batch_service import (
     NO_JOURNAL_FOLDERS_MESSAGE,
     TRANSCRIPT_SUFFIX,
     TRANSCRIPTION_UNAVAILABLE_MESSAGE,
-    links_in_journal_folders_message,
+    JournalFoldersChangedError,
     output_extensions_for,
     unknown_mode_message,
 )
@@ -61,10 +65,13 @@ from ui.journals.components import render_upload_status as render_journal_upload
 from ui.layouts.base_page import HtmlDocument
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from typing import BinaryIO
+
     from adapters.inbound.fasthtml_types import RouteDecorator
     from core.models.type_hints import UserUID
     from core.models.user.user import User
-    from core.services.journal import BatchRunReport, JournalBatchService, JournalFolders
+    from core.services.journal import BatchRunReport, HeldJournalFolders, JournalBatchService
     from services_bootstrap._container import Services
 
 
@@ -73,6 +80,50 @@ logger = get_logger("skuel.routes.journals")
 # The journal download serves each account its own file at a URL every account
 # shares, so neither a file nor a miss may be kept by a shared or browser cache.
 _NO_STORE = {"Cache-Control": "private, no-store"}
+# What a member is told when a request fails on the server: never the
+# exception's own text, which can name the server's paths.
+_FAILED_ON_THE_SERVER = "Something went wrong on the server; please try again."
+
+#: A download is sent in parts of this size, so a large output is never held whole.
+_DOWNLOAD_CHUNK_BYTES = 64 * 1024
+
+
+def _attachment(filename: str) -> str:
+    """The ``Content-Disposition`` value naming ``filename`` (RFC 6266).
+
+    A name a header cannot carry as it is (outside ASCII, or holding a quote)
+    is sent percent-encoded as ``filename*``.
+    """
+    quoted = quote(filename)
+    if quoted != filename:
+        return f"attachment; filename*=utf-8''{quoted}"
+    return f'attachment; filename="{filename}"'
+
+
+def _file_chunks(opened: BinaryIO) -> Iterator[bytes]:
+    """The opened file in parts."""
+    while chunk := opened.read(_DOWNLOAD_CHUNK_BYTES):
+        yield chunk
+
+
+class _OpenedFileResponse(StreamingResponse):
+    """Streams a file already opened and closes it however the send ends.
+
+    A client that disconnects mid-send leaves a plain streamed iterator
+    suspended; this response closes the file itself rather than leaving it
+    to garbage collection.
+    """
+
+    def __init__(self, opened: BinaryIO, *, media_type: str, headers: dict[str, str]) -> None:
+        super().__init__(_file_chunks(opened), media_type=media_type, headers=headers)
+        self._opened = opened
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._opened.close()
+
 
 # Shown to effective-CORE users on every gated fragment — mirrors the
 # Errors.forbidden reason used across the AI surfaces (askesis, exercises…).
@@ -126,7 +177,7 @@ async def _process_single_upload(
     is_founder: bool,
     retarget_workspace: bool,
     journal_batch: JournalBatchService,
-    folders: JournalFolders | None,
+    folders: HeldJournalFolders | None,
     summon_canon: bool = False,
     summon_vault: bool = False,
 ) -> FT | HTMLResponse:
@@ -666,20 +717,32 @@ def create_journals_routes(
                 # Daily quota lives inside _process_single_upload, after its
                 # mode-specific validations (UTF-8 decode, service preflights)
                 # — a rejected file must never burn a unit (Codex round 2 P2).
-                return await _process_single_upload(
-                    file_content=file_content,
-                    filename=filename,
-                    title=title,
-                    processing_mode=processing_mode,
-                    instructions=instructions,
-                    user_uid=user_uid,
-                    is_founder=is_founder,
-                    retarget_workspace=retarget_workspace,
-                    journal_batch=journal_batch,
-                    folders=folders,
-                    summon_canon=summon_canon,
-                    summon_vault=summon_vault,
-                )
+                # The account's folders are held open for the whole request:
+                # the example pairs and the output are read and written through
+                # the folders checked here, never through their names again.
+                with contextlib.ExitStack() as stack:
+                    held = None
+                    if folders is not None:
+                        try:
+                            held = stack.enter_context(journal_batch.hold(folders))
+                        except JournalFoldersChangedError:
+                            # The vault went away during the upload: answer inline,
+                            # reading no examples and writing no file.
+                            held = None
+                    return await _process_single_upload(
+                        file_content=file_content,
+                        filename=filename,
+                        title=title,
+                        processing_mode=processing_mode,
+                        instructions=instructions,
+                        user_uid=user_uid,
+                        is_founder=is_founder,
+                        retarget_workspace=retarget_workspace,
+                        journal_batch=journal_batch,
+                        folders=held,
+                        summon_canon=summon_canon,
+                        summon_vault=summon_vault,
+                    )
 
             if folders is None:
                 return render_journal_upload_status(
@@ -715,36 +778,36 @@ def create_journals_routes(
                             )
                         seen_stems.add(file_stem)
                     (tmp_path / name).write_bytes(await uploaded_file.read())
-                links = journal_batch.links_in_the_way(folders, tmp_path)
-                if links:
-                    return render_journal_upload_status(
-                        "error",
-                        links_in_journal_folders_message(links),
-                        is_error=True,
-                        status_id=status_id,
+                # Held from the link check to the last write: the run reads and
+                # writes only the folders checked here.
+                with journal_batch.hold(folders, tmp_path) as held:
+                    refusal = held.refusal_before_a_run()
+                    if refusal is not None:
+                        return render_journal_upload_status(
+                            "error", refusal, is_error=True, status_id=status_id
+                        )
+                    # Daily LLM quota — after every validation (incl. the stem
+                    # collision check and the folder check above), right before the
+                    # paid batch run. One unit per batch, not per file: a coarse
+                    # cost ceiling.
+                    if not llm_quota_allowed(user_uid):
+                        return render_journal_upload_status(
+                            "error", LLM_QUOTA_MESSAGE, is_error=True, status_id=status_id
+                        )
+                    report = await journal_batch.run_batch(
+                        held,
+                        processing_mode,
+                        instructions,
+                        # Uploads are fresh content — never reuse a stale same-stem
+                        # transcript already sitting in the caller's je_out/ folder.
+                        skip_existing=False,
                     )
-                # Daily LLM quota — after every validation (incl. the stem
-                # collision check and the link check above), right before the
-                # paid batch run. One unit per batch, not per file: a coarse
-                # cost ceiling.
-                if not llm_quota_allowed(user_uid):
-                    return render_journal_upload_status(
-                        "error", LLM_QUOTA_MESSAGE, is_error=True, status_id=status_id
-                    )
-                report = await journal_batch.run_batch_over_dir(
-                    folders,
-                    tmp_path,
-                    processing_mode,
-                    instructions,
-                    # Uploads are fresh content — never reuse a stale same-stem
-                    # transcript already sitting in the caller's je_out/ folder.
-                    skip_existing=False,
-                )
                 return _render_batch_report(report, status_id)
 
         except Exception as e:  # safety-net: HTMX fragment error boundary
             logger.error(f"Error uploading journal: {e}", exc_info=True)
-            return render_journal_upload_status("error", f"Upload failed: {e}", is_error=True)
+            # The exception's text can name server paths: the log keeps it.
+            return render_journal_upload_status("error", _FAILED_ON_THE_SERVER, is_error=True)
 
     # ------------------------------------------------------------------
     # POST /journals/folder-process — batch folder processing
@@ -793,28 +856,25 @@ def create_journals_routes(
                 processing_mode=processing_mode,
             )
 
-            links = journal_batch.links_in_the_way(folders, folders.je_in)
-            if links:
-                return render_journal_upload_status(
-                    "error", links_in_journal_folders_message(links), is_error=True
-                )
+            # Held from the link check to the last write: the run reads and
+            # writes only the folders checked here.
+            with journal_batch.hold(folders) as held:
+                refusal = held.refusal_before_a_run()
+                if refusal is not None:
+                    return render_journal_upload_status("error", refusal, is_error=True)
 
-            # Daily LLM quota — right before the paid batch run (one unit per
-            # batch, not per file: a coarse cost ceiling).
-            if not llm_quota_allowed(user_uid):
-                return render_journal_upload_status("error", LLM_QUOTA_MESSAGE, is_error=True)
+                # Daily LLM quota — right before the paid batch run (one unit per
+                # batch, not per file: a coarse cost ceiling).
+                if not llm_quota_allowed(user_uid):
+                    return render_journal_upload_status("error", LLM_QUOTA_MESSAGE, is_error=True)
 
-            report = await journal_batch.run_batch_over_dir(
-                folders,
-                folders.je_in,
-                processing_mode,
-                instructions,
-            )
+                report = await journal_batch.run_batch(held, processing_mode, instructions)
             return _render_batch_report(report, "upload-status")
 
         except Exception as e:  # safety-net: HTMX fragment error boundary
             logger.error(f"Error in folder-process: {e}", exc_info=True)
-            return render_journal_upload_status("error", f"Processing failed: {e}", is_error=True)
+            # The exception's text can name server paths: the log keeps it.
+            return render_journal_upload_status("error", _FAILED_ON_THE_SERVER, is_error=True)
 
     # ------------------------------------------------------------------
     # GET /journals/je-out/{filename} — download one of the caller's own outputs
@@ -824,8 +884,8 @@ def create_journals_routes(
     def journals_download_output(request: Request, filename: str) -> Response:
         """Serve one of the caller's own journal outputs as a file download.
 
-        Outputs live in the caller's own ``je_out/`` (ADR-073; found by
-        ``JournalBatchService.output_file``) under the rename formula (``.txt``
+        Outputs live in the caller's own ``je_out/`` (ADR-073; read by
+        ``JournalBatchService.open_output`` through the folder it checked, and streamed from the file it opened) under the rename formula (``.txt``
         transcripts, ``_out.md`` compiled) and open in Obsidian directly — the
         download link is a convenience. Another account's file, a file that does
         not exist, a malformed name and an account with no journal folders all
@@ -834,12 +894,10 @@ def create_journals_routes(
         account, so the answer is ``private, no-store``: no shared cache, the
         service worker's included, may keep it.
         """
-        from starlette.responses import FileResponse
-
         user_uid = require_authenticated_user(request)
 
-        path = journal_batch.output_file(user_uid, filename)
-        if path is None:
+        opened = journal_batch.open_output(user_uid, filename)
+        if opened is None:
             return Response("Not found", status_code=404, headers=_NO_STORE)
 
         media_type = (
@@ -847,15 +905,16 @@ def create_journals_routes(
             if filename.endswith(".md")
             else "text/plain; charset=utf-8"
         )
-        return FileResponse(
-            path=str(path),
-            media_type=media_type,
-            filename=filename,
-            headers={
-                "Content-Disposition": f'attachment; filename="{filename}"',
-                **_NO_STORE,
-            },
-        )
+        headers = {
+            "Content-Disposition": _attachment(filename),
+            # The size of the file opened, never of whatever is at its name now.
+            "Content-Length": str(os.fstat(opened.fileno()).st_size),
+            **_NO_STORE,
+        }
+        if request.method == "HEAD":
+            opened.close()
+            return Response(media_type=media_type, headers=headers)
+        return _OpenedFileResponse(opened, media_type=media_type, headers=headers)
 
     # ------------------------------------------------------------------
     # GET /journals/daily/{date_str}  — find-or-create daily note

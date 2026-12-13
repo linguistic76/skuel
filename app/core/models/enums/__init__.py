@@ -27,7 +27,7 @@ Module Organization:
 - notification_enums: NotificationType
 - askesis_enums: QueryComplexity, IntegrationSuccess, AggregationPeriod, RelevanceRing
 - intelligence_enums: HubQuestion
-- transcription_enums: TranscriptionStatus
+- transcription_enums: BatchFileStatus, TranscriptionStatus
 - interaction_enums: InteractionType, InteractionResult
 - relationship_enums: ProficiencyLevel, KnowledgeRelevance
 
@@ -174,7 +174,7 @@ from .scheduling_enums import (
 )
 
 # Transcription enums
-from .transcription_enums import TranscriptionStatus
+from .transcription_enums import BatchFileStatus, TranscriptionStatus
 
 # User entry enums - processing and scheduling (renamed from submissions_enums)
 from .user_entry_enums import (
@@ -207,6 +207,7 @@ __all__ = [
     "TurnInRefusal",
     "AnalyticsDomain",
     "AnalyticsPeriod",
+    "BatchFileStatus",
     "CacheStrategy",
     "ChoiceType",
     "CompletionStatus",

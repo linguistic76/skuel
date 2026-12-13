@@ -19,6 +19,7 @@ Usage:
 See: /docs/patterns/ERROR_HANDLING.md
 """
 
+import errno
 import json
 from typing import TYPE_CHECKING, ClassVar
 
@@ -147,6 +148,12 @@ except ImportError:
 
 FILE_IO_EXCEPTIONS = (FileNotFoundError, PermissionError, IsADirectoryError, OSError)
 """File system exceptions. Map to Errors.system() or context-specific error."""
+
+UNNAMEABLE_PATH_ERRNOS = frozenset({errno.ENAMETOOLONG, errno.ELOOP})
+"""``OSError.errno`` values for a path no file can be at: a component too long, or links that loop.
+
+The caller named the path, so it is the caller's failure (a validation error), not an I/O one.
+"""
 
 # ============================================================================
 # PARSING EXCEPTIONS

@@ -21,6 +21,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from core.models.enums.pipeline import ProcessingMode
+from core.models.type_hints import UserUID
 from core.services.journal.journal_batch_service import (
     LLM_UNAVAILABLE_MESSAGE,
     TEXT_EXTENSIONS,
@@ -58,6 +59,7 @@ def _batch_result(
     failed: int = 0,
     skipped: int = 0,
     results: list[dict[str, Any]] | None = None,
+    errors: list[dict[str, str]] | None = None,
 ) -> Any:
     return SimpleNamespace(
         total_files=total_files,
@@ -65,6 +67,7 @@ def _batch_result(
         failed=failed,
         skipped=skipped,
         results=results if results is not None else [{"name": "memo.mp3", "status": "success"}],
+        errors=errors or [],
     )
 
 
@@ -85,7 +88,53 @@ def _make_service(
 
 def _folders(tmp_path: Path) -> JournalFolders:
     """The owner's folders under ``tmp_path`` — what ``folders_for`` answers for them."""
-    return JournalFolders(root=tmp_path)
+    return JournalFolders(root=tmp_path, owner=JOURNAL_OWNER)
+
+
+async def _compile(
+    service: JournalBatchService,
+    tmp_path: Path,
+    text: str,
+    instructions: str | None,
+    *,
+    user_uid: str,
+    is_founder: bool,
+    summon_canon: bool = False,
+    summon_vault: bool = False,
+) -> Result[str]:
+    """``compile_text`` with the owner's folders held for the call, as a request holds them."""
+    with service.hold(_folders(tmp_path)) as held:
+        return await service.compile_text(
+            text,
+            instructions,
+            user_uid=UserUID(user_uid),
+            is_founder=is_founder,
+            folders=held,
+            summon_canon=summon_canon,
+            summon_vault=summon_vault,
+        )
+
+
+async def _run(
+    service: JournalBatchService,
+    tmp_path: Path,
+    input_dir: Path,
+    processing_mode: ProcessingMode,
+    instructions: str | None,
+    *,
+    skip_existing: bool = True,
+) -> BatchRunReport:
+    """``run_batch`` over ``input_dir`` (``je_in`` itself, or a folder outside the vault)."""
+    outside = None if input_dir == tmp_path / "je_in" else input_dir
+    with service.hold(_folders(tmp_path), outside) as held:
+        return await service.run_batch(
+            held, processing_mode, instructions, skip_existing=skip_existing
+        )
+
+
+def _write(service: JournalBatchService, tmp_path: Path, stem: str, suffix: str, text: str) -> str:
+    with service.hold(_folders(tmp_path)) as held:
+        return service.write_output(held, stem, suffix, text)
 
 
 # ---------------------------------------------------------------------------
@@ -97,12 +146,8 @@ class TestWriteOutput:
     def test_doorway_naming_formula(self, tmp_path: Path) -> None:
         service = _make_service(tmp_path)
 
-        assert (
-            service.write_output(_folders(tmp_path), "memo", ".txt", "raw transcript") == "memo.txt"
-        )
-        assert (
-            service.write_output(_folders(tmp_path), "memo", "_out.md", "compiled") == "memo_out.md"
-        )
+        assert _write(service, tmp_path, "memo", ".txt", "raw transcript") == "memo.txt"
+        assert _write(service, tmp_path, "memo", "_out.md", "compiled") == "memo_out.md"
         assert (tmp_path / "je_out" / "memo.txt").read_text() == "raw transcript"
         assert (tmp_path / "je_out" / "memo_out.md").read_text() == "compiled"
 
@@ -111,7 +156,7 @@ class TestWriteOutput:
         # land flat in je_out/, never traverse out of it.
         service = _make_service(tmp_path)
 
-        filename = service.write_output(_folders(tmp_path), "../../etc/passwd", "_out.md", "x")
+        filename = _write(service, tmp_path, "../../etc/passwd", "_out.md", "x")
 
         assert filename == "passwd_out.md"
         assert (tmp_path / "je_out" / "passwd_out.md").is_file()
@@ -120,7 +165,7 @@ class TestWriteOutput:
     def test_creates_je_out_dir(self, tmp_path: Path) -> None:
         service = _make_service(tmp_path)
         assert not (tmp_path / "je_out").exists()
-        service.write_output(_folders(tmp_path), "a", ".txt", "t")
+        _write(service, tmp_path, "a", ".txt", "t")
         assert (tmp_path / "je_out").is_dir()
 
     def test_the_owners_folders_sit_at_the_root_of_their_vault(self, tmp_path: Path) -> None:
@@ -245,12 +290,13 @@ class TestCompileText:
         llm = _llm()
         service = _make_service(tmp_path, llm_caller=llm, journal_service=journal)
 
-        result = await service.compile_text(
+        result = await _compile(
+            service,
+            tmp_path,
             "entry text",
             "instructions",
             user_uid="user_1",
             is_founder=True,
-            folders=_folders(tmp_path),
             summon_canon=True,
             summon_vault=True,
         )
@@ -266,8 +312,8 @@ class TestCompileText:
         llm = _llm("single pass")
         service = _make_service(tmp_path, llm_caller=llm, journal_service=None)
 
-        result = await service.compile_text(
-            "entry text", None, user_uid="user_1", is_founder=True, folders=_folders(tmp_path)
+        result = await _compile(
+            service, tmp_path, "entry text", None, user_uid="user_1", is_founder=True
         )
 
         assert result.is_ok and result.value == "single pass"
@@ -278,12 +324,13 @@ class TestCompileText:
         llm = _llm()
         service = _make_service(tmp_path, llm_caller=llm)
 
-        result = await service.compile_text(
+        result = await _compile(
+            service,
+            tmp_path,
             "raw body",
             "be concise",
             user_uid="user_1",
             is_founder=False,
-            folders=_folders(tmp_path),
         )
 
         assert result.is_ok
@@ -297,8 +344,8 @@ class TestCompileText:
         llm = _llm()
         service = _make_service(tmp_path, llm_caller=llm)
 
-        await service.compile_text(
-            "just the text", None, user_uid="user_1", is_founder=False, folders=_folders(tmp_path)
+        await _compile(
+            service, tmp_path, "just the text", None, user_uid="user_1", is_founder=False
         )
 
         assert llm.generate.await_args.kwargs["prompt"] == "just the text"
@@ -312,8 +359,8 @@ class TestCompileText:
         # had gone wrong. Assert the shared constant, not just a substring.
         service = _make_service(tmp_path, llm_caller=None)
 
-        result = await service.compile_text(
-            "text", None, user_uid="user_1", is_founder=False, folders=_folders(tmp_path)
+        result = await _compile(
+            service, tmp_path, "text", None, user_uid="user_1", is_founder=False
         )
 
         assert result.is_error
@@ -325,8 +372,8 @@ class TestCompileText:
         llm.generate = AsyncMock(side_effect=RuntimeError("socket closed"))
         service = _make_service(tmp_path, llm_caller=llm)
 
-        result = await service.compile_text(
-            "text", None, user_uid="user_1", is_founder=False, folders=_folders(tmp_path)
+        result = await _compile(
+            service, tmp_path, "text", None, user_uid="user_1", is_founder=False
         )
 
         assert result.is_error
@@ -341,9 +388,7 @@ class TestCompileText:
             llm = _llm(claude_supported=claude_supported)
             service = _make_service(tmp_path, llm_caller=llm)
 
-            await service.compile_text(
-                "text", None, user_uid="user_1", is_founder=False, folders=_folders(tmp_path)
-            )
+            await _compile(service, tmp_path, "text", None, user_uid="user_1", is_founder=False)
 
             assert llm.generate.await_args.kwargs["model"] == "gpt-4o"
 
@@ -356,9 +401,7 @@ class TestCompileText:
         llm = _llm()
         service = _make_service(tmp_path, llm_caller=llm)
 
-        await service.compile_text(
-            "body", "INSTR", user_uid="user_1", is_founder=False, folders=_folders(tmp_path)
-        )
+        await _compile(service, tmp_path, "body", "INSTR", user_uid="user_1", is_founder=False)
 
         prompt = llm.generate.await_args.kwargs["prompt"]
         assert prompt.index("INSTR") < prompt.index("RAW_MARKER") < prompt.index("PRO_MARKER")
@@ -375,8 +418,8 @@ class TestCompileText:
         llm = _llm()
         service = _make_service(tmp_path, llm_caller=llm)
 
-        result = await service.compile_text(
-            "body", "INSTR", user_uid="user_1", is_founder=False, folders=_folders(tmp_path)
+        result = await _compile(
+            service, tmp_path, "body", "INSTR", user_uid="user_1", is_founder=False
         )
 
         assert not result.is_error
@@ -395,23 +438,16 @@ class TestCompileText:
 
 class TestTranscribeUpload:
     @pytest.mark.asyncio
-    async def test_success_returns_transcript_and_cleans_temp_file(self, tmp_path: Path) -> None:
-        captured: dict[str, str] = {}
-
-        async def _transcribe_one(audio_path: str) -> Result[str]:
-            captured["path"] = audio_path
-            assert Path(audio_path).read_bytes() == b"audio-bytes"
-            return Result.ok("hello world")
-
+    async def test_success_hands_the_bytes_over_and_writes_no_file(self, tmp_path: Path) -> None:
         transcription = MagicMock()
-        transcription.transcribe_one = AsyncMock(side_effect=_transcribe_one)
+        transcription.transcribe_one = AsyncMock(return_value=Result.ok("hello world"))
         service = _make_service(tmp_path, batch_transcription=transcription)
 
         result = await service.transcribe_upload(b"audio-bytes", ".mp3")
 
         assert result.is_ok and result.value == "hello world"
-        assert captured["path"].endswith(".mp3")
-        assert not Path(captured["path"]).exists()  # temp file unlinked
+        transcription.transcribe_one.assert_awaited_once_with(b"audio-bytes", "upload.mp3")
+        assert list(tmp_path.iterdir()) == []
 
     @pytest.mark.asyncio
     async def test_missing_transcription_service_fails_tier_rule(self, tmp_path: Path) -> None:
@@ -437,7 +473,7 @@ class TestTranscribeUpload:
 
 
 # ---------------------------------------------------------------------------
-# run_batch_over_dir — mode dispatch + degradation
+# run_batch — mode dispatch + degradation
 # ---------------------------------------------------------------------------
 
 
@@ -449,9 +485,7 @@ class TestBatchUnknownMode:
         # Deliberately a raw string, not a ProcessingMode: this pins the
         # fail-closed FLOOR for an untyped caller. The typed boundary is the
         # route's ProcessingMode.from_string parse (see test_journals_routes).
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), tmp_path, "surprise_mode", None
-        )  # type: ignore[arg-type]
+        report = await _run(service, tmp_path, tmp_path, "surprise_mode", None)  # type: ignore[arg-type]
 
         assert report == BatchRunReport(
             ok=False, message="Unknown processing mode: 'surprise_mode'"
@@ -467,23 +501,23 @@ class TestBatchTranscribeOnly:
     ) -> None:
         service = _make_service(tmp_path, batch_transcription=None)
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), tmp_path, ProcessingMode.TRANSCRIBE_ONLY, None
-        )
+        report = await _run(service, tmp_path, tmp_path, ProcessingMode.TRANSCRIBE_ONLY, None)
 
         assert not report.ok
         assert report.message == TRANSCRIPTION_UNAVAILABLE_MESSAGE
 
     @pytest.mark.asyncio
     async def test_success_counts_and_honors_skip_existing(self, tmp_path: Path) -> None:
+        (tmp_path / "je_in").mkdir()
         transcription = MagicMock()
         transcription.transcribe_batch = AsyncMock(
             return_value=Result.ok(_batch_result(total_files=3, succeeded=2, failed=0, skipped=1))
         )
         service = _make_service(tmp_path, batch_transcription=transcription)
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path),
+        report = await _run(
+            service,
+            tmp_path,
             tmp_path / "je_in",
             ProcessingMode.TRANSCRIBE_ONLY,
             None,
@@ -495,7 +529,7 @@ class TestBatchTranscribeOnly:
         # transcribe_only passes the caller's skip_existing through unchanged.
         args, kwargs = transcription.transcribe_batch.call_args
         assert kwargs["skip_existing"] is True
-        assert args == (tmp_path / "je_in", tmp_path / "je_out")
+        assert [folder.label for folder in args] == ["je_in", "je_out"]
 
     @pytest.mark.asyncio
     async def test_all_failed_is_an_error(self, tmp_path: Path) -> None:
@@ -505,9 +539,7 @@ class TestBatchTranscribeOnly:
         )
         service = _make_service(tmp_path, batch_transcription=transcription)
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), tmp_path, ProcessingMode.TRANSCRIBE_ONLY, None
-        )
+        report = await _run(service, tmp_path, tmp_path, ProcessingMode.TRANSCRIBE_ONLY, None)
 
         assert not report.ok
         assert "2 failed" in report.message
@@ -520,9 +552,7 @@ class TestBatchTranscribeOnly:
         )
         service = _make_service(tmp_path, batch_transcription=transcription)
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), tmp_path, ProcessingMode.TRANSCRIBE_ONLY, None
-        )
+        report = await _run(service, tmp_path, tmp_path, ProcessingMode.TRANSCRIBE_ONLY, None)
 
         assert report.ok  # something succeeded — not a whole-run error
 
@@ -534,9 +564,7 @@ class TestBatchTranscribeOnly:
         )
         service = _make_service(tmp_path, batch_transcription=transcription)
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), tmp_path, ProcessingMode.TRANSCRIBE_ONLY, None
-        )
+        report = await _run(service, tmp_path, tmp_path, ProcessingMode.TRANSCRIBE_ONLY, None)
 
         assert not report.ok
         assert report.message == "No supported audio files found to transcribe"
@@ -549,9 +577,7 @@ class TestBatchTranscribeOnly:
         )
         service = _make_service(tmp_path, batch_transcription=transcription)
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), tmp_path, ProcessingMode.TRANSCRIBE_ONLY, None
-        )
+        report = await _run(service, tmp_path, tmp_path, ProcessingMode.TRANSCRIBE_ONLY, None)
 
         assert not report.ok
         assert "quota" in report.message
@@ -565,8 +591,8 @@ class TestBatchTranscribeAndInstructions:
         transcription.transcribe_batch = AsyncMock()
         service = _make_service(tmp_path, batch_transcription=transcription, llm_caller=None)
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), tmp_path, ProcessingMode.TRANSCRIBE_AND_INSTRUCTIONS, None
+        report = await _run(
+            service, tmp_path, tmp_path, ProcessingMode.TRANSCRIBE_AND_INSTRUCTIONS, None
         )
 
         assert not report.ok
@@ -583,8 +609,9 @@ class TestBatchTranscribeAndInstructions:
         )
         service = _make_service(tmp_path, batch_transcription=transcription, llm_caller=_llm())
 
-        await service.run_batch_over_dir(
-            _folders(tmp_path),
+        await _run(
+            service,
+            tmp_path,
             tmp_path,
             ProcessingMode.TRANSCRIBE_AND_INSTRUCTIONS,
             None,
@@ -609,8 +636,8 @@ class TestBatchTranscribeAndInstructions:
         llm = _llm("STRUCTURED")
         service = _make_service(tmp_path, batch_transcription=transcription, llm_caller=llm)
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), tmp_path, ProcessingMode.TRANSCRIBE_AND_INSTRUCTIONS, "instr"
+        report = await _run(
+            service, tmp_path, tmp_path, ProcessingMode.TRANSCRIBE_AND_INSTRUCTIONS, "instr"
         )
 
         assert report.ok
@@ -639,8 +666,8 @@ class TestBatchTranscribeAndInstructions:
         )
         service = _make_service(tmp_path, batch_transcription=transcription, llm_caller=llm)
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), tmp_path, ProcessingMode.TRANSCRIBE_AND_INSTRUCTIONS, None
+        report = await _run(
+            service, tmp_path, tmp_path, ProcessingMode.TRANSCRIBE_AND_INSTRUCTIONS, None
         )
 
         assert not report.ok
@@ -654,9 +681,7 @@ class TestBatchInstructionsOnly:
     async def test_missing_llm_fails_tier_rule(self, tmp_path: Path) -> None:
         service = _make_service(tmp_path, llm_caller=None)
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), tmp_path, ProcessingMode.INSTRUCTIONS_ONLY, None
-        )
+        report = await _run(service, tmp_path, tmp_path, ProcessingMode.INSTRUCTIONS_ONLY, None)
 
         assert not report.ok
         assert "INTELLIGENCE_TIER=full" in report.message
@@ -664,14 +689,14 @@ class TestBatchInstructionsOnly:
     @pytest.mark.asyncio
     async def test_missing_input_dir_reports_error(self, tmp_path: Path) -> None:
         service = _make_service(tmp_path, llm_caller=_llm())
-        missing = tmp_path / "nope"
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), missing, ProcessingMode.INSTRUCTIONS_ONLY, None
+        report = await _run(
+            service, tmp_path, tmp_path / "je_in", ProcessingMode.INSTRUCTIONS_ONLY, None
         )
 
         assert not report.ok
-        assert report.message == f"Input folder not found: {missing}"
+        # Named as the account knows it, never by a server path.
+        assert report.message == "Input folder not found: je_in"
 
     @pytest.mark.asyncio
     async def test_no_text_files_reports_error(self, tmp_path: Path) -> None:
@@ -680,9 +705,7 @@ class TestBatchInstructionsOnly:
         (input_dir / "photo.png").write_bytes(b"\x89PNG")
         service = _make_service(tmp_path, llm_caller=_llm())
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), input_dir, ProcessingMode.INSTRUCTIONS_ONLY, None
-        )
+        report = await _run(service, tmp_path, input_dir, ProcessingMode.INSTRUCTIONS_ONLY, None)
 
         assert not report.ok
         assert report.message == "No text files found to process"
@@ -695,9 +718,7 @@ class TestBatchInstructionsOnly:
         (input_dir / "b.md").write_text("beta")
         service = _make_service(tmp_path, llm_caller=_llm("PROCESSED"))
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), input_dir, ProcessingMode.INSTRUCTIONS_ONLY, None
-        )
+        report = await _run(service, tmp_path, input_dir, ProcessingMode.INSTRUCTIONS_ONLY, None)
 
         assert report.ok
         assert report.message == "2 processed, 0 failed — results in je_out/"
@@ -719,9 +740,7 @@ class TestBatchInstructionsOnly:
         )
         service = _make_service(tmp_path, llm_caller=llm)
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), input_dir, ProcessingMode.INSTRUCTIONS_ONLY, None
-        )
+        report = await _run(service, tmp_path, input_dir, ProcessingMode.INSTRUCTIONS_ONLY, None)
 
         assert report.ok  # one file made it — partial completion
         assert report.message == "1 processed, 1 failed — results in je_out/"
@@ -737,9 +756,7 @@ class TestBatchInstructionsOnly:
         )
         service = _make_service(tmp_path, llm_caller=llm)
 
-        report = await service.run_batch_over_dir(
-            _folders(tmp_path), input_dir, ProcessingMode.INSTRUCTIONS_ONLY, None
-        )
+        report = await _run(service, tmp_path, input_dir, ProcessingMode.INSTRUCTIONS_ONLY, None)
 
         assert not report.ok
         assert report.message == "0 processed, 1 failed — results in je_out/"
