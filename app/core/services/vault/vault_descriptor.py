@@ -150,10 +150,14 @@ def _descriptor_of(admitted: AdmittedVault) -> VaultDescriptor:
 
 
 def _identity_at(path: Path) -> DirectoryIdentity | None:
-    """Which directory is at ``path`` (not following a link there); ``None`` when nothing is."""
+    """Which directory is at ``path`` (not following a link there); ``None`` when nothing is.
+
+    ``OSError`` for any failure of the look but absence: a root that cannot be
+    looked at is no answer.
+    """
     try:
         return identity_of(path.stat(follow_symlinks=False))
-    except OSError:
+    except FileNotFoundError:
         return None
 
 
@@ -309,7 +313,11 @@ class VaultRegistry:
         if refusal is not None:
             return self._refused(root, refusal)
         identity = None if status is None else identity_of(status)
-        if root.resolve() != landed or _identity_at(landed) != identity:
+        try:
+            again = _identity_at(landed)
+        except OSError as e:
+            return self._refused(root, f"cannot be looked at ({e.strerror})")
+        if root.resolve() != landed or again != identity:
             return self._refused(root, "changed while it was checked")
         return AdmittedRoot(path=landed, identity=identity)
 
@@ -336,8 +344,9 @@ class VaultRegistry:
         the family or a folder above it (which would hold every member). A composed root (the
         content root, the primary) must also still land where it did when its
         descriptor was built: that descriptor's wall, bridge and mirror serve
-        that directory and no other. ``status`` is the root's one look, used
-        for the root in every identity check (``None``: nothing is there).
+        that directory and no other. Every check judges ``landed``, the path
+        the root's one look (``status``) was taken at, and uses that look for
+        the root in every identity comparison (``None``: nothing is there).
         """
         content = self._content.root if self._content is not None else None
         personal = self._personal.root if self._personal is not None else None
@@ -357,16 +366,16 @@ class VaultRegistry:
             others = [("the content vault", content)]
             if family is not None and self._personal is not None:
                 owner = str(self._personal.owner_uid)
-                if personal_roots_overlap(root, family, owner, personal_status=status):
+                if personal_roots_overlap(landed, family, owner, personal_status=status):
                     return f"overlaps the member vaults ({family.resolve()})"
         else:
             if landed != root:
                 return f"is a link (to {landed})"
-            if family is not None and holds_by_identity(root, family, outer_status=status):
+            if family is not None and holds_by_identity(landed, family, outer_status=status):
                 return f"is a second mount of the member vaults ({family.resolve()}) or a folder above them"
             others = [("the content vault", content), ("the primary personal vault", personal)]
         for name, other in others:
-            if other is not None and roots_overlap(root, other, first_status=status):
+            if other is not None and roots_overlap(landed, other, first_status=status):
                 return f"overlaps {name} ({other.resolve()})"
         return None
 

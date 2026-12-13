@@ -54,10 +54,12 @@ def roots_overlap(first: Path, second: Path, *, first_status: os.stat_result | N
     roots, never with every other member — an operator mounts only storage no
     other vault uses.
 
-    ``first_status``: ``first``'s own ``stat``, taken by the caller, used for
-    ``first`` wherever its identity is compared.
+    ``first_status``: ``first``'s own ``stat``, taken by the caller at ``first``
+    (a path it has resolved, judged as given), used for ``first`` wherever its
+    identity is compared.
     """
-    a, b = first.resolve(), second.resolve()
+    a = first if first_status is not None else first.resolve()
+    b = second.resolve()
     if a == b or a.is_relative_to(b) or b.is_relative_to(a):
         return True
     return _within(a, b, inner_status=first_status) or _within(b, a, outer_status=first_status)
@@ -111,9 +113,11 @@ def holds_by_identity(
 
     The reverse of a path's nesting: a directory sitting inside the family by
     path can be a second mount of the family, or of a folder above it, and hold
-    it. ``outer_status``: ``outer``'s own ``stat``, taken by the caller.
+    it. ``outer_status``: ``outer``'s own ``stat``, taken by the caller at
+    ``outer`` (a path it has resolved, judged as given).
     """
-    return _within(inner.resolve(), outer.resolve(), outer_status=outer_status)
+    judged = outer if outer_status is not None else outer.resolve()
+    return _within(inner.resolve(), judged, outer_status=outer_status)
 
 
 def is_owner_seat(
@@ -132,7 +136,8 @@ def is_owner_seat(
     """
     if not is_vault_segment(owner_uid):
         return False
-    if personal_root.resolve() != user_vaults_root.resolve() / owner_uid:
+    judged = personal_root if personal_status is not None else personal_root.resolve()
+    if judged != user_vaults_root.resolve() / owner_uid:
         return False
     return not holds_by_identity(personal_root, user_vaults_root, outer_status=personal_status)
 

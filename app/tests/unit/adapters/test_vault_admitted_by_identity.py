@@ -74,8 +74,9 @@ from core.services.journal.journal_batch_service import (
     OutputFolderChangedError,
 )
 from core.services.transcription.batch_transcription_service import BatchTranscriptionService
+from core.services.vault import vault_descriptor
 from core.services.vault.vault_descriptor import AdmittedVault, VaultKind, VaultRegistry
-from core.utils.held_folder import FolderReplacedError, HeldFolder
+from core.utils.held_folder import FolderReplacedError, HeldFolder, _WorkerCopy
 from core.utils.result_simplified import ErrorCategory, Result
 from tests.helpers.journal_folders import journal_batch_over
 from tests.unit.adapters.test_journal_folders_per_user import (
@@ -262,6 +263,69 @@ class TestTheLookup:
         monkeypatch.setattr(VaultRegistry, "_refusal", _swap_during_the_checks)
 
         assert registry.admitted_root(VaultKind.PERSONAL, OTHER) is None
+
+
+class TestTheOneLook:
+    def test_every_check_judges_the_path_the_look_was_taken_at(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # VAULT_ROOT may be a link: the checks judge where it landed when it
+        # was looked at, never the link resolved a second time.
+        target = tmp_path / "disk" / "vault"
+        target.mkdir(parents=True)
+        vault_root = tmp_path / "vault_root"
+        vault_root.symlink_to(target, target_is_directory=True)
+        family = tmp_path / "user_vaults"
+        family.mkdir()
+        registry = journal_batch_over(
+            vault_root, owner=OWNER, user_vaults_root=family
+        )._vault_registry
+        judged: list[Path] = []
+        overlap, personal_overlap = (
+            vault_descriptor.roots_overlap,
+            vault_descriptor.personal_roots_overlap,
+        )
+
+        def _roots_overlap(first: Path, *args: object, **kwargs: object) -> bool:
+            judged.append(first)
+            return overlap(first, *args, **kwargs)  # type: ignore[arg-type]
+
+        def _personal_roots_overlap(first: Path, *args: object, **kwargs: object) -> bool:
+            judged.append(first)
+            return personal_overlap(first, *args, **kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(vault_descriptor, "roots_overlap", _roots_overlap)
+        monkeypatch.setattr(vault_descriptor, "personal_roots_overlap", _personal_roots_overlap)
+
+        admitted = registry.admitted_root(VaultKind.PERSONAL, OWNER)
+
+        assert admitted is not None and admitted.path == target.resolve()
+        assert judged and set(judged) == {target.resolve()}
+
+    def test_a_root_absent_when_looked_at_that_cannot_be_looked_at_after_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # An absent composed root is admitted with no identity; one whose second
+        # look fails for any other reason is not admitted as absent.
+        vault_root = tmp_path / "not_made_yet"
+        registry = journal_batch_over(vault_root, owner=OWNER)._vault_registry
+        control = registry.admitted_root(VaultKind.PERSONAL, OWNER)
+        assert control is not None and control.identity is None
+        real_stat = Path.stat
+        looks: list[Path] = []
+        landed = vault_root.resolve()
+
+        def _second_look_fails(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+            if path == landed:
+                looks.append(path)
+                if len(looks) > 1:
+                    raise PermissionError(13, "Permission denied", str(path))
+            return real_stat(path, follow_symlinks=follow_symlinks)
+
+        monkeypatch.setattr(Path, "stat", _second_look_fails)
+
+        assert registry.admitted_root(VaultKind.PERSONAL, OWNER) is None
+        assert len(looks) >= 2
 
 
 # ---------------------------------------------------------------------------
@@ -520,7 +584,11 @@ def test_the_owners_root_is_admitted_with_its_identity(tmp_path: Path) -> None:
 
 
 class _HeldRead:
-    """``HeldFolder.read_bytes`` held at its start until ``go``, recording what it read."""
+    """``HeldFolder.read_bytes`` held at its start until ``go``, recording what it read.
+
+    ``done`` is set once the worker's whole read has ended, its copy of the
+    descriptor closed with it.
+    """
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.started = threading.Event()
@@ -528,18 +596,23 @@ class _HeldRead:
         self.done = threading.Event()
         self.read: list[bytes] = []
         reading = HeldFolder.read_bytes
+        working = _WorkerCopy.read_bytes
 
         def _held(folder: HeldFolder, name: str) -> bytes:
             self.started.set()
+            self.go.wait(5)
+            data = reading(folder, name)
+            self.read.append(data)
+            return data
+
+        def _worker(copy: _WorkerCopy, name: str) -> bytes:
             try:
-                self.go.wait(5)
-                data = reading(folder, name)
-                self.read.append(data)
-                return data
+                return working(copy, name)
             finally:
                 self.done.set()
 
         monkeypatch.setattr(HeldFolder, "read_bytes", _held)
+        monkeypatch.setattr(_WorkerCopy, "read_bytes", _worker)
 
 
 class TestACancelledBatchKeepsItsHandles:
@@ -581,16 +654,13 @@ class TestACancelledBatchKeepsItsHandles:
         assert transcriber.received == []
         assert _open_descriptors() == open_before
 
-    async def test_a_read_cancelled_before_its_worker_starts_leaves_no_descriptor_open(
+    def test_a_read_cancelled_before_its_worker_starts_leaves_no_descriptor_open(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        # On a loop of its own, whose one worker is taken: the read queues
+        # behind it and is cancelled before any worker starts it.
         (tmp_path / "a.mp3").write_bytes(b"ana-audio")
         read = _HeldRead(monkeypatch)
-        loop = asyncio.get_running_loop()
-        # The loop has no getter for its default executor; it is put back after.
-        default_executor = getattr(loop, "_default_executor", None)
-        workers = ThreadPoolExecutor(max_workers=1)
-        loop.set_default_executor(workers)
         busy = threading.Event()
         released = threading.Event()
 
@@ -598,11 +668,10 @@ class TestACancelledBatchKeepsItsHandles:
             busy.set()
             released.wait(5)
 
-        try:
+        async def _queue_and_cancel(loop: asyncio.AbstractEventLoop) -> tuple[int, int]:
             occupied = loop.run_in_executor(None, _occupy)
-            assert busy.wait(5)  # the one worker is taken: the read below queues
+            assert busy.wait(5)
             open_before = _open_descriptors()
-
             with HeldFolder.open(tmp_path) as held:
                 pending = asyncio.create_task(held.read_bytes_in_thread("a.mp3"))
                 await asyncio.sleep(0)
@@ -611,13 +680,19 @@ class TestACancelledBatchKeepsItsHandles:
                     await pending
             released.set()
             await occupied
-        finally:
-            released.set()
-            workers.shutdown(wait=True)
-            loop.set_default_executor(default_executor)  # type: ignore[arg-type]
+            # Counted on this loop: closing it closes its own descriptors too.
+            return open_before, _open_descriptors()
+
+        with ThreadPoolExecutor(max_workers=1) as workers, asyncio.Runner() as runner:
+            loop = runner.get_loop()
+            loop.set_default_executor(workers)
+            try:
+                open_before, open_after = runner.run(_queue_and_cancel(loop))
+            finally:
+                released.set()
 
         assert not read.started.is_set()
-        assert _open_descriptors() == open_before
+        assert open_after == open_before
 
     async def test_control_a_read_that_completes_closes_its_copy(self, tmp_path: Path) -> None:
         (tmp_path / "a.mp3").write_bytes(b"ana-audio")
