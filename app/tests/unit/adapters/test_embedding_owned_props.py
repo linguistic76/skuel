@@ -94,7 +94,12 @@ async def _upsert_params(entry: UserEntry) -> tuple[str, dict[str, Any]]:
     async def _run_single(query: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         captured["query"] = query
         captured["params"] = params or {}
-        return {"n": dict(captured["params"]["props"]), "owned": True, "frozen": False}
+        return {
+            "n": dict(captured["params"]["props"]),
+            "owned": True,
+            "frozen": False,
+            "private_on_shared": False,
+        }
 
     backend._run_single = _run_single  # type: ignore[method-assign]
 

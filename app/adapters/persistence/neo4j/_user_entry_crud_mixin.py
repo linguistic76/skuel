@@ -26,6 +26,7 @@ from adapters.persistence.neo4j.neo4j_mapper import (
 )
 from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     learner_turn_ins_subquery,
+    lock_entry,
 )
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import Visibility
@@ -209,30 +210,39 @@ class _UserEntryCrudMixin:
         }}"""
             owns_params = {"owns_timestamp": datetime.now().isoformat()}
 
-        # ON CREATE stamps the owner from $props; on ON MATCH when the write
-        # forbids sharing, acquire the node write lock before evaluating the
-        # share predicate in WITH (Cypher forbids EXISTS subqueries inside
-        # MERGE ... ON MATCH SET). The property update and inferred-link
-        # retraction run only when all three gates pass.
+        # ON CREATE stamps the owner from $props; when the write forbids
+        # sharing, take the entry's ADR-087 write lock (`_sg_lock`) and re-match
+        # `locked` before evaluating the share predicate so no query plan can
+        # read visibility or share edges before the lock is held. The property
+        # update and inferred-link retraction run only when all three gates pass.
         forbids_sharing = entry.private or not entry.pipeline.allows_sharing()
-        frozen = (
+        frozen_n = (
             "(n.turn_in_exercise_uid IS NOT NULL OR n.submitted_from_uid IS NOT NULL"
             " OR n.pipeline = $frozen_pipeline)"
         )
+        frozen_locked = (
+            "(locked.turn_in_exercise_uid IS NOT NULL OR locked.submitted_from_uid IS NOT NULL"
+            " OR locked.pipeline = $frozen_pipeline)"
+        )
         shared = (
-            f"(coalesce(n.visibility = $public_visibility, false)"
-            f" OR EXISTS {{ (:User)-[:{RelationshipName.SHARES_WITH.value}]->(n) }}"
-            f" OR EXISTS {{ (n)-[:{RelationshipName.SHARED_WITH_GROUP.value}]->(:Group) }})"
+            f"(coalesce(locked.visibility = $public_visibility, false)"
+            f" OR EXISTS {{ (:User)-[:{RelationshipName.SHARES_WITH.value}]->(locked) }}"
+            f" OR EXISTS {{ (locked)-[:{RelationshipName.SHARED_WITH_GROUP.value}]->(:Group) }})"
         )
         query = f"""
         {owner_match}
         MERGE (n:{self._create_labels} {{uid: $uid}})
           ON CREATE SET n = $props
-          ON MATCH SET n += (CASE WHEN n.user_uid = $owner AND NOT {frozen} AND $forbids_sharing
-                                  THEN {{uid: n.uid}} ELSE {{}} END)
+        WITH n{owner_with}
+        FOREACH (_ IN CASE WHEN coalesce(n.user_uid = $owner, false) AND NOT {frozen_n} AND $forbids_sharing
+                           THEN [1] ELSE [] END |
+            {lock_entry("n")}
+        )
+        WITH n{owner_with}
+        MATCH (locked:{self._create_labels} {{uid: $uid}})
         WITH n{owner_with},
-             coalesce(n.user_uid = $owner, false) AS owned,
-             {frozen} AS frozen,
+             coalesce(locked.user_uid = $owner, false) AS owned,
+             {frozen_locked} AS frozen,
              ($forbids_sharing AND {shared}) AS private_on_shared
         SET n += (CASE WHEN owned AND NOT frozen AND NOT private_on_shared
                        THEN $on_match_props ELSE {{}} END)
@@ -266,6 +276,7 @@ class _UserEntryCrudMixin:
                 "forbids_sharing": forbids_sharing,
                 "public_visibility": Visibility.PUBLIC.value,
                 "frozen_pipeline": Pipeline.TEACHER_REVIEW.value,
+                "lock_token": uuid4().hex,
                 **owns_params,
             },
         )
