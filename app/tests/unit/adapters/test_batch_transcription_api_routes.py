@@ -747,3 +747,45 @@ class TestAdminBatchTranscribe:
         assert "Input directory does not exist" in response.text
         assert not (tmp_path / "data" / "je_outputs").exists()
         harness.batch.transcribe_batch.assert_not_awaited()
+
+    def test_custom_server_staging_roots_work_when_client_omits_paths(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        custom_in = tmp_path / "custom_in"
+        custom_out = tmp_path / "custom_out"
+        custom_in.mkdir()
+        (custom_in / "talk.mp3").write_bytes(b"custom audio")
+        harness = _make_harness(
+            monkeypatch,
+            tmp_path / "vault",
+            staging_roots=BatchStagingRoots(
+                input_root=custom_in,
+                output_root=custom_out,
+                forbidden_roots=(tmp_path / "vault",),
+            ),
+        )
+
+        # Untouched admin console / CLI with omitted directory flags sends no path overrides.
+        response = _post_json(
+            harness.client,
+            "/api/journals/batch-transcribe",
+            {"skip_existing": True, "preview_only": False},
+        )
+
+        assert response.status_code == 200
+        assert (custom_out / "seen.txt").read_text() == "talk.mp3"
+
+    def test_cli_payload_omits_unset_directories_so_server_defaults_apply(self) -> None:
+        from scripts.batch_transcribe import _build_payload
+
+        assert _build_payload(None, None, preview_only=True) == {"preview_only": True}
+        assert _build_payload(None, None, preview_only=False, skip_existing=True) == {
+            "skip_existing": True
+        }
+        assert _build_payload(
+            "/srv/in/sub", "/srv/out/sub", preview_only=False, skip_existing=False
+        ) == {
+            "input_dir": "/srv/in/sub",
+            "output_dir": "/srv/out/sub",
+            "skip_existing": False,
+        }

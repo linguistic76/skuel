@@ -91,14 +91,24 @@ def render_batch_transcription_panel(
     else:
         input_field = Div(
             Label("Audio Input Directory"),
-            Input(type="text", id="input-dir", **{"x-model": "inputDir"}),  # type: ignore[arg-type]  # fasthtml dynamic-attr splat
+            Input(
+                type="text",
+                id="input-dir",
+                placeholder="Server default (SKUEL_BATCH_TRANSCRIBE_INPUT_ROOT)",
+                x_model="inputDir",
+            ),
             cls="mb-3",
         )
         output_field = Div(
             Label("Output Directory"),
-            Input(type="text", id="output-dir", **{"x-model": "outputDir"}),  # type: ignore[arg-type]  # fasthtml dynamic-attr splat
+            Input(
+                type="text",
+                id="output-dir",
+                placeholder="Server default (SKUEL_BATCH_TRANSCRIBE_OUTPUT_ROOT)",
+                x_model="outputDir",
+            ),
             P(
-                "Paths must stay inside the server-configured staging roots (default: data/je_inputs and data/je_outputs).",
+                "Leave blank to use the server-configured staging roots (default: data/je_inputs and data/je_outputs).",
                 cls="text-xs text-muted-foreground mt-1",
             ),
             cls="mb-3",

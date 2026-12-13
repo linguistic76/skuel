@@ -59,10 +59,12 @@ from core.services.journal.journal_batch_service import (
 from core.services.transcription.batch_transcription_service import (
     FOLDERS_NOT_CHECKED,
     INPUT_FOLDER_CHANGED,
+    MAX_STAGING_SUBDIR_DEPTH,
     OUTPUT_FOLDER_CHANGED,
     BatchStagingRoots,
     BatchTranscriptionService,
 )
+from core.utils import held_folder as held_folder_mod
 from core.utils.held_folder import HeldFolder
 from core.utils.result_simplified import ErrorCategory, Result
 from tests.helpers.journal_folders import journal_batch_over
@@ -1860,3 +1862,108 @@ class TestTheAdminDoorConfinedToStagingRoots:
         )
         assert not (out_root / "a.txt").exists()
         assert not (out_root / "b.txt").exists()
+
+    def test_held_folder_mount_id_reads_fdinfo_for_regular_and_search_only_dirs(
+        self, tmp_path: Path
+    ) -> None:
+        d = tmp_path / "dir"
+        d.mkdir()
+        with (
+            HeldFolder.open(d, search_only=False) as regular,
+            HeldFolder.open(d, search_only=True) as search_only,
+        ):
+            assert regular.mount_id > 0
+            assert regular.mount_id == search_only.mount_id
+
+    def test_same_filesystem_bind_mount_beneath_staging_is_refused_without_leaking_fds(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        in_root = tmp_path / "je_inputs"
+        out_root = tmp_path / "je_outputs"
+        (in_root / "mounted").mkdir(parents=True)
+        out_root.mkdir()
+        roots = BatchStagingRoots(in_root, out_root)
+        real_mount_id = held_folder_mod._fd_mount_id
+        calls = 0
+
+        def _different_mount_for_child(fd: int) -> int:
+            nonlocal calls
+            calls += 1
+            base = real_mount_id(fd)
+            # First call checks child, second checks parent — give them distinct mount IDs.
+            return base + 1 if calls % 2 == 1 else base
+
+        monkeypatch.setattr(held_folder_mod, "_fd_mount_id", _different_mount_for_child)
+        open_before = sum(1 for _ in Path("/proc/self/fd").iterdir())
+
+        held = roots.hold(in_root / "mounted", out_root)
+
+        assert held.is_error
+        assert held.expect_error().category is ErrorCategory.VALIDATION
+        assert "mount boundary" in held.expect_error().message
+        assert sum(1 for _ in Path("/proc/self/fd").iterdir()) == open_before
+
+    def test_missing_multi_level_output_root_is_created_through_held_ancestor(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        in_root = tmp_path / "je_inputs"
+        in_root.mkdir()
+        out_root = tmp_path / "nested_parent" / "je_outputs"
+        vault = tmp_path / "vault"
+        vault.mkdir()
+        roots = BatchStagingRoots(in_root, out_root, forbidden_roots=(vault,))
+
+        def _forbid_path_mkdir(self: Path, *args: object, **kwargs: object) -> None:
+            raise AssertionError(f"Path.mkdir should not be called directly: {self}")
+
+        monkeypatch.setattr(Path, "mkdir", _forbid_path_mkdir)
+
+        held = roots.hold(in_root, out_root, create_output=True)
+
+        assert held.is_ok
+        with held.value as (_, held_out):
+            assert held_out is not None
+        assert out_root.is_dir()
+
+    def test_excessive_nesting_depth_is_refused_before_creating_or_holding(
+        self, tmp_path: Path
+    ) -> None:
+        in_root = tmp_path / "je_inputs"
+        out_root = tmp_path / "je_outputs"
+        in_root.mkdir()
+        roots = BatchStagingRoots(in_root, out_root)
+        too_deep_in = in_root.joinpath(*[f"d{i}" for i in range(MAX_STAGING_SUBDIR_DEPTH + 1)])
+        too_deep_out = out_root.joinpath(*[f"d{i}" for i in range(MAX_STAGING_SUBDIR_DEPTH + 1)])
+        open_before = sum(1 for _ in Path("/proc/self/fd").iterdir())
+
+        res_in = roots.hold(too_deep_in, out_root)
+        res_out = roots.hold(in_root, too_deep_out)
+
+        assert res_in.expect_error().category is ErrorCategory.VALIDATION
+        assert "maximum nesting depth" in res_in.expect_error().message
+        assert res_out.expect_error().category is ErrorCategory.VALIDATION
+        assert "maximum nesting depth" in res_out.expect_error().message
+        assert not out_root.exists()
+        assert sum(1 for _ in Path("/proc/self/fd").iterdir()) == open_before
+
+    def test_input_symlink_scan_io_error_returns_system_result_and_closes_fds(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        in_root = tmp_path / "je_inputs"
+        out_root = tmp_path / "je_outputs"
+        in_root.mkdir()
+        roots = BatchStagingRoots(in_root, out_root)
+
+        def _io_error(folder: HeldFolder) -> list[str]:
+            raise OSError(errno.EIO, "Input/output error")
+
+        monkeypatch.setattr(HeldFolder, "links", _io_error)
+        open_before = sum(1 for _ in Path("/proc/self/fd").iterdir())
+
+        held = roots.hold(in_root, out_root)
+
+        assert held.is_error
+        assert held.expect_error().category is ErrorCategory.SYSTEM
+        assert "could not be inspected" in held.expect_error().message
+        assert not out_root.exists()
+        assert sum(1 for _ in Path("/proc/self/fd").iterdir()) == open_before

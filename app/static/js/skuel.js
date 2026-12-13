@@ -2907,12 +2907,17 @@
                     this.error = '';
                     if (previewOnly) { this.result = null; } else { this.preview = null; }
                     try {
-                        var data = await window.SKUEL.postJson(endpoint, {
-                            input_dir: this.inputDir,
-                            output_dir: this.outputDir,
+                        var payload = {
                             skip_existing: this.skipExisting,
                             preview_only: previewOnly
-                        });
+                        };
+                        if (this.inputDir && this.inputDir.trim()) {
+                            payload.input_dir = this.inputDir.trim();
+                        }
+                        if (this.outputDir && this.outputDir.trim()) {
+                            payload.output_dir = this.outputDir.trim();
+                        }
+                        var data = await window.SKUEL.postJson(endpoint, payload);
                         if (previewOnly) { this.preview = data; } else { this.result = data; }
                     } catch (e) {
                         // postJson already unwrapped the server's error message.
@@ -2947,12 +2952,9 @@
         }
 
         // Admin console: server-configured staging directories, admin-only endpoint.
+        // Blank inputs omit the fields so the server uses its configured staging roots.
         Alpine.data('batchTranscribe', function() {
-            return _batchTranscribeFactory(
-                '/api/journals/batch-transcribe',
-                'data/je_inputs',
-                'data/je_outputs'
-            );
+            return _batchTranscribeFactory('/api/journals/batch-transcribe', '', '');
         });
 
         // User journals submit page: paths are fixed server-side to the vault

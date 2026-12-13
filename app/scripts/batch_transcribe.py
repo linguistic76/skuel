@@ -27,8 +27,6 @@ import sys
 import httpx
 
 DEFAULT_BASE_URL = "http://localhost:8000"
-DEFAULT_INPUT_DIR = "data/je_inputs"
-DEFAULT_OUTPUT_DIR = "data/je_outputs"
 
 
 def _seed_cookies(client: httpx.Client, cookie_header: str) -> None:
@@ -64,8 +62,16 @@ def _ensure_csrf_token(client: httpx.Client) -> str | None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Batch audio→text transcription")
     parser.add_argument("--preview", action="store_true", help="Preview files without transcribing")
-    parser.add_argument("--input-dir", default=DEFAULT_INPUT_DIR, help="Input directory")
-    parser.add_argument("--output-dir", default=DEFAULT_OUTPUT_DIR, help="Output directory")
+    parser.add_argument(
+        "--input-dir",
+        default=None,
+        help="Input directory inside server staging root (omit to use server default)",
+    )
+    parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="Output directory inside server staging root (omit to use server default)",
+    )
     parser.add_argument("--no-skip", action="store_true", help="Re-transcribe existing files")
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL, help="Server base URL")
     parser.add_argument("--cookie", default=None, help="Auth cookies (name=value; ...)")
@@ -87,11 +93,31 @@ def main() -> None:
             _transcribe(client, args.input_dir, args.output_dir, skip_existing)
 
 
-def _preview(client: httpx.Client, input_dir: str, output_dir: str) -> None:
+def _build_payload(
+    input_dir: str | None,
+    output_dir: str | None,
+    *,
+    preview_only: bool,
+    skip_existing: bool | None = None,
+) -> dict[str, object]:
+    """Build POST body, omitting unset directory overrides so server staging roots apply."""
+    payload: dict[str, object] = {}
+    if input_dir is not None:
+        payload["input_dir"] = input_dir
+    if output_dir is not None:
+        payload["output_dir"] = output_dir
+    if preview_only:
+        payload["preview_only"] = True
+    if skip_existing is not None:
+        payload["skip_existing"] = skip_existing
+    return payload
+
+
+def _preview(client: httpx.Client, input_dir: str | None, output_dir: str | None) -> None:
     """Preview files to transcribe."""
     resp = client.post(
         "/api/journals/batch-transcribe",
-        json={"input_dir": input_dir, "output_dir": output_dir, "preview_only": True},
+        json=_build_payload(input_dir, output_dir, preview_only=True),
     )
     _handle_response(resp, "Preview")
 
@@ -111,16 +137,19 @@ def _preview(client: httpx.Client, input_dir: str, output_dir: str) -> None:
             print(f"  {f['name']} ({f['size_mb']:.2f} MB){marker}")
 
 
-def _transcribe(client: httpx.Client, input_dir: str, output_dir: str, skip_existing: bool) -> None:
+def _transcribe(
+    client: httpx.Client,
+    input_dir: str | None,
+    output_dir: str | None,
+    skip_existing: bool,
+) -> None:
     """Transcribe audio files to .txt."""
-    print(f"Transcribing: {input_dir} → {output_dir}")
+    src = input_dir or "(server default input root)"
+    dst = output_dir or "(server default output root)"
+    print(f"Transcribing: {src} → {dst}")
     resp = client.post(
         "/api/journals/batch-transcribe",
-        json={
-            "input_dir": input_dir,
-            "output_dir": output_dir,
-            "skip_existing": skip_existing,
-        },
+        json=_build_payload(input_dir, output_dir, preview_only=False, skip_existing=skip_existing),
     )
     _handle_response(resp, "Transcription")
     _print_batch_result(resp.json())

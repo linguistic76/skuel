@@ -39,12 +39,11 @@ import os
 import stat
 import threading
 import uuid
-from pathlib import PurePath
+from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, BinaryIO, Self
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
-    from pathlib import Path
     from types import TracebackType
 
     from core.utils.vault_roots import DirectoryIdentity
@@ -69,6 +68,24 @@ class FolderReplacedError(OSError):
 
     def __init__(self) -> None:
         super().__init__("the folder at this path is not the one that was checked")
+
+
+class MountCrossingError(OSError):
+    """A directory opened beneath another sits on a different mount (including a bind mount)."""
+
+
+def _fd_mount_id(fd: int) -> int:
+    """The Linux mount ID for open descriptor ``fd`` from ``/proc/self/fdinfo/<fd>``.
+
+    A same-filesystem bind mount shares ``st_dev`` with its parent directory but
+    carries a distinct ``mnt_id``. Fails closed (``OSError``) if ``mnt_id``
+    cannot be read.
+    """
+    info = Path(f"/proc/self/fdinfo/{fd}").read_text(encoding="ascii")
+    for line in info.splitlines():
+        if line.startswith("mnt_id:"):
+            return int(line.split(":", 1)[1].strip())
+    raise OSError(errno.ENOTSUP, "kernel fdinfo did not report mnt_id")
 
 
 class HeldFolder:
@@ -141,14 +158,17 @@ class HeldFolder:
         create: bool = False,
         search_only: bool = False,
         path: Path | None = None,
+        forbid_mount_crossing: bool = False,
     ) -> HeldFolder:
         """Open the directory ``name`` inside this folder, never following a link.
 
         With ``create`` a missing directory is made first. ``search_only`` as for
         ``open``. ``path`` optionally records the display path (omitted for
-        member journal runs so server paths are never surfaced). ``OSError``
-        when the entry is a link, is not a directory, or (without ``create``)
-        is absent.
+        member journal runs so server paths are never surfaced). With
+        ``forbid_mount_crossing`` any child on a different device or Linux mount
+        ID (including same-filesystem bind mounts) is closed and rejected with
+        ``MountCrossingError``. ``OSError`` when the entry is a link, is not a
+        directory, or (without ``create``) is absent.
         """
         _plain_name(name)
         base = _SEARCH_FLAGS if search_only else _READ_FLAGS
@@ -161,13 +181,25 @@ class HeldFolder:
             with contextlib.suppress(FileExistsError):
                 os.mkdir(name, dir_fd=self._fd)
             fd = os.open(name, flags, dir_fd=self._fd)
-        return HeldFolder(
+        child = HeldFolder(
             fd,
             label=name,
             parent=self,
             path=path,
             listable=not search_only,
         )
+        if forbid_mount_crossing:
+            try:
+                same_mount = (
+                    child.identity[0] == self.identity[0] and child.mount_id == self.mount_id
+                )
+            except BaseException:
+                child.close()
+                raise
+            if not same_mount:
+                child.close()
+                raise MountCrossingError(errno.EXDEV, "directory crosses a mount boundary", name)
+        return child
 
     def close(self) -> None:
         """Close the folder; it can no longer be used."""
@@ -200,6 +232,16 @@ class HeldFolder:
         """The device and inode of the directory held."""
         held = os.fstat(self._fd)
         return (held.st_dev, held.st_ino)
+
+    @property
+    def status(self) -> os.stat_result:
+        """``os.fstat`` of the held directory descriptor."""
+        return os.fstat(self._fd)
+
+    @property
+    def mount_id(self) -> int:
+        """Linux mount ID of the held directory descriptor (distinguishes bind mounts)."""
+        return _fd_mount_id(self._fd)
 
     def still_in_place(self) -> bool:
         """Whether the folder at its name is still the folder that was opened.
@@ -457,4 +499,4 @@ def _plain_name(name: str) -> None:
         raise OSError(f"not a file name: {name!r}")
 
 
-__all__ = ["NEW_FILE_MODE", "FolderReplacedError", "HeldFolder"]
+__all__ = ["NEW_FILE_MODE", "FolderReplacedError", "HeldFolder", "MountCrossingError"]

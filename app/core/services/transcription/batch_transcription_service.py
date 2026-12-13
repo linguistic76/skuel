@@ -36,10 +36,15 @@ from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 from core.models.enums.transcription_enums import BatchFileStatus
 from core.utils.exception_types import FILE_IO_EXCEPTIONS, UNNAMEABLE_PATH_ERRNOS
-from core.utils.held_folder import FolderReplacedError, HeldFolder
+from core.utils.held_folder import FolderReplacedError, HeldFolder, MountCrossingError
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
-from core.utils.vault_roots import DirectoryIdentity, identity_of, roots_overlap
+from core.utils.vault_roots import (
+    DirectoryIdentity,
+    holds_by_identity,
+    identity_of,
+    roots_overlap,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -51,6 +56,9 @@ logger = get_logger("skuel.services.transcription.batch")
 
 # Audio extensions supported by DeepgramAdapter._get_mimetype()
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".webm"}
+#: Maximum subdirectory depth beneath a batch-transcription staging root.
+#: Bounds open descriptors per request and ``still_in_place()`` parent-chain recursion.
+MAX_STAGING_SUBDIR_DEPTH = 16
 
 #: Why a file of a batch was not transcribed, in the words its report shows.
 INPUT_FOLDER_CHANGED = "the input folder changed during the run"
@@ -181,7 +189,15 @@ def _parse_staging_segments(
                 field=field_name,
             )
         )
-    return Result.ok(tuple(part for part in rel.parts if part != "."))
+    segments = tuple(part for part in rel.parts if part != ".")
+    if len(segments) > MAX_STAGING_SUBDIR_DEPTH:
+        return Result.fail(
+            Errors.validation(
+                f"{label} exceeds maximum nesting depth ({MAX_STAGING_SUBDIR_DEPTH}): {raw_str}",
+                field=field_name,
+            )
+        )
+    return Result.ok(segments)
 
 
 def _make_admitted_check(
@@ -304,6 +320,122 @@ class BatchStagingRoots:
         )
         return Result.ok((landed, expected_identity, admitted))
 
+    def _ensure_root_via_held_ancestor(
+        self,
+        configured_root: Path,
+        built_at: Path,
+        *,
+        field_name: str,
+        label: str,
+    ) -> Result[None]:
+        """Create a missing staging root relative to its deepest held existing ancestor.
+
+        Walks up to the deepest existing ancestor, verifies the target still
+        resolves to ``built_at`` without overlapping any vault root and that the
+        existing ancestor is neither equal to nor inside any vault root (by path
+        or inode), holds that ancestor via ``HeldFolder.open(..., identity=...)``,
+        and creates each missing component through ``open_child(..., create=True,
+        forbid_mount_crossing=True)`` (``O_DIRECTORY | O_NOFOLLOW``).
+        """
+        missing: list[str] = []
+        ancestor = configured_root
+        while not ancestor.exists():
+            if ancestor.is_symlink():
+                return Result.fail(
+                    Errors.validation(
+                        f"{label} root traverses a broken symlink: {ancestor}",
+                        field=field_name,
+                    )
+                )
+            parent = ancestor.parent
+            if parent == ancestor:
+                break
+            missing.append(ancestor.name)
+            ancestor = parent
+
+        if not missing:
+            return Result.ok(None)
+
+        if len(missing) > MAX_STAGING_SUBDIR_DEPTH:
+            return Result.fail(
+                Errors.system(
+                    f"{label} root requires too many missing parent directories ({len(missing)})",
+                    operation="hold_staging_folders",
+                )
+            )
+
+        landed_pre = configured_root.resolve()
+        if landed_pre != built_at:
+            return Result.fail(
+                Errors.system(
+                    f"{label} root now lands in {landed_pre}, not {built_at}",
+                    operation="hold_staging_folders",
+                )
+            )
+        for forbidden in self.forbidden_roots:
+            if roots_overlap(landed_pre, forbidden):
+                return Result.fail(
+                    Errors.system(
+                        f"{label} root ({landed_pre}) overlaps a vault root",
+                        operation="hold_staging_folders",
+                    )
+                )
+
+        ancestor_landed = ancestor.resolve()
+        ancestor_st = ancestor_landed.stat(follow_symlinks=False)
+        if not stat.S_ISDIR(ancestor_st.st_mode):
+            raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(ancestor_landed))
+
+        for forbidden in self.forbidden_roots:
+            forbidden_resolved = forbidden.resolve()
+            if (
+                ancestor_landed == forbidden_resolved
+                or ancestor_landed.is_relative_to(forbidden_resolved)
+                or holds_by_identity(forbidden, ancestor_landed)
+            ):
+                return Result.fail(
+                    Errors.system(
+                        f"{label} ancestor ({ancestor_landed}) is inside a vault root",
+                        operation="hold_staging_folders",
+                    )
+                )
+
+        with contextlib.ExitStack() as create_stack:
+            current = create_stack.enter_context(
+                HeldFolder.open(
+                    ancestor_landed,
+                    search_only=True,
+                    identity=identity_of(ancestor_st),
+                )
+            )
+            for segment in reversed(missing):
+                try:
+                    current = create_stack.enter_context(
+                        current.open_child(
+                            segment,
+                            create=True,
+                            search_only=True,
+                            forbid_mount_crossing=True,
+                        )
+                    )
+                except MountCrossingError:
+                    return Result.fail(
+                        Errors.system(
+                            f"{label} root crosses a mount boundary at {segment}",
+                            operation="hold_staging_folders",
+                        )
+                    )
+                except OSError as child_err:
+                    if child_err.errno in (errno.ELOOP, errno.ENOTDIR) and current.is_link(segment):
+                        return Result.fail(
+                            Errors.validation(
+                                f"{label} root must not traverse a symlink: {configured_root}",
+                                field=field_name,
+                            )
+                        )
+                    raise
+        return Result.ok(None)
+
     def _open_branch(
         self,
         stack: contextlib.ExitStack,
@@ -318,11 +450,18 @@ class BatchStagingRoots:
         create: bool,
         allow_absent: bool,
     ) -> Result[HeldFolder | None]:
-        """Open a confined root and walk ``segments`` strictly via ``O_NOFOLLOW``."""
+        """Open a confined root and walk ``segments`` strictly via ``O_NOFOLLOW`` with no mount crossings."""
         try:
-            if allow_absent or create:
-                # Refuse a dangling symlink or an ancestor repointed/overlapping a vault
-                # before creating or opening anything.
+            if create:
+                ensured = self._ensure_root_via_held_ancestor(
+                    configured_root,
+                    built_at,
+                    field_name=field_name,
+                    label=label,
+                )
+                if ensured.is_error:
+                    return Result.fail(ensured)
+            elif allow_absent:
                 landed_pre = configured_root.resolve()
                 if landed_pre != built_at:
                     return Result.fail(
@@ -346,8 +485,6 @@ class BatchStagingRoots:
                                 operation="hold_staging_folders",
                             )
                         )
-                if create and not configured_root.exists():
-                    configured_root.mkdir(parents=True, exist_ok=True)
 
             admitted_result = self._admit_existing_root(configured_root, built_at, label=label)
             if admitted_result.is_error:
@@ -375,6 +512,14 @@ class BatchStagingRoots:
                             create=create,
                             search_only=next_search_only,
                             path=next_path,
+                            forbid_mount_crossing=True,
+                        )
+                    )
+                except MountCrossingError:
+                    return Result.fail(
+                        Errors.validation(
+                            f"{label} must not cross a mount boundary: {display}",
+                            field=field_name,
                         )
                     )
                 except OSError as child_err:
@@ -386,6 +531,15 @@ class BatchStagingRoots:
                             )
                         )
                     raise
+                child_st = current.status
+                for forbidden in self.forbidden_roots:
+                    if roots_overlap(next_path, forbidden, first_status=child_st):
+                        return Result.fail(
+                            Errors.validation(
+                                f"{label} overlaps a vault root: {display}",
+                                field=field_name,
+                            )
+                        )
                 current_path = next_path
             return Result.ok(current)
         except FileNotFoundError:
@@ -499,14 +653,24 @@ class BatchStagingRoots:
                     )
                 )
             held_input = in_res.value
-            if not held_input.searchable():
+            try:
+                searchable = held_input.searchable()
+                links = held_input.links() if searchable else []
+            except FILE_IO_EXCEPTIONS as e:
+                stack.close()
+                return Result.fail(
+                    Errors.system(
+                        f"Input directory could not be inspected: {e}",
+                        operation="hold_staging_folders",
+                    )
+                )
+            if not searchable:
                 stack.close()
                 return Result.fail(
                     Errors.validation(
                         f"Input directory cannot be opened: {input_display}", field="input_dir"
                     )
                 )
-            links = held_input.links()
             if links:
                 stack.close()
                 listed = ", ".join(links)
@@ -810,6 +974,7 @@ __all__ = [
     "FOLDERS_NOT_CHECKED",
     "FileTranscribed",
     "INPUT_FOLDER_CHANGED",
+    "MAX_STAGING_SUBDIR_DEPTH",
     "OUTPUT_FOLDER_CHANGED",
     "TRANSCRIPT_NOT_WRITTEN",
     "BatchFileInfo",
