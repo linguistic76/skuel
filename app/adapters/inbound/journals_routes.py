@@ -984,7 +984,7 @@ def create_journals_routes(
         if user_entry_service is None:
             return Response("Service unavailable", status_code=503)
         ensured = await user_entry_service.ensure_periodic_note(
-            user_uid, "weekly", f"{year}-W{week:02d}", f"Weekly Note: W{week}, {year}"
+            user_uid, "weekly", f"{year:04d}-W{week:02d}", f"Weekly Note: W{week}, {year}"
         )
         if ensured.is_error:
             return Response("Error loading note", status_code=500)
@@ -997,7 +997,7 @@ def create_journals_routes(
             return Response("Service unavailable", status_code=503)
         month_name = date(year, month, 1).strftime("%B")
         ensured = await user_entry_service.ensure_periodic_note(
-            user_uid, "monthly", f"{year}-{month:02d}", f"Monthly Note: {month_name} {year}"
+            user_uid, "monthly", f"{year:04d}-{month:02d}", f"Monthly Note: {month_name} {year}"
         )
         if ensured.is_error:
             return Response("Error loading note", status_code=500)
@@ -1014,7 +1014,7 @@ def create_journals_routes(
         if not 1 <= quarter <= 4:
             quarter = (today_in(current_zone()).month - 1) // 3 + 1
         ensured = await user_entry_service.ensure_periodic_note(
-            user_uid, "quarterly", f"{year}-Q{quarter}", f"Quarterly Note: Q{quarter} {year}"
+            user_uid, "quarterly", f"{year:04d}-Q{quarter}", f"Quarterly Note: Q{quarter} {year}"
         )
         if ensured.is_error:
             return Response("Error loading note", status_code=500)

@@ -125,3 +125,34 @@ def test_kind_doors_are_not_swallowed_by_the_catch_all() -> None:
     ):
         assert client.get(path).status_code == 302, path
     assert user_entry.ensure_periodic_note.await_count == 6
+
+
+def test_route_uids_match_vault_ingestion_including_four_digit_year_padding() -> None:
+    """Calendar routes and date-valued vault frontmatter derive the same UID,
+    including for years below 1000 that require four-digit zero padding."""
+    from datetime import date
+    from pathlib import Path
+
+    from core.services.ingestion.user_entry_ingestion import build_user_entry_request
+
+    cases = [
+        ("/journals/daily/0999-06-25", "daily", {"date": date(999, 6, 25)}),
+        ("/journals/weekly/999/26", "weekly", {"week_of": date(999, 6, 25)}),
+        ("/journals/monthly/999/6", "monthly", {"month_of": date(999, 6, 25)}),
+        ("/journals/quarterly/999/2", "quarterly", {"quarter_of": date(999, 6, 25)}),
+        ("/journals/weekly/2026/26", "weekly", {"week_of": date(2026, 6, 22)}),
+        ("/journals/quarterly/2026/3", "quarterly", {"quarter_of": date(2026, 7, 1)}),
+    ]
+    for path, kind, frontmatter in cases:
+        _args, location = _door(path)
+        vault_req = build_user_entry_request(
+            data={
+                "pipeline": "extract_activities",
+                "metadata": {"entry_kind": kind},
+                **frontmatter,
+            },
+            file_path=Path(f"/vault/periodic_notes/{kind}.md"),
+            user_uid=_USER_UID,
+        )
+        assert vault_req.is_ok
+        assert location == f"/journals/{vault_req.value.uid}", path

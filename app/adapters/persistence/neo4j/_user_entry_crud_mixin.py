@@ -28,6 +28,7 @@ from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     learner_turn_ins_subquery,
 )
 from core.models.enums.entity_enums import EntityType
+from core.models.enums.metadata_enums import Visibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.pipeline import Pipeline
 from core.models.relationship_names import RelationshipName
@@ -125,6 +126,14 @@ class _UserEntryCrudMixin:
         naming one of the owner's own submissions would otherwise edit what a
         teacher or a reader was handed (R9).
 
+        **A private note never overwrites a shared entry** — in the same
+        statement: when ``entry.private`` is ``True`` and the matched node is
+        already shared (``SHARES_WITH``, ``SHARED_WITH_GROUP``, or
+        ``visibility = 'public'``), no property is written and no link is
+        retracted, and the upsert returns a validation error on ``private``
+        (ADR-088 §1). That prevents private vault text from reaching an
+        existing recipient.
+
         ``created_at`` is preserved across re-syncs (set only ``ON CREATE``);
         every other property — including ``updated_at`` and the note body in
         ``content`` — is refreshed from ``entry``, EXCEPT the embedding triple:
@@ -180,12 +189,13 @@ class _UserEntryCrudMixin:
         #      caller an :OWNS edge onto someone else's entry, which the
         #      edge-anchored faceted path reads as ownership.
         owner_match = ""
+        owner_with = ""
         owns_clause = ""
         owns_params: Neo4jProperties = {}
         if user_uid:
             owner_match = "MATCH (owner:User {uid: $owner})"
+            owner_with = ", owner"
             owns_clause = f"""
-        WITH n, owner
         CALL (n, owner) {{
           WITH n, owner WHERE n.user_uid = owner.uid
           MERGE (owner)-[owns:{RelationshipName.OWNS.value}]->(n)
@@ -197,27 +207,37 @@ class _UserEntryCrudMixin:
         }}"""
             owns_params = {"owns_timestamp": datetime.now().isoformat()}
 
-        # ON CREATE stamps the owner from $props; ON MATCH only writes when the
-        # existing owner matches $owner AND the node is not a frozen
-        # submission (UserEntry.is_frozen_submission — the same three tests),
-        # else it is a no-op. A living entry's props never make a node frozen,
-        # so `frozen` read after the write is the node's state before it. The
-        # retraction of inferred links rides the same gate: it runs only where
-        # the write did.
+        # ON CREATE stamps the owner from $props; after MERGE, the pre-write
+        # gates (owned, frozen, private_on_shared) are evaluated in WITH —
+        # Cypher forbids EXISTS subqueries inside MERGE ... ON MATCH SET — and
+        # the property update and inferred-link retraction run only when all
+        # three gates pass.
         frozen = (
             "(n.turn_in_exercise_uid IS NOT NULL OR n.submitted_from_uid IS NOT NULL"
             " OR n.pipeline = $frozen_pipeline)"
+        )
+        shared = (
+            f"(n.visibility = $public_visibility"
+            f" OR EXISTS {{ (:User)-[:{RelationshipName.SHARES_WITH.value}]->(n) }}"
+            f" OR EXISTS {{ (n)-[:{RelationshipName.SHARED_WITH_GROUP.value}]->(:Group) }})"
         )
         query = f"""
         {owner_match}
         MERGE (n:{self._create_labels} {{uid: $uid}})
           ON CREATE SET n = $props
-          ON MATCH SET n += (CASE WHEN n.user_uid = $owner AND NOT {frozen}
-                                  THEN $on_match_props ELSE {{}} END)
+          ON MATCH SET n += (CASE WHEN n.user_uid = $owner AND NOT {frozen} AND $is_private
+                                  THEN {{uid: n.uid}} ELSE {{}} END)
+        WITH n{owner_with},
+             coalesce(n.user_uid = $owner, false) AS owned,
+             {frozen} AS frozen,
+             ($is_private AND {shared}) AS private_on_shared
+        SET n += (CASE WHEN owned AND NOT frozen AND NOT private_on_shared
+                       THEN $on_match_props ELSE {{}} END)
         {owns_clause}
-        WITH n
-        CALL (n) {{
-          WITH n WHERE $ungrounded AND n.user_uid = $owner AND NOT {frozen}
+        WITH n, owned, frozen, private_on_shared
+        CALL (n, owned, frozen, private_on_shared) {{
+          WITH n, owned, frozen, private_on_shared
+          WHERE $ungrounded AND owned AND NOT frozen AND NOT private_on_shared
           OPTIONAL MATCH (n)-[r:{RelationshipName.APPLIES_KNOWLEDGE.value}]->(k:Entity)
           WHERE coalesce(r.inferred, false)
           WITH n, collect(r) AS inferred, collect(k.uid) AS retracted
@@ -229,7 +249,7 @@ class _UserEntryCrudMixin:
           )
           REMOVE n.grounded_text_hash
         }}
-        RETURN n, coalesce(n.user_uid = $owner, false) AS owned, {frozen} AS frozen
+        RETURN n, owned, frozen, private_on_shared
         """
 
         record = await self._run_single(
@@ -240,6 +260,8 @@ class _UserEntryCrudMixin:
                 "on_match_props": on_match_props,
                 "owner": user_uid,
                 "ungrounded": ungrounded,
+                "is_private": entry.private,
+                "public_visibility": Visibility.PUBLIC.value,
                 "frozen_pipeline": Pipeline.TEACHER_REVIEW.value,
                 **owns_params,
             },
@@ -265,6 +287,16 @@ class _UserEntryCrudMixin:
                     "or a feedback request is never edited in place. Give the entry its "
                     "own uid, or none.",
                     field="uid",
+                )
+            )
+        if record["private_on_shared"]:
+            # ADR-088 §1: a private: true note cannot overwrite an entry that is
+            # already shared — nothing was written.
+            return Result.fail(
+                Errors.validation(
+                    f"uid {node_data['uid']} is already shared — unshare it before syncing a "
+                    "private: true note onto it, or remove private: true.",
+                    field="private",
                 )
             )
         upserted = from_neo4j_node(dict(record["n"]), self.entity_class)
