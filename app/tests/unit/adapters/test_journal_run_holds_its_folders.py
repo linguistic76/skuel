@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import errno
 import os
+import socket
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -55,6 +56,7 @@ from core.services.journal.journal_batch_service import (
     JournalFoldersChangedError,
 )
 from core.services.transcription.batch_transcription_service import (
+    FOLDERS_NOT_CHECKED,
     BatchTranscriptionService,
     hold_named_folders,
 )
@@ -463,6 +465,20 @@ class TestTheDownloadHead:
 
         assert response.status_code == 404
 
+    def test_a_socket_at_the_name_is_not_found(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        je_out = rig.other_root / "je_out"
+        je_out.mkdir()
+        monkeypatch.chdir(je_out)  # bound by a short name: a socket path has a length limit
+        with socket.socket(socket.AF_UNIX) as listening:
+            listening.bind("memo_out.md")
+            monkeypatch.undo()
+
+            response = _download(rig, OTHER, "memo_out.md")
+
+        assert response.status_code == 404
+
     def test_a_file_that_cannot_be_looked_at_is_closed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -742,6 +758,35 @@ class TestTheHeldRootIsTheAdmittedOne:
         assert not (rig.other_root / "je_out").exists()
         for _ in range(LLMQuota.DAILY_LIMIT):
             assert llm_quota_allowed(OTHER)
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="the superuser lists any folder")
+    def test_an_unlistable_je_out_the_server_cannot_hold_is_not_reported_as_absent(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        je_out = rig.other_root / "je_out"
+        je_out.mkdir()
+        journal_batch = rig.services.journal_batch
+        folders = journal_batch.folders_for(OTHER)
+        assert folders is not None
+        opening = HeldFolder.open_child
+
+        def _no_descriptor_left(
+            folder: HeldFolder, name: str, *, create: bool = False, search_only: bool = False
+        ) -> HeldFolder:
+            if name == "je_out" and search_only:
+                raise OSError(errno.EMFILE, "Too many open files", name)
+            return opening(folder, name, create=create, search_only=search_only)
+
+        monkeypatch.setattr(HeldFolder, "open_child", _no_descriptor_left)
+        je_out.chmod(0o300)  # written and searched, not listed: held search-only
+        try:
+            with pytest.raises(OSError) as raised, journal_batch.hold(folders):
+                pass
+        finally:
+            je_out.chmod(0o755)
+
+        assert raised.value.errno == errno.EMFILE
+        assert not isinstance(raised.value, JournalFoldersChangedError)
 
     def test_a_folder_the_server_cannot_hold_is_not_reported_as_absent(
         self, rig: Rig, monkeypatch: pytest.MonkeyPatch
@@ -1042,6 +1087,38 @@ class TestNothingIsPaidForAnUndeliverableTranscript:
         assert transcriber.received == []
         assert "a.mp3 (the input folder changed during the run)" in html
         assert not (rig.other_root / "je_out" / "a.txt").exists()
+
+    async def test_a_skip_check_the_server_cannot_make_fails_that_file_alone(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "in").mkdir()
+        (tmp_path / "in" / "a.mp3").write_bytes(b"ana-first")
+        (tmp_path / "in" / "b.mp3").write_bytes(b"ana-second")
+        (tmp_path / "out").mkdir()
+        (tmp_path / "out" / "a.txt").write_text("an earlier transcript")
+        looking = HeldFolder.is_file
+
+        def _stale(folder: HeldFolder, name: str) -> bool:
+            if name == "a.txt":
+                raise OSError(errno.EIO, "Input/output error", name)
+            return looking(folder, name)
+
+        monkeypatch.setattr(HeldFolder, "is_file", _stale)
+        transcriber = ReadingTranscriber()
+        service = BatchTranscriptionService(deepgram_adapter=transcriber)
+        with (
+            HeldFolder.open(tmp_path / "in") as held_in,
+            HeldFolder.open(tmp_path / "out") as held_out,
+        ):
+            result = await service.transcribe_batch(held_in, held_out)
+
+        assert transcriber.received == [b"ana-second"]
+        assert (result.value.succeeded, result.value.failed) == (1, 1)
+        assert result.value.errors[0] == {
+            "name": "a.mp3",
+            "status": "failed",
+            "error": FOLDERS_NOT_CHECKED,
+        }
 
     @_NEEDS_PERMISSIONS
     async def test_a_recording_whose_transcript_is_read_only_is_never_loaded(

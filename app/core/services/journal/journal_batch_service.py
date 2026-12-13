@@ -267,17 +267,20 @@ _INPUT_NOT_FOUND = "Input folder not found: je_in"
 _FOLDER_UNAVAILABLE_ERRNOS = frozenset(
     {errno.ENOENT, errno.ENOTDIR, errno.ELOOP, errno.EACCES, errno.EPERM}
 )
-_THE_FOLDERS_ANSWERS = _FOLDER_UNAVAILABLE_ERRNOS | UNNAMEABLE_PATH_ERRNOS | {errno.EROFS}
+# ENXIO: a socket at the name, which no open reads.
+_THE_FOLDERS_ANSWERS = (
+    _FOLDER_UNAVAILABLE_ERRNOS | UNNAMEABLE_PATH_ERRNOS | {errno.EROFS, errno.ENXIO}
+)
 
 
 def _is_the_folders_answer(error: OSError) -> bool:
     """Whether ``error`` is the folder's own answer, not a failure of the server's.
 
     A folder or file that is gone, moved, a link, not what was asked for, shut
-    to the server, on a read-only disk or named past what the disk can name
-    answers so; an error SKUEL raises itself (a folder changed, a name that is
-    not a file) carries no errno. No descriptor left, a full disk or an I/O
-    error is the server's.
+    to the server, on a read-only disk or named past what the disk can name,
+    or a socket where a file was asked for, answers so; an error SKUEL raises
+    itself (a folder changed, a name that is not a file) carries no errno. No
+    descriptor left, a full disk or an I/O error is the server's.
     """
     return error.errno is None or error.errno in _THE_FOLDERS_ANSWERS
 
@@ -335,10 +338,13 @@ class HeldJournalFolders:
             # reached by name, as every output is; the other folders are read
             # by listing them, so for them it is unavailable.
             if name == "je_out":
-                with contextlib.suppress(OSError):
+                try:
                     return self._stack.enter_context(
                         self._root.open_child(name, create=create, search_only=True)
                     )
+                except OSError as e:
+                    if not _is_the_folders_answer(e):
+                        raise
             self._unopenable.add(name)
             return None
         except OSError as e:

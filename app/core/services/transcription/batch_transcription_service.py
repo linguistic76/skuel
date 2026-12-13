@@ -51,6 +51,7 @@ INPUT_FOLDER_CHANGED = "the input folder changed during the run"
 OUTPUT_FOLDER_CHANGED = "the output folder changed during the run"
 AUDIO_NOT_READ = "the audio file could not be read (a link or not a file)"
 TRANSCRIPT_NOT_WRITTEN = "the transcript could not be written"
+FOLDERS_NOT_CHECKED = "the server could not check the folders"
 
 
 def _stem(name: str) -> str:
@@ -374,15 +375,22 @@ class BatchTranscriptionService:
         txt_name = f"{_stem(file_name)}.txt"
 
         # Skip if already transcribed
-        if skip_existing and output_dir.is_file(txt_name):
-            # A transcript in a folder moved since the run held it is not where
-            # the account looks, so it does not count as done.
-            if not input_dir.still_in_place():
-                return self._failed(file_name, INPUT_FOLDER_CHANGED)
-            if not output_dir.still_in_place():
-                return self._failed(file_name, OUTPUT_FOLDER_CHANGED)
-            self.logger.debug(f"Skipping {file_name} (already transcribed)")
-            return {"name": file_name, "status": BatchFileStatus.SKIPPED}
+        if skip_existing:
+            # Inside the file's own error boundary: a check the server cannot
+            # make fails this file, never the batch its siblings are running in.
+            try:
+                if output_dir.is_file(txt_name):
+                    # A transcript in a folder moved since the run held it is
+                    # not where the account looks, so it does not count as done.
+                    if not input_dir.still_in_place():
+                        return self._failed(file_name, INPUT_FOLDER_CHANGED)
+                    if not output_dir.still_in_place():
+                        return self._failed(file_name, OUTPUT_FOLDER_CHANGED)
+                    self.logger.debug(f"Skipping {file_name} (already transcribed)")
+                    return {"name": file_name, "status": BatchFileStatus.SKIPPED}
+            except OSError as e:
+                self.logger.warning(f"Skip check failed for {file_name}: {e}")
+                return self._failed(file_name, FOLDERS_NOT_CHECKED)
 
         async with semaphore:
             self.logger.info(f"Transcribing: {file_name}")
@@ -452,6 +460,7 @@ __all__ = [
     "BatchFileOutcome",
     "FileFailed",
     "FileSkipped",
+    "FOLDERS_NOT_CHECKED",
     "FileTranscribed",
     "INPUT_FOLDER_CHANGED",
     "OUTPUT_FOLDER_CHANGED",
