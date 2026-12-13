@@ -80,6 +80,9 @@ logger = get_logger("skuel.routes.journals")
 # The journal download serves each account its own file at a URL every account
 # shares, so neither a file nor a miss may be kept by a shared or browser cache.
 _NO_STORE = {"Cache-Control": "private, no-store"}
+# What a member is told when a request fails on the server: never the
+# exception's own text, which can name the server's paths.
+_FAILED_ON_THE_SERVER = "Something went wrong on the server; please try again."
 
 #: A download is sent in parts of this size, so a large output is never held whole.
 _DOWNLOAD_CHUNK_BYTES = 64 * 1024
@@ -803,7 +806,8 @@ def create_journals_routes(
 
         except Exception as e:  # safety-net: HTMX fragment error boundary
             logger.error(f"Error uploading journal: {e}", exc_info=True)
-            return render_journal_upload_status("error", f"Upload failed: {e}", is_error=True)
+            # The exception's text can name server paths: the log keeps it.
+            return render_journal_upload_status("error", _FAILED_ON_THE_SERVER, is_error=True)
 
     # ------------------------------------------------------------------
     # POST /journals/folder-process — batch folder processing
@@ -869,7 +873,8 @@ def create_journals_routes(
 
         except Exception as e:  # safety-net: HTMX fragment error boundary
             logger.error(f"Error in folder-process: {e}", exc_info=True)
-            return render_journal_upload_status("error", f"Processing failed: {e}", is_error=True)
+            # The exception's text can name server paths: the log keeps it.
+            return render_journal_upload_status("error", _FAILED_ON_THE_SERVER, is_error=True)
 
     # ------------------------------------------------------------------
     # GET /journals/je-out/{filename} — download one of the caller's own outputs

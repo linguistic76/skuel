@@ -788,6 +788,40 @@ class TestTheHeldRootIsTheAdmittedOne:
         assert raised.value.errno == errno.EMFILE
         assert not isinstance(raised.value, JournalFoldersChangedError)
 
+    @pytest.mark.parametrize("door", ["upload", "folder-process"])
+    async def test_a_server_failure_names_no_server_path(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch, door: str
+    ) -> None:
+        (rig.other_root / "je_in").mkdir()
+        (rig.other_root / "je_in" / "a.txt").write_text("ana's a")
+        opening = HeldFolder.open
+        root = rig.other_root.resolve()
+
+        def _io_error(
+            path: Path,
+            *,
+            follow_links: bool = False,
+            search_only: bool = False,
+            admitted: Callable[[], bool] | None = None,
+        ) -> HeldFolder:
+            if Path(path) == root:
+                raise OSError(errno.EIO, "Input/output error", str(path))
+            return opening(
+                path, follow_links=follow_links, search_only=search_only, admitted=admitted
+            )
+
+        monkeypatch.setattr(HeldFolder, "open", _io_error)
+
+        if door == "upload":
+            markup = _markup(await _upload(rig, OTHER, ("memo.txt", b"ana's words")))
+        else:
+            markup = _markup(await _folder_process(rig, OTHER))
+
+        assert "went wrong on the server" in markup
+        assert str(root) not in markup
+        assert "Input/output error" not in markup
+        rig.llm.generate.assert_not_awaited()
+
     def test_a_folder_the_server_cannot_hold_is_not_reported_as_absent(
         self, rig: Rig, monkeypatch: pytest.MonkeyPatch
     ) -> None:
