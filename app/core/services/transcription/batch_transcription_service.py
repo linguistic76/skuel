@@ -405,7 +405,7 @@ class BatchTranscriptionService:
                 if refusal is not None:
                     return self._failed(file_name, refusal)
                 try:
-                    audio = await asyncio.to_thread(input_dir.read_bytes, file_name)
+                    audio = await input_dir.read_bytes_in_thread(file_name)
                 except FILE_IO_EXCEPTIONS:
                     return self._failed(file_name, AUDIO_NOT_READ)
                 # Moved during the read: the recording is no longer one the

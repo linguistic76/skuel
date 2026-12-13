@@ -45,6 +45,8 @@ See: docs/decisions/ADR-070-bidirectional-vault-bridge.md
 
 from __future__ import annotations
 
+import os
+import stat
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
@@ -55,7 +57,9 @@ from core.models.type_hints import UserUID
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from core.utils.vault_roots import (
+    DirectoryIdentity,
     holds_by_identity,
+    identity_of,
     is_vault_segment,
     personal_roots_overlap,
     roots_overlap,
@@ -116,6 +120,43 @@ class VaultDescriptor:
     mirror_pull: VaultMirrorPuller | None = None
 
 
+@dataclass(frozen=True)
+class AdmittedRoot:
+    """A vault root as the registry admitted it.
+
+    Attributes:
+        path: Where the root lands, its links resolved — the directory its
+            descriptor's wall is built for (``allowlist.governed_root``).
+        identity: Device and inode of the directory the admission checks
+            judged at ``path``; ``None`` when nothing was there (a composed root
+            not made yet — a ``local_agent`` mirror its first pull creates).
+            A member vault is admitted only with an identity.
+    """
+
+    path: Path
+    identity: DirectoryIdentity | None
+
+
+@dataclass(frozen=True)
+class AdmittedVault:
+    """A vault's descriptor, and the root directory admitted when it was served."""
+
+    descriptor: VaultDescriptor
+    root: AdmittedRoot
+
+
+def _descriptor_of(admitted: AdmittedVault) -> VaultDescriptor:
+    return admitted.descriptor
+
+
+def _identity_at(path: Path) -> DirectoryIdentity | None:
+    """Which directory is at ``path`` (not following a link there); ``None`` when nothing is."""
+    try:
+        return identity_of(path.stat(follow_symlinks=False))
+    except OSError:
+        return None
+
+
 # Builds a PERSONAL descriptor for one user's member vault (allowlist + bridge
 # bound to that root). Injected from composition — the bridge is an adapter, so
 # the registry itself must stay adapter-free (SKUEL022).
@@ -163,7 +204,11 @@ class VaultRegistry:
         self._personal_target = personal.allowlist.governed_root if personal is not None else None
 
     def resolve(self, kind: VaultKind, acting_user_uid: UserUID) -> Result[VaultDescriptor]:
-        """Return the descriptor for ``kind`` as seen by ``acting_user_uid``.
+        """Return the descriptor for ``kind`` as seen by ``acting_user_uid``; see :meth:`admit`."""
+        return self.admit(kind, acting_user_uid).map(_descriptor_of)
+
+    def admit(self, kind: VaultKind, acting_user_uid: UserUID) -> Result[AdmittedVault]:
+        """The vault ``kind`` as seen by ``acting_user_uid``, and which directory was admitted.
 
         ``CONTENT`` returns the singleton content descriptor (owner is the fixed
         admin account; ``acting_user_uid`` is ignored). ``PERSONAL`` returns the
@@ -172,35 +217,24 @@ class VaultRegistry:
         vault — or ``Result.fail`` when that directory does not exist. No code
         path serves a personal vault to a non-owner.
 
-        A vault root belongs to one account, checked here on every lookup so a
-        link or a move made after boot is caught too: a member directory that is
-        a link is no vault, and a root that shares a directory with another
-        registered root (``core/utils/vault_roots.py`` — the rule the boot check
-        applies) is no vault either, nor is a composed root (content, primary)
-        that no longer lands where its descriptor was built. A refused root
-        answers exactly as a missing one; the log names the path, for the
-        operator. Every vault door —
-        journals, sync, preview, describe, the ``local_agent`` mirror — gets its
-        root here, so none can reach a directory another account's root reaches.
+        The root is checked here on every lookup (:meth:`admitted_root`), and
+        the answer names the directory the checks judged: a caller that opens
+        the root holds it only when the directory it opened is that one, and
+        asks :meth:`admitted_root` again to learn whether it still is. A refused
+        root answers exactly as a missing one; the log names the path, for the
+        operator. Every vault door — journals, sync, preview, describe, the
+        ``local_agent`` mirror — gets its root here, so none can reach a
+        directory another account's root reaches.
         """
+        found = self._lookup(kind, acting_user_uid)
+        if found is not None:
+            root, descriptor = found
+            if descriptor is None and self._factory is not None:
+                descriptor = self._factory(acting_user_uid, root.path)
+            if descriptor is not None:
+                return Result.ok(AdmittedVault(descriptor, root))
         if kind is VaultKind.CONTENT:
-            if self._content is not None and self._admits(self._content.root, kind):
-                return Result.ok(self._content)
             return Result.fail(Errors.not_found(resource="content vault", identifier="content"))
-
-        if self._personal is not None and acting_user_uid == self._personal.owner_uid:
-            if self._admits(self._personal.root, kind, primary=True):
-                return Result.ok(self._personal)
-        else:
-            member = self._member_vault_root(acting_user_uid)
-            if (
-                member is not None
-                and self._factory is not None
-                and member.is_dir()
-                and self._admits(member, kind)
-            ):
-                return Result.ok(self._factory(acting_user_uid, member))
-
         # No vault directory exists, no family is wired, or the root is refused:
         # this user has no personal vault. Fail — never fall through to someone
         # else's root.
@@ -208,21 +242,90 @@ class VaultRegistry:
             Errors.not_found(resource="personal vault", identifier=str(acting_user_uid))
         )
 
-    def _admits(self, root: Path, kind: VaultKind, *, primary: bool = False) -> bool:
-        """Whether ``root`` belongs to one account, so the vault it holds may be served.
+    def admitted_root(self, kind: VaultKind, acting_user_uid: UserUID) -> AdmittedRoot | None:
+        """The root :meth:`admit` would serve now, with no descriptor built; ``None`` when refused.
+
+        The place check of a request that holds a vault open: the same lookup and
+        the same checks as :meth:`admit`, so a holder compares the directory
+        admitted now with the one it holds.
+        """
+        found = self._lookup(kind, acting_user_uid)
+        return None if found is None else found[0]
+
+    def _lookup(
+        self, kind: VaultKind, acting_user_uid: UserUID
+    ) -> tuple[AdmittedRoot, VaultDescriptor | None] | None:
+        """The admitted root for ``(kind, acting_user_uid)``, and its composed descriptor.
+
+        The descriptor is ``None`` for a member vault, built from the root's path
+        by the factory only when :meth:`admit` serves it. ``None`` when no root
+        is admitted.
+        """
+        if kind is VaultKind.CONTENT:
+            if self._content is None:
+                return None
+            root = self._admitted(self._content.root, kind)
+            return None if root is None else (root, self._content)
+        if self._personal is not None and acting_user_uid == self._personal.owner_uid:
+            root = self._admitted(self._personal.root, kind, primary=True)
+            return None if root is None else (root, self._personal)
+        member = self._member_vault_root(acting_user_uid)
+        if member is None or self._factory is None or not member.is_dir():
+            return None
+        root = self._admitted(member, kind)
+        # A member vault is a directory that is there: one with no identity is not.
+        if root is None or root.identity is None:
+            return None
+        return (root, None)
+
+    def _admitted(
+        self, root: Path, kind: VaultKind, *, primary: bool = False
+    ) -> AdmittedRoot | None:
+        """``root`` as admitted — where it lands, and which directory is there — or ``None``.
 
         Refused, with a warning naming the path: a member directory that is a
-        link (it lands in some other folder), and a root that overlaps another
+        link (it lands in some other folder), a root that overlaps another
         registered root — the content vault, the primary personal vault, or the
         member family (the primary's one sanctioned overlap is the owner's own
-        seat, ``{user_vaults_root}/{owner_uid}``).
-        """
-        refusal = self._refusal(root, kind, primary=primary)
-        if refusal is not None:
-            logger.warning("Vault root refused — it is no vault for anyone: %s %s", root, refusal)
-        return refusal is None
+        seat, ``{user_vaults_root}/{owner_uid}``) — and a root that is not a
+        directory, cannot be looked at, or changed while it was checked.
 
-    def _refusal(self, root: Path, kind: VaultKind, *, primary: bool) -> str | None:
+        The root is looked at once (``lstat`` of where it lands), and that one
+        look is what every identity check compares; it is looked at again once
+        the checks are done, and must still be the same directory at the same
+        place. So the identity returned is the directory the checks judged.
+        """
+        landed = root.resolve()
+        try:
+            status: os.stat_result | None = landed.stat(follow_symlinks=False)
+        except FileNotFoundError:
+            status = None
+        except OSError as e:
+            return self._refused(root, f"cannot be looked at ({e.strerror})")
+        if status is not None and not stat.S_ISDIR(status.st_mode):
+            # A link here was put at the landed name after it was resolved.
+            return self._refused(root, "is not a directory")
+        refusal = self._refusal(root, landed, kind, status, primary=primary)
+        if refusal is not None:
+            return self._refused(root, refusal)
+        identity = None if status is None else identity_of(status)
+        if root.resolve() != landed or _identity_at(landed) != identity:
+            return self._refused(root, "changed while it was checked")
+        return AdmittedRoot(path=landed, identity=identity)
+
+    @staticmethod
+    def _refused(root: Path, refusal: str) -> None:
+        logger.warning("Vault root refused — it is no vault for anyone: %s %s", root, refusal)
+
+    def _refusal(
+        self,
+        root: Path,
+        landed: Path,
+        kind: VaultKind,
+        status: os.stat_result | None,
+        *,
+        primary: bool,
+    ) -> str | None:
         """Why ``root`` is refused, or ``None`` when it shares a directory with no other root.
 
         Each root is held against every other registered root: the content root
@@ -233,7 +336,8 @@ class VaultRegistry:
         the family or a folder above it (which would hold every member). A composed root (the
         content root, the primary) must also still land where it did when its
         descriptor was built: that descriptor's wall, bridge and mirror serve
-        that directory and no other.
+        that directory and no other. ``status`` is the root's one look, used
+        for the root in every identity check (``None``: nothing is there).
         """
         content = self._content.root if self._content is not None else None
         personal = self._personal.root if self._personal is not None else None
@@ -245,24 +349,24 @@ class VaultRegistry:
             if primary
             else None
         )
-        if built_at is not None and root.resolve() != built_at:
-            return f"now lands in {root.resolve()}, not {built_at} where it was composed"
+        if built_at is not None and landed != built_at:
+            return f"now lands in {landed}, not {built_at} where it was composed"
         if kind is VaultKind.CONTENT:
             others = [("the primary personal vault", personal), ("the member vaults", family)]
         elif primary:
             others = [("the content vault", content)]
             if family is not None and self._personal is not None:
                 owner = str(self._personal.owner_uid)
-                if personal_roots_overlap(root, family, owner):
+                if personal_roots_overlap(root, family, owner, personal_status=status):
                     return f"overlaps the member vaults ({family.resolve()})"
         else:
-            if root.is_symlink():
-                return f"is a link (to {root.resolve()})"
-            if family is not None and holds_by_identity(root, family):
+            if landed != root:
+                return f"is a link (to {landed})"
+            if family is not None and holds_by_identity(root, family, outer_status=status):
                 return f"is a second mount of the member vaults ({family.resolve()}) or a folder above them"
             others = [("the content vault", content), ("the primary personal vault", personal)]
         for name, other in others:
-            if other is not None and roots_overlap(root, other):
+            if other is not None and roots_overlap(root, other, first_status=status):
                 return f"overlaps {name} ({other.resolve()})"
         return None
 
@@ -449,4 +553,11 @@ class VaultRegistry:
         return conflicting
 
 
-__all__ = ["PersonalDescriptorFactory", "VaultDescriptor", "VaultKind", "VaultRegistry"]
+__all__ = [
+    "AdmittedRoot",
+    "AdmittedVault",
+    "PersonalDescriptorFactory",
+    "VaultDescriptor",
+    "VaultKind",
+    "VaultRegistry",
+]

@@ -86,9 +86,11 @@ def _make_service(
     )
 
 
-def _folders(tmp_path: Path) -> JournalFolders:
-    """The owner's folders under ``tmp_path`` — what ``folders_for`` answers for them."""
-    return JournalFolders(root=tmp_path, owner=JOURNAL_OWNER)
+def _folders(service: JournalBatchService) -> JournalFolders:
+    """The owner's folders, as ``folders_for`` answers for them."""
+    folders = service.folders_for(JOURNAL_OWNER)
+    assert folders is not None
+    return folders
 
 
 async def _compile(
@@ -103,7 +105,7 @@ async def _compile(
     summon_vault: bool = False,
 ) -> Result[str]:
     """``compile_text`` with the owner's folders held for the call, as a request holds them."""
-    with service.hold(_folders(tmp_path)) as held:
+    with service.hold(_folders(service)) as held:
         return await service.compile_text(
             text,
             instructions,
@@ -126,14 +128,14 @@ async def _run(
 ) -> BatchRunReport:
     """``run_batch`` over ``input_dir`` (``je_in`` itself, or a folder outside the vault)."""
     outside = None if input_dir == tmp_path / "je_in" else input_dir
-    with service.hold(_folders(tmp_path), outside) as held:
+    with service.hold(_folders(service), outside) as held:
         return await service.run_batch(
             held, processing_mode, instructions, skip_existing=skip_existing
         )
 
 
 def _write(service: JournalBatchService, tmp_path: Path, stem: str, suffix: str, text: str) -> str:
-    with service.hold(_folders(tmp_path)) as held:
+    with service.hold(_folders(service)) as held:
         return service.write_output(held, stem, suffix, text)
 
 

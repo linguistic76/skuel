@@ -26,7 +26,7 @@ from adapters.inbound.vault_routes import create_vault_routes
 from core.services.ingestion.config import SyncAllowlist
 from core.services.ingestion.ingestion_tracker import IngestionTracker
 from core.services.ingestion.types import ParseVerdicts
-from core.services.vault.vault_descriptor import VaultDescriptor, VaultKind
+from core.services.vault.vault_descriptor import VaultDescriptor, VaultKind, VaultRegistry
 from core.services.vault.vault_reconciler import (
     VaultDescription,
     VaultReconciler,
@@ -150,8 +150,7 @@ def _preview_harness(tmp_path, *, consented: bool = True):
         bridge=MagicMock(),
         supports_task_round_trip=True,
     )
-    registry = MagicMock()
-    registry.resolve = MagicMock(return_value=Result.ok(descriptor))
+    registry = VaultRegistry(content=None, personal=descriptor)
 
     backend = MagicMock()
     backend.get_ingestion_metadata = AsyncMock(return_value=Result.ok([]))

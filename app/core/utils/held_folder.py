@@ -14,9 +14,17 @@ Two policies, fixed when the folder is opened:
 - ``follow_links=True`` (the admin batch-transcribe door, which may name any
   server folder): the folder and its entries are followed as they are named.
 
+``open(path, identity=...)`` holds the folder only when the directory opened is
+the one named by ``identity`` (its device and inode, as whoever named the path
+checked it); any other is closed again and refused (``FolderReplacedError``).
 ``still_in_place()`` answers whether the folder is still the one at its name, so
 a run can report a folder that changed during it instead of writing where the
 account will not look.
+
+A read in a worker thread (``read_bytes_in_thread``) goes through the worker's
+own copy of the descriptor: a cancelled await does not wait for its thread, and
+the request may close the folder meanwhile — its descriptor number free to name
+some other file by the time the worker opens through it.
 
 A written file is staged beside its name, created ``0600`` in one call, and moved
 onto the name in one directory-entry swap: a link at the name is replaced, never
@@ -29,10 +37,12 @@ POSIX only (``dir_fd`` / ``O_NOFOLLOW``): the laptop and the droplet are Linux.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import errno
 import os
 import stat
+import threading
 import uuid
 from pathlib import PurePath
 from typing import TYPE_CHECKING, BinaryIO, Self
@@ -41,6 +51,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from pathlib import Path
     from types import TracebackType
+
+    from core.utils.vault_roots import DirectoryIdentity
 
 #: The mode a newly written file gets: readable and writable by the server's
 #: own OS account only.
@@ -55,6 +67,13 @@ _STAGE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEX
 #: What a look at a name answers when nothing a read could open is there: no
 #: entry, a link that leads nowhere or loops, a name no entry could have.
 _NOTHING_AT_THE_NAME = frozenset({errno.ENOENT, errno.ENOTDIR, errno.ELOOP, errno.ENAMETOOLONG})
+
+
+class FolderReplacedError(OSError):
+    """The directory opened at a path is not the one whoever named the path checked."""
+
+    def __init__(self) -> None:
+        super().__init__("the folder at this path is not the one that was checked")
 
 
 class HeldFolder:
@@ -92,17 +111,29 @@ class HeldFolder:
         follow_links: bool = False,
         search_only: bool = False,
         admitted: Callable[[], bool] | None = None,
+        identity: DirectoryIdentity | None = None,
     ) -> HeldFolder:
         """Open the directory at ``path``; ``OSError`` when it is not one (or is a link).
 
         ``search_only`` holds a folder that is only ever a way in — its entries
         are opened by name, never listed — so it needs search permission alone.
         ``admitted`` is asked by ``still_in_place`` too: whether whoever named
-        the path would still name this folder.
+        the path would still name this folder. ``identity``: the device and
+        inode the opened directory must have — ``FolderReplacedError`` (and
+        nothing held) when it is another.
         """
         base = _SEARCH_FLAGS if search_only else _READ_FLAGS
         flags = base | os.O_DIRECTORY | (0 if follow_links else os.O_NOFOLLOW)
         fd = os.open(path, flags)
+        if identity is not None:
+            try:
+                opened = os.fstat(fd)
+            except BaseException:
+                os.close(fd)
+                raise
+            if (opened.st_dev, opened.st_ino) != identity:
+                os.close(fd)
+                raise FolderReplacedError
         return cls(
             fd,
             label=path.name,
@@ -154,6 +185,12 @@ class HeldFolder:
     def path(self) -> Path | None:
         """The path it was opened by; ``None`` for a folder opened inside another."""
         return self._path
+
+    @property
+    def identity(self) -> DirectoryIdentity:
+        """The device and inode of the directory held."""
+        held = os.fstat(self._fd)
+        return (held.st_dev, held.st_ino)
 
     def still_in_place(self) -> bool:
         """Whether the folder at its name is still the folder that was opened.
@@ -289,6 +326,22 @@ class HeldFolder:
         with os.fdopen(self._open_file(name), "rb") as handle:
             return handle.read()
 
+    async def read_bytes_in_thread(self, name: str) -> bytes:
+        """``read_bytes`` in a worker thread, through the worker's own copy of this folder.
+
+        The copy (``os.dup``, made here on the caller's side while the folder is
+        open) is the worker's alone: closing this folder, as a cancelled request
+        does without waiting for the thread, leaves the worker reading the
+        folder it was handed. The copy is closed once, by the worker when its
+        read ends, or here when the await ends before the worker started.
+        """
+        _plain_name(name)
+        copy = _WorkerCopy(self)
+        try:
+            return await asyncio.to_thread(copy.read_bytes, name)
+        finally:
+            copy.release_unstarted()
+
     def read_text(self, name: str, *, max_chars: int | None = None) -> str:
         """The UTF-8 text of the file ``name``, at most ``max_chars`` characters.
 
@@ -361,10 +414,42 @@ class HeldFolder:
             raise
 
 
+class _WorkerCopy:
+    """A copy of a held folder that one worker thread reads through, closed exactly once."""
+
+    def __init__(self, folder: HeldFolder) -> None:
+        self._folder = HeldFolder(
+            os.dup(folder._fd), label=folder.label, follow_links=folder.follow_links
+        )
+        self._lock = threading.Lock()
+        self._started = False
+        self._released = False
+
+    def read_bytes(self, name: str) -> bytes:
+        """In the worker: read through the copy, then close it."""
+        with self._lock:
+            if self._released:
+                # The await ended before this worker started; nothing waits for the bytes.
+                raise OSError(errno.ECANCELED, "the read was cancelled before it started")
+            self._started = True
+        try:
+            return self._folder.read_bytes(name)
+        finally:
+            self._folder.close()
+
+    def release_unstarted(self) -> None:
+        """On the caller's side, once the await ends: close the copy if no worker took it."""
+        with self._lock:
+            if self._started or self._released:
+                return
+            self._released = True
+        self._folder.close()
+
+
 def _plain_name(name: str) -> None:
     """Refuse a name that is not one entry of the folder."""
     if not name or name in {".", ".."} or "/" in name or "\0" in name:
         raise OSError(f"not a file name: {name!r}")
 
 
-__all__ = ["NEW_FILE_MODE", "HeldFolder"]
+__all__ = ["NEW_FILE_MODE", "FolderReplacedError", "HeldFolder"]

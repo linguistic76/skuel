@@ -28,7 +28,11 @@ A request holds the account's folders open for as long as it runs
 (``JournalBatchService.hold`` → ``HeldJournalFolders``, over
 ``core/utils/held_folder.py``): every list, read and write goes through the
 folders opened when the request checked them, never through their names again,
-so a folder or file replaced by a link after the check is not followed. A file
+so a folder or file replaced by a link after the check is not followed. The
+vault root is admitted by identity: the registry names the directory its checks
+judged (device and inode), the request holds the root only when the directory it
+opened is that one, and each place check asks the registry again and compares
+the directory it admits now with the one held. A file
 whose folder changed during the run is counted as failed, in words that say so,
 and the run goes on with the rest.
 
@@ -73,7 +77,7 @@ from core.services.transcription.batch_transcription_service import (
 from core.services.vault.vault_descriptor import VaultKind
 from core.utils.exception_types import UNNAMEABLE_PATH_ERRNOS
 from core.utils.frontmatter import parse_frontmatter, split_frontmatter
-from core.utils.held_folder import HeldFolder
+from core.utils.held_folder import FolderReplacedError, HeldFolder
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from core.utils.text_truncation import truncate_to_budget
@@ -88,6 +92,7 @@ if TYPE_CHECKING:
         BatchTranscriptionService,
     )
     from core.services.vault.vault_descriptor import VaultRegistry
+    from core.utils.vault_roots import DirectoryIdentity
 
 logger = get_logger("skuel.services.journal.batch")
 
@@ -178,6 +183,8 @@ class JournalFolders:
     root: Path
     #: The account they belong to: holding them asks the registry again.
     owner: UserUID
+    #: Device and inode of the vault root the registry admitted: the one directory a request holds.
+    identity: DirectoryIdentity
 
     @property
     def all(self) -> tuple[Path, Path, Path, Path]:
@@ -314,10 +321,13 @@ class HeldJournalFolders:
         self._unopenable: set[str] = set()
         try:
             # The root is the directory the registry admitted (its links
-            # resolved), opened without following a link and only as a way in;
-            # it is in place only while the registry still admits it.
+            # resolved), opened without following a link and only as a way in,
+            # and held only when it is the directory the registry checked; it
+            # is in place only while the registry still admits it.
             self._root = self._stack.enter_context(
-                HeldFolder.open(folders.root, search_only=True, admitted=admitted)
+                HeldFolder.open(
+                    folders.root, search_only=True, admitted=admitted, identity=folders.identity
+                )
             )
             for name in _JOURNAL_FOLDER_NAMES:
                 self._held[name] = self._open(name, create=False)
@@ -557,31 +567,33 @@ class JournalBatchService:
         no one's Obsidian and nothing would ever remove it. Such an account
         uploads one file at a time and keeps the result on the page.
         """
-        root = self._admitted_root(user_uid)
-        if root is None:
+        folders = self._admitted_folders(user_uid)
+        if folders is None:
             return None
-        folders = JournalFolders(root=root, owner=user_uid)
         unusable = folders.unusable()
         if unusable:
             self.logger.warning("Journal folders unusable for %s: %s", user_uid, unusable)
             return None
         return folders
 
-    def _admitted_root(self, user_uid: UserUID) -> Path | None:
-        """The directory of the account's own personal vault as the registry admits it now.
+    def _admitted_folders(self, user_uid: UserUID) -> JournalFolders | None:
+        """The account's folders, at its vault root as the registry admits it now.
 
-        ``None`` when the registry refuses it, when it is not a directory on
-        this server, or when it is the ``local_agent`` mirror.
+        They carry the root's identity, the directory the registry's checks
+        judged. ``None`` when the registry refuses the root, when it is not a
+        directory on this server, or when it is the ``local_agent`` mirror.
         """
-        resolved = self._vault_registry.resolve(VaultKind.PERSONAL, user_uid)
-        if resolved.is_error:
+        admitted = self._vault_registry.admit(VaultKind.PERSONAL, user_uid)
+        if admitted.is_error:
             return None
-        descriptor = resolved.value
-        if descriptor.mirror_pull is not None or not descriptor.root.is_dir():
+        if admitted.value.descriptor.mirror_pull is not None:
             return None
-        # The directory the registry admitted, its links resolved: the one a
-        # request holds, and the one it must still be when held.
-        return descriptor.allowlist.governed_root
+        root = admitted.value.root
+        # The directory the registry admitted, its links resolved, and which
+        # directory it is: the one a request holds, and must still be when held.
+        if root.identity is None:
+            return None
+        return JournalFolders(root=root.path, owner=user_uid, identity=root.identity)
 
     @contextlib.contextmanager
     def hold(
@@ -589,9 +601,10 @@ class JournalBatchService:
     ) -> Iterator[HeldJournalFolders]:
         """Hold the account's folders open for one request; see ``HeldJournalFolders``.
 
-        The vault root is opened, then the registry is asked again and the
-        directory held must be the one at the root it admits now — so a root
-        swapped between ``folders_for`` and the open is never held. The four
+        The vault root is opened and held only when it is the directory the
+        registry admitted (``folders.identity``); the registry is then asked
+        again and must admit that same directory now — so a root swapped
+        between ``folders_for`` and the open is never held. The four
         folders inside it are held and checked by ``HeldJournalFolders``.
         ``input_dir`` names a run's input outside the vault (a temporary folder
         of uploads); without it the run reads ``je_in``.
@@ -603,6 +616,8 @@ class JournalBatchService:
             held = HeldJournalFolders(
                 folders, input_dir, admitted=functools.partial(self._still_admits, folders)
             )
+        except FolderReplacedError as e:
+            raise JournalFoldersChangedError from e
         except OSError as e:
             if e.errno in _FOLDER_UNAVAILABLE_ERRNOS:
                 raise JournalFoldersChangedError from e
@@ -613,8 +628,13 @@ class JournalBatchService:
             yield held
 
     def _still_admits(self, folders: JournalFolders) -> bool:
-        """Whether the registry still admits ``folders``' root as its account's vault."""
-        return self._admitted_root(folders.owner) == folders.root
+        """Whether the registry still admits ``folders``' root, the same directory, as its account's vault.
+
+        The registry's own place check (``VaultRegistry.admitted_root``): its
+        checks and one look at the root, no descriptor built.
+        """
+        now = self._vault_registry.admitted_root(VaultKind.PERSONAL, folders.owner)
+        return now is not None and (now.path, now.identity) == (folders.root, folders.identity)
 
     def open_output(self, user_uid: UserUID, filename: str) -> BinaryIO | None:
         """The output called ``filename`` in the account's own ``je_out/``, open; or ``None``.
