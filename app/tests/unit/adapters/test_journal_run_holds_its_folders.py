@@ -648,6 +648,59 @@ class TestTheHeldRootIsTheAdmittedOne:
         assert "compiled: ana's words" in markup
         assert not (moved / "je_out").exists()
 
+    async def test_a_root_the_server_cannot_hold_is_its_failure_and_nothing_is_paid(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # No descriptor left is the server's failure: the vault did not go away,
+        # so the upload is not compiled as if the account had no folders.
+        opening = HeldFolder.open
+        root = rig.other_root.resolve()
+
+        def _no_descriptor_left(
+            path: Path,
+            *,
+            follow_links: bool = False,
+            search_only: bool = False,
+            admitted: Callable[[], bool] | None = None,
+        ) -> HeldFolder:
+            if Path(path) == root:
+                raise OSError(errno.EMFILE, "Too many open files", str(path))
+            return opening(
+                path, follow_links=follow_links, search_only=search_only, admitted=admitted
+            )
+
+        monkeypatch.setattr(HeldFolder, "open", _no_descriptor_left)
+
+        markup = _markup(await _upload(rig, OTHER, ("memo.txt", b"ana's words")))
+
+        assert "compiled: ana's words" not in markup
+        rig.llm.generate.assert_not_awaited()
+        assert not (rig.other_root / "je_out").exists()
+        for _ in range(LLMQuota.DAILY_LIMIT):
+            assert llm_quota_allowed(OTHER)
+
+    def test_a_folder_the_server_cannot_hold_is_not_reported_as_absent(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (rig.other_root / "je_in").mkdir()
+        journal_batch = rig.services.journal_batch
+        folders = journal_batch.folders_for(OTHER)
+        assert folders is not None
+        opening = HeldFolder.open_child
+
+        def _no_descriptor_left(folder: HeldFolder, name: str, **kwargs: bool) -> HeldFolder:
+            if name == "je_in":
+                raise OSError(errno.EMFILE, "Too many open files", name)
+            return opening(folder, name, **kwargs)
+
+        monkeypatch.setattr(HeldFolder, "open_child", _no_descriptor_left)
+
+        with pytest.raises(OSError) as raised, journal_batch.hold(folders):
+            pass
+
+        assert raised.value.errno == errno.EMFILE
+        assert not isinstance(raised.value, JournalFoldersChangedError)
+
     def test_the_root_is_held_without_following_a_link_even_if_admitted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -875,9 +928,17 @@ class TestAFolderTheServerCannotOpen:
 
 class TestNothingIsPaidForAnUndeliverableTranscript:
     async def test_audio_queued_behind_an_output_folder_move_never_reaches_the_provider(
-        self, tmp_path: Path
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         holder: dict[str, Rig] = {}
+        read: list[str] = []
+        reading = HeldFolder.read_bytes
+
+        def _recorded(folder: HeldFolder, name: str) -> bytes:
+            read.append(name)
+            return reading(folder, name)
+
+        monkeypatch.setattr(HeldFolder, "read_bytes", _recorded)
 
         def _move_je_out() -> None:
             root = holder["rig"].other_root
@@ -894,6 +955,42 @@ class TestNothingIsPaidForAnUndeliverableTranscript:
         assert transcriber.received == [b"ana-first"]
         assert "a.mp3 (the output folder changed during the run)" in html
         assert "b.mp3 (the output folder changed during the run)" in html
+        # Refused before its recording was loaded, not only before the call.
+        assert read == ["a.mp3"]
+
+    @_NEEDS_PERMISSIONS
+    async def test_a_recording_whose_transcript_is_read_only_is_never_loaded(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "in").mkdir()
+        (tmp_path / "in" / "a.mp3").write_bytes(b"a long recording")
+        (tmp_path / "out").mkdir()
+        transcript = tmp_path / "out" / "a.txt"
+        transcript.write_text("kept as written")
+        transcript.chmod(0o444)
+        read: list[str] = []
+        reading = HeldFolder.read_bytes
+
+        def _recorded(folder: HeldFolder, name: str) -> bytes:
+            read.append(name)
+            return reading(folder, name)
+
+        monkeypatch.setattr(HeldFolder, "read_bytes", _recorded)
+        transcriber = ReadingTranscriber()
+        service = BatchTranscriptionService(deepgram_adapter=transcriber)
+        try:
+            with (
+                HeldFolder.open(tmp_path / "in") as held_in,
+                HeldFolder.open(tmp_path / "out") as held_out,
+            ):
+                result = await service.transcribe_batch(held_in, held_out, skip_existing=False)
+        finally:
+            transcript.chmod(0o644)
+
+        assert read == []
+        assert transcriber.received == []
+        assert result.value.failed == 1
+        assert transcript.read_text() == "kept as written"
 
 
 class TestAFolderAtTheOutputNameCostsNothing:

@@ -50,6 +50,7 @@ Instruction files resolve through the journal instruction-loading home:
 from __future__ import annotations
 
 import contextlib
+import errno
 import functools
 import os
 from dataclasses import dataclass
@@ -259,6 +260,12 @@ def _why_not_written(error: OSError) -> str:
 
 
 _INPUT_NOT_FOUND = "Input folder not found: je_in"
+# What a folder that is gone, moved, replaced by a link or a file, or shut to
+# the server answers when it is opened. Any other failure (no descriptor left,
+# an I/O error) is the server's, and is raised as it is.
+_FOLDER_UNAVAILABLE_ERRNOS = frozenset(
+    {errno.ENOENT, errno.ENOTDIR, errno.ELOOP, errno.EACCES, errno.EPERM}
+)
 INPUT_NOT_OPENED = "Input folder could not be opened: je_in"
 
 
@@ -318,11 +325,13 @@ class HeldJournalFolders:
                     )
             self._unopenable.add(name)
             return None
-        except OSError:
+        except OSError as e:
             # A link refuses the open (ELOOP, or ENOTDIR for a link to a
             # directory) and is named by ``links_in_the_way``; a folder the
-            # server cannot open (no permission) is unavailable, as if absent,
+            # server cannot open (not a directory) is unavailable, as if absent,
             # so it does not block a request that does not need it.
+            if e.errno not in _FOLDER_UNAVAILABLE_ERRNOS:
+                raise
             if self._root.is_link(name):
                 if name not in self._linked:
                     self._linked.append(name)
@@ -559,15 +568,18 @@ class JournalBatchService:
         folders inside it are held and checked by ``HeldJournalFolders``.
         ``input_dir`` names a run's input outside the vault (a temporary folder
         of uploads); without it the run reads ``je_in``.
-        ``JournalFoldersChangedError`` when the root cannot be opened or is no
-        longer the one admitted.
+        ``JournalFoldersChangedError`` when the root is gone, moved or shut, or
+        is no longer the one admitted; any other ``OSError`` (no descriptor
+        left, an I/O error) is the server's, raised as it is.
         """
         try:
             held = HeldJournalFolders(
                 folders, input_dir, admitted=functools.partial(self._still_admits, folders)
             )
         except OSError as e:
-            raise JournalFoldersChangedError from e
+            if e.errno in _FOLDER_UNAVAILABLE_ERRNOS:
+                raise JournalFoldersChangedError from e
+            raise
         with held:
             if not held.root_still_in_place():
                 raise JournalFoldersChangedError

@@ -198,6 +198,12 @@ def create_batch_transcription_api_routes(
             )
         except JournalFoldersChangedError as e:
             return Result.fail(Errors.business(rule="journal_folders_held", message=str(e)))
+        except OSError as e:
+            # The folders are in place but the server could not hold them (no
+            # descriptor left, an I/O error): its failure, not the account's.
+            return Result.fail(
+                Errors.system(f"The journal folders could not be held: {e}", operation="hold")
+            )
 
     async def _transcribe_held_folders(
         journal_batch: JournalBatchService,

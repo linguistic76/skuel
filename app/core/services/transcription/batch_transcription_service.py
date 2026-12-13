@@ -331,6 +331,15 @@ class BatchTranscriptionService:
             )
         )
 
+    @staticmethod
+    def _why_not_deliverable(output_dir: HeldFolder, txt_name: str) -> str | None:
+        """Why a transcript called ``txt_name`` could not be written now, or ``None``."""
+        if not output_dir.still_in_place():
+            return OUTPUT_FOLDER_CHANGED
+        if not output_dir.can_replace(txt_name):
+            return TRANSCRIPT_NOT_WRITTEN
+        return None
+
     def _failed(self, file_name: str, error_msg: str) -> FileFailed:
         self.logger.error(f"Not transcribed: {file_name}: {error_msg}")
         return {"name": file_name, "status": BatchFileStatus.FAILED, "error": error_msg}
@@ -381,17 +390,20 @@ class BatchTranscriptionService:
             try:
                 if not input_dir.still_in_place():
                     return self._failed(file_name, INPUT_FOLDER_CHANGED)
+                # Read, and paid for, only for a transcript that can still be
+                # delivered: checked before the recording is loaded, after it
+                # for a move during the read, and after the call for one during it.
+                refusal = self._why_not_deliverable(output_dir, txt_name)
+                if refusal is not None:
+                    return self._failed(file_name, refusal)
                 try:
                     audio = await asyncio.to_thread(input_dir.read_bytes, file_name)
                 except FILE_IO_EXCEPTIONS:
                     return self._failed(file_name, AUDIO_NOT_READ)
 
-                # Paid only for a transcript that can still be delivered; checked
-                # again after the call, for a move during it.
-                if not output_dir.still_in_place():
-                    return self._failed(file_name, OUTPUT_FOLDER_CHANGED)
-                if not output_dir.can_replace(txt_name):
-                    return self._failed(file_name, TRANSCRIPT_NOT_WRITTEN)
+                refusal = self._why_not_deliverable(output_dir, txt_name)
+                if refusal is not None:
+                    return self._failed(file_name, refusal)
                 result = await self.deepgram.transcribe(audio, file_name)
                 if result.is_error:
                     return self._failed(file_name, str(result.error))

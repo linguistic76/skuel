@@ -10,7 +10,9 @@ dirs come from ``JournalBatchService`` server-side. Harness mirrors
 
 from __future__ import annotations
 
+import errno
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
@@ -387,6 +389,35 @@ class TestFolderTranscribeQuotaGate:
         assert "links: a.txt" in response.text
         harness.batch.transcribe_batch.assert_not_awaited()
         assert elsewhere.read_text() == "not this account's"
+        for _ in range(LLMQuota.DAILY_LIMIT):
+            assert llm_quota_allowed(_USER_UID)
+
+    def test_folders_the_server_cannot_hold_are_its_failure(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
+        opening = HeldFolder.open
+        root = tmp_path.resolve()
+
+        def _no_descriptor_left(
+            path: Path,
+            *,
+            follow_links: bool = False,
+            search_only: bool = False,
+            admitted: Callable[[], bool] | None = None,
+        ) -> HeldFolder:
+            if Path(path) == root:
+                raise OSError(errno.EMFILE, "Too many open files", str(path))
+            return opening(
+                path, follow_links=follow_links, search_only=search_only, admitted=admitted
+            )
+
+        monkeypatch.setattr(HeldFolder, "open", _no_descriptor_left)
+
+        response = _post_json(harness.client, "/api/journals/folder-transcribe", {})
+
+        assert response.status_code == 500
+        harness.batch.transcribe_batch.assert_not_awaited()
         for _ in range(LLMQuota.DAILY_LIMIT):
             assert llm_quota_allowed(_USER_UID)
 
