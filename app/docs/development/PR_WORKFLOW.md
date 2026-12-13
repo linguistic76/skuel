@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # PR-Based Development Workflow
@@ -48,7 +48,7 @@ The trade is deliberate: a few minutes of latency per change buys a reviewer SKU
 3. **Open the PR** against `main`: `gh pr create`. Write a real description — no reviewer writes into it (`.coderabbit.yaml` sets `high_level_summary: false`), so your description is the PR's only account of the change.
 4. **CI and CodeRabbit start on their own.** `ci.yml` runs path-guarded jobs (MyPy + unit tests when Python changed, a headless render smoke test when UI/static/Python changed, doc validation when docs/skills changed) and aggregates them into the **CI Gate** check. The **Codex Review Gate** (`codex-gate.yml`) also fires: for PRs touching `.py` files it is RED until `codex-considered` is applied — a considered review is mandatory on app-code PRs; for docs/tooling-only PRs it passes unless a Codex verdict comment is on the PR and not yet considered. **CodeRabbit** reviews the push without being asked, in about nine minutes, and reviews each later push the same way.
 5. **Run the Codex review when the PR is ready.** For any PR touching Python files, run **`scripts/request_codex_review.sh <PR#>`** from the development laptop (from `app/`) — the Codex Review Gate is RED until a review is considered. It reviews the PR's head by number, whatever the laptop's checkout holds, so a PR a cloud session opened is reviewed the same way; **never post `@codex review`, or write the handle in a PR body or comment** — it requests no review (the hosted reviewer is switched off for this repo), and an `@` handle notifies whoever holds it. Do this once, after the final push, not on every intermediate commit: the script prints the account's 5-hour and weekly usage windows before it launches and after the run, and one review takes a large share of a window. **Wait in bounded foreground calls, and resume rather than start again:** a review at `high` can outlive a single tool call and runs detached, so it outlives the call that started it; on the development laptop (15 GB RAM, a 2 GB swapfile) Claude Code's low-memory guard stops *background* commands on transient desktop spikes. So run the script as a **foreground** call with a deadline under the harness's 10-minute tool cap (`scripts/request_codex_review.sh <PR#> 540`), and when it exits 3, **`scripts/request_codex_review.sh <PR#> 540 --resume`** as many times as needed. Every call waits on the same review for the PR's current head: `--resume` never starts one, and a plain run starts another only when the last attempt for that head left no verdict. When Codex has no verdict to give, see [When Codex has no verdict to give](#when-codex-has-no-verdict-to-give).
-6. **Read both reviews of the final head, and answer them.** Codex's verdict is the comment the script posts; CodeRabbit's is its summary comment and, when it has findings, a review ([how to read it](#who-reviews--and-which-one-is-the-gate)). Push fixes to the same branch — CI re-runs, CodeRabbit reviews the new push, the label drops, and the Codex review is run again for the new head. Then post the [consideration note](#the-consideration-note) and apply the label with `scripts/apply_codex_considered.sh` (a clean Codex verdict is labeled by the review script).
+6. **Read both reviews of the final head, and answer them.** Codex's verdict is the comment the script posts; CodeRabbit's is its summary comment and, when it has findings, a review ([how to read it](#who-reviews--and-which-one-is-the-gate)). Push fixes to the same branch, only for the findings that earn one ([When to stop](#when-to-stop-review-in-proportion-standing-2026-12-13)). CI re-runs, CodeRabbit reviews the new push, the label drops, and the Codex review is run again for the new head. Then post the [consideration note](#the-consideration-note) and apply the label with `scripts/apply_codex_considered.sh` (a clean Codex verdict is labeled by the review script).
 7. **Run `./dev pre-merge <PR#>`** to confirm the PR is ready, against its current head: CI Gate green, Codex Review Gate green, a review of the head on the PR and the `codex-considered` label set (on a docs-only PR too), CodeRabbit's review of it read (or past its wait), and no Kody `CHANGES_REQUESTED`. Then: `gh pr merge <PR#> --squash --delete-branch`. (No `--admin` — that flag merges past unmet requirements; the admin bypass is reserved for genuine emergencies, per [The gate is self-discipline for the admin](#the-gate-is-self-discipline-for-the-admin).)
 
 ### Merge policy: gates green + a considered review means merge (standing, 2026-07-25)
@@ -79,6 +79,30 @@ or answered — accepted or rejected, and why. A finding is a hypothesis: measur
 against the code before either. A clean Codex verdict's comment carries its own
 consideration line; the note is still owed when CodeRabbit has findings, or when a
 reviewer did not read the head (say which, and why the merge goes ahead without it).
+
+### When to stop: review in proportion (standing, 2026-12-13)
+
+A review loop does not end by itself. A reviewer finds something in every round, and each
+fix is a push that needs a review of the new head. A fix that changes behaviour (an error
+raised where one used to be swallowed) also brings its own rounds. One PR (#1818) ran 17
+Codex rounds. Its goal held by round 4, and rounds 11–16 were mostly about error wording.
+The stopping rule:
+
+1. **Test the goal before the first review.** For a change to state or concurrency,
+   write out every state × moment case and test each one, so the first round reads a
+   finished change.
+2. **Once the goal holds and is tested, a finding earns a push only if it is a security
+   issue or a regression this PR caused.** Everything else is answered in the
+   [consideration note](#the-consideration-note) and filed for later, not fixed on the
+   branch: wording, a bug that predates the PR, extra hardening, a better design.
+3. **Don't push after the last review except for (2).** Every push needs another review,
+   so a fix that does not qualify starts the loop again.
+4. **End the loop on a round that is all wording, or only repeats findings already
+   answered.** Merge on the considered verdict.
+5. **Report how significant the findings were, not how many were fixed.**
+
+The gates do not change: the label still needs a review of the final head, and there is
+still no `--admin` and no hand-applied label.
 
 ### CodeRabbit cannot hold a merge
 
