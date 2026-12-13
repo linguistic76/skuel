@@ -23,6 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from core.models.enums.entity_enums import EntityType
 from core.models.type_hints import EntityUID
 
 
@@ -73,7 +74,7 @@ class ZPDAction:
     """
 
     entity_uid: EntityUID
-    entity_type: str  # "exercise", "path_step", "task", "habit"
+    entity_type: EntityType  # the kind of entity ``entity_uid`` names
     action_type: str  # "learn", "submit", "reinforce", "practice"
     priority: float  # 0.0-1.0
     rationale: str

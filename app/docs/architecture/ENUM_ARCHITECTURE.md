@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # Enum Architecture
@@ -403,11 +403,13 @@ AlignmentLevel has `to_score()` / `from_score()` methods for the dual-track asse
 there. Every label and relationship type written in `adapters/persistence/**` Cypher
 (Python string literals via SKUEL030, standalone `.cypher` files via CYP011) must be a
 registered member. Neo4j validates neither, so an unregistered name matches zero rows
-silently rather than erroring; the linter is the only thing that catches it.
+silently rather than erroring; the linter is the only thing that catches it. `EntityType`
+is enforced the same way where its values are written by hand: a quoted literal the
+`entity_type` property is matched or compared against must be an `EntityType` value.
 
 This is a *vocabulary* check, not an interpolation-style check — a plain `[:OWNS]` literal
 below the boundary is fine, and SKUEL013's enum-interpolation requirement stops at the
-boundary. The linters read the enum members by AST-parsing these two files, so the check
+boundary. The linters read the enum members by AST-parsing the declaration files, so the check
 cannot drift from the declaration site. See
 [linter_rules.md § SKUEL030](../patterns/linter_rules.md) and the open findings in
 [CYPHER_VOCABULARY_FINDINGS.md](../patterns/CYPHER_VOCABULARY_FINDINGS.md).

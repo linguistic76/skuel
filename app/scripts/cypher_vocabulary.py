@@ -3,26 +3,29 @@
 Cypher Vocabulary Registry — shared by lint_skuel.py (SKUEL030) and cypher_linter.py (CYP011)
 ==============================================================================================
 
-Neo4j validates neither node labels nor relationship types. A typo'd
-``(:KnowlegeDomain)`` or ``[:OWNS_ENTITY]`` raises nothing — the pattern simply
-matches zero rows, silently, forever. The only defence is checking every name
-written in persistence Cypher against the enums that claim to be the single
-source of truth for the graph vocabulary:
+Neo4j validates neither node labels nor relationship types, and a property
+value is only a string to it. A typo'd ``(:KnowlegeDomain)``, ``[:OWNS_ENTITY]``
+or ``{entity_type: 'exercize'}`` raises nothing — the pattern simply matches
+zero rows, silently, forever. The only defence is checking every name written
+in persistence Cypher against the enums that claim to be the single source of
+truth for the graph vocabulary:
 
 - ``RelationshipName`` (core/models/relationship_names.py) — "All valid Neo4j
   relationship type names"
 - ``NeoLabel`` (core/models/enums/neo_labels.py) — "All valid Neo4j node labels
   in SKUEL"
+- ``EntityType`` (core/models/enums/entity_enums.py) — the discriminator every
+  ``:Entity`` node stores in its ``entity_type`` property
 
 Both linters need the same two things — the registry and the name scanner — so
 they live here rather than being written twice with two sets of edge cases.
 
 **The registry is READ, not MIRRORED.** The enum members are recovered by
-AST-parsing the two source files. The linters deliberately carry no runtime
+AST-parsing the declaration sites. The linters deliberately carry no runtime
 dependency on ``core/`` (see the CREDENTIAL_CATALOG note in lint_skuel.py), and
 the established alternative — hand-mirroring the catalog plus a drift test —
-does not scale to 218 members across two enums. Parsing the declaration site
-cannot drift: there is nothing to keep in sync.
+does not scale to the hundreds of members these enums hold. Parsing the
+declaration site cannot drift: there is nothing to keep in sync.
 
 Missing/empty enum sources raise ``VocabularyError`` rather than returning an
 empty set. A silently empty registry would make every name "unregistered" (loud,
@@ -48,22 +51,24 @@ class VocabularyError(RuntimeError):
 
 
 class NameKind(StrEnum):
-    """Which half of the graph vocabulary a scanned name belongs to."""
+    """Which part of the graph vocabulary a scanned name belongs to."""
 
     RELATIONSHIP = "relationship"
     LABEL = "label"
+    ENTITY_TYPE = "entity_type"
 
 
-# (module path relative to app/, enum class name) per vocabulary half.
+# (module path relative to app/, enum class name) per vocabulary part.
 ENUM_SOURCES: dict[NameKind, tuple[str, str]] = {
     NameKind.RELATIONSHIP: ("core/models/relationship_names.py", "RelationshipName"),
     NameKind.LABEL: ("core/models/enums/neo_labels.py", "NeoLabel"),
+    NameKind.ENTITY_TYPE: ("core/models/enums/entity_enums.py", "EntityType"),
 }
 
 
 @dataclass(frozen=True)
 class ScannedName:
-    """A label or relationship type recovered from a Cypher fragment."""
+    """A label, relationship type or ``entity_type`` value read from a Cypher fragment."""
 
     kind: NameKind
     value: str
@@ -77,11 +82,20 @@ class Vocabulary:
 
     relationships: frozenset[str]
     labels: frozenset[str]
+    entity_types: frozenset[str]
 
     def is_registered(self, name: ScannedName) -> bool:
         """True if ``name`` is a member of the enum that governs its kind."""
-        known = self.relationships if name.kind is NameKind.RELATIONSHIP else self.labels
-        return name.value in known
+        return name.value in self._members(name.kind)
+
+    def _members(self, kind: NameKind) -> frozenset[str]:
+        match kind:
+            case NameKind.RELATIONSHIP:
+                return self.relationships
+            case NameKind.LABEL:
+                return self.labels
+            case NameKind.ENTITY_TYPE:
+                return self.entity_types
 
     def enum_for(self, kind: NameKind) -> str:
         """Enum class name governing ``kind`` — for violation messages."""
@@ -139,21 +153,21 @@ def app_root() -> Path:
 
 @lru_cache(maxsize=8)
 def load_vocabulary(root: Path | None = None) -> Vocabulary:
-    """Read both enums. Cached — one parse per process.
+    """Read every enum in ``ENUM_SOURCES``. Cached — one parse per process.
 
     ``root`` defaults to :func:`app_root` and exists only so tests can point at
     a fixture tree; production callers pass nothing.
     """
     base = root if root is not None else app_root()
+
+    def members(kind: NameKind) -> frozenset[str]:
+        source, class_name = ENUM_SOURCES[kind]
+        return _enum_member_values(base / source, class_name)
+
     return Vocabulary(
-        relationships=_enum_member_values(
-            base / ENUM_SOURCES[NameKind.RELATIONSHIP][0],
-            ENUM_SOURCES[NameKind.RELATIONSHIP][1],
-        ),
-        labels=_enum_member_values(
-            base / ENUM_SOURCES[NameKind.LABEL][0],
-            ENUM_SOURCES[NameKind.LABEL][1],
-        ),
+        relationships=members(NameKind.RELATIONSHIP),
+        labels=members(NameKind.LABEL),
+        entity_types=members(NameKind.ENTITY_TYPE),
     )
 
 
@@ -517,6 +531,34 @@ _VARLEN_RE = re.compile(r"\*.*$")
 _TYPE_PREDICATE_PATTERN = r"\btype\s*\(\s*\w+\s*\)\s*(?:=|IN)\s*(\[[^\]]*\]|'[^']*'|\"[^\"]*\")"
 _QUOTED_RE = re.compile(r"['\"]([^'\"]*)['\"]")
 
+# Value position: the `entity_type` property compared with, or matched against,
+# a quoted literal — `{entity_type: 'exercise'}`, `n.entity_type = 'task'`,
+# `n.entity_type <> 'ku'`, `n.entity_type IN ['exercise', 'revised_exercise']`.
+# The value is as load-bearing as a label and fails the same way: a literal no
+# `EntityType` member spells matches no node, and nothing reports it.
+#
+# The property KEY is the anchor, so no shape test is applied to the value:
+# whatever is quoted there claims to be an entity type, and `'Task'` is as wrong
+# as `'taks'`. The key must stand alone — `ku_entity_type`, `$entity_type` and a
+# quoted `"entity_type"` (a Python dict key, never a Cypher one) are not it.
+# `=~`, `STARTS WITH` and `CONTAINS` compare against a pattern or a part, not a
+# member, and do not match. A parameter (`= $entry_type`) has no static value.
+#
+# The forms read are the ones the tree writes. Three valid spellings are not
+# read, and no site uses them: the reversed comparison (`'task' =
+# n.entity_type`), `CASE n.entity_type WHEN 'task'`, and a backtick-escaped key.
+_QUOTED_VALUE = r"'[^']*'|\"[^\"]*\""
+_ENTITY_TYPE_KEY = r"(?<![\w$\"'`])entity_type"
+_ENTITY_TYPE_OPERAND = r"\s*(\[[^\]]*\]|" + _QUOTED_VALUE + r")"
+_ENTITY_TYPE_MAP_RE = re.compile(_ENTITY_TYPE_KEY + r"\s*:\s*(" + _QUOTED_VALUE + r")")
+_ENTITY_TYPE_PREDICATE_PATTERN = _ENTITY_TYPE_KEY + r"\s*(?:=|<>|\bIN\b)" + _ENTITY_TYPE_OPERAND
+# Under ignore_case only the KEYWORD relaxes: a property key is case-sensitive
+# in Cypher, so `n.Entity_Type` is another property and must not be read as this
+# one.
+_ENTITY_TYPE_PREDICATE_PATTERN_I = (
+    _ENTITY_TYPE_KEY + r"\s*(?:=|<>|\b(?i:IN)\b)" + _ENTITY_TYPE_OPERAND
+)
+
 # Predicate position for labels: `WHERE n:Content`, `AND NOT a:Content`. Anchored
 # on a boolean keyword so it cannot swallow Cypher map keys (`{uid: $x}`), the
 # `CASE n:Label WHEN` form, or namespaced string values ("learn:extends_pattern").
@@ -740,6 +782,7 @@ class _Dialect:
     terminator: re.Pattern[str]
     type_predicate: re.Pattern[str]
     label_predicate: re.Pattern[str]
+    entity_type_predicate: re.Pattern[str]
 
 
 _STRICT = _Dialect(
@@ -749,6 +792,7 @@ _STRICT = _Dialect(
     terminator=re.compile(_TERMINATOR_WORD_PATTERN),
     type_predicate=re.compile(_TYPE_PREDICATE_PATTERN),
     label_predicate=re.compile(_LABEL_PREDICATE_PATTERN),
+    entity_type_predicate=re.compile(_ENTITY_TYPE_PREDICATE_PATTERN),
 )
 _RELAXED = _Dialect(
     context=re.compile(_CYPHER_CONTEXT_PATTERN, re.IGNORECASE),
@@ -757,6 +801,7 @@ _RELAXED = _Dialect(
     terminator=re.compile(_TERMINATOR_WORD_PATTERN, re.IGNORECASE),
     type_predicate=re.compile(_TYPE_PREDICATE_PATTERN, re.IGNORECASE),
     label_predicate=re.compile(_LABEL_PREDICATE_PATTERN_I),
+    entity_type_predicate=re.compile(_ENTITY_TYPE_PREDICATE_PATTERN_I),
 )
 
 
@@ -1276,9 +1321,10 @@ def _note_region_truncation(
 
 
 def scan_names(fragment: str, *, declared_cypher: bool = False) -> list[ScannedName]:
-    """Recover every statically-known label / relationship type in ``fragment``.
+    """Recover every statically-known label, relationship type and
+    ``entity_type`` value in ``fragment``.
 
-    Covers both positions vocabulary can occupy:
+    Covers every position vocabulary can occupy:
 
     - **Pattern** — `(n:Label)`, `[r:TYPE]`, incl. multi-label `(n:A:B)` and
       alternation `[:A|B]`.
@@ -1289,6 +1335,9 @@ def scan_names(fragment: str, *, declared_cypher: bool = False) -> list[ScannedN
       form `SET a:Ku, b:PathStep`. A label attached here is never written in
       pattern position, so the pattern regexes cannot see it, and a typo writes
       a label nothing will ever match.
+    - **Value** — the ``entity_type`` property against a quoted literal:
+      `{entity_type: 'x'}`, `n.entity_type = 'x'`, `<> 'x'`, `IN ['a', 'b']`.
+      See ``_ENTITY_TYPE_PREDICATE_PATTERN`` for the forms left unread.
 
     Comments are masked out first (offsets and line numbers preserved), so a
     name written in a `//` or `/* */` comment is not reported: a comment cannot
@@ -1390,6 +1439,19 @@ def _scan(fragment: str, masked: str, dialect: _Dialect) -> list[ScannedName]:
         name = match.group(1)
         if _LABEL_NAME_RE.fullmatch(name):
             record(NameKind.LABEL, name, match.start(1))
+
+    # Value position — {entity_type: 'x'} / n.entity_type = 'x' / IN ['a', 'b'].
+    # One operand may hold several values (the list form), so each quoted value
+    # is recorded at its own offset.
+    for match in (
+        *_ENTITY_TYPE_MAP_RE.finditer(masked),
+        *dialect.entity_type_predicate.finditer(masked),
+    ):
+        operand = match.group(1)
+        for quoted in _QUOTED_RE.finditer(operand):
+            value = quoted.group(1)
+            if value and INTERPOLATION_SENTINEL not in value:
+                record(NameKind.ENTITY_TYPE, value, match.start(1) + quoted.start(1))
 
     # Mutation position — SET n:Label / REMOVE n:A:B / SET a:Ku, b:PathStep.
     # The walk reads `unquoted` because this is the one scanner that has to know

@@ -42,6 +42,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from core.constants import ZPDWeights
+from core.models.enums.entity_enums import EntityType
 from core.models.type_hints import EntityUID, UserUID
 from core.models.zpd.zpd_assessment import ZoneEvidence, ZPDAction, ZPDAssessment
 from core.ports.zpd_protocols import PrereqCount, SubmissionScore
@@ -356,7 +357,7 @@ class ZPDService:
             actions.append(
                 ZPDAction(
                     entity_uid=EntityUID(gap_uid),
-                    entity_type="path_step",
+                    entity_type=EntityType.PATH_STEP,
                     action_type="unblock",
                     priority=ZPDWeights.UNBLOCK_PRIORITY,
                     rationale="blocking gap — unlocks further progress",
@@ -385,7 +386,7 @@ class ZPDService:
             actions.append(
                 ZPDAction(
                     entity_uid=EntityUID(ku_uid),
-                    entity_type="path_step",
+                    entity_type=EntityType.PATH_STEP,
                     action_type="learn",
                     priority=priority,
                     rationale="; ".join(rationale_parts) if rationale_parts else "ready to learn",
@@ -408,7 +409,7 @@ class ZPDService:
                 actions.append(
                     ZPDAction(
                         entity_uid=EntityUID(ku_uid),
-                        entity_type="path_step",
+                        entity_type=EntityType.PATH_STEP,
                         action_type="reinforce",
                         priority=priority,
                         rationale=f"{evidence.signal_count}/{ZPDWeights.SIGNAL_TYPE_COUNT} evidence types — needs compound mastery",

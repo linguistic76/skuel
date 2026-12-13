@@ -32,6 +32,127 @@ from cypher_vocabulary import (  # type: ignore[import-not-found]
 )
 
 # ============================================================================
+# Value position — the `entity_type` property against a quoted literal
+# ============================================================================
+
+
+def _entity_types(fragment: str, *, declared_cypher: bool = False) -> list[str]:
+    return [
+        n.value
+        for n in scan_names(fragment, declared_cypher=declared_cypher)
+        if n.kind is NameKind.ENTITY_TYPE
+    ]
+
+
+class TestEntityTypeValuePosition:
+    """An `entity_type` literal no `EntityType` member spells matches no node.
+
+    The scanner only READS the value; whether it is a member is the registry's
+    question (see `test_lint_skuel.py` / `test_cypher_linter.py`).
+    """
+
+    @pytest.mark.parametrize(
+        ("fragment", "expected"),
+        [
+            ("MATCH (e:Entity {entity_type: 'exercise'}) RETURN e", ["exercise"]),
+            ('MATCH (e:Entity {entity_type: "exercise"}) RETURN e', ["exercise"]),
+            ("MATCH (e:Entity {uid: $uid, entity_type: 'ku'}) RETURN e", ["ku"]),
+            ("MATCH (e:Entity {entity_type: 'ku', scope: 'x'}) RETURN e", ["ku"]),
+            ("MATCH (e:Entity {entity_type:'ku'}) RETURN e", ["ku"]),
+            ("MATCH (n) WHERE n.entity_type = 'task' RETURN n", ["task"]),
+            ("MATCH (n) WHERE n.entity_type='task' RETURN n", ["task"]),
+            ("MATCH (n) WHERE n.entity_type <> 'task' RETURN n", ["task"]),
+            ("MATCH (n) WHERE n.entity_type IN ['goal', 'habit'] RETURN n", ["goal", "habit"]),
+            ("MATCH (n) SET n.entity_type = 'task' RETURN n", ["task"]),
+            # A variable carrying the property is still the property.
+            (
+                "MATCH (n) WITH n.entity_type AS entity_type WHERE entity_type = 'task' RETURN n",
+                ["task"],
+            ),
+            # Two sites in one statement are both read.
+            (
+                "MATCH (a:Entity {entity_type: 'task'})-[:OWNS]->(b) "
+                "WHERE b.entity_type = 'goal' RETURN a",
+                ["task", "goal"],
+            ),
+        ],
+    )
+    def test_the_value_is_read(self, fragment: str, expected: list[str]) -> None:
+        assert _entity_types(fragment) == expected
+
+    def test_the_value_gets_no_shape_test(self) -> None:
+        """The key is the anchor: `'Task'` claims to be an entity type and is not one."""
+        assert _entity_types("MATCH (n) WHERE n.entity_type = 'Task' RETURN n") == ["Task"]
+
+    @pytest.mark.parametrize(
+        "fragment",
+        [
+            # No static value.
+            "MATCH (n) WHERE n.entity_type = $entity_type RETURN n",
+            "MATCH (n) WHERE n.entity_type IN $types RETURN n",
+            "MATCH (n:Entity {entity_type: $entity_type}) RETURN n",
+            f"MATCH (n) WHERE n.entity_type = '{INTERPOLATION_SENTINEL}' RETURN n",
+            f"MATCH (n:Entity {{entity_type: '{INTERPOLATION_SENTINEL}'}}) RETURN n",
+            # Another property whose name merely ends in the key.
+            "MATCH (n) WHERE n.ku_entity_type = 'bogus' RETURN n",
+            "MATCH (n:Entity {target_entity_type: 'bogus'}) RETURN n",
+            # A comparison against a pattern or a part, not a member.
+            "MATCH (n) WHERE n.entity_type =~ 'bogus.*' RETURN n",
+            "MATCH (n) WHERE n.entity_type STARTS WITH 'bogus' RETURN n",
+            "MATCH (n) WHERE n.entity_type CONTAINS 'bogus' RETURN n",
+            # The property projected, not compared.
+            "MATCH (n) RETURN {entity_type: n.entity_type, title: 'bogus'} AS row",
+            "MATCH (n) WHERE n.entity_type IS NOT NULL RETURN n.entity_type AS entity_type",
+            # A comment cannot execute.
+            "MATCH (n) // n.entity_type = 'bogus'\nRETURN n",
+            "MATCH (n) /* {entity_type: 'bogus'} */ RETURN n",
+            # An empty literal names nothing.
+            "MATCH (n) WHERE n.entity_type <> '' RETURN n",
+        ],
+    )
+    def test_nothing_is_read(self, fragment: str) -> None:
+        assert _entity_types(fragment) == []
+        assert _entity_types(fragment, declared_cypher=True) == []
+
+    def test_each_list_member_is_recorded_on_its_own_line(self) -> None:
+        fragment = "MATCH (n)\nWHERE n.entity_type IN [\n  'exercise',\n  'bogus'\n]\nRETURN n"
+        assert [
+            (n.value, n.line_offset) for n in scan_names(fragment) if n.kind is NameKind.ENTITY_TYPE
+        ] == [("exercise", 2), ("bogus", 3)]
+
+    def test_the_in_keyword_follows_the_dialect_and_the_key_does_not(self) -> None:
+        """A `.cypher` file may write `in`; a property key is case-sensitive in Cypher."""
+        lowercase = "match (n) where n.entity_type in ['bogus'] return n"
+        assert _entity_types(lowercase) == []
+        assert _entity_types(lowercase, declared_cypher=True) == ["bogus"]
+        other_property = "MATCH (n) WHERE n.Entity_Type IN ['bogus'] RETURN n"
+        assert _entity_types(other_property, declared_cypher=True) == []
+
+    @pytest.mark.parametrize(
+        "fragment",
+        [
+            "MATCH (n) WHERE 'bogus' = n.entity_type RETURN n",
+            "MATCH (n) RETURN CASE n.entity_type WHEN 'bogus' THEN 1 ELSE 0 END",
+            "MATCH (n) WHERE n.`entity_type` = 'bogus' RETURN n",
+        ],
+    )
+    def test_the_stated_limits_hold(self, fragment: str) -> None:
+        """Three valid spellings are unread — no site writes them.
+
+        Pinned so that reading one becomes a deliberate change to this list and
+        to the limits `_ENTITY_TYPE_PREDICATE_PATTERN` states, never an accident.
+        """
+        assert _entity_types(fragment) == []
+
+    def test_a_refused_fragment_reads_nothing_and_says_so(self) -> None:
+        """A bare map entry leads with no clause; the diagnostic reports the loss."""
+        fragment = ", entity_type: 'bogus'"
+        with recording_scan_diagnostics() as dropped:
+            assert scan_names(fragment) == []
+        assert [d.issue for d in dropped] == [ScanIssue.REJECTED_BY_GATE]
+
+
+# ============================================================================
 # The gate — anchor 2 (clause keyword at the head of the fragment)
 # ============================================================================
 

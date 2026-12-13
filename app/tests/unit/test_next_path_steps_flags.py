@@ -25,6 +25,7 @@ import pytest
 
 from core.constants import NextStepRanking
 from core.models.context_types import ContextualKnowledge, PathStep
+from core.models.enums.entity_enums import EntityType
 from core.models.type_hints import EntityUID
 from core.models.zpd.zpd_assessment import ZPDAction, ZPDAssessment
 from core.services.ku_service import KuService
@@ -136,7 +137,7 @@ def _assessment(
 def _learn_action(ku_uid: str, priority: float) -> ZPDAction:
     return ZPDAction(
         entity_uid=EntityUID(ku_uid),
-        entity_type="path_step",
+        entity_type=EntityType.PATH_STEP,
         action_type="learn",
         priority=priority,
         rationale="ready to learn",

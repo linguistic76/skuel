@@ -28,9 +28,12 @@ from __future__ import annotations
 
 import re
 
+from adapters.persistence.neo4j._hierarchy_mixin import HierarchyConfig
 from adapters.persistence.neo4j.backends import activity_backends, collab_backends
 from adapters.persistence.neo4j.cross_domain_backend import _INTENT_EDGE_SETS
 from adapters.persistence.neo4j.query import graph_traversal
+from core.models.enums.entity_enums import EntityType
+from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 
 # The forward (parent→child) hierarchy vocabulary a "same parent" read must use.
@@ -84,6 +87,25 @@ def test_forward_hierarchy_covers_every_hierarchy_config() -> None:
     configured = {config.forward_rel for config in configs}
     assert configured, "no HierarchyConfig found — did the backends move?"
     assert configured <= FORWARD_HIERARCHY
+
+
+def test_a_hierarchy_node_filter_is_composed_from_the_enum() -> None:
+    """The filter's value is an ``EntityType`` member's, never a hand-written string.
+
+    A filter composed at runtime is assembled after the linter has read the
+    file, so SKUEL030 cannot hold its value to ``EntityType``; the type does.
+    """
+    choices = activity_backends.ChoicesBackend._hierarchy_config
+    assert choices.entity_type is EntityType.CHOICE
+    assert choices.node_filter == ", entity_type: 'choice'"
+
+    unfiltered = HierarchyConfig(
+        forward_rel=RelationshipName.HAS_SUBTASK.value,
+        inverse_rel=RelationshipName.SUBTASK_OF.value,
+        node_label=NeoLabel.ENTITY,
+        domain_name="subtask",
+    )
+    assert unfiltered.node_filter == ""
 
 
 def test_get_siblings_uses_forward_edges_only() -> None:

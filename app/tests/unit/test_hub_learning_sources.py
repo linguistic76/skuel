@@ -33,6 +33,7 @@ import pytest
 
 from core.constants import ZPDWeights
 from core.models.context_types import ContextualKnowledge, PathStep
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
 from core.models.type_hints import EntityUID
 from core.models.zpd.zpd_assessment import ZPDAction, ZPDAssessment
@@ -420,7 +421,7 @@ def test_an_action_is_what_the_real_builder_makes() -> None:
     (action, *_rest) = _real_actions(gaps=GAPS, life_path_alignment=0.0)
     assert action == ZPDAction(
         entity_uid=EntityUID(GAPS[0]),
-        entity_type="path_step",
+        entity_type=EntityType.PATH_STEP,
         action_type="unblock",
         priority=ZPDWeights.UNBLOCK_PRIORITY,
         rationale="blocking gap — unlocks further progress",

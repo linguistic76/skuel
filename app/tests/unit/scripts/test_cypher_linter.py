@@ -1354,6 +1354,21 @@ class TestCYP011:
         f.write_text("MATCH (u:User)-[:OWNS]->(t:Task) RETURN t;")
         assert linter._check_vocabulary_registry(f.read_text(), f, 1) == []
 
+    def test_detects_unregistered_entity_type_value(self, tmp_path: Path) -> None:
+        linter = make_linter()
+        f = tmp_path / "probe.cypher"
+        f.write_text("MATCH (e:Entity {entity_type: 'exercize'}) RETURN e;")
+        violations = linter._check_vocabulary_registry(f.read_text(), f, 1)
+        assert [v.message for v in violations] == [
+            "Cypher entity_type 'exercize' is not a EntityType member"
+        ]
+
+    def test_allows_registered_entity_type_value(self, tmp_path: Path) -> None:
+        linter = make_linter()
+        f = tmp_path / "probe.cypher"
+        f.write_text("match (e:Entity) where e.entity_type in ['exercise', 'ku'] return e;")
+        assert linter._check_vocabulary_registry(f.read_text(), f, 1) == []
+
     @pytest.mark.parametrize(
         ("query", "bad_name"),
         [

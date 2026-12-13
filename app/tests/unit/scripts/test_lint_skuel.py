@@ -1258,6 +1258,20 @@ class TestRelationshipNamesDrift:
             f"Missing: {sorted(actual - parsed)}. Extra: {sorted(parsed - actual)}."
         )
 
+    def test_parsed_entity_types_match_entity_type_enum(self) -> None:
+        """Same contract for the `entity_type` values SKUEL030/CYP011 read."""
+        from cypher_vocabulary import load_vocabulary  # type: ignore[import-not-found]
+
+        from core.models.enums.entity_enums import EntityType
+
+        actual = {member.value for member in EntityType}
+        parsed = set(load_vocabulary().entity_types)
+
+        assert parsed == actual, (
+            "The AST-parsed EntityType vocabulary diverged from the enum. "
+            f"Missing: {sorted(actual - parsed)}. Extra: {sorted(parsed - actual)}."
+        )
+
 
 # ============================================================================
 # SKUEL030: persistence Cypher vocabulary must be registered
@@ -1290,6 +1304,57 @@ class TestSKUEL030:
 
     def test_allows_registered_vocabulary(self) -> None:
         assert lint_cypher('q = "MATCH (u:User)-[:OWNS]->(t:Task) RETURN t"') == []
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "MATCH (e:Entity {entity_type: 'exercize'}) RETURN e",
+            "MATCH (e:Entity) WHERE e.entity_type = 'exercize' RETURN e",
+            "MATCH (e:Entity) WHERE e.entity_type <> 'exercize' RETURN e",
+            "MATCH (e:Entity) WHERE e.entity_type IN ['exercise', 'exercize'] RETURN e",
+        ],
+    )
+    def test_detects_unregistered_entity_type_value(self, query: str) -> None:
+        violations = lint_cypher(f'q = "{query}"')
+        assert [v.rule_id for v in violations] == ["SKUEL030"]
+        assert violations[0].message == "Cypher entity_type 'exercize' is not a EntityType member"
+
+    def test_allows_every_entity_type_value(self) -> None:
+        from core.models.enums.entity_enums import EntityType
+
+        for member in EntityType:
+            query = f"MATCH (e:Entity {{entity_type: '{member.value}'}}) RETURN e"
+            assert lint_cypher(f'q = "{query}"') == [], member
+
+    def test_entity_type_value_is_reported_on_its_own_line(self) -> None:
+        content = (
+            'q = """\n'
+            "MATCH (e:Entity)\n"
+            "WHERE e.entity_type IN ['exercise',\n"
+            "                        'exercize']\n"
+            "RETURN e\n"
+            '"""\n'
+        )
+        violations = lint_cypher(content)
+        assert [(v.line_number, v.rule_id) for v in violations] == [(4, "SKUEL030")]
+
+    def test_interpolated_entity_type_value_is_skipped(self) -> None:
+        """`'{EntityType.X.value}'` has no static value — and cannot be a typo."""
+        content = (
+            "kind = 'whatever'\nq = f\"MATCH (e:Entity {{entity_type: '{kind}'}}) RETURN e\"\n"
+        )
+        assert lint_cypher(content) == []
+
+    def test_entity_type_value_in_a_docstring_is_skipped(self) -> None:
+        content = 'def f():\n    """MATCH (e:Entity {entity_type: \'exercize\'}) RETURN e"""\n'
+        assert lint_cypher(content) == []
+
+    def test_entity_type_value_is_suppressible(self) -> None:
+        """A node that is not an `:Entity` may store other words under the key."""
+        query = "q = \"MATCH (e:IngestionError {entity_type: 'edge'}) RETURN e\""
+        assert [v.rule_id for v in lint_cypher(query + "\n")] == ["SKUEL030"]
+        suppressed = query + "  # skuel-lint: disable=SKUEL030 -- records a file's kind\n"
+        assert lint_cypher(suppressed) == []
 
     def test_multi_label_pattern_checks_each_part(self) -> None:
         """`(n:Entity:Ku)` is two labels; a typo in either half must be caught."""

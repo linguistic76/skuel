@@ -1,6 +1,6 @@
 ---
 title: Linter Guide
-updated: 2026-09-29
+updated: 2026-12-13
 category: guides
 related_skills:
 - python
@@ -115,7 +115,7 @@ them without failing.
 | **SKUEL017** | Bare `except Exception` | Use specific types from `exception_types.py` (AST — catches wrapped clauses) |
 | **SKUEL018** | Direct read of `RichUserContext` rich-only fields | Use `get_X()` / `X_or_empty()` accessors |
 | **SKUEL026** | Suppression comment that suppresses nothing | Delete the rotted comment (per-run audit; see linter_rules.md) |
-| **SKUEL030** | Unregistered label / edge name in `adapters/persistence/` Cypher | Must be a `NeoLabel` / `RelationshipName` member — Neo4j matches zero rows silently on an unknown name (`.cypher` half is CYP011) |
+| **SKUEL030** | Unregistered label / edge name / `entity_type` value in `adapters/persistence/` Cypher | Must be a `NeoLabel` / `RelationshipName` / `EntityType` member — Neo4j matches zero rows silently on an unknown name (`.cypher` half is CYP011) |
 | **SKUEL031** | Stale pip references | uv is the one path (`uv add` / `uv sync`) — SKUEL016's pip sibling |
 | **SKUEL033** | Cypher-shaped docstrings in `core/services`, `core/orchestrator`, `core/ports`, `core/models` | State intent + the guarantee; the query belongs in the backend docstring (see SERVICE_DOCSTRING_STYLE.md) |
 | **SKUEL034** | Substring test against a *singular* uid (`"tech" in knowledge_uid.lower()`) | Read the field that carries the fact — `entity_type`, the label, `sel_category`, or the edge (ADR-013 never-sniff; bare collections / `startswith` / `split` out of scope, but `str(uids)`-style serialization is flagged) |
@@ -148,7 +148,7 @@ literals and in standalone `.cypher` files.
 | **CYP008** | WARNING | WITH clause without DISTINCT (disabled) |
 | **CYP009** | WARNING | Query complexity too high |
 | **CYP010** | INFO | Missing index hint |
-| **CYP011** | ERROR | Label / relationship type not registered in `NeoLabel` / `RelationshipName` (`.cypher` files only; the `.py` half is SKUEL030) |
+| **CYP011** | ERROR | Label / relationship type / `entity_type` value not registered in `NeoLabel` / `RelationshipName` / `EntityType` (`.cypher` files only; the `.py` half is SKUEL030) |
 | **CYP012** | WARNING | DETACH on a **relationship** delete — a no-op |
 
 **CYP002 and CYP012 are the two directions of one question**, over one shared

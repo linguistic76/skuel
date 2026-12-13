@@ -36,10 +36,11 @@ dropped upstream of all twelve rules. See ``_extract_cypher_queries``.
 - CYP008: WITH clause without DISTINCT (WARNING) - DISABLED
 - CYP009: Query complexity too high (WARNING)
 - CYP010: Missing index hint for large dataset (INFO)
-- CYP011: Node label / relationship type not registered in NeoLabel /
-  RelationshipName (ERROR) — .cypher files only; the .py half is SKUEL030.
-  Neo4j never validates a label or edge type, so an unregistered name matches
-  zero rows silently. Suppress: // noqa: CYP011 - <reason>
+- CYP011: Node label / relationship type / entity_type value not registered
+  in NeoLabel / RelationshipName / EntityType (ERROR) — .cypher files only; the
+  .py half is SKUEL030. Neo4j never validates a label, an edge type or a
+  property value, so an unregistered name matches zero rows silently.
+  Suppress: // noqa: CYP011 - <reason>
 - CYP012: DETACH on a relationship delete (WARNING) — CYP002's inverse over the
   same variable set. A relationship has nothing to detach, so `DETACH DELETE r`
   and `DELETE r` are identical; only flagged when EVERY target is a relationship
@@ -881,12 +882,14 @@ class CypherLinter:
         self, query: str, file_path: Path, start_line: int
     ) -> list[Violation]:
         """
-        CYP011: Node label / relationship type must be registered in the enums.
+        CYP011: Node label / relationship type / entity_type value must be
+        registered in the enums.
 
         The `.cypher` half of SKUEL030. Neo4j validates neither labels nor
-        relationship types, so a typo'd `(:Vectr)` in a constraint template or a
-        retired edge name in a bulk-upsert simply matches nothing — no error, no
-        log line, just a silently empty result forever.
+        relationship types, and an `entity_type` value is only a string to it, so
+        a typo'd `(:Vectr)` in a constraint template or a retired edge name in a
+        bulk-upsert simply matches nothing — no error, no log line, just a
+        silently empty result forever.
 
         Scope is deliberately narrow: standalone `.cypher` files only.
         Cypher inside `.py` string literals is covered by SKUEL030 in
@@ -920,7 +923,11 @@ class CypherLinter:
                     file_path=file_path,
                     line_number=start_line,
                     line_content="",
-                    suggestion="Check core/models/relationship_names.py and core/models/enums/neo_labels.py",
+                    suggestion=(
+                        "Check the enum sources named in "
+                        "cypher_vocabulary.ENUM_SOURCES (relationship_names.py, "
+                        "neo_labels.py, entity_enums.py)"
+                    ),
                 )
             ]
 

@@ -32,7 +32,7 @@ from datetime import datetime
 from typing import Any, cast
 
 from core.models.entity_dto import EntityDTO
-from core.models.enums.entity_enums import EntityType
+from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.enums.pipeline import Pipeline
 from core.models.type_hints import EntityUID, UserUID
@@ -54,30 +54,30 @@ logger = get_logger("skuel.services.sharing")
 # Entity types that can be shared while active (not just completed)
 _ACTIVITY_ENTITY_TYPES = frozenset(
     {
-        "task",
-        "goal",
-        "habit",
-        "event",
-        "choice",
-        "principle",
-        "revised_exercise",
+        EntityType.TASK,
+        EntityType.GOAL,
+        EntityType.HABIT,
+        EntityType.EVENT,
+        EntityType.CHOICE,
+        EntityType.PRINCIPLE,
+        EntityType.REVISED_EXERCISE,
     }
 )
+_SHAREABLE_ACTIVITY_STATUSES = frozenset({EntityStatus.ACTIVE, EntityStatus.COMPLETED})
 
-# Curriculum entity types — teachers share these with groups at assignment time,
-# well before they reach a "completed" state. Allow any non-archived status.
+# Curriculum entity types — shareable in any non-archived status.
 _CURRICULUM_ENTITY_TYPES = frozenset(
     {
-        "exercise",
-        "path_step",
-        "learning_path",
+        EntityType.EXERCISE,
+        EntityType.PATH_STEP,
+        EntityType.LEARNING_PATH,
     }
 )
 
 # User-authored content — shareable in ANY status (R2: anyone may share
 # anything, any time), and never when private or on a private pipeline
 # (ADR-088 §1, for the entry's lifetime).
-_USER_ENTRY_TYPES = frozenset({EntityType.USER_ENTRY.value})
+_USER_ENTRY_TYPES = frozenset({EntityType.USER_ENTRY})
 
 
 def _person_not_found(identifier: str) -> ErrorContext:
@@ -663,6 +663,10 @@ class UnifiedSharingService:
         A UserEntry shares in any status (R2 — the encouraged route is
         promoted, never enforced); activities when active or completed;
         curriculum unless archived; everything else when completed.
+
+        ``status`` and ``entity_type`` are the stored values as read, compared
+        with ``EntityStatus`` / ``EntityType`` members: a type no member spells
+        takes the last rule, and a status no member spells satisfies none.
         """
         if entity_type in _USER_ENTRY_TYPES:
             # Any status shares (R2) — only the privacy rules refuse.
@@ -682,21 +686,23 @@ class UnifiedSharingService:
                 )
             return Result.ok(True)
         if entity_type in _ACTIVITY_ENTITY_TYPES:
-            if status in ("active", "completed"):
+            if status in _SHAREABLE_ACTIVITY_STATUSES:
                 return Result.ok(True)
             return Result.fail(
                 Errors.validation(
-                    f"Activity Ku can be shared when active or completed. Current status: {status}"
+                    f"An activity can be shared when active or completed. Current status: {status}"
                 )
             )
         if entity_type in _CURRICULUM_ENTITY_TYPES:
-            if status != "archived":
+            if status != EntityStatus.ARCHIVED:
                 return Result.ok(True)
             return Result.fail(
                 Errors.validation(f"Archived curriculum cannot be shared. Current status: {status}")
             )
-        if status != "completed":
+        if status != EntityStatus.COMPLETED:
             return Result.fail(
-                Errors.validation(f"Only completed Ku can be shared. Current status: {status}")
+                Errors.validation(
+                    f"Only a completed entity can be shared. Current status: {status}"
+                )
             )
         return Result.ok(True)

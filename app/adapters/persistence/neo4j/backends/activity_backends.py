@@ -1833,7 +1833,7 @@ class ChoicesBackend(_HierarchyMixin, UniversalNeo4jBackend[Choice]):
         inverse_rel=RelationshipName.SUBCHOICE_OF.value,
         node_label=NeoLabel.ENTITY,
         domain_name="subchoice",
-        node_filter=", entity_type: 'choice'",
+        entity_type=EntityType.CHOICE,
     )
 
     async def get_choice(self, choice_id: str) -> Result[Choice]:
