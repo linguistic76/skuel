@@ -2946,7 +2946,7 @@
             };
         }
 
-        // Admin console: any server-side path, admin-only endpoint.
+        // Admin console: server-configured staging directories, admin-only endpoint.
         Alpine.data('batchTranscribe', function() {
             return _batchTranscribeFactory(
                 '/api/journals/batch-transcribe',

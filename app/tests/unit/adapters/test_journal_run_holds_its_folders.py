@@ -21,8 +21,9 @@ longest window first:
 A file that cannot be read or written is counted as failed and named, and the
 run goes on.
 
-The admin batch-transcribe door shares the transcription service and may name
-any folder, a linked one included; it keeps working as it does.
+The admin batch-transcribe door shares the transcription service and is confined
+to server-configured staging roots disjoint from every vault root, never
+following links.
 
 Temporary directories stand in for both roots; no graph, no real vault.
 """
@@ -57,8 +58,10 @@ from core.services.journal.journal_batch_service import (
 )
 from core.services.transcription.batch_transcription_service import (
     FOLDERS_NOT_CHECKED,
+    INPUT_FOLDER_CHANGED,
+    OUTPUT_FOLDER_CHANGED,
+    BatchStagingRoots,
     BatchTranscriptionService,
-    hold_named_folders,
 )
 from core.utils.held_folder import HeldFolder
 from core.utils.result_simplified import ErrorCategory, Result
@@ -739,7 +742,6 @@ class TestTheHeldRootIsTheAdmittedOne:
         def _no_descriptor_left(
             path: Path,
             *,
-            follow_links: bool = False,
             search_only: bool = False,
             admitted: Callable[[], bool] | None = None,
             identity: tuple[int, int] | None = None,
@@ -748,7 +750,6 @@ class TestTheHeldRootIsTheAdmittedOne:
                 raise OSError(errno.EMFILE, "Too many open files", str(path))
             return opening(
                 path,
-                follow_links=follow_links,
                 search_only=search_only,
                 admitted=admitted,
                 identity=identity,
@@ -805,7 +806,6 @@ class TestTheHeldRootIsTheAdmittedOne:
         def _io_error(
             path: Path,
             *,
-            follow_links: bool = False,
             search_only: bool = False,
             admitted: Callable[[], bool] | None = None,
             identity: tuple[int, int] | None = None,
@@ -814,7 +814,6 @@ class TestTheHeldRootIsTheAdmittedOne:
                 raise OSError(errno.EIO, "Input/output error", str(path))
             return opening(
                 path,
-                follow_links=follow_links,
                 search_only=search_only,
                 admitted=admitted,
                 identity=identity,
@@ -1400,10 +1399,16 @@ class TestTheFolderTranscribeBodyWait:
         from core.config.intelligence_tier import IntelligenceTier
 
         app, rt = fast_app(pico=False, default_hdrs=False)
+        staging_roots = BatchStagingRoots(
+            input_root=tmp_path / "je_inputs",
+            output_root=tmp_path / "je_outputs",
+            forbidden_roots=(rig.owner_root, rig.other_root.parent),
+        )
         api.create_batch_transcription_api_routes(
             rt,
             service,
             rig.services.journal_batch,
+            staging_roots=staging_roots,
             user_service=user_service,
             intelligence_tier=IntelligenceTier.FULL,
         )
@@ -1576,51 +1581,103 @@ class TestTheStagedWrite:
 
 
 # ---------------------------------------------------------------------------
-# The admin batch-transcribe door works as it does
+# The admin batch-transcribe door is confined to its staging roots
 # ---------------------------------------------------------------------------
 
 
-class TestTheAdminDoorUnchanged:
-    async def test_linked_folders_the_admin_names_are_read_and_written(
+class TestTheAdminDoorConfinedToStagingRoots:
+    async def test_real_staging_folders_and_nested_subdirs_are_read_and_written(
         self, tmp_path: Path
     ) -> None:
-        real_in = tmp_path / "real_in"
-        real_in.mkdir()
-        (real_in / "memo.mp3").write_bytes(b"admin audio")
-        real_out = tmp_path / "real_out"
-        real_out.mkdir()
-        (tmp_path / "in").symlink_to(real_in, target_is_directory=True)
-        (tmp_path / "out").symlink_to(real_out, target_is_directory=True)
-        (real_in / "linked.mp3").symlink_to(tmp_path / "elsewhere.mp3")
-        (tmp_path / "elsewhere.mp3").write_bytes(b"linked audio")
+        in_root = tmp_path / "je_inputs"
+        out_root = tmp_path / "je_outputs"
+        (in_root / "2026-12").mkdir(parents=True)
+        (in_root / "2026-12" / "memo.mp3").write_bytes(b"admin audio")
+        roots = BatchStagingRoots(in_root, out_root)
         transcriber = ReadingTranscriber()
         service = BatchTranscriptionService(deepgram_adapter=transcriber)
 
-        held = hold_named_folders(tmp_path / "in", tmp_path / "out")
+        held = roots.hold(in_root / "2026-12", out_root / "2026-12")
+        assert held.is_ok
         with held.value as (held_in, held_out):
             assert held_out is not None
             result = await service.transcribe_batch(held_in, held_out)
             preview = service.preview(held_in, held_out)
 
         assert result.is_ok
-        assert result.value.succeeded == 2
-        assert (real_out / "memo.txt").read_text() == "admin audio"
-        assert (real_out / "linked.txt").read_text() == "linked audio"
-        assert preview.value.total_files == 2
-        assert sorted(preview.value.already_transcribed) == ["linked.mp3", "memo.mp3"]
+        assert result.value.succeeded == 1
+        assert (out_root / "2026-12" / "memo.txt").read_text() == "admin audio"
+        assert result.value.results[0].get("output_path") == str(
+            (out_root / "2026-12" / "memo.txt").resolve()
+        )
+        assert preview.value.total_files == 1
+        assert preview.value.already_transcribed == ["memo.mp3"]
+
+    def test_symlinked_subdir_and_symlinked_audio_inside_staging_are_refused(
+        self, tmp_path: Path
+    ) -> None:
+        in_root = tmp_path / "je_inputs"
+        out_root = tmp_path / "je_outputs"
+        in_root.mkdir()
+        out_root.mkdir()
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (outside / "secret.mp3").write_bytes(b"secret audio")
+        (in_root / "linked_dir").symlink_to(outside, target_is_directory=True)
+        (out_root / "linked_dir").symlink_to(outside, target_is_directory=True)
+        roots = BatchStagingRoots(in_root, out_root)
+
+        assert roots.hold(in_root / "linked_dir", out_root).expect_error().category is (
+            ErrorCategory.VALIDATION
+        )
+        assert roots.hold(in_root, out_root / "linked_dir").expect_error().category is (
+            ErrorCategory.VALIDATION
+        )
+
+        # A symlinked audio entry inside a clean input dir is also refused.
+        (in_root / "linked_dir").unlink()
+        (in_root / "secret.mp3").symlink_to(outside / "secret.mp3")
+        assert roots.hold(in_root, out_root).expect_error().category is ErrorCategory.VALIDATION
+
+    async def test_symlink_at_output_filename_is_replaced_never_written_through(
+        self, tmp_path: Path
+    ) -> None:
+        in_root = tmp_path / "je_inputs"
+        out_root = tmp_path / "je_outputs"
+        in_root.mkdir()
+        out_root.mkdir()
+        (in_root / "memo.mp3").write_bytes(b"admin audio")
+        victim = tmp_path / "victim.txt"
+        victim.write_text("untouched")
+        (out_root / "memo.txt").symlink_to(victim)
+        roots = BatchStagingRoots(in_root, out_root)
+        service = BatchTranscriptionService(deepgram_adapter=ReadingTranscriber())
+
+        held = roots.hold(in_root, out_root)
+        assert held.is_ok
+        with held.value as (held_in, held_out):
+            assert held_out is not None
+            result = await service.transcribe_batch(held_in, held_out, skip_existing=False)
+
+        assert result.value.succeeded == 1
+        assert victim.read_text() == "untouched"
+        assert not (out_root / "memo.txt").is_symlink()
+        assert (out_root / "memo.txt").read_text() == "admin audio"
 
     @_NEEDS_PERMISSIONS
     async def test_an_output_folder_it_may_write_but_not_list_takes_the_transcripts(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "in").mkdir()
-        (tmp_path / "in" / "memo.mp3").write_bytes(b"admin audio")
+        in_root = tmp_path / "in"
+        in_root.mkdir()
+        (in_root / "memo.mp3").write_bytes(b"admin audio")
         out = tmp_path / "out"
         out.mkdir()
+        roots = BatchStagingRoots(in_root, out)
         out.chmod(0o300)  # write and search: transcripts are written by name
         service = BatchTranscriptionService(deepgram_adapter=ReadingTranscriber())
         try:
-            held = hold_named_folders(tmp_path / "in", out)
+            held = roots.hold(in_root, out)
             assert held.is_ok
             with held.value as (held_in, held_out):
                 assert held_out is not None
@@ -1631,22 +1688,52 @@ class TestTheAdminDoorUnchanged:
         assert result.value.succeeded == 1
         assert (out / "memo.txt").read_text() == "admin audio"
 
+    @_NEEDS_PERMISSIONS
+    async def test_existing_writable_subdir_under_readonly_output_root_works(
+        self, tmp_path: Path
+    ) -> None:
+        in_root = tmp_path / "in"
+        in_root.mkdir()
+        (in_root / "memo.mp3").write_bytes(b"admin audio")
+        out_root = tmp_path / "out"
+        sub = out_root / "sub"
+        sub.mkdir(parents=True)
+        roots = BatchStagingRoots(in_root, out_root)
+        out_root.chmod(0o500)  # searchable parent, not writable; child IS writable
+        service = BatchTranscriptionService(deepgram_adapter=ReadingTranscriber())
+        try:
+            held = roots.hold(in_root, sub)
+            assert held.is_ok
+            with held.value as (held_in, held_out):
+                assert held_out is not None
+                result = await service.transcribe_batch(held_in, held_out)
+        finally:
+            out_root.chmod(0o755)
+
+        assert result.value.succeeded == 1
+        assert (sub / "memo.txt").read_text() == "admin audio"
+
     def test_an_input_folder_the_server_cannot_open_is_its_own_failure(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         (tmp_path / "in").mkdir()
+        roots = BatchStagingRoots(tmp_path / "in", tmp_path / "out")
 
         def _out_of_descriptors(*args: object, **kwargs: object) -> HeldFolder:
             raise OSError(errno.EMFILE, "Too many open files")
 
         monkeypatch.setattr(HeldFolder, "open", _out_of_descriptors)
 
-        held = hold_named_folders(tmp_path / "in", tmp_path / "out")
+        held = roots.hold(tmp_path / "in", tmp_path / "out")
 
         assert held.expect_error().category is ErrorCategory.SYSTEM
 
     def test_an_input_path_no_folder_can_be_at_is_the_admins_failure(self, tmp_path: Path) -> None:
-        held = hold_named_folders(tmp_path / ("x" * 300), tmp_path / "out")
+        in_root = tmp_path / "in"
+        in_root.mkdir()
+        roots = BatchStagingRoots(in_root, tmp_path / "out")
+
+        held = roots.hold(in_root / ("x" * 300), tmp_path / "out")
 
         assert held.expect_error().category is ErrorCategory.VALIDATION
 
@@ -1654,15 +1741,18 @@ class TestTheAdminDoorUnchanged:
     async def test_an_output_folder_it_cannot_write_is_paid_for_nothing(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "in").mkdir()
-        (tmp_path / "in" / "memo.mp3").write_bytes(b"admin audio")
+        in_root = tmp_path / "in"
+        in_root.mkdir()
+        (in_root / "memo.mp3").write_bytes(b"admin audio")
         out = tmp_path / "out"
         out.mkdir()
+        roots = BatchStagingRoots(in_root, out)
         out.chmod(0o500)  # listed and searched, not written
         transcriber = ReadingTranscriber()
         service = BatchTranscriptionService(deepgram_adapter=transcriber)
         try:
-            held = hold_named_folders(tmp_path / "in", out)
+            held = roots.hold(in_root, out)
+            assert held.is_ok
             with held.value as (held_in, held_out):
                 assert held_out is not None
                 result = await service.transcribe_batch(held_in, held_out)
@@ -1673,27 +1763,100 @@ class TestTheAdminDoorUnchanged:
         assert result.value.failed == 1
 
     def test_an_input_path_through_a_file_is_the_admins_failure(self, tmp_path: Path) -> None:
-        (tmp_path / "in").write_text("a file")
+        in_root = tmp_path / "in"
+        in_root.mkdir()
+        (in_root / "not_a_dir").write_text("a file")
+        roots = BatchStagingRoots(in_root, tmp_path / "out")
 
-        held = hold_named_folders(tmp_path / "in" / "deeper", tmp_path / "out")
+        held = roots.hold(in_root / "not_a_dir" / "deeper", tmp_path / "out")
 
         assert held.expect_error().category is ErrorCategory.VALIDATION
 
     def test_an_output_path_the_os_cannot_name_is_refused_and_holds_nothing_open(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "in").mkdir()
+        in_root = tmp_path / "in"
+        out_root = tmp_path / "out"
+        in_root.mkdir()
+        roots = BatchStagingRoots(in_root, out_root)
         open_before = sum(1 for _ in Path("/proc/self/fd").iterdir())
 
-        held = hold_named_folders(tmp_path / "in", tmp_path / "out\0x")
+        held = roots.hold(in_root, out_root / "sub\0x")
 
         assert held.is_error
         assert "Output directory is not valid" in held.expect_error().message
         assert sum(1 for _ in Path("/proc/self/fd").iterdir()) == open_before
 
     def test_a_missing_input_folder_is_refused_in_the_words_it_was(self, tmp_path: Path) -> None:
-        held = hold_named_folders(tmp_path / "absent", tmp_path / "out")
+        in_root = tmp_path / "in"
+        out_root = tmp_path / "out"
+        in_root.mkdir()
+        roots = BatchStagingRoots(in_root, out_root)
+
+        held = roots.hold(in_root / "absent", out_root)
 
         assert held.is_error
         assert "Input directory does not exist" in held.expect_error().message
-        assert not (tmp_path / "out").exists()
+        assert not out_root.exists()
+
+    def test_dangling_symlink_at_output_root_is_refused_without_mkdir(self, tmp_path: Path) -> None:
+        in_root = tmp_path / "in"
+        in_root.mkdir()
+        out_link = tmp_path / "out"
+        target = tmp_path / "never_made"
+        out_link.symlink_to(target, target_is_directory=True)
+        roots = BatchStagingRoots(in_root, out_link)
+
+        held = roots.hold(in_root, out_link, create_output=True)
+
+        assert held.is_error
+        assert not target.exists()
+
+    async def test_mid_run_vault_repoint_onto_staging_fails_remaining_files(
+        self, tmp_path: Path
+    ) -> None:
+        in_root = tmp_path / "je_inputs"
+        out_root = tmp_path / "je_outputs"
+        real_vault = tmp_path / "real_vault"
+        vault_link = tmp_path / "vault_link"
+        in_root.mkdir()
+        out_root.mkdir()
+        real_vault.mkdir()
+        vault_link.symlink_to(real_vault, target_is_directory=True)
+        (in_root / "a.mp3").write_bytes(b"first")
+        (in_root / "b.mp3").write_bytes(b"second")
+
+        roots = BatchStagingRoots(in_root, out_root, forbidden_roots=(vault_link,))
+
+        class _RepointingTranscriber(ReadingTranscriber):
+            async def transcribe(
+                self,
+                audio: bytes,
+                audio_name: str,
+                options: TranscriptionProcessOptions | None = None,
+            ) -> Result[TranscriptionResult]:
+                res = await super().transcribe(audio, audio_name, options)
+                if audio_name == "a.mp3" and vault_link.resolve() == real_vault.resolve():
+                    # Repoint vault symlink onto staging output root mid-run.
+                    vault_link.unlink()
+                    vault_link.symlink_to(out_root, target_is_directory=True)
+                return res
+
+        service = BatchTranscriptionService(
+            deepgram_adapter=_RepointingTranscriber(), max_concurrent=1
+        )
+        held = roots.hold(in_root, out_root)
+        assert held.is_ok
+        with held.value as (held_in, held_out):
+            assert held_out is not None
+            result = await service.transcribe_batch(held_in, held_out)
+
+        assert result.is_ok
+        assert result.value.succeeded == 0
+        assert result.value.failed == 2
+        assert all(
+            err["error"] in (OUTPUT_FOLDER_CHANGED, INPUT_FOLDER_CHANGED)
+            for err in result.value.errors
+        )
+        assert not (out_root / "a.txt").exists()
+        assert not (out_root / "b.txt").exists()

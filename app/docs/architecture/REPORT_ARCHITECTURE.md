@@ -1,6 +1,6 @@
 ---
 title: Report Architecture
-updated: 2026-12-11
+updated: 2026-12-13
 status: current
 category: architecture
 version: 3.2.0
@@ -508,7 +508,7 @@ When `openai_service` is available, the generator:
 | `/api/teaching/review-queue` | GET | Teacher | Pending submission review queue |
 | `/api/teaching/review/{uid}/report` | POST | Teacher | Submit human report on submission |
 | `/api/teaching/review/{uid}/approve` | POST | Teacher | Approve submission |
-| `/api/journals/batch-transcribe` | POST | Admin | Batch audio → txt (preview or run) — any server-side path |
+| `/api/journals/batch-transcribe` | POST | Admin | Batch audio → txt (preview or run) — confined to server-configured staging roots (`SKUEL_BATCH_TRANSCRIBE_INPUT_ROOT` → `SKUEL_BATCH_TRANSCRIBE_OUTPUT_ROOT`) |
 | `/api/journals/folder-transcribe` | POST | Any user | Batch audio → txt from vault transcription dirs |
 
 ---

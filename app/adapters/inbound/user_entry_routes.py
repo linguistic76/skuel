@@ -72,10 +72,14 @@ def create_user_entry_routes(rt: RouteDecorator, services: Services) -> None:
         assert services.journal_batch is not None, (
             "JournalBatchService must be wired before batch transcription routes"
         )
+        assert services.batch_staging_roots is not None, (
+            "BatchStagingRoots must be wired before batch transcription routes"
+        )
         create_batch_transcription_api_routes(
             rt,
             batch_transcription_service=batch_transcription_svc,
             journal_batch=services.journal_batch,
+            staging_roots=services.batch_staging_roots,
             user_service=getattr(services, "user", None),
             intelligence_tier=getattr(services, "intelligence_tier", None),
         )

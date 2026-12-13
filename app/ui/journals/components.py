@@ -97,6 +97,10 @@ def render_batch_transcription_panel(
         output_field = Div(
             Label("Output Directory"),
             Input(type="text", id="output-dir", **{"x-model": "outputDir"}),  # type: ignore[arg-type]  # fasthtml dynamic-attr splat
+            P(
+                "Paths must stay inside the server-configured staging roots (default: data/je_inputs and data/je_outputs).",
+                cls="text-xs text-muted-foreground mt-1",
+            ),
             cls="mb-3",
         )
 

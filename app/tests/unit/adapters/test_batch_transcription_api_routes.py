@@ -33,6 +33,7 @@ from core.services.journal.journal_batch_service import (
     JournalBatchService,
     JournalFolders,
 )
+from core.services.transcription.batch_transcription_service import BatchStagingRoots
 from core.utils.held_folder import HeldFolder
 from core.utils.result_simplified import Result
 from tests.helpers.journal_folders import journal_batch_over
@@ -88,13 +89,14 @@ def _make_harness(
     authenticated: bool = True,
     role: UserRole = UserRole.ADMIN,
     intelligence_tier: IntelligenceTier | None = IntelligenceTier.FULL,
+    staging_roots: BatchStagingRoots | None = None,
 ) -> _Harness:
     app, rt = fast_app(pico=False, default_hdrs=False)
 
     batch_service = MagicMock()
     batch_service.preview = MagicMock(
         return_value=Result.ok(
-            MagicMock(files=[], total_files=0, total_size_mb=0.0, already_transcribed=0)
+            MagicMock(files=[], total_files=0, total_size_mb=0.0, already_transcribed=[])
         )
     )
 
@@ -113,6 +115,16 @@ def _make_harness(
     # The caller's own folders are the service's answer; the route only reads them.
     journal_batch = journal_batch_over(vault, owner=UserUID(_USER_UID))
 
+    resolved_staging = (
+        staging_roots
+        if staging_roots is not None
+        else BatchStagingRoots(
+            input_root=Path("data/je_inputs"),
+            output_root=Path("data/je_outputs"),
+            forbidden_roots=(vault,),
+        )
+    )
+
     user_service = MagicMock()
     user_service.get_user = AsyncMock(return_value=Result.ok(_caller(role)))
 
@@ -126,6 +138,7 @@ def _make_harness(
         rt,
         batch_service,
         journal_batch,
+        staging_roots=resolved_staging,
         user_service=user_service,
         intelligence_tier=intelligence_tier,
     )
@@ -402,7 +415,6 @@ class TestFolderTranscribeQuotaGate:
         def _no_descriptor_left(
             path: Path,
             *,
-            follow_links: bool = False,
             search_only: bool = False,
             admitted: Callable[[], bool] | None = None,
             identity: tuple[int, int] | None = None,
@@ -411,7 +423,6 @@ class TestFolderTranscribeQuotaGate:
                 raise OSError(errno.EMFILE, "Too many open files", str(path))
             return opening(
                 path,
-                follow_links=follow_links,
                 search_only=search_only,
                 admitted=admitted,
                 identity=identity,
@@ -504,39 +515,235 @@ class TestAdminBatchTranscribe:
         assert payload["preview"] is False
         assert payload["succeeded"] == 2
         assert harness.batch.transcribe_batch.await_args.kwargs == {"skip_existing": True}
-        # Made when absent, as a run always made it, and written through.
         assert (tmp_path / "data" / "je_outputs" / "seen.txt").read_text() == "talk.mp3"
 
-    def test_linked_folders_the_admin_names_are_followed(
+    def test_nested_staging_subdirectories_work(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        (tmp_path / "real_in").mkdir()
-        (tmp_path / "real_in" / "talk.mp3").write_bytes(b"admin audio")
-        (tmp_path / "real_out").mkdir()
-        (tmp_path / "in").symlink_to(tmp_path / "real_in", target_is_directory=True)
-        (tmp_path / "out").symlink_to(tmp_path / "real_out", target_is_directory=True)
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "data" / "je_inputs" / "2026-12").mkdir(parents=True)
+        (tmp_path / "data" / "je_inputs" / "2026-12" / "memo.mp3").write_bytes(b"admin audio")
         harness = _make_harness(monkeypatch, tmp_path / "vault")
 
         response = _post_json(
             harness.client,
             "/api/journals/batch-transcribe",
-            {"input_dir": str(tmp_path / "in"), "output_dir": str(tmp_path / "out")},
+            {"input_dir": "data/je_inputs/2026-12", "output_dir": "data/je_outputs/2026-12"},
         )
 
         assert response.status_code == 200
-        assert (tmp_path / "real_out" / "seen.txt").read_text() == "talk.mp3"
+        assert (tmp_path / "data" / "je_outputs" / "2026-12" / "seen.txt").read_text() == "memo.mp3"
 
-    def test_a_missing_input_folder_is_a_400(
+    def test_preview_only_creates_no_output_directories(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "data" / "je_inputs").mkdir(parents=True)
+        (tmp_path / "data" / "je_inputs" / "talk.mp3").write_bytes(b"admin audio")
         harness = _make_harness(monkeypatch, tmp_path / "vault")
 
         response = _post_json(
             harness.client,
             "/api/journals/batch-transcribe",
-            {"input_dir": str(tmp_path / "absent"), "output_dir": str(tmp_path / "out")},
+            {
+                "input_dir": "data/je_inputs",
+                "output_dir": "data/je_outputs/new-batch",
+                "preview_only": True,
+            },
+        )
+
+        assert response.status_code == 200
+        assert response.json()["preview"] is True
+        assert not (tmp_path / "data" / "je_outputs").exists()
+        harness.batch.transcribe_batch.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"input_dir": "/etc", "output_dir": "data/je_outputs"},
+            {"input_dir": "data/je_inputs", "output_dir": "/tmp/outside-skuel"},
+            {"input_dir": "data/je_inputs/../user_vaults/other/je_in"},
+            {"output_dir": "data/je_outputs/../user_vaults/other/je_out"},
+            {"input_dir": "data/user_vaults/other/je_in"},
+            {"output_dir": "data/instructions"},
+            {"input_dir": "data/je_outputs"},
+            {"output_dir": "data/je_inputs"},
+            {"input_dir": "data/je_inputs", "output_dir": "/etc", "preview_only": True},
+            {"input_dir": ""},
+            {"output_dir": "   "},
+            {"input_dir": 123},
+            {"output_dir": ["data/je_outputs"]},
+        ],
+    )
+    def test_out_of_root_traversal_or_malformed_paths_are_refused_with_400(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: dict[str, object]
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "data" / "je_inputs").mkdir(parents=True)
+        (tmp_path / "data" / "je_inputs" / "talk.mp3").write_bytes(b"admin audio")
+        (tmp_path / "data" / "user_vaults" / "other" / "je_in").mkdir(parents=True)
+        (tmp_path / "data" / "user_vaults" / "other" / "je_in" / "secret.mp3").write_bytes(b"s")
+        (tmp_path / "data" / "instructions").mkdir(parents=True)
+        harness = _make_harness(
+            monkeypatch,
+            tmp_path / "vault",
+            staging_roots=BatchStagingRoots(
+                input_root=Path("data/je_inputs"),
+                output_root=Path("data/je_outputs"),
+                forbidden_roots=(tmp_path / "vault", tmp_path / "data" / "user_vaults"),
+            ),
+        )
+
+        response = _post_json(harness.client, "/api/journals/batch-transcribe", body)
+
+        assert response.status_code == 400
+        harness.batch.transcribe_batch.assert_not_awaited()
+        harness.batch.preview.assert_not_called()
+        assert not (tmp_path / "data" / "je_outputs").exists()
+
+    def test_another_users_vault_absolute_path_is_refused_with_400(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "data" / "je_inputs").mkdir(parents=True)
+        other_vault = tmp_path / "user_vaults" / "user_other" / "je_in"
+        other_vault.mkdir(parents=True)
+        (other_vault / "private.mp3").write_bytes(b"private journal")
+        harness = _make_harness(
+            monkeypatch,
+            tmp_path / "vault",
+            staging_roots=BatchStagingRoots(
+                input_root=tmp_path / "data" / "je_inputs",
+                output_root=tmp_path / "data" / "je_outputs",
+                forbidden_roots=(tmp_path / "vault", tmp_path / "user_vaults"),
+            ),
+        )
+
+        response = _post_json(
+            harness.client,
+            "/api/journals/batch-transcribe",
+            {"input_dir": str(other_vault), "output_dir": str(tmp_path / "data" / "je_outputs")},
+        )
+
+        assert response.status_code == 400
+        harness.batch.transcribe_batch.assert_not_awaited()
+        assert not (tmp_path / "data" / "je_outputs").exists()
+
+    @pytest.mark.parametrize("preview_only", [False, True])
+    def test_symlinked_subdirectories_inside_staging_are_refused(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, preview_only: bool
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "data" / "je_inputs").mkdir(parents=True)
+        (tmp_path / "data" / "je_outputs").mkdir(parents=True)
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (outside / "secret.mp3").write_bytes(b"secret")
+        (tmp_path / "data" / "je_inputs" / "escape").symlink_to(outside, target_is_directory=True)
+        (tmp_path / "data" / "je_outputs" / "escape").symlink_to(outside, target_is_directory=True)
+        harness = _make_harness(monkeypatch, tmp_path / "vault")
+
+        in_resp = _post_json(
+            harness.client,
+            "/api/journals/batch-transcribe",
+            {
+                "input_dir": "data/je_inputs/escape",
+                "output_dir": "data/je_outputs",
+                "preview_only": preview_only,
+            },
+        )
+        out_resp = _post_json(
+            harness.client,
+            "/api/journals/batch-transcribe",
+            {
+                "input_dir": "data/je_inputs",
+                "output_dir": "data/je_outputs/escape",
+                "preview_only": preview_only,
+            },
+        )
+
+        assert in_resp.status_code == 400
+        assert out_resp.status_code == 400
+        harness.batch.transcribe_batch.assert_not_awaited()
+        harness.batch.preview.assert_not_called()
+
+    def test_symlinked_audio_file_inside_input_root_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "data" / "je_inputs").mkdir(parents=True)
+        secret = tmp_path / "vault" / "je_in" / "secret.mp3"
+        secret.parent.mkdir(parents=True, exist_ok=True)
+        secret.write_bytes(b"secret audio")
+        (tmp_path / "data" / "je_inputs" / "linked.mp3").symlink_to(secret)
+        harness = _make_harness(monkeypatch, tmp_path / "vault")
+
+        response = _post_json(harness.client, "/api/journals/batch-transcribe", {})
+
+        assert response.status_code == 400
+        assert "symlink" in response.text.lower()
+        harness.batch.transcribe_batch.assert_not_awaited()
+        assert not (tmp_path / "data" / "je_outputs").exists()
+
+    def test_repointed_staging_root_after_boot_is_refused_with_500(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "data" / "je_inputs").mkdir(parents=True)
+        (tmp_path / "data" / "je_outputs").mkdir(parents=True)
+        harness = _make_harness(monkeypatch, tmp_path / "vault")
+
+        # Swap staging root for a symlink to a vault after composition.
+        (tmp_path / "data" / "je_inputs").rmdir()
+        (tmp_path / "data" / "je_inputs").symlink_to(
+            tmp_path / "vault" / "je_in", target_is_directory=True
+        )
+
+        response = _post_json(harness.client, "/api/journals/batch-transcribe", {})
+
+        assert response.status_code == 500
+        harness.batch.transcribe_batch.assert_not_awaited()
+
+    def test_preview_refuses_staging_folder_moved_during_request(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        staging_in = tmp_path / "data" / "je_inputs"
+        staging_in.mkdir(parents=True)
+        (staging_in / "talk.mp3").write_bytes(b"admin audio")
+        harness = _make_harness(monkeypatch, tmp_path / "vault")
+
+        original_links = HeldFolder.links
+
+        def _links_then_move(folder: HeldFolder) -> list[str]:
+            found = original_links(folder)
+            if staging_in.exists():
+                staging_in.rename(tmp_path / "data" / "je_inputs_moved")
+            return found
+
+        monkeypatch.setattr(HeldFolder, "links", _links_then_move)
+
+        response = _post_json(
+            harness.client, "/api/journals/batch-transcribe", {"preview_only": True}
+        )
+
+        assert response.status_code == 422
+        harness.batch.preview.assert_not_called()
+
+    def test_a_missing_input_folder_inside_staging_is_a_400(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "data" / "je_inputs").mkdir(parents=True)
+        harness = _make_harness(monkeypatch, tmp_path / "vault")
+
+        response = _post_json(
+            harness.client,
+            "/api/journals/batch-transcribe",
+            {"input_dir": "data/je_inputs/absent", "output_dir": "data/je_outputs"},
         )
 
         assert response.status_code == 400
         assert "Input directory does not exist" in response.text
+        assert not (tmp_path / "data" / "je_outputs").exists()
         harness.batch.transcribe_batch.assert_not_awaited()

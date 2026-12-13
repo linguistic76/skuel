@@ -8,13 +8,12 @@ Tier 2 (batch LLM txt→md) retired with ADR-054 — that path now lives
 inside ``UserEntryProcessingService`` per the unified hub.
 
 Endpoints:
-- POST /api/journals/batch-transcribe     — admin console (any server path)
+- POST /api/journals/batch-transcribe     — admin console (confined staging roots)
 - POST /api/journals/folder-transcribe    — the caller's own je_in/ → je_out/
 
 See: core/services/transcription/batch_transcription_service.py
 """
 
-from pathlib import Path
 from typing import Any, Literal, TypedDict
 
 from adapters.inbound.auth import make_service_getter, require_admin, require_authenticated_user
@@ -37,25 +36,22 @@ from core.services.journal.journal_batch_service import (
 )
 from core.services.transcription.batch_transcription_service import (
     BatchFileOutcome,
+    BatchStagingRoots,
     BatchTranscriptionPreview,
     BatchTranscriptionResult,
     FileFailed,
-    hold_named_folders,
 )
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 
 logger = get_logger("skuel.routes.batch_transcription.api")
 
-# Admin console defaults
-DEFAULT_INPUT_DIR = "data/je_inputs"
-DEFAULT_OUTPUT_DIR = "data/je_outputs"
-
 
 def create_batch_transcription_api_routes(
     rt: RouteDecorator,
     batch_transcription_service: Any,
     journal_batch: JournalBatchService,
+    staging_roots: BatchStagingRoots,
     user_service: Any = None,
     intelligence_tier: IntelligenceTier | None = None,
 ) -> None:
@@ -69,6 +65,9 @@ def create_batch_transcription_api_routes(
             (``journal_batch.folders_for``) — folder-transcribe reads that
             ``je_in/`` and writes that ``je_out/``, where download and
             folder-process read
+        staging_roots: server-configured ``BatchStagingRoots`` confining the
+            admin batch-transcribe door away from all personal and curriculum
+            vaults
         user_service: UserService for admin role checks + the per-user tier gate
         intelligence_tier: System intelligence tier for the per-user gate (ADR-043)
     """
@@ -80,11 +79,11 @@ def create_batch_transcription_api_routes(
     @boundary_handler(success_status=200)
     async def batch_transcribe(request: Request, current_user: Any = None) -> Result[BatchAnswer]:
         """
-        Admin: batch transcribe audio files to text (any server-side path).
+        Admin: batch transcribe audio files to text inside configured staging roots.
 
         POST body (JSON):
-            input_dir: str — path to audio files (default: data/je_inputs)
-            output_dir: str — path for .txt output (default: data/je_outputs)
+            input_dir: str — path inside SKUEL_BATCH_TRANSCRIBE_INPUT_ROOT (default: configured root)
+            output_dir: str — path inside SKUEL_BATCH_TRANSCRIBE_OUTPUT_ROOT (default: configured root)
             skip_existing: bool — skip already-transcribed files (default: true)
             preview_only: bool — if true, return file list without transcribing (default: false)
 
@@ -93,30 +92,42 @@ def create_batch_transcription_api_routes(
             Transcribe: {total_files, succeeded, failed, skipped, results, errors}
         """
         body = await read_json_body(request)
-        input_dir = Path(body.get("input_dir", DEFAULT_INPUT_DIR))
-        output_dir = Path(body.get("output_dir", DEFAULT_OUTPUT_DIR))
-        skip_existing = body.get("skip_existing", True)
-        preview_only = body.get("preview_only", False)
+        input_dir = body.get("input_dir")
+        output_dir = body.get("output_dir")
+        skip_existing = bool(body.get("skip_existing", True))
+        preview_only = bool(body.get("preview_only", False))
 
-        # The folders the admin names are followed as named, links included;
-        # they are then held open for the run like a journal run's.
-        held = hold_named_folders(input_dir, output_dir, create_output=not preview_only)
+        # Both folders are confined to server-configured staging roots disjoint
+        # from every vault root, opened without following links, and held open
+        # for the entire run.
+        held = staging_roots.hold(input_dir, output_dir, create_output=not preview_only)
         if held.is_error:
             return Result.fail(held)
 
         with held.value as (held_input, held_output):
             if preview_only:
-                logger.info(f"Admin {current_user.uid} previewing batch transcription: {input_dir}")
+                if not held_input.still_in_place() or (
+                    held_output is not None and not held_output.still_in_place()
+                ):
+                    return Result.fail(
+                        Errors.business(
+                            rule="batch_folders_changed",
+                            message="The staging folders changed during the request",
+                        )
+                    )
+                logger.info(
+                    f"Admin {current_user.uid} previewing batch transcription: {held_input.label}"
+                )
                 return _preview_answer(batch_transcription_service.preview(held_input, held_output))
 
-            logger.info(
-                f"Admin {current_user.uid} starting batch transcription: "
-                f"{input_dir} → {output_dir} (skip_existing={skip_existing})"
-            )
             if held_output is None:  # create_output made and held it
                 return Result.fail(
                     Errors.system("Output directory not held", operation="batch_transcribe")
                 )
+            logger.info(
+                f"Admin {current_user.uid} starting batch transcription: "
+                f"{held_input.label} → {held_output.label} (skip_existing={skip_existing})"
+            )
             result = await batch_transcription_service.transcribe_batch(
                 held_input, held_output, skip_existing=skip_existing
             )

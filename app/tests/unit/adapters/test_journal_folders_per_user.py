@@ -405,6 +405,7 @@ class TranscribeRig:
 
 def _transcribe_rig(tmp_path: Path, *, local_agent: bool = False) -> TranscribeRig:
     from adapters.inbound.batch_transcription_api import create_batch_transcription_api_routes
+    from core.services.transcription.batch_transcription_service import BatchStagingRoots
 
     roots = _roots(tmp_path)
     for root in (roots.owner, roots.other):
@@ -430,6 +431,11 @@ def _transcribe_rig(tmp_path: Path, *, local_agent: bool = False) -> TranscribeR
         local_agent=local_agent,
         batch_transcription_service=batch,
     )
+    staging_roots = BatchStagingRoots(
+        input_root=tmp_path / "je_inputs",
+        output_root=tmp_path / "je_outputs",
+        forbidden_roots=(roots.owner, roots.family),
+    )
     user_service = MagicMock()
     user_service.get_user = AsyncMock(return_value=Result.ok(_member()))
 
@@ -438,6 +444,7 @@ def _transcribe_rig(tmp_path: Path, *, local_agent: bool = False) -> TranscribeR
         rt,
         batch,
         journal_batch,
+        staging_roots=staging_roots,
         user_service=user_service,
         intelligence_tier=IntelligenceTier.FULL,
     )

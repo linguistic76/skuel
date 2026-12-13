@@ -198,7 +198,7 @@ BatchTranscriptionService.transcribe_batch()
 ```
 
 **Access points:**
-- **Admin console UI:** `/admin/batch-transcribe` — any server-side path, admin-only
+- **Admin console UI:** `/admin/batch-transcribe` — server-configured staging directories (`SKUEL_BATCH_TRANSCRIBE_INPUT_ROOT` / `SKUEL_BATCH_TRANSCRIBE_OUTPUT_ROOT`, defaults `data/je_inputs` → `data/je_outputs`, disjoint from all vault and curriculum roots), admin-only
 - **User journals UI:** none — the journal upload forms (`/submissions/journal`, the
   `/journals` upload panel) post browser-selected files or folders to
   `POST /journals/upload`; no page renders the folder-transcribe panel
@@ -220,8 +220,10 @@ without waiting for the thread, never has the worker open through a reused descr
 or replaced during the batch is counted as failed ("the input folder changed during
 the run", "the output folder changed during the run"). The user door holds the
 caller's folders after reading the request body, without following any link, and a
-link among them refuses the run before any quota is spent; the admin door holds the
-folders it names as named, links included (`hold_named_folders`). A new transcript is
+link among them refuses the run before any quota is spent; the admin door holds
+folders strictly inside its server-configured staging roots (`BatchStagingRoots`),
+disjoint from `VAULT_ROOT`, `SKUEL_USER_VAULTS_ROOT`, and `INGESTION_PATH`,
+likewise without following links or accepting symlinked entries. A new transcript is
 created `0600`; a rewrite keeps the old file's mode.
 
 ## Intelligence Features (Prepared, Not Yet Extracted)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 related_skills: [journals, prompt-templates, learning-loop]
 ---
 
@@ -291,9 +291,16 @@ The "stores zero / reads zero" contract is enforceable by tests, not policy alon
   and the download streams the file it checked. A file whose folder changed during
   the run is counted as failed in words that say so, and the run goes on. A new output is created
   `0600`, readable by the server's OS account only; a rewrite keeps the old file's mode (Mike's
-  ruling, 2026-12-12). The admin batch-transcribe door holds the folders it names following
-  links as named, as it always has. POSIX only (`dir_fd`, `O_NOFOLLOW`); the laptop and the
+  ruling, 2026-12-12). POSIX only (`dir_fd`, `O_NOFOLLOW`); the laptop and the
   droplet are Linux.
+  **Amended 2026-12-13 — the admin batch-transcribe door is confined to staging roots.**
+  `POST /api/journals/batch-transcribe` previously accepted any server path and followed links as
+  named, letting an admin reach personal vaults (`VAULT_ROOT` / `SKUEL_USER_VAULTS_ROOT`) or write
+  transcripts outside staging. It now holds folders solely inside server-configured staging roots
+  (`SKUEL_BATCH_TRANSCRIBE_INPUT_ROOT` and `SKUEL_BATCH_TRANSCRIBE_OUTPUT_ROOT`, defaults
+  `data/je_inputs` and `data/je_outputs`) validated disjoint from `VAULT_ROOT`,
+  `SKUEL_USER_VAULTS_ROOT`, and `INGESTION_PATH` at boot (`VaultConfig.validate_roots`) and on
+  every request (`BatchStagingRoots.hold`), with `HeldFolder` never following links anywhere.
 - **Residual (fresh-vs-reuse transcription, PR 2):** `transcribe_and_instructions` forces
   fresh transcription (`skip_existing=False`) so the structured `_out.md` always reflects the
   *current* audio — a folder rerun after the audio was replaced under the same basename must not

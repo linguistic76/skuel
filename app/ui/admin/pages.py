@@ -94,7 +94,7 @@ def batch_transcribe_page() -> Any:
     return Div(
         PageHeader(
             "Batch Transcription",
-            subtitle="Transcribe a server-side directory of audio files to text",
+            subtitle="Transcribe audio files inside the configured staging directories to text",
         ),
         render_batch_transcription_panel(),
     )

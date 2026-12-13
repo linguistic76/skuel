@@ -5,14 +5,9 @@ and write after that goes through the open directory (``dir_fd``), never through
 its name again. A folder renamed or replaced by a link after it was opened is
 not followed: the held folder is still the one that was opened.
 
-Two policies, fixed when the folder is opened:
-
-- ``follow_links=False`` (the default — every journal run): the folder itself is
-  not a link, and no entry that is a link is read or listed as a file; an entry
-  is opened with ``O_NOFOLLOW``, so a link made after it was listed is refused
-  at the open.
-- ``follow_links=True`` (the admin batch-transcribe door, which may name any
-  server folder): the folder and its entries are followed as they are named.
+Links are never followed: the folder itself is opened with ``O_NOFOLLOW``, no
+entry that is a link is listed or read as a file, and every file open uses
+``O_NOFOLLOW`` so a link made after a listing is refused at the open.
 
 ``open(path, identity=...)`` holds the folder only when the directory opened is
 the one named by ``identity`` (its device and inode, as whoever named the path
@@ -84,7 +79,6 @@ class HeldFolder:
         fd: int,
         *,
         label: str,
-        follow_links: bool,
         parent: HeldFolder | None = None,
         path: Path | None = None,
         admitted: Callable[[], bool] | None = None,
@@ -92,7 +86,6 @@ class HeldFolder:
     ) -> None:
         self._fd = fd
         self.label = label
-        self.follow_links = follow_links
         self._parent = parent
         self._path = path
         self._admitted = admitted
@@ -108,12 +101,11 @@ class HeldFolder:
         cls,
         path: Path,
         *,
-        follow_links: bool = False,
         search_only: bool = False,
         admitted: Callable[[], bool] | None = None,
         identity: DirectoryIdentity | None = None,
     ) -> HeldFolder:
-        """Open the directory at ``path``; ``OSError`` when it is not one (or is a link).
+        """Open the directory at ``path`` without following a link; ``OSError`` otherwise.
 
         ``search_only`` holds a folder that is only ever a way in — its entries
         are opened by name, never listed — so it needs search permission alone.
@@ -123,7 +115,7 @@ class HeldFolder:
         nothing held) when it is another.
         """
         base = _SEARCH_FLAGS if search_only else _READ_FLAGS
-        flags = base | os.O_DIRECTORY | (0 if follow_links else os.O_NOFOLLOW)
+        flags = base | os.O_DIRECTORY | os.O_NOFOLLOW
         fd = os.open(path, flags)
         if identity is not None:
             try:
@@ -137,28 +129,45 @@ class HeldFolder:
         return cls(
             fd,
             label=path.name,
-            follow_links=follow_links,
             path=path,
             admitted=admitted,
             listable=not search_only,
         )
 
     def open_child(
-        self, name: str, *, create: bool = False, search_only: bool = False
+        self,
+        name: str,
+        *,
+        create: bool = False,
+        search_only: bool = False,
+        path: Path | None = None,
     ) -> HeldFolder:
         """Open the directory ``name`` inside this folder, never following a link.
 
         With ``create`` a missing directory is made first. ``search_only`` as for
-        ``open``. ``OSError`` when the entry is a link, is not a directory, or
-        (without ``create``) is absent.
+        ``open``. ``path`` optionally records the display path (omitted for
+        member journal runs so server paths are never surfaced). ``OSError``
+        when the entry is a link, is not a directory, or (without ``create``)
+        is absent.
         """
         _plain_name(name)
-        if create:
+        base = _SEARCH_FLAGS if search_only else _READ_FLAGS
+        flags = base | os.O_DIRECTORY | os.O_NOFOLLOW
+        try:
+            fd = os.open(name, flags, dir_fd=self._fd)
+        except FileNotFoundError:
+            if not create:
+                raise
             with contextlib.suppress(FileExistsError):
                 os.mkdir(name, dir_fd=self._fd)
-        base = _SEARCH_FLAGS if search_only else _READ_FLAGS
-        fd = os.open(name, base | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=self._fd)
-        return HeldFolder(fd, label=name, follow_links=False, parent=self, listable=not search_only)
+            fd = os.open(name, flags, dir_fd=self._fd)
+        return HeldFolder(
+            fd,
+            label=name,
+            parent=self,
+            path=path,
+            listable=not search_only,
+        )
 
     def close(self) -> None:
         """Close the folder; it can no longer be used."""
@@ -207,7 +216,7 @@ class HeldFolder:
             if self._parent is not None:
                 at_name = os.stat(self.label, dir_fd=self._parent._fd, follow_symlinks=False)
             elif self._path is not None:
-                at_name = self._path.stat(follow_symlinks=self.follow_links)
+                at_name = self._path.stat(follow_symlinks=False)
             else:
                 return True
         except OSError:
@@ -231,9 +240,9 @@ class HeldFolder:
         # pathlib has no dir_fd: the listing must come from the held descriptor.
         return os.listdir(self._fd)  # noqa: PTH208
 
-    def _entry(self, name: str, *, follow: bool) -> os.stat_result | None:
+    def _entry(self, name: str) -> os.stat_result | None:
         try:
-            return os.stat(name, dir_fd=self._fd, follow_symlinks=follow)
+            return os.stat(name, dir_fd=self._fd, follow_symlinks=False)
         except OSError:
             return None
 
@@ -242,21 +251,20 @@ class HeldFolder:
         return sorted(
             name
             for name in self._names()
-            if (entry := self._entry(name, follow=False)) is not None
-            and stat.S_ISLNK(entry.st_mode)
+            if (entry := self._entry(name)) is not None and stat.S_ISLNK(entry.st_mode)
         )
 
     def files(self, extensions: Iterable[str]) -> list[str]:
-        """The files with one of ``extensions`` (any case), sorted by name.
+        """The regular files with one of ``extensions`` (any case), sorted by name.
 
-        A link is listed only when the folder follows links.
+        Links are never listed.
         """
         wanted = {extension.lower() for extension in extensions}
         names = []
         for name in self._names():
             if PurePath(name).suffix.lower() not in wanted:
                 continue
-            entry = self._entry(name, follow=self.follow_links)
+            entry = self._entry(name)
             if entry is not None and stat.S_ISREG(entry.st_mode):
                 names.append(name)
         return sorted(names)
@@ -264,25 +272,25 @@ class HeldFolder:
     def is_link(self, name: str) -> bool:
         """Whether the entry ``name`` is a link."""
         _plain_name(name)
-        entry = self._entry(name, follow=False)
+        entry = self._entry(name)
         return entry is not None and stat.S_ISLNK(entry.st_mode)
 
     def exists(self, name: str) -> bool:
-        """Whether anything sits at ``name`` (a link counts unless links are followed)."""
+        """Whether any entry (including a link) sits at ``name``."""
         _plain_name(name)
-        return self._entry(name, follow=self.follow_links) is not None
+        return self._entry(name) is not None
 
     def is_file(self, name: str) -> bool:
-        """Whether ``name`` is a regular file (a link counts only when links are followed).
+        """Whether ``name`` is a regular file (never a link).
 
-        ``False`` when nothing is at the name (or a link there leads nowhere);
+        ``False`` when nothing is at the name (or a link sits there);
         ``OSError`` when the look itself fails (``EIO``, ``ESTALE``): a file
         that may be there is not answered as absent, so a run never replaces a
         transcript it was asked to keep.
         """
         _plain_name(name)
         try:
-            entry = os.stat(name, dir_fd=self._fd, follow_symlinks=self.follow_links)
+            entry = os.stat(name, dir_fd=self._fd, follow_symlinks=False)
         except OSError as e:
             if e.errno in _NOTHING_AT_THE_NAME:
                 return False
@@ -290,9 +298,9 @@ class HeldFolder:
         return stat.S_ISREG(entry.st_mode)
 
     def size(self, name: str) -> int:
-        """The size in bytes of the file ``name``."""
+        """The size in bytes of the regular file ``name`` (never following a link)."""
         _plain_name(name)
-        return os.stat(name, dir_fd=self._fd, follow_symlinks=self.follow_links).st_size
+        return os.stat(name, dir_fd=self._fd, follow_symlinks=False).st_size
 
     # ------------------------------------------------------------------
     # Reading
@@ -300,8 +308,7 @@ class HeldFolder:
 
     def _open_file(self, name: str) -> int:
         _plain_name(name)
-        flags = _READ_FLAGS | (0 if self.follow_links else os.O_NOFOLLOW)
-        fd = os.open(name, flags, dir_fd=self._fd)
+        fd = os.open(name, _READ_FLAGS | os.O_NOFOLLOW, dir_fd=self._fd)
         # Closed here unless it is handed on: a failed look at it leaks nothing.
         try:
             is_file = stat.S_ISREG(os.fstat(fd).st_mode)
@@ -418,9 +425,7 @@ class _WorkerCopy:
     """A copy of a held folder that one worker thread reads through, closed exactly once."""
 
     def __init__(self, folder: HeldFolder) -> None:
-        self._folder = HeldFolder(
-            os.dup(folder._fd), label=folder.label, follow_links=folder.follow_links
-        )
+        self._folder = HeldFolder(os.dup(folder._fd), label=folder.label)
         self._lock = threading.Lock()
         self._started = False
         self._released = False

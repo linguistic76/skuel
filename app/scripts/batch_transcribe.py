@@ -4,7 +4,7 @@ Batch Transcription CLI
 ========================
 
 Command-line interface for batch audio→text transcription. Transcribes every
-audio file in a server-side directory via the admin batch endpoint.
+audio file in a server-side staging directory via the admin batch endpoint.
 
 Usage:
     uv run python scripts/batch_transcribe.py --preview                 # list audio files
