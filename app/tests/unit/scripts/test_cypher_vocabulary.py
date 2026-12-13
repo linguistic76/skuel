@@ -144,6 +144,74 @@ class TestEntityTypeValuePosition:
         """
         assert _entity_types(fragment) == []
 
+    @pytest.mark.parametrize(
+        "fragment",
+        [
+            "MATCH (n) WHERE n.entity_type = 'user_' + $suffix RETURN n",
+            "MATCH (n) WHERE n.entity_type = 'user_' + 'entry' RETURN n",
+            "MATCH (n) WHERE n.entity_type = 'user_' || 'entry' RETURN n",
+            "MATCH (n) WHERE n.entity_type = 'tasks'[0..4] RETURN n",
+            "MATCH (n:Entity {entity_type: 'user_' + $suffix}) RETURN n",
+            "MATCH (n) WHERE n.entity_type IN ['user_' + $suffix] RETURN n",
+        ],
+    )
+    def test_a_piece_of_a_computed_value_is_not_read(self, fragment: str) -> None:
+        """The quoted part is not the value compared, so it claims no entity type."""
+        assert _entity_types(fragment) == []
+        assert _entity_types(fragment, declared_cypher=True) == []
+
+    @pytest.mark.parametrize(
+        ("fragment", "expected"),
+        [
+            # A computed element costs neither its neighbours nor its own strings.
+            ("MATCH (n) WHERE n.entity_type IN [row['kind'], 'bogus'] RETURN n", ["bogus"]),
+            ("MATCH (n) WHERE n.entity_type IN [coalesce($x, 'y'), 'bogus'] RETURN n", ["bogus"]),
+            # A comma or a closing bracket inside a string belongs to the string.
+            ("MATCH (n) WHERE n.entity_type IN ['a,b', \"c]d\"] RETURN n", ["a,b", "c]d"]),
+            # The list ends at its own bracket, not at a later one.
+            (
+                "MATCH (n) WHERE n.entity_type IN ['goal'] AND n.tags = ['bogus'] RETURN n",
+                ["goal"],
+            ),
+            ("MATCH (n) WHERE n.entity_type IN [] RETURN n", []),
+            # A list that never closes has no end to read up to.
+            ("MATCH (n) WHERE n.entity_type IN ['goal', 'habit' RETURN n", []),
+        ],
+    )
+    def test_a_list_is_read_element_by_element(self, fragment: str, expected: list[str]) -> None:
+        assert _entity_types(fragment) == expected
+
+    @pytest.mark.parametrize(
+        ("fragment", "expected"),
+        [
+            ('MATCH (n) WHERE n.entity_type = "task\'s" RETURN n', ["task's"]),
+            ("MATCH (n) WHERE n.entity_type = 'say \"task\"' RETURN n", ['say "task"']),
+            ('MATCH (n:Entity {entity_type: "task\'s"}) RETURN n', ["task's"]),
+            ("MATCH (n) WHERE n.entity_type IN [\"task's\", 'goal'] RETURN n", ["task's", "goal"]),
+        ],
+    )
+    def test_a_literal_is_closed_by_the_quote_that_opened_it(
+        self, fragment: str, expected: list[str]
+    ) -> None:
+        """Read whole, the value is reported as written — never as a member it contains."""
+        assert _entity_types(fragment) == expected
+
+    @pytest.mark.parametrize(
+        "fragment",
+        [
+            "MATCH (n) RETURN \"example: n.entity_type = 'bogus'\" AS note",
+            "MATCH (n) RETURN 'example: {entity_type: \"bogus\"}' AS note",
+            "MATCH (n) SET n.note = \"n.entity_type IN ['bogus']\" RETURN n",
+        ],
+    )
+    def test_a_key_inside_quoted_text_is_not_a_comparison(self, fragment: str) -> None:
+        assert _entity_types(fragment) == []
+        assert _entity_types(fragment, declared_cypher=True) == []
+
+    def test_quoted_text_does_not_hide_the_comparison_beside_it(self) -> None:
+        fragment = "MATCH (n) WHERE n.note = 'entity_type' AND n.entity_type = 'bogus' RETURN n"
+        assert _entity_types(fragment) == ["bogus"]
+
     def test_a_refused_fragment_reads_nothing_and_says_so(self) -> None:
         """A bare map entry leads with no clause; the diagnostic reports the loss."""
         fragment = ", entity_type: 'bogus'"

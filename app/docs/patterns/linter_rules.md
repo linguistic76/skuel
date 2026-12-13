@@ -1058,7 +1058,12 @@ never the syntax around it.
   is as wrong as `'taks'`. A parameter (`= $entry_type`) and an interpolated value
   (`'{EntityType.CHOICE.value}'`) carry no static value and are skipped; `=~`,
   `STARTS WITH` and `CONTAINS` compare against a pattern, not a member, and are not
-  read. Three valid spellings are unread because no site writes them: the reversed
+  read. Only a whole operand is read: a literal that is a piece of a computed value
+  (`'user_' + $suffix`, `'user_' || 'entry'`, `'tasks'[0..4]`) is skipped, a list is
+  read element by element (`[row['kind'], 'task']` judges `task` alone), a literal is
+  closed by the quote that opened it (`"task's"` is one value), and a key inside quoted
+  text (`RETURN "n.entity_type = 'old'"`) is not a comparison. Three valid spellings
+  are unread because no site writes them: the reversed
   comparison (`'task' = n.entity_type`), `CASE n.entity_type WHEN 'task'`, and a
   backtick-escaped key. A literal is fine here for the same reason a literal label is:
   the rule reads the value, never the syntax around it. `entity_type` on a node that is
