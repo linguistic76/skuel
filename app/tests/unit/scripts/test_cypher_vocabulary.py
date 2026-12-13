@@ -174,6 +174,14 @@ class TestEntityTypeValuePosition:
                 ["goal"],
             ),
             ("MATCH (n) WHERE n.entity_type IN [] RETURN n", []),
+            # Grouping parentheses around a whole element do not change its value.
+            ("MATCH (n) WHERE n.entity_type IN [('bogus'), 'task'] RETURN n", ["bogus", "task"]),
+            ("MATCH (n) WHERE n.entity_type IN [ (( 'bogus' )) ] RETURN n", ["bogus"]),
+            ("MATCH (n) WHERE n.entity_type IN [('user_' + $suffix), 'task'] RETURN n", ["task"]),
+            ("MATCH (n) WHERE n.entity_type IN [('a') + ('b'), 'task'] RETURN n", ["task"]),
+            # An indexed or sliced list compares a selected element, not the list.
+            ("MATCH (n) WHERE n.entity_type = [$types[0], 'unused'][0] RETURN n", []),
+            ("MATCH (n) WHERE n.entity_type IN ['a', 'b', 'c'][0..2] RETURN n", []),
             # A list that never closes has no end to read up to.
             ("MATCH (n) WHERE n.entity_type IN ['goal', 'habit' RETURN n", []),
         ],
@@ -196,20 +204,34 @@ class TestEntityTypeValuePosition:
         """Read whole, the value is reported as written — never as a member it contains."""
         assert _entity_types(fragment) == expected
 
+    def test_a_statement_carried_in_a_string_argument_is_read(self) -> None:
+        """`apoc.periodic.iterate` executes its string arguments; a migration writes this."""
+        fragment = (
+            "CALL apoc.periodic.iterate(\n"
+            '  "MATCH (n:ExerciseSubmission) RETURN n",\n'
+            "  \"SET n:UserEntry\n   SET n.entity_type = 'bogus'\",\n"
+            "  {batchSize: 500}\n"
+            ") YIELD batches RETURN batches"
+        )
+        assert [
+            (n.value, n.line_offset)
+            for n in scan_names(fragment, declared_cypher=True)
+            if n.kind is NameKind.ENTITY_TYPE
+        ] == [("bogus", 3)]
+
     @pytest.mark.parametrize(
         "fragment",
         [
             "MATCH (n) RETURN \"example: n.entity_type = 'bogus'\" AS note",
-            "MATCH (n) RETURN 'example: {entity_type: \"bogus\"}' AS note",
             "MATCH (n) SET n.note = \"n.entity_type IN ['bogus']\" RETURN n",
         ],
     )
-    def test_a_key_inside_quoted_text_is_not_a_comparison(self, fragment: str) -> None:
-        assert _entity_types(fragment) == []
-        assert _entity_types(fragment, declared_cypher=True) == []
+    def test_a_string_that_quotes_a_comparison_is_read_too(self, fragment: str) -> None:
+        """A stated limit: the scanner cannot tell quoted text from a quoted statement.
 
-    def test_quoted_text_does_not_hide_the_comparison_beside_it(self) -> None:
-        fragment = "MATCH (n) WHERE n.note = 'entity_type' AND n.entity_type = 'bogus' RETURN n"
+        Pinned so that skipping quoted text is a deliberate change, made with
+        the string-argument case above in view, never an accident.
+        """
         assert _entity_types(fragment) == ["bogus"]
 
     def test_a_refused_fragment_reads_nothing_and_says_so(self) -> None:

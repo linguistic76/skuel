@@ -551,16 +551,25 @@ _QUOTED_RE = re.compile(r"['\"]([^'\"]*)['\"]")
 # three operators that make a string out of a string is skipped. A list is read
 # element by element at its top level — `[row['kind'], 'task']` holds one
 # computed element and one literal, and the first must not cost the second.
+# Parentheses around a whole element group it without changing it (`('task')`),
+# and a list that is indexed or sliced (`[...][0]`) is not the operand: one
+# element of it is, chosen at runtime, so none of them is read.
 #
 # A literal is closed by the delimiter that opened it (`"task's"` is one value,
-# not `task`), and a key that sits inside a quoted span is text, not a
-# comparison (`RETURN "n.entity_type = 'old'"`).
+# not `task`).
+#
+# Quoted text is read like any other, as it is for labels and types: a string
+# argument can be a statement (`apoc.periodic.iterate("...", "SET n.entity_type
+# = 'user_entry'")`, as a migration here writes), and the scanner cannot tell
+# that from a string that merely quotes one (`RETURN "n.entity_type = 'old'"`).
+# The second is reported; no site writes it, and the suppression answers it.
 #
 # The forms read are the ones the tree writes. Three valid spellings are not
 # read, and no site uses them: the reversed comparison (`'task' =
 # n.entity_type`), `CASE n.entity_type WHEN 'task'`, and a backtick-escaped key.
 _STRING_LITERAL_RE = re.compile(r"'((?:[^'\\]|\\.)*)'|\"((?:[^\"\\]|\\.)*)\"")
 _STRING_CONTINUATION_RE = re.compile(r"\s*(?:\+|\|\||\[)")
+_LIST_SELECTION_RE = re.compile(r"\s*\[")
 _ENTITY_TYPE_KEY = r"(?<![\w$\"'`])entity_type"
 _ENTITY_TYPE_MAP_RE = re.compile(_ENTITY_TYPE_KEY + r"\s*:\s*")
 _ENTITY_TYPE_PREDICATE_PATTERN = _ENTITY_TYPE_KEY + r"\s*(?:=|<>|\bIN\b)\s*"
@@ -1203,13 +1212,14 @@ def leading_cypher_clause(fragment: str) -> str | None:
     return _leading_cypher_clause(mask_cypher_comments(fragment), _STRICT)
 
 
-def _list_elements(text: str, start: int) -> list[tuple[str, int]]:
-    """``(element, offset)`` for each top-level element of the list opening at ``start``.
+def _list_elements(text: str, start: int) -> tuple[list[tuple[str, int]], int] | None:
+    """The top-level elements of the list opening at ``start``, and where it closes.
 
-    Bracket depth and quoted spans are tracked, so a comma or a closer inside a
-    nested expression (``row['kind']``, ``coalesce(a, b)``) or a string belongs
-    to its element. A list that never closes has no elements: reading the ones
-    seen so far would guess where it ends.
+    Each element is ``(text, offset)``. Bracket depth and quoted spans are
+    tracked, so a comma or a closer inside a nested expression
+    (``row['kind']``, ``coalesce(a, b)``) or a string belongs to its element.
+    ``None`` for a list that never closes: reading the elements seen so far
+    would guess where it ends.
     """
     elements: list[tuple[str, int]] = []
     depth = 0
@@ -1231,15 +1241,37 @@ def _list_elements(text: str, start: int) -> list[tuple[str, int]]:
         elif char in _CLOSERS:
             if depth == 0:
                 if char != "]":
-                    return []
+                    return None
                 elements.append((text[element_at:i], element_at))
-                return elements
+                return elements, i
             depth -= 1
         elif char == "," and depth == 0:
             elements.append((text[element_at:i], element_at))
             element_at = i + 1
         i += 1
-    return []
+    return None
+
+
+def _whole_literal(expression: str) -> tuple[str, int] | None:
+    """``(value, offset)`` when ``expression`` is one string literal and nothing else.
+
+    Grouping parentheses around the whole expression do not change its value
+    (``('task')`` is ``'task'``), so they are unwrapped; anything else beside
+    the literal makes the expression computed.
+    """
+    at = 0
+    body = expression
+    while True:
+        stripped = body.strip()
+        at += len(body) - len(body.lstrip())
+        if len(stripped) >= 2 and stripped[0] == "(" and stripped[-1] == ")":
+            body = stripped[1:-1]
+            at += 1
+            continue
+        literal = _STRING_LITERAL_RE.fullmatch(stripped)
+        if literal is None:
+            return None
+        return literal.group(1) or literal.group(2) or "", at + 1
 
 
 def _static_string_values(
@@ -1251,11 +1283,16 @@ def _static_string_values(
     computed operand or element yields nothing; see ``_STRING_CONTINUATION_RE``.
     """
     if list_operand and text.startswith("[", start):
-        for element, element_at in _list_elements(text, start):
-            literal = _STRING_LITERAL_RE.fullmatch(element.strip())
-            if literal is not None:
-                lead = len(element) - len(element.lstrip())
-                yield literal.group(1) or literal.group(2) or "", element_at + lead + 1
+        walked = _list_elements(text, start)
+        if walked is None:
+            return
+        elements, closes_at = walked
+        if _LIST_SELECTION_RE.match(text, closes_at + 1) is not None:
+            return  # `[...][0]` compares one selected element, not the list
+        for element, element_at in elements:
+            whole = _whole_literal(element)
+            if whole is not None:
+                yield whole[0], element_at + whole[1]
         return
     literal = _STRING_LITERAL_RE.match(text, start)
     if literal is not None and _STRING_CONTINUATION_RE.match(text, literal.end()) is None:
@@ -1407,8 +1444,8 @@ def scan_names(fragment: str, *, declared_cypher: bool = False) -> list[ScannedN
     - **Value** — the ``entity_type`` property against a quoted literal:
       `{entity_type: 'x'}`, `n.entity_type = 'x'`, `<> 'x'`, `IN ['a', 'b']`.
       Only a whole operand is read: a literal that is part of a computed
-      value, or inside quoted text, is skipped. See
-      ``_ENTITY_TYPE_PREDICATE_PATTERN`` for the forms left unread.
+      value is skipped. See ``_ENTITY_TYPE_PREDICATE_PATTERN`` for the forms
+      left unread.
 
     Comments are masked out first (offsets and line numbers preserved), so a
     name written in a `//` or `/* */` comment is not reported: a comment cannot
@@ -1512,15 +1549,14 @@ def _scan(fragment: str, masked: str, dialect: _Dialect) -> list[ScannedName]:
             record(NameKind.LABEL, name, match.start(1))
 
     # Value position — {entity_type: 'x'} / n.entity_type = 'x' / IN ['a', 'b'].
-    # `unquoted` has every quoted span blanked, so a key still legible there is
-    # a key Cypher reads; the operand comes from `masked`, where its literal is.
+    # Read from `masked`, strings intact, as the pattern scanners are: a quoted
+    # argument may be a statement (`apoc.periodic.iterate("...", "SET
+    # n.entity_type = 'x'")`), and skipping quoted text would skip it.
     for heads, list_operand in (
         (_ENTITY_TYPE_MAP_RE.finditer(masked), False),
         (dialect.entity_type_predicate.finditer(masked), True),
     ):
         for head in heads:
-            if not unquoted.startswith("entity_type", head.start()):
-                continue
             for value, value_at in _static_string_values(
                 masked, head.end(), list_operand=list_operand
             ):
