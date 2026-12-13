@@ -29,6 +29,7 @@ from core.models.type_hints import UserUID
 from core.services.intelligence_tier_service import get_user_intelligence_tier
 from core.services.journal import JournalBatchService
 from core.services.journal.journal_batch_service import (
+    INPUT_NOT_OPENED,
     NO_JOURNAL_FOLDERS_MESSAGE,
     JournalFolders,
     JournalFoldersChangedError,
@@ -216,6 +217,10 @@ def create_batch_transcription_api_routes(
                 )
             if held.input is None:
                 return Result.fail(Errors.validation(held.why_no_input, field="input_dir"))
+            # Listed but not searched, its files cannot be looked at: a preview
+            # would count none of them, so it is refused as a run refuses it.
+            if not held.input.searchable():
+                return Result.fail(Errors.validation(INPUT_NOT_OPENED, field="input_dir"))
 
             if preview_only:
                 logger.info(f"User {user_uid} previewing folder transcription")

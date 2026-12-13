@@ -977,6 +977,31 @@ class TestASkipCountsOnlyInTheHeldFolder:
         assert "1 skipped" not in html
         assert "a.mp3 (the input folder changed during the run)" in html
 
+    async def test_an_output_folder_that_appeared_holding_a_link_is_refused_before_any_spend(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        transcriber = ReadingTranscriber()
+        rig = _audio_rig(tmp_path, transcriber)
+        je_out = rig.other_root / "je_out"
+        (rig.owner_root / "je_out").mkdir()
+        made = HeldJournalFolders.je_out
+
+        def _appear_then_make(held: HeldJournalFolders) -> HeldFolder:
+            if not je_out.exists():
+                je_out.mkdir()
+                (je_out / "a.txt").symlink_to(rig.owner_root / "je_out" / "a.txt")
+            return made(held)
+
+        monkeypatch.setattr(HeldJournalFolders, "je_out", _appear_then_make)
+
+        html = await _folder_transcribe_mode(rig, "transcribe_only")
+
+        assert "links: a.txt" in html
+        assert transcriber.received == []
+        assert list((rig.owner_root / "je_out").iterdir()) == []
+        for _ in range(LLMQuota.DAILY_LIMIT):
+            assert llm_quota_allowed(OTHER)
+
     @_NEEDS_PERMISSIONS
     async def test_a_link_in_an_unlistable_output_folder_is_not_a_transcript(
         self, tmp_path: Path

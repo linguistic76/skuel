@@ -259,7 +259,7 @@ def _why_not_written(error: OSError) -> str:
 
 
 _INPUT_NOT_FOUND = "Input folder not found: je_in"
-_INPUT_NOT_OPENED = "Input folder could not be opened: je_in"
+INPUT_NOT_OPENED = "Input folder could not be opened: je_in"
 
 
 class HeldJournalFolders:
@@ -352,7 +352,7 @@ class HeldJournalFolders:
     @property
     def why_no_input(self) -> str:
         """Why ``input`` is ``None``: ``je_in`` is absent, or could not be opened."""
-        return _INPUT_NOT_OPENED if "je_in" in self._unopenable else _INPUT_NOT_FOUND
+        return INPUT_NOT_OPENED if "je_in" in self._unopenable else _INPUT_NOT_FOUND
 
     @property
     def je_raw(self) -> HeldFolder | None:
@@ -396,8 +396,9 @@ class HeldJournalFolders:
     def refusal_before_a_run(self, *, links_checked: bool = False) -> str | None:
         """Why a run must not start — checked before any quota is spent.
 
-        A link a run would follow, an input it cannot read, or a ``je_out`` it
-        cannot make, hold or create a file in; ``None`` when the run may start.
+        A link a run would follow (in a ``je_out`` made or found by this check
+        too), an input it cannot read, or a ``je_out`` it cannot make, hold or
+        create a file in; ``None`` when the run may start.
         ``links_checked``: the caller has just refused on ``links_in_the_way``
         itself, so the folders are not scanned twice.
         """
@@ -407,13 +408,20 @@ class HeldJournalFolders:
         if self.input is None:
             return self.why_no_input
         if not self.input.searchable():
-            return _INPUT_NOT_OPENED
+            return INPUT_NOT_OPENED
         if not self.input.still_in_place():
             return f"No file processed: {INPUT_FOLDER_CHANGED}"
+        # A je_out absent when the folders were held was not scanned: one that
+        # appeared at its name since is scanned now, before any quota is spent.
+        scanned_out = self._held["je_out"] is not None
         try:
             je_out = self.je_out()
         except OSError as e:
             return f"No file processed: {_why_not_written(e)}"
+        if not scanned_out and je_out.listable:
+            links = je_out.links()
+            if links:
+                return links_in_journal_folders_message(links)
         if not je_out.writable():
             return f"No file processed: {OUTPUT_NOT_WRITTEN}"
         return None

@@ -258,6 +258,26 @@ class TestFolderTranscribePathPinning:
         assert response.status_code == 422
         harness.batch.preview.assert_not_called()
 
+    @pytest.mark.skipif(os.geteuid() == 0, reason="the superuser opens any folder")
+    def test_a_preview_of_an_input_folder_that_cannot_be_searched_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        # Listed but not searched, je_in names files the server cannot look at:
+        # an empty preview would say there is nothing to transcribe.
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
+        (tmp_path / "je_in" / "memo.mp3").write_bytes(b"audio")
+        (tmp_path / "je_in").chmod(0o400)
+        try:
+            response = _post_json(
+                harness.client, "/api/journals/folder-transcribe", {"preview_only": True}
+            )
+        finally:
+            (tmp_path / "je_in").chmod(0o755)
+
+        assert response.status_code == 400
+        assert "Input folder could not be opened: je_in" in response.text
+        harness.batch.preview.assert_not_called()
+
 
 class TestFolderTranscribeQuotaGate:
     """Daily LLM quota on the user folder-transcribe door (PR C2)."""
@@ -339,6 +359,34 @@ class TestFolderTranscribeQuotaGate:
         assert response.status_code == 422
         assert "the output folder changed during the run" in response.text
         harness.batch.transcribe_batch.assert_not_awaited()
+        for _ in range(LLMQuota.DAILY_LIMIT):
+            assert llm_quota_allowed(_USER_UID)
+
+    def test_an_output_folder_that_appeared_holding_a_link_spends_nothing(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        # je_out is absent when the folders are held, so the first scan cannot
+        # see it; one that appears at its name holding a link is scanned before
+        # the quota is spent.
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
+        elsewhere = tmp_path.parent / f"{tmp_path.name}-elsewhere.txt"
+        elsewhere.write_text("not this account's")
+        made = HeldJournalFolders.je_out
+
+        def _appear_then_make(held: HeldJournalFolders) -> HeldFolder:
+            if not (tmp_path / "je_out").exists():
+                (tmp_path / "je_out").mkdir()
+                (tmp_path / "je_out" / "a.txt").symlink_to(elsewhere)
+            return made(held)
+
+        monkeypatch.setattr(HeldJournalFolders, "je_out", _appear_then_make)
+
+        response = _post_json(harness.client, "/api/journals/folder-transcribe", {})
+
+        assert response.status_code == 422
+        assert "links: a.txt" in response.text
+        harness.batch.transcribe_batch.assert_not_awaited()
+        assert elsewhere.read_text() == "not this account's"
         for _ in range(LLMQuota.DAILY_LIMIT):
             assert llm_quota_allowed(_USER_UID)
 

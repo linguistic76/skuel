@@ -52,7 +52,7 @@ async def test_an_audio_path_the_os_cannot_name_marks_the_transcription_failed()
     port.transcribe.assert_not_awaited()
     # Marked failed, never left in PROCESSING (which cannot be retried).
     statuses = [call.args[1]["status"] for call in backend.update.await_args_list]
-    assert statuses == ["processing", "failed"]
+    assert statuses == [TranscriptionStatus.PROCESSING.value, TranscriptionStatus.FAILED.value]
 
 
 async def test_an_audio_file_the_server_cannot_read_is_a_system_failure(tmp_path) -> None:
