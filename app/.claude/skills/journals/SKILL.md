@@ -106,8 +106,9 @@ instructions the same way. A follow-up's history is fitted first by `render_foll
    EXPLICIT field list — identity, active goals/tasks/habits with light relevance (progress %,
    overdue/due-today, streaks), current path steps + mastery counts — enforced by a
    recording-context unit test. UserContext supplies the relevance lens; the optional
-   Goals/Tasks/Habits services supply titles. Unwired `context_builder` or a failed build
-   degrades to the plain six-titles digest (the pre-ADR-081 floor). The digest ends with up
+   Goals/Tasks/Habits services supply non-terminal titles (`get_active`). Unwired
+   `context_builder` or a failed build degrades to `render_journal_grounding_fallback`,
+   which applies the same active-status rules before slicing six titles per domain. The digest ends with up
    to 8 vault-synced personal notes (title + 300-char snippet via
    `UserEntryService.get_vault_notes_for_context()`; notes marked `private: true` are
    excluded). Stage 1 receives no context (sparse by design — fidelity requires restraint).

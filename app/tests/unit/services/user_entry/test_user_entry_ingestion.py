@@ -954,3 +954,52 @@ class TestPeriodicUidDerivation:
         request = self._request({"uid": "ue.my-week", "week_of": "2026-W43"}, "weekly")
         assert request.uid == "ue.my-week"
         assert request.metadata["period_key"] == "2026-W43"
+
+    def test_weekly_normalizes_date_datetime_and_iso_date_string(self):
+        """A date-valued ``week_of`` resolves to the same ISO week key the in-app
+        weekly route opens, including across ISO year boundaries."""
+        from datetime import datetime
+
+        from core.utils.period_keys import weekly_period_start
+
+        self._assert_period({"week_of": date(2026, 6, 22)}, "weekly", "2026-W26")
+        self._assert_period({"week_of": datetime(2026, 6, 24, 9, 30)}, "weekly", "2026-W26")
+        self._assert_period({"week_of": "2026-06-22"}, "weekly", "2026-W26")
+        self._assert_period({"week_of": date(2025, 12, 29)}, "weekly", "2026-W01")
+        self._assert_period({"week_of": date(2027, 1, 1)}, "weekly", "2026-W53")
+        assert weekly_period_start(
+            self._request({"week_of": date(2026, 6, 22)}, "weekly").metadata["period_key"]
+        ) == date(2026, 6, 22)
+
+    def test_quarterly_normalizes_date_datetime_and_iso_date_string(self):
+        """A date-valued ``quarter_of`` resolves to the same quarterly key the
+        in-app quarterly route opens."""
+        from datetime import datetime
+
+        from core.utils.period_keys import quarterly_period_start
+
+        self._assert_period({"quarter_of": date(2026, 3, 31)}, "quarterly", "2026-Q1")
+        self._assert_period({"quarter_of": date(2026, 4, 1)}, "quarterly", "2026-Q2")
+        self._assert_period({"quarter_of": date(2026, 7, 1)}, "quarterly", "2026-Q3")
+        self._assert_period({"quarter_of": datetime(2026, 11, 5, 12, 0)}, "quarterly", "2026-Q4")
+        self._assert_period({"quarter_of": "2026-07-01"}, "quarterly", "2026-Q3")
+        assert quarterly_period_start(
+            self._request({"quarter_of": date(2026, 7, 15)}, "quarterly").metadata["period_key"]
+        ) == date(2026, 7, 1)
+
+    def test_daily_datetime_and_quoted_monthly_yearly_dates_normalize(self):
+        from datetime import datetime
+
+        self._assert_period({"date": datetime(2026, 8, 4, 14, 15)}, "daily", "2026-08-04")
+        self._assert_period({"month_of": "2026-08-01"}, "monthly", "2026-08")
+        self._assert_period({"year_of": "2026-01-01"}, "yearly", "2026")
+
+    def test_whitespace_padded_canonical_keys_are_stripped(self):
+        self._assert_period({"week_of": " 2026-W32 "}, "weekly", "2026-W32")
+        self._assert_period({"quarter_of": " 2026-Q3 "}, "quarterly", "2026-Q3")
+        self._assert_period({"month_of": " 2026-08 "}, "monthly", "2026-08")
+        self._assert_period({"date": " 2026-08-04 "}, "daily", "2026-08-04")
+
+    def test_invalid_calendar_date_string_does_not_raise(self):
+        request = self._request({"week_of": "2026-02-30"}, "weekly")
+        assert request.metadata["period_key"] == "2026-02-30"

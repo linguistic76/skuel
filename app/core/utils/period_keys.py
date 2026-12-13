@@ -15,7 +15,7 @@ else — a weekly key handed to the monthly parser, a daily date, a padded or
 unpadded variant (``02026-09``, ``2026-W037``, ``2026-9``), junk — so callers
 degrade to "no period" rather than guess one, and two spellings can never name
 one period (the report cooldown and ``find_by_period`` compare stored tokens
-exactly). The builders are the inverse for the two kinds reports speak.
+exactly). The builders are the inverse for all four period kinds.
 
 Reference date → key is the direction here; a date INSIDE a period → its note's
 URL and label is ``ui/journals/period_links.py``'s.
@@ -87,19 +87,32 @@ def yearly_period_start(period_key: str) -> date | None:
 def weekly_period_key(ref_date: date) -> str:
     """The weekly key of the ISO week containing ``ref_date``."""
     iso_year, iso_week, _ = ref_date.isocalendar()
-    return f"{iso_year}-W{iso_week:02d}"
+    return f"{iso_year:04d}-W{iso_week:02d}"
 
 
 def monthly_period_key(ref_date: date) -> str:
     """The monthly key of the calendar month containing ``ref_date``."""
-    return f"{ref_date.year}-{ref_date.month:02d}"
+    return f"{ref_date.year:04d}-{ref_date.month:02d}"
+
+
+def quarterly_period_key(ref_date: date) -> str:
+    """The quarterly key of the calendar quarter containing ``ref_date``."""
+    quarter = (ref_date.month - 1) // 3 + 1
+    return f"{ref_date.year:04d}-Q{quarter}"
+
+
+def yearly_period_key(ref_date: date) -> str:
+    """The yearly key of the calendar year containing ``ref_date``."""
+    return f"{ref_date.year:04d}"
 
 
 __all__ = [
     "monthly_period_key",
     "monthly_period_start",
+    "quarterly_period_key",
     "quarterly_period_start",
     "weekly_period_key",
     "weekly_period_start",
+    "yearly_period_key",
     "yearly_period_start",
 ]

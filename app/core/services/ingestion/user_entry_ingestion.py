@@ -21,6 +21,7 @@ See: /docs/decisions/ADR-088-submit-and-share.md
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -33,6 +34,12 @@ from core.models.user_entry.user_entry import periodic_note_uid
 from core.models.user_entry.user_entry_request import UserEntryCreateRequest
 from core.ports.user_entry_protocols import UPSERT_UID_TAKEN
 from core.utils.logging import get_logger
+from core.utils.period_keys import (
+    monthly_period_key,
+    quarterly_period_key,
+    weekly_period_key,
+    yearly_period_key,
+)
 from core.utils.result_simplified import ErrorCategory, Errors, Result
 from core.utils.uid_generator import UIDGenerator
 
@@ -228,31 +235,53 @@ def _verify_declared_ownership(data: dict[str, Any], user_uid: UserUID) -> Resul
     return Result.ok(None)
 
 
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _format_period_date(entry_kind: str, ref_date: date) -> str:
+    """Format a calendar date as the canonical period key for ``entry_kind``."""
+    if entry_kind == "weekly":
+        return weekly_period_key(ref_date)
+    if entry_kind == "monthly":
+        return monthly_period_key(ref_date)
+    if entry_kind == "quarterly":
+        return quarterly_period_key(ref_date)
+    if entry_kind == "yearly":
+        return yearly_period_key(ref_date)
+    return ref_date.isoformat()
+
+
 def _period_key(entry_kind: object, data: dict[str, Any]) -> str | None:
     """The period key a periodic note's frontmatter names, or ``None``.
 
     One field per kind — ``date`` (daily), ``week_of`` (weekly), ``month_of``
     (monthly), ``quarter_of`` (quarterly), ``year_of`` (yearly) — normalised to
-    the key form ``ensure_periodic_note`` stamps. PyYAML reads ``date:`` and a
-    bare ``month_of:`` date as ``datetime.date``; ``year_of: 2026`` parses as an
-    int, ``"2026"`` as a str, and a bare-year date as a date — all three name
-    one year. ``None`` when ``entry_kind`` is not a periodic kind or its field
-    is absent or blank.
+    the key form ``ensure_periodic_note`` stamps. A calendar date (YAML
+    ``date``/``datetime`` or quoted ``YYYY-MM-DD`` string) on any kind resolves
+    to that kind's canonical period key (e.g. ``week_of: 2026-06-22`` →
+    ``2026-W26``, ``quarter_of: 2026-07-01`` → ``2026-Q3``); ``year_of: 2026``
+    (int) and ``"2026"`` (str) both name ``2026``. ``None`` when ``entry_kind``
+    is not a periodic kind or its field is absent or blank.
     """
-    field = _PERIOD_FIELDS.get(entry_kind) if isinstance(entry_kind, str) else None
+    if not isinstance(entry_kind, str):
+        return None
+    field = _PERIOD_FIELDS.get(entry_kind)
     raw = None if field is None else data.get(field)
     if raw is None:
         return None
-    if isinstance(raw, (date, datetime)):
-        if entry_kind == "monthly":
-            key = raw.isoformat()[:7]
-        elif entry_kind == "yearly":
-            key = f"{raw.year:04d}"
-        else:
-            key = raw.isoformat()
-    else:
-        key = str(raw).strip() if entry_kind == "yearly" else str(raw)
-    return key if key.strip() else None
+    if isinstance(raw, datetime):
+        return _format_period_date(entry_kind, raw.date())
+    if isinstance(raw, date):
+        return _format_period_date(entry_kind, raw)
+    text = str(raw).strip()
+    if not text:
+        return None
+    if entry_kind != "daily" and _ISO_DATE_RE.fullmatch(text):
+        try:
+            return _format_period_date(entry_kind, date.fromisoformat(text))
+        except ValueError:
+            return text
+    return text
 
 
 def own_entry_uid(

@@ -386,15 +386,16 @@ def create_journals_routes(
         """Load the user behind the per-user AI gate (ADR-043) — ``None`` = denied.
 
         REGISTERED signups resolve to effective CORE even on a FULL system, so
-        they must never reach ``run_discussion``/``run_follow_up``/the upload
-        pipeline — each call spends OpenAI/Deepgram money. Fail-secure: a
-        missing tier or a failed user lookup means the gate cannot be
-        evaluated, so deny rather than allow (mirrors ``askesis_ui.py``).
+        they must never reach ``run_discussion``, ``run_follow_up``, the upload
+        pipeline, or ``stage1``-``stage3`` — each call spends OpenAI/Deepgram
+        money. Fail-secure: a missing tier or a failed user lookup means the
+        gate cannot be evaluated, so deny rather than allow (mirrors
+        ``askesis_ui.py``).
 
         The daily LLM quota is deliberately NOT checked here: this gate runs
         before request validation, and a rejected request must never burn a
-        unit (Codex #800 P2). Each route checks ``llm_quota_allowed``
-        immediately before its money-spending service call instead.
+        unit. Each route checks ``llm_quota_allowed`` immediately before its
+        money-spending service call instead.
 
         Returns the loaded ``User`` so ONE lookup serves both this gate and any
         FOUNDER entitlement check on the same request — callers read
@@ -410,6 +411,21 @@ def create_journals_routes(
         if not get_user_intelligence_tier(intelligence_tier, user_result.value.role).ai_enabled:
             return None
         return user_result.value
+
+    async def _require_ai_founder(user_uid: UserUID) -> FT | None:
+        """Enforce the per-user AI subscription gate and FOUNDER tier in one lookup.
+
+        Returns an ``ErrorFragment`` on denial, or ``None`` when the caller passes
+        both gates.
+        """
+        from ui.journals import ErrorFragment
+
+        gated_user = await _load_ai_gated_user(user_uid)
+        if gated_user is None:
+            return ErrorFragment(AI_SUBSCRIPTION_MESSAGE)
+        if not gated_user.journal_tier.is_founder():
+            return ErrorFragment("Founder workflow is not available for your account.")
+        return None
 
     async def _resolve_founder(user_uid: UserUID) -> bool:
         """THE FOUNDER-tier gate for journals entitlements (fail-closed).
@@ -1610,16 +1626,17 @@ def create_journals_routes(
 
         user_uid = require_authenticated_user(request)
 
-        if not raw_entry or not raw_entry.strip():
-            return ErrorFragment("Please write something before proceeding.")
-
         if journal_service is None:
             return ErrorFragment("Journal AI features are not available (CORE tier).")
 
-        if not await _resolve_founder(user_uid):
-            return ErrorFragment("Founder workflow is not available for your account.")
+        denial = await _require_ai_founder(user_uid)
+        if denial is not None:
+            return denial
 
-        # Daily LLM quota — after validation + founder gate, immediately
+        if not raw_entry or not raw_entry.strip():
+            return ErrorFragment("Please write something before proceeding.")
+
+        # Daily LLM quota — after validation + AI/founder gate, immediately
         # before the paid stage call.
         if not llm_quota_allowed(user_uid):
             return ErrorFragment(LLM_QUOTA_MESSAGE)
@@ -1661,10 +1678,11 @@ def create_journals_routes(
         if journal_service is None:
             return ErrorFragment("Journal AI features are not available (CORE tier).")
 
-        if not await _resolve_founder(user_uid):
-            return ErrorFragment("Founder workflow is not available for your account.")
+        denial = await _require_ai_founder(user_uid)
+        if denial is not None:
+            return denial
 
-        # Daily LLM quota — after the founder gate, immediately before the
+        # Daily LLM quota — after the AI/founder gate, immediately before the
         # paid stage call.
         if not llm_quota_allowed(user_uid):
             return ErrorFragment(LLM_QUOTA_MESSAGE)
@@ -1715,10 +1733,11 @@ def create_journals_routes(
         if journal_service is None:
             return ErrorFragment("Journal AI features are not available (CORE tier).")
 
-        if not await _resolve_founder(user_uid):
-            return ErrorFragment("Founder workflow is not available for your account.")
+        denial = await _require_ai_founder(user_uid)
+        if denial is not None:
+            return denial
 
-        # Daily LLM quota — after the founder gate, immediately before the
+        # Daily LLM quota — after the AI/founder gate, immediately before the
         # paid stage call.
         if not llm_quota_allowed(user_uid):
             return ErrorFragment(LLM_QUOTA_MESSAGE)

@@ -18,13 +18,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from core.constants import PromptInput
+from core.constants import PromptInput, QueryLimit
 from core.models.enums.user_enums import JournalMode
 from core.models.type_hints import UserUID
 from core.services.chat import available_chat_models, resolve_chat_model
 from core.services.dsl.grounding import active_goal_titles as fetch_active_goal_titles
 from core.services.dsl.grounding import goals_as_context
-from core.services.journal.grounding_projection import render_journal_grounding
+from core.services.journal.grounding_projection import (
+    render_journal_grounding,
+    render_journal_grounding_fallback,
+)
 from core.services.journal.instruction_loader import (
     discussion_system_prompt,
     follow_up_system_prompt,
@@ -210,15 +213,7 @@ class JournalService:
         if context is not None:
             return render_journal_grounding(context, goals=goals, tasks=tasks, habits=habits)
 
-        # Fail-soft floor: the pre-ADR-081 six-titles digest.
-        lines: list[str] = []
-        if goals:
-            lines.append("Active goals: " + ", ".join(g.title for g in goals[:6]))
-        if tasks:
-            lines.append("Current tasks: " + ", ".join(t.title for t in tasks[:6]))
-        if habits:
-            lines.append("Active habits: " + ", ".join(h.title for h in habits[:6]))
-        return lines
+        return render_journal_grounding_fallback(goals=goals, tasks=tasks, habits=habits)
 
     async def _build_user_context(self, user_uid: UserUID) -> UserContext | None:
         """Build the canonical UserContext for grounding — ``None`` degrades to the digest.
@@ -240,24 +235,24 @@ class JournalService:
         return result.value
 
     async def _fetch_grounding_goals(self, user_uid: UserUID) -> list[Goal]:
-        """The user's goals for grounding — soft: any failure means no goal line."""
+        """The user's non-terminal goals for grounding — soft: any failure means no goal line."""
         if self._goals is None:
             return []
-        result = await self._goals.get_user_goals(user_uid)
+        result = await self._goals.get_active(user_uid, limit=QueryLimit.MAXIMUM)
         return result.value if result.is_ok and result.value else []
 
     async def _fetch_grounding_tasks(self, user_uid: UserUID) -> list[Task]:
-        """The user's tasks for grounding — soft: any failure means no task line."""
+        """The user's non-terminal tasks for grounding — soft: any failure means no task line."""
         if self._tasks is None:
             return []
-        result = await self._tasks.get_user_tasks(user_uid)
+        result = await self._tasks.get_active(user_uid, limit=QueryLimit.MAXIMUM)
         return result.value if result.is_ok and result.value else []
 
     async def _fetch_grounding_habits(self, user_uid: UserUID) -> list[Habit]:
-        """The user's habits for grounding — soft: any failure means no habit line."""
+        """The user's non-terminal habits for grounding — soft: any failure means no habit line."""
         if self._habits is None:
             return []
-        result = await self._habits.get_user_habits(user_uid)
+        result = await self._habits.get_active(user_uid, limit=QueryLimit.MAXIMUM)
         return result.value if result.is_ok and result.value else []
 
     # ------------------------------------------------------------------
