@@ -29,7 +29,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from starlette.exceptions import HTTPException
 
-from core.services.journal import JournalBatchService, JournalFolders
+from core.services.journal import JournalBatchService
 from core.utils.result_simplified import Errors, Result
 from tests.fixtures.csrf import attach_csrf
 from tests.helpers.route_collector import RegisteredHandlers, route_collector
@@ -737,7 +737,9 @@ def _exemplars(service: JournalBatchService, tmp_path: Path) -> list[tuple[str, 
     """The owner's example pairs, read through the folders held as a request holds them."""
     from tests.helpers.journal_folders import JOURNAL_OWNER
 
-    with service.hold(JournalFolders(root=tmp_path, owner=JOURNAL_OWNER)) as held:
+    folders = service.folders_for(JOURNAL_OWNER)
+    assert folders is not None
+    with service.hold(folders) as held:
         pairs: list[tuple[str, str]] = service._load_exemplars(held)
         return pairs
 

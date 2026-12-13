@@ -256,6 +256,10 @@ fields were removed — they had no readers):
   (`core/utils/vault_roots.py`), on every lookup; boot refuses `VAULT_ROOT` overlapping
   `SKUEL_USER_VAULTS_ROOT` except exactly `{SKUEL_USER_VAULTS_ROOT}/{owner_uid}`. A
   refused root answers as a missing one (ADR-070 Decision 5, amendment 2026-12-12).
+  The lookup names the directory it admitted (`VaultRegistry.admit` → `AdmittedRoot`, the
+  device and inode its checks judged): a holder holds the root only as that directory
+  (`HeldFolder.open(identity=)`) and compares identities at each place check — never a
+  path alone.
 
 ---
 

@@ -4,7 +4,7 @@ created: 2026-03-20
 status: current
 category: architecture
 tags: [deepgram, transcription, audio, batch, configuration]
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # Audio Transcription Architecture
@@ -213,7 +213,10 @@ BatchTranscriptionService.transcribe_batch()
 `HeldFolder`s (`core/utils/held_folder.py`) — directories opened once — and every
 list, audio read and transcript write goes through them, never through a path. Each
 audio file is read through the held input folder and reaches the port as bytes, so
-no file can be swapped between the check and the read; a file whose folder was moved
+no file can be swapped between the check and the read; the read runs in a worker
+thread through the worker's own copy of the folder's descriptor
+(`HeldFolder.read_bytes_in_thread`), so a batch cancelled mid-read, whose folders close
+without waiting for the thread, never has the worker open through a reused descriptor; a file whose folder was moved
 or replaced during the batch is counted as failed ("the input folder changed during
 the run", "the output folder changed during the run"). The user door holds the
 caller's folders after reading the request body, without following any link, and a

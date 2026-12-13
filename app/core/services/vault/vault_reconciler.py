@@ -55,7 +55,12 @@ from core.services.ingestion.config import collect_files
 from core.services.ingestion.detector import is_non_entity_note
 from core.services.ingestion.ingestion_tracker import IngestionDecision, IngestionTracker
 from core.services.ingestion.types import IncrementalStats, IngestionStats, TrackerProjection
-from core.services.vault.vault_descriptor import VaultDescriptor, VaultKind, VaultRegistry
+from core.services.vault.vault_descriptor import (
+    AdmittedRoot,
+    VaultDescriptor,
+    VaultKind,
+    VaultRegistry,
+)
 from core.utils.exception_types import FILE_IO_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.path_display import display_path, strip_root_prefix
@@ -228,19 +233,6 @@ def _find_line_by_hash(content: str, target_hash: str, claimed: set[int]) -> int
     return None
 
 
-# A directory's device and inode: what tells two directories at one path apart.
-DirectoryIdentity = tuple[int, int]
-
-
-def _directory_identity(directory: Path) -> DirectoryIdentity | None:
-    """The device and inode of ``directory``, or ``None`` when it cannot be read."""
-    try:
-        status = directory.stat()
-    except OSError:
-        return None
-    return (status.st_dev, status.st_ino)
-
-
 class VaultReconciler:
     """Bidirectional vault sync orchestrator (ADR-070).
 
@@ -327,11 +319,10 @@ class VaultReconciler:
            Tasks facade and the stamp cleared only when that write lands
            (R4 rule 1). Skipped entirely over an incomplete inbound pass.
         """
-        descriptor_result = self._registry.resolve(kind, user_uid)
-        if descriptor_result.is_error:
-            return Result.fail(descriptor_result)
-        descriptor = descriptor_result.value
-        admitted = _directory_identity(descriptor.allowlist.governed_root)
+        admission = self._registry.admit(kind, user_uid)
+        if admission.is_error:
+            return Result.fail(admission)
+        descriptor, admitted = admission.value.descriptor, admission.value.root
         zone_result = await self._vault_zone(descriptor)
         if zone_result.is_error:
             return Result.fail(zone_result)
@@ -352,11 +343,11 @@ class VaultReconciler:
         return await self._user_service.get_user_zone(descriptor.owner_uid)
 
     async def _sync_in_zone(
-        self, descriptor: VaultDescriptor, *, force: bool, admitted: DirectoryIdentity | None
+        self, descriptor: VaultDescriptor, *, force: bool, admitted: AdmittedRoot
     ) -> Result[VaultSyncStats]:
         """:meth:`sync` for a resolved vault, run in the vault's zone.
 
-        ``admitted`` is the root directory's identity when the lookup admitted it.
+        ``admitted`` is the root as the lookup admitted it.
         """
         owner = descriptor.owner_uid
 
@@ -505,11 +496,10 @@ class VaultReconciler:
         the last refresh — read-only against server-local files, like every
         other preview.
         """
-        descriptor_result = self._registry.resolve(kind, user_uid)
-        if descriptor_result.is_error:
-            return Result.fail(descriptor_result)
-        descriptor = descriptor_result.value
-        admitted = _directory_identity(descriptor.allowlist.governed_root)
+        admission = self._registry.admit(kind, user_uid)
+        if admission.is_error:
+            return Result.fail(admission)
+        descriptor, admitted = admission.value.descriptor, admission.value.root
 
         # Same per-root lock as sync(): a preview racing a live sync would
         # compare against a half-updated tracker state and report noise.
@@ -662,32 +652,31 @@ class VaultReconciler:
                 )
             )
 
-    def _still_served(
-        self, descriptor: VaultDescriptor, admitted: DirectoryIdentity | None
-    ) -> Result[None]:
+    def _still_served(self, descriptor: VaultDescriptor, admitted: AdmittedRoot) -> Result[None]:
         """Whether the registry still serves ``descriptor``'s vault, in the same place.
 
-        ``VaultRegistry.resolve`` admitted the root when the operation began; a
+        ``VaultRegistry.admit`` admitted the root when the operation began; a
         sync or preview then waits (the per-root lock, the consent read) before
         it reads the vault, and a root can move meanwhile. Asked again just
-        before the first read, the same lookup answers the same refusal — and
-        an answer naming another directory than the one this descriptor's wall
-        was built for (``allowlist.governed_root``, resolved when it was built —
-        a re-pointed family root holding this uid too, a family directory
-        swapped for a link) is refused as well: the operation holds this root's
-        lock and descriptor, and must not read either directory under them. So
-        is the same path holding another directory than the one admitted
-        (``admitted``, its device and inode then — a volume unmounted from it);
-        a root absent when admitted may since have been created.
+        before the first read (``VaultRegistry.admitted_root``), the same
+        lookup answers the same refusal — and an answer naming another
+        directory than the one this descriptor's wall was built for
+        (``allowlist.governed_root``, resolved when it was built — a re-pointed
+        family root holding this uid too, a family directory swapped for a
+        link) is refused as well: the operation holds this root's lock and
+        descriptor, and must not read either directory under them. So is the
+        same path holding another directory than the one the admission checked
+        (``admitted.identity`` — a volume unmounted from it, a directory put in
+        its place); a root absent when admitted may since have been created.
         """
-        again = self._registry.resolve(descriptor.kind, descriptor.owner_uid)
-        if again.is_error:
-            return Result.fail(again)
-        moved = again.value.root.resolve() != descriptor.allowlist.governed_root
+        again = self._registry.admitted_root(descriptor.kind, descriptor.owner_uid)
+        moved = again is None or again.path != descriptor.allowlist.governed_root
         # Nothing there when admitted (a mirror its first pull creates) has no
         # directory to be swapped out; one that was there must still be it.
-        replaced = admitted is not None and (
-            _directory_identity(descriptor.allowlist.governed_root) != admitted
+        replaced = (
+            again is not None
+            and admitted.identity is not None
+            and again.identity != admitted.identity
         )
         if moved or replaced:
             resource = "content vault" if descriptor.kind is VaultKind.CONTENT else "personal vault"

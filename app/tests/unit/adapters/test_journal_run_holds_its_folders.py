@@ -742,11 +742,16 @@ class TestTheHeldRootIsTheAdmittedOne:
             follow_links: bool = False,
             search_only: bool = False,
             admitted: Callable[[], bool] | None = None,
+            identity: tuple[int, int] | None = None,
         ) -> HeldFolder:
             if Path(path) == root:
                 raise OSError(errno.EMFILE, "Too many open files", str(path))
             return opening(
-                path, follow_links=follow_links, search_only=search_only, admitted=admitted
+                path,
+                follow_links=follow_links,
+                search_only=search_only,
+                admitted=admitted,
+                identity=identity,
             )
 
         monkeypatch.setattr(HeldFolder, "open", _no_descriptor_left)
@@ -803,11 +808,16 @@ class TestTheHeldRootIsTheAdmittedOne:
             follow_links: bool = False,
             search_only: bool = False,
             admitted: Callable[[], bool] | None = None,
+            identity: tuple[int, int] | None = None,
         ) -> HeldFolder:
             if Path(path) == root:
                 raise OSError(errno.EIO, "Input/output error", str(path))
             return opening(
-                path, follow_links=follow_links, search_only=search_only, admitted=admitted
+                path,
+                follow_links=follow_links,
+                search_only=search_only,
+                admitted=admitted,
+                identity=identity,
             )
 
         monkeypatch.setattr(HeldFolder, "open", _io_error)
@@ -854,12 +864,11 @@ class TestTheHeldRootIsTheAdmittedOne:
         folders = service.folders_for(OTHER)
         assert folders is not None
         _swap_for_link(roots.other, roots.owner)
-        admitted = folders.root
 
-        def _admits_the_old_path(_user_uid: UserUID) -> Path:
-            return admitted
+        def _admits_the_old_path(_folders: JournalFolders) -> bool:
+            return True
 
-        monkeypatch.setattr(service, "_admitted_root", _admits_the_old_path)
+        monkeypatch.setattr(service, "_still_admits", _admits_the_old_path)
 
         with pytest.raises(JournalFoldersChangedError), service.hold(folders):
             pytest.fail("the request held the root a link pointed at")

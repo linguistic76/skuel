@@ -405,11 +405,16 @@ class TestFolderTranscribeQuotaGate:
             follow_links: bool = False,
             search_only: bool = False,
             admitted: Callable[[], bool] | None = None,
+            identity: tuple[int, int] | None = None,
         ) -> HeldFolder:
             if Path(path) == root:
                 raise OSError(errno.EMFILE, "Too many open files", str(path))
             return opening(
-                path, follow_links=follow_links, search_only=search_only, admitted=admitted
+                path,
+                follow_links=follow_links,
+                search_only=search_only,
+                admitted=admitted,
+                identity=identity,
             )
 
         monkeypatch.setattr(HeldFolder, "open", _no_descriptor_left)
