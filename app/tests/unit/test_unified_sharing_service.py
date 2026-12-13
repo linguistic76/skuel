@@ -315,10 +315,16 @@ async def test_share_not_owner(mock_backend, sharing_service):
         ("completed", "entry_report", True),
         ("processing", "entry_report", False),
         ("active", "activity_report", False),
-        # A stored value no enum member spells takes the last rule.
+        # A stored type no enum member spells takes the last rule.
         ("completed", "not_a_type", True),
         ("active", "not_a_type", False),
+        # A stored status no member spells: refused where the rule names the
+        # statuses it admits, admitted where it names only the one it refuses
+        # (curriculum) or reads none (a UserEntry).
         ("not_a_status", "task", False),
+        ("not_a_status", "entry_report", False),
+        ("not_a_status", "path_step", True),
+        ("not_a_status", "user_entry", True),
     ],
 )
 def test_check_shareable_reads_stored_values_against_the_enums(

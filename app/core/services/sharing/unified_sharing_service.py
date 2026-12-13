@@ -665,8 +665,11 @@ class UnifiedSharingService:
         curriculum unless archived; everything else when completed.
 
         ``status`` and ``entity_type`` are the stored values as read, compared
-        with ``EntityStatus`` / ``EntityType`` members: a type no member spells
-        takes the last rule, and a status no member spells satisfies none.
+        with ``EntityStatus`` / ``EntityType`` members. A type no member spells
+        takes the last rule. A status no member spells is refused where the
+        rule names the statuses it admits (an activity, the last rule) and
+        admitted where it names only the one it refuses (curriculum) or reads
+        none (a UserEntry).
         """
         if entity_type in _USER_ENTRY_TYPES:
             # Any status shares (R2) — only the privacy rules refuse.
