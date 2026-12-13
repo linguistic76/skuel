@@ -1,6 +1,6 @@
 ---
 title: "LP intelligence: two backend methods that were never built"
-updated: 2026-11-01
+updated: 2026-12-13
 status: "ruled build, not now"
 registered: 2026-08-20
 ruled: 2026-08-20
@@ -67,7 +67,7 @@ partial and conditional, and the gap is precisely nameable.**
 ZPD never names a LearningPath:
 
 - Every `ZPDAction` from `_build_recommended_actions` is Ku-keyed
-  (`entity_type="path_step"`, `ku_uid` set; three types: learn / reinforce /
+  (`entity_type=EntityType.PATH_STEP`, `ku_uid` set; three types: learn / reinforce /
   unblock). Nothing ranks or recommends an LP as a unit.
 - `ZPDAssessment.engaged_paths` (LP UIDs partially traversed) is descriptive
   input; no consumer outside the ZPD files reads it at all.
