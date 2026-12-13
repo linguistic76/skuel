@@ -432,6 +432,30 @@ class TestTheDownloadHead:
         assert response.body == b""
         assert opened and opened[0].closed
 
+    @pytest.mark.parametrize(
+        ("failure", "is_a_miss"),
+        [(errno.ENOENT, True), (errno.ELOOP, True), (errno.EMFILE, False), (errno.EIO, False)],
+    )
+    def test_only_a_miss_is_not_found(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch, failure: int, is_a_miss: bool
+    ) -> None:
+        # A file that is not there (or is a link) is the one 404; the server's
+        # own failure is raised to its error handler, not passed off as a miss.
+        (rig.other_root / "je_out").mkdir()
+        (rig.other_root / "je_out" / "memo_out.md").write_text("ana's output")
+
+        def _fails(folder: HeldFolder, name: str) -> BinaryIO:
+            raise OSError(failure, os.strerror(failure), name)
+
+        monkeypatch.setattr(HeldFolder, "open_bytes", _fails)
+
+        if is_a_miss:
+            assert _download(rig, OTHER, "memo_out.md").status_code == 404
+        else:
+            with pytest.raises(OSError) as raised:
+                _download(rig, OTHER, "memo_out.md")
+            assert raised.value.errno == failure
+
     def test_a_download_named_outside_ascii_is_served(self, rig: Rig) -> None:
         (rig.other_root / "je_out").mkdir()
         (rig.other_root / "je_out" / "会议_out.md").write_text("ana's output")
@@ -958,6 +982,27 @@ class TestNothingIsPaidForAnUndeliverableTranscript:
         # Refused before its recording was loaded, not only before the call.
         assert read == ["a.mp3"]
 
+    async def test_a_recording_whose_folder_moved_during_its_read_is_not_sent(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        transcriber = ReadingTranscriber()
+        rig = _audio_rig(tmp_path, transcriber)
+        (rig.other_root / "je_in" / "b.mp3").unlink()
+        reading = HeldFolder.read_bytes
+
+        def _read_then_move(folder: HeldFolder, name: str) -> bytes:
+            data = reading(folder, name)
+            (rig.other_root / "je_in").rename(rig.other_root / "je_in_moved")
+            return data
+
+        monkeypatch.setattr(HeldFolder, "read_bytes", _read_then_move)
+
+        html = await _folder_transcribe_mode(rig, "transcribe_only")
+
+        assert transcriber.received == []
+        assert "a.mp3 (the input folder changed during the run)" in html
+        assert not (rig.other_root / "je_out" / "a.txt").exists()
+
     @_NEEDS_PERMISSIONS
     async def test_a_recording_whose_transcript_is_read_only_is_never_loaded(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1304,6 +1349,30 @@ class TestTheStagedWrite:
         finally:
             target.chmod(0o644)
 
+        assert target.read_text() == "kept as written"
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["memo_out.md"]
+
+    def test_an_output_that_cannot_be_looked_at_is_not_replaced(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A stale mount answers the look with ESTALE: the entry may be a
+        # read-only file, so it is not taken for an absent one.
+        target = tmp_path / "memo_out.md"
+        target.write_text("kept as written")
+        looking = os.stat
+
+        def _stale(path: str | int | Path, *args: object, **kwargs: object) -> os.stat_result:
+            if path == "memo_out.md":
+                raise OSError(errno.ESTALE, "Stale file handle", path)
+            return looking(path, *args, **kwargs)  # type: ignore[arg-type]
+
+        with HeldFolder.open(tmp_path) as folder:
+            monkeypatch.setattr(os, "stat", _stale)
+            with pytest.raises(OSError) as raised:
+                folder.replace_text("memo_out.md", "second draft")
+            monkeypatch.undo()
+
+        assert raised.value.errno == errno.ESTALE
         assert target.read_text() == "kept as written"
         assert sorted(p.name for p in tmp_path.iterdir()) == ["memo_out.md"]
 

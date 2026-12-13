@@ -266,6 +266,19 @@ _INPUT_NOT_FOUND = "Input folder not found: je_in"
 _FOLDER_UNAVAILABLE_ERRNOS = frozenset(
     {errno.ENOENT, errno.ENOTDIR, errno.ELOOP, errno.EACCES, errno.EPERM}
 )
+
+
+def _is_the_folders_answer(error: OSError) -> bool:
+    """Whether ``error`` is the folder's own answer, not a failure of the server's.
+
+    A folder or file that is gone, moved, a link, not what was asked for, shut
+    to the server or on a read-only disk answers so; an error SKUEL raises
+    itself (a folder changed, a name that is not a file) carries no errno. No
+    descriptor left, a full disk or an I/O error is the server's.
+    """
+    return error.errno is None or error.errno in _FOLDER_UNAVAILABLE_ERRNOS | {errno.EROFS}
+
+
 INPUT_NOT_OPENED = "Input folder could not be opened: je_in"
 
 
@@ -407,7 +420,8 @@ class HeldJournalFolders:
 
         A link a run would follow (in a ``je_out`` made or found by this check
         too), an input it cannot read, or a ``je_out`` it cannot make, hold or
-        create a file in; ``None`` when the run may start.
+        create a file in; ``OSError`` for a failure of the server's own (no
+        descriptor left, a full disk) on the way; ``None`` when the run may start.
         ``links_checked``: the caller has just refused on ``links_in_the_way``
         itself, so the folders are not scanned twice.
         """
@@ -426,6 +440,8 @@ class HeldJournalFolders:
         try:
             je_out = self.je_out()
         except OSError as e:
+            if not _is_the_folders_answer(e):
+                raise
             return f"No file processed: {_why_not_written(e)}"
         if not scanned_out and je_out.listable:
             links = je_out.links()
@@ -612,8 +628,12 @@ class JournalBatchService:
                 if je_out is None or not je_out.still_in_place():
                     return None
                 return je_out.open_bytes(filename)
-        except OSError:
-            return None
+        except OSError as e:
+            # A miss is one answer whatever its cause; the server's own failure
+            # is raised, never passed off as a missing file.
+            if _is_the_folders_answer(e):
+                return None
+            raise
 
     # ------------------------------------------------------------------
     # Availability (tier preflights)

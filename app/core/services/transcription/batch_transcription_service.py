@@ -400,6 +400,10 @@ class BatchTranscriptionService:
                     audio = await asyncio.to_thread(input_dir.read_bytes, file_name)
                 except FILE_IO_EXCEPTIONS:
                     return self._failed(file_name, AUDIO_NOT_READ)
+                # Moved during the read: the recording is no longer one the
+                # account's folder holds, so it is not sent.
+                if not input_dir.still_in_place():
+                    return self._failed(file_name, INPUT_FOLDER_CHANGED)
 
                 refusal = self._why_not_deliverable(output_dir, txt_name)
                 if refusal is not None:

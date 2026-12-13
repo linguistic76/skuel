@@ -421,6 +421,34 @@ class TestFolderTranscribeQuotaGate:
         for _ in range(LLMQuota.DAILY_LIMIT):
             assert llm_quota_allowed(_USER_UID)
 
+    @pytest.mark.parametrize(
+        ("failure", "status"), [(errno.ENOSPC, 500), (errno.EMFILE, 500), (errno.EROFS, 422)]
+    )
+    def test_a_je_out_the_run_cannot_make_spends_nothing(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, failure: int, status: int
+    ) -> None:
+        # A read-only disk is the folder's answer (422); a full disk or no
+        # descriptor left is the server's failure (500). Neither spends quota.
+        harness = _make_harness(monkeypatch, tmp_path, role=UserRole.MEMBER)
+        opening = HeldFolder.open_child
+
+        def _cannot_make(
+            folder: HeldFolder, name: str, *, create: bool = False, search_only: bool = False
+        ) -> HeldFolder:
+            if name == "je_out" and create:
+                raise OSError(failure, os.strerror(failure), name)
+            return opening(folder, name, create=create, search_only=search_only)
+
+        monkeypatch.setattr(HeldFolder, "open_child", _cannot_make)
+
+        response = _post_json(harness.client, "/api/journals/folder-transcribe", {})
+
+        assert response.status_code == status
+        harness.batch.transcribe_batch.assert_not_awaited()
+        assert not (tmp_path / "je_out").exists()
+        for _ in range(LLMQuota.DAILY_LIMIT):
+            assert llm_quota_allowed(_USER_UID)
+
     def test_a_run_scans_the_folders_for_links_once(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:

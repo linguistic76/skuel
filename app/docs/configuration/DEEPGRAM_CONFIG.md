@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # Deepgram Configuration Guide
@@ -182,7 +182,7 @@ take `DeepgramConfig` field names per call. Change them in
 When intelligence features are enabled, the raw response is in `TranscriptionResult.raw_response`:
 
 ```python
-result = await adapter.transcribe("file.mp3")
+result = await adapter.transcribe(audio, "file.mp3")
 raw = result.value.raw_response
 
 # Topics (when intelligence.topics = true)

@@ -310,10 +310,16 @@ class HeldFolder:
 
         The staging name is short and independent of ``name``, so any name that
         fits the folder fits the staging file too. A read-only file at ``name``
-        is left as it is (``PermissionError``). ``OSError`` when the write fails.
+        is left as it is (``PermissionError``). ``OSError`` when the write fails,
+        or when the entry at ``name`` cannot be looked at.
         """
         _plain_name(name)
-        old = self._entry(name, follow=False)
+        # Only an absent name is no file: an entry that cannot be looked at may
+        # be a read-only file, so the write stops there.
+        try:
+            old: os.stat_result | None = os.stat(name, dir_fd=self._fd, follow_symlinks=False)
+        except FileNotFoundError:
+            old = None
         if old is not None and stat.S_ISREG(old.st_mode) and not self.can_replace(name):
             raise PermissionError(errno.EACCES, "the file at this name is read-only", name)
         mode = (
