@@ -250,8 +250,8 @@ class _KnowledgeContextMixin:
     ) -> Result[list[Neo4jProperties]]:
         """Find activity entities connected to a KU via graph relationships.
 
-        ``exclude_statuses`` leaves out the activities in those statuses. A node
-        storing no status reads as its type's default and is kept.
+        ``exclude_statuses`` leaves out the activities in those statuses; a node
+        storing no status is kept, as the active read keeps it (``build_active_query``).
 
         Every value interpolated into the query text is enum-derived: the sort
         key and the node label are enum members, and a relationship type passed
@@ -281,7 +281,7 @@ class _KnowledgeContextMixin:
                 conditions.append(condition_fragment)
                 params.update(filter_params)
         if exclude_statuses:
-            conditions.append("NOT coalesce(n.status, '') IN $exclude_statuses")
+            conditions.append("(n.status IS NULL OR NOT n.status IN $exclude_statuses)")
             params["exclude_statuses"] = list(exclude_statuses)
 
         where_clause = " AND ".join(conditions)

@@ -442,10 +442,9 @@ def build_user_activity_query(
         ]
         where_clauses.append("(" + " OR ".join(field_ranges) + ")")
 
-    # Status filtering (if provided). A node storing no status reads as its type's
-    # default status, which is never one a caller leaves out: it is kept.
+    # Status filtering (if provided)
     if exclude_statuses:
-        where_clauses.append("NOT coalesce(n.status, '') IN $exclude_statuses")
+        where_clauses.append("NOT n.status IN $exclude_statuses")
 
     where_clause = " AND ".join(where_clauses)
 

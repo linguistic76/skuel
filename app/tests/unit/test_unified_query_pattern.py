@@ -40,8 +40,7 @@ class TestUnifiedQueryPattern:
         # datetime strings (which bare date() throws on, #766), and temporal types.
         assert "date(left(toString(n.due_date), 10)) >= date($start_date)" in query
         assert "date(left(toString(n.due_date), 10)) <= date($end_date)" in query
-        # a node storing no status is kept: it reads as its type's default
-        assert "NOT coalesce(n.status, '') IN $exclude_statuses" in query
+        assert "NOT n.status IN $exclude_statuses" in query
         assert "RETURN n" in query
         assert "ORDER BY datetime(n.created_at) DESC" in query
         assert "LIMIT $limit" in query
@@ -140,7 +139,7 @@ class TestUnifiedQueryPattern:
             " AND date(left(toString(n.scheduled_date), 10)) <= date($end_date)))" in query
         )
         assert "WHERE n.user_uid = $user_uid AND ((" in query
-        assert ")) AND NOT coalesce(n.status, '') IN $exclude_statuses" in query
+        assert ")) AND NOT n.status IN $exclude_statuses" in query
 
         # Date VALUES stay driver parameters (CYP003)
         assert "2026-08" not in query
