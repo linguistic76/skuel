@@ -215,8 +215,11 @@ class ActivityFormConfig[E: ActivityEntity, C: BaseModel, U: BaseModel, I]:
             selection's title comes from (``title_read``). Empty for a domain whose
             forms have no picker.
         stored_picks: (entity) -> the uid each edit-form picker starts from, read off
-            the entity's edges (a picker field is graph-native, not a property). None
-            for a domain whose edit form has no picker.
+            the entity's edges (a picker field is graph-native, not a property); a
+            field's ``None`` is a read that found no edge. A read that fails is a
+            failed ``Result`` — the page refuses instead of rendering an empty picker,
+            which the next submit would post as an explicit clear. None for a domain
+            whose edit form has no picker.
     """
 
     create_request: type[C]
@@ -228,7 +231,7 @@ class ActivityFormConfig[E: ActivityEntity, C: BaseModel, U: BaseModel, I]:
     create_form: Callable[[FormFill], FT]
     edit_form: Callable[[E, FormFill], FT]
     picker_titles: Mapping[str, TitleRead] = field(default_factory=dict)
-    stored_picks: Callable[[E], Awaitable[Mapping[str, str | None]]] | None = None
+    stored_picks: Callable[[E], Awaitable[Result[Mapping[str, str | None]]]] | None = None
 
 
 @dataclass(frozen=True)
@@ -544,21 +547,11 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
                 picked[name] = PickedEntity(uid, await read_title(uid, user_uid))
         return picked
 
-    async def _posted_fill(
-        request: Request, schema: type[BaseModel], user_uid: UserUID, entity: E | None = None
-    ) -> FormFill:
-        """What a refused submit posted: its values and its pickers' selections.
-
-        On an edit (``entity``), a picker the body did not name keeps the selection the
-        entity's edge holds — only a picker posted blank renders empty, since an empty
-        picker posts an explicit clear on the next submit.
-        """
-        values = await posted_form_values(request, schema)
-        uids: Mapping[str, str | None] = values
-        unposted = any(name not in values for name in forms.picker_titles)
-        if entity is not None and forms.stored_picks is not None and unposted:
-            uids = {**await forms.stored_picks(entity), **values}
-        return FormFill(values=values, picked=await _picked(uids, user_uid))
+    async def _stored_picks(entity: E) -> Result[Mapping[str, str | None]]:
+        """The uid each edit-form picker starts from — none for a picker-less domain."""
+        if forms.stored_picks is None:
+            return Result.ok({})
+        return await forms.stored_picks(entity)
 
     def _missing_uid(request: Request) -> HtmlDocument:
         return render_activity_sidebar_error(
@@ -589,7 +582,8 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
         user_uid = require_authenticated_user(request)
 
         async def refused(error: ErrorContext) -> HtmlDocument:
-            fill = await _posted_fill(request, forms.create_request, user_uid)
+            values = await posted_form_values(request, forms.create_request)
+            fill = FormFill(values=values, picked=await _picked(values, user_uid))
             return _form_page(request, new_heading, forms.create_form(fill), error.display_message)
 
         parsed = await parse_form_body(request, forms.create_request)
@@ -619,8 +613,10 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
             return _refuse_owned(request, owned.expect_error())
         entity = owned.value
 
-        stored = await forms.stored_picks(entity) if forms.stored_picks is not None else {}
-        fill = FormFill(picked=await _picked(stored, user_uid))
+        stored = await _stored_picks(entity)
+        if stored.is_error:
+            return _refuse_owned(request, stored.expect_error())
+        fill = FormFill(picked=await _picked(stored.value, user_uid))
         return _form_page(request, f"Edit: {entity.title}", forms.edit_form(entity, fill), None)
 
     @rt(f"/{domain}/edit", methods=["POST"])
@@ -639,8 +635,18 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
             return _refuse_owned(request, owned.expect_error())
         entity = owned.value
 
-        async def refused(error: ErrorContext) -> HtmlDocument:
-            fill = await _posted_fill(request, forms.update_request, user_uid, entity)
+        async def refused(error: ErrorContext) -> HtmlDocument | FtResponse:
+            values = await posted_form_values(request, forms.update_request)
+            # A picker the body did not name keeps the selection the entity's edge
+            # holds — only a picker posted blank renders empty, since an empty picker
+            # posts an explicit clear on the next submit.
+            uids: Mapping[str, str | None] = values
+            if any(name not in values for name in forms.picker_titles):
+                stored = await _stored_picks(entity)
+                if stored.is_error:
+                    return _refuse_owned(request, stored.expect_error())
+                uids = {**stored.value, **values}
+            fill = FormFill(values=values, picked=await _picked(uids, user_uid))
             return _form_page(
                 request,
                 f"Edit: {entity.title}",

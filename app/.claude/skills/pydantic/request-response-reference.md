@@ -321,7 +321,8 @@ async def create_submit(request: Request) -> HtmlDocument | RedirectResponse:
 
     async def refused(error: ErrorContext) -> HtmlDocument:
         # UI route: the form again under a banner (served as 200), holding what was posted
-        fill = await _posted_fill(request, forms.create_request, user_uid)
+        values = await posted_form_values(request, forms.create_request)
+        fill = FormFill(values=values, picked=await _picked(values, user_uid))
         return _form_page(request, new_heading, forms.create_form(fill), error.display_message)
 
     parsed = await parse_form_body(request, forms.create_request)

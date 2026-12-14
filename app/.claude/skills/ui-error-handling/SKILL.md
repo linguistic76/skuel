@@ -157,7 +157,8 @@ validation layer. Shared body readers live in `adapters/inbound/form_helpers.py`
 # adapters/inbound/activity_ui_factory.py — the create POST of all six Activity Domains
 # (`forms` is the domain's ActivityFormConfig: create_request=TaskCreateRequest, ...)
 async def refused(error: ErrorContext) -> HtmlDocument:
-    fill = await _posted_fill(request, forms.create_request, user_uid)
+    values = await posted_form_values(request, forms.create_request)
+    fill = FormFill(values=values, picked=await _picked(values, user_uid))
     return _form_page(request, new_heading, forms.create_form(fill), error.display_message)
 
 parsed = await parse_form_body(request, forms.create_request)

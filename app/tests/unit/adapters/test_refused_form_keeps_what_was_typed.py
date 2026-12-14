@@ -333,6 +333,43 @@ def test_a_refused_edit_keeps_the_stored_pick_of_a_picker_the_body_did_not_name(
     assert _picker(html, "milestone_celebration_for_goal") == ("", "")
 
 
+def test_an_edit_page_that_cannot_read_its_stored_picks_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed edge read is not "no edge": an empty picker would post an explicit clear
+    on save, so the page answers the fault instead of a form."""
+    rig = _Rig("events", monkeypatch)
+    rig.service.get_reinforced_habit.return_value = Result.fail(
+        Errors.database("get_reinforced_habit", "connection reset")
+    )
+
+    response = rig.client.get("/events/edit?uid=event_x")
+
+    assert response.status_code == 503
+    assert "Could not load event" in response.text
+    assert "<form" not in response.text
+
+
+def test_a_refused_partial_edit_that_cannot_read_its_stored_picks_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The same on the retry render: the body names no habit, the edge cannot be read,
+    and no form with an empty habit picker is handed back."""
+    rig = _Rig("events", monkeypatch)
+    rig.service.get_reinforced_habit.return_value = Result.fail(
+        Errors.database("get_reinforced_habit", "connection reset")
+    )
+    token = mint_token()
+    rig.client.cookies.set(CSRF_COOKIE_NAME, token)
+
+    response = rig.client.post(
+        "/events/edit?uid=event_x", data={"title": _TYPED}, headers={CSRF_HEADER_NAME: token}
+    )
+
+    assert response.status_code == 503
+    assert "<form" not in response.text
+
+
 def test_a_refused_edit_keeps_an_unchecked_box_unchecked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
