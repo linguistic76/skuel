@@ -18,16 +18,11 @@ Usage::
 
 
     @dataclass(frozen=True)
-    class TaskUpdateIntent:
+    class TaskUpdateIntent(UpdateIntent):  # core/models/update_contracts.py
         title: str | Unset | None = UNSET
         status: str | Unset | None = UNSET
 
-        def to_changes(self) -> dict[str, Any]:
-            return {
-                f.name: v
-                for f in fields(self)
-                if (v := getattr(self, f.name)) is not UNSET
-            }
+The shared ``UpdateIntent.to_changes()`` omits every field still ``UNSET``.
 
 See: ADR-066 (Typed Update Intents) — the ``*UpdateIntent`` dataclasses default every
 field to ``UNSET`` so a partial update can distinguish "not in this update" from

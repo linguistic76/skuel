@@ -154,7 +154,7 @@ class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):
     # =========================================================================
     # PROJECTION from (Habit)-[:SUPPORTS_GOAL]->(Goal) — never persisted
     # (FieldStorage.PROJECTION). Populated at fetch time via
-    # enrich_habits_with_goal_links for scoring.
+    # enrich_with_goal_links (core/services/goal_links.py) for scoring.
     # =========================================================================
     supports_goal_uid: str | None = field(default=None, metadata=PROJECTION_META)
 

@@ -17,6 +17,7 @@ This service follows the SearchService pattern documented in:
 /docs/patterns/search_service_pattern.md
 """
 
+from dataclasses import replace
 from datetime import date, timedelta
 from typing import ClassVar
 
@@ -29,12 +30,12 @@ from core.models.type_hints import UserUID
 from core.ports.domain_protocols import HabitsOperations
 from core.services.base_service import BaseService
 from core.services.domain_config import create_activity_domain_config
+from core.services.goal_links import enrich_with_goal_links
 from core.services.habits._adherence import (
     adherence_readings,
     habit_is_at_risk,
     with_readings,
 )
-from core.services.habits._goal_links import enrich_habits_with_goal_links
 from core.services.user import UserContext
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
@@ -42,6 +43,11 @@ from core.utils.result_simplified import Result
 from core.utils.sort_functions import get_result_score
 from core.utils.timestamp_helpers import day_of, get_frequency_window_days, today_in
 from core.utils.zone_context import current_zone
+
+
+def _with_goal(habit: Habit, goal_uid: str) -> Habit:
+    """``habit`` carrying ``goal_uid`` as its derived ``supports_goal_uid``."""
+    return replace(habit, supports_goal_uid=goal_uid)
 
 
 class HabitsSearchService(BaseService[HabitsOperations, Habit]):
@@ -155,9 +161,7 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
             return Result.fail(result)
 
         habits = self._to_domain_models(result.value, HabitDTO, Habit)
-        habits = await enrich_habits_with_goal_links(
-            self.backend, habits, user_context.active_goal_uids
-        )
+        habits = await self.enrich_with_goal_links(habits, user_context.active_goal_uids)
         scored = [(habit, score_habit(habit, user_context).total) for habit in habits]
         scored.sort(key=get_result_score, reverse=True)
         prioritized = [habit for habit, _ in scored[:limit]]
@@ -174,7 +178,9 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
         callers that score an arbitrary habit list (SearchRouter's cross-domain
         result scoring). Habits with no edge come back unchanged.
         """
-        return await enrich_habits_with_goal_links(self.backend, habits, active_goal_uids)
+        return await enrich_with_goal_links(
+            habits, self.backend.get_goal_links_for_habits, _with_goal, active_goal_uids
+        )
 
     # get_by_relationship() - inherited from BaseService using _dto_class, _model_class
 

@@ -28,7 +28,7 @@ from core.models.enums.goal_enums import (
     MeasurementType,
 )
 from core.models.goal.goal_update_intent import GoalUpdateIntent
-from core.models.sentinels import UNSET, Unset
+from core.models.update_contracts import WhenSet
 from core.models.validation_rules import (
     validate_date_after,
     validate_future_date,
@@ -211,15 +211,7 @@ class GoalUpdateRequest(BaseModel):
         leak junk denormalized fields onto the node (the edges are synced on the
         create-with-context path, not this property-update path).
         """
-        set_fields = self.model_fields_set
-
-        def when_set[T](name: str, value: T) -> T | Unset:
-            """Carry ``value`` only if the caller set this field; else ``UNSET``.
-
-            Generic so the intent fields stay fully typed (no ``Any``): the return is
-            ``<declared field type> | Unset``, exactly what each intent field expects.
-            """
-            return value if name in set_fields else UNSET
+        when_set = WhenSet(self)
 
         return GoalUpdateIntent(
             title=when_set("title", self.title),

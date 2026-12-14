@@ -39,11 +39,16 @@ from core.models.task.task import Task
 from core.models.task.task_dto import TaskDTO
 from core.services.base_service import BaseService
 from core.services.domain_config import create_activity_domain_config
-from core.services.goal_links import pick_goal
+from core.services.goal_links import enrich_with_goal_links
 from core.services.user import UserContext
 from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Result
 from core.utils.sort_functions import get_result_score
+
+
+def _with_goal(task: Task, goal_uid: str) -> Task:
+    """``task`` carrying ``goal_uid`` as its derived ``contributes_to_goal_uid``."""
+    return replace(task, contributes_to_goal_uid=goal_uid)
 
 
 class TasksSearchService(BaseService["TasksOperations", Task]):
@@ -104,18 +109,12 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
         (SearchRouter's cross-domain result scoring) beside ``get_prioritized``.
         Tasks with no edge come back unchanged.
         """
-        if not tasks:
-            return tasks
-        links = await self.backend.get_goal_links_for_tasks([t.uid for t in tasks])
-        if links.is_error or not links.value:
-            return tasks
-        link_map = links.value
-        return [
-            replace(task, contributes_to_goal_uid=pick_goal(link_map[task.uid], active_goal_uids))
-            if task.uid in link_map
-            else task
-            for task in tasks
-        ]
+        return await enrich_with_goal_links(
+            tasks,
+            self.backend.get_goal_links_for_tasks,
+            _with_goal,
+            active_goal_uids,
+        )
 
     @with_error_handling("get_tasks_for_habit", error_type="database", uid_param="habit_uid")
     async def get_tasks_for_habit(self, habit_uid: str, user_uid: UserUID) -> Result[list[Task]]:

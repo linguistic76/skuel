@@ -35,17 +35,16 @@ See: ADR-066 (Typed Update Intents) — the write-path sibling of ADR-065's
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from datetime import date, datetime, time
+from typing import Any
 
 from core.models.sentinels import UNSET, Unset
-
-if TYPE_CHECKING:
-    from datetime import date, datetime, time
+from core.models.update_contracts import UpdateIntent
 
 
 @dataclass(frozen=True)
-class EventUpdateIntent:
+class EventUpdateIntent(UpdateIntent):
     """The fields an event update may change (ADR-066). ``UNSET`` = not in this update.
 
     Enum fields (event_type, priority, status) carry their lowered string
@@ -88,23 +87,6 @@ class EventUpdateIntent:
     # (Event)-[:CELEBRATES_GOAL]->(Goal) / (Event)-[:REINFORCES_HABIT]->(Habit).
     milestone_celebration_for_goal: str | Unset | None = UNSET
     reinforces_habit_uid: str | Unset | None = UNSET
-
-    def to_changes(self) -> dict[str, Any]:
-        """Return only the explicitly-set fields as a backend-ready patch.
-
-        Fields left ``UNSET`` are omitted (untouched); a field set to ``None`` is
-        included (an explicit clear). This is the dict materialized at the single
-        ``backend.update`` seam — call it only on the *property* sub-intent, after the
-        facade has split the two edge fields off (see ``_split_relationship_intent``).
-        ``event_date`` is down-cast from any stray ``datetime`` so an update never
-        persists a time component in a date field (#766).
-        """
-        from core.models.dto_helpers import coerce_date_fields
-
-        changes = {
-            f.name: value for f in fields(self) if (value := getattr(self, f.name)) is not UNSET
-        }
-        return coerce_date_fields(changes, "event_date")
 
 
 __all__ = ["EventUpdateIntent"]

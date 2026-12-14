@@ -80,10 +80,7 @@ def default_completion_date_when_completed(self) -> TaskCreateRequest:
 
 ```python
 def to_intent(self) -> TaskUpdateIntent:
-    set_fields = self.model_fields_set
-
-    def when_set[T](name: str, value: T) -> T | Unset:
-        return value if name in set_fields else UNSET
+    when_set = WhenSet(self)  # core/models/update_contracts.py
 
     return TaskUpdateIntent(
         title=when_set("title", self.title),
@@ -92,7 +89,7 @@ def to_intent(self) -> TaskUpdateIntent:
     )
 ```
 
-**When to use**: Every Activity Domain `*UpdateRequest`. Absent field → `UNSET` (untouched); explicit `None` → clear. `CRUDRouteFactory` calls `.to_intent()` when the schema satisfies `SupportsToIntent` (`core/models/update_contracts.py`); non-activity schemas fall back to `RawChanges` from `model_dump(exclude_unset=True)`. Never resurrect `*UpdatePayload` (SKUEL025).
+**When to use**: Every Activity Domain `*UpdateRequest`. Absent field → `UNSET` (untouched); explicit `None` → clear; a name that is no field of the request raises. `CRUDRouteFactory` calls `.to_intent()` when the schema satisfies `SupportsToIntent` (`core/models/update_contracts.py`); non-activity schemas fall back to `RawChanges` from `model_dump(exclude_unset=True)`. Never resurrect `*UpdatePayload` (SKUEL025).
 
 ---
 

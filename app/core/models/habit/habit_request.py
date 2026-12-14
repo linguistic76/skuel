@@ -18,7 +18,7 @@ from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.habit_enums import HabitCategory, HabitDifficulty, HabitPolarity
 from core.models.habit.habit_update_intent import HabitUpdateIntent
 from core.models.request_base import ClientDateTime
-from core.models.sentinels import UNSET, Unset
+from core.models.update_contracts import WhenSet
 from core.models.validation_rules import (
     validate_habit_duration_by_difficulty,
     validate_habit_target_days_by_pattern,
@@ -199,15 +199,7 @@ class HabitUpdateRequest(BaseModel):
         leak junk denormalized fields onto the node (the edges are synced on the
         create-with-context path, not this property-update path).
         """
-        set_fields = self.model_fields_set
-
-        def when_set[T](name: str, value: T) -> T | Unset:
-            """Carry ``value`` only if the caller set this field; else ``UNSET``.
-
-            Generic so the intent fields stay fully typed (no ``Any``): the return is
-            ``<declared field type> | Unset``, exactly what each intent field expects.
-            """
-            return value if name in set_fields else UNSET
+        when_set = WhenSet(self)
 
         return HabitUpdateIntent(
             title=when_set("title", self.title),

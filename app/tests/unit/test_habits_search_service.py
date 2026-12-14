@@ -21,7 +21,7 @@ from core.models.enums import Domain, EntityStatus, RecurrencePattern
 from core.models.habit.habit import Habit
 from core.models.habit.habit_dto import HabitDTO
 from core.services.habits.habits_search_service import HabitsSearchService
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import Errors, Result
 from core.utils.timestamp_helpers import as_stored_clock, local_day_bounds, today_in
 from core.utils.zone_context import current_zone
 
@@ -282,3 +282,33 @@ async def test_get_user_due_today_skips_completed_today(search_service, mock_bac
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+# ============================================================================
+# GOAL-LINK ENRICHMENT (the shared core/services/goal_links.py projection)
+# ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_enrich_with_goal_links_prefers_an_active_goal(search_service, mock_backend):
+    linked, unlinked = _habit("habit_linked"), _habit("habit_unlinked")
+    mock_backend.get_goal_links_for_habits = AsyncMock(
+        return_value=Result.ok({linked.uid: ["goal_old", "goal_active"]})
+    )
+
+    enriched = await search_service.enrich_with_goal_links([linked, unlinked], ["goal_active"])
+
+    assert [h.supports_goal_uid for h in enriched] == ["goal_active", None]
+    mock_backend.get_goal_links_for_habits.assert_awaited_once_with(
+        ["habit_linked", "habit_unlinked"]
+    )
+
+
+@pytest.mark.asyncio
+async def test_enrich_with_goal_links_is_fail_soft(search_service, mock_backend):
+    habits = [_habit("habit_a")]
+    mock_backend.get_goal_links_for_habits = AsyncMock(
+        return_value=Result.fail(Errors.database("get_goal_links_for_habits", "down"))
+    )
+
+    assert await search_service.enrich_with_goal_links(habits, ["goal_x"]) == habits

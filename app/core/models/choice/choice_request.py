@@ -14,7 +14,7 @@ from core.models.choice.choice_update_intent import ChoiceUpdateIntent
 from core.models.enums import Domain, Priority
 from core.models.enums.choice_enums import ChoiceType
 from core.models.request_base import ClientDateTime, CreateRequestBase, UpdateRequestBase
-from core.models.sentinels import UNSET, Unset
+from core.models.update_contracts import WhenSet
 
 # =============================================================================
 # NESTED REQUEST MODELS (used by create requests)
@@ -119,15 +119,7 @@ class ChoiceUpdateRequest(UpdateRequestBase):
         drop — the create-only ``informed_by_knowledge_uids`` edge lives on
         ``ChoiceCreateRequest``, not here.
         """
-        set_fields = self.model_fields_set
-
-        def when_set[T](name: str, value: T) -> T | Unset:
-            """Carry ``value`` only if the caller set this field; else ``UNSET``.
-
-            Generic so the intent fields stay fully typed (no ``Any``): the return is
-            ``<declared field type> | Unset``, exactly what each intent field expects.
-            """
-            return value if name in set_fields else UNSET
+        when_set = WhenSet(self)
 
         return ChoiceUpdateIntent(
             title=when_set("title", self.title),

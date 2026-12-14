@@ -18,8 +18,8 @@ from core.models.request_base import (
     CreateRequestBase,
     UpdateRequestBase,
 )
-from core.models.sentinels import UNSET, Unset
 from core.models.task.task_update_intent import TaskUpdateIntent
+from core.models.update_contracts import WhenSet
 from core.models.validation_rules import (
     validate_future_date,
     validate_recurrence_end_after_start,
@@ -239,15 +239,7 @@ class TaskUpdateRequest(UpdateRequestBase):
         field explicitly set to ``None`` is an explicit clear. Enum fields (priority,
         status) are lowered to their string value to match the persistence boundary.
         """
-        set_fields = self.model_fields_set
-
-        def when_set[T](name: str, value: T) -> T | Unset:
-            """Carry ``value`` only if the caller set this field; else ``UNSET``.
-
-            Generic so the intent fields stay fully typed (no ``Any``): the return is
-            ``<declared field type> | Unset``, exactly what each intent field expects.
-            """
-            return value if name in set_fields else UNSET
+        when_set = WhenSet(self)
 
         return TaskUpdateIntent(
             title=when_set("title", self.title),

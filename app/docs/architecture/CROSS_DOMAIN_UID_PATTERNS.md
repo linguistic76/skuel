@@ -1,6 +1,6 @@
 ---
 title: "Cross-Domain UID Patterns: Structural Anchors vs Enrichment Links"
-updated: 2026-12-11
+updated: 2026-12-14
 status: current
 category: architecture
 tags: [architecture, uid-patterns, cross-domain, structural-anchor, enrichment-link]
@@ -24,7 +24,7 @@ Every cross-domain UID field on an entity falls into exactly one of three catego
 
 **Structural anchor** — the UID encodes a permanent relationship the entity *is defined by*: hierarchy membership, spawn-time origin, scheduling appointment. It must survive restarts, queries, and graph traversal without a round-trip to read an edge.
 
-**Enrichment link** — the UID is a scoring or analytics convenience read off a graph edge. It is populated by a dedicated enrich step (e.g., `enrich_habits_with_goal_links()`) only when the scoring path needs it, and nothing writes it.
+**Enrichment link** — the UID is a scoring or analytics convenience read off a graph edge. It is populated by a dedicated enrich step (e.g., `enrich_with_goal_links()`) only when the scoring path needs it, and nothing writes it.
 
 **Edge carrier** — the same non-persistence as an enrichment link, but the create path *reads* the field to decide which edge to write (`Task.parent_uid` → HAS_SUBTASK, `Task.reinforces_habit_uid` → REINFORCES_HABIT). This exists because the entity door (`service.create(entity)`, which a service-internal create such as `GoalTaskGenerator` uses) has no request: a link the entity cannot carry is a link that door can never write. It is not "sometimes persisted" — the property never exists in either direction; only the create-time *input* differs.
 
@@ -57,10 +57,10 @@ Every row is projected on read. The two `reinforces_habit_uid` rows are dual-rol
 | Domain | Field | Graph edge | Populated by |
 |--------|-------|-----------|-------------|
 | Task | `reinforces_habit_uid` | `(Task)-[:REINFORCES_HABIT]->(Habit)` | `get_habit_links_for_tasks()` |
-| Task | `contributes_to_goal_uid` | `(Task)-[:CONTRIBUTES_TO_GOAL]->(Goal)` | `TasksSearchService.enrich_with_goal_links()` |
-| Habit | `supports_goal_uid` | `(Habit)-[:SUPPORTS_GOAL]->(Goal)` | `enrich_habits_with_goal_links()` |
+| Task | `contributes_to_goal_uid` | `(Task)-[:CONTRIBUTES_TO_GOAL]->(Goal)` | `enrich_with_goal_links()` (`core/services/goal_links.py`) |
+| Habit | `supports_goal_uid` | `(Habit)-[:SUPPORTS_GOAL]->(Goal)` | `enrich_with_goal_links()` |
 | Event | `reinforces_habit_uid` | `(Event)-[:REINFORCES_HABIT]->(Habit)` | `enrich_events_with_habit_links()` |
-| Event | `contributes_to_goal_uid` | `(Event)-[:CONTRIBUTES_TO_GOAL]->(Goal)` | `enrich_events_with_goal_links()` |
+| Event | `contributes_to_goal_uid` | `(Event)-[:CONTRIBUTES_TO_GOAL]->(Goal)` | `enrich_with_goal_links()` |
 
 **How to identify a non-stored field in the code:** the dataclass field declares its role directly via `core/models/field_storage.py` (`PROJECTION_META` for read-time projections, `CREATE_INPUT_META` for create-only edge inputs, `EDGE_CARRIER_META` for dual create-input + read-projection fields). `Neo4jGenericMapper` reads that metadata on both `to_neo4j_node()` and `to_neo4j_patch()`, keeping non-stored fields off the Neo4j node per class (so `EntryReport.subject_uid` is skipped as a `PROJECTION` while `ActivityReport.subject_uid` stays `STORED`). The graph edge is the single source of truth.
 

@@ -219,37 +219,39 @@ The six `adapters/inbound/{domain}_ui.py` files:
 **How it works (the goal-link helpers pick one goal when an entity supports several):**
 
 ```python
-# core/services/habits/_goal_links.py
-async def enrich_habits_with_goal_links(
-    backend: HabitsOperations,
-    habits: list[Habit],
+# core/services/goal_links.py — one function for Tasks, Habits and Events
+async def enrich_with_goal_links[E: Entity](
+    entities: list[E],
+    read_links: Callable[[list[str]], Awaitable[Result[dict[str, list[str]]]]],
+    with_goal: Callable[[E, str], E],
     active_goal_uids: list[str] | None = None,
-) -> list[Habit]:
-    """Return habits with derived ``supports_goal_uid`` populated from the
-    (Habit)-[:SUPPORTS_GOAL]->(Goal) edge. Graph is the source of truth;
-    field is never written back.
-    """
-    if not habits:
-        return habits
-    links = await backend.get_goal_links_for_habits([h.uid for h in habits])
+) -> list[E]:
+    if not entities:
+        return entities
+    links = await read_links([entity.uid for entity in entities])
     if links.is_error or not links.value:
-        return habits  # fail-soft: return unchanged if edge lookup fails or is empty
-    link_map: dict[str, list[str]] = links.value  # habit_uid -> goal_uids
+        return entities  # fail-soft: return unchanged if edge lookup fails or is empty
+    link_map = links.value  # entity_uid -> goal_uids
     return [
-        replace(habit, supports_goal_uid=pick_goal(link_map[habit.uid], active_goal_uids))
-        if habit.uid in link_map
-        else habit
-        for habit in habits
+        with_goal(entity, pick_goal(link_map[entity.uid], active_goal_uids))
+        if entity.uid in link_map
+        else entity
+        for entity in entities
     ]
+
+# each search service passes its backend read and a typed projection, e.g. Habits:
+def _with_goal(habit: Habit, goal_uid: str) -> Habit:
+    return replace(habit, supports_goal_uid=goal_uid)
 ```
 
-**The four enrichment helpers:**
+**The enrichment helpers:**
 
 | Helper | File | Field populated | Edge |
 |--------|------|----------------|------|
-| `enrich_habits_with_goal_links(backend, habits, active_goal_uids?)` | `habits/_goal_links.py` | `Habit.supports_goal_uid` | `(Habit)-[:SUPPORTS_GOAL]->(Goal)` |
+| `enrich_with_goal_links(…, get_goal_links_for_tasks, …)` via `TasksSearchService.enrich_with_goal_links` | `goal_links.py` | `Task.contributes_to_goal_uid` | `(Task)-[:CONTRIBUTES_TO_GOAL]->(Goal)` |
+| `enrich_with_goal_links(…, get_goal_links_for_habits, …)` via `HabitsSearchService.enrich_with_goal_links` | `goal_links.py` | `Habit.supports_goal_uid` | `(Habit)-[:SUPPORTS_GOAL]->(Goal)` |
 | `enrich_events_with_habit_links(backend, events)` (one habit per event, no pick) | `events/_habit_links.py` | `Event.reinforces_habit_uid` | `(Event)-[:REINFORCES_HABIT]->(Habit)` |
-| `enrich_events_with_goal_links(backend, events, active_goal_uids?)` | `events/_goal_links.py` | `Event.contributes_to_goal_uid` | `(Event)-[:CONTRIBUTES_TO_GOAL]->(Goal)` |
+| `enrich_with_goal_links(…, get_goal_links_for_events, …)` in `EventsSearchService.get_prioritized` | `goal_links.py` | `Event.contributes_to_goal_uid` | `(Event)-[:CONTRIBUTES_TO_GOAL]->(Goal)` |
 | inline in `tasks_search_service.py` | `get_habit_links_for_tasks` | `Task.reinforces_habit_uid` | `(Task)-[:REINFORCES_HABIT]->(Habit)` |
 
 **Rules:**
