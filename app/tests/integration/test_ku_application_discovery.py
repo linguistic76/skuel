@@ -11,8 +11,10 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
+from core.models.enums import EntityStatus
 from core.models.habit.habit import Habit
 from core.models.ku.ku import Ku
+from core.models.principle.principle import Principle
 from core.models.relationship_names import RelationshipName
 from core.services.ps.ps_application_discovery_service import PsApplicationDiscoveryService
 from tests.helpers.production_backends import build_production_backends
@@ -48,6 +50,39 @@ async def test_a_habit_reinforcing_a_ku_is_found_by_the_ku_uid(neo4j_driver, dis
 
     assert found.is_ok, found
     assert found.value == [HABIT]
+
+
+async def test_the_principles_still_held_are_found_by_default(neo4j_driver, discovery) -> None:
+    """Whether a principle is held is its status: the default read finds an active and a
+    paused principle and leaves an archived one out; asked for all, it finds all three."""
+    backends = build_production_backends(neo4j_driver)
+    ku = await backends["ku_backend"].create(Ku(uid=KU, title="Discovery anchor"))
+    assert ku.is_ok, ku
+    principles = backends["principles_backend"]
+    by_status = {
+        EntityStatus.ACTIVE: "principle.test.held",
+        EntityStatus.PAUSED: "principle.test.paused",
+        EntityStatus.ARCHIVED: "principle.test.archived",
+    }
+    for status, uid in by_status.items():
+        created = await principles.create(
+            Principle(uid=uid, user_uid=USER, title=uid, status=status)
+        )
+        assert created.is_ok, created
+    linked = await principles.create_relationships_batch(
+        [
+            (uid, KU, RelationshipName.GROUNDED_IN_KNOWLEDGE.value, None)
+            for uid in by_status.values()
+        ]
+    )
+    assert linked.is_ok, linked
+
+    held = await discovery.find_principles_embodying_knowledge(KU, USER)
+    every = await discovery.find_principles_embodying_knowledge(KU, USER, only_active=False)
+
+    assert held.is_ok and every.is_ok, (held, every)
+    assert set(held.value) == {"principle.test.held", "principle.test.paused"}
+    assert set(every.value) == set(by_status.values())
 
 
 async def test_an_unknown_uid_is_an_empty_answer(discovery) -> None:

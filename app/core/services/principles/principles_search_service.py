@@ -19,6 +19,7 @@ This service follows the SearchService pattern documented in:
 
 from datetime import timedelta
 
+from core.models.enums import EntityType
 from core.models.enums.principle_enums import PrincipleCategory
 from core.models.principle.principle import Principle
 from core.models.principle.principle_dto import PrincipleDTO
@@ -35,6 +36,13 @@ from core.utils.result_simplified import Result
 from core.utils.sort_functions import get_result_score
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
+
+#: The statuses of a principle still held (not terminal): what a ranking reads.
+_HELD_STATUSES: list[str | int | float] = [
+    status.value
+    for status in sorted(EntityType.PRINCIPLE.valid_statuses())
+    if not status.is_terminal()
+]
 
 
 class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
@@ -120,6 +128,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
             self.logger,
             "Principle prioritization",
             user_uid=user_context.user_uid,
+            status__in=_HELD_STATUSES,
         )
         if result.is_error:
             return Result.fail(result)
@@ -127,7 +136,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
         principles = [
             p
             for p in self._to_domain_models(result.value, PrincipleDTO, Principle)
-            if isinstance(p, Principle) and not p.status.is_terminal()
+            if isinstance(p, Principle)
         ]
 
         scored_principles = [

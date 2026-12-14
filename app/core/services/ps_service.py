@@ -87,7 +87,7 @@ _VALID_SUBSTANCE_METRICS: frozenset[str] = SUBSTANCE_COUNTERS
 _VALID_SUBSTANCE_TIMESTAMP_FIELDS: frozenset[str] = SUBSTANCE_TIMESTAMPS
 
 
-def _compute_ps_stats(all_steps: list[Any]) -> dict[str, int | float]:
+def _compute_ps_stats(all_steps: list[PathStep]) -> dict[str, int | float]:
     """Compute pre-filter stats from the full path step set.
 
     Published and draft are the authoring gate, ``publication_state``
@@ -103,19 +103,19 @@ def _compute_ps_stats(all_steps: list[Any]) -> dict[str, int | float]:
     }
 
 
-def _is_ps_published(step: Any) -> bool:
-    return getattr(step, "publication_state", None) == PublicationState.PUBLISHED
+def _is_ps_published(step: PathStep) -> bool:
+    return step.publication_state == PublicationState.PUBLISHED
 
 
-def _is_ps_draft(step: Any) -> bool:
-    return getattr(step, "publication_state", None) == PublicationState.DRAFT
+def _is_ps_draft(step: PathStep) -> bool:
+    return step.publication_state == PublicationState.DRAFT
 
 
-def _is_ps_archived(step: Any) -> bool:
-    return getattr(step, "status", None) == EntityStatus.ARCHIVED
+def _is_ps_archived(step: PathStep) -> bool:
+    return step.status == EntityStatus.ARCHIVED
 
 
-_PS_LIST_VIEW: ListView[Any] = ListView(
+_PS_LIST_VIEW: ListView[PathStep] = ListView(
     groups={
         "published": _is_ps_published,
         "draft": _is_ps_draft,
@@ -1033,7 +1033,7 @@ class PsService:
     ) -> Result[ListContext]:
         """Get filtered and sorted path steps with pre-filter stats."""
 
-        async def fetch_all() -> Result[list[Any]]:
+        async def fetch_all() -> Result[list[PathStep]]:
             result = await find_all_by(self.repo, self.logger, "Path step list")
             if result.is_error:
                 return Result.fail(result)

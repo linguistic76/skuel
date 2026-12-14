@@ -141,18 +141,18 @@ stats = result.value["stats"]
 | `GoalsService` | `get_filtered_context(user_uid, *, status_filter="active", sort_by="target_date")` |
 | `EventsService` | `get_filtered_context(user_uid, *, status_filter="upcoming", sort_by="date")` |
 | `ChoicesService` | `get_filtered_context(user_uid, *, status_filter="pending", sort_by="deadline")` |
-| `PrinciplesService` | `get_filtered_context(user_uid, *, category_filter="all", strength_filter="all", sort_by="strength", status_filter="active")` |
+| `PrinciplesService` | `get_filtered_context(user_uid, *, category_filter=None, strength_filter=None, sort_by="strength", status_filter="active")` |
 
-The defaults are written as `{DOMAIN}_LIST_VIEW.default_group` / `.default_sort` — the list page's own. `status_filter` names a group of the declaration (`"all"` is every item); a word naming no group narrows nothing, and an unknown `sort_by` is the default order.
+The defaults are written as `{DOMAIN}_LIST_VIEW.default_group` / `.default_sort` — the list page's own. `status_filter` names a group of the declaration (`"all"` is every item); a word naming no group narrows nothing, and an unknown `sort_by` is the default order. A facet value of `None` is no filter; `"all"` means "every value" only in a page's query string (`select_page`) — through the facade it is a value like any other.
 
 **What each group holds** (the declaration is the authority; `tests/unit/utils/test_activity_list_views.py` holds it):
 
 | Domain | Groups | Facets | Orders |
 |--------|--------|--------|--------|
 | Tasks | `active`, `completed`, `closed`, `overdue` (`Task.is_overdue()`: past due and not in a terminal status) | `priority`, `project`, `assignee`, `due` (today / tomorrow / week / overdue) | `priority`, `due_date`, `title`, `updated`, `created`, `project` |
-| Goals | `active`, `completed`, `closed` (`Goal.is_set_aside`), `on_track`, `wobbly` (the two divide the goals under `active`) | `category` | `target_date`, `priority`, `progress`, `title`, `created` |
+| Goals | `active`, `completed`, `closed` (`Goal.is_set_aside`), `on_track`, `wobbly` (the two divide the goals under `active`; a goal past its target date is wobbly whatever its progress) | `category` | `target_date`, `priority`, `progress`, `title`, `created` |
 | Habits | `active`, `completed`, `closed`, `paused`, `keystone` (`is_identity_habit`) | `category` | `streak`, `name`, `created`, `frequency` |
-| Events | `upcoming` (`is_upcoming()`: today or later, neither completed nor cancelled), `today` (dated today and not cancelled), `active`, `completed`, `closed`, `scheduled` | — | `date`, `title`, `created`, `start_time` |
+| Events | `upcoming` (`is_upcoming()`: dated today or later, neither completed nor cancelled), `today` (dated today and not cancelled), `active`, `completed`, `closed`, `scheduled` | — | `date`, `title`, `created`, `start_time` |
 | Choices | `pending`, `decided`, `closed` (neither: archived before it was decided) | — | `deadline`, `priority`, `title`, `created` |
 | Principles | `active` (paused included), `closed` (archived) | `category`, `strength` | `strength`, `name`, `created` |
 

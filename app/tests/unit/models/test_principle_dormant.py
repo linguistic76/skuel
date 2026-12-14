@@ -20,9 +20,13 @@ from core.models.enums import EntityStatus
 from core.models.enums.principle_enums import PrincipleStrength
 from core.models.principle.principle import Principle
 from core.models.principle.principle_dto import PrincipleDTO
+from core.services.principles.principles_intelligence_service import (
+    PrinciplesIntelligenceService,
+)
 from core.services.principles_service import PrinciplesService
 from core.utils.activity_list_views import PRINCIPLE_LIST_VIEW
 from core.utils.activity_stats import compute_principle_stats
+from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
 from ui.activities.principles_views import PrincipleCard
 
@@ -100,3 +104,23 @@ async def test_the_analytics_summary_counts_as_the_tiles_do() -> None:
     assert summary.value["core_count"] == 1
     assert summary.value["active_count"] == 2
     assert summary.value["overall_adherence"] == 0.5
+
+
+async def test_performance_analytics_counts_active_as_the_active_tab_does() -> None:
+    """A paused principle is still held: the analytics figure and the tab agree."""
+    principles = [
+        _principle("principle_a", EntityStatus.ACTIVE),
+        _principle("principle_b", EntityStatus.PAUSED),
+        _principle("principle_c", EntityStatus.ARCHIVED),
+    ]
+    service = object.__new__(PrinciplesIntelligenceService)
+    service.backend = SimpleNamespace(  # type: ignore[assignment]  # one-method stand-in
+        find_by=AsyncMock(return_value=Result.ok(principles))
+    )
+    service.logger = get_logger("test.principles.analytics")
+
+    analytics = await service.get_performance_analytics(USER)
+
+    assert analytics.is_ok, analytics
+    assert analytics.value["active_principles"] == 2
+    assert analytics.value["active_principles"] == PRINCIPLE_LIST_VIEW.count(principles, "active")

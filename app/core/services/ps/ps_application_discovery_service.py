@@ -23,6 +23,7 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 from typing import Any
 
 from core.models.enums.activity_enums import ActivitySortKey
+from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
@@ -218,15 +219,23 @@ class PsApplicationDiscoveryService:
     async def find_principles_embodying_knowledge(
         self, ku_uid: str, user_uid: UserUID, only_active: bool = True
     ) -> Result[list[str]]:
-        """Find principles that embody/reinforce this path step."""
+        """Find the user's principles grounded in this knowledge.
+
+        A principle's knowledge edge is ``GROUNDED_IN_KNOWLEDGE``. ``only_active``
+        keeps the principles still held: a status that is not terminal.
+        """
         filters: dict[str, Any] | None = None
         if only_active:
-            filters = {"n.is_active = true": {}}
+            filters = {
+                "NOT coalesce(n.status, '') IN $terminal_statuses": {
+                    "terminal_statuses": sorted(EntityStatus.terminal_values())
+                }
+            }
         return await self.find_activities_connected_to_knowledge(
             ku_uid=ku_uid,
             user_uid=user_uid,
             node_label=NeoLabel.PRINCIPLE,
-            relationship_types=[RelationshipName.REINFORCES_KNOWLEDGE.value],
+            relationship_types=[RelationshipName.GROUNDED_IN_KNOWLEDGE.value],
             filters=filters,
             order_by=ActivitySortKey.STRENGTH,
         )

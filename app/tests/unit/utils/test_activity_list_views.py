@@ -29,6 +29,7 @@ from core.utils.activity_list_views import (
     PRINCIPLE_LIST_VIEW,
     TASK_LIST_VIEW,
 )
+from core.utils.activity_stats import compute_goal_stats
 from core.utils.list_view import ALL, ListView
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
@@ -296,7 +297,8 @@ def test_a_goal_set_aside_is_neither_on_track_nor_wobbly_nor_overdue() -> None:
     ]
     pursued = {S.ACTIVE, S.DRAFT, S.PAUSED}
 
-    assert _held_by(GOAL_LIST_VIEW, goals, "on_track") == pursued
+    # every pursued goal here is past its target date: wobbly, whatever its progress
+    assert _held_by(GOAL_LIST_VIEW, goals, "on_track") == set()
     assert _held_by(GOAL_LIST_VIEW, goals, "wobbly") == pursued
     assert {goal.status for goal in goals if goal.is_overdue()} == pursued
     assert {goal.status for goal in goals if goal.is_set_aside} == {
@@ -304,6 +306,31 @@ def test_a_goal_set_aside_is_neither_on_track_nor_wobbly_nor_overdue() -> None:
         S.ARCHIVED,
         S.FAILED,
     }
+
+
+def test_an_overdue_goal_is_wobbly_whatever_its_progress() -> None:
+    """A goal past its target date with no start date has no expected progress to
+    fall behind, so ``is_on_track`` holds; its card says overdue, and so does its tab."""
+    overdue = Goal(
+        uid="goal_overdue",
+        title="g",
+        user_uid=USER,
+        status=S.ACTIVE,
+        target_date=_today() - timedelta(days=3),
+    )
+    ahead = Goal(uid="goal_ahead", title="g", user_uid=USER, status=S.ACTIVE)
+    assert overdue.is_on_track() and overdue.is_overdue()
+
+    stats = compute_goal_stats([overdue, ahead])
+
+    assert [g.uid for g in GOAL_LIST_VIEW.members([overdue, ahead], "wobbly")] == ["goal_overdue"]
+    assert [g.uid for g in GOAL_LIST_VIEW.members([overdue, ahead], "on_track")] == ["goal_ahead"]
+    assert (stats.on_track, stats.wobbly_count, stats.overdue_count, stats.behind_count) == (
+        1,
+        1,
+        1,
+        0,
+    )
 
 
 def test_keystone_habits_are_the_identity_habits() -> None:
@@ -332,6 +359,15 @@ def test_upcoming_and_today_are_the_events_own_predicates() -> None:
     assert [e.uid for e in upcoming] == ["event_today", "event_next"]
     assert upcoming == [e for e in events if e.is_upcoming()]
     assert [e.uid for e in today] == ["event_today", "event_done_today"]
+
+
+def test_an_event_with_no_date_is_active_but_not_upcoming() -> None:
+    """Upcoming is dated today or later; the user context reads the same."""
+    undated = Event(uid="event_undated", title="e", user_uid=USER, status=S.SCHEDULED)
+
+    assert undated.is_upcoming() is False
+    assert EVENT_LIST_VIEW.members([undated], "upcoming") == []
+    assert EVENT_LIST_VIEW.members([undated], "active") == [undated]
 
 
 def test_an_event_that_will_not_happen_is_not_upcoming() -> None:

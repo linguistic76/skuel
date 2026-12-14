@@ -174,12 +174,13 @@ TASK_LIST_VIEW: ListView[Task] = ListView(
 
 def _goal_is_on_track(goal: Goal) -> bool:
     """On track or wobbly is asked only of a goal still pursued: one completed, or
-    set aside (cancelled, archived, failed), is neither."""
-    return goal.is_on_track() and not goal.status.is_terminal()
+    set aside (cancelled, archived, failed), is neither. A goal past its target date
+    is wobbly whatever its progress — its card says overdue."""
+    return _is_open(goal) and goal.is_on_track() and not goal.is_overdue()
 
 
 def _goal_is_wobbly(goal: Goal) -> bool:
-    return not goal.is_on_track() and not goal.status.is_terminal()
+    return _is_open(goal) and (goal.is_overdue() or not goal.is_on_track())
 
 
 def _goal_in_category(goal: Goal, category: str) -> bool:

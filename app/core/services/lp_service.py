@@ -48,14 +48,14 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-def _compute_lp_stats(all_paths: list[Any]) -> dict[str, int | float]:
+def _compute_lp_stats(all_paths: list[LearningPath]) -> dict[str, int | float]:
     """Compute pre-filter stats from the full learning path set."""
     total = len(all_paths)
     return {"total": total, "active": total}
 
 
 # Learning paths divide into no groups: every reader lists them all.
-_LP_LIST_VIEW: ListView[Any] = ListView(
+_LP_LIST_VIEW: ListView[LearningPath] = ListView(
     groups={},
     sorts={
         "title": (get_title_lower, False),
@@ -532,7 +532,7 @@ class LpService:
     ) -> Result[ListContext]:
         """Get filtered and sorted learning paths with pre-filter stats."""
 
-        async def fetch_all() -> Result[list[Any]]:
+        async def fetch_all() -> Result[list[LearningPath]]:
             result = await self.list_all_paths(limit=QueryLimit.MAXIMUM)
             if result.is_ok:
                 warn_if_capped(self.logger, "Learning path list", result.value)

@@ -115,9 +115,18 @@ class TestWordsFromARequest:
     def test_all_or_a_word_naming_no_group_is_every_item(self, word: str) -> None:
         assert len(_view().select(ROWS, group=word)) == len(ROWS)
 
-    @pytest.mark.parametrize("value", [None, "", ALL])
+    @pytest.mark.parametrize("value", [None, ""])
     def test_a_facet_with_no_value_narrows_nothing(self, value: str | None) -> None:
         assert len(_view().select(ROWS, group=ALL, facets={"colour": value})) == len(ROWS)
+
+    def test_all_is_a_facet_value_like_any_other_past_the_page(self) -> None:
+        """A row whose colour is literally "all" is found by asking for it; ``"all"``
+        means "every value" only in a page's query string."""
+        rows = [*ROWS, _Row("echo", open=True, colour=ALL, rank=9)]
+        view = _view()
+
+        assert _names(view.select(rows, group=ALL, facets={"colour": ALL})) == ["echo"]
+        assert len(view.select_page(rows, {"status": ALL, "colour": ALL})) == len(rows)
 
     def test_a_facet_narrows_the_group(self) -> None:
         selected = _view().select(ROWS, group="open", facets={"colour": "red"})

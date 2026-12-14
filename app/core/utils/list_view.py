@@ -137,7 +137,7 @@ class ListView[E]:
         selected = list(items) if belongs is None else [item for item in items if belongs(item)]
         for name, value in (facets or {}).items():
             matches = self.facets[name]
-            if value and value != ALL:
+            if value:
                 selected = [item for item in selected if matches(item, value)]
         return selected
 
@@ -164,9 +164,14 @@ class ListView[E]:
         )
 
     def select_page(self, items: Iterable[E], params: Mapping[str, str]) -> list[E]:
-        """``select`` from a page's query parameters (``page_params`` names them)."""
+        """``select`` from a page's query parameters (``page_params`` names them).
+
+        ``"all"`` is the filter bar's word for "every value of this facet"; here, at
+        the page's boundary, it becomes no filter. Past it a facet value is a value:
+        a project named "all" is a project.
+        """
         facets = {
-            name: value
+            name: None if value == ALL else value
             for name, value in params.items()
             if name not in (_PAGE_STATUS_PARAM, _PAGE_SORT_PARAM)
         }

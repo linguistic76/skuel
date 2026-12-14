@@ -247,20 +247,17 @@ async def test_get_needing_review_custom_threshold(search_service, mock_backend)
 
 
 @pytest.mark.asyncio
-async def test_get_prioritized_scores_only_active_principles(
+async def test_get_prioritized_reads_only_the_principles_still_held(
     search_service, mock_backend, user_context
 ):
-    """get_prioritized reads the user's principles and scores the ones still held:
-    a paused one is, an archived one is not."""
+    """The read itself leaves archived principles out, before its row cap: a paused
+    principle is ranked, an archived one is never fetched."""
     core = _principle("p:core", strength=PrincipleStrength.CORE)
     paused = _principle(
         "p:paused", strength=PrincipleStrength.EXPLORING, status=EntityStatus.PAUSED
     )
-    archived = _principle(
-        "p:archived", strength=PrincipleStrength.CORE, status=EntityStatus.ARCHIVED
-    )
     mock_backend.find_by.return_value = Result.ok(
-        [paused.to_dto().to_dict(), archived.to_dto().to_dict(), core.to_dto().to_dict()]
+        [paused.to_dto().to_dict(), core.to_dto().to_dict()]
     )
 
     result = await search_service.get_prioritized(user_context, limit=5)
@@ -269,6 +266,7 @@ async def test_get_prioritized_scores_only_active_principles(
     assert {p.uid for p in result.value} == {"p:core", "p:paused"}
     kwargs = mock_backend.find_by.call_args.kwargs
     assert kwargs["user_uid"] == "user_demo"
+    assert set(kwargs["status__in"]) == {"active", "paused"}
     assert "is_active" not in kwargs
 
 

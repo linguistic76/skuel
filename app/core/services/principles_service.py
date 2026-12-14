@@ -612,8 +612,8 @@ class PrinciplesService(
         self,
         user_uid: UserUID,
         *,
-        category_filter: str = "all",
-        strength_filter: str = "all",
+        category_filter: str | None = None,
+        strength_filter: str | None = None,
         status_filter: str = PRINCIPLE_LIST_VIEW.default_group,
         sort_by: str = PRINCIPLE_LIST_VIEW.default_sort,
     ) -> Result[ListContext]:
