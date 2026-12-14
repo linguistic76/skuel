@@ -9,42 +9,53 @@ share the same 5-route pattern:
     /{domain}/detail         — Detail page shell with HTMX loading placeholder
     /{domain}/detail/content — HTMX fragment: entity detail with connections
 
-This factory generates all 5 routes from a config dataclass, eliminating
-~80% code duplication across those 6 files.
+``create_activity_ui_routes`` generates all 5 routes from a config dataclass.
+
+They also share the create / edit form pages:
+
+    GET|POST /{domain}/create          — the new-entity form and its submit
+    GET|POST /{domain}/edit?uid=...    — the edit form and its submit
+
+``create_activity_form_routes`` generates those four from an ``ActivityFormConfig``.
+A refused submit re-renders the form holding what was posted.
 
 See: /docs/patterns/DOMAIN_ROUTE_CONFIG_PATTERN.md
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import partial
 from typing import TYPE_CHECKING, Protocol
 from urllib.parse import urlencode
 
 from fasthtml.common import FT, Div, FtResponse, HttpHeader
+from pydantic import BaseModel
+from starlette.responses import RedirectResponse
 
 from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request
+from adapters.inbound.form_helpers import parse_form_body, posted_form_values
 from adapters.inbound.route_factories import refuse, refuse_not_found
 from core.models.enums.neo_labels import NeoLabel
 from core.utils.result_simplified import Result
 from ui.activities._shared import CurriculumOriginField
 from ui.activities.filter_bar import ActivityFilterBar, with_user_categories
-from ui.activities.nav import render_activity_sidebar_page
+from ui.activities.nav import render_activity_sidebar_error, render_activity_sidebar_page
 from ui.components import ButtonT
 from ui.dual_track_card import render_dual_track_result
 from ui.layouts.base_page import HtmlDocument
 from ui.patterns import PageHeader
+from ui.patterns.activity_form_helper import NO_FILL, FormFill, PickedEntity
 from ui.patterns.error_banner import render_error_banner, render_slot_error
 from ui.patterns.loading import content_loading_placeholder
 from ui.patterns.personal_header import personal_header_placeholder
 from ui.primitives import ButtonLink
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
 
     from adapters.inbound.fasthtml_types import RouteDecorator
     from core.models.shared.dual_track import DualTrackResult
@@ -52,6 +63,7 @@ if TYPE_CHECKING:
     from core.ports import ConnectionFetchOperations
     from core.ports.query_types import EntityConnection
     from core.utils.list_view import ListView
+    from core.utils.result_simplified import ErrorContext
     from ui.activities.filter_bar import FilterBarConfig
 
 
@@ -61,10 +73,14 @@ if TYPE_CHECKING:
 
 
 class ActivityEntity(Protocol):
-    """What the factory reads off an activity: its uid and its curriculum origin."""
+    """What the factory reads off an activity: its uid, its title and its curriculum
+    origin."""
 
     @property
     def uid(self) -> str: ...
+
+    @property
+    def title(self) -> str: ...
 
     @property
     def source_path_step_uid(self) -> str | None: ...
@@ -151,6 +167,68 @@ class ActivityUIConfig[E: ActivityEntity, L: StrEnum = StrEnum]:
     dual_track_label: str = ""
     # Live category options for the filter bar — optional
     list_categories: Callable[[UserUID], Awaitable[Result[list[str]]]] | None = None
+
+
+class Titled(Protocol):
+    """An entity a picker can name."""
+
+    @property
+    def title(self) -> str: ...
+
+
+# A picker's title source: (uid, requesting user) -> the title, or None.
+type TitleRead = Callable[[str, UserUID], Awaitable[str | None]]
+
+
+def title_read[T: Titled](read: Callable[[str, UserUID], Awaitable[Result[T]]]) -> TitleRead:
+    """A picker's title source from a facade's read scoped to the requesting user
+    (``get_visible_to_user``): a uid that names another user's entity has no title."""
+
+    async def title(uid: str, user_uid: UserUID) -> str | None:
+        result = await read(uid, user_uid)
+        return result.value.title if result.is_ok else None
+
+    return title
+
+
+@dataclass(frozen=True)
+class ActivityFormConfig[E: ActivityEntity, C: BaseModel, U: BaseModel, I]:
+    """One Activity Domain's create / edit form pages.
+
+    Generic over the entity ``E``, its create request ``C``, its update request ``U``
+    and the update intent ``I`` that request builds (ADR-066) — the service methods
+    are checked against all four.
+
+    Attributes:
+        create_request: The Pydantic model the create form posts.
+        update_request: The Pydantic model the edit form posts.
+        to_intent: ``update_request``'s ``to_intent`` — the typed intent built from the
+            fields the form posted. A field the form does not render stays unset and is
+            not written; a control posted blank is an explicit clear.
+        create: The facade's create (request, user_uid) -> Result[Entity].
+        update: The facade's update (uid, intent) -> Result[Entity].
+        get_owned: The facade's owner-checked read (uid, user_uid) -> Result[Entity]
+            guarding both edit routes (``verify_ownership``).
+        create_form: (fill) -> the create form.
+        edit_form: (entity, fill) -> the edit form.
+        picker_titles: The forms' EntityPicker fields, each with the read its
+            selection's title comes from (``title_read``). Empty for a domain whose
+            forms have no picker.
+        stored_picks: (entity) -> the uid each edit-form picker starts from, read off
+            the entity's edges (a picker field is graph-native, not a property). None
+            for a domain whose edit form has no picker.
+    """
+
+    create_request: type[C]
+    update_request: type[U]
+    to_intent: Callable[[U], I]
+    create: Callable[[C, UserUID], Awaitable[Result[E]]]
+    update: Callable[[str, I], Awaitable[Result[E]]]
+    get_owned: Callable[[str, UserUID], Awaitable[Result[E]]]
+    create_form: Callable[[FormFill], FT]
+    edit_form: Callable[[E, FormFill], FT]
+    picker_titles: Mapping[str, TitleRead] = field(default_factory=dict)
+    stored_picks: Callable[[E], Awaitable[Mapping[str, str | None]]] | None = None
 
 
 @dataclass(frozen=True)
@@ -425,3 +503,155 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
                 getattr(refreshed.value, "dual_track_checkins", ()) if refreshed.is_ok else ()
             )
             return render_dual_track_result(config.dual_track_label, assess_result.value, checkins)
+
+
+# ============================================================================
+# Form route factory
+# ============================================================================
+
+
+def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: BaseModel, I](
+    rt: RouteDecorator,
+    config: ActivityUIConfig[E, L],
+    forms: ActivityFormConfig[E, C, U, I],
+) -> None:
+    """Generate an Activity Domain's create / edit form pages (four routes).
+
+    A submit that validates and writes redirects to the detail page. A refused one —
+    a body the request model rejects, or a write the service refuses — re-renders the
+    form under the refusal's banner, holding what was posted: the typed values, and
+    each picker's selection with its title read as the requesting user.
+    """
+    domain = config.domain_name
+    singular = config.domain_singular
+    entity_name = singular.capitalize()
+    new_heading = f"New {singular.title()}"
+
+    def _form_page(request: Request, heading: str, form: FT, error: str | None) -> HtmlDocument:
+        parts = [PageHeader(heading), form]
+        if error is not None:
+            parts.insert(1, render_error_banner(error))
+        return render_activity_sidebar_page(
+            Div(*parts, cls="space-y-6"), active=domain, request=request
+        )
+
+    async def _picked(uids: Mapping[str, str | None], user_uid: UserUID) -> dict[str, PickedEntity]:
+        """Each picker's selection among ``uids``, with its title."""
+        picked: dict[str, PickedEntity] = {}
+        for name, read_title in forms.picker_titles.items():
+            uid = uids.get(name)
+            if uid:
+                picked[name] = PickedEntity(uid, await read_title(uid, user_uid))
+        return picked
+
+    async def _posted_fill(
+        request: Request, schema: type[BaseModel], user_uid: UserUID
+    ) -> FormFill:
+        """What a refused submit posted: its values and its pickers' selections."""
+        values = await posted_form_values(request, schema)
+        return FormFill(values=values, picked=await _picked(values, user_uid))
+
+    def _missing_uid(request: Request) -> HtmlDocument:
+        return render_activity_sidebar_error(
+            f"Missing {singular} UID", active=domain, request=request
+        )
+
+    def _refuse_owned(request: Request, error: ErrorContext) -> FtResponse:
+        return refuse(
+            error,
+            partial(render_activity_sidebar_error, active=domain, request=request),
+            entity_name,
+        )
+
+    # ------------------------------------------------------------------
+    # Create form: GET /{domain}/create  +  POST /{domain}/create
+    # ------------------------------------------------------------------
+
+    @rt(f"/{domain}/create", methods=["GET"])
+    def create_page(request: Request) -> HtmlDocument:
+        """Render the new-entity form."""
+        require_authenticated_user(request)
+        return _form_page(request, new_heading, forms.create_form(NO_FILL), None)
+
+    @rt(f"/{domain}/create", methods=["POST"])
+    @csrf_protected
+    async def create_submit(request: Request) -> HtmlDocument | RedirectResponse:
+        """Validate the form, create the entity, redirect to its detail page."""
+        user_uid = require_authenticated_user(request)
+
+        async def refused(error: ErrorContext) -> HtmlDocument:
+            fill = await _posted_fill(request, forms.create_request, user_uid)
+            return _form_page(request, new_heading, forms.create_form(fill), error.display_message)
+
+        parsed = await parse_form_body(request, forms.create_request)
+        if parsed.is_error:
+            return await refused(parsed.expect_error())
+
+        created = await forms.create(parsed.value, user_uid)
+        if created.is_error:
+            return await refused(created.expect_error())
+
+        return RedirectResponse(f"/{domain}/detail?uid={created.value.uid}", status_code=303)
+
+    # ------------------------------------------------------------------
+    # Edit form: GET /{domain}/edit?uid=...  +  POST /{domain}/edit?uid=...
+    # ------------------------------------------------------------------
+
+    @rt(f"/{domain}/edit", methods=["GET"])
+    async def edit_page(request: Request) -> HtmlDocument | FtResponse:
+        """Render the edit form prefilled from an existing entity."""
+        user_uid = require_authenticated_user(request)
+        uid = request.query_params.get("uid", "")
+        if not uid:
+            return _missing_uid(request)
+
+        owned = await forms.get_owned(uid, user_uid)
+        if owned.is_error:
+            return _refuse_owned(request, owned.expect_error())
+        entity = owned.value
+
+        stored = await forms.stored_picks(entity) if forms.stored_picks is not None else {}
+        fill = FormFill(picked=await _picked(stored, user_uid))
+        return _form_page(request, f"Edit: {entity.title}", forms.edit_form(entity, fill), None)
+
+    @rt(f"/{domain}/edit", methods=["POST"])
+    @csrf_protected
+    async def edit_submit(request: Request) -> HtmlDocument | FtResponse | RedirectResponse:
+        """Validate the form, apply updates, redirect to the detail page."""
+        user_uid = require_authenticated_user(request)
+        uid = request.query_params.get("uid", "")
+        if not uid:
+            return _missing_uid(request)
+
+        # Ownership before the body is read: a foreign uid answers the same 404
+        # whatever was posted.
+        owned = await forms.get_owned(uid, user_uid)
+        if owned.is_error:
+            return _refuse_owned(request, owned.expect_error())
+        entity = owned.value
+
+        async def refused(error: ErrorContext) -> HtmlDocument:
+            fill = await _posted_fill(request, forms.update_request, user_uid)
+            return _form_page(
+                request,
+                f"Edit: {entity.title}",
+                forms.edit_form(entity, fill),
+                error.display_message,
+            )
+
+        parsed = await parse_form_body(request, forms.update_request)
+        if parsed.is_error:
+            return await refused(parsed.expect_error())
+
+        # ADR-066: the intent carries only the fields the form posted. One the form
+        # does not render is absent from the body and stays unset — untouched. Every
+        # control the form does render posts on each submit, so "off" is expressible:
+        # a cleared picker arrives as "", which parse_form_body maps to None (the
+        # explicit clear a facade turns into an edge deletion), and an unchecked box
+        # arrives as its hidden "false" companion.
+        # Pinned by tests/unit/adapters/test_edit_form_edge_clear.py.
+        updated = await forms.update(uid, forms.to_intent(parsed.value))
+        if updated.is_error:
+            return await refused(updated.expect_error())
+
+        return RedirectResponse(f"/{domain}/detail?uid={uid}", status_code=303)

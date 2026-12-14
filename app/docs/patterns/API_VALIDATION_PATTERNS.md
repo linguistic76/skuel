@@ -1,6 +1,6 @@
 ---
 title: API Validation Patterns
-updated: '2026-12-02'
+updated: '2026-12-14'
 category: patterns
 related_skills:
 - pydantic
@@ -590,8 +590,9 @@ One cell cannot describe both; read the route.
 **Why the form-body row names two answers.** `parse_form_body` returns a
 `Result` and picks no status — the consumer does. An API route that returns the
 failed `Result` through `@boundary_handler` gets the 400 above. The Activity
-domains' UI create/edit routes instead unwrap it and re-render the form with
-`render_error_banner`, which FastHTML serves as **200**: the user is being sent
+domains' UI create/edit routes (`create_activity_form_routes`) instead unwrap it
+and re-render the form with `render_error_banner`, holding what was posted
+(`posted_form_values`), which FastHTML serves as **200**: the user is being sent
 back to the field they got wrong, not handed a status to branch on. Check the
 route before assuming either.
 

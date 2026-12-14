@@ -22,8 +22,7 @@ from typing import Any
 
 from core.models.event.event import Event
 from core.models.event.event_request import EventCreateRequest, EventUpdateRequest
-from ui.patterns.activity_form_helper import render_activity_form
-from ui.patterns.entity_picker import EntityPicker
+from ui.patterns.activity_form_helper import NO_FILL, FormFill, render_activity_form
 
 _CREATE_SECTIONS: dict[str, dict[str, Any]] = {
     "Basics": {"icon": "info", "accent": "blue", "fields": ["title", "description"]},
@@ -124,8 +123,17 @@ _FIELD_HELP: dict[str, str] = {
 }
 
 
-def EventCreateForm() -> Any:
-    """Render the Event create form with EntityPicker for cross-domain UIDs."""
+def _pickers(fill: FormFill) -> dict[str, Any]:
+    """The two single-UID pickers, each holding ``fill``'s selection for its field."""
+    return {
+        "reinforces_habit_uid": fill.picker("reinforces_habit_uid", "habit"),
+        "milestone_celebration_for_goal": fill.picker("milestone_celebration_for_goal", "goal"),
+    }
+
+
+def EventCreateForm(fill: FormFill = NO_FILL) -> Any:
+    """Render the Event create form with EntityPicker for cross-domain UIDs; ``fill``
+    carries what a refused submit posted."""
     return render_activity_form(
         domain_slug="events",
         entity_name="Event",
@@ -134,36 +142,20 @@ def EventCreateForm() -> Any:
         sections=_CREATE_SECTIONS,
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
-        custom_widgets={
-            "reinforces_habit_uid": EntityPicker("reinforces_habit_uid", target_type="habit"),
-            "milestone_celebration_for_goal": EntityPicker(
-                "milestone_celebration_for_goal", target_type="goal"
-            ),
-        },
+        custom_widgets=_pickers(fill),
+        values=fill.values,
     )
 
 
-def EventEditForm(
-    event: Event,
-    *,
-    habit_display: str | None = None,
-    goal_display: str | None = None,
-    goal_uid: str | None = None,
-    habit_uid: str | None = None,
-) -> Any:
+def EventEditForm(event: Event, fill: FormFill = NO_FILL) -> Any:
     """Render the Event edit form prefilled from an existing event.
 
     Args:
         event: Event being edited (UID context + field prefill).
-        habit_display: Human-readable title for the reinforced habit, resolved by
-            the route layer (powers the picker's visible input).
-        goal_display: Human-readable title for the celebrated goal, resolved by
-            the route layer.
-        goal_uid: UID of the goal this event celebrates, resolved by the route
-            layer from the (Event)-[:CELEBRATES_GOAL]->(Goal) edge (graph-native;
-            no longer a property on the event).
-        habit_uid: UID of the habit this event reinforces, resolved by the route
-            layer from the (Event)-[:REINFORCES_HABIT]->(Habit) edge (graph-native).
+        fill: The pickers' selections — the habit and goal the event's
+            ``REINFORCES_HABIT`` / ``CELEBRATES_GOAL`` edges name (graph-native, not
+            properties on the event), or the ones a refused submit posted — and that
+            submit's values, shown in place of the stored ones.
     """
     return render_activity_form(
         domain_slug="events",
@@ -174,20 +166,8 @@ def EventEditForm(
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
         entity=event,
-        custom_widgets={
-            "reinforces_habit_uid": EntityPicker(
-                "reinforces_habit_uid",
-                target_type="habit",
-                value=habit_uid,
-                display=habit_display,
-            ),
-            "milestone_celebration_for_goal": EntityPicker(
-                "milestone_celebration_for_goal",
-                target_type="goal",
-                value=goal_uid,
-                display=goal_display,
-            ),
-        },
+        custom_widgets=_pickers(fill),
+        values=fill.values,
     )
 
 

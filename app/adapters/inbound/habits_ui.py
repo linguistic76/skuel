@@ -15,23 +15,23 @@ expose no single-UID cross-domain fields, so no EntityPicker widgets are wired.
 
 from __future__ import annotations
 
-from functools import partial
 from typing import TYPE_CHECKING
 
 from fasthtml.common import FT, Div, FtResponse
-from starlette.responses import RedirectResponse
 
-from adapters.inbound.activity_ui_factory import ActivityUIConfig, create_activity_ui_routes
+from adapters.inbound.activity_ui_factory import (
+    ActivityFormConfig,
+    ActivityUIConfig,
+    create_activity_form_routes,
+    create_activity_ui_routes,
+)
 from adapters.inbound.auth import require_authenticated_user
-from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request
-from adapters.inbound.form_helpers import parse_form_body
 from adapters.inbound.route_factories import refuse, refuse_not_found
 from core.models.enums.activity_enums import ConsistencyLevel
 from core.models.enums.neo_labels import NeoLabel
 from core.models.habit.habit_request import HabitCreateRequest, HabitUpdateRequest
 from core.utils.activity_list_views import HABIT_LIST_VIEW
-from core.utils.logging import get_logger
 from ui.activities.filter_bar import FILTER_CONFIGS
 from ui.activities.habits_form import HabitCreateForm, HabitEditForm
 from ui.activities.habits_views import (
@@ -40,20 +40,12 @@ from ui.activities.habits_views import (
     HabitList,
     HabitStatsBar,
 )
-from ui.activities.nav import (
-    render_activity_sidebar_error,
-    render_activity_sidebar_page,
-)
-from ui.layouts.base_page import HtmlDocument
-from ui.patterns import PageHeader
 from ui.patterns.error_banner import render_error_banner
 
 if TYPE_CHECKING:
     from adapters.inbound.fasthtml_types import RouteDecorator
     from core.ports import ConnectionFetchOperations
     from core.services.habits_service import HabitsService
-
-logger = get_logger("skuel.routes.habits_ui")
 
 
 def _insights_slot(message: str) -> FT:
@@ -112,116 +104,17 @@ def create_habits_ui_routes(
 
         return HabitInsightsSection(result.value)
 
-    @rt("/habits/create", methods=["GET"])
-    def habit_create_page(request: Request) -> HtmlDocument:
-        """Render the new-habit form."""
-        require_authenticated_user(request)
-        content = Div(PageHeader("New Habit"), HabitCreateForm(), cls="space-y-6")
-        return render_activity_sidebar_page(content, active="habits", request=request)
-
-    @rt("/habits/create", methods=["POST"])
-    @csrf_protected
-    async def habit_create_submit(request: Request) -> HtmlDocument | RedirectResponse:
-        """Validate the form, create the habit, redirect to its detail page."""
-        user_uid = require_authenticated_user(request)
-
-        parsed = await parse_form_body(request, HabitCreateRequest)
-        if parsed.is_error:
-            err = parsed.expect_error()
-            content = Div(
-                PageHeader("New Habit"),
-                render_error_banner(err.display_message),
-                HabitCreateForm(),
-                cls="space-y-6",
-            )
-            return render_activity_sidebar_page(content, active="habits", request=request)
-
-        result = await habits_service.create_habit(parsed.value, user_uid)
-        if result.is_error:
-            err = result.expect_error()
-            content = Div(
-                PageHeader("New Habit"),
-                render_error_banner(err.display_message),
-                HabitCreateForm(),
-                cls="space-y-6",
-            )
-            return render_activity_sidebar_page(content, active="habits", request=request)
-
-        return RedirectResponse(f"/habits/detail?uid={result.value.uid}", status_code=303)
-
-    @rt("/habits/edit", methods=["GET"])
-    async def habit_edit_page(request: Request) -> HtmlDocument | FtResponse:
-        """Render the edit form prefilled from an existing habit."""
-        user_uid = require_authenticated_user(request)
-        uid = request.query_params.get("uid", "")
-        if not uid:
-            return render_activity_sidebar_error(
-                "Missing habit UID",
-                active="habits",
-                request=request,
-            )
-
-        owned = await habits_service.verify_ownership(uid, user_uid)
-        if owned.is_error:
-            return refuse(
-                owned.expect_error(),
-                partial(render_activity_sidebar_error, active="habits", request=request),
-                "Habit",
-            )
-        habit = owned.value
-
-        content = Div(
-            PageHeader(f"Edit: {habit.title}"),
-            HabitEditForm(habit),
-            cls="space-y-6",
-        )
-        return render_activity_sidebar_page(content, active="habits", request=request)
-
-    @rt("/habits/edit", methods=["POST"])
-    @csrf_protected
-    async def habit_edit_submit(request: Request) -> HtmlDocument | FtResponse | RedirectResponse:
-        """Validate the form, apply updates, redirect to the detail page."""
-        user_uid = require_authenticated_user(request)
-        uid = request.query_params.get("uid", "")
-        if not uid:
-            return render_activity_sidebar_error(
-                "Missing habit UID",
-                active="habits",
-                request=request,
-            )
-
-        owned = await habits_service.verify_ownership(uid, user_uid)
-        if owned.is_error:
-            return refuse(
-                owned.expect_error(),
-                partial(render_activity_sidebar_error, active="habits", request=request),
-                "Habit",
-            )
-        habit = owned.value
-
-        parsed = await parse_form_body(request, HabitUpdateRequest)
-        if parsed.is_error:
-            err = parsed.expect_error()
-            content = Div(
-                PageHeader(f"Edit: {habit.title}"),
-                render_error_banner(err.display_message),
-                HabitEditForm(habit),
-                cls="space-y-6",
-            )
-            return render_activity_sidebar_page(content, active="habits", request=request)
-
-        # ADR-066: build the typed HabitUpdateIntent from explicitly-set fields only
-        # (model_fields_set). Fields the user left blank stay UNSET and are not written,
-        # so untouched columns are never clobbered — no ad-hoc "drop None" convention.
-        result = await habits_service.update_habit(uid, parsed.value.to_intent())
-        if result.is_error:
-            err = result.expect_error()
-            content = Div(
-                PageHeader(f"Edit: {habit.title}"),
-                render_error_banner(err.display_message),
-                HabitEditForm(habit),
-                cls="space-y-6",
-            )
-            return render_activity_sidebar_page(content, active="habits", request=request)
-
-        return RedirectResponse(f"/habits/detail?uid={uid}", status_code=303)
+    create_activity_form_routes(
+        rt,
+        config,
+        ActivityFormConfig(
+            create_request=HabitCreateRequest,
+            update_request=HabitUpdateRequest,
+            to_intent=HabitUpdateRequest.to_intent,
+            create=habits_service.create_habit,
+            update=habits_service.update_habit,
+            get_owned=habits_service.verify_ownership,
+            create_form=HabitCreateForm,
+            edit_form=HabitEditForm,
+        ),
+    )

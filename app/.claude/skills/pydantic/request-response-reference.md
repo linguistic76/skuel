@@ -310,30 +310,29 @@ boundary's safety net (a 500 from `@boundary_handler`) instead of the form back 
 banner.
 
 ```python
-# adapters/inbound/tasks_ui.py
-@rt("/tasks/create", methods=["POST"])
+# adapters/inbound/activity_ui_factory.py — create_activity_form_routes: one handler
+# for the six Activity Domains; `forms` is the domain's ActivityFormConfig
+# (create_request=TaskCreateRequest, create=tasks_service.create_task, ...)
+@rt(f"/{domain}/create", methods=["POST"])
 @csrf_protected
-async def task_create_submit(request: Request) -> HtmlDocument | RedirectResponse:
-    """Validate the form, create the task, redirect to its detail page."""
+async def create_submit(request: Request) -> HtmlDocument | RedirectResponse:
+    """Validate the form, create the entity, redirect to its detail page."""
     user_uid = require_authenticated_user(request)
 
-    parsed = await parse_form_body(request, TaskCreateRequest)
+    async def refused(error: ErrorContext) -> HtmlDocument:
+        # UI route: the form again under a banner (served as 200), holding what was posted
+        fill = await _posted_fill(request, forms.create_request, user_uid)
+        return _form_page(request, new_heading, forms.create_form(fill), error.display_message)
+
+    parsed = await parse_form_body(request, forms.create_request)
     if parsed.is_error:
-        # UI route: re-render the form with a banner (served as 200)
-        err = parsed.expect_error()
-        content = Div(
-            PageHeader("New Task"),
-            render_error_banner(err.display_message),
-            TaskCreateForm(),
-            cls="space-y-6",
-        )
-        return render_activity_sidebar_page(content, active="tasks", request=request)
+        return await refused(parsed.expect_error())
 
-    result = await tasks_service.core.create_task(parsed.value, user_uid)
-    if result.is_error:
-        ...  # the same page, with the service's display_message
+    created = await forms.create(parsed.value, user_uid)
+    if created.is_error:
+        return await refused(created.expect_error())
 
-    return RedirectResponse(f"/tasks/detail?uid={result.value.uid}", status_code=303)
+    return RedirectResponse(f"/{domain}/detail?uid={created.value.uid}", status_code=303)
 ```
 
 ### Query Params to a Model

@@ -18,7 +18,7 @@ from typing import Any
 
 from core.models.choice.choice import Choice
 from core.models.choice.choice_request import ChoiceCreateRequest, ChoiceUpdateRequest
-from ui.patterns.activity_form_helper import render_activity_form
+from ui.patterns.activity_form_helper import NO_FILL, FormFill, render_activity_form
 
 _SECTIONS: dict[str, dict[str, Any]] = {
     "Basics": {"icon": "info", "accent": "blue", "fields": ["title", "description"]},
@@ -52,8 +52,8 @@ _FIELD_HELP: dict[str, str] = {
 }
 
 
-def ChoiceCreateForm() -> Any:
-    """Render the Choice create form."""
+def ChoiceCreateForm(fill: FormFill = NO_FILL) -> Any:
+    """Render the Choice create form; ``fill.values`` are what a refused submit posted."""
     return render_activity_form(
         domain_slug="choices",
         entity_name="Choice",
@@ -62,11 +62,13 @@ def ChoiceCreateForm() -> Any:
         sections=_SECTIONS,
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
+        values=fill.values,
     )
 
 
-def ChoiceEditForm(choice: Choice) -> Any:
-    """Render the Choice edit form prefilled from an existing choice."""
+def ChoiceEditForm(choice: Choice, fill: FormFill = NO_FILL) -> Any:
+    """Render the Choice edit form prefilled from an existing choice; ``fill.values`` are
+    what a refused submit posted, shown in place of the stored values."""
     return render_activity_form(
         domain_slug="choices",
         entity_name="Choice",
@@ -76,6 +78,7 @@ def ChoiceEditForm(choice: Choice) -> Any:
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
         entity=choice,
+        values=fill.values,
     )
 
 

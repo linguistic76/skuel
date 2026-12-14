@@ -580,29 +580,32 @@ CSRF token from `skuel.js`, which adds the hidden `csrf_token` input on submit.
 
 ### Handling the Submit (the live pattern)
 
-From `adapters/inbound/tasks_ui.py`: the model validates, and the route renders the model's
-message.
+From `create_activity_form_routes` (`adapters/inbound/activity_ui_factory.py`), which serves
+the create / edit pages of all six Activity Domains from each domain's `ActivityFormConfig`:
+the model validates, and the route renders the model's message over a form that still holds
+what was posted (`FormFill`).
 
 ```python
-@rt("/tasks/create", methods=["POST"])
+@rt(f"/{domain}/create", methods=["POST"])
 @csrf_protected
-async def task_create_submit(request: Request) -> HtmlDocument | RedirectResponse:
+async def create_submit(request: Request) -> HtmlDocument | RedirectResponse:
+    """Validate the form, create the entity, redirect to its detail page."""
     user_uid = require_authenticated_user(request)
 
-    parsed = await parse_form_body(request, TaskCreateRequest)
-    if parsed.is_error:
-        content = Div(
-            PageHeader("New Task"),
-            render_error_banner(parsed.expect_error().display_message),
-            TaskCreateForm(),
-            cls="space-y-6",
-        )
-        return render_activity_sidebar_page(content, active="tasks", request=request)
+    async def refused(error: ErrorContext) -> HtmlDocument:
+        # UI route: the form again under a banner (served as 200), holding what was posted
+        fill = await _posted_fill(request, forms.create_request, user_uid)
+        return _form_page(request, new_heading, forms.create_form(fill), error.display_message)
 
-    result = await tasks_service.core.create_task(parsed.value, user_uid)
-    if result.is_error:
-        ...  # same page, the service's message in the banner
-    return RedirectResponse(f"/tasks/detail?uid={result.value.uid}", status_code=303)
+    parsed = await parse_form_body(request, forms.create_request)
+    if parsed.is_error:
+        return await refused(parsed.expect_error())
+
+    created = await forms.create(parsed.value, user_uid)
+    if created.is_error:
+        return await refused(created.expect_error())
+
+    return RedirectResponse(f"/{domain}/detail?uid={created.value.uid}", status_code=303)
 ```
 
 ### Modal Forms — AlpineModal

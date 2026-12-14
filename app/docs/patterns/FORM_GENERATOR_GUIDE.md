@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-17
+updated: 2026-12-14
 ---
 
 # FormGenerator User Guide
@@ -386,37 +386,35 @@ title: str = Field(..., metadata=[{"ui_placeholder": "e.g., Learn Spanish"}])
 
 ## Complete Example: Activity Domain Create Form
 
-```python
-# adapters/inbound/tasks_ui.py
-from core.models.task.task_request import TaskCreateRequest
-from ui.patterns.form_generator import FormGenerator
-from ui.components import Card
-from fasthtml.common import H2
+Each Activity Domain declares its create and edit forms in `ui/activities/{domain}_form.py`
+through `render_activity_form` (`ui/patterns/activity_form_helper.py`), which supplies the
+action URL, submit label and form id every domain shares. A form takes a `FormFill`: the
+values a refused submit posted and each picker's selection.
 
-class TaskUIComponents:
-    @staticmethod
-    def render_create_task_form():
-        return Card(
-            H2("Create New Task", cls="text-xl font-bold mb-4"),
-            FormGenerator.from_model(
-                TaskCreateRequest,
-                action="/api/tasks",
-                submit_label="Create Task",
-                sections={
-                    "Basic Information": ["title", "description"],
-                    "Classification": ["priority", "domain", "tags"],
-                    "Timeline": ["due_date", "estimated_minutes"],
-                },
-                help_texts={
-                    "description": "What needs to be done?",
-                    "tags": "One tag per line",
-                },
-                form_attrs={
-                    "hx_post": "/api/tasks",
-                    "hx_target": "#task-list",
-                    "hx_swap": "beforeend",
-                },
-            ),
-            cls="p-6 max-w-2xl mx-auto",
-        )
+```python
+# ui/activities/tasks_form.py
+def TaskCreateForm(fill: FormFill = NO_FILL) -> Any:
+    return render_activity_form(
+        domain_slug="tasks",
+        entity_name="Task",
+        request_model=TaskCreateRequest,
+        operation="create",
+        sections=_CREATE_SECTIONS,   # {"Basics": {"icon": ..., "accent": ..., "fields": [...]}, ...}
+        labels=_FIELD_LABELS,
+        help_texts=_FIELD_HELP,
+        custom_widgets={
+            "parent_uid": fill.picker("parent_uid", "task"),
+            "contributes_to_goal_uids": fill.picker("contributes_to_goal_uids", "goal"),
+            "reinforces_habit_uid": fill.picker("reinforces_habit_uid", "habit"),
+        },
+        values=fill.values,
+    )
 ```
+
+The pages that serve it — `GET|POST /tasks/create`, `GET|POST /tasks/edit` — are generated for
+all six domains by `create_activity_form_routes` (`adapters/inbound/activity_ui_factory.py`)
+from the domain's `ActivityFormConfig`. A submit the request model rejects or the service
+refuses re-renders the form under the refusal's banner with
+`FormFill(values=await posted_form_values(request, Model), picked=...)`, so the learner finds
+what they typed: a text field its text, a checkbox its state, a picker its selection under the
+title read as the requesting user. On an edit the posted values show in place of the stored ones.

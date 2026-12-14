@@ -106,13 +106,13 @@ import adapters.inbound.tasks_ui as tu
 
 auf.require_authenticated_user = fake_user
 tu.require_authenticated_user = fake_user
-tu.create_tasks_ui_routes(rt, MagicMock(), MagicMock())
+tu.create_tasks_ui_routes(rt, MagicMock(), MagicMock(), MagicMock(), MagicMock())
 
-# /events — the Events row lights on its own page
+# /events — the Events row lights on its own page (its routes are all the factory's,
+# which resolves auth at the name faked above)
 import adapters.inbound.events_ui as ev
 
-ev.require_authenticated_user = fake_user
-ev.create_events_ui_routes(rt, MagicMock(), MagicMock())
+ev.create_events_ui_routes(rt, MagicMock(), MagicMock(), MagicMock(), MagicMock())
 
 # /gradebook
 import adapters.inbound.user_entry_ui as ue

@@ -11,18 +11,64 @@ activity domain form shares:
 
 Everything genuinely per-domain (sections, labels, help text, EntityPicker
 widgets, prefill overrides) stays as plain dicts passed through.
+
+``FormFill`` is what a form shows beyond its entity: the values a refused submit
+posted, and each picker's selection. Every Activity form function takes one.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
+from ui.patterns.entity_picker import EntityPicker
 from ui.patterns.form_generator import FormGenerator
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from pydantic import BaseModel
 
 _MISSING = object()
+
+
+@dataclass(frozen=True)
+class PickedEntity:
+    """A picker's selection: the uid its hidden input posts and the title its
+    search box shows (``None`` when the title could not be read)."""
+
+    uid: str
+    title: str | None = None
+
+
+@dataclass(frozen=True)
+class FormFill:
+    """What a form shows beyond its entity.
+
+    Attributes:
+        values: What a refused submit posted, keyed by request field, as the text
+            each control sent (``None`` for a control posted blank). They show in
+            place of the entity's stored values, so a refusal keeps what was typed.
+            ``None`` on a first render.
+        picked: Each picker's selection, keyed by its request field. A picker with
+            no entry renders empty.
+    """
+
+    values: Mapping[str, Any] | None = None
+    picked: Mapping[str, PickedEntity] = field(default_factory=dict)
+
+    def picker(self, name: str, target_type: str) -> Any:
+        """The EntityPicker for ``name``, holding this fill's selection for it."""
+        selection = self.picked.get(name)
+        return EntityPicker(
+            name,
+            target_type=target_type,
+            value=selection.uid if selection else None,
+            display=selection.title if selection else None,
+        )
+
+
+NO_FILL = FormFill()
 
 
 def render_activity_form(
@@ -36,7 +82,7 @@ def render_activity_form(
     help_texts: dict[str, str] | None = None,
     custom_widgets: dict[str, Any] | None = None,
     entity: Any = None,
-    values: dict[str, Any] | None = None,
+    values: Mapping[str, Any] | None = None,
 ) -> Any:
     """Render an activity domain create or edit form with SKUEL conventions.
 
@@ -87,9 +133,9 @@ def render_activity_form(
         return FormGenerator.from_model(request_model, values=prefill, **common)
 
     if values is not None:
-        return FormGenerator.from_model(request_model, values=values, **common)
+        return FormGenerator.from_model(request_model, values=dict(values), **common)
 
     return FormGenerator.from_model(request_model, **common)
 
 
-__all__ = ["render_activity_form"]
+__all__ = ["NO_FILL", "FormFill", "PickedEntity", "render_activity_form"]

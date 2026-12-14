@@ -205,9 +205,9 @@ State-changing routes wear `@csrf_protected`. The decorator reads header first t
 from adapters.inbound.csrf import csrf_protected
 from ui.patterns.csrf import csrf_hidden_input
 
-@rt("/tasks/create", methods=["POST"])
+@rt(f"/{domain}/create", methods=["POST"])
 @csrf_protected
-async def task_create_submit(request: Request) -> FT | RedirectResponse: ...
+async def create_submit(request: Request) -> HtmlDocument | RedirectResponse: ...
 
 # Hand-built forms need the hidden field (FormGenerator adds it automatically)
 Form(csrf_hidden_input(), ..., method="POST", action="/login/submit")
