@@ -131,15 +131,15 @@ The defaults are the list page's (`{DOMAIN}_LIST_VIEW.default_group` / `.default
 
 | Service | Default sort | Default group | Other groups | Facets |
 |---------|-------------|---------------|--------------|--------|
-| Tasks | `priority` | `active` (active, draft, blocked) | `completed`, `overdue` | `priority`, `project`, `assignee`, `due` |
-| Goals | `target_date` | `active` | `completed`, `on_track`, `wobbly` | `category` |
-| Habits | `streak` | `active` | `paused`, `completed`, `keystone` | `category` |
-| Events | `date` | `upcoming` | `today`, `completed`, `scheduled`, `cancelled`, `active` | — |
-| Choices | `deadline` | `pending` (a Choice predicate, not a status — see PATTERNS.md) | `decided` | — |
-| Principles | `strength` | `active` (not dormant) | `archived` | `category`, `strength` |
+| Tasks | `priority` | `active` | `completed`, `closed`, `overdue` | `priority`, `project`, `assignee`, `due` |
+| Goals | `target_date` | `active` | `completed`, `closed`, `on_track`, `wobbly` | `category` |
+| Habits | `streak` | `active` | `completed`, `closed`, `paused`, `keystone` | `category` |
+| Events | `date` | `upcoming` | `today`, `active`, `completed`, `closed`, `scheduled` | — |
+| Choices | `deadline` | `pending` (a Choice predicate, not a status — see PATTERNS.md) | `decided`, `closed` | — |
+| Principles | `strength` | `active` | `closed` | `category`, `strength` |
 | PS / LP | `title` | `all` | PS: `published`, `draft`, `archived` | — |
 
-`all` is every item, on every list; a word that names no group narrows nothing.
+`active` is a status that is not terminal (a paused, postponed, scheduled, draft or blocked item is active), `completed` is COMPLETED, `closed` is cancelled, failed or archived; every item is in exactly one of them (Choices: `pending` / `decided` / `closed`; Principles: `active` / `closed`). `all` is every item, on every list; a word that names no group narrows nothing.
 
 Module-level helpers: **Activity domain stats** (`compute_{domain}_stats` for 6 Activity Domains) live in `core/utils/activity_stats.py`, returning frozen dataclasses; facade wrappers project to dicts. Groups, facets and sort orders are one `ListView` per domain (`TASK_LIST_VIEW` … `PRINCIPLE_LIST_VIEW` in `core/utils/activity_list_views.py`; the generic is `core/utils/list_view.py`) — the stats count its groups, the list page and the facade select through it. PS and LP declare a private one in their facade file. Facade files keep `_compute_*_stats` wrappers and `_compute_*_metadata` (Tasks/Principles/Goals/Habits). **Cross-domain reads** go through `CrossDomainQueryService` (`core/services/cross_domain/`) — 9 methods, one backend query per call, returns frozen typed dataclasses. **UI-layer:** `ActivityList(items, domain, card_fn, connections_map)` in `ui/activities/_shared.py` — generic list renderer used by all 6 `{Domain}List` functions. `FILTER_CONFIGS: dict[str, FilterBarConfig]` in `ui/activities/filter_bar.py` — centralised filter bar configs for all 6 Activity Domains.
 
