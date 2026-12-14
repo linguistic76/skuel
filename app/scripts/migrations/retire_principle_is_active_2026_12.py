@@ -63,18 +63,15 @@ RETURN n.uid AS uid, n.user_uid AS owner, n.title AS title, n.status AS status,
 ORDER BY owner, uid
 """
 
-_ARCHIVE_SWITCHED_OFF = f"""
-MATCH (n:{_PRINCIPLE})
-WHERE n.{_PROPERTY} = false AND coalesce(n.status, '') <> $archived
-SET n.status = $archived
-RETURN count(n) AS nodes
-"""
-
-_REMOVE_PROPERTY = f"""
+# One statement: each node's status is decided from the property in the same write
+# that removes it, so no node can lose a ``false`` it was never archived for.
+_RETIRE = f"""
 MATCH (n:{_PRINCIPLE})
 WHERE n.{_PROPERTY} IS NOT NULL
+WITH n, (n.{_PROPERTY} = false AND coalesce(n.status, '') <> $archived) AS switched_off
+SET n.status = CASE WHEN switched_off THEN $archived ELSE n.status END
 REMOVE n.{_PROPERTY}
-RETURN count(n) AS nodes
+RETURN count(n) AS nodes, sum(CASE WHEN switched_off THEN 1 ELSE 0 END) AS archived
 """
 
 _PARAMS: dict[str, Any] = {"archived": _ARCHIVED}  # boundary: neo4j query parameters
@@ -117,14 +114,13 @@ async def census(driver: AsyncDriver) -> Census:
 
 
 async def apply(driver: AsyncDriver) -> Applied:
-    """Archive the switched-off principles, then remove the property everywhere.
+    """Archive the switched-off principles and remove the property, node by node.
 
-    The status write runs first: it reads the property the second statement removes.
-    Running it again writes nothing.
+    One statement reads each node's property, sets its status from it and removes
+    it. Running it again writes nothing.
     """
-    archived = await _fetch(driver, _ARCHIVE_SWITCHED_OFF)
-    removed = await _fetch(driver, _REMOVE_PROPERTY)
-    return Applied(archived=archived[0]["nodes"], properties_removed=removed[0]["nodes"])
+    rows = await _fetch(driver, _RETIRE)
+    return Applied(archived=rows[0]["archived"], properties_removed=rows[0]["nodes"])
 
 
 def _print_census(found: Census) -> None:

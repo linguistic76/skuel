@@ -20,7 +20,7 @@ unknown uid is an empty answer, not a refusal.
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from core.models.enums.activity_enums import ActivitySortKey
 from core.models.enums.entity_enums import EntityStatus
@@ -33,6 +33,12 @@ from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+#: Still in play: what an active-only or upcoming-only read leaves out.
+_TERMINAL_STATUSES = sorted(EntityStatus.terminal_values())
 
 
 class PsApplicationDiscoveryService:
@@ -73,6 +79,7 @@ class PsApplicationDiscoveryService:
         order_by: ActivitySortKey = ActivitySortKey.CREATED_AT,
         limit: int = 10,
         reverse_direction: bool = False,
+        exclude_statuses: Sequence[str] | None = None,
     ) -> Result[list[str]]:
         """
         Find activity entities connected to a Ku or PathStep via graph relationships.
@@ -89,6 +96,7 @@ class PsApplicationDiscoveryService:
             order_by: Sort key for the results, one per activity domain
             limit: Maximum results to return (default 10)
             reverse_direction: If True, use (n)<-[:REL]-(ku) instead of (n)-[:REL]->(ku)
+            exclude_statuses: Statuses to leave out; the backend owns the predicate
 
         Returns:
             Result containing list of entity UIDs
@@ -107,6 +115,7 @@ class PsApplicationDiscoveryService:
             order_by=order_by,
             limit=limit,
             reverse_direction=reverse_direction,
+            exclude_statuses=exclude_statuses,
         )
 
         if results.is_error:
@@ -128,9 +137,10 @@ class PsApplicationDiscoveryService:
     ) -> Result[list[str]]:
         """Find events that apply or reinforce this path step.
 
-        "Upcoming" is an event dated today or later: ``event_date`` is the event's
-        calendar day, read against ``$today``. ``start_time`` is a time of day with
-        no date in it, so it cannot say whether an event is still to come.
+        "Upcoming" is an event dated today or later and still to happen (neither
+        completed nor cancelled): ``event_date`` is the event's calendar day, read
+        against ``$today``. ``start_time`` is a time of day with no date in it, so it
+        cannot say whether an event is still to come.
         """
         filters: dict[str, Any] | None = None
         if upcoming_only:
@@ -149,6 +159,7 @@ class PsApplicationDiscoveryService:
             ],
             filters=filters,
             order_by=ActivitySortKey.START_TIME,
+            exclude_statuses=_TERMINAL_STATUSES if upcoming_only else None,
         )
 
     async def find_habits_reinforcing_knowledge(
@@ -224,20 +235,13 @@ class PsApplicationDiscoveryService:
         A principle's knowledge edge is ``GROUNDED_IN_KNOWLEDGE``. ``only_active``
         keeps the principles still held: a status that is not terminal.
         """
-        filters: dict[str, Any] | None = None
-        if only_active:
-            filters = {
-                "NOT coalesce(n.status, '') IN $terminal_statuses": {
-                    "terminal_statuses": sorted(EntityStatus.terminal_values())
-                }
-            }
         return await self.find_activities_connected_to_knowledge(
             ku_uid=ku_uid,
             user_uid=user_uid,
             node_label=NeoLabel.PRINCIPLE,
             relationship_types=[RelationshipName.GROUNDED_IN_KNOWLEDGE.value],
-            filters=filters,
             order_by=ActivitySortKey.STRENGTH,
+            exclude_statuses=_TERMINAL_STATUSES if only_active else None,
         )
 
     # ========================================================================

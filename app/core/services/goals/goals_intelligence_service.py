@@ -35,6 +35,7 @@ from core.services.goals.goal_relationships import GoalRelationships
 from core.services.intelligence._core_intelligence_mixin import _CoreIntelligenceMixin
 from core.services.knowledge.knowledge_pattern_analyzer import KnowledgePatternAnalyzer
 from core.services.whole_set_read import find_all_by, warn_if_capped
+from core.utils.activity_list_views import GOAL_LIST_VIEW
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
 from core.utils.timestamp_helpers import today_in
@@ -197,9 +198,9 @@ class GoalsIntelligenceService(
 
         # Calculate analytics
         total_goals = len(goals)
-        active_goals = [g for g in goals if g.is_active]
+        active_goals = GOAL_LIST_VIEW.members(goals, "active")
         completed_goals = [g for g in goals if g.is_achieved()]
-        on_track_goals = [g for g in goals if g.is_on_track()]
+        on_track_goals = GOAL_LIST_VIEW.members(goals, "on_track")
 
         # Calculate average progress
         if total_goals > 0:

@@ -43,6 +43,7 @@ from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
     import builtins
+    from collections.abc import Sequence
 
     from structlog.typing import FilteringBoundLogger
 
@@ -245,8 +246,12 @@ class _KnowledgeContextMixin:
         order_by: ActivitySortKey = ActivitySortKey.CREATED_AT,
         limit: int = 10,
         reverse_direction: bool = False,
+        exclude_statuses: Sequence[str] | None = None,
     ) -> Result[list[Neo4jProperties]]:
         """Find activity entities connected to a KU via graph relationships.
+
+        ``exclude_statuses`` leaves out the activities in those statuses. A node
+        storing no status reads as its type's default and is kept.
 
         Every value interpolated into the query text is enum-derived: the sort
         key and the node label are enum members, and a relationship type passed
@@ -275,6 +280,9 @@ class _KnowledgeContextMixin:
             for condition_fragment, filter_params in filters.items():
                 conditions.append(condition_fragment)
                 params.update(filter_params)
+        if exclude_statuses:
+            conditions.append("NOT coalesce(n.status, '') IN $exclude_statuses")
+            params["exclude_statuses"] = list(exclude_statuses)
 
         where_clause = " AND ".join(conditions)
         # Every activity model inherits Entity's stamps, and the other sort keys

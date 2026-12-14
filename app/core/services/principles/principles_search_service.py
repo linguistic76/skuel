@@ -19,7 +19,7 @@ This service follows the SearchService pattern documented in:
 
 from datetime import timedelta
 
-from core.models.enums import EntityType
+from core.constants import QueryLimit
 from core.models.enums.principle_enums import PrincipleCategory
 from core.models.principle.principle import Principle
 from core.models.principle.principle_dto import PrincipleDTO
@@ -30,19 +30,12 @@ from core.ports.domain_protocols import PrinciplesOperations
 from core.services.base_service import BaseService
 from core.services.domain_config import create_activity_domain_config
 from core.services.user import UserContext
-from core.services.whole_set_read import find_all_by
+from core.services.whole_set_read import warn_if_capped
 from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Result
 from core.utils.sort_functions import get_result_score
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
-
-#: The statuses of a principle still held (not terminal): what a ranking reads.
-_HELD_STATUSES: list[str | int | float] = [
-    status.value
-    for status in sorted(EntityType.PRINCIPLE.valid_statuses())
-    if not status.is_terminal()
-]
 
 
 class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
@@ -122,22 +115,15 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
         Returns:
             Result containing principles sorted by priority/relevance
         """
-        # Get user's active principles
-        result = await find_all_by(
-            self.backend,
-            self.logger,
-            "Principle prioritization",
-            user_uid=user_context.user_uid,
-            status__in=_HELD_STATUSES,
-        )
+        # The principles still held, left out of the read itself so the row cap
+        # counts only what is ranked.
+        result = await self.get_active(user_context.user_uid, limit=QueryLimit.MAXIMUM)
         if result.is_error:
             return Result.fail(result)
-
-        principles = [
-            p
-            for p in self._to_domain_models(result.value, PrincipleDTO, Principle)
-            if isinstance(p, Principle)
-        ]
+        principles = result.value
+        warn_if_capped(
+            self.logger, "Principle prioritization", principles, user_uid=user_context.user_uid
+        )
 
         scored_principles = [
             (principle, score_principle(principle, user_context).total) for principle in principles

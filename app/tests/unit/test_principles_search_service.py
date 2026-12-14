@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from core.constants import QueryLimit
 from core.models.enums import EntityStatus
 from core.models.enums.principle_enums import AlignmentLevel, PrincipleCategory, PrincipleStrength
 from core.models.principle.principle import Principle
@@ -250,13 +251,13 @@ async def test_get_needing_review_custom_threshold(search_service, mock_backend)
 async def test_get_prioritized_reads_only_the_principles_still_held(
     search_service, mock_backend, user_context
 ):
-    """The read itself leaves archived principles out, before its row cap: a paused
+    """The read itself leaves the terminal statuses out, before its row cap: a paused
     principle is ranked, an archived one is never fetched."""
     core = _principle("p:core", strength=PrincipleStrength.CORE)
     paused = _principle(
         "p:paused", strength=PrincipleStrength.EXPLORING, status=EntityStatus.PAUSED
     )
-    mock_backend.find_by.return_value = Result.ok(
+    mock_backend.active_raw.return_value = Result.ok(
         [paused.to_dto().to_dict(), core.to_dto().to_dict()]
     )
 
@@ -264,10 +265,11 @@ async def test_get_prioritized_reads_only_the_principles_still_held(
 
     assert result.is_ok
     assert {p.uid for p in result.value} == {"p:core", "p:paused"}
-    kwargs = mock_backend.find_by.call_args.kwargs
+    kwargs = mock_backend.active_raw.call_args.kwargs
     assert kwargs["user_uid"] == "user_demo"
-    assert set(kwargs["status__in"]) == {"active", "paused"}
-    assert "is_active" not in kwargs
+    assert set(kwargs["exclude_statuses"]) == EntityStatus.terminal_values()
+    assert kwargs["limit"] == QueryLimit.MAXIMUM
+    mock_backend.find_by.assert_not_awaited()
 
 
 @pytest.mark.asyncio
