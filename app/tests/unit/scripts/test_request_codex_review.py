@@ -79,7 +79,7 @@ from tests.unit.scripts._github_pr_stub import (
 APP_ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = APP_ROOT / "scripts"
 PR = "7"
-MODEL = "gpt-6.2-astra"
+MODEL = "gpt-6.3-astra"
 EFFORT = "high"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
