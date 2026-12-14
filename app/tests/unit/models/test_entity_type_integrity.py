@@ -3,7 +3,7 @@
 A DTO or model never carries a type it was not given or does not declare:
 
 - base + intermediate DTOs REQUIRE entity_type (TypeError without it), and every
-  direct construction of one names it,
+  call that names one passes it,
 - every leaf DTO defaults to the type its class header names, the one its
   model declares,
 - frozen leaf models default to their own type and RAISE on a mismatch.
@@ -86,7 +86,12 @@ class TestDTOTier:
         assert _constructions_naming_no_type(source) == [1, 2]
 
     def test_every_construction_of_a_dto_that_carries_any_type_names_it(self):
-        """A type checker is shown a default on every DTO, so it cannot ask this."""
+        """A type checker is shown a default on every DTO, so it cannot ask this.
+
+        Read: every call that names one of the three. Not read: a call through
+        another name, and what a ``**mapping`` holds; the constructor's
+        ``TypeError`` is the only check on those.
+        """
         constructions = 0
         strays: dict[str, list[int]] = {}
         for tree in _PYTHON_TREES:

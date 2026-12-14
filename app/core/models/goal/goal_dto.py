@@ -124,6 +124,8 @@ class GoalDTO(UserOwnedDTO, entity_type=EntityType.GOAL):
         return cls(
             uid=uid,
             title=title,
+            # Named here so a type passed in kwargs is refused, not taken.
+            entity_type=EntityType.GOAL,
             user_uid=user_uid,
             **kwargs,
         )

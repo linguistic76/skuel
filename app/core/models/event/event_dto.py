@@ -141,6 +141,8 @@ class EventDTO(UserOwnedDTO, entity_type=EntityType.EVENT):
         return cls(
             uid=uid,
             title=title,
+            # Named here so a type passed in kwargs is refused, not taken.
+            entity_type=EntityType.EVENT,
             user_uid=user_uid,
             **kwargs,
         )

@@ -134,6 +134,8 @@ class PrincipleDTO(UserOwnedDTO, entity_type=EntityType.PRINCIPLE):
         return cls(
             uid=uid,
             title=title,
+            # Named here so a type passed in kwargs is refused, not taken.
+            entity_type=EntityType.PRINCIPLE,
             user_uid=user_uid,
             **kwargs,
         )

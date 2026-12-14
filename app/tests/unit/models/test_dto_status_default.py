@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -138,6 +139,25 @@ _USER = UserUID("user_0123456789abcdef")
 def test_each_create_factory_builds_its_own_type_at_that_types_default(
     dto: EntityDTO, entity_type: EntityType
 ) -> None:
-    # The factory names no type: the DTO's class header supplies it.
     assert dto.entity_type is entity_type
     assert dto.status is entity_type.default_status()
+
+
+@pytest.mark.parametrize(
+    "create",
+    [
+        TaskDTO.create_task,
+        GoalDTO.create_goal,
+        HabitDTO.create_habit,
+        EventDTO.create_event,
+        ChoiceDTO.create_choice,
+        PrincipleDTO.create_principle,
+    ],
+    ids=["task", "goal", "habit", "event", "choice", "principle"],
+)
+def test_a_create_factory_refuses_a_type_passed_in_kwargs(
+    create: Callable[..., EntityDTO],
+) -> None:
+    """A factory builds its own type: one passed in kwargs is refused, not taken."""
+    with pytest.raises(TypeError, match="entity_type"):
+        create(_USER, "t", entity_type=EntityType.KU)

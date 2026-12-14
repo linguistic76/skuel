@@ -82,8 +82,9 @@ class EntityDTO:
     # type, so each construction names the one it carries. A leaf DTO's default is
     # derived from its class header by __init_subclass__, where a type checker
     # cannot see it. The checker is therefore shown a default on every DTO; no DTO
-    # takes the member written for it. What the checker no longer asks of the three
-    # that carry any type, tests/unit/models/test_entity_type_integrity.py asks.
+    # takes the member written for it. The checker asks no type of the three that
+    # carry any; tests/unit/models/test_entity_type_integrity.py reads every call
+    # that names one of them and fails on one that passes none.
     if TYPE_CHECKING:
         entity_type: EntityType = field(default=EntityType.KU, kw_only=True)
     else:
