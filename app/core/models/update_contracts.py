@@ -2,6 +2,14 @@
 Update contracts — the typed write-path primitives (ADR-066 Phase 7).
 =====================================================================
 
+Two shared halves of every Activity Domain's update intent:
+
+- ``UpdateIntent`` — the base of the six frozen ``*UpdateIntent`` dataclasses. Its one
+  ``to_changes()`` emits the set fields and down-casts a ``datetime`` in a field the
+  intent declares ``date``.
+- ``WhenSet`` — what a ``*UpdateRequest.to_intent()`` uses to carry a field only when
+  the caller set it.
+
 Three small primitives parameterize the shared CRUD base over *what an update is
 allowed to change*:
 
@@ -37,11 +45,96 @@ ADR-087 (Status-Guarded Conditional Writes).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import types
+import typing
+from dataclasses import dataclass, field, fields
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
+from core.models.sentinels import UNSET, Unset
+
 if TYPE_CHECKING:
+    from pydantic import BaseModel
+
     from core.models.type_hints import Neo4jProperties
+
+
+_DATE_FIELDS: dict[type[UpdateIntent], frozenset[str]] = {}
+
+
+def _date_field_names(intent_class: type[UpdateIntent]) -> frozenset[str]:
+    """The fields ``intent_class`` declares as ``date`` (``date | Unset | None``).
+
+    Read from the class's own annotations, so a date field cannot be left off a hand
+    list. A ``datetime`` field is not one: the union holds ``datetime``, not ``date``.
+    Read once per class.
+    """
+    cached = _DATE_FIELDS.get(intent_class)
+    if cached is not None:
+        return cached
+    hints = typing.get_type_hints(intent_class)
+    names: set[str] = set()
+    for intent_field in fields(intent_class):
+        hint = hints[intent_field.name]
+        is_union = typing.get_origin(hint) in (typing.Union, types.UnionType)
+        members = typing.get_args(hint) if is_union else (hint,)
+        if date in members:
+            names.add(intent_field.name)
+    _DATE_FIELDS[intent_class] = frozenset(names)
+    return _DATE_FIELDS[intent_class]
+
+
+@dataclass(frozen=True)
+class UpdateIntent:
+    """The base of the six Activity Domain ``*UpdateIntent`` dataclasses (ADR-066).
+
+    A subclass declares its updatable fields, each defaulting to ``UNSET``; it writes no
+    ``to_changes`` of its own.
+    """
+
+    def to_changes(self) -> dict[str, Any]:
+        """Return only the explicitly-set fields as a backend-ready patch.
+
+        Fields left ``UNSET`` are omitted (untouched); a field set to ``None`` is
+        included (an explicit clear). This is the dict materialized at the single
+        ``backend.update`` seam. A ``datetime`` in a field declared ``date`` is
+        down-cast to its date, so an update never stores a time in a date field: the
+        intent's values reach the write without passing a DTO's ``to_dict``, and a
+        stored time makes Cypher's ``date()`` throw on a range read (#766).
+        """
+        changes = {
+            f.name: value for f in fields(self) if (value := getattr(self, f.name)) is not UNSET
+        }
+        for name in _date_field_names(type(self)):
+            value = changes.get(name)
+            if isinstance(value, datetime):
+                changes[name] = value.date()
+        return changes
+
+
+class WhenSet:
+    """Carry a request field into an update intent only if the caller set it.
+
+    ``to_intent()`` builds one from its request and passes every intent field through
+    it: ``when_set = WhenSet(self)``, then ``title=when_set("title", self.title)``. A
+    field the caller set — ``None`` included, an explicit clear — is carried; any other
+    becomes ``UNSET`` and the update leaves it untouched. A name that is no field of the
+    request raises, so a misspelled name cannot quietly drop a field from every update.
+    """
+
+    def __init__(self, request: BaseModel) -> None:
+        self._request_type = type(request)
+        self._set_fields = request.model_fields_set
+
+    def __call__[T](self, name: str, value: T) -> T | Unset:
+        """``value`` if the caller set field ``name``, else ``UNSET``.
+
+        Generic so the intent fields stay fully typed: the return is
+        ``<declared field type> | Unset``, exactly what each intent field expects.
+        """
+        if name not in self._request_type.model_fields:
+            raise KeyError(f"{self._request_type.__name__} has no field {name!r}")
+        return value if name in self._set_fields else UNSET
 
 
 @runtime_checkable
@@ -215,4 +308,6 @@ __all__ = [
     "StatusWriteGuard",
     "SupportsToChanges",
     "SupportsToIntent",
+    "UpdateIntent",
+    "WhenSet",
 ]

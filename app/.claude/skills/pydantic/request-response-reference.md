@@ -56,10 +56,7 @@ class TaskUpdateRequest(UpdateRequestBase):
         client sent — including an explicit `None` — are carried through. Enum values
         are lowered to their `.value` to match the persistence boundary.
         """
-        set_fields = self.model_fields_set
-
-        def when_set[T](name: str, value: T) -> T | Unset:
-            return value if name in set_fields else UNSET
+        when_set = WhenSet(self)  # core/models/update_contracts.py
 
         return TaskUpdateIntent(
             title=when_set("title", self.title),

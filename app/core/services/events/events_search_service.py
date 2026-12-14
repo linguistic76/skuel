@@ -21,6 +21,7 @@ This service follows the SearchService pattern documented in:
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
@@ -38,13 +39,18 @@ from core.models.relationship_names import RelationshipName
 from core.models.search.scoring import score_event
 from core.services.base_service import BaseService
 from core.services.domain_config import create_activity_domain_config
-from core.services.events._goal_links import enrich_events_with_goal_links
 from core.services.events._habit_links import enrich_events_with_habit_links
+from core.services.goal_links import enrich_with_goal_links
 from core.services.user import UserContext
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Result
 from core.utils.sort_functions import get_result_score
+
+
+def _with_goal(event: Event, goal_uid: str) -> Event:
+    """``event`` carrying ``goal_uid`` as its derived ``contributes_to_goal_uid``."""
+    return replace(event, contributes_to_goal_uid=goal_uid)
 
 
 class EventsSearchService(BaseService["EventsOperations", Event]):
@@ -156,8 +162,11 @@ class EventsSearchService(BaseService["EventsOperations", Event]):
         # Populate the derived contributes_to_goal_uid from the CONTRIBUTES_TO_GOAL edge
         # so the goal-alignment scorer can read it (graph is source of truth).
         # Pass active_goal_uids so multi-goal events prefer the active goal.
-        active_events = await enrich_events_with_goal_links(
-            self.backend, active_events, user_context.active_goal_uids
+        active_events = await enrich_with_goal_links(
+            active_events,
+            self.backend.get_goal_links_for_events,
+            _with_goal,
+            user_context.active_goal_uids,
         )
 
         scored_events = [(event, score_event(event, user_context).total) for event in active_events]

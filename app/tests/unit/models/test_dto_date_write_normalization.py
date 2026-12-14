@@ -13,10 +13,16 @@ write-side root-cause fix.
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from core.models.dto_helpers import coerce_date_fields, convert_dates_to_iso, dto_to_dict
+import pytest
+
+from core.models.choice.choice_update_intent import ChoiceUpdateIntent
+from core.models.dto_helpers import convert_dates_to_iso, dto_to_dict
 from core.models.event.event_update_intent import EventUpdateIntent
 from core.models.goal.goal_update_intent import GoalUpdateIntent
+from core.models.habit.habit_update_intent import HabitUpdateIntent
+from core.models.principle.principle_update_intent import PrincipleUpdateIntent
 from core.models.task.task_update_intent import TaskUpdateIntent
+from core.models.update_contracts import UpdateIntent, _date_field_names
 
 
 class TestConvertDatesToIso:
@@ -69,31 +75,46 @@ class TestDtoToDictDateNormalization:
         assert out["due_date"] == "2026-06-17"
 
 
-class TestCoerceDateFields:
-    """The update-path chokepoint (intent.to_changes bypasses convert_dates_to_iso)."""
+class TestDerivedDateFields:
+    """The shared ``to_changes`` down-casts every field an intent declares ``date`` —
+    read from the class, never a hand list — and no other field."""
 
-    def test_datetime_downcast_to_date(self):
-        changes = {"due_date": datetime(2026, 6, 17, 9, 30)}
-        coerce_date_fields(changes, "due_date")
-        assert changes["due_date"] == date(2026, 6, 17)
-        assert not isinstance(changes["due_date"], datetime)
+    @pytest.mark.parametrize(
+        ("intent_class", "expected"),
+        [
+            (TaskUpdateIntent, {"due_date", "scheduled_date", "completion_date"}),
+            (GoalUpdateIntent, {"start_date", "target_date", "achieved_date"}),
+            (EventUpdateIntent, {"event_date"}),
+            (PrincipleUpdateIntent, {"last_review_date"}),
+            (HabitUpdateIntent, set()),
+            (ChoiceUpdateIntent, set()),
+        ],
+    )
+    def test_date_fields_are_the_date_typed_fields(self, intent_class, expected):
+        assert _date_field_names(intent_class) == expected
 
-    def test_plain_date_untouched(self):
-        changes = {"due_date": date(2026, 6, 17)}
-        coerce_date_fields(changes, "due_date")
-        assert changes["due_date"] == date(2026, 6, 17)
+    def test_every_activity_intent_shares_the_one_to_changes(self):
+        for intent_class in (
+            TaskUpdateIntent,
+            GoalUpdateIntent,
+            HabitUpdateIntent,
+            EventUpdateIntent,
+            ChoiceUpdateIntent,
+            PrincipleUpdateIntent,
+        ):
+            assert issubclass(intent_class, UpdateIntent)
+            assert "to_changes" not in vars(intent_class), intent_class.__name__
 
-    def test_absent_and_none_are_noops(self):
-        changes = {"due_date": None}
-        coerce_date_fields(changes, "due_date", "scheduled_date")
-        assert changes["due_date"] is None
-        assert "scheduled_date" not in changes
+    def test_datetime_fields_keep_their_time(self):
+        # ``completed_at`` / ``decision_deadline`` are datetime columns, not date ones.
+        stamp = datetime(2026, 6, 17, 9, 30)
+        assert EventUpdateIntent(completed_at=stamp).to_changes() == {"completed_at": stamp}
+        assert ChoiceUpdateIntent(decision_deadline=stamp).to_changes() == {
+            "decision_deadline": stamp
+        }
 
-    def test_non_listed_datetime_field_untouched(self):
-        # A genuine datetime field (not passed as a date field) keeps its time.
-        changes = {"decision_deadline": datetime(2026, 6, 17, 9, 30)}
-        coerce_date_fields(changes, "due_date")
-        assert changes["decision_deadline"] == datetime(2026, 6, 17, 9, 30)
+    def test_none_is_an_explicit_clear(self):
+        assert TaskUpdateIntent(due_date=None).to_changes() == {"due_date": None}
 
 
 class TestUpdateIntentDateNormalization:
@@ -120,3 +141,8 @@ class TestUpdateIntentDateNormalization:
         # Only the set field appears; the coercion must not resurrect UNSET fields.
         changes = TaskUpdateIntent(due_date=datetime(2026, 6, 17, 9, 30)).to_changes()
         assert set(changes) == {"due_date"}
+
+    def test_principle_intent_downcasts_datetime_last_review_date(self):
+        changes = PrincipleUpdateIntent(last_review_date=datetime(2026, 6, 17, 9, 30)).to_changes()
+        assert changes["last_review_date"] == date(2026, 6, 17)
+        assert not isinstance(changes["last_review_date"], datetime)

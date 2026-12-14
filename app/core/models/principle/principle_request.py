@@ -22,7 +22,7 @@ from core.models.enums.principle_enums import (
 )
 from core.models.principle.principle_update_intent import PrincipleUpdateIntent
 from core.models.request_base import CreateRequestBase, UpdateRequestBase
-from core.models.sentinels import UNSET, Unset
+from core.models.update_contracts import WhenSet
 
 # =============================================================================
 # NESTED REQUEST MODELS (used by create requests)
@@ -139,15 +139,7 @@ class PrincipleUpdateRequest(UpdateRequestBase):
         One request field is deliberately **not** carried: ``decision_criteria`` is absent
         from ``Principle`` / ``PrincipleDTO``, so the write would refuse it.
         """
-        set_fields = self.model_fields_set
-
-        def when_set[T](name: str, value: T) -> T | Unset:
-            """Carry ``value`` only if the caller set this field; else ``UNSET``.
-
-            Generic so the intent fields stay fully typed (no ``Any``): the return is
-            ``<declared field type> | Unset``, exactly what each intent field expects.
-            """
-            return value if name in set_fields else UNSET
+        when_set = WhenSet(self)
 
         return PrincipleUpdateIntent(
             title=when_set("title", self.title),

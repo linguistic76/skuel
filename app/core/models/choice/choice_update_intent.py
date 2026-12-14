@@ -36,17 +36,15 @@ See: ADR-066 (Typed Update Intents) — the write-path sibling of ADR-065's
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from datetime import datetime
 
 from core.models.sentinels import UNSET, Unset
-
-if TYPE_CHECKING:
-    from datetime import datetime
+from core.models.update_contracts import UpdateIntent
 
 
 @dataclass(frozen=True)
-class ChoiceUpdateIntent:
+class ChoiceUpdateIntent(UpdateIntent):
     """The node-property fields a choice update may change (ADR-066). ``UNSET`` = not
     in this update.
 
@@ -75,17 +73,6 @@ class ChoiceUpdateIntent:
     status: str | Unset | None = UNSET
     priority: str | Unset | None = UNSET
     tags: list[str] | Unset | None = UNSET
-
-    def to_changes(self) -> dict[str, Any]:
-        """Return only the explicitly-set fields as a backend-ready patch.
-
-        Fields left ``UNSET`` are omitted (untouched); a field set to ``None`` is
-        included (an explicit clear). This is the dict materialized at the single
-        ``backend.update`` seam.
-        """
-        return {
-            f.name: value for f in fields(self) if (value := getattr(self, f.name)) is not UNSET
-        }
 
 
 __all__ = ["ChoiceUpdateIntent"]

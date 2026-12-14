@@ -880,7 +880,7 @@ def score_event(event: Event, context: UserContext) -> PriorityScore:
         )
     )
 
-    # Goal support (weight: 0.25) — populated via enrich_events_with_goal_links.
+    # Goal support (weight: 0.25) — populated via enrich_with_goal_links.
     goal_alignment = score_goal_alignment(event.contributes_to_goal_uid, context.active_goal_uids)
     components.append(
         ComponentScore(

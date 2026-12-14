@@ -30,17 +30,15 @@ See: ADR-066 (Typed Update Intents) — the write-path sibling of ADR-065's
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from datetime import date
 
 from core.models.sentinels import UNSET, Unset
-
-if TYPE_CHECKING:
-    from datetime import date
+from core.models.update_contracts import UpdateIntent
 
 
 @dataclass(frozen=True)
-class TaskUpdateIntent:
+class TaskUpdateIntent(UpdateIntent):
     """The fields a task update may change (ADR-066). ``UNSET`` = not in this update.
 
     Mirrors the updatable fields of ``TaskUpdateRequest``; enum fields (priority, status)
@@ -71,21 +69,6 @@ class TaskUpdateIntent:
     prerequisite_task_uids: list[str] | Unset | None = UNSET
     contributes_to_goal_uids: list[str] | Unset | None = UNSET
     aligned_principle_uids: list[str] | Unset | None = UNSET
-
-    def to_changes(self) -> dict[str, Any]:
-        """Return only the explicitly-set fields as a backend-ready patch.
-
-        Fields left ``UNSET`` are omitted (untouched); a field set to ``None`` is
-        included (an explicit clear). This is the dict materialized at the single
-        ``backend.update`` seam. Date fields are down-cast from any stray ``datetime``
-        so an update never persists a time component in a date field (#766).
-        """
-        from core.models.dto_helpers import coerce_date_fields
-
-        changes = {
-            f.name: value for f in fields(self) if (value := getattr(self, f.name)) is not UNSET
-        }
-        return coerce_date_fields(changes, "due_date", "scheduled_date", "completion_date")
 
 
 __all__ = ["TaskUpdateIntent"]

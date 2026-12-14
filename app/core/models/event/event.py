@@ -115,7 +115,7 @@ class Event(UserOwnedEntity, entity_type=EntityType.EVENT):
     reinforces_habit_uid: str | None = field(default=None, metadata=EDGE_CARRIER_META)
     # PROJECTION from (Event)-[:CONTRIBUTES_TO_GOAL]->(Goal) — never persisted
     # (FieldStorage.PROJECTION). Populated at fetch time via
-    # enrich_events_with_goal_links for scoring.
+    # enrich_with_goal_links (core/services/goal_links.py) for scoring.
     contributes_to_goal_uid: str | None = field(default=None, metadata=PROJECTION_META)
     # CREATE-ONLY INPUT for (Event)-[:CONTRIBUTES_TO_GOAL]->(Goal) edges — never
     # persisted (FieldStorage.CREATE_INPUT), never populated on read.

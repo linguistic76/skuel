@@ -1,6 +1,6 @@
 ---
 title: Three-Tier Type System
-updated: 2026-12-11
+updated: 2026-12-14
 category: patterns
 related_skills:
 - python
@@ -693,7 +693,11 @@ Two flavours of `U` exist, by domain:
 The six Activity Domains (Tasks, Goals, Habits, Events, Choices, Principles) each declare
 a frozen `*UpdateIntent` dataclass — **not** a TypedDict. Every updatable column is a field
 defaulted to the shared `UNSET` sentinel, so `None` stays a meaningful value (an explicit
-clear) and `to_changes()` emits only the fields that were actually set.
+clear) and `to_changes()` emits only the fields that were actually set. All six inherit that
+one `to_changes()` from `UpdateIntent` (`core/models/update_contracts.py`), which also
+down-casts a `datetime` in any field the intent declares `date` (read from the class, not a
+hand list); each request's `to_intent()` carries a field through `WhenSet`, which raises on a
+name that is no field of the request.
 
 | `*UpdateIntent` | Domain | Location |
 |-----------------|--------|----------|

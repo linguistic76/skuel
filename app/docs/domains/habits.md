@@ -1,7 +1,7 @@
 ---
 title: Habits Domain
 created: 2025-12-04
-updated: 2026-11-29
+updated: 2026-12-14
 status: current
 category: domains
 tags:
@@ -180,9 +180,9 @@ either way.
 
 | Field | Edge | Populated by |
 |-------|------|--------------|
-| `supports_goal_uid` | `(Habit)-[:SUPPORTS_GOAL]->(Goal)` | `enrich_habits_with_goal_links()` |
+| `supports_goal_uid` | `(Habit)-[:SUPPORTS_GOAL]->(Goal)` | `enrich_with_goal_links()` |
 
-The helper lives in `core/services/habits/_goal_links.py` and is called by `HabitsSearchService.get_prioritized()` before scoring so the priority scorer can read the edge-derived field rather than using streak presence as a proxy for goal linkage.
+The helper is `core/services/goal_links.py` (one projection for Tasks, Habits and Events) and is called by `HabitsSearchService.get_prioritized()` before scoring so the priority scorer can read the edge-derived field rather than using streak presence as a proxy for goal linkage.
 
 ## Cross-Domain Mappings
 

@@ -193,7 +193,7 @@ class TestScheduledEventsContributeToTheHabitsGoals:
     async def test_the_edges_are_visible_to_the_batch_reader(
         self, users, goals_service, habits_service, scheduler, events_backend
     ) -> None:
-        """``get_goal_links_for_events`` feeds ``enrich_events_with_goal_links`` — the
+        """``get_goal_links_for_events`` feeds ``enrich_with_goal_links`` — the
         direction proof: an edge written backwards reads back empty here."""
         goals = {await _goal(goals_service, "Fluency"), await _goal(goals_service, "Reading list")}
         habit_uid = await _habit_supporting(habits_service, sorted(goals))

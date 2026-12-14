@@ -28,17 +28,16 @@ See: ADR-066 (Typed Update Intents) — the write-path sibling of ADR-065's
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
 
 from core.models.sentinels import UNSET, Unset
-
-if TYPE_CHECKING:
-    from datetime import date
+from core.models.update_contracts import UpdateIntent
 
 
 @dataclass(frozen=True)
-class GoalUpdateIntent:
+class GoalUpdateIntent(UpdateIntent):
     """The node-property fields a goal update may change (ADR-066). ``UNSET`` = not in
     this update.
 
@@ -80,21 +79,6 @@ class GoalUpdateIntent:
     priority: str | Unset | None = UNSET
     tags: list[str] | Unset | None = UNSET
     metadata: dict[str, Any] | Unset | None = UNSET
-
-    def to_changes(self) -> dict[str, Any]:
-        """Return only the explicitly-set fields as a backend-ready patch.
-
-        Fields left ``UNSET`` are omitted (untouched); a field set to ``None`` is
-        included (an explicit clear). This is the dict materialized at the single
-        ``backend.update`` seam. Date fields are down-cast from any stray ``datetime``
-        so an update never persists a time component in a date field (#766).
-        """
-        from core.models.dto_helpers import coerce_date_fields
-
-        changes = {
-            f.name: value for f in fields(self) if (value := getattr(self, f.name)) is not UNSET
-        }
-        return coerce_date_fields(changes, "start_date", "target_date", "achieved_date")
 
 
 __all__ = ["GoalUpdateIntent"]
