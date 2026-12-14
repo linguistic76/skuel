@@ -129,7 +129,7 @@ Both domain types extend `BaseService` and declare a `DomainConfig`:
 ```python
 # Activity Domain — with ownership
 class TasksCoreService(BaseService["TasksOperations", Task, TaskUpdateIntent]):
-    _config = create_activity_domain_config(...)   # user_ownership_relationship=OWNS
+    _config = TASKS_DOMAIN_CONFIG  # the domain's one config; create_activity_domain_config sets OWNS
 
 # Curriculum Domain — shared content
 class PsSearchService(BaseService["PsOperations", PathStep]):

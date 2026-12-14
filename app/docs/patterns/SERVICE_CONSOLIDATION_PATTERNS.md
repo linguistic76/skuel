@@ -1,6 +1,6 @@
 ---
 title: Service Consolidation Patterns
-updated: 2026-12-13
+updated: 2026-12-14
 category: patterns
 related_skills:
 - base-analytics-service
@@ -66,20 +66,13 @@ factories, how a service reads its config, and what stays a class attribute:
 [CONFIGURATION_DRIVEN_SERVICE_ARCHITECTURE.md](CONFIGURATION_DRIVEN_SERVICE_ARCHITECTURE.md).
 
 ```python
-from core.models.enums import EntityStatus
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 
 
 class TasksSearchService(BaseService["TasksOperations", Task]):
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = TASKS_DOMAIN_CONFIG  # the domain's one config, held by the facade and every sub-service
 ```
 
 The time queries read their date field and excluded statuses from it: `get_user_items_in_range` filters on `date_field` and leaves out `completed_statuses` unless asked to include them; `get_upcoming` and `get_overdue` filter on `date_field`, and they and `get_active` leave out `temporal_exclude_statuses`. No class attribute sets their date field or excluded statuses.
@@ -102,11 +95,12 @@ from core.models.task.task import Task
 from core.models.task.task_dto import TaskDTO
 from core.services.domain_config import create_activity_domain_config
 
-_config = create_activity_domain_config(
+# In core/services/tasks/tasks_domain_config.py: built once, imported by every Tasks service
+TASKS_DOMAIN_CONFIG = create_activity_domain_config(
     dto_class=TaskDTO,  # Required: DTO class
     model_class=Task,  # Required: Domain model class
     date_field="due_date",  # Optional: Default "created_at"
-    completed_statuses=("completed",),  # Optional: Status values for completion
+    completed_statuses=("completed", "cancelled"),  # Optional: the statuses that finish an item
     category_field="category",  # Optional: Default "category"
     search_fields=("title", "description"),  # Optional: Default ("title", "description")
     search_order_by="created_at",  # Optional: Default "created_at"
@@ -241,20 +235,13 @@ assert "must configure dto_class and model_class" in result.expect_error().messa
 A service extends `BaseService` and declares its config; every mixin method comes with it:
 
 ```python
-from core.models.enums import EntityStatus
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 
 
 class TasksCoreService(BaseService["TasksOperations", Task]):
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = TASKS_DOMAIN_CONFIG
 ```
 
 ---

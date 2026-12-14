@@ -13,7 +13,7 @@ Responsibilities:
 
 from typing import Any
 
-from core.models.enums import Domain, EntityStatus
+from core.models.enums import Domain
 from core.models.enums import RecurrencePattern as HabitFrequency
 from core.models.enums.habit_enums import HabitCategory
 from core.models.habit.habit import Habit
@@ -22,7 +22,7 @@ from core.models.pathways.lp_position import LpPosition
 from core.models.type_hints import EntityUID, UserUID
 from core.ports.domain_protocols import HabitsOperations
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+from core.services.habits.habits_domain_config import HABITS_DOMAIN_CONFIG
 from core.services.infrastructure import LearningAlignmentBridge
 from core.services.user import UserContext
 from core.utils.dto_converters import to_domain_model
@@ -40,16 +40,7 @@ class HabitsLearningService(BaseService[HabitsOperations, Habit]):
     - Tracking knowledge reinforcement
     """
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=HabitDTO,
-        model_class=Habit,
-        date_field="created_at",
-        completed_statuses=(EntityStatus.ARCHIVED.value,),
-    )
+    _config = HABITS_DOMAIN_CONFIG
 
     def __init__(
         self, backend: HabitsOperations, event_bus=None, relationship_service=None

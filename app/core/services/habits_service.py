@@ -40,11 +40,10 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from datetime import date
 
-from core.models.enums import EntityStatus, RecurrencePattern, TimeOfDay
+from core.models.enums import RecurrencePattern, TimeOfDay
 from core.models.enums.habit_enums import HabitCategory, HabitDifficulty
 from core.models.habit.completion import HabitCompletion
 from core.models.habit.habit import Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.models.habit.habit_update_intent import HabitUpdateIntent
 from core.models.type_hints import UserUID
 from core.ports.base_protocols import BackendOperations
@@ -52,7 +51,6 @@ from core.ports.domain_protocols import HabitsOperations
 from core.ports.query_types import EntityHierarchy
 from core.services.activity_domain_config import CommonSubServices, create_common_sub_services
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
 from core.services.filtered_context import build_filtered_context
 
 # Import sub-services and mixins
@@ -68,6 +66,7 @@ from core.services.habits._enrichment_mixin import _EnrichmentMixin
 from core.services.habits._orchestration_mixin import _OrchestrationMixin
 from core.services.habits.habit_event_handler_service import HabitEventHandlerService
 from core.services.habits.habits_completion_service import HabitsCompletionService
+from core.services.habits.habits_domain_config import HABITS_DOMAIN_CONFIG
 from core.services.habits.habits_pattern_service import HabitsPatternService
 from core.services.habits.habits_scheduling_service import DEFAULT_MAX_DAILY_LOAD
 
@@ -143,17 +142,7 @@ class HabitsService(
       get_skills_developed_by_habits, create_habit_with_context, etc.
     """
 
-    # ========================================================================
-    # DOMAIN CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-    # Facade services use same config as core/search sub-services
-    _config = create_activity_domain_config(
-        dto_class=HabitDTO,
-        model_class=Habit,
-        date_field="created_at",
-        completed_statuses=(EntityStatus.ARCHIVED.value,),
-        category_field="habit_category",  # Habits store category as 'habit_category'
-    )
+    _config = HABITS_DOMAIN_CONFIG
 
     # ========================================================================
     # CLASS-LEVEL TYPE ANNOTATIONS

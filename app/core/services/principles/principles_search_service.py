@@ -28,7 +28,7 @@ from core.models.search.scoring import score_principle
 from core.models.type_hints import UserUID
 from core.ports.domain_protocols import PrinciplesOperations
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+from core.services.principles.principles_domain_config import PRINCIPLES_DOMAIN_CONFIG
 from core.services.user import UserContext
 from core.services.whole_set_read import warn_if_capped
 from core.utils.decorators import with_error_handling
@@ -67,28 +67,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
     - RELATED_TO: Principle relates to another principle
     """
 
-    # DomainConfig consolidation (January 2026)
-    # All configuration in one place, using centralized relationship registry
-    # See: /docs/decisions/ADR-025-service-consolidation-patterns.md
-    # Principles carry their label in ``title`` (Entity base) — there is no
-    # ``name`` property — plus a distinctive ``statement``.
-    # ``why_important`` is a real column since the marker-splice was deleted, but it
-    # is deliberately NOT in this KEYWORD surface: ``Goal.why_important`` (the same
-    # field on the only other domain that has one) is not searched either, and the
-    # three keyword surfaces are kept identical on purpose — this config, the facade's
-    # ``_config`` in principles_service.py, and ``principle_fulltext_idx``. Adding it
-    # here alone would silently break that agreement; adding it to all three needs a
-    # DROP+CREATE (see neo4j_schema_manager.FULLTEXT_INDEX_DEFINITIONS). Its text is
-    # still retrievable SEMANTICALLY — EMBEDDING_FIELD_MAPS[PRINCIPLE] carries it, so
-    # promotion cost the field no reach there.
-    _config = create_activity_domain_config(
-        dto_class=PrincipleDTO,
-        model_class=Principle,
-        date_field="created_at",
-        completed_statuses=(),  # Principles don't have completion status
-        search_fields=("title", "statement", "description"),
-        category_field="principle_category",  # Principles store category as 'principle_category'
-    )
+    _config = PRINCIPLES_DOMAIN_CONFIG
 
     # ========================================================================
     # DOMAIN SEARCH OPERATIONS PROTOCOL IMPLEMENTATION

@@ -28,11 +28,10 @@ if TYPE_CHECKING:
 
 from core.models.enums import EntityStatus, EntityType, Priority
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.models.task.task_request import TaskCreateRequest
 from core.models.type_hints import EntityUID, UserUID
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 from core.services.user import UserContext
 from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Errors, Result
@@ -44,16 +43,7 @@ class TasksSchedulingService(BaseService["TasksOperations", Task]):
     Task scheduling and context-aware creation.
     """
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = TASKS_DOMAIN_CONFIG
 
     def __init__(self, backend: TasksOperations, core: TasksCoreService) -> None:
         """

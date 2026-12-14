@@ -29,7 +29,6 @@ from core.events import GoalHabitsChanged, publish_event
 from core.models.enums import EntityStatus, Priority
 from core.models.enums.goal_enums import GoalTimeframe, GoalType, HabitEssentiality
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.goal.goal_habit_link import GoalHabitLink
 from core.models.goal.goal_update_intent import GoalUpdateIntent
 from core.models.relationship_registry import SUPPORTS_GOAL_LINK_PROPERTIES
@@ -38,7 +37,6 @@ from core.ports.domain_protocols import GoalsOperations
 from core.ports.query_types import EntityHierarchy, GoalsAchievedCount
 from core.services.activity_domain_config import CommonSubServices, create_common_sub_services
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
 from core.services.filtered_context import build_filtered_context
 
 # Import sub-services
@@ -51,6 +49,7 @@ from core.services.goals import (
     GoalsSchedulingService,
 )
 from core.services.goals._orchestration_mixin import _OrchestrationMixin
+from core.services.goals.goals_domain_config import GOALS_DOMAIN_CONFIG
 from core.services.infrastructure.graph_intelligence_service import GraphIntelligenceService
 from core.services.mixins import KnowledgeIntelligenceDelegationMixin
 from core.services.mixins.link_edge_guard import (
@@ -147,17 +146,7 @@ class GoalsService(
     - Facade mixins extracted (April 2026)
     """
 
-    # ========================================================================
-    # DOMAIN CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-    # Facade services use same config as core/search sub-services
-    _config = create_activity_domain_config(
-        dto_class=GoalDTO,
-        model_class=Goal,
-        date_field="target_date",
-        completed_statuses=(EntityStatus.COMPLETED.value, EntityStatus.CANCELLED.value),
-        category_field="domain",  # Goals use 'domain' field for categorization
-    )
+    _config = GOALS_DOMAIN_CONFIG
 
     # ========================================================================
     # CLASS-LEVEL TYPE ANNOTATIONS

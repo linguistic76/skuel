@@ -32,9 +32,9 @@ from core.models.type_hints import Neo4jProperties, UserUID
 from core.models.update_contracts import PlannedWrite, StatusGuardedOutcome
 from core.ports.query_types import ChoiceStats
 from core.services.base_service import BaseService
+from core.services.choices.choices_domain_config import CHOICES_DOMAIN_CONFIG
 from core.services.completion_stamp import status_transition_guard, stranded_stamp_error
 from core.services.conversion_service import ConversionServiceV2
-from core.services.domain_config import create_activity_domain_config
 from core.services.mixins.hierarchy_read_mixin import HierarchyReadMixin
 from core.services.mixins.link_edge_guard import (
     KNOWLEDGE_LABELS,
@@ -155,16 +155,8 @@ class ChoicesCoreService(
         self.event_bus = event_bus
         self.logger = get_logger("skuel.services.choices.core")
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
+    _config = CHOICES_DOMAIN_CONFIG
 
-    _config = create_activity_domain_config(
-        dto_class=ChoiceDTO,
-        model_class=Choice,
-        date_field="decision_deadline",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
     # ========================================================================
     # DOMAIN-SPECIFIC VALIDATION HOOKS
     # ========================================================================

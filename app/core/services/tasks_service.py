@@ -37,11 +37,9 @@ if TYPE_CHECKING:
 
 # Domain models
 from core.events import GoalContributionsChanged, TaskUpdated, publish_event
-from core.models.enums import EntityStatus
 from core.models.relationship_names import RelationshipName
 from core.models.sentinels import UNSET, Unset
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.models.task.task_update_intent import TaskUpdateIntent
 from core.models.type_hints import Neo4jProperties
 from core.ports.query_types import EntityHierarchy
@@ -49,7 +47,6 @@ from core.services.activity_domain_config import CommonSubServices, create_commo
 
 # Base service
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
 from core.services.filtered_context import build_filtered_context
 from core.services.mixins import KnowledgeIntelligenceDelegationMixin
 from core.services.mixins.link_edge_guard import (
@@ -78,6 +75,7 @@ from core.services.tasks import (
     TasksSchedulingService,
 )
 from core.services.tasks._orchestration_mixin import _OrchestrationMixin
+from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 from core.utils.activity_stats import compute_task_stats
 from core.utils.result_simplified import Result
 
@@ -237,16 +235,7 @@ class TasksService(
     - analyze_task_knowledge_impact: Full orchestration
     """
 
-    # ========================================================================
-    # DOMAIN CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-    # Facade services use same config as core/search sub-services
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = TASKS_DOMAIN_CONFIG
 
     # ========================================================================
     # CLASS-LEVEL TYPE ANNOTATIONS

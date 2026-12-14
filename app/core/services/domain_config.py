@@ -4,16 +4,24 @@ Domain Configuration Dataclass
 
 Centralized configuration for BaseService behavior.
 
-A service sets one, as the class attribute ``_config``:
+A service sets one, as the class attribute ``_config``. An Activity Domain builds its
+config once, in its own module, and the facade and every sub-service hold that object:
 
 ```python
+# core/services/tasks/tasks_domain_config.py
+TASKS_DOMAIN_CONFIG = create_activity_domain_config(
+    dto_class=TaskDTO,
+    model_class=Task,
+    date_field="due_date",
+    completed_statuses=(
+        EntityStatus.COMPLETED.value,
+        EntityStatus.CANCELLED.value,
+    ),
+)
+
+
 class TasksSearchService(BaseService):
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = TASKS_DOMAIN_CONFIG
 ```
 
 **Benefits:**

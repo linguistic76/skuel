@@ -61,7 +61,6 @@ from core.services.completion_stamp import (
     status_transition_guard,
     stranded_stamp_error,
 )
-from core.services.domain_config import create_activity_domain_config
 from core.services.mixins.hierarchy_read_mixin import HierarchyReadMixin
 from core.services.mixins.link_edge_guard import (
     KNOWLEDGE_LABELS,
@@ -69,6 +68,7 @@ from core.services.mixins.link_edge_guard import (
     LinkEdge,
     keep_permitted_link_edges,
 )
+from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Errors, Result
 
@@ -153,20 +153,7 @@ class TasksCoreService(
         super().__init__(backend=backend, service_name="tasks.core")
         self.event_bus = event_bus
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
-
-    # ========================================================================
-    # EMBEDDING HELPERS (Async Background Generation - January 2026)
-    # ========================================================================
+    _config = TASKS_DOMAIN_CONFIG
 
     # ========================================================================
     # DOMAIN-SPECIFIC VALIDATION HOOKS

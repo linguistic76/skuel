@@ -6,16 +6,23 @@
 
 Core services extend `BaseService[Backend, Model, UpdateIntent]` and declare a `DomainConfig` — THE single source of truth for configuration. The third type parameter is the domain's frozen `*UpdateIntent` (ADR-066); it defaults to `RawChanges`. The six Activity facades and core services pin it; sub-services such as `TasksSearchService` use the two-argument form:
 
-```python
-from core.services.domain_config import create_activity_domain_config
+Each domain builds its config **once**, in `core/services/<domain>/<domain>_domain_config.py`
+(a module that imports no service), and the facade and every sub-service hold that one
+object — never a copy of their own (`tests/unit/services/test_activity_domain_config_shared.py`
+checks identity):
 
+```python
+# core/services/tasks/tasks_domain_config.py
+TASKS_DOMAIN_CONFIG = create_activity_domain_config(
+    dto_class=TaskDTO,
+    model_class=Task,
+    date_field="due_date",
+    completed_statuses=(EntityStatus.COMPLETED.value, EntityStatus.CANCELLED.value),
+)
+
+# core/services/tasks/tasks_core_service.py
 class TasksCoreService(BaseService[TasksOperations, Task, TaskUpdateIntent]):
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = TASKS_DOMAIN_CONFIG
 ```
 
 **`create_activity_domain_config` parameters:**

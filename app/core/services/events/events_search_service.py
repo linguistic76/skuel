@@ -38,8 +38,8 @@ from core.models.event.event_dto import EventDTO
 from core.models.relationship_names import RelationshipName
 from core.models.search.scoring import score_event
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
 from core.services.events._habit_links import enrich_events_with_habit_links
+from core.services.events.events_domain_config import EVENTS_DOMAIN_CONFIG
 from core.services.goal_links import enrich_with_goal_links
 from core.services.user import UserContext
 from core.services.whole_set_read import find_all_by
@@ -82,17 +82,7 @@ class EventsSearchService(BaseService["EventsOperations", Event]):
     - SCHEDULED_FOR: Event scheduled for user
     """
 
-    # DomainConfig consolidation (January 2026)
-    # All configuration in one place, using centralized relationship registry
-    # See: /docs/decisions/ADR-025-service-consolidation-patterns.md
-    _config = create_activity_domain_config(
-        dto_class=EventDTO,
-        model_class=Event,
-        date_field="event_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-        search_order_by="event_date",  # Events ordered by event date, not created_at
-        temporal_secondary_sort="start_time",
-    )
+    _config = EVENTS_DOMAIN_CONFIG
 
     def __init__(self, backend: EventsOperations) -> None:
         """Initialize service with required backend."""

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-14
 ---
 
 # Type Safety Architecture Overview
@@ -242,7 +242,7 @@ backend = UniversalNeo4jBackend[HabitCompletion](driver, NeoLabel.HABIT_COMPLETI
 
 # BaseService[B, T] — all 6 activity domains use this
 class GoalsCoreService(BaseService[GoalsOperations, Goal]):
-    _config = create_activity_domain_config(...)
+    _config = GOALS_DOMAIN_CONFIG  # the domain's one config (goals_domain_config.py)
 
 # Generic type aliases (from core.models.type_hints)
 type Validator[T] = Callable[[T], list[str]]

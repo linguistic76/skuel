@@ -57,7 +57,7 @@ from core.services.completion_stamp import (
     status_transition_guard,
     stranded_stamp_error,
 )
-from core.services.domain_config import create_activity_domain_config
+from core.services.goals.goals_domain_config import GOALS_DOMAIN_CONFIG
 from core.services.goals.progress_history import with_progress_entry
 from core.services.mixins.hierarchy_read_mixin import HierarchyReadMixin
 from core.services.mixins.link_edge_guard import (
@@ -318,20 +318,8 @@ class GoalsCoreService(
         self.logger = get_logger("skuel.services.goals.core")
         self.event_bus = event_bus
 
-    # ========================================================================
-    # EMBEDDING HELPERS (Async Background Generation - January 2026)
-    # ========================================================================
+    _config = GOALS_DOMAIN_CONFIG
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=GoalDTO,
-        model_class=Goal,
-        date_field="target_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
     # ========================================================================
     # DOMAIN-SPECIFIC VALIDATION HOOKS
     # ========================================================================

@@ -586,19 +586,25 @@ class TestTaskDefer:
         assert response.status_code == 400
         mock_services.tasks.update_task.assert_not_called()
 
+    @pytest.mark.parametrize("status", [EntityStatus.COMPLETED, EntityStatus.CANCELLED])
     @pytest.mark.parametrize("source", ["day", "triage"])
-    async def test_task_completed_after_page_load_returns_400(
-        self, handlers: RegisteredHandlers, mock_services: Any, source: str
+    async def test_task_finished_after_page_load_returns_400(
+        self,
+        handlers: RegisteredHandlers,
+        mock_services: Any,
+        source: str,
+        status: EntityStatus,
     ) -> None:
-        """A completed task's dates still pass the date checks — the shared
-        status predicate must refuse the defer on EITHER surface."""
+        """A finished task's dates still pass the date checks — the shared
+        status predicate must refuse the defer on EITHER surface. A cancelled
+        task is finished, like a completed one."""
         today = _today()
         mock_services.tasks.get_task = AsyncMock(
             return_value=Result.ok(
                 _make_task(
                     due=today - timedelta(days=2),
                     scheduled=today,
-                    status=EntityStatus.COMPLETED,
+                    status=status,
                 )
             )
         )

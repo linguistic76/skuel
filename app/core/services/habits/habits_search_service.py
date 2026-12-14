@@ -29,13 +29,13 @@ from core.models.search.scoring import score_habit
 from core.models.type_hints import UserUID
 from core.ports.domain_protocols import HabitsOperations
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
 from core.services.goal_links import enrich_with_goal_links
 from core.services.habits._adherence import (
     adherence_readings,
     habit_is_at_risk,
     with_readings,
 )
+from core.services.habits.habits_domain_config import HABITS_DOMAIN_CONFIG
 from core.services.user import UserContext
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
@@ -80,16 +80,7 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
     - INSPIRES_HABIT: a principle inspires the habit
     """
 
-    # DomainConfig consolidation (January 2026)
-    # All configuration in one place, using centralized relationship registry
-    # See: /docs/decisions/ADR-025-service-consolidation-patterns.md
-    _config = create_activity_domain_config(
-        dto_class=HabitDTO,
-        model_class=Habit,
-        date_field="created_at",  # Habits don't have due_date, use created_at
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-        category_field="habit_category",  # Habits store category as 'habit_category'
-    )
+    _config = HABITS_DOMAIN_CONFIG
 
     # Status filtering constants - eliminates duplication across methods
     # INACTIVE includes PAUSED (fully inactive habits)

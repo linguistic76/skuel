@@ -53,7 +53,7 @@ from core.services.completion_stamp import (
     status_transition_guard,
     stranded_stamp_error,
 )
-from core.services.domain_config import create_activity_domain_config
+from core.services.events.events_domain_config import EVENTS_DOMAIN_CONFIG
 from core.services.mixins.hierarchy_read_mixin import HierarchyReadMixin
 from core.services.mixins.link_edge_guard import LinkEdge, keep_permitted_link_edges
 from core.services.whole_set_read import find_all_by
@@ -111,20 +111,8 @@ class EventsCoreService(
         super().__init__(backend, "events.core")
         self.event_bus = event_bus
 
-    # ========================================================================
-    # EMBEDDING HELPERS (Async Background Generation - January 2026)
-    # ========================================================================
+    _config = EVENTS_DOMAIN_CONFIG
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=EventDTO,
-        model_class=Event,
-        date_field="event_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
     # ========================================================================
     # DOMAIN-SPECIFIC VALIDATION HOOKS
     # ========================================================================

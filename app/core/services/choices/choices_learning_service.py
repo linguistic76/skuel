@@ -11,10 +11,10 @@ from typing import TYPE_CHECKING, Any
 
 from core.models.choice.choice import Choice
 from core.models.choice.choice_dto import ChoiceDTO
-from core.models.enums import Domain, EntityStatus, Priority
+from core.models.enums import Domain, Priority
 from core.models.pathways.path_step import PathStep
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+from core.services.choices.choices_domain_config import CHOICES_DOMAIN_CONFIG
 from core.services.infrastructure import LearningAlignmentBridge
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
@@ -36,16 +36,7 @@ class ChoicesLearningService(BaseService["ChoicesOperations", Choice]):
     - Suggest learning-aligned choices
     """
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=ChoiceDTO,
-        model_class=Choice,
-        date_field="decision_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = CHOICES_DOMAIN_CONFIG
 
     def __init__(
         self, backend: ChoicesOperations, event_bus=None, relationship_service=None

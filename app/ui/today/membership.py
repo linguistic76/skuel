@@ -17,12 +17,12 @@ included), and an update may not clear the last date
 (``TasksCoreService._validate_update``). A task absent from every lens reached
 the graph out-of-band; ``scripts/backfill_task_creation_due_dates.py`` is the remedy.
 
-Both surfaces exclude the same statuses (today: exactly ``COMPLETED`` —
-whether dated CANCELLED/FAILED tasks *should* render is lens-status truth,
-out of C7's scope). The Tasks domain's ``completed_statuses`` is that same
-set, so the orchestrator's dated reads apply it in the query
-(``include_completed=False``) and the predicates here restate it in memory —
-one rule, applied twice by design, never two rules.
+Both surfaces exclude the statuses that finish a task: the Tasks domain's
+``completed_statuses`` (``TASKS_DOMAIN_CONFIG`` — COMPLETED and CANCELLED; a
+cancelled task is finished). ``LENS_EXCLUDED_STATUSES`` is derived from it, so
+the orchestrator's dated reads apply the set in the query
+(``include_completed=False``) and the predicates here apply it in memory — one
+rule, applied twice by design, never two rules.
 
 ``TodayOrchestrator.build_context()`` (``ui/today/orchestrator.py``) renders
 by these functions, and the defer guard (``adapters/inbound/today_routes.py``)
@@ -36,6 +36,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from core.models.enums import EntityStatus
+from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 
 if TYPE_CHECKING:
     from datetime import date
@@ -43,9 +44,12 @@ if TYPE_CHECKING:
     from core.models.task.task import Task
 
 
-# The single status-exclusion set for BOTH lens surfaces. Adding a status
-# here changes what renders AND what may be deferred, in lockstep.
-LENS_EXCLUDED_STATUSES: frozenset[EntityStatus] = frozenset({EntityStatus.COMPLETED})
+# The single status-exclusion set for BOTH lens surfaces: the statuses that
+# finish a task. Changing the Tasks config's ``completed_statuses`` changes what
+# the dated reads return, what renders AND what may be deferred, in lockstep.
+LENS_EXCLUDED_STATUSES: frozenset[EntityStatus] = frozenset(
+    EntityStatus(status) for status in TASKS_DOMAIN_CONFIG.completed_statuses
+)
 
 # Field names double as ``TaskUpdateIntent`` keyword names — the defer route
 # moves exactly the fields these predicates matched on.

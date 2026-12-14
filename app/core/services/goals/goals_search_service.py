@@ -23,7 +23,7 @@ from core.models.goal.goal_dto import GoalDTO
 from core.models.search.scoring import score_goal
 from core.ports.domain_protocols import GoalsOperations
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+from core.services.goals.goals_domain_config import GOALS_DOMAIN_CONFIG
 from core.services.user import UserContext
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
@@ -59,16 +59,7 @@ class GoalsSearchService(BaseService[GoalsOperations, Goal]):
     - SERVES_LIFE_PATH: Goal aligns with ultimate life path
     """
 
-    # DomainConfig consolidation (January 2026)
-    # All configuration in one place, using centralized relationship registry
-    # See: /docs/decisions/ADR-025-service-consolidation-patterns.md
-    _config = create_activity_domain_config(
-        dto_class=GoalDTO,
-        model_class=Goal,
-        date_field="target_date",
-        completed_statuses=(EntityStatus.COMPLETED.value, EntityStatus.CANCELLED.value),
-        category_field="domain",  # Goals use 'domain' field for categorization
-    )
+    _config = GOALS_DOMAIN_CONFIG
 
     # Inherited from BaseService (December 2025):
     # - search() - Text search on title/description
