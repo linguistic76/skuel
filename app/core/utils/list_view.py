@@ -45,6 +45,8 @@ class ListView[E]:
             word asked for names no order.
         facets: Facet name -> whether an item matches a value of that facet
             (``priority`` -> does this task have priority ``"high"``).
+        stages: The groups that divide the whole list — every item belongs to
+            exactly one (``stage_of``). Empty when the list declares no division.
     """
 
     groups: Mapping[str, Callable[[E], bool]]
@@ -52,6 +54,7 @@ class ListView[E]:
     default_group: str
     default_sort: str
     facets: Mapping[str, Callable[[E, str], bool]] = field(default_factory=dict)
+    stages: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if ALL in self.groups:
@@ -63,6 +66,9 @@ class ListView[E]:
         reserved = {_PAGE_STATUS_PARAM, _PAGE_SORT_PARAM} & set(self.facets)
         if reserved:
             raise ValueError(f"facet names {sorted(reserved)} are the page's own parameters")
+        undeclared = [stage for stage in self.stages if stage not in self.groups]
+        if undeclared:
+            raise ValueError(f"stages {undeclared} are not declared groups")
 
     # ------------------------------------------------------------------
     # Code-facing reads: a word that names nothing is a programming error
@@ -73,6 +79,18 @@ class ListView[E]:
         undeclared word — a tile or a stat names its group in code."""
         belongs = self.groups[group]
         return [item for item in items if belongs(item)]
+
+    def stage_of(self, item: E) -> str:
+        """The one stage ``item`` belongs to.
+
+        Raises ``LookupError`` when it belongs to none or to several: the stages
+        are declared to divide the list, and an item outside that division would
+        be listed under no stage's tab, or counted twice.
+        """
+        held = [stage for stage in self.stages if self.groups[stage](item)]
+        if len(held) != 1:
+            raise LookupError(f"{item!r} is in {len(held)} of the stages {self.stages}: {held}")
+        return held[0]
 
     def count(self, items: Iterable[E], group: str) -> int:
         """How many items a declared group holds — what its tab lists."""

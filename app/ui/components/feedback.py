@@ -96,6 +96,8 @@ _PROGRESS_COLORS: dict[str, str] = {
     "success": "bg-green-500",
     "warning": "bg-yellow-500",
     "error": "bg-red-500",
+    # No verdict: progress that is no longer being judged (a goal set aside).
+    "neutral": "bg-muted-foreground/50",
 }
 
 
@@ -112,7 +114,8 @@ def Progress(
         value: Current progress (0–max_val). None renders an empty bar.
         max_val: Maximum value (default 100).
         cls: Additional Tailwind classes applied to the track.
-        variant: Color token — primary, secondary, accent, info, success, warning, error.
+        variant: Color token — primary, secondary, accent, info, success, warning, error,
+            neutral.
         **kwargs: Any HTML attribute passes through (aria-*, data-*, etc.)
     """
     pct = round(value / max_val * 100) if value is not None else 0

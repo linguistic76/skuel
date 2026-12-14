@@ -1,14 +1,15 @@
-"""A principle set aside is dormant, by one definition.
+"""Whether a principle is held is its status, and nothing else.
 
-Archived or paused by its status, or switched off by ``is_active``: either way the
-principle is not the user's active principle. The Active tab, the "active" figures,
-the card's toggle and the review cadence all read ``Principle.is_dormant``, so
-archiving a principle from its card moves it out of Active and turns the button into
-the way back.
+A principle is active while its status is not terminal — paused included — and
+closed once archived. The card's toggle writes the status and the list reads it,
+so archiving a principle from its card moves it out of Active and turns the button
+into the way back. A dormant principle (archived or paused) is never asked for
+review.
 """
 
 from __future__ import annotations
 
+from dataclasses import fields
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -18,7 +19,9 @@ from fasthtml.common import to_xml
 from core.models.enums import EntityStatus
 from core.models.enums.principle_enums import PrincipleStrength
 from core.models.principle.principle import Principle
+from core.models.principle.principle_dto import PrincipleDTO
 from core.services.principles_service import PrinciplesService
+from core.utils.activity_list_views import PRINCIPLE_LIST_VIEW
 from core.utils.activity_stats import compute_principle_stats
 from core.utils.result_simplified import Result
 from ui.activities.principles_views import PrincipleCard
@@ -26,23 +29,29 @@ from ui.activities.principles_views import PrincipleCard
 USER = "user_test"
 
 
-def _principle(uid: str, status: EntityStatus, *, flag: bool = True) -> Principle:
-    return Principle(uid=uid, title=uid, user_uid=USER, status=status, is_active=flag)
+def _principle(uid: str, status: EntityStatus) -> Principle:
+    return Principle(uid=uid, title=uid, user_uid=USER, status=status)
+
+
+def test_a_principle_carries_no_second_switch() -> None:
+    """``status`` is the one record of whether a principle is held: no field beside
+    it can say otherwise."""
+    assert "is_active" not in {f.name for f in fields(Principle)}
+    assert "is_active" not in {f.name for f in fields(PrincipleDTO)}
 
 
 @pytest.mark.parametrize(
-    ("status", "flag", "dormant"),
+    ("status", "stage", "dormant"),
     [
-        (EntityStatus.ACTIVE, True, False),
-        (EntityStatus.ACTIVE, False, True),
-        (EntityStatus.PAUSED, True, True),
-        (EntityStatus.ARCHIVED, True, True),
-        (EntityStatus.ARCHIVED, False, True),
+        (EntityStatus.ACTIVE, "active", False),
+        (EntityStatus.PAUSED, "active", True),
+        (EntityStatus.ARCHIVED, "closed", True),
     ],
 )
-def test_dormant_is_the_status_or_the_flag(status: EntityStatus, flag: bool, dormant: bool) -> None:
-    principle = _principle("principle_x", status, flag=flag)
+def test_the_status_places_a_principle(status: EntityStatus, stage: str, dormant: bool) -> None:
+    principle = _principle("principle_x", status)
 
+    assert PRINCIPLE_LIST_VIEW.stage_of(principle) == stage
     assert principle.is_dormant is dormant
     if dormant:
         assert principle.needs_review() is False
@@ -59,15 +68,15 @@ def test_the_cards_toggle_offers_the_other_state() -> None:
     assert "Mark as active" in paused
 
 
-def test_the_active_figure_leaves_out_the_dormant() -> None:
+def test_the_active_figure_is_the_active_tab() -> None:
     principles = [
         _principle("principle_a", EntityStatus.ACTIVE),
-        _principle("principle_b", EntityStatus.ARCHIVED),
-        _principle("principle_c", EntityStatus.PAUSED),
-        _principle("principle_d", EntityStatus.ACTIVE, flag=False),
+        _principle("principle_b", EntityStatus.PAUSED),
+        _principle("principle_c", EntityStatus.ARCHIVED),
     ]
 
-    assert compute_principle_stats(principles).active == 1
+    assert compute_principle_stats(principles).active == 2
+    assert len(PRINCIPLE_LIST_VIEW.select(principles, group="active")) == 2
 
 
 async def test_the_analytics_summary_counts_as_the_tiles_do() -> None:

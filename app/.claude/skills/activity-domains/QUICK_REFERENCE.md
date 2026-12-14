@@ -93,7 +93,7 @@ the enum is the authority; this table is a snapshot of it.
 | Habits | ACTIVE | ACTIVE, PAUSED, COMPLETED, CANCELLED, ARCHIVED (`is_active` is the property `status == ACTIVE`) |
 | Events | SCHEDULED | SCHEDULED, ACTIVE, COMPLETED, CANCELLED |
 | Choices | DRAFT | DRAFT, ACTIVE, COMPLETED, ARCHIVED |
-| Principles | ACTIVE | ACTIVE, PAUSED, ARCHIVED (plus a separate `is_active: bool` field) |
+| Principles | ACTIVE | ACTIVE, PAUSED, ARCHIVED (the status is the one record of whether a principle is held) |
 
 ## Common Imports
 

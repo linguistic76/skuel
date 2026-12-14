@@ -65,31 +65,49 @@ _STATUS_GROUPS = [
         TASK_LIST_VIEW,
         EntityType.TASK,
         Task,
-        {"active": {S.ACTIVE, S.DRAFT, S.BLOCKED}, "completed": {S.COMPLETED}},
+        {
+            "active": {S.ACTIVE, S.DRAFT, S.BLOCKED, S.PAUSED, S.POSTPONED, S.SCHEDULED},
+            "completed": {S.COMPLETED},
+            "closed": {S.CANCELLED, S.FAILED},
+        },
     ),
-    (GOAL_LIST_VIEW, EntityType.GOAL, Goal, {"active": {S.ACTIVE}, "completed": {S.COMPLETED}}),
+    (
+        GOAL_LIST_VIEW,
+        EntityType.GOAL,
+        Goal,
+        {
+            "active": {S.ACTIVE, S.DRAFT, S.PAUSED},
+            "completed": {S.COMPLETED},
+            "closed": {S.CANCELLED, S.FAILED, S.ARCHIVED},
+        },
+    ),
     (
         HABIT_LIST_VIEW,
         EntityType.HABIT,
         Habit,
-        {"active": {S.ACTIVE}, "paused": {S.PAUSED}, "completed": {S.COMPLETED}},
+        {
+            "active": {S.ACTIVE, S.PAUSED},
+            "completed": {S.COMPLETED},
+            "closed": {S.CANCELLED, S.ARCHIVED},
+            "paused": {S.PAUSED},
+        },
     ),
     (
         EVENT_LIST_VIEW,
         EntityType.EVENT,
         Event,
         {
-            "completed": {S.COMPLETED},
-            "scheduled": {S.SCHEDULED},
-            "cancelled": {S.CANCELLED},
             "active": {S.ACTIVE, S.SCHEDULED},
+            "completed": {S.COMPLETED},
+            "closed": {S.CANCELLED},
+            "scheduled": {S.SCHEDULED},
         },
     ),
     (
         PRINCIPLE_LIST_VIEW,
         EntityType.PRINCIPLE,
         Principle,
-        {"active": {S.ACTIVE}, "archived": {S.ARCHIVED}},
+        {"active": {S.ACTIVE, S.PAUSED}, "closed": {S.ARCHIVED}},
     ),
 ]
 
@@ -111,28 +129,83 @@ def test_a_status_group_holds_exactly_its_statuses(
         assert _held_by(view, one_of_each, group) == statuses, group
 
 
-def test_a_task_outside_the_active_group_is_in_no_tab_but_all() -> None:
-    """Paused, postponed, scheduled, cancelled and failed tasks are listed under All
-    only — and counted by no tile but Total."""
-    tasks = [
-        Task(uid=f"task_{status.value}", title=status.value, user_uid=USER, status=status)
-        for status in _statuses(EntityType.TASK)
+_DIVIDED = [
+    (TASK_LIST_VIEW, EntityType.TASK, Task),
+    (GOAL_LIST_VIEW, EntityType.GOAL, Goal),
+    (HABIT_LIST_VIEW, EntityType.HABIT, Habit),
+    (EVENT_LIST_VIEW, EntityType.EVENT, Event),
+    (PRINCIPLE_LIST_VIEW, EntityType.PRINCIPLE, Principle),
+]
+
+
+@pytest.mark.parametrize(
+    ("view", "entity_type", "model"), _DIVIDED, ids=[row[1].value for row in _DIVIDED]
+)
+def test_every_status_is_in_exactly_one_stage(
+    view: ListView, entity_type: EntityType, model: type
+) -> None:
+    """Active, completed or closed — never none, never two: nothing is listed under
+    All alone. ``stage_of`` raises on an item outside the division."""
+    one_of_each = [
+        model(uid=f"x_{status.value}", title=status.value, user_uid=USER, status=status)
+        for status in _statuses(entity_type)
     ]
 
-    in_a_group = {
-        task.status
-        for group in TASK_LIST_VIEW.groups
-        for task in TASK_LIST_VIEW.members(tasks, group)
-    }
+    stages = [view.stage_of(item) for item in one_of_each]
 
-    assert {task.status for task in tasks} - in_a_group == {
-        S.PAUSED,
-        S.POSTPONED,
-        S.SCHEDULED,
-        S.CANCELLED,
-        S.FAILED,
-    }
-    assert len(TASK_LIST_VIEW.select(tasks, group=ALL)) == len(tasks)
+    assert set(stages) <= set(view.stages)
+    assert sum(view.count(one_of_each, stage) for stage in view.stages) == len(one_of_each)
+    for item, stage in zip(one_of_each, stages, strict=True):
+        assert (stage == "active") is (not item.status.is_terminal()), item.status
+        assert (stage == "closed") is (item.status.is_terminal() and item.status != S.COMPLETED), (
+            item.status
+        )
+
+
+def test_every_choice_is_pending_decided_or_closed() -> None:
+    decided_at = datetime(2026, 9, 1, 12, tzinfo=UTC)
+    choices = [
+        Choice(
+            uid=f"choice_{status.value}_{bool(when)}",
+            title="c",
+            user_uid=USER,
+            status=status,
+            decided_at=when,
+        )
+        for status in _statuses(EntityType.CHOICE)
+        for when in (None, decided_at)
+    ]
+
+    stages = {choice.uid: CHOICE_LIST_VIEW.stage_of(choice) for choice in choices}
+
+    assert set(stages.values()) == {"pending", "decided", "closed"}
+    assert [uid for uid, stage in stages.items() if stage == "closed"] == ["choice_archived_False"]
+
+
+def test_on_track_and_wobbly_divide_the_active_goals() -> None:
+    started = _today() - timedelta(days=50)
+    target = _today() + timedelta(days=50)
+    goals = [
+        Goal(
+            uid=f"goal_{status.value}_{int(progress)}",
+            title="g",
+            user_uid=USER,
+            status=status,
+            start_date=started,
+            target_date=target,
+            progress_percentage=progress,
+        )
+        for status in _statuses(EntityType.GOAL)
+        for progress in (10.0, 90.0)
+    ]
+
+    active = {g.uid for g in GOAL_LIST_VIEW.members(goals, "active")}
+    on_track = {g.uid for g in GOAL_LIST_VIEW.members(goals, "on_track")}
+    wobbly = {g.uid for g in GOAL_LIST_VIEW.members(goals, "wobbly")}
+
+    assert on_track and wobbly
+    assert on_track | wobbly == active
+    assert not on_track & wobbly
 
 
 # =============================================================================
@@ -276,24 +349,21 @@ def test_an_event_that_will_not_happen_is_not_upcoming() -> None:
     ]
 
     assert _held_by(EVENT_LIST_VIEW, events, "upcoming") == {S.ACTIVE, S.SCHEDULED}
-    assert _held_by(EVENT_LIST_VIEW, events, "cancelled") == {S.CANCELLED}
+    assert _held_by(EVENT_LIST_VIEW, events, "closed") == {S.CANCELLED}
 
 
-def test_an_active_principle_is_one_that_is_not_dormant() -> None:
-    """Archived or paused by its status, or switched off by its flag: either sets a
-    principle aside, and the Active tab lists neither."""
+def test_a_paused_principle_is_still_held_and_an_archived_one_is_closed() -> None:
     principles = [
-        Principle(uid="p_on", title="a", user_uid=USER),
-        Principle(uid="p_off", title="b", user_uid=USER, is_active=False),
+        Principle(uid="p_held", title="a", user_uid=USER),
+        Principle(uid="p_paused", title="b", user_uid=USER, status=S.PAUSED),
         Principle(uid="p_archived", title="c", user_uid=USER, status=S.ARCHIVED),
-        Principle(uid="p_paused", title="d", user_uid=USER, status=S.PAUSED),
     ]
 
     active = PRINCIPLE_LIST_VIEW.members(principles, "active")
+    closed = PRINCIPLE_LIST_VIEW.members(principles, "closed")
 
-    assert [p.uid for p in active] == ["p_on"]
-    assert active == [p for p in principles if not p.is_dormant]
-    assert [p.uid for p in PRINCIPLE_LIST_VIEW.members(principles, "archived")] == ["p_archived"]
+    assert [p.uid for p in active] == ["p_held", "p_paused"]
+    assert [p.uid for p in closed] == ["p_archived"]
 
 
 # =============================================================================

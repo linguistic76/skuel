@@ -140,10 +140,12 @@ def GoalCard(
             )
         )
 
-    # Progress bar — variant mirrors the prior color logic
-    # (completed > overdue > on-track > behind).
+    # Progress bar: completed > set aside > overdue > on-track > behind. A goal set
+    # aside is neither on track nor behind, so its bar carries no verdict.
     if goal.is_completed:
         progress_variant = ProgressT.success
+    elif goal.is_set_aside:
+        progress_variant = ProgressT.neutral
     elif overdue:
         progress_variant = ProgressT.error
     elif on_track:
@@ -196,6 +198,13 @@ def GoalCard(
     )
 
 
+def _detail_bar_variant(goal: Goal, on_track: bool) -> ProgressT:
+    """The detail bar's colour: no verdict on a goal set aside."""
+    if goal.is_set_aside:
+        return ProgressT.neutral
+    return ProgressT.success if on_track else ProgressT.warning
+
+
 def GoalDetailView(
     goal: Goal,
     connections: list[EntityConnection],
@@ -241,10 +250,7 @@ def GoalDetailView(
             Span(f" · {track_text}", cls=f"text-sm {track_cls}"),
             cls="mb-2",
         ),
-        Progress(
-            value=progress_pct,
-            variant=ProgressT.success if on_track else ProgressT.warning,
-        ),
+        Progress(value=progress_pct, variant=_detail_bar_variant(goal, on_track)),
         _ProgressControl(goal),
         ProgressHistorySection(goal),
         cls="my-4",

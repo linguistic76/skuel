@@ -18,9 +18,7 @@ This service follows the SearchService pattern documented in:
 """
 
 from datetime import timedelta
-from typing import Any
 
-from core.models.enums import EntityStatus
 from core.models.enums.principle_enums import PrincipleCategory
 from core.models.principle.principle import Principle
 from core.models.principle.principle_dto import PrincipleDTO
@@ -48,7 +46,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
 
     Universal Methods (DomainSearchOperations protocol):
     - search() - Text search on name/statement/description (inherited from BaseService)
-    - get_by_status() - Filter by is_active status
+    - get_by_status() - Filter by status (inherited from BaseService)
     - get_prioritized() - Context-aware prioritization
     - get_by_relationship() - Graph relationship queries
     - get_upcoming() - Principles needing review soon (approaching threshold)
@@ -56,7 +54,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
 
     Principle-Specific Methods:
     - get_by_category() - Filter by PrincipleCategory
-    - get_active() - Get all active principles for user (overrides base — uses is_active flag)
+    - get_active() - The user's active principles, strongest first (base read, then ordered)
     - get_upcoming() - Principles approaching review threshold (overrides base)
     - get_overdue() - Principles past review threshold (delegates to get_needing_review)
     - get_needing_review() - Principles past review threshold
@@ -96,35 +94,6 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
     # ========================================================================
     # search() - inherited from BaseService using _dto_class, _model_class and the config's search_fields
 
-    @with_error_handling("get_by_status", error_type="database")
-    async def get_by_status(
-        self, status: EntityStatus | str, limit: int = 100, user_uid: UserUID | None = None
-    ) -> Result[list[Principle]]:
-        """
-        Filter principles by active/inactive status.
-
-        Args:
-            status: EntityStatus enum or status string ("active" or "inactive")
-            limit: Maximum results to return
-            user_uid: Optional user UID to scope results to owner
-
-        Returns:
-            Result containing principles with matching status
-        """
-        status_str = status.value if isinstance(status, EntityStatus) else status
-        is_active = status_str.lower() in ("active", "true", "1")
-        filters: dict[str, Any] = {"is_active": is_active, "limit": limit}
-        if user_uid:
-            filters["user_uid"] = user_uid
-        result = await self.backend.find_by(**filters)
-        if result.is_error:
-            return Result.fail(result)
-
-        principles = self._to_domain_models(result.value, PrincipleDTO, Principle)
-
-        self.logger.debug(f"Found {len(principles)} principles with status '{status}'")
-        return Result.ok(principles)
-
     @with_error_handling("get_prioritized", error_type="database")
     async def get_prioritized(
         self, user_context: UserContext, limit: int = 10
@@ -151,7 +120,6 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
             self.logger,
             "Principle prioritization",
             user_uid=user_context.user_uid,
-            is_active=True,
         )
         if result.is_error:
             return Result.fail(result)
@@ -159,7 +127,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
         principles = [
             p
             for p in self._to_domain_models(result.value, PrincipleDTO, Principle)
-            if isinstance(p, Principle)
+            if isinstance(p, Principle) and not p.status.is_terminal()
         ]
 
         scored_principles = [
@@ -298,10 +266,9 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
     @with_error_handling("get_active", error_type="database")
     async def get_active(self, user_uid: UserUID, limit: int = 100) -> Result[list[Principle]]:
         """
-        Get all active principles for a user.
+        The user's active principles — a status that is not terminal — core first.
 
-        Override of TimeQueryMixin.get_active — principles use an explicit
-        is_active: bool flag rather than EntityStatus terminal states.
+        TimeQueryMixin.get_active's read, ordered by strength.
 
         Args:
             user_uid: User UID
@@ -310,11 +277,11 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
         Returns:
             Result containing active principles sorted by strength
         """
-        result = await self.backend.find_by(user_uid=user_uid, is_active=True, limit=limit)
+        result = await super().get_active(user_uid, limit)
         if result.is_error:
             return Result.fail(result)
 
-        principles = self._to_domain_models(result.value, PrincipleDTO, Principle)
+        principles = list(result.value)
 
         # Sort by strength (core first)
         from core.utils.sort_functions import get_principle_strength_order

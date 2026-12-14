@@ -39,6 +39,7 @@ from neo4j import AsyncDriver
 
 from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
 from adapters.persistence.neo4j.user_context_queries import UserContextQueryExecutor
+from core.models.enums import EntityType
 from core.models.type_hints import UserUID
 from core.models.user.user import User
 from core.services.user.user_context_builder import UserContextBuilder
@@ -879,3 +880,49 @@ async def test_a_goal_with_milestones_builds(neo4j_driver: AsyncDriver, clean_ne
     # the string rides along on the entity for whoever parses it; no derived count in Cypher
     assert goals[0]["entity"]["milestones"] == milestones
     assert "milestone_progress" not in goals[0]["graph_context"]
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_event_is_neither_today_nor_upcoming(
+    neo4j_driver: AsyncDriver, clean_neo4j
+) -> None:
+    """Both builds read the Events list's own rule: upcoming is an event still to
+    happen (a status that is not terminal), today is what the day holds without the
+    cancelled — a completed event dated today stays."""
+    user_uid = seed_user_uid("test_456")
+    today = today_in(current_zone())
+    statuses = [status.value for status in EntityType.EVENT.valid_statuses()]
+    async with neo4j_driver.session() as session:
+        await session.run(
+            """
+            MATCH (u:User {uid: $user_uid})
+            UNWIND $statuses AS status
+            UNWIND [['today', $today], ['next', $tomorrow]] AS day
+            CREATE (u)-[:OWNS]->(:Entity:Event {uid: 'event.day.' + day[0] + '-' + status,
+                                                entity_type: 'event', title: status,
+                                                status: status, event_date: day[1],
+                                                updated_at: $iso, user_uid: $user_uid})
+            """,
+            user_uid=user_uid,
+            statuses=statuses,
+            today=today.isoformat(),
+            tomorrow=(today + timedelta(days=1)).isoformat(),
+            iso=datetime.now().isoformat(),
+        )
+    builder = UserContextBuilder(UserContextQueryExecutor(Neo4jQueryExecutor(neo4j_driver)))
+    user = User(uid=user_uid, title="eq", email="eq@test.com")
+
+    standard = await builder.build_user_context(user_uid, user)
+    rich = await builder.build_rich_user_context(user_uid, user)
+
+    assert standard.is_ok and rich.is_ok
+    still_to_happen = {s.value for s in EntityType.EVENT.valid_statuses() if not s.is_terminal()}
+    not_cancelled = {s.value for s in EntityType.EVENT.valid_statuses() if not s.is_closed()}
+    assert "completed" in not_cancelled - still_to_happen
+    for context in (standard.value, rich.value):
+        assert set(context.upcoming_event_uids) == {
+            f"event.day.{day}-{status}" for day in ("today", "next") for status in still_to_happen
+        }
+        assert set(context.today_event_uids) == {
+            f"event.day.today-{status}" for status in not_cancelled
+        }

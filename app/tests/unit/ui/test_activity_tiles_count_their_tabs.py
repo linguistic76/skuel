@@ -151,11 +151,10 @@ def _corpus(domain: str) -> list:
             title="p",
             user_uid=USER,
             status=status,
-            is_active=flag,
             strength=strength,
         )
-        for i, (status, flag, strength) in enumerate(
-            product(_statuses(EntityType.PRINCIPLE), [True, False], [None, *PrincipleStrength])
+        for i, (status, strength) in enumerate(
+            product(_statuses(EntityType.PRINCIPLE), [None, *PrincipleStrength])
         )
     ]
 

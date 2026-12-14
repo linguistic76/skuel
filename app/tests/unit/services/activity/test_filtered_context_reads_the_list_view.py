@@ -121,14 +121,18 @@ async def test_every_declared_order_is_answered(
 
 
 async def test_active_tasks_through_the_facade_are_the_active_tab_and_its_count() -> None:
-    """Cancelled, paused, postponed, scheduled and failed tasks were once "active"
-    here and in the count, and absent from the page's Active tab."""
+    """The lens, the tab and the count hold one set: every task not in a terminal
+    status. A cancelled or failed task is in none of the three."""
     items = _one_per_status(Task, EntityType.TASK)
 
     answered = await _facade(TasksService, items).get_filtered_context(USER, status_filter="active")
 
     active = {task.status for task in answered.value["entities"]}
-    assert active == {EntityStatus.ACTIVE, EntityStatus.DRAFT, EntityStatus.BLOCKED}
+    assert active == {
+        status for status in EntityType.TASK.valid_statuses() if not status.is_terminal()
+    }
+    assert EntityStatus.PAUSED in active
+    assert EntityStatus.CANCELLED not in active
     assert answered.value["stats"]["active"] == len(active)
 
 

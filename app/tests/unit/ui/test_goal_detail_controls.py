@@ -19,7 +19,7 @@ from core.models.goal.goal import Goal
 from core.models.goal.goal_habit_link import GoalHabitLink
 from core.models.goal.milestone import Milestone
 from core.ports.query_types import EntityConnection
-from ui.activities.goals_views import GoalDetailView, GoalHabitsSection
+from ui.activities.goals_views import GoalCard, GoalDetailView, GoalHabitsSection
 
 _MILESTONES = (
     Milestone(uid="m_open", title="Open one"),
@@ -114,6 +114,41 @@ def test_a_goal_set_aside_shows_its_milestones_and_no_control(status: EntityStat
     assert " · On Track" not in html
     assert " · Behind" not in html
     assert f" · {status.value.title()}" in html
+
+
+_BAR_FILL = re.compile(r'<div style="width:\d+%" class="([^"]*)"></div>\s*</div>')
+_BAR_FILL_REVERSED = re.compile(r'<div class="([^"]*)" style="width:\d+%"></div>')
+
+
+def _bar_fills(html: str) -> list[str]:
+    """The fill classes of every progress bar in ``html``."""
+    fills = _BAR_FILL.findall(html) + _BAR_FILL_REVERSED.findall(html)
+    assert fills, "no progress bar found"
+    return fills
+
+
+@pytest.mark.parametrize(
+    "status", [EntityStatus.CANCELLED, EntityStatus.ARCHIVED, EntityStatus.FAILED]
+)
+def test_a_goal_set_aside_carries_no_verdict_on_its_bar(status: EntityStatus) -> None:
+    """Green says on track and amber behind; a goal set aside is neither, on its
+    card and on its page."""
+    goal = Goal(uid="goal_bar", user_uid="user_page", title="A goal", status=status)
+
+    for html in (to_xml(GoalCard(goal)), to_xml(GoalDetailView(goal, []))):
+        for fill in _bar_fills(html):
+            assert "bg-muted-foreground/50" in fill
+            assert "bg-green-500" not in fill
+            assert "bg-yellow-500" not in fill
+
+
+def test_an_active_goal_keeps_its_verdict_on_its_bar() -> None:
+    goal = Goal(uid="goal_bar", user_uid="user_page", title="A goal")
+
+    for html in (to_xml(GoalCard(goal)), to_xml(GoalDetailView(goal, []))):
+        for fill in _bar_fills(html):
+            assert "bg-muted-foreground/50" not in fill
+            assert "bg-green-500" in fill or "bg-yellow-500" in fill
 
 
 def test_a_completed_goal_keeps_its_controls() -> None:

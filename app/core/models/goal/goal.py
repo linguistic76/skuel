@@ -184,7 +184,7 @@ class Goal(UserOwnedEntity, entity_type=EntityType.GOAL):
 
         A goal set aside is neither on track nor behind, and is never overdue.
         """
-        return self.status.is_terminal() and not self.is_completed
+        return self.status.is_closed()
 
     def is_overdue(self) -> bool:
         """Past its target date and still pursued — not completed, not set aside."""

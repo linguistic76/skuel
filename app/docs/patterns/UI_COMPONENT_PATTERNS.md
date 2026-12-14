@@ -1,6 +1,6 @@
 ---
 title: UI Component Patterns
-updated: '2026-12-13'
+updated: '2026-12-14'
 category: patterns
 related_skills:
   - accessibility-guide
@@ -1215,6 +1215,8 @@ async def get_filtered_context(
 | The list page (`activity_ui_factory.py`) | `view.page_params(*page_facets)` for its query string, `view.select_page(items, params)` for the rows |
 | The stat tiles (`core/utils/activity_stats.py`) | `view.count(items, group)` / `view.count_facet(...)` — a tile counts the rows its tab lists |
 | The facade's `get_filtered_context()` | `view.select(items, group=, sort_by=, facets=)` through `build_filtered_context()` |
+
+**Every item is under exactly one of three tabs** (the declaration's `stages`): `active` is a status that is not terminal, `completed` is COMPLETED, `closed` is cancelled, failed or archived (`EntityStatus.is_closed()`). A paused or postponed item stays under Active, wearing its status badge; nothing is listed under All alone. Principles have no completed status (two stages); Choices use `pending` / `decided` / `closed`. The remaining groups (`overdue`, `on_track`, `today`, `keystone`, …) are views across the stages. `ListView.stage_of(item)` raises on an item outside the division; `tests/unit/utils/test_activity_list_views.py` walks every legal status through it.
 
 A word named in code that the declaration does not hold is a `KeyError`; a word arriving with a request that names nothing narrows nothing (unknown group → every item, unknown order → the default order). The filter bar (`ui/activities/filter_bar.py`) takes its defaults from the same declaration. Held by `tests/unit/ui/test_activity_tiles_count_their_tabs.py` (each linked tile's number equals the rows its link lists; the filter bar offers only declared words).
 

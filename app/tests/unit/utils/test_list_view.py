@@ -30,6 +30,10 @@ def _is_closed(row: _Row) -> bool:
     return not row.open
 
 
+def _is_red(row: _Row) -> bool:
+    return row.colour == "red"
+
+
 def _has_colour(row: _Row, colour: str) -> bool:
     return row.colour == colour
 
@@ -185,3 +189,27 @@ class TestADeclarationThatCannotBeRead:
     def test_a_facet_cannot_take_a_page_parameters_name(self, name: str) -> None:
         with pytest.raises(ValueError, match="page's own parameters"):
             _view(facets={name: _has_colour})
+
+
+class TestStages:
+    def _divided(self) -> ListView[_Row]:
+        return _view(stages=("open", "closed"))
+
+    def test_each_item_is_in_one_stage(self) -> None:
+        view = self._divided()
+
+        assert [view.stage_of(row) for row in ROWS] == ["open", "closed", "open", "open"]
+
+    def test_an_item_in_no_stage_or_in_two_is_an_error(self) -> None:
+        nowhere = _view(groups={"open": _is_open, "red": _is_red}, stages=("red",))
+        twice = _view(groups={"open": _is_open, "red": _is_red}, stages=("open", "red"))
+        blue_and_closed = _Row("echo", open=False, colour="blue", rank=3)
+
+        with pytest.raises(LookupError):
+            nowhere.stage_of(blue_and_closed)
+        with pytest.raises(LookupError):
+            twice.stage_of(ROWS[0])
+
+    def test_a_stage_is_a_declared_group(self) -> None:
+        with pytest.raises(ValueError, match="not declared groups"):
+            _view(stages=("open", "archived"))

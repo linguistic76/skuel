@@ -74,6 +74,7 @@ class ProgressT(StrEnum):
     success = "success"
     warning = "warning"
     error = "error"
+    neutral = "neutral"
 
 
 def Alert(

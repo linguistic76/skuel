@@ -764,8 +764,8 @@ class PrinciplesOperations(
 
     Adds principle-specific operations below.
 
-    Deactivation note: deactivate via the facade's typed-intent update path
-    (PrincipleUpdateIntent(is_active=False), ADR-066) rather than removing the
+    Deactivation note: archive via the facade's typed-intent update path
+    (PrincipleUpdateIntent(status="archived"), ADR-066) rather than removing the
     principle from the graph. delete_principle() performs a hard delete — only
     use for test cleanup or permanent removal.
 
@@ -790,14 +790,14 @@ class PrinciplesOperations(
         """Get user's principles adopted within a date range.
 
         Unified interface for meta-services (Calendar, Reports) that query across
-        all activity domains. Principles filter on adopted_date and is_active (bool)
-        rather than the status enum used by other activity domains.
+        all activity domains. Principles range on adopted_date; a principle has no
+        completed state, so "completed" here is an archived one.
 
         Args:
             user_uid: User identifier
             start_date: Lower bound on adopted_date (inclusive)
             end_date: Upper bound on adopted_date (inclusive)
-            include_completed: When True, inactive (is_active=False) principles are included
+            include_completed: When True, archived principles are included
 
         Returns:
             Result[list[Principle]] filtered by adopted_date range and active state

@@ -158,6 +158,10 @@ STATUS_PARAMS: dict[str, Any] = {
     "open_ps_statuses": [EntityStatus.DRAFT.value, EntityStatus.ACTIVE.value],
     "status_active": EntityStatus.ACTIVE.value,
     "status_completed": EntityStatus.COMPLETED.value,
+    # Events: an upcoming event is still to happen (not terminal); today's events
+    # are what the day holds, done or not, without the cancelled (not closed).
+    "terminal_statuses": sorted(EntityStatus.terminal_values()),
+    "closed_statuses": sorted(EntityStatus.closed_values()),
     # The processor_type of an admin-written ActivityReport — the latest-report
     # read in both statements excludes it (Submit & Share arc R11); bound here
     # so the enum stays the one source of the value.
@@ -468,8 +472,10 @@ WITH user, active_habit_uids, habit_metadata,
 OPTIONAL MATCH (user)-[:OWNS]->(event:Event)
 WHERE date(left(toString(event.event_date), 10)) >= date($window_start_day)
 WITH user, active_habit_uids, habit_metadata, habits_rich,
-     collect(CASE WHEN date(left(toString(event.event_date), 10)) >= date($today) THEN event.uid END) as upcoming_event_uids,
-     collect(CASE WHEN date(left(toString(event.event_date), 10)) = date($today) THEN event.uid END) as today_event_uids,
+     collect(CASE WHEN date(left(toString(event.event_date), 10)) >= date($today)
+                   AND NOT coalesce(event.status, '') IN $terminal_statuses THEN event.uid END) as upcoming_event_uids,
+     collect(CASE WHEN date(left(toString(event.event_date), 10)) = date($today)
+                   AND NOT coalesce(event.status, '') IN $closed_statuses THEN event.uid END) as today_event_uids,
      collect(event) as all_event_nodes
 
 // Filter events for rich data (with graph neighborhoods)
@@ -1376,8 +1382,9 @@ WITH user, active_task_uids, completed_task_uids, overdue_task_uids, today_task_
      ku_view_data, ku_marked_as_read_uids, ku_bookmarked_uids,
      enrolled_path_uids,
      active_moc_uids, moc_data,
-     collect(event.uid) as upcoming_event_uids,
-     collect(CASE WHEN date(left(toString(event.event_date), 10)) = date($today) THEN event.uid END) as today_event_uids
+     collect(CASE WHEN NOT coalesce(event.status, '') IN $terminal_statuses THEN event.uid END) as upcoming_event_uids,
+     collect(CASE WHEN date(left(toString(event.event_date), 10)) = date($today)
+                   AND NOT coalesce(event.status, '') IN $closed_statuses THEN event.uid END) as today_event_uids
 
 // Principles - active principles guide daily decisions
 OPTIONAL MATCH (user)-[:OWNS]->(principle:Principle)

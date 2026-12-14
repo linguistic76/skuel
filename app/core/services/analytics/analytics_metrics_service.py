@@ -595,7 +595,7 @@ class AnalyticsMetricsService:
 
         # Calculate metrics
         total = len(principles)
-        active = sum(1 for p in principles if getattr(p, "is_active", True))
+        active = sum(1 for p in principles if not p.status.is_terminal())
 
         # Strength analysis. ``strength`` is a PrincipleStrength (or None), never a
         # number — the ``getattr(p, "strength", 0.5)`` this replaces returned the enum

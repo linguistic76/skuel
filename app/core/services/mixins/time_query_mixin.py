@@ -333,7 +333,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
 
         Active = status NOT IN temporal_exclude_statuses (terminal states).
         Domains with different liveness semantics (e.g., Habits' frequency
-        window, Principles' is_active flag) override this method.
+        window) override this method.
 
         Args:
             user_uid: User UID — required (always user-scoped)

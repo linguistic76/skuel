@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-28
+updated: 2026-12-14
 ---
 
 # Intelligence Backlog: Implementation Guide
@@ -167,7 +167,7 @@ verification against the tree:
 - **Its steps 4–5 prescribed metrics with no input.** The velocity figure
   (`count_completed / period_days`) and the 90-day trend baseline were specified for two methods
   that count no completion events: choices computes a `decided/total` ratio
-  (`core/services/choices/choices_intelligence_service.py:144`) and principles counts by strength and `is_active`
+  (`core/services/choices/choices_intelligence_service.py:144`) and principles counts by strength and by whether the principle is dormant
   (`core/services/principles/_core_intelligence_mixin.py:87`). "Principles acted on per day" has no source in the method
   it named.
 

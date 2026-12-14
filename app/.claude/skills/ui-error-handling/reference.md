@@ -76,7 +76,8 @@ The Activity lists' computation is already pure and shared:
 
 ```python
 TASK_LIST_VIEW: ListView[Task] = ListView(
-    groups={"active": _task_is_active, "completed": _task_is_completed, "overdue": _task_is_overdue},
+    groups={"active": _is_open, "completed": _is_completed, "closed": _is_closed, "overdue": _task_is_overdue},
+    stages=("active", "completed", "closed"),  # every task is in exactly one
     facets={"priority": _task_has_priority, ...},
     sorts={"priority": (get_task_urgency, False), "due_date": (..., False), ...},
     default_group="active",

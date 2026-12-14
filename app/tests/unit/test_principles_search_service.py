@@ -7,7 +7,7 @@ Tests for search and discovery operations in PrinciplesSearchService.
 
 Principles override the harmonized time-query surface with semantics
 tailored to long-lived values rather than due dates:
-- ``get_active`` uses the ``is_active`` flag (not EntityStatus).
+- ``get_active`` is the shared not-terminal read, ordered by strength.
 - ``get_overdue`` delegates to ``get_needing_review(days_threshold=90)``.
 - ``get_upcoming`` expresses "approaching the 90-day review threshold"
   via ``backend.get_principles_due_for_review``.
@@ -44,7 +44,7 @@ def mock_backend() -> Any:
     backend.get_principles_needing_review = AsyncMock(return_value=Result.ok([]))
     backend.get_principles_by_category = AsyncMock(return_value=Result.ok([]))
     backend.get_related_principles_by_traversal = AsyncMock(return_value=Result.ok([]))
-    # Temporal raw helpers — present for completeness; principles overrides bypass them
+    # Temporal raw helpers: get_active reads active_raw; upcoming and overdue are overridden
     backend.upcoming_raw = AsyncMock(return_value=Result.ok([]))
     backend.overdue_raw = AsyncMock(return_value=Result.ok([]))
     backend.active_raw = AsyncMock(return_value=Result.ok([]))
@@ -62,7 +62,7 @@ def _principle(
     title: str = "Principle",
     strength: PrincipleStrength = PrincipleStrength.MODERATE,
     category: PrincipleCategory = PrincipleCategory.PERSONAL,
-    is_active: bool = True,
+    status: EntityStatus = EntityStatus.ACTIVE,
     last_review_date: date | None = None,
     current_alignment: AlignmentLevel | None = AlignmentLevel.ALIGNED,
     user_uid: str = "user_demo",
@@ -71,11 +71,10 @@ def _principle(
         uid=uid,
         title=title,
         user_uid=user_uid,
-        status=EntityStatus.ACTIVE,
+        status=status,
         statement=f"{title}: statement",
         strength=strength,
         principle_category=category,
-        is_active=is_active,
         last_review_date=last_review_date,
         current_alignment=current_alignment,
         created_at=datetime.now(),
@@ -109,21 +108,20 @@ def test_init_without_backend():
 
 
 @pytest.mark.asyncio
-async def test_get_active_uses_is_active_flag(search_service, mock_backend):
-    """Principles.get_active filters on is_active=True, not EntityStatus."""
-    active = _principle("p:core", strength=PrincipleStrength.CORE, is_active=True)
-    mock_backend.find_by.return_value = Result.ok([active.to_dto().to_dict()])
+async def test_get_active_reads_the_status_not_a_flag(search_service, mock_backend):
+    """Principles.get_active is the shared read: every status that is not terminal."""
+    active = _principle("p:core", strength=PrincipleStrength.CORE)
+    mock_backend.active_raw.return_value = Result.ok([active.to_dto().to_dict()])
 
     result = await search_service.get_active(user_uid="user_demo", limit=25)
 
     assert result.is_ok
     assert len(result.value) == 1
-    kwargs = mock_backend.find_by.call_args.kwargs
-    assert kwargs["is_active"] is True
+    kwargs = mock_backend.active_raw.call_args.kwargs
     assert kwargs["user_uid"] == "user_demo"
     assert kwargs["limit"] == 25
-    # Does NOT delegate to the temporal active_raw helper
-    mock_backend.active_raw.assert_not_awaited()
+    assert set(kwargs["exclude_statuses"]) == EntityStatus.terminal_values()
+    mock_backend.find_by.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -132,7 +130,7 @@ async def test_get_active_sorts_by_strength(search_service, mock_backend):
     core = _principle("p:core", strength=PrincipleStrength.CORE)
     moderate = _principle("p:moderate", strength=PrincipleStrength.MODERATE)
     strong = _principle("p:strong", strength=PrincipleStrength.STRONG)
-    mock_backend.find_by.return_value = Result.ok(
+    mock_backend.active_raw.return_value = Result.ok(
         [moderate.to_dto().to_dict(), core.to_dto().to_dict(), strong.to_dto().to_dict()]
     )
 
@@ -223,26 +221,16 @@ async def test_get_by_category(search_service, mock_backend):
 
 
 @pytest.mark.asyncio
-async def test_get_by_status_maps_to_is_active(search_service, mock_backend):
-    """get_by_status('active') → find_by(is_active=True)."""
+async def test_get_by_status_reads_the_status_property(search_service, mock_backend):
+    """get_by_status is the inherited read: a principle's status, as every domain's."""
     mock_backend.find_by.return_value = Result.ok([])
 
-    await search_service.get_by_status("active", user_uid="user_demo")
+    await search_service.get_by_status(EntityStatus.ARCHIVED, user_uid="user_demo")
 
     kwargs = mock_backend.find_by.call_args.kwargs
-    assert kwargs["is_active"] is True
+    assert kwargs["status"] == EntityStatus.ARCHIVED.value
     assert kwargs["user_uid"] == "user_demo"
-
-
-@pytest.mark.asyncio
-async def test_get_by_status_inactive(search_service, mock_backend):
-    """get_by_status('inactive') → find_by(is_active=False)."""
-    mock_backend.find_by.return_value = Result.ok([])
-
-    await search_service.get_by_status("inactive")
-
-    kwargs = mock_backend.find_by.call_args.kwargs
-    assert kwargs["is_active"] is False
+    assert "is_active" not in kwargs
 
 
 @pytest.mark.asyncio
@@ -259,21 +247,29 @@ async def test_get_needing_review_custom_threshold(search_service, mock_backend)
 
 
 @pytest.mark.asyncio
-async def test_get_prioritized_filters_active(search_service, mock_backend, user_context):
-    """get_prioritized fetches only active principles, then scores them."""
-    core = _principle("p:core", strength=PrincipleStrength.CORE, is_active=True)
-    weak = _principle("p:weak", strength=PrincipleStrength.EXPLORING, is_active=True)
+async def test_get_prioritized_scores_only_active_principles(
+    search_service, mock_backend, user_context
+):
+    """get_prioritized reads the user's principles and scores the ones still held:
+    a paused one is, an archived one is not."""
+    core = _principle("p:core", strength=PrincipleStrength.CORE)
+    paused = _principle(
+        "p:paused", strength=PrincipleStrength.EXPLORING, status=EntityStatus.PAUSED
+    )
+    archived = _principle(
+        "p:archived", strength=PrincipleStrength.CORE, status=EntityStatus.ARCHIVED
+    )
     mock_backend.find_by.return_value = Result.ok(
-        [weak.to_dto().to_dict(), core.to_dto().to_dict()]
+        [paused.to_dto().to_dict(), archived.to_dto().to_dict(), core.to_dto().to_dict()]
     )
 
     result = await search_service.get_prioritized(user_context, limit=5)
 
     assert result.is_ok
-    assert len(result.value) == 2
+    assert {p.uid for p in result.value} == {"p:core", "p:paused"}
     kwargs = mock_backend.find_by.call_args.kwargs
     assert kwargs["user_uid"] == "user_demo"
-    assert kwargs["is_active"] is True
+    assert "is_active" not in kwargs
 
 
 @pytest.mark.asyncio

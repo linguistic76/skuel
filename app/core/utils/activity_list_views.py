@@ -7,12 +7,17 @@ that narrow it, the orders it sorts in. The list page's tabs
 (``ui/activities/filter_bar.py``) and each facade's ``get_filtered_context`` read
 these declarations and nothing else, so "active" is one set of tasks at every door.
 
-A status group holds the statuses its tab shows, compared as ``EntityStatus``
-members (``Entity.status`` is always canonical). The groups are deliberately narrow:
-a paused or scheduled task is in no tab but All. Widening one — folding SCHEDULED
-into "active", say — changes what "active" means for that domain everywhere it is
-counted (``Habit.should_do_today`` gates strictly on ACTIVE): a product decision,
-made here and nowhere else.
+One rule divides every list (its ``stages``): **active** is a status that is not
+terminal (``EntityStatus.is_terminal``), **completed** is COMPLETED, **closed** is
+the rest of the terminal statuses — cancelled, failed, archived. Every item is in
+exactly one, so nothing is listed under All alone; a paused or postponed item stays
+under Active, wearing its status. Choices keep their own words for the same three
+(pending, decided, closed), read from the model's predicates. The other groups are
+views across the stages (a task's ``overdue``, a goal's ``on_track``).
+
+What a list calls active is where an item is listed, not whether it is acted on
+today: ``Habit.should_do_today`` still gates on ACTIVE, and the user context's
+"active" sets leave out what is on hold.
 
 A page offers the words its filter bar lists; the declaration may hold more (a
 group or an order no page offers yet is still answered through the facade).
@@ -61,16 +66,18 @@ def _is_completed(entity: Entity) -> bool:
     return entity.status == EntityStatus.COMPLETED
 
 
-def _is_status_active(entity: Entity) -> bool:
-    return entity.status == EntityStatus.ACTIVE
+def _is_open(entity: Entity) -> bool:
+    """Still in play: any status that is not terminal — the Active tab."""
+    return not entity.status.is_terminal()
+
+
+def _is_closed(entity: Entity) -> bool:
+    """Ended without being completed: cancelled, failed or archived."""
+    return entity.status.is_closed()
 
 
 def _is_paused(entity: Entity) -> bool:
     return entity.status == EntityStatus.PAUSED
-
-
-def _is_archived(entity: Entity) -> bool:
-    return entity.status == EntityStatus.ARCHIVED
 
 
 def _by_title(entity: Entity) -> str:
@@ -81,21 +88,13 @@ def _by_created(entity: Entity) -> datetime:
     return instant_key(entity.created_at)
 
 
+_STAGES = ("active", "completed", "closed")
+"""The three groups that divide a list: every item is in exactly one."""
+
+
 # =============================================================================
 # Tasks
 # =============================================================================
-
-_TASK_ACTIVE_STATUSES = frozenset(
-    {
-        EntityStatus.ACTIVE,
-        EntityStatus.DRAFT,
-        EntityStatus.BLOCKED,
-    }
-)
-
-
-def _task_is_active(task: Task) -> bool:
-    return task.status in _TASK_ACTIVE_STATUSES
 
 
 def _task_is_overdue(task: Task) -> bool:
@@ -142,10 +141,12 @@ def _task_by_updated(task: Task) -> datetime:
 
 TASK_LIST_VIEW: ListView[Task] = ListView(
     groups={
-        "active": _task_is_active,
+        "active": _is_open,
         "completed": _is_completed,
+        "closed": _is_closed,
         "overdue": _task_is_overdue,
     },
+    stages=_STAGES,
     facets={
         "priority": _task_has_priority,
         "project": _task_in_project,
@@ -204,11 +205,14 @@ GOAL_LIST_VIEW: ListView[Goal] = ListView(
     groups={
         # ACTIVE only: GoalsCoreService.create_goal sets a new goal ACTIVE, so new
         # goals land here.
-        "active": _is_status_active,
+        "active": _is_open,
         "completed": _is_completed,
+        "closed": _is_closed,
+        # Together, the goals under Active.
         "on_track": _goal_is_on_track,
         "wobbly": _goal_is_wobbly,
     },
+    stages=_STAGES,
     facets={"category": _goal_in_category},
     sorts={
         "target_date": (_goal_by_target_date, False),
@@ -242,11 +246,13 @@ def _habit_by_streak(habit: Habit) -> int:
 
 HABIT_LIST_VIEW: ListView[Habit] = ListView(
     groups={
-        "active": _is_status_active,
-        "paused": _is_paused,
+        "active": _is_open,
         "completed": _is_completed,
+        "closed": _is_closed,
+        "paused": _is_paused,
         "keystone": _habit_is_keystone,
     },
+    stages=_STAGES,
     facets={"category": _habit_in_category},
     sorts={
         "streak": (_habit_by_streak, False),
@@ -263,33 +269,18 @@ HABIT_LIST_VIEW: ListView[Habit] = ListView(
 # Events
 # =============================================================================
 
-_EVENT_CLOSED_STATUSES = frozenset(
-    {
-        EntityStatus.COMPLETED,
-        EntityStatus.CANCELLED,
-        EntityStatus.ARCHIVED,
-    }
-)
-
 
 def _event_is_upcoming(event: Event) -> bool:
     return event.is_upcoming()
 
 
 def _event_is_today(event: Event) -> bool:
-    return event.is_today()
+    """Dated today and not cancelled: what the day holds, done or still to come."""
+    return event.is_today() and not event.status.is_closed()
 
 
 def _event_is_scheduled(event: Event) -> bool:
     return event.status == EntityStatus.SCHEDULED
-
-
-def _event_is_cancelled(event: Event) -> bool:
-    return event.status == EntityStatus.CANCELLED
-
-
-def _event_is_open(event: Event) -> bool:
-    return event.status not in _EVENT_CLOSED_STATUSES
 
 
 def _event_by_date(event: Event) -> str:
@@ -300,12 +291,13 @@ EVENT_LIST_VIEW: ListView[Event] = ListView(
     groups={
         "upcoming": _event_is_upcoming,
         "today": _event_is_today,
+        # Whatever its date: an event neither completed nor cancelled.
+        "active": _is_open,
         "completed": _is_completed,
+        "closed": _is_closed,
         "scheduled": _event_is_scheduled,
-        "cancelled": _event_is_cancelled,
-        # Whatever its date: an event neither completed, cancelled nor archived.
-        "active": _event_is_open,
     },
+    stages=_STAGES,
     sorts={
         "date": (_event_by_date, False),
         "title": (_by_title, False),
@@ -339,13 +331,20 @@ def _choice_by_priority(choice: Choice) -> int:
     return priority_sort_order(choice.priority)
 
 
+def _choice_is_closed(choice: Choice) -> bool:
+    """Neither pending nor decided: archived without a decision."""
+    return not choice.is_pending() and not choice.is_decided()
+
+
 CHOICE_LIST_VIEW: ListView[Choice] = ListView(
-    # Pending and decided are the model's own predicates, not statuses: an archived,
-    # never-decided choice is in neither.
+    # Pending and decided are the model's own predicates, not statuses; closed is
+    # what they leave — a choice archived before it was decided.
     groups={
         "pending": _choice_is_pending,
         "decided": _choice_is_decided,
+        "closed": _choice_is_closed,
     },
+    stages=("pending", "decided", "closed"),
     sorts={
         "deadline": (_choice_by_deadline, False),
         "priority": (_choice_by_priority, False),
@@ -365,10 +364,6 @@ _NO_STRENGTH_ORDER = 5
 """Sorts a principle that states no strength after EXPLORING."""
 
 
-def _principle_is_active(principle: Principle) -> bool:
-    return not principle.is_dormant
-
-
 def _principle_in_category(principle: Principle, category: str) -> bool:
     return (
         principle.principle_category is not None and principle.principle_category.value == category
@@ -386,9 +381,11 @@ def _principle_by_strength(principle: Principle) -> int:
 
 PRINCIPLE_LIST_VIEW: ListView[Principle] = ListView(
     groups={
-        "active": _principle_is_active,
-        "archived": _is_archived,
+        # A principle has no completed status: held (paused included) or archived.
+        "active": _is_open,
+        "closed": _is_closed,
     },
+    stages=("active", "closed"),
     facets={
         "category": _principle_in_category,
         "strength": _principle_has_strength,

@@ -541,17 +541,16 @@ class PrinciplesCoreService(
         """Get user's principles adopted within a date range.
 
         Unified interface for meta-services (Calendar, Reports) that query across
-        all activity domains. Delegates Cypher to PrinciplesBackend, which uses
-        is_active (bool) filtering instead of the status-enum approach used by
-        other activity domains.
+        all activity domains. Delegates Cypher to PrinciplesBackend: a principle
+        has no completed state, so "completed" here is an archived one.
 
         Args:
             user_uid: User UID
             start_date: Filter principles adopted on or after this date
             end_date: Filter principles adopted on or before this date
-            include_completed: Include inactive principles (is_active=False)
+            include_completed: Include archived principles
             date_field: Unsupported here — Principles always range on adoption
-                date via its is_active backend path (fails fast if provided)
+                date (fails fast if provided)
 
         Returns:
             Result containing list of Principles

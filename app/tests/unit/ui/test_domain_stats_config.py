@@ -117,6 +117,14 @@ def test_events_count(mock_context: UserContext) -> None:
     assert events_count(mock_context) == 3  # 2 upcoming + 1 today
 
 
+def test_events_count_counts_an_event_dated_today_once(mock_context: UserContext) -> None:
+    """An event dated today and still to come is in both sets: one event, one count."""
+    mock_context.upcoming_event_uids = ["event_1", "event_3"]
+    mock_context.today_event_uids = ["event_3", "event_done_today"]
+
+    assert events_count(mock_context) == 3
+
+
 def test_events_active(mock_context: UserContext) -> None:
     """Test events active count calculation (today's events)."""
     assert events_active(mock_context) == 1  # 1 today

@@ -201,6 +201,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
                 options=[
                     ("Active", "active"),
                     ("Completed", "completed"),
+                    ("Closed", "closed"),
                     ("Overdue", "overdue"),
                     ("All", "all"),
                 ],
@@ -238,6 +239,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
                     ("On Track", "on_track"),
                     ("Wobbly", "wobbly"),
                     ("Completed", "completed"),
+                    ("Closed", "closed"),
                     ("All", "all"),
                 ],
                 default=GOAL_LIST_VIEW.default_group,
@@ -262,6 +264,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
                     ("Active", "active"),
                     ("Paused", "paused"),
                     ("Completed", "completed"),
+                    ("Closed", "closed"),
                     ("Keystone", "keystone"),
                     ("All", "all"),
                 ],
@@ -301,7 +304,9 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
                 options=[
                     ("Upcoming", "upcoming"),
                     ("Today", "today"),
+                    ("Active", "active"),
                     ("Completed", "completed"),
+                    ("Closed", "closed"),
                     ("All", "all"),
                 ],
                 default=EVENT_LIST_VIEW.default_group,
@@ -324,6 +329,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
                 options=[
                     ("Pending", "pending"),
                     ("Decided", "decided"),
+                    ("Closed", "closed"),
                     ("All", "all"),
                 ],
                 default=CHOICE_LIST_VIEW.default_group,
@@ -344,7 +350,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
             FilterSelect(
                 name="status",
                 label="Status",
-                options=[("Active", "active"), ("All", "all")],
+                options=[("Active", "active"), ("Closed", "closed"), ("All", "all")],
                 default=PRINCIPLE_LIST_VIEW.default_group,
             ),
             FilterSelect(

@@ -149,16 +149,18 @@ The defaults are written as `{DOMAIN}_LIST_VIEW.default_group` / `.default_sort`
 
 | Domain | Groups | Facets | Orders |
 |--------|--------|--------|--------|
-| Tasks | `active` (status active, draft or blocked), `completed`, `overdue` (`Task.is_overdue()`: past due and not in a terminal status) | `priority`, `project`, `assignee`, `due` (today / tomorrow / week / overdue) | `priority`, `due_date`, `title`, `updated`, `created`, `project` |
-| Goals | `active` (status active), `completed`, `on_track`, `wobbly` (asked only of a goal still pursued: neither holds one completed or set aside — cancelled, archived, failed, `Goal.is_set_aside`) | `category` | `target_date`, `priority`, `progress`, `title`, `created` |
-| Habits | `active`, `paused`, `completed`, `keystone` (`is_identity_habit`) | `category` | `streak`, `name`, `created`, `frequency` |
-| Events | `upcoming` (`is_upcoming()`: today or later, neither completed nor cancelled), `today` (`is_today()`), `completed`, `scheduled`, `cancelled`, `active` (not completed, cancelled or archived) | — | `date`, `title`, `created`, `start_time` |
-| Choices | `pending`, `decided` | — | `deadline`, `priority`, `title`, `created` |
-| Principles | `active` (not `Principle.is_dormant`: status neither archived nor paused, and the `is_active` flag on), `archived` | `category`, `strength` | `strength`, `name`, `created` |
+| Tasks | `active`, `completed`, `closed`, `overdue` (`Task.is_overdue()`: past due and not in a terminal status) | `priority`, `project`, `assignee`, `due` (today / tomorrow / week / overdue) | `priority`, `due_date`, `title`, `updated`, `created`, `project` |
+| Goals | `active`, `completed`, `closed` (`Goal.is_set_aside`), `on_track`, `wobbly` (the two divide the goals under `active`) | `category` | `target_date`, `priority`, `progress`, `title`, `created` |
+| Habits | `active`, `completed`, `closed`, `paused`, `keystone` (`is_identity_habit`) | `category` | `streak`, `name`, `created`, `frequency` |
+| Events | `upcoming` (`is_upcoming()`: today or later, neither completed nor cancelled), `today` (dated today and not cancelled), `active`, `completed`, `closed`, `scheduled` | — | `date`, `title`, `created`, `start_time` |
+| Choices | `pending`, `decided`, `closed` (neither: archived before it was decided) | — | `deadline`, `priority`, `title`, `created` |
+| Principles | `active` (paused included), `closed` (archived) | `category`, `strength` | `strength`, `name`, `created` |
 
-A task that is paused, postponed, scheduled, cancelled or failed is in no group: it is listed under All only, and counted by no tile but Total.
+**One rule divides every list** (the declaration's `stages`; `ListView.stage_of` raises on an item outside it): `active` is a status that is not terminal (`EntityStatus.is_terminal()`), `completed` is COMPLETED, `closed` is the rest of the terminal statuses (`EntityStatus.is_closed()`: cancelled, failed, archived). Every item is under exactly one of the three tabs; a paused or postponed item stays under Active, wearing its status badge. Principles have no completed status, so two stages; Choices use their own words (`pending`, `decided`, `closed`). The other groups are views across the stages. The six `get_stats_for_user` counts and the user context's event sets read the same rule in Cypher.
 
-**Pending and decided are Choice predicates, not statuses.** A Choice's legal statuses are `draft`, `active`, `completed` and `archived`. `Choice.is_decided()` (a `decided_at`, or COMPLETED) and `Choice.is_pending()` (not decided and not ARCHIVED) are the one definition; `CHOICE_LIST_VIEW`'s two groups call them — and through it the list page, `compute_choice_stats`, `ChoiceStatsBar` and the facade — and their one Cypher spelling (`build_choice_pending_predicate` / `build_choice_decided_predicate`, `adapters/persistence/neo4j/query/cypher/choice_fragments.py`) is composed by `ChoicesBackend`'s stats and list reads and by UserContext's `pending_choice_uids`. An archived choice that was never decided is neither.
+**Listed as active is not the same as acted on today.** The user context's `active_task_uids` / `active_habit_uids` / `active_goal_uids` / `core_principle_uids` feed the daily plan and leave out what is on hold (a paused habit, a postponed task); `Habit.should_do_today` gates on ACTIVE.
+
+**Pending and decided are Choice predicates, not statuses.** A Choice's legal statuses are `draft`, `active`, `completed` and `archived`. `Choice.is_decided()` (a `decided_at`, or COMPLETED) and `Choice.is_pending()` (not decided and not ARCHIVED) are the one definition; `CHOICE_LIST_VIEW`'s two groups call them — and through it the list page, `compute_choice_stats`, `ChoiceStatsBar` and the facade — and their one Cypher spelling (`build_choice_pending_predicate` / `build_choice_decided_predicate`, `adapters/persistence/neo4j/query/cypher/choice_fragments.py`) is composed by `ChoicesBackend`'s stats and list reads and by UserContext's `pending_choice_uids`. An archived choice that was never decided is neither: it is the list's `closed` group.
 
 **Method signatures (Curriculum — 2):**
 
