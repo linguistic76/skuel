@@ -32,10 +32,9 @@ from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.fasthtml_types import Request
 from adapters.inbound.route_factories import refuse, refuse_not_found
 from core.models.enums.activity_enums import ProgressLevel
-from core.models.enums.neo_labels import NeoLabel
+from core.models.enums.entity_enums import EntityType
 from core.models.goal.goal_request import GoalCreateRequest, GoalUpdateRequest
 from core.utils.activity_list_views import GOAL_LIST_VIEW
-from ui.activities.filter_bar import FILTER_CONFIGS
 from ui.activities.goals_form import GoalCreateForm, GoalEditForm
 from ui.activities.goals_views import (
     GoalDetailView,
@@ -59,20 +58,15 @@ def create_goals_ui_routes(
 ) -> None:
     """Register Goals UI routes (list/detail + create/edit forms)."""
     config = ActivityUIConfig(
-        domain_name="goals",
-        domain_singular="goal",
-        page_title="Goals",
+        entity_type=EntityType.GOAL,
         list_view=GOAL_LIST_VIEW,
         page_facets=("category",),
         get_all=goals_service.get_user_goals,
         get_owned=goals_service.verify_ownership,
         backend=connection_fetch_backend,
-        link_label=NeoLabel.GOAL,
-        filter_config=FILTER_CONFIGS["goals"],
         list_component=GoalList,
         stats_component=GoalStatsBar,
         detail_component=GoalDetailView,
-        create_href="/goals/create",
         dual_track_assess=goals_service.intelligence.assess_progress_dual_track,
         dual_track_level_enum=ProgressLevel,
         dual_track_label="Progress",

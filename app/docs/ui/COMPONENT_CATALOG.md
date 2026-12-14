@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # SKUEL UI Component Catalog
@@ -1131,7 +1131,7 @@ Shared config-driven filter bar for all 6 Activity Domain list views (2026-04-04
 - `FilterBarConfig(fragment_url, list_target_id, filters, sort_options, sort_default, columns)` — frozen dataclass for the full filter bar
 - `ActivityFilterBar(config, current_values)` — renders the HTMX-powered filter form
 
-All 6 domain filter configs are centralised in `FILTER_CONFIGS: dict[str, FilterBarConfig]` in `filter_bar.py` (2026-04-10). Route files import `FILTER_CONFIGS` and pass `FILTER_CONFIGS["domain"]` to `ActivityFilterBar()`.
+All 6 domain filter configs are centralised in `FILTER_CONFIGS: dict[EntityType, FilterBarConfig]` in `filter_bar.py`. The Activity UI factory renders `FILTER_CONFIGS[config.entity_type]` through `ActivityFilterBar()`.
 
 **Live category options (2026-06-10):** `with_user_categories(config, categories)` rebuilds the Category dropdown from the user's distinct category values (`service.search.list_user_categories`). Goals/Habits/Principles wire it via `ActivityUIConfig.list_categories` — the content route replaces the static enum options with "All" + live values, drops the dropdown at 0-1 categories, and falls back to the static config if the fetch fails.
 
@@ -1143,7 +1143,7 @@ All 6 domain filter configs are centralised in `FILTER_CONFIGS: dict[str, Filter
 
 Read-focused task view components (2026-03-30). A clean list with HTMX status toggle, priority/status filtering, and knowledge connections. Uses shared utilities from `_shared.py`.
 
-Components: `TaskStatsBar`, `TaskList` (delegates to generic `ActivityList` in `_shared.py`), `TaskCard`. Filter config: `FILTER_CONFIGS["tasks"]` from `filter_bar.py`. Groups, facets and sort orders: `TASK_LIST_VIEW` in `core/utils/activity_list_views.py` (the page, its stat tiles and the facade read the one declaration).
+Components: `TaskStatsBar`, `TaskList` (delegates to generic `ActivityList` in `_shared.py`), `TaskCard`. Filter config: `FILTER_CONFIGS[EntityType.TASK]` from `filter_bar.py`. Groups, facets and sort orders: `TASK_LIST_VIEW` in `core/utils/activity_list_views.py` (the page, its stat tiles and the facade read the one declaration).
 
 Routes: `GET /tasks` (page), `GET /tasks/list-fragment` (HTMX), `POST /api/tasks/{uid}/status` (status update).
 

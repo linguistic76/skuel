@@ -56,7 +56,7 @@ from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 from ui.activities.choices_views import ChoiceStatsBar
 from ui.activities.events_views import EventStatsBar
-from ui.activities.filter_bar import FILTER_CONFIGS
+from ui.activities.filter_bar import FILTER_CONFIGS, FilterBarConfig
 from ui.activities.goals_views import GoalStatsBar
 from ui.activities.habits_views import HabitStatsBar
 from ui.activities.principles_views import PrincipleStatsBar
@@ -73,6 +73,13 @@ _DOMAINS: dict[str, tuple[ListView, object, tuple[str, ...]]] = {
     "choices": (CHOICE_LIST_VIEW, ChoiceStatsBar, ()),
     "principles": (PRINCIPLE_LIST_VIEW, PrincipleStatsBar, ("category", "strength")),
 }
+
+
+def _filter_bar(domain: str) -> FilterBarConfig:
+    """The domain's filter bar — ``FILTER_CONFIGS`` is keyed by the domain's EntityType."""
+    (entity_type,) = (t for t in EntityType.activity_types() if t.plural_slug() == domain)
+    return FILTER_CONFIGS[entity_type]
+
 
 # A linked tile: an anchor whose own content holds the tile's figure.
 _TILE = re.compile(r'<a href="([^"]+)"[^>]*>(?:(?!</a>).)*?text-3xl[^>]*>([^<]*)</span>', re.DOTALL)
@@ -220,7 +227,7 @@ def test_a_tiles_link_names_words_the_page_reads(domain: str) -> None:
 @pytest.mark.parametrize("domain", list(_DOMAINS))
 def test_the_filter_bar_offers_only_words_the_list_answers(domain: str) -> None:
     view, _stats_bar, facets = _DOMAINS[domain]
-    bar = FILTER_CONFIGS[domain]
+    bar = _filter_bar(domain)
 
     for select in bar.filters:
         if select.name == "status":
@@ -299,7 +306,7 @@ def test_the_real_page_reads_every_parameter_its_filter_bar_offers(
     domain: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A select the page does not read would change nothing when it is used."""
-    bar = FILTER_CONFIGS[domain]
+    bar = _filter_bar(domain)
     client = _page(domain, [], monkeypatch)
     offered = {select.name: "probe" for select in bar.filters} | {"sort_by": "probe"}
 

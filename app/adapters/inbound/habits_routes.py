@@ -19,6 +19,7 @@ from adapters.inbound.route_factories import (
     create_activity_domain_route_config,
     register_domain_routes,
 )
+from core.models.enums.entity_enums import EntityType
 from core.models.habit.habit_request import HabitCreateRequest, HabitUpdateRequest
 
 if TYPE_CHECKING:
@@ -26,13 +27,11 @@ if TYPE_CHECKING:
 
 
 HABITS_CONFIG = create_activity_domain_route_config(
-    domain_name="habits",
-    primary_service_attr="habits",
+    EntityType.HABIT,
     api_factory=create_habits_api_routes,
     ui_factory=create_habits_ui_routes,
     create_schema=HabitCreateRequest,
     update_schema=HabitUpdateRequest,
-    uid_prefix="habit",
     request_create_method="create_habit",
     supports_goal_filter=False,
     supports_habit_filter=False,

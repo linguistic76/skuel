@@ -1,6 +1,6 @@
 ---
 title: Domain Route Configuration Pattern
-updated: 2026-12-08
+updated: 2026-12-14
 category: patterns
 related_skills:
 - fasthtml
@@ -69,7 +69,7 @@ class CRUDRouteConfig:
     """Parameters for CRUDRouteFactory."""
     create_schema: type              # e.g., TaskCreateRequest
     update_schema: type              # e.g., TaskUpdateRequest
-    uid_prefix: str                  # e.g., "task"
+    uid_prefix: str | None = None    # entity path only, e.g. "ft"; unread with request_create_method
     prometheus_metrics_attr: str | None = None  # Container attr name
     # Non-activity domain support (defaults match Activity Domain behavior)
     scope: ContentScope = ContentScope.USER_OWNED
@@ -100,12 +100,10 @@ For Activity Domains (Tasks, Goals, Habits, Events, Choices, Principles), use th
 
 ```python
 def create_activity_domain_route_config(
-    domain_name: str,
-    primary_service_attr: str,
+    entity_type: EntityType,      # its plural_slug() is domain_name and primary_service_attr
     api_factory: Callable[..., None],
     create_schema: type,
     update_schema: type,
-    uid_prefix: str,
     request_create_method: str,   # REQUIRED — e.g. "create_task"; binds POST /create
                                   # to the request-door primitive so link fields ride
     ui_factory: Callable[..., None] | None = None,
@@ -118,7 +116,8 @@ def create_activity_domain_route_config(
     """
     Pre-populate Activity Domain conventions into DomainRouteConfig.
 
-    Automatically creates CRUD, Query, and Intelligence sub-configs.
+    Automatically creates CRUD, Query, and Intelligence sub-configs. The CRUD
+    sub-config sets no uid_prefix: the request door mints the uid.
     api_related_services is passed through unchanged — the Query factory
     takes its own services from the container (see Query Services below).
     """
@@ -289,16 +288,15 @@ Version: 3.0 (Config-Driven Factory Registration)
 from adapters.inbound.{domain}_api import create_{domain}_api_routes
 from adapters.inbound.{domain}_ui import create_{domain}_ui_routes
 from adapters.inbound.route_factories import create_activity_domain_route_config, register_domain_routes
+from core.models.enums.entity_enums import EntityType
 from core.models.{domain}.{domain}_request import {Domain}CreateRequest, {Domain}UpdateRequest
 
 {DOMAIN}_CONFIG = create_activity_domain_route_config(
-    domain_name="{domain}",
-    primary_service_attr="{domain}",
+    EntityType.{ENTITY_TYPE},  # e.g. EntityType.TASK; its plural_slug() names the routes
     api_factory=create_{domain}_api_routes,
     ui_factory=create_{domain}_ui_routes,
     create_schema={Domain}CreateRequest,
     update_schema={Domain}UpdateRequest,
-    uid_prefix="{domain_prefix}",  # e.g., "task", "goal", "habit"
     request_create_method="create_{domain_singular}",  # e.g., "create_task" — REQUIRED
     supports_goal_filter=False,  # True if domain relates to goals
     supports_habit_filter=False,  # True if domain relates to habits
@@ -610,13 +608,11 @@ KU_CONFIG = DomainRouteConfig(
 
 ```python
 HABITS_CONFIG = create_activity_domain_route_config(
-    domain_name="habits",
-    primary_service_attr="habits",
+    EntityType.HABIT,
     api_factory=create_habits_api_routes,
     ui_factory=create_habits_ui_routes,
     create_schema=HabitCreateRequest,
     update_schema=HabitUpdateRequest,
-    uid_prefix="habit",
     request_create_method="create_habit",
     api_related_services={
         # Format: {kwarg_name: container_attr}
@@ -993,7 +989,7 @@ DomainRouteConfig operates at the **Adapter Layer** - it wires API/UI to the app
     - `IntelligenceRouteConfig` (lines 79-90) - Intelligence factory sentinel
   - `DomainRouteConfig` dataclass (lines 98-129) - Main configuration
   - `register_domain_routes()` function (lines 132-250) - Registration with config-driven factories
-  - `create_activity_domain_route_config()` function (lines 253-320) - Activity Domain convenience function
+  - `create_activity_domain_route_config()` function - Activity Domain convenience function
 
 ### Current Users (34 files)
 

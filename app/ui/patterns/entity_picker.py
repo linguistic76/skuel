@@ -26,19 +26,14 @@ from urllib.parse import urlencode
 from fasthtml.common import FT, Button, Div, Ul
 from fasthtml.common import Input as FTInput
 
+from core.models.enums.entity_enums import EntityType
 from ui.forms import Input
 
 __all__ = ["EntityPicker"]
 
 
-_TARGET_TYPE_LABELS = {
-    "goal": "goal",
-    "habit": "habit",
-    "task": "task",
-    "event": "event",
-    "choice": "choice",
-    "principle": "principle",
-}
+# The picker searches the six Activity Domains, each named by its value.
+_TARGET_TYPES: frozenset[str] = frozenset(t.value for t in EntityType.activity_types())
 
 
 def EntityPicker(
@@ -79,10 +74,10 @@ def EntityPicker(
         A ``Div`` ready for use as a ``FormGenerator``
         ``custom_widgets`` value.
     """
-    if target_type not in _TARGET_TYPE_LABELS:
+    if target_type not in _TARGET_TYPES:
         raise ValueError(
             f"EntityPicker: unsupported target_type {target_type!r}. "
-            f"Expected one of: {sorted(_TARGET_TYPE_LABELS)}"
+            f"Expected one of: {sorted(_TARGET_TYPES)}"
         )
 
     picker_id = f"picker-{name}-{secrets.token_hex(4)}"
@@ -95,7 +90,7 @@ def EntityPicker(
         qs["exclude_descendants_of"] = exclude_descendants_of
     base_url = f"/api/picker/search?{urlencode(qs)}"
 
-    placeholder = f"Search for a {_TARGET_TYPE_LABELS[target_type]}..."
+    placeholder = f"Search for a {target_type}..."
 
     hidden_attrs: dict[str, Any] = {
         "name": name,
@@ -148,7 +143,7 @@ def EntityPicker(
         type="button",
         tabindex="-1",
         **{
-            "aria-label": f"Clear {_TARGET_TYPE_LABELS[target_type]} selection",
+            "aria-label": f"Clear {target_type} selection",
             "x-show": "hasValue()",
             "x-on:click": "clear()",
             "x-cloak": "",

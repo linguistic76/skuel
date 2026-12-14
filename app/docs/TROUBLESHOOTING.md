@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-14
 ---
 
 # SKUEL Troubleshooting Guide
@@ -84,8 +84,7 @@ curl -s -o /dev/null -w "HTTP %{http_code}\n" http://localhost:8000/tasks
 ```python
 # In /adapters/inbound/tasks_routes.py — the config names BOTH factories
 TASKS_CONFIG = create_activity_domain_route_config(
-    domain_name="tasks",
-    primary_service_attr="tasks",
+    EntityType.TASK,
     api_factory=create_tasks_api_routes,
     ui_factory=create_tasks_ui_routes,  # ✅ Without it, only the API routes register
     # ... schemas, related services

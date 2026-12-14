@@ -42,21 +42,6 @@ if TYPE_CHECKING:
 logger = get_logger("skuel.routes.picker")
 
 
-# The activity EntityTypes the picker can search. The ``type`` query param is a
-# route-input string resolved to its canonical EntityType at the boundary via
-# ``EntityType.from_string`` (aliases in, canonical enum internally).
-_SUPPORTED_TYPES: frozenset[EntityType] = frozenset(
-    {
-        EntityType.GOAL,
-        EntityType.HABIT,
-        EntityType.TASK,
-        EntityType.EVENT,
-        EntityType.CHOICE,
-        EntityType.PRINCIPLE,
-    }
-)
-
-
 def create_picker_routes(rt: RouteDecorator, services: Services) -> None:
     """Register the entity-picker search endpoint."""
 
@@ -71,8 +56,11 @@ def create_picker_routes(rt: RouteDecorator, services: Services) -> None:
         """Return a fragment of <li> options for the picker dropdown."""
         user_uid = require_authenticated_user(request)
 
+        # The picker searches the six Activity Domains. The ``type`` query param is
+        # a route-input string resolved to its canonical EntityType at the boundary
+        # (aliases in, canonical enum internally).
         entity_type = EntityType.from_string(type)
-        if entity_type is None or entity_type not in _SUPPORTED_TYPES:
+        if entity_type is None or not entity_type.is_activity():
             logger.warning("picker.search rejected unknown type=%r", type)
             return _empty_results(message=f"Unsupported picker type: {type!r}")
 

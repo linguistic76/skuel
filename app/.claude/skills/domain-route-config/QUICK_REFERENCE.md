@@ -18,19 +18,18 @@ from adapters.inbound.route_factories import (
 )
 from adapters.inbound.{domain}_api import create_{domain}_api_routes
 from adapters.inbound.{domain}_ui import create_{domain}_ui_routes
+from core.models.enums.entity_enums import EntityType
 from core.models.{domain}.{domain}_request import {Domain}CreateRequest, {Domain}UpdateRequest
 
 if TYPE_CHECKING:
     from services_bootstrap import Services
 
 {DOMAIN}_CONFIG = create_activity_domain_route_config(
-    domain_name="{domain}",
-    primary_service_attr="{domain}",
+    EntityType.{ENTITY_TYPE},  # e.g. EntityType.TASK; its plural_slug() names the routes
     api_factory=create_{domain}_api_routes,
     ui_factory=create_{domain}_ui_routes,
     create_schema={Domain}CreateRequest,
     update_schema={Domain}UpdateRequest,
-    uid_prefix="{domain}",
     request_create_method="create_{singular}",  # REQUIRED — e.g. "create_task"
     supports_goal_filter=False,
     supports_habit_filter=False,

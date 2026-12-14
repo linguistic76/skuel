@@ -20,13 +20,12 @@ Usage:
     )
 
     TASKS_CONFIG = create_activity_domain_route_config(
-        domain_name="tasks",
-        primary_service_attr="tasks",
+        EntityType.TASK,
         api_factory=create_tasks_api_routes,
         ui_factory=create_tasks_ui_routes,
         create_schema=TaskCreateRequest,
         update_schema=TaskUpdateRequest,
-        uid_prefix="task",
+        request_create_method="create_task",
         supports_goal_filter=True,
         supports_habit_filter=True,
         # Exactly create_tasks_api_routes' own parameters — the query routes'
@@ -48,6 +47,7 @@ from typing import TYPE_CHECKING, Any
 
 from adapters.inbound.fasthtml_types import RouteDecorator
 from core.models.enums import ContentScope
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.user_enums import UserRole
 from core.utils.logging import get_logger
 
@@ -71,7 +71,10 @@ class CRUDRouteConfig:
 
     create_schema: type
     update_schema: type
-    uid_prefix: str
+    # The prefix of the uid the entity path generates. Read only there: a config
+    # that binds ``request_create_method`` hands creation to the service, which
+    # mints its own uid, so Activity Domains set none.
+    uid_prefix: str | None = None
     prometheus_metrics_attr: str | None = None
     # Non-activity domain support (defaults match Activity Domain behavior)
     scope: ContentScope = ContentScope.USER_OWNED
@@ -306,12 +309,10 @@ def register_domain_routes(
 
 
 def create_activity_domain_route_config(
-    domain_name: str,
-    primary_service_attr: str,
+    entity_type: EntityType,
     api_factory: Callable[..., None],
     create_schema: type,
     update_schema: type,
-    uid_prefix: str,
     request_create_method: str,
     ui_factory: Callable[..., None] | None = None,
     supports_goal_filter: bool = False,
@@ -323,6 +324,8 @@ def create_activity_domain_route_config(
     """
     Pre-populate Activity Domain conventions into a DomainRouteConfig.
 
+    The domain's name and its ``Services`` field are ``entity_type.plural_slug()``.
+
     All Activity Domains share:
     - scope=USER_OWNED
     - CRUD + Query + Intelligence factories (the Query factory takes its own
@@ -331,12 +334,15 @@ def create_activity_domain_route_config(
       through its request-door primitive (``create_task``, ``create_goal``, …) —
       the entity path drops the request-only link fields these domains carry, so
       an activity config without a binding would reopen that silent-drop door.
+      The caller writes the name out; it is never formatted from the entity
+      type, so each binding greps to its method.
 
     See: /docs/patterns/ROUTE_FACTORIES.md, /docs/patterns/DOMAIN_ROUTE_CONFIG_PATTERN.md
     """
+    slug = entity_type.plural_slug()
     return DomainRouteConfig(
-        domain_name=domain_name,
-        primary_service_attr=primary_service_attr,
+        domain_name=slug,
+        primary_service_attr=slug,
         api_factory=api_factory,
         ui_factory=ui_factory,
         api_related_services=api_related_services or {},
@@ -344,7 +350,6 @@ def create_activity_domain_route_config(
         crud=CRUDRouteConfig(
             create_schema=create_schema,
             update_schema=update_schema,
-            uid_prefix=uid_prefix,
             prometheus_metrics_attr=prometheus_metrics_attr,
             request_create_method=request_create_method,
         ),

@@ -19,6 +19,7 @@ from adapters.inbound.route_factories import (
     create_activity_domain_route_config,
     register_domain_routes,
 )
+from core.models.enums.entity_enums import EntityType
 from core.models.event.event_request import EventCreateRequest, EventUpdateRequest
 
 if TYPE_CHECKING:
@@ -26,13 +27,11 @@ if TYPE_CHECKING:
 
 
 EVENTS_CONFIG = create_activity_domain_route_config(
-    domain_name="events",
-    primary_service_attr="events",
+    EntityType.EVENT,
     api_factory=create_events_api_routes,
     ui_factory=create_events_ui_routes,
     create_schema=EventCreateRequest,
     update_schema=EventUpdateRequest,
-    uid_prefix="event",
     request_create_method="create_event",
     supports_goal_filter=False,
     supports_habit_filter=True,

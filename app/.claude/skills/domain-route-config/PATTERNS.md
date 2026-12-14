@@ -52,13 +52,11 @@ first six fields.
 ```python
 # adapters/inbound/habits_routes.py
 HABITS_CONFIG = create_activity_domain_route_config(
-    domain_name="habits",
-    primary_service_attr="habits",
+    EntityType.HABIT,
     api_factory=create_habits_api_routes,
     ui_factory=create_habits_ui_routes,
     create_schema=HabitCreateRequest,
     update_schema=HabitUpdateRequest,
-    uid_prefix="habit",
     request_create_method="create_habit",
     api_related_services={
         "connection_fetch_backend": "connection_fetch_backend",

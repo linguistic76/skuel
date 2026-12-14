@@ -20,19 +20,18 @@ from adapters.inbound.route_factories import (
     register_domain_routes,
 )
 from core.models.choice.choice_request import ChoiceCreateRequest, ChoiceUpdateRequest
+from core.models.enums.entity_enums import EntityType
 
 if TYPE_CHECKING:
     from services_bootstrap import Services
 
 
 CHOICES_CONFIG = create_activity_domain_route_config(
-    domain_name="choices",
-    primary_service_attr="choices",
+    EntityType.CHOICE,
     api_factory=create_choices_api_routes,
     ui_factory=create_choices_ui_routes,
     create_schema=ChoiceCreateRequest,
     update_schema=ChoiceUpdateRequest,
-    uid_prefix="choice",
     request_create_method="create_choice",
     supports_goal_filter=False,
     supports_habit_filter=False,

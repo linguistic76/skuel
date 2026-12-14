@@ -29,10 +29,9 @@ from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.fasthtml_types import Request
 from adapters.inbound.route_factories import refuse, refuse_not_found
 from core.models.enums.activity_enums import ConsistencyLevel
-from core.models.enums.neo_labels import NeoLabel
+from core.models.enums.entity_enums import EntityType
 from core.models.habit.habit_request import HabitCreateRequest, HabitUpdateRequest
 from core.utils.activity_list_views import HABIT_LIST_VIEW
-from ui.activities.filter_bar import FILTER_CONFIGS
 from ui.activities.habits_form import HabitCreateForm, HabitEditForm
 from ui.activities.habits_views import (
     HabitDetailView,
@@ -60,9 +59,7 @@ def create_habits_ui_routes(
 ) -> None:
     """Register Habits UI routes (list/detail + create/edit forms)."""
     config = ActivityUIConfig(
-        domain_name="habits",
-        domain_singular="habit",
-        page_title="Habits",
+        entity_type=EntityType.HABIT,
         list_view=HABIT_LIST_VIEW,
         page_facets=("category",),
         get_all=habits_service.get_user_habits,
@@ -70,12 +67,9 @@ def create_habits_ui_routes(
         # comes back carrying its derived success_rate for the detail page.
         get_owned=habits_service.get_for_user,
         backend=connection_fetch_backend,
-        link_label=NeoLabel.HABIT,
-        filter_config=FILTER_CONFIGS["habits"],
         list_component=HabitList,
         stats_component=HabitStatsBar,
         detail_component=HabitDetailView,
-        create_href="/habits/create",
         dual_track_assess=habits_service.intelligence.assess_consistency_dual_track,
         dual_track_level_enum=ConsistencyLevel,
         dual_track_label="Consistency",

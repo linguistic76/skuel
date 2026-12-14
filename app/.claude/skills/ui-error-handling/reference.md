@@ -20,7 +20,7 @@ non-default ones from the page shell to its content fragment, and pushes them ba
 ```python
 # adapters/inbound/goals_ui.py
 config = ActivityUIConfig(
-    domain_name="goals",
+    entity_type=EntityType.GOAL,  # /goals, "Goals", the filter bar, the create button
     get_all=goals_service.get_user_goals,
     list_view=GOAL_LIST_VIEW,     # groups active/completed/on_track/wobbly, default target_date order
     page_facets=("category",),    # ?status=active&category=all&sort_by=target_date
@@ -382,20 +382,15 @@ if intel_data.get("alignment") is not None:
 ```python
 # adapters/inbound/tasks_ui.py — the domain supplies data, filters and components
 config = ActivityUIConfig(
-    domain_name="tasks",
-    domain_singular="task",
-    page_title="Tasks",
+    entity_type=EntityType.TASK,  # every name: /tasks, "Tasks", the link label, the filter bar
     get_all=tasks_service.get_user_tasks,
     get_owned=tasks_service.verify_ownership,
     backend=connection_fetch_backend,
     list_view=TASK_LIST_VIEW,
     page_facets=("priority",),
-    link_label=NeoLabel.TASK,
-    filter_config=FILTER_CONFIGS["tasks"],
     list_component=TaskList,
     stats_component=TaskStatsBar,
     detail_component=TaskDetailView,
-    create_href="/tasks/create",
 )
 create_activity_ui_routes(rt, config)
 ```

@@ -1,6 +1,6 @@
 ---
 title: Route Factory Pattern
-updated: '2026-11-14'
+updated: '2026-12-14'
 category: patterns
 related_skills:
 - domain-route-config
@@ -67,7 +67,7 @@ crud_factory = CRUDRouteFactory(
     domain_name="tasks",
     create_schema=TaskCreateRequest,
     update_schema=TaskUpdateRequest,
-    uid_prefix="task",
+    request_create_method="create_task",  # the request door mints the uid
     scope=ContentScope.USER_OWNED,  # Default - enforces ownership
 )
 crud_factory.register_routes(rt)

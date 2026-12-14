@@ -169,19 +169,18 @@ from adapters.inbound.route_factories import (
 )
 from adapters.inbound.tasks_api import create_tasks_api_routes
 from adapters.inbound.tasks_ui import create_tasks_ui_routes
+from core.models.enums.entity_enums import EntityType
 from core.models.task.task_request import TaskCreateRequest, TaskUpdateRequest
 
 if TYPE_CHECKING:
     from services_bootstrap import Services
 
 TASKS_CONFIG = create_activity_domain_route_config(
-    domain_name="tasks",
-    primary_service_attr="tasks",
+    EntityType.TASK,
     api_factory=create_tasks_api_routes,
     ui_factory=create_tasks_ui_routes,
     create_schema=TaskCreateRequest,
     update_schema=TaskUpdateRequest,
-    uid_prefix="task",
     request_create_method="create_task",  # REQUIRED — POST /create hands the request to it
     supports_goal_filter=True,
     supports_habit_filter=True,
@@ -334,7 +333,7 @@ The manual block follows the same service-null-guard pattern that `register_doma
 |-------|------|---------|---------|
 | `create_schema` | `type` | required | Pydantic model for create validation |
 | `update_schema` | `type` | required | Pydantic model for update validation. For Activity Domains this is the `*UpdateRequest`, which the generated update route turns into the typed `*UpdateIntent` via `to_intent()` (ADR-066); other domains fall back to a `RawChanges` patch. |
-| `uid_prefix` | `str` | required | UID prefix (e.g., `"ft"`, `"group"`) |
+| `uid_prefix` | `str \| None` | `None` | Prefix of the uid the entity path generates (e.g., `"ft"`, `"group"`); unread when `request_create_method` is set |
 | `scope` | `ContentScope` | `USER_OWNED` | Ownership model |
 | `require_role` | `UserRole \| None` | `None` | Role gate for mutations (and reads if `role_gates_reads=True`) |
 | `role_gates_reads` | `bool` | `True` | When False, get/list skip role check |

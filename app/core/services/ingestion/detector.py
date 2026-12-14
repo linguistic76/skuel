@@ -46,13 +46,8 @@ TYPE_MAPPING: dict[str, EntityType | NonKuDomain] = {
     # Curated reference content (books, talks, films — descriptor metadata;
     # raw texts stay walled on disk, see Arc D ruling 2026-07-03)
     "resource": EntityType.RESOURCE,
-    # Activity domains
-    "task": EntityType.TASK,
-    "goal": EntityType.GOAL,
-    "habit": EntityType.HABIT,
-    "event": EntityType.EVENT,
-    "choice": EntityType.CHOICE,
-    "principle": EntityType.PRINCIPLE,
+    # Activity domains, each by its value
+    **{entity_type.value: entity_type for entity_type in EntityType.activity_types()},
     # Curriculum domains
     "lp": EntityType.LEARNING_PATH,
     "learningpath": EntityType.LEARNING_PATH,

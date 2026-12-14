@@ -93,6 +93,7 @@ from enum import Enum
 from pathlib import Path
 from typing import ClassVar, NamedTuple
 
+from core.models.enums.entity_enums import EntityType
 from core.utils.terminal_colors import Colors
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1788,6 +1789,18 @@ def _base_name(node: ast.expr) -> str | None:
     return None
 
 
+def _activity_plural_slug(node: ast.expr) -> str | None:
+    """``EntityType.TASK`` → ``"tasks"``; None for any other expression."""
+    if not (
+        isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "EntityType"
+    ):
+        return None
+    member = EntityType.__members__.get(node.attr)
+    return member.plural_slug() if member is not None and member.is_activity() else None
+
+
 class EventUniverse:
     """All event classes in core/events/, closed transitively over BaseEvent.
 
@@ -2506,6 +2519,11 @@ class DispatchKnowledge:
     # alone misses every AI route's dispatch target.
     POSITIONAL_METHOD_ARGS: ClassVar[dict[str, int]] = {"AIRouteSpec": 4}
 
+    # Constructors whose FIRST positional argument is an Activity Domain's
+    # ``EntityType.<MEMBER>``: the domain they register is that member's
+    # ``plural_slug()``, the same word a ``domain_name=`` literal would spell.
+    ENTITY_TYPE_DOMAIN_CALLS: ClassVar[set[str]] = {"create_activity_domain_route_config"}
+
     # Operation-label constructs: their string argument names an operation for
     # error messages / Prometheus metrics and can never make a method
     # reachable, so it is NOT dispatch evidence and must not demote a vulture
@@ -2546,6 +2564,11 @@ class DispatchKnowledge:
                 if not is_literal:
                     self.unanalyzable_getattr.append(site)
                 continue
+
+            if callee in self.ENTITY_TYPE_DOMAIN_CALLS and node.args:
+                domain = _activity_plural_slug(node.args[0])
+                if domain is not None:
+                    self._domains.setdefault(domain, site)
 
             positional_index = self.POSITIONAL_METHOD_ARGS.get(callee or "")
             if positional_index is not None and len(node.args) > positional_index:
@@ -2588,7 +2611,7 @@ class DispatchKnowledge:
                 for variant in variants:
                     self.live.setdefault(
                         template.format(d=variant),
-                        f"query route template for domain_name='{domain}' ({site})",
+                        f"query route template for domain '{domain}' ({site})",
                     )
         # Relationship registry: get_{entity_label}_{suffix}, full cross
         # product of literal labels x literal suffixes (safe direction).

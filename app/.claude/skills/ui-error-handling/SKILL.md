@@ -90,7 +90,7 @@ facets the page reads; the factory derives the query parameters from it (`status
 ```python
 # adapters/inbound/tasks_ui.py
 config = ActivityUIConfig(
-    domain_name="tasks",
+    entity_type=EntityType.TASK,     # /tasks, "Tasks", the filter bar, the create button
     get_all=tasks_service.get_user_tasks,
     list_view=TASK_LIST_VIEW,        # core/utils/activity_list_views.py
     page_facets=("priority",),       # ?status=active&priority=all&sort_by=priority

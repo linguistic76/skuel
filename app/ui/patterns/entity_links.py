@@ -21,13 +21,10 @@ fallback.
 
 from __future__ import annotations
 
+from core.models.enums.entity_enums import EntityType
+
 _QUERY_PARAM_DETAIL: dict[str, str] = {
-    "task": "/tasks/detail",
-    "goal": "/goals/detail",
-    "habit": "/habits/detail",
-    "event": "/events/detail",
-    "choice": "/choices/detail",
-    "principle": "/principles/detail",
+    **{t.value: f"/{t.plural_slug()}/detail" for t in EntityType.activity_types()},
     "entry_report": "/entry-reports/detail",
     "activity_report": "/activity-reports/detail",
     "revised_exercise": "/revised-exercises/detail",

@@ -1679,14 +1679,27 @@ def test_literal_method_kwarg_marks_live():
 
 def test_query_route_templates_expand_per_domain():
     dispatch = dispatch_for(
-        {
-            "adapters/inbound/x_routes.py": (
-                "cfg = create_activity_domain_route_config(domain_name='tasks')\n"
-            )
-        }
+        {"adapters/inbound/x_routes.py": ("cfg = DomainRouteConfig(domain_name='tasks')\n")}
     )
     for name in ["get_user_tasks", "find_tasks", "get_tasks_for_goal", "get_tasks_for_habit"]:
         assert name in dispatch.live
+
+
+def test_an_activity_route_config_registers_its_entity_types_slug():
+    """``create_activity_domain_route_config(EntityType.TASK, ...)`` names no
+    ``domain_name`` literal; its domain is ``EntityType.TASK.plural_slug()``."""
+    dispatch = dispatch_for(
+        {
+            "adapters/inbound/x_routes.py": (
+                "cfg = create_activity_domain_route_config(EntityType.HABIT, api_factory=f)\n"
+                "other = create_activity_domain_route_config(EntityType.KU, api_factory=f)\n"
+            )
+        }
+    )
+    for name in ["get_user_habits", "find_habits", "get_habits_for_goal"]:
+        assert name in dispatch.live
+    # KU is no Activity Domain: it has no slug, and registers nothing.
+    assert "get_user_ku" not in dispatch.live
 
 
 def test_hyphenated_domain_expands_underscored_variant():

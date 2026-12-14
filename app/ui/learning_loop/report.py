@@ -27,6 +27,7 @@ from fasthtml.common import (
     Ul,
 )
 
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import AssessmentOutcome
 from core.models.enums.pipeline import ReportSource
 from core.models.report.entry_report import EntryReport
@@ -727,37 +728,34 @@ def _render_comparison_banner(
         return None
 
     delta_chips = []
-    for domain in ("tasks", "goals", "habits", "events", "choices", "principles"):
-        prev = previous_trends.get(domain, {})
-        curr = current_trends.get(domain, {})
+    for entity_type in EntityType.activity_types():
+        prev = previous_trends.get(entity_type.plural_slug(), {})
+        curr = current_trends.get(entity_type.plural_slug(), {})
+        label = entity_type.get_plural_display_name()
 
         # Use the most meaningful metric per domain
-        if domain == "tasks":
+        if entity_type is EntityType.TASK:
             prev_val = prev.get("completion_rate", 0)
             curr_val = curr.get("completion_rate", 0)
-            label = "Tasks"
             fmt = "{:+.0%}"
-        elif domain == "goals":
+        elif entity_type is EntityType.GOAL:
             # A closed period's report carries no progress average (None, not 0).
             if prev.get("avg_progress") is None or curr.get("avg_progress") is None:
                 continue
             prev_val = prev["avg_progress"]
             curr_val = curr["avg_progress"]
-            label = "Goals"
             fmt = "{:+.0f}%"
-        elif domain == "habits":
+        elif entity_type is EntityType.HABIT:
             # A closed period's report carries no streak average (None, not 0):
             # there is no delta to draw against or from it.
             if prev.get("avg_streak") is None or curr.get("avg_streak") is None:
                 continue
             prev_val = prev["avg_streak"]
             curr_val = curr["avg_streak"]
-            label = "Habits"
             fmt = "{:+.1f}"
         else:
             prev_val = prev.get("total", 0)
             curr_val = curr.get("total", 0)
-            label = domain.title()
             fmt = "{:+d}"
 
         delta = curr_val - prev_val

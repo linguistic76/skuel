@@ -19,6 +19,7 @@ from adapters.inbound.route_factories import (
     create_activity_domain_route_config,
     register_domain_routes,
 )
+from core.models.enums.entity_enums import EntityType
 from core.models.goal.goal_request import GoalCreateRequest, GoalUpdateRequest
 
 if TYPE_CHECKING:
@@ -26,13 +27,11 @@ if TYPE_CHECKING:
 
 
 GOALS_CONFIG = create_activity_domain_route_config(
-    domain_name="goals",
-    primary_service_attr="goals",
+    EntityType.GOAL,
     api_factory=create_goals_api_routes,
     ui_factory=create_goals_ui_routes,
     create_schema=GoalCreateRequest,
     update_schema=GoalUpdateRequest,
-    uid_prefix="goal",
     request_create_method="create_goal",
     supports_goal_filter=False,
     supports_habit_filter=False,

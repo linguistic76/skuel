@@ -17,10 +17,15 @@ from __future__ import annotations
 
 from enum import StrEnum
 from functools import cache
+from typing import Literal
 
 # =============================================================================
 # 1. CORE IDENTITY
 # =============================================================================
+
+#: An Activity Domain's plural slug — what ``EntityType.plural_slug`` answers, so a
+#: mapping keyed by the six (``ActivityServices``) takes it as a key.
+type ActivitySlug = Literal["tasks", "goals", "habits", "events", "choices", "principles"]
 
 
 class EntityType(StrEnum):
@@ -134,6 +139,30 @@ class EntityType(StrEnum):
         """Get human-readable display name for UI."""
         return _ENTITY_TYPE_DISPLAY_NAMES[self]
 
+    def plural_slug(self) -> ActivitySlug:
+        """An Activity Domain's plural name: ``"tasks"`` for ``TASK``.
+
+        The one word that is at once the domain's route segment (``/tasks``), its
+        ``Services`` field (``services.tasks``) and its ``Domain`` value
+        (``kind_domain()``). Only the six Activity Domains have one; raises
+        ValueError otherwise — another type's route segment, service field and wire
+        name are not the same word (``/revised-exercises``, ``revised_exercises``).
+        """
+        try:
+            return _ACTIVITY_PLURAL_SLUGS[self]
+        except KeyError:
+            raise ValueError(f"{self!r} is not an Activity Domain type") from None
+
+    def get_plural_display_name(self) -> str:
+        """An Activity Domain's plural title: ``"Tasks"`` for ``TASK``.
+
+        Only valid for the six Activity Domains; raises ValueError otherwise.
+        """
+        try:
+            return _ACTIVITY_PLURAL_DISPLAY_NAMES[self]
+        except KeyError:
+            raise ValueError(f"{self!r} is not an Activity Domain type") from None
+
     # -------------------------------------------------------------------------
     # Group classification
     # -------------------------------------------------------------------------
@@ -164,6 +193,12 @@ class EntityType(StrEnum):
     def is_activity(self) -> bool:
         """Check if this is a user activity domain."""
         return self in _ACTIVITY_TYPES
+
+    @classmethod
+    def activity_types(cls) -> tuple[EntityType, ...]:
+        """The six Activity Domain types, in declaration order: Task, Goal, Habit,
+        Event, Choice, Principle."""
+        return _ACTIVITY_TYPES_IN_ORDER
 
     def is_activity_template(self) -> bool:
         """Check if this is one of the 6 PS-owned Activity Template types."""
@@ -342,6 +377,27 @@ _ACTIVITY_TYPES = frozenset(
         EntityType.PRINCIPLE,
     }
 )
+_ACTIVITY_TYPES_IN_ORDER: tuple[EntityType, ...] = tuple(
+    entity_type for entity_type in EntityType if entity_type in _ACTIVITY_TYPES
+)
+# The Activity Domains' plural names — read by ``EntityType.plural_slug`` and
+# ``EntityType.get_plural_display_name``.
+_ACTIVITY_PLURAL_SLUGS: dict[EntityType, ActivitySlug] = {
+    EntityType.TASK: "tasks",
+    EntityType.GOAL: "goals",
+    EntityType.HABIT: "habits",
+    EntityType.EVENT: "events",
+    EntityType.CHOICE: "choices",
+    EntityType.PRINCIPLE: "principles",
+}
+_ACTIVITY_PLURAL_DISPLAY_NAMES: dict[EntityType, str] = {
+    EntityType.TASK: "Tasks",
+    EntityType.GOAL: "Goals",
+    EntityType.HABIT: "Habits",
+    EntityType.EVENT: "Events",
+    EntityType.CHOICE: "Choices",
+    EntityType.PRINCIPLE: "Principles",
+}
 _ACTIVITY_TEMPLATE_TYPES = frozenset(
     {
         EntityType.TASK_TEMPLATE,

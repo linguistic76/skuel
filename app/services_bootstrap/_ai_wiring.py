@@ -2,6 +2,7 @@
 
 from typing import TYPE_CHECKING
 
+from core.models.enums.entity_enums import EntityType
 from core.utils.logging import get_logger
 
 if TYPE_CHECKING:
@@ -41,16 +42,16 @@ def _wire_ai_services(
     from core.services.tasks.tasks_ai_service import TasksAIService
 
     # Create AI services for Activity Domains (6)
-    for domain_key in ("tasks", "events", "habits", "goals", "choices", "principles"):
-        ai_cls = {
-            "tasks": TasksAIService,
-            "events": EventsAIService,
-            "habits": HabitsAIService,
-            "goals": GoalsAIService,
-            "choices": ChoicesAIService,
-            "principles": PrinciplesAIService,
-        }[domain_key]
-        facade = activity_services[domain_key]
+    activity_ai_classes = {
+        EntityType.TASK: TasksAIService,
+        EntityType.GOAL: GoalsAIService,
+        EntityType.HABIT: HabitsAIService,
+        EntityType.EVENT: EventsAIService,
+        EntityType.CHOICE: ChoicesAIService,
+        EntityType.PRINCIPLE: PrinciplesAIService,
+    }
+    for entity_type, ai_cls in activity_ai_classes.items():
+        facade = activity_services[entity_type.plural_slug()]
         facade.ai = ai_cls(
             backend=facade.core.backend,
             llm_service=llm_service,

@@ -1,6 +1,6 @@
 ---
 title: "SKUEL Routing Architecture: Routes, Services, and Persistence"
-updated: 2026-11-29
+updated: 2026-12-14
 status: current
 category: architecture
 tags: [architecture, routing, security]
@@ -180,8 +180,7 @@ it. Its `request_create_method` binds the create door to the facade's request do
 # File: /adapters/inbound/tasks_routes.py (excerpt)
 
 TASKS_CONFIG = create_activity_domain_route_config(
-    domain_name="tasks",
-    primary_service_attr="tasks",          # services.tasks — the composed TasksService
+    EntityType.TASK,
     create_schema=TaskCreateRequest,
     update_schema=TaskUpdateRequest,
     request_create_method="create_task",   # POST /api/tasks/create → TasksService.create_task
@@ -394,16 +393,15 @@ from adapters.inbound.route_factories import (
 )
 from adapters.inbound.tasks_api import create_tasks_api_routes
 from adapters.inbound.tasks_ui import create_tasks_ui_routes
+from core.models.enums.entity_enums import EntityType
 from core.models.task.task_request import TaskCreateRequest, TaskUpdateRequest
 
 TASKS_CONFIG = create_activity_domain_route_config(
-    domain_name="tasks",
-    primary_service_attr="tasks",  # services.tasks
+    EntityType.TASK,
     api_factory=create_tasks_api_routes,
     ui_factory=create_tasks_ui_routes,
     create_schema=TaskCreateRequest,      # CRUD factory moved to config
     update_schema=TaskUpdateRequest,
-    uid_prefix="task",
     supports_goal_filter=True,            # Query factory params
     supports_habit_filter=True,
     api_related_services={
@@ -503,7 +501,7 @@ def create_tasks_api_routes(
         domain_name="tasks",
         create_schema=TaskCreateRequest,
         update_schema=TaskUpdateRequest,
-        uid_prefix="task",
+        request_create_method="create_task",
         scope=ContentScope.USER_OWNED,
     )
     crud_factory.register_routes(rt)
@@ -934,7 +932,6 @@ def create_door(service):
         domain_name="tasks",
         create_schema=TaskCreateRequest,
         update_schema=TaskUpdateRequest,
-        uid_prefix="task",
         request_create_method="create_task",
     ).register_routes(rt)
     return handlers["/api/tasks/create", "POST"]

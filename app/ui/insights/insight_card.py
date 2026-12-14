@@ -11,6 +11,7 @@ from typing import Any
 
 from fasthtml.common import FT, H3, Div, Form, Li, P, Span, Strong, Ul
 
+from core.models.enums.entity_enums import EntityType
 from core.models.insight.persisted_insight import InsightImpact, PersistedInsight
 from ui.alpine import alpine_call
 from ui.components import Button, ButtonT
@@ -30,13 +31,8 @@ def _render_description(desc: str) -> Any:
 # and the learning-loop handler) stamp the domain's plural slug, or
 # ``user_entry`` for an insight about a student's own entry.
 _DOMAIN_ENTITY_TYPE: dict[str, str] = {
-    "tasks": "task",
-    "goals": "goal",
-    "habits": "habit",
-    "events": "event",
-    "choices": "choice",
-    "principles": "principle",
-    "user_entry": "user_entry",
+    **{t.plural_slug(): t.value for t in EntityType.activity_types()},
+    EntityType.USER_ENTRY.value: EntityType.USER_ENTRY.value,
 }
 
 

@@ -22,11 +22,10 @@ from adapters.inbound.activity_ui_factory import (
     create_activity_ui_routes,
 )
 from core.models.choice.choice_request import ChoiceCreateRequest, ChoiceUpdateRequest
-from core.models.enums.neo_labels import NeoLabel
+from core.models.enums.entity_enums import EntityType
 from core.utils.activity_list_views import CHOICE_LIST_VIEW
 from ui.activities.choices_form import ChoiceCreateForm, ChoiceEditForm
 from ui.activities.choices_views import ChoiceDetailView, ChoiceList, ChoiceStatsBar
-from ui.activities.filter_bar import FILTER_CONFIGS
 
 if TYPE_CHECKING:
     from adapters.inbound.fasthtml_types import RouteDecorator
@@ -41,19 +40,14 @@ def create_choices_ui_routes(
 ) -> None:
     """Register Choices UI routes (list/detail + create/edit forms)."""
     config = ActivityUIConfig(
-        domain_name="choices",
-        domain_singular="choice",
-        page_title="Choices",
+        entity_type=EntityType.CHOICE,
         list_view=CHOICE_LIST_VIEW,
         get_all=choices_service.get_user_choices,
         get_owned=choices_service.verify_ownership,
         backend=connection_fetch_backend,
-        link_label=NeoLabel.CHOICE,
-        filter_config=FILTER_CONFIGS["choices"],
         list_component=ChoiceList,
         stats_component=ChoiceStatsBar,
         detail_component=ChoiceDetailView,
-        create_href="/choices/create",
     )
     create_activity_ui_routes(rt, config)
 

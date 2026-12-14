@@ -54,6 +54,7 @@ from datetime import datetime
 from typing import Any
 
 from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.neo_labels import NeoLabel
 from core.models.type_hints import UserUID
 from core.models.user_entry.user_entry import UserEntry
 from core.ports.vault_bridge_protocol import VAULT_ID_RE, normalize_vault_line_hash
@@ -121,16 +122,17 @@ def normalized_line_hash(raw_line: str) -> str:
 # only to bridge-generated lines (the caller passes their hashes); user-typed
 # DSL/checkbox lines keep exact Guard-2 semantics.
 
+# The six Activity Domains' node labels — an Activity Domain's extractor label
+# is its node label.
+_ACTIVITY_NODE_LABELS: tuple[str, ...] = tuple(
+    NeoLabel.from_entity_type(entity_type).value for entity_type in EntityType.activity_types()
+)
+
 # Extractor domain-loop label → Neo4j node label for entity types the DSL can
 # create as :Entity nodes. Finance/Calendar produce no Entity nodes (no
 # create-capable service) and are deliberately absent.
 _NODE_LABEL_BY_EXTRACTOR_LABEL: dict[str, str] = {
-    "Task": "Task",
-    "Habit": "Habit",
-    "Goal": "Goal",
-    "Event": "Event",
-    "Principle": "Principle",
-    "Choice": "Choice",
+    **{label: label for label in _ACTIVITY_NODE_LABELS},
     "KU": "Ku",
     "PS": "PathStep",
     "LP": "LearningPath",
@@ -140,15 +142,7 @@ _NODE_LABEL_BY_EXTRACTOR_LABEL: dict[str, str] = {
 # Node labels eligible for Guard 4 (cross-entry, F4) dedup: the USER-OWNED
 # domains extraction can create. Curriculum labels (Ku/PathStep/LearningPath)
 # are SHARED-scope — never user-owned twins — and stay out of the map.
-USER_OWNED_DEDUP_LABELS: tuple[str, ...] = (
-    "Task",
-    "Habit",
-    "Goal",
-    "Event",
-    "Principle",
-    "Choice",
-    "LifePath",
-)
+USER_OWNED_DEDUP_LABELS: tuple[str, ...] = (*_ACTIVITY_NODE_LABELS, NeoLabel.LIFE_PATH.value)
 
 
 def normalized_activity_title(title: str) -> str:

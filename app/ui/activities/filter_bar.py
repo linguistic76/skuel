@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 
 from fasthtml.common import Div, Form, Option
 
+from core.models.enums.entity_enums import EntityType
 from core.utils.activity_list_views import (
     CHOICE_LIST_VIEW,
     EVENT_LIST_VIEW,
@@ -187,11 +188,12 @@ def ActivityFilterBar(
     )
 
 
-# All 6 Activity Domain filter bar configurations.
-# Centralised here so any code that needs to enumerate or look up configs by domain
-# slug can import this dict rather than reaching into individual view files.
-FILTER_CONFIGS: dict[str, FilterBarConfig] = {
-    "tasks": FilterBarConfig(
+# All 6 Activity Domain filter bar configurations, by the domain's EntityType —
+# the Activity UI factory renders its domain's entry. Each ``fragment_url`` is the
+# domain's ``/{plural_slug}/list-fragment`` route and each ``list_target_id`` its
+# ``{value}-list`` id, the names that factory derives from the same EntityType.
+FILTER_CONFIGS: dict[EntityType, FilterBarConfig] = {
+    EntityType.TASK: FilterBarConfig(
         fragment_url="/tasks/list-fragment",
         list_target_id="task-list",
         filters=[
@@ -227,7 +229,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
         ],
         sort_default=TASK_LIST_VIEW.default_sort,
     ),
-    "goals": FilterBarConfig(
+    EntityType.GOAL: FilterBarConfig(
         fragment_url="/goals/list-fragment",
         list_target_id="goal-list",
         filters=[
@@ -253,7 +255,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
         ],
         sort_default=GOAL_LIST_VIEW.default_sort,
     ),
-    "habits": FilterBarConfig(
+    EntityType.HABIT: FilterBarConfig(
         fragment_url="/habits/list-fragment",
         list_target_id="habit-list",
         filters=[
@@ -294,7 +296,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
         ],
         sort_default=HABIT_LIST_VIEW.default_sort,
     ),
-    "events": FilterBarConfig(
+    EntityType.EVENT: FilterBarConfig(
         fragment_url="/events/list-fragment",
         list_target_id="event-list",
         filters=[
@@ -319,7 +321,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
         ],
         sort_default=EVENT_LIST_VIEW.default_sort,
     ),
-    "choices": FilterBarConfig(
+    EntityType.CHOICE: FilterBarConfig(
         fragment_url="/choices/list-fragment",
         list_target_id="choice-list",
         filters=[
@@ -343,7 +345,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
         ],
         sort_default=CHOICE_LIST_VIEW.default_sort,
     ),
-    "principles": FilterBarConfig(
+    EntityType.PRINCIPLE: FilterBarConfig(
         fragment_url="/principles/list-fragment",
         list_target_id="principle-list",
         filters=[

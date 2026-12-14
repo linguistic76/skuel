@@ -27,6 +27,7 @@ from adapters.inbound.route_factories import (
 )
 from adapters.inbound.tasks_api import create_tasks_api_routes
 from adapters.inbound.tasks_ui import create_tasks_ui_routes
+from core.models.enums.entity_enums import EntityType
 from core.models.task.task_request import TaskCreateRequest, TaskUpdateRequest
 
 if TYPE_CHECKING:
@@ -34,13 +35,11 @@ if TYPE_CHECKING:
 
 
 TASKS_CONFIG = create_activity_domain_route_config(
-    domain_name="tasks",
-    primary_service_attr="tasks",
+    EntityType.TASK,
     api_factory=create_tasks_api_routes,
     ui_factory=create_tasks_ui_routes,
     create_schema=TaskCreateRequest,
     update_schema=TaskUpdateRequest,
-    uid_prefix="task",
     request_create_method="create_task",  # required: the request-door create primitive
     supports_goal_filter=True,
     supports_habit_filter=True,
@@ -200,7 +199,7 @@ Common params: `user_uid`, `status_filter`, `sort_by`. Concrete facades add doma
 ### Route file convention
 
 The six `adapters/inbound/{domain}_ui.py` files:
-- **List + detail:** build an `ActivityUIConfig` and call `create_activity_ui_routes(rt, config)`. The config names the domain's `list_view` (its `ListView` from `core/utils/activity_list_views.py`) and `page_facets` (the facets the page's filter bar reads: Tasks `priority`; Goals and Habits `category`; Principles `category`, `strength`). The factory reads the query string by `list_view.page_params(*page_facets)` (`status`, the facets, `sort_by`, each with its default), fetches with `get_all(user_uid)`, selects with `list_view.select_page(items, params)`, and renders the filter bar from `FILTER_CONFIGS[domain]` (`ui/activities/filter_bar.py`). `list_categories` (Goals, Habits, Principles) merges the user's own categories into the filter bar.
+- **List + detail:** build an `ActivityUIConfig` and call `create_activity_ui_routes(rt, config)`. The config names the domain's `entity_type`, from which the factory takes every name (the `/{plural_slug}` routes, the page title, the link label, the filter bar, the create button), its `list_view` (its `ListView` from `core/utils/activity_list_views.py`) and `page_facets` (the facets the page's filter bar reads: Tasks `priority`; Goals and Habits `category`; Principles `category`, `strength`). The factory reads the query string by `list_view.page_params(*page_facets)` (`status`, the facets, `sort_by`, each with its default), fetches with `get_all(user_uid)`, selects with `list_view.select_page(items, params)`, and renders the filter bar from `FILTER_CONFIGS[entity_type]` (`ui/activities/filter_bar.py`). `list_categories` (Goals, Habits, Principles) merges the user's own categories into the filter bar.
 - **Create/edit forms:** `POST /{domain}/create` and `POST /{domain}/edit?uid=` parse with `parse_form_body(request, {Domain}CreateRequest | {Domain}UpdateRequest)` (`adapters/inbound/form_helpers.py`), so Pydantic validates the form. A validation failure re-renders the form with `render_error_banner(err.display_message)`. The edit handler checks ownership with `verify_ownership` first, then writes `parsed.value.to_intent()` through the facade's `update_{domain}`.
 - **Forms** live in `ui/activities/{domain}_form.py` (`render_activity_form`).
 

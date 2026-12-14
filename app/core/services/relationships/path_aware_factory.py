@@ -13,6 +13,8 @@ types (PathAwareTask, PathAwareGoal, etc.) without hardcoding domain logic.
 from typing import Any
 
 from core.models.enums import Domain
+from core.models.enums.entity_enums import EntityType
+from core.models.enums.neo_labels import NeoLabel
 from core.models.graph.path_aware_types import (
     ChoiceCrossContext,
     EventCrossContext,
@@ -227,12 +229,9 @@ def get_domain_from_label(label: str) -> Domain | None:
         Domain enum or None if not found
     """
     label_to_domain: dict[str, Domain] = {
-        "Task": Domain.TASKS,
-        "Goal": Domain.GOALS,
-        "Habit": Domain.HABITS,
-        "Event": Domain.EVENTS,
-        "Choice": Domain.CHOICES,
-        "Principle": Domain.PRINCIPLES,
+        **{
+            NeoLabel.from_entity_type(t).value: t.kind_domain() for t in EntityType.activity_types()
+        },
         "Entity": Domain.KNOWLEDGE,
         "KnowledgeUnit": Domain.KNOWLEDGE,
     }

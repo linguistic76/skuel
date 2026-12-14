@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 # Enum Architecture
@@ -83,6 +83,9 @@ EntityType is the type discriminator for every entity in SKUEL. It lives on the 
 | `is_activity_template()` | bool | Is it one of the 6 PS-owned Activity Template types? |
 | `instance_type()` | EntityType | Template → spawned instance type (e.g. TASK_TEMPLATE → TASK); raises ValueError if not a template |
 | `template_type()` | EntityType | Instance → template type (e.g. TASK → TASK_TEMPLATE); raises ValueError if not an activity |
+| `activity_types()` | tuple[EntityType, ...] | The six Activity Domains, in declaration order (classmethod) |
+| `plural_slug()` | ActivitySlug | An Activity Domain's plural name (`"tasks"`): its route segment, `Services` field and `Domain` value; raises ValueError if not an activity |
+| `get_plural_display_name()` | str | An Activity Domain's plural title (`"Tasks"`); raises ValueError if not an activity |
 | `is_knowledge()` | bool | Is it Ku or PathStep (atomic/composed knowledge)? |
 | `is_applied_knowledge()` | bool | Is it Exercise or RevisedExercise (instruction/revision templates, subordinate to PathStep)? |
 | `is_curriculum_structure()` | bool | Is it LearningPath (organisational structure only — NOT Exercise)? |

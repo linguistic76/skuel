@@ -17,12 +17,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from core.models.enums import EntityStatus
+from core.models.enums.entity_enums import EntityType
 from core.services.user.intelligence._base import IntelligenceMixinBase
 
 if TYPE_CHECKING:
     from core.ports.query_types import MomentumSignals
 
-_ACTIVITY_DOMAINS = ("tasks", "goals", "habits", "events", "choices", "principles")
+_ACTIVITY_DOMAINS: tuple[str, ...] = tuple(t.plural_slug() for t in EntityType.activity_types())
 
 
 class TemporalMomentumMixin(IntelligenceMixinBase):
