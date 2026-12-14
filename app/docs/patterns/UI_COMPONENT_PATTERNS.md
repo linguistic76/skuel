@@ -464,6 +464,7 @@ Badge("Path Step", variant=None, cls="bg-teal-100 dark:bg-teal-400/10 text-teal-
 ```python
 Progress(value=75, variant=ProgressT.primary)
 Progress(value=100, variant=ProgressT.success)
+Progress(value=40, variant=ProgressT.neutral)   # no verdict: a goal set aside
 RadialProgress(75, cls="text-success")   # color via cls; variant= is reserved/unused
 ```
 
