@@ -771,7 +771,7 @@ DomainConfig dataclass
     ├─ category_field: "category"                ← Default from factory
     ├─ user_ownership_relationship: OWNS         ← Set by the Activity factory
     ├─ date_field: "due_date"                    ← Provided
-    ├─ completed_statuses: ("completed",)        ← Provided
+    ├─ completed_statuses: ("completed", "cancelled") ← Provided
     └─ ... (the rest of DomainConfig's fields)
     │
     ▼
