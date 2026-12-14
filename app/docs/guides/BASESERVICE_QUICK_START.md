@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-30
+updated: 2026-12-14
 ---
 
 # BaseService Quick Start Guide
@@ -586,14 +586,16 @@ result = await tasks_service.my_new_method("value")
 **A:** Use factory functions for common patterns
 
 ```python
-# Activity Domains (Tasks, Goals, Habits, Events, Choices, Principles)
+# Activity Domains (Tasks, Goals, Habits, Events, Choices, Principles):
+# one config per domain, in core/services/<domain>/<domain>_domain_config.py,
+# held by the facade and every sub-service (`_config = TASKS_DOMAIN_CONFIG`)
 from core.services.domain_config import create_activity_domain_config
 
-_config = create_activity_domain_config(
+TASKS_DOMAIN_CONFIG = create_activity_domain_config(
     dto_class=TaskDTO,
     model_class=Task,
     date_field="due_date",
-    completed_statuses=("completed",),
+    completed_statuses=("completed", "cancelled"),
 )
 # config_lookup_label defaults to model_class.__name__ ("Task") — the
 # LABEL_CONFIGS registry key. Pass it explicitly if your model name diverges

@@ -220,15 +220,23 @@ from core.models.task.task_dto import TaskDTO
 from core.services.base_service import BaseService
 from core.services.domain_config import create_activity_domain_config
 
+# core/services/tasks/tasks_domain_config.py — the domain's ONE config, built once and
+# held by the facade and every sub-service (an Activity Domain's services never build
+# their own copy: tests/unit/services/test_activity_domain_config_shared.py)
+TASKS_DOMAIN_CONFIG = create_activity_domain_config(
+    dto_class=TaskDTO,
+    model_class=Task,
+    date_field="due_date",  # Used by TimeQueryMixin
+    completed_statuses=(  # Used by TimeQueryMixin
+        EntityStatus.COMPLETED.value,
+        EntityStatus.CANCELLED.value,
+    ),
+    search_fields=("title", "description"),  # Used by SearchOperationsMixin
+)  # prerequisite_relationships: from the relationship registry, for RelationshipOperationsMixin
+
 
 class TasksSearchService(BaseService["TasksOperations", Task]):
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",  # Used by TimeQueryMixin
-        completed_statuses=(EntityStatus.COMPLETED.value,),  # Used by TimeQueryMixin
-        search_fields=("title", "description"),  # Used by SearchOperationsMixin
-    )  # prerequisite_relationships: from the relationship registry, for RelationshipOperationsMixin
+    _config = TASKS_DOMAIN_CONFIG
 
 
 # Access via classmethod (explicit)

@@ -44,8 +44,8 @@ from core.services.completion_stamp import (
     is_completion_transition,
     is_reopen_transition,
 )
-from core.services.domain_config import create_activity_domain_config
 from core.services.goals.goal_relationships import GoalRelationships
+from core.services.goals.goals_domain_config import GOALS_DOMAIN_CONFIG
 from core.services.goals.progress_history import with_progress_entry
 from core.services.infrastructure import ProgressCalculator
 from core.services.user import UserContext
@@ -512,16 +512,7 @@ class GoalsProgressService(BaseService[GoalsOperations, Goal]):
     - Velocity metrics and completion forecasting
     """
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=GoalDTO,
-        model_class=Goal,
-        date_field="target_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = GOALS_DOMAIN_CONFIG
 
     # Service name for hierarchical logging
     _service_name = "goals.progress"

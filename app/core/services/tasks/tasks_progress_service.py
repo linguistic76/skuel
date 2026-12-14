@@ -31,8 +31,8 @@ from core.models.task.task import Task
 from core.models.task.task_dto import TaskDTO
 from core.models.update_contracts import StatusWriteGuard
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
 from core.services.relationship_builder import relate
+from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 from core.services.user import UserContext
 from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Result
@@ -43,16 +43,7 @@ class TasksProgressService(BaseService["TasksOperations", Task]):
     Prerequisites, unblocking and assignment for tasks.
     """
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = TASKS_DOMAIN_CONFIG
 
     def __init__(
         self,

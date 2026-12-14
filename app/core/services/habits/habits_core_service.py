@@ -33,7 +33,7 @@ from core.ports.domain_protocols import HabitsOperations
 from core.ports.query_types import HabitStats
 from core.services.base_service import BaseService
 from core.services.completion_stamp import status_transition_guard, stranded_stamp_error
-from core.services.domain_config import create_activity_domain_config
+from core.services.habits.habits_domain_config import HABITS_DOMAIN_CONFIG
 from core.services.mixins.hierarchy_read_mixin import HierarchyReadMixin
 from core.services.mixins.link_edge_guard import (
     KNOWLEDGE_LABELS,
@@ -95,20 +95,8 @@ class HabitsCoreService(
         super().__init__(backend, "habits.core")
         self.event_bus = event_bus
 
-    # ========================================================================
-    # EMBEDDING HELPERS (Async Background Generation - January 2026)
-    # ========================================================================
+    _config = HABITS_DOMAIN_CONFIG
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=HabitDTO,
-        model_class=Habit,
-        date_field="created_at",
-        completed_statuses=(EntityStatus.ARCHIVED.value,),
-    )
     # ========================================================================
     # DOMAIN-SPECIFIC VALIDATION HOOKS
     # ========================================================================

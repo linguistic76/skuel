@@ -13,14 +13,14 @@ Responsibilities:
 
 from typing import TYPE_CHECKING, Any
 
-from core.models.enums import Domain, EntityStatus
+from core.models.enums import Domain
 from core.models.goal.goal import Goal
 from core.models.goal.goal_dto import GoalDTO
 from core.models.pathways.lp_position import LpPosition
 from core.models.type_hints import EntityUID, UserUID
 from core.ports.domain_protocols import GoalsOperations
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+from core.services.goals.goals_domain_config import GOALS_DOMAIN_CONFIG
 from core.services.goals_types import GoalLearningProgress, PathProgressData
 from core.services.infrastructure import LearningAlignmentBridge
 from core.services.user import UserContext
@@ -43,16 +43,7 @@ class GoalsLearningService(BaseService[GoalsOperations, Goal]):
     - Context-aware habit and knowledge checks
     """
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=GoalDTO,
-        model_class=Goal,
-        date_field="target_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = GOALS_DOMAIN_CONFIG
 
     def __init__(
         self,

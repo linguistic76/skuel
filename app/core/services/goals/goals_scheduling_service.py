@@ -46,7 +46,7 @@ from core.models.goal.goal_request import GoalCreateRequest
 from core.models.type_hints import UserUID
 from core.ports.domain_protocols import GoalsOperations
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+from core.services.goals.goals_domain_config import GOALS_DOMAIN_CONFIG
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
 from core.utils.dto_converters import to_domain_model
@@ -185,16 +185,7 @@ class GoalsSchedulingService(BaseService[GoalsOperations, Goal]):
     - Uses BaseService for DTO conversion
     """
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=GoalDTO,
-        model_class=Goal,
-        date_field="target_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = GOALS_DOMAIN_CONFIG
 
     # Configure BaseService
 

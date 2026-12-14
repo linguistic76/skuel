@@ -29,9 +29,8 @@ if TYPE_CHECKING:
 
 from core.events import publish_event
 from core.events.calendar_event_events import CalendarEventUpdated
-from core.models.enums import EntityStatus, RecurrencePattern
+from core.models.enums import RecurrencePattern
 from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
 from core.models.event.event_request import EventCreateRequest
 from core.models.event.event_update_intent import EventUpdateIntent
 from core.models.sentinels import UNSET, Unset
@@ -40,7 +39,6 @@ from core.ports.query_types import EntityHierarchy
 from core.services.activity_domain_config import CommonSubServices, create_common_sub_services
 from core.services.base_service import BaseService
 from core.services.cross_domain.cross_domain_query_service import CrossDomainQueryService
-from core.services.domain_config import create_activity_domain_config
 
 # Import sub-services
 from core.services.events import (
@@ -55,6 +53,7 @@ from core.services.events import (
 )
 from core.services.events._orchestration_mixin import _OrchestrationMixin
 from core.services.events._scheduling_mixin import _SchedulingMixin
+from core.services.events.events_domain_config import EVENTS_DOMAIN_CONFIG
 from core.services.filtered_context import build_filtered_context
 from core.services.infrastructure.graph_intelligence_service import GraphIntelligenceService
 from core.services.mixins import KnowledgeIntelligenceDelegationMixin
@@ -132,16 +131,7 @@ class EventsService(
     CalendarOptimizationOrchestrator — it sees Tasks + Events together.
     """
 
-    # ========================================================================
-    # DOMAIN CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-    # Facade services use same config as core/search sub-services
-    _config = create_activity_domain_config(
-        dto_class=EventDTO,
-        model_class=Event,
-        date_field="event_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = EVENTS_DOMAIN_CONFIG
 
     # ========================================================================
     # CLASS-LEVEL TYPE ANNOTATIONS

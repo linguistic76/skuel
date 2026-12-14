@@ -35,7 +35,7 @@ from core.models.choice.choice_dto import ChoiceDTO
 from core.models.enums.entity_enums import EntityStatus
 from core.models.search.scoring import score_choice
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+from core.services.choices.choices_domain_config import CHOICES_DOMAIN_CONFIG
 from core.services.user import UserContext
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
@@ -71,15 +71,7 @@ class ChoicesSearchService(BaseService["ChoicesOperations", Choice]):
     - IMPACTS_HABIT: Choice impacts habit formation/maintenance
     """
 
-    # DomainConfig consolidation (January 2026)
-    # All configuration in one place, using centralized relationship registry
-    # See: /docs/decisions/ADR-025-service-consolidation-patterns.md
-    _config = create_activity_domain_config(
-        dto_class=ChoiceDTO,
-        model_class=Choice,
-        date_field="decision_deadline",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = CHOICES_DOMAIN_CONFIG
 
     def __init__(self, backend: ChoicesOperations) -> None:
         """Initialize service with required backend."""

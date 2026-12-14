@@ -13,6 +13,7 @@ from datetime import date, timedelta
 
 from core.models.enums import EntityStatus
 from core.models.task.task import Task
+from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 from ui.today.membership import (
     DUE_FIELD,
     LENS_EXCLUDED_STATUSES,
@@ -82,10 +83,10 @@ def test_ribbon_completed_task_is_not_a_member_even_with_date_match() -> None:
     assert is_ribbon_member(t, VIEW) is False
 
 
-def test_ribbon_cancelled_and_failed_still_render_today() -> None:
-    # C7 scope line: today the exclusion is exactly COMPLETED — dated
-    # CANCELLED/FAILED tasks render and therefore remain deferrable.
-    assert is_ribbon_member(_task(due_date=VIEW, status=EntityStatus.CANCELLED), VIEW) is True
+def test_ribbon_drops_cancelled_and_keeps_failed() -> None:
+    # A cancelled task is finished, so it leaves the ribbon; FAILED is not
+    # ruled finished, so a dated FAILED task renders and stays deferrable.
+    assert is_ribbon_member(_task(due_date=VIEW, status=EntityStatus.CANCELLED), VIEW) is False
     assert is_ribbon_member(_task(due_date=VIEW, status=EntityStatus.FAILED), VIEW) is True
 
 
@@ -137,9 +138,27 @@ def test_defer_guard_validates_by_the_shared_predicates() -> None:
 
 
 def test_single_status_exclusion_list() -> None:
-    """The status rule lives in exactly one place, and today it excludes
-    exactly COMPLETED (whether CANCELLED/FAILED should render is lens-status
-    truth, out of C7's scope — see the contract)."""
-    assert frozenset({EntityStatus.COMPLETED}) == LENS_EXCLUDED_STATUSES
+    """The status rule lives in exactly one place — the Tasks domain's
+    ``completed_statuses`` — and it excludes the statuses that finish a task:
+    COMPLETED and CANCELLED (a cancelled task is finished). FAILED is not ruled,
+    so a dated FAILED task still renders."""
+    assert (
+        frozenset(EntityStatus(status) for status in TASKS_DOMAIN_CONFIG.completed_statuses)
+        == LENS_EXCLUDED_STATUSES
+    )
+    assert frozenset({EntityStatus.COMPLETED, EntityStatus.CANCELLED}) == LENS_EXCLUDED_STATUSES
     assert status_renders_on_lens(_task(status=EntityStatus.ACTIVE)) is True
     assert status_renders_on_lens(_task(status=EntityStatus.COMPLETED)) is False
+    assert status_renders_on_lens(_task(status=EntityStatus.CANCELLED)) is False
+    assert status_renders_on_lens(_task(status=EntityStatus.FAILED)) is True
+
+
+def test_a_cancelled_task_leaves_ribbon_and_triage() -> None:
+    """A cancelled task dated on the view day is no ribbon member, and an overdue
+    cancelled task is no triage member — so the defer guard, which validates by
+    these predicates, refuses it on either surface."""
+    on_day = _task(due_date=VIEW, scheduled_date=VIEW, status=EntityStatus.CANCELLED)
+    assert ribbon_date_fields(on_day, VIEW) == (SCHEDULED_FIELD, DUE_FIELD)
+    assert is_ribbon_member(on_day, VIEW) is False
+    overdue = _task(due_date=VIEW - timedelta(days=3), status=EntityStatus.CANCELLED)
+    assert is_triage_member(overdue, VIEW) is False

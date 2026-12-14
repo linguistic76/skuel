@@ -83,13 +83,10 @@ class PsSearchService(BaseService["PsOperations", PathStep]):
     )
 
 # Activity domain (user-owned — OWNER_ONLY)
+# The domain's ONE config (core/services/tasks/tasks_domain_config.py, built by
+# create_activity_domain_config), held by the facade and every sub-service.
 class TasksSearchService(BaseService["TasksOperations", Task]):
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = TASKS_DOMAIN_CONFIG
 ```
 
 **Inherited reads, with their default caps** (batch-5 lesson: a read described as complete may carry one):

@@ -16,17 +16,16 @@ Part of the PrinciplesService decomposition.
 from operator import itemgetter
 from typing import Any
 
-from core.models.enums import Domain, EntityStatus
+from core.models.enums import Domain
 from core.models.pathways.learning_path import LearningPath
 from core.models.pathways.lp_position import LpPosition
 from core.models.pathways.path_step import PathStep
 from core.models.principle.principle import Principle
-from core.models.principle.principle_dto import PrincipleDTO
 from core.models.type_hints import EntityUID
 from core.ports.domain_protocols import PrinciplesOperations
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
 from core.services.infrastructure.learning_alignment_bridge import LearningAlignmentBridge
+from core.services.principles.principles_domain_config import PRINCIPLES_DOMAIN_CONFIG
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 
@@ -122,16 +121,7 @@ class PrinciplesLearningService(BaseService[PrinciplesOperations, Principle]):
     - Track principle development through learning
     """
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=PrincipleDTO,
-        model_class=Principle,
-        date_field="created_at",
-        completed_statuses=(EntityStatus.ARCHIVED.value,),
-    )
+    _config = PRINCIPLES_DOMAIN_CONFIG
 
     def __init__(
         self, backend: PrinciplesOperations, event_bus=None, relationship_service=None

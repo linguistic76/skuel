@@ -216,16 +216,14 @@ plus the visibility clause; the builder never accepts a field name outside the m
 **Solution**:
 ```python
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config, create_curriculum_domain_config
+from core.services.domain_config import create_curriculum_domain_config
+from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 
 # Activity domain (user-owned — OWNER_ONLY)
+# The domain's ONE config (core/services/tasks/tasks_domain_config.py, built by
+# create_activity_domain_config), held by the facade and every sub-service.
 class TasksSearchService(BaseService["TasksOperations", Task]):
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = TASKS_DOMAIN_CONFIG
 
 # Curriculum domain (shared — PUBLIC, no ownership filter)
 class PsSearchService(BaseService["PsOperations", PathStep]):

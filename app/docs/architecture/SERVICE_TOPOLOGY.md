@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-03
+updated: 2026-12-14
 ---
 
 # Service Architecture: File Organization & Topology
@@ -230,7 +230,7 @@ TasksService (Facade)
     ├─ self.search: TasksSearchService
     │   ├─ Extends: BaseService[TasksOperations, Task]
     │   ├─ Responsibility: Search and discovery
-    │   ├─ Config: _config = create_activity_domain_config(...)
+    │   ├─ Config: _config = TASKS_DOMAIN_CONFIG (the one the facade and every sub-service hold)
     │   └─ Methods: search(), get_tasks_for_goal(), get_prioritized()
     │
     ├─ self.progress: TasksProgressService
@@ -747,15 +747,19 @@ CommonSubServices[EventsCoreService, EventsSearchOperations, EventsIntelligenceS
 ### DomainConfig Flow
 
 ```
-TasksSearchService
-    │
-    ├─ Class-level attribute
-    │   _config = create_activity_domain_config(
+tasks_domain_config.py (imports no service)
+    │   TASKS_DOMAIN_CONFIG = create_activity_domain_config(
     │       dto_class=TaskDTO,
     │       model_class=Task,
     │       date_field="due_date",
-    │       completed_statuses=("completed",),
+    │       completed_statuses=("completed", "cancelled"),
     │   )
+    │
+    ▼
+TasksService, TasksCoreService, TasksSearchService, ... (every Tasks BaseService)
+    │
+    ├─ Class-level attribute
+    │   _config = TASKS_DOMAIN_CONFIG   ← one object, identity-tested
     │
     ▼
 DomainConfig dataclass

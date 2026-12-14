@@ -20,9 +20,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from core.models.choice.choice import Choice
-from core.models.choice.choice_dto import ChoiceDTO
 from core.models.choice.choice_update_intent import ChoiceUpdateIntent
-from core.models.enums import EntityStatus, Priority
+from core.models.enums import Priority
 from core.models.type_hints import Neo4jProperties, UserUID
 from core.ports.domain_protocols import ChoicesOperations
 from core.ports.query_types import EntityHierarchy
@@ -33,7 +32,7 @@ from core.services.base_service import BaseService
 from core.services.choices import ChoicesLearningService
 from core.services.choices._option_management_mixin import _OptionManagementMixin
 from core.services.choices.choice_event_handler_service import ChoiceEventHandlerService
-from core.services.domain_config import create_activity_domain_config
+from core.services.choices.choices_domain_config import CHOICES_DOMAIN_CONFIG
 from core.services.filtered_context import build_filtered_context
 
 # Unified relationship service
@@ -112,16 +111,7 @@ class ChoicesService(
     - Facade mixins decomposition (April 2026)
     """
 
-    # ========================================================================
-    # DOMAIN CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-    # Facade services use same config as core/search sub-services
-    _config = create_activity_domain_config(
-        dto_class=ChoiceDTO,
-        model_class=Choice,
-        date_field="decision_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = CHOICES_DOMAIN_CONFIG
 
     # ========================================================================
     # CLASS-LEVEL TYPE ANNOTATIONS

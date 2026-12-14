@@ -29,7 +29,6 @@ from typing import TYPE_CHECKING, Any
 from core.models.enums.principle_enums import AlignmentLevel, PrincipleCategory
 from core.models.principle.choice_outcomes import PrincipleChoiceOutcomes
 from core.models.principle.principle import Principle
-from core.models.principle.principle_dto import PrincipleDTO
 from core.models.principle.principle_request import PrincipleCreateRequest
 from core.models.principle.principle_types import AlignmentAssessment as AlignmentHistoryEntry
 from core.models.principle.principle_update_intent import PrincipleUpdateIntent
@@ -39,7 +38,6 @@ from core.ports.query_types import EntityHierarchy
 from core.services.activity_domain_config import CommonSubServices, create_common_sub_services
 from core.services.base_service import BaseService
 from core.services.cross_domain import CrossDomainQueryService
-from core.services.domain_config import create_activity_domain_config
 from core.services.filtered_context import build_filtered_context
 from core.services.mixins import KnowledgeIntelligenceDelegationMixin
 
@@ -52,6 +50,7 @@ from core.services.principles import (
 from core.services.principles._embodiment_mixin import _EmbodimentMixin
 from core.services.principles._enrichment_mixin import _EnrichmentMixin
 from core.services.principles._gravity_mixin import _GravityMixin
+from core.services.principles.principles_domain_config import PRINCIPLES_DOMAIN_CONFIG
 
 # Unified relationship service
 from core.services.relationships import UnifiedRelationshipService
@@ -124,24 +123,7 @@ class PrinciplesService(
     - Mixins: _EmbodimentMixin, _GravityMixin, _EnrichmentMixin (April 2026)
     """
 
-    # ========================================================================
-    # DOMAIN CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-    # ``statement`` holds a principle's core text, so keyword search must reach
-    # it: this is the config SearchRouter uses (it routes the FACADE, and the
-    # facade does not shadow BaseService.search), and it was searching only the
-    # Entity-base title/description — a principle was unfindable by its own
-    # statement. Kept identical to PrinciplesSearchService._config and to
-    # principle_fulltext_idx so all three keyword surfaces agree — see that
-    # config's comment for why ``why_important`` stays out of all three.
-    _config = create_activity_domain_config(
-        dto_class=PrincipleDTO,
-        model_class=Principle,
-        date_field="created_at",
-        completed_statuses=(),  # Principles don't have completion status
-        search_fields=("title", "statement", "description"),
-        category_field="principle_category",  # Principles store category as 'principle_category'
-    )
+    _config = PRINCIPLES_DOMAIN_CONFIG
 
     # ========================================================================
     # CLASS-LEVEL TYPE ANNOTATIONS

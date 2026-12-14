@@ -41,11 +41,11 @@ from core.models.habit.habit_request import HabitCreateRequest
 from core.models.type_hints import EntityUID, UserUID
 from core.ports.domain_protocols import HabitsOperations
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
 from core.services.habits._adherence import (
     enrich_habit_with_adherence,
     enrich_habits_with_adherence,
 )
+from core.services.habits.habits_domain_config import HABITS_DOMAIN_CONFIG
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
 from core.utils.dto_converters import to_domain_model
@@ -124,16 +124,7 @@ class HabitsSchedulingService(BaseService[HabitsOperations, Habit]):
     - Uses BaseService for DTO conversion
     """
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=HabitDTO,
-        model_class=Habit,
-        date_field="created_at",
-        completed_statuses=(EntityStatus.ARCHIVED.value,),
-    )
+    _config = HABITS_DOMAIN_CONFIG
 
     # Configure BaseService
 

@@ -1,6 +1,6 @@
 ---
 title: Configuration-Driven Service Architecture
-updated: 2026-12-01
+updated: 2026-12-14
 category: patterns
 related_skills:
 - base-analytics-service
@@ -36,25 +36,32 @@ declares its `_config`, and adds only the methods that are its own.
 ## What a Service Declares
 
 One class attribute, `_config`, built by one of the two factories (or, outside their two
-families, directly; see § The Two Factories). Modelled on
-`core/services/tasks/tasks_search_service.py`:
+families, directly; see § The Two Factories). An Activity Domain builds its config **once**,
+in its own module, and the facade and every sub-service hold that one object — modelled on
+`core/services/tasks/tasks_domain_config.py` and `core/services/tasks/tasks_search_service.py`:
 
 ```python
-from core.models.enums import EntityStatus
-from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
-from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+# core/services/tasks/tasks_domain_config.py — imports no service
+TASKS_DOMAIN_CONFIG: DomainConfig = create_activity_domain_config(
+    dto_class=TaskDTO,
+    model_class=Task,
+    date_field="due_date",
+    completed_statuses=(EntityStatus.COMPLETED.value, EntityStatus.CANCELLED.value),
+)
 
 
+# core/services/tasks/tasks_search_service.py (and the facade, and every other sub-service)
 class TasksSearchService(BaseService["TasksOperations", Task]):
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = TASKS_DOMAIN_CONFIG
 ```
+
+A range, search or category read answers by the config of whichever service serves it, and
+a facade sends range reads to `.core` and upcoming / overdue reads to `.search`. So a
+domain's services must not hold separate copies: when they did, the copies drifted (Goals'
+core counted a cancelled goal as open, its facade and search did not, and the calendar read
+the core's). `tests/unit/services/test_activity_domain_config_shared.py` holds every
+`BaseService` under `core/services` that configures an Activity model to its facade's
+config object — identity, not equal values.
 
 The config is built once, when the class is defined, and every instance shares it. A
 service sets nothing else for the mixins to read: no class attribute stands in for a config
@@ -105,7 +112,7 @@ backend is built with (`services_bootstrap/_backends.py`).
 
 | Factory | What it fixes | Used by |
 |---------|---------------|---------|
-| `create_activity_domain_config()` | `user_ownership_relationship=RelationshipName.OWNS`; `prerequisite_relationships` from the relationship registry | the six Activity domains' facades and sub-services |
+| `create_activity_domain_config()` | `user_ownership_relationship=RelationshipName.OWNS`; `prerequisite_relationships` from the relationship registry | the six Activity domains' config modules (`core/services/<domain>/<domain>_domain_config.py`), one config each, shared by the domain's facade and sub-services |
 | `create_curriculum_domain_config()` | `user_ownership_relationship=None` (so search is `PUBLIC`) unless passed; `search_order_by="updated_at"`, `category_field="domain"` unless passed; `prerequisite_relationships` from the registry unless passed | the Ku, PathStep and LearningPath core and search services |
 
 Both default `config_lookup_label` to `model_class.__name__` and refuse a label that is not a

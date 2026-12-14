@@ -14,12 +14,10 @@ Responsibilities:
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
-from core.models.enums import EntityStatus
 from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
 from core.models.type_hints import FilterParams, UserUID
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
+from core.services.events.events_domain_config import EVENTS_DOMAIN_CONFIG
 from core.services.whole_set_read import find_all_by
 from core.utils.result_simplified import Result
 from core.utils.timestamp_helpers import today_in
@@ -41,16 +39,7 @@ class EventsLearningService(BaseService["EventsOperations", Event]):
     - Learning progress through event completion
     """
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=EventDTO,
-        model_class=Event,
-        date_field="event_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = EVENTS_DOMAIN_CONFIG
 
     def __init__(
         self,

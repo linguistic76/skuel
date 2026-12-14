@@ -24,8 +24,8 @@ from core.models.task.task import Task
 from core.models.task.task_dto import TaskDTO
 from core.models.type_hints import UserUID
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
 from core.services.infrastructure import LearningAlignmentBridge
+from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 from core.services.user import UserContext
 from core.services.whole_set_read import warn_if_capped
 from core.utils.decorators import with_error_handling
@@ -39,12 +39,7 @@ if TYPE_CHECKING:
 class TasksLearningService(BaseService["TasksOperations", Task]):
     """Learning path integration service for tasks."""
 
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = TASKS_DOMAIN_CONFIG
 
     def __init__(
         self,

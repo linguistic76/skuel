@@ -19,10 +19,9 @@ from typing import Any
 
 from core.events import publish_event
 from core.events.embedding_publisher import publish_embedding_requested
-from core.models.enums.entity_enums import EntityStatus, EntityType
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.principle_enums import PrincipleStrength
 from core.models.principle.principle import Principle, get_principle_priority
-from core.models.principle.principle_dto import PrincipleDTO
 from core.models.principle.principle_request import PrincipleCreateRequest
 from core.models.principle.principle_types import PrincipleExpression
 from core.models.principle.principle_update_intent import PrincipleUpdateIntent
@@ -32,8 +31,8 @@ from core.ports.domain_protocols import PrinciplesOperations
 from core.ports.query_types import PrincipleStats
 from core.services.base_service import BaseService
 from core.services.completion_stamp import validate_status_target
-from core.services.domain_config import create_activity_domain_config
 from core.services.mixins.hierarchy_read_mixin import HierarchyReadMixin
+from core.services.principles.principles_domain_config import PRINCIPLES_DOMAIN_CONFIG
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
 from core.utils.logging import get_logger
@@ -55,16 +54,7 @@ class PrinciplesCoreService(
     - Basic principle queries
     """
 
-    # ========================================================================
-    # DOMAIN-SPECIFIC CONFIGURATION (DomainConfig - January 2026)
-    # ========================================================================
-
-    _config = create_activity_domain_config(
-        dto_class=PrincipleDTO,
-        model_class=Principle,
-        date_field="created_at",
-        completed_statuses=(EntityStatus.ARCHIVED.value,),
-    )
+    _config = PRINCIPLES_DOMAIN_CONFIG
 
     def __init__(self, backend: PrinciplesOperations, event_bus=None) -> None:
         """

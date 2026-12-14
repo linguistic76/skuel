@@ -38,8 +38,8 @@ from core.models.search.scoring import score_task
 from core.models.task.task import Task
 from core.models.task.task_dto import TaskDTO
 from core.services.base_service import BaseService
-from core.services.domain_config import create_activity_domain_config
 from core.services.goal_links import enrich_with_goal_links
+from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 from core.services.user import UserContext
 from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Result
@@ -56,14 +56,7 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
     Advanced search and discovery for tasks.
     """
 
-    # DomainConfig consolidation (January 2026)
-    # All configuration in one place, using centralized relationship registry
-    _config = create_activity_domain_config(
-        dto_class=TaskDTO,
-        model_class=Task,
-        date_field="due_date",
-        completed_statuses=(EntityStatus.COMPLETED.value,),
-    )
+    _config = TASKS_DOMAIN_CONFIG
 
     def __init__(self, backend: TasksOperations) -> None:
         """Initialize service with required backend."""
