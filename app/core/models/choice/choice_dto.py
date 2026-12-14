@@ -33,7 +33,7 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class ChoiceDTO(UserOwnedDTO):
+class ChoiceDTO(UserOwnedDTO, entity_type=EntityType.CHOICE):
     """
     Mutable DTO for choices (EntityType.CHOICE).
 
@@ -44,9 +44,6 @@ class ChoiceDTO(UserOwnedDTO):
     - Outcome (3): satisfaction_score, actual_outcome, lessons_learned
     - Curriculum (2): inspiration_type, expands_possibilities
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.CHOICE, kw_only=True)
 
     # =========================================================================
     # DECISION
@@ -115,7 +112,6 @@ class ChoiceDTO(UserOwnedDTO):
         return cls(
             uid=uid,
             title=title,
-            entity_type=EntityType.CHOICE,
             user_uid=user_uid,
             **kwargs,
         )

@@ -700,8 +700,8 @@ def test_unreferenced_template_stays_planned(monkeypatch, tmp_path):
 # ============================================================================
 
 # The model tree in miniature: a base that binds a member with a bare default
-# (as ``Entity`` does), a concrete DTO binding through ``field(...)``, and a
-# concrete frozen ``Entity`` leaf binding through the class-header keyword.
+# (as ``Entity`` does) and two concrete leaves, each binding through the
+# class-header keyword.
 MODELS_SRC = """
 class Entity:
     uid: str
@@ -710,8 +710,7 @@ class Entity:
     content: str | None = None
     summary: str = ""
 
-class Report(Entity):
-    entity_type: EntityType = field(default=EntityType.ENTRY_REPORT, kw_only=True)
+class Report(Entity, entity_type=EntityType.ENTRY_REPORT):
     processed_content: str | None = None
 
 class Task(Entity, entity_type=EntityType.TASK):

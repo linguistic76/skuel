@@ -16,7 +16,7 @@ See: /docs/patterns/three_tier_type_system.md
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from core.models.entity_dto import EntityDTO
@@ -27,7 +27,7 @@ from core.models.enums.learning_enums import KuComplexity, SELCategory
 
 
 @dataclass(eq=False)
-class KuDTO(EntityDTO):
+class KuDTO(EntityDTO, entity_type=EntityType.KU):
     """Mutable DTO for atomic knowledge unit entities (EntityType.KU).
 
     Extends EntityDTO with 6 Ku-specific fields:
@@ -38,9 +38,6 @@ class KuDTO(EntityDTO):
       - nous: NOUS topic membership (stories, body, self-awareness, ...)
       - nous_subtopic: NOUS sub-topic membership (2nd level — nervous-system, ...)
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.KU, kw_only=True)
 
     aliases: list[str] | None = None
     sel_category: SELCategory | None = None

@@ -135,7 +135,9 @@ _USER = UserUID("user_0123456789abcdef")
     ],
     ids=["task", "goal", "habit", "event", "choice", "principle"],
 )
-def test_each_create_factory_starts_at_its_types_default(
+def test_each_create_factory_builds_its_own_type_at_that_types_default(
     dto: EntityDTO, entity_type: EntityType
 ) -> None:
+    # The factory names no type: the DTO's class header supplies it.
+    assert dto.entity_type is entity_type
     assert dto.status is entity_type.default_status()

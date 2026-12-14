@@ -30,7 +30,7 @@ from core.models.enums.user_entry_enums import ExerciseScope, SubmissionModality
 
 
 @dataclass(eq=False)
-class ExerciseDTO(CurriculumDTO):
+class ExerciseDTO(CurriculumDTO, entity_type=EntityType.EXERCISE):
     """
     Mutable DTO for exercises (EntityType.EXERCISE).
 
@@ -44,9 +44,6 @@ class ExerciseDTO(CurriculumDTO):
     - form_schema: Optional inline form definition
     - expected_modality: What submission format this exercise expects
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.EXERCISE, kw_only=True)
 
     # =========================================================================
     # EXERCISE-SPECIFIC FIELDS

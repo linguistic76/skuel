@@ -16,7 +16,7 @@ See: /docs/patterns/three_tier_type_system.md
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -30,7 +30,7 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class UserEntryDTO(UserOwnedDTO):
+class UserEntryDTO(UserOwnedDTO, entity_type=EntityType.USER_ENTRY):
     """
     Mutable DTO for unified user-authored content (ADR-054).
 
@@ -43,9 +43,6 @@ class UserEntryDTO(UserOwnedDTO):
     - Turn-in snapshot (3): turn_in_exercise_uid, turn_in_exercise_title, turn_in_revision
     - Vault copy provenance (2): submitted_from_uid, submission_fingerprint
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.USER_ENTRY, kw_only=True)
 
     # =========================================================================
     # FILE

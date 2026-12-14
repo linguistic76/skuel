@@ -26,7 +26,7 @@ from core.models.enums.entity_enums import EntityType
 
 
 @dataclass(eq=False)
-class PathStepDTO(CurriculumDTO):
+class PathStepDTO(CurriculumDTO, entity_type=EntityType.PATH_STEP):
     """
     Mutable DTO for path steps (EntityType.PATH_STEP).
 
@@ -37,9 +37,6 @@ class PathStepDTO(CurriculumDTO):
     - Path relationship (2): learning_path_uid, sequence
     - Mastery (3): mastery_threshold, estimated_hours, step_difficulty
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.PATH_STEP, kw_only=True)
 
     # =========================================================================
     # INTENT

@@ -16,11 +16,8 @@ from core.models.enums.principle_enums import (
 
 
 @dataclass(eq=False)
-class PrincipleTemplateDTO(EntityDTO):
+class PrincipleTemplateDTO(EntityDTO, entity_type=EntityType.PRINCIPLE_TEMPLATE):
     """Mutable DTO for PrincipleTemplate entities."""
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.PRINCIPLE_TEMPLATE, kw_only=True)
 
     # Statement
     statement: str | None = None

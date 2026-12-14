@@ -170,7 +170,7 @@ class UserOwnedDTO(EntityDTO):
     ...
 
 @dataclass(eq=False)
-class TaskDTO(UserOwnedDTO):
+class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK):
     """Adds 25 task-specific fields (scheduling, hierarchy, cross-domain links)."""
     due_date: date | None = None
     ...
@@ -209,16 +209,24 @@ the frozen models silently force-corrected on read (systems-review G6, Arc C).
 The contract since 2026-07-03:
 
 - **Base + intermediate DTOs** (`EntityDTO`, `UserOwnedDTO`, `CurriculumDTO`)
-  require `entity_type` as a keyword argument — MyPy flags any construction
-  site that omits it.
-- **Leaf DTOs** re-declare an honest default
-  (`HabitDTO → EntityType.HABIT`, ...): a leaf default states what the class
-  IS; only a base default lies.
-- **Tier 3 mirrors this**: every leaf frozen model names its own type once, on
-  its class header (`class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):`).
+  require `entity_type` as a keyword argument — the constructor raises
+  `TypeError` without it, and `tests/unit/models/test_entity_type_integrity.py`
+  holds every direct construction to naming it.
+- **Leaf DTOs** name their own type once, on the class header
+  (`class HabitDTO(UserOwnedDTO, entity_type=EntityType.HABIT):`).
+  `EntityDTO.__init_subclass__` derives the field default from it and registers
+  the class (`EntityDTO.registered_types()`); an `entity_type` declared in a
+  subclass body, or a type another DTO already holds, is refused at class
+  creation (`TypeError`). A leaf default states what the class IS; only a base
+  default lies. A type checker cannot see a derived default, so `EntityDTO`
+  shows it one under `TYPE_CHECKING` — which is why the base's requirement is
+  held by the test above, not by MyPy.
+- **Tier 3 declares the same way**: every leaf frozen model names its own type
+  once, on its class header (`class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):`).
   `Entity.__init_subclass__` derives the field default from it and registers the
   class in `ENTITY_TYPE_CLASS_MAP`; an `entity_type` declared in a subclass body
-  is refused at class creation (`TypeError`).
+  is refused at class creation (`TypeError`). One rule serves both tiers:
+  `declare_leaf_entity_type` (`core/models/entity_type_declaration.py`).
   `Entity.__post_init__` **raises `ValueError` on a mismatch** instead of silently
   correcting it — a wrong persisted type fails loudly at the read boundary.
   (`Entity`/`UserOwnedEntity`/`Curriculum` pass no `entity_type`, register

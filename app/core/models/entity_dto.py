@@ -8,19 +8,22 @@ Mirrors the Entity frozen dataclass (Tier 3) fields.
 Hierarchy:
     EntityDTO (~18 common fields)
     ├── UserOwnedDTO(EntityDTO) +3 fields (user_uid, visibility, priority)
-    │   └── TaskDTO(UserOwnedDTO) +25 task-specific fields
-    │   └── (future: GoalDTO, HabitDTO, etc.)
-    └── (future: CurriculumDTO, ResourceDTO)
+    │   └── TaskDTO, GoalDTO, HabitDTO, ... (the user-owned leaves)
+    ├── CurriculumDTO(EntityDTO) → PathStepDTO, LearningPathDTO, ExerciseDTO
+    └── KuDTO, ResourceDTO, FormTemplateDTO, the six Activity template DTOs
 
 See: /docs/patterns/three_tier_type_system.md
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, ClassVar
 
+from core.models.entity_type_declaration import declare_leaf_entity_type
 from core.models.enum_field_registry import enum_fields_for
 from core.models.enums import Domain
 from core.models.enums.entity_enums import EntityStatus, EntityType
@@ -35,19 +38,56 @@ class EntityDTO:
     Contains ~18 fields matching Entity (frozen dataclass):
     Identity (6), Content (4), Status (1), Meta (4+3 embedding).
 
-    Subclasses add domain-specific fields.
+    Subclasses add domain-specific fields. A leaf DTO names its type on its
+    class header (``class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK)``);
+    a subclass that names none is an intermediate, registered for no type.
     """
+
+    # Declared EntityType on a leaf DTO (None on the base and the intermediates).
+    ENTITY_TYPE: ClassVar[EntityType | None] = None
+
+    # EntityType → leaf DTO registry, filled by __init_subclass__.
+    _dto_registry: ClassVar[dict[EntityType, type[EntityDTO]]] = {}
+
+    def __init_subclass__(
+        cls,
+        *,
+        entity_type: EntityType | None = None,
+        **kwargs: object,
+    ) -> None:
+        """Register leaf DTOs and derive their ``entity_type`` default.
+
+        A subclass that passes no ``entity_type`` is an intermediate: it registers
+        nothing and, like the base, is constructed with the type it carries. No
+        subclass declares ``entity_type`` in its body, with or without the header
+        keyword.
+        """
+        super().__init_subclass__(**kwargs)
+        declare_leaf_entity_type(cls, entity_type, EntityDTO._dto_registry)
+
+    @classmethod
+    def registered_types(cls) -> Mapping[EntityType, type[EntityDTO]]:
+        """Read-only view of the EntityType → leaf DTO registrations.
+
+        It holds the leaf DTOs whose modules have been imported.
+        """
+        return MappingProxyType(cls._dto_registry)
 
     # =========================================================================
     # IDENTITY
     # =========================================================================
     uid: str = ""
     title: str = ""
-    # REQUIRED — no default. A silent EntityType.KU default persisted Habits/Goals
-    # with entity_type='ku' for months (systems-review G6). Leaf DTOs re-declare an
-    # honest per-type default (HabitDTO → HABIT, ...); base + intermediate DTOs
-    # (EntityDTO, UserOwnedDTO, CurriculumDTO) must be told what they are.
-    entity_type: EntityType = field(kw_only=True)
+    # Required, with no default: EntityDTO, UserOwnedDTO and CurriculumDTO carry any
+    # type, so each construction names the one it carries. A leaf DTO's default is
+    # derived from its class header by __init_subclass__, where a type checker
+    # cannot see it. The checker is therefore shown a default on every DTO; no DTO
+    # takes the member written for it. What the checker no longer asks of the three
+    # that carry any type, tests/unit/models/test_entity_type_integrity.py asks.
+    if TYPE_CHECKING:
+        entity_type: EntityType = field(default=EntityType.KU, kw_only=True)
+    else:
+        entity_type: EntityType = field(kw_only=True)
     parent_entity_uid: EntityUID | None = None
     domain: Domain = Domain.KNOWLEDGE
     created_by: str | None = None

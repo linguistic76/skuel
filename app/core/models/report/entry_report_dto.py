@@ -14,7 +14,7 @@ See: /docs/patterns/three_tier_type_system.md
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -28,7 +28,7 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class EntryReportDTO(UserOwnedDTO):
+class EntryReportDTO(UserOwnedDTO, entity_type=EntityType.ENTRY_REPORT):
     """
     Mutable DTO for exercise reports (EntityType.ENTRY_REPORT).
 
@@ -42,9 +42,6 @@ class EntryReportDTO(UserOwnedDTO):
     - assessment_outcome: AssessmentOutcome | None — APPROVED/NEEDS_REVISION/AI_EVALUATED
     - report_file_path: str | None — generated output file path
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.ENTRY_REPORT, kw_only=True)
 
     # =========================================================================
     # REPORT-SPECIFIC FIELDS

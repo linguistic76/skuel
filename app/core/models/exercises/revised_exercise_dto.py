@@ -26,7 +26,7 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class RevisedExerciseDTO(UserOwnedDTO):
+class RevisedExerciseDTO(UserOwnedDTO, entity_type=EntityType.REVISED_EXERCISE):
     """
     Mutable DTO for revised exercises (EntityType.REVISED_EXERCISE).
 
@@ -43,9 +43,6 @@ class RevisedExerciseDTO(UserOwnedDTO):
     - revision_rationale: Why this revision was created
     - expected_modality: What submission format to expect
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.REVISED_EXERCISE, kw_only=True)
 
     # =========================================================================
     # REVISED EXERCISE-SPECIFIC FIELDS

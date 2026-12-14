@@ -21,11 +21,8 @@ _OFFSET_FIELDS: tuple[str, ...] = TEMPLATE_OFFSET_FIELDS[EntityType.GOAL_TEMPLAT
 
 
 @dataclass(eq=False)
-class GoalTemplateDTO(EntityDTO):
+class GoalTemplateDTO(EntityDTO, entity_type=EntityType.GOAL_TEMPLATE):
     """Mutable DTO for GoalTemplate entities."""
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.GOAL_TEMPLATE, kw_only=True)
 
     # Classification
     goal_type: GoalType | None = None

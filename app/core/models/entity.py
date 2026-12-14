@@ -24,9 +24,7 @@ Hierarchy:
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
-import annotationlib
 import dataclasses
-import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -37,6 +35,7 @@ if TYPE_CHECKING:
     from core.models.entity_dto import EntityDTO
 
 from core.models.declared_types import copy_plain_data, plain_data_fields, read_as, record_fields
+from core.models.entity_type_declaration import declare_leaf_entity_type
 from core.models.enums import Domain
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
@@ -46,27 +45,6 @@ from core.utils.timestamp_helpers import as_utc, now_utc
 
 # What ``_from_dto`` reads for a field the DTO does not carry.
 _ABSENT: Final = object()
-
-
-def _set_leaf_entity_type_default(cls: type[Entity], entity_type: EntityType) -> None:
-    """Declare a leaf's ``entity_type`` dataclass field default before ``@dataclass`` runs."""
-    orig_annotate = annotationlib.get_annotate_from_class_namespace(cls.__dict__)
-    if orig_annotate is not None:
-
-        def _annotate(fmt: annotationlib.Format) -> dict[str, Any]:  # boundary: Python annotations
-            ann = dict(annotationlib.call_annotate_function(orig_annotate, fmt, owner=cls))
-            ann.setdefault(
-                "entity_type",
-                "EntityType" if fmt == annotationlib.Format.STRING else EntityType,
-            )
-            return ann
-
-        cls.__annotate__ = _annotate
-    else:
-        existing_annotations = dict(annotationlib.get_annotations(cls))
-        existing_annotations.setdefault("entity_type", EntityType)
-        cls.__annotations__ = existing_annotations
-    cls.entity_type = field(default=entity_type, kw_only=True)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -113,35 +91,7 @@ class Entity:
         ``entity_type`` in its body, with or without the header keyword.
         """
         super().__init_subclass__(**kwargs)
-        own_annotations = annotationlib.get_annotations(cls, format=annotationlib.Format.STRING)
-        if "entity_type" in cls.__dict__ or "entity_type" in own_annotations:
-            raise TypeError(
-                f"{cls.__name__} declares entity_type in its class body; "
-                "declare entity_type=EntityType.<TYPE> on the class header only"
-            )
-        if entity_type is None:
-            return
-        if not isinstance(entity_type, EntityType):
-            raise TypeError(
-                f"{cls.__name__} entity_type must be an EntityType member, got {entity_type!r}"
-            )
-        existing = Entity._entity_registry.get(entity_type)
-        if existing is not None and existing is not cls:
-            is_module_level = "<locals>" not in existing.__qualname__
-            same_class_reload = (
-                is_module_level
-                and cls.__module__ == existing.__module__
-                and cls.__qualname__ == existing.__qualname__
-            )
-            stale_failed_import = is_module_level and existing.__module__ not in sys.modules
-            if not (same_class_reload or stale_failed_import):
-                raise TypeError(
-                    f"EntityType.{entity_type.name} is already registered to {existing.__name__}; "
-                    f"cannot also register {cls.__name__}"
-                )
-        _set_leaf_entity_type_default(cls, entity_type)
-        cls.ENTITY_TYPE = entity_type
-        Entity._entity_registry[entity_type] = cls
+        declare_leaf_entity_type(cls, entity_type, Entity._entity_registry)
 
     @classmethod
     def registered_types(cls) -> Mapping[EntityType, type[Entity]]:

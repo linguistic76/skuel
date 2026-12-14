@@ -15,7 +15,7 @@ See: /docs/patterns/three_tier_type_system.md
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from core.models.enum_field_registry import enum_fields_for
@@ -25,7 +25,7 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class InteractionDTO(UserOwnedDTO):
+class InteractionDTO(UserOwnedDTO, entity_type=EntityType.INTERACTION):
     """
     Mutable DTO for situated learning-loop events (EntityType.INTERACTION).
 
@@ -34,9 +34,6 @@ class InteractionDTO(UserOwnedDTO):
     - Curriculum context (2): context_path_step_uid, context_learning_path_uid
     - Source + result (2): source_entity_uid, result_status
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.INTERACTION, kw_only=True)
 
     # =========================================================================
     # INTERACTION TYPE + TARGET
