@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-12-13
+updated: 2026-12-14
 category: patterns
 related_skills: []
 related_docs:
@@ -41,7 +41,7 @@ The former `connection_fetcher.py` in `core/utils/` — which both authored AND 
 
 What a page reads is the relationship registry's page views — the domain's definitions that carry a `page_heading` (ADR-090 §2); there is no second, per-page list. The label is a `NeoLabel`, `validate_label`-checked before interpolation, and the edge types are the views' `RelationshipName` values.
 
-**Wiring:** `create_all_backends()` now takes the shared `query_executor` and builds the backend; it flows through the `Services` container and each Activity Domain's `ui_related_services`, so all 6 UI factories receive the port as `ActivityUIConfig.backend` (was `<svc>.core.backend`). Call sites are `config.backend.fetch_entity_connections(config.link_label, uids)` and `config.backend.fetch_source_pathstep(uid, user_uid)`.
+**Wiring:** `create_all_backends()` now takes the shared `query_executor` and builds the backend; it flows through the `Services` container and each Activity Domain's `ui_related_services`, so all 6 UI factories receive the port as `ActivityUIConfig.backend` (was `<svc>.core.backend`). Call sites are `config.backend.fetch_entity_connections(NeoLabel.from_entity_type(config.entity_type), uids)` and `config.backend.fetch_source_pathstep(uid, user_uid)`.
 
 **Guard:** `tests/unit/test_core_utils_boundary.py` — AST-based, docstring-immune — bans neo4j driver imports, `execute_query` calls, and *used* raw-Cypher strings in `core/utils/` (`neo4j.exceptions` exempt per ADR-063). Widening SKUEL021's line-scan gate to `core/utils/` with a docstring-aware scanner remains a noted follow-up.
 
