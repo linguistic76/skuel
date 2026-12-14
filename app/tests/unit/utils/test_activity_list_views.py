@@ -85,7 +85,12 @@ _STATUS_GROUPS = [
             "active": {S.ACTIVE, S.SCHEDULED},
         },
     ),
-    (PRINCIPLE_LIST_VIEW, EntityType.PRINCIPLE, Principle, {"archived": {S.ARCHIVED}}),
+    (
+        PRINCIPLE_LIST_VIEW,
+        EntityType.PRINCIPLE,
+        Principle,
+        {"active": {S.ACTIVE}, "archived": {S.ARCHIVED}},
+    ),
 ]
 
 
@@ -150,6 +155,28 @@ def test_overdue_tasks_are_the_ones_the_model_calls_overdue() -> None:
     assert overdue == [task for task in tasks if task.is_overdue()]
 
 
+def test_a_task_that_will_not_be_done_is_not_overdue() -> None:
+    """Past its due date, a task is overdue in every status but the terminal ones."""
+    yesterday = _today() - timedelta(days=1)
+    tasks = [
+        Task(
+            uid=f"task_{status.value}", title="t", user_uid=USER, status=status, due_date=yesterday
+        )
+        for status in _statuses(EntityType.TASK)
+    ]
+
+    assert _held_by(TASK_LIST_VIEW, tasks, "overdue") == {
+        S.ACTIVE,
+        S.DRAFT,
+        S.BLOCKED,
+        S.PAUSED,
+        S.POSTPONED,
+        S.SCHEDULED,
+    }
+    late_and_due = TASK_LIST_VIEW.narrow(tasks, group=ALL, facets={"due": "overdue"})
+    assert {task.status for task in late_and_due} == _held_by(TASK_LIST_VIEW, tasks, "overdue")
+
+
 def test_a_goal_is_on_track_or_wobbly_until_it_is_completed() -> None:
     started = _today() - timedelta(days=50)
     target = _today() + timedelta(days=50)
@@ -174,6 +201,36 @@ def test_a_goal_is_on_track_or_wobbly_until_it_is_completed() -> None:
 
     assert [g.uid for g in GOAL_LIST_VIEW.members(goals, "on_track")] == ["goal_ahead"]
     assert [g.uid for g in GOAL_LIST_VIEW.members(goals, "wobbly")] == ["goal_behind"]
+
+
+def test_a_goal_set_aside_is_neither_on_track_nor_wobbly_nor_overdue() -> None:
+    """Cancelled, archived, failed: the goal is no longer pursued, so no tab asks how
+    it is going — whatever its progress, and however far past its target date."""
+    started = _today() - timedelta(days=100)
+    target = _today() - timedelta(days=10)
+    goals = [
+        Goal(
+            uid=f"goal_{status.value}_{int(progress)}",
+            title="g",
+            user_uid=USER,
+            status=status,
+            start_date=started,
+            target_date=target,
+            progress_percentage=progress,
+        )
+        for status in _statuses(EntityType.GOAL)
+        for progress in (10.0, 100.0)
+    ]
+    pursued = {S.ACTIVE, S.DRAFT, S.PAUSED}
+
+    assert _held_by(GOAL_LIST_VIEW, goals, "on_track") == pursued
+    assert _held_by(GOAL_LIST_VIEW, goals, "wobbly") == pursued
+    assert {goal.status for goal in goals if goal.is_overdue()} == pursued
+    assert {goal.status for goal in goals if goal.is_set_aside} == {
+        S.CANCELLED,
+        S.ARCHIVED,
+        S.FAILED,
+    }
 
 
 def test_keystone_habits_are_the_identity_habits() -> None:
@@ -204,16 +261,39 @@ def test_upcoming_and_today_are_the_events_own_predicates() -> None:
     assert [e.uid for e in today] == ["event_today", "event_done_today"]
 
 
-def test_an_active_principle_is_one_whose_flag_says_so_whatever_its_status() -> None:
+def test_an_event_that_will_not_happen_is_not_upcoming() -> None:
+    """A future event is upcoming unless it is completed or cancelled."""
+    next_week = _today() + timedelta(days=7)
+    events = [
+        Event(
+            uid=f"event_{status.value}",
+            title="e",
+            user_uid=USER,
+            status=status,
+            event_date=next_week,
+        )
+        for status in _statuses(EntityType.EVENT)
+    ]
+
+    assert _held_by(EVENT_LIST_VIEW, events, "upcoming") == {S.ACTIVE, S.SCHEDULED}
+    assert _held_by(EVENT_LIST_VIEW, events, "cancelled") == {S.CANCELLED}
+
+
+def test_an_active_principle_is_one_that_is_not_dormant() -> None:
+    """Archived or paused by its status, or switched off by its flag: either sets a
+    principle aside, and the Active tab lists neither."""
     principles = [
-        Principle(uid="p_on", title="a", user_uid=USER, is_active=True),
+        Principle(uid="p_on", title="a", user_uid=USER),
         Principle(uid="p_off", title="b", user_uid=USER, is_active=False),
-        Principle(uid="p_archived_on", title="c", user_uid=USER, is_active=True, status=S.ARCHIVED),
+        Principle(uid="p_archived", title="c", user_uid=USER, status=S.ARCHIVED),
+        Principle(uid="p_paused", title="d", user_uid=USER, status=S.PAUSED),
     ]
 
     active = PRINCIPLE_LIST_VIEW.members(principles, "active")
 
-    assert [p.uid for p in active] == ["p_on", "p_archived_on"]
+    assert [p.uid for p in active] == ["p_on"]
+    assert active == [p for p in principles if not p.is_dormant]
+    assert [p.uid for p in PRINCIPLE_LIST_VIEW.members(principles, "archived")] == ["p_archived"]
 
 
 # =============================================================================

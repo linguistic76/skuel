@@ -594,11 +594,12 @@ class TestNoActivityClaimsNoDriver:
 
 @pytest.mark.asyncio
 class TestUpcomingEventsAgreeWithTheModel:
-    """``upcoming`` must not double-count an event that is already completed.
+    """``upcoming`` must not count an event that is completed or cancelled.
 
-    ``Event.is_upcoming()`` is "in the future and not completed", so without the
-    status guard a future-dated COMPLETED event lands in both ``upcoming_count``
-    and ``completed_count`` and analytics disagrees with the event views.
+    ``Event.is_upcoming()`` is "still to happen: not completed, not cancelled", so
+    without the status guard a future-dated COMPLETED or CANCELLED event lands in
+    both ``upcoming_count`` and its own figure and analytics disagrees with the
+    event views.
 
     Only the status half of ``is_upcoming()`` is borrowed: it delegates to
     ``is_past()``, which compares whole dates and calls an undated event not-past.
@@ -632,6 +633,24 @@ class TestUpcomingEventsAgreeWithTheModel:
         )
 
         assert metrics["completed_count"] == 1
+        assert metrics["upcoming_count"] == 0
+
+    async def test_a_cancelled_future_event_is_not_upcoming(self) -> None:
+        future = datetime.now() + timedelta(days=3)
+        metrics = await self._event_metrics(
+            [
+                Event(
+                    uid="e_cancelled",
+                    title="Called off",
+                    user_uid=USER,
+                    event_date=future.date(),
+                    start_time=future.time(),
+                    duration_minutes=60,
+                    status=EntityStatus.CANCELLED,
+                )
+            ]
+        )
+
         assert metrics["upcoming_count"] == 0
 
     async def test_an_open_future_event_still_counts(self) -> None:

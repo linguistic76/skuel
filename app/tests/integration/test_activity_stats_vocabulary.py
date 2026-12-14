@@ -165,7 +165,7 @@ def _principle_core(principle: Principle) -> bool:
 
 
 def _principle_active(principle: Principle) -> bool:
-    return principle.is_active
+    return not principle.is_dormant
 
 
 @dataclass(frozen=True)

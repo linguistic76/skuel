@@ -149,12 +149,12 @@ The defaults are written as `{DOMAIN}_LIST_VIEW.default_group` / `.default_sort`
 
 | Domain | Groups | Facets | Orders |
 |--------|--------|--------|--------|
-| Tasks | `active` (status active, draft or blocked), `completed`, `overdue` (`Task.is_overdue()`) | `priority`, `project`, `assignee`, `due` (today / tomorrow / week / overdue) | `priority`, `due_date`, `title`, `updated`, `created`, `project` |
-| Goals | `active` (status active), `completed`, `on_track`, `wobbly` (neither holds a completed goal) | `category` | `target_date`, `priority`, `progress`, `title`, `created` |
+| Tasks | `active` (status active, draft or blocked), `completed`, `overdue` (`Task.is_overdue()`: past due and not in a terminal status) | `priority`, `project`, `assignee`, `due` (today / tomorrow / week / overdue) | `priority`, `due_date`, `title`, `updated`, `created`, `project` |
+| Goals | `active` (status active), `completed`, `on_track`, `wobbly` (asked only of a goal still pursued: neither holds one completed or set aside — cancelled, archived, failed, `Goal.is_set_aside`) | `category` | `target_date`, `priority`, `progress`, `title`, `created` |
 | Habits | `active`, `paused`, `completed`, `keystone` (`is_identity_habit`) | `category` | `streak`, `name`, `created`, `frequency` |
-| Events | `upcoming` (`is_upcoming()`), `today` (`is_today()`), `completed`, `scheduled`, `cancelled`, `active` (not completed, cancelled or archived) | — | `date`, `title`, `created`, `start_time` |
+| Events | `upcoming` (`is_upcoming()`: today or later, neither completed nor cancelled), `today` (`is_today()`), `completed`, `scheduled`, `cancelled`, `active` (not completed, cancelled or archived) | — | `date`, `title`, `created`, `start_time` |
 | Choices | `pending`, `decided` | — | `deadline`, `priority`, `title`, `created` |
-| Principles | `active` (the `is_active` flag), `archived` | `category`, `strength` | `strength`, `name`, `created` |
+| Principles | `active` (not `Principle.is_dormant`: status neither archived nor paused, and the `is_active` flag on), `archived` | `category`, `strength` | `strength`, `name`, `created` |
 
 A task that is paused, postponed, scheduled, cancelled or failed is in no group: it is listed under All only, and counted by no tile but Total.
 

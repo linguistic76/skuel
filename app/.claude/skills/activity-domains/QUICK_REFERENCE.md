@@ -136,7 +136,7 @@ The defaults are the list page's (`{DOMAIN}_LIST_VIEW.default_group` / `.default
 | Habits | `streak` | `active` | `paused`, `completed`, `keystone` | `category` |
 | Events | `date` | `upcoming` | `today`, `completed`, `scheduled`, `cancelled`, `active` | — |
 | Choices | `deadline` | `pending` (a Choice predicate, not a status — see PATTERNS.md) | `decided` | — |
-| Principles | `strength` | `active` | `archived` | `category`, `strength` |
+| Principles | `strength` | `active` (not dormant) | `archived` | `category`, `strength` |
 | PS / LP | `title` | `all` | PS: `published`, `draft`, `archived` | — |
 
 `all` is every item, on every list; a word that names no group narrows nothing.

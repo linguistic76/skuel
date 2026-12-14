@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from core.models.type_hints import UserUID
+from core.utils.activity_stats import compute_principle_stats
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
@@ -48,9 +49,7 @@ class _EnrichmentMixin:
             return Result.fail(all_result)
         principles = all_result.value
 
-        total = len(principles)
-        core_count = sum(1 for p in principles if getattr(p, "strength", 0) >= 0.9)
-        active_count = sum(1 for p in principles if getattr(p, "is_active", True))
+        stats = compute_principle_stats(principles)
 
         overall_adherence = 0.0
         try:
@@ -64,10 +63,10 @@ class _EnrichmentMixin:
 
         return Result.ok(
             {
-                "total_principles": total,
+                "total_principles": stats.total,
                 "overall_adherence": overall_adherence,
-                "core_count": core_count,
-                "active_count": active_count,
+                "core_count": stats.core,
+                "active_count": stats.active,
                 "reflections": [],
             }
         )

@@ -107,7 +107,7 @@ def PrincipleCard(
     connections: list[EntityConnection] | None = None,
 ) -> FT:
     """Single principle card with strength, category, alignment, and connections."""
-    is_inactive = principle.is_active is not None and not principle.is_active
+    is_inactive = principle.is_dormant
 
     # Toggle button (active/inactive)
     new_status = "active" if is_inactive else "archived"

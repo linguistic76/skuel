@@ -172,11 +172,13 @@ TASK_LIST_VIEW: ListView[Task] = ListView(
 
 
 def _goal_is_on_track(goal: Goal) -> bool:
-    return goal.is_on_track() and not goal.is_completed
+    """On track or wobbly is asked only of a goal still pursued: one completed, or
+    set aside (cancelled, archived, failed), is neither."""
+    return goal.is_on_track() and not goal.status.is_terminal()
 
 
 def _goal_is_wobbly(goal: Goal) -> bool:
-    return not goal.is_on_track() and not goal.is_completed
+    return not goal.is_on_track() and not goal.status.is_terminal()
 
 
 def _goal_in_category(goal: Goal, category: str) -> bool:
@@ -364,8 +366,7 @@ _NO_STRENGTH_ORDER = 5
 
 
 def _principle_is_active(principle: Principle) -> bool:
-    """The principle's own ``is_active`` flag — not its status."""
-    return principle.is_active is None or principle.is_active
+    return not principle.is_dormant
 
 
 def _principle_in_category(principle: Principle, category: str) -> bool:

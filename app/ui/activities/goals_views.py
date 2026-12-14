@@ -27,7 +27,7 @@ from fasthtml.common import (
 from fasthtml.common import Button as HtmlButton
 
 from core.models.enums.activity_enums import ProgressLevel
-from core.models.enums.entity_enums import EntityStatus, EntityType
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.goal_enums import HabitEssentiality, MeasurementType
 from core.models.goal.goal_request import PROGRESS_NOTE_MAX_LENGTH
 from core.models.relationship_names import RelationshipName
@@ -227,7 +227,7 @@ def GoalDetailView(
     if goal.is_completed:
         track_cls = "text-success"
         track_text = "Completed"
-    elif goal.status in _SET_ASIDE:
+    elif goal.is_set_aside:
         # A goal set aside is neither on track nor behind.
         track_cls = "text-muted-foreground"
         track_text = str(goal.status).replace("_", " ").title()
@@ -369,10 +369,6 @@ def _is_supporting_habit(conn: EntityConnection) -> bool:
     )
 
 
-#: Statuses in which a goal's owner has set it aside: its page shows what it holds
-#: and offers no progress or milestone control.
-_SET_ASIDE = (EntityStatus.CANCELLED, EntityStatus.ARCHIVED, EntityStatus.FAILED)
-
 #: Where a derived figure comes from, for the line shown in place of the control.
 _DERIVED_FIGURE_SOURCE: dict[MeasurementType, str] = {
     MeasurementType.TASK_BASED: "Measured from the tasks and events linked to this goal.",
@@ -388,7 +384,7 @@ def _ProgressControl(goal: Goal) -> FT | None:
     A numeric goal is entered in its own unit against its target; the other entered
     types take the percentage. A goal set aside shows neither.
     """
-    if goal.status in _SET_ASIDE:
+    if goal.is_set_aside:
         return None
     measurement = goal.measurement_type or MeasurementType.PERCENTAGE
     if not measurement.takes_entered_figure():
@@ -530,7 +526,7 @@ def MilestonesSection(goal: Goal) -> FT:
     (``/api/goals/{uid}/milestones``). Both are answered with the whole detail view.
     A goal set aside shows its milestones and no control; one with none shows nothing.
     """
-    editable = goal.status not in _SET_ASIDE
+    editable = not goal.is_set_aside
     if not goal.milestones and not editable:
         return Div()
     target = f"#{goal_detail_id(goal.uid)}"
@@ -645,7 +641,7 @@ def GoalHabitsSection(goal: Goal, links: Sequence[GoalHabitLink]) -> FT:
     detail view, which loads this section again. A goal set aside shows its habits and
     their tiers, and no control. Rendered by the ``/goals/habits`` fragment route.
     """
-    editable = goal.status not in _SET_ASIDE
+    editable = not goal.is_set_aside
     target = f"#{goal_detail_id(goal.uid)}"
     rows = [_HabitRow(goal, link, target, editable) for link in links]
     if rows:

@@ -190,8 +190,12 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
         return replace(self, due_date=created_day)
 
     def is_overdue(self) -> bool:
-        """Check if past due_date without completion."""
-        if self.is_completed:
+        """Past its due date and still to be done.
+
+        A task in a terminal status — completed, cancelled, failed — is not overdue:
+        nothing about it is late.
+        """
+        if self.status.is_terminal():
             return False
         if not self.due_date:
             return False

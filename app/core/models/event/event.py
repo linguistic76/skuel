@@ -187,8 +187,8 @@ class Event(UserOwnedEntity, entity_type=EntityType.EVENT):
         return False
 
     def is_upcoming(self) -> bool:
-        """Check if event is in the future and not completed."""
-        if self.status and self.status.value == "completed":
+        """Today or later, and still to happen: not completed, not cancelled."""
+        if self.status.is_terminal():
             return False
         return not self.is_past()
 

@@ -1332,7 +1332,8 @@ class TasksBackend(_HierarchyMixin, UniversalNeo4jBackend[Task]):
         """Count task stats via Cypher COUNT — no entity deserialization.
 
         A task is overdue when its ``due_date`` is before ``$today`` — today in
-        the current zone, the same day the Today page and ``Task.is_overdue`` read.
+        the current zone, the same day the Today page and ``Task.is_overdue`` read —
+        and its status is not terminal, as ``Task.is_overdue`` rules.
         """
         result = await _count_user_stats(
             self,
@@ -1343,10 +1344,13 @@ class TasksBackend(_HierarchyMixin, UniversalNeo4jBackend[Task]):
                 "overdue": (
                     "n.due_date IS NOT NULL"
                     " AND date(left(toString(n.due_date), 10)) < date($today)"
-                    f" AND n.status <> '{EntityStatus.COMPLETED.value}'"
+                    " AND NOT n.status IN $terminal_statuses"
                 ),
             },
-            extra_params={"today": today_in(current_zone()).isoformat()},
+            extra_params={
+                "today": today_in(current_zone()).isoformat(),
+                "terminal_statuses": sorted(EntityStatus.terminal_values()),
+            },
         )
         if result.is_error:
             return Result.fail(result)
@@ -1942,14 +1946,21 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
         return await self.list_by_user(user_uid, limit=QueryLimit.MAXIMUM)
 
     async def get_stats_for_user(self, user_uid: UserUID) -> Result[PrincipleStats]:
-        """Count principle stats: total, core, active."""
+        """Count principle stats: total, core, active.
+
+        Active is ``Principle.is_dormant`` read the other way: the flag on, and a
+        status neither archived nor paused.
+        """
         result = await _count_user_stats(
             self,
             user_uid,
             EntityType.PRINCIPLE.value,
             {
                 "core": f"n.strength = '{PrincipleStrength.CORE.value}'",
-                "active": "n.is_active = true",
+                "active": "n.is_active = true AND NOT n.status IN $dormant_statuses",
+            },
+            extra_params={
+                "dormant_statuses": [EntityStatus.ARCHIVED.value, EntityStatus.PAUSED.value]
             },
         )
         if result.is_error:

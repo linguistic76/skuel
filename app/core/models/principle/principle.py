@@ -138,6 +138,15 @@ class Principle(UserOwnedEntity, entity_type=EntityType.PRINCIPLE):
         """Check if principle has alignment issues."""
         return self.current_alignment in (AlignmentLevel.DRIFTING, AlignmentLevel.MISALIGNED)
 
+    @property
+    def is_dormant(self) -> bool:
+        """Set aside: archived or paused by its status, or switched off by ``is_active``.
+
+        A principle that is not dormant is the user's active principle — the one
+        definition the Principles list, its tiles and the review cadence read.
+        """
+        return not self.is_active or self.status in (EntityStatus.ARCHIVED, EntityStatus.PAUSED)
+
     def has_concrete_behaviors(self) -> bool:
         """Check if principle has concrete key behaviors defined."""
         return len(self.key_behaviors) > 0
@@ -162,8 +171,7 @@ class Principle(UserOwnedEntity, entity_type=EntityType.PRINCIPLE):
 
     def needs_review(self) -> bool:
         """Principle needs review based on alignment drift or time-based cadence."""
-        # Dormant principles don't need review
-        if not self.is_active or self.status in (EntityStatus.ARCHIVED, EntityStatus.PAUSED):
+        if self.is_dormant:
             return False
 
         # Alignment issues always trigger review
@@ -205,7 +213,7 @@ class Principle(UserOwnedEntity, entity_type=EntityType.PRINCIPLE):
 
     def days_until_review_needed(self) -> int | None:
         """Days until next review, 0 if overdue, None if not applicable."""
-        if not self.is_active or self.status in (EntityStatus.ARCHIVED, EntityStatus.PAUSED):
+        if self.is_dormant:
             return None
 
         if self.needs_review():
