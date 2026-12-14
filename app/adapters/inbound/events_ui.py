@@ -26,16 +26,12 @@ from adapters.inbound.activity_ui_factory import (
 from core.models.enums.neo_labels import NeoLabel
 from core.models.event.event_request import EventCreateRequest, EventUpdateRequest
 from core.utils.activity_list_views import EVENT_LIST_VIEW
-from core.utils.result_simplified import Result
 from ui.activities.events_form import EventCreateForm, EventEditForm
 from ui.activities.events_views import EventDetailView, EventList, EventStatsBar
 from ui.activities.filter_bar import FILTER_CONFIGS
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from adapters.inbound.fasthtml_types import RouteDecorator
-    from core.models.event.event import Event
     from core.ports import ConnectionFetchOperations
     from core.services.events_service import EventsService
     from core.services.goals_service import GoalsService
@@ -67,22 +63,6 @@ def create_events_ui_routes(
     )
     create_activity_ui_routes(rt, config)
 
-    async def stored_picks(event: Event) -> Result[Mapping[str, str | None]]:
-        """What the edit form's pickers start from: the event's REINFORCES_HABIT and
-        CELEBRATES_GOAL edges."""
-        reinforced = await events_service.get_reinforced_habit(event.uid)
-        if reinforced.is_error:
-            return Result.fail(reinforced)
-        celebrated = await events_service.get_celebrated_goal(event.uid)
-        if celebrated.is_error:
-            return Result.fail(celebrated)
-        return Result.ok(
-            {
-                "reinforces_habit_uid": reinforced.value,
-                "milestone_celebration_for_goal": celebrated.value,
-            }
-        )
-
     create_activity_form_routes(
         rt,
         config,
@@ -99,6 +79,9 @@ def create_events_ui_routes(
                 "reinforces_habit_uid": title_read(habits_service.get_visible_to_user),
                 "milestone_celebration_for_goal": title_read(goals_service.get_visible_to_user),
             },
-            stored_picks=stored_picks,
+            stored_picks={
+                "reinforces_habit_uid": events_service.get_reinforced_habit,
+                "milestone_celebration_for_goal": events_service.get_celebrated_goal,
+            },
         ),
     )

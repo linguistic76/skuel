@@ -35,7 +35,6 @@ from core.models.enums.neo_labels import NeoLabel
 from core.models.task.task_request import TaskCreateRequest, TaskUpdateRequest
 from core.models.type_hints import UserUID
 from core.utils.activity_list_views import TASK_LIST_VIEW
-from core.utils.result_simplified import Result
 from ui.activities.filter_bar import FILTER_CONFIGS
 from ui.activities.tasks_form import TaskCreateForm, TaskEditForm
 from ui.activities.tasks_views import (
@@ -47,10 +46,7 @@ from ui.activities.tasks_views import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from adapters.inbound.fasthtml_types import RouteDecorator
-    from core.models.task.task import Task
     from core.ports import ConnectionFetchOperations
     from core.services.goals_service import GoalsService
     from core.services.habits_service import HabitsService
@@ -83,13 +79,6 @@ def create_tasks_ui_routes(
     )
     create_activity_ui_routes(rt, config)
 
-    async def stored_picks(task: Task) -> Result[Mapping[str, str | None]]:
-        """The habit the edit form's picker starts from: the task's REINFORCES_HABIT edge."""
-        reinforced = await tasks_service.get_reinforced_habit(task.uid)
-        if reinforced.is_error:
-            return Result.fail(reinforced)
-        return Result.ok({"reinforces_habit_uid": reinforced.value})
-
     create_activity_form_routes(
         rt,
         config,
@@ -107,7 +96,7 @@ def create_tasks_ui_routes(
                 "contributes_to_goal_uids": title_read(goals_service.get_visible_to_user),
                 "reinforces_habit_uid": title_read(habits_service.get_visible_to_user),
             },
-            stored_picks=stored_picks,
+            stored_picks={"reinforces_habit_uid": tasks_service.get_reinforced_habit},
         ),
     )
 

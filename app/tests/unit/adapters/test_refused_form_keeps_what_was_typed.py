@@ -314,6 +314,27 @@ def test_a_refused_edit_shows_the_pickers_as_posted_not_as_stored(
 
     assert _picker(html, "reinforces_habit_uid") == ("", "")
     assert _picker(html, "milestone_celebration_for_goal") == ("goal_other", "Run 10k")
+    # Every edit picker was posted: no edge is read.
+    rig.service.get_reinforced_habit.assert_not_awaited()
+    rig.service.get_celebrated_goal.assert_not_awaited()
+
+
+def test_a_refused_task_edit_that_posts_its_habit_picker_reads_no_edge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Tasks create form has pickers its edit form does not (parent, goal); their
+    absence from an edit body is not an omitted edit picker. A failing edge read cannot
+    cost the learner the form: it is never made."""
+    rig = _Rig("tasks", monkeypatch)
+    rig.service.get_reinforced_habit.return_value = Result.fail(
+        Errors.database("get_reinforced_habit", "connection reset")
+    )
+
+    html = rig.post("/tasks/edit?uid=task_x", {"title": _TYPED, "reinforces_habit_uid": ""})
+
+    assert _REFUSAL in html
+    assert f'value="{_TYPED}"' in _input(html, "title")
+    assert _picker(html, "reinforces_habit_uid") == ("", "")
     rig.service.get_reinforced_habit.assert_not_awaited()
 
 
@@ -331,6 +352,9 @@ def test_a_refused_edit_keeps_the_stored_pick_of_a_picker_the_body_did_not_name(
 
     assert _picker(html, "reinforces_habit_uid") == ("habit_stored", "Morning stretch")
     assert _picker(html, "milestone_celebration_for_goal") == ("", "")
+    # Only the omitted picker's edge is read.
+    rig.service.get_reinforced_habit.assert_awaited_once_with("event_x")
+    rig.service.get_celebrated_goal.assert_not_awaited()
 
 
 def test_an_edit_page_that_cannot_read_its_stored_picks_refuses(
