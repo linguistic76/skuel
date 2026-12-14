@@ -77,7 +77,7 @@ def tasks_status_args(ctx: UserContext) -> tuple[int, int]:
 
 # Events domain extractors
 def events_count(ctx: UserContext) -> int:
-    """Today's events and the ones still to come, each counted once."""
+    """The events dated today or later, each counted once."""
     return len(set(ctx.upcoming_event_uids) | set(ctx.today_event_uids))
 
 

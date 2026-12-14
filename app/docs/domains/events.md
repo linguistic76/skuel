@@ -169,7 +169,7 @@ On CREATE, `reinforces_habit_uid` is the edge's INPUT: it rides on the `Event`, 
 
 ## MEGA-QUERY Sections
 
-- `upcoming_event_uids` - Events dated today or later and still to happen (status not terminal)
+- `upcoming_event_uids` - Calendar coverage: every event dated today or later, whatever its status (a reader that needs "still to happen" checks the status)
 - `today_event_uids` - Events dated today, completed or not, without the cancelled (the Events list's Today tab)
 - `entities_rich["events"]` - Full event data with graph context
 

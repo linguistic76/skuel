@@ -189,7 +189,7 @@ class UserContext:
     # =========================================================================
     # EVENT AWARENESS - Calendar and scheduling state
     # =========================================================================
-    # Dated today or later and still to happen (a status that is not terminal).
+    # Calendar coverage: every event dated today or later, whatever its status.
     upcoming_event_uids: list[str] = field(default_factory=list)
     recurring_event_uids: list[str] = field(default_factory=list)
     # Dated today, completed or not, without the cancelled: the Events list's Today tab.

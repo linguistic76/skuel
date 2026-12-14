@@ -883,12 +883,13 @@ async def test_a_goal_with_milestones_builds(neo4j_driver: AsyncDriver, clean_ne
 
 
 @pytest.mark.asyncio
-async def test_a_cancelled_event_is_neither_today_nor_upcoming(
+async def test_a_cancelled_event_is_not_one_of_todays_events(
     neo4j_driver: AsyncDriver, clean_neo4j
 ) -> None:
-    """Both builds read the Events list's own rule: upcoming is an event still to
-    happen (a status that is not terminal), today is what the day holds without the
-    cancelled — a completed event dated today stays."""
+    """Both builds read today as the Events list's Today tab does: what the day holds
+    without the cancelled — a completed event dated today stays. Upcoming is calendar
+    coverage: every event dated today or later, whatever its status (the habit
+    scheduler counts a day as covered by an event already completed)."""
     user_uid = seed_user_uid("test_456")
     today = today_in(current_zone())
     statuses = [status.value for status in EntityType.EVENT.valid_statuses()]
@@ -916,12 +917,12 @@ async def test_a_cancelled_event_is_neither_today_nor_upcoming(
     rich = await builder.build_rich_user_context(user_uid, user)
 
     assert standard.is_ok and rich.is_ok
-    still_to_happen = {s.value for s in EntityType.EVENT.valid_statuses() if not s.is_terminal()}
+    every_status = {s.value for s in EntityType.EVENT.valid_statuses()}
     not_cancelled = {s.value for s in EntityType.EVENT.valid_statuses() if not s.is_closed()}
-    assert "completed" in not_cancelled - still_to_happen
+    assert "completed" in not_cancelled and not_cancelled < every_status
     for context in (standard.value, rich.value):
         assert set(context.upcoming_event_uids) == {
-            f"event.day.{day}-{status}" for day in ("today", "next") for status in still_to_happen
+            f"event.day.{day}-{status}" for day in ("today", "next") for status in every_status
         }
         assert set(context.today_event_uids) == {
             f"event.day.today-{status}" for status in not_cancelled

@@ -629,9 +629,9 @@ class LearningIntelligenceMixin(IntelligenceMixinBase):
     def _is_still_ahead(self, event_uid: str) -> bool:
         """Whether an upcoming event can still be attended: not ended, not terminal.
 
-        ``upcoming_event_uids`` is every event dated today or later whose status is
-        not terminal; this reads the event's rich record for its status and its end on
-        the wall clock (its day and end time, as the calendar places it). An event the context holds no record
+        ``upcoming_event_uids`` is every event dated today or later; this reads the
+        event's rich record for its status and its end on the wall clock (its day and
+        end time, as the calendar places it). An event the context holds no record
         for, or whose end it cannot place, is kept, as dated.
         """
         item = find_rich_entity_item(self.context, "events", event_uid)
