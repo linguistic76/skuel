@@ -17,10 +17,9 @@ from fasthtml.common import FT, Div, fast_app
 from starlette.testclient import TestClient
 
 from adapters.inbound.activity_ui_factory import ActivityUIConfig, create_activity_ui_routes
-from core.models.enums.neo_labels import NeoLabel
+from core.models.enums.entity_enums import EntityType
 from core.utils.list_view import ALL, ListView
 from core.utils.result_simplified import Result
-from ui.activities.filter_bar import FilterBarConfig
 
 
 @dataclass(frozen=True)
@@ -79,17 +78,11 @@ def _client(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, list[str]]:
         return Result.ok(_Item(uid=uid, status="active"))
 
     config = ActivityUIConfig(
-        domain_name="events",
-        domain_singular="event",
-        page_title="Events",
+        entity_type=EntityType.EVENT,
         list_view=_LIST_VIEW,
         get_all=get_all,
         get_owned=get_owned,
         backend=backend,
-        link_label=NeoLabel.TASK,
-        filter_config=FilterBarConfig(
-            fragment_url="/events/list-fragment", list_target_id="event-list", filters=[]
-        ),
         list_component=_list_component,
         stats_component=_stats_component,
         detail_component=_detail_component,

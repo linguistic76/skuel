@@ -30,10 +30,9 @@ from fasthtml.common import FT, Div, fast_app
 from starlette.testclient import TestClient
 
 from adapters.inbound.activity_ui_factory import ActivityUIConfig, create_activity_ui_routes
-from core.models.enums.neo_labels import NeoLabel
+from core.models.enums.entity_enums import EntityType
 from core.utils.list_view import ListView
 from core.utils.result_simplified import Result
-from ui.activities.filter_bar import FilterBarConfig, FilterSelect
 
 _USER_UID = "user_test"
 
@@ -109,28 +108,11 @@ def _client() -> TestClient:
         return Div("detail")
 
     config = ActivityUIConfig(
-        domain_name="tasks",
-        domain_singular="task",
-        page_title="Tasks",
+        entity_type=EntityType.TASK,
         list_view=_LIST_VIEW,
         get_all=get_all,
         get_owned=get_owned,
         backend=backend,
-        link_label=NeoLabel.TASK,
-        filter_config=FilterBarConfig(
-            fragment_url="/tasks/list-fragment",
-            list_target_id="task-list",
-            filters=[
-                FilterSelect(
-                    name="status",
-                    label="Status",
-                    options=[("Active", "active"), ("Completed", "completed"), ("All", "all")],
-                    default="active",
-                )
-            ],
-            sort_options=[("Priority", "priority"), ("Title", "title")],
-            sort_default="priority",
-        ),
         list_component=list_component,
         stats_component=stats_component,
         detail_component=detail_component,

@@ -23,12 +23,11 @@ from adapters.inbound.activity_ui_factory import (
     create_activity_ui_routes,
     title_read,
 )
-from core.models.enums.neo_labels import NeoLabel
+from core.models.enums.entity_enums import EntityType
 from core.models.event.event_request import EventCreateRequest, EventUpdateRequest
 from core.utils.activity_list_views import EVENT_LIST_VIEW
 from ui.activities.events_form import EventCreateForm, EventEditForm
 from ui.activities.events_views import EventDetailView, EventList, EventStatsBar
-from ui.activities.filter_bar import FILTER_CONFIGS
 
 if TYPE_CHECKING:
     from adapters.inbound.fasthtml_types import RouteDecorator
@@ -47,19 +46,14 @@ def create_events_ui_routes(
 ) -> None:
     """Register Events UI routes (list/detail + create/edit forms)."""
     config = ActivityUIConfig(
-        domain_name="events",
-        domain_singular="event",
-        page_title="Events",
+        entity_type=EntityType.EVENT,
         list_view=EVENT_LIST_VIEW,
         get_all=events_service.get_user_events,
         get_owned=events_service.verify_ownership,
         backend=connection_fetch_backend,
-        link_label=NeoLabel.EVENT,
-        filter_config=FILTER_CONFIGS["events"],
         list_component=EventList,
         stats_component=EventStatsBar,
         detail_component=EventDetailView,
-        create_href="/events/create",
     )
     create_activity_ui_routes(rt, config)
 

@@ -2508,43 +2508,13 @@ ENTITY_TYPE_TO_LABEL: dict[EntityType, str] = {
     entity_type: NeoLabel.from_entity_type(entity_type).value for entity_type in EntityType
 }
 
+# The inverse of ENTITY_TYPE_TO_LABEL (one label per type), plus older label keys.
 LABEL_TO_DEFAULT_ENTITY_TYPE: dict[str, EntityType] = {
-    # Curriculum (4)
-    "Ku": EntityType.KU,
-    "PathStep": EntityType.PATH_STEP,
-    "LearningPath": EntityType.LEARNING_PATH,
-    "Exercise": EntityType.EXERCISE,
-    # Instruction Templates (2)
-    "RevisedExercise": EntityType.REVISED_EXERCISE,
-    "Resource": EntityType.RESOURCE,
-    # Activity (6)
-    "Task": EntityType.TASK,
-    "Goal": EntityType.GOAL,
-    "Habit": EntityType.HABIT,
-    "Event": EntityType.EVENT,
-    "Choice": EntityType.CHOICE,
-    "Principle": EntityType.PRINCIPLE,
-    # Activity Templates (6)
-    "TaskTemplate": EntityType.TASK_TEMPLATE,
-    "GoalTemplate": EntityType.GOAL_TEMPLATE,
-    "HabitTemplate": EntityType.HABIT_TEMPLATE,
-    "EventTemplate": EntityType.EVENT_TEMPLATE,
-    "ChoiceTemplate": EntityType.CHOICE_TEMPLATE,
-    "PrincipleTemplate": EntityType.PRINCIPLE_TEMPLATE,
-    # User-authored content + Reports (3)
-    "UserEntry": EntityType.USER_ENTRY,
-    "ExerciseSubmission": EntityType.USER_ENTRY,  # legacy alias
-    "JeInput": EntityType.USER_ENTRY,  # legacy alias
-    "JeOutput": EntityType.USER_ENTRY,  # legacy alias
-    "ActivityReport": EntityType.ACTIVITY_REPORT,
-    "EntryReport": EntityType.ENTRY_REPORT,
-    # General-Purpose Forms (2)
-    "FormTemplate": EntityType.FORM_TEMPLATE,
-    "FormSubmission": EntityType.FORM_SUBMISSION,
-    # Interaction audit (1) — User Interaction Contract
-    "Interaction": EntityType.INTERACTION,
-    # Destination (1)
-    "LifePath": EntityType.LIFE_PATH,
+    **{label: entity_type for entity_type, label in ENTITY_TYPE_TO_LABEL.items()},
+    # Pre-ADR-054 labels of what is now a UserEntry
+    "ExerciseSubmission": EntityType.USER_ENTRY,
+    "JeInput": EntityType.USER_ENTRY,
+    "JeOutput": EntityType.USER_ENTRY,
     # Backward-compat alias for an old label key
     "Entity": EntityType.PATH_STEP,
 }

@@ -29,11 +29,10 @@ from adapters.inbound.activity_ui_factory import (
 from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.fasthtml_types import Request
 from adapters.inbound.route_factories import refuse, refuse_not_found
-from core.models.enums.neo_labels import NeoLabel
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.principle_enums import AlignmentLevel
 from core.models.principle.principle_request import PrincipleCreateRequest, PrincipleUpdateRequest
 from core.utils.activity_list_views import PRINCIPLE_LIST_VIEW
-from ui.activities.filter_bar import FILTER_CONFIGS
 from ui.activities.principles_form import PrincipleCreateForm, PrincipleEditForm
 from ui.activities.principles_views import (
     CHOICE_OUTCOMES_SLOT,
@@ -57,20 +56,15 @@ def create_principles_ui_routes(
 ) -> None:
     """Register Principles UI routes (list/detail + create/edit forms)."""
     config = ActivityUIConfig(
-        domain_name="principles",
-        domain_singular="principle",
-        page_title="Principles",
+        entity_type=EntityType.PRINCIPLE,
         list_view=PRINCIPLE_LIST_VIEW,
         page_facets=("category", "strength"),
         get_all=principles_service.get_user_principles,
         get_owned=principles_service.verify_ownership,
         backend=connection_fetch_backend,
-        link_label=NeoLabel.PRINCIPLE,
-        filter_config=FILTER_CONFIGS["principles"],
         list_component=PrincipleList,
         stats_component=PrincipleStatsBar,
         detail_component=PrincipleDetailView,
-        create_href="/principles/create",
         dual_track_assess=principles_service.intelligence.assess_alignment_dual_track,
         dual_track_level_enum=AlignmentLevel,
         dual_track_label="Alignment",

@@ -19,6 +19,7 @@ from adapters.inbound.route_factories import (
     create_activity_domain_route_config,
     register_domain_routes,
 )
+from core.models.enums.entity_enums import EntityType
 from core.models.principle.principle_request import (
     PrincipleCreateRequest,
     PrincipleUpdateRequest,
@@ -29,13 +30,11 @@ if TYPE_CHECKING:
 
 
 PRINCIPLES_CONFIG = create_activity_domain_route_config(
-    domain_name="principles",
-    primary_service_attr="principles",
+    EntityType.PRINCIPLE,
     api_factory=create_principles_api_routes,
     ui_factory=create_principles_ui_routes,
     create_schema=PrincipleCreateRequest,
     update_schema=PrincipleUpdateRequest,
-    uid_prefix="principle",
     request_create_method="create_principle",
     supports_goal_filter=True,
     supports_habit_filter=False,

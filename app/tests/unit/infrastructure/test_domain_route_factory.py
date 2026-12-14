@@ -23,6 +23,7 @@ from adapters.inbound.route_factories.domain_route_factory import (
     create_activity_domain_route_config,
     register_domain_routes,
 )
+from core.models.enums.entity_enums import EntityType
 from tests.helpers.route_collector import route_collector
 
 # ============================================================================
@@ -346,14 +347,12 @@ def test_none_primary_service_early_return():
 def test_factory_produces_correct_structure():
     """create_activity_domain_route_config returns a fully populated DomainRouteConfig."""
     cfg = create_activity_domain_route_config(
-        domain_name="tasks",
+        EntityType.TASK,
         request_create_method="create_task",
-        primary_service_attr="tasks",
         api_factory=_noop_api_factory,
         ui_factory=_noop_ui_factory,
         create_schema=_FakeCreateSchema,
         update_schema=_FakeUpdateSchema,
-        uid_prefix="task",
         supports_goal_filter=True,
         supports_habit_filter=False,
         api_related_services={"goals_service": "goals"},
@@ -370,7 +369,8 @@ def test_factory_produces_correct_structure():
     assert cfg.crud is not None
     assert cfg.crud.create_schema is _FakeCreateSchema
     assert cfg.crud.update_schema is _FakeUpdateSchema
-    assert cfg.crud.uid_prefix == "task"
+    # The request door mints the uid: an Activity config sets no prefix.
+    assert cfg.crud.uid_prefix is None
     assert cfg.crud.request_create_method == "create_task"
     assert cfg.crud.prometheus_metrics_attr == "prometheus_metrics"
 
@@ -386,13 +386,11 @@ def test_factory_produces_correct_structure():
 def test_factory_passes_the_api_mapping_through_unchanged():
     """The api mapping is exactly the caller's — nothing is added for the query routes."""
     cfg = create_activity_domain_route_config(
-        domain_name="habits",
+        EntityType.HABIT,
         request_create_method="create_habit",
-        primary_service_attr="habits",
         api_factory=_noop_api_factory,
         create_schema=_FakeCreateSchema,
         update_schema=_FakeUpdateSchema,
-        uid_prefix="habit",
         api_related_services={"principles_service": "principles"},
     )
 
@@ -402,13 +400,11 @@ def test_factory_passes_the_api_mapping_through_unchanged():
 def test_factory_threads_prometheus_metrics_attr():
     """prometheus_metrics_attr is threaded through to CRUDRouteConfig."""
     cfg = create_activity_domain_route_config(
-        domain_name="habits",
-        request_create_method="create_task",
-        primary_service_attr="habits",
+        EntityType.HABIT,
+        request_create_method="create_habit",
         api_factory=_noop_api_factory,
         create_schema=_FakeCreateSchema,
         update_schema=_FakeUpdateSchema,
-        uid_prefix="habit",
         prometheus_metrics_attr="prom",
     )
 
@@ -444,13 +440,11 @@ def test_full_roundtrip_factory_to_register(mock_crud, mock_query, mock_intel):
         api_called.append(True)
 
     config = create_activity_domain_route_config(
-        domain_name="tasks",
+        EntityType.TASK,
         request_create_method="create_task",
-        primary_service_attr="tasks",
         api_factory=api_factory,
         create_schema=_FakeCreateSchema,
         update_schema=_FakeUpdateSchema,
-        uid_prefix="task",
         supports_goal_filter=True,
         supports_habit_filter=True,
         prometheus_metrics_attr="prometheus_metrics",

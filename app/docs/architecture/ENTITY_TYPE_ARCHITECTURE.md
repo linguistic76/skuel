@@ -1,6 +1,6 @@
 ---
 title: SKUEL Architecture — 25 Entity Types + 5 Cross-Cutting Systems
-updated: 2026-12-11
+updated: 2026-12-14
 status: current
 category: architecture
 version: 8.1.0
@@ -238,6 +238,7 @@ Each entity type is a peer — no hierarchy of categories. Behavioral traits (no
 | **Activity Template** | `is_activity_template()` | Is it one of the 6 PS-owned template types? |
 | **Template → Instance** | `instance_type()` | Returns the spawned instance type (e.g. TASK_TEMPLATE → TASK); raises ValueError if not a template |
 | **Instance → Template** | `template_type()` | Returns the template type (e.g. TASK → TASK_TEMPLATE); raises ValueError if not an activity |
+| **Activity names** | `activity_types()`, `plural_slug()`, `get_plural_display_name()` | The six in declaration order; an Activity Domain's plural slug (`"tasks"` — its route segment, `Services` field and `Domain` value) and plural title (`"Tasks"`), which every Activity route and UI config derives its names from; the two raise ValueError if not an activity |
 
 These methods exist on `EntityType` in `entity_enums.py`. They are the architecture.
 

@@ -246,19 +246,19 @@ The other section helpers: `render_submissions_sidebar_page` (`ui/workbench/nav.
 
 ### ActivityFilterBar (Config-Driven Filter Bar)
 
-All 6 Activity Domain list views use a shared config-driven filter bar (`/ui/activities/filter_bar.py`). Each domain defines a `FilterBarConfig` with its filter dropdowns, sort options, and HTMX targets. Route files call `ActivityFilterBar(config, current_values)` directly.
+All 6 Activity Domain list views use a shared config-driven filter bar (`/ui/activities/filter_bar.py`). Each domain defines a `FilterBarConfig` with its filter dropdowns, sort options, and HTMX targets. The Activity UI factory calls `ActivityFilterBar(config, current_values)` with its domain's config.
 
 **Implementation note:** Uses SKUEL's `Select` from `ui.components`. Both `Select` and `LabelSelect` render a native `<select>` (pure Tailwind) so HTMX `FormData` serialization works — there is no web-component wrapper to hide the native element from form submission.
 
 ```python
-from ui.activities.filter_bar import ActivityFilterBar, FILTER_CONFIGS
+from core.models.enums.entity_enums import EntityType
+from ui.activities.filter_bar import FILTER_CONFIGS, ActivityFilterBar
 
-# All 6 domain configs centralised in FILTER_CONFIGS dict in filter_bar.py
-# Access via FILTER_CONFIGS["tasks"], FILTER_CONFIGS["goals"], etc.
-ActivityFilterBar(FILTER_CONFIGS["tasks"], {"status": status_filter, "priority": priority_filter, "sort_by": sort_by})
+# All 6 domain configs centralised in FILTER_CONFIGS in filter_bar.py, keyed by EntityType
+ActivityFilterBar(FILTER_CONFIGS[EntityType.TASK], {"status": status_filter, "priority": priority_filter, "sort_by": sort_by})
 ```
 
-**Config dict:** `FILTER_CONFIGS: dict[str, FilterBarConfig]` in `ui/activities/filter_bar.py` — keys are domain slugs (`"tasks"`, `"goals"`, `"habits"`, `"events"`, `"choices"`, `"principles"`).
+**Config dict:** `FILTER_CONFIGS: dict[EntityType, FilterBarConfig]` in `ui/activities/filter_bar.py` — keyed by the six Activity entity types (`EntityType.TASK` … `EntityType.PRINCIPLE`).
 
 **Live category options:** `with_user_categories(config, categories)` (same file) rebuilds the Category dropdown from `service.search.list_user_categories(user_uid)` — Goals/Habits/Principles wire it via `ActivityUIConfig.list_categories`; the dropdown is dropped at 0-1 categories and falls back to the static config on fetch failure.
 

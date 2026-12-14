@@ -73,6 +73,7 @@ from core.models.enums import (
     SELCategory,
 )
 from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_filters import RelationshipFilters
 from core.models.search.filter_enums import BodyFoldStatus, SearchSortOrder
 from core.models.type_hints import UserUID
@@ -521,14 +522,12 @@ class SearchRequest(BaseModel):
 
         # Domain string to Neo4j label mapping
         # (domain is already a string due to use_enum_values=True)
-        label_mapping = {
-            "knowledge": "Entity",
-            "tasks": "Task",
-            "events": "Event",
-            "habits": "Habit",
-            "goals": "Goal",
-            "choices": "Choice",
-            "principles": "Principle",
+        label_mapping: dict[str, str] = {
+            Domain.KNOWLEDGE: NeoLabel.ENTITY.value,
+            **{
+                t.kind_domain(): NeoLabel.from_entity_type(t).value
+                for t in EntityType.activity_types()
+            },
         }
 
         return label_mapping.get(self.domain)

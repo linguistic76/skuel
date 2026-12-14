@@ -699,10 +699,10 @@ _update_intents = (
 
 ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
     "docs/TROUBLESHOOTING.md": {
-        (138, "daisy_components"): Allow(_trouble, hits=2),
-        (140, "daisy_components"): Allow(_trouble),
-        (145, "daisy_components"): Allow(_trouble),
-        (145, "from ui.daisy_components import"): Allow(_trouble),
+        (137, "daisy_components"): Allow(_trouble, hits=2),
+        (139, "daisy_components"): Allow(_trouble),
+        (144, "daisy_components"): Allow(_trouble),
+        (144, "from ui.daisy_components import"): Allow(_trouble),
     },
     "docs/architecture/ASKESIS_ARCHITECTURE.md": {
         (463, "activity_rich"): Allow(_askesis_arch),
@@ -710,8 +710,8 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
         (465, "ActivityReviewService"): Allow(_askesis_arch),
     },
     "docs/architecture/ENTITY_TYPE_ARCHITECTURE.md": {
-        (409, "ProcessorType"): Allow(_entity_arch),
-        (418, "ProcessorType"): Allow(_entity_arch),
+        (410, "ProcessorType"): Allow(_entity_arch),
+        (419, "ProcessorType"): Allow(_entity_arch),
     },
     "docs/decisions/ADR-023-curriculum-baseservice-migration.md": {
         (85, "supports_user_progress"): Allow(_adr023_progress),

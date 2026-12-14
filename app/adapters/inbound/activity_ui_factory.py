@@ -39,10 +39,11 @@ from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request
 from adapters.inbound.form_helpers import parse_form_body, posted_form_values
 from adapters.inbound.route_factories import refuse, refuse_not_found
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
 from core.utils.result_simplified import Result
 from ui.activities._shared import CurriculumOriginField
-from ui.activities.filter_bar import ActivityFilterBar, with_user_categories
+from ui.activities.filter_bar import FILTER_CONFIGS, ActivityFilterBar, with_user_categories
 from ui.activities.nav import render_activity_sidebar_error, render_activity_sidebar_page
 from ui.components import ButtonT
 from ui.dual_track_card import render_dual_track_result
@@ -64,7 +65,6 @@ if TYPE_CHECKING:
     from core.ports.query_types import EntityConnection
     from core.utils.list_view import ListView
     from core.utils.result_simplified import ErrorContext
-    from ui.activities.filter_bar import FilterBarConfig
 
 
 # ============================================================================
@@ -108,9 +108,13 @@ class ActivityUIConfig[E: ActivityEntity, L: StrEnum = StrEnum]:
     identical route structures with domain-specific behavior.
 
     Attributes:
-        domain_name: URL path segment, e.g. "tasks"
-        domain_singular: Singular form for IDs/messages, e.g. "task"
-        page_title: Display title, e.g. "Tasks"
+        entity_type: The domain's ``EntityType``. Every name the routes use comes
+            from it: the URL segment (``plural_slug()``, e.g. "tasks"), the
+            singular in ids and messages (its value, "task"), the page title
+            (``get_plural_display_name()``), the label whose page views are the
+            links the list card and the detail page show (ADR-090 §2), the
+            filter bar (``FILTER_CONFIGS``) and the create page the header's
+            button opens (``/{segment}/create``).
         list_view: The domain's list declaration — its groups, facets and sort
             orders (``core/utils/activity_list_views.py``). The page lists what it
             selects; the stat tiles count the same groups.
@@ -123,12 +127,10 @@ class ActivityUIConfig[E: ActivityEntity, L: StrEnum = StrEnum]:
             ``verify_ownership``, or ``get_for_user`` where the facade hydrates
             derived fields the detail page shows (Habits)
         backend: ConnectionFetchOperations port for connection / source-PathStep fetching
-        link_label: the domain's label — its page views in the relationship
-            registry are the links the list card and the detail page show (ADR-090 §2)
-        filter_config: The FilterBarConfig ActivityFilterBar renders
         list_component: (filtered, connections_map) -> FT
         stats_component: (all_items) -> FT
         detail_component: (entity, connections) -> FT
+        create_label: The header button's text; ``+ New {Title}`` when None.
         dual_track_assess: Per-entity dual-track assessment method, e.g.
             goals_service.intelligence.assess_progress_dual_track. When set, the
             factory registers POST /{domain}/dual-track/results (ADR-030). Called
@@ -146,20 +148,15 @@ class ActivityUIConfig[E: ActivityEntity, L: StrEnum = StrEnum]:
             static filter config as-is.
     """
 
-    domain_name: str
-    domain_singular: str
-    page_title: str
+    entity_type: EntityType
     list_view: ListView[E]
     get_all: Callable[[UserUID], Awaitable[Result[list[E]]]]
     get_owned: Callable[[str, UserUID], Awaitable[Result[E]]]
     backend: ConnectionFetchOperations
-    link_label: NeoLabel
-    filter_config: FilterBarConfig
     list_component: Callable[[list[E], dict[str, list[EntityConnection]]], FT]
     stats_component: Callable[[list[E]], FT]
     detail_component: Callable[[E, list[EntityConnection]], FT]
     page_facets: tuple[str, ...] = ()
-    create_href: str | None = None
     create_label: str | None = None
     # Dual-track per-entity self-assessment (ADR-030) — optional
     dual_track_assess: DualTrackAssess[L] | None = None
@@ -273,9 +270,10 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
     immediately with a loading placeholder, then HTMX fragments load the
     actual content asynchronously.
     """
-    domain = config.domain_name
-    singular = config.domain_singular
-    title = config.page_title
+    domain = config.entity_type.plural_slug()
+    singular = config.entity_type.value
+    title = config.entity_type.get_plural_display_name()
+    link_label = NeoLabel.from_entity_type(config.entity_type)
     filter_params = config.list_view.page_params(*config.page_facets)
 
     # ------------------------------------------------------------------
@@ -298,7 +296,7 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
         filtered = config.list_view.select_page(all_items, param_values)
 
         uids = [item.uid for item in filtered]
-        connections_map = await config.backend.fetch_entity_connections(config.link_label, uids)
+        connections_map = await config.backend.fetch_entity_connections(link_label, uids)
 
         return Result.ok(_FilteredView(all_items, filtered, connections_map, param_values))
 
@@ -306,14 +304,10 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
     # 1. Page shell: /{domain}
     # ------------------------------------------------------------------
 
-    header_actions = (
-        ButtonLink(
-            config.create_label or f"+ New {singular.title()}",
-            href=config.create_href,
-            cls=ButtonT.primary,
-        )
-        if config.create_href
-        else None
+    header_actions = ButtonLink(
+        config.create_label or f"+ New {config.entity_type.get_display_name()}",
+        href=f"/{domain}/create",
+        cls=ButtonT.primary,
     )
 
     @rt(f"/{domain}")
@@ -355,7 +349,7 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
             )
         view = read.value
 
-        filter_config = config.filter_config
+        filter_config = FILTER_CONFIGS[config.entity_type]
         if config.list_categories is not None:
             user_uid = require_authenticated_user(request)
             categories_result = await config.list_categories(user_uid)
@@ -442,12 +436,10 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
         # backend failure keeps its own status.
         owned = await config.get_owned(uid, user_uid)
         if owned.is_error:
-            return refuse(owned.expect_error(), slot, singular.capitalize())
+            return refuse(owned.expect_error(), slot, config.entity_type.get_display_name())
         entity = owned.value
 
-        connections_map = await config.backend.fetch_entity_connections(
-            config.link_label, [entity.uid]
-        )
+        connections_map = await config.backend.fetch_entity_connections(link_label, [entity.uid])
         connections = connections_map.get(entity.uid, [])
 
         body = config.detail_component(entity, connections)
@@ -496,7 +488,9 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
             # Ownership: the refusal renders in the slot at the status it earns.
             owned = await config.get_owned(uid, user_uid)
             if owned.is_error:
-                return refuse(owned.expect_error(), _bare_banner, singular.capitalize())
+                return refuse(
+                    owned.expect_error(), _bare_banner, config.entity_type.get_display_name()
+                )
 
             try:
                 level = level_enum(level_raw)
@@ -532,10 +526,10 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
     form under the refusal's banner, holding what was posted: the typed values, and
     each picker's selection with its title read as the requesting user.
     """
-    domain = config.domain_name
-    singular = config.domain_singular
-    entity_name = singular.capitalize()
-    new_heading = f"New {singular.title()}"
+    domain = config.entity_type.plural_slug()
+    singular = config.entity_type.value
+    entity_name = config.entity_type.get_display_name()
+    new_heading = f"New {entity_name}"
 
     def _form_page(request: Request, heading: str, form: FT, error: str | None) -> HtmlDocument:
         parts = [PageHeader(heading), form]

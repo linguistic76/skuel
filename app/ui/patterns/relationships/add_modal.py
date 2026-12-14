@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from fasthtml.common import FT, H3, Div, Form, Option, Span
 
+from core.models.enums.entity_enums import EntityType
 from core.models.relationship_names import RelationshipName
 from ui.components.button import Button, ButtonT
 from ui.forms import Input, LabelSelect, Select
@@ -32,15 +33,9 @@ from ui.patterns.modal import AlpineModal
 
 __all__ = ["AddRelationshipModal", "PICKER_TYPES"]
 
-# entity_type (route form) → EntityPicker target_type. Only these support authoring.
-PICKER_TYPES: dict[str, str] = {
-    "tasks": "task",
-    "goals": "goal",
-    "habits": "habit",
-    "events": "event",
-    "choices": "choice",
-    "principles": "principle",
-}
+# entity_type (route form, the plural slug) → EntityPicker target_type (the value).
+# Only the six Activity Domains support authoring.
+PICKER_TYPES: dict[str, str] = {t.plural_slug(): t.value for t in EntityType.activity_types()}
 
 # (relType value, path segment, label) for each authorable lateral type.
 # relType speaks the canonical RelationshipName value (drives x-model/x-show).

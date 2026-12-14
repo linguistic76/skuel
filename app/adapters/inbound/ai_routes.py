@@ -30,6 +30,7 @@ from adapters.inbound.rate_limit import LLM_QUOTA_MESSAGE, llm_quota_allowed
 from adapters.inbound.result_helpers import require_found
 from adapters.inbound.route_factories.route_helpers import verify_entity_ownership
 from core.models.enums import ContentScope
+from core.models.enums.entity_enums import EntityType
 from core.services.base_ai_service import BaseAIService
 from core.services.choices.choices_ai_service import ChoicesAIService
 from core.services.events.events_ai_service import EventsAIService
@@ -135,14 +136,10 @@ AI_ROUTE_SPECS: list[AIRouteSpec] = [
 ]
 # fmt: on
 
-# Domain -> status key for /api/ai/status endpoint
+# Services field -> status key for /api/ai/status endpoint. An Activity Domain's
+# key is its field, its plural slug.
 _AI_STATUS_DOMAINS: dict[str, str] = {
-    "tasks": "tasks",
-    "goals": "goals",
-    "habits": "habits",
-    "events": "events",
-    "choices": "choices",
-    "principles": "principles",
+    **{t.plural_slug(): t.plural_slug() for t in EntityType.activity_types()},
     "ps": "path_steps",
     "lp": "learning_paths",
 }

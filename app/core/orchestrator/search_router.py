@@ -381,15 +381,9 @@ class SearchRouter:
     # `_GRAPH_AWARE_DOMAINS` membership). Kept in lock-step with the
     # constructor-built `_domain_services` dict by
     # tests/unit/models/test_search_router_registry.py.
-    # Note: Attribute names follow consistent plural pattern for activity domains
     _SERVICE_REGISTRY: ClassVar[dict[EntityType | NonKuDomain, str]] = {
-        # Activity Domains (6) - have dedicated search services (all plural)
-        EntityType.TASK: "tasks",
-        EntityType.GOAL: "goals",
-        EntityType.HABIT: "habits",
-        EntityType.EVENT: "events",
-        EntityType.CHOICE: "choices",
-        EntityType.PRINCIPLE: "principles",
+        # Activity Domains (6) - have dedicated search services, each its plural slug
+        **{entity_type: entity_type.plural_slug() for entity_type in EntityType.activity_types()},
         # Finance (singular - standalone domain group)
         NonKuDomain.FINANCE: "finance",
         # Curriculum Domains (3) - ku, ps, lp form the knowledge foundation
@@ -1443,12 +1437,7 @@ class SearchRouter:
     # User-owned Activity EntityTypes → Domain enum for faceted_search routing.
     # Curriculum and other shared domains are absent — no ownership filter needed there.
     _ENTITY_TO_DOMAIN: ClassVar[dict[EntityType | NonKuDomain, Domain]] = {
-        EntityType.TASK: Domain.TASKS,
-        EntityType.GOAL: Domain.GOALS,
-        EntityType.HABIT: Domain.HABITS,
-        EntityType.EVENT: Domain.EVENTS,
-        EntityType.CHOICE: Domain.CHOICES,
-        EntityType.PRINCIPLE: Domain.PRINCIPLES,
+        entity_type: entity_type.kind_domain() for entity_type in EntityType.activity_types()
     }
 
     # Default search scope for intelligent_search when no domain is inferred from the query.
@@ -1940,17 +1929,12 @@ class SearchRouter:
             target_domains: list[EntityType | NonKuDomain] = []
             for domain in parsed.domains:
                 # Map Domain enum to EntityType
-                domain_to_entity = {
-                    "tasks": EntityType.TASK,
-                    "goals": EntityType.GOAL,
-                    "habits": EntityType.HABIT,
-                    "events": EntityType.EVENT,
-                    "choices": EntityType.CHOICE,
-                    "principles": EntityType.PRINCIPLE,
-                    "health": EntityType.HABIT,  # Health often relates to habits
-                    "tech": EntityType.TASK,  # Tech often relates to tasks
+                domain_to_entity: dict[Domain, EntityType] = {
+                    **{t.kind_domain(): t for t in EntityType.activity_types()},
+                    Domain.HEALTH: EntityType.HABIT,  # Health often relates to habits
+                    Domain.TECH: EntityType.TASK,  # Tech often relates to tasks
                 }
-                entity = domain_to_entity.get(domain.value)
+                entity = domain_to_entity.get(domain)
                 if entity and entity not in target_domains:
                     target_domains.append(entity)
             if target_domains:

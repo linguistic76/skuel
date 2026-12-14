@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 from fasthtml.common import A, Button, Div, Li, Small, Span, Ul
 
 from core.models.enums import Priority
+from core.models.enums.entity_enums import EntityType
 from ui.components import Icon
 from ui.feedback import Badge, BadgeT, PriorityBadge
 from ui.patterns.empty_state import EmptyState
@@ -267,15 +268,20 @@ def PriorityBadgeDropdown(
     )
 
 
+# The icon of each Activity Domain's page links, by the far end's entity type.
+_ACTIVITY_ICONS: dict[EntityType, str] = {
+    EntityType.GOAL: "target",
+    EntityType.TASK: "check-square",
+    EntityType.HABIT: "repeat",
+    EntityType.EVENT: "calendar",
+    EntityType.CHOICE: "git-branch",
+    EntityType.PRINCIPLE: "compass",
+}
+
 # Icon + href prefix per far-end entity_type, for the page links.
 # Covers all Activity Domains + Curriculum types.
 CONNECTION_ICONS: dict[str, tuple[str, str]] = {
-    "goal": ("target", "/goals/detail?uid="),
-    "task": ("check-square", "/tasks/detail?uid="),
-    "habit": ("repeat", "/habits/detail?uid="),
-    "event": ("calendar", "/events/detail?uid="),
-    "choice": ("git-branch", "/choices/detail?uid="),
-    "principle": ("compass", "/principles/detail?uid="),
+    **{t.value: (icon, f"/{t.plural_slug()}/detail?uid=") for t, icon in _ACTIVITY_ICONS.items()},
     "ku": ("atom", "/explore/ku/"),
     "path_step": ("list", "/explore/ps/"),
     "learning_path": ("map", "/lp/"),

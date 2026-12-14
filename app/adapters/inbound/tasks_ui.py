@@ -31,11 +31,10 @@ from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request
 from adapters.inbound.route_factories import require_owned_entity
-from core.models.enums.neo_labels import NeoLabel
+from core.models.enums.entity_enums import EntityType
 from core.models.task.task_request import TaskCreateRequest, TaskUpdateRequest
 from core.models.type_hints import UserUID
 from core.utils.activity_list_views import TASK_LIST_VIEW
-from ui.activities.filter_bar import FILTER_CONFIGS
 from ui.activities.tasks_form import TaskCreateForm, TaskEditForm
 from ui.activities.tasks_views import (
     DependencyListFragment,
@@ -62,20 +61,15 @@ def create_tasks_ui_routes(
 ) -> None:
     """Register Tasks UI routes (list/detail + create/edit forms)."""
     config = ActivityUIConfig(
-        domain_name="tasks",
-        domain_singular="task",
-        page_title="Tasks",
+        entity_type=EntityType.TASK,
         list_view=TASK_LIST_VIEW,
         page_facets=("priority",),
         get_all=tasks_service.get_user_tasks,
         get_owned=tasks_service.verify_ownership,
         backend=connection_fetch_backend,
-        link_label=NeoLabel.TASK,
-        filter_config=FILTER_CONFIGS["tasks"],
         list_component=TaskList,
         stats_component=TaskStatsBar,
         detail_component=TaskDetailView,
-        create_href="/tasks/create",
     )
     create_activity_ui_routes(rt, config)
 
