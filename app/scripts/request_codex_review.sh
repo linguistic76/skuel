@@ -113,7 +113,7 @@ REPO="linguistic76/skuel"
 # The model and effort a launch asks for. REVIEW_MODEL / REVIEW_EFFORT are the
 # settings of the attempt being read: these for a launch, the attempt's own
 # (its settings.json) for one already made.
-REQUESTED_MODEL="${CODEX_REVIEW_MODEL:-gpt-6.2-astra}"
+REQUESTED_MODEL="${CODEX_REVIEW_MODEL:-gpt-6.3-astra}"
 REQUESTED_EFFORT="${CODEX_REVIEW_EFFORT:-high}"
 REVIEW_MODEL=$REQUESTED_MODEL
 REVIEW_EFFORT=$REQUESTED_EFFORT
