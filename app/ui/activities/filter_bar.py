@@ -29,6 +29,14 @@ from typing import TYPE_CHECKING
 
 from fasthtml.common import Div, Form, Option
 
+from core.utils.activity_list_views import (
+    CHOICE_LIST_VIEW,
+    EVENT_LIST_VIEW,
+    GOAL_LIST_VIEW,
+    HABIT_LIST_VIEW,
+    PRINCIPLE_LIST_VIEW,
+    TASK_LIST_VIEW,
+)
 from ui.forms import Label, Select
 
 if TYPE_CHECKING:
@@ -193,10 +201,11 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
                 options=[
                     ("Active", "active"),
                     ("Completed", "completed"),
+                    ("Closed", "closed"),
                     ("Overdue", "overdue"),
                     ("All", "all"),
                 ],
-                default="active",
+                default=TASK_LIST_VIEW.default_group,
             ),
             FilterSelect(
                 name="priority",
@@ -216,7 +225,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
             ("Recently Updated", "updated"),
             ("Title", "title"),
         ],
-        sort_default="priority",
+        sort_default=TASK_LIST_VIEW.default_sort,
     ),
     "goals": FilterBarConfig(
         fragment_url="/goals/list-fragment",
@@ -230,9 +239,10 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
                     ("On Track", "on_track"),
                     ("Wobbly", "wobbly"),
                     ("Completed", "completed"),
+                    ("Closed", "closed"),
                     ("All", "all"),
                 ],
-                default="active",
+                default=GOAL_LIST_VIEW.default_group,
             ),
         ],
         sort_options=[
@@ -241,7 +251,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
             ("Progress", "progress"),
             ("Title", "title"),
         ],
-        sort_default="target_date",
+        sort_default=GOAL_LIST_VIEW.default_sort,
     ),
     "habits": FilterBarConfig(
         fragment_url="/habits/list-fragment",
@@ -254,10 +264,11 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
                     ("Active", "active"),
                     ("Paused", "paused"),
                     ("Completed", "completed"),
+                    ("Closed", "closed"),
                     ("Keystone", "keystone"),
                     ("All", "all"),
                 ],
-                default="active",
+                default=HABIT_LIST_VIEW.default_group,
             ),
             FilterSelect(
                 name="category",
@@ -281,7 +292,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
             ("Name", "name"),
             ("Recently Created", "created"),
         ],
-        sort_default="streak",
+        sort_default=HABIT_LIST_VIEW.default_sort,
     ),
     "events": FilterBarConfig(
         fragment_url="/events/list-fragment",
@@ -293,10 +304,12 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
                 options=[
                     ("Upcoming", "upcoming"),
                     ("Today", "today"),
+                    ("Active", "active"),
                     ("Completed", "completed"),
+                    ("Closed", "closed"),
                     ("All", "all"),
                 ],
-                default="upcoming",
+                default=EVENT_LIST_VIEW.default_group,
             ),
         ],
         sort_options=[
@@ -304,7 +317,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
             ("Title", "title"),
             ("Recently Created", "created"),
         ],
-        sort_default="date",
+        sort_default=EVENT_LIST_VIEW.default_sort,
     ),
     "choices": FilterBarConfig(
         fragment_url="/choices/list-fragment",
@@ -316,9 +329,10 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
                 options=[
                     ("Pending", "pending"),
                     ("Decided", "decided"),
+                    ("Closed", "closed"),
                     ("All", "all"),
                 ],
-                default="pending",
+                default=CHOICE_LIST_VIEW.default_group,
             ),
         ],
         sort_options=[
@@ -327,7 +341,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
             ("Recently Created", "created"),
             ("Title", "title"),
         ],
-        sort_default="deadline",
+        sort_default=CHOICE_LIST_VIEW.default_sort,
     ),
     "principles": FilterBarConfig(
         fragment_url="/principles/list-fragment",
@@ -336,8 +350,8 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
             FilterSelect(
                 name="status",
                 label="Status",
-                options=[("Active", "active"), ("All", "all")],
-                default="active",
+                options=[("Active", "active"), ("Closed", "closed"), ("All", "all")],
+                default=PRINCIPLE_LIST_VIEW.default_group,
             ),
             FilterSelect(
                 name="category",
@@ -374,7 +388,7 @@ FILTER_CONFIGS: dict[str, FilterBarConfig] = {
             ("Name", "name"),
             ("Recently Created", "created"),
         ],
-        sort_default="strength",
+        sort_default=PRINCIPLE_LIST_VIEW.default_sort,
         columns=4,
     ),
 }

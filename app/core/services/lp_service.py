@@ -32,7 +32,7 @@ from core.ports.query_types import (
 from core.services.filtered_context import build_filtered_context
 from core.services.lp.lp_ai_service import LpAIService
 from core.services.whole_set_read import warn_if_capped
-from core.utils.list_helpers import SortConfig, apply_entity_sort
+from core.utils.list_view import ALL, ListView
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from core.utils.sort_functions import get_created_at_attr, get_title_lower
@@ -48,21 +48,22 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-def _compute_lp_stats(all_paths: list[Any]) -> dict[str, int | float]:
+def _compute_lp_stats(all_paths: list[LearningPath]) -> dict[str, int | float]:
     """Compute pre-filter stats from the full learning path set."""
     total = len(all_paths)
     return {"total": total, "active": total}
 
 
-_LP_SORT_CONFIG: SortConfig = {
-    "title": (get_title_lower, False),
-    "created_at": (get_created_at_attr, True),
-}
-
-
-def _apply_lp_sort(paths: list[Any], sort_by: str) -> list[Any]:
-    """Sort learning paths using declarative config."""
-    return apply_entity_sort(paths, sort_by, _LP_SORT_CONFIG, "title")
+# Learning paths divide into no groups: every reader lists them all.
+_LP_LIST_VIEW: ListView[LearningPath] = ListView(
+    groups={},
+    sorts={
+        "title": (get_title_lower, False),
+        "created_at": (get_created_at_attr, True),
+    },
+    default_group=ALL,
+    default_sort="title",
+)
 
 
 def _difficulty_label(rating: float) -> str:
@@ -526,24 +527,21 @@ class LpService:
         self,
         user_uid: UserUID,
         *,
-        status_filter: str = "all",
-        sort_by: str = "title",
+        status_filter: str = _LP_LIST_VIEW.default_group,
+        sort_by: str = _LP_LIST_VIEW.default_sort,
     ) -> Result[ListContext]:
         """Get filtered and sorted learning paths with pre-filter stats."""
 
-        async def fetch_all() -> Result[list[Any]]:
+        async def fetch_all() -> Result[list[LearningPath]]:
             result = await self.list_all_paths(limit=QueryLimit.MAXIMUM)
             if result.is_ok:
                 warn_if_capped(self.logger, "Learning path list", result.value)
             return result
 
-        def apply_filters(all_paths: list[Any]) -> list[Any]:
-            return all_paths  # LP has no status filtering
-
         return await build_filtered_context(
-            fetch_all=fetch_all,
-            compute_stats=_compute_lp_stats,
-            apply_filters=apply_filters,
-            apply_sort=_apply_lp_sort,
+            fetch_all,
+            _compute_lp_stats,
+            _LP_LIST_VIEW,
+            group=status_filter,
             sort_by=sort_by,
         )

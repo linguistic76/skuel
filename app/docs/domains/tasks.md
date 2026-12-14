@@ -1,7 +1,7 @@
 ---
 title: Tasks Domain
 created: 2025-12-04
-updated: 2026-12-11
+updated: 2026-12-14
 status: current
 category: domains
 tags:
@@ -345,7 +345,8 @@ Tasks carries **two** update business rules (`TasksCoreService._validate_update`
 
 1. The priority of an **overdue** task cannot be lowered. Raising it, or lowering it on a
    task that is not overdue, is ordinary re-planning. "Overdue" is `Task.is_overdue()` — past
-   `due_date` and not completed.
+   `due_date` and not in a terminal status (completed, cancelled, failed): a task that is no
+   longer to be done is not late.
 2. **A task keeps a day** (ruled 2026-09-14): an update may not leave the task with neither
    `due_date` nor `scheduled_date` — the day lens and calendar place a task by exactly those
    two fields. Clearing one while the other stands, or clearing one while setting the other

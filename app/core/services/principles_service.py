@@ -26,8 +26,7 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
-from core.models.enums.entity_enums import EntityStatus
-from core.models.enums.principle_enums import AlignmentLevel, PrincipleCategory, PrincipleStrength
+from core.models.enums.principle_enums import AlignmentLevel, PrincipleCategory
 from core.models.principle.choice_outcomes import PrincipleChoiceOutcomes
 from core.models.principle.principle import Principle
 from core.models.principle.principle_dto import PrincipleDTO
@@ -56,13 +55,11 @@ from core.services.principles._gravity_mixin import _GravityMixin
 
 # Unified relationship service
 from core.services.relationships import UnifiedRelationshipService
+from core.utils.activity_list_views import PRINCIPLE_LIST_VIEW
 from core.utils.activity_stats import compute_principle_stats
-from core.utils.list_helpers import SortConfig, apply_entity_sort
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
-from core.utils.sort_functions import get_created_at_attr, get_title_or_name_lower
 from core.utils.timestamp_helpers import today_in
-from core.utils.type_converters import normalize_enum_str
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -91,83 +88,19 @@ if TYPE_CHECKING:
 
 
 # ========================================================================
-# MODULE-LEVEL HELPERS (filter, sort, stats)
+# MODULE-LEVEL HELPERS (stats, metadata)
 # ========================================================================
 
 
-def _compute_principle_metadata(_all_principles: list[Any]) -> dict[str, Any]:
+def _compute_principle_metadata(_all_principles: list[Principle]) -> dict[str, Any]:
     """Compute principle metadata — categories from the PrincipleCategory enum."""
     return {"categories": [c.value for c in PrincipleCategory]}
 
 
-def _compute_principle_stats(all_principles: list[Any]) -> dict[str, int | float]:
+def _compute_principle_stats(all_principles: list[Principle]) -> dict[str, int | float]:
     """Dict projection of PrincipleStats for the cross-domain ListContext contract."""
     s = compute_principle_stats(all_principles)
     return {"total": s.total, "core": s.core, "active": s.active}
-
-
-def _get_principle_strength_value(p: Any) -> int:
-    """Get numeric strength value for sorting/filtering."""
-    return PrincipleStrength.from_value(getattr(p, "strength", PrincipleStrength.MODERATE)).rank()
-
-
-def _apply_principle_filters(
-    principles: list[Any],
-    category_filter: str = "all",
-    strength_filter: str = "all",
-    status_filter: str = "all",
-) -> list[Any]:
-    """Apply status, category, and strength filters to principle list."""
-    # Status filter
-    match status_filter:
-        case "active":
-            principles = [
-                p
-                for p in principles
-                if p.status
-                not in (EntityStatus.COMPLETED, EntityStatus.ARCHIVED, EntityStatus.CANCELLED)
-            ]
-        case "completed":
-            principles = [p for p in principles if p.status == EntityStatus.COMPLETED]
-        case "archived":
-            principles = [p for p in principles if p.status == EntityStatus.ARCHIVED]
-
-    # Category filter
-    if category_filter != "all":
-        principles = [
-            p
-            for p in principles
-            if normalize_enum_str(getattr(p, "category", None)) == category_filter.lower()
-        ]
-
-    # Strength filter
-    if strength_filter == "core":
-        principles = [p for p in principles if _get_principle_strength_value(p) >= 5]
-    elif strength_filter == "strong":
-        principles = [p for p in principles if _get_principle_strength_value(p) == 4]
-    elif strength_filter == "developing":
-        principles = [p for p in principles if _get_principle_strength_value(p) in (2, 3)]
-    elif strength_filter == "aspirational":
-        principles = [p for p in principles if _get_principle_strength_value(p) <= 1]
-
-    return principles
-
-
-def _by_strength(p: Any) -> int:
-    """Sort key for principles by strength (SKUEL012: named function, no lambda)."""
-    return _get_principle_strength_value(p)
-
-
-_PRINCIPLE_SORT_CONFIG: SortConfig = {
-    "strength": (_by_strength, True),
-    "title": (get_title_or_name_lower, False),
-    "created_at": (get_created_at_attr, True),
-}
-
-
-def _apply_principle_sort(principles: list[Any], sort_by: str = "strength") -> list[Any]:
-    """Sort principles using declarative config."""
-    return apply_entity_sort(principles, sort_by, _PRINCIPLE_SORT_CONFIG, "strength")
 
 
 class PrinciplesService(
@@ -679,26 +612,23 @@ class PrinciplesService(
         self,
         user_uid: UserUID,
         *,
-        category_filter: str = "all",
-        strength_filter: str = "all",
-        sort_by: str = "strength",
-        status_filter: str = "all",
+        category_filter: str | None = None,
+        strength_filter: str | None = None,
+        status_filter: str = PRINCIPLE_LIST_VIEW.default_group,
+        sort_by: str = PRINCIPLE_LIST_VIEW.default_sort,
     ) -> Result[ListContext]:
-        """Get filtered and sorted principles with pre-filter stats in a single query."""
+        """Principles as the principle list page groups, narrows and orders them
+        (``PRINCIPLE_LIST_VIEW``), with pre-filter stats, in a single read."""
 
-        async def fetch_all() -> Result[list[Any]]:
+        async def fetch_all() -> Result[list[Principle]]:
             return await self.core.get_all_for_user(user_uid)
 
-        def apply_filters(all_principles: list[Any]) -> list[Any]:
-            return _apply_principle_filters(
-                all_principles, category_filter, strength_filter, status_filter
-            )
-
         return await build_filtered_context(
-            fetch_all=fetch_all,
-            compute_stats=_compute_principle_stats,
-            apply_filters=apply_filters,
-            apply_sort=_apply_principle_sort,
+            fetch_all,
+            _compute_principle_stats,
+            PRINCIPLE_LIST_VIEW,
+            group=status_filter,
             sort_by=sort_by,
+            facets={"category": category_filter, "strength": strength_filter},
             compute_metadata=_compute_principle_metadata,
         )

@@ -258,8 +258,8 @@ class DomainSearchOperations(Protocol[T]):
         Get active (non-terminal) entities for a user.
 
         Active means not in a terminal state (completed, failed, cancelled, archived).
-        Domains with different liveness semantics (e.g., Habits' frequency window,
-        Principles' is_active flag) may override.
+        Domains with different liveness semantics (e.g., Habits' frequency window)
+        may override.
 
         Args:
             user_uid: User UID to filter by ownership

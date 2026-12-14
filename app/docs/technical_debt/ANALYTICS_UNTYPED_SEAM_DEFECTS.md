@@ -1,6 +1,6 @@
 ---
 title: Analytics Untyped-Seam Defects
-updated: 2026-10-12
+updated: 2026-12-14
 status: resolved
 category: technical-debt
 tags: [analytics, error-handling, result, technical-debt, types]
@@ -183,8 +183,10 @@ Only the *status* half of `is_upcoming()` was adopted. It delegates to `is_past(
 which compares whole dates and treats an undated event as not-past, so calling it
 outright would have counted this morning's event and every unscheduled one as
 upcoming. The divergence (time-precise here, date-granular there) is deliberate and
-pinned by a test. CANCELLED is not excluded, because the model does not exclude it —
-inventing a second rule here is how the two drift apart in the first place.
+pinned by a test. The status half follows the model wherever it goes: `is_upcoming()`
+now leaves out a cancelled event as well as a completed one (any terminal status), and
+the metric reads the same `status.is_terminal()` — a second rule here is how the two
+drift apart in the first place.
 
 ## The guard
 

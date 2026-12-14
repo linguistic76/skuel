@@ -27,7 +27,7 @@ from fasthtml.common import (
 from fasthtml.common import Button as HtmlButton
 
 from core.models.enums.activity_enums import ProgressLevel
-from core.models.enums.entity_enums import EntityStatus, EntityType
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.goal_enums import HabitEssentiality, MeasurementType
 from core.models.goal.goal_request import PROGRESS_NOTE_MAX_LENGTH
 from core.models.relationship_names import RelationshipName
@@ -140,10 +140,12 @@ def GoalCard(
             )
         )
 
-    # Progress bar — variant mirrors the prior color logic
-    # (completed > overdue > on-track > behind).
+    # Progress bar: completed > set aside > overdue > on-track > behind. A goal set
+    # aside is neither on track nor behind, so its bar carries no verdict.
     if goal.is_completed:
         progress_variant = ProgressT.success
+    elif goal.is_set_aside:
+        progress_variant = ProgressT.neutral
     elif overdue:
         progress_variant = ProgressT.error
     elif on_track:
@@ -196,6 +198,13 @@ def GoalCard(
     )
 
 
+def _detail_bar_variant(goal: Goal, on_track: bool) -> ProgressT:
+    """The detail bar's colour: no verdict on a goal set aside."""
+    if goal.is_set_aside:
+        return ProgressT.neutral
+    return ProgressT.success if on_track else ProgressT.warning
+
+
 def GoalDetailView(
     goal: Goal,
     connections: list[EntityConnection],
@@ -227,7 +236,7 @@ def GoalDetailView(
     if goal.is_completed:
         track_cls = "text-success"
         track_text = "Completed"
-    elif goal.status in _SET_ASIDE:
+    elif goal.is_set_aside:
         # A goal set aside is neither on track nor behind.
         track_cls = "text-muted-foreground"
         track_text = str(goal.status).replace("_", " ").title()
@@ -241,10 +250,7 @@ def GoalDetailView(
             Span(f" · {track_text}", cls=f"text-sm {track_cls}"),
             cls="mb-2",
         ),
-        Progress(
-            value=progress_pct,
-            variant=ProgressT.success if on_track else ProgressT.warning,
-        ),
+        Progress(value=progress_pct, variant=_detail_bar_variant(goal, on_track)),
         _ProgressControl(goal),
         ProgressHistorySection(goal),
         cls="my-4",
@@ -369,10 +375,6 @@ def _is_supporting_habit(conn: EntityConnection) -> bool:
     )
 
 
-#: Statuses in which a goal's owner has set it aside: its page shows what it holds
-#: and offers no progress or milestone control.
-_SET_ASIDE = (EntityStatus.CANCELLED, EntityStatus.ARCHIVED, EntityStatus.FAILED)
-
 #: Where a derived figure comes from, for the line shown in place of the control.
 _DERIVED_FIGURE_SOURCE: dict[MeasurementType, str] = {
     MeasurementType.TASK_BASED: "Measured from the tasks and events linked to this goal.",
@@ -388,7 +390,7 @@ def _ProgressControl(goal: Goal) -> FT | None:
     A numeric goal is entered in its own unit against its target; the other entered
     types take the percentage. A goal set aside shows neither.
     """
-    if goal.status in _SET_ASIDE:
+    if goal.is_set_aside:
         return None
     measurement = goal.measurement_type or MeasurementType.PERCENTAGE
     if not measurement.takes_entered_figure():
@@ -530,7 +532,7 @@ def MilestonesSection(goal: Goal) -> FT:
     (``/api/goals/{uid}/milestones``). Both are answered with the whole detail view.
     A goal set aside shows its milestones and no control; one with none shows nothing.
     """
-    editable = goal.status not in _SET_ASIDE
+    editable = not goal.is_set_aside
     if not goal.milestones and not editable:
         return Div()
     target = f"#{goal_detail_id(goal.uid)}"
@@ -645,7 +647,7 @@ def GoalHabitsSection(goal: Goal, links: Sequence[GoalHabitLink]) -> FT:
     detail view, which loads this section again. A goal set aside shows its habits and
     their tiers, and no control. Rendered by the ``/goals/habits`` fragment route.
     """
-    editable = goal.status not in _SET_ASIDE
+    editable = not goal.is_set_aside
     target = f"#{goal_detail_id(goal.uid)}"
     rows = [_HabitRow(goal, link, target, editable) for link in links]
     if rows:

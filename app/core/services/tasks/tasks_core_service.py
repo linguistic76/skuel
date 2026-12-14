@@ -251,9 +251,9 @@ class TasksCoreService(
                 )
 
         # Rule 1. ``Task.is_overdue()`` is the domain's own definition of overdue and
-        # excludes completed tasks. That matters now that terminal tasks are editable: a
-        # raw ``due_date < today`` here would invent a NEW prohibition on past-due
-        # completed tasks, which the deleted terminal rule had merely made unreachable.
+        # excludes a task in a terminal status (completed, cancelled, failed). Terminal
+        # tasks are editable, so a raw ``due_date < today`` here would invent a
+        # prohibition on past-due tasks that are no longer to be done.
         if "priority" not in changes or not current.is_overdue():
             return Result.ok(None)
 

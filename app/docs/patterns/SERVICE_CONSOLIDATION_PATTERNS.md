@@ -1,6 +1,6 @@
 ---
 title: Service Consolidation Patterns
-updated: 2026-11-30
+updated: 2026-12-13
 category: patterns
 related_skills:
 - base-analytics-service
@@ -695,9 +695,11 @@ class LpSubServices:
 - `TaskStats`: `total, active, completed, overdue`
 - `GoalStats`: `total, active, completed, on_track, wobbly_count, overdue_count, behind_count`
 - `HabitStats`: `total, active, streaks, avg_streak, keystone_count`
-- `EventStats`: `total, active, scheduled, today`
+- `EventStats`: `total, active, scheduled, today, upcoming, completed`
 - `ChoiceStats`: `total, active, pending, decided`
 - `PrincipleStats`: `total, core, active`
+
+**A figure that has a tab counts that tab.** Each function counts the groups of the domain's list declaration (`TASK_LIST_VIEW.count(tasks, "active")`, `core/utils/activity_list_views.py`) — the same `ListView` the list page selects through — so a tile and the tab it links to are one set by construction. Held by `tests/unit/ui/test_activity_tiles_count_their_tabs.py`.
 
 ---
 

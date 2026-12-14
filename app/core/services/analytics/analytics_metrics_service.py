@@ -54,7 +54,6 @@ from core.utils.timestamp_helpers import (
     as_stored_clock,
     day_of,
     local_day_bounds,
-    today_in,
     wall_clock_in,
 )
 from core.utils.zone_context import current_zone
@@ -62,6 +61,7 @@ from core.utils.zone_context import current_zone
 if TYPE_CHECKING:
     from core.models.pathways.learning_path import LearningPath
     from core.models.pathways.path_step import PathStep
+    from core.models.task.task import Task
     from core.ports.cross_domain_protocols import CrossDomainBackendOperations
     from core.ports.query_types import JournalEntryRow
     from core.services.lp_service import LpService
@@ -439,14 +439,13 @@ class AnalyticsMetricsService:
         # event carries no date/time; ``duration_minutes`` is likewise optional, and
         # dividing None raised in the same loop.
         #
-        # The COMPLETED guard mirrors ``Event.is_upcoming()`` ("in the future and not
-        # completed") — without it a future-dated completed event counts in BOTH
-        # `upcoming` and `completed`, and analytics disagrees with the event views.
-        # Only the status half is borrowed: ``is_upcoming()`` delegates to
-        # ``is_past()``, which compares whole dates and treats an undated event as
-        # not-past, so calling it here would count this morning's event and every
-        # unscheduled one as upcoming. CANCELLED is deliberately not excluded — the
-        # model doesn't, and inventing a second rule here is how the two drift apart.
+        # The terminal-status guard mirrors ``Event.is_upcoming()`` ("still to happen:
+        # not completed, not cancelled") — without it a future-dated completed or
+        # cancelled event counts in BOTH `upcoming` and its own figure, and analytics
+        # disagrees with the event views. Only the status half is borrowed:
+        # ``is_upcoming()`` delegates to ``is_past()``, which compares whole dates and
+        # treats an undated event as not-past, so calling it here would count this
+        # morning's event and every unscheduled one as upcoming.
         # An event's start is a wall time on the user's calendar, so "upcoming" is
         # measured against the wall clock in the user's zone.
         now = wall_clock_in(current_zone())
@@ -454,7 +453,7 @@ class AnalyticsMetricsService:
         total_hours = 0.0
         for event in events:
             start = event.start_datetime()
-            if start is not None and start > now and event.status != EntityStatus.COMPLETED:
+            if start is not None and start > now and not event.status.is_terminal():
                 upcoming += 1
             total_hours += (event.duration_minutes or 0) / 60.0
 
@@ -596,7 +595,7 @@ class AnalyticsMetricsService:
 
         # Calculate metrics
         total = len(principles)
-        active = sum(1 for p in principles if getattr(p, "is_active", True))
+        active = sum(1 for p in principles if not p.status.is_terminal())
 
         # Strength analysis. ``strength`` is a PrincipleStrength (or None), never a
         # number — the ``getattr(p, "strength", 0.5)`` this replaces returned the enum
@@ -1169,9 +1168,6 @@ class AnalyticsMetricsService:
     # HELPERS
     # ========================================================================
 
-    def _is_overdue(self, task: Any) -> bool:
-        """Check if task is overdue"""
-        due_date = getattr(task, "due_date", None)
-        if not due_date:
-            return False
-        return due_date < today_in(current_zone()) and task.status != EntityStatus.COMPLETED
+    def _is_overdue(self, task: Task) -> bool:
+        """Overdue as the task list counts it: past due and not in a terminal status."""
+        return task.is_overdue()

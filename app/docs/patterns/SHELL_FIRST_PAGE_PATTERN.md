@@ -1,6 +1,6 @@
 ---
 title: "Pattern: Shell-First Page Loading"
-updated: 2026-11-03
+updated: 2026-12-13
 status: current
 category: patterns
 tags: [ui, htmx, performance, page-load]
@@ -84,7 +84,7 @@ coincidence). The fix is a whitelist-forward in the shell:
 ```python
 forwarded = {
     name: request.query_params[name]
-    for name, _default in config.filter_params   # whitelist, not passthrough
+    for name, _default in filter_params   # config.list_view.page_params(...): whitelist, not passthrough
     if name in request.query_params
 }
 fragment_url = f"/{domain}/content"

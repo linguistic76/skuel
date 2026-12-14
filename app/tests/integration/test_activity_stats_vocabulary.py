@@ -35,6 +35,12 @@ from core.models.habit.habit import Habit
 from core.models.principle.principle import Principle
 from core.models.task.task import Task
 from core.models.user_owned_entity import UserOwnedEntity
+from core.utils.activity_list_views import (
+    EVENT_LIST_VIEW,
+    GOAL_LIST_VIEW,
+    HABIT_LIST_VIEW,
+    PRINCIPLE_LIST_VIEW,
+)
 from core.utils.timestamp_helpers import today_in
 from core.utils.uid_grammar import slugify
 from core.utils.zone_context import current_zone
@@ -107,16 +113,14 @@ def _choices() -> list[Choice]:
 def _principles() -> list[Principle]:
     return [
         Principle(
-            uid=f"principle.{slugify(status.value)}.{strength.value}-{'on' if active else 'off'}",
+            uid=f"principle.{slugify(status.value)}.{strength.value}",
             title="p",
             user_uid=_OWNER,
             status=status,
             strength=strength,
-            is_active=active,
         )
         for status in EntityType.PRINCIPLE.valid_statuses()
         for strength in (PrincipleStrength.CORE, PrincipleStrength.DEVELOPING)
-        for active in (True, False)
     ]
 
 
@@ -129,7 +133,7 @@ def _task_overdue(task: Task) -> bool:
 
 
 def _goal_active(goal: Goal) -> bool:
-    return goal.is_active
+    return GOAL_LIST_VIEW.stage_of(goal) == "active"
 
 
 def _goal_achieved(goal: Goal) -> bool:
@@ -137,7 +141,7 @@ def _goal_achieved(goal: Goal) -> bool:
 
 
 def _habit_active(habit: Habit) -> bool:
-    return habit.is_active
+    return HABIT_LIST_VIEW.stage_of(habit) == "active"
 
 
 def _habit_on_a_streak(habit: Habit) -> bool:
@@ -149,7 +153,7 @@ def _event_scheduled(event: Event) -> bool:
 
 
 def _event_today(event: Event) -> bool:
-    return event.event_date == _today()
+    return EVENT_LIST_VIEW.count([event], "today") == 1
 
 
 def _choice_pending(choice: Choice) -> bool:
@@ -165,7 +169,7 @@ def _principle_core(principle: Principle) -> bool:
 
 
 def _principle_active(principle: Principle) -> bool:
-    return principle.is_active
+    return PRINCIPLE_LIST_VIEW.stage_of(principle) == "active"
 
 
 @dataclass(frozen=True)

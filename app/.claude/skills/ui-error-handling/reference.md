@@ -10,18 +10,20 @@
 
 **Use when:** An Activity list takes filters (status, priority, category, sort)
 
-The list names its filters on its `ActivityUIConfig` as `(name, default)` pairs. The factory
-reads each from the query string, passes them positionally to the pure `filter_fn`, re-forwards
-the non-default ones from the page shell to its content fragment, and pushes them back into the
-URL (`HX-Push-Url`) so a filtered view survives a refresh:
+The list's `ActivityUIConfig` names its `ListView` (the declaration of its groups, facets and
+sort orders, `core/utils/activity_list_views.py`) and the facets the page reads. The factory
+derives the `(name, default)` pairs from it (`list_view.page_params(*page_facets)`), reads each
+from the query string, selects with `list_view.select_page(items, params)`, re-forwards the
+non-default ones from the page shell to its content fragment, and pushes them back into the URL
+(`HX-Push-Url`) so a filtered view survives a refresh:
 
 ```python
 # adapters/inbound/goals_ui.py
 config = ActivityUIConfig(
     domain_name="goals",
-    filter_params=(("status", "active"), ("category", "all"), ("sort_by", "target_date")),
     get_all=goals_service.get_user_goals,
-    filter_fn=filter_goals,   # filter_goals(goals, status, category, sort_by)
+    list_view=GOAL_LIST_VIEW,     # groups active/completed/on_track/wobbly, default target_date order
+    page_facets=("category",),    # ?status=active&category=all&sort_by=target_date
     ...
 )
 ```
@@ -66,20 +68,24 @@ The create/edit POSTs stay in the domain's `*_ui.py` — see Example 2.
 
 The Activity lists' computation is already pure and shared:
 
-- `core/utils/entity_filters.py` — `filter_tasks`, `filter_goals`, `filter_habits`,
-  `filter_events`, `filter_choices`, `filter_principles`: filter + sort, the `filter_fn` each
-  `ActivityUIConfig` names.
+- `core/utils/activity_list_views.py` — `TASK_LIST_VIEW`, `GOAL_LIST_VIEW`, `HABIT_LIST_VIEW`,
+  `EVENT_LIST_VIEW`, `CHOICE_LIST_VIEW`, `PRINCIPLE_LIST_VIEW`: each list's groups, facets and
+  sort orders, the `list_view` each `ActivityUIConfig` names.
 - `core/utils/activity_stats.py` — `compute_task_stats`, `compute_goal_stats`, …: the typed
-  stats each domain's stats bar renders (`ui/activities/`).
+  stats each domain's stats bar renders (`ui/activities/`), counting the declared groups.
 
 ```python
-def filter_tasks(
-    tasks: list[Task],
-    status_filter: str = "active",
-    priority_filter: str = "all",
-    sort_by: str = "priority",
-) -> list[Task]:
-    """Apply filters and sorting to a task list."""
+TASK_LIST_VIEW: ListView[Task] = ListView(
+    groups={"active": _is_open, "completed": _is_completed, "closed": _is_closed, "overdue": _task_is_overdue},
+    stages=("active", "completed", "closed"),  # every task is in exactly one
+    facets={"priority": _task_has_priority, ...},
+    sorts={"priority": (get_task_urgency, False), "due_date": (..., False), ...},
+    default_group="active",
+    default_sort="priority",
+)
+
+active = TASK_LIST_VIEW.select(tasks, group="active", facets={"priority": "high"})  # rows
+count = TASK_LIST_VIEW.count(tasks, "active")                                        # a tile
 ```
 
 A "today" inside such a helper is the user's day (`today_in(current_zone())`), never the host's.
@@ -105,26 +111,28 @@ from core.ports.query_types import ListContext
 
 # In the service facade:
 async def get_filtered_context(
-    self, user_uid: UserUID, *, status_filter: str = "active", sort_by: str = "due_date",
+    self,
+    user_uid: UserUID,
+    *,
+    status_filter: str = GOAL_LIST_VIEW.default_group,
+    sort_by: str = GOAL_LIST_VIEW.default_sort,
 ) -> Result[ListContext]:
-    """Get filtered and sorted tasks with pre-filter stats in a single query."""
+    """The user's goals as the Goals list shows them, with stats over all of them."""
 
-    async def fetch_all() -> Result[list[Task]]:
+    async def fetch_all() -> Result[list[Goal]]:
         return await self.core.get_all_for_user(user_uid)
 
-    def apply_filters(all_tasks: list[Any]) -> list[Any]:
-        return apply_entity_filter(all_tasks, status_filter, _TASK_FILTER_CONFIG)
-
     return await build_filtered_context(
-        fetch_all=fetch_all,
-        compute_stats=_compute_task_stats,
-        apply_filters=apply_filters,
-        apply_sort=_apply_task_sort,  # delegates to apply_entity_sort() with _TASK_SORT_CONFIG
+        fetch_all,
+        _compute_goal_stats,
+        GOAL_LIST_VIEW,          # the declaration the Goals page reads
+        group=status_filter,
         sort_by=sort_by,
+        compute_metadata=_compute_goal_metadata,
     )
 ```
 
-**In a caller** (the daily-planning intelligence reads it — `core/services/user/intelligence/daily_planning.py`; the Activity list pages use the factory's `get_all` + `filter_fn` instead):
+**In a caller** (the daily-planning intelligence reads it — `core/services/user/intelligence/daily_planning.py`; the Activity list pages use the factory's `get_all` and select through the same `ListView`):
 ```python
 result = await tasks_service.get_filtered_context(user_uid, status_filter=status_filter, sort_by=sort_by)
 if result.is_error:
@@ -377,11 +385,11 @@ config = ActivityUIConfig(
     domain_name="tasks",
     domain_singular="task",
     page_title="Tasks",
-    filter_params=(("status", "active"), ("priority", "all"), ("sort_by", "priority")),
     get_all=tasks_service.get_user_tasks,
     get_owned=tasks_service.verify_ownership,
     backend=connection_fetch_backend,
-    filter_fn=filter_tasks,
+    list_view=TASK_LIST_VIEW,
+    page_facets=("priority",),
     link_label=NeoLabel.TASK,
     filter_config=FILTER_CONFIGS["tasks"],
     list_component=TaskList,
@@ -532,16 +540,18 @@ async def get_filtered_tasks(...) -> Result[tuple[list, dict]]:
 
 **Correct approach — split the I/O from the computation:**
 ```python
-# ✅ DO THIS — the service fetches; pure functions filter, sort and count
+# ✅ DO THIS — the service fetches; pure functions select, sort and count
 result = await tasks_service.get_user_tasks(user_uid)        # I/O, Result[list[Task]]
 if result.is_error:
     return Div(render_error_banner(result.expect_error().display_message), id="tasks-content")
 all_tasks = result.value
-filtered = filter_tasks(all_tasks, status_filter, priority_filter, sort_by)   # pure
+filtered = TASK_LIST_VIEW.select(                                             # pure
+    all_tasks, group=status_filter, sort_by=sort_by, facets={"priority": priority_filter}
+)
 stats = compute_task_stats(all_tasks)                                         # pure
 ```
 
-For the Activity lists this split is already the factory's (`get_all` + `filter_fn` + the stats
+For the Activity lists this split is already the factory's (`get_all` + `list_view` + the stats
 bar); a service that needs all three in one call uses `build_filtered_context()`
 (`core/services/filtered_context.py`, Pattern 4).
 

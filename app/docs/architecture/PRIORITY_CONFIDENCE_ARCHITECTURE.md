@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-27
+updated: 2026-12-13
 ---
 
 # Priority & Confidence Architecture
@@ -148,7 +148,7 @@ rank by it — every one of them through the enum's own methods, never a hand-wr
 |---------|------|
 | Calendar optimization (`calendar_optimization_service.py`, `_strategies.py`) | HIGH tasks add intrinsic load and join the peak-energy bucket, ordered by `priority_sort_order` (a mastery task with no priority last) |
 | Search scoring (`core/models/search/scoring.py`) | `score_priority_level` → HIGH 1.0 / MEDIUM 0.5 / LOW 0.25 |
-| List sorts — the Activity list pages (`core/utils/entity_filters.py`) and the facades' `get_filtered_context` (`core/services/{tasks,goals,choices}_service.py`) | `priority_sort_order`: HIGH, MEDIUM, LOW, then no priority. The task page's priority sort is `get_task_urgency` (below); goals and choices keep their listed order within a priority. The view vocabulary IS the enum's three values (the day view orders by date, not priority — every priority renders there) |
+| List sorts — the Activity lists' declarations (`core/utils/activity_list_views.py`), read by the list pages and by the facades' `get_filtered_context` alike | `priority_sort_order`: HIGH, MEDIUM, LOW, then no priority. The task page's priority sort is `get_task_urgency` (below); goals and choices keep their listed order within a priority. The view vocabulary IS the enum's three values (the day view orders by date, not priority — every priority renders there) |
 | Goal scheduling (`goals_scheduling_service.py`) | priority weight in the goal score; the HIGH-count recommendation is advisory |
 | Next critical tasks and the task page's priority sort (`get_task_urgency`, `core/models/task/task.py`) | `priority_sort_order`: HIGH, MEDIUM, LOW, then a task with no priority; the earlier due date breaks a tie, no due date last |
 

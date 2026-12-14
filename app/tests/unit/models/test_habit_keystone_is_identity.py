@@ -13,8 +13,8 @@ from dataclasses import fields
 from core.models.enums.entity_enums import EntityStatus
 from core.models.habit.habit import Habit
 from core.models.habit.habit_dto import HabitDTO
+from core.utils.activity_list_views import HABIT_LIST_VIEW
 from core.utils.activity_stats import compute_habit_stats
-from core.utils.entity_filters import filter_habits
 
 
 def _habit(uid: str, *, identity: bool, streak: int = 0) -> Habit:
@@ -41,7 +41,7 @@ def test_habit_has_no_consistency_score_or_keystone_alias() -> None:
 def test_keystone_filter_is_the_identity_habits() -> None:
     habits = [_habit("h_identity", identity=True), _habit("h_plain", identity=False, streak=40)]
 
-    keystone = filter_habits(habits, status_filter="keystone")
+    keystone = HABIT_LIST_VIEW.select(habits, group="keystone")
 
     assert [h.uid for h in keystone] == ["h_identity"]
 

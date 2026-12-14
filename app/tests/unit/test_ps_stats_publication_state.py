@@ -11,8 +11,7 @@ from ``status`` is zero over any corpus. ``archived`` stays a lifecycle question
 from core.models.enums import EntityStatus
 from core.models.enums.curriculum_enums import PublicationState
 from core.models.pathways.path_step import PathStep
-from core.services.ps_service import _PS_FILTER_CONFIG, _compute_ps_stats
-from core.utils.list_helpers import apply_entity_filter
+from core.services.ps_service import _PS_LIST_VIEW, _compute_ps_stats
 
 
 def _steps() -> list[PathStep]:
@@ -42,9 +41,9 @@ def test_published_and_draft_count_publication_state() -> None:
 def test_the_filters_read_the_same_field() -> None:
     steps = _steps()
 
-    published = apply_entity_filter(steps, "published", _PS_FILTER_CONFIG)
-    drafts = apply_entity_filter(steps, "draft", _PS_FILTER_CONFIG)
-    archived = apply_entity_filter(steps, "archived", _PS_FILTER_CONFIG)
+    published = _PS_LIST_VIEW.members(steps, "published")
+    drafts = _PS_LIST_VIEW.members(steps, "draft")
+    archived = _PS_LIST_VIEW.members(steps, "archived")
 
     assert len(published) == 27
     assert {s.uid for s in drafts} == {f"ps.test.draft-{i}" for i in range(3)}

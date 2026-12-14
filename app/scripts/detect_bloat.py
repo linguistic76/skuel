@@ -398,12 +398,13 @@ _ASKESIS_HUB_DOOR = PlannedEntry(
 )
 _ZOOM_LENS_FILTER_HALF = PlannedEntry(
     Readiness.DELAYED,
-    "the zoom lens's filter / sort / metadata half: the apply_filters, apply_sort and "
-    "compute_metadata parameters the eight get_filtered_context facades pass. The one "
+    "the zoom lens's select / sort / metadata half: the group, sort_by, facets and "
+    "compute_metadata arguments the eight get_filtered_context facades pass. The one "
     "caller (daily_planning) passes status_filter='all', never sort_by, and reads stats "
     "only — the stats half is live; the rest is the typed, vetted per-domain read an "
-    "Askesis tool-selection entry would call ('my overdue tasks by due date'); ruled "
-    "keep, 2026-10-08",
+    "Askesis tool-selection entry would call ('my overdue tasks by due date'), answered "
+    "in the list page's own words (the six Activity facades select through the "
+    "ListView the page reads, core/utils/activity_list_views.py); ruled keep, 2026-10-08",
     since=date(2026, 10, 8),
     blocked_by="Askesis Intelligence Doors — the Hub Methods' Second Door",
 )

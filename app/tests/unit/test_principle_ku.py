@@ -24,7 +24,6 @@ def _make_principle(**overrides) -> Principle:
         "uid": "principle_test_abc123",
         "user_uid": "user_test",
         "title": "Test Principle",
-        "is_active": True,
         "current_alignment": AlignmentLevel.ALIGNED,
         "strength": PrincipleStrength.MODERATE,
         "adopted_date": today_in(current_zone()) - timedelta(days=60),
@@ -35,15 +34,11 @@ def _make_principle(**overrides) -> Principle:
 
 
 # =========================================================================
-# DORMANT / INACTIVE — should never need review
+# DORMANT (archived or paused) — should never need review
 # =========================================================================
 
 
 class TestDormantPrinciples:
-    def test_inactive_principle_no_review(self):
-        p = _make_principle(is_active=False)
-        assert p.needs_review() is False
-
     def test_archived_principle_no_review(self):
         p = _make_principle(status=EntityStatus.ARCHIVED)
         assert p.needs_review() is False
@@ -262,10 +257,6 @@ class TestHappyPath:
 
 
 class TestDaysUntilReview:
-    def test_inactive_returns_none(self):
-        p = _make_principle(is_active=False)
-        assert p.days_until_review_needed() is None
-
     def test_archived_returns_none(self):
         p = _make_principle(status=EntityStatus.ARCHIVED)
         assert p.days_until_review_needed() is None

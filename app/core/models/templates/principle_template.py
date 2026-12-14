@@ -9,7 +9,7 @@ owning PS is engaged.
 PrincipleTemplate is Layer 0 in spawn order — no cross-template references.
 
 Excludes per-user state (current_alignment, alignment_history, last_review_date,
-adopted_date, is_active) since those track student adoption of the principle
+adopted_date) since those track student adoption of the principle
 and are populated on the spawned Principle, not authored on the template.
 """
 

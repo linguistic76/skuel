@@ -27,7 +27,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 | `get_all_for_user()` | I | I | I | I | I | I | I | I | I |
 | `get_by_category()` | I | I | I | I | I | O | I | I | I |
 | `get_by_relationship()`† | I | I | I | I | I | I | I | I | I |
-| `get_by_status()`† | I | I | I | I | I | O | I | I | I |
+| `get_by_status()`† | I | I | I | I | I | I | I | I | I |
 | `graph_aware_faceted_search()` | I | I | I | I | I | I | I | I | I |
 | `list_all_categories()` | I | I | I | I | I | I | I | I | I |
 | `list_recent_for_user()`† | I | I | I | I | I | I | I | I | I |
@@ -260,9 +260,8 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 
 | Method | Signature | Summary |
 |--------|-----------|---------|
-| `get_active` | `(user_uid: UserUID, limit: int = 100) -> Result[list[Principle]]` | Get all active principles for a user. |
+| `get_active` | `(user_uid: UserUID, limit: int = 100) -> Result[list[Principle]]` | The user's active principles — a status that is not terminal — core first. |
 | `get_by_category` | `(category: PrincipleCategory \| str, user_uid: UserUID \| None = None, limit: int = 100) -> Result[list[Principle]]` | Get principles in a specific category. |
-| `get_by_status` | `(status: EntityStatus \| str, limit: int = 100, user_uid: UserUID \| None = None) -> Result[list[Principle]]` | Filter principles by active/inactive status. |
 | `get_for_goal` | `(goal_uid: str, limit: int = 10, user_uid: UserUID \| None = None) -> Result[list[Principle]]` | Get the principles that support a goal, whichever page made the link. |
 | `get_needing_review` | `(user_uid: UserUID \| None = None, days_threshold: int = 90, limit: int = 20) -> Result[list[Principle]]` | Get principles that need alignment review. |
 | `get_overdue` | `(user_uid: UserUID \| None = None, limit: int = 100) -> Result[list[Principle]]` | Get principles past their 90-day review threshold. |

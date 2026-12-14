@@ -114,11 +114,11 @@ result = await tasks_service.create_task_with_context(request, user_context)
 
 **Problem**: Intelligence services need a per-domain view (fetch → stats → filter → sort) without knowing each domain's internals.
 
-**Solution**: Eight facades (the 6 Activity facades plus `PsService` and `LpService`) expose `get_filtered_context()` returning `Result[ListContext]`, satisfying the `FilteredContextProvider` protocol. `KuService` and `ExerciseService` have none. Everything after `user_uid` is taken by keyword. A shared skeleton (`build_filtered_context()`) enforces the pattern; domains provide callables for their stats, filters, and sort logic.
+**Solution**: Eight facades (the 6 Activity facades plus `PsService` and `LpService`) expose `get_filtered_context()` returning `Result[ListContext]`, satisfying the `FilteredContextProvider` protocol. `KuService` and `ExerciseService` have none. Everything after `user_uid` is taken by keyword. A shared skeleton (`build_filtered_context()`) enforces the pattern; a domain provides its stats callable and its `ListView` — the declaration of its groups, facets and sort orders.
 
 **One consumer**: `DailyPlanningMixin._query_domain_stats()` (`core/services/user/intelligence/daily_planning.py`), which calls it with `status_filter="all"` for the 6 Activity domains and feeds `_generate_domain_health_warnings()` (aggregate health + cross-domain balance). It returns `None` on a failed read, which its caller treats as "stats unavailable", not zero. The providers reach it as the `filtered_providers` dict built by `_filtered_context_providers()` in `services_bootstrap/_intelligence_hub.py`, which reads two typed sets, so mypy holds every facade it registers to the protocol. UserContext is the broad snapshot (the MEGA-QUERY); `get_filtered_context()` is the per-domain zoom lens.
 
-**The Activity list pages do not use it.** `activity_ui_factory.py` fetches with the config's `get_all` (e.g. `goals_service.get_user_goals`) and filters with its `filter_fn` (`core/utils/entity_filters.py`: `filter_tasks` … `filter_principles`) — see [Route file convention](#route-file-convention) below.
+**The Activity list pages do not call it, and answer in the same words.** `activity_ui_factory.py` fetches with the config's `get_all` (e.g. `goals_service.get_user_goals`) and selects through the config's `list_view` — the same `ListView` (`core/utils/activity_list_views.py`: `TASK_LIST_VIEW` … `PRINCIPLE_LIST_VIEW`) the facade passes to the skeleton and the stat tiles count. "Active", asked of the page, the tile or the facade, is one set — see [Route file convention](#route-file-convention) below.
 
 ```python
 from core.ports.filtered_context_protocols import FilteredContextProvider
@@ -137,13 +137,30 @@ stats = result.value["stats"]
 | Service | Signature |
 |---------|-----------|
 | `HabitsService` | `get_filtered_context(user_uid, *, status_filter="active", sort_by="streak")` |
-| `TasksService` | `get_filtered_context(user_uid, *, project=None, assignee=None, due_filter=None, status_filter="active", sort_by="due_date")` |
+| `TasksService` | `get_filtered_context(user_uid, *, project=None, assignee=None, due_filter=None, status_filter="active", sort_by="priority")` |
 | `GoalsService` | `get_filtered_context(user_uid, *, status_filter="active", sort_by="target_date")` |
-| `EventsService` | `get_filtered_context(user_uid, *, status_filter="scheduled", sort_by="start_time")` |
+| `EventsService` | `get_filtered_context(user_uid, *, status_filter="upcoming", sort_by="date")` |
 | `ChoicesService` | `get_filtered_context(user_uid, *, status_filter="pending", sort_by="deadline")` |
-| `PrinciplesService` | `get_filtered_context(user_uid, *, category_filter="all", strength_filter="all", sort_by="strength", status_filter="all")` |
+| `PrinciplesService` | `get_filtered_context(user_uid, *, category_filter=None, strength_filter=None, sort_by="strength", status_filter="active")` |
 
-**Pending and decided are Choice predicates, not statuses.** A Choice's legal statuses are `draft`, `active`, `completed` and `archived`. `Choice.is_decided()` (a `decided_at`, or COMPLETED) and `Choice.is_pending()` (not decided and not ARCHIVED) are the one definition; `_CHOICE_FILTER_CONFIG`, `compute_choice_stats`, the list page's `filter_choices` and `ChoiceStatsBar` all call them, and their one Cypher spelling (`build_choice_pending_predicate` / `build_choice_decided_predicate`, `adapters/persistence/neo4j/query/cypher/choice_fragments.py`) is composed by `ChoicesBackend`'s stats and list reads and by UserContext's `pending_choice_uids`. An archived choice that was never decided is neither.
+The defaults are written as `{DOMAIN}_LIST_VIEW.default_group` / `.default_sort` — the list page's own. `status_filter` names a group of the declaration (`"all"` is every item); a word naming no group narrows nothing, and an unknown `sort_by` is the default order. A facet value of `None` is no filter; `"all"` means "every value" only in a page's query string (`select_page`) — through the facade it is a value like any other.
+
+**What each group holds** (the declaration is the authority; `tests/unit/utils/test_activity_list_views.py` holds it):
+
+| Domain | Groups | Facets | Orders |
+|--------|--------|--------|--------|
+| Tasks | `active`, `completed`, `closed`, `overdue` (`Task.is_overdue()`: past due and not in a terminal status) | `priority`, `project`, `assignee`, `due` (today / tomorrow / week / overdue) | `priority`, `due_date`, `title`, `updated`, `created`, `project` |
+| Goals | `active`, `completed`, `closed` (`Goal.is_set_aside`), `on_track`, `wobbly` (the two divide the goals under `active`; a goal past its target date is wobbly whatever its progress) | `category` | `target_date`, `priority`, `progress`, `title`, `created` |
+| Habits | `active`, `completed`, `closed`, `paused`, `keystone` (`is_identity_habit`) | `category` | `streak`, `name`, `created`, `frequency` |
+| Events | `upcoming` (`is_upcoming()`: dated today or later, neither completed nor cancelled), `today` (dated today and not cancelled), `active`, `completed`, `closed`, `scheduled` | — | `date`, `title`, `created`, `start_time` |
+| Choices | `pending`, `decided`, `closed` (neither: archived before it was decided) | — | `deadline`, `priority`, `title`, `created` |
+| Principles | `active` (paused included), `closed` (archived) | `category`, `strength` | `strength`, `name`, `created` |
+
+**One rule divides every list** (the declaration's `stages`; `ListView.stage_of` raises on an item outside it): `active` is a status that is not terminal (`EntityStatus.is_terminal()`), `completed` is COMPLETED, `closed` is the rest of the terminal statuses (`EntityStatus.is_closed()`: cancelled, failed, archived). Every item is under exactly one of the three tabs; a paused or postponed item stays under Active, wearing its status badge. Principles have no completed status, so two stages; Choices use their own words (`pending`, `decided`, `closed`). The other groups are views across the stages. The six `get_stats_for_user` counts read the same rule in Cypher, and the user context's `today_event_uids` leaves out a cancelled event as the Today tab does; its `upcoming_event_uids` is calendar coverage (every event dated today or later, whatever its status), which the habit scheduler reads.
+
+**Listed as active is not the same as acted on today.** The user context's `active_task_uids` / `active_habit_uids` / `active_goal_uids` / `core_principle_uids` feed the daily plan and leave out what is on hold (a paused habit, a postponed task); `Habit.should_do_today` gates on ACTIVE.
+
+**Pending and decided are Choice predicates, not statuses.** A Choice's legal statuses are `draft`, `active`, `completed` and `archived`. `Choice.is_decided()` (a `decided_at`, or COMPLETED) and `Choice.is_pending()` (not decided and not ARCHIVED) are the one definition; `CHOICE_LIST_VIEW`'s two groups call them — and through it the list page, `compute_choice_stats`, `ChoiceStatsBar` and the facade — and their one Cypher spelling (`build_choice_pending_predicate` / `build_choice_decided_predicate`, `adapters/persistence/neo4j/query/cypher/choice_fragments.py`) is composed by `ChoicesBackend`'s stats and list reads and by UserContext's `pending_choice_uids`. An archived choice that was never decided is neither: it is the list's `closed` group.
 
 **Method signatures (Curriculum — 2):**
 
@@ -154,11 +171,11 @@ stats = result.value["stats"]
 
 **Shared skeleton** (`core/services/filtered_context.py`):
 
-Each facade calls `build_filtered_context()` with domain-specific callables:
+Each facade calls `build_filtered_context(fetch_all, compute_stats, view, group=, sort_by=, facets=, compute_metadata=)`:
 1. `fetch_all` — async callable returning all entities (one query)
-2. `compute_stats` — stats from the full set (pre-filter)
-3. `apply_filters` — domain-specific status/secondary filters (captures params via closure)
-4. `apply_sort` — domain-specific sort, with `sort_by`
+2. `compute_stats` — stats from the full set (pre-selection)
+3. `view` — the domain's `ListView`; the skeleton selects with `view.select(items, group=..., sort_by=..., facets=...)`
+4. `facets` — the domain's narrowing parameters by declared name (Tasks: `project`, `assignee`, `due`; Principles: `category`, `strength`); a facet with no value narrows nothing
 5. `compute_metadata` — optional domain-specific extras (Tasks: project/assignee lists)
 
 **`FilteredContextProvider` protocol** (`core/ports/filtered_context_protocols.py`):
@@ -172,28 +189,19 @@ Common params: `user_uid`, `status_filter`, `sort_by`. Concrete facades add doma
 **Consuming a `ListContext`:** `ctx["entities"]` and `ctx["stats"]` are always present; `metadata` is optional (the TypedDict is `total=False` and `build_filtered_context()` only sets it when a `compute_metadata` callable is passed), so read it as `ctx.get("metadata", {})`. `entities` is typed `list[Any]`, so annotate at the call site to narrow: `tasks: list[Task] = ctx["entities"]`.
 
 **Module-level helpers** (Python-side):
-- `compute_{domain}_stats(entities)` — the 6 Activity Domain stat functions live in `core/utils/activity_stats.py`, each returning a frozen dataclass (e.g. `TaskStats`, `GoalStats`). Facade-level `_compute_{domain}_stats()` wrappers project these into `dict[str, int | float]` for the `ListContext` contract. PS, LP and Exercise keep their stats function in their facade file.
-- `_{DOMAIN}_FILTER_CONFIG: FilterConfig` — declarative status-filter predicates used in `get_filtered_context()`: Tasks, Goals, Habits, Events, Choices and PS. Principles uses the multi-dimensional `_apply_principle_filters` instead; LP and Exercise have none. Distinct from the UI-layer `FILTER_CONFIGS` dict in `ui/activities/filter_bar.py`, which drives filter-bar rendering.
-- `_{DOMAIN}_SORT_CONFIG: SortConfig` — declarative sort key dict (all 9 providers)
-- `_apply_{domain}_sort(entities, sort_by)` — thin wrapper calling `apply_entity_sort()` with the domain's `SortConfig`
-- `_apply_task_secondary_filters(tasks, project, assignee, due_filter)` — Tasks only
-- `_apply_principle_filters(principles, category_filter, strength_filter, status_filter)` — Principles only
+- `compute_{domain}_stats(entities)` — the 6 Activity Domain stat functions live in `core/utils/activity_stats.py`, each returning a frozen dataclass (e.g. `TaskStats`, `GoalStats`). Facade-level `_compute_{domain}_stats()` wrappers project these into `dict[str, int | float]` for the `ListContext` contract. PS and LP keep their stats function in their facade file. The Activity stat functions count the declared groups (`TASK_LIST_VIEW.count(tasks, "active")`), so a tile and the tab it links to cannot disagree — `tests/unit/ui/test_activity_tiles_count_their_tabs.py`.
+- `{DOMAIN}_LIST_VIEW: ListView[Model]` — `core/utils/activity_list_views.py`, one per Activity Domain: `groups` (name → predicate), `facets` (name → `(item, value) -> bool`), `sorts` (name → `(key, reverse)`), `default_group`, `default_sort`. `ListView` itself is `core/utils/list_view.py`: `members` / `count` / `count_facet` for words named in code (an undeclared word is a `KeyError`), `select` / `narrow` / `sort` / `select_page` for words that arrive with a request. PS and LP declare a private `_PS_LIST_VIEW` / `_LP_LIST_VIEW` in their facade file. Distinct from the UI-layer `FILTER_CONFIGS` dict in `ui/activities/filter_bar.py`, which drives filter-bar rendering and takes its defaults from the declaration.
 - `_compute_task_metadata(all_tasks)` — Tasks: project/assignee lists
 - `_compute_principle_metadata(_all)` — Principles: categories from `PrincipleCategory` enum
 - `_compute_goal_metadata(_all)` — Goals: categories from `_GOAL_CATEGORIES` constant
 - `_compute_habit_metadata(_all)` — Habits: categories from `HabitCategory` enum
 
-**Shared generics** (`core/utils/list_helpers.py`):
-- `apply_entity_sort(entities, sort_by, config, default)` — config-driven sort
-- `apply_entity_filter(entities, filter_value, config)` — config-driven filter
-- `SortConfig`, `FilterConfig` — type aliases for declarative config dicts
-
-**Tests:** `tests/unit/services/activity/test_activity_query_helpers.py` covers the Python-side helpers (sort, task secondary filters, principle filters).
+**Tests:** `tests/unit/utils/test_list_view.py` (the generic), `tests/unit/utils/test_activity_list_views.py` (groups, facets, orders), `tests/unit/services/activity/test_filtered_context_reads_the_list_view.py` (each facade answers in the page's words), `tests/unit/ui/test_activity_tiles_count_their_tabs.py` (tile = tab; the filter bar offers only declared words).
 
 ### Route file convention
 
 The six `adapters/inbound/{domain}_ui.py` files:
-- **List + detail:** build an `ActivityUIConfig` and call `create_activity_ui_routes(rt, config)`. The factory reads the query string by `filter_params` (ordered `(name, default)` pairs), fetches with `get_all(user_uid)`, filters with `filter_fn(items, *param_values)` from `core/utils/entity_filters.py`, and renders the filter bar from `FILTER_CONFIGS[domain]` (`ui/activities/filter_bar.py`). `list_categories` (Goals, Habits, Principles) merges the user's own categories into the filter bar.
+- **List + detail:** build an `ActivityUIConfig` and call `create_activity_ui_routes(rt, config)`. The config names the domain's `list_view` (its `ListView` from `core/utils/activity_list_views.py`) and `page_facets` (the facets the page's filter bar reads: Tasks `priority`; Goals and Habits `category`; Principles `category`, `strength`). The factory reads the query string by `list_view.page_params(*page_facets)` (`status`, the facets, `sort_by`, each with its default), fetches with `get_all(user_uid)`, selects with `list_view.select_page(items, params)`, and renders the filter bar from `FILTER_CONFIGS[domain]` (`ui/activities/filter_bar.py`). `list_categories` (Goals, Habits, Principles) merges the user's own categories into the filter bar.
 - **Create/edit forms:** `POST /{domain}/create` and `POST /{domain}/edit?uid=` parse with `parse_form_body(request, {Domain}CreateRequest | {Domain}UpdateRequest)` (`adapters/inbound/form_helpers.py`), so Pydantic validates the form. A validation failure re-renders the form with `render_error_banner(err.display_message)`. The edit handler checks ownership with `verify_ownership` first, then writes `parsed.value.to_intent()` through the facade's `update_{domain}`.
 - **Forms** live in `ui/activities/{domain}_form.py` (`render_activity_form`).
 

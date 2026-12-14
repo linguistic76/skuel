@@ -1,7 +1,7 @@
 ---
 title: Events Domain
 created: 2025-12-04
-updated: 2026-11-29
+updated: 2026-12-14
 status: current
 category: domains
 tags: [events, scheduling-domain, integration-domain, domain]
@@ -169,8 +169,8 @@ On CREATE, `reinforces_habit_uid` is the edge's INPUT: it rides on the `Event`, 
 
 ## MEGA-QUERY Sections
 
-- `upcoming_event_uids` - Upcoming event UIDs
-- `today_event_uids` - Events scheduled for today
+- `upcoming_event_uids` - Calendar coverage: every event dated today or later, whatever its status (a reader that needs "still to happen" checks the status)
+- `today_event_uids` - Events dated today, completed or not, without the cancelled (the Events list's Today tab)
 - `entities_rich["events"]` - Full event data with graph context
 
 ## Scoring Weights

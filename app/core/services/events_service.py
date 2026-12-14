@@ -67,18 +67,10 @@ from core.services.mixins.link_edge_guard import (
 
 # Unified relationship service
 from core.services.relationships import UnifiedRelationshipService
+from core.utils.activity_list_views import EVENT_LIST_VIEW
 from core.utils.activity_stats import compute_event_stats
-from core.utils.list_helpers import (
-    FilterConfig,
-    SortConfig,
-    apply_entity_filter,
-    apply_entity_sort,
-    get_event_sort_datetime,
-)
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
-from core.utils.sort_functions import get_created_at_attr, get_title_lower
-from core.utils.type_converters import get_enum_attr_str
 
 if TYPE_CHECKING:
     from core.ports.domain_protocols import EventsOperations
@@ -91,12 +83,7 @@ if TYPE_CHECKING:
     from core.services.user import UserContext
 
 
-def _get_event_status_value(event: Any) -> str:
-    """Get status value (handles both enum and string)."""
-    return get_enum_attr_str(event, "status", "scheduled")
-
-
-def _compute_event_stats(all_events: list[Any]) -> dict[str, int | float]:
+def _compute_event_stats(all_events: list[Event]) -> dict[str, int | float]:
     """Dict projection of EventStats for the cross-domain ListContext contract."""
     s = compute_event_stats(all_events)
     return {
@@ -105,39 +92,6 @@ def _compute_event_stats(all_events: list[Any]) -> dict[str, int | float]:
         "scheduled": s.scheduled,
         "today": s.today,
     }
-
-
-def _is_event_scheduled(e: Any) -> bool:
-    """Filter predicate: event is scheduled."""
-    return _get_event_status_value(e) == "scheduled"
-
-
-def _is_event_completed(e: Any) -> bool:
-    """Filter predicate: event is completed."""
-    return _get_event_status_value(e) == EntityStatus.COMPLETED
-
-
-def _is_event_cancelled(e: Any) -> bool:
-    """Filter predicate: event is cancelled."""
-    return _get_event_status_value(e) == EntityStatus.CANCELLED
-
-
-_EVENT_FILTER_CONFIG: FilterConfig = {
-    "scheduled": _is_event_scheduled,
-    "completed": _is_event_completed,
-    "cancelled": _is_event_cancelled,
-}
-
-_EVENT_SORT_CONFIG: SortConfig = {
-    "start_time": (get_event_sort_datetime, False),
-    "title": (get_title_lower, False),
-    "created_at": (get_created_at_attr, True),
-}
-
-
-def _apply_event_sort(events: list[Any], sort_by: str = "start_time") -> list[Any]:
-    """Sort events using declarative config."""
-    return apply_entity_sort(events, sort_by, _EVENT_SORT_CONFIG, "start_time")
 
 
 class EventsService(
@@ -739,21 +693,19 @@ class EventsService(
         self,
         user_uid: UserUID,
         *,
-        status_filter: str = "scheduled",
-        sort_by: str = "start_time",
+        status_filter: str = EVENT_LIST_VIEW.default_group,
+        sort_by: str = EVENT_LIST_VIEW.default_sort,
     ) -> Result[ListContext]:
-        """Get filtered and sorted events with pre-filter stats in a single query."""
+        """Events as the event list page groups, narrows and orders them
+        (``EVENT_LIST_VIEW``), with pre-filter stats, in a single read."""
 
-        async def fetch_all() -> Result[list[Any]]:
+        async def fetch_all() -> Result[list[Event]]:
             return await self.core.get_all_for_user(user_uid)
 
-        def apply_filters(all_events: list[Any]) -> list[Any]:
-            return apply_entity_filter(all_events, status_filter, _EVENT_FILTER_CONFIG)
-
         return await build_filtered_context(
-            fetch_all=fetch_all,
-            compute_stats=_compute_event_stats,
-            apply_filters=apply_filters,
-            apply_sort=_apply_event_sort,
+            fetch_all,
+            _compute_event_stats,
+            EVENT_LIST_VIEW,
+            group=status_filter,
             sort_by=sort_by,
         )

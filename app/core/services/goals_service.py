@@ -26,7 +26,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from core.events import GoalHabitsChanged, publish_event
-from core.models.enums import EntityStatus, Priority, priority_sort_order
+from core.models.enums import EntityStatus, Priority
 from core.models.enums.goal_enums import GoalTimeframe, GoalType, HabitEssentiality
 from core.models.goal.goal import Goal
 from core.models.goal.goal_dto import GoalDTO
@@ -62,12 +62,10 @@ from core.services.mixins.link_edge_guard import (
 
 # Unified relationship service
 from core.services.relationships import UnifiedRelationshipService
+from core.utils.activity_list_views import GOAL_LIST_VIEW
 from core.utils.activity_stats import compute_goal_stats
-from core.utils.list_helpers import FilterConfig, SortConfig, apply_entity_filter, apply_entity_sort
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
-from core.utils.sort_functions import get_created_at_attr
-from core.utils.type_converters import get_enum_attr_str
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -96,26 +94,6 @@ if TYPE_CHECKING:
     from core.services.user.unified_user_context import RichUserContext
 
 
-def _get_goal_status_str(goal: Any) -> str:
-    """Extract status as lowercase string, handling both enum and string."""
-    return get_enum_attr_str(goal, "status", "active")
-
-
-def _get_goal_target_date(goal: Any) -> date:
-    """Extract target_date as date object, handling both date and string."""
-    target = getattr(goal, "target_date", None)
-    if target is None:
-        return date.max
-    if isinstance(target, date):
-        return target
-    if isinstance(target, str):
-        try:
-            return date.fromisoformat(target)
-        except ValueError:
-            pass
-    return date.max
-
-
 # Goal categories — the knowledge categorization subset of Domain enum.
 _GOAL_CATEGORIES: list[str] = [
     "business",
@@ -129,63 +107,15 @@ _GOAL_CATEGORIES: list[str] = [
 ]
 
 
-def _compute_goal_metadata(_all_goals: list[Any]) -> dict[str, Any]:
+def _compute_goal_metadata(_all_goals: list[Goal]) -> dict[str, Any]:
     """Compute goal metadata — categories for UI dropdowns."""
     return {"categories": _GOAL_CATEGORIES}
 
 
-def _compute_goal_stats(all_goals: list[Any]) -> dict[str, int | float]:
+def _compute_goal_stats(all_goals: list[Goal]) -> dict[str, int | float]:
     """Dict projection of GoalStats for the cross-domain ListContext contract."""
     s = compute_goal_stats(all_goals)
     return {"total": s.total, "active": s.active, "completed": s.completed}
-
-
-def _is_goal_active(g: Any) -> bool:
-    """Filter predicate: goal is not in a terminal state."""
-    return _get_goal_status_str(g) not in (
-        EntityStatus.COMPLETED,
-        EntityStatus.CANCELLED,
-        EntityStatus.ARCHIVED,
-    )
-
-
-def _is_goal_completed(g: Any) -> bool:
-    """Filter predicate: goal is completed."""
-    return _get_goal_status_str(g) == EntityStatus.COMPLETED
-
-
-_GOAL_FILTER_CONFIG: FilterConfig = {
-    "active": _is_goal_active,
-    "completed": _is_goal_completed,
-}
-
-
-def _get_goal_priority_order(goal: Goal) -> int:
-    """Sort key for priority: HIGH, MEDIUM, LOW, then a goal with no priority."""
-    return priority_sort_order(goal.priority)
-
-
-def _get_goal_progress(goal: Goal) -> float:
-    """Sort key for progress — the 0.0-1.0 scale, not the raw measurement.
-
-    Sorting on ``current_value`` would rank goals by their domain-unit magnitude
-    (100 miles above 8 books), which is not an ordering. Mirrors
-    ``entity_filters._goal_sort_by_progress``, the UI-side sort of the same list.
-    """
-    return goal.calculate_progress()
-
-
-_GOAL_SORT_CONFIG: SortConfig = {
-    "target_date": (_get_goal_target_date, False),
-    "priority": (_get_goal_priority_order, False),
-    "progress": (_get_goal_progress, True),
-    "created_at": (get_created_at_attr, True),
-}
-
-
-def _apply_goal_sort(goals: list[Any], sort_by: str = "target_date") -> list[Any]:
-    """Sort goals using declarative config."""
-    return apply_entity_sort(goals, sort_by, _GOAL_SORT_CONFIG, "target_date")
 
 
 def _habit_link_properties(essentiality: HabitEssentiality) -> Neo4jProperties:
@@ -905,22 +835,20 @@ class GoalsService(
         self,
         user_uid: UserUID,
         *,
-        status_filter: str = "active",
-        sort_by: str = "target_date",
+        status_filter: str = GOAL_LIST_VIEW.default_group,
+        sort_by: str = GOAL_LIST_VIEW.default_sort,
     ) -> Result[ListContext]:
-        """Get filtered and sorted goals with pre-filter stats in a single query."""
+        """Goals as the goal list page groups, narrows and orders them
+        (``GOAL_LIST_VIEW``), with pre-filter stats, in a single read."""
 
-        async def fetch_all() -> Result[list[Any]]:
+        async def fetch_all() -> Result[list[Goal]]:
             return await self.core.get_all_for_user(user_uid)
 
-        def apply_filters(all_goals: list[Any]) -> list[Any]:
-            return apply_entity_filter(all_goals, status_filter, _GOAL_FILTER_CONFIG)
-
         return await build_filtered_context(
-            fetch_all=fetch_all,
-            compute_stats=_compute_goal_stats,
-            apply_filters=apply_filters,
-            apply_sort=_apply_goal_sort,
+            fetch_all,
+            _compute_goal_stats,
+            GOAL_LIST_VIEW,
+            group=status_filter,
             sort_by=sort_by,
             compute_metadata=_compute_goal_metadata,
         )

@@ -41,7 +41,7 @@ from core.models.goal.goal_habit_link import GoalHabitLink
 from core.models.habit.habit import Habit
 from core.models.habit.learning_state import HABIT_LEARNING_PROPERTIES
 from core.models.principle.choice_outcomes import PrincipleChoiceOutcomes
-from core.models.principle.principle import Principle
+from core.models.principle.principle import DORMANT_STATUSES, Principle
 from core.models.relationship_names import RelationshipName
 from core.models.task.task import Task
 from core.models.type_hints import Neo4jProperties, UserUID
@@ -81,6 +81,14 @@ if TYPE_CHECKING:
         PrinciplesOperations,
         TasksOperations,
     )
+
+
+#: ``EntityStatus.is_terminal`` as query parameters: what an "active" read leaves out.
+#: A read that leaves a status set out compares ``coalesce(n.status, '')``: a node
+#: storing no status reads as its type's default, which is never one of these.
+_TERMINAL_STATUSES = sorted(EntityStatus.terminal_values())
+#: ``Principle.is_dormant`` as query parameters: what a review read leaves out.
+_PRINCIPLE_DORMANT_STATUSES = sorted(status.value for status in DORMANT_STATUSES)
 
 
 async def _count_user_stats(
@@ -323,15 +331,16 @@ class HabitsBackend(_HierarchyMixin, UniversalNeo4jBackend[Habit]):
         return Result.ok([record["h"] for record in result.value])
 
     async def get_stats_for_user(self, user_uid: UserUID) -> Result[HabitStats]:
-        """Count habit stats: total, active, streaks."""
+        """Count habit stats: total, active (a status that is not terminal), streaks."""
         result = await _count_user_stats(
             self,
             user_uid,
             EntityType.HABIT.value,
             {
-                "active": f"n.status = '{EntityStatus.ACTIVE.value}'",
+                "active": "NOT coalesce(n.status, '') IN $terminal_statuses",
                 "streaks": "n.current_streak > 0",
             },
+            extra_params={"terminal_statuses": _TERMINAL_STATUSES},
         )
         if result.is_error:
             return Result.fail(result)
@@ -721,15 +730,16 @@ class GoalsBackend(_HierarchyMixin, UniversalNeo4jBackend[Goal]):
         return await self.list_by_user(user_uid, limit=QueryLimit.MAXIMUM)
 
     async def get_stats_for_user(self, user_uid: UserUID) -> Result[GoalStats]:
-        """Count goal stats: total, active, completed."""
+        """Count goal stats: total, active (a status that is not terminal), completed."""
         result = await _count_user_stats(
             self,
             user_uid,
             EntityType.GOAL.value,
             {
-                "active": f"n.status = '{EntityStatus.ACTIVE.value}'",
+                "active": "NOT coalesce(n.status, '') IN $terminal_statuses",
                 "completed": f"n.status = '{EntityStatus.COMPLETED.value}'",
             },
+            extra_params={"terminal_statuses": _TERMINAL_STATUSES},
         )
         if result.is_error:
             return Result.fail(result)
@@ -1332,7 +1342,8 @@ class TasksBackend(_HierarchyMixin, UniversalNeo4jBackend[Task]):
         """Count task stats via Cypher COUNT — no entity deserialization.
 
         A task is overdue when its ``due_date`` is before ``$today`` — today in
-        the current zone, the same day the Today page and ``Task.is_overdue`` read.
+        the current zone, the same day the Today page and ``Task.is_overdue`` read —
+        and its status is not terminal, as ``Task.is_overdue`` rules.
         """
         result = await _count_user_stats(
             self,
@@ -1343,10 +1354,13 @@ class TasksBackend(_HierarchyMixin, UniversalNeo4jBackend[Task]):
                 "overdue": (
                     "n.due_date IS NOT NULL"
                     " AND date(left(toString(n.due_date), 10)) < date($today)"
-                    f" AND n.status <> '{EntityStatus.COMPLETED.value}'"
+                    " AND NOT coalesce(n.status, '') IN $terminal_statuses"
                 ),
             },
-            extra_params={"today": today_in(current_zone()).isoformat()},
+            extra_params={
+                "today": today_in(current_zone()).isoformat(),
+                "terminal_statuses": _TERMINAL_STATUSES,
+            },
         )
         if result.is_error:
             return Result.fail(result)
@@ -1617,7 +1631,8 @@ class EventsBackend(_HierarchyMixin, UniversalNeo4jBackend[Event]):
         """Count event stats: total, scheduled, today.
 
         "Today" reads ``event_date``, the event's calendar day, against ``$today``
-        — today in the current zone. ``start_time`` is a LOCAL TIME — a time of
+        — today in the current zone — and leaves out a cancelled event, as the
+        Events list's Today tab does. ``start_time`` is a LOCAL TIME — a time of
         day with no date in it.
         """
         result = await _count_user_stats(
@@ -1629,9 +1644,13 @@ class EventsBackend(_HierarchyMixin, UniversalNeo4jBackend[Event]):
                 "today": (
                     "n.event_date IS NOT NULL"
                     " AND date(left(toString(n.event_date), 10)) = date($today)"
+                    " AND NOT coalesce(n.status, '') IN $closed_statuses"
                 ),
             },
-            extra_params={"today": today_in(current_zone()).isoformat()},
+            extra_params={
+                "today": today_in(current_zone()).isoformat(),
+                "closed_statuses": sorted(EntityStatus.closed_values()),
+            },
         )
         if result.is_error:
             return Result.fail(result)
@@ -1942,15 +1961,19 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
         return await self.list_by_user(user_uid, limit=QueryLimit.MAXIMUM)
 
     async def get_stats_for_user(self, user_uid: UserUID) -> Result[PrincipleStats]:
-        """Count principle stats: total, core, active."""
+        """Count principle stats: total, core, active.
+
+        Active is the Principles list's Active tab: a status that is not terminal.
+        """
         result = await _count_user_stats(
             self,
             user_uid,
             EntityType.PRINCIPLE.value,
             {
                 "core": f"n.strength = '{PrincipleStrength.CORE.value}'",
-                "active": "n.is_active = true",
+                "active": "NOT coalesce(n.status, '') IN $terminal_statuses",
             },
+            extra_params={"terminal_statuses": _TERMINAL_STATUSES},
         )
         if result.is_error:
             return Result.fail(result)
@@ -1967,15 +1990,13 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
         """Get principles adopted within a date range.
 
         A principle's status lifecycle (ACTIVE / PAUSED / ARCHIVED) has no completed
-        state, so build_user_activity_query — which excludes completed statuses on
-        n.status — does not apply: here "completed" means a principle no longer held,
-        its is_active flag. This method is the correct home for that Cypher.
+        state: here "completed" means a principle no longer held — an archived one.
 
         Args:
             user_uid: Owner of the principles.
             start_date: Lower bound on adopted_date (inclusive).
             end_date: Upper bound on adopted_date (inclusive).
-            include_completed: When True, inactive (is_active=False) principles are included.
+            include_completed: When True, archived principles are included.
 
         Returns:
             Result containing principles adopted in the given range.
@@ -1987,7 +2008,7 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
           AND date(left(toString(n.adopted_date), 10)) <= date($end_date)
         """
         if not include_completed:
-            query += "  AND n.is_active = true\n"
+            query += "  AND NOT coalesce(n.status, '') IN $terminal_statuses\n"
         query += """
         RETURN n
         ORDER BY datetime(n.created_at) DESC
@@ -1998,6 +2019,7 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
             "start_date": start_date.isoformat(),
             "end_date": end_date.isoformat(),
             "limit": 1000,
+            "terminal_statuses": _TERMINAL_STATUSES,
         }
         result = await self.execute_query(query, params)
         if result.is_error:
@@ -2036,7 +2058,7 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
 
         query = f"""
         MATCH (p:Principle)
-        WHERE p.is_active = true
+        WHERE NOT coalesce(p.status, '') IN $dormant_statuses
           AND (p.last_review_date IS NULL
                OR date(left(toString(p.last_review_date), 10)) < date($cutoff_date))
           {user_clause}
@@ -2044,7 +2066,11 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
         {order_clause}
         LIMIT $limit
         """
-        params: dict[str, object] = {"cutoff_date": cutoff_date, "limit": limit}
+        params: dict[str, object] = {
+            "cutoff_date": cutoff_date,
+            "limit": limit,
+            "dormant_statuses": _PRINCIPLE_DORMANT_STATUSES,
+        }
         if user_uid:
             params["user_uid"] = user_uid
         result = await self.execute_query(query, params)
@@ -2074,7 +2100,7 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
         user_clause = "AND p.user_uid = $user_uid" if user_uid else ""
         query = f"""
         MATCH (p:Principle)
-        WHERE p.is_active = true
+        WHERE NOT coalesce(p.status, '') IN $dormant_statuses
           AND (p.last_review_date IS NULL
                OR date(left(toString(p.last_review_date), 10)) <= date($cutoff_date))
           {user_clause}
@@ -2082,7 +2108,11 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
         ORDER BY p.last_review_date ASC
         LIMIT $limit
         """
-        params: dict[str, object] = {"cutoff_date": cutoff_date, "limit": limit}
+        params: dict[str, object] = {
+            "cutoff_date": cutoff_date,
+            "limit": limit,
+            "dormant_statuses": _PRINCIPLE_DORMANT_STATUSES,
+        }
         if user_uid:
             params["user_uid"] = user_uid
         result = await self.execute_query(query, params)
@@ -2107,14 +2137,16 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
         query = f"""
         MATCH (source:Principle {{uid: $uid}})
         OPTIONAL MATCH (source)-[:{RelationshipName.RELATED_TO.value}*1..{depth}]-(related:Principle)
-        WHERE related.is_active = true AND related.uid <> $uid
+        WHERE NOT coalesce(related.status, '') IN $terminal_statuses AND related.uid <> $uid
         WITH DISTINCT related
         WHERE related IS NOT NULL
         RETURN related
         ORDER BY related.strength DESC
         LIMIT $limit
         """
-        result = await self.execute_query(query, {"uid": uid, "limit": limit})
+        result = await self.execute_query(
+            query, {"uid": uid, "limit": limit, "terminal_statuses": _TERMINAL_STATUSES}
+        )
         if result.is_error:
             return Result.fail(result)
         return Result.ok([record["related"] for record in result.value if record.get("related")])
@@ -2136,13 +2168,19 @@ class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
         MATCH (p:Principle)
         WHERE p.category = $category
           AND p.uid <> $uid
-          AND p.is_active = true
+          AND NOT coalesce(p.status, '') IN $terminal_statuses
         RETURN p
         ORDER BY p.strength DESC
         LIMIT $limit
         """
         result = await self.execute_query(
-            query, {"category": category, "uid": exclude_uid, "limit": limit}
+            query,
+            {
+                "category": category,
+                "uid": exclude_uid,
+                "limit": limit,
+                "terminal_statuses": _TERMINAL_STATUSES,
+            },
         )
         if result.is_error:
             return Result.fail(result)

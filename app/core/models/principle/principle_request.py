@@ -223,7 +223,6 @@ class PrincipleFilterRequest(BaseModel):
     strength: PrincipleStrength | None = None
     current_alignment: AlignmentLevel | None = None
 
-    is_active: bool | None = None
     is_core: bool | None = None
     supports_learning: bool | None = None
     has_conflicts: bool | None = None

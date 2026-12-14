@@ -67,8 +67,7 @@ from core.services.tasks.task_knowledge_analyzer import TaskKnowledgeAnalyzer
 from core.services.whole_set_read import find_all_by
 from core.utils.neo4j_props import coerce_float, coerce_int
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import as_utc, now_utc, today_in
-from core.utils.zone_context import current_zone
+from core.utils.timestamp_helpers import as_utc, now_utc
 
 if TYPE_CHECKING:
     from core.ports.domain_protocols import TasksOperations
@@ -348,15 +347,7 @@ class TasksIntelligenceService(
             "completed_tasks": len(completed_tasks),
             "completion_rate": round(completion_rate * 100, 1),
             "in_progress_tasks": len([t for t in period_tasks if t.status == EntityStatus.ACTIVE]),
-            "overdue_tasks": len(
-                [
-                    t
-                    for t in period_tasks
-                    if t.due_date
-                    and t.due_date < today_in(current_zone())
-                    and t.status != EntityStatus.COMPLETED
-                ]
-            ),
+            "overdue_tasks": len([t for t in period_tasks if t.is_overdue()]),
         }
 
         # Learned duration calibration (ADR-048) — read before the opportunities, which

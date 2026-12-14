@@ -124,7 +124,7 @@ class EventsIntelligenceService(
 
         total_events = len(events)
         completed_events = [e for e in events if e.is_completed]
-        upcoming_events = [e for e in events if not e.is_completed and not e.is_past()]
+        upcoming_events = [e for e in events if e.is_upcoming()]
 
         completion_rate = len(completed_events) / total_events if total_events > 0 else 0.0
 

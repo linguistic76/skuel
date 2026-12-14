@@ -673,8 +673,13 @@ class PsOperations(
         order_by: ActivitySortKey = ActivitySortKey.CREATED_AT,
         limit: int = 10,
         reverse_direction: bool = False,
+        exclude_statuses: Sequence[str] | None = None,
     ) -> Result[list[dict[str, Any]]]:  # boundary: returns {entity_uid}
-        """Find activity entities connected via graph relationships."""
+        """Find activity entities connected via graph relationships.
+
+        ``exclude_statuses`` leaves out the activities in those statuses; one
+        storing no status is kept.
+        """
         ...
 
     async def find_path_steps_containing_ku(

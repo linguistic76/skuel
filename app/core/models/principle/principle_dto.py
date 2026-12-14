@@ -50,7 +50,7 @@ class PrincipleDTO(UserOwnedDTO):
     - Alignment (3): current_alignment, alignment_history, last_review_date
     - Conflicts (3): potential_conflicts, conflicting_principles, resolution_strategies
     - Reflection (3): why_important, origin_story, evolution_notes
-    - Status (2): is_active, adopted_date
+    - Adoption (1): adopted_date
     """
 
     # Honest leaf default (base EntityDTO requires entity_type — G6).
@@ -104,9 +104,8 @@ class PrincipleDTO(UserOwnedDTO):
     evolution_notes: str | None = None
 
     # =========================================================================
-    # PRINCIPLE STATUS
+    # ADOPTION
     # =========================================================================
-    is_active: bool = True
     adopted_date: date | None = None
 
     # =========================================================================

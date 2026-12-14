@@ -30,7 +30,7 @@ from adapters.inbound.route_factories import refuse, require_owned_entity
 from core.models.enums.neo_labels import NeoLabel
 from core.models.task.task_request import TaskCreateRequest, TaskUpdateRequest
 from core.models.type_hints import UserUID
-from core.utils.entity_filters import filter_tasks
+from core.utils.activity_list_views import TASK_LIST_VIEW
 from core.utils.logging import get_logger
 from ui.activities.filter_bar import FILTER_CONFIGS
 from ui.activities.nav import (
@@ -70,11 +70,11 @@ def create_tasks_ui_routes(
         domain_name="tasks",
         domain_singular="task",
         page_title="Tasks",
-        filter_params=(("status", "active"), ("priority", "all"), ("sort_by", "priority")),
+        list_view=TASK_LIST_VIEW,
+        page_facets=("priority",),
         get_all=tasks_service.get_user_tasks,
         get_owned=tasks_service.verify_ownership,
         backend=connection_fetch_backend,
-        filter_fn=filter_tasks,
         link_label=NeoLabel.TASK,
         filter_config=FILTER_CONFIGS["tasks"],
         list_component=TaskList,

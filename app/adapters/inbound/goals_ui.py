@@ -31,7 +31,7 @@ from adapters.inbound.route_factories import refuse, refuse_not_found
 from core.models.enums.activity_enums import ProgressLevel
 from core.models.enums.neo_labels import NeoLabel
 from core.models.goal.goal_request import GoalCreateRequest, GoalUpdateRequest
-from core.utils.entity_filters import filter_goals
+from core.utils.activity_list_views import GOAL_LIST_VIEW
 from core.utils.logging import get_logger
 from ui.activities.filter_bar import FILTER_CONFIGS
 from ui.activities.goals_form import GoalCreateForm, GoalEditForm
@@ -68,11 +68,11 @@ def create_goals_ui_routes(
         domain_name="goals",
         domain_singular="goal",
         page_title="Goals",
-        filter_params=(("status", "active"), ("category", "all"), ("sort_by", "target_date")),
+        list_view=GOAL_LIST_VIEW,
+        page_facets=("category",),
         get_all=goals_service.get_user_goals,
         get_owned=goals_service.verify_ownership,
         backend=connection_fetch_backend,
-        filter_fn=filter_goals,
         link_label=NeoLabel.GOAL,
         filter_config=FILTER_CONFIGS["goals"],
         list_component=GoalList,

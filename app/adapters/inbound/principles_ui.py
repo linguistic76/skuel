@@ -30,7 +30,7 @@ from adapters.inbound.route_factories import refuse, refuse_not_found
 from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.principle_enums import AlignmentLevel
 from core.models.principle.principle_request import PrincipleCreateRequest, PrincipleUpdateRequest
-from core.utils.entity_filters import filter_principles
+from core.utils.activity_list_views import PRINCIPLE_LIST_VIEW
 from core.utils.logging import get_logger
 from ui.activities.filter_bar import FILTER_CONFIGS
 from ui.activities.nav import (
@@ -67,16 +67,11 @@ def create_principles_ui_routes(
         domain_name="principles",
         domain_singular="principle",
         page_title="Principles",
-        filter_params=(
-            ("status", "active"),
-            ("category", "all"),
-            ("strength", "all"),
-            ("sort_by", "strength"),
-        ),
+        list_view=PRINCIPLE_LIST_VIEW,
+        page_facets=("category", "strength"),
         get_all=principles_service.get_user_principles,
         get_owned=principles_service.verify_ownership,
         backend=connection_fetch_backend,
-        filter_fn=filter_principles,
         link_label=NeoLabel.PRINCIPLE,
         filter_config=FILTER_CONFIGS["principles"],
         list_component=PrincipleList,

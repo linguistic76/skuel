@@ -30,6 +30,7 @@ from fasthtml.common import Button as HtmlButton
 from core.constants import SatisfactionScale
 from core.models.enums.choice_enums import ChoiceType
 from core.models.enums.entity_enums import EntityStatus
+from core.utils.activity_stats import compute_choice_stats
 from ui.activities._shared import (
     ActivityList,
     ConnectionRows,
@@ -72,9 +73,7 @@ if TYPE_CHECKING:
 
 def ChoiceStatsBar(choices: list[Choice]) -> FT:
     """Quick stats bar showing choice counts."""
-    total = len(choices)
-    pending = sum(1 for c in choices if c.is_pending())
-    decided = sum(1 for c in choices if c.is_decided())
+    s = compute_choice_stats(choices)
     ratings = [
         c.satisfaction_score
         for c in choices
@@ -83,14 +82,14 @@ def ChoiceStatsBar(choices: list[Choice]) -> FT:
     avg_satisfaction = sum(ratings) / len(ratings) if ratings else None
 
     stats = [
-        StatItem(label="Total", value=total, href="/choices?status=all"),
+        StatItem(label="Total", value=s.total, href="/choices?status=all"),
         StatItem(
             label="Pending",
-            value=pending,
-            color="warning" if pending > 0 else None,
+            value=s.pending,
+            color="warning" if s.pending > 0 else None,
             href="/choices?status=pending",
         ),
-        StatItem(label="Decided", value=decided, color="success", href="/choices?status=decided"),
+        StatItem(label="Decided", value=s.decided, color="success", href="/choices?status=decided"),
         StatItem(
             label="Avg Satisfaction",
             value=(

@@ -12,7 +12,7 @@ Inherits common fields from UserOwnedEntity. Adds 20 principle-specific fields:
 - Alignment tracking (3): current_alignment, alignment_history, last_review_date
 - Conflicts & tensions (3): potential_conflicts, conflicting_principles, resolution_strategies
 - Personal reflection (3): why_important, origin_story, evolution_notes
-- Principle status (2): is_active, adopted_date
+- Adoption (1): adopted_date
 
 Principle-specific methods: is_well_aligned, has_alignment_issues, has_concrete_behaviors,
 is_actionable, assess_alignment, get_summary, explain_existence, category, from_dto.
@@ -41,6 +41,9 @@ from core.models.enums.principle_enums import (
 )
 from core.models.principle.principle_types import AlignmentAssessment, PrincipleExpression
 from core.models.user_owned_entity import UserOwnedEntity
+
+#: ``Principle.is_dormant``: the statuses in which a principle is not asked for review.
+DORMANT_STATUSES: frozenset[EntityStatus] = frozenset({EntityStatus.ARCHIVED, EntityStatus.PAUSED})
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -110,9 +113,8 @@ class Principle(UserOwnedEntity, entity_type=EntityType.PRINCIPLE):
     evolution_notes: str | None = None
 
     # =========================================================================
-    # PRINCIPLE STATUS
+    # ADOPTION
     # =========================================================================
-    is_active: bool = True
     adopted_date: date | None = None
 
     # =========================================================================
@@ -138,6 +140,16 @@ class Principle(UserOwnedEntity, entity_type=EntityType.PRINCIPLE):
         """Check if principle has alignment issues."""
         return self.current_alignment in (AlignmentLevel.DRIFTING, AlignmentLevel.MISALIGNED)
 
+    @property
+    def is_dormant(self) -> bool:
+        """Archived or paused: not being practiced now, so never asked for review.
+
+        Whether a principle is held at all is its status: a paused one is still the
+        user's (the Principles list keeps it under Active, with its status), an
+        archived one is closed.
+        """
+        return self.status in DORMANT_STATUSES
+
     def has_concrete_behaviors(self) -> bool:
         """Check if principle has concrete key behaviors defined."""
         return len(self.key_behaviors) > 0
@@ -162,8 +174,7 @@ class Principle(UserOwnedEntity, entity_type=EntityType.PRINCIPLE):
 
     def needs_review(self) -> bool:
         """Principle needs review based on alignment drift or time-based cadence."""
-        # Dormant principles don't need review
-        if not self.is_active or self.status in (EntityStatus.ARCHIVED, EntityStatus.PAUSED):
+        if self.is_dormant:
             return False
 
         # Alignment issues always trigger review
@@ -205,7 +216,7 @@ class Principle(UserOwnedEntity, entity_type=EntityType.PRINCIPLE):
 
     def days_until_review_needed(self) -> int | None:
         """Days until next review, 0 if overdue, None if not applicable."""
-        if not self.is_active or self.status in (EntityStatus.ARCHIVED, EntityStatus.PAUSED):
+        if self.is_dormant:
             return None
 
         if self.needs_review():

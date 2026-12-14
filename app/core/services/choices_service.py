@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 from core.models.choice.choice import Choice
 from core.models.choice.choice_dto import ChoiceDTO
 from core.models.choice.choice_update_intent import ChoiceUpdateIntent
-from core.models.enums import EntityStatus, Priority, priority_sort_order
+from core.models.enums import EntityStatus, Priority
 from core.models.type_hints import Neo4jProperties, UserUID
 from core.ports.domain_protocols import ChoicesOperations
 from core.ports.query_types import EntityHierarchy
@@ -45,14 +45,10 @@ from core.services.mixins.link_edge_guard import (
     PRINCIPLE_FAR_END,
 )
 from core.services.relationships import UnifiedRelationshipService
+from core.utils.activity_list_views import CHOICE_LIST_VIEW
 from core.utils.activity_stats import compute_choice_stats
-from core.utils.list_helpers import FilterConfig, SortConfig, apply_entity_filter, apply_entity_sort
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
-from core.utils.sort_functions import (
-    get_created_at_attr,
-    get_decision_deadline,
-)
 from core.utils.timestamp_helpers import as_utc, now_utc
 
 if TYPE_CHECKING:
@@ -76,7 +72,7 @@ if TYPE_CHECKING:
     from core.services.user import UserContext
 
 
-def _compute_choice_stats(all_choices: list[Any]) -> dict[str, int | float]:
+def _compute_choice_stats(all_choices: list[Choice]) -> dict[str, int | float]:
     """Dict projection of ChoiceStats for the cross-domain ListContext contract."""
     s = compute_choice_stats(all_choices)
     return {
@@ -85,39 +81,6 @@ def _compute_choice_stats(all_choices: list[Any]) -> dict[str, int | float]:
         "pending": s.pending,
         "decided": s.decided,
     }
-
-
-def _is_choice_pending(c: Choice) -> bool:
-    """Filter predicate: the choice awaits a decision."""
-    return c.is_pending()
-
-
-def _is_choice_decided(c: Choice) -> bool:
-    """Filter predicate: the decision is made."""
-    return c.is_decided()
-
-
-_CHOICE_FILTER_CONFIG: FilterConfig = {
-    "pending": _is_choice_pending,
-    "decided": _is_choice_decided,
-}
-
-
-def _get_choice_priority_order(c: Choice) -> int:
-    """Sort key for priority: HIGH, MEDIUM, LOW, then a choice with no priority."""
-    return priority_sort_order(c.priority)
-
-
-_CHOICE_SORT_CONFIG: SortConfig = {
-    "deadline": (get_decision_deadline, False),
-    "priority": (_get_choice_priority_order, False),
-    "created_at": (get_created_at_attr, True),
-}
-
-
-def _apply_choice_sort(choices: list[Any], sort_by: str = "deadline") -> list[Any]:
-    """Sort choices using declarative config."""
-    return apply_entity_sort(choices, sort_by, _CHOICE_SORT_CONFIG, "deadline")
 
 
 class ChoicesService(
@@ -581,22 +544,20 @@ class ChoicesService(
         self,
         user_uid: UserUID,
         *,
-        status_filter: str = "pending",
-        sort_by: str = "deadline",
+        status_filter: str = CHOICE_LIST_VIEW.default_group,
+        sort_by: str = CHOICE_LIST_VIEW.default_sort,
     ) -> Result[ListContext]:
-        """Get filtered and sorted choices with pre-filter stats in a single query."""
+        """Choices as the choice list page groups, narrows and orders them
+        (``CHOICE_LIST_VIEW``), with pre-filter stats, in a single read."""
 
-        async def fetch_all() -> Result[list[Any]]:
+        async def fetch_all() -> Result[list[Choice]]:
             return await self.core.get_all_for_user(user_uid)
 
-        def apply_filters(all_choices: list[Any]) -> list[Any]:
-            return apply_entity_filter(all_choices, status_filter, _CHOICE_FILTER_CONFIG)
-
         return await build_filtered_context(
-            fetch_all=fetch_all,
-            compute_stats=_compute_choice_stats,
-            apply_filters=apply_filters,
-            apply_sort=_apply_choice_sort,
+            fetch_all,
+            _compute_choice_stats,
+            CHOICE_LIST_VIEW,
+            group=status_filter,
             sort_by=sort_by,
         )
 

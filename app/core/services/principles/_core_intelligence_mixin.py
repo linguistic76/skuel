@@ -83,7 +83,7 @@ class _CoreIntelligenceMixin(
 
         # Calculate analytics
         total_principles = len(principles)
-        active_principles = [p for p in principles if p.is_active]
+        active_principles = [p for p in principles if not p.status.is_terminal()]
 
         # Count by strength
         core_principles = [

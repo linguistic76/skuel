@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-12-08
+updated: 2026-12-14
 status: current
 category: architecture
 tags:
@@ -1604,7 +1604,7 @@ Called by the `score_<domain>` functions the table names (the calls in each scor
 `completed_statuses` (default `()`) is not read by these three: it is what `get_user_items_in_range()` leaves out unless `include_completed` is set.
 
 **Domains using base TimeQueryMixin (no override):** Tasks, Goals, Events, Choices
-**Domains with custom override:** Habits (frequency-based windows), Principles (90-day review threshold via `is_active` flag)
+**Domains with custom override:** Habits (frequency-based windows), Principles (upcoming and overdue read the 90-day review threshold; `get_active` is the base read, ordered by strength)
 
 The base implementation delegates to `upcoming_raw()`, `overdue_raw()`, `active_raw()` on `UniversalNeo4jBackend._TemporalMixin`, which generate Cypher filtered by `temporal_exclude_statuses` and sorted by the domain's `date_field` (+ `temporal_secondary_sort` when set).
 

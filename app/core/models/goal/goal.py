@@ -178,9 +178,17 @@ class Goal(UserOwnedEntity, entity_type=EntityType.GOAL):
         expected = self.expected_progress_percentage()
         return self.progress_percentage >= expected if expected > 0 else True
 
+    @property
+    def is_set_aside(self) -> bool:
+        """Cancelled, archived or failed: the owner is no longer pursuing it.
+
+        A goal set aside is neither on track nor behind, and is never overdue.
+        """
+        return self.status.is_closed()
+
     def is_overdue(self) -> bool:
-        """Check if past target_date without completion."""
-        if self.is_completed:
+        """Past its target date and still pursued — not completed, not set aside."""
+        if self.status.is_terminal():
             return False
         remaining = self.get_days_remaining()
         return remaining is not None and remaining < 0

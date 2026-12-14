@@ -660,6 +660,19 @@ class EntityStatus(StrEnum):
         """
         return frozenset(status.value for status in _TERMINAL_STATUSES)
 
+    def is_closed(self) -> bool:
+        """Ended without being completed: cancelled, failed or archived.
+
+        With ``COMPLETED`` these are the terminal statuses; a status that is not
+        terminal is still in play. Every status is exactly one of the three.
+        """
+        return self in _TERMINAL_STATUSES and self is not EntityStatus.COMPLETED
+
+    @classmethod
+    def closed_values(cls) -> frozenset[str]:
+        """The closed statuses as stored values, for a query that leaves them out."""
+        return frozenset(status.value for status in _TERMINAL_STATUSES if status.is_closed())
+
     def is_active(self) -> bool:
         """Check if this status indicates active work/processing."""
         return self in _ACTIVE_STATUSES
