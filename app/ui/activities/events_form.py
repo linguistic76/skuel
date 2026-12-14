@@ -18,11 +18,14 @@ detail-page relationship picker.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from core.models.event.event import Event
 from core.models.event.event_request import EventCreateRequest, EventUpdateRequest
 from ui.patterns.activity_form_helper import NO_FILL, FormFill, render_activity_form
+
+if TYPE_CHECKING:
+    from fasthtml.common import FT
 
 _CREATE_SECTIONS: dict[str, dict[str, Any]] = {
     "Basics": {"icon": "info", "accent": "blue", "fields": ["title", "description"]},
@@ -123,7 +126,7 @@ _FIELD_HELP: dict[str, str] = {
 }
 
 
-def _pickers(fill: FormFill) -> dict[str, Any]:
+def _pickers(fill: FormFill) -> dict[str, FT]:
     """The two single-UID pickers, each holding ``fill``'s selection for its field."""
     return {
         "reinforces_habit_uid": fill.picker("reinforces_habit_uid", "habit"),

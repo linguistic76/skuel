@@ -545,11 +545,20 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
         return picked
 
     async def _posted_fill(
-        request: Request, schema: type[BaseModel], user_uid: UserUID
+        request: Request, schema: type[BaseModel], user_uid: UserUID, entity: E | None = None
     ) -> FormFill:
-        """What a refused submit posted: its values and its pickers' selections."""
+        """What a refused submit posted: its values and its pickers' selections.
+
+        On an edit (``entity``), a picker the body did not name keeps the selection the
+        entity's edge holds — only a picker posted blank renders empty, since an empty
+        picker posts an explicit clear on the next submit.
+        """
         values = await posted_form_values(request, schema)
-        return FormFill(values=values, picked=await _picked(values, user_uid))
+        uids: Mapping[str, str | None] = values
+        unposted = any(name not in values for name in forms.picker_titles)
+        if entity is not None and forms.stored_picks is not None and unposted:
+            uids = {**await forms.stored_picks(entity), **values}
+        return FormFill(values=values, picked=await _picked(uids, user_uid))
 
     def _missing_uid(request: Request) -> HtmlDocument:
         return render_activity_sidebar_error(
@@ -631,7 +640,7 @@ def create_activity_form_routes[E: ActivityEntity, L: StrEnum, C: BaseModel, U: 
         entity = owned.value
 
         async def refused(error: ErrorContext) -> HtmlDocument:
-            fill = await _posted_fill(request, forms.update_request, user_uid)
+            fill = await _posted_fill(request, forms.update_request, user_uid, entity)
             return _form_page(
                 request,
                 f"Edit: {entity.title}",

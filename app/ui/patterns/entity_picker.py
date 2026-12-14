@@ -23,7 +23,7 @@ import secrets
 from typing import Any
 from urllib.parse import urlencode
 
-from fasthtml.common import Button, Div, Ul
+from fasthtml.common import FT, Button, Div, Ul
 from fasthtml.common import Input as FTInput
 
 from ui.forms import Input
@@ -50,7 +50,7 @@ def EntityPicker(
     exclude_uid: str | None = None,
     exclude_descendants_of: str | None = None,
     required: bool = False,
-) -> Any:
+) -> FT:
     """Render a searchable single-entity picker for a cross-domain UID field.
 
     Args:
@@ -76,7 +76,7 @@ def EntityPicker(
             is picked.
 
     Returns:
-        A FastTags ``Div`` element ready for use as a ``FormGenerator``
+        A ``Div`` ready for use as a ``FormGenerator``
         ``custom_widgets`` value.
     """
     if target_type not in _TARGET_TYPE_LABELS:

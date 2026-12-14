@@ -27,6 +27,7 @@ from ui.patterns.form_generator import FormGenerator
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from fasthtml.common import FT
     from pydantic import BaseModel
 
 _MISSING = object()
@@ -54,10 +55,10 @@ class FormFill:
             no entry renders empty.
     """
 
-    values: Mapping[str, Any] | None = None
+    values: Mapping[str, str | None] | None = None
     picked: Mapping[str, PickedEntity] = field(default_factory=dict)
 
-    def picker(self, name: str, target_type: str) -> Any:
+    def picker(self, name: str, target_type: str) -> FT:
         """The EntityPicker for ``name``, holding this fill's selection for it."""
         selection = self.picked.get(name)
         return EntityPicker(

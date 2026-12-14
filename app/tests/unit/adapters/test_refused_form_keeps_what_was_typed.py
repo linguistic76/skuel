@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Never
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -121,7 +121,7 @@ class _Rig:
         self.entity = _ENTITIES[domain]
         self.service = MagicMock()
         self.service.verify_ownership = AsyncMock(return_value=Result.ok(self.entity))
-        refusal: Result[Any] = Result.fail(Errors.business("refused", _REFUSAL))
+        refusal: Result[Never] = Result.fail(Errors.business("refused", _REFUSAL))
         self.create = AsyncMock(return_value=refusal)
         self.update = AsyncMock(return_value=refusal)
         setattr(self.service, f"create_{singular}", self.create)
@@ -315,6 +315,22 @@ def test_a_refused_edit_shows_the_pickers_as_posted_not_as_stored(
     assert _picker(html, "reinforces_habit_uid") == ("", "")
     assert _picker(html, "milestone_celebration_for_goal") == ("goal_other", "Run 10k")
     rig.service.get_reinforced_habit.assert_not_awaited()
+
+
+def test_a_refused_edit_keeps_the_stored_pick_of_a_picker_the_body_did_not_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A body with no habit field at all (a partial post) is not a clear: the picker
+    still holds the habit the event's edge names, so the retry does not unlink it.
+    The goal picker, posted blank, is the explicit clear and stays empty."""
+    rig = _Rig("events", monkeypatch)
+
+    html = rig.post(
+        "/events/edit?uid=event_x", {"title": _TYPED, "milestone_celebration_for_goal": ""}
+    )
+
+    assert _picker(html, "reinforces_habit_uid") == ("habit_stored", "Morning stretch")
+    assert _picker(html, "milestone_celebration_for_goal") == ("", "")
 
 
 def test_a_refused_edit_keeps_an_unchecked_box_unchecked(
