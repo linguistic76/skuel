@@ -19,7 +19,7 @@ See: /docs/patterns/three_tier_type_system.md
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from core.models.type_hints import UserUID
@@ -36,7 +36,7 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class TaskDTO(UserOwnedDTO):
+class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK):
     """
     Mutable DTO for tasks (EntityType.TASK).
 
@@ -47,9 +47,6 @@ class TaskDTO(UserOwnedDTO):
     - Progress impact (5): goal contribution, knowledge mastery, habit streak
     - Knowledge intelligence (3): confidence scores, inference metadata, opportunities
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.TASK, kw_only=True)
 
     # =========================================================================
     # SCHEDULING
@@ -119,6 +116,7 @@ class TaskDTO(UserOwnedDTO):
         return cls(
             uid=uid,
             title=title,
+            # Named here so a type passed in kwargs is refused, not taken.
             entity_type=EntityType.TASK,
             user_uid=user_uid,
             **kwargs,

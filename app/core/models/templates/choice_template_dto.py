@@ -21,11 +21,8 @@ _OFFSET_FIELDS: tuple[str, ...] = TEMPLATE_OFFSET_FIELDS[EntityType.CHOICE_TEMPL
 
 
 @dataclass(eq=False)
-class ChoiceTemplateDTO(EntityDTO):
+class ChoiceTemplateDTO(EntityDTO, entity_type=EntityType.CHOICE_TEMPLATE):
     """Mutable DTO for ChoiceTemplate entities."""
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.CHOICE_TEMPLATE, kw_only=True)
 
     choice_type: ChoiceType | None = None
     options: list[dict[str, Any]] = field(default_factory=list)

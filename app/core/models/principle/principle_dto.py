@@ -38,7 +38,7 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class PrincipleDTO(UserOwnedDTO):
+class PrincipleDTO(UserOwnedDTO, entity_type=EntityType.PRINCIPLE):
     """
     Mutable DTO for principles (EntityType.PRINCIPLE).
 
@@ -52,9 +52,6 @@ class PrincipleDTO(UserOwnedDTO):
     - Reflection (3): why_important, origin_story, evolution_notes
     - Adoption (1): adopted_date
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.PRINCIPLE, kw_only=True)
 
     # =========================================================================
     # STATEMENT
@@ -137,6 +134,7 @@ class PrincipleDTO(UserOwnedDTO):
         return cls(
             uid=uid,
             title=title,
+            # Named here so a type passed in kwargs is refused, not taken.
             entity_type=EntityType.PRINCIPLE,
             user_uid=user_uid,
             **kwargs,

@@ -22,11 +22,8 @@ _OFFSET_FIELDS: tuple[str, ...] = TEMPLATE_OFFSET_FIELDS[EntityType.HABIT_TEMPLA
 
 
 @dataclass(eq=False)
-class HabitTemplateDTO(EntityDTO):
+class HabitTemplateDTO(EntityDTO, entity_type=EntityType.HABIT_TEMPLATE):
     """Mutable DTO for HabitTemplate entities."""
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.HABIT_TEMPLATE, kw_only=True)
 
     # Classification
     polarity: HabitPolarity | None = None

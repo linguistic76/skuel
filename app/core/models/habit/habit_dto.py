@@ -35,7 +35,7 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class HabitDTO(UserOwnedDTO):
+class HabitDTO(UserOwnedDTO, entity_type=EntityType.HABIT):
     """
     Mutable DTO for habits (EntityType.HABIT).
 
@@ -51,9 +51,6 @@ class HabitDTO(UserOwnedDTO):
     - Cross-domain links (1): source_path_step_uid
     - Flags (1): curriculum_practice_type
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.HABIT, kw_only=True)
 
     # =========================================================================
     # CLASSIFICATION
@@ -146,6 +143,7 @@ class HabitDTO(UserOwnedDTO):
         return cls(
             uid=uid,
             title=title,
+            # Named here so a type passed in kwargs is refused, not taken.
             entity_type=EntityType.HABIT,
             user_uid=user_uid,
             **kwargs,

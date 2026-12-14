@@ -1,4 +1,4 @@
-"""Invariants the model layer is held to: DTO equality, Subsystem mapping, LLMDefaults, Entity registration, FieldStorage roles, kw_only and visibility defaults."""
+"""Invariants the model layer is held to: DTO equality, Subsystem mapping, LLMDefaults, Entity and EntityDTO registration, FieldStorage roles, kw_only and visibility defaults."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from core.config.unified_config import AskesisConfig
 from core.constants import LLMDefaults
 from core.models import entity_types
 from core.models.curriculum import Curriculum
+from core.models.curriculum_dto import CurriculumDTO
 from core.models.entity import Entity
 from core.models.entity_dto import EntityDTO
 from core.models.enums import Domain, EntityType, NeoLabel, Subsystem, entity_enums
@@ -387,6 +388,100 @@ def test_every_entity_subclass_declares_a_type_or_is_a_named_intermediate() -> N
     )
     assert undeclared == [], (
         f"Entity subclasses with no entity_type on their class header: {undeclared}"
+    )
+    assert set(first_party) == registered | intermediates
+
+
+def test_leaf_dtos_register_via_init_subclass_beside_their_models() -> None:
+    """Every leaf DTO registers once via __init_subclass__, pairs with its model, and derives its default."""
+    _import_every_model_module()
+    registry = EntityDTO.registered_types()
+    assert set(registry) == set(EntityType)
+
+    with pytest.raises(TypeError):
+        registry[EntityType.TASK] = EntityDTO  # type: ignore[index]
+
+    for entity_type, dto_cls in registry.items():
+        model_cls = entity_types.ENTITY_TYPE_CLASS_MAP[entity_type]
+        assert dto_cls.__name__ == f"{model_cls.__name__}DTO"
+        assert dto_cls.__module__ == f"{model_cls.__module__}_dto"
+        assert dto_cls.ENTITY_TYPE is entity_type
+
+        declared = next(f for f in dataclasses.fields(dto_cls) if f.name == "entity_type")
+        assert declared.default is entity_type
+        assert declared.kw_only
+
+        assert dto_cls(uid="x", title="t").entity_type is entity_type
+
+
+def test_dto_registration_guards_and_subclass_inheritance() -> None:
+    """A leaf DTO's type is declared once, on its header, and belongs to one class."""
+    with pytest.raises(TypeError, match="already registered"):
+
+        @dataclass(eq=False)
+        class DuplicateTaskDTO(UserOwnedDTO, entity_type=EntityType.TASK):
+            pass
+
+    assert EntityDTO.registered_types()[EntityType.TASK] is TaskDTO
+
+    with pytest.raises(TypeError, match="EntityType member"):
+
+        @dataclass(eq=False)
+        class BadTypeDTO(EntityDTO, entity_type="task"):  # type: ignore[arg-type]
+            pass
+
+    # A body declaration is refused before the header is read, under an intermediate
+    # and under a registered leaf.
+    with pytest.raises(TypeError, match="in its class body"):
+
+        @dataclass(eq=False)
+        class HeaderAndBodyDTO(UserOwnedDTO, entity_type=EntityType.TASK):
+            entity_type: EntityType = field(default=EntityType.GOAL, kw_only=True)
+
+    with pytest.raises(TypeError, match="in its class body"):
+
+        @dataclass(eq=False)
+        class BodyOnlyDTO(UserOwnedDTO):
+            entity_type: EntityType = field(default=EntityType.TASK, kw_only=True)
+
+    with pytest.raises(TypeError, match="in its class body"):
+
+        @dataclass(eq=False)
+        class BodyOnlyAttributeDTO(TaskDTO):
+            entity_type = EntityType.GOAL
+
+    assert EntityDTO.registered_types()[EntityType.TASK] is TaskDTO
+
+    @dataclass(eq=False)
+    class SubTaskDTO(TaskDTO):
+        note: str = ""
+
+    assert EntityDTO.registered_types()[EntityType.TASK] is TaskDTO
+    assert SubTaskDTO.ENTITY_TYPE is EntityType.TASK
+    assert SubTaskDTO(uid="task_sub", title="Sub").entity_type is EntityType.TASK
+
+
+def test_every_entity_dto_subclass_declares_a_type_or_is_a_named_intermediate() -> None:
+    """No DTO escapes the header declaration.
+
+    A subclass that passes no ``entity_type`` raises nothing and registers nothing,
+    so the registry cannot name it: this reads the subclass tree of every module
+    under ``core/models`` instead.
+    """
+    _import_every_model_module()
+
+    intermediates: set[type[EntityDTO]] = {UserOwnedDTO, CurriculumDTO}
+    assert EntityDTO.ENTITY_TYPE is None
+    assert all(cls.ENTITY_TYPE is None for cls in intermediates)
+    registered = set(EntityDTO.registered_types().values())
+    first_party = [cls for cls in _all_subclasses(EntityDTO) if cls.__module__.startswith("core.")]
+    undeclared = sorted(
+        f"{cls.__module__}.{cls.__qualname__}"
+        for cls in first_party
+        if cls not in registered and cls not in intermediates
+    )
+    assert undeclared == [], (
+        f"EntityDTO subclasses with no entity_type on their class header: {undeclared}"
     )
     assert set(first_party) == registered | intermediates
 

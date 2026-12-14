@@ -33,7 +33,7 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class GoalDTO(UserOwnedDTO):
+class GoalDTO(UserOwnedDTO, entity_type=EntityType.GOAL):
     """
     Mutable DTO for goals (EntityType.GOAL).
 
@@ -46,9 +46,6 @@ class GoalDTO(UserOwnedDTO):
     - Cross-domain links (3): fulfills_goal_uid, source_path_step_uid, selected_choice_option_uid (Choice inspiration is a graph edge — see Goal model)
     - Identity (2): target_identity, identity_evidence_required
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.GOAL, kw_only=True)
 
     # =========================================================================
     # CLASSIFICATION
@@ -127,6 +124,7 @@ class GoalDTO(UserOwnedDTO):
         return cls(
             uid=uid,
             title=title,
+            # Named here so a type passed in kwargs is refused, not taken.
             entity_type=EntityType.GOAL,
             user_uid=user_uid,
             **kwargs,

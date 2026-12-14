@@ -29,7 +29,7 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class LifePathDTO(UserOwnedDTO):
+class LifePathDTO(UserOwnedDTO, entity_type=EntityType.LIFE_PATH):
     """
     Mutable DTO for life paths (EntityType.LIFE_PATH).
 
@@ -39,9 +39,6 @@ class LifePathDTO(UserOwnedDTO):
     - Dimensions (5): knowledge, activity, goal, principle, momentum
     - Vision (3): vision_statement, vision_themes, vision_captured_at
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.LIFE_PATH, kw_only=True)
 
     # =========================================================================
     # DESIGNATION

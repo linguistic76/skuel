@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-14
 ---
 
 # Model Architecture
@@ -48,8 +48,8 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     # __init_subclass__ derives the entity_type default; Entity.__post_init__ rejects mismatches
 
 # Tier 2 — Transfer (core/models/task/task_dto.py)
-class TaskDTO(UserOwnedDTO):
-    # Mutable mirror of Task fields for serialization
+class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK):
+    # Mutable mirror of Task fields for serialization; the header names its type too
 ```
 
 ---
@@ -87,7 +87,7 @@ Entity (~19 fields: uid, title, entity_type, status, visibility, tags, domain,
 └── Resource ──────────── + source_url, author, resource_type, year, medium
 ```
 
-Every concrete leaf model declares its `entity_type` once on its class header (`class Task(UserOwnedEntity, entity_type=EntityType.TASK):`). `Entity.__init_subclass__` derives the `entity_type` field default and registers the class in `ENTITY_TYPE_CLASS_MAP`, and `Entity.__post_init__()` **raises `ValueError` on a mismatch** — a wrong persisted type fails loudly instead of being silently corrected. The write-path guard is on Tier 2: `EntityDTO.entity_type` is REQUIRED (kw_only, no default); only leaf DTOs default. The entity_type drives:
+Every concrete leaf model declares its `entity_type` once on its class header (`class Task(UserOwnedEntity, entity_type=EntityType.TASK):`). `Entity.__init_subclass__` derives the `entity_type` field default and registers the class in `ENTITY_TYPE_CLASS_MAP`, and `Entity.__post_init__()` **raises `ValueError` on a mismatch** — a wrong persisted type fails loudly instead of being silently corrected. The write-path guard is on Tier 2: `EntityDTO.entity_type` is REQUIRED (kw_only, no default); only leaf DTOs default, each to the type on its own class header (`class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK):`), derived by `EntityDTO.__init_subclass__`. The entity_type drives:
 - **Status validation:** `EntityType.TASK.valid_statuses()` → which statuses a Task can have
 - **Default status:** `EntityType.HABIT.default_status()` → `ACTIVE` (not DRAFT)
 - **Neo4j labels:** `NeoLabel.from_entity_type(EntityType.TASK)` → `:Entity:Task`
@@ -157,6 +157,7 @@ core/models/{domain}/
 | `entity.py` | Base frozen dataclass — all 25 EntityType models extend this |
 | `user_owned_entity.py` | Intermediate class adding user_uid, priority |
 | `entity_dto.py` | Base DTO mirroring Entity fields |
+| `entity_type_declaration.py` | The class-header `entity_type=` declaration both `Entity` and `EntityDTO` hold their subclasses to (`declare_leaf_entity_type`) |
 | `user_owned_dto.py` | Intermediate DTO adding visibility, priority |
 | `entity_types.py` | `ENTITY_TYPE_CLASS_MAP` dispatcher + `ActivityEntity`, `CurriculumEntity`, `ReportEntity` aliases |
 | `field_storage.py` | Per-field `FieldStorage` roles (`STORED`, `CREATE_INPUT`, `PROJECTION`, `EDGE_CARRIER`) read by `Neo4jGenericMapper` |
@@ -200,7 +201,7 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     ...
 ```
 
-`Entity.__init_subclass__` derives the leaf's `entity_type` field default, enforces that identity in `Entity.__post_init__`, and registers the class in `Entity._entity_registry`. `entity_types.py` imports all 25 leaf models and exposes that read-only registry as `ENTITY_TYPE_CLASS_MAP`, along with domain union aliases:
+`Entity.__init_subclass__` derives the leaf's `entity_type` field default, enforces that identity in `Entity.__post_init__`, and registers the class in `Entity._entity_registry`. `entity_types.py` imports all 25 leaf models and exposes that read-only registry as `ENTITY_TYPE_CLASS_MAP`, along with domain union aliases. The 25 leaf DTOs declare the same way and register in `EntityDTO.registered_types()`; both roots call one rule, `declare_leaf_entity_type` (`core/models/entity_type_declaration.py`).
 
 ```python
 ENTITY_TYPE_CLASS_MAP: Mapping[EntityType, type[Entity]] = Entity.registered_types()

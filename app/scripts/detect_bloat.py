@@ -3140,10 +3140,9 @@ def _entity_type_member(node: ast.expr | None) -> str | None:
 def _bound_entity_type(cls: ast.ClassDef) -> str | None:
     """The member a class binds as its ``entity_type`` default, if any.
 
-    Three shapes in the model tree: ``class Leaf(Base, entity_type=EntityType.X):``
-    (concrete frozen ``Entity`` models), ``entity_type: EntityType = EntityType.X``
-    (the ``Entity`` base), and ``entity_type: EntityType =
-    field(default=EntityType.X, kw_only=True)`` (concrete leaf DTOs).
+    Two shapes in the model tree: ``class Leaf(Base, entity_type=EntityType.X):``
+    (every concrete leaf, frozen ``Entity`` model and DTO alike) and
+    ``entity_type: EntityType = EntityType.X`` (the ``Entity`` base).
     """
     for keyword in cls.keywords:
         if keyword.arg == "entity_type":
@@ -3151,19 +3150,12 @@ def _bound_entity_type(cls: ast.ClassDef) -> str | None:
             if member is not None:
                 return member
     for stmt in cls.body:
-        if not (
+        if (
             isinstance(stmt, ast.AnnAssign)
             and isinstance(stmt.target, ast.Name)
             and stmt.target.id == "entity_type"
         ):
-            continue
-        member = _entity_type_member(stmt.value)
-        if member is not None:
-            return member
-        if isinstance(stmt.value, ast.Call) and _base_name(stmt.value.func) == "field":
-            for keyword in stmt.value.keywords:
-                if keyword.arg == "default":
-                    return _entity_type_member(keyword.value)
+            return _entity_type_member(stmt.value)
     return None
 
 

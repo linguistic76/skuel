@@ -34,7 +34,7 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class EventDTO(UserOwnedDTO):
+class EventDTO(UserOwnedDTO, entity_type=EntityType.EVENT):
     """
     Mutable DTO for events (EntityType.EVENT).
 
@@ -49,9 +49,6 @@ class EventDTO(UserOwnedDTO):
     - Milestones (3): is_milestone_event, milestone_type, curriculum_week (goal-celebration is the CELEBRATES_GOAL edge)
     - Quality (4): habit_completion_quality, knowledge_retention_check, recurrence_maintains_habit, skip_breaks_habit_streak
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.EVENT, kw_only=True)
 
     # =========================================================================
     # SCHEDULING
@@ -144,6 +141,7 @@ class EventDTO(UserOwnedDTO):
         return cls(
             uid=uid,
             title=title,
+            # Named here so a type passed in kwargs is refused, not taken.
             entity_type=EntityType.EVENT,
             user_uid=user_uid,
             **kwargs,

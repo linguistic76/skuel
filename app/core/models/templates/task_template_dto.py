@@ -11,7 +11,7 @@ round-trips through a single JSON column per offset.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from core.models.entity_dto import EntityDTO
@@ -31,11 +31,8 @@ _OFFSET_FIELDS: tuple[str, ...] = TEMPLATE_OFFSET_FIELDS[EntityType.TASK_TEMPLAT
 
 
 @dataclass(eq=False)
-class TaskTemplateDTO(EntityDTO):
+class TaskTemplateDTO(EntityDTO, entity_type=EntityType.TASK_TEMPLATE):
     """Mutable DTO for TaskTemplate entities."""
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.TASK_TEMPLATE, kw_only=True)
 
     # Scheduling
     due_offset: RelativeOffset | None = None

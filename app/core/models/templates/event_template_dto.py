@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import (
     time,
 )
@@ -25,11 +25,8 @@ _OFFSET_FIELDS: tuple[str, ...] = TEMPLATE_OFFSET_FIELDS[EntityType.EVENT_TEMPLA
 
 
 @dataclass(eq=False)
-class EventTemplateDTO(EntityDTO):
+class EventTemplateDTO(EntityDTO, entity_type=EntityType.EVENT_TEMPLATE):
     """Mutable DTO for EventTemplate entities."""
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.EVENT_TEMPLATE, kw_only=True)
 
     # Scheduling
     event_offset: RelativeOffset | None = None

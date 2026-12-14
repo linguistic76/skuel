@@ -16,11 +16,8 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class FormSubmissionDTO(UserOwnedDTO):
+class FormSubmissionDTO(UserOwnedDTO, entity_type=EntityType.FORM_SUBMISSION):
     """Mutable DTO for FormSubmission entities."""
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.FORM_SUBMISSION, kw_only=True)
 
     # =========================================================================
     # FORM SUBMISSION FIELDS

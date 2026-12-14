@@ -48,7 +48,7 @@ class TaskCreateRequest(CreateRequestBase):
 
 # Tier 2: DTO (Transfer) - Mutable data movement
 @dataclass(eq=False)  # inherits EntityDTO.__eq__ (same class + uid)
-class TaskDTO(UserOwnedDTO):
+class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK):
     due_date: date | None = None
 
 

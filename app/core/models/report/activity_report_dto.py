@@ -32,16 +32,13 @@ from core.models.user_owned_dto import UserOwnedDTO
 
 
 @dataclass(eq=False)
-class ActivityReportDTO(UserOwnedDTO):
+class ActivityReportDTO(UserOwnedDTO, entity_type=EntityType.ACTIVITY_REPORT):
     """
     Mutable DTO for Activity Report entities (EntityType.ACTIVITY_REPORT).
 
     Extends UserOwnedDTO with activity-feedback-specific fields.
     No file fields (original_filename, file_path, etc.) — those belong to Submission.
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.ACTIVITY_REPORT, kw_only=True)
 
     # =========================================================================
     # PROCESSOR

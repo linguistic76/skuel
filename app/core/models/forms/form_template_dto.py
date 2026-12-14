@@ -17,11 +17,8 @@ from core.utils.type_converters import get_enum_value
 
 
 @dataclass(eq=False)
-class FormTemplateDTO(EntityDTO):
+class FormTemplateDTO(EntityDTO, entity_type=EntityType.FORM_TEMPLATE):
     """Mutable DTO for FormTemplate entities."""
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.FORM_TEMPLATE, kw_only=True)
 
     # =========================================================================
     # FORM-SPECIFIC FIELDS

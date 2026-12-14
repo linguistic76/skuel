@@ -25,16 +25,13 @@ from core.models.enums.entity_enums import EntityType
 
 
 @dataclass(eq=False)
-class LearningPathDTO(CurriculumDTO):
+class LearningPathDTO(CurriculumDTO, entity_type=EntityType.LEARNING_PATH):
     """
     Mutable DTO for learning paths (EntityType.LEARNING_PATH).
 
     Extends CurriculumDTO with 4 learning-path-specific fields:
     - Path configuration (4): path_type, outcomes, checkpoint_week_intervals, estimated_hours
     """
-
-    # Honest leaf default (base EntityDTO requires entity_type — G6).
-    entity_type: EntityType = field(default=EntityType.LEARNING_PATH, kw_only=True)
 
     # =========================================================================
     # PATH CONFIGURATION
