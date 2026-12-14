@@ -265,7 +265,9 @@ def _page(domain: str, items: list, monkeypatch: pytest.MonkeyPatch) -> TestClie
     backend = MagicMock()
     backend.fetch_entity_connections = AsyncMock(return_value={})
     app, rt = fast_app(pico=False, default_hdrs=False)
-    _REGISTRARS[domain](rt, service, backend)
+    # Tasks and Events take the goals and habits facades their form pickers read.
+    extras = (MagicMock(), MagicMock()) if domain in {"tasks", "events"} else ()
+    _REGISTRARS[domain](rt, service, backend, *extras)
     return TestClient(app)
 
 

@@ -154,19 +154,24 @@ validation layer. Shared body readers live in `adapters/inbound/form_helpers.py`
 - `safe_form_string()`, `safe_form_bool()` — for the few routes that read a single raw field; each handles `str | UploadFile | None`.
 
 ```python
-# adapters/inbound/tasks_ui.py — the create POST
-parsed = await parse_form_body(request, TaskCreateRequest)
-if parsed.is_error:
-    content = Div(
-        PageHeader("New Task"),
-        render_error_banner(parsed.expect_error().display_message),
-        TaskCreateForm(),
-        cls="space-y-6",
-    )
-    return render_activity_sidebar_page(content, active="tasks", request=request)
+# adapters/inbound/activity_ui_factory.py — the create POST of all six Activity Domains
+# (`forms` is the domain's ActivityFormConfig: create_request=TaskCreateRequest, ...)
+async def refused(error: ErrorContext) -> HtmlDocument:
+    values = await posted_form_values(request, forms.create_request)
+    fill = FormFill(values=values, picked=await _picked(values, user_uid))
+    return _form_page(request, new_heading, forms.create_form(fill), error.display_message)
 
-result = await tasks_service.core.create_task(parsed.value, user_uid)
+parsed = await parse_form_body(request, forms.create_request)
+if parsed.is_error:
+    return await refused(parsed.expect_error())
+
+created = await forms.create(parsed.value, user_uid)
+if created.is_error:
+    return await refused(created.expect_error())
 ```
+
+The refused form holds what was posted (`posted_form_values` → `FormFill`): the typed values,
+and each picker's selection under its title. A refusal never hands the learner an empty form.
 
 A crafted value outside an enum (`priority=evil`) fails the model's validation and renders as a
 banner — a 400-class failure, never a 500. A client's datetime is an instant: the request model

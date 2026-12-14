@@ -417,24 +417,30 @@ Pydantic request model (`core/models/choice/choice_request.py`), and the
 handler re-renders the form with an error banner on failure:
 
 ```python
-from adapters.inbound.form_helpers import parse_form_body
+from adapters.inbound.form_helpers import parse_form_body, posted_form_values
 from core.models.choice.choice_request import ChoiceCreateRequest
+from ui.patterns.activity_form_helper import FormFill
 from ui.patterns.error_banner import render_error_banner
 
 parsed = await parse_form_body(request, ChoiceCreateRequest)
 if parsed.is_error:
     err = parsed.expect_error()
+    # the form again, holding what was posted
+    fill = FormFill(values=await posted_form_values(request, ChoiceCreateRequest))
     content = Div(
         PageHeader("New Choice"),
         render_error_banner(err.display_message),
-        ChoiceCreateForm(),
+        ChoiceCreateForm(fill),
         cls="space-y-6",
     )
     return render_activity_sidebar_page(content, active="choices", request=request)
 req = parsed.value  # validated ChoiceCreateRequest
 ```
 
-**Pattern:** Pydantic request model owns the field rules; the route owns the error rendering
+The six Activity Domains' create / edit pages do exactly this in one place —
+`create_activity_form_routes` (`adapters/inbound/activity_ui_factory.py`).
+
+**Pattern:** Pydantic request model owns the field rules; the route owns the error rendering, and a refused form keeps what was typed
 
 ---
 
@@ -578,10 +584,11 @@ def validate_task_form_data(form_data: dict) -> Result[None]:
 # ✅ DO THIS — the rule lives on the model; the route renders the failure
 parsed = await parse_form_body(request, TaskCreateRequest)
 if parsed.is_error:
+    fill = FormFill(values=await posted_form_values(request, TaskCreateRequest))
     content = Div(
         PageHeader("New Task"),
         render_error_banner(parsed.expect_error().display_message),
-        TaskCreateForm(),
+        TaskCreateForm(fill),
         cls="space-y-6",
     )
     return render_activity_sidebar_page(content, active="tasks", request=request)

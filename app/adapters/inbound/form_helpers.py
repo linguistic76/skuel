@@ -162,6 +162,37 @@ async def parse_body[T: BaseModel](
     return await parse_json_body(request, schema)
 
 
+async def posted_form_values(request: Request, schema: type[BaseModel]) -> dict[str, str | None]:
+    """What a form posted for each field of ``schema``, as text.
+
+    The values a refused submit's re-render shows back (``FormFill.values``), so a
+    refusal keeps what was typed. Each is the text its control sent, stripped, a blank
+    one ``None``; a repeated key its last value (a checked box's ``"true"`` over its
+    hidden ``"false"`` companion); a list field its values one per line, the shape its
+    textarea renders. A field the form did not post is absent, and so is a key that
+    names no field of ``schema`` (the CSRF token) or carries a file.
+    """
+    form = await request.form()
+    list_fields = _list_field_names(schema)
+    values: dict[str, str | None] = {}
+    for key in form:
+        if key not in schema.model_fields:
+            continue
+        if key in list_fields:
+            lines = [
+                item
+                for value in form.getlist(key)
+                if isinstance(value, str)
+                for item in _split_list_input(value.strip())
+            ]
+            values[key] = "\n".join(lines) or None
+            continue
+        value = form[key]
+        if isinstance(value, str):
+            values[key] = value.strip() or None
+    return values
+
+
 def _list_field_names(schema: type[BaseModel]) -> set[str]:
     """Field names whose annotation is ``list[T]`` or ``Optional[list[T]]``.
 

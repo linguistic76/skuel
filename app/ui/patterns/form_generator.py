@@ -607,8 +607,11 @@ class FormGenerator:
                     Option(
                         str(member.value),
                         value=member.value,
+                        # Compared as text: a refused submit's value comes back as the
+                        # string the option posted.
                         selected=(
-                            normalized_value is not None and member.value == normalized_value
+                            normalized_value is not None
+                            and str(member.value) == str(normalized_value)
                         ),
                     )
                     for member in annotation
@@ -625,9 +628,11 @@ class FormGenerator:
         # already checked can never be UNchecked from an edit form. The hidden input carries
         # "false" and renders first; a checked box appends "true" after it, and Starlette's
         # FormData resolves a repeated key to its LAST value, so checked still wins.
+        # A refused submit's value comes back as the text the pair posted: "false" is
+        # unchecked.
         if widget_type == "checkbox":
             attrs["value"] = "true"
-            if normalized_value:
+            if normalized_value and normalized_value != "false":
                 attrs["checked"] = True
             return (
                 FTInput(type="hidden", name=field_name, value="false"),

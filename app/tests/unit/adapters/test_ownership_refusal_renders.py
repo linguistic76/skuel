@@ -42,9 +42,9 @@ from core.utils.result_simplified import Errors, Result
 _USER = "user_owner"
 _FOREIGN_UID = "task_not_mine"
 
-# Each registrar is (rt, service, connection_fetch_backend, ...) — the six differ in
-# their optional tail (extra services / a verifier), so the map is typed at the three
-# positionals they share.
+# Each registrar is (rt, service, connection_fetch_backend, ...) — Tasks and Events take
+# the goals and habits facades their pickers read titles from, so the map is typed at
+# the three positionals the six share.
 _REGISTRARS: dict[str, Callable[..., Any]] = {  # boundary: six registrar signatures, one call shape
     "tasks": create_tasks_ui_routes,
     "goals": create_goals_ui_routes,
@@ -53,6 +53,8 @@ _REGISTRARS: dict[str, Callable[..., Any]] = {  # boundary: six registrar signat
     "choices": create_choices_ui_routes,
     "principles": create_principles_ui_routes,
 }
+_TAKES_GOALS_AND_HABITS = {"tasks", "events"}
+_MODULES_WITH_OWN_ROUTES = {"tasks", "goals", "habits", "principles"}
 _SINGULAR = {
     "tasks": "Task",
     "goals": "Goal",
@@ -84,13 +86,17 @@ def _backend() -> MagicMock:
 
 
 def _client_for(domain: str, monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, MagicMock]:
-    monkeypatch.setattr(f"adapters.inbound.{domain}_ui.require_authenticated_user", _fake_auth)
+    # The factory serves the list, detail and form routes of all six; a module with
+    # routes of its own (the subtask fragments) resolves auth at its own name.
+    if domain in _MODULES_WITH_OWN_ROUTES:
+        monkeypatch.setattr(f"adapters.inbound.{domain}_ui.require_authenticated_user", _fake_auth)
     monkeypatch.setattr(
         "adapters.inbound.activity_ui_factory.require_authenticated_user", _fake_auth
     )
     app, rt = fast_app(pico=False, default_hdrs=False)
     service = _refusing_service()
-    _REGISTRARS[domain](rt, service, _backend())
+    extras = (MagicMock(), MagicMock()) if domain in _TAKES_GOALS_AND_HABITS else ()
+    _REGISTRARS[domain](rt, service, _backend(), *extras)
     return TestClient(app), service
 
 
@@ -143,8 +149,8 @@ def test_edit_page_backend_failure_keeps_its_status(monkeypatch: pytest.MonkeyPa
     """A database failure inside verify_ownership renders the page at 503 — a fault
     stays visible as a fault instead of reading as "Task not found"."""
     client, service = _client_for("tasks", monkeypatch)
-    service.verify_ownership = AsyncMock(
-        return_value=Result.fail(Errors.database("verify_ownership", "connection reset"))
+    service.verify_ownership.return_value = Result.fail(
+        Errors.database("verify_ownership", "connection reset")
     )
 
     response = client.get(f"/tasks/edit?uid={_FOREIGN_UID}")

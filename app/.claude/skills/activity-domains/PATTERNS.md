@@ -47,12 +47,11 @@ TASKS_CONFIG = create_activity_domain_route_config(
     api_related_services={
         "connection_fetch_backend": "connection_fetch_backend",  # the card re-render's page links
         "goals_service": "goals",
-        "habits_service": "habits",
+        "grounding_service": "task_grounding",
     },
     ui_related_services={
         "connection_fetch_backend": "connection_fetch_backend",
-        "user_service": "user",
-        "goals_service": "goals",
+        "goals_service": "goals",  # the form pickers' titles
         "habits_service": "habits",
     },
     prometheus_metrics_attr="prometheus_metrics",

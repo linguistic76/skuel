@@ -262,7 +262,7 @@ ActivityFilterBar(FILTER_CONFIGS["tasks"], {"status": status_filter, "priority":
 
 **Live category options:** `with_user_categories(config, categories)` (same file) rebuilds the Category dropdown from `service.search.list_user_categories(user_uid)` — Goals/Habits/Principles wire it via `ActivityUIConfig.list_categories`; the dropdown is dropped at 0-1 categories and falls back to the static config on fetch failure.
 
-**Activity Domain routes pattern:** `create_activity_ui_routes()` generates five routes per domain: `/{domain}` (shell), `/{domain}/content` (filter bar + list + stats), `/{domain}/list-fragment` (the filtered list, with `HX-Push-Url`), `/{domain}/detail` (detail shell) and `/{domain}/detail/content`. Each `{domain}_ui.py` adds its own create/edit routes beside them.
+**Activity Domain routes pattern:** `create_activity_ui_routes()` generates five routes per domain: `/{domain}` (shell), `/{domain}/content` (filter bar + list + stats), `/{domain}/list-fragment` (the filtered list, with `HX-Push-Url`), `/{domain}/detail` (detail shell) and `/{domain}/detail/content`. `create_activity_form_routes()` generates the create / edit form pages beside them (`GET|POST /{domain}/create`, `GET|POST /{domain}/edit`) from the domain's `ActivityFormConfig`; a refused submit re-renders what was posted.
 
 See: `/docs/patterns/ROUTE_FACTORIES.md`
 
@@ -580,29 +580,33 @@ CSRF token from `skuel.js`, which adds the hidden `csrf_token` input on submit.
 
 ### Handling the Submit (the live pattern)
 
-From `adapters/inbound/tasks_ui.py`: the model validates, and the route renders the model's
-message.
+From `create_activity_form_routes` (`adapters/inbound/activity_ui_factory.py`), which serves
+the create / edit pages of all six Activity Domains from each domain's `ActivityFormConfig`:
+the model validates, and the route renders the model's message over a form that still holds
+what was posted (`FormFill`).
 
 ```python
-@rt("/tasks/create", methods=["POST"])
+@rt(f"/{domain}/create", methods=["POST"])
 @csrf_protected
-async def task_create_submit(request: Request) -> HtmlDocument | RedirectResponse:
+async def create_submit(request: Request) -> HtmlDocument | RedirectResponse:
+    """Validate the form, create the entity, redirect to its detail page."""
     user_uid = require_authenticated_user(request)
 
-    parsed = await parse_form_body(request, TaskCreateRequest)
-    if parsed.is_error:
-        content = Div(
-            PageHeader("New Task"),
-            render_error_banner(parsed.expect_error().display_message),
-            TaskCreateForm(),
-            cls="space-y-6",
-        )
-        return render_activity_sidebar_page(content, active="tasks", request=request)
+    async def refused(error: ErrorContext) -> HtmlDocument:
+        # UI route: the form again under a banner (served as 200), holding what was posted
+        values = await posted_form_values(request, forms.create_request)
+        fill = FormFill(values=values, picked=await _picked(values, user_uid))
+        return _form_page(request, new_heading, forms.create_form(fill), error.display_message)
 
-    result = await tasks_service.core.create_task(parsed.value, user_uid)
-    if result.is_error:
-        ...  # same page, the service's message in the banner
-    return RedirectResponse(f"/tasks/detail?uid={result.value.uid}", status_code=303)
+    parsed = await parse_form_body(request, forms.create_request)
+    if parsed.is_error:
+        return await refused(parsed.expect_error())
+
+    created = await forms.create(parsed.value, user_uid)
+    if created.is_error:
+        return await refused(created.expect_error())
+
+    return RedirectResponse(f"/{domain}/detail?uid={created.value.uid}", status_code=303)
 ```
 
 ### Modal Forms — AlpineModal

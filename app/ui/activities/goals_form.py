@@ -16,8 +16,7 @@ from typing import Any
 
 from core.models.goal.goal import Goal
 from core.models.goal.goal_request import GoalCreateRequest, GoalUpdateRequest
-from ui.patterns.activity_form_helper import render_activity_form
-from ui.patterns.entity_picker import EntityPicker
+from ui.patterns.activity_form_helper import NO_FILL, FormFill, render_activity_form
 
 _CREATE_SECTIONS: dict[str, dict[str, Any]] = {
     "Basics": {
@@ -106,8 +105,9 @@ _FIELD_HELP: dict[str, str] = {
 }
 
 
-def GoalCreateForm() -> Any:
-    """Render the Goal create form with EntityPicker for the parent-goal UID.
+def GoalCreateForm(fill: FormFill = NO_FILL) -> Any:
+    """Render the Goal create form with EntityPicker for the parent-goal UID;
+    ``fill`` carries what a refused submit posted.
 
     List-typed fields (``required_knowledge_uids``, ``supporting_habit_uids``,
     ``supporting_principle_uids``, ``potential_obstacles``, ``strategies``, ``tags``)
@@ -123,14 +123,14 @@ def GoalCreateForm() -> Any:
         sections=_CREATE_SECTIONS,
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
-        custom_widgets={
-            "parent_goal_uid": EntityPicker("parent_goal_uid", target_type="goal"),
-        },
+        custom_widgets={"parent_goal_uid": fill.picker("parent_goal_uid", "goal")},
+        values=fill.values,
     )
 
 
-def GoalEditForm(goal: Goal) -> Any:
-    """Render the Goal edit form prefilled from an existing goal.
+def GoalEditForm(goal: Goal, fill: FormFill = NO_FILL) -> Any:
+    """Render the Goal edit form prefilled from an existing goal; ``fill.values`` are
+    what a refused submit posted, shown in place of the stored values.
 
     GoalUpdateRequest exposes no cross-domain single-UID fields, so no
     EntityPicker widgets are wired here.
@@ -144,6 +144,7 @@ def GoalEditForm(goal: Goal) -> Any:
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
         entity=goal,
+        values=fill.values,
     )
 
 

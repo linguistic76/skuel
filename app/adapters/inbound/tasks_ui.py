@@ -15,28 +15,27 @@ picker collects user input that the service routes to a
 
 from __future__ import annotations
 
-from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from fasthtml.common import FT, Div, FtResponse
-from starlette.responses import RedirectResponse, Response
+from fasthtml.common import FT
+from starlette.responses import Response
 
-from adapters.inbound.activity_ui_factory import ActivityUIConfig, create_activity_ui_routes
+from adapters.inbound.activity_ui_factory import (
+    ActivityFormConfig,
+    ActivityUIConfig,
+    create_activity_form_routes,
+    create_activity_ui_routes,
+    title_read,
+)
 from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request
-from adapters.inbound.form_helpers import parse_form_body
-from adapters.inbound.route_factories import refuse, require_owned_entity
+from adapters.inbound.route_factories import require_owned_entity
 from core.models.enums.neo_labels import NeoLabel
 from core.models.task.task_request import TaskCreateRequest, TaskUpdateRequest
 from core.models.type_hints import UserUID
 from core.utils.activity_list_views import TASK_LIST_VIEW
-from core.utils.logging import get_logger
 from ui.activities.filter_bar import FILTER_CONFIGS
-from ui.activities.nav import (
-    render_activity_sidebar_error,
-    render_activity_sidebar_page,
-)
 from ui.activities.tasks_form import TaskCreateForm, TaskEditForm
 from ui.activities.tasks_views import (
     DependencyListFragment,
@@ -45,25 +44,21 @@ from ui.activities.tasks_views import (
     TaskList,
     TaskStatsBar,
 )
-from ui.layouts.base_page import HtmlDocument
-from ui.patterns import PageHeader
-from ui.patterns.error_banner import render_error_banner
 
 if TYPE_CHECKING:
     from adapters.inbound.fasthtml_types import RouteDecorator
     from core.ports import ConnectionFetchOperations
+    from core.services.goals_service import GoalsService
     from core.services.habits_service import HabitsService
     from core.services.tasks_service import TasksService
-
-logger = get_logger("skuel.routes.tasks_ui")
 
 
 def create_tasks_ui_routes(
     rt: RouteDecorator,
     tasks_service: TasksService,
     connection_fetch_backend: ConnectionFetchOperations,
-    user_service: Any = None,  # kept for DomainRouteConfig signature compat
-    habits_service: HabitsService | None = None,
+    goals_service: GoalsService,
+    habits_service: HabitsService,
 ) -> None:
     """Register Tasks UI routes (list/detail + create/edit forms)."""
     config = ActivityUIConfig(
@@ -84,162 +79,26 @@ def create_tasks_ui_routes(
     )
     create_activity_ui_routes(rt, config)
 
-    # ------------------------------------------------------------------
-    # Create form: GET /tasks/create  +  POST /tasks/create
-    # ------------------------------------------------------------------
-
-    @rt("/tasks/create", methods=["GET"])
-    def task_create_page(request: Request) -> HtmlDocument:
-        """Render the new-task form."""
-        require_authenticated_user(request)
-        content = Div(
-            PageHeader("New Task"),
-            TaskCreateForm(),
-            cls="space-y-6",
-        )
-        return render_activity_sidebar_page(content, active="tasks", request=request)
-
-    @rt("/tasks/create", methods=["POST"])
-    @csrf_protected
-    async def task_create_submit(request: Request) -> HtmlDocument | RedirectResponse:
-        """Validate the form, create the task, redirect to its detail page."""
-        user_uid = require_authenticated_user(request)
-
-        parsed = await parse_form_body(request, TaskCreateRequest)
-        if parsed.is_error:
-            err = parsed.expect_error()
-            content = Div(
-                PageHeader("New Task"),
-                render_error_banner(err.display_message),
-                TaskCreateForm(),
-                cls="space-y-6",
-            )
-            return render_activity_sidebar_page(content, active="tasks", request=request)
-
-        result = await tasks_service.core.create_task(parsed.value, user_uid)
-        if result.is_error:
-            err = result.expect_error()
-            content = Div(
-                PageHeader("New Task"),
-                render_error_banner(err.display_message),
-                TaskCreateForm(),
-                cls="space-y-6",
-            )
-            return render_activity_sidebar_page(content, active="tasks", request=request)
-
-        return RedirectResponse(f"/tasks/detail?uid={result.value.uid}", status_code=303)
-
-    # ------------------------------------------------------------------
-    # Edit form: GET /tasks/edit?uid=...  +  POST /tasks/edit?uid=...
-    # ------------------------------------------------------------------
-
-    async def _resolve_habit_title(habit_uid: str | None, user_uid: UserUID) -> str | None:
-        """Look up the title for the habit picker's visible-input prefill.
-
-        Read as the requesting user (``get_visible_to_user``): a uid that names another
-        user's habit resolves to no title.
-        """
-        if habit_uid and habits_service is not None:
-            habit_result = await habits_service.get_visible_to_user(habit_uid, user_uid)
-            if habit_result.is_ok:
-                return habit_result.value.title
-        return None
-
-    @rt("/tasks/edit", methods=["GET"])
-    async def task_edit_page(request: Request) -> HtmlDocument | FtResponse:
-        """Render the edit form prefilled from an existing task."""
-        user_uid = require_authenticated_user(request)
-        uid = request.query_params.get("uid", "")
-        if not uid:
-            return render_activity_sidebar_error(
-                "Missing task UID",
-                active="tasks",
-                request=request,
-            )
-
-        owned = await tasks_service.verify_ownership(uid, user_uid)
-        if owned.is_error:
-            return refuse(
-                owned.expect_error(),
-                partial(render_activity_sidebar_error, active="tasks", request=request),
-                "Task",
-            )
-        task = owned.value
-
-        reinforced = await tasks_service.get_reinforced_habit(task.uid)
-        habit_uid = reinforced.value if reinforced.is_ok else None
-        habit_display = await _resolve_habit_title(habit_uid, user_uid)
-
-        content = Div(
-            PageHeader(f"Edit: {task.title}"),
-            TaskEditForm(task, habit_display=habit_display, habit_uid=habit_uid),
-            cls="space-y-6",
-        )
-        return render_activity_sidebar_page(content, active="tasks", request=request)
-
-    @rt("/tasks/edit", methods=["POST"])
-    @csrf_protected
-    async def task_edit_submit(request: Request) -> HtmlDocument | FtResponse | RedirectResponse:
-        """Validate the form, apply updates, redirect to the detail page."""
-        user_uid = require_authenticated_user(request)
-        uid = request.query_params.get("uid", "")
-        if not uid:
-            return render_activity_sidebar_error(
-                "Missing task UID",
-                active="tasks",
-                request=request,
-            )
-
-        owned = await tasks_service.verify_ownership(uid, user_uid)
-        if owned.is_error:
-            return refuse(
-                owned.expect_error(),
-                partial(render_activity_sidebar_error, active="tasks", request=request),
-                "Task",
-            )
-        task = owned.value
-        reinforced = await tasks_service.get_reinforced_habit(task.uid)
-        habit_uid = reinforced.value if reinforced.is_ok else None
-
-        parsed = await parse_form_body(request, TaskUpdateRequest)
-        if parsed.is_error:
-            err = parsed.expect_error()
-            habit_display = await _resolve_habit_title(habit_uid, user_uid)
-            content = Div(
-                PageHeader(f"Edit: {task.title}"),
-                render_error_banner(err.display_message),
-                TaskEditForm(
-                    task,
-                    habit_display=habit_display,
-                    habit_uid=habit_uid,
-                ),
-                cls="space-y-6",
-            )
-            return render_activity_sidebar_page(content, active="tasks", request=request)
-
-        # ADR-066: build the typed update intent from explicitly-set fields. Only fields
-        # the form actually submitted become non-UNSET, so untouched fields are left alone
-        # (an explicitly-cleared field clears; a field the form does not render is not
-        # written). A cleared edge picker posts "", which parse_form_body maps to None —
-        # the explicit-clear signal update_task turns into an edge deletion. Pinned by
-        # tests/unit/adapters/test_edit_form_edge_clear.py.
-        result = await tasks_service.update_task(uid, parsed.value.to_intent())
-        if result.is_error:
-            err = result.expect_error()
-            habit_display = await _resolve_habit_title(habit_uid, user_uid)
-            content = Div(
-                PageHeader(f"Edit: {task.title}"),
-                render_error_banner(err.display_message),
-                TaskEditForm(
-                    task,
-                    habit_display=habit_display,
-                    habit_uid=habit_uid,
-                ),
-                cls="space-y-6",
-            )
-            return render_activity_sidebar_page(content, active="tasks", request=request)
-
-        return RedirectResponse(f"/tasks/detail?uid={uid}", status_code=303)
+    create_activity_form_routes(
+        rt,
+        config,
+        ActivityFormConfig(
+            create_request=TaskCreateRequest,
+            update_request=TaskUpdateRequest,
+            to_intent=TaskUpdateRequest.to_intent,
+            create=tasks_service.create_task,
+            update=tasks_service.update_task,
+            get_owned=tasks_service.verify_ownership,
+            create_form=TaskCreateForm,
+            edit_form=TaskEditForm,
+            picker_titles={
+                "parent_uid": title_read(tasks_service.get_visible_to_user),
+                "contributes_to_goal_uids": title_read(goals_service.get_visible_to_user),
+                "reinforces_habit_uid": title_read(habits_service.get_visible_to_user),
+            },
+            stored_picks={"reinforces_habit_uid": tasks_service.get_reinforced_habit},
+        ),
+    )
 
     # ------------------------------------------------------------------
     # Subtask fragments: GET /tasks/subtasks  +  POST /tasks/subtasks/add

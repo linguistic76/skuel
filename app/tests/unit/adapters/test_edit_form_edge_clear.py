@@ -46,6 +46,10 @@ from core.models.task.task import Task
 from core.models.task.task_request import TaskCreateRequest, TaskUpdateRequest
 from ui.activities.events_form import EventEditForm
 from ui.activities.tasks_form import TaskCreateForm, TaskEditForm
+from ui.patterns.activity_form_helper import FormFill, PickedEntity
+
+# The edit form as the route renders it for a task whose REINFORCES_HABIT edge names a habit.
+_HABIT_PICKED = FormFill(picked={"reinforces_habit_uid": PickedEntity("habit_z", "Stretch")})
 
 
 def _now() -> datetime:
@@ -126,7 +130,7 @@ async def _parse[T](body: dict[str, str], schema: type[T]) -> T:
 class TestTasksEditFormEdgeClear:
     def test_edit_form_renders_the_habit_picker_only(self, task: Task) -> None:
         """The derivation the clear tests rest on: one picker, named as the request is."""
-        pickers = _picker_names(to_xml(TaskEditForm(task, habit_uid="habit_z")))
+        pickers = _picker_names(to_xml(TaskEditForm(task, _HABIT_PICKED)))
         assert pickers == {"reinforces_habit_uid"}
         assert pickers <= set(TaskUpdateRequest.model_fields), (
             "A picker posts a name TaskUpdateRequest does not declare — Pydantic would "
@@ -134,7 +138,7 @@ class TestTasksEditFormEdgeClear:
         )
 
     async def test_cleared_pickers_reach_the_intent_as_an_explicit_clear(self, task: Task) -> None:
-        pickers = _picker_names(to_xml(TaskEditForm(task, habit_uid="habit_z")))
+        pickers = _picker_names(to_xml(TaskEditForm(task, _HABIT_PICKED)))
         body = {"title": task.title} | dict.fromkeys(pickers, "")
 
         intent = (await _parse(body, TaskUpdateRequest)).to_intent()
@@ -157,7 +161,7 @@ class TestTasksEditFormEdgeClear:
         were the form to render one as an empty input it would arrive as ``[]`` and wipe every
         APPLIES_KNOWLEDGE / CONTRIBUTES_TO_GOAL / ALIGNED_WITH_PRINCIPLE edge on save.
         """
-        rendered = _named_fields(to_xml(TaskEditForm(task, habit_uid="habit_z")))
+        rendered = _named_fields(to_xml(TaskEditForm(task, _HABIT_PICKED)))
         assert "applies_knowledge_uids" not in rendered
         assert "contributes_to_goal_uids" not in rendered
         assert "aligned_principle_uids" not in rendered

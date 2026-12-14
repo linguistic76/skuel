@@ -55,7 +55,10 @@ from ui.activities.goals_form import GoalCreateForm, GoalEditForm
 from ui.activities.habits_form import HabitCreateForm, HabitEditForm
 from ui.activities.principles_form import PrincipleCreateForm, PrincipleEditForm
 from ui.activities.tasks_form import TaskCreateForm, TaskEditForm
-from ui.patterns.activity_form_helper import render_activity_form
+from ui.patterns.activity_form_helper import FormFill, PickedEntity, render_activity_form
+
+# The edit form as the route renders it for a task whose REINFORCES_HABIT edge names a habit.
+_HABIT_PICKED = FormFill(picked={"reinforces_habit_uid": PickedEntity("habit_z", "Stretch")})
 
 # =============================================================================
 # Entity fixtures — minimal valid instances for prefill assertions
@@ -326,8 +329,8 @@ class TestEntityPickerWiring:
 
     def test_tasks_edit_picker_carries_entity_uid_values(self, task) -> None:
         # The habit picker value is resolved from the (Task)-[:REINFORCES_HABIT]->(Habit)
-        # edge by the route layer and passed in via habit_uid (graph-native; no property).
-        html = to_xml(TaskEditForm(task, habit_uid="habit_z"))
+        # edge by the route layer and passed in as the fill's pick (graph-native; no property).
+        html = to_xml(TaskEditForm(task, _HABIT_PICKED))
         assert re.search(
             r'<input[^>]*type="hidden"[^>]*name="reinforces_habit_uid"[^>]*value="habit_z"',
             html,
@@ -336,7 +339,7 @@ class TestEntityPickerWiring:
     def test_tasks_edit_has_no_goal_picker(self, task) -> None:
         """A task contributes to any number of goals and the update field is a full
         replace, so a one-goal picker on edit would wipe every other goal on save."""
-        names = _hidden_input_names(to_xml(TaskEditForm(task, habit_uid="habit_z")))
+        names = _hidden_input_names(to_xml(TaskEditForm(task, _HABIT_PICKED)))
         assert "contributes_to_goal_uids" not in names
         assert "fulfills_goal_uid" not in names
 

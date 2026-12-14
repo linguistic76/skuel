@@ -20,7 +20,7 @@ from typing import Any
 
 from core.models.habit.habit import Habit
 from core.models.habit.habit_request import HabitCreateRequest, HabitUpdateRequest
-from ui.patterns.activity_form_helper import render_activity_form
+from ui.patterns.activity_form_helper import NO_FILL, FormFill, render_activity_form
 
 _CREATE_SECTIONS: dict[str, dict[str, Any]] = {
     "Basics": {
@@ -110,8 +110,8 @@ _FIELD_HELP: dict[str, str] = {
 }
 
 
-def HabitCreateForm() -> Any:
-    """Render the Habit create form."""
+def HabitCreateForm(fill: FormFill = NO_FILL) -> Any:
+    """Render the Habit create form; ``fill.values`` are what a refused submit posted."""
     return render_activity_form(
         domain_slug="habits",
         entity_name="Habit",
@@ -120,11 +120,13 @@ def HabitCreateForm() -> Any:
         sections=_CREATE_SECTIONS,
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
+        values=fill.values,
     )
 
 
-def HabitEditForm(habit: Habit) -> Any:
-    """Render the Habit edit form prefilled from an existing habit."""
+def HabitEditForm(habit: Habit, fill: FormFill = NO_FILL) -> Any:
+    """Render the Habit edit form prefilled from an existing habit; ``fill.values`` are
+    what a refused submit posted, shown in place of the stored values."""
     return render_activity_form(
         domain_slug="habits",
         entity_name="Habit",
@@ -134,6 +136,7 @@ def HabitEditForm(habit: Habit) -> Any:
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
         entity=habit,
+        values=fill.values,
     )
 
 

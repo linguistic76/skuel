@@ -22,7 +22,7 @@ from typing import Any
 
 from core.models.principle.principle import Principle
 from core.models.principle.principle_request import PrincipleCreateRequest, PrincipleUpdateRequest
-from ui.patterns.activity_form_helper import render_activity_form
+from ui.patterns.activity_form_helper import NO_FILL, FormFill, render_activity_form
 
 _CREATE_SECTIONS: dict[str, dict[str, Any]] = {
     "Basics": {
@@ -97,8 +97,8 @@ _FIELD_HELP: dict[str, str] = {
 }
 
 
-def PrincipleCreateForm() -> Any:
-    """Render the Principle create form."""
+def PrincipleCreateForm(fill: FormFill = NO_FILL) -> Any:
+    """Render the Principle create form; ``fill.values`` are what a refused submit posted."""
     return render_activity_form(
         domain_slug="principles",
         entity_name="Principle",
@@ -107,11 +107,13 @@ def PrincipleCreateForm() -> Any:
         sections=_CREATE_SECTIONS,
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
+        values=fill.values,
     )
 
 
-def PrincipleEditForm(principle: Principle) -> Any:
-    """Render the Principle edit form prefilled from an existing principle."""
+def PrincipleEditForm(principle: Principle, fill: FormFill = NO_FILL) -> Any:
+    """Render the Principle edit form prefilled from an existing principle; ``fill.values`` are
+    what a refused submit posted, shown in place of the stored values."""
     return render_activity_form(
         domain_slug="principles",
         entity_name="Principle",
@@ -121,6 +123,7 @@ def PrincipleEditForm(principle: Principle) -> Any:
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
         entity=principle,
+        values=fill.values,
     )
 
 

@@ -1259,7 +1259,8 @@ Module-level helpers keep route handlers thin. The form readers in `form_helpers
 
 | Helper | Purpose | Callers |
 |--------|---------|---------|
-| `parse_form_body(request, Model)` | The whole form validated into its Pydantic request model, as a `Result` | the 6 Activity `*_ui.py` files, `activity_reports_ui`, `settings_routes`; the API modules `exercises_api`, `teaching_api`, `user_pins_api` |
+| `parse_form_body(request, Model)` | The whole form validated into its Pydantic request model, as a `Result` | `activity_ui_factory` (the create / edit forms of the 6 Activity Domains), `activity_reports_ui`, `settings_routes`; the API modules `exercises_api`, `teaching_api`, `user_pins_api` |
+| `posted_form_values(request, Model)` | What a form posted for each field of the model, as text — the values a refused submit's re-render shows back (`FormFill.values`) | `activity_ui_factory` |
 | `safe_form_string()`, `safe_form_bool()` | One raw field, typed `str \| UploadFile \| None`, read with a default | `auth_ui`, `lifepath_ui`, `askesis_ui` |
 
 ```python
@@ -1487,7 +1488,7 @@ TypedDicts in `/ui/page_contexts.py` define route → UI contracts with typed en
 - `/core/utils/palette.py` (centralized hex colors, imported directly by core and UI)
 - `/core/services/visualization_service.py` (pure Chart.js + Frappe Gantt formatter — no domain deps; import it directly from `core`). Vis.js payloads come from `LateralRelationshipService`, not from here.
 - `/core/services/analytics/visualization_aggregation_service.py` (data fetching + aggregation for visualization endpoints — delegates formatting to `VisualizationService`)
-- `/adapters/inbound/activity_ui_factory.py` — `ActivityUIConfig` + shared 5-route factory for all 6 Activity Domains (each `{domain}_ui.py` is ~50 lines delegating here); the generated shells light the domain's own Tasks+ row (`domain_name` is the slug — Events included)
+- `/adapters/inbound/activity_ui_factory.py` — `ActivityUIConfig` + shared 5-route factory for all 6 Activity Domains, and `ActivityFormConfig` + `create_activity_form_routes` for their create / edit form pages (each `{domain}_ui.py` builds the two configs and delegates here); the generated shells light the domain's own Tasks+ row (`domain_name` is the slug — Events included)
 
 ---
 
