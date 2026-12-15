@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-14
+updated: 2026-12-15
 ---
 
 # Functional Direction Roadmap
@@ -101,7 +101,7 @@ Tasks and UserEntries ground to Kus by embedding (`KnowledgeGroundingService`); 
 
 Naming these so the doc does not become a magnet for speculative work:
 
-- **DTOs stay mutable.** ADR-035's three-tier structure stands. PR #102 (2026-05-29) reverted the speculative two-tier write spike that hid inside ADR-065's PR; the question is closed pending a new ADR with concrete motivation, which has not been established.
+- **DTOs stay mutable.** ADR-035's three-tier structure stands. PR #102 (2026-05-29) reverted the speculative two-tier write spike that hid inside ADR-065's PR; the question is closed pending a new ADR with concrete motivation, which has not been established. **That ADR now exists:** [ADR-092](../decisions/ADR-092-one-model-one-reader.md) (accepted 2026-12-15) supersedes ADR-035 and retires the DTO tier in stages ([ledger](dto-tier-retirement.md#the-stages)); until its stage 6 merges, the mutable DTOs are still in the code.
 - **Neo4j adapter session/tx state stays mutable.** Below the hexagonal boundary (ADR-044), outside `core/`'s concern.
 - **In-memory caches stay mutable.** Controlled mutation is the entire point of caching.
 - **Pydantic request models are functional enough.** They are value-typed after validation; no further refactor needed.

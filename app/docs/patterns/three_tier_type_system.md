@@ -14,6 +14,13 @@ related_docs:
 
 *Last updated: 2026-02-23*
 
+> ⚠️ **The DTO tier is being retired.**
+> [ADR-092 — One Model, One Reader](../decisions/ADR-092-one-model-one-reader.md) (accepted
+> 2026-12-15) supersedes ADR-035: Pydantic at the edge, a frozen model at the core, the Neo4j
+> mapper the one reader, and no DTO. Add no new DTO and no new conversion through one. Until the
+> stages in [DTO Tier Retirement](../roadmap/dto-tier-retirement.md#the-stages) merge, this page
+> still describes code that exists. It is deleted in the last stage.
+
 ## Quick Start
 
 **Skills:** [@python](../../.claude/skills/python/SKILL.md), [@pydantic](../../.claude/skills/pydantic/SKILL.md)

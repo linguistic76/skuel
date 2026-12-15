@@ -725,8 +725,8 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
         (140, "KuType"): Allow(_adr028),
     },
     "docs/decisions/ADR-035-tier-selection-guidelines.md": {
-        (432, "ExpenseCreateRequest"): Allow(_adr035),
-        (439, "ExpenseDTO"): Allow(_adr035),
+        (445, "ExpenseCreateRequest"): Allow(_adr035),
+        (452, "ExpenseDTO"): Allow(_adr035),
     },
     # The three ADRs below carry "amended by ADR-088" notes above these lines;
     # anchors follow the file's current line numbers, re-derived from the
@@ -998,8 +998,8 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
     "docs/patterns/three_tier_type_system.md": {
         # These two move whenever the prose above them changes length. Re-derive
         # the anchors from the scanner's report, never by adding a diff delta.
-        (939, "KuType"): Allow(_three_tier),
-        (940, "KuStatus"): Allow(_three_tier),
+        (946, "KuType"): Allow(_three_tier),
+        (947, "KuStatus"): Allow(_three_tier),
     },
     # The arc's record, granted in bulk because naming the retired identifier IS the
     # finding. Every anchor re-derived from the scanner's own report (scan_file over the
@@ -1072,7 +1072,7 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
         (317, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
         (317, "PRACTICED_AT_EVENT"): Allow(_links_arc),
         (317, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates, hits=2),
-        (447, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
+        (449, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
     },
     "docs/decisions/ADR-015-mega-query-rich-queries-completion.md": {
         (25, "GUIDES_GOAL"): Allow(_links_arc),

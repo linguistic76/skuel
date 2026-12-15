@@ -1,16 +1,29 @@
 ---
 title: "ADR-035: Three-Tier vs Two-Tier Pattern Selection Guidelines"
-updated: 2026-09-15
-status: accepted
+updated: 2026-12-15
+status: superseded
 category: decisions
 tags: [adr, decisions, architecture, patterns, three-tier]
-related: [three_tier_type_system.md, DOMAIN_PATTERNS_CATALOG.md]
+related: [three_tier_type_system.md, DOMAIN_PATTERNS_CATALOG.md, ADR-092]
 related_skills: [pydantic, python]
 ---
 
 # ADR-035: Three-Tier vs Two-Tier Pattern Selection Guidelines
 
-**Status:** Accepted
+**Status:** Accepted 2026-01-29. **Superseded 2026-12-15 by
+[ADR-092 — One Model, One Reader](ADR-092-one-model-one-reader.md).**
+
+> ⚠️ **This record is superseded whole.** ADR-092 rules that every stored thing has one frozen
+> model, read and written by the Neo4j mapper, with Pydantic at the edge and no DTO between them.
+> The design it takes is one this record never weighed: its three alternatives were three tiers
+> everywhere, a DTO with no domain model, and Pydantic only.
+>
+> The DTO tier leaves the code in stages. Until a stage merges, the code in its scope still
+> follows this record; the ledger is
+> [DTO Tier Retirement](../roadmap/dto-tier-retirement.md#the-stages). `InvoiceDTO` is the one
+> DTO that stays (ADR-092 D7).
+>
+> Everything below this line is the record of the decision as made.
 
 **Date:** 2026-01-29
 

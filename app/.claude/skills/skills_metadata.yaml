@@ -68,7 +68,8 @@ skills:
       - /docs/patterns/ASYNC_SYNC_DESIGN_PATTERN.md
       - /docs/patterns/protocol_architecture.md
     related_adrs:
-      - ADR-035  # Tier selection guidelines
+      - ADR-035  # Tier selection guidelines (superseded by ADR-092)
+      - ADR-092  # One model, one reader: the DTO tier retires
       - ADR-066  # Typed Update Intents
       - ADR-087  # Status-guarded conditional writes
     patterns:
@@ -94,7 +95,8 @@ skills:
       - /docs/patterns/three_tier_type_system.md
       - /docs/patterns/API_VALIDATION_PATTERNS.md
     related_adrs:
-      - ADR-035  # Tier selection guidelines
+      - ADR-035  # Tier selection guidelines (superseded by ADR-092)
+      - ADR-092  # One model, one reader: the DTO tier retires
       - ADR-066  # Typed Update Intents
     patterns:
       - /docs/patterns/DOMAIN_PATTERNS_CATALOG.md
