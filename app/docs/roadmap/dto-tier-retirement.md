@@ -56,7 +56,7 @@ it in.
 | 0 | **The decision.** ADR-092 supersedes ADR-035; this plan and ledger | nothing in code | none | docs only | ✅ #1835 |
 | 1 | **Delete the no-op conversions.** The 69 call sites, and the two extra converter copies. The one site handed a DTO (`user/user_context_service.py:555`) calls `Task.from_dto` directly until stage 5 removes the generator's DTOs. Then narrow the remaining converter to accept a property map only, so mypy refuses a model from here on | 69 calls, 2 methods | none in production; 12 unit test files whose fakes return dicts start returning models, as the backend does, and the converter's own tests drop the model and DTO cases | about 30 source files, 12 test files | next |
 | 2 | **The shared reads return models.** The twelve `*_raw` reads in the search, temporal and hierarchy adapter mixins build models in the adapter; their ports and the three service mixins follow; `_raw` leaves their names | 15 conversions (the fifteenth is `habits_search_service.py:525`, also fed by `active_raw`) | yes: see [§ What changes when a read moves](#what-changes-when-a-read-moves) | 4 adapter mixins, 1 port file, 3 service mixins | open |
-| 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, the Askesis step read, and the PathStep backend's `get_cited_resources` with both its consumers (Askesis and `PsService.get_cited_resources`). The three superseded report-read names go, each query moving into the entry-named method that calls it today; `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 6 direct `from_dict` sites, 3 superseded names | yes, same kind | about 8 backends, 9 services | open |
+| 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, the Askesis step read, and the PathStep backend's `get_cited_resources` with both its consumers (Askesis and `PsService.get_cited_resources`). `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 6 direct `from_dict` sites | yes, same kind | about 8 backends, 9 services | open |
 | 4 | **The rich context holds models.** `UserContextQueryExecutor` builds each `entities_rich` entity as its model; readers move from `entity["x"]` to `entity.x`. The `ku` list is built in Python and can hold a uid-only item, which the stage settles first (see Constraints) | the last conversion | readers see enums and dates, not strings | about 24 files | open |
 | 5 | **Builders build models.** The two generators and three `create_event` sites build `Task` / `Event`; the six orchestration handlers answer models | 19 DTO constructions, 3 `to_dto()`, the `Task.from_dto` stage 1 left at the DTO-fed site | response JSON for six routes with no UI caller | 6 source files, 5 test files | open |
 | 6 | **Delete the tier.** 25 entity DTOs and 3 bases, `from_dto` / `to_dto`, `dto_converters.py`, the mixin's two methods, `dto_class` everywhere, `DTOProtocol`, the entity half of `dto_helpers.py`, the tier's six test files | about 4,000 lines | none | wide, mechanical | open |
@@ -73,7 +73,7 @@ converter call that is known to do nothing.
 
 ### What changes when a read moves
 
-Stages 2, 3 and 8. Decide and test each before the first read moves.
+Stages 2, 3 and 8. Four things change; decide and test each before the first read moves.
 
 1. **Strictness.** `from_neo4j_node` raises `UnreadableStoredValueError` on a value it cannot
    read, and one bad node fails the list. The DTO path was lenient. The live graph has none today
@@ -86,10 +86,13 @@ Stages 2, 3 and 8. Decide and test each before the first read moves.
    before and after.** Mike ruled that the vector leaves the model in the Entity-base follow-up,
    not here.
 3. **`visibility`** is read from the node for the 12 types whose DTO never carried it.
-4. **`metadata`** arrives parsed and frozen (`mappingproxy`), not as JSON text.
-5. **A failed read** is a `Result` from the backend, not an exception inside the service
+4. **A failed read** is a `Result` from the backend, not an exception inside the service
    (`tests/unit/adapters/test_mapper_readers_answer_a_result.py` holds every model-building
    backend read to that).
+
+One thing must not change: **`metadata`** reaches a reader parsed and frozen (`mappingproxy`) on
+both paths. Every DTO lists `metadata` in its `dict_fields`, so the DTO path already decodes the
+stored JSON text. A read that moves keeps that, with a test that reads a stored `metadata` back.
 
 The rich context already carries full property maps, vectors included: the MEGA-QUERY returns
 `properties(task)` and its five siblings. Stage 4 adds no weight.
@@ -108,12 +111,14 @@ Do not re-litigate.
    wider rule is ADR-092's end state (D3), with the row reads last (stage 8), tracked in this
    ledger. No live harm was found: the GET-route census passes with every route seeded.
 4. **The rich context is done here** (stage 4).
-5. **The three superseded `*_raw` report reads are deleted; `search_entry_content` is staged.**
-   It is registered in `PLANNED_METHODS` in stage 3. What is deleted is the old name, not the
-   query: each of the three still holds the Cypher and is called by its entry-named twin in the
-   same file ([§ Where a service still receives a node's property map](#where-a-service-still-receives-a-nodes-property-map)).
-   The ruling was given on a census that read them as caller-less. Stage 3 moves each query into
-   the entry-named method and then removes the old name.
+5. **`search_entry_content` is staged.** It is registered in `PLANNED_METHODS` in stage 3.
+   The same ruling first said the three superseded `*_raw` report reads are deleted. **Amended by
+   Mike the same day: they stay.** The census behind the first wording read them as caller-less.
+   They are not: each holds its query and is called by its entry-named twin in the same file
+   ([§ Where a service still receives a node's property map](#where-a-service-still-receives-a-nodes-property-map)).
+   They return rows, not a node's properties, so this arc has no claim on them, and the design
+   that joins an exercise waiting for a learner to an entry waiting for a report will reshape
+   them ([Assigned Exercises After ADR-091](assigned-exercises-after-adr-091.md)).
 6. **A DTO with no production caller: first consider whether a production caller should be
    built.** His words: "if they have no production caller, consider if a production caller should
    be built." Considered for each, [below](#ruling-6-the-non-entity-dtos).
@@ -241,12 +246,11 @@ so each signature change is a port change too.
   two learning-state reads, and seven reads in `_user_entry_report_query_mixin.py` consumed by
   `report/report_relationship_service.py`;
 - already models despite the name: `get_steps_raw`, `list_steps_raw` (`Result[list[PathStep]]`);
-- superseded names, each still called: `get_pending_submissions_raw`, `get_report_summary_raw`
-  and `get_submission_chain_raw` hold the queries, and their one caller each is the entry-named
+- older names, each still called: `get_pending_submissions_raw`, `get_report_summary_raw` and
+  `get_submission_chain_raw` hold the queries, and their one caller each is the entry-named
   method beside them in `_user_entry_report_query_mixin.py` (`get_pending_entries_raw`,
   `get_entry_report_summary_raw`, `get_entry_chain_raw`), which `ReportRelationshipService`
-  calls. They have no caller outside that file. Ruling 5 removes the old names in stage 3; the
-  queries stay, under the entry names.
+  calls. They stay as they are (ruling 5).
 
 **The rich context** (stage 4): `core/services/user/rich_context.py` turns a MEGA-QUERY
 `entities_rich` item into a model through `to_domain_model(dict, dto_class, model_class)`.

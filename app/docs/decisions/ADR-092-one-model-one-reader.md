@@ -225,7 +225,7 @@ module, not in this arc. No other DTO survives the arc, and no new one is added.
 
 ### D8. What a read gains when it moves to the mapper
 
-A read that moves from the DTO path to the mapper changes in five ways. Each is the intended
+A read that moves from the DTO path to the mapper changes in four ways. Each is the intended
 behaviour, and each is a change:
 
 1. **Strictness.** The mapper raises `UnreadableStoredValueError` on a value it cannot read, and
@@ -236,10 +236,13 @@ behaviour, and each is a change:
    response carries it: `jsonable_content` leaves it out.
 3. **`visibility`** is read from the node for the 12 types whose DTO never carried it. Through the
    DTO path they took the default.
-4. **`metadata`** arrives parsed and frozen, not as JSON text.
-5. **A failed read** is a `Result` from the backend, not an exception inside a service's
+4. **A failed read** is a `Result` from the backend, not an exception inside a service's
    conversion (`tests/unit/adapters/test_mapper_readers_answer_a_result.py` holds every
    model-building backend read to that).
+
+One behaviour must stay the same. **`metadata`** reaches a reader parsed and frozen on both
+paths: every DTO lists it among its dict fields, and the mapper decodes it by the model's
+annotation. A read that moves keeps that, and its test says so.
 
 ---
 
@@ -373,3 +376,4 @@ merges, the record still describes the code.
 | Date | Author | Change | Version |
 |------|--------|--------|---------|
 | 2026-12-15 | Mike + Claude Code | Accepted: D1–D8 from Mike's rulings of the day; supersession notes added to the records above, each live until its implementing stage | 1.0 |
+| 2026-12-15 | Claude Code | D8 corrected: parsed, frozen `metadata` is behaviour a moved read keeps, not a change (the DTO path already decodes it) | 1.1 |
