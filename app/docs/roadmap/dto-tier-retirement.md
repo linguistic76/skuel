@@ -54,7 +54,7 @@ it in.
 | # | Stage | What goes | Behaviour change | Size | Status |
 |---|---|---|---|---|---|
 | 0 | **The decision.** ADR-092 supersedes ADR-035; this plan and ledger | nothing in code | none | docs only | ✅ #1835 |
-| 1 | **Delete the no-op conversions.** The 69 call sites, and the two extra converter copies. The one site handed a DTO (`user/user_context_service.py:555`) calls `Task.from_dto` directly until stage 5 removes the generator's DTOs. Then narrow the remaining converter to accept a property map only, so mypy refuses a model from here on | 69 calls, 2 methods | none in production; 12 unit test files whose fakes return dicts start returning models, as the backend does | about 30 source files, 12 test files | next |
+| 1 | **Delete the no-op conversions.** The 69 call sites, and the two extra converter copies. The one site handed a DTO (`user/user_context_service.py:555`) calls `Task.from_dto` directly until stage 5 removes the generator's DTOs. Then narrow the remaining converter to accept a property map only, so mypy refuses a model from here on | 69 calls, 2 methods | none in production; 12 unit test files whose fakes return dicts start returning models, as the backend does, and the converter's own tests drop the model and DTO cases | about 30 source files, 12 test files | next |
 | 2 | **The shared reads return models.** The twelve `*_raw` reads in the search, temporal and hierarchy adapter mixins build models in the adapter; their ports and the three service mixins follow; `_raw` leaves their names | 15 conversions (the fifteenth is `habits_search_service.py:525`, also fed by `active_raw`) | yes: see [§ What changes when a read moves](#what-changes-when-a-read-moves) | 4 adapter mixins, 1 port file, 3 service mixins | open |
 | 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, the Askesis step read, and the PathStep backend's `get_cited_resources` with both its consumers (Askesis and `PsService.get_cited_resources`). The three superseded report-read names go, each query moving into the entry-named method that calls it today; `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 6 direct `from_dict` sites, 3 superseded names | yes, same kind | about 8 backends, 9 services | open |
 | 4 | **The rich context holds models.** `UserContextQueryExecutor` builds each `entities_rich` entity as its model; readers move from `entity["x"]` to `entity.x`. The `ku` list is built in Python and can hold a uid-only item, which the stage settles first (see Constraints) | the last conversion | readers see enums and dates, not strings | about 24 files | open |
@@ -311,7 +311,12 @@ lacks):
 - Many unit-test fakes hand a service a property dict where the real backend hands a model. They
   pass today only because the converter accepts anything. Once it is gone they return models, as
   the backend does ([appendix A4](#a4-unit-test-files-whose-fakes-hand-a-dict-to-a-no-op-site-stage-1)).
-  Four more test files call a converter directly and go with it in stage 6. The heaviest
+  Other test files call a converter directly. Two of them assert the branches stage 1 removes:
+  `tests/unit/models/test_converters_leave_inputs_alone.py` and
+  `tests/unit/test_base_service_refactoring.py` require that a model passes through and that a DTO
+  is converted. Stage 1 removes those assertions with the branches and keeps the dict-input
+  cases, which go with the converter in stage 6. Census the rest at stage 1's start
+  (`grep -rl 'to_domain_model\|dto_from_dict' tests`). The heaviest
   `from_dict` users are the tier's own tests (`test_entity_type_integrity.py`,
   `test_nested_values_round_trip.py`, `test_converters_leave_inputs_alone.py`).
 
@@ -452,6 +457,11 @@ Entity nodes: `get_cited_resources` (the Ku backend's definition only; the PathS
 `query_fulltext_index`, `list_for_pathstep`, `faceted_search_raw`,
 `get_batch_cross_domain_context`, and three `_lp_intelligence_mixin` reads that collect nodes.
 
-Nodes that are not entities (the stage decides whether the rule reaches them; each needs a frozen
-model first): the four `insight_backend` reads, the ingestion history reads,
-`conversation_backend.get_turns`, `neo4j_content_adapter.get_chunks`.
+Nodes that are not entities (the stage decides whether the rule reaches them): the four
+`insight_backend` reads, the ingestion history reads, `conversation_backend.get_turns`,
+`neo4j_content_adapter.get_chunks`. Each already has a typed class in `core/`: `PersistedInsight`,
+`IngestionHistoryEntry`, `ConversationTurn`, `ContentChunk`. For insights and turns a function in
+`core/` builds it from the property map today (`_insight_from_node` in
+`insight/insight_store.py`, `_turn_from_props` in `conversation/conversation_service.py`), so the
+question for the stage is whether that reading moves into the adapter, not whether a model is
+declared.

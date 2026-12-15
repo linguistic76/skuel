@@ -251,9 +251,11 @@ behaviour, and each is a change:
 - **Whether a request model and its intent can be derived from the model.** `due_date` is still
   declared in `Task`, `TaskCreateRequest`, `TaskUpdateRequest` and `TaskUpdateIntent`. This arc
   removes the fifth declaration, `TaskDTO`, and leaves the rest.
-- **Nodes that are not entities and have no frozen model yet** (insights, ingestion history,
-  conversation turns, content chunks). The stage that takes the row reads decides whether D3
-  reaches them; each would need a frozen model first.
+- **Nodes that are not entities** (insights, ingestion history, conversation turns, content
+  chunks). Each already has a typed class in `core/` (`PersistedInsight`, `IngestionHistoryEntry`,
+  `ConversationTurn`, `ContentChunk`), and for some a function in `core/` builds it from the
+  property map today (`_insight_from_node`, `_turn_from_props`). The stage that takes the row
+  reads decides whether D3 reaches them, which would move that reading into the adapter.
 - **How D3 is held once it is true.** That stage also decides whether a check is added, and
   answers the four questions for it there.
 
