@@ -223,6 +223,46 @@ def test_a_node_whose_uid_is_empty_is_refused_too() -> None:
     ]
 
 
+def test_a_node_stored_as_another_entity_type_is_refused_and_its_siblings_read() -> None:
+    # A Task node holding entity_type='goal' is a valid EntityType that the Task model
+    # refuses at construction; it is one unread node, never a failed build.
+    merged = _merged()
+    merged["entities"]["tasks"].insert(
+        0, {"entity": _task("task_0000000000000003", "Misfiled", entity_type="goal")}
+    )
+    merged["rich"]["knowledge"].append(
+        {
+            "uid": "ku.t.misfiled",
+            "ku": {"uid": "ku.t.misfiled", "title": "Misfiled Ku", "entity_type": "path_step"},
+        }
+    )
+    read_rich_context_nodes(merged)
+
+    assert [item["entity"].uid for item in merged["entities"]["tasks"]] == ["task_0000000000000001"]
+    assert [item["ku"].uid for item in merged["rich"]["knowledge"]] == ["ku.t.breath"]
+    misfiled = [
+        (node.kind, node.uid, node.title, node.reason, node.position)
+        for node in merged["unread_rich_nodes"]
+        if node.title in ("Misfiled", "Misfiled Ku")
+    ]
+    assert misfiled == [
+        (
+            EntityType.TASK,
+            "task_0000000000000003",
+            "Misfiled",
+            "is stored with entity_type='goal', not 'task'",
+            0,
+        ),
+        (
+            EntityType.KU,
+            "ku.t.misfiled",
+            "Misfiled Ku",
+            "is stored with entity_type='path_step', not 'ku'",
+            1,
+        ),
+    ]
+
+
 def test_a_map_with_nothing_to_read_names_nothing() -> None:
     merged: _Merged = {"uids": {}, "entities": {}, "rich": {}}
     read_rich_context_nodes(merged)

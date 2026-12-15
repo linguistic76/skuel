@@ -255,6 +255,42 @@ class TestSnapshotUnreadNodes:
         assert "priority='urgent-ish'" in listed["reason"]
 
     @pytest.mark.asyncio
+    async def test_a_snapshot_of_some_domains_lists_only_their_unread_nodes(self, service):
+        stored: dict[str, Any] = {  # boundary: stored node maps in, the reader's rows out
+            "entities": {
+                kind: [
+                    {
+                        "entity": {
+                            "uid": f"{kind}_refused",
+                            "title": f"Refused {kind}",
+                            "entity_type": entity_type,
+                            "user_uid": "user_ghost",
+                            "status": "pondering",
+                        },
+                        "graph_context": {},
+                    }
+                ]
+                for kind, entity_type in (("tasks", "task"), ("goals", "goal"))
+            },
+            "rich": {
+                "path_steps": [{"step": {"uid": "", "title": "No uid", "entity_type": "path_step"}}]
+            },
+        }
+        read_rich_context_nodes(stored)
+        context = _make_context()
+        context.unread_rich_nodes = stored["unread_rich_nodes"]
+        assert len(context.unread_rich_nodes) == 3
+
+        tasks_only = await service.create_snapshot(context, domains=["tasks"])
+        steps_and_goals = await service.create_snapshot(context, domains=["path_steps", "goals"])
+
+        assert [n["uid"] for n in tasks_only.value["unread_nodes"]] == ["tasks_refused"]
+        assert sorted(n["kind"] for n in steps_and_goals.value["unread_nodes"]) == [
+            "goal",
+            "path_step",
+        ]
+
+    @pytest.mark.asyncio
     async def test_a_context_that_read_every_node_lists_none(self, service):
         result = await service.create_snapshot(_make_context())
 

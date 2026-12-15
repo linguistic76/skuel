@@ -12,9 +12,10 @@ A node the mapper refuses is left out of its list and named once in
 ``mega_data["unread_rich_nodes"]`` (its kind, uid, title, the refusal and its place
 in the list); the mapper logged the refusal at ERROR as it raised it. A node whose
 uid is empty is refused the same way, logged here: the mapper reads an empty string
-as a uid, and every reader of the context finds a node by its uid. The context
-still builds: one node with a value its type cannot hold does not take the user's
-whole context with it.
+as a uid, and every reader of the context finds a node by its uid. So is a node
+whose stored ``entity_type`` names another type (a ``:Task`` holding ``'goal'``),
+which the model refuses at construction. The context still builds: one node with a
+value its type cannot hold does not take the user's whole context with it.
 
 See: /docs/decisions/ADR-092-one-model-one-reader.md
 """
@@ -77,22 +78,33 @@ def _read_items(
     unread: list[UnreadRichNode],
 ) -> list[dict[str, Any]]:  # boundary: the same rows, each node read as its model
     """Each item with its node read as ``model_class``; a refused node is left out and
-    named in ``unread`` with its place in ``items``."""
+    named in ``unread`` with its place in ``items``. Refused: a stored value the mapper
+    refuses, an empty uid, or a stored ``entity_type`` other than ``kind``."""
     read: list[dict[str, Any]] = []  # boundary: the rows this returns
     for position, item in enumerate(items):
         props = item[node_key]
         title = props.get("title")
-        try:
-            model = from_neo4j_node(props, model_class)
-        except UnreadableStoredValueError as refusal:
-            reason = refusal.describe()
-            uid = str(refusal.uid or props.get("uid") or "")
+        stored_type = props.get("entity_type")
+        if stored_type is not None and stored_type != kind.value:
+            # Another EntityType's value: the model refuses it at construction, as a
+            # ValueError, not a refusal of one stored value.
+            reason = f"is stored with entity_type={stored_type!r}, not {kind.value!r}"
+            uid = str(props.get("uid") or "")
+            logger.error(f"A {kind} node in the rich context {reason}", uid=uid)
         else:
-            if model.uid:
-                read.append({**item, node_key: model})
-                continue
-            reason, uid = _NO_UID, ""
-            logger.error(f"A {kind} node in the rich context {_NO_UID}", stored_keys=sorted(props))
+            try:
+                model = from_neo4j_node(props, model_class)
+            except UnreadableStoredValueError as refusal:
+                reason = refusal.describe()
+                uid = str(refusal.uid or props.get("uid") or "")
+            else:
+                if model.uid:
+                    read.append({**item, node_key: model})
+                    continue
+                reason, uid = _NO_UID, ""
+                logger.error(
+                    f"A {kind} node in the rich context {_NO_UID}", stored_keys=sorted(props)
+                )
         unread.append(
             UnreadRichNode(
                 kind=kind,

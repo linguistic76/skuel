@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 from core.events import publish_event
 from core.events.learning_loop_events import ActivityReportWritten, ActivitySnapshotAccessed
 from core.models.enums import EntityStatus
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.pipeline import ReportSource
 from core.models.report.activity_report import ActivityReport
 from core.services.report.period_eligibility import PeriodEligibility
@@ -46,6 +47,19 @@ from core.utils.timestamp_helpers import instant_of, now_utc
 from core.utils.zone_context import current_zone
 
 logger = get_logger("skuel.services.report.activity_report")
+
+# The snapshot's domain key for each kind the rich context reads.
+_SNAPSHOT_DOMAIN_OF_KIND: dict[EntityType, str] = {
+    EntityType.TASK: "tasks",
+    EntityType.GOAL: "goals",
+    EntityType.HABIT: "habits",
+    EntityType.EVENT: "events",
+    EntityType.CHOICE: "choices",
+    EntityType.PRINCIPLE: "principles",
+    EntityType.KU: "knowledge",
+    EntityType.LEARNING_PATH: "learning_paths",
+    EntityType.PATH_STEP: "path_steps",
+}
 
 
 class ActivityReportService:
@@ -323,10 +337,12 @@ class ActivityReportService:
                 ],
             }
 
-        # The nodes the context could not read as their models: in no list above.
+        # The nodes the context could not read as their models: in no list above. A
+        # snapshot of some domains lists only those domains' nodes.
         snapshot["unread_nodes"] = [
             {"kind": node.kind.value, "uid": node.uid, "title": node.title, "reason": node.reason}
             for node in context.unread_rich_nodes
+            if include_all or _SNAPSHOT_DOMAIN_OF_KIND[node.kind] in (domains or [])
         ]
 
         return Result.ok(snapshot)

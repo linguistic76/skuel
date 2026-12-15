@@ -625,7 +625,12 @@ Measured on `main` at `67c13e5ae`.
   step ranked ahead of its choice with the same sentence as before, fed by the unit fixture and by
   a real refusal in `tests/integration/test_rich_context_holds_models.py`. The admin snapshot lists
   each unread node under `unread_nodes` (kind, uid, title, reason). No learner-facing door gains a
-  notice. The refused node's row is not read either, so a dependency read off it is absent.
+  notice. The refused node's row is not read either, so a dependency read off it is absent. A
+  node whose stored `entity_type` names another type (a `:Task` holding `'goal'`, which the model
+  refuses at construction) is refused the same way (live: none). The principles planner passes
+  over an unread principle in attention, today's principles and practice opportunities, and the
+  snapshot lists only the unread nodes of the domains it was asked for
+  (`tests/unit/services/test_principles_planner_passes_over_unread.py`).
   `_build_path_step`'s per-step safety net went with the function: a defect in the mapper (not a
   refusal) fails `execute_mega_query` as DATABASE (`with_error_handling(error_type="database")`),
   as every other mapper read fails.
@@ -688,13 +693,19 @@ Measured on `main` at `67c13e5ae`.
   `tests/unit/adapters/test_rich_context_reader.py`,
   `tests/unit/services/test_planners_pass_over_unread_nodes.py`, the new tests in
   `test_askesis_bundle_stored_shape.py`, `test_activity_report_service.py` and
-  `test_rich_context_statement_merge.py`. Nine mutation controls (six of the source, three of the
-  test data) each turned a test red.
-- **A find for stage 8's census.** The mapper keeps a string in a float field (a
-  `progress_percentage` stored as `'40'` reads as `'40'`): ADR-092's refusal holds for enums and
-  temporals, not for scalars. Filed from stage 1. One reader this stage moved dropped a coercion:
-  `UserContext.estimated_minutes` read the step's minutes through `int()`, and now hands the
-  model's value to the daily plan's sums, which would raise on a string. The live graph holds none.
+  `test_rich_context_statement_merge.py`. Red on the PR's first head, green after review:
+  `test_principles_planner_passes_over_unread.py` (4 of 5), the misfiled-type reader test and the
+  snapshot's domain filter. Eighteen mutation controls (twelve of the source, six of the test
+  data) each turned a test red.
+- **The mapper does not check a scalar's kind** (filed from stage 1): a testcontainer measurement
+  found that the content-vault and personal-vault syncs store a quoted number as a string (a
+  step's `estimated_time_minutes: "30"`, a task's `duration_minutes: "45"`, a goal's
+  `progress_percentage: "40"`), that `to_neo4j_node` and `to_neo4j_patch` refuse none of them,
+  and that the HTTP create route stores the number, so a goal stored that way fails its owner's
+  whole rich context on `main` already, while this stage adds one regression, `GET
+  /insights/hub/learn-next` raising for a step in progress whose minutes are stored as a string
+  (`UserContext.estimated_minutes` no longer reads them through `int()`), with none stored on the
+  live graph; that find's own PR follows stage 4.
 
 ## How to re-run the probes
 

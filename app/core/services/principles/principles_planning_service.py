@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.principle_enums import AlignmentLevel, PrincipleStrength
 from core.models.principle.principle import Principle
 from core.ports.domain_protocols import PrinciplesOperations
@@ -64,7 +65,9 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
     # ========================================================================
 
     def _principles_from_rich_context(self, context: UserContext) -> dict[str, Principle]:
-        """The principles ``entities_rich["principles"]`` holds, by uid."""
+        """The principles ``entities_rich["principles"]`` holds, by uid. A principle whose
+        node the mapper refused is not among them; the planners pass over its uid
+        (``UserContext.unread_rich_uids``)."""
         return {
             item["entity"].uid: item["entity"]
             for item in context.entities_rich.get("principles", [])
@@ -120,8 +123,12 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
         today = today_in(current_zone())
         attention_threshold_days = 14
 
+        unread = context.unread_rich_uids(EntityType.PRINCIPLE)
+
         # Process each core principle
         for principle_uid in context.core_principle_uids:
+            if principle_uid in unread:
+                continue
             principle = principles.get(principle_uid)
             title = principle.title if principle else "Unknown"
 
@@ -229,6 +236,7 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
         principles = self._principles_from_rich_context(context)
 
         relevant_principles: dict[str, float] = {}
+        unread = context.unread_rich_uids(EntityType.PRINCIPLE)
 
         # Today's open tasks (a finished task keeps its due date), sorted so the
         # ranking and its ties never depend on set order
@@ -238,12 +246,16 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
         # Check principles linked to today's tasks
         for task_uid in todays_task_uids:
             for principle_uid in principles_for_task.get(task_uid, []):
+                if principle_uid in unread:
+                    continue
                 relevance = relevant_principles.get(principle_uid, 0.0)
                 relevant_principles[principle_uid] = relevance + 0.3
 
         # Check principles linked to active goals
         for goal_uid in active_goal_uids:
             for principle_uid in principles_for_goal.get(goal_uid, []):
+                if principle_uid in unread:
+                    continue
                 relevance = relevant_principles.get(principle_uid, 0.0)
                 relevant_principles[principle_uid] = relevance + 0.2
 
@@ -320,10 +332,13 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
 
         opportunities: list[PracticeOpportunity] = []
         target_principles = [principle_uid] if principle_uid else list(context.core_principle_uids)
+        unread = context.unread_rich_uids(EntityType.PRINCIPLE)
 
         todays_task_uids = self._todays_open_task_uids(context)
 
         for p_uid in target_principles:
+            if p_uid in unread:
+                continue
             principle = principles.get(p_uid)
             p_name = principle.title if principle else "Unknown"
 

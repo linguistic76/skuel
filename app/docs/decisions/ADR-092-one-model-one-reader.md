@@ -244,8 +244,9 @@ behaviour, and each is a change:
    one. The rich user context is the one read where a refused node does not fail its list. Its
    build reads every list at once, so the node is left out of its list and named in
    `UserContext.unread_rich_nodes` (kind, uid, title, the refusal), with the mapper's ERROR line.
-   The tasks and goals planners pass over it, Askesis names a step it passed over, and the admin
-   snapshot lists it.
+   A node with an empty uid, or a stored `entity_type` naming another type, is left out the same
+   way. The tasks, goals and principles planners pass over it, Askesis names a step it passed
+   over, and the admin snapshot lists it.
 2. **Vectors.** The result carries `embedding`, as `get` and `find_by` results already do. No
    response carries it: `jsonable_content` leaves it out.
 3. **`visibility`** is read from the node for the 12 types whose DTO never carried it. Through the
