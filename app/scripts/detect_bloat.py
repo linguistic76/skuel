@@ -1363,6 +1363,16 @@ PLANNED_METHODS: dict[str, PlannedEntry] = {
         "naming the file vs. a skipped edge)",
         since=date(2026, 9, 22),
     ),
+    # --- UserEntry transcript search: declared and built, never called (ruled staged) ---
+    "adapters/persistence/neo4j/_user_entry_crud_mixin.py::search_entry_content": PlannedEntry(
+        Readiness.DELAYED,
+        "case-insensitive substring search over one user's entries' processed_content "
+        "(the transcript or enriched text) — the domain's text search reads that field "
+        "among four, so this waits on a door that searches the transcript alone; it "
+        "answers node maps, so its first caller moves it to the model (ADR-092) and "
+        "puts it under safe_backend_operation",
+        since=date(2026, 12, 15),
+    ),
     # --- Following another user: the reads, with no writer (ruled staged) ---
     # Below core/services, so no liveness tool sees them; the entries are the register.
     "adapters/persistence/neo4j/user_relationship_backend.py::get_following": _USER_FOLLOWS,

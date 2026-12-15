@@ -2,61 +2,30 @@
 Conversion Helpers Mixin
 ========================
 
-Provides the property-map conversion and the user_uid validation helpers.
-
-These are foundational methods used by other mixins and service methods. The
-conversion reads a node's property map as a domain model; a backend read that
-hands back the model needs none.
+Provides the user_uid validation helper. A backend read hands a service the
+model, so the mixin converts nothing.
 
 REQUIRES (Mixin Dependencies):
     - None - This is a foundational mixin with no dependencies
 
 PROVIDES (Methods for Other Mixins):
-    - _to_domain_models: Read a list of property maps as domain models
     - _validate_required_user_uid: Validate presence of user_uid
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from core.models.protocols import DomainModelProtocol, DTOProtocol
-from core.models.type_hints import Neo4jProperties, UserUID
-from core.utils.dto_converters import (
-    to_domain_models as _to_domain_models_fn,
-)
+from core.models.type_hints import UserUID
 from core.utils.result_simplified import Errors, Result
 
-if TYPE_CHECKING:
-    import builtins
 
-
-class ConversionHelpersMixin[T: DomainModelProtocol]:
+class ConversionHelpersMixin:
     """
-    Mixin providing the property-map conversion and validation helpers.
-
-    These methods handle the common patterns of:
-    - Reading a node's property map as a domain model, through the DTO and
-      model classes each call is given
-    - Validating required fields
+    Mixin providing the validation helper.
 
     It reads no attribute of the composing class.
     """
-
-    # ========================================================================
-    # PROPERTY-MAP CONVERSION
-    # ========================================================================
-    # Mixin interface methods that delegate to standalone conversion functions
-
-    def _to_domain_models(
-        self,
-        data_list: Sequence[Neo4jProperties],
-        dto_class: type[DTOProtocol],
-        model_class: type[T],
-    ) -> builtins.list[T]:
-        """Read a list of property maps as domain models."""
-        return _to_domain_models_fn(data_list, dto_class, model_class)
 
     # ========================================================================
     # VALIDATION
@@ -108,4 +77,4 @@ if TYPE_CHECKING:
 
     # Structural subtyping check - verifies method signatures match
     # If this line fails type-checking, the mixin and protocol are out of sync
-    _protocol_check: type[ConversionOperations[Any]] = ConversionHelpersMixin
+    _protocol_check: type[ConversionOperations] = ConversionHelpersMixin

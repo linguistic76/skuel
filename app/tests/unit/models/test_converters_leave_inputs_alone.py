@@ -52,7 +52,7 @@ from core.models.ps_content.content import CurriculumContent
 from core.models.templates.offset_helpers import TEMPLATE_OFFSET_FIELDS
 from core.models.templates.relative_offset import RelativeOffset
 from core.models.user.user_dto import UserDTO
-from core.utils.dto_converters import to_domain_model, to_domain_models
+from core.utils.dto_converters import to_domain_model
 from tests.helpers.entity_samples import OWNER, required_fields
 
 _EVERY_TYPE = pytest.mark.parametrize(
@@ -105,13 +105,11 @@ def test_a_dict_is_read_as_the_model(entity_type: EntityType, model: type[Entity
     payload = dto.to_dict()
     frozen = copy.deepcopy(payload)
 
-    from_dict = to_domain_model(payload, type(dto), model)
-    from_list = to_domain_models([payload], type(dto), model)[0]
+    built = to_domain_model(payload, type(dto), model)
 
-    for built in (from_dict, from_list):
-        assert type(built) is model
-        assert built.uid == dto.uid
-        assert built.tags == ("a", "b")
+    assert type(built) is model
+    assert built.uid == dto.uid
+    assert built.tags == ("a", "b")
     assert payload == frozen
 
 

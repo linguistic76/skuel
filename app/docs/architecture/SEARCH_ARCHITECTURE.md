@@ -1307,8 +1307,9 @@ it could search, and names each kind whose search failed:
   yet" is a sound, empty catalog). Page two and beyond answer a failed or partial page
   with "More could not be loaded just now." and a Try again for the same offset, for
   one type as for both — never an empty answer, which would read as the end.
-- **The JSON doors**: `failed_domains` on every 200 (an empty list when none); a 503
-  through `boundary_handler` when every kind failed. No page calls either door.
+- **The JSON doors**: `failed_domains` on every 200 (an empty list when none); when every
+  kind failed, the first kind's failure through `boundary_handler` — a 503 for a database
+  failure, a 500 for a stored value the mapper refuses. No page calls either door.
 - **The event**: none for a partial or a failed search (§ Search-Event Logging).
 
 Held by `tests/unit/test_multi_kind_search_names_failed_kinds.py` and

@@ -680,16 +680,16 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
     ) -> Result[list[UserEntry]]:
         """List the user's exercise submissions (submission history).
 
-        Defined by the FULFILLS_EXERCISE edge, not by pipeline — an AI-destined
-        turn-in belongs in the submitter's history exactly like a teacher-review
-        one (systems review, 2026-07-03).
+        Every turn-in, its exercise live or not, whatever its pipeline: an
+        AI-destined turn-in belongs in the submitter's history exactly like a
+        teacher-review one.
 
         Backend: UserEntryBackend.get_exercise_entries_for_user.
         """
         result = await self.backend.get_exercise_entries_for_user(user_uid, limit)
         if result.is_error:
             return Result.fail(result)
-        return Result.ok(self._to_domain_models(result.value or [], UserEntryDTO, UserEntry))
+        return Result.ok(result.value or [])
 
     @with_error_handling("list_knowledge_entries_with_grounding")
     async def list_knowledge_entries_with_grounding(

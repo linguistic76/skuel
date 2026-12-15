@@ -869,10 +869,9 @@ class ContextRetriever:
         """Fetch Resources cited by PathSteps/KUs via CITES_RESOURCE relationships.
 
         Traverses (PathStep/Ku)-[:CITES_RESOURCE]->(Resource) for the given
-        source UIDs and reads each Resource's stored properties through
-        ``ResourceDTO.from_dict`` (enum fields as members, temporals as ``datetime``).
-        A Resource holding a value its field cannot read is left out, logged at ERROR
-        with the refusal's own words; the others stay.
+        source UIDs. A failed read cites nothing — one Resource holding a value
+        its field cannot read fails the whole read, and the mapper logs which at
+        ERROR — so the bundle carries no citations rather than some.
 
         Args:
             source_uids: UIDs of PathSteps/KUs to traverse from.
@@ -883,24 +882,10 @@ class ContextRetriever:
         if not source_uids or not self.ps_backend:
             return []
 
-        from core.models.resource.resource import Resource
-        from core.models.resource.resource_dto import ResourceDTO
-
         result = await self.ps_backend.get_cited_resources(source_uids)
-        if result.is_error or not result.value:
+        if result.is_error:
             return []
-
-        resources: list[Resource] = []
-        for record in result.value:
-            props = record.get("resource")
-            if not props or not isinstance(props, dict) or not props.get("uid"):
-                continue
-            try:
-                resources.append(Resource.from_dto(ResourceDTO.from_dict(dict(props))))
-            except DATA_CONVERSION_EXCEPTIONS as e:
-                logger.error("Resource %s does not read as its class: %s", props.get("uid"), e)
-
-        return resources
+        return [cited["resource"] for cited in result.value or []]
 
     async def _fetch_ku_lateral_edges(self, ku_uids: list[str]) -> list[dict[str, Any]]:
         """Fetch real Ku↔Ku lateral edges touching the bundle's KUs.

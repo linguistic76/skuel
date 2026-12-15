@@ -19,9 +19,7 @@ and asserts the cooldown count sees both recent ones. Pre-fix it would see only 
 datetime one (count 1), so `== 2` is a built-in negative control.
 """
 
-from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
-from typing import cast
 
 import pytest
 
@@ -126,7 +124,10 @@ class TestNewestFirstCoercion:
         now = datetime.now(UTC)
         older_iso = (now - timedelta(days=2)).isoformat()
         newer_iso = (now - timedelta(hours=1)).isoformat()
-        common = "entity_type: 'activity_report', user_uid: $order, subject_uid: $order, time_period: '2026-09'"
+        common = (
+            "entity_type: 'activity_report', title: 'Report', user_uid: $order, "
+            "subject_uid: $order, time_period: '2026-09'"
+        )
         if newer_is_datetime:
             older_created = "$older"
             newer_created = "datetime() - duration({hours: 1})"
@@ -155,12 +156,7 @@ class TestNewestFirstCoercion:
         generated = await backend.get_history(_ORDER, generated_only=True)
 
         assert found.is_ok and history.is_ok and generated.is_ok
-        assert _uid(found.value[0]) == "ar.newer"
-        assert [_uid(row) for row in history.value] == ["ar.admin", "ar.newer", "ar.older"]
-        assert [_uid(row) for row in generated.value] == ["ar.newer", "ar.older"]
-
-
-def _uid(row: Mapping[str, object]) -> str:
-    """The uid of a ``RETURN n`` row's node (a neo4j ``Node``, a Mapping at runtime)."""
-    node = cast("Mapping[str, object]", row["n"])  # boundary: neo4j Node
-    return str(node["uid"])
+        assert found.value is not None
+        assert found.value.uid == "ar.newer"
+        assert [report.uid for report in history.value] == ["ar.admin", "ar.newer", "ar.older"]
+        assert [report.uid for report in generated.value] == ["ar.newer", "ar.older"]

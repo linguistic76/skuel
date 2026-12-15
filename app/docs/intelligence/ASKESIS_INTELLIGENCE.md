@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-21
+updated: 2026-12-15
 ---
 
 # Askesis Intelligence - Cross-Cutting Life Context Synthesis
@@ -318,7 +318,7 @@ Both methods run the same PS-first pipeline: enrollment gate (an active PathStep
   - **Quick wins**: 0-1 prerequisites (easy to start)
   - **High impact**: Many dependents (unblocks the most)
 - `_fetch_path_steps()`, `_fetch_kus()`, `_fetch_entities_by_uid()` - Parallel entity fetching via `asyncio.gather()`
-- `_fetch_cited_resources()` - Resources via `PsBackend.get_cited_resources()`
+- `_fetch_cited_resources()` - Resources via `PsBackend.get_cited_resources()` (each a `CitedResource` row holding the Resource model); a failed read cites nothing, and the bundle still builds
 
 **PS bundle deps** are lookup slices (`core/services/askesis/types.py`). The curriculum handles ps_service and lp_service use `EntityLookup[T]` (async `get(uid) -> Result[T]`, a miss an error); the four activity handles habits_service, tasks_service, events_service and principles_service use `VisibleEntityLookup[T]` (`get_visible_to_user`, ADR-085); `ku_service` takes `KuLookup[Ku | None]`, because `KuService` names its getter `get_ku` and answers a miss with `ok(None)`. **Parameterize at every site** (`EntityLookup[Task]`, not bare): `Result` is invariant, so the type parameter is the only way the model survives the round trip, and an unparameterized handle makes `.value.title` unchecked again. These are *lookup slices*, never a domain's `*Operations` port — those are backend protocols no facade satisfies.
 

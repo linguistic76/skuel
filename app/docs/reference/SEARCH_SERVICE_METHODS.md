@@ -266,7 +266,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 | `get_needing_review` | `(user_uid: UserUID \| None = None, days_threshold: int = 90, limit: int = 20) -> Result[list[Principle]]` | Get principles that need alignment review. |
 | `get_overdue` | `(user_uid: UserUID \| None = None, limit: int = 100) -> Result[list[Principle]]` | Get principles past their 90-day review threshold. |
 | `get_prioritized` | `(user_context: UserContext, limit: int = 10) -> Result[list[Principle]]` | Get principles prioritized for the user's current context. **Staged** (`PLANNED_METHODS`). |
-| `get_related_principles` | `(principle_uid: str, depth: int = 2, limit: int = 10) -> Result[list[Principle]]` | Get principles related to a given principle. |
+| `get_related_principles` | `(principle_uid: str, depth: int = 2, limit: int = 10) -> Result[list[Principle]]` | Get the principles its owner holds that relate to a given principle. |
 | `get_upcoming` | `(days_ahead: int = 30, user_uid: UserUID \| None = None, limit: int = 100) -> Result[list[Principle]]` | Get principles needing review within specified number of days. |
 
 ### KuSearchService

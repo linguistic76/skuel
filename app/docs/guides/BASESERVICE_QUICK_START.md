@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # BaseService Quick Start Guide
@@ -636,7 +636,7 @@ if TYPE_CHECKING:
     from core.ports.base_service_interface import ConversionOperations
 
     # MyPy verifies signatures match - fails at compile time if they don't
-    _protocol_check: type[ConversionOperations[Any]] = ConversionHelpersMixin
+    _protocol_check: type[ConversionOperations] = ConversionHelpersMixin
 ```
 
 **How It Works:**

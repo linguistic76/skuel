@@ -8,7 +8,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from adapters.persistence.neo4j._adaptive_mixin import _AdaptiveMixin
-from adapters.persistence.neo4j._knowledge_context_mixin import _KnowledgeContextMixin
+from adapters.persistence.neo4j._knowledge_context_mixin import (
+    _cited_resource,
+    _KnowledgeContextMixin,
+)
 from adapters.persistence.neo4j._learning_state_mixin import (
     LOCK_LEARNER,
     _LearningStateMixin,
@@ -34,6 +37,7 @@ from core.models.pathways.path_step import PathStep
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import Neo4jProperties, UserUID
 from core.ports.query_types import (
+    CitedResource,
     KnowledgeHealthRaw,
     KnowledgeKuLessStep,
     KnowledgeOrphanKu,
@@ -131,14 +135,15 @@ class KuBackend(UniversalNeo4jBackend[Ku]):
             return Result.fail(result)
         return Result.ok(result.value or [])
 
-    async def get_cited_resources(self, ku_uid: str) -> Result[list[Neo4jProperties]]:
-        """Get the curated Resources this Ku cites via CITES_RESOURCE.
+    @safe_backend_operation("get_cited_resources")
+    async def get_cited_resources(self, ku_uid: str) -> Result[list[CitedResource]]:
+        """Get the curated Resources this Ku cites via CITES_RESOURCE, by title.
 
         Focused traversal on the Ku backend (the entity-agnostic
         ``_KnowledgeContextMixin.get_cited_resources`` is PS-oriented and not
-        mixed into this lightweight backend). Rows carry a ``resource`` map plus
-        the edge's ``locator`` free-string anchor (null for whole-work
-        citations); the service flattens them for the shared resource chip.
+        mixed into this lightweight backend). One ``CitedResource`` per
+        citation — the shared chip's one input; one Resource the mapper
+        refuses fails the list.
         """
         query = """
         MATCH (source:Entity {uid: $ku_uid})-[cite:CITES_RESOURCE]->(r:Resource)
@@ -148,7 +153,7 @@ class KuBackend(UniversalNeo4jBackend[Ku]):
         result = await self.execute_query(query, {"ku_uid": ku_uid})
         if result.is_error:
             return Result.fail(result)
-        return Result.ok(result.value or [])
+        return Result.ok([_cited_resource(row) for row in (result.value or [])])
 
     async def get_usage_summary(self, ku_uid: str) -> Result[list[Neo4jProperties]]:
         """Count path steps using (USES_KU), training (TRAINS_KU), and organized children."""

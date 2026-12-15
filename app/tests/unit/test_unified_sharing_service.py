@@ -15,8 +15,10 @@ import pytest
 
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import Visibility
+from core.models.user_entry.user_entry import UserEntry
 from core.services.sharing.unified_sharing_service import UnifiedSharingService
 from core.utils.result_simplified import Result
+from tests.helpers.production_backends import build_production_backends
 
 
 @pytest.fixture
@@ -29,6 +31,18 @@ def mock_backend():
 def sharing_service(mock_backend):
     """Create UnifiedSharingService with mocked backend."""
     return UnifiedSharingService(backend=mock_backend)
+
+
+def _over_rows(rows: list[dict]) -> tuple[UnifiedSharingService, AsyncMock]:
+    """The service over the real SharingBackend, its query answering ``rows``.
+
+    The backend assembles each item from the rows and reads the entity with the
+    mapper, against the class its stored ``entity_type`` names.
+    """
+    backend = build_production_backends(MagicMock(), MagicMock())["sharing_backend"]
+    query = AsyncMock(return_value=Result.ok(rows))
+    backend.execute_query = query  # type: ignore[method-assign]
+    return UnifiedSharingService(backend=backend), query
 
 
 # ============================================================================
@@ -471,7 +485,7 @@ async def test_unshare_no_relationship(mock_backend, sharing_service):
 
 
 @pytest.mark.asyncio
-async def test_get_shared_with_me_success(mock_backend, sharing_service):
+async def test_get_shared_with_me_success():
     """A *Shared with you* row: the entity, its owner as the sharer, and the via-list."""
     entity_data = {
         "uid": "ue_abc123",
@@ -481,21 +495,19 @@ async def test_get_shared_with_me_success(mock_backend, sharing_service):
         "title": "My reflection",
         "description": "Two paragraphs.",
     }
-    mock_backend.query_shared_with_me = AsyncMock(
-        return_value=Result.ok(
-            [
-                {
-                    "entity": entity_data,
-                    "shared_at": "2026-02-02T12:00:00",
-                    "shared_by": "Peer Name",
-                    "sharer_uid": "user_peer",
-                    "via_direct": True,
-                    "via_groups": [{"uid": "g_1", "name": "Physics 101"}],
-                    "reviewed_by": "llm",
-                    "revised_after_feedback": True,
-                }
-            ]
-        )
+    sharing_service, query = _over_rows(
+        [
+            {
+                "entity": entity_data,
+                "shared_at": "2026-02-02T12:00:00",
+                "shared_by": "Peer Name",
+                "sharer_uid": "user_peer",
+                "via_direct": True,
+                "via_groups": [{"uid": "g_1", "name": "Physics 101"}],
+                "reviewed_by": "llm",
+                "revised_after_feedback": True,
+            }
+        ]
     )
 
     result = await sharing_service.get_shared_with_me(user_uid="user_student", limit=50)
@@ -503,6 +515,7 @@ async def test_get_shared_with_me_success(mock_backend, sharing_service):
     assert not result.is_error
     assert len(result.value) == 1
     item = result.value[0]
+    assert type(item["entity"]) is UserEntry
     assert item["entity"].uid == "ue_abc123"
     assert item["entity"].title == "My reflection"
     assert item["shared_by"] == "Peer Name"
@@ -511,8 +524,19 @@ async def test_get_shared_with_me_success(mock_backend, sharing_service):
     assert item["via_direct"] is True
     assert item["via_groups"] == [{"uid": "g_1", "name": "Physics 101"}]
     assert item["review"] == {"reviewed_by": "llm", "revised_after_feedback": True}
-    # No filters requested → the backend must see explicit None (no filter),
-    # not stale or omitted arguments.
+    params = query.call_args.args[1]
+    assert params["user_uid"] == "user_student"
+    assert params["limit"] == 50
+
+
+@pytest.mark.asyncio
+async def test_get_shared_with_me_passes_no_filter_as_none(mock_backend, sharing_service):
+    """No filters requested → the backend sees explicit None (no filter), not
+    stale or omitted arguments."""
+    mock_backend.query_shared_with_me = AsyncMock(return_value=Result.ok([]))
+
+    await sharing_service.get_shared_with_me(user_uid="user_student", limit=50)
+
     mock_backend.query_shared_with_me.assert_awaited_once_with(
         user_uid="user_student", limit=50, entity_type=None, sharer_uid=None, via=None
     )
@@ -559,43 +583,46 @@ async def test_get_shared_with_me_empty(mock_backend, sharing_service):
 
 
 @pytest.mark.asyncio
-async def test_get_shared_by_me_returns_each_entry_with_its_audience(mock_backend, sharing_service):
-    mock_backend.query_shared_by_me = AsyncMock(
-        return_value=Result.ok(
-            [
-                {
-                    "entity": {"uid": "ue_1", "entity_type": "user_entry", "title": "Mine"},
-                    "users": [
-                        {
-                            "uid": "user_a",
-                            "username": "alice",
-                            "display_name": "Alice",
-                            "shared_at": "2026-09-25T10:00:00Z",
-                        }
-                    ],
-                    "groups": [
-                        {"uid": "g_1", "name": "Physics", "shared_at": "2026-09-24T10:00:00Z"}
-                    ],
-                    "last_shared_at": "2026-09-25T10:00:00Z",
-                    "reviewed_by": "human",
-                    "revised_after_feedback": False,
-                }
-            ]
-        )
+async def test_get_shared_by_me_returns_each_entry_with_its_audience():
+    sharing_service, query = _over_rows(
+        [
+            {
+                "entity": {
+                    "uid": "ue_1",
+                    "entity_type": "user_entry",
+                    "title": "Mine",
+                    "user_uid": "user_owner",
+                },
+                "users": [
+                    {
+                        "uid": "user_a",
+                        "username": "alice",
+                        "display_name": "Alice",
+                        "shared_at": "2026-09-25T10:00:00Z",
+                    }
+                ],
+                "groups": [{"uid": "g_1", "name": "Physics", "shared_at": "2026-09-24T10:00:00Z"}],
+                "last_shared_at": "2026-09-25T10:00:00Z",
+                "reviewed_by": "human",
+                "revised_after_feedback": False,
+            }
+        ]
     )
 
     result = await sharing_service.get_shared_by_me(user_uid="user_owner")
 
     assert result.is_ok
     row = result.value[0]
+    assert type(row["entity"]) is UserEntry
     assert row["entity"].uid == "ue_1"
     assert row["users"][0]["username"] == "alice"
     assert row["groups"][0]["name"] == "Physics"
     assert row["last_shared_at"] == "2026-09-25T10:00:00Z"
     assert row["review"] == {"reviewed_by": "human", "revised_after_feedback": False}
-    mock_backend.query_shared_by_me.assert_awaited_once_with(
-        user_uid="user_owner", limit=100, entity_uid=None
-    )
+    params = query.call_args.args[1]
+    assert params["user_uid"] == "user_owner"
+    assert params["limit"] == 100
+    assert params["entity_uid"] is None
 
 
 @pytest.mark.asyncio

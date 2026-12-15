@@ -145,7 +145,7 @@ U = TypeVar("U", bound=SupportsToChanges, default=RawChanges)
 
 
 class BaseService(
-    ConversionHelpersMixin[T],
+    ConversionHelpersMixin,
     CrudOperationsMixin[B, T, U],
     SearchOperationsMixin[B, T],
     RelationshipOperationsMixin[B, T],

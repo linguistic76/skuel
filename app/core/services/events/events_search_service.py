@@ -34,7 +34,6 @@ if TYPE_CHECKING:
 
 from core.models.enums import EntityStatus
 from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
 from core.models.relationship_names import RelationshipName
 from core.models.search.scoring import score_event
 from core.services.base_service import BaseService
@@ -203,7 +202,7 @@ class EventsSearchService(BaseService["EventsOperations", Event]):
         if result.is_error:
             return Result.fail(result)
 
-        events = self._to_domain_models(result.value, EventDTO, Event)
+        events = result.value
 
         self.logger.debug(f"Found {len(events)} events between {start_date} and {end_date}")
         return Result.ok(events)
@@ -226,7 +225,7 @@ class EventsSearchService(BaseService["EventsOperations", Event]):
         if result.is_error:
             return Result.fail(result)
 
-        events = self._to_domain_models(result.value, EventDTO, Event)
+        events = result.value
 
         self.logger.debug(f"Found {len(events)} recurring events")
         return Result.ok(events)
@@ -264,12 +263,9 @@ class EventsSearchService(BaseService["EventsOperations", Event]):
         if result.is_error:
             return Result.fail(result)
 
-        # Convert and check for time overlap
+        # Check each for time overlap
         conflicts = []
-        for event_node in result.value:
-            dto = EventDTO.from_dict(dict(event_node))
-            other_event = Event.from_dto(dto)
-
+        for other_event in result.value:
             # Check time overlap if both have times
             if (
                 event.start_time

@@ -29,9 +29,7 @@ See: /docs/decisions/ADR-088-submit-and-share.md
 """
 
 from datetime import datetime
-from typing import Any, cast
 
-from core.models.entity_dto import EntityDTO
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.enums.pipeline import Pipeline
@@ -40,11 +38,8 @@ from core.ports.query_types import (
     ShareCandidatePerson,
     SharedByMeItem,
     SharedWithMeItem,
-    WallGroup,
-    WallRecipient,
 )
 from core.ports.sharing_protocols import SharingBackendOperations
-from core.services.report.review_standing import review_standing_from_row
 from core.utils.logging import get_logger
 from core.utils.neo4j_props import neo4j_opt_str
 from core.utils.result_simplified import ErrorContext, Errors, Result
@@ -290,7 +285,7 @@ class UnifiedSharingService:
     ) -> Result[list[SharedWithMeItem]]:
         """*Shared with you*: every entry the share links name the viewer for, one item per entity.
 
-        Each item carries the entity DTO, who shared it (its owner), when,
+        Each item carries the entity's model, who shared it (its owner), when,
         and the via-list — ``via_direct`` (a person share to the viewer) and
         ``via_groups`` (the active groups it reached the viewer through) —
         and its derived review standing (``review``, the badges).
@@ -303,31 +298,13 @@ class UnifiedSharingService:
 
         Backend: SharingBackend.query_shared_with_me
         """
-        result = await self.backend.query_shared_with_me(
+        return await self.backend.query_shared_with_me(
             user_uid=user_uid,
             limit=limit,
             entity_type=entity_type.value if entity_type is not None else None,
             sharer_uid=sharer_uid,
             via=via,
         )
-        if result.is_error:
-            return Result.fail(result)
-        items: list[SharedWithMeItem] = [
-            {
-                "entity": EntityDTO.from_dict(dict(cast("dict[str, Any]", record["entity"]))),
-                "shared_at": neo4j_opt_str(record, "shared_at"),
-                "shared_by": neo4j_opt_str(record, "shared_by"),
-                "sharer_uid": neo4j_opt_str(record, "sharer_uid"),
-                "via_direct": bool(record.get("via_direct")),
-                "via_groups": [
-                    {"uid": str(g["uid"]), "name": neo4j_opt_str(g, "name")}
-                    for g in cast("list[dict[str, Any]]", record.get("via_groups") or [])
-                ],
-                "review": review_standing_from_row(record),
-            }
-            for record in (result.value or [])
-        ]
-        return Result.ok(items)
 
     async def get_shared_by_me(
         self,
@@ -345,40 +322,9 @@ class UnifiedSharingService:
 
         Backend: SharingBackend.query_shared_by_me
         """
-        result = await self.backend.query_shared_by_me(
+        return await self.backend.query_shared_by_me(
             user_uid=user_uid, limit=limit, entity_uid=entity_uid
         )
-        if result.is_error:
-            return Result.fail(result)
-        items: list[SharedByMeItem] = []
-        for record in result.value or []:
-            users: list[WallRecipient] = [
-                {
-                    "uid": str(u["uid"]),
-                    "username": neo4j_opt_str(u, "username"),
-                    "display_name": neo4j_opt_str(u, "display_name"),
-                    "shared_at": neo4j_opt_str(u, "shared_at"),
-                }
-                for u in cast("list[dict[str, Any]]", record.get("users") or [])
-            ]
-            groups: list[WallGroup] = [
-                {
-                    "uid": str(g["uid"]),
-                    "name": neo4j_opt_str(g, "name"),
-                    "shared_at": neo4j_opt_str(g, "shared_at"),
-                }
-                for g in cast("list[dict[str, Any]]", record.get("groups") or [])
-            ]
-            items.append(
-                {
-                    "entity": EntityDTO.from_dict(dict(cast("dict[str, Any]", record["entity"]))),
-                    "users": users,
-                    "groups": groups,
-                    "last_shared_at": neo4j_opt_str(record, "last_shared_at"),
-                    "review": review_standing_from_row(record),
-                }
-            )
-        return Result.ok(items)
 
     async def get_feedback_request_group_uids(self, entity_uid: EntityUID) -> Result[list[str]]:
         """The groups an entry was submitted to for feedback (``SUBMITTED_TO_GROUP``).

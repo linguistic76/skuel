@@ -231,9 +231,11 @@ A read that moves from the DTO path to the mapper changes in four ways. Each is 
 behaviour, and each is a change:
 
 1. **Strictness.** The mapper raises `UnreadableStoredValueError` on a value it cannot read, and
-   one bad node fails its list. The DTO path already raised on a bad value in a field the DTO
-   carries and parses, and one bad node already failed its list there. The mapper also refuses
-   in three places the DTO path read past: a bad value in a field the DTO does not carry
+   one bad node fails its list. In a field the DTO carries and parses, the DTO path refused each
+   bad value stage 2's probe stored, and a node it refused failed its list there too; it does not
+   refuse every bad value in those fields: it reads a date from a value's first ten characters,
+   so a `due_date` stored as `2026-10-21 09:00:00` reads through the DTO and the mapper refuses
+   it. The mapper also refuses in three places the DTO path read past: a bad value in a field the DTO does not carry
    (`embedding`, `embedding_updated_at`, and `visibility` for the 12 types of item 3, among
    others), an absent `uid` or `title`, and a bad value in five structured fields the DTO does
    not parse (`target_age_range`, `structured_learning_objectives`, `form_schema`,
@@ -327,7 +329,8 @@ without the `:Entity` label.
 - ⚠️ Ten pull requests, several of them wide. The docs sweep alone reaches 53 files that cite the
   three-tier doc.
 - ⚠️ Reads that move become stricter (D8.1). A node the DTO path read past (a bad value in a field
-  the DTO does not carry or parse, or an absent `uid` or `title`) fails the list it is in.
+  the DTO does not carry or parse, a date it read from its first ten characters, or an absent
+  `uid` or `title`) fails the list it is in.
 - ⚠️ List reads that move carry vectors (D8.2), 1,024 floats per entity, until the vector leaves
   the model. The first stage that moves a read measures size and time before and after.
 - ⚠️ Six orchestration routes change their response JSON from a DTO's shape to a model's. None has
@@ -389,3 +392,4 @@ merges, the record still describes the code.
 | 2026-12-15 | Claude Code | D8 corrected: parsed, frozen `metadata` is behaviour a moved read keeps, not a change (the DTO path already decodes it) | 1.1 |
 | 2026-12-15 | Claude Code | Context, Alternative 1 and Implementation corrected: 66 of the 69 no-op conversions do nothing; 3 were handed `None` for a missing uid and raised. Mike ruled those three answer not-found (stage 1) | 1.2 |
 | 2026-12-15 | Claude Code | D8.1 and its Negative Consequence corrected (stage 2's probe, of fields): the DTO path already refused a bad value in a field it carries and parses; the mapper adds a refusal in three places, named in D8.1 | 1.3 |
+| 2026-12-15 | Claude Code | D8.1 and its Negative Consequence narrowed (stage 3): the DTO path refused stage 2's probe values in the fields it parses, not every bad value there; it reads a date from a value's first ten characters, which the mapper refuses | 1.4 |

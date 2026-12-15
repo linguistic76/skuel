@@ -281,12 +281,13 @@ class HabitsBackend(_HierarchyMixin[Habit], UniversalNeo4jBackend[Habit]):
         """Get all habits for a user. Alias for list_by_user."""
         return await self.list_by_user(user_uid, limit=QueryLimit.MAXIMUM)
 
+    @safe_backend_operation("get_active_habits_prioritized")
     async def get_active_habits_prioritized(
         self,
         user_uid: UserUID,
         terminal_statuses: list[str],
         limit: int = 20,
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[Habit]]:
         """Get active habits for a user, pre-sorted for prioritization.
 
         Fetches habits not in terminal statuses, sorted by streak-at-risk
@@ -302,7 +303,7 @@ class HabitsBackend(_HierarchyMixin[Habit], UniversalNeo4jBackend[Habit]):
             limit: Maximum results.
 
         Returns:
-            Result containing list of habit node properties.
+            Result containing the habits.
         """
         query = f"""
         MATCH (u:User {{uid: $user_uid}})-[:{RelationshipName.OWNS.value}]->(h:Habit)
@@ -328,7 +329,9 @@ class HabitsBackend(_HierarchyMixin[Habit], UniversalNeo4jBackend[Habit]):
         )
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["h"] for record in result.value])
+        return Result.ok(
+            [from_neo4j_node(dict(row["h"]), self.entity_class) for row in (result.value or [])]
+        )
 
     async def get_stats_for_user(self, user_uid: UserUID) -> Result[HabitStats]:
         """Count habit stats: total, active (a status that is not terminal), streaks."""
@@ -1366,12 +1369,13 @@ class TasksBackend(_HierarchyMixin[Task], UniversalNeo4jBackend[Task]):
             return Result.fail(result)
         return Result.ok(cast("TaskStats", result.value))
 
+    @safe_backend_operation("get_assigned_tasks")
     async def get_assigned_tasks(
         self,
         user_uid: UserUID,
         include_completed: bool = False,
         limit: int = 100,
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[Task]]:
         """Get tasks assigned to a user via ASSIGNED_TO relationship.
 
         Args:
@@ -1380,7 +1384,7 @@ class TasksBackend(_HierarchyMixin[Task], UniversalNeo4jBackend[Task]):
             limit: Maximum results.
 
         Returns:
-            Result containing list of task node properties.
+            Result containing the tasks.
         """
         status_filter = "" if include_completed else "AND t.status <> 'completed'"
         query = f"""
@@ -1393,7 +1397,9 @@ class TasksBackend(_HierarchyMixin[Task], UniversalNeo4jBackend[Task]):
         result = await self.execute_query(query, {"user_uid": user_uid, "limit": limit})
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["t"] for record in result.value])
+        return Result.ok(
+            [from_neo4j_node(dict(row["t"]), self.entity_class) for row in (result.value or [])]
+        )
 
     async def calculate_parent_progress(self, parent_uid: str) -> Result[ParentProgressResult]:
         """Calculate parent task progress based on weighted subtask completion."""
@@ -1523,13 +1529,14 @@ class EventsBackend(_HierarchyMixin[Event], UniversalNeo4jBackend[Event]):
         """Get all events for a user. Alias for list_by_user."""
         return await self.list_by_user(user_uid, limit=QueryLimit.MAXIMUM)
 
+    @safe_backend_operation("get_events_in_range")
     async def get_events_in_range(
         self,
         start_date: str,
         end_date: str,
         user_uid: UserUID | None = None,
         limit: int = 100,
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[Event]]:
         """Get events within a date range.
 
         Args:
@@ -1539,7 +1546,7 @@ class EventsBackend(_HierarchyMixin[Event], UniversalNeo4jBackend[Event]):
             limit: Maximum results.
 
         Returns:
-            Result containing list of event node properties.
+            Result containing the events.
         """
         user_clause = "AND e.user_uid = $user_uid" if user_uid else ""
         query = f"""
@@ -1561,11 +1568,14 @@ class EventsBackend(_HierarchyMixin[Event], UniversalNeo4jBackend[Event]):
         result = await self.execute_query(query, params)
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["e"] for record in result.value])
+        return Result.ok(
+            [from_neo4j_node(dict(row["e"]), self.entity_class) for row in (result.value or [])]
+        )
 
+    @safe_backend_operation("get_recurring_events")
     async def get_recurring_events(
         self, user_uid: UserUID | None = None, limit: int = 100
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[Event]]:
         """Get events with a recurrence pattern.
 
         Args:
@@ -1573,11 +1583,11 @@ class EventsBackend(_HierarchyMixin[Event], UniversalNeo4jBackend[Event]):
             limit: Maximum results.
 
         Returns:
-            Result containing list of recurring event node properties.
+            Result containing the recurring events.
         """
         user_clause = "AND e.user_uid = $user_uid" if user_uid else ""
         query = f"""
-        MATCH (e:Entity)
+        MATCH (e:Entity {{entity_type: 'event'}})
         WHERE e.recurrence_pattern IS NOT NULL
           {user_clause}
         RETURN e
@@ -1590,11 +1600,14 @@ class EventsBackend(_HierarchyMixin[Event], UniversalNeo4jBackend[Event]):
         result = await self.execute_query(query, params)
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["e"] for record in result.value])
+        return Result.ok(
+            [from_neo4j_node(dict(row["e"]), self.entity_class) for row in (result.value or [])]
+        )
 
+    @safe_backend_operation("get_events_on_date")
     async def get_events_on_date(
         self, event_date: str, user_uid: UserUID, exclude_uid: str
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[Event]]:
         """Get events on a specific date for a user, excluding one event.
 
         Used for conflict detection.
@@ -1605,7 +1618,7 @@ class EventsBackend(_HierarchyMixin[Event], UniversalNeo4jBackend[Event]):
             exclude_uid: Event UID to exclude from results.
 
         Returns:
-            Result containing list of event node properties.
+            Result containing the events.
         """
         query = """
         MATCH (e:Entity)
@@ -1625,7 +1638,9 @@ class EventsBackend(_HierarchyMixin[Event], UniversalNeo4jBackend[Event]):
         )
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["e"] for record in result.value])
+        return Result.ok(
+            [from_neo4j_node(dict(row["e"]), self.entity_class) for row in (result.value or [])]
+        )
 
     async def get_stats_for_user(self, user_uid: UserUID) -> Result[EventStats]:
         """Count event stats: total, scheduled, today.
@@ -1878,9 +1893,10 @@ class ChoicesBackend(_HierarchyMixin[Choice], UniversalNeo4jBackend[Choice]):
             return Result.fail(result)
         return Result.ok(cast("ChoiceStats", result.value))
 
+    @safe_backend_operation("get_pending_choices")
     async def get_pending_choices(
         self, user_uid: UserUID, limit: int = 100
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[Choice]]:
         """Get the choices a user has yet to decide (``Choice.is_pending``).
 
         Args:
@@ -1888,7 +1904,7 @@ class ChoicesBackend(_HierarchyMixin[Choice], UniversalNeo4jBackend[Choice]):
             limit: Maximum results.
 
         Returns:
-            Result containing list of choice node properties.
+            Result containing the choices.
         """
         query = f"""
         MATCH (c:Entity {{entity_type: 'choice'}})
@@ -1901,11 +1917,14 @@ class ChoicesBackend(_HierarchyMixin[Choice], UniversalNeo4jBackend[Choice]):
         result = await self.execute_query(query, {"user_uid": user_uid, "limit": limit})
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["c"] for record in result.value])
+        return Result.ok(
+            [from_neo4j_node(dict(row["c"]), self.entity_class) for row in (result.value or [])]
+        )
 
+    @safe_backend_operation("get_choices_needing_decision")
     async def get_choices_needing_decision(
         self, user_uid: UserUID, end_date: str
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[Choice]]:
         """Get the pending choices whose decision is due by a deadline.
 
         Args:
@@ -1914,7 +1933,7 @@ class ChoicesBackend(_HierarchyMixin[Choice], UniversalNeo4jBackend[Choice]):
                 or before it, in the current zone.
 
         Returns:
-            Result containing list of choice node properties.
+            Result containing the choices.
         """
         query = f"""
         MATCH (c:Entity {{entity_type: 'choice'}})
@@ -1931,7 +1950,9 @@ class ChoicesBackend(_HierarchyMixin[Choice], UniversalNeo4jBackend[Choice]):
         )
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["c"] for record in result.value])
+        return Result.ok(
+            [from_neo4j_node(dict(row["c"]), self.entity_class) for row in (result.value or [])]
+        )
 
 
 class PrinciplesBackend(_HierarchyMixin[Principle], UniversalNeo4jBackend[Principle]):
@@ -2028,13 +2049,14 @@ class PrinciplesBackend(_HierarchyMixin[Principle], UniversalNeo4jBackend[Princi
             [from_neo4j_node(dict(row["n"]), self.entity_class) for row in (result.value or [])]
         )
 
+    @safe_backend_operation("get_principles_needing_review")
     async def get_principles_needing_review(
         self,
         cutoff_date: str,
         user_uid: UserUID | None = None,
         limit: int = 100,
         prioritize_never_reviewed: bool = False,
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[Principle]]:
         """Get active principles whose last_review_date is before cutoff.
 
         Args:
@@ -2044,7 +2066,7 @@ class PrinciplesBackend(_HierarchyMixin[Principle], UniversalNeo4jBackend[Princi
             prioritize_never_reviewed: If True, never-reviewed principles sort first.
 
         Returns:
-            Result containing list of principle node properties.
+            Result containing the principles.
         """
         user_clause = "AND p.user_uid = $user_uid" if user_uid else ""
         if prioritize_never_reviewed:
@@ -2076,14 +2098,17 @@ class PrinciplesBackend(_HierarchyMixin[Principle], UniversalNeo4jBackend[Princi
         result = await self.execute_query(query, params)
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["p"] for record in result.value])
+        return Result.ok(
+            [from_neo4j_node(dict(row["p"]), self.entity_class) for row in (result.value or [])]
+        )
 
+    @safe_backend_operation("get_principles_due_for_review")
     async def get_principles_due_for_review(
         self,
         cutoff_date: str,
         user_uid: UserUID | None = None,
         limit: int = 100,
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[Principle]]:
         """Get active principles due for review (last_review_date <= cutoff).
 
         Unlike get_principles_needing_review (strict <), this uses <= for
@@ -2095,7 +2120,7 @@ class PrinciplesBackend(_HierarchyMixin[Principle], UniversalNeo4jBackend[Princi
             limit: Maximum results.
 
         Returns:
-            Result containing list of principle node properties.
+            Result containing the principles.
         """
         user_clause = "AND p.user_uid = $user_uid" if user_uid else ""
         query = f"""
@@ -2118,12 +2143,18 @@ class PrinciplesBackend(_HierarchyMixin[Principle], UniversalNeo4jBackend[Princi
         result = await self.execute_query(query, params)
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["p"] for record in result.value])
+        return Result.ok(
+            [from_neo4j_node(dict(row["p"]), self.entity_class) for row in (result.value or [])]
+        )
 
+    @safe_backend_operation("get_related_principles_by_traversal")
     async def get_related_principles_by_traversal(
         self, uid: str, depth: int, limit: int = 10
-    ) -> Result[list[Neo4jProperties]]:
-        """Get principles related via RELATED_TO traversal up to given depth.
+    ) -> Result[list[Principle]]:
+        """Get the source principle's owner's principles related to it via RELATED_TO.
+
+        The traversal reaches up to ``depth`` hops; a principle another user owns
+        is never answered, though an edge reaches it.
 
         Args:
             uid: Source principle UID.
@@ -2131,13 +2162,15 @@ class PrinciplesBackend(_HierarchyMixin[Principle], UniversalNeo4jBackend[Princi
             limit: Maximum results.
 
         Returns:
-            Result containing list of related principle node properties.
+            Result containing the related principles.
         """
         depth = max(1, min(depth, 5))
         query = f"""
         MATCH (source:Principle {{uid: $uid}})
         OPTIONAL MATCH (source)-[:{RelationshipName.RELATED_TO.value}*1..{depth}]-(related:Principle)
-        WHERE NOT coalesce(related.status, '') IN $terminal_statuses AND related.uid <> $uid
+        WHERE NOT coalesce(related.status, '') IN $terminal_statuses
+          AND related.uid <> $uid
+          AND related.user_uid = source.user_uid
         WITH DISTINCT related
         WHERE related IS NOT NULL
         RETURN related
@@ -2149,24 +2182,32 @@ class PrinciplesBackend(_HierarchyMixin[Principle], UniversalNeo4jBackend[Princi
         )
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["related"] for record in result.value if record.get("related")])
+        return Result.ok(
+            [
+                from_neo4j_node(dict(row["related"]), self.entity_class)
+                for row in (result.value or [])
+            ]
+        )
 
+    @safe_backend_operation("get_principles_by_category")
     async def get_principles_by_category(
         self, category: str, exclude_uid: str, limit: int = 10
-    ) -> Result[list[Neo4jProperties]]:
-        """Get active principles in a category, excluding one UID.
+    ) -> Result[list[Principle]]:
+        """Get the active principles in a category that the excluded principle's owner holds.
 
         Args:
-            category: Category value string.
-            exclude_uid: UID to exclude from results.
+            category: The ``principle_category`` value to match.
+            exclude_uid: The principle whose owner is read; never answered itself.
             limit: Maximum results.
 
         Returns:
-            Result containing list of principle node properties.
+            Result containing the principles.
         """
         query = """
+        MATCH (source:Principle {uid: $uid})
         MATCH (p:Principle)
-        WHERE p.category = $category
+        WHERE p.principle_category = $category
+          AND p.user_uid = source.user_uid
           AND p.uid <> $uid
           AND NOT coalesce(p.status, '') IN $terminal_statuses
         RETURN p
@@ -2184,7 +2225,9 @@ class PrinciplesBackend(_HierarchyMixin[Principle], UniversalNeo4jBackend[Princi
         )
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["p"] for record in result.value])
+        return Result.ok(
+            [from_neo4j_node(dict(row["p"]), self.entity_class) for row in (result.value or [])]
+        )
 
     async def get_principle_choice_outcomes(
         self, principle_uid: str, user_uid: UserUID

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from adapters.persistence.neo4j.query.cypher.crud_queries import (
     build_publication_clause,
     build_search_visibility_clause,
@@ -34,10 +35,13 @@ from core.ports.query_types import (
     to_knowledge_chips,
     to_knowledge_entry_grounding_rows,
 )
+from core.utils.error_boundary import safe_backend_operation
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
     from neo4j import AsyncDriver
+
+    from core.models.user_entry.user_entry import UserEntry
 
 _USER_ENTRY = EntityType.USER_ENTRY.value
 
@@ -80,6 +84,7 @@ class _UserEntryContentMixin:
     if TYPE_CHECKING:
         driver: AsyncDriver
         label: NeoLabel
+        entity_class: type[UserEntry]
 
         async def execute_query(
             self, query: str, params: dict[str, Any] | None = None
@@ -143,11 +148,12 @@ class _UserEntryContentMixin:
         """
         return await self.execute_query(cypher, {"user_uid": user_uid, "limit": limit})
 
+    @safe_backend_operation("get_exercise_entries_for_user")
     async def get_exercise_entries_for_user(
         self,
         user_uid: UserUID,
         limit: int,
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[UserEntry]]:
         """A user's exercise submissions — every turn-in, its exercise live or not.
 
         A turn-in is an entry carrying the turn-in snapshot
@@ -173,7 +179,9 @@ class _UserEntryContentMixin:
         )
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([dict(record["e"]) for record in result.value])
+        return Result.ok(
+            [from_neo4j_node(dict(row["e"]), self.entity_class) for row in (result.value or [])]
+        )
 
     async def get_knowledge_entries_with_grounding(
         self,

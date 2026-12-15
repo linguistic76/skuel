@@ -1,7 +1,7 @@
 ---
 title: KU (Knowledge Unit) Domain
 created: 2025-12-04
-updated: 2026-11-30
+updated: 2026-12-15
 status: current
 category: domains
 tags:
@@ -235,6 +235,7 @@ slots above.
 # Via KuService facade - harmonious relationship access
 ku_service = services.ku
 resources = await ku_service.get_cited_resources("ku.tech.advanced-python")
+# -> Result[list[CitedResource]]: each the Resource model and the edge's locator
 
 # ORGANIZES edges are authored in the vault (`organizes:` / `moc: true`), not written here
 

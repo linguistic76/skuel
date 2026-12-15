@@ -92,6 +92,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 from core.models.enums.activity_enums import ActivitySortKey
 from core.models.type_hints import Neo4jProperties, UserUID
 from core.ports.query_types import (
+    CitedResource,
     CurriculumExerciseResult,
     EnrollmentProgressGapRow,
     KuEdgeRow,
@@ -224,7 +225,7 @@ class KnowledgeContextOperations(Protocol):
 
     async def get_cited_resources(
         self, source_uids: list[str], limit: int = 20
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[CitedResource]]:
         """Curated Resources cited by any of the given sources via CITES_RESOURCE."""
         ...
 
@@ -259,11 +260,11 @@ class KuOperations(BackendOperations["Ku"], Protocol):
         """Get all PathSteps that use this atomic Ku via USES_KU."""
         ...
 
-    async def get_cited_resources(self, ku_uid: str) -> Result[list[Neo4jProperties]]:
+    async def get_cited_resources(self, ku_uid: str) -> Result[list[CitedResource]]:
         """Get the curated Resources this Ku cites via CITES_RESOURCE.
 
-        Rows carry a ``resource`` map plus the edge's ``locator`` anchor; the
-        service flattens them. Implementation: ``KuBackend.get_cited_resources``
+        One ``CitedResource`` per citation, the Resource with the edge's
+        ``locator``. Implementation: ``KuBackend.get_cited_resources``
         (the entity-agnostic ``_KnowledgeContextMixin`` variant is PS-oriented
         and is not mixed into the lightweight Ku backend).
         """

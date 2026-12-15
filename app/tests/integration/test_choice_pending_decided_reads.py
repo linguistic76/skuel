@@ -111,7 +111,7 @@ async def test_the_pending_list_is_the_models_pending_set(choices: ChoicesBacken
     listed = await choices.get_pending_choices(_OWNER)
 
     assert listed.is_ok, listed.expect_error()
-    assert {row["uid"] for row in listed.value} == {c.uid for c in models if c.is_pending()}
+    assert {c.uid for c in listed.value} == {c.uid for c in models if c.is_pending()}
 
 
 @pytest.mark.asyncio
@@ -121,7 +121,7 @@ async def test_only_a_pending_choice_needs_a_decision(choices: ChoicesBackend) -
     due = await choices.get_choices_needing_decision(_OWNER, _BY)
 
     assert due.is_ok, due.expect_error()
-    assert {row["uid"] for row in due.value} == {c.uid for c in models if c.is_pending()}
+    assert {c.uid for c in due.value} == {c.uid for c in models if c.is_pending()}
 
 
 @pytest.mark.asyncio
@@ -138,7 +138,7 @@ async def test_a_choice_stored_without_a_status_reads_as_pending_on_both_sides(
     stats = await choices.get_stats_for_user(_OWNER)
 
     assert listed.is_ok and stats.is_ok
-    assert "choice.active-open" in {row["uid"] for row in listed.value}
+    assert "choice.active-open" in {c.uid for c in listed.value}
     assert stats.value["pending"] == sum(1 for c in models if c.is_pending()) == 2
 
 

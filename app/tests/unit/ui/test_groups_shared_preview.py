@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from fasthtml.common import to_xml
 
-from core.models.entity_dto import EntityDTO
+from adapters.persistence.neo4j.backends.sharing_backend import _shared_entity
 from ui.groups.shared_preview import GroupSharedPreviewList
 
 
@@ -20,8 +20,13 @@ def test_tile_links_to_the_gradebook_detail_page() -> None:
         GroupSharedPreviewList(
             [
                 {
-                    "entity": EntityDTO.from_dict(
-                        {"uid": "ue_shared_1", "entity_type": "user_entry", "title": "Reflection 1"}
+                    "entity": _shared_entity(
+                        {
+                            "uid": "ue_shared_1",
+                            "entity_type": "user_entry",
+                            "title": "Reflection 1",
+                            "user_uid": "user_alex",
+                        }
                     ),
                     "shared_at": "2026-04-10T12:00:00",
                     "shared_by": "Alex Rivera",

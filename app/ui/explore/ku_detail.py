@@ -49,6 +49,7 @@ from ui.patterns.relationships import EntityRelationshipsSection
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from core.ports.query_types import CitedResource
     from ui.page_contexts import RelatedConceptChip
 
 _COLUMN_CLS = "mx-auto max-w-[700px] px-4 sm:px-6 pt-6 sm:pt-9 pb-28"
@@ -80,7 +81,7 @@ def render_ku_detail_content(
     is_pinned: bool,
     user_uid: str | None,
     mastery_checkins: list[dict] | None = None,
-    resources: list[dict] | None = None,
+    resources: list[CitedResource] | None = None,
     show_related: bool = False,
 ) -> FT:
     """Reading-first Ku detail content fragment.
@@ -298,7 +299,7 @@ def _relationships_section(uid: str) -> FT:
 # ---------------------------------------------------------------------------
 
 
-def _resources_section(resources: list[dict]) -> FT:
+def _resources_section(resources: list[CitedResource]) -> FT:
     """Curated Resources this Ku cites (CITES_RESOURCE edges).
 
     Each chip links to the in-app Resource detail page (the citation click
@@ -312,7 +313,7 @@ def _resources_section(resources: list[dict]) -> FT:
             cls="font-mono text-11 font-medium tracking-[0.09em] uppercase text-muted-foreground mb-3.5",
         ),
         Div(
-            *[resource_chip(r) for r in resources if r.get("uid")],
+            *[resource_chip(cited) for cited in resources],
             cls="flex flex-wrap gap-2",
         ),
         cls="mb-9",

@@ -261,7 +261,7 @@ class TestADefaultUserInTheVancouverEvening:
         # The lapsed habit's streak is at risk and leads despite being shorter; the
         # done habit's is not. Against the database's date() both would be at risk,
         # and the longer streak would lead.
-        assert [row["uid"] for row in prioritized.value] == [lapsed, done]
+        assert [habit.uid for habit in prioritized.value] == [lapsed, done]
 
     async def test_the_evening_alignment_snapshot_is_filed_under_that_day(
         self, neo4j_driver, users, clock, utc_day

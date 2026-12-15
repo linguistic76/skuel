@@ -279,7 +279,7 @@ Migrated 4 inline Cypher queries from `ContextRetriever` (which bypassed the bac
 **New backend methods:**
 - `KuBackend.get_unmastered_prerequisites()` — prerequisite chains (depth 1..3) filtered by mastery
 - `KuBackend.count_dependents()` — impact score for gap analysis
-- `_KnowledgeContextMixin.get_cited_resources()` — CITES_RESOURCE traversal for PS bundles
+- `_KnowledgeContextMixin.get_cited_resources()` — CITES_RESOURCE traversal for PS bundles and the PathStep page; answers `CitedResource` rows (`core/ports/query_types`), the Resource read by the mapper
 - `_LearningStateMixin.get_user_learning_context()` — single-query learning state (mastered, learning, blocked, paths, tasks, goals)
 
 **ContextRetriever** now delegates to `ku_backend` and `ps_backend` (injected via `AskesisDeps`). `_build_user_learning_context_query()` deleted. `@requires_graph_intelligence` decorator removed from methods that no longer use `graph_intel`.

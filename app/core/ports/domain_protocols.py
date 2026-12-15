@@ -181,8 +181,8 @@ class TasksOperations(
         user_uid: UserUID,
         include_completed: bool = False,
         limit: int = 100,
-    ) -> Result[list[Neo4jProperties]]:
-        """Get tasks assigned to a user via ASSIGNED_TO relationship (raw properties)."""
+    ) -> Result[list[Task]]:
+        """Get tasks assigned to a user via ASSIGNED_TO relationship."""
         ...
 
     async def get_tasks_reinforcing_habit(
@@ -358,20 +358,20 @@ class EventsOperations(
         end_date: str,
         user_uid: UserUID | None = None,
         limit: int = 100,
-    ) -> Result[list[Neo4jProperties]]:
-        """Get events within a date range (raw properties)."""
+    ) -> Result[list[Event]]:
+        """Get events within a date range."""
         ...
 
     async def get_recurring_events(
         self, user_uid: UserUID | None = None, limit: int = 100
-    ) -> Result[list[Neo4jProperties]]:
-        """Get events with a recurrence pattern (raw properties)."""
+    ) -> Result[list[Event]]:
+        """Get events with a recurrence pattern."""
         ...
 
     async def get_events_on_date(
         self, event_date: str, user_uid: UserUID, exclude_uid: str
-    ) -> Result[list[Neo4jProperties]]:
-        """Get events on a date for conflict detection (raw properties)."""
+    ) -> Result[list[Event]]:
+        """Get events on a date for conflict detection."""
         ...
 
     async def get_habit_links_for_events(self, event_uids: list[str]) -> Result[dict[str, str]]:
@@ -443,8 +443,8 @@ class HabitsOperations(
         user_uid: UserUID,
         terminal_statuses: list[str],
         limit: int = 20,
-    ) -> Result[builtins.list[Neo4jProperties]]:
-        """Get active habits pre-sorted for prioritization (raw properties)."""
+    ) -> Result[builtins.list[Habit]]:
+        """Get active habits pre-sorted for prioritization."""
         ...
 
     async def get_stats_for_user(self, user_uid: UserUID) -> Result[HabitStats]:
@@ -736,14 +736,14 @@ class ChoicesOperations(
 
     async def get_pending_choices(
         self, user_uid: UserUID, limit: int = 100
-    ) -> Result[list[Neo4jProperties]]:
-        """Get pending/undecided choices for a user (raw properties)."""
+    ) -> Result[list[Choice]]:
+        """Get pending/undecided choices for a user."""
         ...
 
     async def get_choices_needing_decision(
         self, user_uid: UserUID, end_date: str
-    ) -> Result[list[Neo4jProperties]]:
-        """Get choices needing decision by deadline (raw properties)."""
+    ) -> Result[list[Choice]]:
+        """Get choices needing decision by deadline."""
         ...
 
     # NOTE: get_related_uids() and count_related() inherited from GraphRelationshipOperations
@@ -818,8 +818,8 @@ class PrinciplesOperations(
         user_uid: UserUID | None = None,
         limit: int = 100,
         prioritize_never_reviewed: bool = False,
-    ) -> Result[list[Neo4jProperties]]:
-        """Get active principles whose last_review_date is before cutoff (raw properties)."""
+    ) -> Result[list[Principle]]:
+        """Get active principles whose last_review_date is before cutoff."""
         ...
 
     async def get_principles_due_for_review(
@@ -827,20 +827,20 @@ class PrinciplesOperations(
         cutoff_date: str,
         user_uid: UserUID | None = None,
         limit: int = 100,
-    ) -> Result[list[Neo4jProperties]]:
-        """Get active principles due for review — last_review_date <= cutoff (raw properties)."""
+    ) -> Result[list[Principle]]:
+        """Get active principles due for review — last_review_date <= cutoff."""
         ...
 
     async def get_related_principles_by_traversal(
         self, uid: str, depth: int, limit: int = 10
-    ) -> Result[list[Neo4jProperties]]:
-        """Get principles related via RELATED_TO traversal (raw properties)."""
+    ) -> Result[list[Principle]]:
+        """Get the source principle's owner's principles related to it via RELATED_TO."""
         ...
 
     async def get_principles_by_category(
         self, category: str, exclude_uid: str, limit: int = 10
-    ) -> Result[list[Neo4jProperties]]:
-        """Get active principles in a category, excluding one UID (raw properties)."""
+    ) -> Result[list[Principle]]:
+        """Get the excluded principle's owner's active principles in a category."""
         ...
 
     async def get_stats_for_user(self, user_uid: UserUID) -> Result[PrincipleStats]:

@@ -11,13 +11,16 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import to_neo4j_node
 from core.models.enums.pipeline import ReportSource
+from core.models.report.activity_report import ActivityReport
 from core.services.report.activity_report_service import ActivityReportService
 from core.services.user.unified_user_context import UserContext
 from core.utils.result_simplified import Result
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 from tests.helpers.laptop_clock import laptop_wall
+from tests.helpers.production_backends import build_production_backends
 from tests.helpers.seed_uids import seed_user_uid
 
 # A report's period bounds are its midnights in the user's zone (Vancouver, the
@@ -468,7 +471,7 @@ class TestFindByPeriod:
 
     @pytest.mark.asyncio
     async def test_reads_the_newest_owned_report_for_the_token(self, service, mock_backend):
-        mock_backend.find_by_period = AsyncMock(return_value=Result.ok([]))
+        mock_backend.find_by_period = AsyncMock(return_value=Result.ok(None))
 
         result = await service.latest_for_period(
             seed_user_uid("alice"), seed_user_uid("alice"), "2026-01"
@@ -482,7 +485,7 @@ class TestFindByPeriod:
     @pytest.mark.asyncio
     async def test_a_closed_periods_final_report_is_reused(self, service, mock_backend):
         final = _period_report("2026-01", laptop_wall(2026, 1, 31, 23, 59, 59, 999999))
-        mock_backend.find_by_period = AsyncMock(return_value=Result.ok([final.to_dto().to_dict()]))
+        mock_backend.find_by_period = AsyncMock(return_value=Result.ok(final))
 
         result = await service.find_by_period(
             seed_user_uid("alice"), seed_user_uid("alice"), "2026-01"
@@ -494,9 +497,7 @@ class TestFindByPeriod:
     @pytest.mark.asyncio
     async def test_a_closed_periods_partial_report_is_stale_and_absent(self, service, mock_backend):
         partial = _period_report("2026-01", laptop_wall(2026, 1, 20, 9, 0))
-        mock_backend.find_by_period = AsyncMock(
-            return_value=Result.ok([partial.to_dto().to_dict()])
-        )
+        mock_backend.find_by_period = AsyncMock(return_value=Result.ok(partial))
 
         result = await service.find_by_period(
             seed_user_uid("alice"), seed_user_uid("alice"), "2026-01"
@@ -509,9 +510,7 @@ class TestFindByPeriod:
         self, service, mock_backend
     ):
         unknown = _period_report("2026-01", None)
-        mock_backend.find_by_period = AsyncMock(
-            return_value=Result.ok([unknown.to_dto().to_dict()])
-        )
+        mock_backend.find_by_period = AsyncMock(return_value=Result.ok(unknown))
 
         result = await service.find_by_period(
             seed_user_uid("alice"), seed_user_uid("alice"), "2026-01"
@@ -523,9 +522,7 @@ class TestFindByPeriod:
     async def test_an_open_periods_partial_report_is_reused(self, service, mock_backend):
         token = f"{datetime.now().year + 1}-01"  # next January: still open
         partial = _period_report(token, laptop_wall(2026, 1, 20, 9, 0))
-        mock_backend.find_by_period = AsyncMock(
-            return_value=Result.ok([partial.to_dto().to_dict()])
-        )
+        mock_backend.find_by_period = AsyncMock(return_value=Result.ok(partial))
 
         result = await service.find_by_period(seed_user_uid("alice"), seed_user_uid("alice"), token)
 
@@ -534,7 +531,7 @@ class TestFindByPeriod:
     @pytest.mark.asyncio
     async def test_a_trailing_window_report_is_always_reused(self, service, mock_backend):
         weekly = _period_report("7d", None)
-        mock_backend.find_by_period = AsyncMock(return_value=Result.ok([weekly.to_dto().to_dict()]))
+        mock_backend.find_by_period = AsyncMock(return_value=Result.ok(weekly))
 
         result = await service.find_by_period(seed_user_uid("alice"), seed_user_uid("alice"), "7d")
 
@@ -542,7 +539,7 @@ class TestFindByPeriod:
 
     @pytest.mark.asyncio
     async def test_unknown_token_is_a_validation_failure(self, service, mock_backend):
-        mock_backend.find_by_period = AsyncMock(return_value=Result.ok([]))
+        mock_backend.find_by_period = AsyncMock(return_value=Result.ok(None))
 
         result = await service.find_by_period(
             seed_user_uid("alice"), seed_user_uid("alice"), "someday"
@@ -595,18 +592,31 @@ class TestFuturePeriods:
 
 
 class TestRowConversion:
-    """Every owner-scoped read decodes the stored node through the DTO's parse
-    layer — the temporal fields and the JSON ``metadata`` blob included."""
+    """Every owner-scoped read hands the service the report the backend's mapper read
+    from the stored node — the temporal fields and the JSON ``metadata`` blob included."""
+
+    @staticmethod
+    def _reading(rows: list[dict]) -> ActivityReportService:
+        """The service over the real backend, its query answering ``rows``."""
+        backend = build_production_backends(MagicMock(), MagicMock())["activity_report_backend"]
+        backend.execute_query = AsyncMock(return_value=Result.ok(rows))  # type: ignore[method-assign]
+        return ActivityReportService(
+            backend=backend,
+            context_builder=MagicMock(),
+            event_bus=MagicMock(),
+            sharing_service=MagicMock(),
+        )
 
     @pytest.mark.asyncio
-    async def test_get_for_user_decodes_the_stored_node(self, service, mock_backend):
+    async def test_get_for_user_decodes_the_stored_node(self):
         stored = _period_report("2026-01", laptop_wall(2026, 1, 31, 23, 59, 59, 999999))
-        node = stored.to_dto().to_dict()
+        node = to_neo4j_node(stored, ActivityReport)
         # The node holds ISO strings for every temporal field, data_cutoff included.
         assert isinstance(node["data_cutoff"], str)
-        mock_backend.get_for_user = AsyncMock(return_value=Result.ok([{"n": node}]))
 
-        result = await service.get_for_user("ar_2026-01", seed_user_uid("alice"))
+        result = await self._reading([{"n": node}]).get_for_user(
+            "ar_2026-01", seed_user_uid("alice")
+        )
 
         assert result.is_ok
         assert result.value.uid == "ar_2026-01"
@@ -614,14 +624,13 @@ class TestRowConversion:
         assert result.value.data_cutoff == laptop_wall(2026, 1, 31, 23, 59, 59, 999999)
 
     @pytest.mark.asyncio
-    async def test_get_history_decodes_every_row(self, service, mock_backend):
+    async def test_get_history_decodes_every_row(self):
         rows = [
-            {"n": _period_report("2026-01", None).to_dto().to_dict()},
-            {"n": _period_report("7d", None).to_dto().to_dict()},
+            {"n": to_neo4j_node(_period_report("2026-01", None), ActivityReport)},
+            {"n": to_neo4j_node(_period_report("7d", None), ActivityReport)},
         ]
-        mock_backend.get_history = AsyncMock(return_value=Result.ok(rows))
 
-        result = await service.get_history(seed_user_uid("alice"))
+        result = await self._reading(rows).get_history(seed_user_uid("alice"))
 
         assert result.is_ok
         assert [r.time_period for r in result.value] == ["2026-01", "7d"]

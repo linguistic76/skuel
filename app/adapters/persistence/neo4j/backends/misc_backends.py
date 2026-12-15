@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.pipeline import ReportSource
 from core.models.relationship_names import RelationshipName
 from core.models.report.activity_report import ActivityReport
 from core.models.type_hints import Neo4jProperties, UserUID
+from core.utils.error_boundary import safe_backend_operation
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
@@ -49,28 +51,42 @@ class ActivityReportBackend(UniversalNeo4jBackend[ActivityReport]):
     never the raw property, or a ``LIMIT 1`` could hand back a stale row.
     """
 
-    async def get_for_user(self, uid: str, user_uid: str) -> Result[list[Neo4jProperties]]:
-        """Get a single ActivityReport by UID, scoped to the owning user."""
-        return await self.execute_query(
+    def _first_report(
+        self,
+        rows: list[dict[str, Any]],  # boundary: driver records, a Node under ``n``
+    ) -> ActivityReport | None:
+        """The first row's ``n`` as a report, or ``None`` for no rows."""
+        if not rows:
+            return None
+        return from_neo4j_node(dict(rows[0]["n"]), self.entity_class)
+
+    @safe_backend_operation("get_for_user")
+    async def get_for_user(self, uid: str, user_uid: str) -> Result[ActivityReport | None]:
+        """The ActivityReport ``uid`` if ``user_uid`` owns it, else ``None``."""
+        result = await self.execute_query(
             """
             MATCH (n:Entity {uid: $uid, user_uid: $user_uid, entity_type: $entity_type})
             RETURN n
             """,
             {"entity_type": _ACTIVITY_REPORT, "uid": uid, "user_uid": user_uid},
         )
+        if result.is_error:
+            return Result.fail(result)
+        return Result.ok(self._first_report(result.value or []))
 
+    @safe_backend_operation("find_by_period")
     async def find_by_period(
         self, user_uid: UserUID, subject_uid: str, time_period: str
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[ActivityReport | None]:
         """The newest GENERATED ActivityReport the user OWNS about ``subject_uid``
-        for one ``time_period`` token, at most one row — partial or final alike.
+        for one ``time_period`` token, partial or final alike — or ``None``.
 
         An admin-written (HUMAN) report of the same period is the subject's
         too, but it is a review, not a generation: it never stands in for the
         period's report, so it is excluded here. Whether the row is reusable
         (a closed period's partial report is not) is the service's verdict.
         """
-        return await self.execute_query(
+        result = await self.execute_query(
             """
             MATCH (n:Entity {entity_type: $entity_type, user_uid: $user_uid,
                              subject_uid: $subject_uid, time_period: $time_period})
@@ -87,14 +103,18 @@ class ActivityReportBackend(UniversalNeo4jBackend[ActivityReport]):
                 "human": _HUMAN,
             },
         )
+        if result.is_error:
+            return Result.fail(result)
+        return Result.ok(self._first_report(result.value or []))
 
+    @safe_backend_operation("get_history")
     async def get_history(
         self, subject_uid: str, limit: int = 20, generated_only: bool = False
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[ActivityReport]]:
         """The subject's ActivityReports, newest first — admin-written ones
         included unless ``generated_only`` (the comparison read wants the
         subject's own generations only)."""
-        return await self.execute_query(
+        result = await self.execute_query(
             """
             MATCH (n:Entity {entity_type: $entity_type, subject_uid: $subject_uid})
             WHERE NOT $generated_only OR coalesce(n.processor_type, '') <> $human
@@ -109,6 +129,11 @@ class ActivityReportBackend(UniversalNeo4jBackend[ActivityReport]):
                 "generated_only": generated_only,
                 "human": _HUMAN,
             },
+        )
+        if result.is_error:
+            return Result.fail(result)
+        return Result.ok(
+            [from_neo4j_node(dict(row["n"]), self.entity_class) for row in (result.value or [])]
         )
 
     async def annotate(

@@ -604,8 +604,8 @@ class UserEntryContentOperations(Protocol):
         self,
         user_uid: UserUID,
         limit: int,
-    ) -> Result[list[Neo4jProperties]]:
-        """A user's exercise submissions (FULFILLS_EXERCISE edge, pipeline-agnostic)."""
+    ) -> Result[list[UserEntry]]:
+        """A user's exercise submissions — every turn-in, its exercise live or not."""
         ...
 
     async def get_knowledge_entries_with_grounding(

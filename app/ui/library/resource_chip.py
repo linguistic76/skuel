@@ -29,24 +29,27 @@ from ui.components import Icon
 if TYPE_CHECKING:
     from fasthtml.common import FT
 
+    from core.ports.query_types import CitedResource
 
-def resource_chip(resource: dict) -> FT:
+
+def resource_chip(cited: CitedResource) -> FT:
     """One cited Resource as a reference chip linking to its detail page.
 
     Args:
-        resource: Flattened Resource property dict (from ``get_cited_resources`` —
-            ``r {.*}``); must carry a ``uid``. May carry an optional ``locator``
-            (the citation's free-string edge anchor) merged in by the service.
+        cited: The Resource and the citation's ``locator`` (its free-string
+            edge anchor, ``None`` for a whole-work citation), as
+            ``get_cited_resources`` answers them.
     """
-    author = resource.get("author") or ""
-    year = resource.get("publication_year")
+    resource = cited["resource"]
+    author = resource.author or ""
+    year = resource.publication_year
     attribution = f"{author}{f' ({year})' if year else ''}".strip()
-    locator = resource.get("locator")
-    uid = resource["uid"]
+    locator = cited["locator"]
+    uid = resource.uid
 
     return A(
         Icon("book-open", cls="w-3.5 h-3.5 shrink-0"),
-        Span(resource.get("title") or uid, cls="font-medium"),
+        Span(resource.title or uid, cls="font-medium"),
         Span(f"— {attribution}", cls="text-muted-foreground") if attribution else None,
         Span(f"· {locator}", cls="text-muted-foreground") if locator else None,
         Icon("arrow-right", cls="w-3 h-3 shrink-0 text-muted-foreground"),

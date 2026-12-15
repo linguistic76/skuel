@@ -227,7 +227,8 @@ def test_type_checking_blocks_use_correct_syntax():
             from core.ports.base_service_interface import ProtocolName
             _protocol_check: type[ProtocolName[Any]] = MixinClass  # type: ignore[type-arg]
 
-    This allows MyPy to verify structural compatibility.
+    with ``type[ProtocolName]`` for a protocol that takes no type parameter. This
+    allows MyPy to verify structural compatibility.
     """
     mixin_dir = pathlib.Path("core/services/mixins")
 
@@ -239,14 +240,16 @@ def test_type_checking_blocks_use_correct_syntax():
         # The exact syntax should be: _protocol_check: type[ProtocolName[Any]] = MixinClass
         protocol_name = protocol.__name__
         mixin_name = mixin.__name__
+        generic = bool(getattr(protocol, "__parameters__", ()))
+        annotated = f"{protocol_name}[Any]" if generic else protocol_name
 
         # Check for the correct pattern
-        expected_pattern = f"type[{protocol_name}[Any]] = {mixin_name}"
+        expected_pattern = f"type[{annotated}] = {mixin_name}"
 
         assert expected_pattern in content, (
             f"{name}: {filename} has incorrect TYPE_CHECKING syntax\n\n"
             f"Expected:\n"
-            f"    _protocol_check: type[{protocol_name}[Any]] = {mixin_name}  # type: ignore[type-arg]\n\n"
+            f"    _protocol_check: type[{annotated}] = {mixin_name}  # type: ignore[type-arg]\n\n"
             f"This syntax allows MyPy to verify structural compatibility."
         )
 
@@ -294,7 +297,6 @@ class TestProtocolComplianceExamples:
 
         # But it still has all the protocol methods
         protocol_methods = [
-            "_to_domain_models",
             "_validate_required_user_uid",
         ]
 
@@ -315,12 +317,12 @@ class TestProtocolComplianceExamples:
                 ConversionOperations,
             )
 
-            _protocol_check: type[ConversionOperations[Any]] = ConversionHelpersMixin
+            _protocol_check: type[ConversionOperations] = ConversionHelpersMixin
         ```
 
         How it works:
         1. TYPE_CHECKING is only True during static analysis (MyPy), never at runtime
-        2. MyPy tries to assign ConversionHelpersMixin to type[ConversionOperations[Any]]
+        2. MyPy tries to assign ConversionHelpersMixin to type[ConversionOperations]
         3. This only succeeds if the mixin structurally satisfies the protocol
         4. If signatures don't match, MyPy raises a type error
         5. Zero runtime cost - code is never executed
@@ -335,11 +337,11 @@ class TestProtocolComplianceExamples:
         """
         Example of what happens when signatures diverge.
 
-        If ConversionHelpersMixin._to_domain_models signature was:
-            def _to_domain_models(self, data: str) -> list[T]:  # Wrong parameter name!
+        If ConversionHelpersMixin._validate_required_user_uid signature was:
+            def _validate_required_user_uid(self, uid: str, operation: str) -> Result[None]:
 
-        But ConversionOperations._to_domain_models signature is:
-            def _to_domain_models(self, data_list: Sequence[Neo4jProperties], ...) -> list[T]:
+        But ConversionOperations._validate_required_user_uid signature is:
+            def _validate_required_user_uid(self, user_uid: UserUID | None, operation: str) -> ...:
 
         Then:
         1. This test would fail (parameter names don't match)
@@ -349,8 +351,8 @@ class TestProtocolComplianceExamples:
         This prevents the codebase from having mismatched signatures!
         """
         # Verify current signatures match
-        mixin_sig = inspect.signature(ConversionHelpersMixin._to_domain_models)
-        protocol_sig = inspect.signature(ConversionOperations._to_domain_models)
+        mixin_sig = inspect.signature(ConversionHelpersMixin._validate_required_user_uid)
+        protocol_sig = inspect.signature(ConversionOperations._validate_required_user_uid)
 
         mixin_params = list(mixin_sig.parameters.keys())
         protocol_params = list(protocol_sig.parameters.keys())
