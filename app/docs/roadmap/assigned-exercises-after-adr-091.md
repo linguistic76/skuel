@@ -73,8 +73,9 @@ What follows from it:
    ruling, for the design to confirm: waiting on the learner (not turned in), waiting on the
    teacher (turned in, no report), back with the learner (a report or a revision request has
    arrived), done. The turned-in entry already records which exercise it answers, so one read can
-   list a learner's exercises with their state. The teacher's review queue is the same list from
-   the other side.
+   list a learner's exercises with their state. The teacher's review queue shows the middle state
+   from the other side, but by its own rule, which the design has to reconcile (question 10
+   below).
 3. **Progress puts an exercise in front of a learner.** This is the candidate in
    [§ What a redefinition decides](#what-a-redefinition-decides): the exercises of the path steps
    the learner is in progress on that they have not turned in.
@@ -82,8 +83,12 @@ What follows from it:
    who is expecting the work. ADR-091 S4 removed group assignment, so this half amends ADR-091.
    The amendment is written by the design, not here.
 
-Outside it: a journal entry awaiting a response answers no exercise, so that list stays its own.
-What kind of submission an entry is stays on the entry (`pipeline`, `modality`).
+Outside it, and kept: an entry that answers no exercise. A journal entry awaiting a response is
+one. A feedback request with no exercise is another: a note sent to its teachers on the
+`teacher_review` pipeline names no exercise, and it counts for the daily plan's awaiting-report
+slot today. A read keyed by exercise would drop both, so they stay a list of their own or the
+design says where they appear. What kind of submission an entry is stays on the entry
+(`pipeline`, `modality`).
 
 The older-named report reads in `_user_entry_report_query_mixin.py`
 (`get_pending_submissions_raw`, `get_report_summary_raw`, `get_submission_chain_raw`) and their
@@ -110,7 +115,15 @@ The design is its own session. It answers these before anything is built:
    chosen at assignment.
 7. **Where the learner sees it:** the daily plan, the PathStep page, the Submit page, Askesis.
 8. **Drafts.** Does an unpublished exercise become readable to the group it is assigned to?
-9. **What is left in the code for it:** the unreachable curriculum branch of
+9. **Feedback requests with no exercise.** Where a `teacher_review` entry that names no exercise
+   appears once exercises have a standing list (see "Outside it" above).
+10. **"Awaiting a report" and "awaiting teacher review" are two rules today.** The learner's
+    pending read is entries with no `REPORT_FOR` at all, so an AI report takes an entry off it.
+    The teacher's review queue (`_review_queue_tail`) selects by the `teacher_review` pipeline and
+    the entry's status, leaves out superseded copies, and only counts reports, so the same entry
+    can still be waiting there. The design says which rule "waiting on the teacher" follows, or
+    names the two states apart.
+11. **What is left in the code for it:** the unreachable curriculum branch of
    `UnifiedSharingService._check_shareable`, kept on 2026-12-13 for this design, and the read
    described at the top of this file.
 
