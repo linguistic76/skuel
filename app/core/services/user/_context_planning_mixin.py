@@ -164,8 +164,8 @@ class _ContextPlanningMixin:
            - tasks_by_goal, overdue_task_uids, etc.
 
         2. **Rich context fields** (full entities + graph neighborhoods)
-           - entities_rich: {"tasks": [{entity: {...}, graph_context: {...}}, ...], "goals": [...], ...}
-           - knowledge_units_rich: {uid: {ku: {...}, graph_context: {prerequisites, dependents}}, ...}
+           - entities_rich: {"tasks": [{entity: Task, graph_context: {...}}, ...], "goals": [...], ...}
+           - knowledge_units_rich: {uid: {ku: Ku, graph_context: {prerequisites, dependents}}, ...}
 
         Args:
             user_uid: User's unique identifier
@@ -190,7 +190,7 @@ class _ContextPlanningMixin:
 
             # Access rich entities with graph neighborhoods
             for task_data in context.entities_rich.get("tasks", []):  # ✅ Populated from MEGA-QUERY
-                task = task_data["entity"]
+                task = task_data["entity"]  # a Task: task.title, task.status, task.due_date
                 graph_context = task_data["graph_context"]
 
                 # Use subtasks, dependencies, applied knowledge, etc.

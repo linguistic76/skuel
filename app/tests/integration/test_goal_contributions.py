@@ -522,7 +522,7 @@ async def test_a_task_with_two_goals_is_one_context_row_carrying_both(env: Env) 
 
     assert built.is_ok, built
     context = built.value
-    rows = [row for row in context.entities_rich["tasks"] if row["entity"]["uid"] == task]
+    rows = [row for row in context.entities_rich["tasks"] if row["entity"].uid == task]
     assert len(rows) == 1
     [row] = rows
     assert {goal["uid"] for goal in row["graph_context"]["contributing_goals"]} == {first, second}

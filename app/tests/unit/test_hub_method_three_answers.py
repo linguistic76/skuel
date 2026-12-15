@@ -12,13 +12,13 @@ cancelled or already over are not opportunities.
 """
 
 from datetime import date, datetime, time
-from typing import cast
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
 import time_machine
 
-from core.ports.query_types import RichEntityItem
+from adapters.persistence.neo4j.rich_context_reader import read_rich_context_nodes
 from core.services.user.intelligence import (
     UserContextIntelligence,
     UserContextIntelligenceFactory,
@@ -55,11 +55,14 @@ def _hub(context: RichUserContext) -> UserContextIntelligence:
     return factory.create(context)
 
 
-def _event(uid: str, status: str, end: time) -> RichEntityItem:
+def _event(
+    uid: str, status: str, end: time
+) -> dict[str, Any]:  # boundary: an event's stored properties beside its graph context
     return {
         "entity": {
             "uid": uid,
             "title": uid,
+            "entity_type": "event",
             "user_uid": "user_test",
             "status": status,
             "event_date": DAY.isoformat(),
@@ -92,13 +95,18 @@ def _context() -> RichUserContext:
         "event.cancelled": [KU],
         "event.over": [KU],
     }
-    context.entities_rich = {
-        "events": [
-            _event("event.applies", "scheduled", time(18, 0)),
-            _event("event.cancelled", "cancelled", time(18, 0)),
-            _event("event.over", "scheduled", time(9, 0)),
-        ]
+    # The events as the statement returns them, read by the executor's reader.
+    stored: dict[str, Any] = {  # boundary: stored node maps in, the reader's rows out
+        "entities": {
+            "events": [
+                _event("event.applies", "scheduled", time(18, 0)),
+                _event("event.cancelled", "cancelled", time(18, 0)),
+                _event("event.over", "scheduled", time(9, 0)),
+            ]
+        }
     }
+    read_rich_context_nodes(stored)
+    context.entities_rich = stored["entities"]
     context.events_by_habit = {
         "habit.supports": ["event.reinforces"],
         "habit.other": ["event.other"],

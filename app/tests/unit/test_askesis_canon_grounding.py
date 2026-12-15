@@ -18,6 +18,7 @@ from fasthtml.common import to_xml
 
 from core.models.askesis.step_choice import ChosenStep, StepChoice
 from core.models.enums import GuidanceMode
+from core.models.pathways.path_step import PathStep
 from core.models.query_types import QueryIntent
 from core.services.askesis.query_processor import QueryProcessor
 from core.services.askesis.response_generator import ResponseGenerator
@@ -51,6 +52,9 @@ def _make_resource(uid: str) -> MagicMock:
     resource = MagicMock()
     resource.uid = uid
     return resource
+
+
+_STEP = PathStep(uid="ps.test.canon-step", title="Canon step")
 
 
 def _make_bundle(resources: tuple[Any, ...]) -> MagicMock:
@@ -101,7 +105,7 @@ def _make_processor(
         return_value=StepChoice(
             chosen=None
             if bundle is None
-            else ChosenStep(item={"step": {}, "graph_context": {}}, path_step=MagicMock())
+            else ChosenStep(item={"step": _STEP, "graph_context": {}}, path_step=_STEP)
         )
     )
     context_retriever.load_ps_bundle = AsyncMock(return_value=bundle)

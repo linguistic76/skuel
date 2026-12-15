@@ -18,10 +18,10 @@ from pathlib import Path
 
 import pytest
 
-from core.models.declared_types import read_as
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.models.enums.principle_enums import AlignmentLevel
-from core.models.principle.principle_types import AlignmentAssessment
-from core.services.report.progress_report_generator import _alignment_history, _progress_history
+from core.models.goal.goal import Goal
+from core.models.principle.principle import Principle
 from tests.helpers.seed_uids import seed_user_uid
 
 MIGRATION_PATH = (
@@ -82,6 +82,16 @@ async def _seed(neo4j_driver) -> None:
         )
 
 
+async def _node(neo4j_driver, label: str, uid: str):
+    """The node's stored properties, as the rich context's statements return them."""
+    async with neo4j_driver.session() as session:
+        result = await session.run(
+            f"MATCH (n:{label} {{uid: $uid}}) RETURN properties(n) AS p", uid=uid
+        )
+        record = await result.single()
+        return record["p"]
+
+
 async def _prop(neo4j_driver, label: str, uid: str, prop: str):
     async with neo4j_driver.session() as session:
         result = await session.run(f"MATCH (n:{label} {{uid: $uid}}) RETURN n.{prop} AS v", uid=uid)
@@ -104,7 +114,9 @@ class TestSeedActivityHistory:
         ):
             raw = await _prop(neo4j_driver, "Goal", uid, "progress_history")
             assert isinstance(raw, str), f"{uid}: the mapper's non-empty shape is one JSON string"
-            entries = _progress_history(raw)  # the report reader's own decoder
+            # The report reads the goal as the mapper reads it.
+            goal = from_neo4j_node(await _node(neo4j_driver, "Goal", uid), Goal)
+            entries = [dict(entry) for entry in goal.progress_history]
             assert entries == [{"date": when, "progress_percentage": figure}]
             assert json.loads(raw) == entries
 
@@ -127,17 +139,21 @@ class TestSeedActivityHistory:
         await _seed(neo4j_driver)
         await _run_migration(neo4j_driver)
 
-        raw = await _prop(neo4j_driver, "Principle", "principle.seed.stamped", "alignment_history")
-        entries = _alignment_history(raw)
-        assert len(entries) == 1
-        assessment = read_as(entries[0], AlignmentAssessment)  # the model's own read
+        # The report reads the principle as the mapper reads it.
+        principle = from_neo4j_node(
+            await _node(neo4j_driver, "Principle", "principle.seed.stamped"), Principle
+        )
+        assert len(principle.alignment_history) == 1
+        [assessment] = principle.alignment_history
         assert assessment.assessed_date == date(2026, 3, 29)
         assert assessment.alignment_level is AlignmentLevel.MOSTLY_ALIGNED
         assert assessment.kind == "seeded"
         assert "seed_activity_history_2026_09" in assessment.evidence
 
-        raw = await _prop(neo4j_driver, "Principle", "principle.seed.empty", "alignment_history")
-        assessment = read_as(_alignment_history(raw)[0], AlignmentAssessment)
+        principle = from_neo4j_node(
+            await _node(neo4j_driver, "Principle", "principle.seed.empty"), Principle
+        )
+        assessment = principle.alignment_history[0]
         assert assessment.assessed_date == date(2026, 5, 5)
         assert assessment.alignment_level is AlignmentLevel.UNKNOWN
 
@@ -152,4 +168,7 @@ class TestSeedActivityHistory:
             neo4j_driver, "Principle", "principle.seed.stamped", "alignment_history"
         )
         assert first == second
-        assert len(_alignment_history(second)) == 1
+        principle = from_neo4j_node(
+            await _node(neo4j_driver, "Principle", "principle.seed.stamped"), Principle
+        )
+        assert len(principle.alignment_history) == 1

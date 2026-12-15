@@ -17,6 +17,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
@@ -27,6 +28,7 @@ from pydantic import BaseModel, ValidationError
 from core.infrastructure.relationships.semantic_relationships import RelationshipMetadata
 from core.models.choice.choice import Choice
 from core.models.enums.pipeline import ReportSource
+from core.models.ku.ku import Ku
 from core.models.pathways.mastery import create_mastery
 from core.models.pathways.path_step import PathStep
 from core.models.progress.user_progress import UserProgress
@@ -301,11 +303,23 @@ class TestContextPopulatorReadsInstants:
             ]
         }
 
+        # Each Ku the knowledge statement read, as the context holds it: its model.
+        knowledge: list[dict[str, Any]] = [  # boundary: the knowledge statement's rows
+            {"uid": uid, "ku": Ku(uid=uid, title=uid), "graph_context": {}}
+            for uid in (
+                "ku.bangkok_morning",
+                "ku.native",
+                "ku.viewed",
+                "ku.before",
+                "ku.unreadable",
+            )
+        ]
+
         UserContextPopulator().populate_ku_window_entities(
-            context, uids, {"knowledge": []}, datetime(2026, 9, 28, 12, 0)
+            context, uids, {"knowledge": knowledge}, datetime(2026, 9, 28, 12, 0)
         )
 
-        engaged = {item["entity"]["uid"] for item in context.entities_rich["ku"]}
+        engaged = {item["entity"].uid for item in context.entities_rich["ku"]}
         assert engaged == {"ku.native", "ku.viewed"}
 
     def test_recently_viewed_kus_sort_by_instant(self, vancouver_user: None) -> None:

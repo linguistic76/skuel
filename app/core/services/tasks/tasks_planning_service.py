@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from core.models.enums.entity_enums import EntityType
 from core.models.task.task import Task
 from core.models.type_hints import EntityUID, UserUID
 from core.services.base_planning_service import BasePlanningService
@@ -243,7 +244,9 @@ class TasksPlanningService(BasePlanningService["TasksOperations", Task]):
         Get tasks user can start immediately, ranked by priority.
 
         **FAIL-FAST PATTERN:** Requires UserContext.entities_rich["tasks"] to be populated.
-        If rich context is not available, returns an error explaining why.
+        If rich context is not available, returns an error explaining why. An active task
+        whose node the mapper refused (``unread_rich_nodes``) is left out; any other active
+        task missing from ``entities_rich["tasks"]`` fails the call.
 
         **SKUEL Philosophy:** "All dependencies are REQUIRED - no graceful degradation"
         SKUEL runs at full capacity or not at all.
@@ -273,18 +276,21 @@ class TasksPlanningService(BasePlanningService["TasksOperations", Task]):
 
         # Rich context is compile-time enforced via `context: RichUserContext`.
         # Build lookup from rich context for O(1) access
-        rich_tasks_by_uid: dict[str, RichEntityItem] = {}
-        for task_data in context.entities_rich.get("tasks", []):
-            task_dict = task_data.get("entity", {})
-            uid = task_dict.get("uid")
-            if uid:
-                rich_tasks_by_uid[uid] = task_data
+        rich_tasks_by_uid: dict[str, RichEntityItem[Task]] = {
+            task_data["entity"].uid: task_data
+            for task_data in context.entities_rich.get("tasks", [])
+        }
+        # The active tasks whose node the mapper refused: named in unread_rich_nodes, read
+        # by no planner.
+        unread_task_uids = context.unread_rich_uids(EntityType.TASK)
 
         actionable = []
 
         for task_uid in context.active_task_uids:
-            # FAIL-FAST: Every active task MUST be in rich context
+            # FAIL-FAST: Every active task MUST be in rich context, unless its node is unread
             if task_uid not in rich_tasks_by_uid:
+                if task_uid in unread_task_uids:
+                    continue
                 return Result.fail(
                     Errors.system(
                         message=(
@@ -296,9 +302,8 @@ class TasksPlanningService(BasePlanningService["TasksOperations", Task]):
                 )
 
             task_data = rich_tasks_by_uid[task_uid]
-            task_dict = task_data.get("entity", {})
-            title = task_dict.get("title", "")
-            graph_ctx = task_data.get("graph_context", {})
+            title = task_data["entity"].title
+            graph_ctx = task_data["graph_context"]
 
             # Extract from graph_context
             knowledge_uids = [

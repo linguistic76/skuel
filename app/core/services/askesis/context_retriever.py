@@ -32,7 +32,6 @@ Architecture:
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from core.constants import GraphDepth
@@ -44,6 +43,7 @@ from core.models.query_types import QueryIntent
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
 from core.ports.base_protocols import HasTitle
+from core.ports.query_types import UnreadRichNode
 from core.services.askesis.query_tools import (
     AggregationOutcome,
     AggregationUnavailable,
@@ -53,10 +53,9 @@ from core.services.askesis.query_tools import (
 )
 from core.services.askesis.types import EntityLookup, KuLookup, VisibleEntityLookup
 from core.utils.decorators import with_error_handling
-from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS
 from core.utils.logging import get_logger
 from core.utils.neo4j_props import neo4j_str
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
     from core.models.event.event import Event
@@ -78,10 +77,33 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
-# A step in progress as ``choose_path_step`` weighs it: its rich-context item, its stored
-# properties, and its read as a PathStep; ranked, it also carries its active engagement.
-type _Candidate = tuple[RichPathStepItem, Mapping[str, object], Result[PathStep]]
-type _Ranked = tuple[RichPathStepItem, Mapping[str, object], Result[PathStep], Engagement | None]
+# A step in progress as ``choose_path_step`` weighs it: its rich-context item, or the
+# unread node the context names in its place; ranked, it also carries its active engagement.
+type _Candidate = RichPathStepItem | UnreadRichNode
+type _Ranked = tuple[_Candidate, Engagement | None]
+
+
+def _steps_in_context_order(user_context: UserContext) -> list[_Candidate]:
+    """The steps in progress in the order the context's statement returned them: each step
+    that read, with each that did not put back at its place."""
+    unread_at = {
+        node.position: node
+        for node in user_context.unread_rich_nodes
+        if node.kind == EntityType.PATH_STEP
+    }
+    read = iter(user_context.active_path_steps_rich)
+    steps: list[_Candidate] = []
+    for position in range(len(user_context.active_path_steps_rich) + len(unread_at)):
+        node = unread_at.get(position)
+        steps.append(node if node is not None else next(read))
+    return steps
+
+
+def _candidate_uid(candidate: _Candidate) -> str:
+    """A candidate step's uid: its model's, or the unread node's."""
+    if isinstance(candidate, UnreadRichNode):
+        return candidate.uid
+    return candidate["step"].uid
 
 
 # Intent → preferred ContentChunk types. The chunker classifies passages into
@@ -395,41 +417,42 @@ class ContextRetriever:
         """
         del depth  # honored upstream by the MEGA-QUERY; preserved for signature stability
 
+        knowledge_rich = user_context.knowledge_units_rich
         knowledge_units = [
-            {"uid": uid, "title": item.get("ku", {}).get("title", ""), "mastery_level": level}
+            {
+                "uid": uid,
+                "title": knowledge_rich[uid]["ku"].title if uid in knowledge_rich else "",
+                "mastery_level": level,
+            }
             for uids, level in (
                 (user_context.mastered_knowledge_uids, 1.0),
                 (user_context.in_progress_knowledge_uids, 0.5),
                 (user_context.blocked_knowledge_uids, 0.0),
             )
             for uid in uids
-            for item in (user_context.knowledge_units_rich.get(uid, {}),)
         ]
 
         learning_paths = [
-            {"uid": item["path"].get("uid", ""), "title": item["path"].get("title", "")}
+            {"uid": item["path"].uid, "title": item["path"].title}
             for item in user_context.enrolled_paths_rich
-            if "path" in item
         ]
 
         related_tasks = [
             {
-                "uid": item["entity"].get("uid", ""),
-                "title": item["entity"].get("title", ""),
-                "status": item["entity"].get("status", ""),
+                "uid": item["entity"].uid,
+                "title": item["entity"].title,
+                "status": item["entity"].status,
             }
             for item in user_context.entities_rich.get("tasks", [])
-            if "entity" in item
         ]
 
         related_goals = [
             {
-                "uid": item["entity"].get("uid", ""),
-                "title": item["entity"].get("title", ""),
-                "status": item["entity"].get("status", ""),
+                "uid": item["entity"].uid,
+                "title": item["entity"].title,
+                "status": item["entity"].status,
             }
             for item in user_context.entities_rich.get("goals", [])
-            if "entity" in item
         ]
 
         # Partition knowledge_units by mastery level for the by-status view.
@@ -522,7 +545,7 @@ class ContextRetriever:
         """
         path_step = chosen.path_step
         engagement = chosen.engagement
-        graph_context = dict(chosen.item.get("graph_context", {}))
+        graph_context = dict(chosen.item["graph_context"])
 
         # Step 2: Fetch full entities in parallel (partial failure tolerant)
         #
@@ -625,37 +648,35 @@ class ContextRetriever:
     ) -> StepChoice:
         """Choose the step in progress Askesis guides on, among the steps that read (ADR-059).
 
-        ``active_path_steps_rich`` holds the learner's steps in progress, each item's
-        ``step`` its stored properties and ``graph_context`` its neighbourhood. Every
-        step not mastered (no ``MASTERED`` edge, ``mastered_ps_uids``) is read as a
-        PathStep before anything is chosen, then ranked: the steps with an
+        ``active_path_steps_rich`` holds the learner's steps in progress that read as
+        a PathStep, each item's ``step`` its model and ``graph_context`` its
+        neighbourhood; a step whose node did not read is in ``unread_rich_nodes``
+        instead (its refusal logged at ERROR when the context was built), and is put
+        back at its place in the context's order here. Every step not mastered (no
+        ``MASTERED`` edge, ``mastered_ps_uids``) is ranked: the steps with an
         ``ENGAGED_WITH`` edge in state ``engaged`` first, then the steps with none, each
-        in the context's order. Askesis guides on the first that reads. A step that
-        does not read is no candidate (its refusal logged at ERROR); each one ranked
-        ahead of the choice is named on the choice, so the learner is told.
+        in the context's order. Askesis guides on the first that read. A step that
+        did not read is no candidate; each one ranked ahead of the choice is named on
+        the choice, so the learner is told.
 
         Without ``ps_engagement_service`` every step ranks as not engaged. A lookup
         that raises leaves its step out, logged at WARNING.
         """
-        candidates: list[_Candidate] = []
-        for ps_item in user_context.active_path_steps_rich:
-            step_data = dict(ps_item.get("step") or {})
-            if not step_data:
-                continue
-            if step_data.get("uid") in user_context.mastered_ps_uids:
-                continue
-            candidates.append((ps_item, step_data, self._build_path_step(step_data)))
+        candidates = [
+            candidate
+            for candidate in _steps_in_context_order(user_context)
+            if _candidate_uid(candidate) not in user_context.mastered_ps_uids
+        ]
 
         unopened: list[str | None] = []
-        for ranked_item, stored, built, engagement in await self._rank_by_engagement(
-            user_uid, candidates
-        ):
-            if built.is_error:
-                title = stored.get("title")
-                unopened.append(title if isinstance(title, str) and title else None)
+        for candidate, engagement in await self._rank_by_engagement(user_uid, candidates):
+            if isinstance(candidate, UnreadRichNode):
+                unopened.append(candidate.title or None)
                 continue
             return StepChoice(
-                chosen=ChosenStep(item=ranked_item, path_step=built.value, engagement=engagement),
+                chosen=ChosenStep(
+                    item=candidate, path_step=candidate["step"], engagement=engagement
+                ),
                 unopened_titles=tuple(unopened),
             )
         return StepChoice(unopened_titles=tuple(unopened))
@@ -671,69 +692,40 @@ class ContextRetriever:
         in another state is neither, so it is left out.
         """
         if self.ps_engagement_service is None:
-            return [(item, data, built, None) for item, data, built in candidates]
+            return [(candidate, None) for candidate in candidates]
 
         # One edge lookup per candidate, indexed on (user_uid, ps_uid), in parallel.
         results = await asyncio.gather(
-            *[self._active_engagement(user_uid, data.get("uid")) for _, data, _ in candidates],
+            *[
+                self._active_engagement(user_uid, _candidate_uid(candidate))
+                for candidate in candidates
+            ],
             return_exceptions=True,
         )
 
         engaged: list[_Ranked] = []
         unengaged: list[_Ranked] = []
-        for (ps_item, step_data, built), res in zip(candidates, results, strict=True):
+        for candidate, res in zip(candidates, results, strict=True):
             if isinstance(res, BaseException):
                 logger.warning(
                     "Engagement lookup failed for ps=%s user=%s: %s",
-                    step_data.get("uid"),
+                    _candidate_uid(candidate),
                     user_uid,
                     res,
                 )
                 continue
             engagement = res.value if not res.is_error else None
             if engagement is None:
-                unengaged.append((ps_item, step_data, built, None))
+                unengaged.append((candidate, None))
             elif engagement.state == "engaged":
-                engaged.append((ps_item, step_data, built, engagement))
+                engaged.append((candidate, engagement))
         return [*engaged, *unengaged]
 
-    async def _active_engagement(
-        self, user_uid: UserUID, ps_uid: object
-    ) -> Result[Engagement | None]:
+    async def _active_engagement(self, user_uid: UserUID, ps_uid: str) -> Result[Engagement | None]:
         """The learner's active engagement with a step; none for a step with no uid."""
-        if self.ps_engagement_service is None or not isinstance(ps_uid, str) or not ps_uid:
+        if self.ps_engagement_service is None or not ps_uid:
             return Result.ok(None)
         return await self.ps_engagement_service.find_active(user_uid, ps_uid)
-
-    def _build_path_step(self, step_data: Mapping[str, object]) -> Result[PathStep]:
-        """Read the stored step properties as a PathStep, through ``PathStepDTO.from_dict``.
-
-        An enum field is read as its member by ``read_enum_value`` (the backend
-        mapper's rule), a temporal as a ``datetime`` (an ISO string or the driver's
-        ``DateTime``), and a key the DTO has no field for is left out. A stored value
-        its field cannot read refuses the step, logged at ERROR with the refusal's own
-        words, so the step is no candidate for guidance.
-        """
-        from core.models.pathways.path_step import PathStep
-        from core.models.pathways.path_step_dto import PathStepDTO
-
-        uid = step_data.get("uid")
-        if not uid:
-            logger.error("A PathStep in progress has no uid (stored keys: %s)", sorted(step_data))
-            return Result.fail(Errors.system("A PathStep in progress has no uid"))
-
-        try:
-            return Result.ok(PathStep.from_dto(PathStepDTO.from_dict(dict(step_data))))
-        except DATA_CONVERSION_EXCEPTIONS as e:
-            logger.error("PathStep %s does not read as its class: %s", uid, e)
-            return Result.fail(
-                Errors.system(f"PathStep {uid} does not read as its class: {e}", exception=e)
-            )
-        except Exception as e:  # safety-net: a build defect is no candidate, traceback logged
-            logger.exception("Unexpected failure building PathStep %s", uid)
-            return Result.fail(
-                Errors.system(f"Unexpected failure building PathStep {uid}", exception=e)
-            )
 
     async def _fetch_related_path_steps(
         self, path_step: PathStep, graph_context: dict[str, Any]

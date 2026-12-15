@@ -8,12 +8,14 @@ and depth control with mocked dependencies.
 
 import json
 from datetime import date, datetime
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from adapters.persistence.neo4j.neo4j_mapper import to_neo4j_node
+from adapters.persistence.neo4j.rich_context_reader import read_rich_context_nodes
 from core.constants import ReportTimePeriod
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.pipeline import ReportSource
@@ -518,10 +520,46 @@ class TestExtractZpdSummary:
 # ============================================================================
 
 
+_KIND_TYPES = {
+    "tasks": "task",
+    "goals": "goal",
+    "habits": "habit",
+    "events": "event",
+    "choices": "choice",
+    "principles": "principle",
+}
+
+# A row that names no creation or update instant was created and last written before
+# every period these tests read (a stored node always holds both stamps).
+_LONG_AGO = "2026-01-01T00:00:00"
+
+
 def _rich_context(entities_rich: dict) -> MagicMock:
-    """A UserContext stand-in carrying rows in the query's real shape."""
+    """A UserContext stand-in carrying rows as the context holds them: each row's
+    stored properties read as its model by the reader the query executor calls."""
+    merged: dict[str, Any] = {  # boundary: stored node maps in, the reader's rows out
+        "entities": {
+            kind: [
+                {
+                    "entity": {
+                        "entity_type": _KIND_TYPES[kind],
+                        "user_uid": "user_alice",
+                        "created_at": _LONG_AGO,
+                        "updated_at": _LONG_AGO,
+                        **row["entity"],
+                    },
+                    "graph_context": row["graph_context"],
+                }
+                for row in rows
+            ]
+            for kind, rows in entities_rich.items()
+        }
+    }
+    read_rich_context_nodes(merged)
+    assert merged["unread_rich_nodes"] == (), merged["unread_rich_nodes"]
     context = MagicMock()
-    context.entities_rich = entities_rich
+    context.entities_rich = merged["entities"]
+    context.unread_rich_nodes = ()
     context.zpd_assessment = None
     return context
 
@@ -531,9 +569,9 @@ def _row(entity: dict, graph_context: dict | None = None) -> dict:
 
 
 class TestCompletionsFromContext:
-    """The mapper's row contract: rows are ``{entity: properties(n), graph_context:
-    {...}}``, keys are the persisted property names and the query's graph-context
-    aliases, and every headline counter is an in-period transition read off the
+    """The mapper's row contract: rows are ``{entity: <the model read from
+    properties(n)>, graph_context: {...}}``, the stored keys the persisted property
+    names, the graph-context keys the query's aliases, and every headline counter is an in-period transition read off the
     entity's own stamp. Each assertion pins a non-zero value for one key."""
 
     WINDOW_START = datetime(2026, 9, 1, 0, 0, 0)
@@ -678,7 +716,7 @@ class TestCompletionsFromContext:
                         {
                             "uid": "e1",
                             "title": "Launch",
-                            "event_type": "milestone",
+                            "event_type": "deadline",
                             "is_milestone_event": True,
                         }
                     ),
@@ -715,7 +753,7 @@ class TestCompletionsFromContext:
                             "title": "Honesty",
                             "current_alignment": "aligned",
                             "strength": "strong",
-                            "principle_category": "ethics",
+                            "principle_category": "ethical",
                         }
                     ),
                     _row({"uid": "p2", "title": "Patience", "current_alignment": "drifting"}),
@@ -723,7 +761,7 @@ class TestCompletionsFromContext:
             },
         )
         assert completions["principles_details"][0]["alignment"] == "aligned"
-        assert completions["principles_details"][0]["category"] == "ethics"
+        assert completions["principles_details"][0]["category"] == "ethical"
         trends = generator._compute_domain_trends(completions)["principles"]
         assert (trends["aligned"], trends["needs_attention"]) == (1, 1)
 

@@ -15,9 +15,18 @@ Architecture:
 """
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from core.utils.logging import get_logger
+
+if TYPE_CHECKING:
+    from core.models.choice.choice import Choice
+    from core.models.event.event import Event
+    from core.models.goal.goal import Goal
+    from core.models.habit.habit import Habit
+    from core.models.principle.principle import Principle
+    from core.models.task.task import Task
+    from core.ports.query_types import EntitiesRich, RichEntityItem
 
 logger = get_logger(__name__)
 
@@ -171,44 +180,41 @@ class UserContextExtractor:
         return raw
 
     def extract_graph_sourced_data(
-        self, mega_data: dict[str, Any], mastered_uids: set[str]
+        self,
+        entities: EntitiesRich,
+        # boundary: the merged map's "rich" section (UserContextQueryOperations)
+        rich_data: dict[str, Any],
+        mastered_uids: set[str],
     ) -> GraphSourcedData:
         """
         Extract all graph-sourced relationship data from MEGA-QUERY results.
 
         Args:
-            mega_data: Raw MEGA-QUERY results with "uids" and "rich" keys
+            entities: The context's ``entities_rich`` (each item's entity its model)
+            rich_data: The merged map's ``rich`` section (knowledge rows, principle support)
             mastered_uids: Set of mastered knowledge UIDs (for computing goal mastery)
 
         Returns:
             GraphSourcedData with all relationship data extracted
         """
-        entities_data = mega_data.get("entities", {})
-        rich_data = mega_data.get("rich", {})
-
-        # Activity domains come from "entities" key; curriculum from "rich" key
-        tasks_data = self._as_list(entities_data.get("tasks"), "tasks")
-        goals_data = self._as_list(entities_data.get("goals"), "goals")
-        habits_data = self._as_list(entities_data.get("habits"), "habits")
-        events_data = self._as_list(entities_data.get("events"), "events")
-        choices_data = self._as_list(entities_data.get("choices"), "choices")
-        principles_data = self._as_list(entities_data.get("principles"), "principles")
-        knowledge_data = self._as_list(rich_data.get("knowledge"), "knowledge")
-
         return GraphSourcedData(
-            tasks=self.extract_task_relationships(tasks_data),
-            goals=self.extract_goal_relationships(goals_data, mastered_uids),
-            habits=self.extract_habit_relationships(habits_data),
-            events=self.extract_event_relationships(events_data),
-            choices=self.extract_choice_relationships(choices_data),
+            tasks=self.extract_task_relationships(entities.get("tasks", [])),
+            goals=self.extract_goal_relationships(entities.get("goals", []), mastered_uids),
+            habits=self.extract_habit_relationships(entities.get("habits", [])),
+            events=self.extract_event_relationships(entities.get("events", [])),
+            choices=self.extract_choice_relationships(entities.get("choices", [])),
             principles=self.extract_principle_relationships(
-                principles_data,
+                entities.get("principles", []),
                 self._as_list(rich_data.get("principle_support"), "principle_support"),
             ),
-            knowledge=self.extract_knowledge_relationships(knowledge_data, mastered_uids),
+            knowledge=self.extract_knowledge_relationships(
+                self._as_list(rich_data.get("knowledge"), "knowledge"), mastered_uids
+            ),
         )
 
-    def extract_task_relationships(self, tasks_rich: list[dict[str, Any]]) -> TaskRelationshipData:
+    def extract_task_relationships(
+        self, tasks_rich: list[RichEntityItem[Task]]
+    ) -> TaskRelationshipData:
         """
         Extract task relationship data from tasks_rich[].graph_context.
 
@@ -220,7 +226,7 @@ class UserContextExtractor:
 
         Args:
             tasks_rich: List of task items with graph_context
-                       Shape: [{"entity": {...}, "graph_context": {...}}, ...]
+                       Shape: [{"entity": <model>, "graph_context": {...}}, ...]
 
         Returns:
             TaskRelationshipData with all task relationships
@@ -231,15 +237,8 @@ class UserContextExtractor:
         goal_associations: dict[str, list[str]] = {}
 
         for task_item in tasks_rich:
-            if not task_item:
-                continue
-
-            task_data = task_item.get("entity", {})
-            graph_ctx = task_item.get("graph_context", {})
-            task_uid = task_data.get("uid")
-
-            if not task_uid:
-                continue
+            graph_ctx = task_item["graph_context"]
+            task_uid = task_item["entity"].uid
 
             # Extract dependencies (deduplicated)
             dep_uids = self._uids(graph_ctx.get("dependencies"))
@@ -270,7 +269,7 @@ class UserContextExtractor:
         )
 
     def extract_goal_relationships(
-        self, goals_rich: list[dict[str, Any]], mastered_uids: set[str]
+        self, goals_rich: list[RichEntityItem[Goal]], mastered_uids: set[str]
     ) -> GoalRelationshipData:
         """
         Extract goal relationship data from goals_rich[].graph_context.
@@ -283,7 +282,7 @@ class UserContextExtractor:
 
         Args:
             goals_rich: List of goal items with graph_context
-                       Shape: [{"entity": {...}, "graph_context": {...}}, ...]
+                       Shape: [{"entity": <model>, "graph_context": {...}}, ...]
             mastered_uids: Set of UIDs the user has mastered
 
         Returns:
@@ -300,15 +299,8 @@ class UserContextExtractor:
         supporting_tasks: dict[str, list[str]] = {}
 
         for goal_item in goals_rich:
-            if not goal_item:
-                continue
-
-            goal_data = goal_item.get("entity", {})
-            graph_ctx = goal_item.get("graph_context", {})
-            goal_uid = goal_data.get("uid")
-
-            if not goal_uid:
-                continue
+            graph_ctx = goal_item["graph_context"]
+            goal_uid = goal_item["entity"].uid
 
             # Extract required knowledge (deduplicated)
             req_uids = self._uids(graph_ctx.get("required_knowledge"))
@@ -334,7 +326,7 @@ class UserContextExtractor:
         )
 
     def extract_habit_relationships(
-        self, habits_rich: list[dict[str, Any]]
+        self, habits_rich: list[RichEntityItem[Habit]]
     ) -> HabitRelationshipData:
         """
         Extract habit relationship data from habits_rich[].graph_context.
@@ -345,7 +337,7 @@ class UserContextExtractor:
 
         Args:
             habits_rich: List of habit items with graph_context
-                        Shape: [{"entity": {...}, "graph_context": {...}}, ...]
+                        Shape: [{"entity": <model>, "graph_context": {...}}, ...]
 
         Returns:
             HabitRelationshipData with all habit relationships
@@ -354,15 +346,8 @@ class UserContextExtractor:
         prerequisites: dict[str, list[str]] = {}
 
         for habit_item in habits_rich:
-            if not habit_item:
-                continue
-
-            habit_data = habit_item.get("entity", {})
-            graph_ctx = habit_item.get("graph_context", {})
-            habit_uid = habit_data.get("uid")
-
-            if not habit_uid:
-                continue
+            graph_ctx = habit_item["graph_context"]
+            habit_uid = habit_item["entity"].uid
 
             # Extract applied knowledge (deduplicated)
             ku_uids = self._uids(graph_ctx.get("applied_knowledge"))
@@ -380,7 +365,7 @@ class UserContextExtractor:
         )
 
     def extract_event_relationships(
-        self, events_rich: list[dict[str, Any]]
+        self, events_rich: list[RichEntityItem[Event]]
     ) -> EventRelationshipData:
         """
         Extract event relationship data from events_rich[].graph_context.
@@ -390,7 +375,7 @@ class UserContextExtractor:
 
         Args:
             events_rich: List of event items with graph_context
-                        Shape: [{"entity": {...}, "graph_context": {...}}, ...]
+                        Shape: [{"entity": <model>, "graph_context": {...}}, ...]
 
         Returns:
             EventRelationshipData with knowledge applied and events-by-habit mappings
@@ -399,15 +384,8 @@ class UserContextExtractor:
         by_habit: dict[str, list[str]] = {}
 
         for event_item in events_rich:
-            if not event_item:
-                continue
-
-            event_data = event_item.get("entity", {})
-            graph_ctx = event_item.get("graph_context", {})
-            event_uid = event_data.get("uid")
-
-            if not event_uid:
-                continue
+            graph_ctx = event_item["graph_context"]
+            event_uid = event_item["entity"].uid
 
             ku_uids = self._uids(graph_ctx.get("applied_knowledge"))
             if ku_uids:
@@ -419,7 +397,7 @@ class UserContextExtractor:
         return EventRelationshipData(knowledge_applied=knowledge_applied, by_habit=by_habit)
 
     def extract_choice_relationships(
-        self, choices_rich: list[dict[str, Any]]
+        self, choices_rich: list[RichEntityItem[Choice]]
     ) -> ChoiceRelationshipData:
         """
         Extract choice relationship data from choices_rich[].graph_context.
@@ -428,7 +406,7 @@ class UserContextExtractor:
 
         Args:
             choices_rich: List of choice items with graph_context
-                         Shape: [{"entity": {...}, "graph_context": {...}}, ...]
+                         Shape: [{"entity": <model>, "graph_context": {...}}, ...]
 
         Returns:
             ChoiceRelationshipData with knowledge informed mappings
@@ -436,15 +414,8 @@ class UserContextExtractor:
         knowledge_informed: dict[str, list[str]] = {}
 
         for choice_item in choices_rich:
-            if not choice_item:
-                continue
-
-            choice_data = choice_item.get("entity", {})
-            graph_ctx = choice_item.get("graph_context", {})
-            choice_uid = choice_data.get("uid")
-
-            if not choice_uid:
-                continue
+            graph_ctx = choice_item["graph_context"]
+            choice_uid = choice_item["entity"].uid
 
             ku_uids = self._uids(graph_ctx.get("informing_knowledge"))
             if ku_uids:
@@ -454,7 +425,7 @@ class UserContextExtractor:
 
     def extract_principle_relationships(
         self,
-        principles_rich: list[dict[str, Any]],
+        principles_rich: list[RichEntityItem[Principle]],
         support: list[dict[str, Any]] | None = None,
     ) -> PrincipleRelationshipData:
         """
@@ -468,7 +439,7 @@ class UserContextExtractor:
 
         Args:
             principles_rich: List of principle items with graph_context
-                            Shape: [{"entity": {...}, "graph_context": {...}}, ...]
+                            Shape: [{"entity": <model>, "graph_context": {...}}, ...]
             support: The principle-support rows (active principles only)
                      Shape: [{"uid": "...", "goal_uids": [...], "task_uids": [...],
                               "habit_uids": [...]}, ...]
@@ -480,15 +451,8 @@ class UserContextExtractor:
         knowledge_grounded: dict[str, list[str]] = {}
 
         for principle_item in principles_rich:
-            if not principle_item:
-                continue
-
-            principle_data = principle_item.get("entity", {})
-            graph_ctx = principle_item.get("graph_context", {})
-            principle_uid = principle_data.get("uid")
-
-            if not principle_uid:
-                continue
+            graph_ctx = principle_item["graph_context"]
+            principle_uid = principle_item["entity"].uid
 
             ku_uids = self._uids(graph_ctx.get("grounded_knowledge"))
             if ku_uids:
@@ -499,12 +463,12 @@ class UserContextExtractor:
         by_task: dict[str, set[str]] = {}
         by_habit: dict[str, set[str]] = {}
         for row in support or []:
-            principle_uid = row.get("uid") if row else None
-            if not principle_uid:
+            supported_uid = row.get("uid") if row else None
+            if not supported_uid:
                 continue
             goal_uids = {uid for uid in row.get("goal_uids") or [] if uid}
             if goal_uids:
-                supported_goals[principle_uid] = sorted(goal_uids)
+                supported_goals[supported_uid] = sorted(goal_uids)
             for lookup, key in (
                 (by_goal, "goal_uids"),
                 (by_task, "task_uids"),
@@ -512,7 +476,7 @@ class UserContextExtractor:
             ):
                 for uid in row.get(key) or []:
                     if uid:
-                        lookup.setdefault(uid, set()).add(principle_uid)
+                        lookup.setdefault(uid, set()).add(supported_uid)
 
         return PrincipleRelationshipData(
             knowledge_grounded=knowledge_grounded,

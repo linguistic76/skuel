@@ -36,11 +36,10 @@ from typing import TYPE_CHECKING
 
 from core.models.enums.habit_enums import HabitCategory
 from core.models.habit.habit import Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.models.type_hints import EntityUID
 from core.ports.domain_protocols import HabitsOperations
 from core.services.base_planning_service import BasePlanningService
-from core.services.user.rich_context import get_model_from_rich_context
+from core.services.user.rich_context import rich_graph_context, rich_model
 from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Errors, Result
 from core.utils.sort_functions import get_priority_score
@@ -96,7 +95,7 @@ class HabitsPlanningService(BasePlanningService[HabitsOperations, Habit]):
         Returns:
             Habit if found in rich context, None otherwise
         """
-        return get_model_from_rich_context(context, "habits", habit_uid, HabitDTO, Habit)
+        return rich_model(context.entities_rich.get("habits", []), habit_uid)
 
     # ========================================================================
     # CONTEXT-FIRST METHODS
@@ -154,10 +153,9 @@ class HabitsPlanningService(BasePlanningService[HabitsOperations, Habit]):
                 habit = habit_result.value
             else:
                 # Extract graph context if available
-                for habit_data in context.entities_rich.get("habits", []):
-                    if habit_data.get("entity", {}).get("uid") == habit_uid:
-                        graph_ctx = habit_data.get("graph_context", {})
-                        break
+                graph_ctx = (
+                    rich_graph_context(context.entities_rich.get("habits", []), habit_uid) or {}
+                )
 
             # Get goal associations from graph context
             goal_uids = [g.get("uid") for g in graph_ctx.get("linked_goals", []) if g.get("uid")]
@@ -233,10 +231,9 @@ class HabitsPlanningService(BasePlanningService[HabitsOperations, Habit]):
                     continue
                 habit = habit_result.value
             else:
-                for habit_data in context.entities_rich.get("habits", []):
-                    if habit_data.get("entity", {}).get("uid") == habit_uid:
-                        graph_ctx = habit_data.get("graph_context", {})
-                        break
+                graph_ctx = (
+                    rich_graph_context(context.entities_rich.get("habits", []), habit_uid) or {}
+                )
 
             # Check if should do today
             if not habit.should_do_today():
@@ -341,10 +338,9 @@ class HabitsPlanningService(BasePlanningService[HabitsOperations, Habit]):
                     continue
                 habit = habit_result.value
             else:
-                for habit_data in context.entities_rich.get("habits", []):
-                    if habit_data.get("entity", {}).get("uid") == habit_uid:
-                        graph_ctx = habit_data.get("graph_context", {})
-                        break
+                graph_ctx = (
+                    rich_graph_context(context.entities_rich.get("habits", []), habit_uid) or {}
+                )
 
             # Get knowledge UIDs this habit practices
             knowledge_uids = [
@@ -426,10 +422,9 @@ class HabitsPlanningService(BasePlanningService[HabitsOperations, Habit]):
                     continue
                 habit = habit_result.value
             else:
-                for habit_data in context.entities_rich.get("habits", []):
-                    if habit_data.get("entity", {}).get("uid") == habit_uid:
-                        graph_ctx = habit_data.get("graph_context", {})
-                        break
+                graph_ctx = (
+                    rich_graph_context(context.entities_rich.get("habits", []), habit_uid) or {}
+                )
 
             # Get goal UIDs this habit supports
             supported_goals = [

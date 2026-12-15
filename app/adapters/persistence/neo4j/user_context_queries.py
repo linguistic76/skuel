@@ -58,6 +58,7 @@ from adapters.persistence.neo4j.query.cypher.habit_fragments import (
 from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments import (
     build_revision_state,
 )
+from adapters.persistence.neo4j.rich_context_reader import read_rich_context_nodes
 from core.constants import KnowledgeLinkConfidence
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.pipeline import ReportSource
@@ -1622,6 +1623,10 @@ class UserContextQueryExecutor:
         ``activity_report`` / ``active_insights_raw``. The wall cost is the
         slowest statement, not the sum.
 
+        Every node the statements return is read as its model before the map is
+        returned (``read_rich_context_nodes``); the nodes the mapper refused are
+        ``unread_rich_nodes``.
+
         Always passes $window_start and $window_end to every statement. These
         control which completed/past entities are included in ``entities``
         alongside the always-present active entities.
@@ -1641,8 +1646,8 @@ class UserContextQueryExecutor:
             window_end: Activity window end datetime (default: now)
 
         Returns:
-            Result containing the merged map, ``{"uids": {}, "entities": {}, "rich": {}}``
-            for an unknown user
+            Result containing the merged map, ``{"uids": {}, "entities": {}, "rich": {},
+            "unread_rich_nodes": ()}`` for an unknown user
         """
         params = build_mega_query_params(
             user_uid, min_confidence, window_start=window_start, window_end=window_end
@@ -1665,7 +1670,7 @@ class UserContextQueryExecutor:
             merge_partial_context(mega_data, records[0]["result"])
 
         if not answered:
-            return Result.ok({"uids": {}, "entities": {}, "rich": {}})
+            return Result.ok({"uids": {}, "entities": {}, "rich": {}, "unread_rich_nodes": ()})
         if len(answered) != len(RICH_CONTEXT_STATEMENTS):
             silent = [name for name, _ in RICH_CONTEXT_STATEMENTS if name not in answered]
             return Result.fail(
@@ -1677,6 +1682,7 @@ class UserContextQueryExecutor:
                     ),
                 )
             )
+        read_rich_context_nodes(mega_data)
         return Result.ok(mega_data)
 
     @with_error_handling("fetch_submission_stats", error_type="database", uid_param="user_uid")

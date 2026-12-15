@@ -51,10 +51,18 @@ from core.models.type_hints import Neo4jProperties, UserUID
 if TYPE_CHECKING:
     from datetime import date, datetime
 
+    from core.models.choice.choice import Choice
     from core.models.enums import ContextHealthScore
+    from core.models.event.event import Event
+    from core.models.goal.goal import Goal
     from core.models.habit.habit import Habit
+    from core.models.ku.ku import Ku
+    from core.models.pathways.learning_path import LearningPath
+    from core.models.pathways.path_step import PathStep
+    from core.models.principle.principle import Principle
     from core.models.report.entry_report import EntryReport
     from core.models.resource.resource import Resource
+    from core.models.task.task import Task
 
 # ============================================================================
 # CYPHER QUERY PARAMETERS
@@ -2730,35 +2738,76 @@ class PendingRevisedExerciseItem(TypedDict, total=False):
     created_at: str | None
 
 
-class RichEntityItem(TypedDict, total=False):
-    """Shape for items in UserContext.entities_rich lists.
+class RichEntityItem[T](TypedDict):
+    """One item of a ``UserContext.entities_rich`` list: the node, read as its model, and
+    its neighbourhood.
 
-    Keys: "tasks", "goals", "habits", "events", "choices", "principles"
-    Inner dict[str, Any] for entity/graph_context — per-domain typing deferred.
+    ``entity`` is the model the persistence mapper read the node as (the rich-context
+    executor reads every node once); ``graph_context`` holds the neighbourhood columns
+    the statement chose for it (``{uid, title, …}`` rows), not a node.
     """
 
-    entity: dict[str, Any]
+    entity: T
     graph_context: dict[str, Any]
 
 
-class RichKnowledgeUnitItem(TypedDict, total=False):
-    """Shape for UserContext.knowledge_units_rich values."""
+class EntitiesRich(TypedDict, total=False):
+    """``UserContext.entities_rich``: each kind's items, typed by its model.
 
-    ku: dict[str, Any]
+    A literal key names the model class, so ``entities_rich.get("tasks", [])`` is a
+    list of ``RichEntityItem[Task]``. Every item holds a model; a node the mapper
+    refused is in ``UserContext.unread_rich_nodes`` instead.
+    """
+
+    tasks: list[RichEntityItem[Task]]
+    goals: list[RichEntityItem[Goal]]
+    habits: list[RichEntityItem[Habit]]
+    events: list[RichEntityItem[Event]]
+    choices: list[RichEntityItem[Choice]]
+    principles: list[RichEntityItem[Principle]]
+    learning_paths: list[RichEntityItem[LearningPath]]
+    path_steps: list[RichEntityItem[PathStep]]
+    ku: list[RichEntityItem[Ku]]
+
+
+@dataclass(frozen=True)
+class UnreadRichNode:
+    """A node the rich context holds no model for: the mapper refused one of its stored values.
+
+    The refusal was logged at ERROR when it was read. ``position`` is the node's place
+    in its kind's list as the statement returned it, so a reader that walks the list
+    in order (the Askesis step choice) can put it back where it stood. ``title`` is the
+    stored title when it is a string.
+    """
+
+    kind: EntityType
+    uid: str
+    title: str | None
+    reason: str
+    position: int
+
+
+class RichKnowledgeUnitItem(TypedDict):
+    """A ``UserContext.knowledge_units_rich`` value: the Ku, read as its model, and its
+    neighbourhood (``{uid, title, …}`` rows)."""
+
+    ku: Ku
     graph_context: dict[str, Any]
 
 
-class RichLearningPathItem(TypedDict, total=False):
-    """Shape for UserContext.enrolled_paths_rich items."""
+class RichLearningPathItem(TypedDict):
+    """A ``UserContext.enrolled_paths_rich`` item: the path, read as its model, and its
+    neighbourhood (``{uid, title, …}`` rows)."""
 
-    path: dict[str, Any]
+    path: LearningPath
     graph_context: dict[str, Any]
 
 
-class RichPathStepItem(TypedDict, total=False):
-    """Shape for UserContext.active_path_steps_rich items."""
+class RichPathStepItem(TypedDict):
+    """A ``UserContext.active_path_steps_rich`` item: the step, read as its model, and
+    its neighbourhood (``{uid, title, …}`` rows)."""
 
-    step: dict[str, Any]
+    step: PathStep
     graph_context: dict[str, Any]
 
 

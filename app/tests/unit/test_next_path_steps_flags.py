@@ -26,6 +26,7 @@ import pytest
 from core.constants import NextStepRanking
 from core.models.context_types import ContextualKnowledge, PathStep
 from core.models.enums.entity_enums import EntityType
+from core.models.pathways.path_step import PathStep as PathStepModel
 from core.models.type_hints import EntityUID
 from core.models.zpd.zpd_assessment import ZPDAction, ZPDAssessment
 from core.services.ku_service import KuService
@@ -373,7 +374,10 @@ def _timed_context() -> RichUserContext:
     context = _context()
     context.available_minutes_daily = 60
     context.active_path_steps_rich = [
-        {"step": {"uid": uid, "estimated_time_minutes": minutes}, "graph_context": {}}
+        {
+            "step": PathStepModel(uid=uid, title=uid, estimated_time_minutes=minutes),
+            "graph_context": {},
+        }
         for uid, minutes in ((FIRST, 40), (SECOND, 40), (THIRD, 20))
     ]
     return context

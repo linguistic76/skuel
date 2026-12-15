@@ -16,7 +16,7 @@ Architecture:
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from core.models.enums.goal_enums import GoalType
 from core.models.enums.principle_enums import PrincipleStrength
@@ -39,11 +39,32 @@ from core.utils.zone_context import current_zone
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from core.ports.query_types import EntryKnowledgeAppliedRow, HabitAdherenceRow, RichEntityItem
+    from core.models.habit.habit import Habit
+    from core.models.ku.ku import Ku
+    from core.models.principle.principle import Principle
+    from core.models.task.task import Task
+    from core.ports.query_types import (
+        EntitiesRich,
+        EntryKnowledgeAppliedRow,
+        HabitAdherenceRow,
+        RichEntityItem,
+    )
     from core.services.user import UserContext
     from core.services.user.user_context_extractor import GraphSourcedData
 
 logger = get_logger(__name__)
+
+# The ``entities`` section's kinds, as ``UserContext.entities_rich`` keys them.
+_ENTITY_KEYS: Final = (
+    "tasks",
+    "goals",
+    "habits",
+    "events",
+    "choices",
+    "principles",
+    "learning_paths",
+    "path_steps",
+)
 
 
 def habit_adherence_rates(rows: Iterable[HabitAdherenceRow]) -> dict[str, float]:
@@ -240,9 +261,10 @@ class UserContextPopulator:
         """
         Populate activity domain entities from MEGA-QUERY 'entities' section.
 
-        Unified field replacing 6 separate active_*_rich fields. All 6 activity
-        domains use shape: [{"entity": {all properties}, "graph_context": {...}}, ...]
-        Status is on every entity — consumers filter as needed.
+        One field holds every kind, keyed as ``EntitiesRich`` keys them. Every item is
+        ``{"entity": <the node read as its model>, "graph_context": {...}}``; the
+        executor read each node (``read_rich_context_nodes``). Status is on every
+        entity — consumers filter as needed.
 
         Two fields are read off the entities here: the goal kinds (``goal_type``)
         and ``principle_priorities`` (each principle's ``strength`` as
@@ -252,25 +274,23 @@ class UserContextPopulator:
             context: UserContext to populate
             entities_data: The "entities" section from MEGA-QUERY results
         """
-        context.entities_rich = {
-            domain: [item for item in items if item is not None]
-            for domain, items in entities_data.items()
-        }
+        entities: EntitiesRich = {}
+        for key in _ENTITY_KEYS:
+            if key in entities_data:
+                entities[key] = entities_data[key]
+        context.entities_rich = entities
         self.populate_goal_kinds(
             context,
-            {
-                item["entity"]["uid"]: item["entity"].get("goal_type")
-                for item in context.entities_rich.get("goals", [])
-            },
+            {item["entity"].uid: item["entity"].goal_type for item in entities.get("goals", [])},
         )
         context.principle_priorities = {
-            item["entity"]["uid"]: PrincipleStrength.from_value(
-                item["entity"].get("strength")
-            ).importance()
-            for item in context.entities_rich.get("principles", [])
+            item["entity"].uid: PrincipleStrength.from_value(item["entity"].strength).importance()
+            for item in entities.get("principles", [])
         }
 
-    def populate_goal_kinds(self, context: UserContext, goal_types: dict[str, str | None]) -> None:
+    def populate_goal_kinds(
+        self, context: UserContext, goal_types: dict[str, GoalType | None]
+    ) -> None:
         """
         Sort the active goals into ``learning_goals`` / ``outcome_goals`` / ``process_goals``.
 
@@ -304,11 +324,9 @@ class UserContextPopulator:
             rich_data: The "rich" section from MEGA-QUERY results (curriculum only)
         """
         # Knowledge rich data (convert list to dict keyed by uid)
-        knowledge_list = rich_data.get("knowledge", [])
         context.knowledge_units_rich = {
             item["uid"]: {"ku": item["ku"], "graph_context": item["graph_context"]}
-            for item in knowledge_list
-            if item and "uid" in item
+            for item in rich_data.get("knowledge", [])
         }
 
         # Learning paths and steps rich data
@@ -328,30 +346,33 @@ class UserContextPopulator:
         Derives from already-fetched data — no additional query needed:
           - context.mastery_timestamps: KUs mastered with timestamps
           - uids_data["ku_view_data"]: KUs viewed with last_viewed_at
-          - rich_data["knowledge"]: full KU properties by uid
+          - rich_data["knowledge"]: each Ku the knowledge statement read, as its model
 
-        Shape: [{"entity": {ku props}, "graph_context": {interaction_type, score, ...}}]
+        Only a Ku the knowledge statement read is listed: a viewed node with no
+        knowledge row (a viewed path step) is no Ku item.
+
+        Shape: [{"entity": Ku, "graph_context": {interaction_type, score, ...}}]
         """
-        knowledge_list = rich_data.get("knowledge", [])
-        ku_props_by_uid: dict[str, Any] = {
-            item["uid"]: item["ku"] for item in knowledge_list if item and "uid" in item
+        ku_by_uid: dict[str, Ku] = {
+            item["uid"]: item["ku"] for item in rich_data.get("knowledge", [])
         }
 
-        ku_entities: list[RichEntityItem] = []
+        ku_entities: list[RichEntityItem[Ku]] = []
         engaged_uids: set[str] = set()
         zone = current_zone()
         window_opens = as_utc(window_start)
 
         # Mastered in window
         for uid, mastered_at in context.mastery_timestamps.items():
-            if not mastered_at or uid in engaged_uids:
+            ku = ku_by_uid.get(uid)
+            if ku is None or not mastered_at or uid in engaged_uids:
                 continue
             mastered = instant_of(mastered_at, zone)
             if mastered is None or mastered < window_opens:
                 continue
             ku_entities.append(
                 {
-                    "entity": ku_props_by_uid.get(uid, {"uid": uid}),
+                    "entity": ku,
                     "graph_context": {
                         "interaction_type": "mastered",
                         "mastered_at": mastered_at,
@@ -365,14 +386,15 @@ class UserContextPopulator:
         for view_item in uids_data.get("ku_view_data", []):
             uid = view_item.get("uid")
             last_viewed_at = view_item.get("last_viewed_at")
-            if not uid or not last_viewed_at or uid in engaged_uids:
+            ku = ku_by_uid.get(uid) if uid else None
+            if ku is None or not last_viewed_at or uid in engaged_uids:
                 continue
             viewed = instant_of(last_viewed_at, zone)
             if viewed is None or viewed < window_opens:
                 continue
             ku_entities.append(
                 {
-                    "entity": ku_props_by_uid.get(uid, {"uid": uid}),
+                    "entity": ku,
                     "graph_context": {
                         "interaction_type": "viewed",
                         "last_viewed_at": last_viewed_at,
@@ -383,7 +405,7 @@ class UserContextPopulator:
             )
             engaged_uids.add(uid)
 
-        context.entities_rich = {**context.entities_rich, "ku": ku_entities}
+        context.entities_rich["ku"] = ku_entities
 
     def populate_graph_sourced_fields(
         self, context: UserContext, graph_data: GraphSourcedData
@@ -735,8 +757,8 @@ class UserContextPopulator:
     def populate_derived_fields(
         self,
         context: UserContext,
-        tasks_rich: list[dict[str, Any]],
-        habits_rich: list[dict[str, Any]],
+        tasks_rich: list[RichEntityItem[Task]],
+        habits_rich: list[RichEntityItem[Habit]],
         habit_adherence: Iterable[HabitAdherenceRow],
     ) -> None:
         """
@@ -744,8 +766,8 @@ class UserContextPopulator:
 
         Args:
             context: UserContext to populate
-            tasks_rich: Rich task data from MEGA-QUERY
-            habits_rich: Rich habit data from MEGA-QUERY
+            tasks_rich: Rich task items from MEGA-QUERY
+            habits_rich: Rich habit items from MEGA-QUERY
             habit_adherence: The adherence rows the rates were derived from
                 (``HABIT_ADHERENCE_QUERY``) — the at-risk rule reads them
         """
@@ -754,27 +776,11 @@ class UserContextPopulator:
         blocked_task_uids: set[str] = set()
 
         for task_item in tasks_rich:
-            if not task_item:
-                continue
-            task_data = task_item.get("entity", {})
-            graph_ctx = task_item.get("graph_context", {})
-            task_uid = task_data.get("uid")
-
-            if not task_uid:
-                continue
-
+            task_uid = task_item["entity"].uid
             # Every goal the task contributes to lists it
-            for goal_ctx in graph_ctx.get("contributing_goals") or []:
+            for goal_ctx in task_item["graph_context"].get("contributing_goals") or []:
                 if goal_ctx and goal_ctx.get("uid"):
                     tasks_by_goal.setdefault(goal_ctx["uid"], []).append(task_uid)
-
-            # Extract blocked tasks (tasks that have incomplete dependencies)
-            dependencies = graph_ctx.get("dependencies", [])
-            for dep in dependencies:
-                if dep and dep.get("uid"):
-                    # If task has dependencies, it may be blocked
-                    # The blocker logic is already computed in task_blockers
-                    pass
 
         context.tasks_by_goal = tasks_by_goal
 
@@ -782,18 +788,8 @@ class UserContextPopulator:
         habits_by_goal: dict[str, list[str]] = {}
 
         for habit_item in habits_rich:
-            if not habit_item:
-                continue
-            habit_data = habit_item.get("entity", {})
-            graph_ctx = habit_item.get("graph_context", {})
-            habit_uid = habit_data.get("uid")
-
-            if not habit_uid:
-                continue
-
-            # Extract linked goals
-            linked_goals = graph_ctx.get("linked_goals", [])
-            for goal in linked_goals:
+            habit_uid = habit_item["entity"].uid
+            for goal in habit_item["graph_context"].get("linked_goals", []):
                 if goal and goal.get("uid"):
                     habits_by_goal.setdefault(goal["uid"], []).append(habit_uid)
 
@@ -810,7 +806,7 @@ class UserContextPopulator:
     def populate_principle_choice_integration(
         self,
         context: UserContext,
-        principles_rich: list[dict[str, Any]],
+        principles_rich: list[RichEntityItem[Principle]],
         # boundary: the merged map's "rich" section — the tier-C ruling on
         # UserContextQueryOperations.execute_mega_query's return
         rich_data: dict[str, Any],
@@ -849,9 +845,7 @@ class UserContextPopulator:
 
         principle_aligned_choices: list[str] = []
         for principle_item in principles_rich:
-            if not principle_item:
-                continue
-            for choice in principle_item.get("graph_context", {}).get("guided_choices", []):
+            for choice in principle_item["graph_context"].get("guided_choices", []):
                 if choice and choice.get("uid"):
                     principle_aligned_choices.append(choice["uid"])
         context.recent_principle_aligned_choices = principle_aligned_choices[:10]

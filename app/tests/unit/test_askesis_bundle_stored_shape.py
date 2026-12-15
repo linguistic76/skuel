@@ -1,7 +1,8 @@
 """The Askesis bundle reads its PathStep and cited Resources from the shape the graph stores.
 
-The step arrives as the MEGA-QUERY's ``properties(ps)``, each Resource as the cited-resources
-read's ``r {.*}``, which the PathStep backend reads with the mapper: enum fields hold their
+The step arrives as the MEGA-QUERY's ``properties(ps)``, which the query executor's reader
+reads with the mapper as the context is built, each Resource as the cited-resources read's
+``r {.*}``, which the PathStep backend reads with the mapper: enum fields hold their
 stored values, ``created_at`` an ISO string, ``updated_at`` (and a step's
 ``last_applied_date``) the driver's ``DateTime``, beside keys no field holds (the embedding,
 stray frontmatter). The bundle holds enum members and ``datetime``s. A stored value its field
@@ -20,16 +21,16 @@ from neo4j.time import DateTime as DriverDateTime
 from structlog.testing import capture_logs
 from structlog.typing import EventDict
 
+from adapters.persistence.neo4j.rich_context_reader import read_rich_context_nodes
 from core.models.askesis.ps_bundle import PsBundle
 from core.models.enums import Domain, GuidanceMode, KuComplexity, LearningLevel, SELCategory
 from core.models.enums.curriculum_enums import PublicationState
 from core.models.enums.entity_enums import EntityStatus, EntityType
-from core.models.pathways.path_step import PathStep
 from core.models.query_types import QueryIntent
 from core.services.askesis.context_retriever import ContextRetriever
 from core.services.askesis.query_processor import QueryProcessor
 from core.services.user.unified_user_context import UserContext
-from core.utils.result_simplified import ErrorCategory, Result
+from core.utils.result_simplified import Result
 from tests.helpers.production_backends import build_production_backends
 
 _USER = "user_0123456789abcdef"
@@ -96,8 +97,14 @@ def _stored_resource(uid: str, **overrides: object) -> _Stored:
 
 
 def _context(*steps: _Stored) -> UserContext:
+    """The context the build holds for ``steps``: each read by the executor's reader."""
+    merged: dict[str, Any] = {  # boundary: stored node maps in, the reader's rows out
+        "rich": {"path_steps": [{"step": step, "graph_context": {}} for step in steps]}
+    }
+    read_rich_context_nodes(merged)
     context = UserContext(user_uid=_USER)
-    context.active_path_steps_rich = [{"step": step, "graph_context": {}} for step in steps]
+    context.active_path_steps_rich = merged["rich"]["path_steps"]
+    context.unread_rich_nodes = merged["unread_rich_nodes"]
     return context
 
 
@@ -162,10 +169,10 @@ async def test_a_step_holding_a_value_its_field_cannot_read_is_refused_and_says_
 
     assert choice.chosen is None
     assert choice.unopened_titles == ("Stored Shape",)
-    assert retriever._build_path_step(stored).expect_error().category is ErrorCategory.SYSTEM
     (logged,) = _errors(logs)
-    assert _STEP_UID in logged["event"]
-    assert "'wizard' is not a LearningLevel value" in logged["event"]
+    assert logged["event"] == "Unreadable stored value"
+    assert logged["uid"] == _STEP_UID
+    assert "'wizard' is not a LearningLevel value" in logged["reason"]
 
 
 @pytest.mark.anyio
@@ -265,30 +272,6 @@ async def test_guidance_is_still_answered_when_the_citations_fail() -> None:
 
 
 @pytest.mark.anyio
-async def test_an_unexpected_failure_building_the_step_is_logged_with_its_traceback(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def _broken(cls: type[PathStep], dto: object) -> PathStep:
-        raise RuntimeError("a defect in the build")
-
-    monkeypatch.setattr(PathStep, "from_dto", classmethod(_broken))
-
-    retriever = _retriever()
-
-    with capture_logs() as logs:
-        choice = await retriever.choose_path_step(_USER, _context(_stored_step()))
-
-    assert choice.chosen is None
-    assert choice.unopened_titles == ("Stored Shape",)
-    (logged,) = _errors(logs)
-    assert _STEP_UID in logged["event"]
-    assert logged.get("exc_info") is True
-    assert retriever._build_path_step(_stored_step()).expect_error().category is (
-        ErrorCategory.SYSTEM
-    )
-
-
-@pytest.mark.anyio
 async def test_a_step_with_no_uid_is_refused_and_says_why() -> None:
     retriever = _retriever()
 
@@ -299,8 +282,22 @@ async def test_a_step_with_no_uid_is_refused_and_says_why() -> None:
     assert choice.unopened_titles == ("Stored Shape",)
     (logged,) = _errors(logs)
     assert "no uid" in logged["event"]
-    assert retriever._build_path_step(_stored_step(uid="")).expect_error().category is (
-        ErrorCategory.SYSTEM
+
+
+@pytest.mark.anyio
+async def test_a_step_whose_uid_is_empty_is_named_unread_and_passed_over() -> None:
+    context = _context(
+        _stored_step(uid=""), _stored_step(uid="ps.test.reads-next", title="Reads Next")
+    )
+
+    choice = await _retriever().choose_path_step(_USER, context)
+
+    assert [
+        (node.kind, node.uid, node.title, node.reason) for node in context.unread_rich_nodes
+    ] == [(EntityType.PATH_STEP, "", "Stored Shape", "has no uid")]
+    assert choice.chosen is not None and choice.chosen.path_step.uid == "ps.test.reads-next"
+    assert choice.unopened_notice() == (
+        'I couldn\'t open your step "Stored Shape" just now, so I\'m working from "Reads Next".'
     )
 
 

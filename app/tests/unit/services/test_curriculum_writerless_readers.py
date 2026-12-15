@@ -156,7 +156,7 @@ async def test_principle_learning_development_reads_the_paths_steps() -> None:
 
 def _ps_item(uid: str) -> RichPathStepItem:
     return {
-        "step": {"uid": uid, "title": f"Step {uid}", "mastery_threshold": 0.7},
+        "step": PathStep(uid=uid, title=f"Step {uid}", mastery_threshold=0.7),
         "graph_context": {},
     }
 

@@ -41,9 +41,9 @@ def _focus_line(context: UserContext) -> FT:
 
     task_title = "Current Task"
     for task_data in context.entities_rich.get("tasks", []):
-        task = task_data.get("entity", {})
-        if task.get("uid") == context.current_task_focus:
-            task_title = task.get("title", "Current Task")
+        task = task_data["entity"]
+        if task.uid == context.current_task_focus:
+            task_title = task.title
             break
 
     return Div(

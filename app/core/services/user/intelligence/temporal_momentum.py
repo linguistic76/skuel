@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from core.models.enums import EntityStatus
 from core.models.enums.entity_enums import EntityType
 from core.services.user.intelligence._base import IntelligenceMixinBase
+from core.services.user.rich_context import rich_activity_entities
 
 if TYPE_CHECKING:
     from core.ports.query_types import MomentumSignals
@@ -60,19 +61,16 @@ class TemporalMomentumMixin(IntelligenceMixinBase):
 
         velocities: dict[str, float] = {}
         neglected: list[str] = []
+        entities_by_domain = rich_activity_entities(self.context)
 
         for domain in _ACTIVITY_DOMAINS:
-            items = entities_rich.get(domain, [])
-            if not items:
+            entities = entities_by_domain.get(domain, [])
+            if not entities:
                 neglected.append(domain)
                 velocities[domain] = 0.0
                 continue
-            completed = sum(
-                1
-                for item in items
-                if item.get("entity", {}).get("status") == EntityStatus.COMPLETED
-            )
-            velocities[domain] = completed / len(items)
+            completed = sum(1 for entity in entities if entity.status == EntityStatus.COMPLETED)
+            velocities[domain] = completed / len(entities)
 
         # Habit consistency — the mean adherence of the active habits. With
         # nothing to average there is no consistency to report, low or otherwise.

@@ -32,7 +32,6 @@ from core.models.enums import EntityStatus
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.goal_enums import MeasurementType
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.goal.milestone import Milestone
 from core.models.type_hints import Neo4jProperties, UserUID
 from core.models.update_contracts import GuardedRecompute, StatusWriteGuard
@@ -50,9 +49,10 @@ from core.services.goals.progress_history import with_progress_entry
 from core.services.infrastructure import ProgressCalculator
 from core.services.user import UserContext
 from core.services.user.rich_context import (
-    find_rich_graph_context,
-    get_model_from_rich_context,
+    rich_graph_context,
     rich_graph_uids,
+    rich_items,
+    rich_model,
 )
 from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, NEO4J_EXCEPTIONS
 from core.utils.result_simplified import ErrorCategory, Errors, Result
@@ -568,7 +568,7 @@ class GoalsProgressService(BaseService[GoalsOperations, Goal]):
         Returns:
             Goal if found in rich context, None otherwise
         """
-        return get_model_from_rich_context(user_context, "goals", goal_uid, GoalDTO, Goal)
+        return rich_model(rich_items(user_context).get("goals", []), goal_uid)
 
     def _get_relationships_from_rich_context(
         self, goal_uid: str, user_context: UserContext
@@ -586,7 +586,7 @@ class GoalsProgressService(BaseService[GoalsOperations, Goal]):
         Returns:
             GoalRelationships if found in rich context, None otherwise
         """
-        graph_ctx = find_rich_graph_context(user_context, "goals", goal_uid)
+        graph_ctx = rich_graph_context(rich_items(user_context).get("goals", []), goal_uid)
         if graph_ctx is None:
             return None
         return GoalRelationships(

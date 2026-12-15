@@ -355,9 +355,11 @@ class UserContextBuilder:
            - tasks_by_goal, overdue_task_uids, etc.
 
         2. **Rich context fields** (full entities + graph neighborhoods)
-           - entities_rich: {tasks, goals, habits, events, choices, principles}
-             Each item: {"entity": {all properties}, "graph_context": {...}}
+           - entities_rich: {tasks, goals, habits, events, choices, principles,
+             learning_paths, path_steps, ku}
+             Each item: {"entity": <the node's model>, "graph_context": {...}}
            - knowledge_units_rich, enrolled_paths_rich, active_path_steps_rich
+           - unread_rich_nodes: the nodes the mapper refused, named once each
 
         Args:
             user_uid: User's unique identifier
@@ -485,6 +487,9 @@ class UserContextBuilder:
         #                  learning_paths, path_steps},  <- LP/PS normalized here
         #     "rich": {knowledge, learning_paths, path_steps, principle_support,
         #              life_path_knowledge, life_path_goal_uids},
+        #     "unread_rich_nodes": (UnreadRichNode, ...),  <- the nodes not read
+        # Every node in "entities" and in rich's knowledge / learning_paths / path_steps
+        # is its model already (read_rich_context_nodes, in the executor).
         #     "life_path": {uid, alignment_score, dimensions},
         #     "progress_counts": {tasks_completed, habits_maintained, goals_achieved, ...},
         #     "activity_report": {uid, period, period_end, content, user_annotation} or null,
@@ -534,8 +539,10 @@ class UserContextBuilder:
         if groups_result.is_ok:
             self._populator.populate_group_awareness(context, groups_result.value)
 
-        # Populate activity domain entities (all 6 domains, unified shape)
+        # Populate activity domain entities (all 6 domains, unified shape); the nodes
+        # the executor could not read as their models are named once
         self._populator.populate_entities_rich(context, entities_data)
+        context.unread_rich_nodes = mega_data.get("unread_rich_nodes", ())
 
         # Populate curriculum rich fields (KU, LP, PS)
         self._populator.populate_curriculum_rich(context, rich_data)
@@ -570,22 +577,22 @@ class UserContextBuilder:
         # Extract and populate graph-sourced relationship data
         # This replaces 4 database round-trips with pure Python extraction
         graph_data = self._extractor.extract_graph_sourced_data(
-            mega_data, context.mastered_knowledge_uids
+            context.entities_rich, rich_data, context.mastered_knowledge_uids
         )
         self._populator.populate_graph_sourced_fields(context, graph_data)
 
         # Populate derived fields (Priority 4: tasks_by_goal, habits_by_goal, etc.)
         self._populator.populate_derived_fields(
             context,
-            entities_data.get("tasks", []),
-            entities_data.get("habits", []),
+            context.entities_rich.get("tasks", []),
+            context.entities_rich.get("habits", []),
             # The unknown-user sentinel is an empty section; any other carries the rows.
             uids_data["habit_adherence"] if uids_data else [],
         )
 
         # Populate principle-choice integration (Priority 5)
         self._populator.populate_principle_choice_integration(
-            context, entities_data.get("principles", []), rich_data
+            context, context.entities_rich.get("principles", []), rich_data
         )
 
         # Calculate derived fields

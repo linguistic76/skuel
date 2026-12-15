@@ -63,11 +63,16 @@ def with_progress_entry(
     new plain records before appending. ``note_only`` marks a note written
     without moving the figure (``figure`` is then the figure as it stood).
     """
-    existing = [
+    return [*progress_entries(goal), progress_entry(figure, at, note, note_only=note_only)]
+
+
+def progress_entries(goal: Goal | None) -> list[ProgressHistoryEntry]:
+    """The goal's history as the records its writers persist, each copied into a new
+    plain record; none for no goal."""
+    return [
         cast("ProgressHistoryEntry", dict(entry))
         for entry in (goal.progress_history if goal is not None else ())
     ]
-    return [*existing, progress_entry(figure, at, note, note_only=note_only)]
 
 
-__all__ = ["is_progress_event", "progress_entry", "with_progress_entry"]
+__all__ = ["is_progress_event", "progress_entries", "progress_entry", "with_progress_entry"]

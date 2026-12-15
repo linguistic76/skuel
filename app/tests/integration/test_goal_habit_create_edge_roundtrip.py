@@ -602,7 +602,7 @@ class TestHabitLinkEdgeRoundTrip:
             (
                 entry
                 for entry in context.value.entities_rich.get("habits", [])
-                if entry["entity"]["uid"] == result.value.uid
+                if entry["entity"].uid == result.value.uid
             ),
             None,
         )

@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 import pytest
 
 from core.models.askesis.step_choice import ChosenStep, StepChoice
+from core.models.pathways.path_step import PathStep
 
 
 def _chosen(title: str) -> ChosenStep:
-    path_step = MagicMock()
-    path_step.title = title
-    return ChosenStep(item={"step": {}, "graph_context": {}}, path_step=path_step)
+    path_step = PathStep(uid="ps.test.chosen", title=title)
+    return ChosenStep(item={"step": path_step, "graph_context": {}}, path_step=path_step)
 
 
 @pytest.mark.parametrize(

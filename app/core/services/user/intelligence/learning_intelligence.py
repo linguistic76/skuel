@@ -20,14 +20,12 @@ from typing import TYPE_CHECKING, Any
 
 from core.constants import LearningTimeEstimate, NextStepRanking
 from core.models.context_types import PathStep
-from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.neo_labels import NeoLabel
 from core.services.user.intelligence._base import IntelligenceMixinBase
-from core.services.user.rich_context import find_rich_entity_item
-from core.utils.neo4j_temporal import convert_neo4j_time
+from core.services.user.rich_context import rich_model
 from core.utils.result_simplified import Result
 from core.utils.sort_functions import get_priority_score
-from core.utils.timestamp_helpers import day_of, parse_stamp, wall_clock_in
+from core.utils.timestamp_helpers import wall_clock_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -634,20 +632,14 @@ class LearningIntelligenceMixin(IntelligenceMixinBase):
         end time, as the calendar places it). An event the context holds no record
         for, or whose end it cannot place, is kept, as dated.
         """
-        item = find_rich_entity_item(self.context, "events", event_uid)
-        if item is None:
+        event = rich_model(self.context.entities_rich.get("events", []), event_uid)
+        if event is None:
             return True
-        entity = item.get("entity", {})
-        status = EntityStatus.from_string(str(entity.get("status") or ""))
-        if status is not None and status.is_terminal():
+        if event.status is not None and event.status.is_terminal():
             return False
-        zone = current_zone()
-        stamp = parse_stamp(entity.get("event_date"))
-        day = day_of(stamp, zone) if isinstance(stamp, datetime) else stamp
-        end_time = convert_neo4j_time(entity.get("end_time"))
-        if day is None or end_time is None:
+        if event.event_date is None or event.end_time is None:
             return True
-        return datetime.combine(day, end_time) > wall_clock_in(zone)
+        return datetime.combine(event.event_date, event.end_time) > wall_clock_in(current_zone())
 
     # =========================================================================
     # METHOD 4: Unblocking Priority Order

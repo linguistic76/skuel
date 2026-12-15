@@ -15,7 +15,6 @@ Review queue management (ReviewRequest nodes) lives in ReviewQueueService.
 See: /docs/architecture/REPORT_ARCHITECTURE.md
 """
 
-from collections.abc import Mapping
 from datetime import datetime
 from itertools import islice
 from typing import TYPE_CHECKING, Any
@@ -157,44 +156,43 @@ class ActivityReportService:
         # period's report would — the generator's own predicates.
         eligible = PeriodEligibility.for_window(start_date, end_date, period.end)
 
-        def _entity(item: Mapping[str, Any]) -> Mapping[str, Any]:
-            return item.get("entity") or {}
-
-        tasks = [item for item in activity.get("tasks", []) if eligible.task_in_play(_entity(item))]
+        tasks = [
+            item for item in activity.get("tasks", []) if eligible.task_in_play(item["entity"])
+        ]
         goals = [
-            item for item in activity.get("goals", []) if eligible.existed_by_end(_entity(item))
+            item for item in activity.get("goals", []) if eligible.existed_by_end(item["entity"])
         ]
         habits = [
-            item for item in activity.get("habits", []) if eligible.existed_by_end(_entity(item))
+            item for item in activity.get("habits", []) if eligible.existed_by_end(item["entity"])
         ]
         choices = [
-            item for item in activity.get("choices", []) if eligible.existed_by_end(_entity(item))
+            item for item in activity.get("choices", []) if eligible.existed_by_end(item["entity"])
         ]
         events = [
-            item for item in activity.get("events", []) if eligible.event_in_window(_entity(item))
+            item for item in activity.get("events", []) if eligible.event_in_window(item["entity"])
         ]
         principles = [
             item
             for item in activity.get("principles", [])
-            if eligible.existed_by_end(_entity(item))
+            if eligible.existed_by_end(item["entity"])
         ]
         figures_are_current = not period.is_closed(now_utc())
 
-        def live(value: Any) -> Any:  # boundary: a node property, passed through or dropped
+        def live(value: Any) -> Any:  # boundary: a model's field, passed through or dropped
             """A node's live state is the cutoff's only while the cutoff is now."""
             return value if figures_are_current else None
 
         if include_all or "tasks" in (domains or []):
             snapshot["domains"]["tasks"] = {
                 "count": len(tasks),
-                "completed": sum(eligible.completed_in_period(_entity(item)) for item in tasks),
+                "completed": sum(eligible.completed_in_period(item["entity"]) for item in tasks),
                 "items": [
                     {
-                        "title": item.get("entity", {}).get("title", ""),
+                        "title": item["entity"].title,
                         "status": (
                             EntityStatus.COMPLETED.value
-                            if eligible.completed_in_period(_entity(item))
-                            else live(item.get("entity", {}).get("status", ""))
+                            if eligible.completed_in_period(item["entity"])
+                            else live(item["entity"].status)
                         ),
                     }
                     for item in tasks[:10]
@@ -206,9 +204,9 @@ class ActivityReportService:
                 "count": len(goals),
                 "items": [
                     {
-                        "title": item.get("entity", {}).get("title", ""),
-                        "status": live(item.get("entity", {}).get("status", "")),
-                        "progress": live(item.get("entity", {}).get("progress_percentage")),
+                        "title": item["entity"].title,
+                        "status": live(item["entity"].status),
+                        "progress": live(item["entity"].progress_percentage),
                     }
                     for item in goals[:10]
                 ],
@@ -219,9 +217,9 @@ class ActivityReportService:
                 "count": len(habits),
                 "items": [
                     {
-                        "title": item.get("entity", {}).get("title", ""),
-                        "status": live(item.get("entity", {}).get("status", "")),
-                        "streak": live(item.get("entity", {}).get("current_streak", 0)),
+                        "title": item["entity"].title,
+                        "status": live(item["entity"].status),
+                        "streak": live(item["entity"].current_streak),
                     }
                     for item in habits[:10]
                 ],
@@ -232,10 +230,10 @@ class ActivityReportService:
                 "count": len(choices),
                 "items": [
                     {
-                        "title": item.get("entity", {}).get("title", ""),
+                        "title": item["entity"].title,
                         "principles": [
                             ref.get("title", "")
-                            for ref in item.get("graph_context", {}).get("guiding_principles") or []
+                            for ref in item["graph_context"].get("guiding_principles") or []
                             if ref.get("title")
                         ],
                     }
@@ -248,17 +246,15 @@ class ActivityReportService:
                 "count": len(events),
                 "items": [
                     {
-                        "title": item.get("entity", {}).get("title", ""),
+                        "title": item["entity"].title,
                         # Attendance is the counted fact; the rest is live state.
                         "status": (
                             EntityStatus.COMPLETED.value
-                            if _entity(item).get("status") == EntityStatus.COMPLETED
-                            else live(item.get("entity", {}).get("status", ""))
+                            if item["entity"].status == EntityStatus.COMPLETED
+                            else live(item["entity"].status)
                         ),
-                        "event_type": live(item.get("entity", {}).get("event_type", "")),
-                        "is_milestone": live(
-                            bool(item.get("entity", {}).get("is_milestone_event", False))
-                        ),
+                        "event_type": live(item["entity"].event_type or ""),
+                        "is_milestone": live(item["entity"].is_milestone_event),
                     }
                     for item in events[:10]
                 ],
@@ -269,9 +265,9 @@ class ActivityReportService:
                 "count": len(principles),
                 "items": [
                     {
-                        "title": item.get("entity", {}).get("title", ""),
-                        "status": live(item.get("entity", {}).get("status", "")),
-                        "alignment": live(item.get("entity", {}).get("current_alignment")),
+                        "title": item["entity"].title,
+                        "status": live(item["entity"].status),
+                        "alignment": live(item["entity"].current_alignment),
                     }
                     for item in principles[:10]
                 ],
@@ -286,8 +282,8 @@ class ActivityReportService:
                 "in_progress_count": len(in_progress_uids),
                 "items": [
                     {
-                        "title": ku_rich.get(uid, {}).get("ku", {}).get("title", uid),
-                        "domain": ku_rich.get(uid, {}).get("ku", {}).get("domain", ""),
+                        "title": ku_rich[uid]["ku"].title if uid in ku_rich else uid,
+                        "domain": ku_rich[uid]["ku"].domain if uid in ku_rich else "",
                         "score": mastery_scores[uid],
                     }
                     for uid in islice(mastery_scores, 10)
@@ -301,13 +297,10 @@ class ActivityReportService:
                 "count": len(lp_items),
                 "items": [
                     {
-                        "title": item.get("entity", {}).get("title")
-                        or item.get("entity", {}).get("name", ""),
-                        "total_steps": item.get("graph_context", {}).get("total_steps", 0),
-                        "completed_steps": item.get("graph_context", {}).get("completed_steps", 0),
-                        "progress_pct": item.get("graph_context", {}).get(
-                            "progress_percentage", 0.0
-                        ),
+                        "title": item["entity"].title,
+                        "total_steps": item["graph_context"].get("total_steps", 0),
+                        "completed_steps": item["graph_context"].get("completed_steps", 0),
+                        "progress_pct": item["graph_context"].get("progress_percentage", 0.0),
                     }
                     for item in lp_items[:10]
                 ],
@@ -320,15 +313,21 @@ class ActivityReportService:
                 "count": len(ls_items),
                 "items": [
                     {
-                        "title": item.get("entity", {}).get("title", ""),
-                        "status": item.get("entity", {}).get("status", ""),
-                        "learning_path": (
-                            item.get("graph_context", {}).get("learning_path") or {}
-                        ).get("name", ""),
+                        "title": item["entity"].title,
+                        "status": item["entity"].status,
+                        "learning_path": (item["graph_context"].get("learning_path") or {}).get(
+                            "name", ""
+                        ),
                     }
                     for item in ls_items[:10]
                 ],
             }
+
+        # The nodes the context could not read as their models: in no list above.
+        snapshot["unread_nodes"] = [
+            {"kind": node.kind.value, "uid": node.uid, "title": node.title, "reason": node.reason}
+            for node in context.unread_rich_nodes
+        ]
 
         return Result.ok(snapshot)
 

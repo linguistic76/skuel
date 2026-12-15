@@ -18,13 +18,16 @@ The plan under test is assembled by the real ``DailyPlanningMixin`` over the
 no-op domain services of ``test_daily_planning_domain_stats``.
 """
 
-from typing import cast
+from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
 
+from adapters.persistence.neo4j.rich_context_reader import read_rich_context_nodes
 from core.models.context_types import ContextualHabit, DailyWorkPlan
 from core.models.enums.entity_enums import EntityStatus
+from core.models.habit.habit import Habit
+from core.models.task.task import Task
 from core.ports.query_types import RichEntityItem
 from core.services.user.user_context_builder import UserContextBuilder
 from core.services.user.user_context_service import UserContextService
@@ -36,6 +39,9 @@ from tests.unit.test_daily_planning_domain_stats import (
 )
 
 LOW_CONSISTENCY = "Habit consistency is low — rebuilding streaks is today's priority"
+
+
+_OWNER = "user_0123456789abcdef"
 
 
 def _at_risk_habits(count: int) -> list[ContextualHabit]:
@@ -75,13 +81,23 @@ def _momentum_planner(*rates: float) -> MockDailyPlanningService:
     the habit items themselves carry no rate (the node has none).
     """
     uids = [f"habit_{n}" for n in range(len(rates))]
-    habits: list[RichEntityItem] = [
-        {"entity": {"uid": uid, "status": EntityStatus.ACTIVE.value}, "graph_context": {}}
+    habits: list[RichEntityItem[Habit]] = [
+        {
+            "entity": Habit(uid=uid, title=uid, user_uid=_OWNER, status=EntityStatus.ACTIVE),
+            "graph_context": {},
+        }
         for uid in uids
     ]
     context = make_context()
     context.entities_rich = {
-        "tasks": [{"entity": {"uid": "task_x", "status": EntityStatus.ACTIVE.value}}],
+        "tasks": [
+            {
+                "entity": Task(
+                    uid="task_x", title="task_x", user_uid=_OWNER, status=EntityStatus.ACTIVE
+                ),
+                "graph_context": {},
+            }
+        ],
         "habits": habits,
     }
     context.habit_completion_rates = dict(zip(uids, rates, strict=True))
@@ -228,11 +244,27 @@ def test_unpopulated_window_is_no_consistency_signal() -> None:
 
 def test_a_rate_on_the_habit_node_is_not_read() -> None:
     """The signal reads the derived rates only — a ``completion_rate`` left on a
-    node (no door writes one) does not stand in for a measurement."""
+    node (no door writes one) does not stand in for a measurement: the node is read
+    as its model, which has no such field."""
     planner = _momentum_planner()
-    planner.context.entities_rich["habits"] = [
-        {"entity": {"uid": "habit_x", "completion_rate": 0.1}, "graph_context": {}}
-    ]
+    stored: dict[str, Any] = {  # boundary: stored node maps in, the reader's rows out
+        "entities": {
+            "habits": [
+                {
+                    "entity": {
+                        "uid": "habit_x",
+                        "title": "habit_x",
+                        "entity_type": "habit",
+                        "user_uid": _OWNER,
+                        "completion_rate": 0.1,
+                    },
+                    "graph_context": {},
+                }
+            ]
+        }
+    }
+    read_rich_context_nodes(stored)
+    planner.context.entities_rich["habits"] = stored["entities"]["habits"]
 
     signals = planner.compute_momentum_signals()
 

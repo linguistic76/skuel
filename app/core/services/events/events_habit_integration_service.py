@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from core.events import GoalContributionsChanged, publish_event
 from core.models.enums import EventType, RecurrencePattern
@@ -32,11 +32,10 @@ from core.services.completion_stamp import status_transition_guard
 from core.services.events._habit_links import enrich_events_with_habit_links
 from core.services.mixins.link_edge_guard import HABIT_FAR_END, admit_far_ends_for_owner
 from core.services.user import UserContext
-from core.services.user.rich_context import rich_entity_to_model
 from core.services.whole_set_read import find_all_by
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
-from core.utils.timestamp_helpers import parse_date_value, today_in
+from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -106,35 +105,32 @@ class EventsHabitIntegrationService:
     # - Consistent with Tasks, Habits, Goals progress services
     # ========================================================================
 
-    def _get_events_from_rich_context(self, user_context: UserContext) -> list[RichEntityItem]:
+    def _get_events_from_rich_context(
+        self, user_context: UserContext
+    ) -> list[RichEntityItem[Event]]:
         """
         Get all events from UserContext rich data.
 
-        Returns list of raw event dicts from MEGA-QUERY.
-        Each dict contains: {entity: {...}, graph_context: {...}}
+        Each item is ``{entity: Event, graph_context: {...}}`` from the MEGA-QUERY.
 
         Returns:
-            List of event data dicts (may be empty if no rich context)
+            The event items (empty if no rich context)
         """
         return user_context.entities_rich.get("events", [])
 
     @staticmethod
-    def _reinforced_habit_uid(event_data: RichEntityItem) -> str | None:
+    def _reinforced_habit_uid(event_data: RichEntityItem[Event]) -> str | None:
         """Extract the reinforced habit uid from a rich event's graph context.
 
         Graph-native: reads ``graph_context.reinforced_habits`` (loaded from the
         (Event)-[:REINFORCES_HABIT]->(Habit) edge by the MEGA-QUERY) rather than a
         property. An event reinforces at most one habit, so returns the first.
         """
-        graph_ctx = event_data.get("graph_context", {}) or {}
+        graph_ctx = event_data["graph_context"]
         reinforced = graph_ctx.get("reinforced_habits") or []
         if reinforced and isinstance(reinforced[0], dict):
             return reinforced[0].get("uid")
         return None
-
-    def _dict_to_event(self, event_dict: dict[str, Any]) -> Event | None:
-        """Convert a raw rich-context event dict to an Event domain model."""
-        return rich_entity_to_model(event_dict, EventDTO, Event)
 
     async def _enrich_with_habit_links(self, events: list[Event]) -> list[Event]:
         """Populate the derived ``reinforces_habit_uid`` from REINFORCES_HABIT edges.
@@ -177,7 +173,7 @@ class EventsHabitIntegrationService:
         earliest_by_habit: dict[str, Event] = {}
 
         for event_data in events_rich:
-            event_dict = event_data.get("entity", {})
+            built = event_data["entity"]
 
             # The reinforced habit (graph-native: from REINFORCES_HABIT edge context)
             event_habit_uid = self._reinforced_habit_uid(event_data)
@@ -185,19 +181,16 @@ class EventsHabitIntegrationService:
                 continue
 
             # Filter by date range
-            event_date = parse_date_value(event_dict.get("event_date"))
+            event_date = built.event_date
             if criteria.start_date and (not event_date or event_date < criteria.start_date):
                 continue
             if criteria.end_date and (not event_date or event_date > criteria.end_date):
                 continue
 
             # Filter by status
-            if criteria.status_filter and event_dict.get("status") != criteria.status_filter:
+            if criteria.status_filter and built.status != criteria.status_filter:
                 continue
 
-            built = self._dict_to_event(event_dict)
-            if not built:
-                continue
             # Populate the derived field from the graph-context habit link.
             event = replace(built, reinforces_habit_uid=event_habit_uid)
 
