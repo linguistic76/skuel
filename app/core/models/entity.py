@@ -148,9 +148,19 @@ class Entity:
     # =========================================================================
 
     def __post_init__(self) -> None:
-        """Validate declared leaf identity and set conditional defaults."""
+        """Validate declared leaf identity and set conditional defaults.
+
+        A leaf holds the member its class header names and nothing else. The type
+        is compared by identity, as ``EntityDTO.__post_init__`` compares it:
+        ``EntityType`` is a ``StrEnum``, so the string ``"task"`` and any other
+        enum's ``"task"`` member equal ``EntityType.TASK`` without being it.
+
+        Raises:
+            ValueError: a leaf model given anything but the member its class
+                header names.
+        """
         expected_type = type(self).ENTITY_TYPE
-        if expected_type is not None and self.entity_type != expected_type:
+        if expected_type is not None and self.entity_type is not expected_type:
             raise ValueError(
                 f"{type(self).__name__} constructed with entity_type={self.entity_type!r} "
                 f"(uid={self.uid!r}) — expected {expected_type!r}"

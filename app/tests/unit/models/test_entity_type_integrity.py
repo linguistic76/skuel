@@ -8,7 +8,8 @@ A DTO or model never carries a type it was not given or does not declare:
   model declares, and RAISES on anything else (``ValueError``), from its
   constructor and from ``from_dict``: another type, and a value that only equals
   its own (the plain string, another enum's member),
-- frozen leaf models default to their own type and RAISE on a mismatch,
+- frozen leaf models default to their own type and RAISE on the same things, so a
+  model never holds a type its DTO would refuse,
 - nothing sets ``entity_type`` on an object after it is built: a DTO is mutable,
   so an assignment would pass the constructor's refusal.
 """
@@ -33,6 +34,7 @@ from core.models.habit.habit_dto import HabitDTO
 from core.models.ku.ku import Ku
 from core.models.task.task import Task
 from core.models.user_owned_dto import UserOwnedDTO
+from core.models.user_owned_entity import UserOwnedEntity
 
 APP_ROOT = Path(__file__).resolve().parents[3]
 
@@ -202,12 +204,17 @@ class TestDTOTier:
         with pytest.raises(ValueError, match="TaskDTO constructed with entity_type="):
             _leaf_dto(EntityType.TASK)(uid="task_x", title="t", entity_type=ActivityType.TASK)
 
-    def test_a_leaf_dto_and_its_model_refuse_the_same_type(self):
+    @pytest.mark.parametrize(
+        "not_its_own",
+        [EntityType.HABIT, "habit", "task", ActivityType.TASK],
+        ids=["another type", "another type's string", "its own string", "another enum's member"],
+    )
+    def test_a_leaf_dto_and_its_model_refuse_the_same_type(self, not_its_own):
         """Both tiers raise ``ValueError`` and name the class, the type and the one expected."""
         with pytest.raises(ValueError, match="constructed with entity_type=") as from_dto:
-            _leaf_dto(EntityType.TASK)(uid="task_x", title="t", entity_type=EntityType.HABIT)
+            _leaf_dto(EntityType.TASK)(uid="task_x", title="t", entity_type=not_its_own)
         with pytest.raises(ValueError, match="constructed with entity_type=") as from_model:
-            Task(uid="task_x", title="t", user_uid="u", entity_type=EntityType.HABIT)
+            Task(uid="task_x", title="t", user_uid="u", entity_type=not_its_own)
         assert str(from_dto.value) == str(from_model.value).replace("Task ", "TaskDTO ", 1)
 
     def test_the_census_reads_a_write_to_entity_type(self):
@@ -276,3 +283,30 @@ class TestFrozenTier:
     def test_ku_model_raises_on_wrong_entity_type(self):
         with pytest.raises(ValueError, match="entity_type"):
             Ku(uid="ku_x", title="t", entity_type=EntityType.HABIT)
+
+    @pytest.mark.parametrize("entity_type", list(EntityType))
+    def test_leaf_model_refuses_everything_but_its_own_member(self, entity_type):
+        """Another type, and a value that only equals its own: what its DTO refuses."""
+        model = ENTITY_TYPE_CLASS_MAP[entity_type]
+        kwargs = {"uid": "x", "title": "t"}
+        if issubclass(model, UserOwnedEntity):
+            kwargs["user_uid"] = "u"
+        assert model(**kwargs, entity_type=entity_type).entity_type is entity_type
+        refusal = f"{model.__name__} constructed with entity_type="
+        foreign = [other for other in EntityType if other is not entity_type]
+        for not_its_own in (*foreign, entity_type.value):
+            for status in (None, entity_type.default_status()):
+                with pytest.raises(ValueError, match=refusal):
+                    model(**kwargs, entity_type=not_its_own, status=status)
+
+    @pytest.mark.parametrize("entity_type", list(EntityType))
+    def test_every_leaf_model_converts_to_its_dto_and_back(self, entity_type):
+        """What a model holds, its DTO accepts: the two tiers refuse the same things."""
+        model = ENTITY_TYPE_CLASS_MAP[entity_type]
+        kwargs = {"uid": "x", "title": "t"}
+        if issubclass(model, UserOwnedEntity):
+            kwargs["user_uid"] = "u"
+        dto = model(**kwargs).to_dto()
+        assert type(dto) is _leaf_dto(entity_type)
+        assert dto.entity_type is entity_type
+        assert model.from_dto(dto).entity_type is entity_type

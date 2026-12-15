@@ -49,7 +49,7 @@ class TestRichUserContextPattern:
             title="Python Basics",
             domain=Domain.TECH,
         )
-        await services.ps.core.backend.create(prereq_dto.to_dict())
+        await services.ps.core.backend.create(prereq_dto)
 
         # Create main knowledge unit
         ku_dto = CurriculumDTO(
@@ -58,7 +58,7 @@ class TestRichUserContextPattern:
             title="Advanced Python",
             domain=Domain.TECH,
         )
-        await services.ps.core.backend.create(ku_dto.to_dict())
+        await services.ps.core.backend.create(ku_dto)
 
         # Create prerequisite relationship
         await services.ps.core.backend.driver.execute_query(
@@ -85,7 +85,7 @@ class TestRichUserContextPattern:
             domain=Domain.TECH,
         )
         goal_dto.status = EntityStatus.ACTIVE  # Set status after creation
-        await services.goals.core.backend.create(goal_dto.to_dict())
+        await services.goals.core.backend.create(goal_dto)
 
         # Create task (ACTIVE status for MEGA-QUERY)
         task_dto = TaskDTO.create_task(
@@ -95,7 +95,7 @@ class TestRichUserContextPattern:
             due_date=date.today(),
         )
         task_dto.status = EntityStatus.ACTIVE  # Set status after creation
-        await services.tasks.core.backend.create(task_dto.to_dict())
+        await services.tasks.core.backend.create(task_dto)
 
         # Create event
         event_dto = EventDTO.create_event(
@@ -105,7 +105,7 @@ class TestRichUserContextPattern:
             start_time=time(10, 0),  # 10:00 AM
             end_time=time(12, 0),  # 12:00 PM
         )
-        await services.events.core.backend.create(event_dto.to_dict())
+        await services.events.core.backend.create(event_dto)
 
         # Add secondary labels and MEGA-QUERY relationships
         # MEGA-QUERY expects :Task, :Goal, :Event labels and OWNS rels
@@ -222,7 +222,7 @@ class TestRichUserContextPattern:
             title="Test Knowledge",
             domain=Domain.TECH,
         )
-        await services.ps.core.backend.create(ku_dto.to_dict())
+        await services.ps.core.backend.create(ku_dto)
 
         task_dto = TaskDTO.create_task(
             user_uid=test_user.uid,
@@ -230,7 +230,7 @@ class TestRichUserContextPattern:
             priority=Priority.MEDIUM,
         )
         task_dto.status = EntityStatus.ACTIVE  # Set status after creation
-        await services.tasks.core.backend.create(task_dto.to_dict())
+        await services.tasks.core.backend.create(task_dto)
 
         goal_dto = GoalDTO.create_goal(
             user_uid=test_user.uid,
@@ -238,7 +238,7 @@ class TestRichUserContextPattern:
             domain=Domain.TECH,
         )
         goal_dto.status = EntityStatus.ACTIVE  # Set status after creation
-        await services.goals.core.backend.create(goal_dto.to_dict())
+        await services.goals.core.backend.create(goal_dto)
 
         # Add secondary labels and relationships for MEGA-QUERY compatibility
         await services.tasks.core.backend.driver.execute_query(
@@ -347,7 +347,7 @@ class TestRichUserContextPattern:
             title="Test Knowledge",
             domain=Domain.TECH,
         )
-        await services.ps.core.backend.create(ku_dto.to_dict())
+        await services.ps.core.backend.create(ku_dto)
 
         goal_dto = GoalDTO.create_goal(
             user_uid=test_user.uid,
@@ -355,7 +355,7 @@ class TestRichUserContextPattern:
             domain=Domain.TECH,
         )
         goal_dto.status = EntityStatus.ACTIVE  # Set status after creation
-        await services.goals.core.backend.create(goal_dto.to_dict())
+        await services.goals.core.backend.create(goal_dto)
 
         task_dto = TaskDTO.create_task(
             user_uid=test_user.uid,
@@ -363,7 +363,7 @@ class TestRichUserContextPattern:
             priority=Priority.MEDIUM,
         )
         task_dto.status = EntityStatus.ACTIVE  # Set status after creation
-        await services.tasks.core.backend.create(task_dto.to_dict())
+        await services.tasks.core.backend.create(task_dto)
 
         # Create cross-domain relationships
         await services.tasks.core.backend.driver.execute_query(

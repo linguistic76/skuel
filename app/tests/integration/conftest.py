@@ -665,7 +665,12 @@ async def services(neo4j_driver, production_backends):
             self.driver = backend.driver
 
         async def create(self, entity):
-            """Create - accepts dict or dataclass."""
+            """Create - accepts dict or dataclass.
+
+            A dict holds model values (an ``EntityType`` member, dates), not their
+            JSON form: a leaf model refuses its type as a plain string, so a
+            ``dto.to_dict()`` is not one. Pass the DTO itself.
+            """
             import dataclasses
 
             # Convert dataclass to dict first (handles both DTO and domain models)

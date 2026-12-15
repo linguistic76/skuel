@@ -77,7 +77,7 @@ class TestCurriculumRichContext:
             entity_type=EntityType.PATH_STEP,
             domain=Domain.TECH,
         )
-        await services.ps.core.backend.create(related_step.to_dict())
+        await services.ps.core.backend.create(related_step)
 
         ku = Ku(
             uid=UIDGenerator.generate_random_uid("ku"),

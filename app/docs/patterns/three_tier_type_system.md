@@ -243,7 +243,8 @@ The contract since 2026-07-03:
   `declare_leaf_entity_type` (`core/models/entity_type_declaration.py`).
   `Entity.__post_init__` **raises `ValueError` on a mismatch** instead of silently
   correcting it — a wrong persisted type fails loudly at the read boundary,
-  whichever tier reads it first.
+  whichever tier reads it first. It compares by identity too, so a model never
+  holds a type its DTO would refuse and `to_dto()` cannot fail on it.
   (`Entity`/`UserOwnedEntity`/`Curriculum` pass no `entity_type`, register
   nothing and keep the Ku-flavored base default for direct generic construction;
   they are not leaves.)
