@@ -6,7 +6,7 @@ Proves the ``user_entry`` search wiring end to end against a real Neo4j
 container:
 
     SearchRouter.search(EntityType.USER_ENTRY, ..., user_uid=...)
-        → UserEntryService.search → backend.text_search_raw (user_uid scope)
+        → UserEntryService.search → backend.text_search (user_uid scope)
     SearchRouter.faceted_search(entity_types=[USER_ENTRY], user_uid)
         → _graph_aware_domain_search("user_entry")
         → UserEntryService.graph_aware_faceted_search (OWNS-edge scope)

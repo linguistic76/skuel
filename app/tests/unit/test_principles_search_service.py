@@ -45,10 +45,10 @@ def mock_backend() -> Any:
     backend.get_principles_needing_review = AsyncMock(return_value=Result.ok([]))
     backend.get_principles_by_category = AsyncMock(return_value=Result.ok([]))
     backend.get_related_principles_by_traversal = AsyncMock(return_value=Result.ok([]))
-    # Temporal raw helpers: get_active reads active_raw; upcoming and overdue are overridden
-    backend.upcoming_raw = AsyncMock(return_value=Result.ok([]))
-    backend.overdue_raw = AsyncMock(return_value=Result.ok([]))
-    backend.active_raw = AsyncMock(return_value=Result.ok([]))
+    # Temporal reads: get_active reads active; upcoming and overdue are overridden
+    backend.upcoming = AsyncMock(return_value=Result.ok([]))
+    backend.overdue = AsyncMock(return_value=Result.ok([]))
+    backend.active = AsyncMock(return_value=Result.ok([]))
     return backend
 
 
@@ -112,13 +112,13 @@ def test_init_without_backend():
 async def test_get_active_reads_the_status_not_a_flag(search_service, mock_backend):
     """Principles.get_active is the shared read: every status that is not terminal."""
     active = _principle("p:core", strength=PrincipleStrength.CORE)
-    mock_backend.active_raw.return_value = Result.ok([active.to_dto().to_dict()])
+    mock_backend.active.return_value = Result.ok([active])
 
     result = await search_service.get_active(user_uid="user_demo", limit=25)
 
     assert result.is_ok
     assert len(result.value) == 1
-    kwargs = mock_backend.active_raw.call_args.kwargs
+    kwargs = mock_backend.active.call_args.kwargs
     assert kwargs["user_uid"] == "user_demo"
     assert kwargs["limit"] == 25
     assert set(kwargs["exclude_statuses"]) == EntityStatus.terminal_values()
@@ -131,9 +131,7 @@ async def test_get_active_sorts_by_strength(search_service, mock_backend):
     core = _principle("p:core", strength=PrincipleStrength.CORE)
     moderate = _principle("p:moderate", strength=PrincipleStrength.MODERATE)
     strong = _principle("p:strong", strength=PrincipleStrength.STRONG)
-    mock_backend.active_raw.return_value = Result.ok(
-        [moderate.to_dto().to_dict(), core.to_dto().to_dict(), strong.to_dto().to_dict()]
-    )
+    mock_backend.active.return_value = Result.ok([moderate, core, strong])
 
     result = await search_service.get_active(user_uid="user_demo")
 
@@ -164,8 +162,8 @@ async def test_get_overdue_delegates_to_needing_review_90_days(search_service, m
     assert kwargs["user_uid"] == "user_demo"
     assert kwargs["limit"] == 10
     assert kwargs["prioritize_never_reviewed"] is True
-    # No use of the temporal overdue_raw helper
-    mock_backend.overdue_raw.assert_not_awaited()
+    # No use of the temporal overdue helper
+    mock_backend.overdue.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -200,7 +198,7 @@ async def test_get_upcoming_uses_review_threshold_helper(search_service, mock_ba
     assert kwargs["cutoff_date"] == expected_cutoff
     assert kwargs["user_uid"] == "user_demo"
     assert kwargs["limit"] == 20
-    mock_backend.upcoming_raw.assert_not_awaited()
+    mock_backend.upcoming.assert_not_awaited()
 
 
 # ============================================================================
@@ -257,15 +255,13 @@ async def test_get_prioritized_reads_only_the_principles_still_held(
     paused = _principle(
         "p:paused", strength=PrincipleStrength.EXPLORING, status=EntityStatus.PAUSED
     )
-    mock_backend.active_raw.return_value = Result.ok(
-        [paused.to_dto().to_dict(), core.to_dto().to_dict()]
-    )
+    mock_backend.active.return_value = Result.ok([paused, core])
 
     result = await search_service.get_prioritized(user_context, limit=5)
 
     assert result.is_ok
     assert {p.uid for p in result.value} == {"p:core", "p:paused"}
-    kwargs = mock_backend.active_raw.call_args.kwargs
+    kwargs = mock_backend.active.call_args.kwargs
     assert kwargs["user_uid"] == "user_demo"
     assert set(kwargs["exclude_statuses"]) == EntityStatus.terminal_values()
     assert kwargs["limit"] == QueryLimit.MAXIMUM
@@ -325,12 +321,12 @@ async def test_get_for_goal_scopes_traversal_to_user(search_service, mock_backen
     from core.models.enums.neo_labels import NeoLabel
     from core.models.relationship_names import RelationshipName
 
-    mock_backend.relationship_traversal_raw = AsyncMock(return_value=Result.ok([]))
+    mock_backend.relationship_traversal = AsyncMock(return_value=Result.ok([]))
 
     result = await search_service.get_for_goal("goal:1", user_uid="user_demo")
 
     assert result.is_ok
-    kwargs = mock_backend.relationship_traversal_raw.await_args.kwargs
+    kwargs = mock_backend.relationship_traversal.await_args.kwargs
     assert kwargs["user_uid"] == "user_demo"
     assert kwargs["visibility"] is SearchVisibility.OWNER_ONLY
     # The principles that support the goal: SUPPORTS_GOAL into it, from principles only.

@@ -250,7 +250,7 @@ class _NoConfigService(BaseService[Any, Task]):  # boundary: the recording backe
 def _time_query_backend() -> Mock:
     """A backend whose four time-query reads answer no rows; each records what it was sent."""
     backend = Mock()
-    for read in ("user_activity_range_raw", "upcoming_raw", "overdue_raw", "active_raw"):
+    for read in ("user_activity_range", "upcoming", "overdue", "active"):
         setattr(backend, read, AsyncMock(return_value=Result.ok([])))
     return backend
 
@@ -282,11 +282,11 @@ async def test_a_service_with_no_config_sends_the_no_config_time_query_arguments
     overdue = await service.get_overdue("user_probe")
     await service.get_active("user_probe")
 
-    range_read = backend.user_activity_range_raw.await_args.kwargs
+    range_read = backend.user_activity_range.await_args.kwargs
     assert _typed(range_read["date_field"]) == (str, "created_at")
     assert _typed(range_read["exclude_statuses"]) == (list, [])
     assert upcoming.value == [] and overdue.value == []
-    backend.upcoming_raw.assert_not_awaited()
-    backend.overdue_raw.assert_not_awaited()
-    assert backend.active_raw.await_args.kwargs["exclude_statuses"] is None
+    backend.upcoming.assert_not_awaited()
+    backend.overdue.assert_not_awaited()
+    assert backend.active.await_args.kwargs["exclude_statuses"] is None
     assert DomainConfig(dto_class=TaskDTO, model_class=Task).temporal_exclude_statuses

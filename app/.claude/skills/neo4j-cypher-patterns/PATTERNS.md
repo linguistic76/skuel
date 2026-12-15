@@ -679,7 +679,7 @@ the same instant differing only in storage type and asserts the bounded `find_by
 | Fulltext index creation | `neo4j_schema_manager.py` (bootstrap, always) | `sync_fulltext_indexes()` — 14 domains, names from `NeoLabel.fulltext_index_name()` |
 | Fulltext index calls | `VectorSearchBackend` in `vector_search_backend.py` (scoped to its reader by the label's `IndexReadAudience`, like its vector twin) | `db.index.fulltext.queryNodes()` |
 | Query generation | `query/cypher/` `build_*` functions, `UnifiedQueryBuilder` | Builds Cypher by design (the `query_builders/` optimizer / template registry were deleted) |
-| Generic hierarchy | `_HierarchyMixin` (shared by 6 Activity backends) | `get_children_raw()`, `create_hierarchy_relationship()` |
+| Generic hierarchy | `_HierarchyMixin` (shared by 6 Activity backends) | `get_children()`, `create_hierarchy_relationship()` |
 | JSON property utilities | `core/utils/neo4j_props.py` | `parse_neo4j_json()`, `deserialize_json_fields()` |
 
 The domain backends live in `adapters/persistence/neo4j/backends/`, one cluster file per family. Import directly from the cluster file. This table is a transcription of `grep -o "^class [A-Za-z]*Backend" adapters/persistence/neo4j/backends/*.py` — re-run it rather than counting from here:

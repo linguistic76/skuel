@@ -853,8 +853,8 @@ class TestOwnershipPropertyThreading:
 
     def _service(self) -> tuple[_OwnerUidDeclaringService, MagicMock]:
         backend = MagicMock()
-        backend.text_search_raw = AsyncMock(return_value=Result.ok([]))
-        backend.array_any_match_raw = AsyncMock(return_value=Result.ok([]))
+        backend.text_search = AsyncMock(return_value=Result.ok([]))
+        backend.array_any_match = AsyncMock(return_value=Result.ok([]))
         backend.get_visible_to_user = AsyncMock(return_value=Result.ok(None))
         service = _OwnerUidDeclaringService(backend=backend)
         return service, backend
@@ -863,13 +863,13 @@ class TestOwnershipPropertyThreading:
     async def test_text_search_forwards_the_declaration(self) -> None:
         service, backend = self._service()
         await service.search("anything", user_uid="user_a")
-        assert backend.text_search_raw.call_args.kwargs["ownership_property"] == "owner_uid"
+        assert backend.text_search.call_args.kwargs["ownership_property"] == "owner_uid"
 
     @pytest.mark.asyncio
     async def test_tag_search_forwards_the_declaration(self) -> None:
         service, backend = self._service()
         await service.search_by_tags(["tag"], user_uid="user_a")
-        assert backend.array_any_match_raw.call_args.kwargs["ownership_property"] == "owner_uid"
+        assert backend.array_any_match.call_args.kwargs["ownership_property"] == "owner_uid"
 
     @pytest.mark.asyncio
     async def test_by_uid_read_forwards_the_declaration(self) -> None:

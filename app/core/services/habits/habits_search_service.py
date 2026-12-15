@@ -505,7 +505,7 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
         Override of TimeQueryMixin.get_active: a paused habit is still alive
         (temporarily suspended), so the excluded set is the terminal one
         (archived / completed / cancelled), not the mixin's configured
-        exclusions. The status filter runs in the query (``active_raw``), never
+        exclusions. The status filter runs in the query (``active``), never
         on a fetched page: filtering after the fetch lets archived and completed
         rows consume the limit and silently drops an alive habit past it.
 
@@ -516,13 +516,13 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
         Returns:
             Result with list of alive habits
         """
-        result = await self.backend.active_raw(
+        result = await self.backend.active(
             user_uid=user_uid, exclude_statuses=list(self._TERMINAL_STATUSES), limit=limit
         )
         if result.is_error:
             return Result.fail(result)
 
-        active_habits = self._to_domain_models(result.value, HabitDTO, Habit)
+        active_habits = result.value
         self.logger.debug(f"Found {len(active_habits)} active habits for user {user_uid}")
         return Result.ok(active_habits)
 

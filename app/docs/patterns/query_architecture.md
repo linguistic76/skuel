@@ -689,16 +689,16 @@ Database-level concerns that operate below the domain layer. Most now use typed 
 
 The `UniversalNeo4jBackend` mixins (`adapters/persistence/neo4j/_*_mixin.py` — `_search_mixin.py`,
 `_search_raw_mixin.py`, `_temporal_mixin.py`, …) *implement* the backend abstraction: they author
-the Cypher behind `find_by()`, `text_search_raw()` and `upcoming_raw()`, below the boundary.
+the Cypher behind `find_by()`, `text_search()` and `upcoming()`, below the boundary.
 
 The service-layer BaseService mixins above them are **not** in this tier — they call
 `self.backend.*` and never `execute_query` (SKUEL021):
 
 | Service mixin | Methods | Backend calls |
 |-------|---------|---------|
-| `SearchOperationsMixin` | `search()`, `get_by_relationship()`, `search_connected_to()` | `text_search_raw()`, `find_by()`, … |
+| `SearchOperationsMixin` | `search()`, `get_by_relationship()`, `search_connected_to()` | `text_search()`, `find_by()`, … |
 | `RelationshipOperationsMixin` | `get_prerequisites()`, `get_enables()` | the relationship traversal reads |
-| `TimeQueryMixin` | `get_user_items_in_range()`, `get_upcoming()`, `get_overdue()`, `get_active()` | `upcoming_raw()`, `overdue_raw()`, `active_raw()` |
+| `TimeQueryMixin` | `get_user_items_in_range()`, `get_upcoming()`, `get_overdue()`, `get_active()` | `user_activity_range()`, `upcoming()`, `overdue()`, `active()` |
 | `ContextOperationsMixin` | `get_with_content()` | `get_content()` |
 
 ### Tier 4: Tolerated — Domain Sub-Services

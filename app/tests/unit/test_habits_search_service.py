@@ -35,9 +35,9 @@ def mock_backend() -> Any:
     backend = Mock()
     backend.find_by = AsyncMock(return_value=Result.ok([]))
     backend.get_active_habits_prioritized = AsyncMock(return_value=Result.ok([]))
-    backend.upcoming_raw = AsyncMock(return_value=Result.ok([]))
-    backend.overdue_raw = AsyncMock(return_value=Result.ok([]))
-    backend.active_raw = AsyncMock(return_value=Result.ok([]))
+    backend.upcoming = AsyncMock(return_value=Result.ok([]))
+    backend.overdue = AsyncMock(return_value=Result.ok([]))
+    backend.active = AsyncMock(return_value=Result.ok([]))
     return backend
 
 
@@ -185,15 +185,13 @@ async def test_get_active_excludes_terminal_statuses_in_the_query_and_keeps_paus
     the limit and drop an alive habit past it."""
     paused = _habit("habit:paused", status=EntityStatus.PAUSED)
     active = _habit("habit:active", status=EntityStatus.ACTIVE)
-    mock_backend.active_raw.return_value = Result.ok(
-        [paused.to_dto().to_dict(), active.to_dto().to_dict()]
-    )
+    mock_backend.active.return_value = Result.ok([paused, active])
 
     result = await search_service.get_active(user_uid="user_demo", limit=25)
 
     assert result.is_ok
     assert {h.uid for h in result.value} == {"habit:paused", "habit:active"}
-    kwargs = mock_backend.active_raw.call_args.kwargs
+    kwargs = mock_backend.active.call_args.kwargs
     assert kwargs["user_uid"] == "user_demo"
     assert kwargs["limit"] == 25
     assert set(kwargs["exclude_statuses"]) == {
@@ -208,7 +206,7 @@ async def test_get_active_excludes_terminal_statuses_in_the_query_and_keeps_paus
 async def test_get_active_propagates_a_failed_read(search_service, mock_backend):
     from core.utils.result_simplified import Errors
 
-    mock_backend.active_raw.return_value = Result.fail(Errors.database("active_raw", "boom"))
+    mock_backend.active.return_value = Result.fail(Errors.database("active", "boom"))
 
     result = await search_service.get_active(user_uid="user_demo")
 

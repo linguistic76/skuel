@@ -4,9 +4,6 @@ Search Operations Mixin
 
 Provides text search, graph-aware search, filtering, and faceted search.
 
-REQUIRES (Mixin Dependencies):
-    - ConversionHelpersMixin: Uses _to_domain_models() for result conversion
-
 PROVIDES (Methods for Routes/Facades):
     Text Search:
         - search: Text search across configured fields
@@ -37,14 +34,13 @@ and skips a key the model lacks.
 from __future__ import annotations
 
 from abc import abstractmethod
-from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from core.models.enums import EntityStatus, SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.protocols import DomainModelProtocol, DTOProtocol
 from core.models.relationship_names import RelationshipName
-from core.models.type_hints import Neo4jProperties, UserUID
+from core.models.type_hints import UserUID
 from core.ports import BackendOperations
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
@@ -81,7 +77,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         graph_enrichment_patterns: tuple - faceted-result neighbours (DomainConfig-resolved property)
         _dto_class: type[DTOProtocol] - the config's DTO class, copied by BaseService.__init__
         _model_class: type[T] - the config's model class, copied by BaseService.__init__
-        _to_domain_models: Conversion method
     """
 
     # Type hints for attributes that must be provided by composing class
@@ -161,16 +156,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         """
         ...
 
-    @abstractmethod
-    def _to_domain_models(
-        self,
-        data_list: Sequence[Neo4jProperties],
-        dto_class: type[DTOProtocol],
-        model_class: type[T],
-    ) -> builtins.list[T]:
-        """Read property maps as models - provided by ConversionHelpersMixin."""
-        ...
-
     # ========================================================================
     # CONFIGURATION VALIDATION
     # ========================================================================
@@ -183,8 +168,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
 
         Checks that _dto_class and _model_class are configured, which are
         required for all search operations the backend serves. Returns
-        the narrowed (non-None) pair so call sites can pass them straight
-        to ``_to_domain_models`` without re-checking.
+        the narrowed (non-None) pair.
 
         Returns:
             Result.ok((dto_class, model_class)) if configured,
@@ -274,7 +258,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         """
         Text search across configured search fields.
 
-        Uses backend.text_search_raw() for consistent text search
+        Uses backend.text_search() for consistent text search
         with OR semantics across multiple fields (case-insensitive CONTAINS).
 
         Args:
@@ -291,9 +275,8 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         config_result = self._ensure_configured_for_search()
         if config_result.is_error:
             return Result.fail(config_result)
-        dto_class, model_class = config_result.value
 
-        result = await self.backend.text_search_raw(
+        result = await self.backend.text_search(
             query,
             self.search_fields,
             limit=limit,
@@ -306,7 +289,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         if result.is_error:
             return Result.fail(result)
 
-        entities = self._to_domain_models(result.value, dto_class, model_class)
+        entities = result.value
 
         self.logger.debug(f"Found {len(entities)} {self.config_lookup_label}(s) matching '{query}'")
         return Result.ok(entities)
@@ -323,7 +306,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         Get entities connected via graph relationship.
 
         Uses single-query traversal (eliminates N+1 pattern) via
-        backend.relationship_traversal_raw().
+        backend.relationship_traversal().
 
         Args:
             related_uid: UID of the related entity (source node)
@@ -343,9 +326,8 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         config_result = self._ensure_configured_for_search()
         if config_result.is_error:
             return Result.fail(config_result)
-        dto_class, model_class = config_result.value
 
-        result = await self.backend.relationship_traversal_raw(
+        result = await self.backend.relationship_traversal(
             source_uid=related_uid,
             relationship_type=relationship_type.value,
             target_label=NeoLabel(self.config_lookup_label),
@@ -357,7 +339,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         if result.is_error:
             return Result.fail(result)
 
-        entities = self._to_domain_models(result.value, dto_class, model_class)
+        entities = result.value
 
         self.logger.debug(
             f"Found {len(entities)} {self.config_lookup_label}(s) via "
@@ -403,9 +385,8 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         config_result = self._ensure_configured_for_search()
         if config_result.is_error:
             return Result.fail(config_result)
-        dto_class, model_class = config_result.value
 
-        result = await self.backend.graph_aware_search_raw(
+        result = await self.backend.graph_aware_search(
             query,
             source_uid=related_uid,
             relationship_type=relationship_type.value,
@@ -421,7 +402,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         if result.is_error:
             return Result.fail(result)
 
-        entities = self._to_domain_models(result.value, dto_class, model_class)
+        entities = result.value
 
         self.logger.debug(
             f"Graph-aware search for '{query}' via {relationship_type.value} "
@@ -457,9 +438,8 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         config_result = self._ensure_configured_for_search()
         if config_result.is_error:
             return Result.fail(config_result)
-        dto_class, model_class = config_result.value
 
-        result = await self.backend.array_any_match_raw(
+        result = await self.backend.array_any_match(
             "tags",
             tags,
             match_all=match_all,
@@ -473,7 +453,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         if result.is_error:
             return Result.fail(result)
 
-        entities = self._to_domain_models(result.value, dto_class, model_class)
+        entities = result.value
 
         mode = "ALL" if match_all else "ANY"
         self.logger.debug(
@@ -513,9 +493,8 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         config_result = self._ensure_configured_for_search()
         if config_result.is_error:
             return Result.fail(config_result)
-        dto_class, model_class = config_result.value
 
-        result = await self.backend.array_contains_raw(
+        result = await self.backend.array_contains(
             field,
             value,
             limit=limit,
@@ -528,7 +507,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         if result.is_error:
             return Result.fail(result)
 
-        entities = self._to_domain_models(result.value, dto_class, model_class)
+        entities = result.value
 
         self.logger.debug(
             f"Array search on {field} for '{value}' returned {len(entities)} {self.config_lookup_label}(s)"
@@ -536,7 +515,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         return Result.ok(entities)
 
     # ========================================================================
-    # UNIFIED GRAPH-AWARE FACETED SEARCH (January 2026)
+    # UNIFIED GRAPH-AWARE FACETED SEARCH
     # ========================================================================
 
     @with_error_handling("graph_aware_faceted_search", error_type="database")
@@ -850,7 +829,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
 
 
 # ============================================================================
-# PROTOCOL COMPLIANCE VERIFICATION (January 2026)
+# PROTOCOL COMPLIANCE VERIFICATION
 # ============================================================================
 if TYPE_CHECKING:
     from core.ports.base_service_interface import SearchOperations

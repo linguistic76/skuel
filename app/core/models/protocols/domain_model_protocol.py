@@ -199,8 +199,8 @@ class DomainModelClassProtocol(Protocol):
     """
     Protocol for domain model CLASS operations (not instances).
 
-    Used in BaseService._to_domain_model where we pass the class itself,
-    not an instance. MyPy needs to know the class has certain class methods.
+    For a function handed the class itself, not an instance, as a converter is.
+    MyPy needs to know the class has certain class methods.
 
     Usage:
         def convert_to_model[T: DomainModelProtocol](

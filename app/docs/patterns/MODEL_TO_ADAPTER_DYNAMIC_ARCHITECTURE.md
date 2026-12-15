@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-12-14
+updated: 2026-12-15
 category: patterns
 related_skills: []
 related_docs:
@@ -109,8 +109,8 @@ adapters/persistence/neo4j/
     universal_backend.py          # ~527 lines (shell: __init__, helpers)
     _crud_mixin.py                # CrudOperations[T] (incl. rewrite_under_lock: a write planned from the node under its lock)
     _search_mixin.py              # EntitySearchOperations[T] — find_by_date_range, find_by, count, health_check, get_domain_context_raw, execute_query
-    _search_raw_mixin.py          # _SearchRawMixin — text_search_raw, relationship_traversal_raw, graph_aware_search_raw, array ops, distinct_values_raw, faceted_search_raw
-    _temporal_mixin.py            # _TemporalMixin — user_activity_range_raw, due_soon_raw, overdue_raw
+    _search_raw_mixin.py          # _SearchRawMixin — text_search, relationship_traversal, graph_aware_search, array ops (models); distinct_values_raw, faceted_search_raw (rows)
+    _temporal_mixin.py            # _TemporalMixin — user_activity_range, upcoming, overdue, active (models)
     _prereq_progress_mixin.py     # _PrereqProgressMixin — prerequisite_traversal, hierarchy_query_raw
     _relationship_query_mixin.py  # RelationshipQuery + EdgeMetadata + fluent relate() API
     _relationship_ordered_mixin.py# Ordered/hierarchical traversals + lateral-getter convenience wrappers
@@ -196,7 +196,7 @@ Four new domain backends added under `adapters/persistence/neo4j/backends/`:
 
 **`_HierarchyMixin`** added to `_hierarchy_mixin.py` — generic parent-child hierarchy operations shared by all 6 Activity Domain backends. Parameterized via `HierarchyConfig` frozen dataclass (relationship names, node labels, optional entity_type filter).
 
-**6 mixin methods:** `get_children_raw`, `get_parent_raw`, `get_hierarchy_raw`, `create_hierarchy_relationship` (with cycle detection), `remove_hierarchy_relationship`, `would_create_cycle`.
+**6 mixin methods:** `get_children`, `get_parent`, `get_hierarchy` (each answers the domain's models), `create_hierarchy_relationship` (with cycle detection), `remove_hierarchy_relationship`, `would_create_cycle`.
 
 **Activity backends updated (6):** All extend `_HierarchyMixin`. Each sets a `_hierarchy_config` class attribute. `get_stats_for_user()` moved from services to backends. ~790 lines of inline Cypher removed from 5 core services.
 
@@ -922,8 +922,8 @@ Time: 30 seconds
 
 - `_crud_mixin.py`
 - `_search_mixin.py` — `find_by_date_range`, `find_by`, `count`, `health_check`, `get_domain_context_raw`, `execute_query`
-- `_search_raw_mixin.py` — `text_search_raw`, `relationship_traversal_raw`, `graph_aware_search_raw`, array ops, `distinct_values_raw`, `faceted_search_raw`
-- `_temporal_mixin.py` — `user_activity_range_raw`, `due_soon_raw`, `overdue_raw`
+- `_search_raw_mixin.py` — `text_search`, `relationship_traversal`, `graph_aware_search`, array ops (each answers the backend's models, read by the mapper); `distinct_values_raw`, `faceted_search_raw` (rows)
+- `_temporal_mixin.py` — `user_activity_range`, `upcoming`, `overdue`, `active` (each answers the backend's models)
 - `_prereq_progress_mixin.py` — `prerequisite_traversal` (returns typed models), `hierarchy_query_raw`
 - `_relationship_query_mixin.py` — core reads, batch counts, edge metadata, fluent `relate()` entry point
 - `_relationship_ordered_mixin.py` — ordered writes, hierarchical traversals + lateral-getter convenience wrappers: `reorder_relationships`, `create_relationship_with_properties`, `get_hierarchical_children_{single,two_level,deep}`, `get_depends_on`, `get_blocks`

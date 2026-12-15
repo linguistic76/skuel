@@ -273,19 +273,19 @@ class RecordingTimeBackend:
     def __init__(self) -> None:
         self.calls: dict[str, dict[str, object]] = {}
 
-    async def user_activity_range_raw(self, **kwargs: object) -> Result[list[object]]:
+    async def user_activity_range(self, **kwargs: object) -> Result[list[object]]:
         self.calls["range"] = kwargs
         return Result.ok([])
 
-    async def upcoming_raw(self, **kwargs: object) -> Result[list[object]]:
+    async def upcoming(self, **kwargs: object) -> Result[list[object]]:
         self.calls["upcoming"] = kwargs
         return Result.ok([])
 
-    async def overdue_raw(self, **kwargs: object) -> Result[list[object]]:
+    async def overdue(self, **kwargs: object) -> Result[list[object]]:
         self.calls["overdue"] = kwargs
         return Result.ok([])
 
-    async def active_raw(self, **kwargs: object) -> Result[list[object]]:
+    async def active(self, **kwargs: object) -> Result[list[object]]:
         self.calls["active"] = kwargs
         return Result.ok([])
 

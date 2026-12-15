@@ -36,10 +36,10 @@ def mock_backend() -> Any:
     backend.get = AsyncMock()
     backend.get_related_uids = AsyncMock(return_value=Result.ok([]))
     backend.count_related = AsyncMock(return_value=Result.ok(0))
-    # Temporal raw helpers used by TimeQueryMixin
-    backend.upcoming_raw = AsyncMock(return_value=Result.ok([]))
-    backend.overdue_raw = AsyncMock(return_value=Result.ok([]))
-    backend.active_raw = AsyncMock(return_value=Result.ok([]))
+    # Temporal reads used by TimeQueryMixin
+    backend.upcoming = AsyncMock(return_value=Result.ok([]))
+    backend.overdue = AsyncMock(return_value=Result.ok([]))
+    backend.active = AsyncMock(return_value=Result.ok([]))
     return backend
 
 
@@ -131,15 +131,13 @@ def test_init_without_backend():
 @pytest.mark.asyncio
 async def test_get_upcoming_uses_target_date(search_service, mock_backend, sample_goals):
     """Goals.get_upcoming forwards target_date as the date_field."""
-    mock_backend.upcoming_raw.return_value = Result.ok(
-        [g.to_dto().to_dict() for g in sample_goals[:2]]
-    )
+    mock_backend.upcoming.return_value = Result.ok(sample_goals[:2])
 
     result = await search_service.get_upcoming(days_ahead=60, user_uid="user_demo", limit=20)
 
     assert result.is_ok
     assert len(result.value) == 2
-    kwargs = mock_backend.upcoming_raw.call_args.kwargs
+    kwargs = mock_backend.upcoming.call_args.kwargs
     assert kwargs["date_field"] == "target_date"
     assert kwargs["days_ahead"] == 60
     assert kwargs["user_uid"] == "user_demo"
@@ -149,17 +147,17 @@ async def test_get_upcoming_uses_target_date(search_service, mock_backend, sampl
 @pytest.mark.asyncio
 async def test_get_upcoming_excludes_terminal_statuses(search_service, mock_backend):
     """Default exclusions hide completed/cancelled/failed/archived goals."""
-    mock_backend.upcoming_raw.return_value = Result.ok([])
+    mock_backend.upcoming.return_value = Result.ok([])
 
     await search_service.get_upcoming()
 
-    kwargs = mock_backend.upcoming_raw.call_args.kwargs
+    kwargs = mock_backend.upcoming.call_args.kwargs
     assert set(kwargs["exclude_statuses"]) >= {"completed", "failed", "cancelled", "archived"}
 
 
 @pytest.mark.asyncio
 async def test_get_upcoming_error_propagates(search_service, mock_backend):
-    mock_backend.upcoming_raw.return_value = Result.fail(Errors.database("upcoming_raw", "boom"))
+    mock_backend.upcoming.return_value = Result.fail(Errors.database("upcoming", "boom"))
 
     result = await search_service.get_upcoming()
 
@@ -169,15 +167,13 @@ async def test_get_upcoming_error_propagates(search_service, mock_backend):
 @pytest.mark.asyncio
 async def test_get_overdue_uses_target_date(search_service, mock_backend, sample_goals):
     """Goals.get_overdue forwards target_date as the date_field."""
-    mock_backend.overdue_raw.return_value = Result.ok(
-        [g.to_dto().to_dict() for g in sample_goals[:1]]
-    )
+    mock_backend.overdue.return_value = Result.ok(sample_goals[:1])
 
     result = await search_service.get_overdue(user_uid="user_demo")
 
     assert result.is_ok
     assert len(result.value) == 1
-    kwargs = mock_backend.overdue_raw.call_args.kwargs
+    kwargs = mock_backend.overdue.call_args.kwargs
     assert kwargs["date_field"] == "target_date"
     assert kwargs["user_uid"] == "user_demo"
 
@@ -185,12 +181,12 @@ async def test_get_overdue_uses_target_date(search_service, mock_backend, sample
 @pytest.mark.asyncio
 async def test_get_overdue_admin_path(search_service, mock_backend):
     """Admin queries are allowed (user_uid=None)."""
-    mock_backend.overdue_raw.return_value = Result.ok([])
+    mock_backend.overdue.return_value = Result.ok([])
 
     result = await search_service.get_overdue()
 
     assert result.is_ok
-    kwargs = mock_backend.overdue_raw.call_args.kwargs
+    kwargs = mock_backend.overdue.call_args.kwargs
     assert kwargs["user_uid"] is None
 
 
@@ -199,20 +195,18 @@ async def test_get_active_requires_user_uid(search_service, mock_backend):
     result = await search_service.get_active(user_uid="")
 
     assert result.is_error
-    mock_backend.active_raw.assert_not_awaited()
+    mock_backend.active.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_get_active_success(search_service, mock_backend, sample_goals):
-    mock_backend.active_raw.return_value = Result.ok(
-        [g.to_dto().to_dict() for g in sample_goals[:2]]
-    )
+    mock_backend.active.return_value = Result.ok(sample_goals[:2])
 
     result = await search_service.get_active(user_uid="user_demo", limit=10)
 
     assert result.is_ok
     assert len(result.value) == 2
-    kwargs = mock_backend.active_raw.call_args.kwargs
+    kwargs = mock_backend.active.call_args.kwargs
     assert kwargs["user_uid"] == "user_demo"
     assert kwargs["limit"] == 10
     # Goals exclude both COMPLETED and CANCELLED per config

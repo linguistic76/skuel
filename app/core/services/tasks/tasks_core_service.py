@@ -373,7 +373,7 @@ class TasksCoreService(
         the edge — so a subtask created through ``POST /api/tasks/create`` had no parent in
         the property AND no parent in the graph, invisible to every hierarchy reader
         (``get_subtasks`` / ``get_parent_task`` / ``get_task_hierarchy`` via
-        ``get_children_raw``, and the user-context MEGA-QUERY's HAS_SUBTASK collection).
+        ``get_children``, and the user-context MEGA-QUERY's HAS_SUBTASK collection).
 
         OWNERSHIP: the parent must belong to the same user. ``parent_uid`` is
         attacker-controlled request input and ``create_hierarchy_relationship`` matches on

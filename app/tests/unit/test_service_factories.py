@@ -31,10 +31,10 @@ async def test_behavior_for_a_prebuilt_method_rescripts_it() -> None:
 
 @pytest.mark.asyncio
 async def test_base_service_factory_scripts_an_unlisted_method_the_same_way() -> None:
-    backend = create_mock_backend_for_base_service({"text_search_raw": Result.ok([])})
+    backend = create_mock_backend_for_base_service({"text_search": Result.ok([])})
 
-    assert isinstance(backend.text_search_raw, AsyncMock)
-    assert (await backend.text_search_raw("q", ("title",))).value == []
+    assert isinstance(backend.text_search, AsyncMock)
+    assert (await backend.text_search("q", ("title",))).value == []
 
 
 def test_the_tasks_facade_factory_builds_with_a_knowledge_intelligence() -> None:

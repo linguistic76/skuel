@@ -811,7 +811,7 @@ _MIXIN_ENABLES_TRAVERSAL = PlannedEntry(
 # attribute access name-collides with the mixin method, so vulture stopped
 # flagging it and the marking went stale. The mixin method is still genuinely
 # unwired (no route calls it; the live path is the per-domain get_*_hierarchy
-# over get_hierarchy_raw), so it was removed per the stale convention. Wire a
+# over the backend's get_hierarchy), so it was removed per the stale convention. Wire a
 # hierarchy explorer/breadcrumb consuming the unified surface to complete it.
 _MIXIN_ARRAY_SEARCH = PlannedEntry(
     Readiness.DELAYED,

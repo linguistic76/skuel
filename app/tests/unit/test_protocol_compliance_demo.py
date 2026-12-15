@@ -41,7 +41,6 @@ class TestProtocolComplianceDemonstration:
     def test_conversion_mixin_method_signatures_match(self):
         """Verify method signatures match between mixin and protocol."""
         protocol_methods = [
-            "_to_domain_model",
             "_to_domain_models",
         ]
 
@@ -143,7 +142,6 @@ class TestProtocolComplianceExplanation:
 
         # But it still satisfies the protocol structurally
         # (MyPy verifies this at type-check time)
-        assert hasattr(ConversionHelpersMixin, "_to_domain_model")
         assert hasattr(ConversionHelpersMixin, "_to_domain_models")
         # ... etc
 
@@ -151,13 +149,16 @@ class TestProtocolComplianceExplanation:
         """
         Example of what MyPy would catch if signatures diverge.
 
-        If ConversionHelpersMixin._to_domain_model signature was:
-            def _to_domain_model(self, data: str) -> T:  # Wrong signature!
+        If ConversionHelpersMixin._to_domain_models signature was:
+            def _to_domain_models(self, data_list: str) -> list[T]:  # Wrong signature!
 
-        But ConversionOperations._to_domain_model signature is:
-            def _to_domain_model(
-                self, data: Neo4jProperties, dto_class: type[DTOProtocol], model_class: type[T]
-            ) -> T:  # Correct signature
+        But ConversionOperations._to_domain_models signature is:
+            def _to_domain_models(
+                self,
+                data_list: Sequence[Neo4jProperties],
+                dto_class: type[DTOProtocol],
+                model_class: type[T],
+            ) -> list[T]:  # Correct signature
 
         Then the TYPE_CHECKING block would fail:
             error: Incompatible types in assignment (expression has type

@@ -1116,11 +1116,11 @@ follow-on.
 **Why it matters — and what it does NOT buy** (corrected 2026-08-16; PR #1074 shipped an
 overstated claim here). The rung buys **relevance ranking and vector recall**. It does
 *not* buy case-insensitivity: Strategy 3's fallback is the service-layer
-`SearchOperationsMixin.search` → `text_search_raw` → `build_text_search_query`, whose
+`SearchOperationsMixin.search` → `text_search` → `build_text_search_query`, whose
 predicate is `toLower(n.{field}) CONTAINS toLower($query)` — already case-insensitive, as
 is `faceted_search_raw`'s. Every text-search surface is therefore case-insensitive already.
 The backend has no `search` method of its own (`EntitySearchOperations` declares `find_by`,
-`count` and the `*_raw` primitives; `search` is a service-layer name). Case-SENSITIVE `CONTAINS` remains in the
+`count` and the search primitives; `search` is a service-layer name). Case-SENSITIVE `CONTAINS` remains in the
 persistence layer as the `find_by(field__contains=...)` filter operator
 (`query/cypher/crud_queries.py`) — a field filter on no search surface, and not what the
 fulltext rung would replace.
@@ -1605,7 +1605,7 @@ Called by the `score_<domain>` functions the table names (the calls in each scor
 **Domains using base TimeQueryMixin (no override):** Tasks, Goals, Events, Choices
 **Domains with custom override:** Habits (frequency-based windows), Principles (upcoming and overdue read the 90-day review threshold; `get_active` is the base read, ordered by strength)
 
-The base implementation delegates to `upcoming_raw()`, `overdue_raw()`, `active_raw()` on `UniversalNeo4jBackend._TemporalMixin`, which generate Cypher filtered by `temporal_exclude_statuses` and sorted by the domain's `date_field` (+ `temporal_secondary_sort` when set).
+The base implementation delegates to `upcoming()`, `overdue()`, `active()` on `UniversalNeo4jBackend._TemporalMixin`, which generate Cypher filtered by `temporal_exclude_statuses` and sorted by the domain's `date_field` (+ `temporal_secondary_sort` when set), and answer the domain's models.
 
 ### Frequency Window Scoring (Habits)
 
@@ -1645,7 +1645,7 @@ Used by `_is_habit_due_in_window()`, `_is_habit_overdue()`, and `get_user_due_to
 | `core/utils/timestamp_helpers.py` | `get_frequency_window_days()`, `FREQUENCY_WINDOWS_DAYS`, `week_bounds()`, `month_grid_bounds()`, `prev_month()`, `next_month()`, `prev_week()`, `next_week()` |
 | `core/services/domain_config.py` | `date_field`, `temporal_exclude_statuses`, `temporal_secondary_sort`, `completed_statuses` config fields |
 | `core/services/mixins/time_query_mixin.py` | `get_upcoming()`, `get_overdue()`, `get_active()` base implementations |
-| `adapters/persistence/neo4j/universal_backend.py` | `upcoming_raw()`, `overdue_raw()`, `active_raw()` on the shared `_TemporalMixin` |
+| `adapters/persistence/neo4j/universal_backend.py` | `upcoming()`, `overdue()`, `active()` on the shared `_TemporalMixin` |
 | `core/services/habits/habits_search_service.py` | Habit-specific frequency-window logic using `get_frequency_window_days()` |
 
 ---

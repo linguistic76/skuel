@@ -12,15 +12,15 @@ Provides:
     get_domain_context_raw: Raw graph traversal context (domain-agnostic)
     execute_query: Low-level Cypher execution for batch operations
 
-Typed search operations that used to live here have moved to sibling
-mixins composed alongside this one on ``UniversalNeo4jBackend``:
+Typed search operations live in sibling mixins composed alongside this one
+on ``UniversalNeo4jBackend``:
 
     C: _search_raw_mixin.py      (_SearchRawMixin)
-        text_search_raw, relationship_traversal_raw, graph_aware_search_raw,
-        array_any_match_raw, array_contains_raw, distinct_values_raw,
+        text_search, relationship_traversal, graph_aware_search,
+        array_any_match, array_contains, distinct_values_raw,
         faceted_search_raw
     D: _temporal_mixin.py        (_TemporalMixin)
-        user_activity_range_raw, upcoming_raw, overdue_raw, active_raw
+        user_activity_range, upcoming, overdue, active
     E: _prereq_progress_mixin.py (_PrereqProgressMixin)
         prerequisite_traversal, hierarchy_query_raw
 

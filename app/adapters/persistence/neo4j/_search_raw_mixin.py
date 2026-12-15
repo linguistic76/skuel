@@ -2,18 +2,19 @@
 Search Raw Mixin
 ================
 
-Typed search operations (April 2026) — encapsulate query builder +
-execute_query into typed backend methods. Service mixins call these
-instead of importing query builders directly.
+Search operations that build a query and run it as typed backend methods.
+Service mixins call these instead of importing query builders directly. The
+five node reads answer the backend's models, read by the mapper; the two row
+reads answer rows.
 
 Provides:
-    text_search_raw: Text search across multiple fields
-    relationship_traversal_raw: Graph traversal returning raw dicts
-    graph_aware_search_raw: Combined text search + traversal
-    array_any_match_raw: Array field ANY/ALL matching
-    array_contains_raw: Array field contains single value
-    distinct_values_raw: Distinct values for a field
-    faceted_search_raw: Graph-aware faceted search
+    text_search: Text search across multiple fields
+    relationship_traversal: Graph traversal to the related entities
+    graph_aware_search: Combined text search + traversal
+    array_any_match: Array field ANY/ALL matching
+    array_contains: Array field contains single value
+    distinct_values_raw: Distinct values for a field (rows)
+    faceted_search_raw: Graph-aware faceted search (rows)
 
 Requires on concrete class:
     driver, label, entity_class
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.models.enums import SearchVisibility
 from core.models.protocols import DomainModelProtocol
 from core.models.type_hints import UserUID
@@ -41,7 +43,7 @@ if TYPE_CHECKING:
 
 class _SearchRawMixin[T: DomainModelProtocol]:
     """
-    Typed search operations that return raw dicts.
+    Typed search operations: the node reads answer models, the row reads rows.
 
     Requires on concrete class:
         driver: AsyncDriver
@@ -64,8 +66,8 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         label: NeoLabel
         entity_class: type[T]
 
-    @safe_backend_operation("text_search_raw")
-    async def text_search_raw(
+    @safe_backend_operation("text_search")
+    async def text_search(
         self,
         query_text: str,
         search_fields: tuple[str, ...],
@@ -76,9 +78,9 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         user_uid: UserUID | None = None,
         visibility: SearchVisibility | None = None,
         ownership_property: str = "user_uid",
-    ) -> Result[builtins.list[dict[str, Any]]]:
+    ) -> Result[builtins.list[T]]:
         """
-        Text search across specified fields, returning raw dicts.
+        Text search across specified fields.
 
         Builds and executes a text search Cypher query with OR semantics
         across multiple fields (case-insensitive CONTAINS).
@@ -96,7 +98,7 @@ class _SearchRawMixin[T: DomainModelProtocol]:
                 (DomainConfig.ownership_property) for the OWNER_ONLY clause
 
         Returns:
-            Result[list[dict]]: Raw node property dicts
+            Result[list[T]]: The matching entities, read by the mapper
         """
         from adapters.persistence.neo4j.query import build_text_search_query
 
@@ -114,10 +116,10 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         )
 
         data = await self._run_records(cypher_query, params)
-        return Result.ok([record["n"] for record in data])
+        return Result.ok([from_neo4j_node(record["n"], self.entity_class) for record in data])
 
-    @safe_backend_operation("relationship_traversal_raw")
-    async def relationship_traversal_raw(
+    @safe_backend_operation("relationship_traversal")
+    async def relationship_traversal(
         self,
         source_uid: str,
         relationship_type: str,
@@ -127,9 +129,12 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         user_uid: UserUID | None = None,
         visibility: SearchVisibility | None = None,
         ownership_property: str = "user_uid",
-    ) -> Result[builtins.list[dict[str, Any]]]:
+    ) -> Result[builtins.list[T]]:
         """
-        Traverse a graph relationship and return raw target node dicts.
+        Traverse a graph relationship and return the target entities.
+
+        The targets are read as this backend's entity class: the caller names
+        this backend's own label as ``target_label``.
 
         Args:
             source_uid: UID of the source entity
@@ -144,7 +149,7 @@ class _SearchRawMixin[T: DomainModelProtocol]:
                 (DomainConfig.ownership_property) for the OWNER_ONLY clause
 
         Returns:
-            Result[list[dict]]: Raw node property dicts for related entities
+            Result[list[T]]: The related entities, read by the mapper
         """
         from adapters.persistence.neo4j.query import build_relationship_traversal_query
 
@@ -159,10 +164,10 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         )
 
         data = await self._run_records(cypher_query, params)
-        return Result.ok([record["target"] for record in data])
+        return Result.ok([from_neo4j_node(record["target"], self.entity_class) for record in data])
 
-    @safe_backend_operation("graph_aware_search_raw")
-    async def graph_aware_search_raw(
+    @safe_backend_operation("graph_aware_search")
+    async def graph_aware_search(
         self,
         query_text: str,
         source_uid: str,
@@ -176,7 +181,7 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         user_uid: UserUID | None = None,
         visibility: SearchVisibility | None = None,
         ownership_property: str = "user_uid",
-    ) -> Result[builtins.list[dict[str, Any]]]:
+    ) -> Result[builtins.list[T]]:
         """
         Combined text search + relationship traversal in one query.
 
@@ -195,7 +200,7 @@ class _SearchRawMixin[T: DomainModelProtocol]:
                 (DomainConfig.ownership_property) for the OWNER_ONLY clause
 
         Returns:
-            Result[list[dict]]: Raw node property dicts
+            Result[list[T]]: The matching entities, read by the mapper
         """
         from adapters.persistence.neo4j.query.cypher import build_graph_aware_search_query
 
@@ -216,10 +221,10 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         )
 
         data = await self._run_records(cypher_query, params)
-        return Result.ok([record["target"] for record in data])
+        return Result.ok([from_neo4j_node(record["target"], self.entity_class) for record in data])
 
-    @safe_backend_operation("array_any_match_raw")
-    async def array_any_match_raw(
+    @safe_backend_operation("array_any_match")
+    async def array_any_match(
         self,
         field: str,
         values: builtins.list[str],
@@ -231,7 +236,7 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         user_uid: UserUID | None = None,
         visibility: SearchVisibility | None = None,
         ownership_property: str = "user_uid",
-    ) -> Result[builtins.list[dict[str, Any]]]:
+    ) -> Result[builtins.list[T]]:
         """
         Search array field for ANY/ALL of the given values.
 
@@ -248,7 +253,7 @@ class _SearchRawMixin[T: DomainModelProtocol]:
                 (DomainConfig.ownership_property) for the OWNER_ONLY clause
 
         Returns:
-            Result[list[dict]]: Raw node property dicts
+            Result[list[T]]: The matching entities, read by the mapper
         """
         from adapters.persistence.neo4j.query.cypher import build_array_any_match_query
 
@@ -267,10 +272,10 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         )
 
         data = await self._run_records(cypher_query, params)
-        return Result.ok([record["n"] for record in data])
+        return Result.ok([from_neo4j_node(record["n"], self.entity_class) for record in data])
 
-    @safe_backend_operation("array_contains_raw")
-    async def array_contains_raw(
+    @safe_backend_operation("array_contains")
+    async def array_contains(
         self,
         field: str,
         value: str,
@@ -281,7 +286,7 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         user_uid: UserUID | None = None,
         visibility: SearchVisibility | None = None,
         ownership_property: str = "user_uid",
-    ) -> Result[builtins.list[dict[str, Any]]]:
+    ) -> Result[builtins.list[T]]:
         """
         Search array field for a single value (case-insensitive contains).
 
@@ -293,12 +298,12 @@ class _SearchRawMixin[T: DomainModelProtocol]:
             order_desc: Sort descending
             user_uid: Requesting user for the visibility clause
             visibility: Domain search-visibility declaration (ADR-085 G5 —
-                the shape its sibling array_any_match_raw already has)
+                the shape its sibling array_any_match already has)
             ownership_property: The domain's declared ownership property
                 (DomainConfig.ownership_property) for the OWNER_ONLY clause
 
         Returns:
-            Result[list[dict]]: Raw node property dicts
+            Result[list[T]]: The matching entities, read by the mapper
         """
         from adapters.persistence.neo4j.query.cypher import build_array_contains_query
 
@@ -316,7 +321,7 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         )
 
         data = await self._run_records(cypher_query, params)
-        return Result.ok([record["n"] for record in data])
+        return Result.ok([from_neo4j_node(record["n"], self.entity_class) for record in data])
 
     @safe_backend_operation("distinct_values_raw")
     async def distinct_values_raw(

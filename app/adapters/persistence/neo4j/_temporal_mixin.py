@@ -2,23 +2,24 @@
 Temporal Mixin
 ==============
 
-Temporal query operations (April 2026) — date-range and due-date queries
-for any entity type.
+Temporal query operations — date-range and due-date queries for any entity
+type. Each answers the backend's models, read by the mapper.
 
 Provides:
-    user_activity_range_raw: User entities within a date range
-    upcoming_raw: Entities upcoming within N days
-    overdue_raw: Entities past their due date
-    active_raw: User's non-terminal entities
+    user_activity_range: User entities within a date range
+    upcoming: Entities upcoming within N days
+    overdue: Entities past their due date
+    active: User's non-terminal entities
 
 Requires on concrete class:
-    driver, label
+    driver, label, entity_class
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.models.protocols import DomainModelProtocol
 from core.models.type_hints import UserUID
 from core.utils.error_boundary import safe_backend_operation
@@ -41,8 +42,8 @@ class _TemporalMixin[T: DomainModelProtocol]:
     Requires on concrete class:
         driver: AsyncDriver
         label: NeoLabel
-        entity_class: the domain model, whose field types say which date fields
-            hold an instant (``is_instant_field``)
+        entity_class: the domain model each node is read as, whose field types
+            say which date fields hold an instant (``is_instant_field``)
     """
 
     if TYPE_CHECKING:
@@ -50,15 +51,15 @@ class _TemporalMixin[T: DomainModelProtocol]:
         label: NeoLabel
         entity_class: type[T]
 
-    @safe_backend_operation("user_activity_range_raw")
-    async def user_activity_range_raw(
+    @safe_backend_operation("user_activity_range")
+    async def user_activity_range(
         self,
         user_uid: UserUID,
         date_field: str | builtins.list[str],
         start_date: date,
         end_date: date,
         exclude_statuses: builtins.list[str] | None = None,
-    ) -> Result[builtins.list[dict[str, Any]]]:
+    ) -> Result[builtins.list[T]]:
         """
         Query user entities within a date range.
 
@@ -71,7 +72,7 @@ class _TemporalMixin[T: DomainModelProtocol]:
             exclude_statuses: Status values to exclude
 
         Returns:
-            Result[list[dict]]: Raw Neo4j records
+            Result[list[T]]: The matching entities, read by the mapper
         """
         from adapters.persistence.neo4j.query import build_user_activity_query
 
@@ -91,14 +92,12 @@ class _TemporalMixin[T: DomainModelProtocol]:
 
         async with self.driver.session() as session:
             result = await session.run(cypher_query, params)
-            # Builders RETURN n; result.data() wraps each node under "n" — unwrap to
-            # flat property dicts so _to_domain_models can deserialize (matches the
-            # record["e"] idiom in get_events_in_range). Without this, every field is
-            # None and user-owned conversion raises "user_uid is None".
-            return Result.ok([row["n"] for row in await result.data()])
+            # Builders RETURN n; result.data() hands each node's properties under "n".
+            rows = await result.data()
+        return Result.ok([from_neo4j_node(row["n"], self.entity_class) for row in rows])
 
-    @safe_backend_operation("upcoming_raw")
-    async def upcoming_raw(
+    @safe_backend_operation("upcoming")
+    async def upcoming(
         self,
         date_field: str,
         days_ahead: int = 7,
@@ -107,7 +106,7 @@ class _TemporalMixin[T: DomainModelProtocol]:
         user_uid: UserUID | None = None,
         limit: int = 100,
         secondary_sort_field: str | None = None,
-    ) -> Result[builtins.list[dict[str, Any]]]:
+    ) -> Result[builtins.list[T]]:
         """
         Query entities upcoming within N days.
 
@@ -120,7 +119,7 @@ class _TemporalMixin[T: DomainModelProtocol]:
             secondary_sort_field: Optional secondary sort
 
         Returns:
-            Result[list[dict]]: Raw Neo4j records
+            Result[list[T]]: The matching entities, read by the mapper
         """
         from adapters.persistence.neo4j.query.cypher import build_due_soon_query
 
@@ -137,20 +136,18 @@ class _TemporalMixin[T: DomainModelProtocol]:
 
         async with self.driver.session() as session:
             result = await session.run(cypher_query, params)
-            # Builders RETURN n; result.data() wraps each node under "n" — unwrap to
-            # flat property dicts so _to_domain_models can deserialize (matches the
-            # record["e"] idiom in get_events_in_range). Without this, every field is
-            # None and user-owned conversion raises "user_uid is None".
-            return Result.ok([row["n"] for row in await result.data()])
+            # Builders RETURN n; result.data() hands each node's properties under "n".
+            rows = await result.data()
+        return Result.ok([from_neo4j_node(row["n"], self.entity_class) for row in rows])
 
-    @safe_backend_operation("active_raw")
-    async def active_raw(
+    @safe_backend_operation("active")
+    async def active(
         self,
         user_uid: UserUID,
         *,
         exclude_statuses: builtins.list[str] | None = None,
         limit: int = 100,
-    ) -> Result[builtins.list[dict[str, Any]]]:
+    ) -> Result[builtins.list[T]]:
         """
         Query user's active (non-terminal) entities.
 
@@ -160,7 +157,7 @@ class _TemporalMixin[T: DomainModelProtocol]:
             limit: Maximum results
 
         Returns:
-            Result[list[dict]]: Raw Neo4j records
+            Result[list[T]]: The matching entities, read by the mapper
         """
         from adapters.persistence.neo4j.query.cypher import build_active_query
 
@@ -173,14 +170,12 @@ class _TemporalMixin[T: DomainModelProtocol]:
 
         async with self.driver.session() as session:
             result = await session.run(cypher_query, params)
-            # Builders RETURN n; result.data() wraps each node under "n" — unwrap to
-            # flat property dicts so _to_domain_models can deserialize (matches the
-            # record["e"] idiom in get_events_in_range). Without this, every field is
-            # None and user-owned conversion raises "user_uid is None".
-            return Result.ok([row["n"] for row in await result.data()])
+            # Builders RETURN n; result.data() hands each node's properties under "n".
+            rows = await result.data()
+        return Result.ok([from_neo4j_node(row["n"], self.entity_class) for row in rows])
 
-    @safe_backend_operation("overdue_raw")
-    async def overdue_raw(
+    @safe_backend_operation("overdue")
+    async def overdue(
         self,
         date_field: str,
         *,
@@ -188,7 +183,7 @@ class _TemporalMixin[T: DomainModelProtocol]:
         user_uid: UserUID | None = None,
         limit: int = 100,
         secondary_sort_field: str | None = None,
-    ) -> Result[builtins.list[dict[str, Any]]]:
+    ) -> Result[builtins.list[T]]:
         """
         Query entities past their due date.
 
@@ -200,7 +195,7 @@ class _TemporalMixin[T: DomainModelProtocol]:
             secondary_sort_field: Optional secondary sort
 
         Returns:
-            Result[list[dict]]: Raw Neo4j records
+            Result[list[T]]: The matching entities, read by the mapper
         """
         from adapters.persistence.neo4j.query.cypher import build_overdue_query
 
@@ -216,8 +211,6 @@ class _TemporalMixin[T: DomainModelProtocol]:
 
         async with self.driver.session() as session:
             result = await session.run(cypher_query, params)
-            # Builders RETURN n; result.data() wraps each node under "n" — unwrap to
-            # flat property dicts so _to_domain_models can deserialize (matches the
-            # record["e"] idiom in get_events_in_range). Without this, every field is
-            # None and user-owned conversion raises "user_uid is None".
-            return Result.ok([row["n"] for row in await result.data()])
+            # Builders RETURN n; result.data() hands each node's properties under "n".
+            rows = await result.data()
+        return Result.ok([from_neo4j_node(row["n"], self.entity_class) for row in rows])

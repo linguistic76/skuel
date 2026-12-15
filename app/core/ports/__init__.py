@@ -298,7 +298,7 @@ __all__ = [
     # ========== TYPE ALIASES (3) ==========
     "Direction",
     "DomainSearchOperations",
-    "EntitySearchOperations",  # find_by, count + the *_raw query primitives (20 methods)
+    "EntitySearchOperations",  # find_by, count + the search and temporal query primitives (18 methods)
     "EventBusOperations",
     "EventsSearchOperations",
     "EventsOperations",

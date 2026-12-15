@@ -35,9 +35,9 @@ def mock_backend() -> Any:
     backend.find_by = AsyncMock(return_value=Result.ok([]))
     backend.get_pending_choices = AsyncMock(return_value=Result.ok([]))
     backend.get_choices_needing_decision = AsyncMock(return_value=Result.ok([]))
-    backend.upcoming_raw = AsyncMock(return_value=Result.ok([]))
-    backend.overdue_raw = AsyncMock(return_value=Result.ok([]))
-    backend.active_raw = AsyncMock(return_value=Result.ok([]))
+    backend.upcoming = AsyncMock(return_value=Result.ok([]))
+    backend.overdue = AsyncMock(return_value=Result.ok([]))
+    backend.active = AsyncMock(return_value=Result.ok([]))
     return backend
 
 
@@ -105,14 +105,12 @@ def test_init_without_backend():
 @pytest.mark.asyncio
 async def test_get_upcoming_uses_decision_deadline(search_service, mock_backend, sample_choices):
     """Choices.get_upcoming forwards decision_deadline as the date_field."""
-    mock_backend.upcoming_raw.return_value = Result.ok(
-        [c.to_dto().to_dict() for c in sample_choices[:1]]
-    )
+    mock_backend.upcoming.return_value = Result.ok(sample_choices[:1])
 
     result = await search_service.get_upcoming(days_ahead=10, user_uid="user_demo")
 
     assert result.is_ok
-    kwargs = mock_backend.upcoming_raw.call_args.kwargs
+    kwargs = mock_backend.upcoming.call_args.kwargs
     assert kwargs["date_field"] == "decision_deadline"
     assert kwargs["days_ahead"] == 10
     assert kwargs["user_uid"] == "user_demo"
@@ -121,28 +119,28 @@ async def test_get_upcoming_uses_decision_deadline(search_service, mock_backend,
 @pytest.mark.asyncio
 async def test_get_upcoming_excludes_completed(search_service, mock_backend):
     """Default temporal_exclude_statuses hide COMPLETED decisions."""
-    mock_backend.upcoming_raw.return_value = Result.ok([])
+    mock_backend.upcoming.return_value = Result.ok([])
 
     await search_service.get_upcoming()
 
-    kwargs = mock_backend.upcoming_raw.call_args.kwargs
+    kwargs = mock_backend.upcoming.call_args.kwargs
     assert "completed" in kwargs["exclude_statuses"]
 
 
 @pytest.mark.asyncio
 async def test_get_overdue_uses_decision_deadline(search_service, mock_backend):
-    mock_backend.overdue_raw.return_value = Result.ok([])
+    mock_backend.overdue.return_value = Result.ok([])
 
     await search_service.get_overdue(user_uid="user_demo", limit=10)
 
-    kwargs = mock_backend.overdue_raw.call_args.kwargs
+    kwargs = mock_backend.overdue.call_args.kwargs
     assert kwargs["date_field"] == "decision_deadline"
     assert kwargs["limit"] == 10
 
 
 @pytest.mark.asyncio
 async def test_get_overdue_error_propagates(search_service, mock_backend):
-    mock_backend.overdue_raw.return_value = Result.fail(Errors.database("overdue_raw", "down"))
+    mock_backend.overdue.return_value = Result.fail(Errors.database("overdue", "down"))
 
     result = await search_service.get_overdue()
 
@@ -151,15 +149,13 @@ async def test_get_overdue_error_propagates(search_service, mock_backend):
 
 @pytest.mark.asyncio
 async def test_get_active_success(search_service, mock_backend, sample_choices):
-    mock_backend.active_raw.return_value = Result.ok(
-        [c.to_dto().to_dict() for c in sample_choices[:1]]
-    )
+    mock_backend.active.return_value = Result.ok(sample_choices[:1])
 
     result = await search_service.get_active(user_uid="user_demo", limit=25)
 
     assert result.is_ok
     assert len(result.value) == 1
-    kwargs = mock_backend.active_raw.call_args.kwargs
+    kwargs = mock_backend.active.call_args.kwargs
     assert kwargs["user_uid"] == "user_demo"
     assert kwargs["limit"] == 25
 
@@ -169,7 +165,7 @@ async def test_get_active_requires_user_uid(search_service, mock_backend):
     result = await search_service.get_active(user_uid="")
 
     assert result.is_error
-    mock_backend.active_raw.assert_not_awaited()
+    mock_backend.active.assert_not_awaited()
 
 
 # ============================================================================

@@ -255,7 +255,7 @@ async def _contributed_goal_uids(
 _HABIT_LEARNING_PROJECTION = ", ".join(f".{name}" for name in HABIT_LEARNING_PROPERTIES)
 
 
-class HabitsBackend(_HierarchyMixin, UniversalNeo4jBackend[Habit]):
+class HabitsBackend(_HierarchyMixin[Habit], UniversalNeo4jBackend[Habit]):
     """
     Domain backend for Habit entities.
 
@@ -703,7 +703,7 @@ class HabitsBackend(_HierarchyMixin, UniversalNeo4jBackend[Habit]):
         )
 
 
-class GoalsBackend(_HierarchyMixin, UniversalNeo4jBackend[Goal]):
+class GoalsBackend(_HierarchyMixin[Goal], UniversalNeo4jBackend[Goal]):
     """
     Domain backend for Goal entities.
 
@@ -1157,7 +1157,7 @@ class GoalsBackend(_HierarchyMixin, UniversalNeo4jBackend[Goal]):
         )
 
 
-class TasksBackend(_HierarchyMixin, UniversalNeo4jBackend[Task]):
+class TasksBackend(_HierarchyMixin[Task], UniversalNeo4jBackend[Task]):
     """
     Domain backend for Task entities.
 
@@ -1489,7 +1489,7 @@ class TasksBackend(_HierarchyMixin, UniversalNeo4jBackend[Task]):
         return Result.ok(bool(result.value[0]["reachable"]))
 
 
-class EventsBackend(_HierarchyMixin, UniversalNeo4jBackend[Event]):
+class EventsBackend(_HierarchyMixin[Event], UniversalNeo4jBackend[Event]):
     """
     Domain backend for Event entities.
 
@@ -1833,7 +1833,7 @@ class EventsBackend(_HierarchyMixin, UniversalNeo4jBackend[Event]):
         return Result.ok(deleted > 0)
 
 
-class ChoicesBackend(_HierarchyMixin, UniversalNeo4jBackend[Choice]):
+class ChoicesBackend(_HierarchyMixin[Choice], UniversalNeo4jBackend[Choice]):
     """
     Domain backend for Choice entities.
 
@@ -1934,7 +1934,7 @@ class ChoicesBackend(_HierarchyMixin, UniversalNeo4jBackend[Choice]):
         return Result.ok([record["c"] for record in result.value])
 
 
-class PrinciplesBackend(_HierarchyMixin, UniversalNeo4jBackend[Principle]):
+class PrinciplesBackend(_HierarchyMixin[Principle], UniversalNeo4jBackend[Principle]):
     """
     Domain backend for Principle entities.
 

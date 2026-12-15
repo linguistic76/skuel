@@ -4,9 +4,6 @@ Time Query Mixin
 
 Provides date-based query operations for calendar and scheduling.
 
-REQUIRES (Mixin Dependencies):
-    - ConversionHelpersMixin: Uses _to_domain_models() for result conversion
-
 PROVIDES (Methods for Calendar/Scheduling):
     - get_user_items_in_range_base: Generic date range query
     - get_user_items_in_range: Configured date range query
@@ -18,11 +15,10 @@ PROVIDES (Methods for Calendar/Scheduling):
 from __future__ import annotations
 
 from abc import abstractmethod
-from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from core.models.protocols import DomainModelProtocol, DTOProtocol
-from core.models.type_hints import Neo4jProperties, UserUID
+from core.models.type_hints import UserUID
 from core.ports import BackendOperations
 from core.utils.result_simplified import Errors, Result
 
@@ -51,7 +47,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         service_name: str - For error messages
         _dto_class: type[DTOProtocol] - the config's DTO class, copied by BaseService.__init__
         _model_class: type[T] - the config's model class, copied by BaseService.__init__
-        _to_domain_models: Conversion method
         _get_config_cls: the service's DomainConfig, or None; each setting is read as an
             attribute of it, with the reader's own value when there is no config
     """
@@ -67,16 +62,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
     @abstractmethod
     def config_lookup_label(self) -> str:
         """LABEL_CONFIGS registry key (e.g., ``"Task"``, ``"PathStep"``) - provided by composing class."""
-        ...
-
-    @abstractmethod
-    def _to_domain_models(
-        self,
-        data_list: Sequence[Neo4jProperties],
-        dto_class: type[DTOProtocol],
-        model_class: type[T],
-    ) -> builtins.list[T]:
-        """Read property maps as models - provided by ConversionHelpersMixin."""
         ...
 
     @classmethod
@@ -111,8 +96,8 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
             end_date: End of date range
             date_field: Domain-specific date field name(s) — a list matches items
                 where ANY of the fields falls inside the range (OR semantics)
-            dto_class: DTO class for conversion (e.g., TaskDTO, GoalDTO)
-            model_class: Domain model class (e.g., Task, Goal)
+            dto_class: The domain's DTO class; not read, the backend builds the models
+            model_class: The domain's model class; not read, the backend reads its own
             exclude_statuses: List of status values to exclude (optional)
 
         Returns:
@@ -126,7 +111,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
                 Errors.validation(message="date_field is required", field="date_field")
             )
 
-        results = await self.backend.user_activity_range_raw(
+        results = await self.backend.user_activity_range(
             user_uid=user_uid,
             date_field=date_field,
             start_date=start_date,
@@ -136,20 +121,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
 
         if results.is_error:
             return Result.fail(results)
-
-        try:
-            items = self._to_domain_models(results.value, dto_class, model_class)
-        except ValueError as unreadable:
-            # The rows are read through the DTO path, whose parsers refuse a stored
-            # value its field cannot read; the range read fails whole, as a backend
-            # read meeting one does.
-            self.logger.error(f"Unreadable stored {self.config_lookup_label}: {unreadable}")
-            return Result.fail(
-                Errors.system(
-                    message=f"A stored {self.config_lookup_label} is unreadable",
-                    exception=unreadable,
-                )
-            )
+        items = results.value
 
         self.logger.debug(
             f"Found {len(items)} {self.config_lookup_label}(s) for user {user_uid} "
@@ -215,7 +187,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         )
 
     # ========================================================================
-    # TIME-BASED QUERIES (January 2026)
+    # TIME-BASED QUERIES
     # ========================================================================
 
     async def get_upcoming(
@@ -256,7 +228,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
 
         exclude_statuses = list(config.temporal_exclude_statuses) if config is not None else []
 
-        result = await self.backend.upcoming_raw(
+        result = await self.backend.upcoming(
             date_field=date_field,
             days_ahead=days_ahead,
             exclude_statuses=exclude_statuses if exclude_statuses else None,
@@ -267,7 +239,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         if result.is_error:
             return Result.fail(result)
 
-        items = self._to_domain_models(result.value, self._dto_class, self._model_class)
+        items = result.value
 
         self.logger.debug(
             f"Found {len(items)} {self.config_lookup_label}(s) upcoming within {days_ahead} days"
@@ -311,7 +283,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
 
         exclude_statuses = list(config.temporal_exclude_statuses) if config is not None else []
 
-        result = await self.backend.overdue_raw(
+        result = await self.backend.overdue(
             date_field=date_field,
             exclude_statuses=exclude_statuses if exclude_statuses else None,
             user_uid=user_uid,
@@ -321,7 +293,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         if result.is_error:
             return Result.fail(result)
 
-        items = self._to_domain_models(result.value, self._dto_class, self._model_class)
+        items = result.value
 
         self.logger.debug(f"Found {len(items)} overdue {self.config_lookup_label}(s)")
 
@@ -361,7 +333,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         config = self._get_config_cls()
         exclude_statuses = list(config.temporal_exclude_statuses) if config is not None else []
 
-        result = await self.backend.active_raw(
+        result = await self.backend.active(
             user_uid=user_uid,
             exclude_statuses=exclude_statuses if exclude_statuses else None,
             limit=limit,
@@ -369,7 +341,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         if result.is_error:
             return Result.fail(result)
 
-        items = self._to_domain_models(result.value, self._dto_class, self._model_class)
+        items = result.value
 
         self.logger.debug(
             f"Found {len(items)} active {self.config_lookup_label}(s) for user {user_uid}"
@@ -379,7 +351,7 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
 
 
 # ============================================================================
-# PROTOCOL COMPLIANCE VERIFICATION (January 2026)
+# PROTOCOL COMPLIANCE VERIFICATION
 # ============================================================================
 if TYPE_CHECKING:
     from core.ports.base_service_interface import TimeQueryOperations
