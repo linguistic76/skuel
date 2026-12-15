@@ -32,7 +32,8 @@ before relying on one ([§ How to re-run the probes](#how-to-re-run-the-probes))
 ## The finding
 
 The direction holds, and re-measuring made the case stronger. Of 97 places where a service
-converts backend data through a DTO, 69 are handed a finished model and do nothing. The other 27
+converts backend data through a DTO, 69 are handed what the mapper built. 66 of them do nothing;
+the other 3 stood between a missing uid, read as `None`, and the next line. The other 27
 are fed by about 30 backend reads that return a node's property map, plus the rich context. No
 probe found a call site that behaved differently from its classification.
 
@@ -54,7 +55,7 @@ it in.
 | # | Stage | What goes | Behaviour change | Size | Status |
 |---|---|---|---|---|---|
 | 0 | **The decision.** ADR-092 supersedes ADR-035; this plan and ledger | nothing in code | none | docs only | ✅ #1835 |
-| 1 | **Delete the no-op conversions.** The 69 call sites, and the two extra converter copies. The one site handed a DTO (`user/user_context_service.py:555`) calls `Task.from_dto` directly until stage 5 removes the generator's DTOs. Then narrow the remaining converter to accept a property map only, so mypy refuses a model from here on | 69 calls, 2 methods (and the copy's 2 callers) | none in production; the 12 unit test files whose fakes returned dicts return models, as the backend does, and the converter's own tests drop the model and DTO cases ([§ Stage 1's census](#stage-1s-census)) | 39 source files, 17 test files | ✅ #PRNUM |
+| 1 | **Delete the no-op conversions.** The 69 call sites, and the two extra converter copies. The one site handed a DTO (`user/user_context_service.py:555`) calls `Task.from_dto` directly until stage 5 removes the generator's DTOs. Then narrow the remaining converter to accept a property map only, so mypy refuses a model from here on | 69 calls, 2 methods (and the copy's 2 callers) | at 66 sites none. Three staged methods with no door (`track_choice_learning_outcomes`, `get_conflicting`, `miss_habit_event`) answer a uid that does not exist as not-found, where the converter raised (ruled by Mike). In tests: the 12 unit test files whose fakes returned dicts return models, as the backend does, and the converter's own tests drop the model and DTO cases ([§ Stage 1's census](#stage-1s-census)) | 39 source files, 20 test files | ✅ #PRNUM |
 | 2 | **The shared reads return models.** The twelve `*_raw` reads in the search, temporal and hierarchy adapter mixins build models in the adapter; their ports and the three service mixins follow; `_raw` leaves their names | 15 conversions (the fifteenth is `habits_search_service.py:525`, also fed by `active_raw`) | yes: see [§ What changes when a read moves](#what-changes-when-a-read-moves) | 4 adapter mixins, 1 port file, 3 service mixins | next |
 | 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, the Askesis step read, and the PathStep backend's `get_cited_resources` with both its consumers (Askesis and `PsService.get_cited_resources`). `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 6 direct `from_dict` sites | yes, same kind | about 8 backends, 9 services | open |
 | 4 | **The rich context holds models.** `UserContextQueryExecutor` builds each `entities_rich` entity as its model; readers move from `entity["x"]` to `entity.x`. The `ku` list is built in Python and can hold a uid-only item, which the stage settles first (see Constraints) | the last conversion | readers see enums and dates, not strings | about 24 files | open |
@@ -66,7 +67,8 @@ it in.
 
 ### Why stage 1 comes first
 
-The 69 deletions change no behaviour, and mypy proves 53 of them today. Doing them first cuts the
+66 of the 69 deletions change no behaviour, and mypy proves 53 of the 69 today; the other 3 answer
+a missing uid as not-found ([§ Stage 1's census](#stage-1s-census)). Doing them first cuts the
 worklist from 97 to 28 before any read changes, and it isolates the test-fake rewrite in a pull
 request where a failure can only mean a fake was wrong. It also means no later stage starts with a
 converter call that is known to do nothing.
@@ -189,7 +191,7 @@ declaration of it, so no caller is owed.
 | | First estimate (`80e53d7c9`) | Measured (`83c5ed722`) |
 |---|---|---|
 | Converter call sites | about 103 | **97** (census by AST) |
-| Handed a finished model (no-op) | 53 proven, about 50 unknown | **69**: 53 by mypy, 16 by reading the source |
+| Handed a finished model (no-op) | 53 proven, about 50 unknown | **69**: 53 by mypy, 16 by reading the source; 3 of them a model or `None` ([§ Stage 1's census](#stage-1s-census)) |
 | Handed a property map | 6 seen live | **27** (12 by mypy, 15 by reading), 15 of them seen live |
 | Handed a DTO | 0 seen | **1** (`user/user_context_service.py:555`, fed by the task generator) |
 | Live probe coverage | GET routes, 11 seeds, 630 events | **whole integration tier**: 5,556 tests, 4,474 converter events, POST flows included |
@@ -207,7 +209,9 @@ Unchanged between the two: 32 `*_dto.py` files, 4,222 lines; six direct `XDTO.fr
 
 Two limits. 47 of the 97 call sites are reached by no integration test (all six in
 `habits/habits_planning_service.py`, for example). For the 35 no-op sites among them (32 proven by
-mypy) that does not matter. For the 12 property-map sites it does (see Constraints).
+mypy) that does not matter; two of the 35 are among the three that read `None` for a missing uid,
+and each of the three has a unit test for that path. For the 12 property-map sites it does (see
+Constraints).
 
 ### The backend already returns models
 
@@ -377,6 +381,22 @@ Measured on `main` at `096d7c51c`, and corrections to the figures above.
   (`Task.from_dto(TaskDTO(priority=Priority.HIGH.value, ...))`), a model no read builds; the dict
   round trip in the fake had turned them back into enums. Each now holds the enum, as the DTO's
   own annotation says. No assertion changed outside the converter's own tests.
+- **Three of the 69 were handed a model or `None`.** `choices/choices_learning_service.py:262`
+  (`track_choice_learning_outcomes`), `events/events_search_service.py:252` (`get_conflicting`) and
+  `events/events_habit_integration_service.py:413` (`miss_habit_event`) read `backend.get`, which
+  answers `Ok(None)` for a uid that does not exist (`adapters/persistence/neo4j/_crud_mixin.py:343`).
+  There the converter refused `None` with a `TypeError`: it reached the caller of the two
+  undecorated methods, and `get_conflicting`'s `@with_error_handling` answered it as a database
+  failure. Mike ruled the answer: each now returns `Errors.not_found` for a missing entity. The
+  three are staged with no door (`get_conflicting` and `miss_habit_event` are in `PLANNED_METHODS`;
+  `track_choice_learning_outcomes` is called only through the `ChoicesService` delegation). In
+  `miss_habit_event` the `None` is the re-read after the guarded write, which fails on a missing
+  uid itself, so it is reached only when the event is deleted between the two statements. A unit
+  test for each `None` path fails on the pre-guard code (two `TypeError`s, one database-category
+  failure) and passes with the guard. No other site among the 69 has the converter standing
+  between an `Optional` and the next line: every other single-entity feed is `get_or_fail`, a
+  guarded `get`, `update` / `create` (both fail on a missing uid), a guarded write's entity, or a
+  list.
 - **The grep for test callers** (`to_domain_model\|dto_from_dict`) also matches three files that
   call `dto_from_dict` and no converter (`test_search_visibility_scoping.py`,
   `test_ku_three_tier.py`, `test_dto_from_dict_embedding_filter.py`).

@@ -34,9 +34,8 @@ from core.services.mixins.link_edge_guard import HABIT_FAR_END, admit_far_ends_f
 from core.services.user import UserContext
 from core.services.user.rich_context import rich_entity_to_model
 from core.services.whole_set_read import find_all_by
-from core.utils.dto_converters import to_domain_model
 from core.utils.logging import get_logger
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import Errors, Result
 from core.utils.timestamp_helpers import parse_date_value, today_in
 from core.utils.zone_context import current_zone
 
@@ -410,7 +409,9 @@ class EventsHabitIntegrationService:
         if updated_result.is_error:
             return Result.fail(updated_result)
 
-        updated_event = to_domain_model(updated_result.value, EventDTO, Event)
+        updated_event = updated_result.value
+        if updated_event is None:
+            return Result.fail(Errors.not_found("Event", event_uid))
         return Result.ok(updated_event)
 
     # ========================================================================

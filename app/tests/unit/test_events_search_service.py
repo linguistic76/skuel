@@ -20,7 +20,7 @@ from core.models.event.event import Event
 from core.models.event.event_dto import EventDTO
 from core.services.events.events_search_service import EventsSearchService
 from core.services.user import UserContext
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import ErrorCategory, Errors, Result
 
 # ============================================================================
 # FIXTURES
@@ -260,7 +260,7 @@ async def test_get_conflicting_detects_overlap(search_service, mock_backend, sam
         created_at=datetime.now(),
     )
 
-    mock_backend.get.return_value = Result.ok(target.to_dto().to_dict())
+    mock_backend.get.return_value = Result.ok(target)
     mock_backend.get_events_on_date.return_value = Result.ok([overlapper.to_dict()])
 
     result = await search_service.get_conflicting("event:1")
@@ -284,13 +284,26 @@ async def test_get_conflicting_no_overlap(search_service, mock_backend, sample_e
         created_at=datetime.now(),
     )
 
-    mock_backend.get.return_value = Result.ok(target.to_dto().to_dict())
+    mock_backend.get.return_value = Result.ok(target)
     mock_backend.get_events_on_date.return_value = Result.ok([non_overlapper.to_dict()])
 
     result = await search_service.get_conflicting("event:1")
 
     assert result.is_ok
     assert result.value == []
+
+
+@pytest.mark.asyncio
+async def test_get_conflicting_answers_a_missing_event_as_not_found(search_service, mock_backend):
+    """The backend answers ``None`` for a uid that names no event; the method answers
+    not-found and reads no day."""
+    mock_backend.get.return_value = Result.ok(None)
+
+    result = await search_service.get_conflicting("event:missing")
+
+    assert result.is_error
+    assert result.expect_error().category == ErrorCategory.NOT_FOUND
+    mock_backend.get_events_on_date.assert_not_called()
 
 
 # ============================================================================

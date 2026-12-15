@@ -10,14 +10,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from core.models.choice.choice import Choice
-from core.models.choice.choice_dto import ChoiceDTO
 from core.models.enums import Domain, Priority
 from core.models.pathways.path_step import PathStep
 from core.services.base_service import BaseService
 from core.services.choices.choices_domain_config import CHOICES_DOMAIN_CONFIG
 from core.services.infrastructure import LearningAlignmentBridge
 from core.utils.logging import get_logger
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
     from core.models.pathways.lp_position import LpPosition
@@ -259,7 +258,9 @@ class ChoicesLearningService(BaseService["ChoicesOperations", Choice]):
         if choice_result.is_error:
             return Result.fail(choice_result)
 
-        choice = self._to_domain_model(choice_result.value, ChoiceDTO, Choice)
+        choice = choice_result.value
+        if choice is None:
+            return Result.fail(Errors.not_found("Choice", choice_uid))
 
         # Use typed local variables for calculations
         learning_impact_score: float = 0.0
