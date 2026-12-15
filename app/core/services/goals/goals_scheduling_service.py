@@ -41,7 +41,6 @@ from typing import TYPE_CHECKING, Any
 from core.models.enums import EntityStatus, Priority
 from core.models.enums.goal_enums import GoalTimeframe, GoalType
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.goal.goal_request import GoalCreateRequest
 from core.models.type_hints import UserUID
 from core.ports.domain_protocols import GoalsOperations
@@ -49,7 +48,6 @@ from core.services.base_service import BaseService
 from core.services.goals.goals_domain_config import GOALS_DOMAIN_CONFIG
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
-from core.utils.dto_converters import to_domain_model
 from core.utils.result_simplified import Errors, Result
 from core.utils.sort_functions import make_dict_value_getter
 from core.utils.timestamp_helpers import day_of, today_in
@@ -180,9 +178,6 @@ class GoalsSchedulingService(BaseService[GoalsOperations, Goal]):
     - Suggests realistic target dates based on user history
     - Adjusts dates based on actual progress velocity
     - Sequences goals for optimal achievement
-
-    SKUEL Architecture:
-    - Uses BaseService for DTO conversion
     """
 
     _config = GOALS_DOMAIN_CONFIG
@@ -612,7 +607,7 @@ class GoalsSchedulingService(BaseService[GoalsOperations, Goal]):
         if not goal_result.value:
             return Result.fail(Errors.not_found(resource="Goal", identifier=goal_uid))
 
-        goal = to_domain_model(goal_result.value, GoalDTO, Goal)
+        goal = goal_result.value
 
         # Calculate velocity
         current_progress = goal.progress_percentage
@@ -832,7 +827,7 @@ class GoalsSchedulingService(BaseService[GoalsOperations, Goal]):
         for uid in goal_uids:
             result = await self.backend.get_goal(uid)
             if result.is_ok and result.value:
-                goals_dict[uid] = to_domain_model(result.value, GoalDTO, Goal)
+                goals_dict[uid] = result.value
 
         if not goals_dict:
             return Result.fail(Errors.not_found(resource="Goals", identifier=str(goal_uids)))

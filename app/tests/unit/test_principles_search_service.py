@@ -279,12 +279,12 @@ async def test_get_related_principles_skips_category_fallback_when_category_is_n
     """A principle with no category must not send None into the category query.
 
     ``Principle.category`` is ``principle_category.value`` falling back to
-    ``domain.value``. None is reachable through the production path: the row
-    below is what a Cypher map projection yields for a node missing both
-    properties, and ``PrincipleDTO.from_dict`` propagates the explicit null
-    rather than substituting the field default. Cypher's ``= null`` then
-    matches zero rows silently, so the old behaviour was an empty result by
-    accident; this asserts it is one on purpose.
+    ``domain.value``. A model built with neither holds None: below, the row's
+    explicit nulls read through ``from_dict``/``from_dto``. The backend's read
+    yields no such model (its mapper reads an absent or null ``domain`` as the
+    field default), so this holds the guard for a model from any other source.
+    Cypher's ``= null`` matches zero rows silently, so without the guard the
+    answer would be an empty result by accident; this asserts it is one on purpose.
     """
     row = {
         "uid": "p:bare",
@@ -294,12 +294,12 @@ async def test_get_related_principles_skips_category_fallback_when_category_is_n
         "domain": None,
         "principle_category": None,
     }
-    # Precondition this test exists for — asserted through the same
-    # from_dict/from_dto pair the service uses, not by poking the DTO.
-    assert Principle.from_dto(PrincipleDTO.from_dict(row)).category is None
+    bare = Principle.from_dto(PrincipleDTO.from_dict(row))
+    # Precondition this test exists for: the model holds no category.
+    assert bare.category is None
 
     mock_backend.get_related_principles_by_traversal.return_value = Result.ok([])
-    mock_backend.get.return_value = Result.ok(row)
+    mock_backend.get.return_value = Result.ok(bare)
 
     result = await search_service.get_related_principles("p:bare")
 

@@ -53,7 +53,7 @@ class LearningAlignmentBridge[T]:
     ```
 
     SKUEL Architecture:
-    - Uses BaseService for DTO conversion
+    - Reads the backend's models as they are
     - Leverages LpPosition for alignment assessment
     - Reads and assesses only; creation goes through each domain's core
       primitive (module docstring)
@@ -75,7 +75,7 @@ class LearningAlignmentBridge[T]:
         Initialize learning alignment helper with service-specific configuration.
 
         Args:
-            service: The learning service (provides backend, BaseService helpers).
+            service: The learning service (provides its name and dto/model classes).
             backend_get: Backend method to fetch a single entity by UID.
             backend_get_user: Backend method to fetch all entities for a user.
             domain: Domain enum for categorization (e.g., Domain.GOALS).
@@ -120,11 +120,10 @@ class LearningAlignmentBridge[T]:
 
         Handles the complete learning support filtering flow:
         1. Get user's entities from backend
-        2. Convert to domain models
-        3. Calculate learning score for each entity
-        4. Filter by minimum learning score threshold (0.3)
-        5. Sort by learning relevance
-        6. Return filtered list
+        2. Calculate learning score for each entity
+        3. Filter by minimum learning score threshold (0.3)
+        4. Sort by learning relevance
+        5. Return filtered list
 
         This single implementation replaces identical code in:
         - GoalsLearningService.get_learning_supporting_goals()
@@ -152,13 +151,9 @@ class LearningAlignmentBridge[T]:
         entities_result = await self._backend_get_user(user_uid)
         if entities_result.is_error:
             return entities_result
+        entities = entities_result.value
 
-        # Step 2: Convert to domain models using BaseService helper
-        entities = self.service._to_domain_models(
-            entities_result.value, self.dto_class, self.model_class
-        )
-
-        # Step 3: Filter by learning alignment
+        # Step 2: Filter by learning alignment
         learning_supporting = []
 
         for entity in entities:
@@ -168,7 +163,7 @@ class LearningAlignmentBridge[T]:
             if learning_score > 0.3:
                 learning_supporting.append(entity)
 
-        # Step 4: Sort by learning relevance
+        # Step 3: Sort by learning relevance
         # Use knowledge count as primary sort key
         def _knowledge_count(entity: T) -> int:
             """Get linked knowledge count for sorting."""
@@ -318,11 +313,10 @@ class LearningAlignmentBridge[T]:
 
         Handles the complete learning alignment assessment flow:
         1. Get entity from backend
-        2. Convert to domain model
-        3. Assess alignment via learning position
-        4. Build structured assessment dict
-        5. Generate recommendations based on alignment score
-        6. Return assessment
+        2. Assess alignment via learning position
+        3. Build structured assessment dict
+        4. Generate recommendations based on alignment score
+        5. Return assessment
 
         This single implementation replaces identical code in:
         - GoalsLearningService.assess_goal_learning_alignment()
@@ -356,17 +350,14 @@ class LearningAlignmentBridge[T]:
                 Errors.not_found(resource=self.model_class.__name__, identifier=entity_uid)
             )
 
-        # Step 2: Convert to domain model
-        entity = self.service._to_domain_model(
-            entity_result.value, self.dto_class, self.model_class
-        )
+        entity = entity_result.value
 
-        # Step 3: Get entity details for assessment
+        # Step 2: Get entity details for assessment
         entity_title = getattr(entity, "title", "") or getattr(entity, "name", "")
         entity_desc = getattr(entity, "description", None) or entity_title
         entity_domain_value = str(getattr(entity, "domain", self.domain).value)
 
-        # Step 4: Assess learning alignment
+        # Step 3: Assess learning alignment
         try:
             alignment = learning_position.assess_goal_alignment(entity_desc, entity_domain_value)
         except AttributeError, KeyError:
@@ -379,7 +370,7 @@ class LearningAlignmentBridge[T]:
                 "prerequisite_steps": [],
             }
 
-        # Step 5: Build assessment dict
+        # Step 4: Build assessment dict
         assessment = {
             f"{self.entity_name}_uid": entity_uid,
             f"{self.entity_name}_title": entity_title,
@@ -393,7 +384,7 @@ class LearningAlignmentBridge[T]:
             "recommendations": [],
         }
 
-        # Step 6: Identify learning milestones
+        # Step 5: Identify learning milestones
         for path in learning_position.active_paths:
             if path.uid in assessment["supporting_learning_paths"]:
                 current_step = learning_position.current_steps.get(path.uid)
@@ -411,7 +402,7 @@ class LearningAlignmentBridge[T]:
                         }
                     )
 
-        # Step 7: Generate recommendations
+        # Step 6: Generate recommendations
         support_score = assessment["learning_path_support_score"]
         if support_score > 0.7:
             assessment["recommendations"].append(
@@ -431,7 +422,7 @@ class LearningAlignmentBridge[T]:
                 f"Consider connecting {self.entity_name} to active learning paths for better support"
             )
 
-        # Step 8: Merge embodiment data if scorer provided
+        # Step 7: Merge embodiment data if scorer provided
         if self._embodiment_scorer:
             embodiment_data = self._embodiment_scorer(entity, learning_position)
             assessment.update(embodiment_data)

@@ -105,17 +105,11 @@ is the service itself at every read.
 ### Helpers
 
 ```python
-def _to_domain_model[MT](
-    self,
-    dto_or_dict: Any,  # boundary: model, DTO or dict
-    dto_class: type,
-    model_class: type[MT],
-) -> MT: ...
-
 async def _publish_event(self, event: Any) -> None: ...  # boundary: any BaseEvent subclass
 ```
 
 `_fetch_entity_or_fail(uid)` returns the entity in a `Result`, or a failed `Result` to propagate.
+The entity is the backend's model, read by the mapper, so it needs no conversion.
 
 ### Templates
 

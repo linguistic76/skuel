@@ -487,7 +487,7 @@ class EventsHabitIntegrationService:
             if result.is_error:
                 return Result.fail(result)
 
-            events.append(to_domain_model(result.value, EventDTO, Event))
+            events.append(result.value)
             current_date += timedelta(days=interval_days)
 
         self.logger.info(f"Created {len(events)} recurring events for habit {habit_uid}")

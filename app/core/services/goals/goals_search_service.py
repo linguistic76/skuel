@@ -19,7 +19,6 @@ This service follows the SearchService pattern documented in:
 
 from core.models.enums import EntityStatus
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.search.scoring import score_goal
 from core.ports.domain_protocols import GoalsOperations
 from core.services.base_service import BaseService
@@ -101,7 +100,7 @@ class GoalsSearchService(BaseService[GoalsOperations, Goal]):
         if result.is_error:
             return result
 
-        goals = self._to_domain_models(result.value, GoalDTO, Goal)
+        goals = result.value
         scored = [(goal, score_goal(goal, user_context).total) for goal in goals]
         scored.sort(key=get_result_score, reverse=True)
         prioritized = [goal for goal, _ in scored[:limit]]

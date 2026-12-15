@@ -33,7 +33,6 @@ from core.models.enums import EntityStatus, EventType
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
 from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
 from core.models.event.event_request import EventCreateRequest
 from core.models.event.event_update_intent import EventUpdateIntent
 from core.models.goal.goal_contribution import moves_contribution_class
@@ -262,8 +261,8 @@ class EventsCoreService(
         # Unpack tuple: backend.list() returns (events, total_count)
         events_data, _ = result.value
 
-        # Use BaseService helper for batch DTO conversion
-        events = self._to_domain_models(events_data, EventDTO, Event)
+        # A copy, so the sort below leaves the backend's list as it was
+        events = list(events_data)
 
         # Sort if requested
         if order_by and events:

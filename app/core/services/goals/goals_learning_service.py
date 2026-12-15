@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, Any
 
 from core.models.enums import Domain
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.pathways.lp_position import LpPosition
 from core.models.type_hints import EntityUID, UserUID
 from core.ports.domain_protocols import GoalsOperations
@@ -25,7 +24,6 @@ from core.services.goals_types import GoalLearningProgress, PathProgressData
 from core.services.infrastructure import LearningAlignmentBridge
 from core.services.user import UserContext
 from core.services.whole_set_read import find_all_by
-from core.utils.dto_converters import to_domain_model
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
@@ -164,7 +162,7 @@ class GoalsLearningService(BaseService[GoalsOperations, Goal]):
         if goal_result.is_error:
             return Result.fail(goal_result)
 
-        goal = to_domain_model(goal_result.value, GoalDTO, Goal)
+        goal = goal_result.value
 
         # Mutable accumulation variables
         supporting_paths_list: list[PathProgressData] = []
@@ -247,11 +245,7 @@ class GoalsLearningService(BaseService[GoalsOperations, Goal]):
         if goals_result.is_error:
             return goals_result
 
-        # Convert to Goal domain models
-        goals = []
-        for goal_data in goals_result.value:
-            goal = to_domain_model(goal_data, GoalDTO, Goal)
-            goals.append(goal)
+        goals = goals_result.value
 
         # GRAPH-NATIVE: every goal's supporting habits in one read
         needing_habits = []
@@ -289,11 +283,7 @@ class GoalsLearningService(BaseService[GoalsOperations, Goal]):
         if goals_result.is_error:
             return goals_result
 
-        # Convert to Goal domain models
-        goals = []
-        for goal_data in goals_result.value:
-            goal = to_domain_model(goal_data, GoalDTO, Goal)
-            goals.append(goal)
+        goals = goals_result.value
 
         # GRAPH-NATIVE: every goal's required knowledge in one read
         blocked_goals = []

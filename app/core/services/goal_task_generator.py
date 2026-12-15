@@ -14,14 +14,12 @@ from typing import TYPE_CHECKING
 
 from core.models.enums import EntityStatus, Priority, RecurrencePattern
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.relationship_names import RelationshipName
 from core.models.task.task import Task, get_task_urgency
 from core.models.task.task_dto import TaskDTO
 from core.services.goals.goal_relationships import GoalRelationships
 
 # Import protocol interfaces
-from core.utils.dto_converters import to_domain_model
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
 from core.utils.timestamp_helpers import today_in
@@ -125,7 +123,7 @@ class GoalTaskGenerator:
         if goal_result.is_error:
             return Result.fail(goal_result)
 
-        goal = to_domain_model(goal_result.value, GoalDTO, Goal)
+        goal = goal_result.value
 
         # GRAPH-NATIVE: Fetch goal relationships from graph
         rels = await GoalRelationships.fetch(goal_uid, self.relationships)

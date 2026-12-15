@@ -61,7 +61,7 @@ def sample_goals() -> list[Goal]:
                 title="Ship v1",
                 domain=Domain.TECH,
                 status=EntityStatus.ACTIVE,
-                priority=Priority.HIGH.value,
+                priority=Priority.HIGH,
                 timeframe=GoalTimeframe.QUARTERLY,
                 target_date=date.today() + timedelta(days=30),
                 progress_percentage=25.0,
@@ -75,7 +75,7 @@ def sample_goals() -> list[Goal]:
                 title="Run marathon",
                 domain=Domain.HEALTH,
                 status=EntityStatus.ACTIVE,
-                priority=Priority.MEDIUM.value,
+                priority=Priority.MEDIUM,
                 timeframe=GoalTimeframe.YEARLY,
                 target_date=date.today() + timedelta(days=180),
                 progress_percentage=10.0,
@@ -231,7 +231,7 @@ async def test_get_prioritized_sorts_by_score(
 ):
     """get_prioritized queries active goals and sorts via score_goal."""
     active = [g for g in sample_goals if g.status == EntityStatus.ACTIVE]
-    mock_backend.find_by.return_value = Result.ok([g.to_dto().to_dict() for g in active])
+    mock_backend.find_by.return_value = Result.ok(active)
 
     result = await search_service.get_prioritized(user_context, limit=5)
 

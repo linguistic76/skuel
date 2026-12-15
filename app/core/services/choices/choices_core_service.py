@@ -22,7 +22,6 @@ from core.events.choice_events import (
 from core.events.embedding_publisher import publish_embedding_requested
 from core.events.knowledge_credit_publisher import KnowledgeCreditSource, publish_knowledge_credit
 from core.models.choice.choice import Choice, outcome_quality
-from core.models.choice.choice_dto import ChoiceDTO
 from core.models.choice.choice_option import ChoiceOption
 from core.models.choice.choice_update_intent import ChoiceUpdateIntent
 from core.models.enums.choice_enums import ChoiceType
@@ -486,7 +485,7 @@ class ChoicesCoreService(
         if result.is_error:
             return result
 
-        choices = self._to_domain_models(result.value, ChoiceDTO, Choice)
+        choices = result.value
         return Result.ok(choices)
 
     @with_error_handling("update_choice", error_type="database", uid_param="choice_uid")
@@ -830,8 +829,7 @@ class ChoicesCoreService(
         if result.is_error:
             return result
 
-        # Convert to domain models
-        choices = self._to_domain_models(result.value, ChoiceDTO, Choice)
+        choices = result.value
 
         # Service-layer filtering: sorting
         if order_by:

@@ -205,7 +205,7 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
         if result.is_error:
             return Result.fail(result)
 
-        habits = self._to_domain_models(result.value, HabitDTO, Habit)
+        habits = result.value
 
         # Filter to active habits upcoming within window
         upcoming = []
@@ -261,7 +261,7 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
         if result.is_error:
             return Result.fail(result)
 
-        habits = self._to_domain_models(result.value, HabitDTO, Habit)
+        habits = result.value
 
         # Filter to active overdue habits
         overdue = []
@@ -319,7 +319,7 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
         if result.is_error:
             return result
 
-        habits = self._to_domain_models(result.value, HabitDTO, Habit)
+        habits = result.value
 
         self.logger.debug(f"Found {len(habits)} {frequency_value} habits")
         return Result.ok(habits)
@@ -352,7 +352,7 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
         if result.is_error:
             return Result.fail(result)
 
-        habits = self._to_domain_models(result.value, HabitDTO, Habit)
+        habits = result.value
 
         # Filter to active habits needing attention (include_paused=True to check paused habits too)
         needing_attention = []
@@ -402,7 +402,7 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
         if result.is_error:
             return result
 
-        read = self._to_domain_models(result.value, HabitDTO, Habit)
+        read = result.value
         readings_result = await adherence_readings(self.backend, read)
         if readings_result.is_error:
             return Result.fail(readings_result)
@@ -469,7 +469,7 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
         if result.is_error:
             return Result.fail(result)
 
-        habits = self._to_domain_models(result.value, HabitDTO, Habit)
+        habits = result.value
         today = today_in(current_zone())
 
         # Filter to active habits not completed today

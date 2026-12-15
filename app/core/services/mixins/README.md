@@ -65,16 +65,16 @@ Service Layer (Depends on Foundation):
 ## Mixin Catalog
 
 ### 1. ConversionHelpersMixin
-**Responsibility:** DTO ↔ Domain model conversion and result handling
+**Responsibility:** Reading a node's property map as a domain model, and validation
 
 **Dependencies:** None (foundational)
 
 **Key Methods:**
-- `_to_domain_model(data, dto_class, model_class)` - Backend data → Domain model
-- `_to_domain_models(data_list, dto_class, model_class)` - Bulk backend data → Domain models
+- `_to_domain_model(data, dto_class, model_class)` - A node's property map → Domain model
+- `_to_domain_models(data_list, dto_class, model_class)` - Property maps → Domain models
 - `_validate_required_user_uid(user_uid, operation)` - `Result.fail` when `user_uid` is missing
 
-It reads no attribute of the composing class: each call is given the DTO and model classes.
+It reads no attribute of the composing class: each call is given the DTO and model classes. A backend read that answers the model (`get`, `find_by`, `list`, `update`, ...) needs neither method; mypy refuses a model passed to one.
 
 **Used By:** SearchOperationsMixin, TimeQueryMixin, HierarchyReadMixin (outside BaseService), and services converting their own reads
 
@@ -357,7 +357,7 @@ MyFeature Mixin
 Brief description of what this mixin provides.
 
 REQUIRES (Mixin Dependencies):
-    - ConversionHelpersMixin: Uses _to_domain_models() for result conversion
+    - ConversionHelpersMixin: Uses _to_domain_models() to read property maps
     - CrudOperationsMixin: Uses get() for entity retrieval
 
 PROVIDES (Methods for Routes/Services):
@@ -373,9 +373,11 @@ from __future__ import annotations
 
 import builtins
 from abc import abstractmethod
-from typing import TYPE_CHECKING, Any
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from core.models.protocols import DomainModelProtocol, DTOProtocol
+from core.models.type_hints import Neo4jProperties
 from core.ports import BackendOperations
 from core.utils.result_simplified import Result
 
@@ -390,7 +392,7 @@ class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
     Required attributes from composing class:
         backend: B - Backend implementation
         logger: FilteringBoundLogger - For logging
-        _to_domain_models: Conversion method (from ConversionHelpersMixin)
+        _to_domain_models: Property-map reader (from ConversionHelpersMixin)
         get: Get method (from CrudOperationsMixin)
     """
 
@@ -402,8 +404,7 @@ class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
     @abstractmethod
     def _to_domain_models(
         self,
-        # boundary: mirrors ConversionHelpersMixin._to_domain_models — a row is a dict, a DTO or an object with a __dict__
-        data_list: builtins.list[Any],
+        data_list: Sequence[Neo4jProperties],
         dto_class: type[DTOProtocol],
         model_class: type[T],
     ) -> builtins.list[T]:

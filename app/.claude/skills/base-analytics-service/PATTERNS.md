@@ -85,7 +85,7 @@ async def get_goal_progress_dashboard(
         return analysis_result
 
     analysis = analysis_result.value
-    goal = self._to_domain_model(analysis["entity"], GoalDTO, Goal)
+    goal = analysis["entity"]  # the backend's Goal, read by the mapper
     context: GoalCrossContext = analysis["context"]
     metrics = analysis["metrics"]
 

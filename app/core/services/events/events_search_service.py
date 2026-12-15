@@ -133,7 +133,7 @@ class EventsSearchService(BaseService["EventsOperations", Event]):
         if result.is_error:
             return result
 
-        all_events = self._to_domain_models(result.value, EventDTO, Event)
+        all_events = result.value
 
         active_events = [
             e

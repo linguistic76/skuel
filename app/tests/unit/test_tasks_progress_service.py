@@ -10,6 +10,7 @@ scheduling is a ``TaskCompleted`` subscriber
 (``tests/unit/services/tasks/test_task_dependency_scheduling.py``).
 """
 
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
@@ -36,18 +37,18 @@ def mock_backend() -> Any:
     """Create a mock tasks backend."""
     backend = Mock()
 
-    # Default task data for get_task - None means not found
-    default_task_dict = {
-        "uid": "task:123",
-        "user_uid": "user_123",
-        "title": "Test Task",
-        "status": EntityStatus.ACTIVE.value,
-        "priority": Priority.MEDIUM.value,
-        "due_date": None,  # No due date by default
-        "created_at": datetime.now(),
-    }
+    # The task ``get`` answers by default, with no due date
+    default_task = Task(
+        uid="task:123",
+        user_uid="user_123",
+        title="Test Task",
+        status=EntityStatus.ACTIVE,
+        priority=Priority.MEDIUM,
+        due_date=None,
+        created_at=datetime.now(),
+    )
 
-    backend.get = AsyncMock(return_value=Result.ok(default_task_dict))
+    backend.get = AsyncMock(return_value=Result.ok(default_task))
     backend.update = AsyncMock()
     # The completion doors write through the ADR-087 primitive, answered here from
     # whatever ``get``/``update`` are currently configured to return (see the helper).
@@ -82,8 +83,8 @@ def sample_task() -> Task:
             uid="task:123",
             user_uid="user_demo",
             title="Test Task",
-            priority=Priority.HIGH.value,
-            status=EntityStatus.ACTIVE.value,
+            priority=Priority.HIGH,
+            status=EntityStatus.ACTIVE,
             goal_progress_contribution=0.2,
             completion_updates_goal=True,
             knowledge_mastery_check=True,
@@ -100,8 +101,8 @@ def blocked_task() -> Task:
             uid="task:blocked",
             user_uid="user_demo",
             title="Blocked Task",
-            priority=Priority.MEDIUM.value,
-            status=EntityStatus.DRAFT.value,
+            priority=Priority.MEDIUM,
+            status=EntityStatus.DRAFT,
             created_at=datetime.now(),
         )
     )
@@ -151,12 +152,12 @@ async def test_check_prerequisites_met(progress_service, mock_backend, sample_ta
             uid="task:simple",
             user_uid="user_demo",
             title="Simple Task",
-            priority=Priority.MEDIUM.value,
-            status=EntityStatus.DRAFT.value,
+            priority=Priority.MEDIUM,
+            status=EntityStatus.DRAFT,
             created_at=datetime.now(),
         )
     )
-    mock_backend.get.return_value = Result.ok(simple_task.to_dto().to_dict())
+    mock_backend.get.return_value = Result.ok(simple_task)
 
     # Execute
     result = await progress_service.check_prerequisites("task:simple", user_context)
@@ -175,7 +176,7 @@ async def test_check_prerequisites_missing_knowledge(
 ):
     """Test prerequisite check when knowledge prerequisites are missing."""
     # Setup
-    mock_backend.get.return_value = Result.ok(blocked_task.to_dto().to_dict())
+    mock_backend.get.return_value = Result.ok(blocked_task)
 
     # Mock prerequisite knowledge relationships (user doesn't have ku.python.async)
     async def mock_get_related(uid, rel_type, direction, include_withheld=False):
@@ -201,7 +202,7 @@ async def test_a_withheld_prerequisite_blocks_and_is_not_named(
 ):
     """Readiness is decided from every prerequisite edge; only the prerequisites the
     owner may be shown are named."""
-    mock_backend.get.return_value = Result.ok(blocked_task.to_dto().to_dict())
+    mock_backend.get.return_value = Result.ok(blocked_task)
 
     async def mock_get_related(uid, rel_type, direction, include_withheld=False):
         if rel_type == "REQUIRES_KNOWLEDGE":
@@ -223,7 +224,7 @@ async def test_a_withheld_prerequisite_blocks_and_is_not_named(
 async def test_a_failed_prerequisite_read_is_not_reported_as_ready(
     progress_service, mock_backend, blocked_task, user_context
 ):
-    mock_backend.get.return_value = Result.ok(blocked_task.to_dto().to_dict())
+    mock_backend.get.return_value = Result.ok(blocked_task)
     mock_backend.get_related_uids = AsyncMock(
         return_value=Result.fail(Errors.database(operation="get_related_uids", message="down"))
     )
@@ -239,7 +240,7 @@ async def test_check_prerequisites_incomplete_tasks(
 ):
     """Test prerequisite check when task prerequisites are incomplete."""
     # Setup
-    mock_backend.get.return_value = Result.ok(blocked_task.to_dto().to_dict())
+    mock_backend.get.return_value = Result.ok(blocked_task)
 
     # Mock prerequisite task relationships (user hasn't completed task:123)
     async def mock_get_related(uid, rel_type, direction, include_withheld=False):
@@ -273,12 +274,12 @@ async def test_unblock_task_if_ready_success(progress_service, mock_backend):
             uid="task:ready",
             user_uid="user_demo",
             title="Ready Task",
-            priority=Priority.HIGH.value,
-            status=EntityStatus.DRAFT.value,
+            priority=Priority.HIGH,
+            status=EntityStatus.DRAFT,
             created_at=datetime.now(),
         )
     )
-    mock_backend.get.return_value = Result.ok(ready_task.to_dto().to_dict())
+    mock_backend.get.return_value = Result.ok(ready_task)
 
     # Mock successful prerequisite check
     with patch.object(
@@ -289,9 +290,8 @@ async def test_unblock_task_if_ready_success(progress_service, mock_backend):
         ),
     ):
         # Setup unblocked task
-        unblocked_dto = ready_task.to_dto()
-        unblocked_dto.status = EntityStatus.SCHEDULED
-        mock_backend.update.return_value = Result.ok(unblocked_dto.to_dict())
+        unblocked_task = replace(ready_task, status=EntityStatus.SCHEDULED)
+        mock_backend.update.return_value = Result.ok(unblocked_task)
 
         # Create mock context
         context = UserContext(
@@ -326,14 +326,14 @@ async def test_unblock_refuses_to_resurrect_a_finished_task(progress_service, mo
             uid="task:finished",
             user_uid="user_demo",
             title="Finished Task",
-            priority=Priority.HIGH.value,
-            status=EntityStatus.COMPLETED.value,
+            priority=Priority.HIGH,
+            status=EntityStatus.COMPLETED,
             completion_date=date(2026, 4, 2),
             created_at=datetime.now(),
         )
     )
-    mock_backend.get.return_value = Result.ok(finished_task.to_dto().to_dict())
-    mock_backend.update.return_value = Result.ok(finished_task.to_dto().to_dict())
+    mock_backend.get.return_value = Result.ok(finished_task)
+    mock_backend.update.return_value = Result.ok(finished_task)
 
     with patch.object(
         progress_service,
@@ -367,7 +367,7 @@ async def test_unblock_refuses_to_resurrect_a_finished_task(progress_service, mo
 async def test_unblock_task_still_blocked(progress_service, mock_backend, blocked_task):
     """Test unblocking when task is still blocked."""
     # Setup
-    mock_backend.get.return_value = Result.ok(blocked_task.to_dto().to_dict())
+    mock_backend.get.return_value = Result.ok(blocked_task)
 
     # Mock failed prerequisite check
     with patch.object(

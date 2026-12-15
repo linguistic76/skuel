@@ -18,10 +18,11 @@ PROVIDES (Methods for Calendar/Scheduling):
 from __future__ import annotations
 
 from abc import abstractmethod
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from core.models.protocols import DomainModelProtocol, DTOProtocol
-from core.models.type_hints import UserUID
+from core.models.type_hints import Neo4jProperties, UserUID
 from core.ports import BackendOperations
 from core.utils.result_simplified import Errors, Result
 
@@ -70,9 +71,12 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
 
     @abstractmethod
     def _to_domain_models(
-        self, data_list: builtins.list[Any], dto_class: type[DTOProtocol], model_class: type[T]
+        self,
+        data_list: Sequence[Neo4jProperties],
+        dto_class: type[DTOProtocol],
+        model_class: type[T],
     ) -> builtins.list[T]:
-        """Conversion method - provided by ConversionHelpersMixin."""
+        """Read property maps as models - provided by ConversionHelpersMixin."""
         ...
 
     @classmethod

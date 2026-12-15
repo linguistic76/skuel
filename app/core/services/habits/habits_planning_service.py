@@ -42,7 +42,6 @@ from core.ports.domain_protocols import HabitsOperations
 from core.services.base_planning_service import BasePlanningService
 from core.services.user.rich_context import get_model_from_rich_context
 from core.utils.decorators import with_error_handling
-from core.utils.dto_converters import to_domain_model
 from core.utils.result_simplified import Errors, Result
 from core.utils.sort_functions import get_priority_score
 from core.utils.timestamp_helpers import day_of, today_in
@@ -152,7 +151,7 @@ class HabitsPlanningService(BasePlanningService[HabitsOperations, Habit]):
                 habit_result = await self.backend.get_habit(habit_uid)
                 if habit_result.is_error or not habit_result.value:
                     continue
-                habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+                habit = habit_result.value
             else:
                 # Extract graph context if available
                 for habit_data in context.entities_rich.get("habits", []):
@@ -232,7 +231,7 @@ class HabitsPlanningService(BasePlanningService[HabitsOperations, Habit]):
                 habit_result = await self.backend.get_habit(habit_uid)
                 if habit_result.is_error or not habit_result.value:
                     continue
-                habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+                habit = habit_result.value
             else:
                 for habit_data in context.entities_rich.get("habits", []):
                     if habit_data.get("entity", {}).get("uid") == habit_uid:
@@ -340,7 +339,7 @@ class HabitsPlanningService(BasePlanningService[HabitsOperations, Habit]):
                 habit_result = await self.backend.get_habit(habit_uid)
                 if habit_result.is_error or not habit_result.value:
                     continue
-                habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+                habit = habit_result.value
             else:
                 for habit_data in context.entities_rich.get("habits", []):
                     if habit_data.get("entity", {}).get("uid") == habit_uid:
@@ -425,7 +424,7 @@ class HabitsPlanningService(BasePlanningService[HabitsOperations, Habit]):
                 habit_result = await self.backend.get_habit(habit_uid)
                 if habit_result.is_error or not habit_result.value:
                     continue
-                habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+                habit = habit_result.value
             else:
                 for habit_data in context.entities_rich.get("habits", []):
                     if habit_data.get("entity", {}).get("uid") == habit_uid:
@@ -508,7 +507,7 @@ class HabitsPlanningService(BasePlanningService[HabitsOperations, Habit]):
                 return Result.fail(habit_result)
             if not habit_result.value:
                 return Result.fail(Errors.not_found(resource="Habit", identifier=habit_uid))
-            habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+            habit = habit_result.value
 
         # Get prerequisite habit UIDs
         prereq_uids = await self._get_related_uids("prerequisite_habits", EntityUID(habit_uid))
@@ -526,7 +525,7 @@ class HabitsPlanningService(BasePlanningService[HabitsOperations, Habit]):
                 prereq_result = await self.backend.get_habit(prereq_uid)
                 if prereq_result.is_error or not prereq_result.value:
                     continue
-                prereq_habit = to_domain_model(prereq_result.value, HabitDTO, Habit)
+                prereq_habit = prereq_result.value
 
             is_established = prereq_streak >= ESTABLISHED_STREAK_THRESHOLD
 

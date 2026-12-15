@@ -3,6 +3,9 @@
 Exercises the shared typed-hierarchy reads through a real ``TasksCoreService`` host
 (so the mixin MRO — HierarchyReadMixin + BaseService/ConversionHelpersMixin — and the
 DomainConfig-sourced dto/model classes are all in play), with a mocked backend.
+
+The fakes answer what the backend answers: ``get`` a model, the three ``*_raw`` reads a
+node's property map (``_stored`` writes one with the mapper's own serializer).
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import to_neo4j_node
 from core.models.task.task import Task
 from core.services.choices.choices_core_service import ChoicesCoreService
 from core.services.events.events_core_service import EventsCoreService
@@ -30,6 +34,11 @@ type _HierarchyCoreService = (
 )
 
 
+def _stored(task: Task) -> dict[str, object]:
+    """The task's node properties, as a write stores them."""
+    return to_neo4j_node(task, Task)
+
+
 @pytest.fixture
 def service() -> TasksCoreService:
     return TasksCoreService(backend=AsyncMock())
@@ -38,7 +47,7 @@ def service() -> TasksCoreService:
 @pytest.mark.asyncio
 async def test_get_subentities_converts_children(service: TasksCoreService) -> None:
     child = Task(uid="task.2", title="Child", user_uid="user_1")
-    service.backend.get_children_raw = AsyncMock(return_value=Result.ok([child]))
+    service.backend.get_children_raw = AsyncMock(return_value=Result.ok([_stored(child)]))
 
     result = await service.get_subentities("task.1", depth=2)
 
@@ -61,7 +70,7 @@ async def test_get_parent_entity_returns_none_when_root(service: TasksCoreServic
 @pytest.mark.asyncio
 async def test_get_parent_entity_converts_parent(service: TasksCoreService) -> None:
     parent = Task(uid="task.1", title="Parent", user_uid="user_1")
-    service.backend.get_parent_raw = AsyncMock(return_value=Result.ok(parent))
+    service.backend.get_parent_raw = AsyncMock(return_value=Result.ok(_stored(parent)))
 
     result = await service.get_parent_entity("task.2")
 
@@ -79,7 +88,11 @@ async def test_get_entity_hierarchy_shape(service: TasksCoreService) -> None:
     service.backend.get = AsyncMock(return_value=Result.ok(current))
     service.backend.get_hierarchy_raw = AsyncMock(
         return_value=Result.ok(
-            {"ancestors": [ancestor], "siblings": [sibling], "children": [child]}
+            {
+                "ancestors": [_stored(ancestor)],
+                "siblings": [_stored(sibling)],
+                "children": [_stored(child)],
+            }
         )
     )
 

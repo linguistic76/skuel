@@ -54,7 +54,6 @@ from core.services.user.rich_context import (
     get_model_from_rich_context,
     rich_graph_uids,
 )
-from core.utils.dto_converters import to_domain_model
 from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, NEO4J_EXCEPTIONS
 from core.utils.result_simplified import ErrorCategory, Errors, Result
 from core.utils.timestamp_helpers import (
@@ -638,7 +637,7 @@ class GoalsProgressService(BaseService[GoalsOperations, Goal]):
             goal_result = await self.backend.get_goal(goal_uid)
             if goal_result.is_error:
                 return Result.fail(goal_result)
-            goal = to_domain_model(goal_result.value, GoalDTO, Goal)
+            goal = goal_result.value
             self.logger.debug(f"Goal {goal_uid} fetched from Neo4j (not in rich context)")
         else:
             self.logger.debug(f"Goal {goal_uid} found in rich context (no Neo4j query needed)")
@@ -1375,7 +1374,7 @@ class GoalsProgressService(BaseService[GoalsOperations, Goal]):
                 return Result.fail(goal_result)
             if goal_result.value is None:
                 continue
-            goal = to_domain_model(goal_result.value, GoalDTO, Goal)
+            goal = goal_result.value
             tally = await read_tally(goal_uid)
             if tally.is_error:
                 return Result.fail(tally)

@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING
 
 from core.models.enums import EntityType, EventType, RecurrencePattern
 from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
 from core.models.type_hints import EntityUID, UserUID
 from core.services.base_service import BaseService
 from core.services.events.events_domain_config import EVENTS_DOMAIN_CONFIG
@@ -219,7 +218,7 @@ class EventsSchedulingService(BaseService["EventsOperations", Event]):
             create_result = await self.core.create(event_model)
             if create_result.is_error:
                 return Result.fail(create_result)
-            created_events.append(self._to_domain_model(create_result.value, EventDTO, Event))
+            created_events.append(create_result.value)
 
         self.logger.info(f"Created {len(created_events)} recurring events")
 

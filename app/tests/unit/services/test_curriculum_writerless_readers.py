@@ -18,6 +18,7 @@ import pytest
 
 from core.models.enums import Domain
 from core.models.enums.learning_enums import LearningLevel
+from core.models.goal.goal import Goal
 from core.models.pathways.learning_path import LearningPath
 from core.models.pathways.lp_position import LpPosition
 from core.models.pathways.path_step import PathStep
@@ -78,12 +79,7 @@ async def test_goal_learning_progress_reports_the_paths_steps() -> None:
     backend = Mock()
     backend.get_goal = AsyncMock(
         return_value=Result.ok(
-            {
-                "uid": "goal_readers_1",
-                "user_uid": _USER,
-                "title": "Finish Python Mastery",
-                "entity_type": "goal",
-            }
+            Goal(uid="goal_readers_1", user_uid=_USER, title="Finish Python Mastery")
         )
     )
     service = GoalsLearningService(backend=backend)

@@ -175,14 +175,14 @@ async def create_task(self, request: TaskCreateRequest,
 ### Pattern 2: Error Propagation
 
 ```python
-async def get_user_tasks(self, user_uid: UserUID) -> Result[list[Task]]:
+async def get_overdue_tasks(self, user_uid: UserUID) -> Result[list[Task]]:
     result = await self.backend.get_user_tasks(user_uid)
     if result.is_error:
         return result  # Propagate - types align
 
-    # Transform success value
-    tasks = [self._to_domain_model(t) for t in result.value]
-    return Result.ok(tasks)
+    # Transform success value (the backend's Tasks, read by the mapper)
+    overdue = [task for task in result.value if task.is_overdue()]
+    return Result.ok(overdue)
 ```
 
 ### Pattern 3: Cross-Type Error Propagation

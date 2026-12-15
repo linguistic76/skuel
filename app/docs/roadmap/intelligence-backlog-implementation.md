@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Intelligence Backlog: Implementation Guide
@@ -132,8 +132,8 @@ derived by the rich build.
    ```
    Add this as a named method on the domain backend (e.g., `GoalsBackend.find_task_for_knowledge()`). Domain-specific Cypher belongs on the backend, not inline in the service.
 
-4. Deserialize the result with `self._context_to_domain_model()` and return as
-   `Result.ok(task_model)`.
+4. Have the backend method read the node as a `Task` with the mapper (`from_neo4j_node`,
+   as `get` does), and return it as `Result.ok(task_model)`.
 
 5. If no linked tasks exist, return `Result.ok(None)` — the caller in
    `UserContextIntelligence` handles the None case.

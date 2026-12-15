@@ -21,7 +21,6 @@ from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.habit_enums import HabitCategory
 from core.models.event.event_dto import EventDTO
 from core.models.habit.habit import Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.services.habit_event_scheduler import (
     EventSchedulingConfig,
     HabitEventScheduler,
@@ -195,13 +194,13 @@ class TestRoutineCursor:
     """
 
     @staticmethod
-    def _scheduler(habits: dict[str, HabitDTO]) -> HabitEventScheduler:
+    def _scheduler(habits: dict[str, Habit]) -> HabitEventScheduler:
         instance = HabitEventScheduler.__new__(HabitEventScheduler)
         instance.config = EventSchedulingConfig()
         instance.logger = get_logger("test.habit_event_scheduler")
         backend = Mock()
 
-        async def get_habit(uid: str) -> Result[HabitDTO]:
+        async def get_habit(uid: str) -> Result[Habit]:
             return Result.ok(habits[uid])
 
         backend.get_habit = get_habit
@@ -209,16 +208,16 @@ class TestRoutineCursor:
         return instance
 
     @staticmethod
-    def _dto(uid: str, title: str, duration_minutes: int) -> HabitDTO:
-        return HabitDTO(uid=uid, user_uid="u", title=title, duration_minutes=duration_minutes)
+    def _habit(uid: str, title: str, duration_minutes: int) -> Habit:
+        return Habit(uid=uid, user_uid="u", title=title, duration_minutes=duration_minutes)
 
     @pytest.mark.asyncio
     async def test_a_routine_that_runs_past_midnight_stops_instead_of_raising(self) -> None:
         """An evening habit at the 480-minute cap clamps to 23:59; the next cursor
         step would have been time(24, 14)."""
         habits = {
-            "habit_long": self._dto("habit_long", "Long sit", 480),
-            "habit_next": self._dto("habit_next", "Next", 15),
+            "habit_long": self._habit("habit_long", "Long sit", 480),
+            "habit_next": self._habit("habit_next", "Next", 15),
         }
         scheduler = self._scheduler(habits)
         result = await scheduler.create_habit_routine(
@@ -230,7 +229,7 @@ class TestRoutineCursor:
 
     @pytest.mark.asyncio
     async def test_a_routine_that_fits_schedules_every_habit_in_order(self) -> None:
-        habits = {f"habit_{i}": self._dto(f"habit_{i}", f"Sit {i}", 30) for i in range(3)}
+        habits = {f"habit_{i}": self._habit(f"habit_{i}", f"Sit {i}", 30) for i in range(3)}
         scheduler = self._scheduler(habits)
         result = await scheduler.create_habit_routine(
             SimpleNamespace(user_uid="u"), routine_type="morning", habit_uids=list(habits)

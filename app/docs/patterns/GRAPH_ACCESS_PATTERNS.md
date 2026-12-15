@@ -1,6 +1,6 @@
 ---
 title: Graph Access Patterns Guide
-updated: 2026-12-11
+updated: 2026-12-15
 category: patterns
 related_skills:
 - pytest
@@ -121,7 +121,7 @@ class TasksSearchService:
         )
         if result.is_error:
             return result
-        step_tasks = self._to_domain_models(result.value, TaskDTO, Task)
+        step_tasks = result.value
         ...
         return Result.ok(step_tasks)
 ```

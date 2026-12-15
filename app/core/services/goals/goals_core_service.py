@@ -44,7 +44,6 @@ from core.models.enums.entity_enums import EntityType
 from core.models.enums.goal_enums import MeasurementType
 from core.models.enums.neo_labels import NeoLabel
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.goal.goal_update_intent import GoalUpdateIntent
 from core.models.update_contracts import StatusWriteGuard
 from core.ports.domain_protocols import GoalsOperations
@@ -440,8 +439,7 @@ class GoalsCoreService(
         if result.is_error:
             return result
 
-        # Convert to enriched Goal models using helper
-        goals = self._to_domain_models(result.value, GoalDTO, Goal)
+        goals = result.value
 
         self.logger.info(f"Retrieved {len(goals)} goals for user {user_uid}")
         return Result.ok(goals)

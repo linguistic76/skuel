@@ -2,31 +2,28 @@
 Conversion Helpers Mixin
 ========================
 
-Provides DTO/domain model conversion and result handling helpers.
+Provides the property-map conversion and the user_uid validation helpers.
 
-These are foundational methods used by other mixins and service methods
-for converting between backend data and domain models.
+These are foundational methods used by other mixins and service methods. The
+conversion reads a node's property map as a domain model; a backend read that
+hands back the model needs none.
 
 REQUIRES (Mixin Dependencies):
     - None - This is a foundational mixin with no dependencies
 
 PROVIDES (Methods for Other Mixins):
-    - _to_domain_model: Convert backend data to domain model
-    - _to_domain_models: Bulk convert backend data to domain models
-    - _validate_required_user_uid: Validate presence of user_uid
-
-Methods:
-    - _to_domain_model: Convert backend data to domain model
-    - _to_domain_models: Bulk convert backend data to domain models
+    - _to_domain_model: Read a node's property map as a domain model
+    - _to_domain_models: Read a list of property maps as domain models
     - _validate_required_user_uid: Validate presence of user_uid
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from core.models.protocols import DomainModelProtocol, DTOProtocol
-from core.models.type_hints import UserUID
+from core.models.type_hints import Neo4jProperties, UserUID
 from core.utils.dto_converters import (
     to_domain_model as _to_domain_model_fn,
 )
@@ -41,42 +38,39 @@ if TYPE_CHECKING:
 
 class ConversionHelpersMixin[T: DomainModelProtocol]:
     """
-    Mixin providing DTO conversion and validation helpers.
+    Mixin providing the property-map conversion and validation helpers.
 
     These methods handle the common patterns of:
-    - Converting backend data to domain models, through the DTO and model
-      classes each call is given
+    - Reading a node's property map as a domain model, through the DTO and
+      model classes each call is given
     - Validating required fields
 
     It reads no attribute of the composing class.
     """
 
     # ========================================================================
-    # DTO CONVERSION HELPERS - DRY PRINCIPLE
+    # PROPERTY-MAP CONVERSION
     # ========================================================================
     # Mixin interface methods that delegate to standalone conversion functions
 
-    def _to_domain_model(self, data: Any, dto_class: type[DTOProtocol], model_class: type[T]) -> T:
-        """Convert backend data to domain model through DTO layer."""
+    def _to_domain_model(
+        self, data: Neo4jProperties, dto_class: type[DTOProtocol], model_class: type[T]
+    ) -> T:
+        """Read a node's property map as a domain model, through the DTO layer."""
         return _to_domain_model_fn(data, dto_class, model_class)
 
     def _to_domain_models(
-        self, data_list: builtins.list[Any], dto_class: type[DTOProtocol], model_class: type[T]
+        self,
+        data_list: Sequence[Neo4jProperties],
+        dto_class: type[DTOProtocol],
+        model_class: type[T],
     ) -> builtins.list[T]:
-        """Convert list of backend data to domain models."""
+        """Read a list of property maps as domain models."""
         return _to_domain_models_fn(data_list, dto_class, model_class)
 
     # ========================================================================
-    # CREATE OPERATION HELPERS (January 2026 - DRY Consolidation)
+    # VALIDATION
     # ========================================================================
-    # Composable helper methods for the common create pattern:
-    # 1. Validate user_uid
-    # 2. Create DTO
-    # 3. Call backend.create()
-    # 4. Convert to domain model
-    # 5. Publish event
-    #
-    # Subclasses compose these as needed, adding domain-specific logic between steps.
 
     def _validate_required_user_uid(self, user_uid: UserUID | None, operation: str) -> Result[None]:
         """
@@ -106,17 +100,9 @@ class ConversionHelpersMixin[T: DomainModelProtocol]:
             )
         return Result.ok(None)
 
-    # _create_and_convert is DELETED (August 2026). It persisted a DTO property dict and
-    # re-converted the backend's return value, and its last caller was
-    # TasksCoreService.create_task — the sixth and final Activity Domain create path to
-    # route through the shared, event-publishing ``create()`` primitive instead. Reaching
-    # backend.create by that side road is exactly what let a create door skip
-    # _validate_create and publish nothing; there is no caller left and no shape that
-    # wants one. Persist the ENTITY via CrudOperationsMixin.create.
-
 
 # ============================================================================
-# PROTOCOL COMPLIANCE VERIFICATION (January 2026)
+# PROTOCOL COMPLIANCE VERIFICATION
 # ============================================================================
 # This block ensures ConversionHelpersMixin stays in sync with the
 # ConversionOperations protocol. Any signature mismatch will cause a

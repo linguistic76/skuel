@@ -128,7 +128,7 @@ async def test_get_learning_relevant_tasks(
     learning_service, mock_backend, sample_tasks, learning_position
 ):
     """Retrieves tasks relevant to learning position."""
-    task_data = [t.to_dto().to_dict() for t in sample_tasks]
+    task_data = list(sample_tasks)
     mock_backend.get_user_entities.return_value = Result.ok((task_data, len(task_data)))
 
     result = await learning_service.get_learning_relevant_tasks(
@@ -157,7 +157,7 @@ async def test_get_learning_relevant_tasks_skips_completed(
         title="Active",
         priority=Priority.MEDIUM,
     )
-    task_data = [completed.to_dto().to_dict(), active.to_dto().to_dict()]
+    task_data = [completed, active]
     mock_backend.get_user_entities.return_value = Result.ok((task_data, len(task_data)))
 
     result = await learning_service.get_learning_relevant_tasks("user_123", learning_position)

@@ -57,7 +57,7 @@ def _habit(
     uid: str,
     *,
     status: EntityStatus = EntityStatus.ACTIVE,
-    recurrence: str = RecurrencePattern.DAILY.value,
+    recurrence: RecurrencePattern = RecurrencePattern.DAILY,
     last_completed: datetime | None = None,
     current_streak: int = 0,
     best_streak: int = 0,
@@ -106,7 +106,7 @@ def test_init_without_backend():
 async def test_get_upcoming_never_completed_is_due(search_service, mock_backend):
     """Habits never completed are always upcoming."""
     habit = _habit("habit:new", last_completed=None)
-    mock_backend.find_by.return_value = Result.ok([habit.to_dto().to_dict()])
+    mock_backend.find_by.return_value = Result.ok([habit])
 
     result = await search_service.get_upcoming(days_ahead=7, user_uid="user_demo")
 
@@ -119,7 +119,7 @@ async def test_get_upcoming_never_completed_is_due(search_service, mock_backend)
 async def test_get_upcoming_excludes_paused(search_service, mock_backend):
     """Paused habits are not upcoming (INACTIVE_STATUSES includes PAUSED)."""
     paused = _habit("habit:paused", status=EntityStatus.PAUSED)
-    mock_backend.find_by.return_value = Result.ok([paused.to_dto().to_dict()])
+    mock_backend.find_by.return_value = Result.ok([paused])
 
     result = await search_service.get_upcoming(user_uid="user_demo")
 
@@ -132,10 +132,10 @@ async def test_get_upcoming_recently_completed_is_not_due(search_service, mock_b
     """A daily habit completed today isn't due again yet."""
     today_completed = _habit(
         "habit:today",
-        recurrence=RecurrencePattern.DAILY.value,
+        recurrence=RecurrencePattern.DAILY,
         last_completed=_start_of_today(),
     )
-    mock_backend.find_by.return_value = Result.ok([today_completed.to_dto().to_dict()])
+    mock_backend.find_by.return_value = Result.ok([today_completed])
 
     result = await search_service.get_upcoming(user_uid="user_demo")
 
@@ -148,10 +148,10 @@ async def test_get_overdue_weekly_beyond_window(search_service, mock_backend):
     """A weekly habit last completed 10 days ago is overdue."""
     stale = _habit(
         "habit:stale",
-        recurrence=RecurrencePattern.WEEKLY.value,
+        recurrence=RecurrencePattern.WEEKLY,
         last_completed=datetime.now() - timedelta(days=10),
     )
-    mock_backend.find_by.return_value = Result.ok([stale.to_dto().to_dict()])
+    mock_backend.find_by.return_value = Result.ok([stale])
 
     result = await search_service.get_overdue(user_uid="user_demo")
 
@@ -168,7 +168,7 @@ async def test_get_overdue_excludes_archived(search_service, mock_backend):
         status=EntityStatus.ARCHIVED,
         last_completed=datetime.now() - timedelta(days=30),
     )
-    mock_backend.find_by.return_value = Result.ok([archived.to_dto().to_dict()])
+    mock_backend.find_by.return_value = Result.ok([archived])
 
     result = await search_service.get_overdue(user_uid="user_demo")
 
@@ -223,7 +223,7 @@ async def test_get_active_propagates_a_failed_read(search_service, mock_backend)
 @pytest.mark.asyncio
 async def test_get_by_frequency(search_service, mock_backend):
     habit = _habit("habit:weekly", recurrence=RecurrencePattern.WEEKLY.value)
-    mock_backend.find_by.return_value = Result.ok([habit.to_dto().to_dict()])
+    mock_backend.find_by.return_value = Result.ok([habit])
 
     result = await search_service.get_by_frequency(RecurrencePattern.WEEKLY)
 
@@ -237,7 +237,7 @@ async def test_get_by_frequency(search_service, mock_backend):
 async def test_get_needing_attention_low_streak(search_service, mock_backend):
     """Habits with low current streak need attention."""
     low = _habit("habit:low", current_streak=1, best_streak=5)
-    mock_backend.find_by.return_value = Result.ok([low.to_dto().to_dict()])
+    mock_backend.find_by.return_value = Result.ok([low])
 
     result = await search_service.get_needing_attention("user_demo", streak_threshold=3)
 
@@ -252,10 +252,10 @@ async def test_get_user_due_today(search_service, mock_backend):
     yesterday = datetime.combine(today_in(current_zone()) - timedelta(days=1), datetime.min.time())
     habit = _habit(
         "habit:daily",
-        recurrence=RecurrencePattern.DAILY.value,
+        recurrence=RecurrencePattern.DAILY,
         last_completed=yesterday,
     )
-    mock_backend.find_by.return_value = Result.ok([habit.to_dto().to_dict()])
+    mock_backend.find_by.return_value = Result.ok([habit])
 
     result = await search_service.get_user_due_today(user_uid="user_demo")
 
@@ -269,10 +269,10 @@ async def test_get_user_due_today_skips_completed_today(search_service, mock_bac
     today = _start_of_today()
     habit = _habit(
         "habit:done-today",
-        recurrence=RecurrencePattern.DAILY.value,
+        recurrence=RecurrencePattern.DAILY,
         last_completed=today,
     )
-    mock_backend.find_by.return_value = Result.ok([habit.to_dto().to_dict()])
+    mock_backend.find_by.return_value = Result.ok([habit])
 
     result = await search_service.get_user_due_today(user_uid="user_demo")
 

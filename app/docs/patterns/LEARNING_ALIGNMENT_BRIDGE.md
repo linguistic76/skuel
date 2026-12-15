@@ -1,6 +1,6 @@
 ---
 title: LearningAlignmentBridge - Unified Learning Integration Pattern
-updated: '2026-11-06'
+updated: '2026-12-15'
 category: patterns
 related_skills: []
 related_docs:
@@ -42,7 +42,7 @@ Layer 4: Domain Learning Services (Tasks, Goals, Habits, Choices, Principles)
     ↓ uses
 Layer 3: LearningAlignmentBridge (Infrastructure)
     ↓ uses
-Layer 2: BaseService (DTO conversion helpers)
+Layer 2: BaseService (the service's dto/model classes)
     ↓ uses
 Layer 1: UniversalNeo4jBackend[T] (Persistence — reads only)
 ```
@@ -98,7 +98,7 @@ when either becomes a lived need.
 ```python
 # In {Domain}LearningService.__init__
 self.learning_helper = LearningAlignmentBridge[Goal](
-    service=self,                                  # provides _to_domain_model(s), dto/model classes via _config
+    service=self,                                  # provides dto/model classes via _config
     backend_get=self.backend.get_goal,             # single-entity read
     backend_get_user=self.backend.get_user_goals,  # per-user read
     domain=Domain.GOALS,

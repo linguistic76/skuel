@@ -36,7 +36,6 @@ from typing import TYPE_CHECKING, Any
 from core.models.enums import EntityStatus, EntityType, Priority, RecurrencePattern, TimeOfDay
 from core.models.enums.habit_enums import HabitCategory, HabitDifficulty
 from core.models.habit.habit import Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.models.habit.habit_request import HabitCreateRequest
 from core.models.type_hints import EntityUID, UserUID
 from core.ports.domain_protocols import HabitsOperations
@@ -48,7 +47,6 @@ from core.services.habits._adherence import (
 from core.services.habits.habits_domain_config import HABITS_DOMAIN_CONFIG
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
-from core.utils.dto_converters import to_domain_model
 from core.utils.result_simplified import Errors, Result
 from core.utils.sort_functions import make_dict_value_getter
 from core.utils.timestamp_helpers import day_of, hour_of
@@ -119,9 +117,6 @@ class HabitsSchedulingService(BaseService[HabitsOperations, Habit]):
     - Find habits with same preferred_time
     - Suggest complementary category pairings
     - Build habit chains for better adherence
-
-    SKUEL Architecture:
-    - Uses BaseService for DTO conversion
     """
 
     _config = HABITS_DOMAIN_CONFIG
@@ -490,9 +485,7 @@ class HabitsSchedulingService(BaseService[HabitsOperations, Habit]):
         if not habit_result.value:
             return Result.fail(Errors.not_found(resource="Habit", identifier=habit_uid))
 
-        enriched = await enrich_habit_with_adherence(
-            self.backend, to_domain_model(habit_result.value, HabitDTO, Habit)
-        )
+        enriched = await enrich_habit_with_adherence(self.backend, habit_result.value)
         if enriched.is_error:
             return Result.fail(enriched)
         habit = enriched.value

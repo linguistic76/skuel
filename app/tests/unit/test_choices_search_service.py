@@ -209,25 +209,25 @@ async def test_get_needing_decision_forwards_deadline(search_service, mock_backe
 async def test_get_prioritized_filters_terminal(search_service, mock_backend, user_context):
     """get_prioritized fetches user choices and excludes terminal states."""
     now = datetime.now()
-    draft = ChoiceDTO(
+    draft = Choice(
         uid="choice:draft",
         user_uid="user_demo",
         title="Draft",
         domain=Domain.TECH,
         status=EntityStatus.DRAFT,
-        priority=Priority.HIGH.value,
+        priority=Priority.HIGH,
         created_at=now,
     )
-    completed = ChoiceDTO(
+    completed = Choice(
         uid="choice:done",
         user_uid="user_demo",
         title="Done",
         domain=Domain.HEALTH,
         status=EntityStatus.COMPLETED,
-        priority=Priority.MEDIUM.value,
+        priority=Priority.MEDIUM,
         created_at=now,
     )
-    mock_backend.find_by.return_value = Result.ok([draft.to_dict(), completed.to_dict()])
+    mock_backend.find_by.return_value = Result.ok([draft, completed])
 
     result = await search_service.get_prioritized(user_context, limit=5)
 

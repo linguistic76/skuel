@@ -13,7 +13,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.graph.path_aware_types import GoalCrossContext
 from core.models.habit.adherence import adherence_window_days
 from core.ports.domain_protocols import GoalsOperations
@@ -114,7 +113,7 @@ class _AnalyticsMixin(BaseRelationshipAnalyticsService[GoalsOperations, Goal]):
             return analysis_result
 
         analysis = analysis_result.value
-        goal = self._to_domain_model(analysis["entity"], GoalDTO, Goal)
+        goal = analysis["entity"]
         context: GoalCrossContext = analysis["context"]
         metrics = analysis["metrics"]
 
@@ -233,7 +232,7 @@ class _AnalyticsMixin(BaseRelationshipAnalyticsService[GoalsOperations, Goal]):
             )
 
         analysis = analysis_result.value
-        goal = self._to_domain_model(analysis["entity"], GoalDTO, Goal)
+        goal = analysis["entity"]
         context: GoalCrossContext = analysis["context"]
         metrics = analysis["metrics"]
 
@@ -342,7 +341,7 @@ class _AnalyticsMixin(BaseRelationshipAnalyticsService[GoalsOperations, Goal]):
             return analysis_result
 
         analysis = analysis_result.value
-        goal = self._to_domain_model(analysis["entity"], GoalDTO, Goal)
+        goal = analysis["entity"]
         context: GoalCrossContext = analysis["context"]
         metrics = analysis["metrics"]
 

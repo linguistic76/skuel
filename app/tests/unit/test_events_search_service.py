@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from core.models.enums import Domain, EntityStatus
+from core.models.enums import Domain, EntityStatus, RecurrencePattern
 from core.models.event.event import Event
 from core.models.event.event_dto import EventDTO
 from core.services.events.events_search_service import EventsSearchService
@@ -84,7 +84,7 @@ def sample_events() -> list[Event]:
                 start_time=time(9, 0),
                 end_time=time(9, 30),
                 event_type="meeting",
-                recurrence_pattern="daily",
+                recurrence_pattern=RecurrencePattern.DAILY,
                 created_at=datetime.now(),
             )
         ),
@@ -302,7 +302,7 @@ async def test_get_conflicting_no_overlap(search_service, mock_backend, sample_e
 async def test_get_prioritized_returns_scored_events(search_service, mock_backend, sample_events):
     """Active events are returned (COMPLETED filtered out) when no enrichment links exist."""
     scheduled = [e for e in sample_events if e.status != EntityStatus.COMPLETED]
-    mock_backend.find_by.return_value = Result.ok([e.to_dto().to_dict() for e in sample_events])
+    mock_backend.find_by.return_value = Result.ok(sample_events)
 
     ctx = UserContext(user_uid="user_demo")
     result = await search_service.get_prioritized(ctx, limit=10)
@@ -315,7 +315,7 @@ async def test_get_prioritized_returns_scored_events(search_service, mock_backen
 async def test_get_prioritized_goal_link_enriches_event(search_service, mock_backend, sample_event):
     """An event linked to an active goal gets contributes_to_goal_uid populated after enrichment."""
     active_goal_uid = "goal:fitness"
-    mock_backend.find_by.return_value = Result.ok([sample_event.to_dto().to_dict()])
+    mock_backend.find_by.return_value = Result.ok([sample_event])
     mock_backend.get_goal_links_for_events.return_value = Result.ok(
         {sample_event.uid: [active_goal_uid]}
     )
@@ -332,7 +332,7 @@ async def test_get_prioritized_prefers_active_goal(search_service, mock_backend,
     """When an event has multiple goal links, the active goal wins over an inactive one."""
     active_uid = "goal:active"
     inactive_uid = "goal:old"
-    mock_backend.find_by.return_value = Result.ok([sample_event.to_dto().to_dict()])
+    mock_backend.find_by.return_value = Result.ok([sample_event])
     mock_backend.get_goal_links_for_events.return_value = Result.ok(
         {sample_event.uid: [inactive_uid, active_uid]}
     )
@@ -350,7 +350,7 @@ async def test_get_prioritized_goal_link_error_is_nonfatal(
 ):
     """Backend error on get_goal_links_for_events → events still returned without goal enrichment."""
     scheduled = [e for e in sample_events if e.status != EntityStatus.COMPLETED]
-    mock_backend.find_by.return_value = Result.ok([e.to_dto().to_dict() for e in sample_events])
+    mock_backend.find_by.return_value = Result.ok(sample_events)
     mock_backend.get_goal_links_for_events.return_value = Result.fail(
         Errors.database("get_goal_links_for_events", "neo4j timeout")
     )

@@ -3,8 +3,8 @@
 Three rules, each held for every type in ``ENTITY_TYPE_CLASS_MAP`` so a new
 entity type is covered without a new test:
 
-- ``to_domain_model`` returns a domain model as the same object, every field
-  still holding the value it held.
+- ``to_domain_model`` reads a property dict as the model and leaves the dict
+  holding what it held.
 - ``DTO.from_dict`` parses its own copy: the caller's dictionary holds the same
   values under the same keys afterwards. Every DTO class in the type's MRO that
   defines ``from_dict`` is read (``GoalDTO``, ``UserOwnedDTO``, ``EntityDTO``).
@@ -100,38 +100,15 @@ def _as_nearest_base(dto: EntityDTO) -> EntityDTO:
 
 
 @_EVERY_TYPE
-def test_a_domain_model_passes_through_as_the_same_object(
-    entity_type: EntityType, model: type[Entity]
-) -> None:
-    entity = _populated(entity_type, model)
-    dto_class = type(entity.to_dto())
-    held = dict(vars(entity))
-
-    assert to_domain_model(entity, dto_class, model) is entity
-    assert to_domain_model(entity, EntityDTO, Entity) is entity
-    assert to_domain_models([entity], dto_class, model)[0] is entity
-
-    assert vars(entity).keys() == held.keys()
-    for name, value in held.items():
-        now = vars(entity)[name]
-        assert now is value, (
-            f"{model.__name__}.{name} held {type(value).__name__} {value!r}, "
-            f"now {type(now).__name__} {now!r}"
-        )
-
-
-@_EVERY_TYPE
-def test_a_dto_and_a_dict_are_read_as_the_model(
-    entity_type: EntityType, model: type[Entity]
-) -> None:
+def test_a_dict_is_read_as_the_model(entity_type: EntityType, model: type[Entity]) -> None:
     dto = _populated(entity_type, model).to_dto()
     payload = dto.to_dict()
     frozen = copy.deepcopy(payload)
 
-    from_dto = to_domain_model(dto, type(dto), model)
     from_dict = to_domain_model(payload, type(dto), model)
+    from_list = to_domain_models([payload], type(dto), model)[0]
 
-    for built in (from_dto, from_dict):
+    for built in (from_dict, from_list):
         assert type(built) is model
         assert built.uid == dto.uid
         assert built.tags == ("a", "b")
@@ -143,8 +120,8 @@ def test_a_dto_and_a_dict_are_read_as_the_model(
     [None, object(), SimpleNamespace(uid="goal.probe", title="Probe", user_uid=OWNER)],
     ids=["none", "object", "attribute-bag"],
 )
-def test_a_value_that_is_no_model_dto_or_dict_is_refused(value: object) -> None:
-    with pytest.raises(TypeError, match="reads a Goal, a GoalDTO or a dict"):
+def test_a_value_that_is_no_dict_is_refused(value: object) -> None:
+    with pytest.raises(TypeError, match="reads a dict of a node's properties"):
         to_domain_model(value, GoalDTO, Goal)
 
 

@@ -1,6 +1,6 @@
 ---
 title: Query Architecture
-updated: 2026-11-14
+updated: 2026-12-15
 category: patterns
 related_skills:
 - skuel-search-architecture
@@ -533,7 +533,7 @@ class {Domain}RelationshipService(GenericRelationshipService[...]):
     ) -> Result[tuple[{Entity}, GraphContext]]:
         """Get entity with full graph context using intent-based traversal."""
         entity_result = await self.backend.get(uid)
-        entity = self._context_to_domain_model(entity_result.value)
+        entity = entity_result.value  # the backend's model, read by the mapper
 
         # Use domain's suggested intent
         intent = entity.get_suggested_query_intent()  # e.g., GOAL_ACHIEVEMENT

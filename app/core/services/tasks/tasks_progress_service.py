@@ -28,7 +28,6 @@ if TYPE_CHECKING:
 from core.models.enums import EntityStatus
 from core.models.relationship_names import RelationshipName
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.models.update_contracts import StatusWriteGuard
 from core.services.base_service import BaseService
 from core.services.relationship_builder import relate
@@ -195,7 +194,7 @@ class TasksProgressService(BaseService["TasksOperations", Task]):
                 )
                 return Result.ok(None)
 
-            unblocked_task = self._to_domain_model(outcome.entity, TaskDTO, Task)
+            unblocked_task = outcome.entity
 
             self.logger.info(f"Unblocked task {task_uid}")
             return Result.ok(unblocked_task)
