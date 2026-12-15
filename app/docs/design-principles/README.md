@@ -1,6 +1,6 @@
 ---
 title: SKUEL Design Principles
-updated: 2026-03-29
+updated: 2026-12-15
 status: current
 category: design-principles
 tags: [design, principles, philosophy, architecture]
@@ -10,6 +10,10 @@ related: [CLAUDE.md, docs/architecture/TYPE_SAFETY_DESIGN_PHILOSOPHY.md]
 # SKUEL Design Principles
 
 Core principles that govern every technical decision in SKUEL. These are not aspirational — they are enforced in code, linting, and review.
+
+## The Values
+
+The principles serve [SKUEL's values](VALUES.md): SKUEL is made possible by FastHTML, HTMX, Alpine.js, HTML, Tailwind CSS, Neo4j and Python, listens to how each is intended to be used, and stays out of their way. When a principle and a value disagree, the value decides.
 
 ## The Principles
 

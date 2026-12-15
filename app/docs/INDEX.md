@@ -1,6 +1,6 @@
 ---
 title: Documentation Index
-updated: 2026-12-11
+updated: 2026-12-15
 status: current
 category: index
 tags: [index, navigation, documentation]
@@ -73,6 +73,7 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 
 | Document | Description |
 |----------|-------------|
+| [SKUEL Values](design-principles/VALUES.md) | SKUEL supports the technologies it is built on and stays out of their way |
 | [One Path Forward](design-principles/ONE_PATH_FORWARD.md) | When a better pattern emerges, the old one is deleted entirely |
 | [Fail Fast](design-principles/FAIL_FAST.md) | Dependencies are required; errors surface immediately with clear reports |
 | [Leverage Maintained Software](design-principles/LEVERAGE_MAINTAINED_SOFTWARE.md) | Adopt established open-source software over bespoke alternatives |
