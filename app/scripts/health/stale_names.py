@@ -1066,13 +1066,13 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
     # task ↔ goal and event ↔ principle collapses. Anchors are the scanner's own report (--verbose), re-derived whenever a
     # line above them moves.
     "docs/INDEX.md": {
-        (316, "FULFILLS_GOAL"): Allow(_links_arc),
-        (316, "GUIDES_CHOICE"): Allow(_links_arc),
-        (316, "GUIDES_GOAL"): Allow(_links_arc),
-        (316, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (316, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (316, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates, hits=2),
-        (446, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
+        (317, "FULFILLS_GOAL"): Allow(_links_arc),
+        (317, "GUIDES_CHOICE"): Allow(_links_arc),
+        (317, "GUIDES_GOAL"): Allow(_links_arc),
+        (317, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
+        (317, "PRACTICED_AT_EVENT"): Allow(_links_arc),
+        (317, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates, hits=2),
+        (447, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
     },
     "docs/decisions/ADR-015-mega-query-rich-queries-completion.md": {
         (25, "GUIDES_GOAL"): Allow(_links_arc),
