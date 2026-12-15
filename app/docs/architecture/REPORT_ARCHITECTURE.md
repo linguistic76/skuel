@@ -1,6 +1,6 @@
 ---
 title: Report Architecture
-updated: 2026-12-13
+updated: 2026-12-15
 status: current
 category: architecture
 version: 3.2.0
@@ -571,6 +571,7 @@ UserContextBuilder.build_rich(user_uid, window="7d")
     → Executes MEGA-QUERY (single Neo4j round-trip)
     → Returns UserContext with:
         context.entities_rich["tasks"|"goals"|"habits"|"events"|"choices"|"principles"]
+            (each item {"entity": <the node's model>, "graph_context": {...}})
         context.submission_stats (total counts, pending, unsubmitted exercises)
     │
     ▼

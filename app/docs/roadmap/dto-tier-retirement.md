@@ -58,9 +58,9 @@ it in.
 | 1 | **Delete the no-op conversions.** The 69 call sites, and the two extra converter copies. The one site handed a DTO (`user/user_context_service.py:555`) calls `Task.from_dto` directly until stage 5 removes the generator's DTOs. Then narrow the remaining converter to accept a property map only, so mypy refuses a model from here on | 69 calls, 2 methods (and the copy's 2 callers) | at 66 sites none. Three staged methods with no door (`track_choice_learning_outcomes`, `get_conflicting`, `miss_habit_event`) answer a uid that does not exist as not-found, where the converter raised (ruled by Mike). In tests: the 12 unit test files whose fakes returned dicts return models, as the backend does, and the converter's own tests drop the model and DTO cases ([§ Stage 1's census](#stage-1s-census)) | 39 source files, 20 test files | ✅ #1837 |
 | 2 | **The shared reads return models.** The twelve `*_raw` reads in the search, temporal and hierarchy adapter mixins build models in the adapter; their ports and the three service mixins follow; `_raw` leaves their names | 15 conversions (the fifteenth is `habits_search_service.py:525`, also fed by `active_raw`) | yes: see [§ What changes when a read moves](#what-changes-when-a-read-moves) | 3 adapter mixins and the activity backend cluster, 3 port files, 3 service mixins ([§ Stage 2's census](#stage-2s-census)) | ✅ #1838 |
 | 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, and both `get_cited_resources` reads (the PathStep backend's, with its consumers Askesis and `PsService.get_cited_resources`, and the Ku backend's twin), on one typed row. The mixin's `_to_domain_models` and the list converter are deleted. `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 5 direct `from_dict` sites, 2 converter functions | yes, same kind; two reads narrowed, and one unreadable Resource now leaves the citations out ([§ Stage 3's census](#stage-3s-census)) | 6 adapter files, 13 service files, 7 port files, the orchestrator, a route file and 3 UI files | ✅ #1839 |
-| 4 | **The rich context holds models.** `UserContextQueryExecutor` builds each `entities_rich` entity as its model; readers move from `entity["x"]` to `entity.x`. The Askesis step read (`askesis/context_retriever.py`, a `PathStepDTO.from_dict` over the step's rich-context map) moves with them. The `ku` list is built in Python and can hold a uid-only item, which the stage settles first (see Constraints) | the last conversion, the last direct `from_dict` | readers see enums and dates, not strings | about 24 files | next |
-| 5 | **Builders build models.** The two generators and three `create_event` sites build `Task` / `Event`; the six orchestration handlers answer models | 19 DTO constructions, 3 `to_dto()`, the `Task.from_dto` stage 1 left at the DTO-fed site | response JSON for six routes with no UI caller | 6 source files, 5 test files | open |
-| 6 | **Delete the tier.** 25 entity DTOs and 3 bases, `from_dto` / `to_dto`, `dto_converters.py`, the conversion in the names `ConversionHelpersMixin` and `ConversionOperations` (their conversion methods went in stages 2 and 3; what is left is the `user_uid` check), `dto_class` everywhere, `DTOProtocol`, the entity half of `dto_helpers.py`, the tier's six test files | about 4,000 lines | none | wide, mechanical | open |
+| 4 | **The rich context holds models.** `UserContextQueryExecutor` reads every item of the nine `entities_rich` kinds (the six activities, `learning_paths`, `path_steps`, and the `ku` window's Kus through the knowledge rows) as its model; a node the mapper refuses is in no list and is named in `UserContext.unread_rich_nodes`. Readers move from `entity["x"]` to `entity.x`. The Askesis step read (`askesis/context_retriever.py`, a `PathStepDTO.from_dict` over the step's rich-context map) moves with them. The `ku` list holds only Kus the knowledge statement read (see Constraints) | the last conversion, the last direct `from_dict` in `core/`, `dto_converters.py` | readers see enums and dates, not strings; five model defaults and the unread nodes ([§ Stage 4's census](#stage-4s-census)) | 31 source files, 42 test files | ✅ #1840 |
+| 5 | **Builders build models.** The two generators and three `create_event` sites build `Task` / `Event`; the six orchestration handlers answer models | 19 DTO constructions, 3 `to_dto()`, the `Task.from_dto` stage 1 left at the DTO-fed site | response JSON for six routes with no UI caller | 6 source files, 5 test files | next |
+| 6 | **Delete the tier.** 25 entity DTOs and 3 bases, `from_dto` / `to_dto`, the `TaskDTO.from_dict` in `scripts/demos/bidirectional_relationships_demo.py`, the conversion in the names `ConversionHelpersMixin` and `ConversionOperations` (their conversion methods went in stages 2 and 3; what is left is the `user_uid` check), `dto_class` everywhere, `DTOProtocol`, the entity half of `dto_helpers.py`, the tier's six test files | about 4,000 lines | none | wide, mechanical | open |
 | 7 | **The non-entity DTOs.** Ten classes, each by [ruling 6](#ruling-6-the-non-entity-dtos) | 10 small classes | none expected | small | open |
 | 8 | **The row reads.** Every other backend read that hands `core/` a node's property map hands it the model instead, inside a typed row where the read also carries a score or graph context ([appendix A5](#a5-candidate-row-reads-stage-8); ruling 3). Starts with its own census; each read gets one of three outcomes: the model built in the adapter, a typed row of only the fields the service uses, or deletion | about 22 reads of entity nodes, to be censused at the stage's start | yes, same kind | not measured; splits if the census shows few are simple projections | open |
 | 9 | **The record.** Delete `three_tier_type_system.md` after rehoming what is still true; rewrite the Type System section of `CLAUDE.md`; sweep the 53 citing files and the `pydantic` and `python` skills | the doc | none | docs, comments | open |
@@ -175,11 +175,11 @@ declaration of it, so no caller is owed.
   `UserContextQueryExecutor` (an adapter). That is where they can become models.
 - **Not every `entities_rich` item comes from the query executor.**
   `UserContextPopulator.populate_ku_window_entities` (`core/services/user/user_context_populator.py`)
-  builds the `ku` list in Python from the knowledge rows, and uses `{"uid": uid}` when an engaged
-  Ku has no row there. That map cannot be a `Ku` (no `title`), and
-  `tests/unit/test_instant_readers.py` exercises the case. Stage 4 settles it before
-  any reader moves to attributes: a typed engagement row that carries the uid and the model when
-  there is one, or a read of the missing properties.
+  builds the `ku` list in Python from the knowledge rows. Before stage 4 it used `{"uid": uid}`
+  when an engaged node had no row there, a map that cannot be a `Ku` (no `title`). Stage 4
+  settled it: the window lists only the Kus the knowledge statement read, each the row's model, so
+  a mastered or viewed node with no knowledge row is no item
+  (`tests/unit/services/user/test_ku_window_lists_only_kus.py`).
 - **The PathStep backend's `get_cited_resources` has two consumers.** Askesis
   (`askesis/context_retriever.py:889`) and `PsService.get_cited_resources` (`ps_service.py:715`),
   which copies each resource map and adds the citation's `locator`. Both move together in stage 3,
@@ -230,8 +230,8 @@ Constraints).
 `_CrudMixin` builds every entity with `from_neo4j_node(record["n"], self.entity_class)`
 (`adapters/persistence/neo4j/_crud_mixin.py`; 45 `from_neo4j_node(` calls across `adapters/`).
 Until stage 1, services then called `self._to_domain_model(x, TaskDTO, Task)`, whose first branch
-was `if isinstance(data, model_class): return data` (`core/utils/dto_converters.py`). Stage 1
-deleted those calls and the branch.
+was `if isinstance(data, model_class): return data` (`core/utils/dto_converters.py`, deleted in
+stage 4). Stage 1 deleted those calls and the branch.
 
 ### Where a service still receives a node's property map
 
@@ -272,8 +272,10 @@ each builds its model in the adapter, and `_raw` has left their names
   `get_entry_report_summary_raw`, `get_entry_chain_raw`), which `ReportRelationshipService`
   calls. They stay as they are (ruling 5).
 
-**The rich context** (stage 4): `core/services/user/rich_context.py` turns a MEGA-QUERY
-`entities_rich` item into a model through `to_domain_model(dict, dto_class, model_class)`.
+**The rich context** (stage 4): `core/services/user/rich_context.py` turned a MEGA-QUERY
+`entities_rich` item into a model through `to_domain_model(dict, dto_class, model_class)`. Since
+stage 4 the query executor reads each item as its model
+(`adapters/persistence/neo4j/rich_context_reader.py`).
 
 ### What the DTO path loses that the mapper keeps
 
@@ -307,9 +309,9 @@ lacks):
   `UserOwnedDTO`, `CurriculumDTO`.
 - `core/models/dto_helpers.py` (616 lines): `dto_from_dict`, `dto_to_dict`, `domain_to_dto` and
   their parsers. Outside `core/models`, `dto_from_dict` has one user and the other two none.
-- `core/utils/dto_converters.py` (`to_domain_model`; its list twin went in stage 3 with the
-  mixin's `_to_domain_models` and its `ConversionOperations` declaration, the singular in stage 2);
-  `ConversionHelpersMixin` and `ConversionOperations` hold only `_validate_required_user_uid`;
+- `core/utils/dto_converters.py` is deleted (stage 4, with its last caller; its list twin went in
+  stage 3 with the mixin's `_to_domain_models` and its `ConversionOperations` declaration, the
+  singular in stage 2); `ConversionHelpersMixin` and `ConversionOperations` hold only `_validate_required_user_uid`;
   `dto_class` on `DomainConfig` and its readers (`search_operations_mixin.py`, `time_query_mixin.py`, `hierarchy_read_mixin.py`,
   `domain_config.py`, `unified_relationship_service.py`, `learning_alignment_bridge.py`,
   `base_service.py`, `base_analytics_service.py`, `semantic_relationship_linker.py`,
@@ -319,7 +321,8 @@ lacks):
   `from_dto` / `to_dto` members of `DomainModelProtocol`
   (`core/models/protocols/domain_model_protocol.py`); the DTO half of
   `core/models/entity_type_declaration.py` and `enum_field_registry.py`.
-- Since stage 3 one module calls the converter, `rich_context.py` (twelve before stage 1).
+- Since stage 4 no module calls a converter (twelve before stage 1, one before stage 4). The one
+  direct `DTO.from_dict` left in a first-party tree is the demo's, named in the stage row.
 - Read by nothing since stage 1, and left for this stage: `LearningAlignmentBridge.service` and
   `.dto_class`; `UnifiedRelationshipService._dto_class` and `._model_class`;
   `SemanticRelationshipLinker.dto_class`. `SearchOperationsMixin`'s `get_by_status`,
@@ -333,9 +336,8 @@ lacks):
   `get_user_items_in_range_base`'s `dto_class` and `model_class` parameters, read by nothing.
 - `DomainModelClassProtocol` (`core/models/protocols/domain_model_protocol.py`): exported, used
   by nothing.
-- Docs that name the converter and are true until this stage deletes it (stage 9's sweep follows
-  the three-tier doc's citers, which misses some of these): `docs/patterns/three_tier_type_system.md`,
-  and the `python` and `neo4j-cypher-patterns` skills. Stage 3 rewrote the four that named the
+- Docs that named the converter: stage 4 took it out of `docs/patterns/three_tier_type_system.md`
+  and the `python` and `neo4j-cypher-patterns` skills when it deleted it. Stage 3 rewrote the four that named the
   mixin's conversion method (`core/services/mixins/README.md`, `SERVICE_TOPOLOGY.md`,
   `SERVICE_CONSOLIDATION_PATTERNS.md`, `protocol_architecture.md`).
   `docs/technical_debt/MYPY_BACKEND_LIMITATIONS.md` is wrong already: its § 3 example has a
@@ -582,11 +584,126 @@ Measured on `main` at `f2e0b2ec9`.
   Unit fakes of the moved reads hand models; the sharing and report assembly tests read through
   the real backend over a stubbed query.
 
+### Stage 4's census
+
+Measured on `main` at `67c13e5ae`.
+
+- **Call sites.** Before: one converter call in `core/` (`user/rich_context.py:73`,
+  `rich_entity_to_model`) and one direct `DTO.from_dict` (`askesis/context_retriever.py:726`,
+  `PathStepDTO`). After: none in `core/`, `adapters/`, `ui/` or `services_bootstrap/`; the one
+  left in a first-party tree is the demo's `TaskDTO.from_dict` (stage 6).
+  `core/utils/dto_converters.py` is deleted, with `get_model_from_rich_context`, the step-building
+  `_build_path_step` and the hand parsers its readers needed.
+- **Nine kinds.** The statements hand a node map in nine places, each a `properties(n)` in
+  `user_context_queries.py`: the six activity kinds' `entity`, the knowledge rows' `ku`, the
+  learning paths' `path` and the path steps' `step`. `read_rich_context_nodes`
+  (`adapters/persistence/neo4j/rich_context_reader.py`) reads each once, in place, after the
+  merge, so `entities_rich["learning_paths"]` and `["path_steps"]` hold the same objects as
+  `enrolled_paths_rich` and `active_path_steps_rich`, and the `ku` window lists the knowledge rows'
+  models. No statement's text changed. `EntitiesRich` (a TypedDict with the nine literal keys) and
+  `RichEntityItem[T]` type the field, so `entities_rich.get("tasks", [])` is a list of `Task`
+  items; the PR adds no cast and no `# type: ignore` (two went from the deleted readers).
+- **Readers.** A key census (each string-literal read of a rich node map, checked against the
+  model field's shape) listed 92 reads in 11 files, beside 230 that read the same on a model; a
+  recorder that wrapped the node maps over the unit suite found 39 reading lines. 29 `core/`
+  files changed, `dto_converters.py` deleted among them. Four readers parsed a stored string by hand and are typed reads now:
+  `_alignment_trend` and `_alignment_level_to_score` in the principles planner read the
+  principle's `alignment_history` and `current_alignment`; the progress report's
+  `_progress_history` and `_alignment_history` are deleted, and it reads the goal's
+  `progress_history` (through `goals/progress_history.py`'s `progress_entries`) and the
+  principle's `alignment_history`. Their tests seed real history
+  (`tests/unit/services/test_principle_attention_reads_history.py`, which gives the same four
+  answers on `main` when fed main's stored map, and the report's counter tests), and the door
+  probe below seeds goal progress and principle assessments through the app's own doors.
+- **A node the mapper refuses** is in no list, and the build succeeds. It is named once in
+  `UserContext.unread_rich_nodes` (`UnreadRichNode`, declared in `core/ports/query_types.py`:
+  kind, uid, title, the refusal's words, its place in its list), with the mapper's ERROR line. A
+  node whose uid is the empty string is refused there too ("has no uid"): the mapper reads `""` as a
+  uid, and main's readers skipped any item with a falsy uid. The tasks and goals planners pass over
+  an active uid only when it is named there; one missing for any other reason still fails the call
+  (`tests/unit/services/test_planners_pass_over_unread_nodes.py`). Askesis names a passed-over
+  step ranked ahead of its choice with the same sentence as before, fed by the unit fixture and by
+  a real refusal in `tests/integration/test_rich_context_holds_models.py`. The admin snapshot lists
+  each unread node under `unread_nodes` (kind, uid, title, reason). No learner-facing door gains a
+  notice. The refused node's row is not read either, so a dependency read off it is absent.
+  `_build_path_step`'s per-step safety net went with the function: a defect in the mapper (not a
+  refusal) fails `execute_mega_query` as DATABASE (`with_error_handling(error_type="database")`),
+  as every other mapper read fails.
+- **Which doors showed an unreadable node before, and list nothing after.** Measured with a door
+  probe (a testcontainer, one learner per scenario seeded through the app's HTTP doors and the
+  content vault, 48 doors: the Insights cards, `/today`, `/insights`, the context API routes, the
+  sidebar badges, the personal header, the Ku and PathStep fragments, Askesis, the admin snapshot
+  and the progress report's content and prompt). With an active task stored with
+  `priority='urgent-ish'` or `status='pondering'`, `main` showed it raw: the admin snapshot (its
+  `status: "pondering"`), Askesis `get_learning_context`, the progress report's content and LLM
+  prompt (`Write one feeling down [pondering]`), `rich_entity_titles` and the Askesis entity
+  extractor's title match. Its dependency was read too: `/api/context/dashboard` `blocked_count`,
+  `/api/context/health` and `/api/context/analysis` `blocked_items_count`, and
+  `/api/context/prediction/future-state` counted it as blocked (1), and the `/api/sidebar/badges`
+  tasks badge was "warning". After, none of them lists it: the counts are 0, the badge is
+  "healthy", and the admin snapshot names it under `unread_nodes`. With a step in progress stored
+  with `learning_level='expert-ish'`, `main` listed it in the snapshot's path steps, the progress
+  report's `ls_details` and the entity extractor; after, those list nothing and the snapshot names
+  it. Askesis refused it on both sides. A step stored with `status='stalled'` is left out by the
+  statement itself on both sides. Held by
+  `test_a_refused_tasks_dependency_is_not_read_so_nothing_counts_it_blocked` and the file's other
+  tests.
+- **The model's defaults, each a visible change ruled acceptable.**
+  - (i) A Ku with no stored `domain` reads as `knowledge`, as every backend read of a Ku already
+    answers. Live: 121 of 121 Kus store no `domain`. The report line `- Breath Awareness: 90%`
+    reads `- Breath Awareness (knowledge): 90%`, and the snapshot's `"domain": ""` reads
+    `"knowledge"`.
+  - (ii) The `ku` window lists only Kus the knowledge statement read. The one `VIEWED` writer
+    (`_learning_state_mixin.py:144`) writes onto a PathStep, which `main` listed as `{"uid": uid}`.
+    The report stops counting a viewed step as a KU in progress (`KUs in progress: 1` reads `0`) and
+    its untitled line `- : 0%` goes. An in-progress Ku that is not counted is a separate find.
+  - (iv) An absent `created_at` or `updated_at` reads as the model's default, now. Live: no
+    activity node lacks either. In the unit seeds, 45 of the 63 rows in
+    `test_progress_report_generator.py` lacked `created_at` and 61 lacked `updated_at`; the seeds
+    now carry both, as do the other report tests' (one stored map per row, read through the
+    reader).
+  - (v) A step in progress with no stored `estimated_time_minutes` reads as the model's 15 in the
+    daily plan and the next-step time, where the two readers used 30 and 60. The PathStep page and
+    a backend `get` of the same step answer 15 on both sides, so the plan now agrees with the page.
+    Live: 4 of 25 PathSteps lack the field, 0 of the 2 in progress. The learn-next card's `~60 min`
+    reads `~15 min`.
+  - Also read as defaults, shown on no door the probe reached: a PathStep's absent `status` as
+    `draft` (live: none absent), a Ku's absent `status` as `completed` (live: 121 of 121 absent), a
+    Goal's absent `progress_percentage` as `0.0` (live: none absent).
+- **D8's four.** Strictness: as above, a refused node is left out and named, not a failed build
+  (ADR-092 D8.1, corrected). Vectors: the node maps already carried `embedding` (`properties(n)`),
+  and the models keep it. `visibility` is read from the node. A failed build is a `Result`.
+- **Size and time** (a testcontainer: 100 tasks, 20 goals, 20 habits, 30 events, 10 principles,
+  10 choices, 50 Kus each with a 1,024-float vector, 3 paths, 10 steps in progress; 40 timed
+  builds after warm-up): median 113.96 → 133.11 ms, p95 148.86 → 165.35 ms; the built context
+  2,785,575 → 2,588,478 bytes in memory (the models are smaller than the maps they replace).
+- **The live graph** (read-only, on the day): `./dev stored-value-census` found no unreadable
+  value in 33 labels; no `:Entity` node has an empty uid; no activity node lacks `created_at` or
+  `updated_at`; none of the 53 numeric model fields of the nine kinds holds a stored value that is
+  not a number.
+- **Tests.** Red on `main`, green after: `tests/integration/test_rich_context_holds_models.py`
+  (7 of its 8; the Askesis sentence passes on both),
+  `tests/unit/services/user/test_ku_window_lists_only_kus.py` (3 of 4; the mastered-Ku case passes
+  on both), and by absence on `main` (the reader, the type or the field did not exist):
+  `tests/unit/adapters/test_rich_context_reader.py`,
+  `tests/unit/services/test_planners_pass_over_unread_nodes.py`, the new tests in
+  `test_askesis_bundle_stored_shape.py`, `test_activity_report_service.py` and
+  `test_rich_context_statement_merge.py`. Nine mutation controls (six of the source, three of the
+  test data) each turned a test red.
+- **A find for stage 8's census.** The mapper keeps a string in a float field (a
+  `progress_percentage` stored as `'40'` reads as `'40'`): ADR-092's refusal holds for enums and
+  temporals, not for scalars. Filed from stage 1. One reader this stage moved dropped a coercion:
+  `UserContext.estimated_minutes` read the step's minutes through `int()`, and now hands the
+  model's value to the daily plan's sums, which would raise on a string. The live graph holds none.
+
 ## How to re-run the probes
 
-- **Static:** since stage 1 the converter, the mixin's conversion methods (one since stage 2) and `ConversionOperations` take
-  `Neo4jProperties` (a list: `Sequence[Neo4jProperties]`), so `uv run mypy .` refuses a model or a
-  DTO handed to one. Before stage 1 the probe narrowed them by hand: in
+- **Static:** from stage 1 until stage 4 deleted the last of them, the converter, the mixin's conversion methods (one since stage 2) and `ConversionOperations` took
+  `Neo4jProperties` (a list: `Sequence[Neo4jProperties]`), so `uv run mypy .` refused a model or a
+  DTO handed to one. Since stage 4 the call census
+  (`ast` over `core`, `adapters`, `ui`, `services_bootstrap` and `scripts`: a call named
+  `to_domain_model(s)` or `_to_domain_model(s)`, or `.from_dict` on a name ending in `DTO`) finds
+  no converter call and one `from_dict`, the demo's. Before stage 1 the probe narrowed them by hand: in
   `core/utils/dto_converters.py` change `data: object` to `data: dict[str, object] | DTOProtocol`
   (and the list twin), the mixin's `data: Any` the same way, run `uv run mypy core adapters`, and
   restore both files; each `Argument 1` error was a call site passing a built model. `mypy .`
@@ -682,8 +799,8 @@ Paths are under `core/services/`. Line numbers are as of `83c5ed722`.
 
 ### A3. Reads that feed a direct `from_dict` (stages 3 and 4)
 
-Stage 3 moved every row but the PathStep-in-progress read, which reads the rich context's step map
-and moves with it in stage 4.
+Stage 3 moved every row but the PathStep-in-progress read, which reads the rich context's step map;
+stage 4 moved it with the rich context.
 
 | Site | Backend read |
 |---|---|
@@ -716,6 +833,11 @@ Entity nodes: `get_hierarchical_children_single`, `get_hierarchical_children_two
 `find_cross_domain_connections`, `get_recent_activities`, `query_vector_index`,
 `query_fulltext_index`, `list_for_pathstep`, `faceted_search_raw`,
 `get_batch_cross_domain_context`, and three `_lp_intelligence_mixin` reads that collect nodes.
+
+Three of these reach a service as a node's property map that it reads by key, found by stage 4's
+key census: `search_by_alias` at `ku/ku_search_service.py:84`, `faceted_search_raw` at
+`mixins/search_operations_mixin.py:606`, and `query_foundational_knowledge` at
+`ps/ps_graph_service.py:442` (which reads only the `uid` and reads the step again by it).
 
 `get_hierarchy_raw` in `_organizes_mixin.py` (PathStep and UserEntry backends): ORGANIZES context
 over `:Entity` nodes of any type, with no caller and no port, annotated `HierarchyContextRaw`,

@@ -332,7 +332,12 @@ context = RichUserContext(
     available_minutes_daily=120,
     active_task_uids=["task_abc"],
     entities_rich={
-        "tasks": [{"entity": {"uid": "task_abc", "title": "Fix bug"}, "graph_context": {}}]
+        "tasks": [
+            {
+                "entity": Task(uid="task_abc", title="Fix bug", user_uid="user_2b8e4d0a6c1f9573"),
+                "graph_context": {},
+            }
+        ]
     },
 )
 ```
@@ -366,7 +371,7 @@ test needs the fields listed against the mixin it exercises.
 | `decisions_against_principles` | `int` | life path |
 | `decisions_aligned_with_principles` | `int` | life path |
 | `dual_track_checkins` | `dict[str, list[dict[str, Any]]]` | perception |
-| `entities_rich` | `dict[str, list[RichEntityItem]]` | momentum |
+| `entities_rich` | `EntitiesRich` | momentum |
 | `event_knowledge_applied` | `dict[str, list[str]]` | learning |
 | `events_by_habit` | `dict[str, list[str]]` | learning |
 | `goal_knowledge_required` | `dict[str, list[str]]` | learning, synergy (learning through `active_goals_requiring()`) |
@@ -414,8 +419,9 @@ matches a scope ADR-091 retired, `/docs/roadmap/assigned-exercises-after-adr-091
 `pending_revised_exercises` directly.
 
 `entities_rich` keys: the six Activity domains, `learning_paths`, `path_steps`, and `ku`. Every
-item is `{"entity": {...}, "graph_context": {...}}` (`RichEntityItem`,
-`core/ports/query_types.py`).
+item is `{"entity": <the node's model>, "graph_context": {...}}` (`RichEntityItem[T]`; `EntitiesRich`
+names each key's model, `core/ports/query_types.py`). A node the mapper refused is in no list:
+`unread_rich_nodes` names it.
 
 ### Rich-only fields and their accessors
 

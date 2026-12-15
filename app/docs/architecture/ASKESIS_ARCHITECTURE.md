@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-21
+updated: 2026-12-15
 ---
 
 # Askesis Architecture - Cross-Cutting Intelligence System
@@ -426,12 +426,12 @@ ctx = ctx_result.value  # AskesisContext(askesis, user_uid, user_context)
 
 ### `entities_rich` Structure (March 2026)
 
-`entities_rich` is a `dict[str, list[dict[str, Any]]]` with keys per domain. Populated by `build_rich()` on the UserContext builder:
+`entities_rich` is an `EntitiesRich` TypedDict with a key per kind, each a list of `{"entity": <model>, "graph_context": {...}}` items (`RichEntityItem[T]`, `core/ports/query_types.py`). Populated by `build_rich()` on the UserContext builder:
 
 ```python
-# Access pattern in intelligence services
+# Access pattern in intelligence services: each item's entity is its model
 entities_rich = user_context.entities_rich
-tasks_rich = entities_rich.get("tasks", [])
+tasks_rich = entities_rich.get("tasks", [])  # list[RichEntityItem[Task]]: item["entity"].status
 goals_rich = entities_rich.get("goals", [])
 habits_rich = entities_rich.get("habits", [])
 events_rich = entities_rich.get("events", [])
