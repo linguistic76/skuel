@@ -98,14 +98,14 @@ async def _faceted_surface_uids(backend, user_uid: str) -> set[str]:
 
 async def _text_surface_uids(backend, user_uid: str) -> set[str]:
     """The text-search strategy — the other consumer of the same clause."""
-    result = await backend.text_search_raw(
+    result = await backend.text_search(
         MARKER,
         SEARCH_FIELDS,
         user_uid=user_uid,
         visibility=SearchVisibility.OWNER_ONLY,
     )
     assert result.is_ok, result.expect_error()
-    return {row["uid"] for row in result.value}
+    return {task.uid for task in result.value}
 
 
 async def _unscoped_uids(driver) -> set[str]:

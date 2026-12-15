@@ -77,7 +77,7 @@ Build from HTML forms with `SearchRequest.from_form_params(...)` — it owns the
 | Expecting a failed single-domain search to fall back | It does not: a `faceted_search` naming one domain answers its rows or its failure — no text-search retry, no sweep |
 | Reading a kind absent from `results_by_domain` as a failed one | A kind that found nothing can be absent too; the failed kinds are `failed_domains` (and a search where every searched kind failed answers the failure) |
 | Per-strategy ownership filter | Never — visibility scoping is centralized in `build_search_visibility_clause()` |
-| `backend.search(...)` | No such method — the backend has `text_search_raw` and the other `*_raw` primitives; `search()` is the service mixin's |
+| `backend.search(...)` | No such method — the backend has `text_search` and the other search primitives; `search()` is the service mixin's |
 | Graph-pattern filters without `user_uid` | `ready_to_learn`, `supports_goals`, … bind `$user_uid` themselves |
 | Expecting priority-ranked results | No route passes `user_context`, so `_score_results` never runs; `priority_score` is 0.0 |
 | `GET /api/search/unified` | It is `POST` + `@csrf_protected` (cookie + `X-CSRF-Token`) |

@@ -231,9 +231,15 @@ A read that moves from the DTO path to the mapper changes in four ways. Each is 
 behaviour, and each is a change:
 
 1. **Strictness.** The mapper raises `UnreadableStoredValueError` on a value it cannot read, and
-   one bad node fails its list. The DTO path was lenient. `./dev stored-value-census` on the live
-   graph found no such value on 2026-12-15, and the integration graph census fails any test that
-   writes one.
+   one bad node fails its list. The DTO path already raised on a bad value in a field the DTO
+   carries and parses, and one bad node already failed its list there. The mapper also refuses
+   in three places the DTO path read past: a bad value in a field the DTO does not carry
+   (`embedding`, `embedding_updated_at`, and `visibility` for the 12 types of item 3, among
+   others), an absent `uid` or `title`, and a bad value in five structured fields the DTO does
+   not parse (`target_age_range`, `structured_learning_objectives`, `form_schema`,
+   `scoring_rubric`, `form_data`). `./dev stored-value-census` on the live graph found no
+   unreadable value on 2026-12-15, and the integration graph census fails any test that writes
+   one.
 2. **Vectors.** The result carries `embedding`, as `get` and `find_by` results already do. No
    response carries it: `jsonable_content` leaves it out.
 3. **`visibility`** is read from the node for the 12 types whose DTO never carried it. Through the
@@ -320,8 +326,8 @@ without the `:Entity` label.
 
 - ⚠️ Ten pull requests, several of them wide. The docs sweep alone reaches 53 files that cite the
   three-tier doc.
-- ⚠️ Reads that move become strict (D8.1). One unreadable stored value fails a list that the DTO
-  path would have returned.
+- ⚠️ Reads that move become stricter (D8.1). A node the DTO path read past (a bad value in a field
+  the DTO does not carry or parse, or an absent `uid` or `title`) fails the list it is in.
 - ⚠️ List reads that move carry vectors (D8.2), 1,024 floats per entity, until the vector leaves
   the model. The first stage that moves a read measures size and time before and after.
 - ⚠️ Six orchestration routes change their response JSON from a DTO's shape to a model's. None has
@@ -382,3 +388,4 @@ merges, the record still describes the code.
 | 2026-12-15 | Mike + Claude Code | Accepted: D1–D8 from Mike's rulings of the day; supersession notes added to the records above, each live until its implementing stage | 1.0 |
 | 2026-12-15 | Claude Code | D8 corrected: parsed, frozen `metadata` is behaviour a moved read keeps, not a change (the DTO path already decodes it) | 1.1 |
 | 2026-12-15 | Claude Code | Context, Alternative 1 and Implementation corrected: 66 of the 69 no-op conversions do nothing; 3 were handed `None` for a missing uid and raised. Mike ruled those three answer not-found (stage 1) | 1.2 |
+| 2026-12-15 | Claude Code | D8.1 and its Negative Consequence corrected (stage 2's probe, of fields): the DTO path already refused a bad value in a field it carries and parses; the mapper adds a refusal in three places, named in D8.1 | 1.3 |

@@ -123,7 +123,7 @@ if TYPE_CHECKING:
 
 @runtime_checkable
 class TasksOperations(
-    BackendOperations["Task"], GraphRelationshipOperations, HierarchyOperations, Protocol
+    BackendOperations["Task"], GraphRelationshipOperations, HierarchyOperations["Task"], Protocol
 ):
     """Core task management operations. Uses Task domain model (EntityType.TASK).
 
@@ -291,13 +291,13 @@ class TasksOperations(
 
 @runtime_checkable
 class EventsOperations(
-    BackendOperations["Event"], GraphRelationshipOperations, HierarchyOperations, Protocol
+    BackendOperations["Event"], GraphRelationshipOperations, HierarchyOperations["Event"], Protocol
 ):
     """Core event management operations.
 
     Inherits base CRUD operations from BackendOperations:
     - create, get, update, delete, list
-    - find_by, count, text_search_raw
+    - find_by, count, text_search
     - add_relationship, get_relationships, traverse
     - health_check
 
@@ -407,13 +407,13 @@ class EventsOperations(
 
 @runtime_checkable
 class HabitsOperations(
-    BackendOperations["Habit"], GraphRelationshipOperations, HierarchyOperations, Protocol
+    BackendOperations["Habit"], GraphRelationshipOperations, HierarchyOperations["Habit"], Protocol
 ):
     """Core habit tracking operations.
 
     Inherits base CRUD operations from BackendOperations:
     - create, get, update, delete, list
-    - find_by, count, text_search_raw
+    - find_by, count, text_search
     - add_relationship, get_relationships, traverse
     - health_check
 
@@ -546,13 +546,13 @@ class HabitsOperations(
 
 @runtime_checkable
 class GoalsOperations(
-    BackendOperations["Goal"], GraphRelationshipOperations, HierarchyOperations, Protocol
+    BackendOperations["Goal"], GraphRelationshipOperations, HierarchyOperations["Goal"], Protocol
 ):
     """Core goal management operations.
 
     Inherits base CRUD operations from BackendOperations:
     - create, get, update, delete, list
-    - find_by, count, text_search_raw
+    - find_by, count, text_search
     - add_relationship, get_relationships, traverse
     - health_check
 
@@ -704,13 +704,16 @@ class GoalsOperations(
 
 @runtime_checkable
 class ChoicesOperations(
-    BackendOperations["Choice"], GraphRelationshipOperations, HierarchyOperations, Protocol
+    BackendOperations["Choice"],
+    GraphRelationshipOperations,
+    HierarchyOperations["Choice"],
+    Protocol,
 ):
     """Core choice management operations.
 
     Inherits base CRUD operations from BackendOperations:
     - create, get, update, delete, list
-    - find_by, count, text_search_raw
+    - find_by, count, text_search
     - add_relationship, get_relationships, traverse
     - health_check
 
@@ -752,13 +755,16 @@ class ChoicesOperations(
 
 @runtime_checkable
 class PrinciplesOperations(
-    BackendOperations["Principle"], GraphRelationshipOperations, HierarchyOperations, Protocol
+    BackendOperations["Principle"],
+    GraphRelationshipOperations,
+    HierarchyOperations["Principle"],
+    Protocol,
 ):
     """Core principle management operations. Uses Principle domain model (EntityType.PRINCIPLE).
 
     Inherits base CRUD operations from BackendOperations:
     - create, get, update, delete, list
-    - find_by, count, text_search_raw
+    - find_by, count, text_search
     - add_relationship, get_relationships, traverse
     - health_check
 

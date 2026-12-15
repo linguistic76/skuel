@@ -52,13 +52,13 @@ Foundation Layer (No Dependencies):
         │                                     │
         ▼                                     ▼
 Service Layer (Depends on Foundation):
-├── SearchOperationsMixin      ← ConversionHelpersMixin (_to_domain_models)
+├── SearchOperationsMixin      (no mixin dependency)
 ├── RelationshipOperationsMixin (no mixin dependency)
-├── TimeQueryMixin             ← ConversionHelpersMixin (_to_domain_models)
+├── TimeQueryMixin             (no mixin dependency)
 └── ContextOperationsMixin     ← CrudOperationsMixin (get)
 ```
 
-**Key Insight:** ConversionHelpersMixin and CrudOperationsMixin are **foundational** - they depend on no other mixin. SearchOperationsMixin and TimeQueryMixin use ConversionHelpersMixin; ContextOperationsMixin uses CrudOperationsMixin; RelationshipOperationsMixin uses neither.
+**Key Insight:** ConversionHelpersMixin and CrudOperationsMixin are **foundational** - they depend on no other mixin. ContextOperationsMixin uses CrudOperationsMixin; SearchOperationsMixin, TimeQueryMixin and RelationshipOperationsMixin use neither: the backend's search and temporal reads answer the domain's models.
 
 ---
 
@@ -70,13 +70,12 @@ Service Layer (Depends on Foundation):
 **Dependencies:** None (foundational)
 
 **Key Methods:**
-- `_to_domain_model(data, dto_class, model_class)` - A node's property map → Domain model
 - `_to_domain_models(data_list, dto_class, model_class)` - Property maps → Domain models
 - `_validate_required_user_uid(user_uid, operation)` - `Result.fail` when `user_uid` is missing
 
-It reads no attribute of the composing class: each call is given the DTO and model classes. A backend read that answers the model (`get`, `find_by`, `list`, `update`, ...) needs neither method; mypy refuses a model passed to one.
+It reads no attribute of the composing class: each call is given the DTO and model classes. A backend read that answers the model (`get`, `find_by`, `list`, `update`, ...) needs no conversion; mypy refuses a model passed to it.
 
-**Used By:** SearchOperationsMixin, TimeQueryMixin, HierarchyReadMixin (outside BaseService), and services converting their own reads
+**Used By:** services converting their own reads of a node's property map
 
 **File:** `conversion_helpers_mixin.py`
 
@@ -111,7 +110,7 @@ It reads no attribute of the composing class: each call is given the DTO and mod
 ### 3. SearchOperationsMixin
 **Responsibility:** Text search, graph search, and filtering
 
-**Dependencies:** ConversionHelpersMixin (`_to_domain_models`)
+**Dependencies:** None (the backend's search reads answer the domain's models)
 
 **Key Methods:**
 
@@ -160,7 +159,7 @@ It reads no attribute of the composing class: each call is given the DTO and mod
 ### 5. TimeQueryMixin
 **Responsibility:** Date-based queries for calendar and scheduling
 
-**Dependencies:** ConversionHelpersMixin (`_to_domain_models`)
+**Dependencies:** None (the backend's temporal reads answer the domain's models)
 
 **Key Methods:**
 - `get_user_items_in_range(user_uid, start_date, end_date)` - Date range query
@@ -198,7 +197,7 @@ It reads no attribute of the composing class: each call is given the DTO and mod
 
 ### How Mixins Work Together
 
-`search()` shows the flow. `SearchOperationsMixin.search` asks the backend for rows (`self.backend.text_search_raw(query, self.search_fields, ...)`, the fields read from the config), converts them with `self._to_domain_models(rows, dto_class, model_class)` — ConversionHelpersMixin's — and returns the domain models.
+`search()` shows the flow. `SearchOperationsMixin.search` checks the service is configured for search, asks the backend for the matching entities (`self.backend.text_search(query, self.search_fields, ...)`, the fields read from the config, the models built by the backend's mapper) and returns them.
 
 **Key Insight:** Mixins access each other's methods via `self.*` - Python's MRO (Method Resolution Order) ensures the right method is called.
 
@@ -295,13 +294,13 @@ class SearchProbe(BaseService):
 
 async def test_search():
     backend = Mock()
-    backend.text_search_raw = AsyncMock(return_value=Result.ok([]))
+    backend.text_search = AsyncMock(return_value=Result.ok([]))
     service = SearchProbe(backend)
 
     result = await service.search("test query", user_uid="user_0000000000000001")
 
     assert result.is_ok
-    assert backend.text_search_raw.call_args.args[1] == ("title",)
+    assert backend.text_search.call_args.args[1] == ("title",)
 ```
 
 ### Integration Testing via BaseService
@@ -357,7 +356,6 @@ MyFeature Mixin
 Brief description of what this mixin provides.
 
 REQUIRES (Mixin Dependencies):
-    - ConversionHelpersMixin: Uses _to_domain_models() to read property maps
     - CrudOperationsMixin: Uses get() for entity retrieval
 
 PROVIDES (Methods for Routes/Services):
@@ -371,13 +369,10 @@ Methods:
 
 from __future__ import annotations
 
-import builtins
 from abc import abstractmethod
-from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from core.models.protocols import DomainModelProtocol, DTOProtocol
-from core.models.type_hints import Neo4jProperties
+from core.models.protocols import DomainModelProtocol
 from core.ports import BackendOperations
 from core.utils.result_simplified import Result
 
@@ -392,7 +387,6 @@ class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
     Required attributes from composing class:
         backend: B - Backend implementation
         logger: FilteringBoundLogger - For logging
-        _to_domain_models: Property-map reader (from ConversionHelpersMixin)
         get: Get method (from CrudOperationsMixin)
     """
 
@@ -401,16 +395,6 @@ class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
     logger: FilteringBoundLogger
 
     # Declare dependencies
-    @abstractmethod
-    def _to_domain_models(
-        self,
-        data_list: Sequence[Neo4jProperties],
-        dto_class: type[DTOProtocol],
-        model_class: type[T],
-    ) -> builtins.list[T]:
-        """Provided by ConversionHelpersMixin."""
-        ...
-
     @abstractmethod
     async def get(self, uid: str) -> Result[T]:
         """Provided by CrudOperationsMixin."""
@@ -434,7 +418,7 @@ class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
 ### Key Design Decisions
 
 1. **Why ConversionHelpersMixin is foundational:**
-   - The mixins that read rows (Search, TimeQuery) convert backend data → domain models through it
+   - A service that reads a node's property map converts it to a domain model through it
    - Making it foundational avoids circular dependencies
 
 2. **Why CrudOperationsMixin is separate:**

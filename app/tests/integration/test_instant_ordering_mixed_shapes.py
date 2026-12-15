@@ -251,10 +251,8 @@ async def test_curriculum_searches_list_by_last_update(
 
     # Ku's DomainConfig: search_order_by="updated_at", search_visibility=PUBLIC.
     public = SearchVisibility.PUBLIC
-    text = await kus.text_search_raw("breath", ("title",), order_by="updated_at", visibility=public)
-    tags = await kus.array_any_match_raw(
-        "tags", ["breath"], order_by="updated_at", visibility=public
-    )
+    text = await kus.text_search("breath", ("title",), order_by="updated_at", visibility=public)
+    tags = await kus.array_any_match("tags", ["breath"], order_by="updated_at", visibility=public)
     faceted = await kus.faceted_search_raw(
         user_uid=None,
         search_fields=("title",),

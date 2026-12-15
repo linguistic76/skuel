@@ -69,12 +69,12 @@ _search_mixin.py:
     get_domain_context_raw, execute_query
 
 _search_raw_mixin.py:
-    text_search_raw, relationship_traversal_raw, graph_aware_search_raw,
-    array_any_match_raw, array_contains_raw, distinct_values_raw,
+    text_search, relationship_traversal, graph_aware_search,
+    array_any_match, array_contains, distinct_values_raw,
     faceted_search_raw
 
 _temporal_mixin.py:
-    user_activity_range_raw, upcoming_raw, overdue_raw, active_raw
+    user_activity_range, upcoming, overdue, active
 
 _prereq_progress_mixin.py:
     prerequisite_traversal, hierarchy_query_raw

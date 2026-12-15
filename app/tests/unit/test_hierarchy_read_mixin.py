@@ -4,8 +4,8 @@ Exercises the shared typed-hierarchy reads through a real ``TasksCoreService`` h
 (so the mixin MRO — HierarchyReadMixin + BaseService/ConversionHelpersMixin — and the
 DomainConfig-sourced dto/model classes are all in play), with a mocked backend.
 
-The fakes answer what the backend answers: ``get`` a model, the three ``*_raw`` reads a
-node's property map (``_stored`` writes one with the mapper's own serializer).
+The fakes answer what the backend answers: ``get`` and the three hierarchy reads the
+domain's models.
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from adapters.persistence.neo4j.neo4j_mapper import to_neo4j_node
 from core.models.task.task import Task
 from core.services.choices.choices_core_service import ChoicesCoreService
 from core.services.events.events_core_service import EventsCoreService
@@ -34,32 +33,26 @@ type _HierarchyCoreService = (
 )
 
 
-def _stored(task: Task) -> dict[str, object]:
-    """The task's node properties, as a write stores them."""
-    return to_neo4j_node(task, Task)
-
-
 @pytest.fixture
 def service() -> TasksCoreService:
     return TasksCoreService(backend=AsyncMock())
 
 
 @pytest.mark.asyncio
-async def test_get_subentities_converts_children(service: TasksCoreService) -> None:
+async def test_get_subentities_answers_the_children(service: TasksCoreService) -> None:
     child = Task(uid="task.2", title="Child", user_uid="user_1")
-    service.backend.get_children_raw = AsyncMock(return_value=Result.ok([_stored(child)]))
+    service.backend.get_children = AsyncMock(return_value=Result.ok([child]))
 
     result = await service.get_subentities("task.1", depth=2)
 
     assert result.is_ok
-    # _to_domain_model round-trips through the DTO, so compare by identity key, not ==.
-    assert [t.uid for t in result.value] == ["task.2"]
-    service.backend.get_children_raw.assert_awaited_once_with("task.1", 2)
+    assert result.value == [child]
+    service.backend.get_children.assert_awaited_once_with("task.1", 2)
 
 
 @pytest.mark.asyncio
 async def test_get_parent_entity_returns_none_when_root(service: TasksCoreService) -> None:
-    service.backend.get_parent_raw = AsyncMock(return_value=Result.ok(None))
+    service.backend.get_parent = AsyncMock(return_value=Result.ok(None))
 
     result = await service.get_parent_entity("task.2")
 
@@ -68,15 +61,14 @@ async def test_get_parent_entity_returns_none_when_root(service: TasksCoreServic
 
 
 @pytest.mark.asyncio
-async def test_get_parent_entity_converts_parent(service: TasksCoreService) -> None:
+async def test_get_parent_entity_answers_the_parent(service: TasksCoreService) -> None:
     parent = Task(uid="task.1", title="Parent", user_uid="user_1")
-    service.backend.get_parent_raw = AsyncMock(return_value=Result.ok(_stored(parent)))
+    service.backend.get_parent = AsyncMock(return_value=Result.ok(parent))
 
     result = await service.get_parent_entity("task.2")
 
     assert result.is_ok
-    assert result.value is not None
-    assert result.value.uid == "task.1"
+    assert result.value is parent
 
 
 @pytest.mark.asyncio
@@ -86,12 +78,12 @@ async def test_get_entity_hierarchy_shape(service: TasksCoreService) -> None:
     sibling = Task(uid="task.9", title="Sibling", user_uid="user_1")
     child = Task(uid="task.2", title="Child", user_uid="user_1")
     service.backend.get = AsyncMock(return_value=Result.ok(current))
-    service.backend.get_hierarchy_raw = AsyncMock(
+    service.backend.get_hierarchy = AsyncMock(
         return_value=Result.ok(
             {
-                "ancestors": [_stored(ancestor)],
-                "siblings": [_stored(sibling)],
-                "children": [_stored(child)],
+                "ancestors": [ancestor],
+                "siblings": [sibling],
+                "children": [child],
             }
         )
     )
@@ -109,8 +101,8 @@ async def test_get_entity_hierarchy_shape(service: TasksCoreService) -> None:
 
 @pytest.mark.asyncio
 async def test_get_subentities_propagates_backend_error(service: TasksCoreService) -> None:
-    service.backend.get_children_raw = AsyncMock(
-        return_value=Result.fail(Errors.database(message="boom", operation="get_children_raw"))
+    service.backend.get_children = AsyncMock(
+        return_value=Result.fail(Errors.database(message="boom", operation="get_children"))
     )
 
     result = await service.get_subentities("task.1")
@@ -118,7 +110,7 @@ async def test_get_subentities_propagates_backend_error(service: TasksCoreServic
     assert result.is_error
     err = result.expect_error()
     assert err.category == ErrorCategory.DATABASE
-    assert err.code == "DB_GET_CHILDREN_RAW"
+    assert err.code == "DB_GET_CHILDREN"
     assert err.message == "boom"
 
 
@@ -141,7 +133,7 @@ async def test_get_entity_hierarchy_missing_uid_returns_not_found(
 ) -> None:
     backend = AsyncMock()
     backend.get = AsyncMock(return_value=Result.ok(None))
-    backend.get_hierarchy_raw = AsyncMock()
+    backend.get_hierarchy = AsyncMock()
     service = service_cls(backend=backend)
 
     result = await service.get_entity_hierarchy("missing.uid")
@@ -153,7 +145,7 @@ async def test_get_entity_hierarchy_missing_uid_returns_not_found(
     assert err.details["resource"] == resource
     assert err.details["identifier"] == "missing.uid"
     backend.get.assert_awaited_once_with("missing.uid")
-    backend.get_hierarchy_raw.assert_not_awaited()
+    backend.get_hierarchy.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -161,14 +153,14 @@ async def test_get_entity_hierarchy_empty_uid_returns_validation_error(
     service: TasksCoreService,
 ) -> None:
     service.backend.get = AsyncMock()
-    service.backend.get_hierarchy_raw = AsyncMock()
+    service.backend.get_hierarchy = AsyncMock()
 
     result = await service.get_entity_hierarchy("")
 
     assert result.is_error
     assert result.expect_error().category == ErrorCategory.VALIDATION
     service.backend.get.assert_not_awaited()
-    service.backend.get_hierarchy_raw.assert_not_awaited()
+    service.backend.get_hierarchy.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -178,7 +170,7 @@ async def test_get_entity_hierarchy_propagates_get_backend_error(
     service.backend.get = AsyncMock(
         return_value=Result.fail(Errors.database(message="boom", operation="get"))
     )
-    service.backend.get_hierarchy_raw = AsyncMock()
+    service.backend.get_hierarchy = AsyncMock()
 
     result = await service.get_entity_hierarchy("task.1")
 
@@ -187,17 +179,17 @@ async def test_get_entity_hierarchy_propagates_get_backend_error(
     assert err.category == ErrorCategory.DATABASE
     assert err.code == "DB_GET"
     assert err.message == "boom"
-    service.backend.get_hierarchy_raw.assert_not_awaited()
+    service.backend.get_hierarchy.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_get_entity_hierarchy_propagates_hierarchy_raw_error(
+async def test_get_entity_hierarchy_propagates_the_hierarchy_read_error(
     service: TasksCoreService,
 ) -> None:
     current = Task(uid="task.1", title="Current", user_uid="user_1")
     service.backend.get = AsyncMock(return_value=Result.ok(current))
-    service.backend.get_hierarchy_raw = AsyncMock(
-        return_value=Result.fail(Errors.database(message="boom", operation="get_hierarchy_raw"))
+    service.backend.get_hierarchy = AsyncMock(
+        return_value=Result.fail(Errors.database(message="boom", operation="get_hierarchy"))
     )
 
     result = await service.get_entity_hierarchy("task.1")
@@ -205,5 +197,5 @@ async def test_get_entity_hierarchy_propagates_hierarchy_raw_error(
     assert result.is_error
     err = result.expect_error()
     assert err.category == ErrorCategory.DATABASE
-    assert err.code == "DB_GET_HIERARCHY_RAW"
+    assert err.code == "DB_GET_HIERARCHY"
     assert err.message == "boom"

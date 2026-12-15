@@ -1,6 +1,6 @@
 ---
 title: "Domain-level fulltext-first text search (D1(b) follow-on)"
-updated: 2026-12-02
+updated: 2026-12-15
 status: "ruled deferred (twice)"
 registered: 2026-08-16
 ruled: 2026-08-25
@@ -21,7 +21,7 @@ including the `/search` browser page, still runs `CONTAINS`.
 PR #1074 claimed the paths it did not reach run *case-sensitive* `CONTAINS`. They do not.
 Both production `CONTAINS` predicates lower-case both sides — `faceted_search_raw`
 (`toLower(entity.{field}) CONTAINS $query_text`, param pre-lowered) and
-`build_text_search_query` behind `text_search_raw`
+`build_text_search_query` behind `text_search`
 (`toLower(n.{field}) CONTAINS toLower($query)`). The backend has no `search` method of its
 own; case-SENSITIVE `CONTAINS` remains only in the `find_by(field__contains=)` filter
 operator (`crud_queries.py`) — not on a search surface. So the honest value of moving a
@@ -47,7 +47,7 @@ The follow-on, in rough order of value:
   runs `faceted_search`, a separate path still on `CONTAINS`, so the highest-traffic search
   surface has not changed. Reaching it means either routing the faceted path through the
   same rung or giving `faceted_search` its own; decide which when a consumer asks.
-- **`text_search_raw` goes fulltext-first with CONTAINS fallback** — the one backend text
+- **`text_search` goes fulltext-first with CONTAINS fallback** — the one backend text
   primitive behind the service-layer `SearchOperationsMixin.search()` (the backend has no
   `search` of its own), so every caller of domain search becomes index-backed and the
   "Cypher-first search foundation" claim true. The fulltext door already scopes a read to
@@ -57,7 +57,7 @@ The follow-on, in rough order of value:
   (`NeoLabel.fulltext_index_name`, `escape_lucene_query`) exist.
 - **CORE-tier text story** — fulltext needs no embeddings, so a fulltext-only rung (skip the
   vector half) would give CORE-tier relevance-ranked search too. Decide whether that lives in
-  `text_search_raw` (above) or as a CORE branch of the SearchRouter rung.
+  `text_search` (above) or as a CORE branch of the SearchRouter rung.
 - **Exercise** — PUBLIC visibility (every exercise is curriculum, ADR-091 S2), but Exercise
   has no vector index (add it alongside, or run fulltext-only).
 

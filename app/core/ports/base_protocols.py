@@ -13,7 +13,7 @@ BackendOperations[T] is THE full backend protocol, composed from 9 sub-protocols
         ├── CrudOperations[T]              (create, get, get_visible_to_user, get_many,
         │                                   update, update_with_status_guard, delete, list)
         ├── EntitySearchOperations[T]      (20 methods: find_by, count, find_by_date_range,
-        │                                   get_user_entities + the *_raw query primitives)
+        │                                   get_user_entities + the search and temporal reads)
         ├── RelationshipCrudOperations     (15 methods: add/delete relationships, batch ops)
         ├── RelationshipMetadataOperations (3 methods: get/update edge properties)
         ├── RelationshipQueryOperations    (3 methods: count_related, get_related_uids, batch)
@@ -136,12 +136,31 @@ class RelationshipMetadata(TypedDict, total=False):
     essentiality: str  # SUPPORTS_GOAL tier: essential / critical / supporting / optional
 
 
+class HierarchyContext[T: "DomainModelProtocol"](TypedDict):
+    """
+    Typed result from ``get_hierarchy()`` — an entity's place among its kind.
+
+    Always contains all three keys; each list holds the domain's models.
+
+    Keys:
+        ancestors: Root-to-parent path (excludes the entity itself), ordered by depth DESC.
+        siblings: Other children of the same parent.
+        children: Immediate children of the entity.
+    """
+
+    ancestors: list[T]
+    siblings: list[T]
+    children: list[T]
+
+
 class HierarchyContextRaw(TypedDict):
     """
-    Typed result from get_hierarchy_raw() — full parent-child hierarchy context.
+    Typed result from the organizes mixin's get_hierarchy_raw() — ORGANIZES context.
 
-    Always contains all three keys; each list holds raw Neo4j node property dicts.
-    The service layer converts these to typed domain models.
+    Always contains all three keys. Each list holds the query's records, the node under
+    its column name (``ancestor`` with its ``depth``, ``child``, ``sibling``), so the
+    annotation names a property map where the read hands a record. No service reads
+    this row; the shared hierarchy reads answer ``HierarchyContext``.
 
     Keys:
         ancestors: Root-to-parent path (excludes the entity itself), ordered by depth DESC.
@@ -442,7 +461,7 @@ class GraphRelationshipOperations(Protocol):
 # protocols follow the Interface Segregation Principle (ISP):
 #
 # 1. CrudOperations[T] - Basic CRUD (create, get, update, delete, list)
-# 2. EntitySearchOperations[T] - Entity search (find_by, count, the *_raw query primitives)
+# 2. EntitySearchOperations[T] - Entity search (find_by, count, the search and temporal reads)
 # 3. RelationshipCrudOperations - Relationship CRUD (add, delete, batch)
 # 4. RelationshipMetadataOperations - Edge properties (get/update metadata)
 # 5. RelationshipQueryOperations - Relationship queries (count_related, get_related_uids)
@@ -637,12 +656,13 @@ class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
         ...
 
     # ========================================================================
-    # Typed Search Operations (April 2026)
-    # Backend methods that encapsulate Cypher construction + execution.
-    # Service mixins call these instead of importing query builders directly.
+    # Search Operations
+    # Backend methods that build the query and run it; the service mixins call
+    # these instead of importing query builders. The node reads answer models;
+    # distinct_values_raw and faceted_search_raw answer rows.
     # ========================================================================
 
-    async def text_search_raw(
+    async def text_search(
         self,
         query_text: str,
         search_fields: tuple[str, ...],
@@ -653,11 +673,11 @@ class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
         user_uid: UserUID | None = None,
         visibility: SearchVisibility | None = None,
         ownership_property: str = "user_uid",
-    ) -> ResultType[builtins.list[dict[str, Any]]]:
-        """Text search across specified fields, returning raw dicts."""
+    ) -> ResultType[builtins.list[T]]:
+        """Text search across specified fields."""
         ...
 
-    async def relationship_traversal_raw(
+    async def relationship_traversal(
         self,
         source_uid: str,
         relationship_type: str,
@@ -667,15 +687,15 @@ class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
         user_uid: UserUID | None = None,
         visibility: SearchVisibility | None = None,
         ownership_property: str = "user_uid",
-    ) -> ResultType[builtins.list[dict[str, Any]]]:
-        """Traverse a graph relationship and return raw target node dicts.
+    ) -> ResultType[builtins.list[T]]:
+        """Traverse a graph relationship and return the target nodes.
 
         Targets are scoped to the requesting user's audience via the domain's
         visibility declaration (ADR-085 G3).
         """
         ...
 
-    async def graph_aware_search_raw(
+    async def graph_aware_search(
         self,
         query_text: str,
         source_uid: str,
@@ -689,11 +709,11 @@ class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
         user_uid: UserUID | None = None,
         visibility: SearchVisibility | None = None,
         ownership_property: str = "user_uid",
-    ) -> ResultType[builtins.list[dict[str, Any]]]:
+    ) -> ResultType[builtins.list[T]]:
         """Combined text search + relationship traversal in one query."""
         ...
 
-    async def array_any_match_raw(
+    async def array_any_match(
         self,
         field: str,
         values: builtins.list[str],
@@ -705,11 +725,11 @@ class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
         user_uid: UserUID | None = None,
         visibility: SearchVisibility | None = None,
         ownership_property: str = "user_uid",
-    ) -> ResultType[builtins.list[dict[str, Any]]]:
+    ) -> ResultType[builtins.list[T]]:
         """Search array field for ANY/ALL of the given values."""
         ...
 
-    async def array_contains_raw(
+    async def array_contains(
         self,
         field: str,
         value: str,
@@ -720,7 +740,7 @@ class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
         user_uid: UserUID | None = None,
         visibility: SearchVisibility | None = None,
         ownership_property: str = "user_uid",
-    ) -> ResultType[builtins.list[dict[str, Any]]]:
+    ) -> ResultType[builtins.list[T]]:
         """Search array field for a single value, scoped to the user's audience (ADR-085 G5)."""
         ...
 
@@ -766,14 +786,14 @@ class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
         """
         ...
 
-    async def user_activity_range_raw(
+    async def user_activity_range(
         self,
         user_uid: UserUID,
         date_field: str | builtins.list[str],
         start_date: date,
         end_date: date,
         exclude_statuses: builtins.list[str] | None = None,
-    ) -> ResultType[builtins.list[dict[str, Any]]]:
+    ) -> ResultType[builtins.list[T]]:
         """Query user entities within a date range.
 
         A list of date fields uses OR semantics: an entity matches when ANY
@@ -781,7 +801,7 @@ class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
         """
         ...
 
-    async def upcoming_raw(
+    async def upcoming(
         self,
         date_field: str,
         days_ahead: int = 7,
@@ -790,11 +810,11 @@ class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
         user_uid: UserUID | None = None,
         limit: int = 100,
         secondary_sort_field: str | None = None,
-    ) -> ResultType[builtins.list[dict[str, Any]]]:
+    ) -> ResultType[builtins.list[T]]:
         """Query entities upcoming within N days."""
         ...
 
-    async def overdue_raw(
+    async def overdue(
         self,
         date_field: str,
         *,
@@ -802,17 +822,17 @@ class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
         user_uid: UserUID | None = None,
         limit: int = 100,
         secondary_sort_field: str | None = None,
-    ) -> ResultType[builtins.list[dict[str, Any]]]:
+    ) -> ResultType[builtins.list[T]]:
         """Query entities past their due date."""
         ...
 
-    async def active_raw(
+    async def active(
         self,
         user_uid: UserUID,
         *,
         exclude_statuses: builtins.list[str] | None = None,
         limit: int = 100,
-    ) -> ResultType[builtins.list[dict[str, Any]]]:
+    ) -> ResultType[builtins.list[T]]:
         """Query user's active (non-terminal) entities."""
         ...
 
@@ -1391,7 +1411,7 @@ class BackendOperations[T: "DomainModelProtocol"](
 
     Composed from 9 focused sub-protocols (ISP-compliant):
     - CrudOperations[T]: create, get, get_visible_to_user, get_many, update, delete, list
-    - EntitySearchOperations[T]: find_by, count, get_user_entities, the *_raw query primitives
+    - EntitySearchOperations[T]: find_by, count, get_user_entities, the search and temporal reads
     - RelationshipCrudOperations: add/delete relationships, batch ops
     - RelationshipMetadataOperations: edge properties
     - RelationshipQueryOperations: count_related, get_related_uids
@@ -1428,30 +1448,28 @@ class BackendOperations[T: "DomainModelProtocol"](
 
 
 @runtime_checkable
-class HierarchyOperations(Protocol):
+class HierarchyOperations[T: "DomainModelProtocol"](Protocol):
     """Protocol for backends that support sub-entity hierarchy operations.
 
     Provides generic parent-child hierarchy management (get children, get parent,
     get full hierarchy, create/remove bidirectional relationships, cycle detection).
 
-    Implemented by ``_HierarchyMixin`` on domain backends. All methods return raw
-    dicts — the service layer converts to typed domain models.
+    Implemented by ``_HierarchyMixin`` on domain backends. The reads answer the
+    domain's models, built by the backend.
 
     See: /docs/patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md
     """
 
-    async def get_children_raw(
-        self, parent_uid: str, depth: int = 1
-    ) -> ResultType[builtins.list[Neo4jProperties]]:
-        """Get child nodes as raw Neo4j property dicts at the given traversal depth."""
+    async def get_children(self, parent_uid: str, depth: int = 1) -> ResultType[builtins.list[T]]:
+        """Get the child entities at the given traversal depth."""
         ...
 
-    async def get_parent_raw(self, child_uid: str) -> ResultType[Neo4jProperties | None]:
-        """Get immediate parent node as a raw Neo4j property dict, or None if root-level."""
+    async def get_parent(self, child_uid: str) -> ResultType[T | None]:
+        """Get the immediate parent entity, or None if root-level."""
         ...
 
-    async def get_hierarchy_raw(self, entity_uid: EntityUID) -> ResultType[HierarchyContextRaw]:
-        """Get full hierarchy context: ancestors, siblings, children as raw dicts."""
+    async def get_hierarchy(self, entity_uid: EntityUID) -> ResultType[HierarchyContext[T]]:
+        """Get full hierarchy context: ancestors, siblings, children."""
         ...
 
     async def create_hierarchy_relationship(
@@ -1480,15 +1498,16 @@ class HierarchyOperations(Protocol):
 
 @runtime_checkable
 class HierarchicalBackendOperations[T: "DomainModelProtocol"](
-    BackendOperations[T], HierarchyOperations, Protocol
+    BackendOperations[T], HierarchyOperations[T], Protocol
 ):
     """``BackendOperations`` plus sub-entity ``HierarchyOperations``.
 
     The type bound for the shared typed-hierarchy service reads (``HierarchyReadMixin``):
-    ``get_entity_hierarchy`` needs both ``get`` (CRUD) and ``get_*_raw`` (hierarchy). The
+    ``get_entity_hierarchy`` needs both ``get`` (CRUD) and the hierarchy reads. The
     6 activity domain protocols (TasksOperations, GoalsOperations, …) already compose
     exactly ``BackendOperations`` + ``HierarchyOperations``, so they satisfy this
-    structurally; plain ``BackendOperations`` lacks ``get_*_raw`` and cannot be the bound.
+    structurally; plain ``BackendOperations`` lacks the hierarchy reads and cannot be
+    the bound.
     """
 
 
@@ -1604,6 +1623,7 @@ __all__ = [
     # Graph Relationship Operations Protocol (1)
     "GraphRelationshipOperations",
     # Hierarchy Operations (1 TypedDict + 1 Protocol)
+    "HierarchyContext",
     "HierarchyContextRaw",
     "GraphTraversalOperations",  # Graph traversal
     "GtConstraint",

@@ -527,7 +527,7 @@ class GoalsCoreService(
 
         ``Goal.fulfills_goal_uid`` (the request's ``parent_goal_uid``) is a node PROPERTY,
         and every hierarchy READER goes to the edge instead: ``GET /api/goals/children`` /
-        ``/parent`` / ``/hierarchy`` traverse HAS_SUBGOAL via ``get_children_raw``, the
+        ``/parent`` / ``/hierarchy`` traverse HAS_SUBGOAL via ``get_children``, the
         user-context MEGA-QUERY collects ``sub_goals`` from it, and the GOALS_CONFIG registry
         resolves ``parent_goal`` / ``sub_goals`` from SUBGOAL_OF. Setting the property
         alone — all creation did until now — left every one of those reads empty for a

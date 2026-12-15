@@ -36,10 +36,10 @@ def mock_backend() -> Any:
     backend.get_events_on_date = AsyncMock(return_value=Result.ok([]))
     backend.get_recurring_events = AsyncMock(return_value=Result.ok([]))
     backend.get_related_uids = AsyncMock(return_value=Result.ok([]))
-    # Temporal raw helpers
-    backend.upcoming_raw = AsyncMock(return_value=Result.ok([]))
-    backend.overdue_raw = AsyncMock(return_value=Result.ok([]))
-    backend.active_raw = AsyncMock(return_value=Result.ok([]))
+    # Temporal reads
+    backend.upcoming = AsyncMock(return_value=Result.ok([]))
+    backend.overdue = AsyncMock(return_value=Result.ok([]))
+    backend.active = AsyncMock(return_value=Result.ok([]))
     # Enrichment batch helpers (required by get_prioritized)
     backend.get_habit_links_for_events = AsyncMock(return_value=Result.ok({}))
     backend.get_goal_links_for_events = AsyncMock(return_value=Result.ok({}))
@@ -140,15 +140,13 @@ def test_init_without_backend():
 @pytest.mark.asyncio
 async def test_get_upcoming_uses_event_date(search_service, mock_backend, sample_events):
     """Events.get_upcoming forwards event_date as the date_field."""
-    mock_backend.upcoming_raw.return_value = Result.ok(
-        [e.to_dto().to_dict() for e in sample_events[:2]]
-    )
+    mock_backend.upcoming.return_value = Result.ok(sample_events[:2])
 
     result = await search_service.get_upcoming(days_ahead=14, user_uid="user_demo", limit=20)
 
     assert result.is_ok
     assert len(result.value) == 2
-    kwargs = mock_backend.upcoming_raw.call_args.kwargs
+    kwargs = mock_backend.upcoming.call_args.kwargs
     assert kwargs["date_field"] == "event_date"
     assert kwargs["days_ahead"] == 14
     assert kwargs["user_uid"] == "user_demo"
@@ -158,21 +156,21 @@ async def test_get_upcoming_uses_event_date(search_service, mock_backend, sample
 @pytest.mark.asyncio
 async def test_get_upcoming_uses_secondary_sort(search_service, mock_backend):
     """Events configure secondary_sort=start_time via DomainConfig."""
-    mock_backend.upcoming_raw.return_value = Result.ok([])
+    mock_backend.upcoming.return_value = Result.ok([])
 
     await search_service.get_upcoming()
 
-    kwargs = mock_backend.upcoming_raw.call_args.kwargs
+    kwargs = mock_backend.upcoming.call_args.kwargs
     assert kwargs["secondary_sort_field"] == "start_time"
 
 
 @pytest.mark.asyncio
 async def test_get_overdue_uses_event_date(search_service, mock_backend):
-    mock_backend.overdue_raw.return_value = Result.ok([])
+    mock_backend.overdue.return_value = Result.ok([])
 
     await search_service.get_overdue(user_uid="user_demo", limit=50)
 
-    kwargs = mock_backend.overdue_raw.call_args.kwargs
+    kwargs = mock_backend.overdue.call_args.kwargs
     assert kwargs["date_field"] == "event_date"
     assert kwargs["user_uid"] == "user_demo"
     assert kwargs["limit"] == 50
@@ -180,7 +178,7 @@ async def test_get_overdue_uses_event_date(search_service, mock_backend):
 
 @pytest.mark.asyncio
 async def test_get_overdue_error_propagates(search_service, mock_backend):
-    mock_backend.overdue_raw.return_value = Result.fail(Errors.database("overdue_raw", "fail"))
+    mock_backend.overdue.return_value = Result.fail(Errors.database("overdue", "fail"))
 
     result = await search_service.get_overdue()
 
@@ -189,15 +187,13 @@ async def test_get_overdue_error_propagates(search_service, mock_backend):
 
 @pytest.mark.asyncio
 async def test_get_active_success(search_service, mock_backend, sample_events):
-    mock_backend.active_raw.return_value = Result.ok(
-        [e.to_dto().to_dict() for e in sample_events[:2]]
-    )
+    mock_backend.active.return_value = Result.ok(sample_events[:2])
 
     result = await search_service.get_active(user_uid="user_demo")
 
     assert result.is_ok
     assert len(result.value) == 2
-    kwargs = mock_backend.active_raw.call_args.kwargs
+    kwargs = mock_backend.active.call_args.kwargs
     assert kwargs["user_uid"] == "user_demo"
     assert "completed" in kwargs["exclude_statuses"]
 
@@ -207,7 +203,7 @@ async def test_get_active_requires_user_uid(search_service, mock_backend):
     result = await search_service.get_active(user_uid="")
 
     assert result.is_error
-    mock_backend.active_raw.assert_not_awaited()
+    mock_backend.active.assert_not_awaited()
 
 
 # ============================================================================
@@ -393,12 +389,12 @@ async def test_get_for_habit_scopes_traversal_to_user(search_service, mock_backe
     """
     from core.models.enums import SearchVisibility
 
-    mock_backend.relationship_traversal_raw = AsyncMock(return_value=Result.ok([]))
+    mock_backend.relationship_traversal = AsyncMock(return_value=Result.ok([]))
 
     result = await search_service.get_for_habit("habit:1", user_uid="user_demo")
 
     assert result.is_ok
-    kwargs = mock_backend.relationship_traversal_raw.await_args.kwargs
+    kwargs = mock_backend.relationship_traversal.await_args.kwargs
     assert kwargs["user_uid"] == "user_demo"
     assert kwargs["visibility"] is SearchVisibility.OWNER_ONLY
 

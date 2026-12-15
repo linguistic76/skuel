@@ -1,7 +1,7 @@
 ---
 title: "DTO Tier Retirement — Plan & Ledger"
 updated: 2026-12-15
-status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger) and 1 (the no-op deletions) done; stage 2 is next; one fresh context per stage"
+status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions) and 2 (the shared reads return models) done; stage 3 is next; one fresh context per stage"
 registered: 2026-12-15
 ruled: 2026-12-15
 ---
@@ -56,11 +56,11 @@ it in.
 |---|---|---|---|---|---|
 | 0 | **The decision.** ADR-092 supersedes ADR-035; this plan and ledger | nothing in code | none | docs only | ✅ #1835 |
 | 1 | **Delete the no-op conversions.** The 69 call sites, and the two extra converter copies. The one site handed a DTO (`user/user_context_service.py:555`) calls `Task.from_dto` directly until stage 5 removes the generator's DTOs. Then narrow the remaining converter to accept a property map only, so mypy refuses a model from here on | 69 calls, 2 methods (and the copy's 2 callers) | at 66 sites none. Three staged methods with no door (`track_choice_learning_outcomes`, `get_conflicting`, `miss_habit_event`) answer a uid that does not exist as not-found, where the converter raised (ruled by Mike). In tests: the 12 unit test files whose fakes returned dicts return models, as the backend does, and the converter's own tests drop the model and DTO cases ([§ Stage 1's census](#stage-1s-census)) | 39 source files, 20 test files | ✅ #1837 |
-| 2 | **The shared reads return models.** The twelve `*_raw` reads in the search, temporal and hierarchy adapter mixins build models in the adapter; their ports and the three service mixins follow; `_raw` leaves their names | 15 conversions (the fifteenth is `habits_search_service.py:525`, also fed by `active_raw`) | yes: see [§ What changes when a read moves](#what-changes-when-a-read-moves) | 4 adapter mixins, 1 port file, 3 service mixins | next |
-| 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, the Askesis step read, and the PathStep backend's `get_cited_resources` with both its consumers (Askesis and `PsService.get_cited_resources`). `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 6 direct `from_dict` sites | yes, same kind | about 8 backends, 9 services | open |
+| 2 | **The shared reads return models.** The twelve `*_raw` reads in the search, temporal and hierarchy adapter mixins build models in the adapter; their ports and the three service mixins follow; `_raw` leaves their names | 15 conversions (the fifteenth is `habits_search_service.py:525`, also fed by `active_raw`) | yes: see [§ What changes when a read moves](#what-changes-when-a-read-moves) | 3 adapter mixins and the activity backend cluster, 3 port files, 3 service mixins ([§ Stage 2's census](#stage-2s-census)) | ✅ #1838 |
+| 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, the Askesis step read, and the PathStep backend's `get_cited_resources` with both its consumers (Askesis and `PsService.get_cited_resources`). `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 6 direct `from_dict` sites | yes, same kind | about 8 backends, 9 services | next |
 | 4 | **The rich context holds models.** `UserContextQueryExecutor` builds each `entities_rich` entity as its model; readers move from `entity["x"]` to `entity.x`. The `ku` list is built in Python and can hold a uid-only item, which the stage settles first (see Constraints) | the last conversion | readers see enums and dates, not strings | about 24 files | open |
 | 5 | **Builders build models.** The two generators and three `create_event` sites build `Task` / `Event`; the six orchestration handlers answer models | 19 DTO constructions, 3 `to_dto()`, the `Task.from_dto` stage 1 left at the DTO-fed site | response JSON for six routes with no UI caller | 6 source files, 5 test files | open |
-| 6 | **Delete the tier.** 25 entity DTOs and 3 bases, `from_dto` / `to_dto`, `dto_converters.py`, the mixin's two methods, `dto_class` everywhere, `DTOProtocol`, the entity half of `dto_helpers.py`, the tier's six test files | about 4,000 lines | none | wide, mechanical | open |
+| 6 | **Delete the tier.** 25 entity DTOs and 3 bases, `from_dto` / `to_dto`, `dto_converters.py`, the mixin's `_to_domain_models` (its singular went with its last callers in stage 2), `dto_class` everywhere, `DTOProtocol`, the entity half of `dto_helpers.py`, the tier's six test files | about 4,000 lines | none | wide, mechanical | open |
 | 7 | **The non-entity DTOs.** Ten classes, each by [ruling 6](#ruling-6-the-non-entity-dtos) | 10 small classes | none expected | small | open |
 | 8 | **The row reads.** Every other backend read that hands `core/` a node's property map hands it the model instead, inside a typed row where the read also carries a score or graph context ([appendix A5](#a5-candidate-row-reads-stage-8); ruling 3). Starts with its own census; each read gets one of three outcomes: the model built in the adapter, a typed row of only the fields the service uses, or deletion | about 22 reads of entity nodes, to be censused at the stage's start | yes, same kind | not measured; splits if the census shows few are simple projections | open |
 | 9 | **The record.** Delete `three_tier_type_system.md` after rehoming what is still true; rewrite the Type System section of `CLAUDE.md`; sweep the 53 citing files and the `pydantic` and `python` skills | the doc | none | docs, comments | open |
@@ -78,9 +78,14 @@ converter call that is known to do nothing.
 Stages 2, 3 and 8. Four things change; decide and test each before the first read moves.
 
 1. **Strictness.** `from_neo4j_node` raises `UnreadableStoredValueError` on a value it cannot
-   read, and one bad node fails the list. The DTO path was lenient. The live graph has none today
+   read, and one bad node fails the list. The DTO path already raised on a bad value in a field
+   the DTO carries and parses, and one bad node already failed its list there. The mapper also
+   refuses what the DTO path read past: a bad value in a field the DTO does not carry, an absent
+   `uid` or `title`, and a bad value in five structured fields the DTO does not parse (stage 2's
+   probe, [§ Stage 2's census](#stage-2s-census)). The live graph has no unreadable value today
    (`./dev stored-value-census`, 33 labels, no unreadable value, no undeclared key), and the
-   integration census already fails any test that writes one. Run the census again before stage 2.
+   integration census already fails any test that writes one. Run the census again before each
+   stage that moves a read.
 2. **Vectors.** The results carry `embedding` (1,024 floats, about 9 KB on the wire; a full page
    of 100 is about 0.9 MB from AuraDB), as `get` and `find_by` results already do.
    `jsonable_content` strips them from JSON. The two heaviest sites are `search` (295 live calls
@@ -90,7 +95,9 @@ Stages 2, 3 and 8. Four things change; decide and test each before the first rea
 3. **`visibility`** is read from the node for the 12 types whose DTO never carried it.
 4. **A failed read** is a `Result` from the backend, not an exception inside the service
    (`tests/unit/adapters/test_mapper_readers_answer_a_result.py` holds every model-building
-   backend read to that).
+   backend read to that). Its category is the backend's SYSTEM failure, as for `get` and
+   `find_by`; a read the service wrapped in `with_error_handling` answered DATABASE before, so
+   its HTTP answer moves from 503 to 500 (stage 2's are listed in its census).
 
 One thing must not change: **`metadata`** reaches a reader parsed and frozen (`mappingproxy`) on
 both paths. Every DTO lists `metadata` in its `dict_fields`, so the DTO path already decodes the
@@ -231,11 +238,14 @@ model itself:
 |---|---|---|
 | `_search_raw_mixin.py` | `text_search_raw`, `relationship_traversal_raw`, `graph_aware_search_raw`, `array_any_match_raw`, `array_contains_raw` | `mixins/search_operations_mixin.py` |
 | `_temporal_mixin.py` | `user_activity_range_raw`, `upcoming_raw`, `overdue_raw`, `active_raw` | `mixins/time_query_mixin.py`, `habits/habits_search_service.py` |
-| `_hierarchy_mixin.py`, `_organizes_mixin.py` | `get_children_raw`, `get_parent_raw`, `get_hierarchy_raw` (two definitions) | `mixins/hierarchy_read_mixin.py` |
+| `_hierarchy_mixin.py` | `get_children_raw`, `get_parent_raw`, `get_hierarchy_raw` | `mixins/hierarchy_read_mixin.py` |
 
 They return `[record["n"] for record in data]` or `result.data()` rows: plain property dicts, with
 driver temporal types still in them. `core/ports` declares the raw methods (31 `_raw(` mentions),
-so each signature change is a port change too.
+so each signature change is a port change too. `_organizes_mixin.py` defines a read with the
+same name, `get_hierarchy_raw`, that is not one of the twelve (A5). Stage 2 moved the twelve:
+each builds its model in the adapter, and `_raw` has left their names
+([§ Stage 2's census](#stage-2s-census)).
 
 **Eleven more, not named `_raw`, do the same from the domain backends** (stage 3; each returns
 `list[Neo4jProperties]`): `get_pending_choices`, `get_choices_needing_decision`,
@@ -292,8 +302,10 @@ lacks):
   `UserOwnedDTO`, `CurriculumDTO`.
 - `core/models/dto_helpers.py` (616 lines): `dto_from_dict`, `dto_to_dict`, `domain_to_dto` and
   their parsers. Outside `core/models`, `dto_from_dict` has one user and the other two none.
-- `core/utils/dto_converters.py`; `ConversionHelpersMixin`; `dto_class` on `DomainConfig` and its
-  readers (`search_operations_mixin.py`, `time_query_mixin.py`, `hierarchy_read_mixin.py`,
+- `core/utils/dto_converters.py` (`to_domain_model` and `to_domain_models`); `ConversionHelpersMixin`
+  and its one conversion method, `_to_domain_models`, with its `ConversionOperations` declaration
+  (the singular `_to_domain_model` went in stage 2 with its last callers, the hierarchy reads);
+  `dto_class` on `DomainConfig` and its readers (`search_operations_mixin.py`, `time_query_mixin.py`, `hierarchy_read_mixin.py`,
   `domain_config.py`, `unified_relationship_service.py`, `learning_alignment_bridge.py`,
   `base_service.py`, `base_analytics_service.py`, `semantic_relationship_linker.py`,
   `core/ports/base_service_interface.py`, `core/models/relationship_registry.py`,
@@ -302,22 +314,28 @@ lacks):
   `from_dto` / `to_dto` members of `DomainModelProtocol`
   (`core/models/protocols/domain_model_protocol.py`); the DTO half of
   `core/models/entity_type_declaration.py` and `enum_field_registry.py`.
-- Two modules import `to_domain_model` directly since stage 1: `conversion_helpers_mixin.py` and
-  `rich_context.py` (twelve before it).
+- One module imports `to_domain_model` directly since stage 2, `rich_context.py`
+  (`conversion_helpers_mixin.py` imports only `to_domain_models`; twelve before stage 1).
 - Read by nothing since stage 1, and left for this stage: `LearningAlignmentBridge.service` and
   `.dto_class`; `UnifiedRelationshipService._dto_class` and `._model_class`;
   `SemanticRelationshipLinker.dto_class`. `SearchOperationsMixin`'s `get_by_status`,
   `get_all_for_user` and `get_by_category` still call `_ensure_configured_for_search()`, which
   fails a service with no `dto_class` or `model_class`, though none of the three reads either now.
+- Left by stage 2, each a refusal that outlived its conversion:
+  `SearchOperationsMixin._ensure_configured_for_search()` and
+  `HierarchyReadMixin._ensure_conversion_classes()` still refuse a service with no `dto_class` or
+  `model_class` and return the pair, which the five moved search reads and the three hierarchy
+  reads no longer unpack; `TimeQueryMixin`'s three `self._dto_class is None` refusals; and
+  `get_user_items_in_range_base`'s `dto_class` and `model_class` parameters, read by nothing.
 - `DomainModelClassProtocol` (`core/models/protocols/domain_model_protocol.py`): exported, used
-  by nothing, and its docstring names a `BaseService._to_domain_model` that does not exist.
-- Docs that name the converter or the mixin's two methods and are true until this stage deletes
-  them (stage 9's sweep follows the three-tier doc's citers, which misses some of these):
+  by nothing.
+- Docs that name the converter or the mixin's conversion method and are true until this stage
+  deletes them (stage 9's sweep follows the three-tier doc's citers, which misses some of these):
   `core/services/mixins/README.md`, `docs/architecture/SERVICE_TOPOLOGY.md`,
   `docs/patterns/SERVICE_CONSOLIDATION_PATTERNS.md`, `docs/patterns/protocol_architecture.md`,
   `docs/patterns/three_tier_type_system.md`, and the `python` and `neo4j-cypher-patterns` skills.
   `docs/technical_debt/MYPY_BACKEND_LIMITATIONS.md` is wrong already: its § 3 example has a
-  backend `get` call `_to_domain_model`, which no backend does (they read with `from_neo4j_node`,
+  backend `get` call `_to_domain_model`, a method no backend has (they read with `from_neo4j_node`,
   typed `-> T`), and its error counts were measured before mypy reached 0.
 
 ### Tests
@@ -401,9 +419,90 @@ Measured on `main` at `096d7c51c`, and corrections to the figures above.
   call `dto_from_dict` and no converter (`test_search_visibility_scoping.py`,
   `test_ku_three_tier.py`, `test_dto_from_dict_embedding_filter.py`).
 
+### Stage 2's census
+
+Measured on `main` at `2249ca540`.
+
+- **Call sites.** 30 converter calls in `core/` before: the 27 property-map sites of A1 and the 3
+  internal calls. 15 after: the 11 stage 3 sites, the rich context's, and the 3 internal calls.
+  The 15 that went are the A1 rows fed by the twelve reads.
+- **Files.** The ports are in 3 files, not 1: `base_protocols.py` (the nine search and temporal
+  reads and `HierarchyOperations`), `domain_protocols.py` (the six activity protocols name their
+  model in `HierarchyOperations[…]`) and `backend_operations_typing.py` (a table row). The
+  adapter side is 3 mixins, not 4, plus `backends/activity_backends.py`, whose six classes name
+  their model in `_HierarchyMixin[…]`.
+- **One name, two reads.** The table above gave `get_hierarchy_raw` two definitions. The one in
+  `_organizes_mixin.py` (on the PathStep and UserEntry backends) is a different read: ORGANIZES
+  context over `:Entity` nodes of any type, with no caller and no port. Its rows are records
+  (`ancestor` with its `depth`, `child`, `sibling`), which its `HierarchyContextRaw` annotation
+  does not describe. It keeps its name, body and annotation, and is listed in A5.
+  `HierarchyContextRaw` is now used by it alone. The shared reads answer a new TypedDict,
+  `HierarchyContext[T]`, rather than a reused `HierarchyContextRaw`, because the organizes read's
+  rows are not one class's models.
+- **Names.** The twelve bare names were free on all 129 adapter classes (`get_hierarchy` is a
+  service method, a different layer). The rename changed 128 mentions in 19 test files and the 15
+  call sites. In `core/ports`, `_raw(` mentions went from 31 to 19: the row reads, and
+  `get_steps_raw` / `list_steps_raw`, which already answer models (§ above).
+- **Strictness, probed (D8.1).** Each of the 25 types with a DTO, read through both paths, with
+  every model field once absent and once holding one wrong value of its kind: a census of fields,
+  not of values. 127 disagreements, each "the DTO path reads, the mapper refuses", none the other
+  way:
+  - an absent `uid` (25) or `title` (25);
+  - a bad value in a field the DTO does not carry: `embedding` (25), `embedding_updated_at` (25),
+    `visibility` (12), `_substance_cache_timestamp` (3), `contributes_to_goal_uids` (2);
+  - a bad value in a structured field the DTO carries and does not parse: `target_age_range` (3),
+    `structured_learning_objectives` (3), `form_schema` (2), `scoring_rubric` (1), `form_data` (1).
+
+  In a field the DTO carries and parses, both paths refused the probe's bad value. `./dev
+  stored-value-census` on the live graph on the day: 33 labels, no unreadable value, no
+  undeclared key.
+- **An absent uid or title in a test seed.** The graph census reads the shared test graph after
+  each integration test with the mapper's required-field rule, and fails an unmarked test that
+  leaves a node without one. The tests marked to leave one are the census's own tests
+  (`test_graph_census_control.py`, `test_stored_value_census.py`), which call no moved read; the
+  other markers' reasons each name a bad value. Two things it does not see: a
+  node written and deleted inside one test, and a test on its own container
+  (`test_graph_data_version_guard.py`, which calls no read). A string search of the raw-Cypher
+  `CREATE` / `MERGE` in `tests/` finds 90 statements with no `title` literal; most pass the title
+  as a parameter, so it does not stand alone.
+- **A failed read (D8.4).** Before, an unreadable node answered DATABASE (503 at the boundary) on
+  `search`, `get_by_relationship`, `search_connected_to`, `search_by_tags`,
+  `search_array_field`, the three hierarchy reads and the Habits `get_active`, each wrapped in
+  `with_error_handling`; SYSTEM (500) on the range read, which caught the refusal itself; and it
+  raised out of `TimeQueryMixin`'s `get_upcoming`, `get_overdue` and `get_active`, which have no
+  decorator, nor do the facades that delegate to them. After, all fifteen answer the backend's
+  SYSTEM failure (`@safe_backend_operation`). The range read's own "Unreadable stored" log line
+  went with its catch; the mapper still logs its structured "Unreadable stored value" line. The
+  string was in no file under `monitoring/`, `docs/` or `tests/` (the StoredValueUnreadable alert
+  reads the census gauge). The integration test pins two of the paths, a decorated read and an
+  undecorated one: on `main` the first answered DATABASE and the second raised `ValueError`.
+- **The other three changes, each pinned by a test that failed on `main`**
+  (`tests/integration/test_shared_reads_return_models.py`): a search result carries `embedding`
+  and its JSON answer does not; a Ku stored PRIVATE reads PRIVATE, where the DTO path gave PUBLIC;
+  a Ku with a stray `visibility` fails the search as a SYSTEM `Result`, where the DTO path
+  returned both Kus. Two more tests pass on both sides: the three reads A1 marks never reached
+  (`search_array_field`, `get_overdue`, `TimeQueryMixin.get_active`) answer the user's entities
+  through the service, and a stored `metadata` comes back parsed and frozen.
+- **Size and time** (a testcontainer, 100 tasks of one user, each with a 1,024-float vector; 5
+  warm-up calls, then 40 timed):
+
+  | Read | Median before → after | p95 before → after | In memory, 100 results |
+  |---|---|---|---|
+  | `search` | 144.3 → 166.2 ms | 159.0 → 202.5 ms | 0.21 → 3.49 MB |
+  | `get_user_items_in_range` | 145.9 → 165.0 ms | 174.8 → 181.8 ms | 0.21 → 3.49 MB |
+
+  The wire did not change: both builders `RETURN n`, so the rows already carried the vector for
+  all 100 before; the DTO dropped it. The added memory is the vectors as Python floats, about
+  33 KB a result.
+- **Entity-model services.** `ContentEnrichmentService` and the nine `UnifiedRelationshipService`s
+  hold a backend whose class is `Entity`; none reaches a moved read today. If a caller were added,
+  two things would differ from the DTO path: the results would be `Entity`, a narrower class than
+  the domain model, and `get_by_relationship` would refuse a target of another type rather than
+  read it as the domain's DTO.
+
 ## How to re-run the probes
 
-- **Static:** since stage 1 the converter, the mixin's two methods and `ConversionOperations` take
+- **Static:** since stage 1 the converter, the mixin's conversion methods (one since stage 2) and `ConversionOperations` take
   `Neo4jProperties` (a list: `Sequence[Neo4jProperties]`), so `uv run mypy .` refuses a model or a
   DTO handed to one. Before stage 1 the probe narrowed them by hand: in
   `core/utils/dto_converters.py` change `data: object` to `data: dict[str, object] | DTOProtocol`
@@ -529,6 +628,10 @@ Entity nodes: `get_cited_resources` (the Ku backend's definition only; the PathS
 `find_cross_domain_connections`, `get_recent_activities`, `query_vector_index`,
 `query_fulltext_index`, `list_for_pathstep`, `faceted_search_raw`,
 `get_batch_cross_domain_context`, and three `_lp_intelligence_mixin` reads that collect nodes.
+
+`get_hierarchy_raw` in `_organizes_mixin.py` (PathStep and UserEntry backends): ORGANIZES context
+over `:Entity` nodes of any type, with no caller and no port, annotated `HierarchyContextRaw`,
+which does not describe its records ([§ Stage 2's census](#stage-2s-census)).
 
 Nodes that are not entities (the stage decides whether the rule reaches them): the four
 `insight_backend` reads, the ingestion history reads, `conversation_backend.get_turns`,

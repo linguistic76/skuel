@@ -6,10 +6,11 @@ against a real graph, for the three reads that do not go through ``backend.get``
 
 - ``PrinciplesBackend.get_user_items_in_range`` reads its nodes through the
   mapper, as its sibling backends do;
-- a date-range read hands a service the node's stored properties
-  (``user_activity_range_raw``), which the service reads through the DTO;
-- so does the pending-choices read (``get_pending_choices``), which the daily
-  plan reaches.
+- so does the shared date-range read (``user_activity_range``), whose models a
+  service hands on;
+- the pending-choices read (``get_pending_choices``), which the daily plan
+  reaches, hands a service the node's stored properties, which the service reads
+  through the DTO.
 
 Each returns the records the model was created with.
 """

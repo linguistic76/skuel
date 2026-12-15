@@ -192,7 +192,7 @@ request = SearchRequest(query_text="habits", tags_contain=["mindfulness", "morni
 result = await search_router.advanced_search(request)
 ```
 
-**Cypher shape** (`build_array_any_match_query`, `crud_queries.py` — behind `SearchOperationsMixin.search_by_tags` → `backend.array_any_match_raw`). The two semantics match **differently**:
+**Cypher shape** (`build_array_any_match_query`, `crud_queries.py` — behind `SearchOperationsMixin.search_by_tags` → `backend.array_any_match`). The two semantics match **differently**:
 ```cypher
 // OR: any value, case-insensitive SUBSTRING match on each stored tag
 WHERE ANY(v IN $values WHERE ANY(item IN n.tags WHERE toLower(item) CONTAINS toLower(v)))

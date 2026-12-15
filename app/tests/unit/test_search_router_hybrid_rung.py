@@ -236,7 +236,7 @@ class TestFallback:
         assert [item.uid for item in items] == ["ps.alpha", "ps.beta"]
 
 
-_FAILED = Errors.database(operation="text_search_raw", message="timed out")
+_FAILED = Errors.database(operation="text_search", message="timed out")
 
 
 def _failing_contains(visibility: SearchVisibility = SearchVisibility.PUBLIC) -> SimpleNamespace:

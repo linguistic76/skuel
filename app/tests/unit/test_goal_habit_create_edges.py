@@ -18,7 +18,7 @@ Goals
     goes to the EDGE, not that property:
 
       - ``GET /api/goals/children`` / ``/parent`` / ``/hierarchy`` traverse
-        HAS_SUBGOAL via ``get_children_raw`` / ``get_parent_raw``
+        HAS_SUBGOAL via ``get_children`` / ``get_parent``
       - the user-context MEGA-QUERY collects ``sub_goals`` from
         ``(goal)-[:HAS_SUBGOAL]->(subgoal)``
       - GOALS_CONFIG resolves ``parent_goal`` and ``sub_goals`` from SUBGOAL_OF

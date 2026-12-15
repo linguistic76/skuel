@@ -294,7 +294,6 @@ class TestProtocolComplianceExamples:
 
         # But it still has all the protocol methods
         protocol_methods = [
-            "_to_domain_model",
             "_to_domain_models",
             "_validate_required_user_uid",
         ]
@@ -336,11 +335,11 @@ class TestProtocolComplianceExamples:
         """
         Example of what happens when signatures diverge.
 
-        If ConversionHelpersMixin._to_domain_model signature was:
-            def _to_domain_model(self, data: str) -> T:  # Wrong parameter name!
+        If ConversionHelpersMixin._to_domain_models signature was:
+            def _to_domain_models(self, data: str) -> list[T]:  # Wrong parameter name!
 
-        But ConversionOperations._to_domain_model signature is:
-            def _to_domain_model(self, data: Neo4jProperties, dto_class: type[DTOProtocol], ...) -> T:
+        But ConversionOperations._to_domain_models signature is:
+            def _to_domain_models(self, data_list: Sequence[Neo4jProperties], ...) -> list[T]:
 
         Then:
         1. This test would fail (parameter names don't match)
@@ -350,8 +349,8 @@ class TestProtocolComplianceExamples:
         This prevents the codebase from having mismatched signatures!
         """
         # Verify current signatures match
-        mixin_sig = inspect.signature(ConversionHelpersMixin._to_domain_model)
-        protocol_sig = inspect.signature(ConversionOperations._to_domain_model)
+        mixin_sig = inspect.signature(ConversionHelpersMixin._to_domain_models)
+        protocol_sig = inspect.signature(ConversionOperations._to_domain_models)
 
         mixin_params = list(mixin_sig.parameters.keys())
         protocol_params = list(protocol_sig.parameters.keys())

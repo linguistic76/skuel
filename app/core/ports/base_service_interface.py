@@ -120,26 +120,6 @@ class ConversionOperations(Protocol[T]):
     hands back the model needs no conversion.
     """
 
-    def _to_domain_model(
-        self,
-        data: Neo4jProperties,
-        dto_class: type[DTOProtocol],
-        model_class: type[T],
-    ) -> T:
-        """
-        Read a node's property map as a domain model, through the DTO layer.
-
-        Args:
-            data: A node's property map, as a read that does not build the model
-                returns it
-            dto_class: DTO class for conversion
-            model_class: Target domain model class
-
-        Returns:
-            Domain model instance
-        """
-        ...
-
     def _to_domain_models(
         self,
         data_list: Sequence[Neo4jProperties],

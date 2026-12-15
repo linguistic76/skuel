@@ -267,10 +267,10 @@ ownership-verified on the queried uid, and the two writes verify both `parent_ui
 - `POST /api/{domain}/add-child` → body `{parent_uid, child_uid, progress_weight?}` — creates the edge (Tasks, Goals, Habits use `progress_weight`)
 - `POST /api/{domain}/remove-child` → body `{parent_uid, child_uid}` — removes the edge, not the nodes
 
-**HierarchyMixin backend methods** (return raw dicts — core services convert to domain models):
-- `get_children_raw(parent_uid, depth)` → list of child node dicts
-- `get_parent_raw(child_uid)` → parent node dict or None
-- `get_hierarchy_raw(entity_uid)` → `{ancestors, siblings, children}` dicts
+**HierarchyMixin backend methods** (the reads answer the domain's models, built by the mapper):
+- `get_children(parent_uid, depth)` → list of child entities
+- `get_parent(child_uid)` → parent entity or None
+- `get_hierarchy(entity_uid)` → `HierarchyContext` `{ancestors, siblings, children}` of entities
 - `create_hierarchy_relationship(parent_uid, child_uid, forward_props)` → with cycle detection
 - `remove_hierarchy_relationship(parent_uid, child_uid)`
 - `would_create_cycle(parent_uid, child_uid)`

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Service Architecture: File Organization & Topology
@@ -175,7 +175,7 @@ All services are composed in `/services_bootstrap/`. This package:
 BaseService[B: BackendOperations, T: DomainModelProtocol]
     │
     ├─ ConversionHelpersMixin      ← Foundation (no dependencies)
-    │   └─ Methods: _to_domain_model(), _to_domain_models(), _validate_required_user_uid()
+    │   └─ Methods: _to_domain_models(), _validate_required_user_uid()
     │
     ├─ CrudOperationsMixin          ← Foundation (no dependencies)
     │   └─ Methods: create(), get(), update(), delete(), list()

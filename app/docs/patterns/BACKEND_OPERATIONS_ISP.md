@@ -1,6 +1,6 @@
 ---
 title: BackendOperations Protocol Architecture
-updated: 2026-11-07
+updated: 2026-12-15
 category: patterns
 related_skills: []
 related_docs:
@@ -65,8 +65,8 @@ class CrudOperations[T: DomainModelProtocol](Protocol):
 ```
 
 ### EntitySearchOperations[T] (20 methods)
-Filter, count and the raw search primitives. The backend has no `search` method: the
-service layer's `SearchOperationsMixin.search()` reaches `text_search_raw`, declared here.
+Filter, count and the search primitives. The backend has no `search` method: the
+service layer's `SearchOperationsMixin.search()` reaches `text_search`, declared here.
 
 ```python
 class EntitySearchOperations[T: DomainModelProtocol](Protocol):
@@ -74,12 +74,12 @@ class EntitySearchOperations[T: DomainModelProtocol](Protocol):
     async def count(self, **filters: Neo4jValue) -> Result[int]: ...
     async def find_by_date_range(...) -> Result[list[T]]: ...
     async def get_user_entities(...) -> Result[tuple[list[T], int]]: ...  # (page, total)
-    # + the *_raw query primitives the search strategies compose:
-    #   text_search_raw, faceted_search_raw, graph_aware_search_raw,
-    #   hierarchy_query_raw, relationship_traversal_raw,
-    #   array_contains_raw, array_any_match_raw, distinct_values_raw, active_raw,
-    #   overdue_raw, upcoming_raw, user_activity_range_raw,
-    #   prerequisite_traversal, prerequisite_chain_with_distance
+    # + the query primitives the search strategies compose. These answer models:
+    #   text_search, graph_aware_search, relationship_traversal,
+    #   array_contains, array_any_match, active, overdue, upcoming,
+    #   user_activity_range, prerequisite_traversal; these answer rows:
+    #   faceted_search_raw, distinct_values_raw, hierarchy_query_raw,
+    #   prerequisite_chain_with_distance
 ```
 
 The census is the expression under the protocol tree above — read it rather than this list

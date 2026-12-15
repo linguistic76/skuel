@@ -12,8 +12,10 @@ Each domain backend sets a ``_hierarchy_config`` class attribute to parameterize
 the relationship names and node labels. The mixin reads that config to build
 Cypher queries.
 
+The reads answer the backend's models, read by the mapper.
+
 Requires on concrete class:
-    execute_query, logger  (provided by UniversalNeo4jBackend)
+    execute_query, logger, entity_class  (provided by UniversalNeo4jBackend)
 
 See: /docs/patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md
 """
@@ -23,8 +25,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
+from core.models.protocols import DomainModelProtocol
 from core.models.type_hints import EntityUID, Neo4jProperties
-from core.ports.base_protocols import HierarchyContextRaw
+from core.ports.base_protocols import HierarchyContext
+from core.utils.error_boundary import safe_backend_operation
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
@@ -64,24 +69,26 @@ class HierarchyConfig:
         return f", entity_type: '{self.entity_type.value}'"
 
 
-class _HierarchyMixin:
+class _HierarchyMixin[T: DomainModelProtocol]:
     """Generic sub-entity hierarchy operations.
 
     Domain backends that support parent-child hierarchies should:
-    1. Add ``_HierarchyMixin`` to their class bases.
+    1. Add ``_HierarchyMixin[Model]`` to their class bases.
     2. Set ``_hierarchy_config`` as a class attribute.
 
-    All methods return raw ``dict`` records — the service layer converts to
-    typed domain models.
+    The reads answer the backend's models: every node they reach is read as
+    ``entity_class``, since the forward relationship joins one domain's nodes.
 
     Requires on concrete class:
         execute_query: async (query, params) -> Result[list[dict]]
         logger: FilteringBoundLogger
+        entity_class: type[T]
     """
 
     if TYPE_CHECKING:
         logger: FilteringBoundLogger
         _hierarchy_config: HierarchyConfig
+        entity_class: type[T]
 
         async def execute_query(
             self, query: str, params: dict[str, Any] | None = None
@@ -91,17 +98,16 @@ class _HierarchyMixin:
     # READ OPERATIONS
     # ========================================================================
 
-    async def get_children_raw(
-        self, parent_uid: str, depth: int = 1
-    ) -> Result[list[Neo4jProperties]]:
-        """Get child nodes as raw Neo4j property dicts at the given traversal depth.
+    @safe_backend_operation("get_children")
+    async def get_children(self, parent_uid: str, depth: int = 1) -> Result[list[T]]:
+        """Get the child entities at the given traversal depth.
 
         Args:
             parent_uid: Parent entity UID.
             depth: Traversal depth (1 = direct children, 2 = + grandchildren, etc.).
 
         Returns:
-            Result containing list of raw node property dicts, ordered by created_at.
+            Result containing the child entities, ordered by created_at.
         """
         cfg = self._hierarchy_config
         query = f"""
@@ -113,16 +119,19 @@ class _HierarchyMixin:
         result = await self.execute_query(query, {"parent_uid": parent_uid})
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["child"] for record in (result.value or [])])
+        return Result.ok(
+            [from_neo4j_node(record["child"], self.entity_class) for record in (result.value or [])]
+        )
 
-    async def get_parent_raw(self, child_uid: str) -> Result[Neo4jProperties | None]:
-        """Get immediate parent node as a raw Neo4j property dict, or None if root-level.
+    @safe_backend_operation("get_parent")
+    async def get_parent(self, child_uid: str) -> Result[T | None]:
+        """Get the immediate parent entity, or None if root-level.
 
         Args:
             child_uid: Child entity UID.
 
         Returns:
-            Result containing parent node dict, or None if no parent.
+            Result containing the parent entity, or None if no parent.
         """
         cfg = self._hierarchy_config
         query = f"""
@@ -136,16 +145,17 @@ class _HierarchyMixin:
             return Result.fail(result)
         if not result.value:
             return Result.ok(None)
-        return Result.ok(result.value[0]["parent"])
+        return Result.ok(from_neo4j_node(result.value[0]["parent"], self.entity_class))
 
-    async def get_hierarchy_raw(self, entity_uid: EntityUID) -> Result[HierarchyContextRaw]:
-        """Get full hierarchy context: ancestors, siblings, children as raw dicts.
+    @safe_backend_operation("get_hierarchy")
+    async def get_hierarchy(self, entity_uid: EntityUID) -> Result[HierarchyContext[T]]:
+        """Get full hierarchy context: ancestors, siblings, children.
 
         Args:
             entity_uid: Entity UID to get hierarchy context for.
 
         Returns:
-            Result[HierarchyContextRaw] with keys: ancestors, siblings, children.
+            Result[HierarchyContext[T]] with keys: ancestors, siblings, children.
         """
         cfg = self._hierarchy_config
         uid_param = "entity_uid"
@@ -202,11 +212,12 @@ class _HierarchyMixin:
         ):
             children.extend(node for node in children_result.value[0]["children"] if node)
 
+        cls = self.entity_class
         return Result.ok(
             {
-                "ancestors": ancestors,
-                "siblings": siblings,
-                "children": children,
+                "ancestors": [from_neo4j_node(node, cls) for node in ancestors],
+                "siblings": [from_neo4j_node(node, cls) for node in siblings],
+                "children": [from_neo4j_node(node, cls) for node in children],
             }
         )
 

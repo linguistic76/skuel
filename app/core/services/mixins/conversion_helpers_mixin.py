@@ -12,7 +12,6 @@ REQUIRES (Mixin Dependencies):
     - None - This is a foundational mixin with no dependencies
 
 PROVIDES (Methods for Other Mixins):
-    - _to_domain_model: Read a node's property map as a domain model
     - _to_domain_models: Read a list of property maps as domain models
     - _validate_required_user_uid: Validate presence of user_uid
 """
@@ -24,9 +23,6 @@ from typing import TYPE_CHECKING, Any
 
 from core.models.protocols import DomainModelProtocol, DTOProtocol
 from core.models.type_hints import Neo4jProperties, UserUID
-from core.utils.dto_converters import (
-    to_domain_model as _to_domain_model_fn,
-)
 from core.utils.dto_converters import (
     to_domain_models as _to_domain_models_fn,
 )
@@ -52,12 +48,6 @@ class ConversionHelpersMixin[T: DomainModelProtocol]:
     # PROPERTY-MAP CONVERSION
     # ========================================================================
     # Mixin interface methods that delegate to standalone conversion functions
-
-    def _to_domain_model(
-        self, data: Neo4jProperties, dto_class: type[DTOProtocol], model_class: type[T]
-    ) -> T:
-        """Read a node's property map as a domain model, through the DTO layer."""
-        return _to_domain_model_fn(data, dto_class, model_class)
 
     def _to_domain_models(
         self,

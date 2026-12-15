@@ -78,29 +78,14 @@ class TestTextSearch:
     @pytest.mark.asyncio
     async def test_search_by_tags_delegates_to_base(self, service):
         """Test tag search delegates to BaseService.search_by_tags."""
-        # Mock the backend.array_any_match_raw with proper data format
-        service.backend.array_any_match_raw = AsyncMock(
-            return_value=Result.ok(
-                [
-                    {
-                        "entity": {
-                            "uid": "ps.test.1",
-                            "title": "Match",
-                            "domain": "tech",
-                            "quality_score": 0.0,
-                            "complexity": "medium",
-                            "semantic_links": [],
-                            "tags": [],
-                        }
-                    }
-                ]
-            )
+        service.backend.array_any_match = AsyncMock(
+            return_value=Result.ok([PathStep(uid="ps.test.1", title="Match")])
         )
 
         await service.search_by_tags(["python", "advanced"], match_all=True)
 
         # The key assertion is that it calls the right backend method
-        service.backend.array_any_match_raw.assert_called()
+        service.backend.array_any_match.assert_called()
 
 
 class TestFacadeDelegation:

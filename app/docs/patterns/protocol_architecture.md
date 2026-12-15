@@ -620,10 +620,13 @@ Each mixin includes a verification block that MyPy checks at compile time:
 # core/services/mixins/conversion_helpers_mixin.py
 
 class ConversionHelpersMixin[T]:
-    def _to_domain_model(
-        self, data: Neo4jProperties, dto_class: type[DTOProtocol], model_class: type[T]
-    ) -> T:
-        return _to_domain_model_fn(data, dto_class, model_class)
+    def _to_domain_models(
+        self,
+        data_list: Sequence[Neo4jProperties],
+        dto_class: type[DTOProtocol],
+        model_class: type[T],
+    ) -> builtins.list[T]:
+        return _to_domain_models_fn(data_list, dto_class, model_class)
     # ... other methods
 
 # ============================================================================

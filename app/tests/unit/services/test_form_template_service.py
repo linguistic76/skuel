@@ -264,6 +264,7 @@ class _OneStoredTemplate:
     """
 
     def __init__(self, template: FormTemplate) -> None:
+        self.template = template
         self.stored = to_neo4j_node(template, FormTemplate)
         self.visibilities: list[SearchVisibility | None] = []
 
@@ -281,7 +282,7 @@ class _OneStoredTemplate:
         fragment = clause[0] if clause else ""
         return f"n.{ownership_property}" not in fragment or ownership_property in self.stored
 
-    async def text_search_raw(
+    async def text_search(
         self,
         query: str,
         search_fields: tuple[str, ...],
@@ -292,10 +293,10 @@ class _OneStoredTemplate:
         user_uid: str | None,
         visibility: SearchVisibility | None,
         ownership_property: str,
-    ) -> Result[list[dict[str, object]]]:
+    ) -> Result[list[FormTemplate]]:
         matched = any(query.lower() in str(self.stored.get(f, "")).lower() for f in search_fields)
         answers = self._answers(visibility, ownership_property, gate=True)
-        return Result.ok([dict(self.stored)] if matched and answers else [])
+        return Result.ok([self.template] if matched and answers else [])
 
     async def get_visible_to_user(
         self,
