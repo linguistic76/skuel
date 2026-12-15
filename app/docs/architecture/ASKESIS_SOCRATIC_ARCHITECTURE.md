@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-21
+updated: 2026-12-15
 ---
 
 # Askesis Guided Pipeline — PS-Scoped, ZPD-Centered, GuidanceMode-Aware
@@ -122,7 +122,7 @@ The PsBundle is a frozen dataclass containing the complete context for a Path St
 
 **Immutability:** Built once per question, passed through the pipeline, never mutated.
 
-**Construction:** `ContextRetriever.choose_path_step()` reads every step in progress in `UserContext.active_path_steps_rich` (already loaded by the MEGA-QUERY) as a PathStep through `PathStepDTO.from_dict` (enum fields as members, temporals as `datetime`), ranks them by the ADR-059 rule (engaged first, then not engaged) and chooses the first that reads. A step holding a value its field cannot read, or no uid, is no candidate, logged at ERROR; the ones ranked ahead of the choice are named on the `StepChoice`, and the answer closes by telling the learner (`StepChoice.unopened_notice()`). `ContextRetriever.load_ps_bundle()` then builds the bundle around the chosen step with full entity fetches for content fields. Entity fetches run in parallel with `return_exceptions=True` — individual failures produce empty defaults, so a bundle always holds at least the PS. Each cited Resource is read through `ResourceDTO.from_dict` the same way; one holding a value its field cannot read is left out alone, logged at ERROR.
+**Construction:** `ContextRetriever.choose_path_step()` reads every step in progress in `UserContext.active_path_steps_rich` (already loaded by the MEGA-QUERY) as a PathStep through `PathStepDTO.from_dict` (enum fields as members, temporals as `datetime`), ranks them by the ADR-059 rule (engaged first, then not engaged) and chooses the first that reads. A step holding a value its field cannot read, or no uid, is no candidate, logged at ERROR; the ones ranked ahead of the choice are named on the `StepChoice`, and the answer closes by telling the learner (`StepChoice.unopened_notice()`). `ContextRetriever.load_ps_bundle()` then builds the bundle around the chosen step with full entity fetches for content fields. Entity fetches run in parallel with `return_exceptions=True` — individual failures produce empty defaults, so a bundle always holds at least the PS. Each cited Resource is read by the PathStep backend with the mapper (a `CitedResource` row); one holding a value its field cannot read fails the cited-resources read, logged at ERROR, and the bundle carries no citations; guidance is still answered.
 
 **Token truncation:** `curriculum_context_text` is truncated to `AskesisTokenBudget.MAX_CURRICULUM_CHARS` to prevent exceeding LLM context windows.
 
