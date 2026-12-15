@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from adapters.persistence.neo4j.query.cypher.crud_queries import build_audience_fragment
 from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     build_review_standing_subquery,
@@ -13,13 +14,23 @@ from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
 from adapters.persistence.neo4j.query.cypher.user_fragments import user_name
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
 from core.models.entity import Entity
+from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.enums.pipeline import Pipeline
 from core.models.enums.user_enums import UserRole
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import EntityUID, Neo4jProperties, UserUID
-from core.ports.query_types import VIA_DIRECT
+from core.ports.query_types import (
+    VIA_DIRECT,
+    SharedByMeItem,
+    SharedWithMeItem,
+    WallGroup,
+    WallRecipient,
+)
+from core.services.report.review_standing import review_standing_from_row
+from core.utils.error_boundary import safe_backend_operation
+from core.utils.neo4j_props import neo4j_opt_str
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
@@ -149,6 +160,12 @@ SHARED_PAGE_ENTITY_TYPES: tuple[str, ...] = (
     EntityType.USER_ENTRY.value,
     EntityType.FORM_SUBMISSION.value,
 )
+
+
+def _shared_entity(node: Any) -> Entity:  # boundary: a neo4j Node, a Mapping at runtime
+    """A shared node as the model its stored ``entity_type`` names."""
+    props = dict(node)
+    return from_neo4j_node(props, ENTITY_TYPE_CLASS_MAP[EntityType(props["entity_type"])])
 
 
 class SharingBackend(UniversalNeo4jBackend[Entity]):
@@ -375,6 +392,7 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
             return Result.fail(result)
         return Result.ok(result.value or [])
 
+    @safe_backend_operation("query_shared_with_me")
     async def query_shared_with_me(
         self,
         user_uid: UserUID,
@@ -382,7 +400,7 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
         entity_type: str | None = None,
         sharer_uid: UserUID | None = None,
         via: str | None = None,
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[SharedWithMeItem]]:
         """The *Shared with you* read: every UserEntry or FormSubmission the share links name the viewer for, one row per entity.
 
         Candidates are enumerated from the viewer's two reach patterns — a
@@ -395,13 +413,13 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
         and never appears; feedback types (EntryReport, RevisedExercise) live
         in the GradeBook, never here (R3).
 
-        Columns: ``entity``, ``shared_by`` (the owner's display name),
-        ``sharer_uid`` (the owner), ``shared_at`` (the newest share, as an
-        ISO string), ``via_direct`` and ``via_groups`` (``[{uid, name}]``) —
-        the via-list — and the derived review standing, ``reviewed_by`` /
-        ``revised_after_feedback`` (``build_review_standing_subquery``, the
+        Each item: ``entity`` (the model its stored ``entity_type`` names),
+        ``shared_by`` (the owner's display name), ``sharer_uid`` (the owner),
+        ``shared_at`` (the newest share, as an ISO string), ``via_direct`` and
+        ``via_groups`` (``[{uid, name}]``) — the via-list — and the derived
+        review standing, ``review`` (``build_review_standing_subquery``, the
         badges' one derivation; a FormSubmission has no reports and reads
-        unreviewed). ``entity_type`` / ``sharer_uid`` / ``via`` narrow the
+        unreviewed). One entity the mapper refuses fails the list. ``entity_type`` / ``sharer_uid`` / ``via`` narrow the
         rows (``None`` = no filter); ``via`` is ``direct`` or a group uid, so
         the ``/groups`` list is this reader narrowed to one group.
         """
@@ -462,23 +480,41 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
         )
         if result.is_error:
             return Result.fail(result)
-        return Result.ok(result.value or [])
+        return Result.ok(
+            [
+                {
+                    "entity": _shared_entity(row["entity"]),
+                    "shared_at": neo4j_opt_str(row, "shared_at"),
+                    "shared_by": neo4j_opt_str(row, "shared_by"),
+                    "sharer_uid": neo4j_opt_str(row, "sharer_uid"),
+                    "via_direct": bool(row.get("via_direct")),
+                    "via_groups": [
+                        {"uid": str(g["uid"]), "name": neo4j_opt_str(g, "name")}
+                        for g in cast("list[Neo4jProperties]", row.get("via_groups") or [])
+                    ],
+                    "review": review_standing_from_row(row),
+                }
+                for row in (result.value or [])
+            ]
+        )
 
+    @safe_backend_operation("query_shared_by_me")
     async def query_shared_by_me(
         self,
         user_uid: UserUID,
         limit: int,
         entity_uid: EntityUID | None = None,
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[SharedByMeItem]]:
         """*Your wall*: the viewer's own UserEntries that carry at least one share link, with their audience.
 
-        One row per entry: ``entity``, ``users`` (``[{uid, username,
-        display_name, shared_at}]`` — every ``SHARES_WITH`` recipient),
-        ``groups`` (``[{uid, name, shared_at}]`` — every ``SHARED_WITH_GROUP``
-        target), ``last_shared_at`` (the newest of them, ISO), and the derived
-        review standing ``reviewed_by`` / ``revised_after_feedback`` (the
-        badges' one derivation, ``build_review_standing_subquery``). A feedback
-        request is not a share and is not listed. With ``entity_uid`` the
+        One item per entry: ``entity`` (the UserEntry), ``users`` (``[{uid,
+        username, display_name, shared_at}]`` — every ``SHARES_WITH``
+        recipient), ``groups`` (``[{uid, name, shared_at}]`` — every
+        ``SHARED_WITH_GROUP`` target), ``last_shared_at`` (the newest of them,
+        ISO), and the derived review standing ``review`` (the badges' one
+        derivation, ``build_review_standing_subquery``). A feedback request is
+        not a share and is not listed. One entry the mapper refuses fails the
+        list. With ``entity_uid`` the
         read narrows to one entry — the Share panel's "already shared with"
         state and the owner's access list are this one query, never a second.
         """
@@ -517,7 +553,35 @@ class SharingBackend(UniversalNeo4jBackend[Entity]):
         )
         if result.is_error:
             return Result.fail(result)
-        return Result.ok(result.value or [])
+        items: list[SharedByMeItem] = []
+        for row in result.value or []:
+            users: list[WallRecipient] = [
+                {
+                    "uid": str(u["uid"]),
+                    "username": neo4j_opt_str(u, "username"),
+                    "display_name": neo4j_opt_str(u, "display_name"),
+                    "shared_at": neo4j_opt_str(u, "shared_at"),
+                }
+                for u in cast("list[Neo4jProperties]", row.get("users") or [])
+            ]
+            groups: list[WallGroup] = [
+                {
+                    "uid": str(g["uid"]),
+                    "name": neo4j_opt_str(g, "name"),
+                    "shared_at": neo4j_opt_str(g, "shared_at"),
+                }
+                for g in cast("list[Neo4jProperties]", row.get("groups") or [])
+            ]
+            items.append(
+                {
+                    "entity": _shared_entity(row["entity"]),
+                    "users": users,
+                    "groups": groups,
+                    "last_shared_at": neo4j_opt_str(row, "last_shared_at"),
+                    "review": review_standing_from_row(row),
+                }
+            )
+        return Result.ok(items)
 
     async def query_feedback_request_groups(
         self, entity_uid: EntityUID

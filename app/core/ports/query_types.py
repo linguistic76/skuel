@@ -33,10 +33,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, Required, TypedDict
 
-# EntityDTO is a runtime import (not TYPE_CHECKING) so reflection on
+# Entity is a runtime import (not TYPE_CHECKING) so reflection on
 # SharedWithMeItem — typing.get_type_hints() and PEP 649 lazy evaluation —
 # resolves the annotation instead of raising NameError.
-from core.models.entity_dto import EntityDTO
+from core.models.entity import Entity
 from core.models.enums.askesis_enums import RelevanceRing
 from core.models.enums.entity_enums import Domain, EntityType
 from core.models.enums.learning_enums import (
@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from core.models.enums import ContextHealthScore
     from core.models.habit.habit import Habit
     from core.models.report.entry_report import EntryReport
+    from core.models.resource.resource import Resource
 
 # ============================================================================
 # CYPHER QUERY PARAMETERS
@@ -1520,9 +1521,10 @@ class SharedWithMeItem(TypedDict):
     newest of those shares. The recipient card is R6: title, description,
     from, date, badge, file link — no feedback and no exchange context.
     ``review`` is the derived standing behind the card's "reviewed" badges.
+    ``entity`` is the model its stored ``entity_type`` names.
     """
 
-    entity: EntityDTO
+    entity: Entity
     shared_at: str | None
     shared_by: str | None
     sharer_uid: str | None
@@ -1556,7 +1558,7 @@ class SharedByMeItem(TypedDict):
     orders the wall; ``review`` is the entry's derived standing (its badges).
     """
 
-    entity: EntityDTO
+    entity: Entity
     users: list[WallRecipient]
     groups: list[WallGroup]
     last_shared_at: str | None
@@ -3594,6 +3596,17 @@ class UsedKuRow(TypedDict):
 
     uid: str
     title: str | None
+
+
+class CitedResource(TypedDict):
+    """One Resource a PathStep or Ku cites (``CITES_RESOURCE``) — what a resource chip shows.
+
+    ``locator`` is the citation's free-string anchor on the edge ("ch. 4",
+    "pp. 210-214"), ``None`` for a whole-work citation.
+    """
+
+    resource: Resource
+    locator: str | None
 
 
 class EntityTypeRow(TypedDict):

@@ -85,13 +85,11 @@ See Also:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, runtime_checkable
 
 from core.models.enums import EntityStatus
-from core.models.protocols import DTOProtocol
 from core.models.relationship_names import RelationshipName
-from core.models.type_hints import EntityUID, Neo4jProperties, UserUID
+from core.models.type_hints import EntityUID, UserUID
 from core.models.update_contracts import RawChanges, SupportsToChanges
 from core.ports.base_protocols import Direction
 from core.utils.result_simplified import Result
@@ -112,32 +110,13 @@ U = TypeVar("U", bound=SupportsToChanges, default=RawChanges, contravariant=True
 
 
 @runtime_checkable
-class ConversionOperations(Protocol[T]):
+class ConversionOperations(Protocol):
     """
     Methods provided by ConversionHelpersMixin.
 
-    Purpose: reading a node's property map as a domain model. A backend read that
-    hands back the model needs no conversion.
+    Purpose: validating a required ``user_uid``. A backend read hands a service
+    the model, so there is no conversion to declare.
     """
-
-    def _to_domain_models(
-        self,
-        data_list: Sequence[Neo4jProperties],
-        dto_class: type[DTOProtocol],
-        model_class: type[T],
-    ) -> list[T]:
-        """
-        Read a list of property maps as domain models.
-
-        Args:
-            data_list: Property maps, each a node's as a read returns it
-            dto_class: DTO class for conversion
-            model_class: Target domain model class
-
-        Returns:
-            List of domain model instances
-        """
-        ...
 
     def _validate_required_user_uid(
         self,
@@ -707,7 +686,7 @@ class ContextOperations(Protocol[T]):
 
 @runtime_checkable
 class BaseServiceInterface(
-    ConversionOperations[T],
+    ConversionOperations,
     CrudOperations[T],
     SearchOperations[T],
     RelationshipOperations[T],

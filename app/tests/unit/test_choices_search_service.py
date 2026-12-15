@@ -176,9 +176,7 @@ async def test_get_active_requires_user_uid(search_service, mock_backend):
 @pytest.mark.asyncio
 async def test_get_pending_delegates_to_backend(search_service, mock_backend, sample_choices):
     pending = [c for c in sample_choices if c.status != EntityStatus.COMPLETED]
-    mock_backend.get_pending_choices.return_value = Result.ok(
-        [c.to_dto().to_dict() for c in pending]
-    )
+    mock_backend.get_pending_choices.return_value = Result.ok(pending)
 
     result = await search_service.get_pending(user_uid="user_demo", limit=50)
 

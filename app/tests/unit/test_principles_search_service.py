@@ -26,7 +26,7 @@ from core.models.principle.principle import Principle
 from core.models.principle.principle_dto import PrincipleDTO
 from core.services.principles.principles_search_service import PrinciplesSearchService
 from core.services.user import UserContext
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import ErrorCategory, Errors, Result
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 
@@ -149,7 +149,7 @@ async def test_get_overdue_delegates_to_needing_review_90_days(search_service, m
         "p:stale",
         last_review_date=today_in(current_zone()) - timedelta(days=120),
     )
-    mock_backend.get_principles_needing_review.return_value = Result.ok([stale.to_dto().to_dict()])
+    mock_backend.get_principles_needing_review.return_value = Result.ok([stale])
 
     result = await search_service.get_overdue(user_uid="user_demo", limit=10)
 
@@ -184,9 +184,7 @@ async def test_get_upcoming_uses_review_threshold_helper(search_service, mock_ba
         "p:due",
         last_review_date=today_in(current_zone()) - timedelta(days=75),
     )
-    mock_backend.get_principles_due_for_review.return_value = Result.ok(
-        [due_soon.to_dto().to_dict()]
-    )
+    mock_backend.get_principles_due_for_review.return_value = Result.ok([due_soon])
 
     result = await search_service.get_upcoming(days_ahead=30, user_uid="user_demo", limit=20)
 
@@ -301,6 +299,23 @@ async def test_get_related_principles_skips_category_fallback_when_category_is_n
 
     assert result.is_ok
     assert result.value == []
+    mock_backend.get_principles_by_category.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_traversal_is_the_answer_and_the_category_read_never_stands_in(
+    search_service, mock_backend
+):
+    """The category read answers only an empty traversal, never a failed one."""
+    mock_backend.get_related_principles_by_traversal.return_value = Result.fail(
+        Errors.system("stored value unreadable", operation="get_related_principles_by_traversal")
+    )
+
+    result = await search_service.get_related_principles("p:any")
+
+    assert result.is_error
+    assert result.expect_error().category is ErrorCategory.SYSTEM
+    mock_backend.get.assert_not_called()
     mock_backend.get_principles_by_category.assert_not_called()
 
 

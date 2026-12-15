@@ -619,15 +619,11 @@ Each mixin includes a verification block that MyPy checks at compile time:
 ```python
 # core/services/mixins/conversion_helpers_mixin.py
 
-class ConversionHelpersMixin[T]:
-    def _to_domain_models(
-        self,
-        data_list: Sequence[Neo4jProperties],
-        dto_class: type[DTOProtocol],
-        model_class: type[T],
-    ) -> builtins.list[T]:
-        return _to_domain_models_fn(data_list, dto_class, model_class)
-    # ... other methods
+class ConversionHelpersMixin:
+    def _validate_required_user_uid(
+        self, user_uid: UserUID | None, operation: str
+    ) -> Result[None]:
+        ...
 
 # ============================================================================
 # PROTOCOL COMPLIANCE VERIFICATION
@@ -636,7 +632,7 @@ if TYPE_CHECKING:
     from core.ports.base_service_interface import ConversionOperations
 
     # MyPy verifies structural compatibility - fails if signatures don't match
-    _protocol_check: type[ConversionOperations[Any]] = ConversionHelpersMixin
+    _protocol_check: type[ConversionOperations] = ConversionHelpersMixin
 ```
 
 **How It Works:**

@@ -20,6 +20,7 @@ from core.models.enums import UserRole
 from core.models.relationship_registry import PS_CONFIG
 from core.models.type_hints import EntityUID
 from core.ports.query_types import (
+    CitedResource,
     PsKuSubstanceRow,
     PsPrerequisiteStatusRow,
     PsUserSubstanceResult,
@@ -88,7 +89,7 @@ def render_ps_detail_content(
     user_role: UserRole | None = None,
     has_task_templates: bool = False,
     kus: list[UsedKuRow] | None = None,
-    resources: list[dict] | None = None,
+    resources: list[CitedResource] | None = None,
     prerequisites: list[PsPrerequisiteStatusRow] | None = None,
     show_related: bool = False,
     show_next_step_related: bool = False,
@@ -472,7 +473,7 @@ def _kus_section(kus: list[UsedKuRow]) -> FT:
 # ---------------------------------------------------------------------------
 
 
-def _resources_section(resources: list[dict]) -> FT:
+def _resources_section(resources: list[CitedResource]) -> FT:
     """Curated Resources this PathStep cites (CITES_RESOURCE edges).
 
     Each chip links to the in-app Resource detail page (the citation click
@@ -481,7 +482,7 @@ def _resources_section(resources: list[dict]) -> FT:
     return Section(
         section_label("Resources", tag=H2, id="ps-resources-h"),
         Div(
-            *[resource_chip(r) for r in resources if r.get("uid")],
+            *[resource_chip(cited) for cited in resources],
             cls="flex flex-wrap gap-2",
         ),
         cls="mt-[24px]",

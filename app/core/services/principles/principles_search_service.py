@@ -22,7 +22,6 @@ from datetime import timedelta
 from core.constants import QueryLimit
 from core.models.enums.principle_enums import PrincipleCategory
 from core.models.principle.principle import Principle
-from core.models.principle.principle_dto import PrincipleDTO
 from core.models.relationship_names import RelationshipName
 from core.models.search.scoring import score_principle
 from core.models.type_hints import UserUID
@@ -153,7 +152,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
         if result.is_error:
             return Result.fail(result)
 
-        principles = self._to_domain_models(result.value, PrincipleDTO, Principle)
+        principles = result.value
 
         self.logger.debug(
             f"Found {len(principles)} principles needing review within {days_ahead} days"
@@ -294,7 +293,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
         if result.is_error:
             return Result.fail(result)
 
-        principles = self._to_domain_models(result.value, PrincipleDTO, Principle)
+        principles = result.value
 
         self.logger.debug(
             f"Found {len(principles)} principles needing review (threshold: {days_threshold} days)"
@@ -306,10 +305,11 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
         self, principle_uid: str, depth: int = 2, limit: int = 10
     ) -> Result[list[Principle]]:
         """
-        Get principles related to a given principle.
+        Get the principles its owner holds that relate to a given principle.
 
-        Finds principles connected via RELATED_TO relationship (up to specified depth)
-        or sharing similar categories/traditions.
+        The ones connected via RELATED_TO (up to ``depth`` hops); when there are
+        none, the ones sharing its category. A failed traversal is the answer —
+        the category read never stands in for it.
 
         Args:
             principle_uid: Principle UID to find related principles for
@@ -324,13 +324,15 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
             uid=principle_uid, depth=depth, limit=limit
         )
 
-        if result.is_ok and result.value:
-            principles = self._to_domain_models(result.value, PrincipleDTO, Principle)
-            if principles:
-                self.logger.debug(
-                    f"Found {len(principles)} principles related to {principle_uid} (depth={depth})"
-                )
-                return Result.ok(principles)
+        if result.is_error:
+            return Result.fail(result)
+
+        principles = result.value
+        if principles:
+            self.logger.debug(
+                f"Found {len(principles)} principles related to {principle_uid} (depth={depth})"
+            )
+            return Result.ok(principles)
 
         # Fallback: find principles with same category
         principle_result = await self.backend.get(principle_uid)
@@ -358,7 +360,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
         if result.is_error:
             return Result.fail(result)
 
-        principles = self._to_domain_models(result.value, PrincipleDTO, Principle)
+        principles = result.value
 
         self.logger.debug(f"Found {len(principles)} principles related to {principle_uid}")
         return Result.ok(principles)

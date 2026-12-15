@@ -24,7 +24,6 @@ from typing import ClassVar
 from core.models.enums import EntityStatus
 from core.models.enums import RecurrencePattern as HabitFrequency
 from core.models.habit.habit import Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.models.search.scoring import score_habit
 from core.models.type_hints import UserUID
 from core.ports.domain_protocols import HabitsOperations
@@ -151,7 +150,7 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
         if result.is_error:
             return Result.fail(result)
 
-        habits = self._to_domain_models(result.value, HabitDTO, Habit)
+        habits = result.value
         habits = await self.enrich_with_goal_links(habits, user_context.active_goal_uids)
         scored = [(habit, score_habit(habit, user_context).total) for habit in habits]
         scored.sort(key=get_result_score, reverse=True)

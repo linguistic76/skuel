@@ -214,9 +214,7 @@ async def test_get_active_requires_user_uid(search_service, mock_backend):
 @pytest.mark.asyncio
 async def test_get_in_range(search_service, mock_backend, sample_events):
     today = date.today()
-    mock_backend.get_events_in_range.return_value = Result.ok(
-        [e.to_dto().to_dict() for e in sample_events[:2]]
-    )
+    mock_backend.get_events_in_range.return_value = Result.ok(sample_events[:2])
 
     result = await search_service.get_in_range(
         start_date=today, end_date=today + timedelta(days=7), user_uid="user_demo"
@@ -232,9 +230,7 @@ async def test_get_in_range(search_service, mock_backend, sample_events):
 @pytest.mark.asyncio
 async def test_get_recurring(search_service, mock_backend, sample_events):
     recurring = [e for e in sample_events if e.recurrence_pattern is not None]
-    mock_backend.get_recurring_events.return_value = Result.ok(
-        [e.to_dto().to_dict() for e in recurring]
-    )
+    mock_backend.get_recurring_events.return_value = Result.ok(recurring)
 
     result = await search_service.get_recurring(user_uid="user_demo")
 
@@ -246,7 +242,7 @@ async def test_get_recurring(search_service, mock_backend, sample_events):
 async def test_get_conflicting_detects_overlap(search_service, mock_backend, sample_events):
     """Two events on same date with overlapping times are conflicts."""
     target = sample_events[0]  # 9:00-9:30
-    overlapper = EventDTO(
+    overlapper = Event(
         uid="event:overlap",
         title="Other meeting",
         user_uid="user_demo",
@@ -257,7 +253,7 @@ async def test_get_conflicting_detects_overlap(search_service, mock_backend, sam
     )
 
     mock_backend.get.return_value = Result.ok(target)
-    mock_backend.get_events_on_date.return_value = Result.ok([overlapper.to_dict()])
+    mock_backend.get_events_on_date.return_value = Result.ok([overlapper])
 
     result = await search_service.get_conflicting("event:1")
 
@@ -270,7 +266,7 @@ async def test_get_conflicting_detects_overlap(search_service, mock_backend, sam
 async def test_get_conflicting_no_overlap(search_service, mock_backend, sample_events):
     """Events on same date without time overlap are not conflicts."""
     target = sample_events[0]  # 9:00-9:30
-    non_overlapper = EventDTO(
+    non_overlapper = Event(
         uid="event:later",
         title="Later meeting",
         user_uid="user_demo",
@@ -281,7 +277,7 @@ async def test_get_conflicting_no_overlap(search_service, mock_backend, sample_e
     )
 
     mock_backend.get.return_value = Result.ok(target)
-    mock_backend.get_events_on_date.return_value = Result.ok([non_overlapper.to_dict()])
+    mock_backend.get_events_on_date.return_value = Result.ok([non_overlapper])
 
     result = await search_service.get_conflicting("event:1")
 

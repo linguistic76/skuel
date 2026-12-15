@@ -1,11 +1,12 @@
 """The Askesis bundle reads its PathStep and cited Resources from the shape the graph stores.
 
-The step arrives as the MEGA-QUERY's ``properties(ps)``, each Resource as
-``get_cited_resources``' ``r {.*}``: enum fields hold their stored values, ``created_at`` an
-ISO string, ``updated_at`` (and a step's ``last_applied_date``) the driver's ``DateTime``,
-beside keys no field holds (the embedding, stray frontmatter). The bundle holds enum members
-and ``datetime``s; a stored value its field cannot read refuses the step (no candidate for
-guidance) or the Resource (left out), and says why at ERROR.
+The step arrives as the MEGA-QUERY's ``properties(ps)``, each Resource as the cited-resources
+read's ``r {.*}``, which the PathStep backend reads with the mapper: enum fields hold their
+stored values, ``created_at`` an ISO string, ``updated_at`` (and a step's
+``last_applied_date``) the driver's ``DateTime``, beside keys no field holds (the embedding,
+stray frontmatter). The bundle holds enum members and ``datetime``s. A stored value its field
+cannot read refuses the step (no candidate for guidance) or fails the cited-resources read
+(the bundle cites nothing, and guidance is still answered), and says why at ERROR.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from core.services.askesis.context_retriever import ContextRetriever
 from core.services.askesis.query_processor import QueryProcessor
 from core.services.user.unified_user_context import UserContext
 from core.utils.result_simplified import ErrorCategory, Result
+from tests.helpers.production_backends import build_production_backends
 
 _USER = "user_0123456789abcdef"
 _STEP_UID = "ps.test.stored-shape"
@@ -73,7 +75,7 @@ def _stored_step(**overrides: object) -> _Stored:
 
 
 def _stored_resource(uid: str, **overrides: object) -> _Stored:
-    """A cited Resource's row as ``get_cited_resources`` returns it."""
+    """A cited Resource's row as the cited-resources query returns it."""
     resource: _Stored = {
         "uid": uid,
         "title": f"Book {uid}",
@@ -100,8 +102,11 @@ def _context(*steps: _Stored) -> UserContext:
 
 
 def _retriever(cited: list[_Stored] | None = None) -> ContextRetriever:
+    """The retriever, its cited-resources read the PathStep backend's own over ``cited`` rows."""
+    reader = build_production_backends(MagicMock(), MagicMock())["ps_backend"]
+    reader.execute_query = AsyncMock(return_value=Result.ok(cited or []))  # type: ignore[method-assign]
     ps_backend = MagicMock()
-    ps_backend.get_cited_resources = AsyncMock(return_value=Result.ok(cited or []))
+    ps_backend.get_cited_resources = reader.get_cited_resources
     return ContextRetriever(ps_backend=ps_backend)
 
 
@@ -201,22 +206,62 @@ async def test_a_refused_step_alone_leaves_the_answer_unguided_and_says_so() -> 
     )
 
 
+def _cited_with_one_unreadable() -> list[_Stored]:
+    """Two cited Resources, the first holding a ``domain`` no Domain member names."""
+    return [
+        _stored_resource("resource.bad-domain", domain="bogus"),
+        _stored_resource("resource.good-book"),
+    ]
+
+
 @pytest.mark.anyio
-async def test_a_resource_holding_a_value_its_field_cannot_read_is_left_out_alone() -> None:
-    retriever = _retriever(
-        [
-            _stored_resource("resource.bad-domain", domain="bogus"),
-            _stored_resource("resource.good-book"),
-        ]
-    )
+async def test_a_resource_holding_a_value_its_field_cannot_read_fails_the_citations() -> None:
+    retriever = _retriever(_cited_with_one_unreadable())
 
     with capture_logs() as logs:
         bundle = await _bundle(retriever, _context(_stored_step()))
 
-    assert [resource.uid for resource in bundle.resources] == ["resource.good-book"]
-    (logged,) = _errors(logs)
-    assert "resource.bad-domain" in logged["event"]
-    assert "'bogus' is not a Domain value" in logged["event"]
+    assert bundle.path_step.uid == _STEP_UID
+    assert bundle.resources == ()
+    unreadable = [entry for entry in _errors(logs) if entry.get("uid") == "resource.bad-domain"]
+    assert unreadable, _errors(logs)
+    assert unreadable[0]["event"] == "Unreadable stored value"
+    assert "'bogus' is not a Domain value" in unreadable[0]["reason"]
+
+
+@pytest.mark.anyio
+async def test_guidance_is_still_answered_when_the_citations_fail() -> None:
+    canon_service = MagicMock()
+    canon_service.retrieve = AsyncMock(return_value=Result.ok([]))
+    intent_classifier = MagicMock()
+    intent_classifier.classify_intent = AsyncMock(return_value=Result.ok(QueryIntent.EXPLORATORY))
+    intent_classifier.determine_guidance_mode = MagicMock(
+        return_value=MagicMock(mode=GuidanceMode.SOCRATIC)
+    )
+    response_generator = MagicMock()
+    response_generator.build_guided_system_prompt = MagicMock(return_value="guided prompt")
+    entity_extractor = MagicMock()
+    entity_extractor.extract_from_bundle = MagicMock(return_value=[])
+    processor = QueryProcessor(
+        intent_classifier=intent_classifier,
+        response_generator=response_generator,
+        entity_extractor=entity_extractor,
+        context_retriever=_retriever(_cited_with_one_unreadable()),
+        user_service=MagicMock(),
+        llm_service=MagicMock(),
+        zpd_service=MagicMock(),
+        canon_service=canon_service,
+    )
+
+    prompt, mode, ps_bundle, _canon_context, _notice = await processor._run_guided_pipeline(
+        _USER, "What is this step about?", _context(_stored_step())
+    )
+
+    assert prompt == "guided prompt"
+    assert mode == GuidanceMode.SOCRATIC
+    assert ps_bundle is not None
+    assert ps_bundle.path_step.uid == _STEP_UID
+    assert ps_bundle.resources == ()
 
 
 @pytest.mark.anyio

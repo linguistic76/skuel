@@ -11,6 +11,8 @@ import pytest
 
 from core.models.askesis.ps_bundle import PsBundle
 from core.models.ps_content.content_chunks import ContentChunkType
+from core.models.resource.resource import Resource
+from core.ports.query_types import CitedResource
 from core.services.askesis.context_retriever import ContextRetriever
 from core.utils.result_simplified import Errors, Result
 
@@ -236,18 +238,18 @@ class TestLoadLsBundlePartialFailure:
         ku = _make_entity("ku_lesson_1", "Test KU")
         lp = _make_entity("lp:test", "Test LP")
 
-        # lesson_backend returns a Resource record from get_cited_resources
-        resource_record = {
-            "resource": {
-                "uid": "resource_book_1",
-                "title": "Deep Work",
-                "entity_type": "resource",
-                "author": "Cal Newport",
-                "media_type": "book",
-            }
+        # lesson_backend answers get_cited_resources with the Resource and its locator
+        cited: CitedResource = {
+            "resource": Resource(
+                uid="resource_book_1",
+                title="Deep Work",
+                author="Cal Newport",
+                media_type="book",
+            ),
+            "locator": None,
         }
         lesson_backend = MagicMock()
-        lesson_backend.get_cited_resources = AsyncMock(return_value=Result.ok([resource_record]))
+        lesson_backend.get_cited_resources = AsyncMock(return_value=Result.ok([cited]))
 
         retriever = ContextRetriever(
             ps_service=_ok_service(ku),

@@ -181,7 +181,7 @@ U = TypeVar("U", bound=SupportsToChanges, default=RawChanges)
 
 
 class BaseService(
-    ConversionHelpersMixin[T],  # DTO conversion, result handling
+    ConversionHelpersMixin,  # the user_uid validation helper
     CrudOperationsMixin[B, T, U],  # create, get, update, delete, ownership
     SearchOperationsMixin[B, T],  # search, filtering, graph-aware search
     RelationshipOperationsMixin[B, T],  # graph relationships, prerequisites
@@ -196,7 +196,7 @@ class BaseService(
 
 | Mixin | Location | Responsibility |
 |-------|----------|----------------|
-| `ConversionHelpersMixin` | `mixins/conversion_helpers_mixin.py` | DTO conversion, `_to_domain_models`, `_validate_required_user_uid` |
+| `ConversionHelpersMixin` | `mixins/conversion_helpers_mixin.py` | `_validate_required_user_uid` (a backend read hands the service the model; the mixin converts nothing) |
 | `CrudOperationsMixin` | `mixins/crud_operations_mixin.py` | `create`, `get`, `update`, `delete`, `verify_ownership` + pre-validation hooks (`_validate_create`, `_validate_update`) + post-lifecycle hooks (`_post_create`, `_post_update`, `_post_delete`) |
 | `SearchOperationsMixin` | `mixins/search_operations_mixin.py` | `search`, `get_by_status`, `graph_aware_faceted_search` |
 | `RelationshipOperationsMixin` | `mixins/relationship_operations_mixin.py` | `add_relationship`, `traverse`, `get_prerequisites` |

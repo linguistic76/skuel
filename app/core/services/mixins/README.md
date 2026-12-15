@@ -1,5 +1,5 @@
 # BaseService Mixins
-*Last updated: 2026-11-30*
+*Last updated: 2026-12-15*
 
 ## Overview
 
@@ -28,7 +28,7 @@ U = TypeVar("U", bound=SupportsToChanges, default=RawChanges)
 
 
 class BaseService(
-    ConversionHelpersMixin[T],
+    ConversionHelpersMixin,
     CrudOperationsMixin[B, T, U],
     SearchOperationsMixin[B, T],
     RelationshipOperationsMixin[B, T],
@@ -45,7 +45,7 @@ class BaseService(
 
 ```
 Foundation Layer (No Dependencies):
-├── ConversionHelpersMixin    # DTO ↔ Domain conversion
+├── ConversionHelpersMixin    # the user_uid validation helper
 └── CrudOperationsMixin        # CRUD + ownership verification
         │
         ├─────────────────────────────────────┐
@@ -65,17 +65,16 @@ Service Layer (Depends on Foundation):
 ## Mixin Catalog
 
 ### 1. ConversionHelpersMixin
-**Responsibility:** Reading a node's property map as a domain model, and validation
+**Responsibility:** Validation
 
 **Dependencies:** None (foundational)
 
 **Key Methods:**
-- `_to_domain_models(data_list, dto_class, model_class)` - Property maps → Domain models
 - `_validate_required_user_uid(user_uid, operation)` - `Result.fail` when `user_uid` is missing
 
-It reads no attribute of the composing class: each call is given the DTO and model classes. A backend read that answers the model (`get`, `find_by`, `list`, `update`, ...) needs no conversion; mypy refuses a model passed to it.
+It reads no attribute of the composing class. A backend read hands the service the model, so the mixin converts nothing.
 
-**Used By:** services converting their own reads of a node's property map
+**Used By:** the Activity domains' create paths
 
 **File:** `conversion_helpers_mixin.py`
 

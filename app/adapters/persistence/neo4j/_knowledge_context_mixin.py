@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from adapters.persistence.neo4j._backend_helpers import _validate_rel_name
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from adapters.persistence.neo4j.query.cypher import (
     build_knowledge_read_clause,
     build_publication_clause,
@@ -30,8 +31,10 @@ from core.models.enums.activity_enums import ActivitySortKey
 from core.models.enums.metadata_enums import SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
+from core.models.resource.resource import Resource
 from core.models.type_hints import Neo4jProperties, UserUID
 from core.ports.query_types import (
+    CitedResource,
     LearningGapResult,
     LearningRecommendationResult,
     PrereqMasteryResult,
@@ -39,6 +42,7 @@ from core.ports.query_types import (
     ReinforcementCandidateResult,
     UsedKuRow,
 )
+from core.utils.error_boundary import safe_backend_operation
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
@@ -48,6 +52,22 @@ if TYPE_CHECKING:
     from structlog.typing import FilteringBoundLogger
 
     from core.models.type_hints import Neo4jProperties
+
+
+def _cited_resource(
+    row: dict[str, Any],  # boundary: a driver record, the Resource projection under ``resource``
+) -> CitedResource:
+    """A ``resource`` / ``locator`` citation row as the Resource and its anchor.
+
+    The locator is free text; an unquoted one in an edge file (``locator: 42``) is
+    stored as a number and reads as its text.
+    """
+    locator = row.get("locator")
+    return {
+        "resource": from_neo4j_node(dict(row["resource"]), Resource),
+        "locator": None if locator is None else str(locator),
+    }
+
 
 # The registry's full lateral vocabulary (Codex #787 P2 — a hard-coded subset
 # silently drops edges authored with valid lateral types like ENABLES), plus
@@ -634,9 +654,10 @@ class _KnowledgeContextMixin:
         """
         return await self.execute_query(query, {"ps_uid": ps_uid, **scope_params})
 
+    @safe_backend_operation("get_cited_resources")
     async def get_cited_resources(
         self, source_uids: list[str], limit: int = 20
-    ) -> Result[list[Neo4jProperties]]:
+    ) -> Result[list[CitedResource]]:
         """Get Resources cited by PathSteps/KUs via CITES_RESOURCE.
 
         Rows are ranked by the citing source's position in ``source_uids``
@@ -651,9 +672,8 @@ class _KnowledgeContextMixin:
             limit: Maximum number of resources to return.
 
         Returns:
-            List of records with a 'resource' key (resource properties) and a
-            'locator' key (the CITES_RESOURCE edge's free-string anchor, or null
-            for a whole-work citation).
+            One ``CitedResource`` per citation: the Resource and the edge's
+            ``locator``. One Resource the mapper refuses fails the list.
         """
         query = """
         MATCH (source:Entity)-[cite:CITES_RESOURCE]->(r:Resource)
@@ -665,7 +685,10 @@ class _KnowledgeContextMixin:
         RETURN r {.*} AS resource, locator
         LIMIT $limit
         """
-        return await self.execute_query(query, {"source_uids": source_uids, "limit": limit})
+        result = await self.execute_query(query, {"source_uids": source_uids, "limit": limit})
+        if result.is_error:
+            return Result.fail(result)
+        return Result.ok([_cited_resource(row) for row in (result.value or [])])
 
     async def get_ku_lateral_edges(
         self, ku_uids: list[str], limit: int = 20

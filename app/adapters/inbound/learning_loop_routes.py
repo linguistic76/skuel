@@ -35,7 +35,7 @@ from adapters.inbound.fasthtml_types import Request, RouteDecorator
 from core.models.enums import MasteryLevel
 from core.models.shared.dual_track import DualTrackResult
 from core.models.type_hints import UserUID
-from core.ports.query_types import PsPrerequisiteStatusRow, UsedKuRow
+from core.ports.query_types import CitedResource, PsPrerequisiteStatusRow, UsedKuRow
 from core.services.user.rich_context import rich_entity_titles
 from core.utils.logging import get_logger
 from core.utils.markdown_renderer import render_markdown_with_toc
@@ -217,7 +217,7 @@ def create_learning_loop_detail_routes(
         # Curated Resources this Ku cites (CITES_RESOURCE) — reference chips.
         # Fetched regardless of auth: Resources are public and the chip links to
         # a public detail page (parity with the PathStep Resources section).
-        resources: list[dict] = []
+        resources: list[CitedResource] = []
         resources_result = await orchestrator.get_ku_cited_resources(uid)
         if resources_result.is_ok and resources_result.value:
             resources = list(resources_result.value)
@@ -440,7 +440,7 @@ def create_learning_loop_detail_routes(
             kus = list(kus_result.value)
 
         # Curated Resources this step cites (CITES_RESOURCE) — reference cards
-        resources: list[dict] = []
+        resources: list[CitedResource] = []
         resources_result = await orchestrator.get_cited_resources(uid)
         if resources_result.is_ok and resources_result.value:
             resources = list(resources_result.value)

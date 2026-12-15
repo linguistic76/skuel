@@ -26,7 +26,7 @@ import pytest
 
 # Test extracted utilities
 from core.utils.decorators import requires_graph_intelligence, with_error_handling
-from core.utils.dto_converters import to_domain_model, to_domain_models
+from core.utils.dto_converters import to_domain_model
 from core.utils.result_simplified import Result
 from core.utils.validation_helpers import (
     validate_date_range,
@@ -378,27 +378,6 @@ class TestDTOConverters:
         with pytest.raises(TypeError, match="not ObjectWithDict"):
             to_domain_model(ObjectWithDict(), MockDTO, MockDomainModel)
 
-    def test_to_domain_models_batch_conversion(self):
-        """to_domain_models converts list of dicts to domain models."""
-        data_list = [
-            {"uid": "test_1", "title": "First", "count": 1},
-            {"uid": "test_2", "title": "Second", "count": 2},
-            {"uid": "test_3", "title": "Third", "count": 3},
-        ]
-
-        models = to_domain_models(data_list, MockDTO, MockDomainModel)
-
-        assert len(models) == 3
-        assert all(isinstance(m, MockDomainModel) for m in models)
-        assert models[0].uid == "test_1"
-        assert models[1].title == "Second"
-        assert models[2].count == 3
-
-    def test_to_domain_models_empty_list(self):
-        """to_domain_models handles empty list."""
-        models = to_domain_models([], MockDTO, MockDomainModel)
-        assert len(models) == 0
-
 
 # ============================================================================
 # TESTS: Backward Compatibility (BaseService integration)
@@ -418,7 +397,6 @@ class TestBackwardCompatibility:
         assert validate_enum is not None
         assert validate_date_range is not None
         assert to_domain_model is not None
-        assert to_domain_models is not None
 
     def test_base_service_imports_do_not_fail(self):
         """BaseService can import all extracted utilities."""

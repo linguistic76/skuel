@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from core.models.shared.dual_track import DualTrackResult
     from core.ports.form_protocols import FormTemplateOperations
     from core.ports.query_types import (
+        CitedResource,
         PsPrerequisiteStatusRow,
         PsUserSubstanceResult,
         UsedKuRow,
@@ -80,7 +81,7 @@ class ExploreOrchestrator:
         """Get a user's learning state for a specific KU."""
         return await self._ku.get_ku_learning_state(user_uid, ku_uid)
 
-    async def get_ku_cited_resources(self, ku_uid: str) -> Result[list[dict[str, Any]]]:
+    async def get_ku_cited_resources(self, ku_uid: str) -> Result[list[CitedResource]]:
         """Get the curated Resources a Ku cites (CITES_RESOURCE edges).
 
         Named distinctly from the PathStep ``get_cited_resources`` so the two
@@ -161,7 +162,7 @@ class ExploreOrchestrator:
         """The atomic Kus a PathStep composes (USES_KU edges); None for a non-step uid."""
         return await self._ps.get_used_kus(ps_uid)
 
-    async def get_cited_resources(self, ps_uid: str) -> Result[list[dict[str, Any]]]:
+    async def get_cited_resources(self, ps_uid: str) -> Result[list[CitedResource]]:
         """Get the curated Resources a PathStep cites (CITES_RESOURCE edges)."""
         return await self._ps.get_cited_resources(ps_uid)
 

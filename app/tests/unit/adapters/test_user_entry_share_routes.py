@@ -17,7 +17,7 @@ from starlette.testclient import TestClient
 
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
 from adapters.inbound.user_entry_api import create_user_entry_api_routes
-from core.models.entity_dto import EntityDTO
+from adapters.persistence.neo4j.backends.sharing_backend import _shared_entity
 from core.services.user_entry.audience_resolver import ShareOutcome
 from core.utils.result_simplified import Errors, Result
 
@@ -187,8 +187,13 @@ class TestUnshare:
         h.sharing.wall_row = AsyncMock(
             return_value=Result.ok(
                 {
-                    "entity": EntityDTO.from_dict(
-                        {"uid": _ENTRY_UID, "entity_type": "user_entry", "title": "Mine"}
+                    "entity": _shared_entity(
+                        {
+                            "uid": _ENTRY_UID,
+                            "entity_type": "user_entry",
+                            "title": "Mine",
+                            "user_uid": "user_owner",
+                        }
                     ),
                     "users": [],
                     "groups": [{"uid": "g_1", "name": "Physics 101", "shared_at": None}],

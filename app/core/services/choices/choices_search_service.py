@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from core.ports.domain_protocols import ChoicesOperations
 
 from core.models.choice.choice import Choice
-from core.models.choice.choice_dto import ChoiceDTO
 from core.models.enums.entity_enums import EntityStatus
 from core.models.search.scoring import score_choice
 from core.services.base_service import BaseService
@@ -164,7 +163,7 @@ class ChoicesSearchService(BaseService["ChoicesOperations", Choice]):
         if result.is_error:
             return Result.fail(result)
 
-        choices = self._to_domain_models(result.value, ChoiceDTO, Choice)
+        choices = result.value
 
         self.logger.debug(f"Found {len(choices)} pending choices for user {user_uid}")
         return Result.ok(choices)
@@ -195,7 +194,7 @@ class ChoicesSearchService(BaseService["ChoicesOperations", Choice]):
         if result.is_error:
             return Result.fail(result)
 
-        choices = self._to_domain_models(result.value, ChoiceDTO, Choice)
+        choices = result.value
 
         self.logger.debug(
             f"Found {len(choices)} choices needing decision within {deadline_days} days"

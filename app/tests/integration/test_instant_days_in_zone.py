@@ -259,4 +259,4 @@ class TestAnInstantsDayInTheGraph:
             by_the_28th = await backend.get_choices_needing_decision(uid, "2026-09-28")
         assert by_the_27th.is_ok and by_the_28th.is_ok
         assert by_the_27th.value == []
-        assert [row["uid"] for row in by_the_28th.value] == [created.value.uid]
+        assert [choice.uid for choice in by_the_28th.value] == [created.value.uid]

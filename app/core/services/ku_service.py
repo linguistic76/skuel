@@ -13,7 +13,7 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from core.events import publish_event
 from core.events.learning_events import KnowledgeMastered
@@ -30,7 +30,12 @@ if TYPE_CHECKING:
     from core.models.ku.ku import Ku
     from core.models.shared.dual_track import DualTrackResult
     from core.ports.curriculum_protocols import KuOperations
-    from core.ports.query_types import KuUsageSummary, KuUserSubstanceResult, NousSubtopicPair
+    from core.ports.query_types import (
+        CitedResource,
+        KuUsageSummary,
+        KuUserSubstanceResult,
+        NousSubtopicPair,
+    )
     from core.services.ku.ku_intelligence_service import KuIntelligenceService
     from core.services.user import UserContext
 
@@ -241,34 +246,17 @@ class KuService:
             )
         return await self.backend.get_path_steps_using(ku_uid)
 
-    async def get_cited_resources(self, ku_uid: str) -> Result[list[dict[str, Any]]]:
+    async def get_cited_resources(self, ku_uid: str) -> Result[list[CitedResource]]:
         """Get the curated Resources this Ku cites via CITES_RESOURCE.
 
         Surfaces the citation "Resources" section on the Ku detail page,
-        mirroring the PathStep side. Flattens the backend's ``{"resource": {...},
-        "locator": ...}`` rows to plain property dicts for the shared resource
-        chip, merging the edge's ``locator`` free-string anchor when present.
+        mirroring the PathStep side.
         """
         if self.backend is None:
             return Result.fail(
                 Errors.system("KuService backend not configured for graph operations")
             )
-        result = await self.backend.get_cited_resources(ku_uid)
-        if result.is_error:
-            return Result.fail(result)
-        # Each row's "resource" is a nested Neo4j map (r {.*}) — a dict, which the
-        # scalar Neo4jProperties value union can't express. cast at this boundary.
-        out: list[dict[str, Any]] = []
-        for row in result.value or []:
-            res = row.get("resource")
-            if not res:
-                continue
-            merged = dict(cast("dict[str, Any]", res))
-            loc = row.get("locator")
-            if loc:
-                merged["locator"] = loc
-            out.append(merged)
-        return Result.ok(out)
+        return await self.backend.get_cited_resources(ku_uid)
 
     # =========================================================================
     # LEARNING STATE (Ku-native — two-tier: Studying + Understood)

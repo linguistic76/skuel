@@ -41,7 +41,7 @@ class TestProtocolComplianceDemonstration:
     def test_conversion_mixin_method_signatures_match(self):
         """Verify method signatures match between mixin and protocol."""
         protocol_methods = [
-            "_to_domain_models",
+            "_validate_required_user_uid",
         ]
 
         mismatches = []
@@ -113,12 +113,12 @@ class TestProtocolComplianceExplanation:
         )
 
         # This assignment verifies structural compatibility
-        _protocol_check: type[ConversionOperations[Any]] = ConversionHelpersMixin
+        _protocol_check: type[ConversionOperations] = ConversionHelpersMixin
     ```
 
     How it works:
     1. `TYPE_CHECKING` is only True during static analysis (MyPy), never at runtime
-    2. MyPy tries to assign ConversionHelpersMixin to type[ConversionOperations[Any]]
+    2. MyPy tries to assign ConversionHelpersMixin to type[ConversionOperations]
     3. This only succeeds if ConversionHelpersMixin structurally satisfies the protocol
     4. If signatures don't match, MyPy raises a type error
     5. Zero runtime cost - code is never executed
@@ -142,28 +142,27 @@ class TestProtocolComplianceExplanation:
 
         # But it still satisfies the protocol structurally
         # (MyPy verifies this at type-check time)
-        assert hasattr(ConversionHelpersMixin, "_to_domain_models")
+        assert hasattr(ConversionHelpersMixin, "_validate_required_user_uid")
         # ... etc
 
     def test_example_of_what_mypy_catches(self):
         """
         Example of what MyPy would catch if signatures diverge.
 
-        If ConversionHelpersMixin._to_domain_models signature was:
-            def _to_domain_models(self, data_list: str) -> list[T]:  # Wrong signature!
+        If ConversionHelpersMixin._validate_required_user_uid signature was:
+            def _validate_required_user_uid(self, user_uid: int) -> Result[None]:  # Wrong!
 
-        But ConversionOperations._to_domain_models signature is:
-            def _to_domain_models(
+        But ConversionOperations._validate_required_user_uid signature is:
+            def _validate_required_user_uid(
                 self,
-                data_list: Sequence[Neo4jProperties],
-                dto_class: type[DTOProtocol],
-                model_class: type[T],
-            ) -> list[T]:  # Correct signature
+                user_uid: UserUID | None,
+                operation: str,
+            ) -> Result[None]:  # Correct signature
 
         Then the TYPE_CHECKING block would fail:
             error: Incompatible types in assignment (expression has type
             "Type[ConversionHelpersMixin]", variable has type
-            "Type[ConversionOperations[Any]]")
+            "Type[ConversionOperations]")
 
         This prevents the codebase from having mismatched signatures!
         """

@@ -175,7 +175,7 @@ All services are composed in `/services_bootstrap/`. This package:
 BaseService[B: BackendOperations, T: DomainModelProtocol]
     │
     ├─ ConversionHelpersMixin      ← Foundation (no dependencies)
-    │   └─ Methods: _to_domain_models(), _validate_required_user_uid()
+    │   └─ Methods: _validate_required_user_uid()
     │
     ├─ CrudOperationsMixin          ← Foundation (no dependencies)
     │   └─ Methods: create(), get(), update(), delete(), list()

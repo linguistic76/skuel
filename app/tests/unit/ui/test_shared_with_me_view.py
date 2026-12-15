@@ -1,15 +1,16 @@
 """The Shared page's two sides render from the service row shapes (Submit & Share arc R6, R7).
 
-Cards render from an EntityDTO built exactly the way the service builds it
-(``EntityDTO.from_dict`` over node-shaped properties), so any field-shape
-drift fails here instead of at runtime.
+Cards render from a model built exactly the way the sharing backend builds it
+(``_shared_entity`` over node-shaped properties: the mapper, against the class
+the stored ``entity_type`` names), so any field-shape drift fails here instead
+of at runtime.
 """
 
 from __future__ import annotations
 
 from fasthtml.common import to_xml
 
-from core.models.entity_dto import EntityDTO
+from adapters.persistence.neo4j.backends.sharing_backend import _shared_entity
 from core.ports.query_types import VIA_DIRECT, ReviewStanding, SharedByMeItem, SharedWithMeItem
 from ui.profile.shared_view import (
     SHARED_LIST_ID,
@@ -28,7 +29,7 @@ _REVISED_AND_REVIEWED: ReviewStanding = {"reviewed_by": "human", "revised_after_
 
 def _item(entity_props: dict, **edge) -> SharedWithMeItem:
     return {
-        "entity": EntityDTO.from_dict(entity_props),
+        "entity": _shared_entity(entity_props),
         "shared_at": edge.get("shared_at", "2026-09-25T12:42:38.288833Z"),
         "shared_by": edge.get("shared_by", "Peer Name"),
         "sharer_uid": edge.get("sharer_uid", "user_peer"),
@@ -50,7 +51,7 @@ _ENTRY_PROPS = {
 
 def _wall_item(**overrides) -> SharedByMeItem:
     item: SharedByMeItem = {
-        "entity": EntityDTO.from_dict({**_ENTRY_PROPS, "user_uid": "user_me"}),
+        "entity": _shared_entity({**_ENTRY_PROPS, "user_uid": "user_me"}),
         "users": [
             {"uid": "user_a", "username": "alice", "display_name": "Alice", "shared_at": None}
         ],
@@ -100,7 +101,7 @@ def test_card_renders_form_submission() -> None:
 
 
 def test_card_untitled_falls_back_to_uid() -> None:
-    html = to_xml(SharedItemCard(_item({**_ENTRY_PROPS, "title": None})))
+    html = to_xml(SharedItemCard(_item({**_ENTRY_PROPS, "title": ""})))
     assert "ue_65688cb7" in html
 
 
@@ -148,7 +149,7 @@ def test_wall_row_has_a_stop_sharing_chip_per_audience_member() -> None:
 def test_wall_row_never_targets_by_uid_selector() -> None:
     """An authored uid carries ``.`` — an id selector would read it as a class."""
     item = _wall_item(
-        entity=EntityDTO.from_dict({**_ENTRY_PROPS, "uid": "ue.worldview", "user_uid": "user_me"})
+        entity=_shared_entity({**_ENTRY_PROPS, "uid": "ue.worldview", "user_uid": "user_me"})
     )
     html = to_xml(WallRow(item))
     assert 'data-wall-row="ue.worldview"' in html

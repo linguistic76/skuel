@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-21
+updated: 2026-12-15
 ---
 
 # How Askesis Works
@@ -148,7 +148,7 @@ The bundle is the **scope window**. Every pedagogical decision operates within i
 
 **Resource integration (March 2026):** After the PathStep and KUs are fetched, ContextRetriever traverses `(PathStep/Ku)-[:CITES_RESOURCE]->(Resource)` to load cited reference material. Resources appear in `curriculum_context_text` as compact summaries and are referenced in guided prompts (SCAFFOLD, REDIRECT_TO_CURRICULUM, ENCOURAGING modes). This gives Askesis access to the full intellectual context — not just the teaching narrative, but the sources it draws from. Resources are also included in semantic search (embedding similarity).
 
-**Partial failure tolerance:** All 7 entity services (path steps, KUs, habits, tasks, events, principles, LP) are required at construction — missing services cause a clear construction-time error rather than silent empty bundles at query time. At runtime, the bundle fetches entities in parallel via `asyncio.gather(return_exceptions=True)`. If any individual fetch fails (e.g., a network timeout), that collection defaults to empty — the bundle is built from whatever succeeds. Resource fetching also degrades gracefully — a graph query failure yields an empty resource list, and a Resource whose stored properties hold a value its field cannot read is left out alone. A minimal bundle (just the PathStep) still enables GuidanceMode decisions like OUT_OF_SCOPE and REDIRECT_TO_CURRICULUM.
+**Partial failure tolerance:** All 7 entity services (path steps, KUs, habits, tasks, events, principles, LP) are required at construction — missing services cause a clear construction-time error rather than silent empty bundles at query time. At runtime, the bundle fetches entities in parallel via `asyncio.gather(return_exceptions=True)`. If any individual fetch fails (e.g., a network timeout), that collection defaults to empty — the bundle is built from whatever succeeds. Resource fetching also degrades gracefully — a failed read yields an empty resource list, and a Resource whose stored properties hold a value its field cannot read fails that read, so the bundle cites nothing. A minimal bundle (just the PathStep) still enables GuidanceMode decisions like OUT_OF_SCOPE and REDIRECT_TO_CURRICULUM.
 
 **Token truncation:** `curriculum_context_text` (concatenated PathStep content + Resource references) is truncated to `AskesisTokenBudget.MAX_CURRICULUM_CHARS` (~2500 tokens) to prevent exceeding LLM context windows when bundles are large.
 
@@ -345,7 +345,7 @@ On timeout: `Result.fail()` with user message *"Your question is taking too long
 | **PS bundle fetch** | No step in progress | Falls back to context-aware generation without Socratic layer |
 | **Step choice** | A step in progress holds a value its field cannot read (or no uid) | Logged at ERROR naming the step and the refused value; the step is no candidate, so Askesis guides on the next step in progress that reads. The answer closes by naming each step passed over ahead of the choice and the step it works from instead |
 | **Step choice** | No step in progress reads | Each refusal logged at ERROR; context-aware generation without Socratic layer, the answer closing with the steps it could not open |
-| **PS bundle build** | A cited Resource holds a value its field cannot read | That Resource is left out, logged at ERROR; the bundle keeps the rest |
+| **PS bundle build** | A cited Resource holds a value its field cannot read | The cited-resources read fails, logged at ERROR; the bundle carries no citations and guidance is still answered |
 | **ZPD assessment** | ZPD service fails | Continues with empty evidence — GuidanceMode still determined (less informed) |
 | **Citation formatting** | Citation service `None` or graph query fails | Citations omitted — answer still returned without source references |
 | **LLM generation** | LLM API error or timeout | `Result.fail()` — no fallback (this is the terminal step) |

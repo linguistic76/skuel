@@ -35,6 +35,7 @@ from core.models.enums.curriculum_enums import PublicationState, StepRecommendat
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
 from core.ports.query_types import (
+    CitedResource,
     ListContext,
     NousSubtopicPair,
     OrganizerResult,
@@ -701,31 +702,15 @@ class PsService:
         """The atomic Kus this PathStep composes, or None when the uid names no PathStep."""
         return await self.core.backend.get_used_kus(ps_uid)  # type: ignore[attr-defined]
 
-    async def get_cited_resources(self, ps_uid: str) -> Result[list[dict[str, Any]]]:
+    async def get_cited_resources(self, ps_uid: str) -> Result[list[CitedResource]]:
         """Get curated Resources this PathStep cites (CITES_RESOURCE edges).
 
         Backend: KnowledgeContextMixin.get_cited_resources — takes a UID list
-        (Askesis traverses whole bundles); this facade scopes it to one step
-        and flattens the ``{"resource": {...}}`` rows to plain property dicts.
+        (Askesis traverses whole bundles); this facade scopes it to one step.
         The explicit limit overrides the backend's bundle-oriented default of
-        20 so a heavily-cited step never silently drops citations. When a
-        citation carries a ``locator`` (free-string anchor on the edge), it is
-        merged into the resource dict so the shared chip can render it.
+        20: a step's first 100 citations are read.
         """
-        result = await self.core.backend.get_cited_resources([ps_uid], limit=100)  # type: ignore[attr-defined]
-        if result.is_error:
-            return Result.fail(result)
-        out: list[dict[str, Any]] = []
-        for row in result.value or []:
-            res = row.get("resource")
-            if not res:
-                continue
-            merged = {**res}
-            loc = row.get("locator")
-            if loc:
-                merged["locator"] = loc
-            out.append(merged)
-        return Result.ok(out)
+        return await self.core.backend.get_cited_resources([ps_uid], limit=100)  # type: ignore[attr-defined]
 
     # ============================================================================
     # SUBSTANCE TRACKING EVENT LISTENERS

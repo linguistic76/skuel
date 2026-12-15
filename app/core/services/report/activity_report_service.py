@@ -18,9 +18,9 @@ See: /docs/architecture/REPORT_ARCHITECTURE.md
 from collections.abc import Mapping
 from datetime import datetime
 from itertools import islice
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
-from core.models.type_hints import Neo4jProperties, TypeConverter, UserUID
+from core.models.type_hints import TypeConverter, UserUID
 from core.ports.query_types import AnnotationResult, AnnotationState, PrivacySummary
 from core.ports.report_protocols import ActivityReportBackendOperations
 from core.ports.sharing_protocols import SharingOperations
@@ -35,7 +35,6 @@ from core.events.learning_loop_events import ActivityReportWritten, ActivitySnap
 from core.models.enums import EntityStatus
 from core.models.enums.pipeline import ReportSource
 from core.models.report.activity_report import ActivityReport
-from core.models.report.activity_report_dto import ActivityReportDTO
 from core.services.report.period_eligibility import PeriodEligibility
 from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
@@ -48,27 +47,6 @@ from core.utils.timestamp_helpers import instant_of, now_utc
 from core.utils.zone_context import current_zone
 
 logger = get_logger("skuel.services.report.activity_report")
-
-
-def _node_props(row: Neo4jProperties) -> Neo4jProperties:
-    """A ``RETURN n`` row's node as its property dict.
-
-    The driver hands the node under ``n`` as a neo4j ``Node`` — a Mapping at
-    runtime that the ``Neo4jProperties`` alias does not name — so the one
-    conversion lives here; a row already flattened to properties passes through.
-    """
-    inner = row.get("n", row)
-    if isinstance(inner, dict):
-        return inner
-    # boundary: neo4j Node — Mapping at runtime, untyped by the driver stubs
-    return cast("Neo4jProperties", dict(cast("Mapping[str, Any]", inner)))
-
-
-def _report_from_props(props: Neo4jProperties) -> ActivityReport:
-    """A stored ActivityReport node's properties as the domain model — through
-    the DTO's parse layer (``dto_from_dict``), the one place JSON blobs such as
-    ``metadata`` and the temporal fields are decoded."""
-    return ActivityReport.from_dto(ActivityReportDTO.from_dict(props))
 
 
 class ActivityReportService:
@@ -477,7 +455,7 @@ class ActivityReportService:
         query_result = await self.backend.get_for_user(uid, user_uid)
         if query_result.is_error:
             return Result.fail(query_result)
-        report = self._first_report(query_result.value or [])
+        report = query_result.value
         if report is None:
             return Result.fail(Errors.not_found("ActivityReport", uid))
         return Result.ok(report)
@@ -490,10 +468,7 @@ class ActivityReportService:
 
         Backend: ``ActivityReportBackend.find_by_period`` (owner-scoped).
         """
-        query_result = await self.backend.find_by_period(user_uid, subject_uid, time_period)
-        if query_result.is_error:
-            return Result.fail(query_result)
-        return Result.ok(self._first_report(query_result.value or []))
+        return await self.backend.find_by_period(user_uid, subject_uid, time_period)
 
     async def find_by_period(
         self, user_uid: UserUID, subject_uid: str, time_period: str
@@ -521,13 +496,6 @@ class ActivityReportService:
             return Result.ok(None)
         return Result.ok(report)
 
-    @staticmethod
-    def _first_report(records: list[Neo4jProperties]) -> ActivityReport | None:
-        """The first row's node as a report, or ``None`` for no rows."""
-        if not records:
-            return None
-        return _report_from_props(_node_props(records[0]))
-
     async def get_history(
         self,
         subject_uid: str,
@@ -550,12 +518,7 @@ class ActivityReportService:
         Returns:
             Result[list[ActivityReport]]
         """
-        query_result = await self.backend.get_history(subject_uid, limit, generated_only)
-        if query_result.is_error:
-            return Result.fail(query_result)
-
-        records = query_result.value or []
-        return Result.ok([_report_from_props(_node_props(record)) for record in records])
+        return await self.backend.get_history(subject_uid, limit, generated_only)
 
     async def annotate(
         self,

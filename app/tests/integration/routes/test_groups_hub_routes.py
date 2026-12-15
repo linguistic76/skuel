@@ -183,12 +183,17 @@ class TestGroupsSharedPreview:
     async def test_member_with_entries_returns_list_fragment(
         self, handlers: RegisteredHandlers, mock_services: Any
     ) -> None:
-        from core.models.entity_dto import EntityDTO
+        from adapters.persistence.neo4j.backends.sharing_backend import _shared_entity
 
         records = [
             {
-                "entity": EntityDTO.from_dict(
-                    {"uid": "ue.1", "entity_type": "user_entry", "title": "Reflection 1"}
+                "entity": _shared_entity(
+                    {
+                        "uid": "ue.1",
+                        "entity_type": "user_entry",
+                        "title": "Reflection 1",
+                        "user_uid": seed_user_uid("alex"),
+                    }
                 ),
                 "shared_at": "2026-04-10T12:00:00",
                 "shared_by": "Alex Rivera",

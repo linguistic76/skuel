@@ -98,14 +98,14 @@ class SharingBackendOperations(Protocol):
         entity_type: str | None = None,
         sharer_uid: UserUID | None = None,
         via: str | None = None,
-    ) -> Result[list[Neo4jProperties]]: ...
+    ) -> Result[list[SharedWithMeItem]]: ...
 
     async def query_shared_by_me(
         self,
         user_uid: UserUID,
         limit: int,
         entity_uid: EntityUID | None = None,
-    ) -> Result[list[Neo4jProperties]]: ...
+    ) -> Result[list[SharedByMeItem]]: ...
 
     async def query_co_members(self, owner_uid: UserUID) -> Result[list[Neo4jProperties]]: ...
 

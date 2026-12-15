@@ -1,6 +1,6 @@
 ---
 title: Content Sharing Patterns
-updated: '2026-12-13'
+updated: '2026-12-15'
 category: patterns
 related_skills:
 - pytest
@@ -152,7 +152,8 @@ created = await user_entry_service.create_entry(request, user_uid=student_uid)
 # co-membership in the statement; created_by stamped.
 
 # Step 3: The recipient's Shared page lists it
-# Each item is a SharedWithMeItem (core/ports/query_types): the entity DTO,
+# Each item is a SharedWithMeItem (core/ports/query_types): the entity's model
+# (the backend reads it with the mapper, against the class its entity_type names),
 # who shared it (its owner — shared_by / sharer_uid), when, and the via-list
 # (via_direct, via_groups). /profile/shared renders the R6 card from this
 # shape: title, description, from, date, badge, link — never feedback.

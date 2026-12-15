@@ -95,6 +95,6 @@ class TestTimestampFieldCoercionResidual:
             seed_user_uid("habits"), terminal_statuses=[]
         )
         assert result.is_ok, f"get_active_habits_prioritized failed: {result}"
-        order = [row["uid"] for row in result.value]
+        order = [habit.uid for habit in result.value]
         # at-risk habit first despite its lower streak (CASE 0 wins over streak DESC).
         assert order.index("h.at-risk") < order.index("h.safe")

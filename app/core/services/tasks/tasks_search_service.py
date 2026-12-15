@@ -36,7 +36,6 @@ from core.models.enums import EntityStatus
 from core.models.relationship_names import RelationshipName
 from core.models.search.scoring import score_task
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.services.base_service import BaseService
 from core.services.goal_links import enrich_with_goal_links
 from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
@@ -303,7 +302,7 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
         if result.is_error:
             return Result.fail(result)
 
-        tasks = self._to_domain_models(result.value, TaskDTO, Task)
+        tasks = result.value
 
         self.logger.debug(f"Found {len(tasks)} assigned tasks for user {user_uid}")
         return Result.ok(tasks)
