@@ -43,7 +43,6 @@ from core.ports.query_types import (
     UsedKuRow,
 )
 from core.utils.error_boundary import safe_backend_operation
-from core.utils.neo4j_props import neo4j_opt_str
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
@@ -58,10 +57,15 @@ if TYPE_CHECKING:
 def _cited_resource(
     row: dict[str, Any],  # boundary: a driver record, the Resource projection under ``resource``
 ) -> CitedResource:
-    """A ``resource`` / ``locator`` citation row as the Resource and its anchor."""
+    """A ``resource`` / ``locator`` citation row as the Resource and its anchor.
+
+    The locator is free text; an unquoted one in an edge file (``locator: 42``) is
+    stored as a number and reads as its text.
+    """
+    locator = row.get("locator")
     return {
         "resource": from_neo4j_node(dict(row["resource"]), Resource),
-        "locator": neo4j_opt_str(row, "locator"),
+        "locator": None if locator is None else str(locator),
     }
 
 

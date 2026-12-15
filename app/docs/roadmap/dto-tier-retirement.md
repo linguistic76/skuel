@@ -572,7 +572,11 @@ Measured on `main` at `f2e0b2ec9`.
 - **The live graph** (read-only, on the day): `./dev stored-value-census` found no unreadable
   value and no undeclared key in 33 labels; every stored `embedding` on the 13 labels holding one
   is a list of 1,024 floats. 4 user entries and 1 revised exercise are share targets.
-- **Tests.** `tests/integration/test_domain_reads_return_models.py` (16 tests, each red on `main`):
+- **A locator stored as a number.** Edge ingestion stores an unquoted `locator: 42` as a number.
+  The typed row reads it as its text, `"42"`, as the chip showed it before; a strict string read
+  would have failed the whole citation list.
+- **Tests.** `tests/integration/test_domain_reads_return_models.py` (17 tests; 16 red on `main`,
+  and the numeric-locator test red before the row read a number as text):
   every moved read answers models through the service the app calls, with the vector, the node's
   `visibility` and a parsed, frozen `metadata`; a refused node fails each kind of read as SYSTEM.
   Unit fakes of the moved reads hand models; the sharing and report assembly tests read through

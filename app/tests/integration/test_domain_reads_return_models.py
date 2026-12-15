@@ -99,7 +99,7 @@ async def _create(backend: Any, entity: Any) -> Any:  # boundary: any domain bac
     return created.value
 
 
-def _refused(found: Result[Any], field: str) -> None:
+def _refused[T](found: Result[T], field: str) -> None:
     """The read failed as the backend's SYSTEM refusal, naming the field."""
     assert found.is_error, found
     assert found.expect_error().category is ErrorCategory.SYSTEM
@@ -618,7 +618,7 @@ async def _cited(
     neo4j_driver: AsyncDriver,
     source_uid: str,
     slug: str,
-    locator: str | None,
+    locator: str | int | None,
 ) -> Resource:
     resource = await _create(
         production_backends["resource_backend"],
@@ -677,6 +677,40 @@ async def test_the_cited_resources_reads_answer_each_resource_as_its_model_with_
         assert read.visibility is Visibility.PRIVATE
         assert isinstance(read.metadata, MappingProxyType)
         assert dict(read.metadata) == METADATA
+
+
+async def test_a_locator_stored_as_a_number_reads_as_its_text(
+    services, production_backends, neo4j_driver, clean_neo4j
+) -> None:
+    """An unquoted ``locator: 42`` in an edge file is stored as a number; the citation keeps it."""
+    step = await _create(
+        production_backends["ps_backend"],
+        PathStep(uid=f"ps.{MARK}.numbered", title=f"{MARK} numbered"),
+    )
+    ku = await _create(
+        production_backends["ku_backend"], Ku(uid=f"ku.{MARK}.numbered", title=f"{MARK} numbered")
+    )
+    page = await _cited(production_backends, neo4j_driver, step.uid, "page", 42)
+    chapter = await _cited(production_backends, neo4j_driver, step.uid, "chapter", "ch. 4")
+    await _cypher(
+        neo4j_driver,
+        f"MATCH (k:Entity {{uid: $ku}}), (r:Entity {{uid: $resource}}) "
+        f"CREATE (k)-[:{RelationshipName.CITES_RESOURCE.value} {{locator: 42}}]->(r)",
+        ku=ku.uid,
+        resource=page.uid,
+    )
+    ku_service = KuService(backend=production_backends["ku_backend"], graph_intel=MagicMock())
+
+    by_step = await services.ps.get_cited_resources(step.uid)
+    by_ku = await ku_service.get_cited_resources(ku.uid)
+
+    assert by_step.is_ok, by_step
+    assert by_ku.is_ok, by_ku
+    assert {(row["resource"].uid, row["locator"]) for row in by_step.value} == {
+        (page.uid, "42"),
+        (chapter.uid, "ch. 4"),
+    }
+    assert [(row["resource"].uid, row["locator"]) for row in by_ku.value] == [(page.uid, "42")]
 
 
 @pytest.mark.stores_unreadable_value(
