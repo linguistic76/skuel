@@ -263,6 +263,25 @@ def test_a_node_stored_as_another_entity_type_is_refused_and_its_siblings_read()
     ]
 
 
+def test_a_stored_entity_type_is_read_by_the_mappers_rule_before_it_is_compared() -> None:
+    # The mapper reads 'TASK' (a member's name) and 'ps' (an alias) as their members, so a
+    # node storing either is its own type and reads.
+    merged = _merged()
+    merged["entities"]["tasks"][0]["entity"]["entity_type"] = "TASK"
+    merged["rich"]["path_steps"][2]["step"]["entity_type"] = "ps"
+    read_rich_context_nodes(merged)
+
+    assert [item["entity"].uid for item in merged["entities"]["tasks"]] == ["task_0000000000000001"]
+    assert [item["step"].uid for item in merged["rich"]["path_steps"]] == [
+        "ps.t.noticing",
+        "ps.t.labelling",
+    ]
+    assert [node.uid for node in merged["unread_rich_nodes"]] == [
+        "task_0000000000000002",
+        "ps.t.naming",
+    ]
+
+
 def test_a_map_with_nothing_to_read_names_nothing() -> None:
     merged: _Merged = {"uids": {}, "entities": {}, "rich": {}}
     read_rich_context_nodes(merged)

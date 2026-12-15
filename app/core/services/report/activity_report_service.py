@@ -155,7 +155,12 @@ class ActivityReportService:
         await publish_event(self.event_bus, event, logger)
         activity = context.entities_rich
         ku_rich = context.knowledge_units_rich
-        mastery_scores = context.knowledge_mastery
+        # A Ku's score is read whether or not its node is; an unread Ku is listed under
+        # unread_nodes alone.
+        unread_kus = context.unread_rich_uids(EntityType.KU)
+        mastery_scores = {
+            uid: score for uid, score in context.knowledge_mastery.items() if uid not in unread_kus
+        }
         include_all = not domains
         snapshot: dict[str, Any] = {
             "subject_uid": subject_uid,

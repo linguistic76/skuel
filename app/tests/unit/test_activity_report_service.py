@@ -291,6 +291,38 @@ class TestSnapshotUnreadNodes:
         ]
 
     @pytest.mark.asyncio
+    async def test_an_unread_ku_is_not_counted_or_listed_in_the_knowledge_domain(self, service):
+        # A Ku's mastery score comes from its own projection, read whether or not the
+        # Ku's node is; an unread Ku is named under unread_nodes and nowhere else.
+        stored: dict[str, Any] = {  # boundary: stored node maps in, the reader's rows out
+            "rich": {
+                "knowledge": [
+                    {
+                        "uid": uid,
+                        "ku": {"uid": uid, "title": title, "entity_type": "ku", **extra},
+                        "graph_context": {},
+                    }
+                    for uid, title, extra in (
+                        ("ku.t.read", "Breath", {}),
+                        ("ku.t.refused", "Labels", {"domain": "feelings-ish"}),
+                    )
+                ]
+            }
+        }
+        read_rich_context_nodes(stored)
+        context = _make_context()
+        context.knowledge_units_rich = {item["uid"]: item for item in stored["rich"]["knowledge"]}
+        context.unread_rich_nodes = stored["unread_rich_nodes"]
+        context.knowledge_mastery = {"ku.t.refused": 0.9, "ku.t.read": 0.4}
+
+        result = await service.create_snapshot(context, domains=["knowledge"])
+
+        knowledge = result.value["domains"]["knowledge"]
+        assert (knowledge["mastered_count"], knowledge["in_progress_count"]) == (0, 1)
+        assert [item["title"] for item in knowledge["items"]] == ["Breath"]
+        assert [node["uid"] for node in result.value["unread_nodes"]] == ["ku.t.refused"]
+
+    @pytest.mark.asyncio
     async def test_a_context_that_read_every_node_lists_none(self, service):
         result = await service.create_snapshot(_make_context())
 

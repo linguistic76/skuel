@@ -37,6 +37,7 @@ from core.models.principle.principle import Principle
 from core.models.task.task import Task
 from core.ports.query_types import UnreadRichNode
 from core.utils.logging import get_logger
+from core.utils.type_converters import read_enum_value
 
 if TYPE_CHECKING:
     from core.models.entity import Entity
@@ -70,6 +71,18 @@ _CURRICULUM_ENTITY_KEYS: tuple[tuple[str, str], ...] = (
 )
 
 
+def _stored_kind(stored: object) -> EntityType | None:
+    """The member a stored ``entity_type`` reads as, by the mapper's own rule
+    (``read_enum_value``: a value, a name, an alias); ``None`` for no value, or one the
+    mapper refuses itself."""
+    if not isinstance(stored, str):
+        return None
+    try:
+        return read_enum_value(stored, EntityType, may_be_absent=True)
+    except ValueError:
+        return None
+
+
 def _read_items(
     items: list[dict[str, Any]],  # boundary: the statement's {<node key>: properties(n), …} rows
     node_key: str,
@@ -85,9 +98,10 @@ def _read_items(
         props = item[node_key]
         title = props.get("title")
         stored_type = props.get("entity_type")
-        if stored_type is not None and stored_type != kind.value:
-            # Another EntityType's value: the model refuses it at construction, as a
-            # ValueError, not a refusal of one stored value.
+        stored_kind = _stored_kind(stored_type)
+        if stored_kind is not None and stored_kind is not kind:
+            # Another EntityType: the model refuses it at construction, as a ValueError,
+            # not a refusal of one stored value.
             reason = f"is stored with entity_type={stored_type!r}, not {kind.value!r}"
             uid = str(props.get("uid") or "")
             logger.error(f"A {kind} node in the rich context {reason}", uid=uid)

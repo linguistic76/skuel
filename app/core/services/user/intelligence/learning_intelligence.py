@@ -25,7 +25,7 @@ from core.services.user.intelligence._base import IntelligenceMixinBase
 from core.services.user.rich_context import rich_model
 from core.utils.result_simplified import Result
 from core.utils.sort_functions import get_priority_score
-from core.utils.timestamp_helpers import wall_clock_in
+from core.utils.timestamp_helpers import now_utc, wall_clock_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -639,7 +639,11 @@ class LearningIntelligenceMixin(IntelligenceMixinBase):
             return False
         if event.event_date is None or event.end_time is None:
             return True
-        return datetime.combine(event.event_date, event.end_time) > wall_clock_in(current_zone())
+        end = datetime.combine(event.event_date, event.end_time)
+        if end.tzinfo is not None:
+            # An end time stored with an offset names its instant.
+            return end > now_utc()
+        return end > wall_clock_in(current_zone())
 
     # =========================================================================
     # METHOD 4: Unblocking Priority Order

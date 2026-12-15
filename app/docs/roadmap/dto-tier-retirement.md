@@ -626,10 +626,11 @@ Measured on `main` at `67c13e5ae`.
   a real refusal in `tests/integration/test_rich_context_holds_models.py`. The admin snapshot lists
   each unread node under `unread_nodes` (kind, uid, title, reason). No learner-facing door gains a
   notice. The refused node's row is not read either, so a dependency read off it is absent. A
-  node whose stored `entity_type` names another type (a `:Task` holding `'goal'`, which the model
-  refuses at construction) is refused the same way (live: none). The principles planner passes
-  over an unread principle in attention, today's principles and practice opportunities, and the
-  snapshot lists only the unread nodes of the domains it was asked for
+  node whose stored `entity_type` reads, by the mapper's own rule, as another type (a `:Task`
+  holding `'goal'`, which the model refuses at construction) is refused the same way (live:
+  none). The principles planner passes over an unread principle in attention, today's
+  principles and practice opportunities, and the snapshot lists only the unread nodes of the
+  domains it was asked for, its knowledge domain counting no unread Ku
   (`tests/unit/services/test_principles_planner_passes_over_unread.py`).
   `_build_path_step`'s per-step safety net went with the function: a defect in the mapper (not a
   refusal) fails `execute_mega_query` as DATABASE (`with_error_handling(error_type="database")`),
@@ -695,17 +696,21 @@ Measured on `main` at `67c13e5ae`.
   `test_askesis_bundle_stored_shape.py`, `test_activity_report_service.py` and
   `test_rich_context_statement_merge.py`. Red on the PR's first head, green after review:
   `test_principles_planner_passes_over_unread.py` (4 of 5), the misfiled-type reader test and the
-  snapshot's domain filter. Eighteen mutation controls (twelve of the source, six of the test
-  data) each turned a test red.
+  snapshot's domain filter; on its second head, the stored-alias reader test, the snapshot's
+  unread Ku and an event whose end time carries an offset (`test_hub_method_three_answers.py`;
+  the mapper reads it as an aware time, which `_is_still_ahead` now places on its instant).
+  Twenty-four mutation controls (fifteen of the source, nine of the test data) each turned a
+  test red.
 - **The mapper does not check a scalar's kind** (filed from stage 1): a testcontainer measurement
   found that the content-vault and personal-vault syncs store a quoted number as a string (a
   step's `estimated_time_minutes: "30"`, a task's `duration_minutes: "45"`, a goal's
   `progress_percentage: "40"`), that `to_neo4j_node` and `to_neo4j_patch` refuse none of them,
   and that the HTTP create route stores the number, so a goal stored that way fails its owner's
-  whole rich context on `main` already, while this stage adds one regression, `GET
+  whole rich context on `main` already, while this stage adds two regressions, `GET
   /insights/hub/learn-next` raising for a step in progress whose minutes are stored as a string
-  (`UserContext.estimated_minutes` no longer reads them through `int()`), with none stored on the
-  live graph; that find's own PR follows stage 4.
+  (`UserContext.estimated_minutes` no longer reads them through `int()`) and a rich node storing
+  a number in `content` failing the whole build when its model is constructed, with neither
+  stored on the live graph; that find's own PR follows stage 4.
 
 ## How to re-run the probes
 
