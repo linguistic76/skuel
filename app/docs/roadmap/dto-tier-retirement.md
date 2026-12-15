@@ -54,11 +54,11 @@ it in.
 | # | Stage | What goes | Behaviour change | Size | Status |
 |---|---|---|---|---|---|
 | 0 | **The decision.** ADR-092 supersedes ADR-035; this plan and ledger | nothing in code | none | docs only | ✅ #1835 |
-| 1 | **Delete the no-op conversions.** The 69 call sites, and the two extra converter copies. Then narrow the remaining converter to accept a property map only, so mypy refuses a model from here on | 69 calls, 2 methods | none in production; 12 unit test files whose fakes return dicts start returning models, as the backend does | about 30 source files, 12 test files | next |
+| 1 | **Delete the no-op conversions.** The 69 call sites, and the two extra converter copies. The one site handed a DTO (`user/user_context_service.py:555`) calls `Task.from_dto` directly until stage 5 removes the generator's DTOs. Then narrow the remaining converter to accept a property map only, so mypy refuses a model from here on | 69 calls, 2 methods | none in production; 12 unit test files whose fakes return dicts start returning models, as the backend does | about 30 source files, 12 test files | next |
 | 2 | **The shared reads return models.** The twelve `*_raw` reads in the search, temporal and hierarchy adapter mixins build models in the adapter; their ports and the three service mixins follow; `_raw` leaves their names | 15 conversions (the fifteenth is `habits_search_service.py:525`, also fed by `active_raw`) | yes: see [§ What changes when a read moves](#what-changes-when-a-read-moves) | 4 adapter mixins, 1 port file, 3 service mixins | open |
-| 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, the Askesis step and resource reads. The three superseded `*_raw` report reads are deleted; `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 6 direct `from_dict` sites, 3 dead reads | yes, same kind | about 8 backends, 9 services | open |
-| 4 | **The rich context holds models.** `UserContextQueryExecutor` builds each `entities_rich` entity as its model; readers move from `entity["x"]` to `entity.x` | the last conversion | readers see enums and dates, not strings | about 24 files | open |
-| 5 | **Builders build models.** The two generators and three `create_event` sites build `Task` / `Event`; the six orchestration handlers answer models | 19 DTO constructions, 3 `to_dto()`, the one DTO-fed conversion | response JSON for six routes with no UI caller | 6 source files, 5 test files | open |
+| 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, the Askesis step read, and the PathStep backend's `get_cited_resources` with both its consumers (Askesis and `PsService.get_cited_resources`). The three superseded report-read names go, each query moving into the entry-named method that calls it today; `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 6 direct `from_dict` sites, 3 superseded names | yes, same kind | about 8 backends, 9 services | open |
+| 4 | **The rich context holds models.** `UserContextQueryExecutor` builds each `entities_rich` entity as its model; readers move from `entity["x"]` to `entity.x`. The `ku` list is built in Python and can hold a uid-only item, which the stage settles first (see Constraints) | the last conversion | readers see enums and dates, not strings | about 24 files | open |
+| 5 | **Builders build models.** The two generators and three `create_event` sites build `Task` / `Event`; the six orchestration handlers answer models | 19 DTO constructions, 3 `to_dto()`, the `Task.from_dto` stage 1 left at the DTO-fed site | response JSON for six routes with no UI caller | 6 source files, 5 test files | open |
 | 6 | **Delete the tier.** 25 entity DTOs and 3 bases, `from_dto` / `to_dto`, `dto_converters.py`, the mixin's two methods, `dto_class` everywhere, `DTOProtocol`, the entity half of `dto_helpers.py`, the tier's six test files | about 4,000 lines | none | wide, mechanical | open |
 | 7 | **The non-entity DTOs.** Ten classes, each by [ruling 6](#ruling-6-the-non-entity-dtos) | 10 small classes | none expected | small | open |
 | 8 | **The row reads.** Every other backend read that hands `core/` a node's property map hands it the model instead, inside a typed row where the read also carries a score or graph context ([appendix A5](#a5-candidate-row-reads-stage-8); ruling 3). Starts with its own census; each read gets one of three outcomes: the model built in the adapter, a typed row of only the fields the service uses, or deletion | about 22 reads of entity nodes, to be censused at the stage's start | yes, same kind | not measured; splits if the census shows few are simple projections | open |
@@ -109,7 +109,11 @@ Do not re-litigate.
    ledger. No live harm was found: the GET-route census passes with every route seeded.
 4. **The rich context is done here** (stage 4).
 5. **The three superseded `*_raw` report reads are deleted; `search_entry_content` is staged.**
-   It is registered in `PLANNED_METHODS` in stage 3.
+   It is registered in `PLANNED_METHODS` in stage 3. What is deleted is the old name, not the
+   query: each of the three still holds the Cypher and is called by its entry-named twin in the
+   same file ([§ Where a service still receives a node's property map](#where-a-service-still-receives-a-nodes-property-map)).
+   The ruling was given on a census that read them as caller-less. Stage 3 moves each query into
+   the entry-named method and then removes the old name.
 6. **A DTO with no production caller: first consider whether a production caller should be
    built.** His words: "if they have no production caller, consider if a production caller should
    be built." Considered for each, [below](#ruling-6-the-non-entity-dtos).
@@ -151,6 +155,18 @@ declaration of it, so no caller is owed.
   never a core port that just re-exports the mapper.
 - **The MEGA-QUERY's `entities_rich` items** are property maps built in Cypher by
   `UserContextQueryExecutor` (an adapter). That is where they can become models.
+- **Not every `entities_rich` item comes from the query executor.**
+  `UserContextPopulator.populate_ku_window_entities` (`core/services/user/user_context_populator.py`)
+  builds the `ku` list in Python from the knowledge rows, and uses `{"uid": uid}` when an engaged
+  Ku has no row there. That map cannot be a `Ku` (no `title`), and
+  `tests/unit/test_instant_readers.py` exercises the case. Stage 4 settles it before
+  any reader moves to attributes: a typed engagement row that carries the uid and the model when
+  there is one, or a read of the missing properties.
+- **The PathStep backend's `get_cited_resources` has two consumers.** Askesis
+  (`askesis/context_retriever.py:889`) and `PsService.get_cited_resources` (`ps_service.py:715`),
+  which copies each resource map and adds the citation's `locator`. Both move together in stage 3,
+  on a typed row that holds the `Resource` and the locator. The Ku backend's method of the same
+  name is a separate read and stays in stage 8.
 - **`unified_sharing_service.py`** reads an entity of any type. The mapper needs the class:
   `ENTITY_TYPE_CLASS_MAP[entity_type]` (`core/models/entity_types.py`), applied in the adapter.
 - `./dev quality` holds mypy at 0 errors. The static probe turns every no-op into a type error,
@@ -225,8 +241,12 @@ so each signature change is a port change too.
   two learning-state reads, and seven reads in `_user_entry_report_query_mixin.py` consumed by
   `report/report_relationship_service.py`;
 - already models despite the name: `get_steps_raw`, `list_steps_raw` (`Result[list[PathStep]]`);
-- no caller: `get_pending_submissions_raw`, `get_report_summary_raw`, `get_submission_chain_raw`
-  (the three superseded report reads ruling 5 deletes in stage 3).
+- superseded names, each still called: `get_pending_submissions_raw`, `get_report_summary_raw`
+  and `get_submission_chain_raw` hold the queries, and their one caller each is the entry-named
+  method beside them in `_user_entry_report_query_mixin.py` (`get_pending_entries_raw`,
+  `get_entry_report_summary_raw`, `get_entry_chain_raw`), which `ReportRelationshipService`
+  calls. They have no caller outside that file. Ruling 5 removes the old names in stage 3; the
+  queries stay, under the entry names.
 
 **The rich context** (stage 4): `core/services/user/rich_context.py` turns a MEGA-QUERY
 `entities_rich` item into a model through `to_domain_model(dict, dto_class, model_class)`.
@@ -405,7 +425,7 @@ Paths are under `core/services/`. Line numbers are as of `83c5ed722`.
 | `report/activity_report_service.py:71` (`ActivityReportDTO`) | `find_by_period`, `get_for_user`, `get_history` (ActivityReport backend) |
 | `sharing/unified_sharing_service.py:317`, `:374` (`EntityDTO`) | `query_shared_with_me`, `query_shared_by_me` (any type: `ENTITY_TYPE_CLASS_MAP` in the adapter; the shared-with-me list hands the page a DTO as its `entity`) |
 | `askesis/context_retriever.py:726` (`PathStepDTO`) | the PathStep-in-progress read |
-| `askesis/context_retriever.py:899` (`ResourceDTO`) | `get_cited_resources` |
+| `askesis/context_retriever.py:899` (`ResourceDTO`) | `get_cited_resources` (PathStep backend; `ps_service.py:715` reads the same rows as dicts and moves with it) |
 
 ### A4. Unit test files whose fakes hand a dict to a no-op site (stage 1)
 
@@ -423,7 +443,7 @@ A heuristic list; census again at the stage's start. Found by the backend census
 whose Cypher returns a bare node, a `properties()` call or a `{.*}` projection, that does not call
 the mapper and is not already in stage 2 or 3. Not verified by reading each consumer.
 
-Entity nodes: `get_cited_resources` (two definitions; five more callers beyond Askesis),
+Entity nodes: `get_cited_resources` (the Ku backend's definition only; the PathStep backend's moves in stage 3),
 `get_hierarchical_children_single`, `get_hierarchical_children_two_level`,
 `discover_semantic_bridges`, `infer_transitive_relationships`, `query_foundational_knowledge`,
 `query_relationships_by_type`, `get_entries_for_path_step`, `get_exchange_thread_raw`,
