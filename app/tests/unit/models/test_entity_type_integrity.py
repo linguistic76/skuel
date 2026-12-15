@@ -5,8 +5,11 @@ A DTO or model never carries a type it was not given or does not declare:
 - base + intermediate DTOs REQUIRE entity_type (TypeError without it), and every
   call that names one passes it,
 - every leaf DTO defaults to the type its class header names, the one its
-  model declares,
-- frozen leaf models default to their own type and RAISE on a mismatch.
+  model declares, and RAISES on any other (``ValueError``), from its constructor
+  and from ``from_dict``,
+- frozen leaf models default to their own type and RAISE on a mismatch,
+- nothing sets ``entity_type`` on an object after it is built: a DTO is mutable,
+  so an assignment would pass the constructor's refusal.
 """
 
 from __future__ import annotations
@@ -62,6 +65,44 @@ def _constructions_naming_no_type(source: str) -> list[int]:
     return lines
 
 
+# Each file that sets an attribute named ``entity_type``, and how many statements do.
+# Neither sets it on a DTO.
+_ENTITY_TYPE_WRITES = {
+    # The leaf's dataclass field, set on the class while it is created.
+    "core/models/entity_type_declaration.py": 1,
+    # A batch executor keeps the model class it was given under that name.
+    "adapters/persistence/neo4j/cypher_executor.py": 1,
+}
+
+
+def _writes_to_entity_type(source: str) -> list[int]:
+    """The line of each statement that sets or deletes an ``entity_type`` attribute.
+
+    Read: an assignment of any form to ``<object>.entity_type``, and a ``setattr`` /
+    ``__setattr__`` / ``delattr`` call that names the attribute in a literal. Not
+    read: such a call whose name is computed.
+    """
+    lines = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Attribute):
+            if node.attr == "entity_type" and isinstance(node.ctx, ast.Store | ast.Del):
+                lines.append(node.lineno)
+        elif isinstance(node, ast.Call):
+            func = node.func
+            called = (
+                func.id
+                if isinstance(func, ast.Name)
+                else func.attr
+                if isinstance(func, ast.Attribute)
+                else None
+            )
+            if called in ("setattr", "__setattr__", "delattr") and any(
+                isinstance(arg, ast.Constant) and arg.value == "entity_type" for arg in node.args
+            ):
+                lines.append(node.lineno)
+    return sorted(lines)
+
+
 def _leaf_dto(entity_type: EntityType) -> type[EntityDTO]:
     """The DTO registered for a type, read from the module beside its model's."""
     model = ENTITY_TYPE_CLASS_MAP[entity_type]
@@ -111,15 +152,73 @@ class TestDTOTier:
         assert strays == {}, f"name entity_type at each construction: {strays}"
         assert constructions > 0, "the census read no construction at all"
 
-    def test_base_dto_accepts_explicit_entity_type(self):
-        dto = EntityDTO(uid="x", title="t", entity_type=EntityType.KU)
-        assert dto.entity_type is EntityType.KU
+    @pytest.mark.parametrize("dto_class", [EntityDTO, UserOwnedDTO, CurriculumDTO])
+    def test_base_and_intermediate_dtos_carry_the_type_they_are_given(self, dto_class):
+        """They name no type of their own, so none is refused."""
+        for entity_type in EntityType:
+            dto = dto_class(uid="x", title="t", entity_type=entity_type)
+            assert dto.entity_type is entity_type
 
     @pytest.mark.parametrize("entity_type", list(EntityType))
     def test_leaf_dto_defaults_to_its_own_type(self, entity_type):
         dto_class = _leaf_dto(entity_type)
         assert dto_class.__name__ == f"{ENTITY_TYPE_CLASS_MAP[entity_type].__name__}DTO"
         assert dto_class(uid="x", title="t").entity_type is entity_type
+
+    @pytest.mark.parametrize("entity_type", list(EntityType))
+    def test_leaf_dto_refuses_a_type_that_is_not_its_own(self, entity_type):
+        """The model's refusal, held one tier out: no leaf DTO holds another leaf's type."""
+        dto_class = _leaf_dto(entity_type)
+        refusal = f"{dto_class.__name__} constructed with entity_type="
+        for foreign in EntityType:
+            if foreign is entity_type:
+                continue
+            with pytest.raises(ValueError, match=refusal):
+                dto_class(uid="x", title="t", entity_type=foreign)
+            with pytest.raises(ValueError, match=refusal):
+                dto_class.from_dict({"uid": "x", "title": "t", "entity_type": foreign.value})
+
+    @pytest.mark.parametrize("entity_type", list(EntityType))
+    def test_leaf_dto_reads_its_own_type_from_stored_properties(self, entity_type):
+        dto_class = _leaf_dto(entity_type)
+        named = dto_class(uid="x", title="t", entity_type=entity_type)
+        stored = dto_class.from_dict({"uid": "x", "title": "t", "entity_type": entity_type.value})
+        assert named.entity_type is stored.entity_type is entity_type
+
+    def test_a_leaf_dto_and_its_model_refuse_the_same_type(self):
+        """Both tiers raise ``ValueError`` and name the class, the type and the one expected."""
+        with pytest.raises(ValueError, match="constructed with entity_type=") as from_dto:
+            _leaf_dto(EntityType.TASK)(uid="task_x", title="t", entity_type=EntityType.HABIT)
+        with pytest.raises(ValueError, match="constructed with entity_type=") as from_model:
+            Task(uid="task_x", title="t", user_uid="u", entity_type=EntityType.HABIT)
+        assert str(from_dto.value) == str(from_model.value).replace("Task ", "TaskDTO ", 1)
+
+    def test_the_census_reads_a_write_to_entity_type(self):
+        source = (
+            "dto.entity_type = EntityType.GOAL\n"
+            "kind = dto.entity_type\n"
+            "first.entity_type, second = pair\n"
+            'setattr(dto, "entity_type", kind)\n'
+            'object.__setattr__(dto, "entity_type", kind)\n'
+            "setattr(dto, name, kind)\n"
+            "del dto.entity_type\n"
+            "dto.entity_type.label = kind\n"
+            "if dto.entity_type == kind: pass\n"
+        )
+        assert _writes_to_entity_type(source) == [1, 3, 4, 5, 7]
+
+    def test_nothing_sets_entity_type_after_construction(self):
+        """A DTO is mutable, so the constructor's refusal holds only while nothing assigns."""
+        found: dict[str, int] = {}
+        for tree in _PYTHON_TREES:
+            for path in sorted((APP_ROOT / tree).rglob("*.py")):
+                source = path.read_text(encoding="utf-8")
+                if "entity_type" not in source:
+                    continue
+                lines = _writes_to_entity_type(source)
+                if lines:
+                    found[path.relative_to(APP_ROOT).as_posix()] = len(lines)
+        assert found == _ENTITY_TYPE_WRITES
 
     def test_habit_dto_dict_round_trip_carries_honest_type(self):
         """The write path: dto.to_dict() is what gets persisted."""

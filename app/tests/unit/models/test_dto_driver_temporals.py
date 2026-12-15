@@ -138,6 +138,25 @@ _REQUIRED: dict[str, dict[str, object]] = {
 }
 
 
+def _buildable(dto_class: type, declared: set[str]) -> dict[str, object]:
+    """The fields ``from_dict`` needs to build ``dto_class``, of the ones it declares.
+
+    A leaf entity DTO takes its own type; one that carries any type is told one.
+    """
+    common: dict[str, object] = {
+        "uid": "x_0123456789abcdef",
+        "title": "census",
+        "user_uid": "user_0123456789abcdef",
+    }
+    if getattr(dto_class, "ENTITY_TYPE", None) is None:
+        common["entity_type"] = "task"
+    return {
+        key: value
+        for key, value in {**common, **_REQUIRED.get(dto_class.__name__, {})}.items()
+        if key in declared
+    }
+
+
 def _temporal_type(hint: object) -> type | None:
     members = (
         typing.get_args(hint)
@@ -196,17 +215,7 @@ def test_every_temporal_field_a_dto_declares_reads_a_driver_value(dto_class: typ
     }
     if not temporal:
         pytest.skip(f"{dto_class.__name__} declares no temporal field")
-    common = {
-        "uid": "x_0123456789abcdef",
-        "title": "census",
-        "user_uid": "user_0123456789abcdef",
-        "entity_type": "task",
-    }
-    data = {
-        key: value
-        for key, value in {**common, **_REQUIRED.get(dto_class.__name__, {})}.items()
-        if key in declared
-    }
+    data = _buildable(dto_class, declared)
     data.update({name: _DRIVER_VALUE[kind] for name, kind in temporal.items()})
 
     dto = dto_class.from_dict(data)  # type: ignore[attr-defined]
@@ -237,17 +246,7 @@ def test_every_dict_field_a_dto_declares_reads_the_stored_json(dto_class: type) 
     dict_fields = sorted(name for name in declared if _is_dict(hints[name]))
     if not dict_fields:
         pytest.skip(f"{dto_class.__name__} declares no dict field")
-    common = {
-        "uid": "x_0123456789abcdef",
-        "title": "census",
-        "user_uid": "user_0123456789abcdef",
-        "entity_type": "task",
-    }
-    data = {
-        key: value
-        for key, value in {**common, **_REQUIRED.get(dto_class.__name__, {})}.items()
-        if key in declared
-    }
+    data = _buildable(dto_class, declared)
     data.update({name: json.dumps(_STORED_OBJECT) for name in dict_fields})
 
     dto = dto_class.from_dict(data)  # type: ignore[attr-defined]

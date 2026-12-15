@@ -155,9 +155,9 @@ def test_each_create_factory_builds_its_own_type_at_that_types_default(
     ],
     ids=["task", "goal", "habit", "event", "choice", "principle"],
 )
-def test_a_create_factory_refuses_a_type_passed_in_kwargs(
+def test_a_create_factory_refuses_a_type_that_is_not_its_own(
     create: Callable[..., EntityDTO],
 ) -> None:
-    """A factory builds its own type: one passed in kwargs is refused, not taken."""
-    with pytest.raises(TypeError, match="entity_type"):
+    """A factory builds its own type: another passed in kwargs is refused by the DTO, not taken."""
+    with pytest.raises(ValueError, match="constructed with entity_type="):
         create(_USER, "t", entity_type=EntityType.KU)
