@@ -225,7 +225,9 @@ The contract since 2026-07-03:
   shows it one under `TYPE_CHECKING` — which is why MyPy asks no type of the
   base and intermediate DTOs; the constructor and the test above do.
 - **A leaf DTO holds no type but its own**: `EntityDTO.__post_init__` **raises
-  `ValueError`** when a leaf is given another — from its constructor, from
+  `ValueError`** when a leaf is given anything else — another type, or a value
+  that only equals its own (`EntityType` is a `StrEnum`, so the string `"task"`
+  equals `EntityType.TASK`; the check is by identity) — from its constructor, from
   `from_dict` (a stored node whose `entity_type` disagrees with the class it is
   read as) and from a `create_*` factory handed one in `**kwargs`. It is the
   model's refusal in the model's words, raised before the status default is

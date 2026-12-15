@@ -154,11 +154,15 @@ class EntityDTO:
         ``UserOwnedDTO`` and ``CurriculumDTO`` name no type and carry the one
         they are given.
 
+        The type is compared by identity. ``EntityType`` is a ``StrEnum``, so the
+        string ``"task"`` and any other enum's ``"task"`` member equal
+        ``EntityType.TASK`` without being it.
+
         Raises:
-            ValueError: a leaf DTO given a type other than its class header's.
+            ValueError: a leaf DTO given anything but the member its class header names.
         """
         expected_type = type(self).ENTITY_TYPE
-        if expected_type is not None and self.entity_type != expected_type:
+        if expected_type is not None and self.entity_type is not expected_type:
             raise ValueError(
                 f"{type(self).__name__} constructed with entity_type={self.entity_type!r} "
                 f"(uid={self.uid!r}) — expected {expected_type!r}"

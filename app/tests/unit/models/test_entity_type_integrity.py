@@ -5,8 +5,9 @@ A DTO or model never carries a type it was not given or does not declare:
 - base + intermediate DTOs REQUIRE entity_type (TypeError without it), and every
   call that names one passes it,
 - every leaf DTO defaults to the type its class header names, the one its
-  model declares, and RAISES on any other (``ValueError``), from its constructor
-  and from ``from_dict``,
+  model declares, and RAISES on anything else (``ValueError``), from its
+  constructor and from ``from_dict``: another type, and a value that only equals
+  its own (the plain string, another enum's member),
 - frozen leaf models default to their own type and RAISE on a mismatch,
 - nothing sets ``entity_type`` on an object after it is built: a DTO is mutable,
   so an assignment would pass the constructor's refusal.
@@ -23,6 +24,7 @@ import pytest
 from core.models.curriculum_dto import CurriculumDTO
 from core.models.entity_dto import EntityDTO
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
+from core.models.enums.activity_enums import ActivityType
 from core.models.enums.entity_enums import EntityType
 from core.models.goal.goal import Goal
 from core.models.goal.goal_dto import GoalDTO
@@ -184,6 +186,21 @@ class TestDTOTier:
         named = dto_class(uid="x", title="t", entity_type=entity_type)
         stored = dto_class.from_dict({"uid": "x", "title": "t", "entity_type": entity_type.value})
         assert named.entity_type is stored.entity_type is entity_type
+
+    @pytest.mark.parametrize("entity_type", list(EntityType))
+    def test_leaf_dto_refuses_a_value_that_equals_its_type_without_being_it(self, entity_type):
+        """``EntityType`` is a ``StrEnum``: its value as a plain string compares equal to it."""
+        dto_class = _leaf_dto(entity_type)
+        assert entity_type.value == entity_type
+        for status in (None, entity_type.default_status()):
+            with pytest.raises(ValueError, match=f"{dto_class.__name__} constructed with"):
+                dto_class(uid="x", title="t", entity_type=entity_type.value, status=status)
+
+    def test_leaf_dto_refuses_another_enums_member_of_the_same_value(self):
+        # Both are StrEnums, so one value makes the two members compare equal.
+        assert ActivityType.TASK.value == EntityType.TASK.value
+        with pytest.raises(ValueError, match="TaskDTO constructed with entity_type="):
+            _leaf_dto(EntityType.TASK)(uid="task_x", title="t", entity_type=ActivityType.TASK)
 
     def test_a_leaf_dto_and_its_model_refuse_the_same_type(self):
         """Both tiers raise ``ValueError`` and name the class, the type and the one expected."""
