@@ -303,8 +303,8 @@ without the `:Entity` label.
 - ✅ One declaration per stored thing and one reader. A rule about a stored value is written once.
 - ✅ About 4,000 lines leave with the tier, plus the conversions, `dto_class` and the six test
   files that kept the two readers in step.
-- ✅ Unit-test fakes become honest. Today 22 call sites in 12 unit test files are handed a dict by
-  a fake where the real backend hands a model, and they pass only because the converter accepts
+- ✅ Unit-test fakes become honest. Today fakes in 12 unit test files hand a dict to 22 call sites
+  where the real backend hands a model, and those tests pass only because the converter accepts
   anything.
 - ✅ "Pydantic at the edges, pure Python at the core" names two things, and the code will hold two.
 
@@ -323,8 +323,8 @@ without the `:Entity` label.
 
 - ℹ️ The Pydantic request models, the `*UpdateIntent` patches (ADR-066) and the frozen models are
   unchanged.
-- ℹ️ ADR-035's Pattern B (a DTO and no domain model) describes no live domain except the invoice
-  module, which D7 leaves alone.
+- ℹ️ ADR-035's Pattern B (a DTO and no domain model) already describes no live domain. The invoice
+  module is three-tier (`InvoicePure` beside `InvoiceDTO`), and D7 leaves it alone.
 
 ---
 
