@@ -1,6 +1,6 @@
 ---
 title: Three-Tier Type System
-updated: 2026-12-14
+updated: 2026-12-15
 category: patterns
 related_skills:
 - python
@@ -224,6 +224,17 @@ The contract since 2026-07-03:
   default lies. A type checker cannot see a derived default, so `EntityDTO`
   shows it one under `TYPE_CHECKING` — which is why MyPy asks no type of the
   base and intermediate DTOs; the constructor and the test above do.
+- **A leaf DTO holds no type but its own**: `EntityDTO.__post_init__` **raises
+  `ValueError`** when a leaf is given anything else — another type, or a value
+  that only equals its own (`EntityType` is a `StrEnum`, so the string `"task"`
+  equals `EntityType.TASK`; the check is by identity) — from its constructor, from
+  `from_dict` (a stored node whose `entity_type` disagrees with the class it is
+  read as) and from a `create_*` factory handed one in `**kwargs`. It is the
+  model's refusal in the model's words, raised before the status default is
+  taken, so no DTO takes another type's default status. The three that carry
+  any type name none and refuse none. A DTO is mutable, so the refusal holds
+  only while nothing assigns `entity_type` afterwards: the same test file reads
+  every statement that sets the attribute and fails on a new one.
 - **Tier 3 declares the same way**: every leaf frozen model names its own type
   once, on its class header (`class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):`).
   `Entity.__init_subclass__` derives the field default from it and registers the
@@ -231,7 +242,9 @@ The contract since 2026-07-03:
   is refused at class creation (`TypeError`). One rule serves both tiers:
   `declare_leaf_entity_type` (`core/models/entity_type_declaration.py`).
   `Entity.__post_init__` **raises `ValueError` on a mismatch** instead of silently
-  correcting it — a wrong persisted type fails loudly at the read boundary.
+  correcting it — a wrong persisted type fails loudly at the read boundary,
+  whichever tier reads it first. It compares by identity too, so a model never
+  holds a type its DTO would refuse and `to_dto()` cannot fail on it.
   (`Entity`/`UserOwnedEntity`/`Curriculum` pass no `entity_type`, register
   nothing and keep the Ku-flavored base default for direct generic construction;
   they are not leaves.)

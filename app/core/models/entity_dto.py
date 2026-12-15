@@ -39,8 +39,9 @@ class EntityDTO:
     Identity (6), Content (4), Status (1), Meta (4+3 embedding).
 
     Subclasses add domain-specific fields. A leaf DTO names its type on its
-    class header (``class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK)``);
-    a subclass that names none is an intermediate, registered for no type.
+    class header (``class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK)``)
+    and is constructed with no other; a subclass that names none is an
+    intermediate, registered for no type.
     """
 
     # Declared EntityType on a leaf DTO (None on the base and the intermediates).
@@ -144,9 +145,28 @@ class EntityDTO:
         )
 
     def __post_init__(self) -> None:
-        """Take the entity type's default status when none is given — the rule
-        ``Entity`` follows, so a node stored without one reads the same status
-        through the mapper and through ``from_dict``."""
+        """Refuse a type that is not the leaf's own, then take the type's default
+        status when none is given.
+
+        Both are the rules ``Entity`` follows: a leaf DTO and its model refuse the
+        same construction, and a node stored without a status reads the same one
+        through the mapper and through ``from_dict``. ``EntityDTO``,
+        ``UserOwnedDTO`` and ``CurriculumDTO`` name no type and carry the one
+        they are given.
+
+        The type is compared by identity. ``EntityType`` is a ``StrEnum``, so the
+        string ``"task"`` and any other enum's ``"task"`` member equal
+        ``EntityType.TASK`` without being it.
+
+        Raises:
+            ValueError: a leaf DTO given anything but the member its class header names.
+        """
+        expected_type = type(self).ENTITY_TYPE
+        if expected_type is not None and self.entity_type is not expected_type:
+            raise ValueError(
+                f"{type(self).__name__} constructed with entity_type={self.entity_type!r} "
+                f"(uid={self.uid!r}) — expected {expected_type!r}"
+            )
         if self.status is None:
             self.status = self.entity_type.default_status()
 

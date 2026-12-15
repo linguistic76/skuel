@@ -143,8 +143,6 @@ class HabitDTO(UserOwnedDTO, entity_type=EntityType.HABIT):
         return cls(
             uid=uid,
             title=title,
-            # Named here so a type passed in kwargs is refused, not taken.
-            entity_type=EntityType.HABIT,
             user_uid=user_uid,
             **kwargs,
         )
