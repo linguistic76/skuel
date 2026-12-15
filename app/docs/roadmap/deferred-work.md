@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-05
+updated: 2026-12-15
 ---
 
 # Deferred Work
@@ -261,7 +261,7 @@ renders them as a table in Obsidian, and a session derives the same table with
 
 ## Assigned Exercises After ADR-091
 
-[Assigned Exercises After ADR-091](assigned-exercises-after-adr-091.md) — the submission-stats read counts exercises in a scope ADR-091 retired, so the daily plan suggests none; what an exercise waiting for a learner means now waits on a design ruling.
+[Assigned Exercises After ADR-091](assigned-exercises-after-adr-091.md) — the submission-stats read counts exercises in a scope ADR-091 retired, so the daily plan suggests none. Direction ruled 2026-12-15: an exercise waiting for a learner and an entry waiting for a report are both wanted and shown together, by progress on a step and by a teacher's assignment; the design is its own session.
 
 ## Enrollment Progress Counts Prerequisite Kus
 
