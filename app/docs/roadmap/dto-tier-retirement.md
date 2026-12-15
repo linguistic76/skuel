@@ -53,7 +53,7 @@ it in.
 
 | # | Stage | What goes | Behaviour change | Size | Status |
 |---|---|---|---|---|---|
-| 0 | **The decision.** ADR-092 supersedes ADR-035; this plan and ledger | nothing in code | none | docs only | ✅ this document's own PR |
+| 0 | **The decision.** ADR-092 supersedes ADR-035; this plan and ledger | nothing in code | none | docs only | ✅ #1835 |
 | 1 | **Delete the no-op conversions.** The 69 call sites, and the two extra converter copies. Then narrow the remaining converter to accept a property map only, so mypy refuses a model from here on | 69 calls, 2 methods | none in production; 12 unit test files whose fakes return dicts start returning models, as the backend does | about 30 source files, 12 test files | next |
 | 2 | **The shared reads return models.** The twelve `*_raw` reads in the search, temporal and hierarchy adapter mixins build models in the adapter; their ports and the three service mixins follow; `_raw` leaves their names | 15 conversions (the fifteenth is `habits_search_service.py:525`, also fed by `active_raw`) | yes: see [§ What changes when a read moves](#what-changes-when-a-read-moves) | 4 adapter mixins, 1 port file, 3 service mixins | open |
 | 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, the Askesis step and resource reads. The three superseded `*_raw` report reads are deleted; `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 6 direct `from_dict` sites, 3 dead reads | yes, same kind | about 8 backends, 9 services | open |
