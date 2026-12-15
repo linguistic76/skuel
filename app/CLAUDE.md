@@ -161,6 +161,8 @@ types (2+10+11+2) so they check themselves; `EntityType.<T>.content_origin()` is
 
 **Three tiers:** Pydantic (external validation) → DTOs (data movement) → frozen dataclasses (core domain).
 
+**The DTO tier is being retired (ADR-092, accepted 2026-12-15, supersedes ADR-035):** Pydantic at the edge, a frozen model at the core, the Neo4j mapper the one reader; `core/` never receives a node's property map. Add no new DTO and no new conversion through one (`InvoiceDTO` is the one that stays). The code changes in stages, so the rest of this section describes what is still there. **See:** `/docs/decisions/ADR-092-one-model-one-reader.md`, `/docs/roadmap/dto-tier-retirement.md` (the stage ledger).
+
 **Domain-First Model Hierarchy:**
 ```
 Entity (19 fields: uid, entity_type, title, description, status, tags, ...)
