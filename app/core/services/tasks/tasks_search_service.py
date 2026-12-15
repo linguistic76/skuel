@@ -164,7 +164,7 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
 
         # A task is blocked if it has any prerequisite edge — knowledge or task.
         # One count per edge type over the whole set, not two per task.
-        all_tasks = self._to_domain_models(entities, TaskDTO, Task)
+        all_tasks = entities
         task_uids: list[str] = [task.uid for task in all_tasks]
         prerequisite_counts: list[dict[str, int]] = []
         for relationship_type in (
@@ -218,7 +218,7 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
 
         entities, _total = tasks_result.value
         warn_if_capped(self.logger, "Task prioritization", entities, user_uid=user_context.user_uid)
-        all_tasks = self._to_domain_models(entities, TaskDTO, Task)
+        all_tasks = entities
         tasks = [task for task in all_tasks if task.status != EntityStatus.COMPLETED]
 
         # Populate the derived reinforces_habit_uid field from the REINFORCES_HABIT
@@ -271,7 +271,7 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
         if result.is_error:
             return result
 
-        step_tasks = self._to_domain_models(result.value, TaskDTO, Task)
+        step_tasks = result.value
         self.logger.debug(f"Found {len(step_tasks)} tasks for path step {step_uid}")
         return Result.ok(step_tasks)
 

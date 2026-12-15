@@ -167,10 +167,9 @@ async def test_choices_registry_sourced_through_get_with_context(
     reg = await choices_rel.get_with_context(CHOICE, depth=1)
     assert reg.is_ok, reg
     _choice, reg_ctx = reg.value
-    # Focal-entity shape (refutes Codex P2 on PR #227): CHOICES_CONFIG.model_class is
-    # Entity, but the real ChoicesBackend returns a full Choice and
-    # _context_to_domain_model's `isinstance(data, model_class)` early-return passes it
-    # through unchanged — so no choice-specific fields are dropped. A base Entity would
+    # Focal-entity shape: CHOICES_CONFIG.model_class is Entity, but the real
+    # ChoicesBackend returns a full Choice and get_with_context answers the backend's
+    # entity as it is — so no choice-specific fields are dropped. A base Entity would
     # fail this isinstance (Entity is NOT a Choice).
     assert isinstance(_choice, Choice), (
         f"mechanism B must preserve the full Choice domain model, got {type(_choice).__name__}"
@@ -230,9 +229,9 @@ async def test_principles_registry_sourced_through_get_with_context(
     reg = await principles_rel.get_with_context(PRINCIPLE, depth=1)
     assert reg.is_ok, reg
     _principle, reg_ctx = reg.value
-    # Focal-entity shape (refutes Codex P2): PRINCIPLES_CONFIG.model_class is Entity, but
-    # the real PrinciplesBackend returns a full Principle, preserved by the isinstance
-    # early-return in _context_to_domain_model — no principle-specific fields dropped.
+    # Focal-entity shape: PRINCIPLES_CONFIG.model_class is Entity, but the real
+    # PrinciplesBackend returns a full Principle, which get_with_context answers as it
+    # is — no principle-specific fields dropped.
     assert isinstance(_principle, Principle), (
         f"mechanism B must preserve the full Principle domain model, got {type(_principle).__name__}"
     )

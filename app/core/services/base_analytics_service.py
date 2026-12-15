@@ -167,36 +167,6 @@ class BaseAnalyticsService(Generic[B, T]):
         await publish_event(self.event_bus, event, self.logger)
 
     # ========================================================================
-    # COMMON HELPERS
-    # ========================================================================
-
-    def _to_domain_model[MT](self, dto_or_dict: Any, dto_class: type, model_class: type[MT]) -> MT:
-        """
-        Convert DTO or dict to domain model.
-
-        Handles the common pattern of receiving data that may be:
-        - Already the domain model (pass through)
-        - A DTO that needs conversion via from_dto()
-        - A dict that needs conversion to DTO then domain model
-
-        Args:
-            dto_or_dict: The data to convert (model, DTO, or dict)
-            dto_class: The DTO class type for dict conversion
-            model_class: The target domain model class
-
-        Returns:
-            Instance of the domain model
-        """
-        if isinstance(dto_or_dict, model_class):
-            return dto_or_dict
-        if isinstance(dto_or_dict, dto_class):
-            return model_class.from_dto(dto_or_dict)  # type: ignore[attr-defined]
-        if isinstance(dto_or_dict, dict):
-            dto = dto_class(**dto_or_dict)
-            return model_class.from_dto(dto)  # type: ignore[attr-defined]
-        return dto_or_dict
-
-    # ========================================================================
     # CONTEXT ANALYSIS TEMPLATE
     # ========================================================================
 

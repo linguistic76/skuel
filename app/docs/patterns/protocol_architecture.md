@@ -1,6 +1,6 @@
 ---
 title: Protocol-Based Architecture
-updated: 2026-11-30
+updated: 2026-12-15
 category: patterns
 related_skills:
 - python
@@ -620,7 +620,9 @@ Each mixin includes a verification block that MyPy checks at compile time:
 # core/services/mixins/conversion_helpers_mixin.py
 
 class ConversionHelpersMixin[T]:
-    def _to_domain_model(self, data: Any, dto_class: type, model_class: type[T]) -> T:
+    def _to_domain_model(
+        self, data: Neo4jProperties, dto_class: type[DTOProtocol], model_class: type[T]
+    ) -> T:
         return _to_domain_model_fn(data, dto_class, model_class)
     # ... other methods
 

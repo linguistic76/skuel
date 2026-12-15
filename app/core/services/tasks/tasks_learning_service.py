@@ -21,7 +21,6 @@ from core.models.enums import Domain, EntityStatus
 from core.models.pathways.lp_position import LpPosition
 from core.models.relationship_names import RelationshipName
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.models.type_hints import UserUID
 from core.services.base_service import BaseService
 from core.services.infrastructure import LearningAlignmentBridge
@@ -80,7 +79,7 @@ class TasksLearningService(BaseService["TasksOperations", Task]):
 
         entities, _total = tasks_result.value
         warn_if_capped(self.logger, "Learning-relevant tasks", entities, user_uid=user_uid)
-        all_tasks = self._to_domain_models(entities, TaskDTO, Task)
+        all_tasks = entities
         open_tasks = [task for task in all_tasks if task.status != EntityStatus.COMPLETED]
 
         # One read of the applied knowledge for every open task.

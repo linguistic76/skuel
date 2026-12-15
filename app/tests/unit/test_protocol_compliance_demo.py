@@ -154,8 +154,10 @@ class TestProtocolComplianceExplanation:
         If ConversionHelpersMixin._to_domain_model signature was:
             def _to_domain_model(self, data: str) -> T:  # Wrong signature!
 
-        But ConversionOperations.to_domain_model signature is:
-            def _to_domain_model(self, dto: Any) -> T:  # Correct signature
+        But ConversionOperations._to_domain_model signature is:
+            def _to_domain_model(
+                self, data: Neo4jProperties, dto_class: type[DTOProtocol], model_class: type[T]
+            ) -> T:  # Correct signature
 
         Then the TYPE_CHECKING block would fail:
             error: Incompatible types in assignment (expression has type

@@ -1323,6 +1323,25 @@ class TestRawStatusWritersOutsideTheChokepoints:
         assert "completed_at" not in recorder.merged_patch()
         assert recorder.last_updates["notes"] == "Missed"
 
+    async def test_miss_habit_event_answers_an_event_gone_after_the_write_as_not_found(self):
+        """The guarded write lands and the re-read finds no event: the event is deleted
+        between the two statements. The answer is not-found."""
+        from core.services.events.events_habit_integration_service import (
+            EventsHabitIntegrationService,
+        )
+
+        scheduled = Event(uid="event_1", user_uid=USER, title="e", status=EntityStatus.SCHEDULED)
+        cancelled = Event(uid="event_1", user_uid=USER, title="e", status=EntityStatus.CANCELLED)
+        backend, recorder = guarded_backend(scheduled, cancelled)
+        backend.get = AsyncMock(return_value=Result.ok(None))
+        service = EventsHabitIntegrationService(backend=backend, core=EventsCoreService(backend))
+
+        result = await service.miss_habit_event("event_1", Mock(user_uid=USER))
+
+        assert result.is_error
+        assert result.expect_error().category == ErrorCategory.NOT_FOUND
+        assert recorder.last_updates["notes"] == "Missed"
+
 
 class TestDslDoneDateParse:
     def test_checked_line_with_done_date_parses_it(self):

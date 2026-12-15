@@ -49,7 +49,6 @@ from core.models.enums.neo_labels import NeoLabel
 from core.models.goal.goal_contribution import moves_contribution_class
 from core.models.relationship_names import RelationshipName
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.models.task.task_request import TaskCreateRequest
 from core.models.task.task_update_intent import TaskUpdateIntent
 from core.ports.query_types import ParentProgressResult, TaskStats
@@ -751,11 +750,8 @@ class TasksCoreService(
         entities, _total = result.value
         warn_if_capped(self.logger, "Task list", entities, user_uid=user_uid)
 
-        # Convert to enriched Task models
-        tasks = [self._to_domain_model(task_data, TaskDTO, Task) for task_data in entities]
-
-        self.logger.debug(f"Retrieved {len(tasks)} tasks for user {user_uid}")
-        return Result.ok(tasks)
+        self.logger.debug(f"Retrieved {len(entities)} tasks for user {user_uid}")
+        return Result.ok(entities)
 
     async def list_tasks(self, filters: dict | None = None, limit: int = 100) -> Result[list[Task]]:
         """
@@ -843,7 +839,7 @@ class TasksCoreService(
                 # — both rules below are gated on the prior task.
                 return Result.fail(old_result)
             if old_result.value:
-                old_task = self._to_domain_model(old_result.value, TaskDTO, Task)
+                old_task = old_result.value
 
         # Domain validation BEFORE the write. Called explicitly because the facade
         # routes ``update`` / ``update_for_user`` to this method, so the inherited CRUD
@@ -876,7 +872,7 @@ class TasksCoreService(
         outcome = update_result.value
         if not outcome.applied:
             return Result.fail(stranded_stamp_error(EntityType.TASK, outcome.prior_status))
-        task = self._to_domain_model(outcome.entity, TaskDTO, Task)
+        task = outcome.entity
 
         # The verdicts, from the status the write actually saw. The same two pure helpers
         # as before — only their ``old_status`` argument is now exact.
@@ -1025,7 +1021,7 @@ class TasksCoreService(
             if not is_completion_transition(outcome.prior_status, updates):
                 continue
 
-            task = self._to_domain_model(outcome.entity, TaskDTO, Task)
+            task = outcome.entity
             completion_events.append(
                 TaskCompleted(
                     task_uid=task_uid,

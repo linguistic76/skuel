@@ -85,10 +85,11 @@ See Also:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, runtime_checkable
 
 from core.models.enums import EntityStatus
-from core.models.protocols import DomainModelProtocol, DTOProtocol
+from core.models.protocols import DTOProtocol
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import EntityUID, Neo4jProperties, UserUID
 from core.models.update_contracts import RawChanges, SupportsToChanges
@@ -115,24 +116,22 @@ class ConversionOperations(Protocol[T]):
     """
     Methods provided by ConversionHelpersMixin.
 
-    Purpose: DTO ↔ Domain model conversion and result handling.
-
-    Updated: 2026-01-29 - Signatures now match actual mixin implementation.
+    Purpose: reading a node's property map as a domain model. A backend read that
+    hands back the model needs no conversion.
     """
 
     def _to_domain_model(
         self,
-        data: Neo4jProperties | DTOProtocol | DomainModelProtocol,
+        data: Neo4jProperties,
         dto_class: type[DTOProtocol],
         model_class: type[T],
     ) -> T:
         """
-        Convert backend data to domain model through DTO layer.
+        Read a node's property map as a domain model, through the DTO layer.
 
         Args:
-            data: Raw data from backend — the three shapes
-                ``core.utils.dto_converters.to_domain_model`` branches on:
-                a property dict, an already-built DTO, or a domain model
+            data: A node's property map, as a read that does not build the model
+                returns it
             dto_class: DTO class for conversion
             model_class: Target domain model class
 
@@ -143,15 +142,15 @@ class ConversionOperations(Protocol[T]):
 
     def _to_domain_models(
         self,
-        data_list: list[Any],
-        dto_class: type[Any],
+        data_list: Sequence[Neo4jProperties],
+        dto_class: type[DTOProtocol],
         model_class: type[T],
     ) -> list[T]:
         """
-        Convert list of backend data to domain models.
+        Read a list of property maps as domain models.
 
         Args:
-            data_list: List of raw data from backend
+            data_list: Property maps, each a node's as a read returns it
             dto_class: DTO class for conversion
             model_class: Target domain model class
 

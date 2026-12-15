@@ -207,7 +207,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
         if result.is_error:
             return Result.fail(result)
 
-        principles = self._to_domain_models(result.value, PrincipleDTO, Principle)
+        principles = result.value
 
         self.logger.debug(f"Found {len(principles)} principles in category '{category_value}'")
         return Result.ok(principles)
@@ -340,15 +340,14 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
         if not principle_result.value:
             return Result.ok([])
 
-        principle = self._to_domain_model(principle_result.value, PrincipleDTO, Principle)
+        principle = principle_result.value
         assert isinstance(principle, Principle)
 
         # Principle.category is already a str property (principle_category.value,
-        # falling back to domain.value), and None is reachable: from_dto passes
-        # dto.domain straight through, so a graph row carrying neither property
-        # yields category None. There is then no category to match on — say so,
-        # instead of sending None into Cypher where `= null` silently matches
-        # zero rows.
+        # falling back to domain.value). The backend's read fills the domain
+        # default, but a model built with neither holds None: there is then no
+        # category to match on — say so, instead of sending None into Cypher
+        # where `= null` silently matches zero rows.
         category_value = principle.category
         if category_value is None:
             return Result.ok([])

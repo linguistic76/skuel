@@ -26,10 +26,10 @@ than into ``BaseService`` (whose backends are not all hierarchy-capable).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from core.models.protocols import DomainModelProtocol, DTOProtocol
-from core.models.type_hints import EntityUID
+from core.models.type_hints import EntityUID, Neo4jProperties
 from core.ports import HierarchicalBackendOperations
 from core.ports.query_types import EntityHierarchy
 from core.utils.decorators import with_error_handling
@@ -47,10 +47,9 @@ class HierarchyReadMixin[B: HierarchicalBackendOperations, T: DomainModelProtoco
     if TYPE_CHECKING:
         # Provided at runtime by ConversionHelpersMixin and CrudOperationsMixin
         # (via BaseService MRO). Signatures must match those methods exactly (an
-        # incompatible declaration would be an MRO override error), so `data` stays Any:
-        # boundary: mirrors ConversionHelpersMixin._to_domain_model — accepts model | DTO | dict.
+        # incompatible declaration would be an MRO override error).
         def _to_domain_model(
-            self, data: Any, dto_class: type[DTOProtocol], model_class: type[T]
+            self, data: Neo4jProperties, dto_class: type[DTOProtocol], model_class: type[T]
         ) -> T: ...
 
         async def get(self, uid: str) -> Result[T]: ...
@@ -127,7 +126,7 @@ class HierarchyReadMixin[B: HierarchicalBackendOperations, T: DomainModelProtoco
         current_result = await self.get(uid)
         if current_result.is_error:
             return Result.fail(current_result)
-        current = self._to_domain_model(current_result.value, dto_class, model_class)
+        current = current_result.value
 
         hierarchy_result = await self.backend.get_hierarchy_raw(EntityUID(uid))
         if hierarchy_result.is_error:

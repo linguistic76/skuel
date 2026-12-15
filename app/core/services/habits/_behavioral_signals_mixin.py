@@ -16,7 +16,6 @@ from typing import Any
 
 from core.models.graph.path_aware_types import HabitCrossContext
 from core.models.habit.habit import Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.ports.domain_protocols import HabitsOperations
 from core.services.base_analytics_service import BaseAnalyticsService
 from core.services.habits._adherence import enrich_habit_with_adherence
@@ -115,9 +114,7 @@ class _BehavioralSignalsMixin(BaseAnalyticsService[HabitsOperations, Habit]):
             return analysis_result
 
         analysis = analysis_result.value
-        enriched = await enrich_habit_with_adherence(
-            self.backend, self._to_domain_model(analysis["entity"], HabitDTO, Habit)
-        )
+        enriched = await enrich_habit_with_adherence(self.backend, analysis["entity"])
         if enriched.is_error:
             return Result.fail(enriched)
         habit = enriched.value
@@ -233,9 +230,7 @@ class _BehavioralSignalsMixin(BaseAnalyticsService[HabitsOperations, Habit]):
             return analysis_result
 
         analysis = analysis_result.value
-        enriched = await enrich_habit_with_adherence(
-            self.backend, self._to_domain_model(analysis["entity"], HabitDTO, Habit)
-        )
+        enriched = await enrich_habit_with_adherence(self.backend, analysis["entity"])
         if enriched.is_error:
             return Result.fail(enriched)
         habit = enriched.value
@@ -356,9 +351,7 @@ class _BehavioralSignalsMixin(BaseAnalyticsService[HabitsOperations, Habit]):
             return analysis_result
 
         analysis = analysis_result.value
-        enriched = await enrich_habit_with_adherence(
-            self.backend, self._to_domain_model(analysis["entity"], HabitDTO, Habit)
-        )
+        enriched = await enrich_habit_with_adherence(self.backend, analysis["entity"])
         if enriched.is_error:
             return Result.fail(enriched)
         habit = enriched.value

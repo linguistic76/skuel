@@ -1,6 +1,6 @@
 ---
 title: Intelligence Services - Master Index
-updated: 2026-11-29
+updated: 2026-12-15
 category: intelligence
 status: current
 related_skills:
@@ -132,7 +132,7 @@ All 9 domain intelligence services correctly extend `BaseAnalyticsService` (as d
 - Standardized initialization and logging
 - Dependency checks via inline `if not self.graph_intel` / `if not self.relationships` guards
 - Consistent error handling via `Result[T]`
-- Helper methods (`_to_domain_model()`)
+- Helper methods (`_fetch_entity_or_fail()`, `_publish_event()`)
 - App runs without LLM dependencies (analytics-first design)
 
 ---
@@ -539,7 +539,8 @@ if self.relationships is None:
 **NOTE:** Analytics services explicitly DO NOT have `embeddings` or `llm` attributes. This is intentional - they work without AI dependencies. For AI features, use `BaseAIService`.
 
 **Helper Methods:**
-- `_to_domain_model()` - Convert DTO/dict to domain model
+- `_fetch_entity_or_fail()` - The entity the backend reads, or a not-found `Result`
+- `_publish_event()` - Publish a finding on the event bus
 
 ---
 

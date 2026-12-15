@@ -23,7 +23,6 @@ from core.events.knowledge_credit_publisher import KnowledgeCreditSource, publis
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.neo_labels import NeoLabel
 from core.models.habit.habit import Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.models.habit.habit_request import HabitCreateRequest
 from core.models.habit.habit_update_intent import HabitUpdateIntent
 from core.models.relationship_names import RelationshipName
@@ -233,8 +232,7 @@ class HabitsCoreService(
         if result.is_error:
             return result
 
-        # Use BaseService helper for batch DTO conversion
-        habits = self._to_domain_models(result.value, HabitDTO, Habit)
+        habits = result.value
 
         self.logger.info(f"Retrieved {len(habits)} habits for user {user_uid}")
         return Result.ok(habits)
@@ -253,10 +251,7 @@ class HabitsCoreService(
             return result
 
         # Unpack pagination tuple
-        habits_data, total_count = result.value
-
-        # Use BaseService helper for batch DTO conversion
-        habits = self._to_domain_models(habits_data, HabitDTO, Habit)
+        habits, total_count = result.value
         return Result.ok((habits, total_count))
 
     # get_user_items_in_range() comes from TimeQueryMixin, configured by ``_config``'s

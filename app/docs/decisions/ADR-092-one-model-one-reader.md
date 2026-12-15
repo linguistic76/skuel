@@ -55,8 +55,10 @@ annotations. The DTO tier has a second reader that hand-lists the same facts (`e
 Measured on `main` at `83c5ed722` (2026-12-15):
 
 - **Most conversions do nothing.** A service converts backend data through a DTO in 97 places. In
-  69 of them the backend has already handed over a finished model, and the converter's first
-  branch returns it unchanged. mypy proves 53 of the 69; reading the source proves the other 16.
+  69 of them the backend has already handed over what the mapper built. At 66 that is a finished
+  model, and the converter's first branch returns it unchanged; at 3 it is a model or, for a uid
+  that does not exist, `None`, which the converter refuses with a `TypeError`. mypy proves 53 of
+  the 69; reading the source proves the other 16.
 - **The rest are fed by reads that skip the mapper.** 27 call sites receive a node's property map,
   from about 30 backend reads and from the rich user context. One call site receives a DTO.
 - **Writes do not use the tier.** Nothing under `adapters/persistence` calls a DTO's `to_dict`.
@@ -268,8 +270,9 @@ annotation. A read that moves keeps that, and its test says so.
 
 ### Alternative 1: Keep the three tiers (ADR-035's Pattern A)
 
-**Why rejected:** the tier's two stated jobs are done elsewhere, 69 of its 97 conversions do
-nothing, and its separate reader has caused the three bugs above. It is a second way of
+**Why rejected:** the tier's two stated jobs are done elsewhere, 66 of its 97 conversions do
+nothing (3 more only refuse the `None` a missing uid reads as), and its separate reader has caused
+the three bugs above. It is a second way of
 proceeding with no purpose of its own.
 
 ### Alternative 2: Delete the DTO classes and leave the reads that return property maps
@@ -352,7 +355,8 @@ its own scope. The plan, its worklists and the progress ledger are
 | 8 | The row reads | D3 |
 | 9 | The record: the three-tier doc, CLAUDE.md, the citing files and the skills | all |
 
-The no-op deletions come first because they change no behaviour and mypy proves most of them. The
+The no-op deletions come first because 66 of the 69 change no behaviour and mypy proves most of
+them; the other 3 answer a missing uid as not-found instead of raising. The
 docs sweep comes last so that each doc is rewritten once, against the finished code.
 
 ---
@@ -377,3 +381,4 @@ merges, the record still describes the code.
 |------|--------|--------|---------|
 | 2026-12-15 | Mike + Claude Code | Accepted: D1–D8 from Mike's rulings of the day; supersession notes added to the records above, each live until its implementing stage | 1.0 |
 | 2026-12-15 | Claude Code | D8 corrected: parsed, frozen `metadata` is behaviour a moved read keeps, not a change (the DTO path already decodes it) | 1.1 |
+| 2026-12-15 | Claude Code | Context, Alternative 1 and Implementation corrected: 66 of the 69 no-op conversions do nothing; 3 were handed `None` for a missing uid and raised. Mike ruled those three answer not-found (stage 1) | 1.2 |

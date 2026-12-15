@@ -37,13 +37,14 @@ and skips a key the model lacks.
 from __future__ import annotations
 
 from abc import abstractmethod
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from core.models.enums import EntityStatus, SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.protocols import DomainModelProtocol, DTOProtocol
 from core.models.relationship_names import RelationshipName
-from core.models.type_hints import UserUID
+from core.models.type_hints import Neo4jProperties, UserUID
 from core.ports import BackendOperations
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
@@ -162,9 +163,12 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
 
     @abstractmethod
     def _to_domain_models(
-        self, data_list: builtins.list[Any], dto_class: type[DTOProtocol], model_class: type[T]
+        self,
+        data_list: Sequence[Neo4jProperties],
+        dto_class: type[DTOProtocol],
+        model_class: type[T],
     ) -> builtins.list[T]:
-        """Conversion method - provided by ConversionHelpersMixin."""
+        """Read property maps as models - provided by ConversionHelpersMixin."""
         ...
 
     # ========================================================================
@@ -672,7 +676,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         config_result = self._ensure_configured_for_search()
         if config_result.is_error:
             return Result.fail(config_result)
-        dto_class, model_class = config_result.value
 
         status_str = status.value if isinstance(status, EntityStatus) else status
         filters: dict[str, Any] = {"status": status_str, "limit": limit}
@@ -683,7 +686,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         if result.is_error:
             return Result.fail(result)
 
-        entities = self._to_domain_models(result.value, dto_class, model_class)
+        entities = result.value
 
         self.logger.debug(
             f"Found {len(entities)} {self.config_lookup_label}(s) with status '{status}'"
@@ -707,7 +710,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         config_result = self._ensure_configured_for_search()
         if config_result.is_error:
             return Result.fail(config_result)
-        dto_class, model_class = config_result.value
 
         result = await find_all_by(
             self.backend, self.logger, f"{self.config_lookup_label} list", user_uid=user_uid
@@ -715,7 +717,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         if result.is_error:
             return Result.fail(result)
 
-        entities = self._to_domain_models(result.value, dto_class, model_class)
+        entities = result.value
 
         self.logger.debug(
             f"Found {len(entities)} {self.config_lookup_label}(s) for user {user_uid}"
@@ -742,7 +744,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         config_result = self._ensure_configured_for_search()
         if config_result.is_error:
             return Result.fail(config_result)
-        dto_class, model_class = config_result.value
 
         # `has` = exact match on scalar category fields (Goals `domain`),
         # element membership on array fields (Ku/PS `nous` topic lists).
@@ -754,7 +755,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         if result.is_error:
             return Result.fail(result)
 
-        entities = self._to_domain_models(result.value, dto_class, model_class)
+        entities = result.value
 
         self.logger.debug(
             f"Found {len(entities)} {self.config_lookup_label}(s) in {self.category_field} '{category}'"

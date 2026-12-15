@@ -19,12 +19,14 @@ from unittest.mock import ANY, AsyncMock, Mock
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.events.goal_events import GoalContributionsChanged
 from core.models.enums import EntityStatus, Priority
 from core.models.task.task import Task as Task
 from core.models.task.task_dto import TaskDTO
 from core.models.task.task_request import TaskCreateRequest
 from core.models.task.task_update_intent import TaskUpdateIntent
+from core.models.type_hints import Neo4jProperties
 from core.services.tasks.tasks_core_service import TasksCoreService
 from core.utils.result_simplified import Errors, Result
 from core.utils.timestamp_helpers import day_of, today_in
@@ -73,6 +75,11 @@ def mock_backend() -> Any:
     backend.get_contributed_goal_uids = AsyncMock(return_value=Result.ok([]))
 
     return backend
+
+
+def _as_read(properties: Neo4jProperties) -> Task:
+    """The Task the backend's mapper builds from these stored properties."""
+    return from_neo4j_node(properties, Task)
 
 
 @pytest.fixture
@@ -272,9 +279,9 @@ async def test_get_user_tasks_success(core_service, mock_backend, sample_task_dt
     # Setup - return multiple tasks
     # get_user_entities returns (entities, total_count) tuple
     task_data_list = [
-        sample_task_dto.to_dict(),
-        {**sample_task_dto.to_dict(), "uid": "task:124", "title": "Task 2"},
-        {**sample_task_dto.to_dict(), "uid": "task:125", "title": "Task 3"},
+        _as_read(sample_task_dto.to_dict()),
+        _as_read({**sample_task_dto.to_dict(), "uid": "task:124", "title": "Task 2"}),
+        _as_read({**sample_task_dto.to_dict(), "uid": "task:125", "title": "Task 3"}),
     ]
     mock_backend.get_user_entities.return_value = Result.ok((task_data_list, 3))
 
@@ -312,7 +319,7 @@ async def test_get_user_tasks_empty(core_service, mock_backend):
 async def test_list_tasks_no_filters(core_service, mock_backend, sample_task_dto):
     """Test listing tasks without filters."""
     # Setup - backend.list() returns (items, total_count) tuple
-    task_list = [sample_task_dto.to_dict() for _ in range(5)]
+    task_list = [_as_read(sample_task_dto.to_dict()) for _ in range(5)]
     mock_backend.list.return_value = Result.ok((task_list, 5))
 
     # Execute
@@ -329,7 +336,7 @@ async def test_list_tasks_with_filters(core_service, mock_backend, sample_task_d
     """Test listing tasks with filters."""
     # Setup - backend.list() returns (items, total_count) tuple
     filters = {"priority": Priority.HIGH.value, "status": EntityStatus.DRAFT.value}
-    filtered_tasks = [sample_task_dto.to_dict()]
+    filtered_tasks = [_as_read(sample_task_dto.to_dict())]
     mock_backend.list.return_value = Result.ok((filtered_tasks, 1))
 
     # Execute
@@ -356,8 +363,8 @@ async def test_update_task_success(core_service, mock_backend, sample_task_dto):
     updated_dto.priority = Priority.LOW
 
     # update_task calls get() for priority change detection, then update()
-    mock_backend.get.return_value = Result.ok(sample_task_dto.to_dict())
-    mock_backend.update.return_value = Result.ok(updated_dto.to_dict())
+    mock_backend.get.return_value = Result.ok(_as_read(sample_task_dto.to_dict()))
+    mock_backend.update.return_value = Result.ok(_as_read(updated_dto.to_dict()))
 
     # Execute
     result = await core_service.update_task("task:123", intent)
@@ -408,17 +415,19 @@ def _stored_task(
     due_date: date | None,
     status: str = EntityStatus.ACTIVE.value,
     scheduled_date: date | None = None,
-) -> dict[str, Any]:
-    """A prior-state row as ``backend.get`` returns it (dict, not a model)."""
-    return TaskDTO(
-        uid="task:123",
-        user_uid="user_demo",
-        title="Test Task",
-        priority=priority,
-        status=status,
-        due_date=due_date,
-        scheduled_date=scheduled_date,
-    ).to_dict()
+) -> Task:
+    """A prior-state task as ``backend.get`` returns it: the model the mapper reads."""
+    return _as_read(
+        TaskDTO(
+            uid="task:123",
+            user_uid="user_demo",
+            title="Test Task",
+            priority=priority,
+            status=status,
+            due_date=due_date,
+            scheduled_date=scheduled_date,
+        ).to_dict()
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -690,7 +699,7 @@ async def test_update_task_fails_fast_when_the_prior_read_fails(core_service, mo
 async def test_delete_task_success(core_service, mock_backend, sample_task_dto):
     """Test successful task deletion."""
     # Setup - delete_task calls get() first, then delete() with cascade=True
-    mock_backend.get.return_value = Result.ok(sample_task_dto.to_dict())
+    mock_backend.get.return_value = Result.ok(_as_read(sample_task_dto.to_dict()))
     mock_backend.delete.return_value = Result.ok(True)
 
     # Execute
@@ -712,7 +721,7 @@ async def test_delete_task_announces_the_goals_it_contributed_to(mock_backend, s
             published.append(event)
 
     service = TasksCoreService(backend=mock_backend, event_bus=_Bus())
-    mock_backend.get.return_value = Result.ok(sample_task_dto.to_dict())
+    mock_backend.get.return_value = Result.ok(_as_read(sample_task_dto.to_dict()))
     order: list[str] = []
 
     async def _read(uid: str) -> Result[list[str]]:
@@ -746,7 +755,7 @@ async def test_delete_task_of_no_goal_announces_no_contribution_change(
             published.append(event)
 
     service = TasksCoreService(backend=mock_backend, event_bus=_Bus())
-    mock_backend.get.return_value = Result.ok(sample_task_dto.to_dict())
+    mock_backend.get.return_value = Result.ok(_as_read(sample_task_dto.to_dict()))
 
     result = await service.delete_task("task:123")
 
@@ -786,7 +795,7 @@ async def test_create_update_delete_workflow(
     # Update - service uses backend.update()
     updated_dto = TaskDTO.from_dict(sample_task_dto.to_dict())
     updated_dto.title = "Modified Title"
-    mock_backend.update.return_value = Result.ok(updated_dto.to_dict())
+    mock_backend.update.return_value = Result.ok(_as_read(updated_dto.to_dict()))
     update_result = await core_service.update_task(
         task_uid, TaskUpdateIntent(title="Modified Title")
     )
@@ -794,7 +803,7 @@ async def test_create_update_delete_workflow(
     assert update_result.value.title == "Modified Title"
 
     # Delete - service uses backend.get() then backend.delete(cascade=True)
-    mock_backend.get.return_value = Result.ok(sample_task_dto.to_dict())
+    mock_backend.get.return_value = Result.ok(_as_read(sample_task_dto.to_dict()))
     mock_backend.delete.return_value = Result.ok(True)
     delete_result = await core_service.delete_task(task_uid)
     assert delete_result.is_ok

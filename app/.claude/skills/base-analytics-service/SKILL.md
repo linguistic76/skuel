@@ -267,11 +267,6 @@ class on the relationship base needs neither.
 
 ## Helper Methods
 
-### `_to_domain_model(dto_or_dict, dto_class, model_class)`
-
-Returns the domain model from a model (passed through), a DTO (`model_class.from_dto`), or a
-dict (`dto_class(**d)` then `from_dto`).
-
 ### `_publish_event(event)`
 
 `await publish_event(self.event_bus, event, self.logger)`. An analytics service publishes
@@ -280,7 +275,8 @@ job.
 
 ### `_fetch_entity_or_fail(uid)`
 
-`backend.get(uid)` plus the not-found guard: `Result.ok(entity)` or a failed `Result`.
+`backend.get(uid)` plus the not-found guard: `Result.ok(entity)` or a failed `Result`. The
+entity is the backend's model, read by the mapper, so it needs no conversion.
 
 ---
 

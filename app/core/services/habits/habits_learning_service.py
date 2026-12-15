@@ -17,7 +17,6 @@ from core.models.enums import Domain
 from core.models.enums import RecurrencePattern as HabitFrequency
 from core.models.enums.habit_enums import HabitCategory
 from core.models.habit.habit import Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.models.pathways.lp_position import LpPosition
 from core.models.type_hints import EntityUID, UserUID
 from core.ports.domain_protocols import HabitsOperations
@@ -25,7 +24,6 @@ from core.services.base_service import BaseService
 from core.services.habits.habits_domain_config import HABITS_DOMAIN_CONFIG
 from core.services.infrastructure import LearningAlignmentBridge
 from core.services.user import UserContext
-from core.utils.dto_converters import to_domain_model
 from core.utils.result_simplified import Result
 
 
@@ -82,7 +80,7 @@ class HabitsLearningService(BaseService[HabitsOperations, Habit]):
         for habit_uid in user_context.active_habit_uids:
             habit_result = await self.backend.get_habit(habit_uid)
             if habit_result.is_ok:
-                habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+                habit = habit_result.value
 
                 # GRAPH-NATIVE: Check if habit is learning-related
                 # Category or PS link (LP reachable via PS->LP traversal).

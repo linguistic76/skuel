@@ -661,7 +661,7 @@ class TestSearchOperations:
     async def test_get_by_status_filtering(self, service, mock_backend):
         """get_by_status filters by status value."""
         mock_backend.find_by.return_value = Result.ok(
-            [{"uid": "test_001", "title": "Test", "description": "Desc", "status": "active"}]
+            [MockModel(uid="test_001", title="Test", description="Desc", status="active")]
         )
 
         result = await service.get_by_status("active", limit=10)

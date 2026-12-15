@@ -48,9 +48,6 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
             from_uid, to_uid, semantic_type, confidence
         )
     ```
-
-    SKUEL Architecture:
-    - Leverages BaseService._to_domain_model() from
     """
 
     def __init__(
@@ -65,8 +62,8 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
         Initialize semantic relationship helper with service-specific configuration.
 
         Args:
-            service: The relationship service (provides backend, BaseService helpers),
-            dto_class: DTO class for conversion (e.g., HabitDTO),
+            service: The relationship service (provides the backend),
+            dto_class: The domain's DTO class (e.g., HabitDTO); the linker reads none,
             model_class: Domain model class (e.g., Habit),
             domain: Domain enum for categorization (e.g., Domain.HABITS),
             source_tag: Source tag for relationships (e.g., "habits_service_explicit")
@@ -185,8 +182,7 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
         1. Build semantic filter query
         2. Execute query to get entity UIDs
         3. Batch fetch full domain objects
-        4. Convert each DTO → Domain model
-        5. Return list of domain objects
+        4. Return list of domain objects
 
         Generic implementation for all domains via UnifiedRelationshipService.
 
@@ -277,7 +273,7 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
 
     async def _fetch_single_entity(self, uid: str) -> Result[T]:
         """
-        Fetch a single entity and convert to domain model.
+        Fetch a single entity, a not-found answered as an error.
 
         Args:
             uid: Entity UID
@@ -292,9 +288,4 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
         if not entity_result.value:
             return Result.fail(Errors.not_found(resource=self.model_class.__name__, identifier=uid))
 
-        # Convert using BaseService helper
-        entity = self.service._to_domain_model(
-            entity_result.value, self.dto_class, self.model_class
-        )
-
-        return Result.ok(entity)
+        return Result.ok(entity_result.value)

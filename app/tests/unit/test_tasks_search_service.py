@@ -84,8 +84,8 @@ def sample_tasks() -> list[Any]:
                 uid="task:1",
                 user_uid="user_demo",
                 title="Complete Python module",
-                priority=Priority.HIGH.value,
-                status=EntityStatus.ACTIVE.value,
+                priority=Priority.HIGH,
+                status=EntityStatus.ACTIVE,
                 goal_progress_contribution=0.2,
                 created_at=now,
             )
@@ -97,8 +97,8 @@ def sample_tasks() -> list[Any]:
                     uid="task:2",
                     user_uid="user_demo",
                     title="Daily coding practice",
-                    priority=Priority.MEDIUM.value,
-                    status=EntityStatus.SCHEDULED.value,
+                    priority=Priority.MEDIUM,
+                    status=EntityStatus.SCHEDULED,
                     created_at=now,
                 )
             ),
@@ -109,8 +109,8 @@ def sample_tasks() -> list[Any]:
                 uid="task:3",
                 user_uid="user_demo",
                 title="Blocked task - needs prereq",
-                priority=Priority.HIGH.value,
-                status=EntityStatus.DRAFT.value,
+                priority=Priority.HIGH,
+                status=EntityStatus.DRAFT,
                 created_at=now,
             )
         ),
@@ -119,8 +119,8 @@ def sample_tasks() -> list[Any]:
                 uid="task:4",
                 user_uid="user_demo",
                 title="Learning step task",
-                priority=Priority.LOW.value,
-                status=EntityStatus.DRAFT.value,
+                priority=Priority.LOW,
+                status=EntityStatus.DRAFT,
                 knowledge_mastery_check=True,
                 source_path_step_uid="ps:python_fundamentals",
                 created_at=now,
@@ -230,7 +230,7 @@ async def test_get_blocked_by_prerequisites(
 ):
     """Test discovery of tasks blocked by prerequisites."""
     # Setup - return all user tasks (get_user_entities returns tuple)
-    task_data = [t.to_dto().to_dict() for t in sample_tasks]
+    task_data = list(sample_tasks)
     mock_backend.get_user_entities.return_value = Result.ok((task_data, len(task_data)))
 
     # No task has a prerequisite edge: the fixture's count maps are empty
@@ -258,13 +258,13 @@ async def test_get_blocked_tasks_empty(search_service, mock_backend):
             uid="task:simple",
             user_uid="user_demo",
             title="Simple task",
-            priority=Priority.MEDIUM.value,
-            status=EntityStatus.DRAFT.value,
+            priority=Priority.MEDIUM,
+            status=EntityStatus.DRAFT,
             created_at=datetime.now(),
         )
     )
     # get_user_entities returns (entities, total_count) tuple
-    mock_backend.get_user_entities.return_value = Result.ok(([simple_task.to_dto().to_dict()], 1))
+    mock_backend.get_user_entities.return_value = Result.ok(([simple_task], 1))
 
     # No prerequisite edges (the fixture's count maps are empty)
 
@@ -287,7 +287,7 @@ async def test_get_prioritized_success(search_service, mock_backend, sample_task
     from core.models.search.scoring import score_task
 
     # Setup - get_user_entities returns (entities, total_count) tuple
-    task_data = [t.to_dto().to_dict() for t in sample_tasks]
+    task_data = list(sample_tasks)
     mock_backend.get_user_entities.return_value = Result.ok((task_data, len(task_data)))
 
     # Execute
@@ -309,7 +309,7 @@ async def test_get_prioritized_respects_limit(
 ):
     """Test that prioritized tasks respects the limit parameter."""
     # Setup - get_user_entities returns (entities, total_count) tuple
-    task_data = [t.to_dto().to_dict() for t in sample_tasks]
+    task_data = list(sample_tasks)
     mock_backend.get_user_entities.return_value = Result.ok((task_data, len(task_data)))
 
     # Execute with limit 1
@@ -325,7 +325,7 @@ async def test_get_prioritized_scores_with_the_goal_the_edges_name(
     search_service, mock_backend, sample_tasks, user_context
 ):
     """The goal-alignment scorer reads ``contributes_to_goal_uid``, derived from the edges."""
-    task_data = [t.to_dto().to_dict() for t in sample_tasks]
+    task_data = list(sample_tasks)
     mock_backend.get_user_entities.return_value = Result.ok((task_data, len(task_data)))
     mock_backend.get_goal_links_for_tasks.return_value = Result.ok(
         {"task:1": ["goal:someday", "goal:learn_python"]}
@@ -348,14 +348,14 @@ async def test_a_task_contributing_to_an_active_goal_ranks_above_its_twin(
     edge-derived goal can order them, so the enrichment must feed the scorer."""
     now = datetime.now()
     twins = [
-        TaskDTO(
+        Task(
             uid=uid,
             user_uid="user_demo",
             title="Twin",
-            priority=Priority.MEDIUM.value,
-            status=EntityStatus.ACTIVE.value,
+            priority=Priority.MEDIUM,
+            status=EntityStatus.ACTIVE,
             created_at=now,
-        ).to_dict()
+        )
         for uid in ("task:goalless", "task:aligned")
     ]
     mock_backend.get_user_entities.return_value = Result.ok((twins, len(twins)))
@@ -404,7 +404,7 @@ async def test_get_tasks_for_path_step(search_service, mock_backend, sample_task
     """Test retrieval of tasks for a specific path step."""
     # Setup — the backend answers the scoped read
     step_tasks = [t for t in sample_tasks if t.source_path_step_uid == "ps:python_fundamentals"]
-    mock_backend.find_by.return_value = Result.ok([t.to_dto().to_dict() for t in step_tasks])
+    mock_backend.find_by.return_value = Result.ok(step_tasks)
 
     # Execute
     result = await search_service.get_tasks_for_path_step("ps:python_fundamentals", "user.test")
@@ -437,7 +437,7 @@ async def test_multiple_search_criteria(search_service, mock_backend, sample_tas
     assert goal_result.is_ok
 
     # Setup for habit search
-    mock_backend.find_by.return_value = Result.ok([t.to_dto().to_dict() for t in habit_tasks])
+    mock_backend.find_by.return_value = Result.ok(habit_tasks)
     habit_result = await search_service.get_tasks_for_habit("habit:daily_code", "user.test")
     assert habit_result.is_ok
 

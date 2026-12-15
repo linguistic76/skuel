@@ -44,7 +44,7 @@ from core.services.goal_links import enrich_with_goal_links
 from core.services.user import UserContext
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import Errors, Result
 from core.utils.sort_functions import get_result_score
 
 
@@ -133,7 +133,7 @@ class EventsSearchService(BaseService["EventsOperations", Event]):
         if result.is_error:
             return result
 
-        all_events = self._to_domain_models(result.value, EventDTO, Event)
+        all_events = result.value
 
         active_events = [
             e
@@ -249,7 +249,9 @@ class EventsSearchService(BaseService["EventsOperations", Event]):
         if event_result.is_error:
             return Result.fail(event_result)
 
-        event = self._to_domain_model(event_result.value, EventDTO, Event)
+        event = event_result.value
+        if event is None:
+            return Result.fail(Errors.not_found("Event", event_uid))
 
         if not event.event_date:
             return Result.ok([])  # No date = no conflicts

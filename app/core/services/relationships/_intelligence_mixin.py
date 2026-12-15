@@ -12,8 +12,7 @@ Provides:
     get_cross_domain_context_typed: Typed cross-domain context with path-aware entities
 
 Requires on concrete class:
-    config, backend, logger, graph_intel, semantic_helper,
-    _domain, _context_to_domain_model
+    config, backend, logger, graph_intel, semantic_helper, _domain
     (set by UnifiedRelationshipService.__init__)
 """
 
@@ -139,7 +138,6 @@ class IntelligenceMixin[Ops: BackendOperations]:
         graph_intel: GraphIntelligenceService (optional)
         semantic_helper: SemanticRelationshipLinker (optional)
         _domain: Domain value
-        _context_to_domain_model: Conversion method
     """
 
     # Provided by UnifiedRelationshipService.__init__ — declared for mypy
@@ -151,10 +149,6 @@ class IntelligenceMixin[Ops: BackendOperations]:
     # DTO, and every factory builds the shell as UnifiedRelationshipService[Any, Any, Any].
     semantic_helper: SemanticRelationshipLinker[Any, Any] | None
     _domain: Domain
-
-    def _context_to_domain_model(self, data: Any) -> Any:
-        """Provided by shell — converts raw data to domain model."""
-        ...
 
     # =========================================================================
     # CROSS-DOMAIN CONTEXT
@@ -326,7 +320,7 @@ class IntelligenceMixin[Ops: BackendOperations]:
         if not entity_result.value:
             return Result.fail(Errors.not_found(self.config.entity_label, uid))
 
-        entity = self._context_to_domain_model(entity_result.value)
+        entity = entity_result.value
 
         # Get QueryIntent from config or parameter
         query_intent = (

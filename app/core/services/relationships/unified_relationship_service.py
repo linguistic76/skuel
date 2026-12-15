@@ -197,24 +197,6 @@ class UnifiedRelationshipService[
         return self.config.model_class
 
     # =========================================================================
-    # ENTITY CONVERSION
-    # =========================================================================
-
-    def _context_to_domain_model(self, data: dict | DtoType | Model) -> Model:
-        """Convert raw data to domain model for context queries."""
-        # Guard: ensure classes are configured (always true for properly configured service)
-        if self._model_class is None or self._dto_class is None:
-            raise ValueError(f"{self.service_name} requires _model_class and _dto_class")
-
-        if isinstance(data, self._model_class):
-            return data
-        if isinstance(data, self._dto_class):
-            return self._model_class.from_dto(data)
-        # dict case - convert via DTO
-        dto = self._dto_class(**data) if isinstance(data, dict) else data
-        return self._model_class.from_dto(dto)
-
-    # =========================================================================
     # GENERIC RELATIONSHIP QUERIES
     # =========================================================================
 
@@ -885,7 +867,7 @@ class UnifiedRelationshipService[
         blocked = []
 
         for entity in entities:
-            entity_model = self._context_to_domain_model(entity)
+            entity_model = entity
 
             if self._is_completed(entity_model, context):
                 continue

@@ -30,7 +30,6 @@ from core.services.user.rich_context import (
     get_model_from_rich_context,
     rich_graph_uids,
 )
-from core.utils.dto_converters import to_domain_model
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
 from core.utils.timestamp_helpers import as_stored_clock, day_of, local_day_bounds, today_in
@@ -185,7 +184,7 @@ class HabitsProgressService:
             habit_result = await self.backend.get_habit(habit_uid)
             if habit_result.is_error:
                 return Result.fail(habit_result)
-            habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+            habit = habit_result.value
 
         if context_hit:
             self.logger.debug(f"Context-first HIT: habit {habit_uid} from rich context")
@@ -268,7 +267,7 @@ class HabitsProgressService:
         # Context invalidation happens via HabitCompleted/HabitStreakBroken/HabitStreakMilestone events (event-driven architecture)
         # Event handlers in bootstrap will call user_service.invalidate_context()
 
-        completed_habit = to_domain_model(update_result.value, HabitDTO, Habit)
+        completed_habit = update_result.value
 
         # PUBLISH EVENTS
 
@@ -343,7 +342,7 @@ class HabitsProgressService:
                 habit_result = await self.backend.get_habit(habit_uid)
                 if habit_result.is_ok:
                     context_misses += 1
-                    habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+                    habit = habit_result.value
                     at_risk.append(habit)
 
         if context_hits > 0 or context_misses > 0:
@@ -375,7 +374,7 @@ class HabitsProgressService:
             habit_result = await self.backend.get_habit(habit_uid)
             if habit_result.is_error:
                 return Result.fail(habit_result)
-            habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+            habit = habit_result.value
             self.logger.debug(f"Context-first MISS: habit {habit_uid} queried for analysis")
         else:
             self.logger.debug(
@@ -517,7 +516,7 @@ class HabitsProgressService:
         for habit_uid in user_context.keystone_habits:
             habit_result = await self.backend.get_habit(habit_uid)
             if habit_result.is_ok:
-                habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+                habit = habit_result.value
                 keystone_habits.append(habit)
 
         return Result.ok(keystone_habits)
@@ -534,7 +533,7 @@ class HabitsProgressService:
             if habit_uid not in user_context.keystone_habits:
                 habit_result = await self.backend.get_habit(habit_uid)
                 if habit_result.is_ok:
-                    habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+                    habit = habit_result.value
 
                     # GRAPH-NATIVE: Fetch relationships to check impact
                     rels = await HabitRelationships.fetch(habit_uid, self.relationships)

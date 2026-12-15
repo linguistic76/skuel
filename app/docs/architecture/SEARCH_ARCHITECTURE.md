@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-12-14
+updated: 2026-12-15
 status: current
 category: architecture
 tags:
@@ -1540,7 +1540,6 @@ Modelled on `GoalsSearchService.get_prioritized` (`core/services/goals/goals_sea
 ```python
 from core.models.enums import EntityStatus
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.search.scoring import score_goal
 from core.services.base_service import BaseService
 from core.services.user import UserContext
@@ -1567,7 +1566,7 @@ class GoalsSearchService(BaseService["GoalsOperations", Goal]):
         if result.is_error:
             return Result.fail(result)
 
-        goals = self._to_domain_models(result.value, GoalDTO, Goal)
+        goals = result.value
         scored = [(goal, score_goal(goal, user_context).total) for goal in goals]
         scored.sort(key=get_result_score, reverse=True)
         return Result.ok([goal for goal, _ in scored[:limit]])

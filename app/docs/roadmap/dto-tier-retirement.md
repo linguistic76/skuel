@@ -1,7 +1,7 @@
 ---
 title: "DTO Tier Retirement — Plan & Ledger"
 updated: 2026-12-15
-status: "active — ruled 2026-12-15; stage 0 (ADR-092 and this ledger) done; stage 1 is next; one fresh context per stage"
+status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger) and 1 (the no-op deletions) done; stage 2 is next; one fresh context per stage"
 registered: 2026-12-15
 ruled: 2026-12-15
 ---
@@ -32,7 +32,8 @@ before relying on one ([§ How to re-run the probes](#how-to-re-run-the-probes))
 ## The finding
 
 The direction holds, and re-measuring made the case stronger. Of 97 places where a service
-converts backend data through a DTO, 69 are handed a finished model and do nothing. The other 27
+converts backend data through a DTO, 69 are handed what the mapper built. 66 of them do nothing;
+the other 3 stood between a missing uid, read as `None`, and the next line. The other 27
 are fed by about 30 backend reads that return a node's property map, plus the rich context. No
 probe found a call site that behaved differently from its classification.
 
@@ -54,8 +55,8 @@ it in.
 | # | Stage | What goes | Behaviour change | Size | Status |
 |---|---|---|---|---|---|
 | 0 | **The decision.** ADR-092 supersedes ADR-035; this plan and ledger | nothing in code | none | docs only | ✅ #1835 |
-| 1 | **Delete the no-op conversions.** The 69 call sites, and the two extra converter copies. The one site handed a DTO (`user/user_context_service.py:555`) calls `Task.from_dto` directly until stage 5 removes the generator's DTOs. Then narrow the remaining converter to accept a property map only, so mypy refuses a model from here on | 69 calls, 2 methods | none in production; 12 unit test files whose fakes return dicts start returning models, as the backend does, and the converter's own tests drop the model and DTO cases | about 30 source files, 12 test files | next |
-| 2 | **The shared reads return models.** The twelve `*_raw` reads in the search, temporal and hierarchy adapter mixins build models in the adapter; their ports and the three service mixins follow; `_raw` leaves their names | 15 conversions (the fifteenth is `habits_search_service.py:525`, also fed by `active_raw`) | yes: see [§ What changes when a read moves](#what-changes-when-a-read-moves) | 4 adapter mixins, 1 port file, 3 service mixins | open |
+| 1 | **Delete the no-op conversions.** The 69 call sites, and the two extra converter copies. The one site handed a DTO (`user/user_context_service.py:555`) calls `Task.from_dto` directly until stage 5 removes the generator's DTOs. Then narrow the remaining converter to accept a property map only, so mypy refuses a model from here on | 69 calls, 2 methods (and the copy's 2 callers) | at 66 sites none. Three staged methods with no door (`track_choice_learning_outcomes`, `get_conflicting`, `miss_habit_event`) answer a uid that does not exist as not-found, where the converter raised (ruled by Mike). In tests: the 12 unit test files whose fakes returned dicts return models, as the backend does, and the converter's own tests drop the model and DTO cases ([§ Stage 1's census](#stage-1s-census)) | 39 source files, 20 test files | ✅ #1837 |
+| 2 | **The shared reads return models.** The twelve `*_raw` reads in the search, temporal and hierarchy adapter mixins build models in the adapter; their ports and the three service mixins follow; `_raw` leaves their names | 15 conversions (the fifteenth is `habits_search_service.py:525`, also fed by `active_raw`) | yes: see [§ What changes when a read moves](#what-changes-when-a-read-moves) | 4 adapter mixins, 1 port file, 3 service mixins | next |
 | 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, the Askesis step read, and the PathStep backend's `get_cited_resources` with both its consumers (Askesis and `PsService.get_cited_resources`). `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 6 direct `from_dict` sites | yes, same kind | about 8 backends, 9 services | open |
 | 4 | **The rich context holds models.** `UserContextQueryExecutor` builds each `entities_rich` entity as its model; readers move from `entity["x"]` to `entity.x`. The `ku` list is built in Python and can hold a uid-only item, which the stage settles first (see Constraints) | the last conversion | readers see enums and dates, not strings | about 24 files | open |
 | 5 | **Builders build models.** The two generators and three `create_event` sites build `Task` / `Event`; the six orchestration handlers answer models | 19 DTO constructions, 3 `to_dto()`, the `Task.from_dto` stage 1 left at the DTO-fed site | response JSON for six routes with no UI caller | 6 source files, 5 test files | open |
@@ -66,7 +67,8 @@ it in.
 
 ### Why stage 1 comes first
 
-The 69 deletions change no behaviour, and mypy proves 53 of them today. Doing them first cuts the
+66 of the 69 deletions change no behaviour, and mypy proves 53 of the 69 today; the other 3 answer
+a missing uid as not-found ([§ Stage 1's census](#stage-1s-census)). Doing them first cuts the
 worklist from 97 to 28 before any read changes, and it isolates the test-fake rewrite in a pull
 request where a failure can only mean a fake was wrong. It also means no later stage starts with a
 converter call that is known to do nothing.
@@ -189,7 +191,7 @@ declaration of it, so no caller is owed.
 | | First estimate (`80e53d7c9`) | Measured (`83c5ed722`) |
 |---|---|---|
 | Converter call sites | about 103 | **97** (census by AST) |
-| Handed a finished model (no-op) | 53 proven, about 50 unknown | **69**: 53 by mypy, 16 by reading the source |
+| Handed a finished model (no-op) | 53 proven, about 50 unknown | **69**: 53 by mypy, 16 by reading the source; 3 of them a model or `None` ([§ Stage 1's census](#stage-1s-census)) |
 | Handed a property map | 6 seen live | **27** (12 by mypy, 15 by reading), 15 of them seen live |
 | Handed a DTO | 0 seen | **1** (`user/user_context_service.py:555`, fed by the task generator) |
 | Live probe coverage | GET routes, 11 seeds, 630 events | **whole integration tier**: 5,556 tests, 4,474 converter events, POST flows included |
@@ -207,14 +209,17 @@ Unchanged between the two: 32 `*_dto.py` files, 4,222 lines; six direct `XDTO.fr
 
 Two limits. 47 of the 97 call sites are reached by no integration test (all six in
 `habits/habits_planning_service.py`, for example). For the 35 no-op sites among them (32 proven by
-mypy) that does not matter. For the 12 property-map sites it does (see Constraints).
+mypy) that does not matter; two of the 35 are among the three that read `None` for a missing uid,
+and each of the three has a unit test for that path. For the 12 property-map sites it does (see
+Constraints).
 
 ### The backend already returns models
 
 `_CrudMixin` builds every entity with `from_neo4j_node(record["n"], self.entity_class)`
 (`adapters/persistence/neo4j/_crud_mixin.py`; 45 `from_neo4j_node(` calls across `adapters/`).
-Services then call `self._to_domain_model(x, TaskDTO, Task)`, whose first branch is
-`if isinstance(data, model_class): return data` (`core/utils/dto_converters.py`).
+Until stage 1, services then called `self._to_domain_model(x, TaskDTO, Task)`, whose first branch
+was `if isinstance(data, model_class): return data` (`core/utils/dto_converters.py`). Stage 1
+deleted those calls and the branch.
 
 ### Where a service still receives a node's property map
 
@@ -297,8 +302,23 @@ lacks):
   `from_dto` / `to_dto` members of `DomainModelProtocol`
   (`core/models/protocols/domain_model_protocol.py`); the DTO half of
   `core/models/entity_type_declaration.py` and `enum_field_registry.py`.
-- Twelve modules import `to_domain_model` directly (goals, habits, events sub-services, the two
-  generators, `rich_context.py`, `user_context_service.py`).
+- Two modules import `to_domain_model` directly since stage 1: `conversion_helpers_mixin.py` and
+  `rich_context.py` (twelve before it).
+- Read by nothing since stage 1, and left for this stage: `LearningAlignmentBridge.service` and
+  `.dto_class`; `UnifiedRelationshipService._dto_class` and `._model_class`;
+  `SemanticRelationshipLinker.dto_class`. `SearchOperationsMixin`'s `get_by_status`,
+  `get_all_for_user` and `get_by_category` still call `_ensure_configured_for_search()`, which
+  fails a service with no `dto_class` or `model_class`, though none of the three reads either now.
+- `DomainModelClassProtocol` (`core/models/protocols/domain_model_protocol.py`): exported, used
+  by nothing, and its docstring names a `BaseService._to_domain_model` that does not exist.
+- Docs that name the converter or the mixin's two methods and are true until this stage deletes
+  them (stage 9's sweep follows the three-tier doc's citers, which misses some of these):
+  `core/services/mixins/README.md`, `docs/architecture/SERVICE_TOPOLOGY.md`,
+  `docs/patterns/SERVICE_CONSOLIDATION_PATTERNS.md`, `docs/patterns/protocol_architecture.md`,
+  `docs/patterns/three_tier_type_system.md`, and the `python` and `neo4j-cypher-patterns` skills.
+  `docs/technical_debt/MYPY_BACKEND_LIMITATIONS.md` is wrong already: its § 3 example has a
+  backend `get` call `_to_domain_model`, which no backend does (they read with `from_neo4j_node`,
+  typed `-> T`), and its error counts were measured before mypy reached 0.
 
 ### Tests
 
@@ -335,13 +355,62 @@ lacks):
 - Size on the day: 53 files cite `three_tier_type_system.md` (25 of them `.py`), 37 code files say
   "three-tier" or "Tier 2", and three skills cite the doc.
 
+### Stage 1's census
+
+Measured on `main` at `096d7c51c`, and corrections to the figures above.
+
+- **Call sites.** The AST census found 102 converter calls in `core/`: the 97 service sites, 3
+  calls inside the converter and the mixin, and 2 that A2 did not list, the callers of
+  `UnifiedRelationshipService._context_to_domain_model` (`relationships/_intelligence_mixin.py:329`,
+  `relationships/unified_relationship_service.py:888`). Both were handed the backend's model
+  (`backend.list` / `backend.get`) and went with the copy. None were in `adapters/`, `ui/`,
+  `services_bootstrap/` or `scripts/`. After the stage: 30, the 27 property-map sites and the 3
+  internal calls.
+- **Which copy each site reached.** By method resolution, the `BaseAnalyticsService` copy served
+  exactly the six `analysis["entity"]` sites (goals `_analytics_mixin.py`, habits
+  `_behavioral_signals_mixin.py`), the relationship copy its two callers, and the mixin every other
+  site. The relationship copy's `ValueError` for a missing class could not be reached:
+  `DomainRelationshipConfig` requires both classes and every registry entry sets them.
+- **The static probe** reproduced 66 errors: 53 model sites, 12 property-map sites and the
+  mixin's protocol pin (`conversion_helpers_mixin.py:135`). `semantic_relationship_linker.py`
+  reports at line 297 (A2's 296 is where the call starts).
+- **Test fakes.** The twelve A4 files held. Two more test files were wrong in ways A4 could not
+  see. `test_hierarchy_read_mixin.py` handed the three `*_raw` hierarchy reads finished models
+  where the backend hands property maps (the converter's model branch passed them). And five
+  files built fixtures through `from_dto` with enum values as plain strings
+  (`Task.from_dto(TaskDTO(priority=Priority.HIGH.value, ...))`), a model no read builds; the dict
+  round trip in the fake had turned them back into enums. Each now holds the enum, as the DTO's
+  own annotation says. No assertion changed outside the converter's own tests.
+- **Three of the 69 were handed a model or `None`.** `choices/choices_learning_service.py:262`
+  (`track_choice_learning_outcomes`), `events/events_search_service.py:252` (`get_conflicting`) and
+  `events/events_habit_integration_service.py:413` (`miss_habit_event`) read `backend.get`, which
+  answers `Ok(None)` for a uid that does not exist (`adapters/persistence/neo4j/_crud_mixin.py:343`).
+  There the converter refused `None` with a `TypeError`: it reached the caller of the two
+  undecorated methods, and `get_conflicting`'s `@with_error_handling` answered it as a database
+  failure. Mike ruled the answer: each now returns `Errors.not_found` for a missing entity. The
+  three are staged with no door (`get_conflicting` and `miss_habit_event` are in `PLANNED_METHODS`;
+  `track_choice_learning_outcomes` is called only through the `ChoicesService` delegation). In
+  `miss_habit_event` the `None` is the re-read after the guarded write, which fails on a missing
+  uid itself, so it is reached only when the event is deleted between the two statements. A unit
+  test for each `None` path fails on the pre-guard code (two `TypeError`s, one database-category
+  failure) and passes with the guard. No other site among the 69 has the converter standing
+  between an `Optional` and the next line: every other single-entity feed is `get_or_fail`, a
+  guarded `get`, `update` / `create` (both fail on a missing uid), a guarded write's entity, or a
+  list.
+- **The grep for test callers** (`to_domain_model\|dto_from_dict`) also matches three files that
+  call `dto_from_dict` and no converter (`test_search_visibility_scoping.py`,
+  `test_ku_three_tier.py`, `test_dto_from_dict_embedding_filter.py`).
+
 ## How to re-run the probes
 
-- **Static:** in `core/utils/dto_converters.py` change `data: object` to
-  `data: dict[str, object] | DTOProtocol` (and the list twin); in
-  `core/services/mixins/conversion_helpers_mixin.py` change `data: Any` the same way; run
-  `uv run mypy core adapters`; restore both files. Each `Argument 1` error is a call site passing
-  a built model. Parse the result to `(site, argument type)`.
+- **Static:** since stage 1 the converter, the mixin's two methods and `ConversionOperations` take
+  `Neo4jProperties` (a list: `Sequence[Neo4jProperties]`), so `uv run mypy .` refuses a model or a
+  DTO handed to one. Before stage 1 the probe narrowed them by hand: in
+  `core/utils/dto_converters.py` change `data: object` to `data: dict[str, object] | DTOProtocol`
+  (and the list twin), the mixin's `data: Any` the same way, run `uv run mypy core adapters`, and
+  restore both files; each `Argument 1` error was a call site passing a built model. `mypy .`
+  checks `tests/` with `arg-type` off, so a test passing a model is not refused (a list of models
+  is, as `list-item`).
 - **Live:** a pytest plugin (`-p`, on `PYTHONPATH`) that wraps the three converters,
   `dto_from_dict`, `EntityDTO.__post_init__` and `Entity._from_dto`, and records branch, calling
   line and test. It edits no source file. Over `tests/integration/` it took 35 minutes; over
@@ -390,7 +459,7 @@ Paths are under `core/services/`. Line numbers are as of `83c5ed722`.
 | `user/user_context_service.py:555` `create_tasks_from_goal_context` | the task generator (a `TaskDTO`) | read | 14 |
 | `user_entry/user_entry_service.py:692` `list_exercise_entries` | `get_exercise_entries_for_user` | mypy | **never reached** |
 
-### A2. The 69 call sites handed a finished model (stage 1 deletes these)
+### A2. The 69 call sites handed a finished model (deleted in stage 1)
 
 | File | Lines (proof: m = mypy, r = read) | Reached live |
 |---|---|---|

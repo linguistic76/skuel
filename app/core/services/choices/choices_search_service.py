@@ -114,7 +114,7 @@ class ChoicesSearchService(BaseService["ChoicesOperations", Choice]):
         if result.is_error:
             return result
 
-        all_choices = self._to_domain_models(result.value, ChoiceDTO, Choice)
+        all_choices = result.value
 
         pending_choices = [
             c

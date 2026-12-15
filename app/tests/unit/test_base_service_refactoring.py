@@ -366,24 +366,8 @@ class TestDTOConverters:
         assert model.title == "Test"
         assert model.count == 42
 
-    def test_to_domain_model_from_dto(self):
-        """to_domain_model converts DTO to domain model."""
-        dto = MockDTO(uid="test_2", title="Test DTO", count=99)
-        model = to_domain_model(dto, MockDTO, MockDomainModel)
-
-        assert isinstance(model, MockDomainModel)
-        assert model.uid == "test_2"
-        assert model.title == "Test DTO"
-        assert model.count == 99
-
-    def test_to_domain_model_returns_a_domain_model_as_it_is(self):
-        """to_domain_model returns a domain model as the same object."""
-        model = MockDomainModel(uid="test_3", title="Test Model", count=77)
-
-        assert to_domain_model(model, MockDTO, MockDomainModel) is model
-
-    def test_to_domain_model_refuses_an_object_that_is_no_model_dto_or_dict(self):
-        """to_domain_model reads no attributes off an unknown object."""
+    def test_to_domain_model_refuses_an_object_that_is_not_a_dict(self):
+        """to_domain_model reads no attributes off an object that is not a dict."""
 
         class ObjectWithDict:
             def __init__(self):

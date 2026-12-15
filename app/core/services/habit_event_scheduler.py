@@ -18,11 +18,9 @@ from core.models.enums.habit_enums import HabitCategory
 from core.models.event.event import Event
 from core.models.event.event_dto import EventDTO
 from core.models.habit.habit import Habit as Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.models.type_hints import EntityUID, UserUID
 
 # Import protocol interfaces
-from core.utils.dto_converters import to_domain_model
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
 from core.utils.timestamp_helpers import day_of, today_in
@@ -179,7 +177,7 @@ class HabitEventScheduler:
         if habit_result.is_error:
             return Result.fail(habit_result)
 
-        habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+        habit = habit_result.value
 
         # Check if habit is active (is_active is a bool field on Entity)
         if not habit.is_active:
@@ -299,7 +297,7 @@ class HabitEventScheduler:
             if habit_result.is_error:
                 continue
 
-            habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+            habit = habit_result.value
 
             # Create urgent maintenance event
             start_time = self._get_optimal_time(user_context)
@@ -394,7 +392,7 @@ class HabitEventScheduler:
             if habit_result.is_error:
                 continue
 
-            habit = to_domain_model(habit_result.value, HabitDTO, Habit)
+            habit = habit_result.value
 
             # Create event for this habit
             duration = habit.duration_minutes or self.config.default_duration_minutes
