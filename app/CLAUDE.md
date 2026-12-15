@@ -7,6 +7,20 @@ Quick-reference for working in this codebase: terse givens, each pointing (`**Se
 - We use uv for package management and for running files.
 - **Preferred document format: Markdown (`.md`).** Downloadable content (exercises, worksheets, reports) is served as `.md` so users can open, edit, and respond in any text editor or Obsidian. PDF is reserved for finance (invoices). Never introduce a new binary document format when `.md` will do.
 
+### SKUEL Values
+
+**Core Principle:** "SKUEL is made possible by the technologies it is built on — support them and stay out of their way"
+
+Values reflect SKUEL's character and rank above every principle below: when a principle and a value disagree, the value decides. They are applied pragmatically, not idealistically — SKUEL has to work, and the values direct how each change is made.
+
+- **The technologies:** FastHTML, HTMX, Alpine.js, HTML, Tailwind CSS, Neo4j, Python. What SKUEL can do is their work, not the result of ingenuity in SKUEL's own engineering.
+- **The values:** humility; listen to the library (its documentation and conventions direct how SKUEL is developed); stay out of the way; support them working together; no undue complexity (no abstraction that is not necessary); open source.
+- **Before adding something, ask:** does the library already do this; is this how it is meant to be used, by its own documentation; does this stand between a developer and the library; would the code be clearer without it.
+- **Held by reading, asking and removing:** a change to how SKUEL uses a technology starts from that technology's documentation; a change that adds an abstraction, a layer or a new kind of thing answers the four questions where it is proposed; code that sits over a core technology states, where it is defined, what the library does not do that it does, and is removed when it cannot; a change that leaves SKUEL smaller and still working counts as much as one that adds; a new lint rule, test or census is machinery too and is asked the same four questions.
+- **How each technology is meant to be used** is on the page, quoted from its own documentation with what that asks of SKUEL.
+
+**See:** `/docs/design-principles/VALUES.md`
+
 ### Code Responsibility Philosophy
 
 **If you see a problem, fix it.** Don't look the other way. Take responsibility to make the code better.
@@ -728,7 +742,9 @@ Use `# GRAPH-NATIVE:` prefix for comments about relationship data stored as Neo4
 
 ### Skills & Documentation Cross-Reference
 
-**Core Principle:** "Local curated docs first, external lookup only when missing"
+**Core Principle:** "The library's own documentation says how it is meant to be used; local docs and skills say how SKUEL uses it"
+
+A change to how SKUEL uses a core technology starts from that technology's documentation (SKUEL Values). Work that follows an established SKUEL pattern starts from the local docs and skills. When the two disagree, the library's documentation decides how the technology is meant to be used: correct the local text, or record there why SKUEL differs.
 
 See [CROSS_REFERENCE_INDEX.md](/docs/CROSS_REFERENCE_INDEX.md) for the complete skill-to-documentation mapping.
 
