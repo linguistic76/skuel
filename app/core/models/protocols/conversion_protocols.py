@@ -35,7 +35,7 @@ class DTOConvertible(Protocol):
 
     Usage:
         # Type-safe generic conversion
-        def to_domain_model[D: DTOConvertible, M: DomainModelConvertible](
+        def convert[D: DTOConvertible, M: DomainModelConvertible](
             data: dict[str, Any],
             dto_class: type[D],
             model_class: type[M]

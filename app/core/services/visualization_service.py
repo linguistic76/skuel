@@ -397,10 +397,9 @@ class VisualizationService:
         # float() either raises or yields a float, and a float is finite, ±inf or nan, so
         # "converts and is finite" admits exactly the values round() cannot fail on.
         # Goal.calculate_progress() narrows through the same predicate and answers None
-        # with 0.0; here there is a Result channel, so None is reported instead. None from
-        # an absent property does not arrive by this route (_CrudMixin.get returns a node
-        # property map, which omits unset keys, so the DTO default 0.0 wins) — it is
-        # handled because to_domain_model passes a present-but-None through unchanged.
+        # with 0.0; here there is a Result channel, so None is reported instead. None does
+        # not arrive by this route: the persistence mapper reads an absent or null
+        # progress_percentage as the field's default, 0.0.
         raw_progress = goal.progress_percentage
         percent = 0.0 if raw_progress is None else finite_float(raw_progress)
         if percent is None:

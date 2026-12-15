@@ -473,7 +473,7 @@ await self.backend.update(uid, {
 # READ: from_neo4j_node() auto-deserializes using type hints
 entity = from_neo4j_node(record["n"], Task)  # JSON strings → dicts/lists based on type hints
 
-# READ through a DTO (to_domain_model / {Domain}DTO.from_dict): a field named in
+# READ through a DTO ({Domain}DTO.from_dict): a field named in
 # dto_from_dict's dict_fields is decoded by ensure_dict_field (JSON object → dict;
 # text that is not one raises), and one named in list_fields by ensure_list_field
 # (JSON list → list; a node holds a list of records as one JSON string).

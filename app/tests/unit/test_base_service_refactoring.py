@@ -12,21 +12,16 @@ Tests all utilities extracted from base_service.py to ensure:
 Extracted modules tested:
 - core.utils.decorators (with_error_handling, requires_graph_intelligence)
 - core.utils.validation_helpers (4 validators)
-- core.utils.dto_converters (3 converters)
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
-import pytest
-
 # Test extracted utilities
 from core.utils.decorators import requires_graph_intelligence, with_error_handling
-from core.utils.dto_converters import to_domain_model
 from core.utils.result_simplified import Result
 from core.utils.validation_helpers import (
     validate_date_range,
@@ -46,35 +41,6 @@ class MockStatus(StrEnum):
     ACTIVE = "active"
     PENDING = "pending"
     COMPLETED = "completed"
-
-
-@dataclass
-class MockDTO:
-    """Mock DTO for converter tests."""
-
-    uid: str
-    title: str
-    count: int
-
-    @classmethod
-    def from_dict(cls, data: dict) -> MockDTO:
-        return cls(uid=data["uid"], title=data["title"], count=data["count"])
-
-
-@dataclass(frozen=True)
-class MockDomainModel:
-    """Mock domain model for converter tests."""
-
-    uid: str
-    title: str
-    count: int
-
-    @classmethod
-    def from_dto(cls, dto: MockDTO) -> MockDomainModel:
-        return cls(uid=dto.uid, title=dto.title, count=dto.count)
-
-    def to_dto(self) -> MockDTO:
-        return MockDTO(uid=self.uid, title=self.title, count=self.count)
 
 
 class MockServiceWithLogger:
@@ -349,37 +315,6 @@ class TestValidationHelpers:
 
 
 # ============================================================================
-# TESTS: core.utils.dto_converters
-# ============================================================================
-
-
-class TestDTOConverters:
-    """Test DTO conversion utilities extracted from base_service.py."""
-
-    def test_to_domain_model_from_dict(self):
-        """to_domain_model converts dict to domain model."""
-        data = {"uid": "test_1", "title": "Test", "count": 42}
-        model = to_domain_model(data, MockDTO, MockDomainModel)
-
-        assert isinstance(model, MockDomainModel)
-        assert model.uid == "test_1"
-        assert model.title == "Test"
-        assert model.count == 42
-
-    def test_to_domain_model_refuses_an_object_that_is_not_a_dict(self):
-        """to_domain_model reads no attributes off an object that is not a dict."""
-
-        class ObjectWithDict:
-            def __init__(self):
-                self.uid = "test_3"
-                self.title = "Test Object"
-                self.count = 77
-
-        with pytest.raises(TypeError, match="not ObjectWithDict"):
-            to_domain_model(ObjectWithDict(), MockDTO, MockDomainModel)
-
-
-# ============================================================================
 # TESTS: Backward Compatibility (BaseService integration)
 # ============================================================================
 
@@ -396,7 +331,6 @@ class TestBackwardCompatibility:
         assert validate_positive is not None
         assert validate_enum is not None
         assert validate_date_range is not None
-        assert to_domain_model is not None
 
     def test_base_service_imports_do_not_fail(self):
         """BaseService can import all extracted utilities."""
@@ -413,7 +347,6 @@ class TestBackwardCompatibility:
         files = [
             "/home/mike/skuel/app/core/utils/decorators.py",
             "/home/mike/skuel/app/core/utils/validation_helpers.py",
-            "/home/mike/skuel/app/core/utils/dto_converters.py",
             # graph.py was removed - only compile existing files
         ]
 
@@ -462,18 +395,3 @@ class TestIntegration:
         # Invalid input
         result = process_with_validation(service, None, "name")
         assert result.is_error
-
-    def test_converter_with_validator_pipeline(self):
-        """Converters work with validators in a data pipeline."""
-        # Validate input
-        count_result = validate_positive(42, "count")
-        assert count_result.is_ok
-
-        # Convert to domain model
-        data = {"uid": "test", "title": "Test", "count": int(count_result.value)}
-        model = to_domain_model(data, MockDTO, MockDomainModel)
-
-        # Convert back to DTO
-        dto = model.to_dto()
-
-        assert dto.count == 42

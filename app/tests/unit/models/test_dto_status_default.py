@@ -4,7 +4,7 @@
 given; the DTO follows the same rule. A node stored with no ``status`` (a Ku or Resource
 the content-vault sync writes from a file that authors none) therefore reads one status whichever way it
 is read: through the mapper (``from_neo4j_node``) or through ``DTO.from_dict`` →
-``from_dto`` (``to_domain_model``, the Askesis bundle, the sharing lists).
+``from_dto``.
 
 The census covers every leaf DTO under ``core/models`` — one per ``EntityType`` — so
 a new DTO is held without being listed here. The default is a status the type
@@ -31,7 +31,6 @@ from core.models.habit.habit_dto import HabitDTO
 from core.models.principle.principle_dto import PrincipleDTO
 from core.models.task.task_dto import TaskDTO
 from core.models.type_hints import UserUID
-from core.utils.dto_converters import to_domain_model
 
 _MODELS = Path(__file__).resolve().parents[3] / "core" / "models"
 
@@ -107,7 +106,7 @@ def test_the_mapper_and_the_dto_path_read_one_status(entity_type: EntityType) ->
     stored = _stored_without_status(entity_type)
 
     via_mapper = from_neo4j_node(dict(stored), model)
-    via_dto = to_domain_model(dict(stored), dto_class, model)
+    via_dto = model.from_dto(dto_class.from_dict(dict(stored)))
 
     assert via_dto.status is via_mapper.status is entity_type.default_status()
 
