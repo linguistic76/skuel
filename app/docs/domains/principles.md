@@ -1,7 +1,7 @@
 ---
 title: Principles Domain
 created: 2025-12-04
-updated: 2026-11-29
+updated: 2026-12-15
 status: current
 category: domains
 tags: [principles, activity-domain, domain, reflections, planning]
@@ -258,6 +258,8 @@ class PrinciplesIntelligenceService(
 - High priority but underengaged
 
 Returns `list[ContextualPrinciple]` sorted by attention urgency.
+
+This method, `get_contextual_principles_for_user()` and `get_principle_practice_opportunities_for_user()` pass over a principle the rich context could not read (named in `UserContext.unread_rich_nodes`), never standing in an "Unknown" principle for it.
 
 ### get_contextual_principles_for_user()
 
