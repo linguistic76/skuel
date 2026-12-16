@@ -11,10 +11,7 @@ The census names a node whatever its stored uid holds, a list included.
 
 import pytest
 
-from adapters.persistence.neo4j.stored_value_census_backend import (
-    StoredValueCensusBackend,
-    mapper_readers,
-)
+from adapters.persistence.neo4j.stored_value_census_backend import mapper_readers
 from core.infrastructure.monitoring import stored_value_check
 from core.infrastructure.monitoring.stored_value_check import (
     UnreadableStoredValues,
@@ -22,7 +19,6 @@ from core.infrastructure.monitoring.stored_value_check import (
 )
 from core.models.auth.session import Session
 from core.models.enums.neo_labels import NeoLabel
-from core.models.task.task import Task
 from core.models.user.user import User
 from core.utils.result_simplified import Result
 from tests.helpers.production_backends import build_production_backends
@@ -87,10 +83,10 @@ class OneRowExecutor:
 
 async def test_the_census_names_a_node_whose_uid_is_a_list() -> None:
     stored = {"uid": ["task_a", "task_b"], "title": "Probe", "entity_type": "task", "user_uid": "u"}
-    census = StoredValueCensusBackend(
-        OneRowExecutor([{"labels": ["Entity", "Task"], "n": stored, "embedded": False}]),
-        readers=((NeoLabel.TASK, Task),),
-    )
+    rows = [{"labels": ["Entity", "Task"], "n": stored, "embedded": False}]
+    census = build_production_backends(object(), OneRowExecutor(rows))[
+        "stored_value_census_backend"
+    ]
 
     summary = await census.read_summary(sample=5)
 
