@@ -29,7 +29,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from core.models.pathways.path_step import PathStep
-from core.models.pathways.path_step_dto import PathStepDTO
 from core.models.type_hints import UserUID
 from core.ports.query_types import PsKnowledgeSummaryResult
 from core.services.base_service import BaseService
@@ -65,7 +64,6 @@ class PsCoreService(BaseService["PsOperations", PathStep]):
     # All configuration in one place, using centralized relationship registry
     # See: /docs/migrations/DOMAINCONFIG_MIGRATION_COMPLETE.md
     _config = create_curriculum_domain_config(
-        dto_class=PathStepDTO,
         model_class=PathStep,
         search_fields=("title", "intent", "description"),  # PS-specific fields
         search_order_by="updated_at",

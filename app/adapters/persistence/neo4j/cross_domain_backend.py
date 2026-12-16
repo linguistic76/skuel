@@ -639,7 +639,7 @@ class CrossDomainBackend:
         ``datetime()`` reads the stamp before comparing or ordering, because the
         writer decides the storage type, not this reader. ``completed_at`` is an
         ISO datetime **string** on every live row (the mapper ``isoformat()``s the
-        ``datetime`` the DTO carries), but a temporally-typed value has to keep
+        ``datetime`` the model carries), but a temporally-typed value has to keep
         comparing correctly rather than silently matching nothing — which would
         read as "this user was less consistent", never as an error. The bounds
         cross the driver as ISO strings read through ``datetime()`` too, which

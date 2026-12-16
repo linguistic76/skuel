@@ -12,24 +12,19 @@ import pytest
 from core.infrastructure.relationships.semantic_relationships import (
     SemanticRelationshipType,
 )
-from core.models.curriculum_dto import CurriculumDTO
-from core.models.enums import Domain, EntityType
+from core.models.enums import Domain, KuComplexity
+from core.models.pathways.path_step import PathStep
 from core.services.ps.ps_semantic_service import PsSemanticService
 from core.utils.result_simplified import Result
 
 
-def make_ku_dto(uid="ku.test.1", title="Test Title", domain="tech"):
-    """Helper to create complete CurriculumDTO for tests."""
-    return CurriculumDTO(
+def make_path_step(uid="ku.test.1", title="Test Title", domain="tech"):
+    """The PathStep the backend's ``get`` answers."""
+    return PathStep(
         uid=uid,
-        entity_type=EntityType.KU,
         title=title,
         domain=Domain(domain),
-        quality_score=0.0,
-        complexity="medium",
-        semantic_links=[],
-        tags=[],
-        metadata={},
+        complexity=KuComplexity.MEDIUM,
     )
 
 
@@ -84,7 +79,7 @@ class TestSemanticNeighborhood:
         """Test successful semantic neighborhood retrieval."""
         # Mock source unit
         service.repo.get = AsyncMock(
-            side_effect=lambda uid: Result.ok(make_ku_dto(uid, f"Unit {uid}"))
+            side_effect=lambda uid: Result.ok(make_path_step(uid, f"Unit {uid}"))
         )
 
         # The row the neighbourhood statement returns (build_semantic_context): the center
@@ -149,7 +144,7 @@ class TestSemanticNeighborhood:
     @pytest.mark.asyncio
     async def test_get_semantic_neighborhood_with_type_filter(self, service):
         """Test neighborhood retrieval with semantic type filtering."""
-        service.repo.get = AsyncMock(return_value=Result.ok(make_ku_dto("ku.test.1", "Test")))
+        service.repo.get = AsyncMock(return_value=Result.ok(make_path_step("ku.test.1", "Test")))
 
         # Wrap in Result.ok() - service expects Result[list]
         service.repo.query_semantic_neighborhood = AsyncMock(return_value=Result.ok([]))
@@ -179,7 +174,7 @@ class TestRelationshipManagement:
     @pytest.mark.asyncio
     async def test_get_relationships_by_type_outgoing(self, service):
         """Test getting outgoing relationships by type."""
-        service.repo.get = AsyncMock(return_value=Result.ok(make_ku_dto("ku.test.1", "Test")))
+        service.repo.get = AsyncMock(return_value=Result.ok(make_path_step("ku.test.1", "Test")))
 
         service.repo.query_relationships_by_type = AsyncMock(
             return_value=Result.ok(
@@ -207,7 +202,7 @@ class TestRelationshipManagement:
     @pytest.mark.asyncio
     async def test_get_relationships_by_type_incoming(self, service):
         """Test getting incoming relationships by type."""
-        service.repo.get = AsyncMock(return_value=Result.ok(make_ku_dto("ku.test.1", "Test")))
+        service.repo.get = AsyncMock(return_value=Result.ok(make_path_step("ku.test.1", "Test")))
 
         service.repo.query_relationships_by_type = AsyncMock(return_value=Result.ok([]))
 
@@ -233,7 +228,7 @@ class TestRelationshipDiscovery:
     @pytest.mark.asyncio
     async def test_discover_semantic_bridges_success(self, service):
         """Test successful cross-domain bridge discovery."""
-        service.repo.get = AsyncMock(return_value=Result.ok(make_ku_dto("ku.test.1", "Test")))
+        service.repo.get = AsyncMock(return_value=Result.ok(make_path_step("ku.test.1", "Test")))
 
         service.repo.discover_semantic_bridges = AsyncMock(
             return_value=Result.ok(
@@ -264,7 +259,7 @@ class TestRelationshipDiscovery:
     @pytest.mark.asyncio
     async def test_discover_semantic_bridges_with_domain_filter(self, service):
         """Test bridge discovery with target domain filter."""
-        service.repo.get = AsyncMock(return_value=Result.ok(make_ku_dto("ku.test.1", "Test")))
+        service.repo.get = AsyncMock(return_value=Result.ok(make_path_step("ku.test.1", "Test")))
 
         service.repo.discover_semantic_bridges = AsyncMock(return_value=Result.ok([]))
 
@@ -279,7 +274,7 @@ class TestRelationshipDiscovery:
     @pytest.mark.asyncio
     async def test_infer_relationships_success(self, service):
         """Test successful relationship inference."""
-        service.repo.get = AsyncMock(return_value=Result.ok(make_ku_dto("ku.test.1", "Test")))
+        service.repo.get = AsyncMock(return_value=Result.ok(make_path_step("ku.test.1", "Test")))
 
         service.repo.infer_transitive_relationships = AsyncMock(
             return_value=Result.ok(
@@ -308,7 +303,7 @@ class TestRelationshipDiscovery:
     @pytest.mark.asyncio
     async def test_infer_relationships_filters_by_confidence(self, service):
         """Test that inference respects minimum confidence threshold."""
-        service.repo.get = AsyncMock(return_value=Result.ok(make_ku_dto("ku.test.1", "Test")))
+        service.repo.get = AsyncMock(return_value=Result.ok(make_path_step("ku.test.1", "Test")))
 
         # Return inference with low confidence
         service.repo.infer_transitive_relationships = AsyncMock(

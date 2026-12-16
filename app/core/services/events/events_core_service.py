@@ -228,7 +228,7 @@ class EventsCoreService(
         if result.is_error:
             return Result.fail(result)
 
-        # find_by returns domain models directly (no DTO conversion needed)
+        # find_by returns domain models directly
         return result
 
     async def find_events(

@@ -73,7 +73,7 @@ class _PrincipleIntelHarness(_AlignmentIntelligenceMixin, BaseRelationshipAnalyt
 def _harness(rel_backend) -> _PrincipleIntelHarness:
     """Harness over the REAL backend — every principle these tests analyse is seeded as a
     real ``:Entity:Principle`` node, so ``.get`` reads the graph rather than a stub."""
-    rels: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    rels: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=rel_backend, config=PRINCIPLES_CONFIG, graph_intel=None
     )
     return _PrincipleIntelHarness(rel_backend, rels)

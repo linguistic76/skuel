@@ -87,7 +87,7 @@ class _GoalIntelHarness(_AnalyticsMixin, BaseRelationshipAnalyticsService):
 
 
 def _harness(rel_backend: GoalsBackend) -> _GoalIntelHarness:
-    rels: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    rels: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=rel_backend, config=GOALS_CONFIG, graph_intel=None
     )
     return _GoalIntelHarness(rel_backend, rels)

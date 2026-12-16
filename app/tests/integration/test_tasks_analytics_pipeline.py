@@ -104,7 +104,7 @@ def _harness(rel_backend, task_uid: str) -> _TaskIntelHarness:
         user_uid=seed_user_uid("tkctx_user"),
         priority=Priority.HIGH,
     )
-    rels: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    rels: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=rel_backend, config=TASKS_CONFIG, graph_intel=None
     )
     return _TaskIntelHarness(_FakeTaskBackend(task), rels)

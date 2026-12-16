@@ -24,7 +24,7 @@ from core.infrastructure.relationships.semantic_relationships import (
 )
 from core.models.enums import Domain
 from core.models.enums.neo_labels import NeoLabel
-from core.models.protocols.domain_model_protocol import DomainModelProtocol, DTOProtocol
+from core.models.protocols.domain_model_protocol import DomainModelProtocol
 from core.models.type_hints import UserUID
 from core.ports.base_protocols import BackendOperations
 from core.services.base_service import BaseService
@@ -32,7 +32,7 @@ from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 
 
-class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
+class SemanticRelationshipLinker[T: DomainModelProtocol]:
     """
     Generic helper for semantic relationship operations across all domains.
 
@@ -53,7 +53,6 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
     def __init__(
         self,
         service: BaseService,
-        dto_class: type[DTO],
         model_class: type[T],
         domain: Domain,
         source_tag: str,
@@ -63,14 +62,12 @@ class SemanticRelationshipLinker[T: DomainModelProtocol, DTO: DTOProtocol]:
 
         Args:
             service: The relationship service (provides the backend),
-            dto_class: The domain's DTO class (e.g., HabitDTO); the linker reads none,
             model_class: Domain model class (e.g., Habit),
             domain: Domain enum for categorization (e.g., Domain.HABITS),
             source_tag: Source tag for relationships (e.g., "habits_service_explicit")
         """
         self.service = service
         self.backend: BackendOperations[T] = service.backend
-        self.dto_class = dto_class
         self.model_class = model_class
         self.domain = domain
         self.source_tag = source_tag

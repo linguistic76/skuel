@@ -47,11 +47,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any
 
 from core.events import EntityLinksChanged, publish_event
 from core.models.link_write_contracts import GuardedLinkWrite
-from core.models.protocols import DomainModelProtocol, DTOProtocol
+from core.models.protocols import DomainModelProtocol
 from core.models.relationship_registry import (
     DomainRelationshipConfig,
     UnifiedRelationshipDefinition,
@@ -89,15 +89,9 @@ class _Admission:
     owners: frozenset[str] | None
 
 
-# Type variables
-T = TypeVar("T")  # Domain model type
-D = TypeVar("D")  # DTO type
-
-
 class UnifiedRelationshipService[
     Ops: BackendOperations,
     Model: DomainModelProtocol,
-    DtoType: DTOProtocol,
 ](
     IntelligenceMixin[Ops],
     OrderedRelationshipsMixin[Ops],
@@ -110,7 +104,6 @@ class UnifiedRelationshipService[
     Type Parameters:
         Ops: Backend operations protocol
         Model: Domain model type
-        DtoType: DTO type
 
     This single service replaces per-entity-type relationship services by using
     RelationshipConfig to capture all domain-specific behavior.
@@ -151,8 +144,8 @@ class UnifiedRelationshipService[
         if not backend:
             raise ValueError(f"{config.entity_label} backend is required")
 
-        # The relationship config: this service has no DomainConfig, and its DTO and
-        # model classes come from here (dto_class / model_class below)
+        # The relationship config: this service has no DomainConfig, and its model
+        # class comes from here (model_class below)
         self.config = config
 
         logger_name = f"{config.domain.value}.relationships"
@@ -164,14 +157,12 @@ class UnifiedRelationshipService[
 
         # Store commonly accessed config values for convenience
         self._domain = config.domain
-        self._dto_class = config.dto_class
         self._model_class = config.model_class
 
         # Initialize SemanticRelationshipLinker (optional)
         if config.use_semantic_helper:
-            self.semantic_helper = SemanticRelationshipLinker[Model, DtoType](
+            self.semantic_helper = SemanticRelationshipLinker[Model](
                 service=self,
-                dto_class=config.dto_class,
                 model_class=config.model_class,
                 domain=config.domain,
                 source_tag=f"{config.domain.value}_service_explicit",
@@ -185,11 +176,6 @@ class UnifiedRelationshipService[
             f"semantic_helper={'enabled' if config.use_semantic_helper else 'disabled'}, "
             f"graph_intel={'enabled' if graph_intel else 'disabled'}"
         )
-
-    @cached_property
-    def dto_class(self) -> type[DTOProtocol] | None:
-        """The relationship config's DTO class: this service has no DomainConfig."""
-        return self.config.dto_class
 
     @cached_property
     def model_class(self) -> type[Model] | None:

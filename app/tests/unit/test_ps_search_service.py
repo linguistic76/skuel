@@ -11,7 +11,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from core.models.pathways.path_step import PathStep
-from core.models.pathways.path_step_dto import PathStepDTO
 from core.services.ps.ps_search_service import PsSearchService
 from core.utils.result_simplified import Result
 
@@ -47,8 +46,6 @@ class TestPsSearchServiceInitialization:
         service = PsSearchService(backend=backend)
 
         # PsSearchService uses _config = DomainConfig(...) pattern
-        # Access through _config, not legacy _dto_class attribute
-        assert service._config.dto_class == PathStepDTO
         assert service._config.model_class == PathStep
         assert "title" in service._config.search_fields
         assert "intent" in service._config.search_fields

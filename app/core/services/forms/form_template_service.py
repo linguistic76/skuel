@@ -22,7 +22,6 @@ from core.events.form_events import (
     FormTemplateUpdated,
 )
 from core.models.forms.form_template import FormTemplate
-from core.models.forms.form_template_dto import FormTemplateDTO
 from core.models.type_hints import UserUID
 from core.ports.form_protocols import FormTemplateBackendOperations
 from core.ports.infrastructure_protocols import EventBusOperations
@@ -49,7 +48,6 @@ class FormTemplateService(BaseService[FormTemplateBackendOperations, FormTemplat
     """
 
     _config = DomainConfig(
-        dto_class=FormTemplateDTO,
         model_class=FormTemplate,
         search_fields=("title", "instructions"),
         search_order_by="created_at",

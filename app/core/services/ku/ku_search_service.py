@@ -13,7 +13,6 @@ See: /docs/architecture/SEARCH_ARCHITECTURE.md
 from typing import Any, cast
 
 from core.models.ku.ku import Ku
-from core.models.ku.ku_dto import KuDTO
 from core.ports.curriculum_protocols import KuOperations
 from core.ports.query_types import NousSubtopicPair, to_nous_subtopic_pairs
 from core.services.base_service import BaseService
@@ -32,7 +31,6 @@ class KuSearchService(BaseService[KuOperations, Ku]):
     """
 
     _config = create_curriculum_domain_config(
-        dto_class=KuDTO,
         model_class=Ku,
         # Keyword search covers title/description only — matches ku_fulltext_idx
         # (neo4j_schema_manager) and the SEARCH_FIELD_CONFIG fallback. `summary`

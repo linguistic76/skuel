@@ -17,7 +17,7 @@ Handles all graph operations for path steps.
 - GraphIntelligence service (smart traversal)
 """
 
-from dataclasses import asdict
+from dataclasses import fields
 from typing import Any
 
 from core.constants import GraphDepth
@@ -100,15 +100,14 @@ class PsGraphService:
         if results.is_error:
             return Result.fail(results)
 
-        # Convert to DTOs
+        # Each row names a step; the backend reads it by uid as its model.
         prerequisites = []
         for record in results.value:
             prereq_data = record.get("prereq")
             if prereq_data:
-                # Get full DTO from repo
-                dto_result = await self.repo.get(prereq_data.get("uid"))
-                if dto_result.is_ok and dto_result.value:
-                    prerequisites.append(dto_result.value)
+                step_result = await self.repo.get(prereq_data.get("uid"))
+                if step_result.is_ok and step_result.value:
+                    prerequisites.append(step_result.value)
 
         self.logger.debug(
             f"Found {len(prerequisites)} prerequisites for {uid} "
@@ -178,7 +177,11 @@ class PsGraphService:
         # Build chain metadata
         chain = {
             "target_uid": uid,
-            "prerequisites": [asdict(p) for p in prerequisites],
+            # One field mapping per step, not asdict(): asdict deep-copies, and a
+            # frozen model holds its metadata as a mappingproxy, which cannot be copied.
+            "prerequisites": [
+                {field.name: getattr(p, field.name) for field in fields(p)} for p in prerequisites
+            ],
             "total_count": len(prerequisites),
             "estimated_hours": sum(p.metadata.get("estimated_hours", 1.0) for p in prerequisites),
             "ordered": True,  # Already in dependency order from query
@@ -423,7 +426,7 @@ class PsGraphService:
             limit: Maximum results to return (default 20)
 
         Returns:
-            Result containing list of foundational path step DTOs sorted by hub score
+            Result containing the foundational path steps, sorted by hub score
         """
         self.logger.debug(
             f"Finding foundational knowledge: domain={domain}, "
@@ -443,9 +446,9 @@ class PsGraphService:
             if step_data:
                 uid = step_data.get("uid")
                 if uid:
-                    dto_result = await self.repo.get(uid)
-                    if dto_result.is_ok and dto_result.value:
-                        foundational_steps.append(dto_result.value)
+                    step_result = await self.repo.get(uid)
+                    if step_result.is_ok and step_result.value:
+                        foundational_steps.append(step_result.value)
 
         self.logger.info(
             f"Found {len(foundational_steps)} foundational path steps "

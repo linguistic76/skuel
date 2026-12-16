@@ -74,9 +74,7 @@ async def _context(config: DomainRelationshipConfig, rows: list[Row]) -> dict[st
     """The non-empty buckets, as bucket name -> uids."""
     backend = _CannedContextBackend(rows)
     # boundary: the fake backend stands in for any domain's operations
-    service = UnifiedRelationshipService[Any, Any, Any](
-        backend=backend, config=config, graph_intel=None
-    )
+    service = UnifiedRelationshipService[Any, Any](backend=backend, config=config, graph_intel=None)
     result = await service.get_cross_domain_context("center")
     assert result.is_ok, result
     assert len(backend.asked) == 1

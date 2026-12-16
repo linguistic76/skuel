@@ -145,9 +145,9 @@ class IntelligenceMixin[Ops: BackendOperations]:
     backend: Ops
     logger: FilteringBoundLogger
     graph_intel: GraphIntelligenceService | None
-    # boundary: service-registry — the shell builds the linker over its own Model and
-    # DTO, and every factory builds the shell as UnifiedRelationshipService[Any, Any, Any].
-    semantic_helper: SemanticRelationshipLinker[Any, Any] | None
+    # boundary: service-registry — the shell builds the linker over its own Model,
+    # and every factory builds the shell as UnifiedRelationshipService[Any, Any].
+    semantic_helper: SemanticRelationshipLinker[Any] | None
     _domain: Domain
 
     # =========================================================================

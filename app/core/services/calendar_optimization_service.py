@@ -18,12 +18,12 @@ from core.models.calendar_optimization import (
     CognitiveLoadAnalysis,
     EnergyProfile,
     KnowledgeSchedulingRecommendation,
-    KnowledgeUnitDTO,
     LearningSession,
     OptimizedTimeSlot,
     SchedulingStrategy,
     SlotEnergyLevel,
 )
+from core.models.curriculum import Curriculum
 from core.models.enums import Domain, Priority
 from core.models.event.event import Event
 from core.models.task.task import Task
@@ -49,7 +49,7 @@ class CalendarOptimizationService(_SchedulingStrategiesMixin):
         target_date: date,
         tasks: list[Task],
         events: list[Event],
-        knowledge_units: list[KnowledgeUnitDTO],
+        knowledge_units: list[Curriculum],
         strategy: SchedulingStrategy = SchedulingStrategy.COGNITIVE_BALANCED,
     ) -> Result[CalendarOptimization]:
         """
@@ -289,7 +289,7 @@ class CalendarOptimizationService(_SchedulingStrategiesMixin):
         return cognitive_capacity * 0.4 + interruption_factor * 0.3 + learning_factor * 0.3
 
     def _analyze_task_cognitive_load(
-        self, task: Task, _knowledge_units: list[KnowledgeUnitDTO]
+        self, task: Task, _knowledge_units: list[Curriculum]
     ) -> CognitiveLoadAnalysis:
         """
         Analyze cognitive load requirements for a task.
@@ -354,7 +354,7 @@ class CalendarOptimizationService(_SchedulingStrategiesMixin):
         self,
         _user_uid: UserUID,
         available_slots: list[OptimizedTimeSlot],
-        knowledge_units: list[KnowledgeUnitDTO],
+        knowledge_units: list[Curriculum],
         _energy_profile: EnergyProfile,
     ) -> list[LearningSession]:
         """Plan optimized learning sessions."""
@@ -401,7 +401,7 @@ class CalendarOptimizationService(_SchedulingStrategiesMixin):
         self,
         _user_uid: UserUID,
         _tasks: list[Task],
-        knowledge_units: list[KnowledgeUnitDTO],
+        knowledge_units: list[Curriculum],
         available_slots: list[OptimizedTimeSlot],
         _energy_profile: EnergyProfile,
     ) -> list[KnowledgeSchedulingRecommendation]:

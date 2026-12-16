@@ -42,7 +42,6 @@ from core.models.enums import Domain, EntityStatus
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.goal_enums import MeasurementType
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.habit.habit import Habit as Habit
 from core.models.relationship_registry import GOALS_CONFIG
 from core.services.goals.goals_progress_service import GoalsProgressService
@@ -54,7 +53,7 @@ from tests.helpers.seed_uids import seed_user_uid
 
 async def _link_habit_to_goal(neo4j_driver: AsyncDriver, goal_uid: str, habit_uid: str) -> None:
     """Write the link the way ``GoalsService.link_goal_to_habit`` does."""
-    relationships = UnifiedRelationshipService[UniversalNeo4jBackend[GoalDTO], Goal, GoalDTO](
+    relationships = UnifiedRelationshipService[UniversalNeo4jBackend[Goal], Goal](
         backend=build_production_backends(neo4j_driver)["goals_backend"],
         config=GOALS_CONFIG,
         graph_intel=None,

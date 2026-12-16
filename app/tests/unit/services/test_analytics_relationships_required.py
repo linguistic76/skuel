@@ -174,7 +174,7 @@ def test_the_factory_slot_types_the_relationship_service_it_passes() -> None:
     parameter = inspect.signature(
         _IntelligenceFactory.__call__, annotation_format=Format.STRING
     ).parameters["relationship_service"]
-    assert parameter.annotation == "UnifiedRelationshipService[Any, Any, Any]"
+    assert parameter.annotation == "UnifiedRelationshipService[Any, Any]"
 
 
 # ---------------------------------------------------------------------------
@@ -182,7 +182,7 @@ def test_the_factory_slot_types_the_relationship_service_it_passes() -> None:
 # ---------------------------------------------------------------------------
 
 # boundary: service-registry
-_A_DEFAULT_SERVICE = cast("UnifiedRelationshipService[Any, Any, Any]", Mock())
+_A_DEFAULT_SERVICE = cast("UnifiedRelationshipService[Any, Any]", Mock())
 
 
 class _TakesIt(BaseRelationshipAnalyticsService[object, object]):
@@ -190,7 +190,7 @@ class _TakesIt(BaseRelationshipAnalyticsService[object, object]):
         self,
         backend: object,
         # boundary: service-registry
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],
+        relationship_service: UnifiedRelationshipService[Any, Any],
     ) -> None:
         super().__init__(backend=backend, relationship_service=relationship_service)
 
@@ -208,7 +208,7 @@ class _WithAnOptionalType(BaseRelationshipAnalyticsService[object, object]):
         self,
         backend: object,
         # boundary: service-registry
-        relationship_service: UnifiedRelationshipService[Any, Any, Any] | None,
+        relationship_service: UnifiedRelationshipService[Any, Any] | None,
     ) -> None:
         super().__init__(backend=backend, relationship_service=relationship_service)
 
@@ -218,7 +218,7 @@ class _WithADefault(BaseRelationshipAnalyticsService[object, object]):
         self,
         backend: object,
         # boundary: service-registry
-        relationship_service: UnifiedRelationshipService[Any, Any, Any] = _A_DEFAULT_SERVICE,
+        relationship_service: UnifiedRelationshipService[Any, Any] = _A_DEFAULT_SERVICE,
     ) -> None:
         super().__init__(backend=backend, relationship_service=relationship_service)
 
@@ -235,12 +235,12 @@ class _WithAnUntypedParameter(BaseRelationshipAnalyticsService[object, object]):
 
 class _NarrowsTheAttribute:
     # boundary: service-registry
-    relationships: UnifiedRelationshipService[Any, Any, Any]
+    relationships: UnifiedRelationshipService[Any, Any]
 
 
 class _WidensTheAttribute:
     # boundary: service-registry
-    relationships: UnifiedRelationshipService[Any, Any, Any] | None
+    relationships: UnifiedRelationshipService[Any, Any] | None
 
 
 class _SetsTheAttribute:

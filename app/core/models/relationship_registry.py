@@ -38,33 +38,18 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from core.infrastructure.relationships.semantic_relationships import SemanticRelationshipType
-from core.models.choice.choice_dto import ChoiceDTO
-
-# Entity subclasses deserialize polymorphically through Entity.from_dto()
 from core.models.entity import Entity
-from core.models.entity_dto import EntityDTO
 from core.models.enums import Domain
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
-from core.models.event.event_dto import EventDTO
-from core.models.exercises.exercise_dto import ExerciseDTO
-from core.models.goal.goal_dto import GoalDTO
-from core.models.habit.habit_dto import HabitDTO
 from core.models.ku.ku import Ku
-from core.models.ku.ku_dto import KuDTO
-from core.models.pathways.learning_path_dto import LearningPathDTO
-from core.models.pathways.path_step_dto import PathStepDTO
-from core.models.principle.principle_dto import PrincipleDTO
 
 # NOTE (February 2026): MOC is not a separate EntityType.
 # Any KU can organize others via ORGANIZES relationships (emergent MOC identity).
 from core.models.principle.reflection import PrincipleReflection
-from core.models.principle.reflection_dto import PrincipleReflectionDTO
 from core.models.query_types import QueryIntent
 from core.models.relationship_names import RelationshipName
-from core.models.task.task_dto import TaskDTO
 from core.models.user.user import User
-from core.models.user.user_dto import UserDTO
 from core.ports.base_protocols import Direction
 
 # =============================================================================
@@ -302,7 +287,6 @@ class DomainRelationshipConfig:
     # Identity
     domain: Domain
     entity_label: NeoLabel
-    dto_class: type
     model_class: type
 
     # Ownership is not declared per domain: (User)-[:OWNS]-> is THE universal
@@ -442,7 +426,6 @@ def _build_scoring_weights(
 TASKS_CONFIG = DomainRelationshipConfig(
     domain=Domain.TASKS,
     entity_label=NeoLabel.ENTITY,
-    dto_class=TaskDTO,
     model_class=Entity,
     relationships=(
         # Outgoing: Task → Knowledge (with confidence filtering)
@@ -645,7 +628,6 @@ TASKS_CONFIG = DomainRelationshipConfig(
 GOALS_CONFIG = DomainRelationshipConfig(
     domain=Domain.GOALS,
     entity_label=NeoLabel.ENTITY,
-    dto_class=GoalDTO,
     model_class=Entity,
     relationships=(
         # Outgoing: Goal → Knowledge (with confidence filtering)
@@ -851,7 +833,6 @@ GOALS_CONFIG = DomainRelationshipConfig(
 HABITS_CONFIG = DomainRelationshipConfig(
     domain=Domain.HABITS,
     entity_label=NeoLabel.ENTITY,
-    dto_class=HabitDTO,
     model_class=Entity,
     relationships=(
         # Outgoing: Habit → Other (with context-specific fields)
@@ -1022,7 +1003,6 @@ HABITS_CONFIG = DomainRelationshipConfig(
 EVENTS_CONFIG = DomainRelationshipConfig(
     domain=Domain.EVENTS,
     entity_label=NeoLabel.ENTITY,
-    dto_class=EventDTO,
     model_class=Entity,
     relationships=(
         # Outgoing: Event → Other
@@ -1165,7 +1145,6 @@ EVENTS_CONFIG = DomainRelationshipConfig(
 CHOICES_CONFIG = DomainRelationshipConfig(
     domain=Domain.CHOICES,
     entity_label=NeoLabel.ENTITY,
-    dto_class=ChoiceDTO,
     model_class=Entity,
     relationships=(
         # Outgoing: Choice → Other
@@ -1334,7 +1313,6 @@ CHOICES_CONFIG = DomainRelationshipConfig(
 PRINCIPLES_CONFIG = DomainRelationshipConfig(
     domain=Domain.PRINCIPLES,
     entity_label=NeoLabel.ENTITY,
-    dto_class=PrincipleDTO,
     model_class=Entity,
     relationships=(
         # Outgoing: Principle → Other
@@ -1489,7 +1467,6 @@ PRINCIPLES_CONFIG = DomainRelationshipConfig(
 USER_CONFIG = DomainRelationshipConfig(
     domain=Domain.SYSTEM,  # User is part of system infrastructure
     entity_label=NeoLabel.USER,
-    dto_class=UserDTO,
     model_class=User,
     relationships=(),
     prerequisite_relationship_names=(),
@@ -1509,7 +1486,6 @@ USER_CONFIG = DomainRelationshipConfig(
 PRINCIPLE_REFLECTION_CONFIG = DomainRelationshipConfig(
     domain=Domain.PRINCIPLES,  # Part of Principles domain
     entity_label=NeoLabel.PRINCIPLE_REFLECTION,
-    dto_class=PrincipleReflectionDTO,
     model_class=PrincipleReflection,
     relationships=(
         # Outgoing: PrincipleReflection → Principle
@@ -1579,7 +1555,6 @@ PRINCIPLE_REFLECTION_CONFIG = DomainRelationshipConfig(
 KU_CONFIG = DomainRelationshipConfig(
     domain=Domain.KNOWLEDGE,
     entity_label=NeoLabel.KU,
-    dto_class=KuDTO,
     model_class=Ku,
     is_shared_content=True,
     relationships=(
@@ -1639,7 +1614,6 @@ KU_CONFIG = DomainRelationshipConfig(
 PS_CONFIG = DomainRelationshipConfig(
     domain=Domain.LEARNING,
     entity_label=NeoLabel.ENTITY,
-    dto_class=PathStepDTO,
     model_class=Entity,
     is_shared_content=True,
     relationships=(
@@ -1878,7 +1852,6 @@ PS_CONFIG = DomainRelationshipConfig(
 LP_CONFIG = DomainRelationshipConfig(
     domain=Domain.LEARNING,
     entity_label=NeoLabel.ENTITY,
-    dto_class=LearningPathDTO,
     model_class=Entity,
     is_shared_content=True,
     relationships=(
@@ -1960,7 +1933,6 @@ LP_CONFIG = DomainRelationshipConfig(
 EXERCISE_CONFIG = DomainRelationshipConfig(
     domain=Domain.KNOWLEDGE,  # Curriculum tier
     entity_label=NeoLabel.ENTITY,  # Exercise is a :Entity node with entity_type='exercise'
-    dto_class=ExerciseDTO,
     model_class=Entity,
     is_shared_content=True,  # Curriculum: authored in the content vault, owned by no user
     relationships=(
@@ -2018,7 +1990,6 @@ EXERCISE_CONFIG = DomainRelationshipConfig(
 REVISED_EXERCISE_CONFIG = DomainRelationshipConfig(
     domain=Domain.KNOWLEDGE,  # Curriculum tier
     entity_label=NeoLabel.ENTITY,  # RevisedExercise is a :Entity node
-    dto_class=EntityDTO,
     model_class=Entity,
     is_shared_content=False,  # Teacher-owned, student-targeted
     relationships=(
@@ -2077,7 +2048,6 @@ REVISED_EXERCISE_CONFIG = DomainRelationshipConfig(
 USER_ENTRY_CONFIG = DomainRelationshipConfig(
     domain=Domain.SYSTEM,
     entity_label=NeoLabel.USER_ENTRY,
-    dto_class=EntityDTO,
     model_class=Entity,
     is_shared_content=False,
     relationships=(
@@ -2146,7 +2116,6 @@ USER_ENTRY_CONFIG = DomainRelationshipConfig(
 ENTRY_REPORT_CONFIG = DomainRelationshipConfig(
     domain=Domain.SYSTEM,
     entity_label=NeoLabel.ENTRY_REPORT,
-    dto_class=EntityDTO,
     model_class=Entity,
     is_shared_content=False,
     relationships=(
@@ -2185,7 +2154,6 @@ ENTRY_REPORT_CONFIG = DomainRelationshipConfig(
 INTERACTION_CONFIG = DomainRelationshipConfig(
     domain=Domain.SYSTEM,
     entity_label=NeoLabel.INTERACTION,
-    dto_class=EntityDTO,
     model_class=Entity,
     is_shared_content=False,
     relationships=(

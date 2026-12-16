@@ -96,7 +96,7 @@ def ku_intel(neo4j_driver):
     backends = build_production_backends(neo4j_driver)
     graph_intel = GraphIntelligenceService(backends["cross_domain_backend"])
     backend = backends["ku_backend"]
-    relationships: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    relationships: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=backend, config=KU_CONFIG, graph_intel=graph_intel
     )
     return KuIntelligenceService(

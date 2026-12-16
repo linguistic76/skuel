@@ -18,7 +18,6 @@ import pytest
 from core.models.enums import Domain, EntityStatus, Priority
 from core.models.enums.goal_enums import GoalTimeframe
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.services.goals.goals_search_service import GoalsSearchService
 from core.services.user import UserContext
 from core.utils.result_simplified import Errors, Result
@@ -54,46 +53,40 @@ def sample_goals() -> list[Goal]:
     """Create sample goals."""
     now = datetime.now()
     return [
-        Goal.from_dto(
-            GoalDTO(
-                uid="goal:1",
-                user_uid="user_demo",
-                title="Ship v1",
-                domain=Domain.TECH,
-                status=EntityStatus.ACTIVE,
-                priority=Priority.HIGH,
-                timeframe=GoalTimeframe.QUARTERLY,
-                target_date=date.today() + timedelta(days=30),
-                progress_percentage=25.0,
-                created_at=now,
-            )
+        Goal(
+            uid="goal:1",
+            user_uid="user_demo",
+            title="Ship v1",
+            domain=Domain.TECH,
+            status=EntityStatus.ACTIVE,
+            priority=Priority.HIGH,
+            timeframe=GoalTimeframe.QUARTERLY,
+            target_date=date.today() + timedelta(days=30),
+            progress_percentage=25.0,
+            created_at=now,
         ),
-        Goal.from_dto(
-            GoalDTO(
-                uid="goal:2",
-                user_uid="user_demo",
-                title="Run marathon",
-                domain=Domain.HEALTH,
-                status=EntityStatus.ACTIVE,
-                priority=Priority.MEDIUM,
-                timeframe=GoalTimeframe.YEARLY,
-                target_date=date.today() + timedelta(days=180),
-                progress_percentage=10.0,
-                created_at=now,
-            )
+        Goal(
+            uid="goal:2",
+            user_uid="user_demo",
+            title="Run marathon",
+            domain=Domain.HEALTH,
+            status=EntityStatus.ACTIVE,
+            priority=Priority.MEDIUM,
+            timeframe=GoalTimeframe.YEARLY,
+            target_date=date.today() + timedelta(days=180),
+            progress_percentage=10.0,
+            created_at=now,
         ),
-        Goal.from_dto(
-            GoalDTO(
-                uid="goal:3",
-                user_uid="user_demo",
-                title="Learn Rust",
-                domain=Domain.TECH,
-                status=EntityStatus.COMPLETED,
-                timeframe=GoalTimeframe.MONTHLY,
-                target_date=date.today() - timedelta(days=7),
-                progress_percentage=100.0,
-                created_at=now,
-            )
+        Goal(
+            uid="goal:3",
+            user_uid="user_demo",
+            title="Learn Rust",
+            domain=Domain.TECH,
+            status=EntityStatus.COMPLETED,
+            timeframe=GoalTimeframe.MONTHLY,
+            target_date=date.today() - timedelta(days=7),
+            progress_percentage=100.0,
+            created_at=now,
         ),
     ]
 

@@ -18,7 +18,6 @@ Exercise) plus FULFILLS_REVISED_EXERCISE.
 from core.models.enums.metadata_enums import SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.exercises.revised_exercise import RevisedExercise
-from core.models.exercises.revised_exercise_dto import RevisedExerciseDTO
 from core.models.relationship_names import RelationshipName
 from core.ports.curriculum_protocols import RevisedExerciseBackendOperations
 from core.ports.query_types import RevisionChainResult, RevisionStanding
@@ -43,7 +42,6 @@ class RevisedExerciseService(BaseService[RevisedExerciseBackendOperations, Revis
     """
 
     _config = DomainConfig(
-        dto_class=RevisedExerciseDTO,
         model_class=RevisedExercise,
         search_fields=("title", "instructions"),
         search_order_by="created_at",

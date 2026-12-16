@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, Any
 from core.constants import ExerciseTimeEstimate
 from core.models.enums.neo_labels import NeoLabel
 from core.models.exercises.exercise import Exercise
-from core.models.exercises.exercise_dto import ExerciseDTO
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
 from core.ports.curriculum_protocols import ExerciseBackendOperations
@@ -83,7 +82,6 @@ class ExerciseService(BaseService[ExerciseBackendOperations, Exercise]):
     """
 
     _config = DomainConfig(
-        dto_class=ExerciseDTO,
         model_class=Exercise,
         search_fields=("title", "instructions"),
         search_order_by="created_at",

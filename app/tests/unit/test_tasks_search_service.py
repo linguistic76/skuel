@@ -23,7 +23,6 @@ import pytest
 
 from core.models.enums import EntityStatus, Priority
 from core.models.task.task import Task as Task
-from core.models.task.task_dto import TaskDTO
 from core.services.tasks.tasks_search_service import TasksSearchService
 from core.services.user import UserContext
 from core.utils.result_simplified import Errors, Result
@@ -79,52 +78,44 @@ def sample_tasks() -> list[Any]:
     """Create sample tasks with different properties."""
     now = datetime.now()
     return [
-        Task.from_dto(
-            TaskDTO(
-                uid="task:1",
-                user_uid="user_demo",
-                title="Complete Python module",
-                priority=Priority.HIGH,
-                status=EntityStatus.ACTIVE,
-                goal_progress_contribution=0.2,
-                created_at=now,
-            )
+        Task(
+            uid="task:1",
+            user_uid="user_demo",
+            title="Complete Python module",
+            priority=Priority.HIGH,
+            status=EntityStatus.ACTIVE,
+            goal_progress_contribution=0.2,
+            created_at=now,
         ),
-        # reinforces_habit_uid is a DERIVED field (graph edge), set after from_dto.
+        # reinforces_habit_uid is a DERIVED field (graph edge), set after construction.
         replace(
-            Task.from_dto(
-                TaskDTO(
-                    uid="task:2",
-                    user_uid="user_demo",
-                    title="Daily coding practice",
-                    priority=Priority.MEDIUM,
-                    status=EntityStatus.SCHEDULED,
-                    created_at=now,
-                )
+            Task(
+                uid="task:2",
+                user_uid="user_demo",
+                title="Daily coding practice",
+                priority=Priority.MEDIUM,
+                status=EntityStatus.SCHEDULED,
+                created_at=now,
             ),
             reinforces_habit_uid="habit:daily_code",
         ),
-        Task.from_dto(
-            TaskDTO(
-                uid="task:3",
-                user_uid="user_demo",
-                title="Blocked task - needs prereq",
-                priority=Priority.HIGH,
-                status=EntityStatus.DRAFT,
-                created_at=now,
-            )
+        Task(
+            uid="task:3",
+            user_uid="user_demo",
+            title="Blocked task - needs prereq",
+            priority=Priority.HIGH,
+            status=EntityStatus.DRAFT,
+            created_at=now,
         ),
-        Task.from_dto(
-            TaskDTO(
-                uid="task:4",
-                user_uid="user_demo",
-                title="Learning step task",
-                priority=Priority.LOW,
-                status=EntityStatus.DRAFT,
-                knowledge_mastery_check=True,
-                source_path_step_uid="ps:python_fundamentals",
-                created_at=now,
-            )
+        Task(
+            uid="task:4",
+            user_uid="user_demo",
+            title="Learning step task",
+            priority=Priority.LOW,
+            status=EntityStatus.DRAFT,
+            knowledge_mastery_check=True,
+            source_path_step_uid="ps:python_fundamentals",
+            created_at=now,
         ),
     ]
 
@@ -253,15 +244,13 @@ async def test_get_blocked_by_prerequisites(
 async def test_get_blocked_tasks_empty(search_service, mock_backend):
     """Test when no tasks are blocked."""
     # Setup - tasks without prerequisites
-    simple_task = Task.from_dto(
-        TaskDTO(
-            uid="task:simple",
-            user_uid="user_demo",
-            title="Simple task",
-            priority=Priority.MEDIUM,
-            status=EntityStatus.DRAFT,
-            created_at=datetime.now(),
-        )
+    simple_task = Task(
+        uid="task:simple",
+        user_uid="user_demo",
+        title="Simple task",
+        priority=Priority.MEDIUM,
+        status=EntityStatus.DRAFT,
+        created_at=datetime.now(),
     )
     # get_user_entities returns (entities, total_count) tuple
     mock_backend.get_user_entities.return_value = Result.ok(([simple_task], 1))

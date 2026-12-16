@@ -3,8 +3,8 @@
 A service's settings live in its ``DomainConfig``. A class attribute named for a config
 field (``_search_order_by`` beside ``search_order_by``) is a second place to set the same
 thing, and the reader is on one of the two: whoever sets the other changes nothing. The
-three instance copies ``BaseService.__init__`` writes from the config — ``_dto_class``,
-``_model_class``, ``_prerequisite_relationships`` — are the only ones.
+two instance copies ``BaseService.__init__`` writes from the config — ``_model_class`` and
+``_prerequisite_relationships`` — are the only ones.
 
 Two reads of the same rule: the runtime MRO of ``BaseService`` (every declaration and
 default it and its mixins carry), and the syntax tree of every class under ``core/``
@@ -27,7 +27,7 @@ CORE = APP / "core"
 FIELDS = frozenset(field.name for field in dataclasses.fields(DomainConfig))
 
 #: The config values ``BaseService.__init__`` copies onto the instance for the mixins.
-INIT_COPIES = frozenset({"_dto_class", "_model_class", "_prerequisite_relationships"})
+INIT_COPIES = frozenset({"_model_class", "_prerequisite_relationships"})
 
 TWINS = frozenset(f"_{name}" for name in FIELDS) - INIT_COPIES
 
@@ -113,7 +113,7 @@ def test_the_source_read_sees_a_body_and_an_init_write() -> None:
 class Body:
     _category_field = "domain"
     _search_fields: tuple[str, ...] = ("title",)
-    _dto_class = None
+    _prerequisite_relationships = ()
 
 class Init:
     def __init__(self):

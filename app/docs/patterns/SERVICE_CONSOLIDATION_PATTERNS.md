@@ -1,6 +1,6 @@
 ---
 title: Service Consolidation Patterns
-updated: 2026-12-15
+updated: 2026-12-16
 category: patterns
 related_skills:
 - base-analytics-service
@@ -694,7 +694,7 @@ class LpSubServices:
 
 **Problem:** Facade files (500-900 lines) mix delegation methods with domain-specific logic (option management, relationship linking, analytics enrichment). Hard to navigate and inconsistent across domains.
 
-**Solution:** Extract related groups of facade methods into `_*_mixin.py` files within the domain package. The facade inherits from the mixins — public API is unchanged, but methods are organized by concern. Mixins declare class-level attributes for the facade members they read (populated by the facade `__init__`), each typed as what the facade holds there, imported under `TYPE_CHECKING`: a sub-service names its class, `logger` is `FilteringBoundLogger`, `relationships` is `UnifiedRelationshipService[Any, Any, Any]` (`# boundary: service-registry` — the factories build it that way), and a facade method the mixin calls is a `Callable` (`get_task: Callable[[str], Awaitable[Result[Task]]]`), which mypy then holds the facade's own method to.
+**Solution:** Extract related groups of facade methods into `_*_mixin.py` files within the domain package. The facade inherits from the mixins — public API is unchanged, but methods are organized by concern. Mixins declare class-level attributes for the facade members they read (populated by the facade `__init__`), each typed as what the facade holds there, imported under `TYPE_CHECKING`: a sub-service names its class, `logger` is `FilteringBoundLogger`, `relationships` is `UnifiedRelationshipService[Any, Any]` (`# boundary: service-registry` — the factories build it that way), and a facade method the mixin calls is a `Callable` (`get_task: Callable[[str], Awaitable[Result[Task]]]`), which mypy then holds the facade's own method to.
 
 **Pattern:**
 ```python

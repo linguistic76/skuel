@@ -16,11 +16,7 @@ from datetime import date, datetime
 from enum import Enum
 from typing import TypedDict
 
-from core.models.curriculum_dto import CurriculumDTO
 from core.models.enums import Domain
-
-# Type alias for clarity
-KnowledgeUnitDTO = CurriculumDTO
 
 
 class SlotEnergyLevel(Enum):

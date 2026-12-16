@@ -13,7 +13,6 @@ from core.events.form_events import FormSubmissionDeleted, FormSubmitted
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.user_enums import UserRole
 from core.models.forms.form_submission import FormSubmission
-from core.models.forms.form_submission_dto import FormSubmissionDTO
 from core.models.forms.form_template import FormTemplate
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import EntityUID, UserUID
@@ -41,7 +40,6 @@ class FormSubmissionService(BaseService[FormSubmissionBackendOperations, FormSub
     """
 
     _config = DomainConfig(
-        dto_class=FormSubmissionDTO,
         model_class=FormSubmission,
         search_fields=("title", "processed_content"),
         search_order_by="created_at",

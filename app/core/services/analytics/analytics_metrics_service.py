@@ -809,7 +809,7 @@ class AnalyticsMetricsService:
             review_recommendations = []
 
             for ku in knowledge_units:
-                # Backend returns PathStep instances, not DTOs. The score is the
+                # Backend returns PathStep instances. The score is the
                 # LEARNER's, not the node's — ku.substance_score() would be the
                 # corpus-global figure this metric deliberately no longer reads.
                 substance = substance_by_uid[ku.uid]

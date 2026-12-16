@@ -44,7 +44,7 @@ class _HoldsRelationships(Protocol):
     # boundary: service-registry — the hosts span nine domains, each with its own
     # relationship service parameters.
     @property
-    def relationships(self) -> UnifiedRelationshipService[Any, Any, Any] | None: ...
+    def relationships(self) -> UnifiedRelationshipService[Any, Any] | None: ...
 
 
 class _CoreIntelligenceMixin[T]:

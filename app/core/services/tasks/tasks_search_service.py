@@ -277,7 +277,7 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
     # ========================================================================
     # GRAPH-BASED SEARCH
     # ========================================================================
-    # get_by_relationship() - inherited from BaseService using _dto_class, _model_class
+    # get_by_relationship() - inherited from BaseService
 
     @with_error_handling("get_user_assigned_tasks", error_type="database", uid_param="user_uid")
     async def get_user_assigned_tasks(

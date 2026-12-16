@@ -124,18 +124,19 @@ class TestGoalBarProgress:
 
 
 class TestGoalBarUntypedStoredValue:
-    """Neo4j properties carry no type, and nothing coerces on either leg of the trip.
+    """Neo4j properties carry no type; the persistence mapper checks a value's kind.
 
-    Vault ingestion copies goal frontmatter into node properties verbatim
-    (``prepare_entity_data`` is ``dict(data)``), and the persistence mapper does not
-    narrow scalars, so a quoted ``progress_percentage: "40"`` arrives here as ``str``.
-    Measured: ``from_neo4j_node({... 'progress_percentage': '40'}, Goal)
-    .progress_percentage`` is ``'40'``, not ``40.0``.
+    Its writers and its read refuse a ``progress_percentage`` that is not a number, so a
+    quoted ``progress_percentage: "40"`` does not reach the formatter from the graph.
+    Measured: ``from_neo4j_node({... 'progress_percentage': '40'}, Goal)`` raises
+    ``UnreadableStoredValueError``. A number passes whatever its value, so YAML's
+    ``.nan`` / ``.inf`` do reach it; the cases below hold the narrowing for those, and
+    for a model built by hand, which no mapper checks.
     """
 
     def test_numeric_string_is_narrowed_not_crashed_on(self, service: VisualizationService) -> None:
-        """``round('40')`` raises ``TypeError``; the float() narrowing keeps the route
-        returning a Result, and the bar reads what the author meant."""
+        """``round('40')`` raises ``TypeError``; the float() narrowing keeps the formatter
+        returning a Result for a hand-built model, and the bar reads what was meant."""
         bar = _goal_bar(service, _goal(progress_percentage="40"))
 
         assert bar["progress"] == 40

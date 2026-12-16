@@ -10,7 +10,7 @@
 
 ## Table of Contents
 
-- [BaseService Mixin Methods](#baseservice-mixin-methods) - Methods from 6 mixins
+- [BaseService Mixin Methods](#baseservice-mixin-methods) - Methods from 5 mixins
 - [Shared Facade Mixins](#shared-facade-mixins) - Inherited by all 6 Activity Domain facades
 - [Activity Domain Facades](#activity-domain-facades) - Facade-specific public methods
 - [Common Patterns](#common-patterns) - Usage examples
@@ -20,15 +20,6 @@
 ## BaseService Mixin Methods
 
 These methods are available on **all services that extend BaseService**.
-
-### ConversionHelpersMixin
-
-**Purpose:** DTO ↔ Domain model conversion and result handling
-
-| Method | Async |
-|--------|-------|
-
----
 
 ### CrudOperationsMixin
 

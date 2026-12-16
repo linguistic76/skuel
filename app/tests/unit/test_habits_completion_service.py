@@ -12,6 +12,7 @@ Version: 1.0.0
 Date: 2025-10-14
 """
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock
 
@@ -25,7 +26,6 @@ from core.models.enums.entity_enums import EntityType
 from core.models.habit.completion import HabitCompletion
 from core.models.habit.completion_dto import HabitCompletionDTO
 from core.models.habit.habit import Habit as Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.services.habits.habits_completion_service import HabitsCompletionService
 from core.utils.result_simplified import Errors, Result
 
@@ -95,9 +95,10 @@ def _habit(uid: str) -> Habit:
 
 
 @pytest.fixture
-def sample_habit_dto(sample_habit):
-    """Create sample habit DTO."""
-    return sample_habit.to_dto()
+def stored_habit(sample_habit):
+    """The sample habit as a backend read builds it from the node: ``success_rate`` is a
+    projection the node does not store, so the read answers it as None."""
+    return replace(sample_habit, success_rate=None)
 
 
 @pytest.fixture
@@ -382,12 +383,12 @@ class TestCompletionQueries:
         mock_completions_backend,
         mock_habits_backend,
         sample_completion,
-        sample_habit_dto,
+        stored_habit,
     ):
         """Test getting today's completions."""
         # Setup mocks — completions are user-scoped in ONE query, then each
         # distinct habit_uid is resolved for the response.
-        mock_habits_backend.get.return_value = Result.ok(Habit.from_dto(sample_habit_dto))
+        mock_habits_backend.get.return_value = Result.ok(stored_habit)
         mock_completions_backend.find_by_date_range.return_value = Result.ok([sample_completion])
 
         # Query today's completions
@@ -406,12 +407,12 @@ class TestCompletionQueries:
         mock_completions_backend,
         mock_habits_backend,
         sample_completion,
-        sample_habit_dto,
+        stored_habit,
     ):
         """Test calculating today's completion count."""
         # Setup mocks — completions are user-scoped in ONE query, then each
         # distinct habit_uid is resolved for the response.
-        mock_habits_backend.get.return_value = Result.ok(Habit.from_dto(sample_habit_dto))
+        mock_habits_backend.get.return_value = Result.ok(stored_habit)
         mock_completions_backend.find_by_date_range.return_value = Result.ok([sample_completion])
 
         # Calculate count
@@ -435,7 +436,7 @@ class TestCompletionScoping:
         completion_service,
         mock_completions_backend,
         mock_habits_backend,
-        sample_habit_dto,
+        stored_habit,
         method,
     ):
         """Every user-scoped read must scope the completions query by user_uid.
@@ -445,8 +446,8 @@ class TestCompletionScoping:
         field existed these reads had to walk the user's habits; that workaround
         is gone, and reverting to it would reintroduce an N+1 for no reason.
         """
-        mock_habits_backend.find_by.return_value = Result.ok([Habit.from_dto(sample_habit_dto)])
-        mock_habits_backend.get.return_value = Result.ok(Habit.from_dto(sample_habit_dto))
+        mock_habits_backend.find_by.return_value = Result.ok([stored_habit])
+        mock_habits_backend.get.return_value = Result.ok(stored_habit)
         mock_completions_backend.find_by_date_range.return_value = Result.ok([])
 
         result = await getattr(completion_service, method)(user_uid="user_mike")
@@ -466,7 +467,7 @@ class TestCompletionScoping:
         completion_service,
         mock_completions_backend,
         mock_habits_backend,
-        sample_habit_dto,
+        stored_habit,
         sample_completion,
     ):
         """An export must walk every page, not stop at the first.
@@ -478,7 +479,7 @@ class TestCompletionScoping:
         """
         full_page = [sample_completion] * QueryLimit.BULK
         remainder = [sample_completion] * 7
-        mock_habits_backend.find_by.return_value = Result.ok([Habit.from_dto(sample_habit_dto)])
+        mock_habits_backend.find_by.return_value = Result.ok([stored_habit])
         mock_completions_backend.find_by_date_range.side_effect = [
             Result.ok(full_page),
             Result.ok(remainder),
@@ -504,7 +505,7 @@ class TestCompletionScoping:
         completion_service,
         mock_completions_backend,
         mock_habits_backend,
-        sample_habit_dto,
+        stored_habit,
         sample_completion,
     ):
         """Today's read must page too — it had the same global-cap regression.
@@ -514,7 +515,7 @@ class TestCompletionScoping:
         habits than the page size would have completed habits silently omitted
         and `/api/habits/completed-today-count` would underreport.
         """
-        mock_habits_backend.get.return_value = Result.ok(Habit.from_dto(sample_habit_dto))
+        mock_habits_backend.get.return_value = Result.ok(stored_habit)
         mock_completions_backend.find_by_date_range.side_effect = [
             Result.ok([sample_completion] * QueryLimit.BULK),
             Result.ok([sample_completion] * 3),
@@ -533,7 +534,7 @@ class TestCompletionScoping:
         completion_service,
         mock_completions_backend,
         mock_habits_backend,
-        sample_habit_dto,
+        stored_habit,
     ):
         """The quality badge count must not come from a limited row fetch.
 
@@ -542,7 +543,7 @@ class TestCompletionScoping:
         unreachable for a user who has earned it. The count is an owner-scoped
         Cypher aggregate — the one the :OWNS edge in this PR makes correct.
         """
-        mock_habits_backend.find_by.return_value = Result.ok([Habit.from_dto(sample_habit_dto)])
+        mock_habits_backend.find_by.return_value = Result.ok([stored_habit])
         mock_habits_backend.get_user_badge_stats.return_value = Result.ok(
             {"high_quality_completions": 250}
         )
@@ -594,7 +595,7 @@ class TestCompletionScoping:
         completion_service,
         mock_completions_backend,
         mock_habits_backend,
-        sample_habit_dto,
+        stored_habit,
         method,
     ):
         """A failed completions read must fail the call, not return a partial answer.
@@ -605,8 +606,8 @@ class TestCompletionScoping:
         the real answer. The loops are gone, but the contract they violated is
         the one worth pinning.
         """
-        mock_habits_backend.find_by.return_value = Result.ok([Habit.from_dto(sample_habit_dto)])
-        mock_habits_backend.get.return_value = Result.ok(Habit.from_dto(sample_habit_dto))
+        mock_habits_backend.find_by.return_value = Result.ok([stored_habit])
+        mock_habits_backend.get.return_value = Result.ok(stored_habit)
         mock_completions_backend.find_by_date_range.return_value = Result.fail(
             Errors.database("find_by", "transient Neo4j failure")
         )
@@ -657,7 +658,7 @@ class TestAnalytics:
     ):
         """Test getting badge progress."""
         # Create habits with streaks
-        habit1_dto = HabitDTO(
+        habit1 = Habit(
             uid="habit.1",
             user_uid="user_mike",  # REQUIRED - habit ownership
             title="Habit 1",
@@ -671,7 +672,7 @@ class TestAnalytics:
             updated_at=datetime.now(),
         )
 
-        mock_habits_backend.find_by.return_value = Result.ok([Habit.from_dto(habit1_dto)])
+        mock_habits_backend.find_by.return_value = Result.ok([habit1])
 
         # Create high-quality completions
         completions = []

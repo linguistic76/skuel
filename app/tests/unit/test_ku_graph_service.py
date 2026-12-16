@@ -10,25 +10,20 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from core.models.curriculum_dto import CurriculumDTO
-from core.models.enums import Domain, EntityType
+from core.models.enums import Domain, KuComplexity
+from core.models.pathways.path_step import PathStep
 from core.services.ps.ps_graph_service import PsGraphService
 from core.services.ps_service import PsService
 from core.utils.result_simplified import ErrorCategory, Errors, Result
 
 
-def make_ku_dto(uid="ku.test.1", title="Test Title", domain="tech"):
-    """Helper to create complete CurriculumDTO for tests."""
-    return CurriculumDTO(
+def make_path_step(uid="ku.test.1", title="Test Title", domain="tech"):
+    """The PathStep the backend's ``get`` answers."""
+    return PathStep(
         uid=uid,
-        entity_type=EntityType.KU,
         title=title,
         domain=Domain(domain),
-        quality_score=0.0,
-        complexity="medium",
-        semantic_links=[],
-        tags=[],
-        metadata={},
+        complexity=KuComplexity.MEDIUM,
     )
 
 
@@ -85,11 +80,11 @@ class TestGraphTraversal:
         # Mock repo.get for source AND prerequisites
         async def get_unit(uid):
             if uid == "ku.test.1":
-                return Result.ok(make_ku_dto("ku.test.1", "Source"))
+                return Result.ok(make_path_step("ku.test.1", "Source"))
             elif uid == "ku.prereq.1":
-                return Result.ok(make_ku_dto("ku.prereq.1", "Prereq 1"))
+                return Result.ok(make_path_step("ku.prereq.1", "Prereq 1"))
             elif uid == "ku.prereq.2":
-                return Result.ok(make_ku_dto("ku.prereq.2", "Prereq 2"))
+                return Result.ok(make_path_step("ku.prereq.2", "Prereq 2"))
             return Result.fail(MagicMock())
 
         service.repo.get = AsyncMock(side_effect=get_unit)
@@ -118,8 +113,8 @@ class TestGraphTraversal:
     @pytest.mark.asyncio
     async def test_find_next_steps_success(self, service):
         """The backend's rows are the answer: the source is read once and nothing else is."""
-        service.repo.get = AsyncMock(return_value=Result.ok(make_ku_dto("ku.test.1", "Source")))
-        next_steps = [make_ku_dto("ku.next.1", "Next 1"), make_ku_dto("ku.next.2", "Next 2")]
+        service.repo.get = AsyncMock(return_value=Result.ok(make_path_step("ku.test.1", "Source")))
+        next_steps = [make_path_step("ku.next.1", "Next 1"), make_path_step("ku.next.2", "Next 2")]
         service.repo.find_next_steps = AsyncMock(return_value=Result.ok(next_steps))
 
         result = await service.find_next_steps("ku.test.1", limit=10)
@@ -144,7 +139,7 @@ class TestStepStats:
     @staticmethod
     def _facade(prerequisites: Result, dependents: Result) -> SimpleNamespace:
         return SimpleNamespace(
-            core=SimpleNamespace(get=AsyncMock(return_value=Result.ok(make_ku_dto()))),
+            core=SimpleNamespace(get=AsyncMock(return_value=Result.ok(make_path_step()))),
             get_prerequisite_chain=AsyncMock(return_value=prerequisites),
             graph=SimpleNamespace(count_next_steps=AsyncMock(return_value=dependents)),
         )
@@ -190,7 +185,10 @@ class TestAnalysisRecommendations:
         # Mock find_prerequisites
         service.find_prerequisites = AsyncMock(
             return_value=Result.ok(
-                [make_ku_dto("ku.prereq.1", "Prereq 1"), make_ku_dto("ku.prereq.2", "Prereq 2")]
+                [
+                    make_path_step("ku.prereq.1", "Prereq 1"),
+                    make_path_step("ku.prereq.2", "Prereq 2"),
+                ]
             )
         )
 

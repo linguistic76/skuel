@@ -17,8 +17,8 @@ class _OrchestrationMixin:
     """Orchestration methods for TasksService."""
 
     # boundary: service-registry — the facade holds the relationship service the
-    # factory builds as UnifiedRelationshipService[Any, Any, Any].
-    relationships: UnifiedRelationshipService[Any, Any, Any]
+    # factory builds as UnifiedRelationshipService[Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any]
     get_task: Callable[[str], Awaitable[Result[Task]]]  # Provided by TasksService facade
 
     async def analyze_task_knowledge_impact(self, task_uid: str) -> Result[dict[str, Any]]:

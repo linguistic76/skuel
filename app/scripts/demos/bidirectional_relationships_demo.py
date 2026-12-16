@@ -6,7 +6,8 @@ Bidirectional Relationships Demo
 This demo shows how data flows bidirectionally through the SKUEL system:
 
 1. Services ↔ Models: Protocol-based services work with three-tier models
-2. Pydantic ↔ DTO ↔ Domain: Data conversion maintains integrity in both directions
+2. Pydantic → Domain ↔ node: the request builds the frozen model; the mapper writes
+   it as a node and reads the node back as the same model
 3. Cross-domain dependencies: Tasks ↔ Goals ↔ Habits ↔ Knowledge (graph edges)
 4. Context awareness: Services modify and read from user context
 5. Business logic: Embedded in domain models, accessible from services
@@ -17,17 +18,17 @@ Key Architecture Points:
 - Result[T] pattern for robust error handling
 - GRAPH-NATIVE relationships: multi-UID links (applies_knowledge_uids,
   reinforces_habit_uid, prerequisites) live as Neo4j edges created by the
-  service layer — they are NOT persisted node properties on TaskDTO/Task.
+  service layer — they are NOT persisted node properties on Task.
 """
 
 import asyncio
 from datetime import date, datetime
 from typing import Any
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.enums import Priority
 from core.models.relationship_names import RelationshipName
 from core.models.task.task import Task as Task
-from core.models.task.task_dto import TaskDTO
 from core.models.task.task_request import TaskCreateRequest
 from core.services.tasks.tasks_core_service import TasksCoreService
 from core.services.tasks.tasks_scheduling_service import TasksSchedulingService
@@ -75,7 +76,7 @@ class BiDirectionalDemo:
         print("\n🏗️  THREE-TIER MODEL FLOW")
         print("-" * 30)
 
-        # External → Transfer → Core → Transfer → External
+        # External → Core → node → Core
         print("1. Creating Pydantic request model (External Tier)")
         request = TaskCreateRequest(
             title="Master Advanced Python",
@@ -97,8 +98,8 @@ class BiDirectionalDemo:
             "knowledge UIDs) become graph edges, not node properties"
         )
 
-        print("2. Converting to DTO (Transfer Tier — persisted node properties only)")
-        dto = TaskDTO(
+        print("2. Building the Domain Model (Core Tier)")
+        task = Task(
             uid="task_demo_001",
             user_uid="demo_user",
             title=request.title,
@@ -107,28 +108,21 @@ class BiDirectionalDemo:
             due_date=request.due_date,
             duration_minutes=request.duration_minutes,
             project=request.project,
-            tags=request.tags,
+            tags=tuple(request.tags),
             source_path_step_uid="ps.python.advanced-concepts",
             goal_progress_contribution=request.goal_progress_contribution,
             knowledge_mastery_check=request.knowledge_mastery_check,
         )
-
-        print(f"   ✓ DTO: {dto.uid} (Mutable, ready for database)")
-
-        print("3. Converting to Domain Model (Core Tier)")
-        task = Task.from_dto(dto)
 
         print(f"   ✓ Domain: {task.uid} (Immutable, with business logic)")
         print(f"      - Learning Alignment: {task.learning_alignment_score():.2f}")
         print(f"      - Source Path Step: {task.source_path_step_uid}")
         print(f"      - Mastery Check: {task.knowledge_mastery_check}")
 
-        print("4. Bidirectional conversion test")
-        # Domain → DTO → Dict → DTO → Domain
-        dto_back = task.to_dto()
-        dict_form = dto_back.to_dict()
-        dto_restored = TaskDTO.from_dict(dict_form)
-        task_restored = Task.from_dto(dto_restored)
+        print("3. Bidirectional conversion test")
+        # Domain → node properties → Domain, through the mapper every backend uses
+        node_properties = to_neo4j_node(task, Task)
+        task_restored = from_neo4j_node(node_properties, Task)
 
         # Verify integrity
         assert task.title == task_restored.title
@@ -159,7 +153,7 @@ class BiDirectionalDemo:
             ) -> Result[
                 Task
             ]:  # skuel-lint: disable=SKUEL029 -- mock impl of async backend protocol; TasksCoreService awaits it
-                task_data = model.to_dto().to_dict()
+                task_data = to_neo4j_node(model, Task)
                 task_data.setdefault("created_at", datetime.now().isoformat())
                 self.tasks[model.uid] = task_data
                 # The real backend returns the round-tripped DOMAIN MODEL
@@ -378,7 +372,7 @@ class BiDirectionalDemo:
         print("2. Context-driven priority calculation")
 
         # Create task and calculate priority using context
-        dto = TaskDTO(
+        task = Task(
             uid="task_context_demo",
             user_uid="context_demo_user",
             title="Context-Aware Task",
@@ -386,7 +380,6 @@ class BiDirectionalDemo:
             source_path_step_uid="ps.demo.context-awareness",
         )
 
-        task = Task.from_dto(dto)
         alignment = task.learning_alignment_score()
 
         print(f"   ✓ Task learning alignment: {alignment:.2f}")
@@ -405,7 +398,7 @@ class BiDirectionalDemo:
         # A task, and the Kus it links (its knowledge edges, read in a service with
         # TaskRelationships.fetch)
         knowledge_uids = {"ku.cs.algorithms", "ku.cs.data-structures", "ku.cs.complexity"}
-        dto = TaskDTO(
+        task = Task(
             uid="task_business_logic",
             user_uid="business_logic_user",
             title="Advanced Algorithm Implementation",
@@ -415,8 +408,6 @@ class BiDirectionalDemo:
             goal_progress_contribution=0.4,
             knowledge_mastery_check=True,
         )
-
-        task = Task.from_dto(dto)
 
         print("   ✓ Domain model created with business logic")
 

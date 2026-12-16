@@ -140,7 +140,7 @@ class ChoicesSearchService(BaseService["ChoicesOperations", Choice]):
         self.logger.info(f"Prioritized {len(prioritized)} choices for user {user_context.user_uid}")
         return Result.ok(prioritized)
 
-    # get_by_relationship() - inherited from BaseService using _dto_class, _model_class
+    # get_by_relationship() - inherited from BaseService
     # get_upcoming(), get_overdue(), get_active() - inherited from TimeQueryMixin via DomainConfig
 
     # ========================================================================

@@ -111,7 +111,7 @@ class _IntelligenceFactory(Protocol):
         # boundary: service-registry
         backend: Any,
         graph_intel: Any,
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],
+        relationship_service: UnifiedRelationshipService[Any, Any],
         insight_store: Any,
     ) -> Any:  # boundary: service-registry
         ...
@@ -319,7 +319,7 @@ def create_common_sub_services(
 
     core = config.core_class(backend=backend, event_bus=event_bus)
     search = config.search_class(backend=backend)
-    relationships: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    relationships: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=backend,
         config=config.relationship_config,
         graph_intel=graph_intel,

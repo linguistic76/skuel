@@ -116,8 +116,8 @@ class BaseAnalyticsService(Generic[B, T]):
         graph_intel: GraphIntelligenceService | None = None,
         # boundary: service-registry — one analytics base serves every domain, and the
         # factories build each domain's relationship service as
-        # UnifiedRelationshipService[Any, Any, Any].
-        relationship_service: UnifiedRelationshipService[Any, Any, Any] | None = None,
+        # UnifiedRelationshipService[Any, Any].
+        relationship_service: UnifiedRelationshipService[Any, Any] | None = None,
         event_bus: Any | None = None,
         insight_store: Any | None = None,
     ) -> None:
@@ -578,14 +578,14 @@ class BaseRelationshipAnalyticsService(BaseAnalyticsService[B, T]):
     """
 
     # boundary: service-registry — one base serves five domains, and the factories build
-    # each domain's relationship service as UnifiedRelationshipService[Any, Any, Any].
-    relationships: UnifiedRelationshipService[Any, Any, Any]
+    # each domain's relationship service as UnifiedRelationshipService[Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any]
 
     def __init__(
         self,
         backend: B,
         # boundary: service-registry
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],
+        relationship_service: UnifiedRelationshipService[Any, Any],
         graph_intel: GraphIntelligenceService | None = None,
         event_bus: Any | None = None,  # boundary: EventBusOperations, as on the base
         insight_store: Any | None = None,  # boundary: InsightStore, as on the base

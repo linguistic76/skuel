@@ -45,7 +45,6 @@ from adapters.infrastructure.event_bus import InMemoryEventBus
 from adapters.persistence.neo4j.backends.activity_backends import GoalsBackend
 from core.models.enums import Domain, MeasurementType, Priority, RecurrencePattern
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.goal.goal_request import GoalCreateRequest
 from core.models.habit.habit_request import HabitCreateRequest
 from core.models.relationship_names import RelationshipName
@@ -301,7 +300,7 @@ class TestGoalHierarchyEdgeRoundTrip:
         )
 
         # Each reader returns its own kind: no habit view carries the principle.
-        relationships = UnifiedRelationshipService[GoalsBackend, Goal, GoalDTO](
+        relationships = UnifiedRelationshipService[GoalsBackend, Goal](
             backend=goals_service.backend, config=GOALS_CONFIG, graph_intel=None
         )
         for key in ("supporting_habits", "essential_habits", "critical_habits", "optional_habits"):

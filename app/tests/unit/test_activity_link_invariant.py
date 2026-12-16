@@ -600,7 +600,7 @@ class TestOneKindPerView:
         view = _definition(RelationshipName.SUPPORTS_GOAL, PROBE_FAR_END, direction)
         backend = _RecordingBackend()
         # boundary: the recording backend stands in for any domain's operations
-        service = UnifiedRelationshipService[Any, Any, Any](
+        service = UnifiedRelationshipService[Any, Any](
             backend=backend, config=dataclasses.replace(GOALS_CONFIG, relationships=(view,))
         )
 

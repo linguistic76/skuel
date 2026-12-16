@@ -386,12 +386,12 @@ class VisualizationService:
         # progress_percentage raises inside the model before the narrowing below can turn
         # it into a Result — reading raw is what keeps that guard reachable.
         #
-        # Nothing validates the stored value, in range OR in type: vault ingestion copies
-        # goal frontmatter into node properties unchecked
-        # (core/services/ingestion/preparer.py) and nothing coerces on the way back out, so
-        # `progress_percentage: 150`, `-40`, a quoted `"40"` and YAML's `.nan` / `.inf` all
-        # reach this line as-is. Hence the narrowing below, then the clamp. round() rather
-        # than int() — 2 of 3 milestones stores 66.666…, which truncates to 66.
+        # The stored value is checked for its kind, not its range: the persistence
+        # mapper's writers and its read refuse a progress_percentage that is not a number,
+        # so a quoted `"40"` never reaches this line, but `progress_percentage: 150`, `-40`
+        # and YAML's `.nan` / `.inf` are numbers and reach it as-is. Hence the narrowing
+        # below, then the clamp. round() rather than int() — 2 of 3 milestones stores
+        # 66.666…, which truncates to 66.
         #
         # finite_float is the shared total predicate (core/utils/type_converters.py):
         # float() either raises or yields a float, and a float is finite, ±inf or nan, so

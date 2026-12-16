@@ -11,7 +11,7 @@ related_skills: [python, pydantic]
 # ADR-092: One Model, One Reader (the DTO Tier Retires)
 
 **Status:** Accepted — ruled by Mike 2026-12-15. **Not yet implemented:** the code still holds the
-DTO tier. The work runs as ten stages, and the Status column of the
+DTO tier. The work runs as ten stages (stage 6 in two pull requests), and the Status column of the
 [DTO Tier Retirement ledger](../roadmap/dto-tier-retirement.md#the-stages) says which have merged.
 Until a stage merges, the code in its scope still follows ADR-035.
 **Date:** 2026-12-15
@@ -83,7 +83,8 @@ path, and each fix copied the rule across:
 - #1832: a leaf DTO had to be taught to refuse a type that is not its own, a rule the model
   already held.
 
-Six test files exist only to keep the two readers in step.
+Six test files are named for the DTO path. Two of them test nothing else; the other four also
+hold a rule that outlives it, which moves before the file goes.
 
 **The docs already describe the direct path.** `docs/patterns/three_tier_type_system.md` says of
 itself that a Task create or read "moves between the Pydantic request, the frozen `Task` and the
@@ -328,8 +329,8 @@ without the `:Entity` label.
 ### Positive Consequences
 
 - ✅ One declaration per stored thing and one reader. A rule about a stored value is written once.
-- ✅ About 4,000 lines leave with the tier, plus the conversions, `dto_class` and the six test
-  files that kept the two readers in step.
+- ✅ About 4,000 lines leave with the tier, plus the conversions, `dto_class` and the tests that
+  kept the two readers in step.
 - ✅ Unit-test fakes become honest. Today fakes in 12 unit test files hand a dict to 22 call sites
   where the real backend hands a model, and those tests pass only because the converter accepts
   anything.
@@ -337,7 +338,7 @@ without the `:Entity` label.
 
 ### Negative Consequences
 
-- ⚠️ Ten pull requests, several of them wide. The docs sweep alone reaches 53 files that cite the
+- ⚠️ Eleven pull requests (stage 6 is two), several of them wide. The docs sweep alone reaches 53 files that cite the
   three-tier doc.
 - ⚠️ Reads that move become stricter (D8.1). A node the DTO path read past (a bad value in a field
   the DTO does not carry or parse, a date it read from its first ten characters, a plain field's
@@ -359,8 +360,8 @@ without the `:Entity` label.
 
 ## Implementation
 
-Ten stages, one pull request each, each in a fresh context. Each stage removes the old path from
-its own scope. The plan, its worklists and the progress ledger are
+Ten stages, one pull request each except stage 6, which is two, each in a fresh context. Each
+stage removes the old path from its own scope. The plan, its worklists and the progress ledger are
 [DTO Tier Retirement](../roadmap/dto-tier-retirement.md); this table only names the stages.
 
 | # | Stage | Decisions |
@@ -371,7 +372,7 @@ its own scope. The plan, its worklists and the progress ledger are
 | 3 | The domain reads return models | D2, D8 |
 | 4 | The rich user context holds models | D2, D8 |
 | 5 | Builders build models; routes answer models | D5 |
-| 6 | Delete the tier | D1 |
+| 6 | Delete the tier: production stops naming it (6a), then its code and its own tests go (6b) | D1 |
 | 7 | The non-entity DTOs | D6, D7 |
 | 8 | The row reads | D3 |
 | 9 | The record: the three-tier doc, CLAUDE.md, the citing files and the skills | all |
@@ -408,3 +409,4 @@ merges, the record still describes the code.
 | 2026-12-15 | Claude Code | D8.1, its Negative Consequence and stage 4's row (stage 4): in the rich user context a refused node is left out of its list and named in `unread_rich_nodes`, not a failed list; the stage applies D8 | 1.5 |
 | 2026-12-16 | Claude Code | D8.1 and its Negative Consequence (#1841, between stages 4 and 5): the mapper refuses a plain field's value of another kind, and a plain kind's collection item of another kind; an `int` in a `float` field reads as stored | 1.6 |
 | 2026-12-16 | Claude Code | Context corrected (stage 5): the DTOs built field by field were written onto 32 times, in the two generators and two event mixins, not twice; stage 5 builds each model once (D5) | 1.7 |
+| 2026-12-16 | Claude Code | Stage 6 split in two (6a, 6b), so eleven pull requests; Context and Positive Consequences corrected: two of the six tier test files test nothing else, and the other four hold a rule that outlives the tier | 1.8 |

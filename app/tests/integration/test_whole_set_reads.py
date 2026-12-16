@@ -172,9 +172,7 @@ def _core(neo4j_driver: AsyncDriver, domain: str) -> ActivityCore:
     return ACTIVITY_DOMAINS[domain].core_class(backend=_backend(neo4j_driver, domain))
 
 
-def _relationships(
-    backend: ActivityBackend, domain: str
-) -> UnifiedRelationshipService[Any, Any, Any]:
+def _relationships(backend: ActivityBackend, domain: str) -> UnifiedRelationshipService[Any, Any]:
     return UnifiedRelationshipService(
         backend=backend, config=ACTIVITY_DOMAIN_CONFIGS[domain].relationship_config
     )

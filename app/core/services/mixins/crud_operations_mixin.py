@@ -19,6 +19,9 @@ PROVIDES (Methods for All Service Layers):
         - _validate_create: Pre-create validation
         - _validate_update: Pre-update validation
 
+    Validation Helper (sync):
+        - _validate_required_user_uid: Refuse an operation given no user_uid
+
     Post-Lifecycle Hooks (async, override in subclass):
         - _post_create: Called after create (e.g., event publishing)
         - _post_update: Called after update (e.g., event publishing)
@@ -107,6 +110,34 @@ class CrudOperationsMixin(Generic[B, T, U]):
         ``RawChanges`` otherwise). Domain overrides read its ``to_changes()`` dict to
         inspect the proposed keys/values.
         """
+        return Result.ok(None)
+
+    def _validate_required_user_uid(self, user_uid: UserUID | None, operation: str) -> Result[None]:
+        """
+        Validate that user_uid is present for an operation.
+
+        Common pattern across all Activity domain create methods.
+
+        Args:
+            user_uid: The user UID to validate
+            operation: Operation name for error message (e.g., "task creation")
+
+        Returns:
+            Result.ok(None) if valid, Result.fail() if user_uid is missing.
+
+        Example:
+            validation = self._validate_required_user_uid(user_uid, "task creation")
+            if validation.is_error:
+                return Result.fail(validation)
+        """
+        if not user_uid:
+            return Result.fail(
+                Errors.validation(
+                    message=f"user_uid is required for {operation}",
+                    field="user_uid",
+                    value=user_uid,
+                )
+            )
         return Result.ok(None)
 
     # ========================================================================

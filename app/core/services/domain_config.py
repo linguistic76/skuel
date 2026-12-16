@@ -10,7 +10,6 @@ config once, in its own module, and the facade and every sub-service hold that o
 ```python
 # core/services/tasks/tasks_domain_config.py
 TASKS_DOMAIN_CONFIG = create_activity_domain_config(
-    dto_class=TaskDTO,
     model_class=Task,
     date_field="due_date",
     completed_statuses=(
@@ -43,10 +42,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from core.models.enums import SearchVisibility
-from core.models.protocols.domain_model_protocol import (
-    DomainModelProtocol,
-    DTOProtocol,
-)
+from core.models.protocols.domain_model_protocol import DomainModelProtocol
 from core.models.relationship_names import RelationshipName
 from core.models.relationship_registry import (
     LABEL_CONFIGS,
@@ -65,8 +61,7 @@ class DomainConfig:
         - prerequisite_relationships should be a tuple
         - search_fields should not be empty
 
-    Required Fields:
-        dto_class: The DTO class for this domain (e.g., TaskDTO)
+    Required Field:
         model_class: The domain model class (e.g., Task)
 
     Optional Fields (with sensible defaults):
@@ -94,13 +89,11 @@ class DomainConfig:
         ```python
         from core.services.domain_config import DomainConfig
         from core.models.task.task import Task
-        from core.models.task.task_dto import TaskDTO
         from core.models.relationship_registry import (
             generate_prerequisite_relationships,
         )
 
         TASKS_CONFIG = DomainConfig(
-            dto_class=TaskDTO,
             model_class=Task,
             date_field="due_date",
             completed_statuses=("completed",),
@@ -111,8 +104,7 @@ class DomainConfig:
         ```
     """
 
-    # Required: DTO and Model classes
-    dto_class: type[DTOProtocol]
+    # Required: the domain model class
     model_class: type[DomainModelProtocol]
 
     # Domain identity
@@ -293,7 +285,6 @@ class DomainConfig:
 
 
 def create_activity_domain_config(
-    dto_class: type[Any],
     model_class: type[Any],
     date_field: str = "created_at",
     completed_statuses: tuple[str, ...] = (),
@@ -311,7 +302,6 @@ def create_activity_domain_config(
     **FAIL-FAST (2026-01-31):** Validates entity exists in all registries at configuration time.
 
     Args:
-        dto_class: The DTO class
         model_class: The domain model class
         date_field: Field for date queries
         completed_statuses: Status values indicating completion
@@ -339,7 +329,6 @@ def create_activity_domain_config(
         )
 
     return DomainConfig(
-        dto_class=dto_class,
         model_class=model_class,
         config_lookup_label=config_lookup_label,
         date_field=date_field,
@@ -354,7 +343,6 @@ def create_activity_domain_config(
 
 
 def create_curriculum_domain_config(
-    dto_class: type[Any],
     model_class: type[Any],
     search_fields: tuple[str, ...] | None = None,
     search_order_by: str = "updated_at",
@@ -373,7 +361,6 @@ def create_curriculum_domain_config(
     **FAIL-FAST:** refuses a ``config_lookup_label`` that is not a ``LABEL_CONFIGS`` key.
 
     Args:
-        dto_class: The DTO class
         model_class: The domain model class
         search_fields: Fields for text search (default: ["title", "description"])
         search_order_by: Default sort field (default: "updated_at" for curriculum)
@@ -406,7 +393,6 @@ def create_curriculum_domain_config(
     )
 
     return DomainConfig(
-        dto_class=dto_class,
         model_class=model_class,
         config_lookup_label=config_lookup_label,
         search_fields=search_fields or ("title", "description"),

@@ -470,8 +470,8 @@ class CalendarService:
                         Errors.not_found("Task", source_uid, reason="not owned by caller")
                     )
                 # Move the date that PLACES the task on the calendar (ADR-066
-                # typed update contract: a TaskUpdateIntent, not a rebuilt DTO
-                # or field dict). A due-only task renders as a deadline chip —
+                # typed update contract: a TaskUpdateIntent, not a rebuilt
+                # model or field dict). A due-only task renders as a deadline chip —
                 # moving it must move due_date itself; writing scheduled_date
                 # would silently convert the deadline into a work chip while
                 # the real due date stayed behind. A scheduled task moves
@@ -575,7 +575,7 @@ class CalendarService:
                         )
                     )
                 # Reschedule mutates only the date/time window (ADR-066 typed update
-                # contract: an EventUpdateIntent, not a rebuilt DTO or field dict).
+                # contract: an EventUpdateIntent, not a rebuilt model or field dict).
                 event_update = await self.events_service.update_event(
                     EntityUID(source_uid),
                     EventUpdateIntent(

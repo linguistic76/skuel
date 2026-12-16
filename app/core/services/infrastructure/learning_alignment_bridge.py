@@ -75,7 +75,7 @@ class LearningAlignmentBridge[T]:
         Initialize learning alignment helper with service-specific configuration.
 
         Args:
-            service: The learning service (provides its name and dto/model classes).
+            service: The learning service (provides its name and model class).
             backend_get: Backend method to fetch a single entity by UID.
             backend_get_user: Backend method to fetch all entities for a user.
             domain: Domain enum for categorization (e.g., Domain.GOALS).
@@ -85,22 +85,19 @@ class LearningAlignmentBridge[T]:
             embodiment_scorer: Optional scorer for embodiment data (merged into assessment).
 
         Note:
-            dto_class and model_class are derived from service._config to avoid repetition
-            at each call site.
+            model_class is derived from service._config to avoid repetition at each
+            call site.
         """
-        self.service = service
         self._backend_get = backend_get
         self._backend_get_user = backend_get_user
 
-        # Derive dto_class and model_class from service config (fail-fast)
-        dto_class = service.dto_class
+        # Derive model_class from service config (fail-fast)
         model_class = service.model_class
-        if dto_class is None or model_class is None:
+        if model_class is None:
             raise ValueError(
-                f"Service '{service.service_name}' must have dto_class and model_class "
+                f"Service '{service.service_name}' must have a model_class "
                 "in its _config to use LearningAlignmentBridge."
             )
-        self.dto_class = dto_class
         self.model_class = model_class
 
         self.domain = domain

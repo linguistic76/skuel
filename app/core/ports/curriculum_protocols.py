@@ -72,7 +72,6 @@ Usage
 
     class PsCoreService(BaseService[PsOperations, PathStep]):
         _config = create_curriculum_domain_config(
-            dto_class=PathStepDTO,
             model_class=PathStep,
             search_fields=("title", "intent", "description"),
         )

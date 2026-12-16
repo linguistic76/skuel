@@ -167,7 +167,7 @@ class TestChoicesAlignmentMetrics:
         # boundary: service-registry — mirrors the parameterisation the composition root
         # produces (``create_common_sub_services``); annotated because mypy cannot infer the
         # type arguments from these constructor arguments.
-        relationships: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+        relationships: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
             backend=backend,
             config=ACTIVITY_DOMAIN_CONFIGS["choices"].relationship_config,
             graph_intel=None,

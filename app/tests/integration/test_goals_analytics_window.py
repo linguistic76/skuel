@@ -152,7 +152,7 @@ async def _read_raw_updated_at(neo4j_driver, uid: str) -> str | Neo4jDateTime:
 def _intelligence(neo4j_driver) -> GoalsIntelligenceService:
     """Built the way services_bootstrap builds it — production label pair and config."""
     backend = build_production_backends(neo4j_driver)["goals_backend"]
-    relationships: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    relationships: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=backend,
         config=ACTIVITY_DOMAIN_CONFIGS["goals"].relationship_config,
         graph_intel=None,

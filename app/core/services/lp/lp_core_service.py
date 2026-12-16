@@ -28,7 +28,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from core.models.pathways.learning_path import LearningPath
-from core.models.pathways.learning_path_dto import LearningPathDTO
 from core.models.pathways.path_step import PathStep
 from core.models.type_hints import UserUID
 from core.services.base_service import BaseService
@@ -60,7 +59,6 @@ class LpCoreService(BaseService["LpOperations", LearningPath]):
     # All configuration in one place, using centralized relationship registry
     # See: /docs/migrations/DOMAINCONFIG_MIGRATION_COMPLETE.md
     _config = create_curriculum_domain_config(
-        dto_class=LearningPathDTO,
         model_class=LearningPath,
         search_fields=("title", "description"),  # LP: name→title, goal→description
         search_order_by="updated_at",

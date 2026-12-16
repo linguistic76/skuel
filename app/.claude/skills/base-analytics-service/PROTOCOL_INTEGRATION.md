@@ -251,7 +251,7 @@ class WidgetIntelligenceService(
         self,
         backend: WidgetOperations,
         # boundary: service-registry
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],  # no default, no None
+        relationship_service: UnifiedRelationshipService[Any, Any],  # no default, no None
         graph_intel: GraphIntelligenceService | None = None,
     ) -> None:
         super().__init__(

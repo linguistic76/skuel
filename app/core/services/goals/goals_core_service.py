@@ -764,10 +764,8 @@ class GoalsCoreService(
 
         Builds the entity with the SAME converter the generated CRUD route used when it
         converted for itself (the route now enters here), then hands it to the one
-        create primitive. The previous hand-listed ``GoalDTO(...)``
-        silently dropped six request fields the route door kept — ``potential_obstacles``,
-        ``strategies``, ``success_criteria``, ``tags``, ``unit_of_measurement`` and
-        ``why_important`` — so the two doors persisted different goals from one request.
+        create primitive, so every request field the converter reads reaches the goal
+        whichever door the request came through.
 
         ``progress_weight`` and the three edge-typed uid lists (``required_knowledge_uids``,
         ``supporting_principle_uids``, ``supporting_habit_uids``) are forwarded here because

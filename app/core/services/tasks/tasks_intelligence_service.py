@@ -110,7 +110,7 @@ class TasksIntelligenceService(
         self,
         backend: TasksOperations,
         # boundary: service-registry
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],
+        relationship_service: UnifiedRelationshipService[Any, Any],
         graph_intel: GraphIntelligenceService | None = None,
         event_bus: Any | None = None,
         insight_store: Any | None = None,

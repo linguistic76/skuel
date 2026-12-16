@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from core.events.base import BaseEvent
 from core.models.enums import GroupMemberRole
-from core.models.group.group import Group, GroupDTO
+from core.models.group.group import Group
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
 from core.ports.group_protocols import GroupBackendOperations
@@ -47,7 +47,6 @@ class GroupService(BaseService[GroupBackendOperations, Group]):
     """
 
     _config = DomainConfig(
-        dto_class=GroupDTO,
         model_class=Group,
         search_fields=("name", "description"),
         search_order_by="created_at",

@@ -6,7 +6,7 @@ Explicit Protocol interfaces for BaseService mixins.
 
 Purpose:
 - Provides type-safe interface for all BaseService methods
-- Enables IDE autocomplete for mixin methods (all 6 mixins)
+- Enables IDE autocomplete for mixin methods (all 5 mixins)
 - Documents complete BaseService public API
 - Allows static type checking with MyPy
 
@@ -79,7 +79,7 @@ SKUEL's Service Registry (Production):
 See Also:
 - /docs/reference/BASESERVICE_METHOD_INDEX.md - Complete method listing (35-50 methods)
 - /docs/reference/SUB_SERVICE_CATALOG.md - Domain-specific method catalog
-- /core/services/base_service.py - Implementation (6 mixins)
+- /core/services/base_service.py - Implementation (5 mixins)
 - /core/services/mixins/ - Individual mixin implementations
 """
 
@@ -103,37 +103,9 @@ if TYPE_CHECKING:
 # Type variables for generics
 T = TypeVar("T")  # Domain model type (invariant - used in both input and output positions)
 B = TypeVar("B")  # Backend operations type
-DTO = TypeVar("DTO")  # DTO type
 # Update value type (ADR-066): a *UpdateIntent for Activity Domains, RawChanges otherwise.
 # Contravariant — appears only in input (update parameter) positions on CrudOperations.
 U = TypeVar("U", bound=SupportsToChanges, default=RawChanges, contravariant=True)
-
-
-@runtime_checkable
-class ConversionOperations(Protocol):
-    """
-    Methods provided by ConversionHelpersMixin.
-
-    Purpose: validating a required ``user_uid``. A backend read hands a service
-    the model, so there is no conversion to declare.
-    """
-
-    def _validate_required_user_uid(
-        self,
-        user_uid: UserUID | None,
-        operation: str,
-    ) -> Result[None]:
-        """
-        Validate that user_uid is present for an operation.
-
-        Args:
-            user_uid: The user UID to validate
-            operation: Operation name for error message (e.g., "task creation")
-
-        Returns:
-            Result.ok(None) if valid, Result.fail() if user_uid is missing
-        """
-        ...
 
 
 @runtime_checkable
@@ -686,7 +658,6 @@ class ContextOperations(Protocol[T]):
 
 @runtime_checkable
 class BaseServiceInterface(
-    ConversionOperations,
     CrudOperations[T],
     SearchOperations[T],
     RelationshipOperations[T],
@@ -697,10 +668,9 @@ class BaseServiceInterface(
     """
     Complete BaseService interface.
 
-    Combines all 6 mixin interfaces into a unified protocol.
+    Combines all 5 mixin interfaces into a unified protocol.
 
     This protocol represents the FULL public API of BaseService:
-    - ConversionHelpersMixin: DTO conversion
     - CrudOperationsMixin: CRUD + ownership verification
     - SearchOperationsMixin: Search and filtering
     - RelationshipOperationsMixin: Graph relationships

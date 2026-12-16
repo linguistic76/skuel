@@ -46,8 +46,7 @@ class _BaseTemplateService:
         Only a PathStep's edges to a template of this service's kind are read, so
         an edge to any other node is never returned. Returns raw property dicts
         (uid, title, status, ...) rather than domain models — the templates panel
-        renders the dicts directly, so model rehydration would round-trip through
-        the DTO for nothing.
+        renders the dicts directly.
         Backend: ``TemplateAttachmentBackend.list_for_pathstep``.
         """
         result = await self._attachment.list_for_pathstep(

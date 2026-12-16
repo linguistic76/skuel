@@ -148,7 +148,7 @@ async def test_an_unreadable_owner_removes_nothing() -> None:
 async def test_a_link_from_shared_content_announces_nothing() -> None:
     backend, bus = _Backend(), _Bus()
     # boundary: the fake backend stands in for the Ku backend's operations
-    service: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    service: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=backend,  # type: ignore[arg-type]
         config=KU_CONFIG,
         event_bus=bus,  # type: ignore[arg-type]
