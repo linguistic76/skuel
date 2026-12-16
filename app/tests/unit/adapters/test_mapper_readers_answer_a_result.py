@@ -17,8 +17,9 @@ from pathlib import Path
 
 PERSISTENCE = Path(__file__).resolve().parents[3] / "adapters" / "persistence" / "neo4j"
 GUARDS = frozenset({"safe_backend_operation", "with_error_handling"})
-#: Catches that turn the refusal into a failed Result in the method's own body.
-GUARDING_CATCHES = frozenset({"Exception"})
+#: Catches that answer the refusal in the method's own body: a failed Result, or (the
+#: rich context's reader) the node named as unread while the rest is read.
+GUARDING_CATCHES = frozenset({"Exception", "UnreadableStoredValueError"})
 #: Methods whose contract is to raise, each with why.
 RAISES_BY_CONTRACT: dict[str, str] = {
     "query/unified_query_builder.py::execute": "the fluent builder raises on every failure",

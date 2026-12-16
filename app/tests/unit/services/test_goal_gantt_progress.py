@@ -127,9 +127,9 @@ class TestGoalBarUntypedStoredValue:
     """Neo4j properties carry no type, and nothing coerces on either leg of the trip.
 
     Vault ingestion copies goal frontmatter into node properties verbatim
-    (``prepare_entity_data`` is ``dict(data)``), and the DTO -> domain conversion does not
+    (``prepare_entity_data`` is ``dict(data)``), and the persistence mapper does not
     narrow scalars, so a quoted ``progress_percentage: "40"`` arrives here as ``str``.
-    Measured: ``to_domain_model({... 'progress_percentage': '40'}, GoalDTO, Goal)
+    Measured: ``from_neo4j_node({... 'progress_percentage': '40'}, Goal)
     .progress_percentage`` is ``'40'``, not ``40.0``.
     """
 
@@ -144,13 +144,10 @@ class TestGoalBarUntypedStoredValue:
         self, service: VisualizationService
     ) -> None:
         """Scope, stated rather than implied: ``None`` does **not** arrive by this
-        route. ``_CrudMixin.get`` does ``RETURN n`` then ``dict(record["n"])``, and a
-        Neo4j node's property map omits absent properties, so a goal with no stored
-        ``progress_percentage`` reaches the DTO default 0.0 — measured.
+        route. The persistence mapper reads an absent or null ``progress_percentage``
+        as the field's default, 0.0 — measured.
 
-        The branch is kept because ``to_domain_model`` passes a present-but-``None``
-        value through unchanged (also measured), which any property-projecting reader
-        would produce; and because ``None`` means "no progress recorded", so 0 is the
+        The branch is kept because ``None`` means "no progress recorded", so 0 is the
         right answer rather than the validation failure the bare ``float()`` would give.
         """
         bar = _goal_bar(service, _goal(progress_percentage=None))

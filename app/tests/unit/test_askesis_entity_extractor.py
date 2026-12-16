@@ -16,16 +16,40 @@ from typing import Any
 
 import pytest
 
+from core.models.choice.choice import Choice
+from core.models.enums.entity_enums import EntityStatus
+from core.models.event.event import Event
+from core.models.goal.goal import Goal
+from core.models.habit.habit import Habit
+from core.models.ku.ku import Ku
+from core.models.pathways.path_step import PathStep
+from core.models.principle.principle import Principle
+from core.models.task.task import Task
 from core.models.type_hints import UserUID
 from core.ports.query_types import RichEntityItem
 from core.services.askesis.entity_extractor import EntityExtractor
 from core.services.user.unified_user_context import RichUserContext
 
+_ACTIVITY_MODELS: dict[str, type[Task | Goal | Habit | Event | Principle | Choice]] = {
+    "task": Task,
+    "goal": Goal,
+    "habit": Habit,
+    "event": Event,
+    "principle": Principle,
+    "choice": Choice,
+}
 
-def _item(uid: str, title: str, entity_type: str, **props: Any) -> RichEntityItem:
-    """A rich activity item, in the ``{"entity": …, "graph_context": …}`` shape."""
+
+def _item(
+    uid: str,
+    title: str,
+    entity_type: str,
+    **fields: Any,  # boundary: one model's own fields
+) -> RichEntityItem[Any]:  # boundary: any of the six activity models
+    """A rich activity item, in the ``{"entity": <model>, "graph_context": …}`` shape."""
+    model = _ACTIVITY_MODELS[entity_type]
     return {
-        "entity": {"uid": uid, "title": title, "entity_type": entity_type, **props},
+        "entity": model(uid=uid, title=title, user_uid="user_test", **fields),
         "graph_context": {},
     }
 
@@ -38,11 +62,11 @@ def context() -> RichUserContext:
     ctx.in_progress_knowledge_uids = {"ku.machine-learning"}
     ctx.knowledge_units_rich = {
         "ku.python-basics": {
-            "ku": {"uid": "ku.python-basics", "title": "Python Basics", "entity_type": "ku"},
+            "ku": Ku(uid="ku.python-basics", title="Python Basics"),
             "graph_context": {},
         },
         "ku.machine-learning": {
-            "ku": {"uid": "ku.machine-learning", "title": "Machine Learning", "entity_type": "ku"},
+            "ku": Ku(uid="ku.machine-learning", title="Machine Learning"),
             "graph_context": {},
         },
     }
@@ -54,11 +78,7 @@ def context() -> RichUserContext:
     ]
     ctx.active_path_steps_rich = [
         {
-            "step": {
-                "uid": "ps.data-pipelines",
-                "title": "Data Pipelines",
-                "entity_type": "path_step",
-            },
+            "step": PathStep(uid="ps.data-pipelines", title="Data Pipelines"),
             "graph_context": {},
         }
     ]
@@ -74,7 +94,7 @@ def context() -> RichUserContext:
             _item("task_001", "Complete Python project", "task"),
             _item("task_002", "Review ML code", "task"),
             # touched inside the window but completed: in the rich rows, not in active_task_uids
-            _item("task_done", "Python retrospective", "task", status="completed"),
+            _item("task_done", "Python retrospective", "task", status=EntityStatus.COMPLETED),
         ],
         "goals": [_item("goal_001", "Learn Machine Learning", "goal")],
         "habits": [_item("habit_001", "Daily Python kata", "habit")],

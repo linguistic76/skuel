@@ -20,15 +20,15 @@ from core.events import HabitCompleted, HabitStreakBroken, HabitStreakMilestone,
 from core.models.habit.adherence import habit_adherence, inception_day
 from core.models.habit.completion import HabitCompletion
 from core.models.habit.habit import Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.ports.domain_protocols import HabitsOperations
 from core.services.habits._adherence import adherence_rates
 from core.services.habits.habit_relationships import HabitRelationships
 from core.services.user import UserContext
 from core.services.user.rich_context import (
-    find_rich_graph_context,
-    get_model_from_rich_context,
+    rich_graph_context,
     rich_graph_uids,
+    rich_items,
+    rich_model,
 )
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
@@ -112,7 +112,7 @@ class HabitsProgressService:
         Returns:
             Habit if found in rich context, None otherwise
         """
-        return get_model_from_rich_context(user_context, "habits", habit_uid, HabitDTO, Habit)
+        return rich_model(rich_items(user_context).get("habits", []), habit_uid)
 
     def _get_relationships_from_rich_context(
         self, habit_uid: str, user_context: UserContext
@@ -130,7 +130,7 @@ class HabitsProgressService:
         Returns:
             HabitRelationships if found in rich context, None otherwise
         """
-        graph_ctx = find_rich_graph_context(user_context, "habits", habit_uid)
+        graph_ctx = rich_graph_context(rich_items(user_context).get("habits", []), habit_uid)
         if graph_ctx is None:
             return None
         return HabitRelationships(

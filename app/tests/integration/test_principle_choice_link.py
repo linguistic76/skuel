@@ -322,9 +322,9 @@ async def test_the_principle_page_lists_its_three_choices(env: Env, informed: In
 
 
 def _rows_by_uid(
-    rows: list[dict[str, Any]],  # boundary: rich-context rows
+    rows: list[dict[str, Any]],  # boundary: rich-context rows, each entity its model
 ) -> dict[str, dict[str, Any]]:
-    return {row["entity"]["uid"]: row["graph_context"] for row in rows}
+    return {row["entity"].uid: row["graph_context"] for row in rows}
 
 
 async def test_the_rich_context_choice_row_lists_the_principle_only(

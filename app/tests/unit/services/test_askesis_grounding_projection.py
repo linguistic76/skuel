@@ -17,6 +17,9 @@ Three contracts:
 
 from unittest.mock import MagicMock
 
+from core.models.goal.goal import Goal
+from core.models.pathways.learning_path import LearningPath
+from core.ports.query_types import RichEntityItem, RichLearningPathItem
 from core.prompts import PROMPT_REGISTRY
 from core.services.askesis.grounding_projection import (
     ASKESIS_GROUNDING_FIELDS,
@@ -32,13 +35,17 @@ def _context(**overrides) -> UserContext:
     return UserContext(user_uid=_USER, display_name="Mike", **overrides)
 
 
-def _rich_goal(uid: str, title: str) -> dict:
-    return {"entity": {"uid": uid, "title": title}, "graph_context": {}}
+def _rich_goal(uid: str, title: str) -> RichEntityItem[Goal]:
+    return {"entity": Goal(uid=uid, title=title, user_uid=_USER), "graph_context": {}}
 
 
-def _rich_path(title: str, completed: int = 0, total: int = 0) -> dict:
+def _path(title: str) -> LearningPath:
+    return LearningPath(uid="lp.test.path", title=title)
+
+
+def _rich_path(title: str, completed: int = 0, total: int = 0) -> RichLearningPathItem:
     return {
-        "path": {"title": title},
+        "path": _path(title),
         "graph_context": {
             "steps": [{"uid": f"ps.step-{i}", "completed": i < completed} for i in range(total)]
         },
@@ -83,7 +90,7 @@ class TestRenderAskesisGrounding:
         assert "Path 3" not in text
 
     def test_untitled_path_is_skipped_not_rendered_blank(self):
-        context = _context(enrolled_paths_rich=[{"path": {}, "graph_context": {}}])
+        context = _context(enrolled_paths_rich=[{"path": _path(""), "graph_context": {}}])
         assert "Enrolled learning paths" not in render_askesis_grounding(context)
 
     def test_empty_path_renders_title_alone(self):
@@ -93,7 +100,7 @@ class TestRenderAskesisGrounding:
         context = _context(
             enrolled_paths_rich=[
                 {
-                    "path": {"title": "Empty Skeleton"},
+                    "path": _path("Empty Skeleton"),
                     "graph_context": {
                         "steps": [],
                         "total_steps": 0,

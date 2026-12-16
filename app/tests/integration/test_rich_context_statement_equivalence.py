@@ -232,7 +232,7 @@ def _canon(value: Any) -> Any:
 
 
 def _by_uid(items: list[dict[str, Any]], key: str = "entity") -> dict[str, dict[str, Any]]:
-    return {item[key]["uid"]: item["graph_context"] for item in items}
+    return {item[key].uid: item["graph_context"] for item in items}
 
 
 # The active habit kept on 24 of the window's 30 days — at noon on each of the
@@ -284,7 +284,10 @@ async def test_the_merged_map_has_the_shape_the_populator_reads(
         "progress_counts",
         "rich",
         "uids",
+        "unread_rich_nodes",
     ]
+    # every seeded node reads as its model
+    assert mega["unread_rich_nodes"] == ()
     assert sorted(mega["uids"]) == [
         "active_goal_uids",
         "active_habit_uids",
@@ -698,11 +701,12 @@ async def test_the_rich_context_carries_every_section(
         {"uid": "ps.eq.zero", "title": "Step 0", "entity_type": "path_step"},
         {"uid": "ps.eq.two", "title": "Step 2", "entity_type": "path_step"},
     ]
-    # rich fields
-    assert {
-        domain: sorted(item["entity"]["uid"] for item in items)
-        for domain, items in context.entities_rich.items()
-    } == {
+    # rich fields: each kind's items hold models
+    held: dict[str, list[str]] = {}
+    for domain, items in context.entities_rich.items():
+        assert isinstance(items, list)
+        held[domain] = sorted(item["entity"].uid for item in items)
+    assert held == {
         "tasks": ["task.eq.dep", "task.eq.open"],
         "goals": ["goal.eq.active"],
         "habits": ["habit.eq.active", "habit.eq.pre"],
@@ -716,8 +720,8 @@ async def test_the_rich_context_carries_every_section(
     }
     assert sorted(context.knowledge_units_rich) == ["ku.eq.a", "ku.eq.b"]
     # the curriculum rich lists keep the old ``path`` / ``step`` keys, not ``entity``
-    assert [item["path"]["uid"] for item in context.enrolled_paths_rich] == ["lp.eq.path"]
-    assert [item["step"]["uid"] for item in context.active_path_steps_rich] == ["ps.eq.one"]
+    assert [item["path"].uid for item in context.enrolled_paths_rich] == ["lp.eq.path"]
+    assert [item["step"].uid for item in context.active_path_steps_rich] == ["ps.eq.one"]
     # graph-sourced and derived
     assert context.task_dependencies == {"task.eq.open": ["task.eq.dep"]}
     assert context.blocked_task_uids == {"task.eq.open"}
@@ -818,7 +822,12 @@ async def test_an_unknown_user_reads_as_the_empty_sentinel(
 
     result = await executor.execute_mega_query(seed_user_uid("nobody"))
 
-    assert result.is_ok and result.value == {"uids": {}, "entities": {}, "rich": {}}
+    assert result.is_ok and result.value == {
+        "uids": {},
+        "entities": {},
+        "rich": {},
+        "unread_rich_nodes": (),
+    }
 
 
 @pytest.mark.asyncio
@@ -855,7 +864,8 @@ async def test_a_learner_whose_every_insight_is_dismissed_keeps_the_rest_of_the_
 
 @pytest.mark.asyncio
 async def test_a_goal_with_milestones_builds(neo4j_driver: AsyncDriver, clean_neo4j) -> None:
-    """Goal.milestones is a JSON string on the node; no projection iterates it as a list."""
+    """Goal.milestones is a JSON string on the node; no projection iterates it as a list,
+    and the executor reads it as the model's milestones."""
     user_uid = seed_user_uid("test_456")
     milestones = '[{"uid": "m1", "title": "First", "is_completed": true}]'
     async with neo4j_driver.session() as session:
@@ -876,9 +886,12 @@ async def test_a_goal_with_milestones_builds(neo4j_driver: AsyncDriver, clean_ne
 
     assert result.is_ok, result.error
     goals = result.value["entities"]["goals"]
-    assert [goal["entity"]["uid"] for goal in goals] == ["goal.with.milestones"]
-    # the string rides along on the entity for whoever parses it; no derived count in Cypher
-    assert goals[0]["entity"]["milestones"] == milestones
+    assert [goal["entity"].uid for goal in goals] == ["goal.with.milestones"]
+    # the mapper parses the string into the model's milestones; no derived count in Cypher
+    assert [
+        (milestone.uid, milestone.title, milestone.is_completed)
+        for milestone in goals[0]["entity"].milestones
+    ] == [("m1", "First", True)]
     assert "milestone_progress" not in goals[0]["graph_context"]
 
 

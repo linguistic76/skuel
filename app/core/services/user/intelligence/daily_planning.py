@@ -725,11 +725,8 @@ def _compute_available_to_start(
     touched: list[str] = []
     seen: set[str] = set()
     for item in user_context.active_path_steps_rich:
-        step = item.get("step") if isinstance(item, dict) else None
-        if not isinstance(step, dict):
-            continue
-        uid = step.get("uid")
-        if not isinstance(uid, str) or uid in seen or uid in engaged_ps_uids:
+        uid = item["step"].uid
+        if uid in seen or uid in engaged_ps_uids:
             continue
         seen.add(uid)
         touched.append(uid)

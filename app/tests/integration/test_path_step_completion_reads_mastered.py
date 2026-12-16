@@ -105,7 +105,7 @@ def _path(
     [graph_context] = [
         item["graph_context"]
         for item in context.enrolled_paths_rich
-        if item["path"]["uid"] == path_uid
+        if item["path"].uid == path_uid
     ]
     return graph_context
 
@@ -118,7 +118,7 @@ def _prerequisites(context: UserContext) -> dict[str, bool]:
     [step] = [
         item["graph_context"]
         for item in context.active_path_steps_rich
-        if item["step"]["uid"] == _THIRD
+        if item["step"].uid == _THIRD
     ]
     return {row["uid"]: row["completed"] for row in step["prerequisite_steps"]}
 

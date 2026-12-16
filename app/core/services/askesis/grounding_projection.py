@@ -115,12 +115,10 @@ def _path_entry(item: RichLearningPathItem) -> str:
     ``completed`` is this learner's MASTERED edge to it, so the count is the
     steps they have mastered.
     """
-    path = item.get("path") or {}
-    title = path.get("title")
+    title = item["path"].title
     if not title:
         return ""
-    graph_context = item.get("graph_context") or {}
-    steps = graph_context.get("steps") or []
+    steps = item["graph_context"].get("steps") or []
     if steps:
         completed = sum(1 for s in steps if s.get("completed") is True)
         return f"{title} ({completed}/{len(steps)} steps)"
@@ -137,9 +135,8 @@ def _active_goal_titles(context: UserContext) -> list[str]:
     """
     by_uid: dict[str, str] = {}
     for item in context.entities_rich.get("goals", []):
-        entity = item.get("entity") or {}
-        uid, title = entity.get("uid"), entity.get("title")
-        if uid and title:
-            by_uid[uid] = title
+        goal = item["entity"]
+        if goal.title:
+            by_uid[goal.uid] = goal.title
     titles = [by_uid[uid] for uid in context.active_goal_uids if uid in by_uid]
     return titles[:_MAX_GOALS]

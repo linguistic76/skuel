@@ -23,10 +23,9 @@ to provide personalized, filtered, and ranked principle queries.
 
 from __future__ import annotations
 
-import json
-from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.principle_enums import AlignmentLevel, PrincipleStrength
 from core.models.principle.principle import Principle
 from core.ports.domain_protocols import PrinciplesOperations
@@ -37,7 +36,10 @@ from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from core.models.context_types import ContextualPrinciple, PracticeOpportunity
+    from core.models.principle.principle_types import AlignmentAssessment
     from core.services.user.unified_user_context import UserContext
 
 
@@ -62,45 +64,21 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
     # PRIVATE HELPER METHODS
     # ========================================================================
 
-    def _extract_principle_data_from_rich_context(
-        self, context: UserContext
-    ) -> dict[str, dict[str, Any]]:
-        """
-        Extract principle data from entities_rich["principles"].
-
-        Returns dict of principle_uid -> {title, alignment, last_reflection, etc.}
-        """
-        data: dict[str, dict[str, Any]] = {}
-
-        for rich_principle in context.entities_rich.get("principles", []):
-            principle_dict = rich_principle.get("entity", {})
-            graph_ctx = rich_principle.get("graph_context", {})
-
-            uid = principle_dict.get("uid")
-            if not uid:
-                continue
-
-            data[uid] = {
-                "title": principle_dict.get("title", "Unknown"),
-                "statement": principle_dict.get("statement", ""),
-                "strength": principle_dict.get("strength", "MODERATE"),
-                "current_alignment": principle_dict.get("current_alignment", "UNKNOWN"),
-                "last_review_date": principle_dict.get("last_review_date"),
-                "alignment_history": principle_dict.get("alignment_history"),
-                "graph_context": graph_ctx,
-            }
-
-        return data
+    def _principles_from_rich_context(self, context: UserContext) -> dict[str, Principle]:
+        """The principles ``entities_rich["principles"]`` holds, by uid. A principle whose
+        node the mapper refused is not among them; the planners pass over its uid
+        (``UserContext.unread_rich_uids``)."""
+        return {
+            item["entity"].uid: item["entity"]
+            for item in context.entities_rich.get("principles", [])
+        }
 
     def _get_task_titles(self, context: UserContext) -> dict[str, str]:
         """Extract task titles from rich context."""
-        task_titles: dict[str, str] = {}
-        for task_data in context.entities_rich.get("tasks", []):
-            task_dict = task_data.get("entity", {})
-            uid = task_dict.get("uid")
-            if uid:
-                task_titles[uid] = task_dict.get("title", "Unknown Task")
-        return task_titles
+        return {
+            item["entity"].uid: item["entity"].title
+            for item in context.entities_rich.get("tasks", [])
+        }
 
     # ========================================================================
     # CONTEXT-FIRST METHODS
@@ -135,38 +113,39 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
         """
         from core.models.context_types import ContextualPrinciple
 
-        # Extract principle data from rich context
-        principle_data = self._extract_principle_data_from_rich_context(context)
+        # The principles the rich context holds
+        principles = self._principles_from_rich_context(context)
 
-        if not principle_data and not context.core_principle_uids:
+        if not principles and not context.core_principle_uids:
             return Result.ok([])
 
         needing_attention: list[ContextualPrinciple] = []
         today = today_in(current_zone())
         attention_threshold_days = 14
 
+        unread = context.unread_rich_uids(EntityType.PRINCIPLE)
+
         # Process each core principle
         for principle_uid in context.core_principle_uids:
-            data = principle_data.get(principle_uid, {})
-            title = data.get("title", "Unknown")
+            if principle_uid in unread:
+                continue
+            principle = principles.get(principle_uid)
+            title = principle.title if principle else "Unknown"
 
             # Calculate days since last review
-            last_review = data.get("last_review_date")
-            if isinstance(last_review, str):
-                try:
-                    last_review = date.fromisoformat(last_review)
-                except ValueError:
-                    last_review = None
-
+            last_review = principle.last_review_date if principle else None
             days_since_reflection = (today - last_review).days if last_review else 999
 
             # Get alignment info
-            alignment_str = data.get("current_alignment", "UNKNOWN")
-            alignment_score = self._alignment_level_to_score(alignment_str)
+            alignment_score = self._alignment_level_to_score(
+                principle.current_alignment if principle else None
+            )
 
             # The trend is read off the user's own dated assessments; how deeply the
             # principle is held is its own reason, never a trend.
-            alignment_trend = self._alignment_trend(data.get("alignment_history"))
+            alignment_trend = self._alignment_trend(
+                principle.alignment_history if principle else ()
+            )
             deeply_held = (
                 context.principle_priorities.get(
                     principle_uid, PrincipleStrength.MODERATE.importance()
@@ -254,9 +233,10 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
 
         principles_for_task = context.principles_by_task
         principles_for_goal = context.principles_by_goal
-        principle_data = self._extract_principle_data_from_rich_context(context)
+        principles = self._principles_from_rich_context(context)
 
         relevant_principles: dict[str, float] = {}
+        unread = context.unread_rich_uids(EntityType.PRINCIPLE)
 
         # Today's open tasks (a finished task keeps its due date), sorted so the
         # ranking and its ties never depend on set order
@@ -266,12 +246,16 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
         # Check principles linked to today's tasks
         for task_uid in todays_task_uids:
             for principle_uid in principles_for_task.get(task_uid, []):
+                if principle_uid in unread:
+                    continue
                 relevance = relevant_principles.get(principle_uid, 0.0)
                 relevant_principles[principle_uid] = relevance + 0.3
 
         # Check principles linked to active goals
         for goal_uid in active_goal_uids:
             for principle_uid in principles_for_goal.get(goal_uid, []):
+                if principle_uid in unread:
+                    continue
                 relevance = relevant_principles.get(principle_uid, 0.0)
                 relevant_principles[principle_uid] = relevance + 0.2
 
@@ -292,7 +276,7 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
         sorted_principles = sorted(relevant_principles.items(), key=by_relevance_then_uid)
 
         for principle_uid, relevance in sorted_principles[:limit]:
-            data = principle_data.get(principle_uid, {})
+            principle = principles.get(principle_uid)
 
             # Get connected activities
             connected_tasks = [
@@ -304,7 +288,7 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
 
             contextual = ContextualPrinciple.from_entity_and_context(
                 uid=principle_uid,
-                title=data.get("title", "Unknown"),
+                title=principle.title if principle else "Unknown",
                 context=context,
                 connected_task_uids=connected_tasks,
                 connected_goal_uids=connected_goals,
@@ -343,17 +327,20 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
         from core.models.context_types import PracticeOpportunity
 
         principles_for_task = context.principles_by_task
-        principle_data = self._extract_principle_data_from_rich_context(context)
+        principles = self._principles_from_rich_context(context)
         task_titles = self._get_task_titles(context)
 
         opportunities: list[PracticeOpportunity] = []
         target_principles = [principle_uid] if principle_uid else list(context.core_principle_uids)
+        unread = context.unread_rich_uids(EntityType.PRINCIPLE)
 
         todays_task_uids = self._todays_open_task_uids(context)
 
         for p_uid in target_principles:
-            data = principle_data.get(p_uid, {})
-            p_name = data.get("title", "Unknown")
+            if p_uid in unread:
+                continue
+            principle = principles.get(p_uid)
+            p_name = principle.title if principle else "Unknown"
 
             # Find tasks that align with this principle
             for task_uid in todays_task_uids:
@@ -373,9 +360,10 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
         # Sort by alignment weakness (lower alignment = higher priority for practice)
         def get_alignment_priority(opp: PracticeOpportunity) -> tuple[float, str, str]:
             """Lower alignment = higher priority for practice; ties by principle, then task."""
-            data = principle_data.get(opp.principle_uid, {})
-            alignment_str = data.get("current_alignment", "UNKNOWN")
-            alignment_score = self._alignment_level_to_score(alignment_str)
+            principle = principles.get(opp.principle_uid)
+            alignment_score = self._alignment_level_to_score(
+                principle.current_alignment if principle else None
+            )
             return (alignment_score, opp.principle_uid, opp.activity_uid)
 
         opportunities.sort(key=get_alignment_priority)
@@ -389,46 +377,27 @@ class PrinciplesPlanningService(BasePlanningService[PrinciplesOperations, Princi
     # ========================================================================
 
     @staticmethod
-    def _alignment_level_to_score(alignment_str: str) -> float:
-        """Convert AlignmentLevel string to numeric score.
+    def _alignment_level_to_score(level: AlignmentLevel | None) -> float:
+        """A principle's current alignment as a score; an unset one reads as UNKNOWN.
 
         Delegates to AlignmentLevel.to_score() — the single source of truth.
         """
-        try:
-            level = AlignmentLevel(alignment_str.lower())
-        except ValueError:
-            return 0.5
-        return level.to_score()
+        return (level or AlignmentLevel.UNKNOWN).to_score()
 
     @staticmethod
-    def _alignment_trend(raw_history: object) -> str:
+    def _alignment_trend(history: Sequence[AlignmentAssessment]) -> str:
         """Whether the user's last two dated assessments rose, fell or held.
 
-        ``alignment_history`` is one JSON string on the node (``properties(n)``);
-        an unreadable value, fewer than two assessed levels, or an equal pair is
-        "stable".
+        Reads the principle's ``alignment_history``; fewer than two assessed levels
+        (an UNKNOWN level is no assessment), or an equal pair, is "stable".
         """
-        if isinstance(raw_history, str):
-            try:
-                raw_history = json.loads(raw_history)
-            except json.JSONDecodeError:
-                return "stable"
-        if not isinstance(raw_history, list):
-            return "stable"
-        scored: list[tuple[str, float]] = []
-        for entry in raw_history:
-            if not isinstance(entry, dict):
-                continue
-            try:
-                level = AlignmentLevel(str(entry.get("alignment_level", "")).lower())
-            except ValueError:
-                continue
-            if level is AlignmentLevel.UNKNOWN:
-                continue
-            scored.append((str(entry.get("assessed_date", "")), level.to_score()))
+        scored = sorted(
+            (entry.assessed_date.isoformat(), entry.alignment_level.to_score())
+            for entry in history
+            if entry.alignment_level is not AlignmentLevel.UNKNOWN
+        )
         if len(scored) < 2:
             return "stable"
-        scored.sort()
         earlier, latest = scored[-2][1], scored[-1][1]
         if latest > earlier:
             return "improving"

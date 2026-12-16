@@ -436,14 +436,13 @@ class PsGraphService:
         if results.is_error:
             return Result.fail(results)
 
-        # Convert to DTOs
+        # Each row names a step; the backend reads it by uid as its model.
         foundational_steps = []
         for record in results.value:
             step_data = record.get("ku")
             if step_data:
                 uid = step_data.get("uid")
                 if uid:
-                    # Get full DTO from repo
                     dto_result = await self.repo.get(uid)
                     if dto_result.is_ok and dto_result.value:
                         foundational_steps.append(dto_result.value)

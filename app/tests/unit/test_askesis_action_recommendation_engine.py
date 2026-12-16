@@ -16,6 +16,7 @@ from unittest.mock import Mock
 import pytest
 
 from core.models.enums import Domain, Priority
+from core.models.goal.goal import Goal
 from core.services.askesis.action_recommendation_engine import ActionRecommendationEngine
 from core.services.askesis.types import AskesisRecommendation
 from core.services.user.unified_user_context import RichUserContext
@@ -23,6 +24,10 @@ from core.services.user.unified_user_context import RichUserContext
 # ============================================================================
 # CONTEXT FACTORIES
 # ============================================================================
+
+
+def _goal(uid: str, title: str) -> Goal:
+    return Goal(uid=uid, title=title, user_uid="user_test")
 
 
 def create_rich_user_context(
@@ -221,9 +226,9 @@ class TestWorkflowOptimization:
         }
         context.entities_rich = {
             "goals": [
-                {"entity": {"uid": "goal_0", "title": "Ship API"}},
-                {"entity": {"uid": "goal_1", "title": "Refactor backend"}},
-                {"entity": {"uid": "goal_2", "title": "Write docs"}},
+                {"entity": _goal("goal_0", "Ship API"), "graph_context": {}},
+                {"entity": _goal("goal_1", "Refactor backend"), "graph_context": {}},
+                {"entity": _goal("goal_2", "Write docs"), "graph_context": {}},
             ]
         }
 

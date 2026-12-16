@@ -54,7 +54,7 @@ async def _seed_goal(driver, user_uid: str, *, status: str, updated_at: str) -> 
 
 
 def _rich_uids(context, domain: str) -> set[str]:
-    return {row["entity"]["uid"] for row in context.entities_rich.get(domain, [])}
+    return {row["entity"].uid for row in context.entities_rich.get(domain, [])}
 
 
 @pytest.mark.integration

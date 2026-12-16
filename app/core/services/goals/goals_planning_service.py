@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from core.models.enums.entity_enums import EntityType
 from core.models.goal.goal import Goal
 from core.models.type_hints import EntityUID
 from core.ports.domain_protocols import GoalsOperations
@@ -81,7 +82,9 @@ class GoalsPlanningService(BasePlanningService[GoalsOperations, Goal]):
         Get goals with active momentum, ranked by relevance and progress.
 
         **FAIL-FAST PATTERN:** Requires UserContext.entities_rich["goals"] to be populated.
-        If rich context is not available, returns an error explaining why.
+        If rich context is not available, returns an error explaining why. An active goal
+        whose node the mapper refused (``unread_rich_nodes``) is left out; any other active
+        goal missing from ``entities_rich["goals"]`` fails the call.
 
         **SKUEL Philosophy:** "All dependencies are REQUIRED - no graceful degradation"
         SKUEL runs at full capacity or not at all.
@@ -113,18 +116,21 @@ class GoalsPlanningService(BasePlanningService[GoalsOperations, Goal]):
 
         # Rich context is compile-time enforced via `context: RichUserContext`.
         # Build lookup from rich context for O(1) access
-        rich_goals_by_uid: dict[str, RichEntityItem] = {}
-        for goal_data in context.entities_rich.get("goals", []):
-            goal_dict = goal_data.get("entity", {})
-            uid = goal_dict.get("uid")
-            if uid:
-                rich_goals_by_uid[uid] = goal_data
+        rich_goals_by_uid: dict[str, RichEntityItem[Goal]] = {
+            goal_data["entity"].uid: goal_data
+            for goal_data in context.entities_rich.get("goals", [])
+        }
+        # The active goals whose node the mapper refused: named in unread_rich_nodes, read
+        # by no planner.
+        unread_goal_uids = context.unread_rich_uids(EntityType.GOAL)
 
         advancing_goals = []
 
         for goal_uid in context.active_goal_uids:
-            # FAIL-FAST: Every active goal MUST be in rich context
+            # FAIL-FAST: Every active goal MUST be in rich context, unless its node is unread
             if goal_uid not in rich_goals_by_uid:
+                if goal_uid in unread_goal_uids:
+                    continue
                 return Result.fail(
                     Errors.system(
                         message=(
@@ -136,9 +142,8 @@ class GoalsPlanningService(BasePlanningService[GoalsOperations, Goal]):
                 )
 
             goal_data = rich_goals_by_uid[goal_uid]
-            goal_dict = goal_data.get("entity", {})
-            title = goal_dict.get("title", str(goal_uid))
-            graph_ctx = goal_data.get("graph_context", {})
+            title = goal_data["entity"].title
+            graph_ctx = goal_data["graph_context"]
 
             # Extract from graph_context
             knowledge_uids = [

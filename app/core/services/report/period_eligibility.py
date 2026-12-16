@@ -9,30 +9,27 @@ entity belongs to that period at all: created no later than its end, a task
 completed inside it or open at its end, an event dated inside it. Those
 verdicts live here so the generator and the snapshot cannot drift apart.
 
-Stamps arrive as Neo4j DateTime objects, native datetimes, ISO strings or
-bare dates (the temporal split); every comparison runs on aware UTC instants
+Each row's entity is its model (the rich context's executor read it), so a stamp
+is a ``datetime`` or a bare ``date``; every comparison runs on aware UTC instants
 (``instant_of``), a bare date read as its first instant in the report user's
-zone.
+zone. An entity created with no stored ``created_at`` reads as created when it
+was read (the model's default).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING
 
 from core.models.enums import EntityStatus
-from core.utils.timestamp_helpers import as_utc, day_of, instant_of, parse_date_value
+from core.utils.timestamp_helpers import as_utc, day_of, instant_of
 from core.utils.zone_context import current_zone
 
-
-def is_terminal_status(raw: object) -> bool:
-    """Whether a stored status string names a terminal state; unreadable reads as open."""
-    try:
-        return EntityStatus(str(raw)).is_terminal()
-    except ValueError:
-        return False
+if TYPE_CHECKING:
+    from core.models.entity import Entity
+    from core.models.event.event import Event
+    from core.models.task.task import Task
 
 
 def moment_of(stamp: object) -> datetime | None:
@@ -80,43 +77,41 @@ class PeriodEligibility:
             self.window_end is None or moment <= self.window_end
         )
 
-    def existed_by_end(self, entity: Mapping[str, Any]) -> bool:  # boundary: node properties
+    def existed_by_end(self, entity: Entity) -> bool:
         """Created no later than the period's end — the inventory a closed
-        period's report may list at all. No ``created_at`` reads as existed."""
-        created = moment_of(entity.get("created_at"))
+        period's report may list at all."""
+        created = moment_of(entity.created_at)
         return not (
             created is not None and self.period_end is not None and created > self.period_end
         )
 
-    def open_at_end(self, entity: Mapping[str, Any]) -> bool:  # boundary: node properties
-        """Open at the period's end, as far as the node's stamps can tell: existed
+    def open_at_end(self, task: Task) -> bool:
+        """Open at the period's end, as far as the task's stamps can tell: existed
         by then and either non-terminal now, or terminal with its terminal stamp
         (``completion_date``, else ``updated_at``) after the end. A task closed
         before the period and merely edited after it reads as open — the named
         approximation a report's metadata records."""
-        if not self.existed_by_end(entity):
+        if not self.existed_by_end(task):
             return False
-        if not is_terminal_status(entity.get("status")):
+        if not task.status.is_terminal():
             return True
-        closed_at = moment_of(entity.get("completion_date")) or moment_of(entity.get("updated_at"))
+        closed_at = moment_of(task.completion_date) or moment_of(task.updated_at)
         return closed_at is not None and self.period_end is not None and closed_at > self.period_end
 
-    def completed_in_period(self, entity: Mapping[str, Any]) -> bool:  # boundary: node properties
+    def completed_in_period(self, task: Task) -> bool:
         """A task completed inside the period: status completed and its
         ``completion_date`` in the window (a completion re-edited later is not)."""
-        return entity.get("status") == EntityStatus.COMPLETED and self.in_period(
-            entity.get("completion_date")
-        )
+        return task.status == EntityStatus.COMPLETED and self.in_period(task.completion_date)
 
-    def task_in_play(self, entity: Mapping[str, Any]) -> bool:  # boundary: node properties
+    def task_in_play(self, task: Task) -> bool:
         """The period's task denominator: completed in it, or open at its end."""
-        return self.completed_in_period(entity) or self.open_at_end(entity)
+        return self.completed_in_period(task) or self.open_at_end(task)
 
-    def event_in_window(self, entity: Mapping[str, Any]) -> bool:  # boundary: node properties
+    def event_in_window(self, event: Event) -> bool:
         """An event dated inside the window — the rich query selects every event
         from the start on, so a scheduled future event must not read as attended.
         An undated event is kept."""
-        event_day = parse_date_value(entity.get("event_date"))
+        event_day = event.event_date
         if event_day is None:
             return True
         zone = current_zone()
@@ -125,4 +120,4 @@ class PeriodEligibility:
         return not (self.window_end is not None and event_day > day_of(self.window_end, zone))
 
 
-__all__ = ["PeriodEligibility", "is_terminal_status", "moment_of"]
+__all__ = ["PeriodEligibility", "moment_of"]

@@ -241,7 +241,12 @@ behaviour, and each is a change:
    not parse (`target_age_range`, `structured_learning_objectives`, `form_schema`,
    `scoring_rubric`, `form_data`). `./dev stored-value-census` on the live graph found no
    unreadable value on 2026-12-15, and the integration graph census fails any test that writes
-   one.
+   one. The rich user context is the one read where a refused node does not fail its list. Its
+   build reads every list at once, so the node is left out of its list and named in
+   `UserContext.unread_rich_nodes` (kind, uid, title, the refusal), with the mapper's ERROR line.
+   A node with an empty uid, or a stored `entity_type` naming another type, is left out the same
+   way. The tasks, goals and principles planners pass over it, Askesis names a step it passed
+   over, and the admin snapshot lists it.
 2. **Vectors.** The result carries `embedding`, as `get` and `find_by` results already do. No
    response carries it: `jsonable_content` leaves it out.
 3. **`visibility`** is read from the node for the 12 types whose DTO never carried it. Through the
@@ -330,7 +335,8 @@ without the `:Entity` label.
   three-tier doc.
 - ⚠️ Reads that move become stricter (D8.1). A node the DTO path read past (a bad value in a field
   the DTO does not carry or parse, a date it read from its first ten characters, or an absent
-  `uid` or `title`) fails the list it is in.
+  `uid` or `title`) fails the list it is in; in the rich user context it is left out of its list
+  and named instead.
 - ⚠️ List reads that move carry vectors (D8.2), 1,024 floats per entity, until the vector leaves
   the model. The first stage that moves a read measures size and time before and after.
 - ⚠️ Six orchestration routes change their response JSON from a DTO's shape to a model's. None has
@@ -357,7 +363,7 @@ its own scope. The plan, its worklists and the progress ledger are
 | 1 | Delete the conversions that are handed a finished model | D1 |
 | 2 | The shared search, temporal and hierarchy reads return models | D2, D8 |
 | 3 | The domain reads return models | D2, D8 |
-| 4 | The rich user context holds models | D2 |
+| 4 | The rich user context holds models | D2, D8 |
 | 5 | Builders build models; routes answer models | D5 |
 | 6 | Delete the tier | D1 |
 | 7 | The non-entity DTOs | D6, D7 |
@@ -393,3 +399,4 @@ merges, the record still describes the code.
 | 2026-12-15 | Claude Code | Context, Alternative 1 and Implementation corrected: 66 of the 69 no-op conversions do nothing; 3 were handed `None` for a missing uid and raised. Mike ruled those three answer not-found (stage 1) | 1.2 |
 | 2026-12-15 | Claude Code | D8.1 and its Negative Consequence corrected (stage 2's probe, of fields): the DTO path already refused a bad value in a field it carries and parses; the mapper adds a refusal in three places, named in D8.1 | 1.3 |
 | 2026-12-15 | Claude Code | D8.1 and its Negative Consequence narrowed (stage 3): the DTO path refused stage 2's probe values in the fields it parses, not every bad value there; it reads a date from a value's first ten characters, which the mapper refuses | 1.4 |
+| 2026-12-15 | Claude Code | D8.1, its Negative Consequence and stage 4's row (stage 4): in the rich user context a refused node is left out of its list and named in `unread_rich_nodes`, not a failed list; the stage applies D8 | 1.5 |

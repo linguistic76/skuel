@@ -1,4 +1,3 @@
-# mypy: disable-error-code="typeddict-item"
 """Tests for ContextRetriever — engagement-aware active-PS selection (ADR-059).
 
 Covers ``choose_path_step``'s selection rules among steps that read
@@ -19,6 +18,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from core.models.pathways.path_step import PathStep
 from core.ports.query_types import RichPathStepItem
 from core.services.askesis.context_retriever import ContextRetriever
 from core.services.ps_engagement.engagement import Engagement
@@ -28,13 +28,7 @@ from core.utils.result_simplified import Result
 
 def _ps_item(uid: str) -> RichPathStepItem:
     return {
-        "step": {
-            "uid": uid,
-            "title": f"Step {uid}",
-            "mastery_threshold": 0.7,
-            "knowledge_uids": [],
-            "semantic_links": [],
-        },
+        "step": PathStep(uid=uid, title=f"Step {uid}", mastery_threshold=0.7),
         "graph_context": {},
     }
 

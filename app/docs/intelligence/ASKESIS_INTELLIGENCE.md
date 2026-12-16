@@ -332,7 +332,7 @@ Both methods run the same PS-first pipeline: enrollment gate (an active PathStep
 
 ## entities_rich — Required for Full Intelligence (March 2026)
 
-`entities_rich` is a `dict[str, list[dict[str, Any]]]` on `UserContext`, populated only when using `build_rich()` / `get_rich_unified_context()`. Keys: `"tasks"`, `"goals"`, `"habits"`, `"events"`, `"choices"`, `"principles"`.
+`entities_rich` is an `EntitiesRich` TypedDict on `UserContext`, populated only when using `build_rich()` / `get_rich_unified_context()`. Keys: `"tasks"`, `"goals"`, `"habits"`, `"events"`, `"choices"`, `"principles"`, `"learning_paths"`, `"path_steps"`, `"ku"`; each item's `entity` is the node's model (`RichEntityItem[T]`).
 
 Intelligence mixins that depend on `entities_rich`:
 - `TemporalMomentumMixin` — habit streak tracking, at-risk detection

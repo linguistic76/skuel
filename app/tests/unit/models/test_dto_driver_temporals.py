@@ -3,10 +3,9 @@
 A node read raw from the graph carries the driver's own temporals: the mapper writes
 a ``time`` as a native LOCAL TIME (an Event's ``start_time``), and Cypher
 ``datetime()`` stamps a native (bulk upsert's ``updated_at`` on re-ingest, the
-exercise backend's stamps). The search, traversal and range reads turn those
-records into models through ``to_domain_model`` (``{Domain}DTO.from_dict`` →
-``from_dto``), the by-uid reads through ``from_neo4j_node``. These tests hand both
-paths the same raw Event record and pin that they agree, field by field, and that
+exercise backend's stamps). Two paths read such a record as a model: the mapper's
+``from_neo4j_node`` and the DTO's ``{Domain}DTO.from_dict`` → ``from_dto``. These tests
+hand both paths the same raw Event record and pin that they agree, field by field, and that
 the result serializes at the JSON boundary, which refuses a driver temporal. A census
 then builds every DTO under ``core/models`` from a driver value in each ``date`` /
 ``datetime`` / ``time`` field it declares, so a field left off its DTO's parse list
@@ -36,7 +35,6 @@ from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.models.dto_helpers import parse_date_field, parse_datetime_field, parse_time_field
 from core.models.event.event import Event
 from core.models.event.event_dto import EventDTO
-from core.utils.dto_converters import to_domain_model
 
 _STAMP = datetime(2026, 11, 8, 17, 4, 5, 123000, tzinfo=UTC)
 
@@ -61,7 +59,7 @@ _TEMPORAL_FIELDS = ("event_date", "start_time", "end_time", "created_at", "updat
 
 
 def test_both_converters_read_a_raw_event_alike() -> None:
-    via_dto = to_domain_model(_raw_event(), EventDTO, Event)
+    via_dto = Event.from_dto(EventDTO.from_dict(_raw_event()))
     via_mapper = from_neo4j_node(_raw_event(), Event)
     for name in _TEMPORAL_FIELDS:
         dto_value, mapper_value = getattr(via_dto, name), getattr(via_mapper, name)
@@ -74,7 +72,7 @@ def test_both_converters_read_a_raw_event_alike() -> None:
 
 
 def test_a_raw_event_read_through_the_dto_serializes() -> None:
-    content = jsonable_content(to_domain_model(_raw_event(), EventDTO, Event))
+    content = jsonable_content(Event.from_dto(EventDTO.from_dict(_raw_event())))
     assert content["start_time"] == "09:30:00"
     assert content["end_time"] == "10:15:00"
     assert content["event_date"] == "2026-11-20"

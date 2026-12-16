@@ -4,8 +4,9 @@ The ADR-059 rule ranks the learner's steps in progress (engaged first, then not 
 and guides on the first that reads as a PathStep. A step whose stored properties hold a
 value its field cannot read, or no uid, is passed over; each one ranked ahead of the
 guided step is named in a closing sentence of the answer. The steps arrive as the
-MEGA-QUERY's ``properties(ps)``: enum values, ``created_at`` an ISO string, ``updated_at``
-the driver's ``DateTime``.
+MEGA-QUERY's ``properties(ps)`` (enum values, ``created_at`` an ISO string, ``updated_at``
+the driver's ``DateTime``), read by the query executor's reader as the context is built:
+a step it refuses is named in ``unread_rich_nodes`` at its place in the list.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from neo4j.time import DateTime as DriverDateTime
 
+from adapters.persistence.neo4j.rich_context_reader import read_rich_context_nodes
 from core.models.askesis.ps_bundle import PsBundle
 from core.models.enums import GuidanceMode
 from core.models.query_types import QueryIntent
@@ -57,9 +59,16 @@ def _unreadable(uid: str, title: str) -> _Stored:
 
 
 def _context(*steps: _Stored) -> UserContext:
+    """The context the build holds for ``steps``: each read by the executor's reader, a
+    refused one named in ``unread_rich_nodes``."""
+    merged: dict[str, Any] = {  # boundary: stored node maps in, the reader's rows out
+        "rich": {"path_steps": [{"step": step, "graph_context": {}} for step in steps]}
+    }
+    read_rich_context_nodes(merged)
     context = UserContext(user_uid=_USER)
     context.current_ps_uids = {str(step.get("uid")) for step in steps}
-    context.active_path_steps_rich = [{"step": step, "graph_context": {}} for step in steps]
+    context.active_path_steps_rich = merged["rich"]["path_steps"]
+    context.unread_rich_nodes = merged["unread_rich_nodes"]
     return context
 
 

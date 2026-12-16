@@ -110,7 +110,7 @@ async def _at_risk_event_uids(skuel_app: FastHTMLApp, event_uid: str) -> tuple[s
     rich = await builder.build_rich(UserUID(LEARNER))
     assert standard.is_ok, standard.expect_error().message
     assert rich.is_ok, rich.expect_error().message
-    held = {item["entity"].get("uid") for item in rich.value.entities_rich.get("events", [])}
+    held = {item["entity"].uid for item in rich.value.entities_rich.get("events", [])}
     assert event_uid in held, "the rich context does not hold the event, so its read is untested"
     by_graph = await events.get_at_risk_habit_events(standard.value)
     by_context = await events.get_at_risk_habit_events(rich.value)

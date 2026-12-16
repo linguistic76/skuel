@@ -22,14 +22,17 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.models.enums import (
     Domain,
     EnergyLevel,
+    EntityStatus,
     GuidanceMode,
     LearningLevel,
     Personality,
     ResponseTone,
 )
+from core.models.pathways.path_step import PathStep
 from core.services.user.unified_user_context import RichUserContext, UserContext
 from core.utils.timestamp_helpers import as_stored_clock, local_day_bounds, today_in
 from core.utils.zone_context import current_zone
@@ -220,18 +223,23 @@ class TestIntelligenceMethods:
         assert context.active_goals_requiring("ku.html") == ["goal.b"]
 
     def test_estimated_minutes_reads_an_in_progress_step_else_the_default(self):
-        """A step the user has in progress answers its own minutes; a Ku the default."""
+        """A step the user has in progress answers its own minutes; a Ku the default.
+
+        A step that stores no time reads as the model's default, as every read of it does.
+        """
+        timed = PathStep(uid="ps.test.timed", title="Timed", estimated_time_minutes=25)
+        untimed = from_neo4j_node({"uid": "ps.test.untimed", "title": "Untimed"}, PathStep)
         context = UserContext(
             user_uid=seed_user_uid("test"),
             username="testuser",
             active_path_steps_rich=[
-                {"step": {"uid": "ps.test.timed", "estimated_time_minutes": 25}},
-                {"step": {"uid": "ps.test.untimed"}},
+                {"step": timed, "graph_context": {}},
+                {"step": untimed, "graph_context": {}},
             ],
         )
 
         assert context.estimated_minutes("ps.test.timed", 60) == 25
-        assert context.estimated_minutes("ps.test.untimed", 60) == 60
+        assert context.estimated_minutes("ps.test.untimed", 60) == 15
         assert context.estimated_minutes("ku.test.atom", 30) == 30
 
     def test_is_life_aligned_default_threshold(self):
@@ -888,6 +896,6 @@ class TestEntitiesRichField:
         item = tasks[0]
         assert "entity" in item
         assert "graph_context" in item
-        assert item["entity"]["uid"] == "task.ar-recent-1"
-        assert item["entity"]["title"] == "Recent Task"
-        assert item["entity"]["status"] == "completed"
+        assert item["entity"].uid == "task.ar-recent-1"
+        assert item["entity"].title == "Recent Task"
+        assert item["entity"].status is EntityStatus.COMPLETED

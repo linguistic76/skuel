@@ -21,12 +21,10 @@ See: /docs/architecture/REPORT_ARCHITECTURE.md
 import json
 from collections.abc import Mapping
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from core.models.enums import EntityStatus
-from core.models.goal.progress_history import ProgressHistoryEntry
-from core.models.principle.principle_types import AlignmentHistoryRecord
-from core.services.goals.progress_history import is_progress_event
+from core.services.goals.progress_history import is_progress_event, progress_entries
 
 if TYPE_CHECKING:
     from core.ports.llm_protocols import ChatCompletionPort
@@ -67,33 +65,6 @@ def _state_label(state: object) -> str:
     """`` [state]`` for a present state; nothing for an absent or empty one (a
     closed period's details carry no live state)."""
     return f" [{state}]" if state else ""
-
-
-def _json_entries(raw: object) -> list[dict[str, Any]]:  # boundary: a JSON property decoded
-    """A node's history property as a list of dict entries.
-
-    ``progress_history`` and ``alignment_history`` are lists of records on the
-    model and ONE JSON string on the node, which is how a rich-context row
-    carries them (``properties(n)``); an unreadable value reads as no history.
-    """
-    if isinstance(raw, str):
-        try:
-            raw = json.loads(raw)
-        except json.JSONDecodeError:
-            return []
-    if not isinstance(raw, list | tuple):
-        return []
-    return [dict(entry) for entry in raw if isinstance(entry, dict)]
-
-
-def _progress_history(raw: object) -> list[ProgressHistoryEntry]:
-    """The row's ``progress_history`` as the records its writers persist."""
-    return [cast("ProgressHistoryEntry", entry) for entry in _json_entries(raw)]
-
-
-def _alignment_history(raw: object) -> list[AlignmentHistoryRecord]:
-    """The row's ``alignment_history`` as the records its writers persist."""
-    return [cast("AlignmentHistoryRecord", entry) for entry in _json_entries(raw)]
 
 
 class ProgressReportGenerator:
@@ -911,16 +882,15 @@ class ProgressReportGenerator:
     ) -> dict[str, Any]:
         """Map context.entities_rich into the completions dict.
 
-        Every ``entities_rich`` row is ``{"entity": <node properties>, "graph_context":
-        {...}}`` straight from the rich UserContext query, so the keys read here are
-        the Neo4j property names of each domain model (``progress_percentage``,
-        ``current_streak``, ``is_milestone_event``, ``current_alignment``,
-        ``principle_category``) and the graph-context aliases that query emits
-        (``contributing_goals`` — the list of goals a task contributes to —,
-        ``applied_knowledge``,
-        ``guiding_principles``). A key the row does not carry reads as absent and
-        silently zeroes every count, average and recommendation built from it, so
-        these names are a contract with the query, pinned by
+        Every ``entities_rich`` row is ``{"entity": <the node's model>, "graph_context":
+        {...}}`` from the rich UserContext query: the entity's fields are read as its
+        model's attributes (``progress_percentage``, ``current_streak``,
+        ``is_milestone_event``, ``current_alignment``, ``principle_category``), and
+        the graph-context aliases that query emits (``contributing_goals`` — the list
+        of goals a task contributes to —, ``applied_knowledge``,
+        ``guiding_principles``) by key. A key the graph context does not carry reads
+        as absent and silently zeroes every count, average and recommendation built
+        from it, so these names are a contract with the query, pinned by
         ``TestCompletionsFromContext``.
 
         ``window_start``/``window_end`` are the report's period, and every headline
@@ -988,9 +958,9 @@ class ProgressReportGenerator:
 
         # Tasks
         if include_all or "tasks" in (domains or []):
-            for item in context.entities_rich.get("tasks", []):
-                entity = item["entity"]
-                graph_ctx = item.get("graph_context", {})
+            for task_item in context.entities_rich.get("tasks", []):
+                task = task_item["entity"]
+                graph_ctx = task_item["graph_context"]
                 goal_titles = [
                     goal["title"]
                     for goal in graph_ctx.get("contributing_goals") or []
@@ -1001,7 +971,7 @@ class ProgressReportGenerator:
                     for ref in graph_ctx.get("applied_knowledge") or []
                     if ref.get("title")
                 ]
-                completed_in_period = eligible.completed_in_period(entity)
+                completed_in_period = eligible.completed_in_period(task)
                 # The completion rate's denominator is the period's own: what was
                 # completed in it plus what was open at its end. A completion from
                 # an earlier period (re-edited or not) is neither, and counting it
@@ -1013,20 +983,20 @@ class ProgressReportGenerator:
                     result["tasks_total"] += 1
                     result["goal_alignments"].extend(goal_titles)
                     result["knowledge_applications"].extend(ku_titles)
-                elif eligible.open_at_end(entity):
+                elif eligible.open_at_end(task):
                     result["tasks_total"] += 1
                 else:
                     continue
                 result["tasks_details"].append(
                     {
-                        "uid": entity["uid"],
-                        "title": entity["title"],
+                        "uid": task.uid,
+                        "title": task.title,
                         # Completed in the period is the counted fact; an open
                         # task's current status is live state.
                         "status": (
                             EntityStatus.COMPLETED.value
                             if completed_in_period
-                            else live(entity.get("status", ""))
+                            else live(task.status)
                         ),
                         "goals": goal_titles,
                         "kus": ku_titles,
@@ -1035,78 +1005,74 @@ class ProgressReportGenerator:
 
         # Goals
         if include_all or "goals" in (domains or []):
-            for item in context.entities_rich.get("goals", []):
-                entity = item["entity"]
-                if not existed_by_period_end(entity):
+            for goal_item in context.entities_rich.get("goals", []):
+                goal = goal_item["entity"]
+                if not existed_by_period_end(goal):
                     continue
                 progressed_in_period = any(
                     in_period(entry.get("date")) and is_progress_event(entry)
-                    for entry in _progress_history(entity.get("progress_history"))
+                    for entry in progress_entries(goal)
                 )
                 if progressed_in_period:
                     result["goals_progressed"] += 1
                 result["goals_details"].append(
                     {
-                        "uid": entity["uid"],
-                        "title": entity["title"],
-                        "status": live(entity.get("status", "")),
-                        "progress": live(entity.get("progress_percentage")),
+                        "uid": goal.uid,
+                        "title": goal.title,
+                        "status": live(goal.status),
+                        "progress": live(goal.progress_percentage),
                     }
                 )
 
         # Habits
         if include_all or "habits" in (domains or []):
-            for item in context.entities_rich.get("habits", []):
-                entity = item["entity"]
-                if not existed_by_period_end(entity):
+            for habit_item in context.entities_rich.get("habits", []):
+                habit = habit_item["entity"]
+                if not existed_by_period_end(habit):
                     continue
-                if completions_by_habit.get(entity.get("uid", ""), 0) > 0:
+                if completions_by_habit.get(habit.uid, 0) > 0:
                     result["habits_completed"] += 1
                 result["habits_details"].append(
                     {
-                        "uid": entity["uid"],
-                        "title": entity["title"],
-                        "status": live(entity.get("status", "")),
-                        "streak": live(entity.get("current_streak", 0)),
+                        "uid": habit.uid,
+                        "title": habit.title,
+                        "status": live(habit.status),
+                        "streak": live(habit.current_streak),
                     }
                 )
 
         # Events
         if include_all or "events" in (domains or []):
-            for item in context.entities_rich.get("events", []):
-                entity = item["entity"]
-                if not eligible.event_in_window(entity):
+            for event_item in context.entities_rich.get("events", []):
+                event = event_item["entity"]
+                if not eligible.event_in_window(event):
                     continue
-                attended = entity.get("status") == EntityStatus.COMPLETED
+                attended = event.status == EntityStatus.COMPLETED
                 if attended:
                     result["events_attended"] += 1
                 result["events_details"].append(
                     {
-                        "uid": entity["uid"],
-                        "title": entity["title"],
-                        "status": (
-                            EntityStatus.COMPLETED.value
-                            if attended
-                            else live(entity.get("status", ""))
-                        ),
-                        "event_type": live(entity.get("event_type", "")),
-                        "is_milestone": live(bool(entity.get("is_milestone_event", False))),
+                        "uid": event.uid,
+                        "title": event.title,
+                        "status": EntityStatus.COMPLETED.value if attended else live(event.status),
+                        "event_type": live(event.event_type or ""),
+                        "is_milestone": live(event.is_milestone_event),
                     }
                 )
 
         # Choices
         if include_all or "choices" in (domains or []):
-            for item in context.entities_rich.get("choices", []):
-                entity = item["entity"]
-                if not existed_by_period_end(entity):
+            for choice_item in context.entities_rich.get("choices", []):
+                choice = choice_item["entity"]
+                if not existed_by_period_end(choice):
                     continue
-                graph_ctx = item.get("graph_context", {})
-                if in_period(entity.get("decided_at")):
+                graph_ctx = choice_item["graph_context"]
+                if in_period(choice.decided_at):
                     result["choices_made"] += 1
                 result["choices_details"].append(
                     {
-                        "uid": entity["uid"],
-                        "title": entity["title"],
+                        "uid": choice.uid,
+                        "title": choice.title,
                         "principles": [
                             ref["title"]
                             for ref in graph_ctx.get("guiding_principles") or []
@@ -1117,58 +1083,52 @@ class ProgressReportGenerator:
 
         # Principles
         if include_all or "principles" in (domains or []):
-            for item in context.entities_rich.get("principles", []):
-                entity = item["entity"]
-                if not existed_by_period_end(entity):
+            for principle_item in context.entities_rich.get("principles", []):
+                principle = principle_item["entity"]
+                if not existed_by_period_end(principle):
                     continue
                 reviewed_in_period = any(
-                    in_period(entry.get("assessed_date"))
-                    for entry in _alignment_history(entity.get("alignment_history"))
+                    in_period(entry.assessed_date) for entry in principle.alignment_history
                 )
                 if reviewed_in_period:
                     result["principles_reviewed"] += 1
                 result["principles_details"].append(
                     {
-                        "uid": entity["uid"],
-                        "title": entity["title"],
-                        "status": live(entity.get("status", "")),
-                        "alignment": live(entity.get("current_alignment", "")),
+                        "uid": principle.uid,
+                        "title": principle.title,
+                        "status": live(principle.status),
+                        "alignment": live(principle.current_alignment or ""),
                         # Strength has its own transition (PrincipleStrengthChanged),
                         # so it is live state too; the category is authored identity.
-                        "strength": live(entity.get("strength", "")),
-                        "category": entity.get("principle_category", ""),
+                        "strength": live(principle.strength or ""),
+                        "category": principle.principle_category or "",
                     }
                 )
 
         # Knowledge Units (KU) — window-engaged curriculum track
         if include_all or "knowledge" in (domains or []):
-            for item in context.entities_rich.get("ku", []):
-                entity = item["entity"]
-                graph_ctx = item.get("graph_context", {})
+            for ku_item in context.entities_rich.get("ku", []):
+                ku = ku_item["entity"]
+                graph_ctx = ku_item["graph_context"]
                 score = graph_ctx.get("score", 0.0)
                 if graph_ctx.get("interaction_type") == "mastered":
                     result["ku_mastered"] += 1
                 else:
                     result["ku_in_progress"] += 1
                 result["ku_details"].append(
-                    {
-                        "uid": entity.get("uid", ""),
-                        "title": entity.get("title", ""),
-                        "domain": entity.get("domain", ""),
-                        "score": score,
-                    }
+                    {"uid": ku.uid, "title": ku.title, "domain": ku.domain, "score": score}
                 )
 
         # Learning Paths — curriculum track
         if include_all or "learning_paths" in (domains or []):
-            for item in context.entities_rich.get("learning_paths", []):
-                entity = item.get("entity", {})
-                graph_ctx = item.get("graph_context", {})
+            for path_item in context.entities_rich.get("learning_paths", []):
+                path = path_item["entity"]
+                graph_ctx = path_item["graph_context"]
                 result["lp_enrolled"] += 1
                 result["lp_details"].append(
                     {
-                        "uid": entity.get("uid", ""),
-                        "title": entity.get("title") or entity.get("name", ""),
+                        "uid": path.uid,
+                        "title": path.title,
                         "total_steps": graph_ctx.get("total_steps", 0),
                         "completed_steps": graph_ctx.get("completed_steps", 0),
                         "progress_pct": graph_ctx.get("progress_percentage", 0.0),
@@ -1177,16 +1137,16 @@ class ProgressReportGenerator:
 
         # Learning Steps — curriculum track
         if include_all or "path_steps" in (domains or []):
-            for item in context.entities_rich.get("path_steps", []):
-                entity = item.get("entity", {})
-                graph_ctx = item.get("graph_context", {})
+            for step_item in context.entities_rich.get("path_steps", []):
+                step = step_item["entity"]
+                graph_ctx = step_item["graph_context"]
                 result["ls_active"] += 1
                 knowledge_rels = graph_ctx.get("knowledge_relationships", [])
                 learning_path = graph_ctx.get("learning_path") or {}
                 result["ls_details"].append(
                     {
-                        "uid": entity.get("uid", ""),
-                        "title": entity.get("title", ""),
+                        "uid": step.uid,
+                        "title": step.title,
                         "learning_path": learning_path.get("name", ""),
                         "knowledge": [k.get("title", "") for k in knowledge_rels if k.get("title")],
                     }

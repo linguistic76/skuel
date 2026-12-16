@@ -28,6 +28,8 @@ from core.models.context_types import (
     ScheduleAwareRecommendation,
 )
 from core.models.enums import HubQuestion
+from core.models.goal.goal import Goal
+from core.models.ku.ku import Ku
 from core.ports.query_types import PerceptionAnalysis
 from core.services.user.unified_user_context import RichUserContext
 from core.utils.result_simplified import Errors, Result
@@ -46,10 +48,18 @@ def _context() -> RichUserContext:
     """A rich context carrying one goal's and one engaged Ku's titles."""
     context = RichUserContext(user_uid=_USER_UID)
     context.entities_rich = {
-        "goals": [{"entity": {"uid": GOAL, "title": "Ship the hub"}, "graph_context": {}}]
+        "goals": [
+            {
+                "entity": Goal(uid=GOAL, title="Ship the hub", user_uid=_USER_UID),
+                "graph_context": {},
+            }
+        ]
     }
     context.knowledge_units_rich = {
-        KU_IN_CONTEXT: {"ku": {"uid": KU_IN_CONTEXT, "title": "Engaged concept"}}
+        KU_IN_CONTEXT: {
+            "ku": Ku(uid=KU_IN_CONTEXT, title="Engaged concept"),
+            "graph_context": {},
+        }
     }
     return context
 

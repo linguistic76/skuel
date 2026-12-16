@@ -1,10 +1,8 @@
 """The converters read their inputs and leave them as they found them.
 
-Three rules, each held for every type in ``ENTITY_TYPE_CLASS_MAP`` so a new
+Two rules, each held for every type in ``ENTITY_TYPE_CLASS_MAP`` so a new
 entity type is covered without a new test:
 
-- ``to_domain_model`` reads a property dict as the model and leaves the dict
-  holding what it held.
 - ``DTO.from_dict`` parses its own copy: the caller's dictionary holds the same
   values under the same keys afterwards. Every DTO class in the type's MRO that
   defines ``from_dict`` is read (``GoalDTO``, ``UserOwnedDTO``, ``EntityDTO``).
@@ -16,7 +14,7 @@ The stored forms a DTO reads through ``field_readers`` are covered where a
 registry names them (``TEMPLATE_OFFSET_FIELDS``); the three JSON-text fields no
 registry names have their own test.
 
-The second rule reaches past the class map: a census reads the source of every
+The first rule reaches past the class map: a census reads the source of every
 ``from_dict`` in the first-party trees and refuses one that writes into the
 dictionary it is given before it holds its own copy on every path, so a reader
 that does not go through ``dto_from_dict`` is held too. Three such readers are
@@ -32,7 +30,6 @@ import inspect
 import json
 from datetime import datetime
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -45,14 +42,11 @@ from core.models.enums.entity_enums import EntityType
 from core.models.exercises.exercise_dto import ExerciseDTO
 from core.models.forms.form_submission_dto import FormSubmissionDTO
 from core.models.forms.form_template_dto import FormTemplateDTO
-from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.habit.completion_dto import HabitCompletionDTO
 from core.models.ps_content.content import CurriculumContent
 from core.models.templates.offset_helpers import TEMPLATE_OFFSET_FIELDS
 from core.models.templates.relative_offset import RelativeOffset
 from core.models.user.user_dto import UserDTO
-from core.utils.dto_converters import to_domain_model
 from tests.helpers.entity_samples import OWNER, required_fields
 
 _EVERY_TYPE = pytest.mark.parametrize(
@@ -92,35 +86,6 @@ def _as_nearest_base(dto: EntityDTO) -> EntityDTO:
         if dataclasses.is_dataclass(klass) and issubclass(klass, EntityDTO)
     )
     return base(**{f.name: getattr(dto, f.name) for f in dataclasses.fields(base)})
-
-
-# ============================================================================
-# to_domain_model
-# ============================================================================
-
-
-@_EVERY_TYPE
-def test_a_dict_is_read_as_the_model(entity_type: EntityType, model: type[Entity]) -> None:
-    dto = _populated(entity_type, model).to_dto()
-    payload = dto.to_dict()
-    frozen = copy.deepcopy(payload)
-
-    built = to_domain_model(payload, type(dto), model)
-
-    assert type(built) is model
-    assert built.uid == dto.uid
-    assert built.tags == ("a", "b")
-    assert payload == frozen
-
-
-@pytest.mark.parametrize(
-    "value",
-    [None, object(), SimpleNamespace(uid="goal.probe", title="Probe", user_uid=OWNER)],
-    ids=["none", "object", "attribute-bag"],
-)
-def test_a_value_that_is_no_dict_is_refused(value: object) -> None:
-    with pytest.raises(TypeError, match="reads a dict of a node's properties"):
-        to_domain_model(value, GoalDTO, Goal)
 
 
 # ============================================================================

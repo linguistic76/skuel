@@ -33,7 +33,7 @@ Architecture:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from core.utils.logging import get_logger
 
@@ -41,11 +41,16 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
 
     from core.models.askesis.ps_bundle import PsBundle
+    from core.models.entity import Entity
     from core.ports.query_types import RichEntityItem
     from core.services.user.unified_user_context import RichUserContext
 
 
 logger = get_logger(__name__)
+
+# A match candidate: its uid, its title and its type (an EntityType, or a row's
+# ``entity_type`` string).
+type _Candidate = tuple[str, str | None, str | None]
 
 
 class EntityExtractor:
@@ -115,24 +120,24 @@ class EntityExtractor:
         rich = user_context.entities_rich
         event_uids = set(user_context.today_event_uids) | set(user_context.upcoming_event_uids)
 
-        # The steps being studied and the steps mastered, by their node
-        # properties — a step is a knowledge candidate typed 'path_step'; the
-        # knowledge section holds Kus only.
-        # boundary: node properties exactly as the rich items carry them
-        steps: list[tuple[str, dict[str, Any]]] = [
-            (str(step["uid"]), step)
-            for step in (item.get("step") or {} for item in user_context.active_path_steps_rich)
-            if step.get("uid")
+        # The steps being studied and the steps mastered — a step is a knowledge
+        # candidate typed 'path_step'; the knowledge section holds Kus only.
+        steps: list[_Candidate] = [
+            (item["step"].uid, item["step"].title, item["step"].entity_type)
+            for item in user_context.active_path_steps_rich
         ]
-        steps.extend((item["uid"], dict(item)) for item in user_context.mastered_path_steps)
+        steps.extend(
+            (item["uid"], item["title"], item["entity_type"])
+            for item in user_context.mastered_path_steps
+        )
         knowledge_candidates = [
             *(
-                (uid, item.get("ku") or {})
+                (uid, item["ku"].title, item["ku"].entity_type)
                 for uid, item in user_context.knowledge_units_rich.items()
             ),
             *steps,
         ]
-        knowledge_scope = user_context.known_or_engaged_ku_uids() | {uid for uid, _ in steps}
+        knowledge_scope = user_context.known_or_engaged_ku_uids() | {uid for uid, _, _ in steps}
 
         entities = {
             "knowledge": self._match_titles(query_lower, knowledge_candidates, knowledge_scope),
@@ -221,47 +226,44 @@ class EntityExtractor:
     # PRIVATE - ENTITY MATCHING (IN MEMORY)
     # ========================================================================
 
-    def _match_activities(
+    def _match_activities[T: Entity](
         self,
         query_lower: str,
-        items: Iterable[RichEntityItem],
+        items: Iterable[RichEntityItem[T]],
         scope: Collection[str],
     ) -> list[dict[str, str]]:
         """Match one activity domain's rich items, scoped to the uids the context marks live."""
         return self._match_titles(
             query_lower,
-            ((str(entity.get("uid")), entity) for item in items if (entity := item.get("entity"))),
+            (
+                (item["entity"].uid, item["entity"].title, item["entity"].entity_type)
+                for item in items
+            ),
             scope,
         )
 
     def _match_titles(
         self,
         query_lower: str,
-        # boundary: node properties exactly as the rich items carry them —
-        # RichEntityItem.entity and RichKnowledgeUnitItem.ku are dict[str, Any]
-        candidates: Iterable[tuple[str, dict[str, Any]]],
+        candidates: Iterable[_Candidate],
         scope: Collection[str],
     ) -> list[dict[str, str]]:
         """Return ``{"uid", "title", "entity_type"}`` for every in-scope node whose title fuzzy-matches.
 
         Args:
             query_lower: Lowercase query string
-            candidates: ``(uid, node properties)`` pairs from the rich context
+            candidates: ``(uid, title, entity_type)`` triples from the rich context
             scope: The uids eligible for matching (a domain's live set)
         """
         eligible = set(scope)
         matched: list[dict[str, str]] = []
-        for uid, node in candidates:
-            if uid not in eligible:
-                continue
-            title = node.get("title")
-            if not isinstance(title, str) or not title:
+        for uid, title, entity_type in candidates:
+            if uid not in eligible or not title:
                 continue
             if self._fuzzy_match(title, query_lower):
                 match = {"uid": uid, "title": title}
-                entity_type = node.get("entity_type")
-                if isinstance(entity_type, str) and entity_type:
-                    match["entity_type"] = entity_type
+                if entity_type:
+                    match["entity_type"] = str(entity_type)
                 matched.append(match)
         return matched
 

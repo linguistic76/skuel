@@ -10,29 +10,30 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from core.models.askesis.ps_bundle import PsBundle
+from core.models.pathways.path_step import PathStep
 from core.models.ps_content.content_chunks import ContentChunkType
 from core.models.resource.resource import Resource
-from core.ports.query_types import CitedResource
+from core.ports.query_types import CitedResource, RichPathStepItem
 from core.services.askesis.context_retriever import ContextRetriever
 from core.utils.result_simplified import Errors, Result
 
 
 def _make_user_context(
-    active_ls_data: dict[str, Any] | None = None,
+    active_ls_data: RichPathStepItem | None = None,
 ) -> MagicMock:
     """Build a minimal mock UserContext with one active path step."""
     ctx = MagicMock()
     ctx.mastered_ps_uids = set()
+    ctx.unread_rich_nodes = ()
     if active_ls_data is None:
-        active_ls_data = {
-            "step": {
-                "uid": "ps:test_1",
-                "title": "Test Step",
-                "mastery_threshold": 0.7,
-                "knowledge_uids": ["ku_lesson_1"],
-                "semantic_links": [],
-                "intent": "Understand testing",
-            },
+        default_item: RichPathStepItem = {
+            "step": PathStep(
+                uid="ps:test_1",
+                title="Test Step",
+                mastery_threshold=0.7,
+                knowledge_uids=("ku_lesson_1",),
+                intent="Understand testing",
+            ),
             "graph_context": {
                 "practice_habits": [{"uid": "habit_1"}],
                 "practice_tasks": [{"uid": "task_1"}],
@@ -40,6 +41,7 @@ def _make_user_context(
                 "knowledge_relationships": [],
             },
         }
+        active_ls_data = default_item
     ctx.active_path_steps_rich = [active_ls_data]
     return ctx
 

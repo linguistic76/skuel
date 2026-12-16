@@ -175,9 +175,9 @@ class TestCurriculumRichContext:
         assert "graph_context" in path_rich, "path graph_context missing"
 
         # Validate path properties
-        path_props = path_rich["path"]
-        assert path_props["uid"] == learning_path.uid
-        assert path_props.get("name", path_props.get("title")) == learning_path.title
+        path_model = path_rich["path"]
+        assert path_model.uid == learning_path.uid
+        assert path_model.title == learning_path.title
 
         # Validate path graph context
         path_context = path_rich["graph_context"]
@@ -207,9 +207,9 @@ class TestCurriculumRichContext:
         assert "graph_context" in step_rich, "step graph_context missing"
 
         # Validate step properties
-        step_props = step_rich["step"]
-        assert step_props["uid"] == path_step.uid
-        assert step_props["title"] == path_step.title
+        step_model = step_rich["step"]
+        assert step_model.uid == path_step.uid
+        assert step_model.title == path_step.title
 
         # Validate step graph context
         step_context = step_rich["graph_context"]
@@ -272,7 +272,7 @@ class TestCurriculumRichContext:
 
             # Still enrolled — an empty path is a path, just one with no steps.
             assert learning_path.uid in context.enrolled_path_uids
-            by_uid = {p["path"]["uid"]: p["graph_context"] for p in context.enrolled_paths_rich}
+            by_uid = {p["path"].uid: p["graph_context"] for p in context.enrolled_paths_rich}
             graph_context = by_uid[learning_path.uid]
 
             assert graph_context["steps"] == []
@@ -363,7 +363,7 @@ class TestCurriculumRichContext:
             assert result.is_ok, f"Failed to get rich context: {result.error}"
             context = result.value
 
-            steps = {s["step"]["uid"]: s["graph_context"] for s in context.active_path_steps_rich}
+            steps = {s["step"].uid: s["graph_context"] for s in context.active_path_steps_rich}
             assert ps_uid in steps, "fixture PathStep missing from active steps"
             graph_context = steps[ps_uid]
 

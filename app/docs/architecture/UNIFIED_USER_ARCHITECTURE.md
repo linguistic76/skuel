@@ -1,6 +1,6 @@
 ---
 title: User Architecture — User Model, Auth, Roles, and UserContext
-updated: 2026-12-10
+updated: 2026-12-15
 status: current
 category: architecture
 tags:
@@ -339,14 +339,16 @@ The MEGA-QUERY in `user_context_queries.py` fetches UIDs and full entity data wi
 
 ### `entities_rich` — The Unified Rich Field
 
-`entities_rich: dict[str, list[RichEntityItem]]` — populated by `build_rich()`. All entries share the shape `{entity: {...}, graph_context: {...}}` (typed via `RichEntityItem` TypedDict in `core/ports/query_types.py`):
+`entities_rich: EntitiesRich` — populated by `build_rich()`. All entries share the shape `{entity: <the node's model>, graph_context: {...}}`: `RichEntityItem[T]` in `core/ports/query_types.py`, where `EntitiesRich` names each key's model, so `context.entities_rich.get("tasks", [])` is a list of `RichEntityItem[Task]` and its readers read `item["entity"].status`, an `EntityStatus`, and `item["entity"].due_date`, a `date`. The executor reads every node the statements return as its model, once, through the persistence mapper (`read_rich_context_nodes`, `adapters/persistence/neo4j/rich_context_reader.py`, ADR-092); `core/` never receives a node's property map. `graph_context` holds the `{uid, title, …}` rows the statement chose, not nodes.
 
 | Key | Contents |
 |-----|----------|
 | `"tasks"`, `"goals"`, `"habits"`, `"events"`, `"choices"`, `"principles"` | 6 Activity Domains — active always included, completed included if touched within `window` |
 | `"learning_paths"` | LP entities (normalised from `paths_rich`) |
 | `"path_steps"` | PS entities (normalised from `steps_rich`) |
-| `"ku"` | Window-engaged KUs only (mastered or viewed within window); `graph_context.interaction_type` = `"mastered"` or `"viewed"` |
+| `"ku"` | Window-engaged KUs only (mastered or viewed within window), each a Ku the knowledge statement read (a viewed node with no knowledge row, such as a viewed path step, is no Ku item); `graph_context.interaction_type` = `"mastered"` or `"viewed"` |
+
+**A node the mapper refuses is in no list.** So is a node whose uid is empty, or whose stored `entity_type` names another type (the model refuses it at construction). The context still builds; the node is named once in `context.unread_rich_nodes` (`UnreadRichNode`: its kind, uid, title, the refusal's words and its place in the statement's list), its refusal logged at ERROR. The tasks and goals planners skip an active uid named there (any other active uid missing from its list still fails the call), the principles planner passes over an unread principle, the Askesis step choice puts an unread step back at its place and names it to the learner when it ranks ahead of the step chosen, and the admin activity snapshot lists the unread nodes of the domains it covers (`unread_nodes`). No other door shows it. Its row's neighbourhood is not read either: a refused task's dependencies are not in `task_dependencies`, so no blocked count, health figure or tasks badge counts it (`tests/integration/test_rich_context_holds_models.py`).
 
 **A `graph_context` sub-collection is EMPTY when the entity has no neighbours** — never a one-element list of a null-filled map. That guarantee is load-bearing: `len(graph_context["guided_choices"])` is a legitimate way to count neighbours, and consumers do.
 
@@ -358,7 +360,7 @@ collect(DISTINCT CASE WHEN x IS NOT NULL THEN {uid: x.uid, title: x.title} END) 
 
 `collect(x)`, `collect(x.uid)` and `collect(CASE WHEN … END)` need no guard — measured: all three yield `[]`. A new sub-collection that collects a bare map literal is rejected by `tests/unit/test_mega_query_null_placeholders.py`, and the runtime consequence is pinned on a real graph by `tests/integration/test_mega_query_empty_neighbours.py`.
 
-`enrolled_paths_rich: list[RichLearningPathItem]`, `active_path_steps_rich: list[RichPathStepItem]`, and `knowledge_units_rich: dict[str, RichKnowledgeUnitItem]` are typed with their own TypedDicts.
+`enrolled_paths_rich: list[RichLearningPathItem]` (`path`: a `LearningPath`), `active_path_steps_rich: list[RichPathStepItem]` (`step`: a `PathStep`), and `knowledge_units_rich: dict[str, RichKnowledgeUnitItem]` (`ku`: a `Ku`) are typed with their own TypedDicts. `entities_rich["learning_paths"]` and `entities_rich["path_steps"]` hold the same model objects as the first two.
 
 ### ActivityReport Fields — Both Paths
 
@@ -408,7 +410,7 @@ Two access modes on the facade: `UserService.get_rich_unified_context()` is cach
 ```python
 # ✅ CORRECT
 async def get_advancing_goals(self, context: RichUserContext) -> Result[list[ContextualGoal]]:
-    goals_data = context.entities_rich["goals"]
+    goals = [item["entity"] for item in context.entities_rich.get("goals", [])]  # Goal models
     ...
 
 # ❌ WRONG — duplicates what MEGA-QUERY already provides
@@ -454,7 +456,12 @@ ctx_with_tasks = RichUserContext(
     username="alice",
     active_task_uids=["task_abc"],
     overdue_task_uids=["task_xyz"],
-    entities_rich={"tasks": [{"entity": {"uid": "task_abc", "title": "Fix bug"}, "graph_context": {}}]},
+    entities_rich={
+        "tasks": [
+            {"entity": Task(uid="task_abc", title="Fix bug", user_uid="user_2b8e4d0a6c1f9573"),
+             "graph_context": {}}
+        ]
+    },
 )
 ```
 

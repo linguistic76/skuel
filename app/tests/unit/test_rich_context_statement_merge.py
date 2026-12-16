@@ -12,6 +12,7 @@ loudly rather than merging what arrived as "this learner has none of that".
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 import pytest
@@ -21,6 +22,8 @@ from adapters.persistence.neo4j.user_context_queries import (
     UserContextQueryExecutor,
     merge_partial_context,
 )
+from core.models.ku.ku import Ku
+from core.models.task.task import Task
 from core.models.type_hints import UserUID
 from core.utils.result_simplified import Errors, Result
 
@@ -46,18 +49,45 @@ class _FakeExecutor:
 
 
 def _one_row(partial: dict[str, Any]) -> list[dict[str, Any]]:
-    return [{"result": partial}]
+    # A fresh row each time, as the driver hands one: the executor reads it in place.
+    return [{"result": copy.deepcopy(partial)}]
 
 
 _PARTIALS: dict[str, dict[str, Any]] = {
     "tasks_and_goals": {
         "uids": {"active_task_uids": ["t1"], "active_goal_uids": ["g1"]},
-        "entities": {"tasks": [{"entity": {"uid": "t1"}}], "goals": []},
+        "entities": {
+            "tasks": [
+                {
+                    "entity": {
+                        "uid": "t1",
+                        "title": "T1",
+                        "entity_type": "task",
+                        "user_uid": _USER_UID,
+                    },
+                    "graph_context": {},
+                }
+            ],
+            "goals": [],
+        },
         "progress_counts": {"tasks_completed": 0, "tasks_total": 1},
     },
     "habits_and_events": {
         "uids": {"active_habit_uids": ["h1"], "upcoming_event_uids": []},
-        "entities": {"habits": [{"entity": {"uid": "h1"}}], "events": []},
+        "entities": {
+            "habits": [
+                {
+                    "entity": {
+                        "uid": "h1",
+                        "title": "H1",
+                        "entity_type": "habit",
+                        "user_uid": _USER_UID,
+                    },
+                    "graph_context": {},
+                }
+            ],
+            "events": [],
+        },
     },
     "habit_adherence": {
         "uids": {
@@ -99,7 +129,15 @@ _PARTIALS: dict[str, dict[str, Any]] = {
     },
     "knowledge": {
         "uids": {"knowledge_mastery": [{"uid": "ku1", "score": 0.9}], "ku_view_data": []},
-        "rich": {"knowledge": [{"uid": "ku1"}]},
+        "rich": {
+            "knowledge": [
+                {
+                    "uid": "ku1",
+                    "ku": {"uid": "ku1", "title": "K1", "entity_type": "ku"},
+                    "graph_context": {},
+                }
+            ]
+        },
     },
     "curriculum": {
         "uids": {"enrolled_path_uids": ["lp1"], "active_moc_uids": []},
@@ -192,13 +230,26 @@ async def test_every_statement_runs_with_the_one_parameter_map() -> None:
 
 
 @pytest.mark.asyncio
+async def test_the_executor_hands_back_each_node_read_as_its_model() -> None:
+    fake = _FakeExecutor({name: _one_row(partial) for name, partial in _PARTIALS.items()})
+
+    result = await UserContextQueryExecutor(fake).execute_mega_query(_USER_UID)
+
+    assert result.is_ok, result.error
+    [task_item] = result.value["entities"]["tasks"]
+    assert isinstance(task_item["entity"], Task)
+    assert isinstance(result.value["rich"]["knowledge"][0]["ku"], Ku)
+    assert result.value["unread_rich_nodes"] == ()
+
+
+@pytest.mark.asyncio
 async def test_no_row_from_any_statement_is_the_unknown_user_sentinel() -> None:
     fake = _FakeExecutor({name: [] for name in _PARTIALS})
 
     result = await UserContextQueryExecutor(fake).execute_mega_query(_USER_UID)
 
     assert result.is_ok
-    assert result.value == {"uids": {}, "entities": {}, "rich": {}}
+    assert result.value == {"uids": {}, "entities": {}, "rich": {}, "unread_rich_nodes": ()}
 
 
 @pytest.mark.asyncio

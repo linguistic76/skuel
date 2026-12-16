@@ -16,7 +16,7 @@ out of shape, and raises rather than reading every habit as 0.0.
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -32,6 +32,7 @@ from core.models.habit.adherence import (
 )
 from core.models.habit.completion import HabitCompletion
 from core.models.habit.habit import Habit
+from core.ports.query_types import RichEntityItem
 from core.services.habits.habits_progress_service import HabitsProgressService
 from core.services.user import UserContext
 from core.services.user.user_context_populator import UserContextPopulator
@@ -312,8 +313,11 @@ def _row(
     }
 
 
-def _rich_habit(uid: str) -> dict[str, Any]:
-    return {"entity": {"uid": uid}, "graph_context": {"linked_goals": []}}
+def _rich_habit(uid: str) -> RichEntityItem[Habit]:
+    return {
+        "entity": Habit(uid=uid, title=uid, user_uid="u"),
+        "graph_context": {"linked_goals": []},
+    }
 
 
 def test_the_rich_path_derives_each_active_habits_rate() -> None:

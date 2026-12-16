@@ -72,6 +72,7 @@ from core.models.enums import (
     ResponseTone,
     TimeOfDay,
 )
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.user_enums import UserRole
 from core.models.type_hints import UserUID
 from core.utils.timestamp_helpers import today_in
@@ -83,16 +84,22 @@ if TYPE_CHECKING:
         CapacityWarnings,
         CrossDomainInsightsData,
         CurrentPathStepItem,
+        EntitiesRich,
         GroupSummary,
         MasteredPathStepItem,
         PendingRevisedExerciseItem,
-        RichEntityItem,
         RichKnowledgeUnitItem,
         RichLearningPathItem,
         RichPathStepItem,
+        UnreadRichNode,
         UnsubmittedExerciseItem,
     )
     from core.services.ps_engagement.engagement import Engagement
+
+
+def _no_rich_entities() -> EntitiesRich:
+    """An ``entities_rich`` holding no kind: what a context holds before ``build_rich``."""
+    return {}
 
 
 @dataclass
@@ -530,9 +537,14 @@ class UserContext:
     # Active entities always present. Completed entities present if touched within window.
     # Curriculum domains (KU, LP, PS) remain in their own fields below.
     #
-    # Keys: "tasks", "goals", "habits", "events", "choices", "principles"
-    # Values: [{"entity": {all entity properties}, "graph_context": {...}}, ...]
-    entities_rich: dict[str, list[RichEntityItem]] = field(default_factory=dict)
+    # Keys: "tasks", "goals", "habits", "events", "choices", "principles",
+    # "learning_paths", "path_steps", "ku" (EntitiesRich names each key's model)
+    # Values: [{"entity": the node read as its model, "graph_context": {...}}, ...]
+    entities_rich: EntitiesRich = field(default_factory=_no_rich_entities)
+
+    # The rich-context nodes the mapper refused (each logged at ERROR when read): left
+    # out of every list above and below, named here once each.
+    unread_rich_nodes: tuple[UnreadRichNode, ...] = ()
 
     # Rich knowledge data (full KU objects with graph neighborhoods)
     knowledge_units_rich: dict[str, RichKnowledgeUnitItem] = field(default_factory=dict)
@@ -726,6 +738,11 @@ class UserContext:
             if ku_uid in self.goal_knowledge_required.get(goal_uid, [])
         ]
 
+    def unread_rich_uids(self, kind: EntityType) -> set[str]:
+        """The uids of this kind whose node the rich context holds no model for: the mapper
+        refused one of its stored values (``unread_rich_nodes``)."""
+        return {node.uid for node in self.unread_rich_nodes if node.kind == kind}
+
     def estimated_minutes(self, uid: str, default: int) -> int:
         """The time a learning candidate is expected to take, in minutes.
 
@@ -734,10 +751,9 @@ class UserContext:
         answers ``default``, which each caller states.
         """
         for item in self.active_path_steps_rich:
-            step = item.get("step") or {}
-            if step.get("uid") == uid:
-                minutes = step.get("estimated_time_minutes")
-                return int(minutes) if minutes else default
+            step = item["step"]
+            if step.uid == uid:
+                return step.estimated_time_minutes or default
         return default
 
     def known_or_engaged_ku_uids(self) -> set[str]:

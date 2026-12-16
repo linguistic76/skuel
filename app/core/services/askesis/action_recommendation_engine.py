@@ -499,8 +499,8 @@ class ActionRecommendationEngine:
         if len(tasks_by_goal) < 2:
             return []
 
-        titles = {
-            item["entity"].get("uid", ""): item["entity"].get("title", "")
+        titles: dict[str, str] = {
+            item["entity"].uid: item["entity"].title
             for item in user_context.entities_rich.get("goals", [])
         }
 

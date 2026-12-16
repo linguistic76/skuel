@@ -30,6 +30,7 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
 from core.models.context_types import DailyWorkPlan
+from core.models.pathways.path_step import PathStep
 from core.services.ps_engagement.engagement import Engagement
 from core.services.user.intelligence.daily_planning import (
     _build_engaged_groups,
@@ -61,7 +62,9 @@ def _ctx_with_touched(ps_uids: tuple[str, ...]) -> MagicMock:
     _compute_available_to_start. Only the shape matters here, not the full
     UserContext surface."""
     ctx = MagicMock()
-    ctx.active_path_steps_rich = [{"step": {"uid": uid}, "graph_context": {}} for uid in ps_uids]
+    ctx.active_path_steps_rich = [
+        {"step": PathStep(uid=uid, title=uid), "graph_context": {}} for uid in ps_uids
+    ]
     return ctx
 
 
