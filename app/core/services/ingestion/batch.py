@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from core.ingestion.ingestion_types import RelationshipConfig
 from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
 from core.services.vault.vault_descriptor import VaultKind
@@ -42,6 +43,7 @@ from .authored_edges import (
     authored_edge_fingerprint,
     goals_losing_contributions,
     goals_losing_habits,
+    parse_authored_edge,
     retracted_edges,
 )
 from .config import (
@@ -1241,6 +1243,12 @@ async def ingest_directory(
     total_nodes_created = 0
     total_nodes_updated = 0
     total_relationships_created = 0
+    # Each uid a file this sync refused names (another owner's node, a value the
+    # write refuses, or the single-file door's refusal of its content), with that
+    # file's paths. The file wrote nothing and was not stamped: deletion
+    # reconciliation keeps a gone row naming it, and a file drawing an edge to it
+    # stays pending.
+    held_by_refusal: dict[str, list[str]] = {}
 
     # MOC edge passes (``moc: true`` files) collected during the per-type loops
     # and applied END of sync — after metadata stamping + deletion
@@ -1317,7 +1325,9 @@ async def ingest_directory(
                         entity_type=entity_type_value,
                     ).to_dict()
                 )
-                file_entity_map.pop(str(entity_path), None)
+                _, refused_uid = file_entity_map.pop(str(entity_path), (None, ""))
+                if is_content_fault and refused_uid:
+                    held_by_refusal.setdefault(str(refused_uid), []).append(str(entity_path))
                 return None
             return per_file_result.value or {}
 
@@ -1531,6 +1541,8 @@ async def ingest_directory(
                     )
                     file_entity_map.pop(refused_path, None)
             refused |= set(stats.unstorable_by_uid)
+            for uid in refused:
+                held_by_refusal.setdefault(uid, []).extend(source_paths.get(uid, []))
             entities = [entity for entity in entities if str(entity["uid"]) not in refused]
             chunk_sources = {
                 uid: source for uid, source in chunk_sources.items() if uid not in refused
@@ -1603,6 +1615,35 @@ async def ingest_directory(
             )
     # The fingerprint stamped per file below (absent → the prior stays).
     authored_edges_by_file: dict[str, list[str]] = {}
+    # The fingerprint a pending file's row takes: a file left pending only for a
+    # refused target. Every other pending file keeps the fingerprint its row has.
+    pending_edges_by_file: dict[str, list[str]] = {}
+    # The uids this sync refused whose node is not in the graph: an edge to one was
+    # not drawn. A refused edit of a node already stored leaves that node, and its
+    # edges, in place. Unread (a failed lookup) counts every refused uid as absent.
+    absent_refused: set[str] = set()
+    if held_by_refusal and relationship_passes:
+        absent_refused = set(held_by_refusal)
+        if write_backend is not None:
+            try:
+                absent_refused -= set(
+                    await write_backend.find_existing_uids_for_label(
+                        NeoLabel.ENTITY, sorted(held_by_refusal)
+                    )
+                )
+            except NEO4J_EXCEPTIONS as e:
+                errors.append(
+                    IngestionError(
+                        file="<batch>",
+                        error=(
+                            f"Could not read whether the refused files' entities exist ({e}); "
+                            "files linking to them are left unstamped"
+                        ),
+                        stage="relationships",
+                        error_type="database",
+                        suggestion="Check Neo4j connection and database constraints.",
+                    ).to_dict()
+                )
 
     def _leave_pending(
         pass_entities: list[dict[str, Any]],  # boundary: prepared frontmatter dicts, by type
@@ -1669,6 +1710,27 @@ async def ingest_directory(
                 retry_uids[file_str] = str(entity["uid"])
                 continue
             fingerprint = authored_edge_fingerprint(entity, rel_config)
+            # A target whose file this sync refused and whose node is not stored drew
+            # no edge: the edge is named as missing and the file stays pending, read
+            # again next sync, when the target's file may be fixed. Its other edges
+            # are handled as usual — what it dropped is retracted below — and the
+            # pending row keeps this fingerprint, so the retry diffs against it.
+            refused_targets = sorted(
+                {
+                    edge.target_uid
+                    for key in fingerprint
+                    if (edge := parse_authored_edge(key)) is not None
+                    and edge.target_uid in absent_refused
+                }
+            )
+            if refused_targets:
+                for target_uid in refused_targets:
+                    validation_warnings.append(
+                        missing_target_warning(str(entity["uid"]), target_uid)
+                    )
+                file_entity_map.pop(file_str, None)
+                retry_uids[file_str] = str(entity["uid"])
+                pending_edges_by_file[file_str] = fingerprint
             authored_edges_by_file[file_str] = fingerprint
             dropped = retracted_edges(prior_authored_edges.get(file_str, []), fingerprint)
             if not dropped:
@@ -1681,6 +1743,7 @@ async def ingest_directory(
                 )
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = source_uid
+                pending_edges_by_file.pop(file_str, None)
                 continue
             try:
                 deleted = await write_backend.delete_authored_edges(source_uid, dropped)
@@ -1700,6 +1763,7 @@ async def ingest_directory(
                 )
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = source_uid
+                pending_edges_by_file.pop(file_str, None)
                 continue
             logger.info(
                 f"Retracted {deleted} frontmatter edge(s) {source_uid} no longer declares "
@@ -1768,7 +1832,9 @@ async def ingest_directory(
         # pending row, so its next sync re-ingests it on the same uid — a
         # first sync's minted uid is never lost to a retry.
         for file_str, uid in retry_uids.items():
-            pending = await tracker.record_pending(Path(file_str), uid)
+            pending = await tracker.record_pending(
+                Path(file_str), uid, authored_edges=pending_edges_by_file.get(file_str)
+            )
             if pending.is_error:
                 # The file persisted but its identity and its retry did not:
                 # an existing row keeps its old stamp (the next sync may skip
@@ -1800,6 +1866,7 @@ async def ingest_directory(
             allowlist=allowlist,
             owner_uid=deletion_owner_scope,
             owner_only=vault_kind is VaultKind.PERSONAL,
+            held=held_by_refusal,
         )
         if reconcile_result.is_ok:
             entities_deleted = reconcile_result.value.entities_deleted
@@ -1809,6 +1876,7 @@ async def ingest_directory(
             touched_goal_uids.update(reconcile_result.value.goals_losing_contributions)
             touched_habit_goal_uids.update(reconcile_result.value.goals_losing_habits)
             validation_warnings.extend(reconcile_result.value.ownership_mismatches)
+            validation_warnings.extend(reconcile_result.value.kept_for_refused)
             mass_deletion_refused = reconcile_result.value.mass_deletion_refused
             if reconcile_result.value.refusal_warning:
                 validation_warnings.append(reconcile_result.value.refusal_warning)
@@ -1828,11 +1896,28 @@ async def ingest_directory(
     # surfaced AND the file's metadata row is dropped so the next sync
     # re-processes it (its hash would otherwise read as unchanged and the
     # edge pass would never retry).
+    #
+    # A link to a file this sync refused finds no tracker row for its path: the
+    # refresh spares the edge to that file's entity, and the MOC stays pending, so
+    # the sync after the file is fixed resolves the link.
+    refused_by_path = {
+        Path(path).as_posix(): uid for uid, paths in held_by_refusal.items() for path in paths
+    }
     if moc_items and moc_pass_fn is not None:
         for moc_uid, moc_links, moc_path, moc_protected in moc_items:
+            linked_refused = sorted(
+                {
+                    uid
+                    for path, uid in refused_by_path.items()
+                    if any(path.endswith(suffix) for suffix in moc_links)
+                }
+            )
+            moc_pending = bool(linked_refused)
             try:
                 validation_warnings.extend(
-                    await moc_pass_fn(moc_uid, moc_links, moc_path, moc_protected)
+                    await moc_pass_fn(
+                        moc_uid, moc_links, moc_path, [*moc_protected, *linked_refused]
+                    )
                 )
             except NEO4J_EXCEPTIONS as e:
                 errors.append(
@@ -1843,10 +1928,11 @@ async def ingest_directory(
                         error_type="database",
                     ).to_dict()
                 )
-                if tracker is not None and ingestion_mode != "full":
-                    # Pending, not deleted: the row keeps the uid a uid-less
-                    # note was given, so the retry upserts the same entity.
-                    await tracker.record_pending(moc_path, moc_uid)
+                moc_pending = True
+            if moc_pending and tracker is not None and ingestion_mode != "full":
+                # Pending, not deleted: the row keeps the uid a uid-less
+                # note was given, so the retry upserts the same entity.
+                await tracker.record_pending(moc_path, moc_uid)
 
     # Status transitions (ADR-087) — AFTER every edge this run writes: phase
     # 2's frontmatter relationships, the edge files, and the MOC pass above.

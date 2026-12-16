@@ -215,6 +215,11 @@ class DeletionReconciliation:
     # tracking row both survive) and reported here — one message per file —
     # so the anomaly is surfaced instead of another user's data being deleted.
     ownership_mismatches: list[str] = field(default_factory=list)
+    # A tracked file gone from its path while a file this sync refused claims its
+    # identity (moved and, in the same edit, given a value the write refuses): the
+    # entity and its row are KEPT and reported here, one message per file, so the
+    # next sync decides again once that file is fixed.
+    kept_for_refused: list[str] = field(default_factory=list)
     # The goals a deleted task or event, or a deleted CONTRIBUTES_TO_GOAL Edge YAML,
     # took a contribution from — captured before the delete, announced by the caller.
     goals_losing_contributions: list[str] = field(default_factory=list)
@@ -263,9 +268,10 @@ class DeletionPlan:
 
     Produced by ``IngestionTracker.plan_deletions`` (pure classification —
     no delete is executed); consumed by ``reconcile_deletions`` (execute
-    phase) and by the vault sync preview. All five reconciliation guards
-    (pattern scope, moved/stale split, both mass-deletion valves, owner
-    scope, edge parseability) are already applied here.
+    phase) and by the vault sync preview. Every guard ``plan_deletions`` applies
+    (pattern scope, the wall, the moved/stale split, the refused-claimant hold,
+    both mass-deletion valves, owner scope, edge parseability) is already applied here;
+    the hold keeps rows only for a sync's own refusals, which the preview does not have.
     """
 
     entity_deletions: tuple[PlannedEntityDeletion, ...] = ()
@@ -277,6 +283,8 @@ class DeletionPlan:
     # Unparseable edge identities: tracking row cleaned, graph untouched.
     unparseable_edge_file_paths: tuple[str, ...] = ()
     ownership_mismatches: tuple[str, ...] = ()
+    # Gone rows whose identity a file this sync refused claims: entity and row kept.
+    kept_for_refused: tuple[str, ...] = ()
     mass_deletion_refused: bool = False
     refusal_warning: str | None = None
 

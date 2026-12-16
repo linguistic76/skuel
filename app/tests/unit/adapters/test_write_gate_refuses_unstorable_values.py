@@ -3,10 +3,11 @@
 ``to_neo4j_node`` (a model) and ``to_neo4j_patch`` (a partial update) read every
 property they serialize for a field of the class by the read's own rule, and refuse
 the write (``UnstorableValueError``) before anything is stored — so no write leaves a
-node that every later read refuses (``UnreadableStoredValueError``). An enum field is
-stored as its member's value; a key that names no field is refused too
-(``test_patch_gate_unknown_keys.py``). The vault door refuses one file, not its batch
-(``prepare_batch_items``).
+node that every later read refuses (``UnreadableStoredValueError``), a plain field's
+value of another kind included (``'45'`` in an ``int`` field, ``1984`` in a ``str`` one, a
+number among a ``tuple[str]``'s items). An enum field is stored as its member's value;
+a key that names no field is refused too (``test_patch_gate_unknown_keys.py``). The vault
+door refuses one file, not its batch (``prepare_batch_items``).
 """
 
 from __future__ import annotations
@@ -67,6 +68,18 @@ def _refusal(
         pytest.param(Event, "start_time", datetime(2026, 11, 14, 9), id="time-holding-a-datetime"),
         pytest.param(Goal, "milestones", [{"title": "no uid"}], id="nested-item-missing-a-field"),
         pytest.param(Task, "title", None, id="null-on-a-field-that-requires-a-value"),
+        pytest.param(Task, "duration_minutes", "45", id="int-holding-a-numeric-string"),
+        pytest.param(Task, "duration_minutes", True, id="int-holding-a-bool"),
+        pytest.param(PathStep, "estimated_time_minutes", "30", id="step-minutes-quoted"),
+        pytest.param(Goal, "progress_percentage", "40", id="float-holding-a-numeric-string"),
+        pytest.param(Goal, "progress_percentage", False, id="float-holding-a-bool"),
+        pytest.param(Task, "knowledge_mastery_check", "yes", id="bool-holding-a-string"),
+        pytest.param(Task, "knowledge_mastery_check", 1, id="bool-holding-an-int"),
+        pytest.param(Task, "title", 1984, id="str-holding-a-number"),
+        pytest.param(Task, "user_uid", 7, id="newtype-of-str-holding-a-number"),
+        pytest.param(Task, "duration_minutes", 30.0, id="int-holding-a-whole-float"),
+        pytest.param(Task, "tags", ["a", 2], id="text-collection-holding-a-number"),
+        pytest.param(Goal, "progress_history", ["not a dict"], id="dict-item-not-a-mapping"),
     ],
 )
 def test_a_value_its_type_cannot_read_refuses_the_patch(
@@ -90,6 +103,15 @@ def test_a_value_its_type_cannot_read_refuses_the_patch(
         pytest.param({"tags": None}, {"tags": None}, id="a-null-on-a-field-with-a-default"),
         pytest.param({"tags": ["work"]}, {"tags": ["work"]}, id="a-list"),
         pytest.param({"metadata": {"k": 1}}, {"metadata": '{"k": 1}'}, id="a-mapping"),
+        pytest.param({"duration_minutes": 30}, {"duration_minutes": 30}, id="an-int"),
+        pytest.param(
+            {"goal_progress_contribution": 1},
+            {"goal_progress_contribution": 1},
+            id="an-int-in-a-float-field",
+        ),
+        pytest.param(
+            {"knowledge_mastery_check": False}, {"knowledge_mastery_check": False}, id="a-bool"
+        ),
     ],
 )
 def test_a_value_its_type_reads_is_stored_as_serialized(
@@ -122,6 +144,26 @@ def test_a_model_holding_a_value_of_another_type_refuses_the_write() -> None:
         to_neo4j_node(event, Event)
 
     assert (refused.value.entity_class, refused.value.field) == ("Event", "start_time")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        pytest.param("duration_minutes", "45", id="int"),
+        pytest.param("goal_progress_contribution", "0.5", id="float"),
+        pytest.param("knowledge_mastery_check", "yes", id="bool"),
+        pytest.param("description", 42, id="str"),
+    ],
+)
+def test_a_model_holding_a_scalar_of_another_kind_refuses_the_write(
+    field: str, value: object
+) -> None:
+    task = Task(uid=_UID, title="T", user_uid=_OWNER, **{field: value})
+
+    with pytest.raises(UnstorableValueError) as refused:
+        to_neo4j_node(task, Task)
+
+    assert (refused.value.entity_class, refused.value.field) == ("Task", field)
 
 
 def test_a_model_holding_its_own_types_is_stored() -> None:

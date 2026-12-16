@@ -58,7 +58,7 @@ skills:
 
   - name: python
     description: Python development patterns in SKUEL
-    last_reviewed: "2026-12-15"
+    last_reviewed: "2026-12-16"
     foundation: []
     dependencies: []
     library_package: null  # Language, not a package

@@ -200,11 +200,12 @@ class _CensusNode:
 
 
 def _unreadable(nodes: list[_CensusNode]) -> list[UnreadableStoredValueError]:
-    found: dict[tuple[object, str], UnreadableStoredValueError] = {}
+    found: dict[tuple[str, str], UnreadableStoredValueError] = {}
     for node in nodes:
         for entity_class in node.classes:
             for refusal in unreadable_fields(node.properties, entity_class):
-                found.setdefault((refusal.uid, refusal.field), refusal)
+                # The uid as written: a stored uid can be a list, which no dict key holds.
+                found.setdefault((repr(refusal.uid), refusal.field), refusal)
     return sorted(found.values(), key=_census_order)
 
 

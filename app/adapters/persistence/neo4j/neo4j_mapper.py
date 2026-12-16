@@ -8,6 +8,7 @@ of repetitive mapping code across all backends.
 
 Key Features:
 - Automatic enum conversion (value extraction and reconstruction)
+- Plain kinds read as their kind (str, int, float, bool), a value of another kind refused
 - Date/datetime ISO format handling
 - JSON serialization for lists/sets
 - Nested object flattening
@@ -23,7 +24,7 @@ from collections.abc import Mapping
 from dataclasses import MISSING, Field, dataclass, fields, is_dataclass
 from datetime import date, datetime, time
 from enum import Enum
-from typing import Any, TypeVar, get_args, get_origin
+from typing import Any, NewType, TypeVar, get_args, get_origin
 
 from core.models.declared_types import field_types, without_none
 from core.models.field_storage import FieldStorage, field_storage, non_stored_fields
@@ -514,7 +515,7 @@ class Neo4jGenericMapper:
             raise ValueError(_not_a(value, "time"))
 
         # Handle tuples and lists: a JSON string or a stored list, each item read
-        # as the element type when that is a dataclass or an enum
+        # as the element type (``_read_element``)
         elif origin is tuple or origin is list:
             type_args = get_args(target_type)
             element_type = type_args[0] if type_args else None
@@ -524,25 +525,14 @@ class Neo4jGenericMapper:
             ]
             return tuple(items) if origin is tuple else items
 
-        # Handle sets
+        # Handle sets: the same items, each read as the element type
         elif origin is set:
-            if isinstance(value, str):
-                # Guard: empty string means empty set
-                if value == "":
-                    return set()
-                try:
-                    # Parse JSON string
-                    parsed = json.loads(value)
-                    if isinstance(parsed, list):
-                        return set(parsed)
-                    return {parsed}
-                except json.JSONDecodeError as e:
-                    raise ValueError(
-                        f"Field '{field_name}': Cannot parse JSON string for set: {e}"
-                    ) from e
-            elif isinstance(value, list | tuple | set):
-                return set(value)
-            return {value}
+            type_args = get_args(target_type)
+            element_type = type_args[0] if type_args else None
+            return {
+                _read_element(item, element_type)
+                for item in _sequence_items(value, "set", field_name)
+            }
 
         # Handle dicts
         elif origin is dict or target_type is dict:
@@ -584,9 +574,12 @@ class Neo4jGenericMapper:
                 return Neo4jGenericMapper.from_node(value, target_type)
             raise ValueError(_not_a(value, target_type.__name__))
 
-        # Handle primitives and unknown types
-        else:
-            return value
+        # A plain kind (str, int, float, bool, or a NewType over one) reads only a value
+        # of that kind; any other annotation reads the value as stored
+        kind = _plain_kind(target_type)
+        if kind is not None:
+            return _read_plain(value, kind)
+        return value
 
 
 @dataclass(frozen=True)
@@ -686,7 +679,65 @@ def _null_takes_the_default(data: Mapping[str, Any], spec: _FieldSpec) -> bool:
 
 
 def _not_a(value: object, expected: str, holder: str = "it holds") -> str:
-    return f"{holder} a {type(value).__name__}, not a {expected}"
+    return f"{holder} {_a(type(value).__name__)}, not {_a(expected)}"
+
+
+def _a(name: str) -> str:
+    return f"an {name}" if name[:1] in "aeioAEIO" else f"a {name}"
+
+
+_PLAIN_KINDS: dict[type, str] = {
+    # The words a refusal names each kind by: a vault author reads them.
+    str: "text",
+    int: "a whole number",
+    float: "a number",
+    bool: "true or false",
+}
+
+
+def _plain_kind(annotation: Any) -> type | None:  # boundary: a resolved annotation
+    """The plain kind an annotation names (a ``NewType`` read as its supertype), else ``None``."""
+    while isinstance(annotation, NewType):
+        annotation = annotation.__supertype__
+    return annotation if annotation in _PLAIN_KINDS else None
+
+
+def _read_plain(value: Any, kind: type, holder: str = "it holds") -> Any:  # boundary: one value
+    """``value`` as stored when it is of ``kind``; ``ValueError`` otherwise.
+
+    A ``bool`` is neither an ``int`` nor a ``float`` here, though Python's ``bool``
+    subclasses ``int``. A ``float`` field reads an ``int`` as the ``int`` it is (the
+    numeric tower), and an ``int`` field reads no ``float``, ``15.0`` included.
+    """
+    if type(value) is kind:
+        return value
+    if kind is float:
+        readable = isinstance(value, int | float) and not isinstance(value, bool)
+    elif kind is int:
+        readable = isinstance(value, int) and not isinstance(value, bool)
+    else:
+        readable = isinstance(value, kind)
+    if not readable:
+        raise ValueError(f"{holder} {_described(value)}, not {_PLAIN_KINDS[kind]}")
+    return value
+
+
+# What a stored value of a plain kind is, in a refusal's words; bool first, since a
+# bool is an int to isinstance, and a float named apart from the number a field takes.
+_DESCRIBED: tuple[tuple[type, str], ...] = (
+    (bool, "true or false"),
+    (int, "a whole number"),
+    (float, "a decimal number"),
+    (str, "text"),
+)
+
+
+def _described(value: object) -> str:
+    """What a stored value is, in a refusal's words."""
+    for kind, words in _DESCRIBED:
+        if isinstance(value, kind):
+            return words
+    return _a(type(value).__name__)
 
 
 def _sequence_items(
@@ -704,7 +755,7 @@ def _sequence_items(
                 f"Field '{field_name}': Cannot parse JSON string for {kind}: {e}"
             ) from e
         return parsed if isinstance(parsed, list) else [parsed]
-    if isinstance(value, list | tuple):
+    if isinstance(value, list | tuple | set | frozenset):
         return list(value)
     return [value]
 
@@ -712,7 +763,14 @@ def _sequence_items(
 def _read_element(
     item: Any, element_type: Any
 ) -> Any:  # boundary: one stored item and its annotation
-    """One collection item read as a dataclass or enum element type; any other item as it is."""
+    """One collection item read as its element type.
+
+    A dataclass or enum element is read as one; a plain kind's item must be of that kind,
+    and a ``dict`` element's a mapping. Any other item reads as it is.
+    """
+    kind = _plain_kind(element_type)
+    if kind is not None:
+        return _read_plain(item, kind, "an item is")
     if inspect.isclass(element_type) and is_dataclass(element_type):
         if isinstance(item, element_type):
             return item
@@ -725,6 +783,10 @@ def _read_element(
         if isinstance(item, str):
             return read_enum_value(item, element_type, may_be_absent=False)
         raise ValueError(_not_a(item, element_type.__name__, "an item is"))
+    if element_type is dict or get_origin(element_type) is dict:
+        if isinstance(item, Mapping):
+            return item
+        raise ValueError(_not_a(item, "dict", "an item is"))
     return item
 
 

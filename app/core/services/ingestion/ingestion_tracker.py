@@ -245,6 +245,8 @@ class _GoneRowClassification:
     entity_rows: list[dict[str, Any]]
     edge_rows: list[dict[str, Any]]
     ownership_mismatches: list[str]
+    # The gone rows a file refused this sync claims, kept, one message per file.
+    kept_for_refused: list[str] = field(default_factory=list)
 
 
 class IngestionTracker:
@@ -299,7 +301,12 @@ class IngestionTracker:
             "authored_edges": None if authored_edges is None else list(authored_edges),
         }
 
-    async def record_pending(self, file_path: Path, entity_uid: str) -> Result[None]:
+    async def record_pending(
+        self,
+        file_path: Path,
+        entity_uid: str,
+        authored_edges: Sequence[str] | None = None,
+    ) -> Result[None]:
         """Keep a file's identity while forcing its next sync to re-ingest it.
 
         For a file whose entity persisted this run but whose ingest must be
@@ -307,13 +314,17 @@ class IngestionTracker:
         extraction failed, or whose vault edit was refused: stamping it
         normally would skip the retry, and stamping nothing would lose the
         uid a first sync minted, so every retry would mint another node. The
-        row's edge fingerprint is kept: the file's edge pass did not run.
+        row's edge fingerprint is kept (the file's edge pass did not run)
+        unless ``authored_edges`` names the one the pass wrote.
 
         Backend: IngestionBackend.update_ingestion_metadata.
         """
         result = await self.backend.update_ingestion_metadata(
             self._pending_row(
-                self._canonical(file_path), entity_uid, self.compute_file_hash(file_path), None
+                self._canonical(file_path),
+                entity_uid,
+                self.compute_file_hash(file_path),
+                authored_edges,
             )
         )
         if result.is_error:
@@ -619,12 +630,15 @@ class IngestionTracker:
         owner_uid: UserUID | None = None,
         owner_only: bool = False,
         projection: TrackerProjection | None = None,
+        held: Mapping[str, Sequence[str]] | None = None,
     ) -> Result[_GoneRowClassification | None]:
         """Shared gone-row classification — the valve-free half of ``plan_deletions``.
 
         Applies pattern scope, the collectible check (``is_ingestible_path`` —
         wall symmetry with ``collect_files``), the moved/stale split (uid still
-        claimed by a collectible file → stale row, entity survives), the
+        claimed by a collectible file → stale row, entity survives), the hold
+        (``held``: each uid a file this sync refused claims, with that file's
+        paths — a gone row with one of them keeps its row and its entity), the
         entity/edge split, and the owner-scope filter (fail-closed: an owner
         lookup error fails the run rather than falling through to an unscoped
         delete). ``owner_only`` (a personal vault) narrows that filter to the
@@ -691,6 +705,24 @@ class IngestionTracker:
                 claimants.setdefault(str(row["entity_uid"]), set()).add(str(row["file_path"]))
         stale_rows = [row for row in gone if str(row["entity_uid"]) in claimants]
         delete_rows = [row for row in gone if str(row["entity_uid"]) not in claimants]
+        # A file this sync refused claims the identity — moved, and in the same
+        # edit given a value the write refuses, it was never stamped, so it claims
+        # nothing above. Neither row nor entity goes: the next sync, reading the
+        # fixed file, finds the rename, and reading it unfixed, holds it again.
+        kept_for_refused: list[str] = []
+        if held:
+            for row in delete_rows:
+                refused_paths = held.get(str(row["entity_uid"]))
+                if refused_paths is None:
+                    continue
+                claimed_by = ", ".join(display_path(path, directory) for path in refused_paths)
+                kept_for_refused.append(
+                    f"deletion skipped for {display_path(str(row['file_path']), directory)}: "
+                    f"entity {row['entity_uid']} is claimed by "
+                    f"{claimed_by or 'a file'}, which this sync refused — fix that file "
+                    "and sync again"
+                )
+            delete_rows = [row for row in delete_rows if str(row["entity_uid"]) not in held]
         renames: list[FileRename] = []
         for row in stale_rows:
             paths = claimants[str(row["entity_uid"])]
@@ -771,6 +803,7 @@ class IngestionTracker:
                 entity_rows=entity_rows,
                 edge_rows=edge_rows,
                 ownership_mismatches=ownership_mismatches,
+                kept_for_refused=kept_for_refused,
             )
         )
 
@@ -783,6 +816,7 @@ class IngestionTracker:
         owner_uid: UserUID | None = None,
         owner_only: bool = False,
         projection: TrackerProjection | None = None,
+        held: Mapping[str, Sequence[str]] | None = None,
     ) -> Result[DeletionPlan]:
         """
         Classify what deletion reconciliation WOULD do — read-only.
@@ -796,12 +830,16 @@ class IngestionTracker:
         (``get_entity_owner_uids``). Display paths in the plan are rendered
         vault-relative against ``directory`` (#525 sanitization policy).
 
-        Five guards:
+        The guards:
         - **Pattern scope**: only tracked files matching the run's pattern are
           DELETED — a *.md-scoped run never deletes tracked YAML entities.
         - **Moved/renamed files**: if the same entity_uid is still claimed by
           ANY tracked file that would still be collected (existing AND allowed),
           only the stale tracking row is removed — the entity survives.
+        - **Refused claimant** (``held``, the sync's own refusals): if a file
+          this sync refused claims the entity_uid (a move whose edit the write
+          refused, so the file was never stamped), the row and the entity both
+          survive and the file is reported (``kept_for_refused``).
         - **Mass-deletion safety valve (GLOBAL)**: an unmounted vault or sync
           wipe makes EVERY tracked file physically vanish — so the valve checks
           PHYSICAL existence of all tracked files (independent of the wall: a
@@ -845,6 +883,7 @@ class IngestionTracker:
             owner_uid=owner_uid,
             owner_only=owner_only,
             projection=projection,
+            held=held,
         )
         if classification_result.is_error:
             return Result.fail(classification_result)
@@ -943,6 +982,7 @@ class IngestionTracker:
                 renames=tuple(classification.renames),
                 unparseable_edge_file_paths=tuple(unparseable_edge_paths),
                 ownership_mismatches=tuple(ownership_mismatches),
+                kept_for_refused=tuple(classification.kept_for_refused),
                 mass_deletion_refused=refusal_warning is not None,
                 refusal_warning=refusal_warning,
             )
@@ -1259,21 +1299,28 @@ class IngestionTracker:
         allowlist: SyncAllowlist | None = None,
         owner_uid: UserUID | None = None,
         owner_only: bool = False,
+        held: Mapping[str, Sequence[str]] | None = None,
     ) -> Result[DeletionReconciliation]:
         """
         Propagate vault deletions to the graph for one directory.
 
         Plan/execute split: :meth:`plan_deletions` performs ALL classification
-        (the five guards documented there) read-only; this method executes the
+        (the guards documented there) read-only; this method executes the
         resulting :class:`DeletionPlan`. A mass-deletion refusal still executes
         the metadata-only cleanup (stale rows, unparseable edge rows) — only
-        graph-data deletion is refused.
+        graph-data deletion is refused. ``held``: each uid a file this sync
+        refused claims, with that file's paths (the refused-claimant guard).
 
         Backend: IngestionBackend.get_tracked_files_under / get_entity_owner_uids /
         delete_entities_with_metadata.
         """
         plan_result = await self.plan_deletions(
-            directory, pattern, allowlist=allowlist, owner_uid=owner_uid, owner_only=owner_only
+            directory,
+            pattern,
+            allowlist=allowlist,
+            owner_uid=owner_uid,
+            owner_only=owner_only,
+            held=held,
         )
         if plan_result.is_error:
             return Result.fail(plan_result)
@@ -1310,6 +1357,7 @@ class IngestionTracker:
                     stale_metadata_removed=stale_removed,
                     renames=[rename.line for rename in plan.renames],
                     ownership_mismatches=list(plan.ownership_mismatches),
+                    kept_for_refused=list(plan.kept_for_refused),
                 )
             )
 
@@ -1369,6 +1417,7 @@ class IngestionTracker:
                 stale_metadata_removed=stale_removed,
                 renames=[rename.line for rename in plan.renames],
                 ownership_mismatches=list(plan.ownership_mismatches),
+                kept_for_refused=list(plan.kept_for_refused),
                 goals_losing_contributions=sorted(set(goals_losing_contributions)),
                 goals_losing_habits=sorted(set(goals_losing_habits)),
                 failure=failure,

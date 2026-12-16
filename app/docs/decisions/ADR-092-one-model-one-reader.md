@@ -1,6 +1,6 @@
 ---
 title: "ADR-092: One Model, One Reader (the DTO Tier Retires)"
-updated: 2026-12-15
+updated: 2026-12-16
 status: accepted
 category: decisions
 tags: [adr, decisions, architecture, type-system, dto, mapper, frozen-models, one-path-forward]
@@ -239,9 +239,14 @@ behaviour, and each is a change:
    (`embedding`, `embedding_updated_at`, and `visibility` for the 12 types of item 3, among
    others), an absent `uid` or `title`, and a bad value in five structured fields the DTO does
    not parse (`target_age_range`, `structured_learning_objectives`, `form_schema`,
-   `scoring_rubric`, `form_data`). `./dev stored-value-census` on the live graph found no
-   unreadable value on 2026-12-15, and the integration graph census fails any test that writes
-   one. The rich user context is the one read where a refused node does not fail its list. Its
+   `scoring_rubric`, `form_data`). It refuses a plain field's value of another kind as well,
+   which it did not check before: a `str` field reads only text, an `int` field an int that
+   is not a bool (no float, `15.0` included), a `float` field an int or a float that is not a
+   bool, kept as stored, and a `bool` field only a bool; a plain kind's collection items the
+   same, and a `dict` item only a mapping. The writers refuse the same values, and the vault
+   door the one file that holds one. `./dev stored-value-census` on the live graph found no
+   unreadable value on 2026-12-15, nor any value outside its kind on 2026-12-16, and the
+   integration graph census fails any test that writes one. The rich user context is the one read where a refused node does not fail its list. Its
    build reads every list at once, so the node is left out of its list and named in
    `UserContext.unread_rich_nodes` (kind, uid, title, the refusal), with the mapper's ERROR line.
    A node with an empty uid, or a stored `entity_type` naming another type, is left out the same
@@ -334,8 +339,8 @@ without the `:Entity` label.
 - ⚠️ Ten pull requests, several of them wide. The docs sweep alone reaches 53 files that cite the
   three-tier doc.
 - ⚠️ Reads that move become stricter (D8.1). A node the DTO path read past (a bad value in a field
-  the DTO does not carry or parse, a date it read from its first ten characters, or an absent
-  `uid` or `title`) fails the list it is in; in the rich user context it is left out of its list
+  the DTO does not carry or parse, a date it read from its first ten characters, a plain field's
+  value of another kind, or an absent `uid` or `title`) fails the list it is in; in the rich user context it is left out of its list
   and named instead.
 - ⚠️ List reads that move carry vectors (D8.2), 1,024 floats per entity, until the vector leaves
   the model. The first stage that moves a read measures size and time before and after.
@@ -400,3 +405,4 @@ merges, the record still describes the code.
 | 2026-12-15 | Claude Code | D8.1 and its Negative Consequence corrected (stage 2's probe, of fields): the DTO path already refused a bad value in a field it carries and parses; the mapper adds a refusal in three places, named in D8.1 | 1.3 |
 | 2026-12-15 | Claude Code | D8.1 and its Negative Consequence narrowed (stage 3): the DTO path refused stage 2's probe values in the fields it parses, not every bad value there; it reads a date from a value's first ten characters, which the mapper refuses | 1.4 |
 | 2026-12-15 | Claude Code | D8.1, its Negative Consequence and stage 4's row (stage 4): in the rich user context a refused node is left out of its list and named in `unread_rich_nodes`, not a failed list; the stage applies D8 | 1.5 |
+| 2026-12-16 | Claude Code | D8.1 and its Negative Consequence (#1841, between stages 4 and 5): the mapper refuses a plain field's value of another kind, and a plain kind's collection item of another kind; an `int` in a `float` field reads as stored | 1.6 |

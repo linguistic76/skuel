@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-12
+updated: 2026-12-16
 category: patterns
 related_skills: []
 related_docs:
@@ -603,7 +603,9 @@ MOC because it has ORGANIZES edges (the "ORGANIZES Path" to knowledge).
 - **Two postures, one mechanism (ruled 2026-07-04):** in a *personal* vault
   an unresolved link is a **plan**, not an error — skipped silently, filling
   in when the MOC file is next re-ingested after the target lands. The
-  *content* vault keeps Arc E strict dangling-target warnings.
+  *content* vault keeps Arc E strict dangling-target warnings. A link to a
+  file this sync refused spares the edge to that file's entity and leaves
+  the MOC file unstamped, so the sync after the file is fixed resolves it.
 - **Re-sync semantics:** editing the MOC re-draws its edges on next sync —
   removed links drop their edges (full refresh, mirroring how rel-config
   `order_property` values refresh); an unchanged file is skipped entirely
@@ -839,7 +841,11 @@ yet. The two-phase ingest persists ALL nodes before ANY relationships (Phase 1
 then Phase 2), so same-sync forward references resolve on the single pass — a
 wave of new, mutually-referencing entities links completely on one sync with no
 warning and no `--force` follow-up. Only targets missing from BOTH the graph and
-the sync payload (typos, cross-vault references) warn:
+the sync payload (typos, cross-vault references) warn — and a target in the payload
+whose file the write then refuses, when no node of it is stored: the edge is named
+missing and its source file stays unstamped, so the sync after the target is fixed
+draws it (the source's other edges are written and retracted as usual, and its
+tracker row keeps the fingerprint they leave):
 
 ```python
 stats = await service.ingest_directory(
@@ -965,7 +971,11 @@ upsert serializes each file by the read's own rule for its type's model class
 unparseable `created_at`, a `start_time: 9am` is not written, and neither is a key that
 names no field of the model and no relationship of the type (`category:` on a habit, whose
 field is `habit_category`; `prerequisites:` on a learning path, which draws no edge) — its
-report names the field the author most likely meant. The file is reported
+report names the field the author most likely meant. Nor is a value of another kind in a plain
+field: YAML reads a quoted number as text, so `progress_percentage: "40"` is refused (`it holds
+text, not a number`), and so are `title: 1984` (a number where text belongs; quote it),
+`knowledge_mastery_check: 1`, and `tags: [2024, work]`, whose items mix a number with text. The
+file is reported
 against that field (validation, ignored-with-reason) and left unstamped, and the rest of
 its batch is written — stored, the value would fail every read of its node and every list
 read of its owner. The dry-run validator (`validate_file`) does not see these refusals.
@@ -1448,7 +1458,14 @@ entity + content subtree (Content/ContentChunk/ContentMetadata) + IngestionMetad
 (`IngestionTracker.reconcile_deletions`). Edge YAMLs propagate too — tracked with the
 relationship identity (`edge:{from}|{REL}|{to}`) in the uid slot, so deleting the file deletes
 exactly that relationship (and unchanged edge files skip on later runs). Moved/renamed files
-lose only the stale tracking row. Reconciliation honors the run's `pattern` — a `*.md`-scoped
+lose only the stale tracking row. A file moved and, in the same edit, refused by the write
+(a value its field cannot read, or a node another user owns; a Group file the single-file
+door refuses for its content) claims its uid without being stamped, so the gone row whose uid
+it names keeps its entity and its row, and the sync warns (`kept_for_refused` → stats
+`warnings`) until a sync reads the file fixed and finds the rename. The hold is the sync's
+own: a run whose `pattern` does not read the refused file holds nothing (every vault door
+reads the whole vault).
+Reconciliation honors the run's `pattern` — a `*.md`-scoped
 run never deletes tracked YAML entities. Two mass-deletion safety valves: the **GLOBAL valve**
 refuses when NO tracked file under the directory physically exists (unmounted vault, sync
 wipe); the **THRESHOLD valve** — evaluated after every metadata-only path (moved/stale
