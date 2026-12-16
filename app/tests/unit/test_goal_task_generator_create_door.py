@@ -13,6 +13,8 @@ fake Tasks facade:
 - a habit-reinforcement task carries its habit as ``reinforces_habit_uid`` — the
   edge's INPUT on create — so the primitive writes the edge, not the generator;
 - ``auto_create=False`` persists nothing;
+- the generator answers ``Task``: the tasks the entity door created, the templates, the next
+  critical tasks and the template library;
 - a failed create is skipped, the rest still land;
 - a created knowledge task is linked through the facade's knowledge link methods —
   its subject as APPLIES_KNOWLEDGE (a learning opportunity), its unmet prerequisites
@@ -23,18 +25,21 @@ fake Tasks facade:
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
 
-from core.models.enums import EntityStatus
+from core.models.enums import EntityStatus, Priority, RecurrencePattern
 from core.models.goal.goal import Goal
+from core.models.goal.milestone import Milestone
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.services.goal_task_generator import GoalTaskGenerator, TaskGenerationConfig
 from core.services.goals.goal_relationships import GoalRelationships
 from core.services.user import UserContext
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import today_in
+from core.utils.zone_context import current_zone
 
 GOAL_UID = "goal_gen_fixture"
 USER = "user_gen"
@@ -80,7 +85,7 @@ class _FakeTasksFacade:
 
 
 class _FakeGoalsBackend:
-    """The one read the generator makes, in ``GoalsOperations.get_goal``'s shape."""
+    """The two reads the generator makes, in ``GoalsOperations``' shape."""
 
     def __init__(self, goal: Goal) -> None:
         self._goal = goal
@@ -88,6 +93,9 @@ class _FakeGoalsBackend:
     async def get_goal(self, goal_id: str) -> Result[Goal]:
         assert goal_id == self._goal.uid
         return Result.ok(self._goal)
+
+    async def get_many(self, goal_ids: list[str]) -> Result[list[Goal | None]]:
+        return Result.ok([self._goal if uid == self._goal.uid else None for uid in goal_ids])
 
 
 def _goal() -> Goal:
@@ -112,9 +120,9 @@ def rels(monkeypatch: pytest.MonkeyPatch) -> GoalRelationships:
     return fixed
 
 
-def _generator(facade: _FakeTasksFacade) -> GoalTaskGenerator:
+def _generator(facade: _FakeTasksFacade, goal: Goal | None = None) -> GoalTaskGenerator:
     return GoalTaskGenerator(
-        goals_backend=_FakeGoalsBackend(_goal()),  # type: ignore[arg-type]  # one method of the protocol
+        goals_backend=_FakeGoalsBackend(goal or _goal()),  # type: ignore[arg-type]  # two methods of the protocol
         tasks_service=facade,  # type: ignore[arg-type]
         relationship_service=object(),  # truthy → GoalRelationships.fetch (patched) runs
         config=TaskGenerationConfig(generate_check_in_tasks=False),
@@ -136,8 +144,9 @@ async def test_every_generated_task_reaches_the_entity_door_as_a_task(rels) -> N
     knowledge = [t for t in facade.created if t.title == "Learn: ku.python.basics"]
     assert len(knowledge) == 1
     assert all(t.contributes_to_goal_uids == (GOAL_UID,) for t in facade.created)
-    assert [dto.uid for dto in result.value] == [t.uid for t in facade.created]
-    assert all(isinstance(dto, TaskDTO) for dto in result.value)
+    # The answer is what the door created, each the door's own model.
+    assert result.value == facade.created
+    assert all(type(task) is Task for task in result.value)
 
 
 @pytest.mark.asyncio
@@ -166,6 +175,94 @@ async def test_templates_only_persist_nothing(rels) -> None:
     )
     assert result.is_ok and result.value
     assert facade.created == []
+    assert all(type(task) is Task for task in result.value)
+
+
+@pytest.mark.asyncio
+async def test_a_generated_task_holds_what_its_site_set(rels) -> None:
+    """Each generator sets its fields at construction: the milestone's share of the
+    goal and its knowledge, the knowledge task's block, the habit task's recurrence."""
+    goal = Goal(
+        uid=GOAL_UID,
+        user_uid=USER,
+        title="Ship it",
+        status=EntityStatus.ACTIVE,
+        milestones=(
+            Milestone(uid="ms_one", title="Draft", required_knowledge_uids=("ku.a", "ku.b")),
+            Milestone(uid="ms_two", title="Publish"),
+        ),
+    )
+    context = _context(
+        ku_prerequisites={"ku.python.basics": {"ku.logic"}},
+        habit_streaks={"habit_daily_read": 1},
+    )
+    result = await _generator(_FakeTasksFacade(), goal).generate_tasks_for_goal(
+        GOAL_UID, context, auto_create=False
+    )
+
+    assert result.is_ok, result
+    by_title = {task.title: task for task in result.value}
+    draft = by_title["Complete: Draft"]
+    assert draft.goal_progress_contribution == 50.0
+    assert draft.knowledge_mastery_check is True
+    assert dict(draft.metadata) == {
+        "milestone_index": 0,
+        "milestone_uid": "ms_one",
+        "required_knowledge_uids": ("ku.a", "ku.b"),
+    }
+    assert by_title["Complete: Publish"].knowledge_mastery_check is False
+    learn = by_title["Learn: ku.python.basics"]
+    assert learn.status is EntityStatus.BLOCKED
+    assert dict(learn.metadata) == {
+        "required_knowledge_uid": "ku.python.basics",
+        "is_learning_opportunity": True,
+        "prerequisite_knowledge_uids": ["ku.logic"],
+        "blocked_reason": "Prerequisites not met",
+    }
+    habit = by_title["Practice habit: habit_daily_read"]
+    assert habit.habit_streak_maintainer is True
+    assert habit.recurrence_pattern is RecurrencePattern.DAILY
+    assert dict(habit.metadata) == {"recurring": True}
+
+
+@pytest.mark.asyncio
+async def test_the_next_critical_tasks_are_tasks() -> None:
+    soon = Goal(
+        uid=GOAL_UID,
+        user_uid=USER,
+        title="Ship it",
+        status=EntityStatus.ACTIVE,
+        target_date=today_in(current_zone()) + timedelta(days=10),
+        milestones=(Milestone(uid="ms_one", title="Draft"), Milestone(uid="ms_two", title="Go")),
+    )
+    result = await _generator(_FakeTasksFacade(), soon).generate_next_critical_tasks(
+        _context(active_goal_uids=[GOAL_UID])
+    )
+
+    assert result.is_ok, result
+    (urgent,) = result.value
+    assert type(urgent) is Task
+    assert (urgent.title, urgent.priority, urgent.duration_minutes) == (
+        "URGENT: Draft",
+        Priority.HIGH,
+        120,
+    )
+    assert urgent.goal_progress_contribution == 50.0
+    assert dict(urgent.metadata) == {"is_urgent": True}
+
+
+def test_the_template_library_holds_tasks() -> None:
+    templates = _generator(_FakeTasksFacade()).get_task_templates(_goal())
+
+    assert sorted(templates) == [
+        "learn_knowledge",
+        "milestone",
+        "practice_habit",
+        "progress_review",
+    ]
+    assert all(type(task) is Task for task in templates.values())
+    assert templates["milestone"].tags == ("milestone", "goal")
+    assert {task.user_uid for task in templates.values()} == {USER}
 
 
 @pytest.mark.asyncio
@@ -175,7 +272,7 @@ async def test_a_refused_create_is_skipped_and_the_rest_land(rels) -> None:
         GOAL_UID, _context(habit_streaks={"habit_daily_read": 0}), auto_create=True
     )
     assert result.is_ok
-    titles = {dto.title for dto in result.value}
+    titles = {task.title for task in result.value}
     assert "Learn: ku.python.basics" not in titles
     assert "Practice habit: habit_daily_read" in titles
 
@@ -207,7 +304,7 @@ async def test_a_refused_link_leaves_the_task_created(rels) -> None:
     )
 
     assert result.is_ok
-    assert "Learn: ku.python.basics" in {dto.title for dto in result.value}
+    assert "Learn: ku.python.basics" in {task.title for task in result.value}
     assert facade.links == []
 
 

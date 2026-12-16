@@ -547,11 +547,7 @@ class UserContextService:
         if tasks_result.is_error:
             return Result.fail(tasks_result)
 
-        # The generator answers TaskDTOs; each is read as its Task
-        from core.models.task.task import Task
-
-        task_dtos = tasks_result.value
-        tasks = [Task.from_dto(dto) for dto in task_dtos]
+        tasks = tasks_result.value
 
         logger.info(
             f"Generated {len(tasks)} tasks for goal {goal_uid}",

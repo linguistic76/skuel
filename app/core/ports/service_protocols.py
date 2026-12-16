@@ -48,9 +48,9 @@ if TYPE_CHECKING:
     from core.models.auth.session import Session
     from core.models.enums import EntityType, UserRole
     from core.models.event.calendar_models import CalendarData, CalendarItem, CalendarView
-    from core.models.event.event_dto import EventDTO
+    from core.models.event.event import Event
     from core.models.habit.completion import HabitCompletion
-    from core.models.task.task_dto import TaskDTO
+    from core.models.task.task import Task
     from core.ports.query_types import (
         AlternativeComparisonItem,
         BlockingChainResult,
@@ -574,7 +574,7 @@ class GoalTaskGeneratorOperations(Protocol):
         goal_uid: str,
         user_context: UserContext,
         auto_create: bool = False,
-    ) -> Result[list[TaskDTO]]:
+    ) -> Result[list[Task]]:
         """Generate tasks for a single goal."""
         ...
 
@@ -582,7 +582,7 @@ class GoalTaskGeneratorOperations(Protocol):
         self,
         user_context: UserContext,
         auto_create: bool = False,
-    ) -> Result[dict[str, list[TaskDTO]]]:
+    ) -> Result[dict[str, list[Task]]]:
         """Generate tasks for all active goals, skipping those already at capacity."""
         ...
 
@@ -590,7 +590,7 @@ class GoalTaskGeneratorOperations(Protocol):
         self,
         user_context: UserContext,
         limit: int = 5,
-    ) -> Result[list[TaskDTO]]:
+    ) -> Result[list[Task]]:
         """Generate the next critical tasks across all goals, prioritised by urgency."""
         ...
 
@@ -609,7 +609,7 @@ class HabitEventSchedulerOperations(Protocol):
         user_context: UserContext,
         auto_create: bool = False,
         days_ahead: int | None = None,
-    ) -> Result[list[EventDTO]]:
+    ) -> Result[list[Event]]:
         """Schedule events for a habit."""
         ...
 

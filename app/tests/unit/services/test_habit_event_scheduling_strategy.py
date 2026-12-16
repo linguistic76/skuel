@@ -19,7 +19,7 @@ import pytest
 from core.models.enums import Priority, RecurrencePattern, TimeOfDay
 from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.habit_enums import HabitCategory
-from core.models.event.event_dto import EventDTO
+from core.models.event.event import Event
 from core.models.habit.habit import Habit
 from core.services.habit_event_scheduler import (
     EventSchedulingConfig,
@@ -174,9 +174,9 @@ class TestAppliedTime:
         assert elapsed == timedelta(minutes=scheduler.config.default_duration_minutes)
 
     @staticmethod
-    def _event() -> EventDTO:
+    def _event() -> Event:
         """An event as the generator hands it over: both times from the optimal start."""
-        return EventDTO(
+        return Event(
             uid="event_x",
             user_uid="u",
             title="Sit",

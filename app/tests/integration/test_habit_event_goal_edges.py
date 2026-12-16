@@ -179,7 +179,7 @@ class TestScheduledEventsContributeToTheHabitsGoals:
         )
 
         assert result.is_ok, f"schedule failed: {result.error}"
-        event_uids = [dto.uid for dto in result.value]
+        event_uids = [event.uid for event in result.value]
         assert event_uids, "the scheduler created no events"
         for event_uid in event_uids:
             assert await _goal_edges(neo4j_driver, event_uid) == goals, (
@@ -297,7 +297,7 @@ class TestScheduledEventsAreStoredScheduled:
 
         assert result.is_ok, f"schedule failed: {result.error}"
         assert result.value, "the scheduler created no events"
-        assert await _stored_statuses(neo4j_driver, [dto.uid for dto in result.value]) == {
+        assert await _stored_statuses(neo4j_driver, [event.uid for event in result.value]) == {
             "scheduled"
         }
 
@@ -313,6 +313,6 @@ class TestScheduledEventsAreStoredScheduled:
 
         assert result.is_ok, f"maintenance failed: {result.error}"
         assert result.value, "no maintenance event was created"
-        assert await _stored_statuses(neo4j_driver, [dto.uid for dto in result.value]) == {
+        assert await _stored_statuses(neo4j_driver, [event.uid for event in result.value]) == {
             "scheduled"
         }

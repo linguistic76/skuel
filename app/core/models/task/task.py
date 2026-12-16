@@ -364,7 +364,7 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
         )
 
 
-def get_task_urgency(task: Task | TaskDTO) -> tuple[int, date]:
+def get_task_urgency(task: Task) -> tuple[int, date]:
     """
     Sort key: a task's priority, then its due date, for ordering tasks by urgency.
 

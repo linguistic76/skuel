@@ -11,6 +11,8 @@ Pinned here with a fake Events facade:
   so the primitive writes the edge, not the scheduler;
 - the streak-maintenance door does the same;
 - ``auto_create=False`` persists nothing;
+- the scheduler answers ``Event``: the events the entity door created, the templates, the
+  streak maintenance, the routine and the template library;
 - a refused create is skipped, the rest still land;
 - both doors also carry every goal the habit supports as
   ``contributes_to_goal_uids`` — the CONTRIBUTES_TO_GOAL edges' INPUT on create — so
@@ -19,11 +21,12 @@ Pinned here with a fake Events facade:
 
 from __future__ import annotations
 
+from datetime import time
+
 import pytest
 
-from core.models.enums import EntityStatus, RecurrencePattern
+from core.models.enums import EntityStatus, Priority, RecurrencePattern
 from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
 from core.models.habit.habit import Habit
 from core.services.habit_event_scheduler import EventSchedulingConfig, HabitEventScheduler
 from core.services.user import UserContext
@@ -109,8 +112,9 @@ async def test_every_scheduled_event_reaches_the_entity_door_linked_to_its_habit
     assert facade.created, "nothing reached the entity door"
     assert all(isinstance(e, Event) for e in facade.created)
     assert all(e.reinforces_habit_uid == HABIT_UID for e in facade.created)
-    assert [dto.uid for dto in result.value] == [e.uid for e in facade.created]
-    assert all(isinstance(dto, EventDTO) for dto in result.value)
+    # The answer is what the door created, each the door's own model.
+    assert result.value == facade.created
+    assert all(type(event) is Event for event in result.value)
 
 
 @pytest.mark.asyncio
@@ -126,6 +130,25 @@ async def test_streak_maintenance_reaches_the_entity_door_linked_to_its_habit() 
     maintenance = facade.created[0]
     assert maintenance.title.startswith("MAINTAIN STREAK")
     assert maintenance.reinforces_habit_uid == HABIT_UID
+    assert result.value == facade.created
+
+
+@pytest.mark.asyncio
+async def test_a_maintenance_template_holds_what_its_site_set() -> None:
+    context = UserContext(user_uid=USER, habit_streaks={HABIT_UID: 3}, at_risk_habits=[HABIT_UID])
+    result = await _scheduler(_FakeEventsFacade()).schedule_streak_maintenance(context)
+
+    assert result.is_ok, result
+    (template,) = result.value
+    assert type(template) is Event
+    assert (template.priority, template.start_time, template.end_time) == (
+        Priority.HIGH,
+        time(10, 0),
+        time(10, 30),
+    )
+    assert template.recurrence_maintains_habit is True
+    assert template.skip_breaks_habit_streak is True
+    assert dict(template.metadata) == {"is_urgent": True}
 
 
 @pytest.mark.asyncio
@@ -136,6 +159,41 @@ async def test_templates_only_persist_nothing() -> None:
     )
     assert result.is_ok and result.value
     assert facade.created == []
+    for template in result.value:
+        assert type(template) is Event
+        assert template.description == "Practice Read daily"
+        assert template.priority is Priority.MEDIUM
+        assert template.recurrence_maintains_habit is True
+        assert template.skip_breaks_habit_streak is True
+        assert template.reinforces_habit_uid is None
+
+
+@pytest.mark.asyncio
+async def test_a_routine_template_holds_its_place_in_the_routine() -> None:
+    result = await _scheduler(_FakeEventsFacade()).create_habit_routine(
+        UserContext(user_uid=USER), routine_type="evening", habit_uids=[HABIT_UID]
+    )
+
+    assert result.is_ok, result
+    (step,) = result.value
+    assert type(step) is Event
+    assert step.title == "Evening Routine: Read daily"
+    assert (step.start_time, step.end_time) == (time(19, 0), time(19, 30))
+    assert dict(step.metadata) == {"part_of_routine": "evening", "routine_order": 1}
+
+
+def test_the_template_library_holds_events() -> None:
+    templates = _scheduler(_FakeEventsFacade()).get_event_templates()
+
+    assert sorted(templates) == [
+        "daily_habit",
+        "learning_session",
+        "morning_routine",
+        "streak_maintenance",
+    ]
+    assert all(type(event) is Event for event in templates.values())
+    assert templates["daily_habit"].tags == ("habit", "daily")
+    assert templates["streak_maintenance"].priority is Priority.HIGH
 
 
 @pytest.mark.asyncio

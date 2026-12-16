@@ -1,7 +1,7 @@
 ---
 title: "DTO Tier Retirement — Plan & Ledger"
 updated: 2026-12-16
-status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models) and 4 (the rich context holds models) done, and the scalar-kind check after stage 4; stage 5 is next; one fresh context per stage"
+status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models) and 4 (the rich context holds models) done, and the scalar-kind check after stage 4; stage 5 (builders build models) in #1842; one fresh context per stage"
 registered: 2026-12-15
 ruled: 2026-12-15
 ---
@@ -59,7 +59,7 @@ it in.
 | 2 | **The shared reads return models.** The twelve `*_raw` reads in the search, temporal and hierarchy adapter mixins build models in the adapter; their ports and the three service mixins follow; `_raw` leaves their names | 15 conversions (the fifteenth is `habits_search_service.py:525`, also fed by `active_raw`) | yes: see [§ What changes when a read moves](#what-changes-when-a-read-moves) | 3 adapter mixins and the activity backend cluster, 3 port files, 3 service mixins ([§ Stage 2's census](#stage-2s-census)) | ✅ #1838 |
 | 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, and both `get_cited_resources` reads (the PathStep backend's, with its consumers Askesis and `PsService.get_cited_resources`, and the Ku backend's twin), on one typed row. The mixin's `_to_domain_models` and the list converter are deleted. `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 5 direct `from_dict` sites, 2 converter functions | yes, same kind; two reads narrowed, and one unreadable Resource now leaves the citations out ([§ Stage 3's census](#stage-3s-census)) | 6 adapter files, 13 service files, 7 port files, the orchestrator, a route file and 3 UI files | ✅ #1839 |
 | 4 | **The rich context holds models.** `UserContextQueryExecutor` reads every item of the nine `entities_rich` kinds (the six activities, `learning_paths`, `path_steps`, and the `ku` window's Kus through the knowledge rows) as its model; a node the mapper refuses is in no list and is named in `UserContext.unread_rich_nodes`. Readers move from `entity["x"]` to `entity.x`. The Askesis step read (`askesis/context_retriever.py`, a `PathStepDTO.from_dict` over the step's rich-context map) moves with them. The `ku` list holds only Kus the knowledge statement read (see Constraints) | the last conversion, the last direct `from_dict` in `core/`, `dto_converters.py` | readers see enums and dates, not strings; five model defaults and the unread nodes ([§ Stage 4's census](#stage-4s-census)) | 31 source files, 42 test files | ✅ #1840 |
-| 5 | **Builders build models.** The two generators and three `create_event` sites build `Task` / `Event`; the six orchestration handlers answer models | 19 DTO constructions, 3 `to_dto()`, the `Task.from_dto` stage 1 left at the DTO-fed site | response JSON for six routes with no UI caller | 6 source files, 5 test files | next |
+| 5 | **Builders build models.** The two generators and three `create_event` sites build `Task` / `Event`; the six orchestration handlers answer models | 19 DTO constructions, 3 `to_dto()`, 7 `from_dto` (the one stage 1 left at the DTO-fed site among them), 32 writes onto a built DTO | response JSON for six routes with no UI caller: each item gains three keys; nothing the generators produce changes ([§ Stage 5's census](#stage-5s-census)) | 9 source files, 7 test files | ✅ #1842 |
 | 6 | **Delete the tier.** 25 entity DTOs and 3 bases, `from_dto` / `to_dto`, the `TaskDTO.from_dict` in `scripts/demos/bidirectional_relationships_demo.py`, the conversion in the names `ConversionHelpersMixin` and `ConversionOperations` (their conversion methods went in stages 2 and 3; what is left is the `user_uid` check), `dto_class` everywhere, `DTOProtocol`, the entity half of `dto_helpers.py`, the tier's six test files | about 4,000 lines | none | wide, mechanical | open |
 | 7 | **The non-entity DTOs.** Ten classes, each by [ruling 6](#ruling-6-the-non-entity-dtos) | 10 small classes | none expected | small | open |
 | 8 | **The row reads.** Every other backend read that hands `core/` a node's property map hands it the model instead, inside a typed row where the read also carries a score or graph context ([appendix A5](#a5-candidate-row-reads-stage-8); ruling 3). Starts with its own census; each read gets one of three outcomes: the model built in the adapter, a typed row of only the fields the service uses, or deletion | about 22 reads of entity nodes, to be censused at the stage's start | yes, same kind | not measured; splits if the census shows few are simple projections | open |
@@ -221,7 +221,8 @@ declaration of it, so no caller is owed.
 | Unit fakes that hand a dict where the backend hands a model | "many" | **22 no-op sites, 12 test files** |
 
 Unchanged between the two: 32 `*_dto.py` files, 4,222 lines; six direct `XDTO.from_dict(` sites in
-`core/`; two attribute assignments on a DTO; `embedding*` on no DTO.
+`core/`; `embedding*` on no DTO. Both counted two attribute assignments on a DTO; stage 5's census
+found 32 writes onto a built DTO ([§ Stage 5's census](#stage-5s-census)).
 
 Two limits. 47 of the 97 call sites are reached by no integration test (all six in
 `habits/habits_planning_service.py`, for example). For the 35 no-op sites among them (32 proven by
@@ -300,10 +301,11 @@ lacks):
   to its routes (`adapters/inbound/orchestration_routes.py`).
 - `core/services/habit_event_scheduler.py`: seven `EventDTO(...)`.
 - `EventDTO.create_event(...)`: `events/_orchestration_mixin.py:325`,
-  `events/_scheduling_mixin.py:161`, `events/events_habit_integration_service.py:472`.
-- The two attribute assignments on a DTO: `events/_orchestration_mixin.py:341`,
-  `events/_scheduling_mixin.py:173`. Each can be a constructor argument or a
-  `dataclasses.replace`.
+  `events/_scheduling_mixin.py:161`, `events/events_habit_integration_service.py:466`.
+- Writes onto a built DTO: 32, not the two first counted (`events/_orchestration_mixin.py:341`,
+  `events/_scheduling_mixin.py:173`). The two generators set fields and `metadata` items after
+  construction too ([§ Stage 5's census](#stage-5s-census)). Each can be a constructor argument or
+  a `dataclasses.replace`.
 - `.to_dto()` outside `core/models`: three calls in the two generators, three in
   `adapters/inbound/finance_api.py` (`InvoiceDTO`, which stays).
 
@@ -741,6 +743,57 @@ Measured on `main` at `67c13e5ae`.
     (`is_active`, `display_name`, `password_hash`, and `is_valid` on the account's sessions),
     `session_backend.py` (`is_valid`, `password_hash`), `lifepath_backend.py`
     (`vision_statement`) and `embeddings_backend.py` (`embedding_model`).
+
+### Stage 5's census
+
+Measured on `main` at `c9e9e8a01`.
+
+- **Sites.** Before: 19 DTO constructions (nine `TaskDTO.create_task` in `goal_task_generator.py`,
+  seven `EventDTO(...)` in `habit_event_scheduler.py`, three `EventDTO.create_event` in
+  `events/_orchestration_mixin.py`, `events/_scheduling_mixin.py` and
+  `events/events_habit_integration_service.py`), 3 `to_dto()` (the two generators' create paths),
+  7 `from_dto` (each of those sites, `habit_event_scheduler.py` twice, and the one stage 1 left in
+  `user/user_context_service.py`), and 32 writes onto a built DTO: 18 attribute assignments (7 in
+  the task generator, 9 in the scheduler, the 2 in the event mixins) and 14 `metadata` item writes
+  (11 and 3). The census by AST over `core`, `adapters`, `ui`, `services_bootstrap` and `scripts`
+  found no other `TaskDTO` or `EventDTO` construction outside `core/models` but the demo's.
+  After: none. Each site builds its `Task` or `Event` once, with `uid=UIDGenerator.generate_random_uid(…)`
+  and every field and `metadata` item it sets as a constructor argument; a changed copy is
+  `dataclasses.replace` (the scheduler's re-timing, the generators' link fields). Outside
+  `core/models` and `tests/`, `TaskDTO` and `EventDTO` are named only as the two domain configs'
+  `dto_class`, in examples of a domain config (`DomainConfig`'s docstrings, the mixins README) and
+  in the demo (stage 6).
+- **Source files: 9, not 6.** The six, plus `core/ports/service_protocols.py` (the two generator
+  ports answered DTOs), `user/user_context_service.py` (its `Task.from_dto` goes; it passes the
+  generator's tasks through) and `core/models/task/task.py`: `get_task_urgency` took
+  `Task | TaskDTO` for the generator, and takes `Task`. **Test files: 7**: the two create-door unit
+  tests, the scheduling-strategy test (its event is an `Event`, which the re-timing cannot assign
+  to), the urgency-order test (its DTO cases go), the data-flow walkthrough's doc test (its
+  section says where `TaskDTO` is named), and a rename in two integration tests.
+- **What each site hands its door, and answers.** A harness, run on both trees with the clock
+  frozen and uids from a counter, drove all 19 sites through 33 scenarios with fake doors that
+  answer what the real doors answer (the mapper's read of the node they would write, after the
+  Task door's creation rule), and compared every model each site handed its door and every item
+  each method answered, field by field with each value's type: 4,314 door fields and 8,147
+  answered fields, no difference. With real uids each of the 271 has the `{prefix}_{16 hex}`
+  shape. `to_neo4j_node` refused none on either tree, so no site handed a door a value of the wrong
+  kind. Four source mutations and three of the harness each turned it red.
+- **What the round trip did that a build does not.** `from_dto` turned `tags` and
+  `attendee_emails` from lists into tuples (a build passes tuples; the context-aware create door
+  passes `tuple(request.tags)`), and gave the fields a DTO lacks their model defaults. Freezing
+  `metadata` is `Entity.__post_init__`, on both paths. None of the four in [§ What changes when a
+  read moves](#what-changes-when-a-read-moves) reaches a build: the doors wrote a model and read
+  it back on both trees, the answered model's `embedding` is empty and left out of JSON, and the
+  Task and Event DTOs carried `visibility`.
+- **The six routes' JSON.** Measured over a real graph on both trees (a seeded goal with
+  milestones, required knowledge and a supporting habit; a habit with an evening slot; one with
+  none): the same statuses, item counts, titles, priorities, dates, times and stored edges. Each
+  item gains three keys, `contributes_to_goal_uid: null`, `contributes_to_goal_uids: []` and
+  `reinforces_habit_uid: null`: the model's create-input fields, which a model read back from the
+  graph holds at their defaults, so an auto-created item answers them empty although its edges
+  exist. No key is removed, no value at a shared key changes, and `embedding*` is on neither side
+  (`jsonable_content` leaves it out of a model). `POST /api/context/goal/tasks`, which already
+  answered `Task`, answers the same JSON.
 
 ## How to re-run the probes
 
