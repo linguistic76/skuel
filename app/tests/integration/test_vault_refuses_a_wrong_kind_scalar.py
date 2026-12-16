@@ -5,9 +5,11 @@ The write reads each field by the read's own rule, so a goal file holding it and
 file holding ``estimated_time_minutes: "30"`` are each refused with the field and the
 value, and the files beside them are stored. So is a task file whose ``tags`` mix a
 number with text (``[2024, work]``), which Neo4j cannot store as one list: the file is
-refused, not its whole batch. The syncs run through ``VaultReconciler``
-over temp vaults and the bootstrapped app's graph; the owner's rich context is built
-after, by the app's own builder.
+refused, not its whole batch. A content file moved to a new path and refused there, in
+the same edit, keeps its entity, its edges and its old tracker row until a sync reads it
+fixed; a file deleted beside a refused one is still deleted. The syncs run through
+``VaultReconciler`` over temp vaults and the bootstrapped app's graph; the owner's rich
+context is built after, by the app's own builder.
 """
 
 from __future__ import annotations
@@ -42,6 +44,11 @@ OWNER = seed_user_uid(MARK)
 ADMIN = seed_user_uid(f"{MARK}_admin")
 STEP_QUOTED = "ps.wrong-kind-vault.quoted"
 STEP_PLAIN = "ps.wrong-kind-vault.plain"
+STEP_MOVED = "ps.wrong-kind-vault.moved"
+STEP_GONE = "ps.wrong-kind-vault.gone"
+STEP_BESIDE = "ps.wrong-kind-vault.beside"
+STEP_NEW = "ps.wrong-kind-vault.new"
+MOVED_STEPS = [STEP_MOVED, STEP_GONE, STEP_BESIDE, STEP_NEW]
 
 
 def _reconciler(
@@ -234,3 +241,182 @@ async def test_a_task_file_whose_tags_mix_kinds_is_refused_and_its_batch_is_stor
     [report] = _reported(synced.value, "mixed-tags.md")
     assert "'tags' holds [2024, 'work']" in report
     assert "(an item is a whole number, not text)" in report
+
+
+def _step(uid: str, minutes: str = "estimated_time_minutes: 30\n") -> str:
+    return (
+        f"---\nuid: {uid}\ntype: path_step\ntitle: {uid}\n{minutes}"
+        "publication_state: published\n---\n\nbody\n"
+    )
+
+
+async def _bookmark(
+    services: Any,  # boundary: the composed Services container
+    uid: str,
+) -> None:
+    async with services.neo4j_driver.session() as session:
+        await session.run(
+            "MATCH (u:User {uid: $owner}), (s:PathStep {uid: $uid}) MERGE (u)-[:BOOKMARKED]->(s)",
+            owner=OWNER,
+            uid=uid,
+        )
+
+
+async def _kept(
+    services: Any,  # boundary: the composed Services container
+    uid: str,
+    root: Path,
+) -> tuple[int, list[str]]:
+    """The step's bookmarks and the names of the files its tracker rows under ``root`` name."""
+    async with services.neo4j_driver.session() as session:
+        bookmarks = await (
+            await session.run(
+                "OPTIONAL MATCH (:User)-[b:BOOKMARKED]->(:PathStep {uid: $uid}) "
+                "RETURN count(b) AS n",
+                uid=uid,
+            )
+        ).single()
+        rows = await (
+            await session.run(
+                "MATCH (m:IngestionMetadata {entity_uid: $uid}) "
+                "WHERE m.file_path STARTS WITH $root RETURN m.file_path AS path",
+                uid=uid,
+                root=str(root.resolve()),
+            )
+        ).data()
+    assert bookmarks is not None
+    return bookmarks["n"], sorted(Path(row["path"]).name for row in rows)
+
+
+async def _forget_moved_steps(
+    services: Any,  # boundary: the composed Services container
+) -> None:
+    async with services.neo4j_driver.session() as session:
+        await session.run(
+            "MATCH (n) WHERE (n:Entity AND n.uid IN $uids) "
+            "OR (n:IngestionMetadata AND n.entity_uid IN $uids) DETACH DELETE n",
+            uids=MOVED_STEPS,
+        )
+
+
+@pytest.mark.parametrize(
+    ("refused_line", "reason"),
+    [
+        pytest.param(
+            'estimated_time_minutes: "30"\n',
+            "(it holds text, not a whole number)",
+            id="a-quoted-number",
+        ),
+        pytest.param(
+            "estimated_time_minutes: 30\ncreated_at: not-a-date\n",
+            "'created_at' holds 'not-a-date'",
+            id="an-unreadable-date",
+        ),
+    ],
+)
+async def test_a_moved_step_whose_edit_is_refused_keeps_its_entity_and_edges(
+    skuel_app: FastHTMLApp, tmp_path: Path, refused_line: str, reason: str
+) -> None:
+    services = skuel_app.state.services
+    content_root, personal_root, family = (tmp_path / "content", tmp_path / "me", tmp_path / "all")
+    for directory in (content_root, personal_root, family):
+        directory.mkdir(parents=True)
+    for uid in (STEP_MOVED, STEP_BESIDE):
+        (content_root / f"{uid}.md").write_text(_step(uid))
+    reconciler = _reconciler(services, content_root, personal_root, family)
+
+    try:
+        async with signed_in_client(skuel_app, OWNER, MARK):
+            first = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+            await _bookmark(services, STEP_MOVED)
+            (content_root / f"{STEP_MOVED}.md").unlink()
+            (content_root / "renamed-step.md").write_text(_step(STEP_MOVED, refused_line))
+            synced = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+            stored = await _stored(services, "PathStep", STEP_MOVED, "estimated_time_minutes")
+            kept = await _kept(services, STEP_MOVED, content_root)
+    finally:
+        await _forget_moved_steps(services)
+
+    assert first.is_ok, first.is_error and first.expect_error().message
+    assert synced.is_ok, synced.is_error and synced.expect_error().message
+    assert synced.value.entities_deleted == 0
+    assert stored == (True, 30)
+    assert kept == (1, [f"{STEP_MOVED}.md"])
+    [refusal] = _reported(synced.value, "renamed-step.md")
+    assert reason in refusal
+    [warning] = [line for line in synced.value.warnings if "deletion skipped" in line]
+    assert warning == (
+        f"deletion skipped for {STEP_MOVED}.md: entity {STEP_MOVED} is claimed by "
+        "renamed-step.md, which this sync refused — fix that file and sync again"
+    )
+
+
+async def test_the_sync_after_the_fix_ingests_the_moved_step_and_drops_its_old_row(
+    skuel_app: FastHTMLApp, tmp_path: Path
+) -> None:
+    services = skuel_app.state.services
+    content_root, personal_root, family = (tmp_path / "content", tmp_path / "me", tmp_path / "all")
+    for directory in (content_root, personal_root, family):
+        directory.mkdir(parents=True)
+    for uid in (STEP_MOVED, STEP_BESIDE):
+        (content_root / f"{uid}.md").write_text(_step(uid))
+    reconciler = _reconciler(services, content_root, personal_root, family)
+
+    try:
+        async with signed_in_client(skuel_app, OWNER, MARK):
+            await reconciler.sync(VaultKind.CONTENT, ADMIN)
+            await _bookmark(services, STEP_MOVED)
+            (content_root / f"{STEP_MOVED}.md").unlink()
+            renamed = content_root / "renamed-step.md"
+            renamed.write_text(_step(STEP_MOVED, 'estimated_time_minutes: "45"\n'))
+            refused = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+            renamed.write_text(_step(STEP_MOVED, "estimated_time_minutes: 45\n"))
+            fixed = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+            stored = await _stored(services, "PathStep", STEP_MOVED, "estimated_time_minutes")
+            kept = await _kept(services, STEP_MOVED, content_root)
+    finally:
+        await _forget_moved_steps(services)
+
+    assert refused.is_ok, refused.is_error and refused.expect_error().message
+    assert fixed.is_ok, fixed.is_error and fixed.expect_error().message
+    assert (refused.value.entities_deleted, fixed.value.entities_deleted) == (0, 0)
+    assert stored == (True, 45)
+    assert kept == (1, ["renamed-step.md"])
+    assert f"{STEP_MOVED}.md → renamed-step.md" in fixed.value.moves
+    assert not [line for line in fixed.value.warnings if "deletion skipped" in line]
+
+
+async def test_a_file_deleted_beside_a_refused_file_is_still_deleted(
+    skuel_app: FastHTMLApp, tmp_path: Path
+) -> None:
+    services = skuel_app.state.services
+    content_root, personal_root, family = (tmp_path / "content", tmp_path / "me", tmp_path / "all")
+    for directory in (content_root, personal_root, family):
+        directory.mkdir(parents=True)
+    for uid in (STEP_GONE, STEP_BESIDE):
+        (content_root / f"{uid}.md").write_text(_step(uid))
+    reconciler = _reconciler(services, content_root, personal_root, family)
+
+    try:
+        await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        (content_root / f"{STEP_GONE}.md").unlink()
+        (content_root / "new-step.md").write_text(_step(STEP_NEW, 'estimated_time_minutes: "30"\n'))
+        synced = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        stored = {
+            uid: await _stored(services, "PathStep", uid, "title")
+            for uid in (STEP_GONE, STEP_NEW, STEP_BESIDE)
+        }
+        gone_rows = (await _kept(services, STEP_GONE, content_root))[1]
+    finally:
+        await _forget_moved_steps(services)
+
+    assert synced.is_ok, synced.is_error and synced.expect_error().message
+    assert synced.value.entities_deleted == 1
+    assert stored == {
+        STEP_GONE: (False, None),
+        STEP_NEW: (False, None),
+        STEP_BESIDE: (True, STEP_BESIDE),
+    }
+    assert gone_rows == []
+    assert _reported(synced.value, "new-step.md")
+    assert not [line for line in synced.value.warnings if "deletion skipped" in line]

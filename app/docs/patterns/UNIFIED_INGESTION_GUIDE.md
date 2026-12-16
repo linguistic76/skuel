@@ -1452,7 +1452,11 @@ entity + content subtree (Content/ContentChunk/ContentMetadata) + IngestionMetad
 (`IngestionTracker.reconcile_deletions`). Edge YAMLs propagate too — tracked with the
 relationship identity (`edge:{from}|{REL}|{to}`) in the uid slot, so deleting the file deletes
 exactly that relationship (and unchanged edge files skip on later runs). Moved/renamed files
-lose only the stale tracking row. Reconciliation honors the run's `pattern` — a `*.md`-scoped
+lose only the stale tracking row. A file moved and, in the same edit, refused by the write
+(a value its field cannot read, or a node another user owns) claims its uid without being
+stamped, so the gone row whose uid it names keeps its entity and its row, and the sync warns
+(`kept_for_refused` → stats `warnings`) until a sync reads the file fixed and finds the rename.
+Reconciliation honors the run's `pattern` — a `*.md`-scoped
 run never deletes tracked YAML entities. Two mass-deletion safety valves: the **GLOBAL valve**
 refuses when NO tracked file under the directory physically exists (unmounted vault, sync
 wipe); the **THRESHOLD valve** — evaluated after every metadata-only path (moved/stale

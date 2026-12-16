@@ -1241,6 +1241,10 @@ async def ingest_directory(
     total_nodes_created = 0
     total_nodes_updated = 0
     total_relationships_created = 0
+    # Each uid a file this sync refused names (another owner's node, or a value
+    # the write refuses), with that file's paths: deletion reconciliation keeps
+    # a gone row with one of them, since the file that claims it was not stamped.
+    held_by_refusal: dict[str, list[str]] = {}
 
     # MOC edge passes (``moc: true`` files) collected during the per-type loops
     # and applied END of sync — after metadata stamping + deletion
@@ -1531,6 +1535,8 @@ async def ingest_directory(
                     )
                     file_entity_map.pop(refused_path, None)
             refused |= set(stats.unstorable_by_uid)
+            for uid in refused:
+                held_by_refusal.setdefault(uid, []).extend(source_paths.get(uid, []))
             entities = [entity for entity in entities if str(entity["uid"]) not in refused]
             chunk_sources = {
                 uid: source for uid, source in chunk_sources.items() if uid not in refused
@@ -1800,6 +1806,7 @@ async def ingest_directory(
             allowlist=allowlist,
             owner_uid=deletion_owner_scope,
             owner_only=vault_kind is VaultKind.PERSONAL,
+            held=held_by_refusal,
         )
         if reconcile_result.is_ok:
             entities_deleted = reconcile_result.value.entities_deleted
@@ -1809,6 +1816,7 @@ async def ingest_directory(
             touched_goal_uids.update(reconcile_result.value.goals_losing_contributions)
             touched_habit_goal_uids.update(reconcile_result.value.goals_losing_habits)
             validation_warnings.extend(reconcile_result.value.ownership_mismatches)
+            validation_warnings.extend(reconcile_result.value.kept_for_refused)
             mass_deletion_refused = reconcile_result.value.mass_deletion_refused
             if reconcile_result.value.refusal_warning:
                 validation_warnings.append(reconcile_result.value.refusal_warning)
