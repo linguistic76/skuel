@@ -335,7 +335,7 @@ async def test_the_goal_task_generators_tasks_contribute_to_the_goal(env: Env) -
     )
 
     assert generated.is_ok, generated
-    created = {dto.uid for dto in generated.value}
+    created = {task.uid for task in generated.value}
     assert created
     assert await goal_contributors(env.driver, goal) == created
     assert await _tally(env, goal) == (0, len(created))
@@ -352,7 +352,7 @@ async def test_the_habit_schedulers_events_contribute_to_the_habits_goal(env: En
     )
 
     assert scheduled.is_ok, scheduled
-    created = {dto.uid for dto in scheduled.value}
+    created = {event.uid for event in scheduled.value}
     assert created
     assert await goal_contributors(env.driver, goal) == created
     # A scheduled event is not done: each counts in the denominator.

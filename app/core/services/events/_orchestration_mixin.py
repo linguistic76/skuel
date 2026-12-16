@@ -11,14 +11,12 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from core.events import GoalContributionsChanged, publish_event
 from core.events.calendar_event_events import EventAttendeeAdded, EventAttendeeRemoved
 from core.models.enums import AttendanceStatus, RecurrencePattern
 from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import EntityUID, UserUID
 from core.services.mixins.link_edge_guard import (
@@ -30,6 +28,7 @@ from core.services.mixins.link_edge_guard import (
     keep_permitted_link_edges,
 )
 from core.utils.result_simplified import Errors, Result
+from core.utils.uid_generator import UIDGenerator
 
 if TYPE_CHECKING:
     from structlog.typing import FilteringBoundLogger
@@ -322,7 +321,13 @@ class _OrchestrationMixin:
         The event is written through the domain's create door, so the create
         rules hold here too: a span they refuse is refused, and nothing is written.
         """
-        dto = EventDTO.create_event(
+        habit_uid = event_data.reinforces_habit_uid
+        practises_active_habit = bool(habit_uid and habit_uid in user_context.active_habit_uids)
+
+        # The habit link rides on the entity, so the create door admits it and writes
+        # REINFORCES_HABIT before it announces the event.
+        event = Event(
+            uid=UIDGenerator.generate_random_uid("event"),
             user_uid=user_context.user_uid,
             title=event_data.title,
             event_date=event_data.event_date,
@@ -332,24 +337,17 @@ class _OrchestrationMixin:
             location=event_data.location,
             is_online=event_data.is_online,
             meeting_url=event_data.meeting_url,
-            tags=event_data.tags,
+            tags=tuple(event_data.tags),
+            recurrence_pattern=RecurrencePattern.DAILY if practises_active_habit else None,
+            reinforces_habit_uid=habit_uid,
         )
-
-        habit_uid = event_data.reinforces_habit_uid
-
-        if habit_uid and habit_uid in user_context.active_habit_uids:
-            dto.recurrence_pattern = RecurrencePattern.DAILY  # Default
 
         practised = await self._admit_practised_knowledge(
-            dto.uid, user_context.user_uid, event_data.practices_knowledge_uids
+            event.uid, user_context.user_uid, event_data.practices_knowledge_uids
         )
 
-        # Through the domain's create door: its create rules (the span) hold, and the
-        # habit link rides on the entity, so the primitive admits it, writes
-        # REINFORCES_HABIT, and only then announces the event.
-        create_result = await self.core.create(
-            replace(Event.from_dto(dto), reinforces_habit_uid=habit_uid)
-        )
+        # Through the domain's create door: its create rules (the span) hold.
+        create_result = await self.core.create(event)
         if create_result.is_error:
             return Result.fail(create_result)
 

@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING
 from core.models.enums import Priority, RecurrencePattern, TimeOfDay
 from core.models.enums.habit_enums import HabitCategory
 from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
 from core.models.habit.habit import Habit as Habit
 from core.models.type_hints import EntityUID, UserUID
 
@@ -24,6 +23,7 @@ from core.models.type_hints import EntityUID, UserUID
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
 from core.utils.timestamp_helpers import day_of, today_in
+from core.utils.uid_generator import UIDGenerator
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -157,7 +157,7 @@ class HabitEventScheduler:
         user_context: UserContext,
         auto_create: bool = False,
         days_ahead: int | None = None,
-    ) -> Result[list[EventDTO]]:
+    ) -> Result[list[Event]]:
         """
         Schedule events for a specific habit.
 
@@ -197,18 +197,18 @@ class HabitEventScheduler:
         # every goal it supports: both links ride on the entity as the edges' INPUT
         # on create, so the primitive writes REINFORCES_HABIT and CONTRIBUTES_TO_GOAL
         # before it announces the event.
-        created_events = []
+        created_events: list[Event] = []
         if auto_create:
             goal_uids = await self._supported_goal_uids(habit_uid)
             for event_template in scheduled_events:
                 event = replace(
-                    Event.from_dto(event_template),
+                    event_template,
                     reinforces_habit_uid=habit_uid,
                     contributes_to_goal_uids=goal_uids,
                 )
                 create_result = await self.events_service.create(event)
                 if create_result.is_ok:
-                    created_events.append(create_result.value.to_dto())
+                    created_events.append(create_result.value)
                 else:
                     self.logger.warning(f"Failed to create event: {create_result.error}")
 
@@ -234,7 +234,7 @@ class HabitEventScheduler:
 
     async def schedule_events_for_all_habits(
         self, user_context: UserContext, auto_create: bool = False
-    ) -> Result[dict[str, list[EventDTO]]]:
+    ) -> Result[dict[str, list[Event]]]:
         """
         Schedule events for all active habits.
 
@@ -276,7 +276,7 @@ class HabitEventScheduler:
 
     async def schedule_streak_maintenance(
         self, user_context: UserContext, auto_create: bool = False
-    ) -> Result[list[EventDTO]]:
+    ) -> Result[list[Event]]:
         """
         Schedule events to maintain at-risk habit streaks.
 
@@ -285,7 +285,7 @@ class HabitEventScheduler:
         2. Keystone habits
         3. Habits supporting critical goals
         """
-        maintenance_events = []
+        maintenance_events: list[Event] = []
         maintenance_habit_links: dict[str, str] = {}  # event_uid → habit_uid (for edges)
         habit_goal_links: dict[str, tuple[str, ...]] = {}  # habit_uid → supported goals
 
@@ -304,26 +304,21 @@ class HabitEventScheduler:
             duration = habit.duration_minutes or self.config.default_duration_minutes
             end_time = self._calculate_end_time(start_time, duration, today_in(current_zone()))
 
-            from core.models.enums.entity_enums import EntityType
-            from core.utils.uid_generator import UIDGenerator
-
-            event = EventDTO(
+            event = Event(
                 uid=UIDGenerator.generate_random_uid("event"),
-                entity_type=EntityType.EVENT,
                 user_uid=user_context.user_uid,
                 title=f"MAINTAIN STREAK: {habit.title}",
                 event_date=today_in(current_zone()),
                 start_time=start_time,
                 end_time=end_time,
+                recurrence_maintains_habit=True,
+                skip_breaks_habit_streak=True,
+                metadata={"is_urgent": True},
+                priority=Priority.HIGH,
             )
 
             # Add habit integration. Habit reinforcement is a graph edge — track
             # event_uid → habit_uid, set on the entity at create.
-            event.recurrence_maintains_habit = True
-            event.skip_breaks_habit_streak = True
-            event.metadata["is_urgent"] = True
-            event.priority = Priority.HIGH
-
             maintenance_events.append(event)
             maintenance_habit_links[event.uid] = habit_uid
 
@@ -332,17 +327,17 @@ class HabitEventScheduler:
         if auto_create and maintenance_events:
             for linked_habit in dict.fromkeys(maintenance_habit_links.values()):
                 habit_goal_links[linked_habit] = await self._supported_goal_uids(linked_habit)
-            created = []
-            for event_dto in maintenance_events:
-                maintained_habit = maintenance_habit_links[event_dto.uid]
+            created: list[Event] = []
+            for maintenance_event in maintenance_events:
+                maintained_habit = maintenance_habit_links[maintenance_event.uid]
                 entity = replace(
-                    Event.from_dto(event_dto),
+                    maintenance_event,
                     reinforces_habit_uid=maintained_habit,
                     contributes_to_goal_uids=habit_goal_links[maintained_habit],
                 )
                 create_result = await self.events_service.create(entity)
                 if create_result.is_ok:
-                    created.append(create_result.value.to_dto())
+                    created.append(create_result.value)
                 else:
                     self.logger.warning(f"Failed to create event: {create_result.error}")
 
@@ -358,7 +353,7 @@ class HabitEventScheduler:
         user_context: UserContext,
         routine_type: str = "morning",
         habit_uids: list[str] | None = None,
-    ) -> Result[list[EventDTO]]:
+    ) -> Result[list[Event]]:
         """
         Create a routine by scheduling multiple habits together.
 
@@ -370,7 +365,7 @@ class HabitEventScheduler:
         Returns:
             List of scheduled routine events
         """
-        routine_events: list[EventDTO] = []
+        routine_events: list[Event] = []
 
         # Auto-select habits if not specified
         if not habit_uids:
@@ -399,27 +394,24 @@ class HabitEventScheduler:
             event_date_val = today_in(current_zone()) + timedelta(days=1)  # Start tomorrow
             end_time = self._calculate_end_time(current_time, duration, event_date_val)
 
-            from core.models.enums.entity_enums import EntityType
-            from core.utils.uid_generator import UIDGenerator
-
-            event = EventDTO(
-                uid=UIDGenerator.generate_random_uid("event"),
-                entity_type=EntityType.EVENT,
-                user_uid=user_context.user_uid,
-                title=f"{routine_type.title()} Routine: {habit.title}",
-                event_date=event_date_val,
-                start_time=current_time,
-                end_time=end_time,
-            )
-
             # NOTE: create_habit_routine returns un-persisted templates; the
             # habit-reinforcement edge ((Event)-[:REINFORCES_HABIT]->(Habit)) is
             # written when these events are actually persisted by the caller via
             # schedule_events_for_habit. Templates carry no graph edge.
-            event.metadata["part_of_routine"] = routine_type
-            event.metadata["routine_order"] = len(routine_events) + 1
-
-            routine_events.append(event)
+            routine_events.append(
+                Event(
+                    uid=UIDGenerator.generate_random_uid("event"),
+                    user_uid=user_context.user_uid,
+                    title=f"{routine_type.title()} Routine: {habit.title}",
+                    event_date=event_date_val,
+                    start_time=current_time,
+                    end_time=end_time,
+                    metadata={
+                        "part_of_routine": routine_type,
+                        "routine_order": len(routine_events) + 1,
+                    },
+                )
+            )
 
             # Calculate next time slot (calculate duration from start/end time)
             minutes = current_time.hour * 60 + current_time.minute
@@ -452,7 +444,7 @@ class HabitEventScheduler:
 
     def _generate_events_for_frequency(
         self, habit: Habit, user_context: UserContext, days_ahead: int
-    ) -> list[EventDTO]:
+    ) -> list[Event]:
         """Generate events based on habit frequency."""
         events = []
         start_date = today_in(current_zone())
@@ -470,33 +462,29 @@ class HabitEventScheduler:
                 duration = habit.duration_minutes or self.config.default_duration_minutes
                 end_time = self._calculate_end_time(start_time, duration, event_date)
 
-                from core.models.enums.entity_enums import EntityType
-                from core.utils.uid_generator import UIDGenerator
-
-                event = EventDTO(
-                    uid=UIDGenerator.generate_random_uid("event"),
-                    entity_type=EntityType.EVENT,
-                    user_uid=user_context.user_uid,
-                    title=habit.title,
-                    description=habit.description or f"Practice {habit.title}",
-                    event_date=event_date,
-                    start_time=start_time,
-                    end_time=end_time,
-                )
-
-                # Habit reinforcement and goal contribution are graph edges, set on
-                # the entity at create (schedule_events_for_habit), not DTO fields.
-                event.recurrence_maintains_habit = True
-                event.skip_breaks_habit_streak = True
-
                 # A keystone habit is an identity habit; at_risk_habits is rich-context only.
                 at_risk_habits = user_context.at_risk_habits_or_empty()
                 if habit.is_identity_habit or habit.uid in at_risk_habits:
-                    event.priority = Priority.HIGH
+                    priority = Priority.HIGH
                 else:
-                    event.priority = habit.priority or Priority.MEDIUM
+                    priority = habit.priority or Priority.MEDIUM
 
-                events.append(event)
+                # Habit reinforcement and goal contribution are graph edges, set on
+                # the entity at create (schedule_events_for_habit).
+                events.append(
+                    Event(
+                        uid=UIDGenerator.generate_random_uid("event"),
+                        user_uid=user_context.user_uid,
+                        title=habit.title,
+                        description=habit.description or f"Practice {habit.title}",
+                        event_date=event_date,
+                        start_time=start_time,
+                        end_time=end_time,
+                        recurrence_maintains_habit=True,
+                        skip_breaks_habit_streak=True,
+                        priority=priority,
+                    )
+                )
 
         return events
 
@@ -558,12 +546,13 @@ class HabitEventScheduler:
         return False
 
     def _apply_scheduling_strategy(
-        self, events: list[EventDTO], habit: Habit, user_context: UserContext
-    ) -> list[EventDTO]:
-        """Apply scheduling strategy to determine event times."""
+        self, events: list[Event], habit: Habit, user_context: UserContext
+    ) -> list[Event]:
+        """Apply scheduling strategy to determine event times: each event, re-timed."""
         strategy = self._determine_strategy(habit, user_context)
         duration = habit.duration_minutes or self.config.default_duration_minutes
 
+        timed: list[Event] = []
         for event in events:
             if strategy == SchedulingStrategy.MORNING:
                 start = time(self.config.morning_start_hour, 0)
@@ -579,14 +568,14 @@ class HabitEventScheduler:
             # The end must follow from the start we just chose. The generator stamped
             # both from a provisional optimal time, so moving only the start left a
             # stale end — an evening habit ended at mid-morning, i.e. before it began.
-            event.start_time = start
-            event.end_time = (
+            end = (
                 self._calculate_end_time(start, duration, event.event_date)
                 if start is not None
                 else None  # flexible: no committed window, so no end either
             )
+            timed.append(replace(event, start_time=start, end_time=end))
 
-        return events
+        return timed
 
     def _determine_strategy(self, habit: Habit, _user_context: UserContext) -> SchedulingStrategy:
         """Determine best scheduling strategy for a habit.
@@ -631,9 +620,7 @@ class HabitEventScheduler:
         # For now, return mid-morning as default optimal time
         return time(10, 0)
 
-    def _avoid_conflicts(
-        self, events: list[EventDTO], _user_context: UserContext
-    ) -> list[EventDTO]:
+    def _avoid_conflicts(self, events: list[Event], _user_context: UserContext) -> list[Event]:
         """Adjust event times to avoid conflicts with existing events."""
         # This would check against existing calendar
         # For now, return events as-is
@@ -676,7 +663,7 @@ class HabitEventScheduler:
     # EVENT TEMPLATE LIBRARY
     # ========================================================================
 
-    def get_event_templates(self) -> dict[str, EventDTO]:
+    def get_event_templates(self) -> dict[str, Event]:
         """
         Get library of reusable event templates.
 
@@ -686,49 +673,42 @@ class HabitEventScheduler:
         placeholder_user = UserUID("template_user")
         today = today_in(current_zone())
 
-        from core.models.enums.entity_enums import EntityType
-        from core.utils.uid_generator import UIDGenerator
-
         return {
-            "daily_habit": EventDTO(
+            "daily_habit": Event(
                 uid=UIDGenerator.generate_random_uid("event"),
-                entity_type=EntityType.EVENT,
                 user_uid=placeholder_user,
                 title="Daily habit practice",
                 event_date=today,
                 start_time=time(9, 0),
                 end_time=time(9, 30),
-                tags=["habit", "daily"],
+                tags=("habit", "daily"),
             ),
-            "morning_routine": EventDTO(
+            "morning_routine": Event(
                 uid=UIDGenerator.generate_random_uid("event"),
-                entity_type=EntityType.EVENT,
                 user_uid=placeholder_user,
                 title="Morning routine",
                 event_date=today,
                 start_time=time(6, 0),
                 end_time=time(7, 0),
-                tags=["routine", "morning"],
+                tags=("routine", "morning"),
             ),
-            "learning_session": EventDTO(
+            "learning_session": Event(
                 uid=UIDGenerator.generate_random_uid("event"),
-                entity_type=EntityType.EVENT,
                 user_uid=placeholder_user,
                 title="Learning session",
                 event_date=today,
                 start_time=time(14, 0),
                 end_time=time(15, 30),
-                tags=["learning", "study"],
+                tags=("learning", "study"),
             ),
-            "streak_maintenance": EventDTO(
+            "streak_maintenance": Event(
                 uid=UIDGenerator.generate_random_uid("event"),
-                entity_type=EntityType.EVENT,
                 user_uid=placeholder_user,
                 title="Maintain streak",
                 event_date=today,
                 start_time=time(20, 0),
                 end_time=time(20, 30),
                 priority=Priority.HIGH,
-                tags=["streak", "urgent"],
+                tags=("streak", "urgent"),
             ),
         }

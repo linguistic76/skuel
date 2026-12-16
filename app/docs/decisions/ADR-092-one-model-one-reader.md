@@ -63,8 +63,9 @@ Measured on `main` at `83c5ed722` (2026-12-15):
   from about 30 backend reads and from the rich user context. One call site receives a DTO.
 - **Writes do not use the tier.** Nothing under `adapters/persistence` calls a DTO's `to_dict`.
   Every write goes through the mapper's `to_neo4j_node` or `to_neo4j_patch`.
-- **Nothing builds a DTO field by field.** Two attribute assignments on a DTO exist in all of
-  `core/` and `adapters/`.
+- **Few places build a DTO field by field.** The two generators and two event mixins write onto
+  a DTO after building it: 18 attribute assignments and 14 `metadata` item writes, all in the
+  code D5 moves (measured at stage 5; two were first counted).
 - **The live probe agreed.** The whole integration tier was run with the converters instrumented
   (5,556 tests, 4,474 converter events). Of the 50 call sites it reaches, none behaved differently
   from its static classification.
@@ -406,3 +407,4 @@ merges, the record still describes the code.
 | 2026-12-15 | Claude Code | D8.1 and its Negative Consequence narrowed (stage 3): the DTO path refused stage 2's probe values in the fields it parses, not every bad value there; it reads a date from a value's first ten characters, which the mapper refuses | 1.4 |
 | 2026-12-15 | Claude Code | D8.1, its Negative Consequence and stage 4's row (stage 4): in the rich user context a refused node is left out of its list and named in `unread_rich_nodes`, not a failed list; the stage applies D8 | 1.5 |
 | 2026-12-16 | Claude Code | D8.1 and its Negative Consequence (#1841, between stages 4 and 5): the mapper refuses a plain field's value of another kind, and a plain kind's collection item of another kind; an `int` in a `float` field reads as stored | 1.6 |
+| 2026-12-16 | Claude Code | Context corrected (stage 5): the DTOs built field by field were written onto 32 times, in the two generators and two event mixins, not twice; stage 5 builds each model once (D5) | 1.7 |

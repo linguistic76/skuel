@@ -48,9 +48,9 @@ from adapters.inbound.route_factories.route_helpers import (
     require_ownership_verifier,
     verify_entity_ownership,
 )
-from core.models.event.event_dto import EventDTO
+from core.models.event.event import Event
 from core.models.principle.principle import Principle
-from core.models.task.task_dto import TaskDTO
+from core.models.task.task import Task
 from core.ports.query_types import GoalRiskAssessment
 from core.services.goals.goals_intelligence_service import GoalPrediction, HabitImpactAnalysis
 from core.services.principles.principles_alignment_service import (
@@ -89,7 +89,7 @@ def create_goal_task_routes(
     @rt("/goals/generate-tasks", methods=["POST"])
     @csrf_protected
     @boundary_handler()
-    async def generate_tasks(request: Request, uid: str) -> Result[list[TaskDTO]]:
+    async def generate_tasks(request: Request, uid: str) -> Result[list[Task]]:
         """
         Generate tasks for a goal based on milestones, knowledge requirements, and habits.
         Requires authentication; the goal is the caller's own.
@@ -114,7 +114,7 @@ def create_goal_task_routes(
 
     @rt("/goals/task-templates", methods=["GET"])
     @boundary_handler()
-    async def task_templates(request: Request, uid: str) -> Result[list[TaskDTO]]:
+    async def task_templates(request: Request, uid: str) -> Result[list[Task]]:
         """
         Get task templates for a goal without creating them.
         Requires authentication; the goal is the caller's own.
@@ -156,7 +156,7 @@ def create_goal_task_bulk_routes(
     @rt("/goals/generate-tasks-all", methods=["POST"])
     @csrf_protected
     @boundary_handler()
-    async def generate_tasks_all(request: Request) -> Result[dict[str, list[TaskDTO]]]:
+    async def generate_tasks_all(request: Request) -> Result[dict[str, list[Task]]]:
         """Generate tasks for all active goals.
 
         Query params:
@@ -177,7 +177,7 @@ def create_goal_task_bulk_routes(
 
     @rt("/goals/critical-tasks", methods=["GET"])
     @boundary_handler()
-    async def critical_tasks(request: Request) -> Result[list[TaskDTO]]:
+    async def critical_tasks(request: Request) -> Result[list[Task]]:
         """Next critical tasks across all active goals, prioritised by urgency.
 
         Query params:
@@ -211,7 +211,7 @@ def create_habit_event_routes(
     @rt("/habits/schedule-events", methods=["POST"])
     @csrf_protected
     @boundary_handler()
-    async def schedule_events(request: Request, uid: str) -> Result[list[EventDTO]]:
+    async def schedule_events(request: Request, uid: str) -> Result[list[Event]]:
         """
         Schedule recurring events for a habit.
         Requires authentication; the habit is the caller's own.
@@ -251,7 +251,7 @@ def create_habit_event_routes(
 
     @rt("/habits/event-templates", methods=["GET"])
     @boundary_handler()
-    async def event_templates(request: Request, uid: str) -> Result[list[EventDTO]]:
+    async def event_templates(request: Request, uid: str) -> Result[list[Event]]:
         """
         Get event templates for a habit without creating them.
         Requires authentication; the habit is the caller's own.

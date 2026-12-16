@@ -25,7 +25,6 @@ from core.events import GoalContributionsChanged, publish_event
 from core.models.enums import EventType, RecurrencePattern
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
 from core.models.goal.goal_contribution import moves_contribution_class
 from core.models.type_hints import FilterParams, Neo4jProperties
 from core.services.completion_stamp import status_transition_guard
@@ -36,6 +35,7 @@ from core.services.whole_set_read import find_all_by
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from core.utils.timestamp_helpers import today_in
+from core.utils.uid_generator import UIDGenerator
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -463,7 +463,8 @@ class EventsHabitIntegrationService:
         # hold, and the habit link rides on the entity, so the primitive writes
         # REINFORCES_HABIT before it announces the event.
         while current_date <= end_date:
-            dto = EventDTO.create_event(
+            event = Event(
+                uid=UIDGenerator.generate_random_uid("event"),
                 user_uid=user_context.user_uid,
                 title=title or f"Practice: {habit_uid}",
                 event_date=current_date,
@@ -473,11 +474,10 @@ class EventsHabitIntegrationService:
                 # no RECURRING member.
                 event_type=EventType.PERSONAL,
                 recurrence_pattern=pattern,
+                reinforces_habit_uid=habit_uid,
             )
 
-            result = await self.core.create(
-                replace(Event.from_dto(dto), reinforces_habit_uid=habit_uid)
-            )
+            result = await self.core.create(event)
             if result.is_error:
                 return Result.fail(result)
 

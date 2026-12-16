@@ -115,7 +115,7 @@ class _SchedulingMixin:
         from datetime import timedelta
 
         from core.models.event.event import Event as EventModel
-        from core.models.event.event_dto import EventDTO
+        from core.utils.uid_generator import UIDGenerator
 
         event_result = await self.get_event(request.event_uid)
         if event_result.is_error:
@@ -158,7 +158,8 @@ class _SchedulingMixin:
         for i in range(1, request.count + 1):
             new_date = base_date + timedelta(days=interval_days * i)
 
-            dto = EventDTO.create_event(
+            instance = EventModel(
+                uid=UIDGenerator.generate_random_uid("event"),
                 user_uid=event.user_uid,
                 title=event.title,
                 event_date=new_date,
@@ -169,11 +170,11 @@ class _SchedulingMixin:
                 is_online=event.is_online,
                 meeting_url=event.meeting_url,
                 tags=event.tags,
+                recurrence_parent_uid=request.event_uid,  # Link to template
             )
-            dto.recurrence_parent_uid = request.event_uid  # Link to template
 
             # Through the domain's create door, so its create rules (the span) hold here.
-            create_result = await self.core.create(EventModel.from_dto(dto))
+            create_result = await self.core.create(instance)
             if create_result.is_error:
                 return Result.fail(create_result)
             created_events.append(create_result.value)

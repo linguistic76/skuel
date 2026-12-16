@@ -12,17 +12,17 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
-from core.models.enums import EntityStatus, Priority, RecurrencePattern
+from core.models.enums import EntityStatus, EntityType, Priority, RecurrencePattern
 from core.models.goal.goal import Goal
 from core.models.relationship_names import RelationshipName
 from core.models.task.task import Task, get_task_urgency
-from core.models.task.task_dto import TaskDTO
 from core.services.goals.goal_relationships import GoalRelationships
 
 # Import protocol interfaces
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Result
 from core.utils.timestamp_helpers import today_in
+from core.utils.uid_generator import UIDGenerator
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -106,7 +106,7 @@ class GoalTaskGenerator:
 
     async def generate_tasks_for_goal(
         self, goal_uid: str, user_context: UserContext, auto_create: bool = False
-    ) -> Result[list[TaskDTO]]:
+    ) -> Result[list[Task]]:
         """
         Generate tasks for a specific goal.
 
@@ -128,7 +128,7 @@ class GoalTaskGenerator:
         # GRAPH-NATIVE: Fetch goal relationships from graph
         rels = await GoalRelationships.fetch(goal_uid, self.relationships)
 
-        generated_tasks = []
+        generated_tasks: list[Task] = []
         # task.uid → habit_uid for tasks that reinforce a habit; written as
         # (Task)-[:REINFORCES_HABIT]->(Habit) edges after persistence.
         habit_links: dict[str, str] = {}
@@ -159,16 +159,16 @@ class GoalTaskGenerator:
         # are all its work. Every generated task contributes to this goal, and the
         # links ride on the entity (``contributes_to_goal_uids`` and
         # ``reinforces_habit_uid`` are the edges' INPUT on create).
-        created_tasks = []
+        created_tasks: list[Task] = []
         if auto_create:
             for task_template in generated_tasks:
-                task = replace(Task.from_dto(task_template), contributes_to_goal_uids=(goal.uid,))
+                task = replace(task_template, contributes_to_goal_uids=(goal.uid,))
                 habit_uid = habit_links.get(task.uid)
                 if habit_uid is not None:
                     task = replace(task, reinforces_habit_uid=habit_uid)
                 create_result = await self.tasks_service.create(task)
                 if create_result.is_ok:
-                    created_tasks.append(create_result.value.to_dto())
+                    created_tasks.append(create_result.value)
 
                     # Knowledge edges are read off the generator's own metadata
                     # (the persisted task is round-tripped through the mapper), and
@@ -196,7 +196,7 @@ class GoalTaskGenerator:
 
     async def generate_tasks_for_all_goals(
         self, user_context: UserContext, auto_create: bool = False
-    ) -> Result[dict[str, list[TaskDTO]]]:
+    ) -> Result[dict[str, list[Task]]]:
         """
         Generate tasks for all active goals.
 
@@ -231,7 +231,7 @@ class GoalTaskGenerator:
 
     async def generate_next_critical_tasks(
         self, user_context: UserContext, limit: int = 5
-    ) -> Result[list[TaskDTO]]:
+    ) -> Result[list[Task]]:
         """
         Generate the next critical tasks across all goals.
 
@@ -241,7 +241,7 @@ class GoalTaskGenerator:
         3. At-risk habit reinforcement
         4. Time-sensitive goals
         """
-        critical_tasks: list[TaskDTO] = []
+        critical_tasks: list[Task] = []
 
         # Fetch all active goals in one batch query
         many_result = await self.goals_backend.get_many(list(user_context.active_goal_uids))
@@ -264,9 +264,9 @@ class GoalTaskGenerator:
     # PRIVATE GENERATION METHODS
     # ========================================================================
 
-    def _generate_milestone_tasks(self, goal: Goal, _user_context: UserContext) -> list[TaskDTO]:
+    def _generate_milestone_tasks(self, goal: Goal, _user_context: UserContext) -> list[Task]:
         """Generate tasks for goal milestones."""
-        tasks: list[TaskDTO] = []
+        tasks: list[Task] = []
 
         if not goal.milestones:
             return tasks
@@ -282,39 +282,37 @@ class GoalTaskGenerator:
             # Calculate due date for milestone
             due_date = today_in(current_zone()) + timedelta(days=int(days_per_milestone * (i + 1)))
 
-            task = TaskDTO.create_task(
-                user_uid=goal.user_uid,
-                title=f"Complete: {milestone.title}",
-                priority=self._calculate_priority(goal, due_date),
-                due_date=due_date,
-                duration_minutes=self.config.default_task_duration_minutes,
-            )
-
-            # Add learning integration
-            task.goal_progress_contribution = 100.0 / len(goal.milestones)
-            # Store milestone index in metadata instead
-            task.metadata["milestone_index"] = i
-            task.metadata["milestone_uid"] = milestone.uid
-
-            # Add knowledge if milestone has required knowledge
+            # The milestone's place in the goal, and its required knowledge if it names any
+            metadata: dict[str, object] = {"milestone_index": i, "milestone_uid": milestone.uid}
             if milestone.required_knowledge_uids:
                 # GRAPH-NATIVE: Store knowledge UIDs in metadata for relationship creation after task creation
-                task.metadata["required_knowledge_uids"] = milestone.required_knowledge_uids
-                task.knowledge_mastery_check = True
+                metadata["required_knowledge_uids"] = milestone.required_knowledge_uids
 
-            tasks.append(task)
+            tasks.append(
+                Task(
+                    uid=UIDGenerator.generate_random_uid("task"),
+                    user_uid=goal.user_uid,
+                    title=f"Complete: {milestone.title}",
+                    priority=self._calculate_priority(goal, due_date),
+                    due_date=due_date,
+                    duration_minutes=self.config.default_task_duration_minutes,
+                    goal_progress_contribution=100.0 / len(goal.milestones),
+                    knowledge_mastery_check=bool(milestone.required_knowledge_uids),
+                    metadata=metadata,
+                )
+            )
 
         return tasks
 
     def _generate_knowledge_tasks(
         self, goal: Goal, rels: GoalRelationships, user_context: UserContext
-    ) -> list[TaskDTO]:
+    ) -> list[Task]:
         """
         Generate tasks for acquiring required knowledge.
 
         GRAPH-NATIVE: Uses GoalRelationships for required_knowledge_uids.
         """
-        tasks: list[TaskDTO] = []
+        tasks: list[Task] = []
 
         # GRAPH-NATIVE: Access from graph relationships, not goal model
         if not rels.required_knowledge_uids:
@@ -329,29 +327,32 @@ class GoalTaskGenerator:
             missing = user_context.unmet_prerequisites(knowledge_uid)
             prereqs_met = not missing
 
-            task = TaskDTO.create_task(
-                user_uid=goal.user_uid,
-                title=f"Learn: {knowledge_uid}",
-                priority=Priority.HIGH if not prereqs_met else Priority.MEDIUM,
-                duration_minutes=self.config.knowledge_task_duration_minutes,
-            )
-
             # Add learning integration
             # GRAPH-NATIVE: Store knowledge UID in metadata for relationship creation after task creation
-            task.metadata["required_knowledge_uid"] = knowledge_uid
-            task.metadata["is_learning_opportunity"] = True
-            task.knowledge_mastery_check = True
-
-            # Store prerequisites if any
+            metadata: dict[str, object] = {
+                "required_knowledge_uid": knowledge_uid,
+                "is_learning_opportunity": True,
+            }
             if not prereqs_met:
-                task.metadata["prerequisite_knowledge_uids"] = sorted(missing)
+                # The unmet prerequisites, and why the task is blocked on them
+                metadata["prerequisite_knowledge_uids"] = sorted(missing)
+                metadata["blocked_reason"] = "Prerequisites not met"
 
-            # Block task if prerequisites not met
-            if not prereqs_met:
-                task.status = EntityStatus.BLOCKED
-                task.metadata["blocked_reason"] = "Prerequisites not met"
-
-            tasks.append(task)
+            tasks.append(
+                Task(
+                    uid=UIDGenerator.generate_random_uid("task"),
+                    user_uid=goal.user_uid,
+                    title=f"Learn: {knowledge_uid}",
+                    priority=Priority.HIGH if not prereqs_met else Priority.MEDIUM,
+                    duration_minutes=self.config.knowledge_task_duration_minutes,
+                    knowledge_mastery_check=True,
+                    # Block task if prerequisites not met
+                    status=(
+                        EntityType.TASK.default_status() if prereqs_met else EntityStatus.BLOCKED
+                    ),
+                    metadata=metadata,
+                )
+            )
 
         return tasks
 
@@ -361,15 +362,15 @@ class GoalTaskGenerator:
         user_context: UserContext,
         habit_links: dict[str, str],
         rels: GoalRelationships | None = None,
-    ) -> list[TaskDTO]:
+    ) -> list[Task]:
         """Generate tasks for reinforcing supporting habits.
 
         The task→habit linkage is graph-native ((Task)-[:REINFORCES_HABIT]->(Habit))
-        and rides on no DTO field, so we record ``task.uid → habit_uid`` in
-        ``habit_links``; ``generate_tasks_for_goal`` sets it as the entity's
+        and is set only on a task that is created, so we record ``task.uid → habit_uid``
+        in ``habit_links``; ``generate_tasks_for_goal`` sets it as the entity's
         ``reinforces_habit_uid`` and the create primitive writes the edge.
         """
-        tasks: list[TaskDTO] = []
+        tasks: list[Task] = []
 
         if not rels or not rels.supporting_habit_uids:
             return tasks
@@ -383,20 +384,21 @@ class GoalTaskGenerator:
                 for day_offset in range(1, 8):
                     task_date = today_in(current_zone()) + timedelta(days=day_offset)
 
-                    task = TaskDTO.create_task(
+                    task = Task(
+                        uid=UIDGenerator.generate_random_uid("task"),
                         user_uid=goal.user_uid,
                         title=f"Practice habit: {habit_uid}",
                         priority=Priority.MEDIUM,
                         due_date=task_date,
                         duration_minutes=self.config.habit_task_duration_minutes,
+                        habit_streak_maintainer=True,
+                        recurrence_pattern=RecurrencePattern.DAILY,
+                        metadata={"recurring": True},
                     )
 
                     # Habit integration. The habit link is a graph edge —
                     # recorded here, set on the entity at create.
                     habit_links[task.uid] = habit_uid
-                    task.habit_streak_maintainer = True
-                    task.metadata["recurring"] = True
-                    task.recurrence_pattern = RecurrencePattern.DAILY
 
                     tasks.append(task)
 
@@ -405,7 +407,7 @@ class GoalTaskGenerator:
 
         return tasks
 
-    def _generate_checkin_tasks(self, goal: Goal, _user_context: UserContext) -> list[TaskDTO]:
+    def _generate_checkin_tasks(self, goal: Goal, _user_context: UserContext) -> list[Task]:
         """Generate periodic check-in tasks for goal progress."""
         tasks = []
 
@@ -418,23 +420,22 @@ class GoalTaskGenerator:
                 days=i * self.config.check_in_frequency_days
             )
 
-            task = TaskDTO.create_task(
-                user_uid=goal.user_uid,
-                title=f"Progress check: {goal.title}",
-                priority=Priority.LOW,
-                due_date=check_in_date,
-                duration_minutes=15,
+            tasks.append(
+                Task(
+                    uid=UIDGenerator.generate_random_uid("task"),
+                    user_uid=goal.user_uid,
+                    title=f"Progress check: {goal.title}",
+                    priority=Priority.LOW,
+                    due_date=check_in_date,
+                    duration_minutes=15,
+                    # Check-in metadata
+                    metadata={"is_check_in": True, "check_in_type": "progress_review"},
+                )
             )
-
-            # Check-in metadata
-            task.metadata["is_check_in"] = True
-            task.metadata["check_in_type"] = "progress_review"
-
-            tasks.append(task)
 
         return tasks
 
-    def _generate_urgent_tasks(self, goal: Goal, _user_context: UserContext) -> list[TaskDTO]:
+    def _generate_urgent_tasks(self, goal: Goal, _user_context: UserContext) -> list[Task]:
         """Generate urgent tasks for at-risk goals."""
         tasks = []
 
@@ -442,18 +443,18 @@ class GoalTaskGenerator:
         if goal.milestones:
             for _i, milestone in enumerate(goal.milestones):
                 if not milestone.is_completed:
-                    task = TaskDTO.create_task(
-                        user_uid=goal.user_uid,
-                        title=f"URGENT: {milestone.title}",
-                        priority=Priority.HIGH,
-                        due_date=today_in(current_zone()) + timedelta(days=3),
-                        duration_minutes=self.config.default_task_duration_minutes * 2,
+                    tasks.append(
+                        Task(
+                            uid=UIDGenerator.generate_random_uid("task"),
+                            user_uid=goal.user_uid,
+                            title=f"URGENT: {milestone.title}",
+                            priority=Priority.HIGH,
+                            due_date=today_in(current_zone()) + timedelta(days=3),
+                            duration_minutes=self.config.default_task_duration_minutes * 2,
+                            goal_progress_contribution=100.0 / len(goal.milestones),
+                            metadata={"is_urgent": True},
+                        )
                     )
-
-                    task.goal_progress_contribution = 100.0 / len(goal.milestones)
-                    task.metadata["is_urgent"] = True
-
-                    tasks.append(task)
                     break  # Only one urgent task
 
         return tasks
@@ -535,7 +536,7 @@ class GoalTaskGenerator:
     # TASK TEMPLATE LIBRARY
     # ========================================================================
 
-    def get_task_templates(self, goal: Goal) -> dict[str, TaskDTO]:
+    def get_task_templates(self, goal: Goal) -> dict[str, Task]:
         """
         Get library of reusable task templates.
 
@@ -543,32 +544,36 @@ class GoalTaskGenerator:
             goal: Goal to generate task templates for
         """
         return {
-            "milestone": TaskDTO.create_task(
+            "milestone": Task(
+                uid=UIDGenerator.generate_random_uid("task"),
                 user_uid=goal.user_uid,
                 title="Complete milestone",
                 priority=Priority.HIGH,
                 duration_minutes=60,
-                tags=["milestone", "goal"],
+                tags=("milestone", "goal"),
             ),
-            "learn_knowledge": TaskDTO.create_task(
+            "learn_knowledge": Task(
+                uid=UIDGenerator.generate_random_uid("task"),
                 user_uid=goal.user_uid,
                 title="Study knowledge area",
                 priority=Priority.MEDIUM,
                 duration_minutes=90,
-                tags=["learning", "knowledge"],
+                tags=("learning", "knowledge"),
             ),
-            "practice_habit": TaskDTO.create_task(
+            "practice_habit": Task(
+                uid=UIDGenerator.generate_random_uid("task"),
                 user_uid=goal.user_uid,
                 title="Practice habit",
                 priority=Priority.MEDIUM,
                 duration_minutes=30,
-                tags=["habit", "practice"],
+                tags=("habit", "practice"),
             ),
-            "progress_review": TaskDTO.create_task(
+            "progress_review": Task(
+                uid=UIDGenerator.generate_random_uid("task"),
                 user_uid=goal.user_uid,
                 title="Review progress",
                 priority=Priority.LOW,
                 duration_minutes=15,
-                tags=["review", "check-in"],
+                tags=("review", "check-in"),
             ),
         }
