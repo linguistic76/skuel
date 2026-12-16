@@ -76,7 +76,6 @@ class _Backend:
 
 class _Host(ContextOperationsMixin):
     _content_field = "content"
-    _dto_class = None
     _model_class = None
     _prerequisite_relationships: tuple[RelationshipName, ...] = ()
 

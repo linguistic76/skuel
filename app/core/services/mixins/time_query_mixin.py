@@ -17,7 +17,7 @@ from __future__ import annotations
 from abc import abstractmethod
 from typing import TYPE_CHECKING, Any
 
-from core.models.protocols import DomainModelProtocol, DTOProtocol
+from core.models.protocols import DomainModelProtocol
 from core.models.type_hints import UserUID
 from core.ports import BackendOperations
 from core.utils.result_simplified import Errors, Result
@@ -45,8 +45,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         config_lookup_label: str - the domain's name (e.g., "Task", "PathStep"), used in
             errors and logs. What Cypher matches is the backend's own label.
         service_name: str - For error messages
-        _dto_class: type[DTOProtocol] - the config's DTO class, copied by BaseService.__init__
-        _model_class: type[T] - the config's model class, copied by BaseService.__init__
         _get_config_cls: the service's DomainConfig, or None; each setting is read as an
             attribute of it, with the reader's own value when there is no config
     """
@@ -55,8 +53,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
     backend: B
     logger: FilteringBoundLogger
     service_name: str
-    _dto_class: type[DTOProtocol] | None
-    _model_class: type[T] | None
 
     @property
     @abstractmethod
@@ -80,8 +76,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         start_date: date,
         end_date: date,
         date_field: str | builtins.list[str],
-        dto_class: type[DTOProtocol],
-        model_class: type[T],
         exclude_statuses: builtins.list[str] | None = None,
     ) -> Result[builtins.list[T]]:
         """
@@ -96,8 +90,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
             end_date: End of date range
             date_field: Domain-specific date field name(s) — a list matches items
                 where ANY of the fields falls inside the range (OR semantics)
-            dto_class: The domain's DTO class; not read, the backend builds the models
-            model_class: The domain's model class; not read, the backend reads its own
             exclude_statuses: List of status values to exclude (optional)
 
         Returns:
@@ -157,18 +149,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         Returns:
             Result containing list of domain model instances
         """
-        dto_class = self._dto_class
-        model_class = self._model_class
-
-        if dto_class is None or model_class is None:
-            return Result.fail(
-                Errors.system(
-                    message=f"{self.service_name} must configure dto_class and model_class "
-                    "in its DomainConfig",
-                    operation="get_user_items_in_range",
-                )
-            )
-
         config = self._get_config_cls()
         completed_statuses = config.completed_statuses if config is not None else ()
         exclude_statuses = [] if include_completed else list(completed_statuses)
@@ -181,8 +161,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
             start_date=start_date,
             end_date=end_date,
             date_field=date_field,
-            dto_class=dto_class,
-            model_class=model_class,
             exclude_statuses=exclude_statuses,
         )
 
@@ -216,15 +194,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
                 f"(date_field={date_field}). Override if custom logic needed."
             )
             return Result.ok([])
-
-        if self._dto_class is None or self._model_class is None:
-            return Result.fail(
-                Errors.system(
-                    message=f"{self.service_name} must configure dto_class and model_class "
-                    "in its DomainConfig",
-                    operation="get_upcoming",
-                )
-            )
 
         exclude_statuses = list(config.temporal_exclude_statuses) if config is not None else []
 
@@ -272,15 +241,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
             )
             return Result.ok([])
 
-        if self._dto_class is None or self._model_class is None:
-            return Result.fail(
-                Errors.system(
-                    message=f"{self.service_name} must configure dto_class and model_class "
-                    "in its DomainConfig",
-                    operation="get_overdue",
-                )
-            )
-
         exclude_statuses = list(config.temporal_exclude_statuses) if config is not None else []
 
         result = await self.backend.overdue(
@@ -320,15 +280,6 @@ class TimeQueryMixin[B: BackendOperations, T: DomainModelProtocol]:
         """
         if not user_uid:
             return Result.fail(Errors.validation(message="user_uid is required", field="user_uid"))
-
-        if self._dto_class is None or self._model_class is None:
-            return Result.fail(
-                Errors.system(
-                    message=f"{self.service_name} must configure dto_class and model_class "
-                    "in its DomainConfig",
-                    operation="get_active",
-                )
-            )
 
         config = self._get_config_cls()
         exclude_statuses = list(config.temporal_exclude_statuses) if config is not None else []

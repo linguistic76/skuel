@@ -11,11 +11,9 @@ its ``domain`` field.
 
 from core.models.enums import EntityStatus
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.services.domain_config import DomainConfig, create_activity_domain_config
 
 GOALS_DOMAIN_CONFIG: DomainConfig = create_activity_domain_config(
-    dto_class=GoalDTO,
     model_class=Goal,
     date_field="target_date",
     completed_statuses=(EntityStatus.COMPLETED.value, EntityStatus.CANCELLED.value),

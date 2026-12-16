@@ -98,10 +98,9 @@ _BUILDS_ON_HABITS = """EXISTS {
     WHERE habit.status = 'active'
 }"""
 
-# Pattern 6: Applied in recent tasks. updated_at is a DTO-written ISO
-# STRING on most nodes (mixed column) — datetime() coerces strings and
-# is a no-op on natives; without it the comparison is null and the row
-# silently drops.
+# Pattern 6: Applied in recent tasks. updated_at may be stored as an ISO
+# STRING (a mixed column) — datetime() coerces strings and is a no-op on
+# natives; without it the comparison is null and the row silently drops.
 _APPLIED_IN_TASKS = """EXISTS {
     MATCH (user:User {uid: $user_uid})-[:OWNS]->(task:Task)
           -[:APPLIES_KNOWLEDGE]->(entity)

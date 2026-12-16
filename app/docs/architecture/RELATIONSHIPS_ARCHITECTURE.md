@@ -1,6 +1,6 @@
 ---
 title: Relationships Architecture
-updated: 2026-11-29
+updated: 2026-12-16
 status: current
 category: architecture
 version: 2.0.0
@@ -55,7 +55,7 @@ context   = await tasks_service.relationships.get_cross_domain_context_typed(tas
 `UnifiedRelationshipService` is assembled from three focused mixins:
 
 ```
-UnifiedRelationshipService[Ops, Model, DtoType]
+UnifiedRelationshipService[Ops, Model]
     ├── IntelligenceMixin          (~400 lines) — cross-domain context, semantic queries
     ├── OrderedRelationshipsMixin  — curriculum ordering + hierarchy
     ├── BatchOperationsMixin       — N+1 elimination (one batched keyed read)

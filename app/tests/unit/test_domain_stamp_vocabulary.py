@@ -46,7 +46,6 @@ def test_config_stamps_entity_type_value(entity_type: EntityType) -> None:
     """The mixin producer resolves the same string the sweep producers stamp."""
     model_class = ENTITY_TYPE_CLASS_MAP[entity_type]
     config = DomainConfig(
-        dto_class=model_class,  # unused by get_entity_type_value
         model_class=model_class,
         search_fields=("title",),
     )
@@ -61,7 +60,6 @@ def test_unmapped_model_class_raises() -> None:
         pass
 
     config = DomainConfig(
-        dto_class=NotAnEntity,
         model_class=NotAnEntity,
         search_fields=("title",),
     )

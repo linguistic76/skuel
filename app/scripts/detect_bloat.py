@@ -576,8 +576,8 @@ _PS_PREREQUISITE_ANALYSIS = PlannedEntry(
     "window. Before it gets a door it must walk REQUIRES_STEP as well as REQUIRES_KNOWLEDGE, "
     "keep more than a chain's last node, keep a Ku (repo.get reads one back as None), compose "
     "the publication gate, stop reporting a failed source read as not-found, keep its steps "
-    "as models (asdict makes each a dict, and the JSON boundary leaves the embedding fields "
-    "out of an Entity only), and take "
+    "as models (the chain makes each a dict of its fields, and the JSON boundary leaves the "
+    "embedding fields out of an Entity only), and take "
     "completed as the learner's MASTERED edge, where it reads score >= 0.8. Wire it when a "
     "page shows a learner what stands between them and a step (Mike ruled staged 2026-11-07)",
     since=date(2026, 11, 7),
@@ -758,9 +758,9 @@ _ASKESIS_CONTEXT_ORCHESTRATION = PlannedEntry(
     "(Mike ruled PLANNED 2026-06-13)",
     since=date(2026, 6, 13),
 )
-# Shared BaseService-mixin dead-code campaign (2026-06-13, campaign 16): the 6
-# common mixins (ConversionHelpers, CRUD, Search, Relationships, TimeQuery,
-# Context) are inherited by all domains, so a flagged base-mixin method is
+# Shared BaseService-mixin dead-code campaign (2026-06-13, campaign 16): the
+# common mixins (CRUD, Search, Relationships, TimeQuery, Context) are inherited
+# by all domains, so a flagged base-mixin method is
 # genuinely uncalled across every inheritor (Vulture name-collision would have
 # masked any same-named call). Two pure-plumbing helpers were DELETED (live
 # winners exist: inline None-guard / a standalone conversion fn (itself since deleted in Tier 6)); these

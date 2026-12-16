@@ -120,7 +120,7 @@ class GoalsIntelligenceService(
         self,
         backend: GoalsOperations,
         # boundary: service-registry
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],
+        relationship_service: UnifiedRelationshipService[Any, Any],
         graph_intel=None,
         progress_service: GoalsProgressService | None = None,
         insight_store: InsightStore | None = None,

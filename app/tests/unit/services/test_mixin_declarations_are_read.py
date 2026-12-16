@@ -116,7 +116,7 @@ def _with_probe_declaration(source: str, class_name: str) -> str:
 
 
 def test_control_base_service_has_mixins_to_census() -> None:
-    assert len(BASE_SERVICE_MIXINS) >= 6
+    assert len(BASE_SERVICE_MIXINS) >= 5
 
 
 def _mixin_name(mixin: type) -> str:

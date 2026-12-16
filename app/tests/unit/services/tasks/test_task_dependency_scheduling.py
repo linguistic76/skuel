@@ -18,12 +18,11 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_patch
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node, to_neo4j_patch
 from core.events.task_events import TaskCompleted
 from core.models.enums import EntityStatus, EntityType, Priority
 from core.models.relationship_names import RelationshipName
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.models.type_hints import Neo4jProperties
 from core.models.update_contracts import StatusGuardedOutcome, StatusWriteGuard
 from core.services.tasks.task_event_handler_service import TaskEventHandlerService
@@ -42,20 +41,18 @@ _LIVE_DEPENDENT_STATUSES = [s for s in EntityStatus if s in _TASK_STATUSES and n
 def _task(uid: str, status: EntityStatus, **fields: Any) -> Task:
     """Build a Task the way a backend read does — status as the enum.
 
-    ``**fields`` is forwarded verbatim to ``TaskDTO``, whose ~40 optional fields
+    ``**fields`` is forwarded verbatim to ``Task``, whose ~40 optional fields
     span dates, ints, strings and enums — genuinely heterogeneous, which is the
     one thing ``Any`` is for.
-    """  # boundary: dto-kwargs
-    return Task.from_dto(
-        TaskDTO(
-            uid=uid,
-            user_uid="user_demo",
-            title=f"Task {uid}",
-            priority=Priority.MEDIUM.value,
-            status=status,
-            created_at=datetime.now(),
-            **fields,
-        )
+    """  # boundary: task-kwargs
+    return Task(
+        uid=uid,
+        user_uid="user_demo",
+        title=f"Task {uid}",
+        priority=Priority.MEDIUM.value,
+        status=status,
+        created_at=datetime.now(),
+        **fields,
     )
 
 
@@ -77,7 +74,7 @@ class _FakeTaskGraph:
     """
 
     def __init__(self, *tasks: Task) -> None:
-        self.nodes: dict[str, Neo4jProperties] = {t.uid: t.to_dto().to_dict() for t in tasks}
+        self.nodes: dict[str, Neo4jProperties] = {t.uid: to_neo4j_node(t, Task) for t in tasks}
         #: The writes that actually mutated a node — a refused guard records nothing,
         #: because a refused write leaves the node byte-identical.
         self.writes: list[tuple[str, Neo4jProperties]] = []

@@ -71,7 +71,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
     # ========================================================================
     # DOMAIN SEARCH OPERATIONS PROTOCOL IMPLEMENTATION
     # ========================================================================
-    # search() - inherited from BaseService using _dto_class, _model_class and the config's search_fields
+    # search() - inherited from BaseService, over the config's search_fields
 
     @with_error_handling("get_prioritized", error_type="database")
     async def get_prioritized(
@@ -115,7 +115,7 @@ class PrinciplesSearchService(BaseService[PrinciplesOperations, Principle]):
         )
         return Result.ok(prioritized)
 
-    # get_by_relationship() - inherited from BaseService using _dto_class, _model_class
+    # get_by_relationship() - inherited from BaseService
 
     async def get_upcoming(
         self,

@@ -367,7 +367,7 @@ ENTITY_CONFIGS: dict[EntityType | NonKuDomain, EntityIngestionConfig] = {
     # ``status: active`` by default: PsEngagementService REFUSES to spawn from a
     # non-ACTIVE template (``_validator._check_template_statuses``), and a vault
     # file that omits the field would otherwise persist no status at all — the
-    # DTO then reads DRAFT and the template silently never spawns. Same reason
+    # mapper then reads it as DRAFT and the template silently never spawns. Same reason
     # PathStep stamps ACTIVE here; an authored ``status:`` still wins.
     #
     # Only ``title`` is required; every other field is optional on all six. The

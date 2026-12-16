@@ -23,7 +23,6 @@ from core.constants import QueryLimit
 from core.models.enums import EntityStatus
 from core.models.enums.principle_enums import AlignmentLevel, PrincipleCategory, PrincipleStrength
 from core.models.principle.principle import Principle
-from core.models.principle.principle_dto import PrincipleDTO
 from core.services.principles.principles_search_service import PrinciplesSearchService
 from core.services.user import UserContext
 from core.utils.result_simplified import ErrorCategory, Errors, Result
@@ -68,7 +67,7 @@ def _principle(
     current_alignment: AlignmentLevel | None = AlignmentLevel.ALIGNED,
     user_uid: str = "user_demo",
 ) -> Principle:
-    dto = PrincipleDTO(
+    return Principle(
         uid=uid,
         title=title,
         user_uid=user_uid,
@@ -80,7 +79,6 @@ def _principle(
         current_alignment=current_alignment,
         created_at=datetime.now(),
     )
-    return Principle.from_dto(dto)
 
 
 @pytest.fixture
@@ -207,7 +205,7 @@ async def test_get_upcoming_uses_review_threshold_helper(search_service, mock_ba
 @pytest.mark.asyncio
 async def test_get_by_category(search_service, mock_backend):
     health = _principle("p:health", category=PrincipleCategory.HEALTH)
-    mock_backend.find_by.return_value = Result.ok([health.to_dto().to_dict()])
+    mock_backend.find_by.return_value = Result.ok([health])
 
     result = await search_service.get_by_category(PrincipleCategory.HEALTH)
 
@@ -273,22 +271,21 @@ async def test_get_related_principles_skips_category_fallback_when_category_is_n
     """A principle with no category must not send None into the category query.
 
     ``Principle.category`` is ``principle_category.value`` falling back to
-    ``domain.value``. A model built with neither holds None: below, the row's
-    explicit nulls read through ``from_dict``/``from_dto``. The backend's read
+    ``domain.value``. A model built with neither holds None, as the one below is.
+    The backend's read
     yields no such model (its mapper reads an absent or null ``domain`` as the
     field default), so this holds the guard for a model from any other source.
     Cypher's ``= null`` matches zero rows silently, so without the guard the
     answer would be an empty result by accident; this asserts it is one on purpose.
     """
-    row = {
-        "uid": "p:bare",
-        "title": "Bare",
-        "user_uid": "user_demo",
-        "status": EntityStatus.ACTIVE.value,
-        "domain": None,
-        "principle_category": None,
-    }
-    bare = Principle.from_dto(PrincipleDTO.from_dict(row))
+    bare = Principle(
+        uid="p:bare",
+        title="Bare",
+        user_uid="user_demo",
+        status=EntityStatus.ACTIVE,
+        domain=None,
+        principle_category=None,
+    )
     # Precondition this test exists for: the model holds no category.
     assert bare.category is None
 

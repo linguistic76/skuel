@@ -75,19 +75,19 @@ class BaseAnalyticsService(Generic[B, T]):
         self,
         backend: B,
         graph_intel: GraphIntelligenceService | None = None,
-        relationship_service: UnifiedRelationshipService[Any, Any, Any] | None = None,  # boundary: service-registry
+        relationship_service: UnifiedRelationshipService[Any, Any] | None = None,  # boundary: service-registry
         event_bus: Any | None = None,  # boundary: EventBusOperations
         insight_store: Any | None = None,  # boundary: InsightStore
     ) -> None: ...
 
 
 class BaseRelationshipAnalyticsService(BaseAnalyticsService[B, T]):
-    relationships: UnifiedRelationshipService[Any, Any, Any]  # boundary: service-registry
+    relationships: UnifiedRelationshipService[Any, Any]  # boundary: service-registry
 
     def __init__(
         self,
         backend: B,
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],  # boundary: service-registry
+        relationship_service: UnifiedRelationshipService[Any, Any],  # boundary: service-registry
         graph_intel: GraphIntelligenceService | None = None,
         event_bus: Any | None = None,  # boundary: EventBusOperations
         insight_store: Any | None = None,  # boundary: InsightStore

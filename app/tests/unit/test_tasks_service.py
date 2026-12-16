@@ -12,11 +12,11 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.events.goal_events import GoalContributionsChanged
 from core.events.task_events import TaskUpdated
 from core.models.enums import EntityStatus, Priority
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.models.task.task_request import TaskCreateRequest
 from core.models.task.task_update_intent import TaskUpdateIntent
 from core.ports.infrastructure_protocols import EventBusOperations
@@ -88,7 +88,7 @@ def mock_tasks_backend() -> Any:
     # Generic BackendOperations methods (TasksCoreService uses these).
     # create returns the DOMAIN MODEL, as UniversalNeo4jBackend._create_node does via
     # from_neo4j_node — the create path no longer re-converts the backend's return value.
-    backend.create = AsyncMock(return_value=Result.ok(Task.from_dto(TaskDTO.from_dict(task_dict))))
+    backend.create = AsyncMock(return_value=Result.ok(from_neo4j_node(dict(task_dict), Task)))
     backend.get = AsyncMock(return_value=Result.ok(task_dict))
     backend.update = AsyncMock(return_value=Result.ok(task_dict))
     backend.delete = AsyncMock(return_value=Result.ok(True))

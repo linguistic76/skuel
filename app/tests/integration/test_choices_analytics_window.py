@@ -101,7 +101,7 @@ class TestChoicesAnalyticsWindow:
         # alignment from graph edges and fails without it rather than reporting a 0% that
         # is really a missing dependency.
         backend = build_production_backends(neo4j_driver)["choices_backend"]
-        relationships: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+        relationships: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
             backend=backend,
             config=ACTIVITY_DOMAIN_CONFIGS["choices"].relationship_config,
             graph_intel=None,
@@ -211,7 +211,7 @@ class TestDomainPatternsRefuseAnUnknownDomain:
         backend = build_production_backends(neo4j_driver)["choices_backend"]
         # The constructor takes the relationship service with no default. This class does
         # not exercise a graph read, but construction is the production shape.
-        relationships: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+        relationships: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
             backend=backend,
             config=ACTIVITY_DOMAIN_CONFIGS["choices"].relationship_config,
             graph_intel=None,

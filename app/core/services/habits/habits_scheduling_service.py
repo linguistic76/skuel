@@ -732,10 +732,7 @@ class HabitsSchedulingService(BaseService[HabitsOperations, Habit]):
 
         # Build the frozen Habit with curriculum linkage and hand it to THE create
         # primitive's entity door — the same shape as Tasks'
-        # create_task_from_path_step. This used to hand a dict to the dict-based
-        # backend.create_habit alias with DTO-era key names ("name", "category",
-        # "difficulty") and no uid, so every call persisted a corrupt node and then
-        # errored (fixed 2026-08-06). The primitive publishes HabitCreated and the
+        # create_task_from_path_step. The primitive publishes HabitCreated and the
         # ADR-074 embedding request.
         habit_model = Habit(
             uid=EntityUID(UIDGenerator.generate_random_uid("habit")),

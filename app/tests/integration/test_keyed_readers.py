@@ -71,12 +71,10 @@ VIEWS = (
 
 
 @pytest.fixture
-def goal_relationships(neo4j_driver) -> UnifiedRelationshipService[Any, Any, Any]:
+def goal_relationships(neo4j_driver) -> UnifiedRelationshipService[Any, Any]:
     backend = build_production_backends(neo4j_driver)["goals_backend"]
     config = dataclasses.replace(GOALS_CONFIG, relationships=VIEWS)
-    return UnifiedRelationshipService[Any, Any, Any](
-        backend=backend, config=config, graph_intel=None
-    )
+    return UnifiedRelationshipService[Any, Any](backend=backend, config=config, graph_intel=None)
 
 
 @pytest.fixture

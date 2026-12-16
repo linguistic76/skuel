@@ -16,11 +16,11 @@ from typing import Any
 from core.models.calendar_optimization import (
     CognitiveLoadAnalysis,
     EnergyProfile,
-    KnowledgeUnitDTO,
     OptimizedTimeSlot,
     SchedulingStrategy,
     SlotEnergyLevel,
 )
+from core.models.curriculum import Curriculum
 from core.models.enums import Priority, priority_sort_order
 from core.models.task.task import Task
 from core.services.calendar_optimization_types import (
@@ -48,7 +48,7 @@ class _SchedulingStrategiesMixin:
         available_slots: list[OptimizedTimeSlot],
         tasks: list[Task],
         task_loads: dict[str, CognitiveLoadAnalysis],
-        knowledge_units: list[KnowledgeUnitDTO],
+        knowledge_units: list[Curriculum],
         energy_profile: EnergyProfile,
     ) -> SchedulingStrategyResult:
         """Apply the specified optimization strategy."""
@@ -158,7 +158,7 @@ class _SchedulingStrategiesMixin:
         self,
         slots: list[OptimizedTimeSlot],
         tasks: list[Task],
-        _knowledge_units: list[KnowledgeUnitDTO],
+        _knowledge_units: list[Curriculum],
     ) -> KnowledgeFocusedStrategy:
         """Apply knowledge-focused scheduling strategy."""
 
@@ -238,7 +238,7 @@ class _SchedulingStrategiesMixin:
         self,
         slots: list[OptimizedTimeSlot],
         tasks: list[Task],
-        _knowledge_units: list[KnowledgeUnitDTO],
+        _knowledge_units: list[Curriculum],
     ) -> SpacedRepetitionStrategy:
         """Apply spaced repetition optimization strategy."""
 

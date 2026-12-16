@@ -27,11 +27,9 @@ import pytest_asyncio
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.services.goal_task_generator import GoalTaskGenerator
 from core.services.principles._embodiment_mixin import _EmbodimentMixin
 from core.services.tasks.task_relationships import TaskRelationships
-from core.services.tasks.tasks_domain_config import TASKS_DOMAIN_CONFIG
 from tests.helpers.run_clock import RUN_TODAY
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import signed_in_client
@@ -292,8 +290,13 @@ async def test_neither_path_touches_a_dto(world: World, calls: str) -> None:
 
 async def test_the_dtos_the_page_names_live_where_it_says() -> None:
     section = _section("Where DTOs live").replace("\n", " ")
-    assert "the Tasks domain config's `dto_class`" in section
-    assert TASKS_DOMAIN_CONFIG.dto_class is TaskDTO
+    assert "No module under `core/services/` names `TaskDTO`" in section
+    naming = [
+        path.relative_to(_ROOT).as_posix()
+        for path in sorted((_ROOT / "core" / "services").rglob("*.py"))
+        if "TaskDTO" in re.findall(r"\w+", path.read_text())
+    ]
+    assert naming == []
     built = "`GoalTaskGenerator.generate_tasks_for_goal` builds each task it suggests as a `Task`"
     assert built in section
     generator = inspect.getsource(inspect.getmodule(GoalTaskGenerator))

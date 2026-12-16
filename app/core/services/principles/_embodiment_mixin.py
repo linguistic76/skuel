@@ -37,8 +37,8 @@ class _EmbodimentMixin:
     core: PrinciplesCoreService
     backend: PrinciplesOperations
     # boundary: service-registry — the facade holds the relationship service the
-    # factory builds as UnifiedRelationshipService[Any, Any, Any].
-    relationships: UnifiedRelationshipService[Any, Any, Any]
+    # factory builds as UnifiedRelationshipService[Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any]
     logger: FilteringBoundLogger
 
     # ========================================================================

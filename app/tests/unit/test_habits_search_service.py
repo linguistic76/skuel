@@ -19,7 +19,6 @@ import pytest
 
 from core.models.enums import Domain, EntityStatus, RecurrencePattern
 from core.models.habit.habit import Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.services.habits.habits_search_service import HabitsSearchService
 from core.utils.result_simplified import Errors, Result
 from core.utils.timestamp_helpers import as_stored_clock, local_day_bounds, today_in
@@ -63,7 +62,7 @@ def _habit(
     best_streak: int = 0,
     user_uid: str = "user_demo",
 ) -> Habit:
-    dto = HabitDTO(
+    return Habit(
         uid=uid,
         title=f"Habit {uid}",
         user_uid=user_uid,
@@ -75,7 +74,6 @@ def _habit(
         best_streak=best_streak,
         created_at=datetime.now() - timedelta(days=30),
     )
-    return Habit.from_dto(dto)
 
 
 # ============================================================================

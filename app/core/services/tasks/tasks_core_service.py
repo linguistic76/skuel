@@ -8,7 +8,6 @@ Handles basic task lifecycle management.
 **Responsibilities:**
 - Create, read, update, delete tasks
 - Basic task listing and retrieval
-- DTO/Model conversion
 
 The knowledge a task applies is its owner's links, written at create, and the
 links ``TaskGroundingService`` infers once the task's embedding is stored.

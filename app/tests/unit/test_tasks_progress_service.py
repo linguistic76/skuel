@@ -19,7 +19,6 @@ import pytest
 
 from core.models.enums import EntityStatus, Priority
 from core.models.task.task import Task as Task
-from core.models.task.task_dto import TaskDTO
 from core.services.tasks.tasks_progress_service import TasksProgressService
 from core.services.user import UserContext
 from core.utils.result_simplified import Errors, Result
@@ -78,33 +77,29 @@ def progress_service(mock_backend) -> TasksProgressService:
 @pytest.fixture
 def sample_task() -> Task:
     """Create a sample task."""
-    return Task.from_dto(
-        TaskDTO(
-            uid="task:123",
-            user_uid="user_demo",
-            title="Test Task",
-            priority=Priority.HIGH,
-            status=EntityStatus.ACTIVE,
-            goal_progress_contribution=0.2,
-            completion_updates_goal=True,
-            knowledge_mastery_check=True,
-            created_at=datetime.now(),
-        )
+    return Task(
+        uid="task:123",
+        user_uid="user_demo",
+        title="Test Task",
+        priority=Priority.HIGH,
+        status=EntityStatus.ACTIVE,
+        goal_progress_contribution=0.2,
+        completion_updates_goal=True,
+        knowledge_mastery_check=True,
+        created_at=datetime.now(),
     )
 
 
 @pytest.fixture
 def blocked_task() -> Task:
     """Create a task with prerequisites."""
-    return Task.from_dto(
-        TaskDTO(
-            uid="task:blocked",
-            user_uid="user_demo",
-            title="Blocked Task",
-            priority=Priority.MEDIUM,
-            status=EntityStatus.DRAFT,
-            created_at=datetime.now(),
-        )
+    return Task(
+        uid="task:blocked",
+        user_uid="user_demo",
+        title="Blocked Task",
+        priority=Priority.MEDIUM,
+        status=EntityStatus.DRAFT,
+        created_at=datetime.now(),
     )
 
 
@@ -147,15 +142,13 @@ def test_init_without_backend():
 async def test_check_prerequisites_met(progress_service, mock_backend, sample_task, user_context):
     """Test prerequisite check when all prerequisites are met."""
     # Setup - task with no prerequisites
-    simple_task = Task.from_dto(
-        TaskDTO(
-            uid="task:simple",
-            user_uid="user_demo",
-            title="Simple Task",
-            priority=Priority.MEDIUM,
-            status=EntityStatus.DRAFT,
-            created_at=datetime.now(),
-        )
+    simple_task = Task(
+        uid="task:simple",
+        user_uid="user_demo",
+        title="Simple Task",
+        priority=Priority.MEDIUM,
+        status=EntityStatus.DRAFT,
+        created_at=datetime.now(),
     )
     mock_backend.get.return_value = Result.ok(simple_task)
 
@@ -269,15 +262,13 @@ async def test_check_prerequisites_incomplete_tasks(
 async def test_unblock_task_if_ready_success(progress_service, mock_backend):
     """Test unblocking a task when prerequisites are met."""
     # Setup - task with all prerequisites met
-    ready_task = Task.from_dto(
-        TaskDTO(
-            uid="task:ready",
-            user_uid="user_demo",
-            title="Ready Task",
-            priority=Priority.HIGH,
-            status=EntityStatus.DRAFT,
-            created_at=datetime.now(),
-        )
+    ready_task = Task(
+        uid="task:ready",
+        user_uid="user_demo",
+        title="Ready Task",
+        priority=Priority.HIGH,
+        status=EntityStatus.DRAFT,
+        created_at=datetime.now(),
     )
     mock_backend.get.return_value = Result.ok(ready_task)
 
@@ -321,16 +312,14 @@ async def test_unblock_refuses_to_resurrect_a_finished_task(progress_service, mo
     terminal set is a ``refuse_if_prior_in`` on the write, so it is decided against the
     status the node holds, not the one the prerequisite check saw.
     """
-    finished_task = Task.from_dto(
-        TaskDTO(
-            uid="task:finished",
-            user_uid="user_demo",
-            title="Finished Task",
-            priority=Priority.HIGH,
-            status=EntityStatus.COMPLETED,
-            completion_date=date(2026, 4, 2),
-            created_at=datetime.now(),
-        )
+    finished_task = Task(
+        uid="task:finished",
+        user_uid="user_demo",
+        title="Finished Task",
+        priority=Priority.HIGH,
+        status=EntityStatus.COMPLETED,
+        completion_date=date(2026, 4, 2),
+        created_at=datetime.now(),
     )
     mock_backend.get.return_value = Result.ok(finished_task)
     mock_backend.update.return_value = Result.ok(finished_task)

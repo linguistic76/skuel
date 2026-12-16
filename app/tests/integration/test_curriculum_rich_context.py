@@ -18,13 +18,12 @@ import asyncio
 
 import pytest
 
-from core.models.curriculum_dto import CurriculumDTO
 from core.models.enums import Domain
 from core.models.enums.entity_enums import EntityType
-from core.models.goal.goal_dto import GoalDTO
+from core.models.goal.goal import Goal
 from core.models.ku.ku import Ku
-from core.models.pathways.learning_path_dto import LearningPathDTO
-from core.models.pathways.path_step_dto import PathStepDTO
+from core.models.pathways.learning_path import LearningPath
+from core.models.pathways.path_step import PathStep
 from core.utils.uid_generator import UIDGenerator
 from tests.helpers.seed_uids import seed_user_uid
 
@@ -43,7 +42,7 @@ class TestCurriculumRichContext:
         properly populated with full entities and graph neighborhoods.
         """
         # Create learning path
-        learning_path = LearningPathDTO(
+        learning_path = LearningPath(
             uid=UIDGenerator.generate_random_uid("lp"),
             title="Python Mastery",
             description="Complete Python curriculum",
@@ -52,7 +51,7 @@ class TestCurriculumRichContext:
         await services.lp.core.backend.create(learning_path)
 
         # Create path step
-        path_step = PathStepDTO(
+        path_step = PathStep(
             uid=UIDGenerator.generate_random_uid("ps"),
             title="Functions Deep Dive",
             intent="Master Python functions",
@@ -61,7 +60,8 @@ class TestCurriculumRichContext:
         await services.ps.core.backend.create(path_step)
 
         # Create goal for alignment
-        goal = GoalDTO.create_goal(
+        goal = Goal(
+            uid=UIDGenerator.generate_random_uid("goal"),
             user_uid=test_user.uid,
             title="Master Python",
             domain=Domain.TECH,
@@ -71,10 +71,9 @@ class TestCurriculumRichContext:
         # Create knowledge for step: a related PathStep (CONTAINS_KNOWLEDGE
         # target) plus a genuine Ku (USES_KU target) so knowledge_relationships
         # carries BOTH kinds and the entity_type discriminator can be pinned.
-        related_step = CurriculumDTO(
+        related_step = PathStep(
             uid=UIDGenerator.generate_random_uid("ps"),
             title="Python Functions",
-            entity_type=EntityType.PATH_STEP,
             domain=Domain.TECH,
         )
         await services.ps.core.backend.create(related_step)
@@ -248,7 +247,7 @@ class TestCurriculumRichContext:
         sees one phantom step — steps [{uid: null, ...}], total_steps 1,
         "(0/1 steps)" — instead of an empty skeleton.
         """
-        learning_path = LearningPathDTO(
+        learning_path = LearningPath(
             uid=UIDGenerator.generate_random_uid("lp"),
             title="Empty Skeleton",
             description="Enrolled before any step was authored",

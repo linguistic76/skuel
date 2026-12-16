@@ -64,7 +64,7 @@ _OWNERS = {
 _DRAFTS = frozenset({"ku_draft", "exercise_alice_draft"})
 EXERCISE_FAR_END = LinkFarEnd(frozenset({"Exercise"}), "Exercise")
 # boundary: the service's type parameters are the goals backend's, which a fake stands in for
-_GoalsService = UnifiedRelationshipService[Any, Any, Any]
+_GoalsService = UnifiedRelationshipService[Any, Any]
 
 
 @dataclass

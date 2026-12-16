@@ -17,7 +17,6 @@ import pytest
 
 from core.models.enums import Domain, EntityStatus, RecurrencePattern
 from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
 from core.services.events.events_search_service import EventsSearchService
 from core.services.user import UserContext
 from core.utils.result_simplified import ErrorCategory, Errors, Result
@@ -53,19 +52,17 @@ def search_service(mock_backend) -> EventsSearchService:
 
 @pytest.fixture
 def sample_event() -> Event:
-    return Event.from_dto(
-        EventDTO(
-            uid="event:1",
-            title="Team standup",
-            user_uid="user_demo",
-            domain=Domain.BUSINESS,
-            status=EntityStatus.SCHEDULED,
-            event_date=date.today() + timedelta(days=1),
-            start_time=time(9, 0),
-            end_time=time(9, 30),
-            event_type="meeting",
-            created_at=datetime.now(),
-        )
+    return Event(
+        uid="event:1",
+        title="Team standup",
+        user_uid="user_demo",
+        domain=Domain.BUSINESS,
+        status=EntityStatus.SCHEDULED,
+        event_date=date.today() + timedelta(days=1),
+        start_time=time(9, 0),
+        end_time=time(9, 30),
+        event_type="meeting",
+        created_at=datetime.now(),
     )
 
 
@@ -73,46 +70,40 @@ def sample_event() -> Event:
 def sample_events() -> list[Event]:
     today = date.today()
     return [
-        Event.from_dto(
-            EventDTO(
-                uid="event:1",
-                title="Team standup",
-                user_uid="user_demo",
-                domain=Domain.BUSINESS,
-                status=EntityStatus.SCHEDULED,
-                event_date=today + timedelta(days=1),
-                start_time=time(9, 0),
-                end_time=time(9, 30),
-                event_type="meeting",
-                recurrence_pattern=RecurrencePattern.DAILY,
-                created_at=datetime.now(),
-            )
+        Event(
+            uid="event:1",
+            title="Team standup",
+            user_uid="user_demo",
+            domain=Domain.BUSINESS,
+            status=EntityStatus.SCHEDULED,
+            event_date=today + timedelta(days=1),
+            start_time=time(9, 0),
+            end_time=time(9, 30),
+            event_type="meeting",
+            recurrence_pattern=RecurrencePattern.DAILY,
+            created_at=datetime.now(),
         ),
-        Event.from_dto(
-            EventDTO(
-                uid="event:2",
-                title="Doctor appointment",
-                user_uid="user_demo",
-                domain=Domain.HEALTH,
-                status=EntityStatus.SCHEDULED,
-                event_date=today + timedelta(days=3),
-                start_time=time(14, 0),
-                end_time=time(15, 0),
-                event_type="health",
-                created_at=datetime.now(),
-            )
+        Event(
+            uid="event:2",
+            title="Doctor appointment",
+            user_uid="user_demo",
+            domain=Domain.HEALTH,
+            status=EntityStatus.SCHEDULED,
+            event_date=today + timedelta(days=3),
+            start_time=time(14, 0),
+            end_time=time(15, 0),
+            event_type="health",
+            created_at=datetime.now(),
         ),
-        Event.from_dto(
-            EventDTO(
-                uid="event:past",
-                title="Last week conference",
-                user_uid="user_demo",
-                domain=Domain.BUSINESS,
-                status=EntityStatus.COMPLETED,
-                event_date=today - timedelta(days=7),
-                event_type="conference",
-                created_at=datetime.now(),
-            )
+        Event(
+            uid="event:past",
+            title="Last week conference",
+            user_uid="user_demo",
+            domain=Domain.BUSINESS,
+            status=EntityStatus.COMPLETED,
+            event_date=today - timedelta(days=7),
+            event_type="conference",
+            created_at=datetime.now(),
         ),
     ]
 

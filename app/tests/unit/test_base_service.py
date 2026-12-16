@@ -51,7 +51,7 @@ from core.utils.result_simplified import Errors, Result
 
 @dataclass
 class MockDTO:
-    """Mock DTO for BaseService testing."""
+    """The type MockModel's ``from_dto`` / ``to_dto`` speak: DomainModelProtocol requires the pair."""
 
     uid: str
     title: str
@@ -105,7 +105,6 @@ class MockModel:
 class ConcreteTestService(BaseService["BackendOperations[MockModel]", MockModel]):
     """Concrete BaseService subclass for testing."""
 
-    _dto_class = MockDTO
     _model_class = MockModel
 
 
@@ -113,12 +112,9 @@ class SharedContentService(BaseService["BackendOperations[MockModel]", MockModel
     """Service for shared content (no ownership verification)."""
 
     _config = DomainConfig(
-        dto_class=MockDTO,
         model_class=MockModel,
         user_ownership_relationship=None,  # Shared content
     )
-    _dto_class = MockDTO
-    _model_class = MockModel
 
 
 # ============================================================================
@@ -259,7 +255,6 @@ class TimeQueryConfiguredService(BaseService["BackendOperations[MockModel]", Moc
     """A service whose DomainConfig names its date field and both excluded-status sets."""
 
     _config = DomainConfig(
-        dto_class=MockDTO,
         model_class=MockModel,
         date_field="due_date",
         completed_statuses=("done",),
@@ -416,12 +411,9 @@ class AudienceReadService(BaseService["BackendOperations[MockModel]", MockModel]
     """A domain that opens for its audience but searches owner-only (ADR-088 §5)."""
 
     _config = DomainConfig(
-        dto_class=MockDTO,
         model_class=MockModel,
         read_visibility=SearchVisibility.OWNER_OR_AUDIENCE,
     )
-    _dto_class = MockDTO
-    _model_class = MockModel
 
 
 class TestGetVisibleToUser:
@@ -801,12 +793,9 @@ class ConfiguredPrereqService(BaseService["BackendOperations[MockModel]", MockMo
     """Service whose _config declares prerequisite relationships."""
 
     _config = DomainConfig(
-        dto_class=MockDTO,
         model_class=MockModel,
         prerequisite_relationships=(RelationshipName.REQUIRES_KNOWLEDGE,),
     )
-    _dto_class = MockDTO
-    _model_class = MockModel
 
 
 class TestPrerequisiteConfigSync:
@@ -938,7 +927,6 @@ class TestInfrastructure:
 class _FailingValidationService(BaseService["BackendOperations[MockModel]", MockModel]):
     """Service whose validation hooks reject every create/update."""
 
-    _dto_class = MockDTO
     _model_class = MockModel
 
     def _validate_create(self, entity: MockModel) -> Result[None]:

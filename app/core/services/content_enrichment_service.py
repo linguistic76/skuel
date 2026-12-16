@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING, Any
 
 from core.constants import LLMDefaults, PromptInput
 from core.models.entity import Entity
-from core.models.entity_dto import EntityDTO
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
 from core.models.user_entry.user_entry import UserEntry
@@ -74,7 +73,6 @@ class ContentEnrichmentService(BaseService[UserEntryOperations, UserEntry]):
     # DomainConfig (January 2026)
     # =========================================================================
     _config = DomainConfig(
-        dto_class=EntityDTO,
         model_class=Entity,
         search_fields=("title", "content", "processed_content"),
         search_order_by="created_at",

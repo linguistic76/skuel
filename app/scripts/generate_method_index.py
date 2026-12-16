@@ -61,7 +61,6 @@ FACADES: tuple[type, ...] = (
 # Prose only — the mixin LIST comes from BaseService.__bases__, never from
 # these keys. A newly composed mixin renders with "N/A" until described here.
 MIXIN_DESCRIPTIONS: dict[str, str] = {
-    "ConversionHelpersMixin": "DTO ↔ Domain model conversion and result handling",
     "CrudOperationsMixin": "CRUD operations with ownership verification",
     "SearchOperationsMixin": "Text search, filtering, and graph-aware queries",
     "RelationshipOperationsMixin": "Graph relationship operations and traversal",

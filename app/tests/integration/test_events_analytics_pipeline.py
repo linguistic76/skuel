@@ -90,7 +90,7 @@ def _harness(rel_backend, event_uid: str, *, quality: int | None = 4) -> _EventI
         habit_completion_quality=quality,
         duration_minutes=45,
     )
-    rels: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    rels: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=rel_backend, config=EVENTS_CONFIG, graph_intel=None
     )
     return _EventIntelHarness(_FakeEventBackend(event), rels)

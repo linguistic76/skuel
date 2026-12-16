@@ -13,7 +13,6 @@ via ``hierarchy_query_raw``.
 
 REQUIRES (Mixin Dependencies, provided at runtime via BaseService MRO):
     - backend: B (a HierarchicalBackendOperations — CRUD + the hierarchy reads)
-    - _dto_class / _model_class: the DomainConfig's classes, copied at init
     - get: from CrudOperationsMixin
 
 Scoped to hierarchy-capable services only: its backend bound is
@@ -26,12 +25,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from core.models.protocols import DomainModelProtocol, DTOProtocol
+from core.models.protocols import DomainModelProtocol
 from core.models.type_hints import EntityUID
 from core.ports import HierarchicalBackendOperations
 from core.ports.query_types import EntityHierarchy
 from core.utils.decorators import with_error_handling
-from core.utils.result_simplified import Errors, Result
+from core.utils.result_simplified import Result
 
 
 class HierarchyReadMixin[B: HierarchicalBackendOperations, T: DomainModelProtocol]:
@@ -39,8 +38,6 @@ class HierarchyReadMixin[B: HierarchicalBackendOperations, T: DomainModelProtoco
 
     # Attributes provided by the composing class / sibling mixins at runtime.
     backend: B
-    _dto_class: type[DTOProtocol] | None
-    _model_class: type[T] | None
 
     if TYPE_CHECKING:
         # Provided at runtime by CrudOperationsMixin (via BaseService MRO). The
@@ -48,34 +45,12 @@ class HierarchyReadMixin[B: HierarchicalBackendOperations, T: DomainModelProtoco
         # would be an MRO override error).
         async def get(self, uid: str) -> Result[T]: ...
 
-    def _ensure_conversion_classes(self) -> Result[tuple[type[DTOProtocol], type[T]]]:
-        """Return the configured ``(dto_class, model_class)``, narrowed non-None.
-
-        Both are copied from the service's ``DomainConfig`` by ``BaseService.__init__``;
-        a ``None`` here is a service with no DomainConfig, surfaced as a validation
-        failure instead of an ``AttributeError`` deeper in the call.
-        """
-        dto_class = self._dto_class
-        model_class = self._model_class
-        if dto_class is None or model_class is None:
-            return Result.fail(
-                Errors.validation(
-                    message="dto_class/model_class not configured for this domain",
-                    field="configuration",
-                )
-            )
-        return Result.ok((dto_class, model_class))
-
     @with_error_handling("get_subentities", error_type="database", uid_param="parent_uid")
     async def get_subentities(self, parent_uid: str, depth: int = 1) -> Result[list[T]]:
         """Get child entities of a parent at the given depth (typed domain models).
 
         Backend: ``HierarchyOperations.get_children``.
         """
-        classes = self._ensure_conversion_classes()
-        if classes.is_error:
-            return Result.fail(classes)
-
         result = await self.backend.get_children(parent_uid, depth)
         if result.is_error:
             return Result.fail(result)
@@ -87,10 +62,6 @@ class HierarchyReadMixin[B: HierarchicalBackendOperations, T: DomainModelProtoco
 
         Backend: ``HierarchyOperations.get_parent``.
         """
-        classes = self._ensure_conversion_classes()
-        if classes.is_error:
-            return Result.fail(classes)
-
         result = await self.backend.get_parent(child_uid)
         if result.is_error:
             return Result.fail(result)
@@ -106,10 +77,6 @@ class HierarchyReadMixin[B: HierarchicalBackendOperations, T: DomainModelProtoco
         Backend: ``HierarchyOperations.get_hierarchy`` (typed models — not to be
         confused with ``RelationshipOperationsMixin.get_hierarchy``).
         """
-        classes = self._ensure_conversion_classes()
-        if classes.is_error:
-            return Result.fail(classes)
-
         current_result = await self.get(uid)
         if current_result.is_error:
             return Result.fail(current_result)

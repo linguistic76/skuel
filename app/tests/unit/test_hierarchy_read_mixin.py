@@ -1,8 +1,8 @@
 """Unit tests for HierarchyReadMixin (DRY arc #3).
 
 Exercises the shared typed-hierarchy reads through a real ``TasksCoreService`` host
-(so the mixin MRO — HierarchyReadMixin + BaseService/ConversionHelpersMixin — and the
-DomainConfig-sourced dto/model classes are all in play), with a mocked backend.
+(so the mixin MRO — HierarchyReadMixin + BaseService — and the DomainConfig-sourced
+model class are both in play), with a mocked backend.
 
 The fakes answer what the backend answers: ``get`` and the three hierarchy reads the
 domain's models.

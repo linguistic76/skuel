@@ -22,12 +22,11 @@ from datetime import date, time
 
 import pytest
 
-from core.models.curriculum_dto import CurriculumDTO
 from core.models.enums import Domain, EntityStatus, Priority
-from core.models.enums.entity_enums import EntityType
-from core.models.event.event_dto import EventDTO
-from core.models.goal.goal_dto import GoalDTO
-from core.models.task.task_dto import TaskDTO
+from core.models.event.event import Event
+from core.models.goal.goal import Goal
+from core.models.pathways.path_step import PathStep
+from core.models.task.task import Task
 from core.utils.uid_generator import UIDGenerator
 
 
@@ -43,22 +42,20 @@ class TestRichUserContextPattern:
         complete graph neighborhoods in ONE database query.
         """
         # Create prerequisite knowledge
-        prereq_dto = CurriculumDTO(
+        prereq = PathStep(
             uid=UIDGenerator.generate_random_uid("ku"),
-            entity_type=EntityType.PATH_STEP,
             title="Python Basics",
             domain=Domain.TECH,
         )
-        await services.ps.core.backend.create(prereq_dto)
+        await services.ps.core.backend.create(prereq)
 
         # Create main knowledge unit
-        ku_dto = CurriculumDTO(
+        ku = PathStep(
             uid=UIDGenerator.generate_random_uid("ku"),
-            entity_type=EntityType.PATH_STEP,
             title="Advanced Python",
             domain=Domain.TECH,
         )
-        await services.ps.core.backend.create(ku_dto)
+        await services.ps.core.backend.create(ku)
 
         # Create prerequisite relationship
         await services.ps.core.backend.driver.execute_query(
@@ -67,45 +64,48 @@ class TestRichUserContextPattern:
             MATCH (prereq:Entity {uid: $prereq_uid})
             CREATE (ku)-[:REQUIRES_KNOWLEDGE {confidence: 0.9}]->(prereq)
             """,
-            {"ku_uid": ku_dto.uid, "prereq_uid": prereq_dto.uid},
+            {"ku_uid": ku.uid, "prereq_uid": prereq.uid},
         )
 
         # Record user mastery (mastery_score must be between 0.8 and 1.0)
         await services.users.progress.record_knowledge_mastery(
-            test_user.uid, prereq_dto.uid, mastery_score=0.9
+            test_user.uid, prereq.uid, mastery_score=0.9
         )
         await services.users.progress.record_knowledge_mastery(
-            test_user.uid, ku_dto.uid, mastery_score=0.85
+            test_user.uid, ku.uid, mastery_score=0.85
         )
 
         # Create goal (with ACTIVE status to be included in active_goal_uids)
-        goal_dto = GoalDTO.create_goal(
+        goal = Goal(
+            uid=UIDGenerator.generate_random_uid("goal"),
             user_uid=test_user.uid,
             title="Master Python",
             domain=Domain.TECH,
+            status=EntityStatus.ACTIVE,
         )
-        goal_dto.status = EntityStatus.ACTIVE  # Set status after creation
-        await services.goals.core.backend.create(goal_dto)
+        await services.goals.core.backend.create(goal)
 
         # Create task (ACTIVE status for MEGA-QUERY)
-        task_dto = TaskDTO.create_task(
+        task = Task(
+            uid=UIDGenerator.generate_random_uid("task"),
             user_uid=test_user.uid,
             title="Complete Python Tutorial",
             priority=Priority.HIGH,
             due_date=date.today(),
+            status=EntityStatus.ACTIVE,
         )
-        task_dto.status = EntityStatus.ACTIVE  # Set status after creation
-        await services.tasks.core.backend.create(task_dto)
+        await services.tasks.core.backend.create(task)
 
         # Create event
-        event_dto = EventDTO.create_event(
+        event = Event(
+            uid=UIDGenerator.generate_random_uid("event"),
             user_uid=test_user.uid,
             title="Python Workshop",
             event_date=date.today(),
             start_time=time(10, 0),  # 10:00 AM
             end_time=time(12, 0),  # 12:00 PM
         )
-        await services.events.core.backend.create(event_dto)
+        await services.events.core.backend.create(event)
 
         # Add secondary labels and MEGA-QUERY relationships
         # MEGA-QUERY expects :Task, :Goal, :Event labels and OWNS rels
@@ -130,9 +130,9 @@ class TestRichUserContextPattern:
             MERGE (user)-[:OWNS]->(event)
             """,
             {
-                "task_uid": task_dto.uid,
-                "goal_uid": goal_dto.uid,
-                "event_uid": event_dto.uid,
+                "task_uid": task.uid,
+                "goal_uid": goal.uid,
+                "event_uid": event.uid,
                 "user_uid": test_user.uid,
             },
         )
@@ -146,7 +146,7 @@ class TestRichUserContextPattern:
             CREATE (task)-[:APPLIES_KNOWLEDGE {confidence: 0.85}]->(ku)
             CREATE (task)-[:CONTRIBUTES_TO_GOAL]->(goal)
             """,
-            {"task_uid": task_dto.uid, "ku_uid": ku_dto.uid, "goal_uid": goal_dto.uid},
+            {"task_uid": task.uid, "ku_uid": ku.uid, "goal_uid": goal.uid},
         )
 
         # Create event relationship
@@ -156,7 +156,7 @@ class TestRichUserContextPattern:
             MATCH (ku:Entity {uid: $ku_uid})
             CREATE (event)-[:APPLIES_KNOWLEDGE {confidence: 0.8}]->(ku)
             """,
-            {"event_uid": event_dto.uid, "ku_uid": ku_dto.uid},
+            {"event_uid": event.uid, "ku_uid": ku.uid},
         )
 
         # TEST: Get rich unified context (MEGA-QUERY - ONE database query)
@@ -216,29 +216,30 @@ class TestRichUserContextPattern:
         """
 
         # Create test data
-        ku_dto = CurriculumDTO(
+        ku = PathStep(
             uid=UIDGenerator.generate_random_uid("ku"),
-            entity_type=EntityType.PATH_STEP,
             title="Test Knowledge",
             domain=Domain.TECH,
         )
-        await services.ps.core.backend.create(ku_dto)
+        await services.ps.core.backend.create(ku)
 
-        task_dto = TaskDTO.create_task(
+        task = Task(
+            uid=UIDGenerator.generate_random_uid("task"),
             user_uid=test_user.uid,
             title="Test Task",
             priority=Priority.MEDIUM,
+            status=EntityStatus.ACTIVE,
         )
-        task_dto.status = EntityStatus.ACTIVE  # Set status after creation
-        await services.tasks.core.backend.create(task_dto)
+        await services.tasks.core.backend.create(task)
 
-        goal_dto = GoalDTO.create_goal(
+        goal = Goal(
+            uid=UIDGenerator.generate_random_uid("goal"),
             user_uid=test_user.uid,
             title="Test Goal",
             domain=Domain.TECH,
+            status=EntityStatus.ACTIVE,
         )
-        goal_dto.status = EntityStatus.ACTIVE  # Set status after creation
-        await services.goals.core.backend.create(goal_dto)
+        await services.goals.core.backend.create(goal)
 
         # Add secondary labels and relationships for MEGA-QUERY compatibility
         await services.tasks.core.backend.driver.execute_query(
@@ -256,15 +257,15 @@ class TestRichUserContextPattern:
             MERGE (user)-[:OWNS]->(goal)
             """,
             {
-                "task_uid": task_dto.uid,
-                "goal_uid": goal_dto.uid,
+                "task_uid": task.uid,
+                "goal_uid": goal.uid,
                 "user_uid": test_user.uid,
             },
         )
 
         # Record mastery
         await services.users.progress.record_knowledge_mastery(
-            test_user.uid, ku_dto.uid, mastery_score=0.8
+            test_user.uid, ku.uid, mastery_score=0.8
         )
 
         # Method 1: Multiple separate queries (OLD way - simulated)
@@ -341,29 +342,30 @@ class TestRichUserContextPattern:
         Validates task→goal alignments, knowledge→task applications, etc.
         """
         # Create cross-domain test data
-        ku_dto = CurriculumDTO(
+        ku = PathStep(
             uid=UIDGenerator.generate_random_uid("ku"),
-            entity_type=EntityType.PATH_STEP,
             title="Test Knowledge",
             domain=Domain.TECH,
         )
-        await services.ps.core.backend.create(ku_dto)
+        await services.ps.core.backend.create(ku)
 
-        goal_dto = GoalDTO.create_goal(
+        goal = Goal(
+            uid=UIDGenerator.generate_random_uid("goal"),
             user_uid=test_user.uid,
             title="Test Goal",
             domain=Domain.TECH,
+            status=EntityStatus.ACTIVE,
         )
-        goal_dto.status = EntityStatus.ACTIVE  # Set status after creation
-        await services.goals.core.backend.create(goal_dto)
+        await services.goals.core.backend.create(goal)
 
-        task_dto = TaskDTO.create_task(
+        task = Task(
+            uid=UIDGenerator.generate_random_uid("task"),
             user_uid=test_user.uid,
             title="Test Task",
             priority=Priority.MEDIUM,
+            status=EntityStatus.ACTIVE,
         )
-        task_dto.status = EntityStatus.ACTIVE  # Set status after creation
-        await services.tasks.core.backend.create(task_dto)
+        await services.tasks.core.backend.create(task)
 
         # Create cross-domain relationships
         await services.tasks.core.backend.driver.execute_query(
@@ -375,7 +377,7 @@ class TestRichUserContextPattern:
             CREATE (task)-[:CONTRIBUTES_TO_GOAL]->(goal)
             CREATE (goal)-[:REQUIRES_KNOWLEDGE]->(ku)
             """,
-            {"task_uid": task_dto.uid, "ku_uid": ku_dto.uid, "goal_uid": goal_dto.uid},
+            {"task_uid": task.uid, "ku_uid": ku.uid, "goal_uid": goal.uid},
         )
 
         # TEST: Get rich context with cross-domain insights

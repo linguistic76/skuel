@@ -67,7 +67,7 @@ class ChoicesIntelligenceService(
         self,
         backend: ChoicesOperations,
         # boundary: service-registry
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],
+        relationship_service: UnifiedRelationshipService[Any, Any],
         cross_domain_query: CrossDomainQueryService,
         graph_intel=None,
         insight_store: InsightStore | None = None,

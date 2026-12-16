@@ -16,7 +16,6 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from core.models.choice.choice import Choice
-from core.models.choice.choice_dto import ChoiceDTO
 from core.models.enums import Domain, EntityStatus, Priority
 from core.services.choices.choices_search_service import ChoicesSearchService
 from core.services.user import UserContext
@@ -50,29 +49,25 @@ def search_service(mock_backend) -> ChoicesSearchService:
 def sample_choices() -> list[Choice]:
     now = datetime.now()
     return [
-        Choice.from_dto(
-            ChoiceDTO(
-                uid="choice:1",
-                user_uid="user_demo",
-                title="Framework selection",
-                domain=Domain.TECH,
-                status=EntityStatus.DRAFT,
-                priority=Priority.HIGH.value,
-                decision_deadline=now + timedelta(days=5),
-                created_at=now,
-            )
+        Choice(
+            uid="choice:1",
+            user_uid="user_demo",
+            title="Framework selection",
+            domain=Domain.TECH,
+            status=EntityStatus.DRAFT,
+            priority=Priority.HIGH.value,
+            decision_deadline=now + timedelta(days=5),
+            created_at=now,
         ),
-        Choice.from_dto(
-            ChoiceDTO(
-                uid="choice:2",
-                user_uid="user_demo",
-                title="Gym membership",
-                domain=Domain.HEALTH,
-                status=EntityStatus.COMPLETED,
-                priority=Priority.MEDIUM.value,
-                decision_deadline=now - timedelta(days=1),
-                created_at=now,
-            )
+        Choice(
+            uid="choice:2",
+            user_uid="user_demo",
+            title="Gym membership",
+            domain=Domain.HEALTH,
+            status=EntityStatus.COMPLETED,
+            priority=Priority.MEDIUM.value,
+            decision_deadline=now - timedelta(days=1),
+            created_at=now,
         ),
     ]
 

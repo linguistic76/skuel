@@ -65,7 +65,7 @@ CELEBRATES_GOAL = RelationshipName.CELEBRATES_GOAL.value
 CONTRIBUTES_TO_GOAL = RelationshipName.CONTRIBUTES_TO_GOAL.value
 
 Mutation = Callable[[str], Awaitable[None]]
-_Service = UnifiedRelationshipService[Any, Any, Any]  # boundary: any domain's service is patched
+_Service = UnifiedRelationshipService[Any, Any]  # boundary: any domain's service is patched
 
 _EVENT_FIELDS = {"event_date": "2026-11-01", "start_time": "09:00", "end_time": "10:00"}
 

@@ -21,7 +21,7 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from core.models.pathways.learning_path_dto import LearningPathDTO
+from core.models.pathways.learning_path import LearningPath
 from core.services.lifepath.lifepath_service import LifePathService
 from core.utils.result_simplified import ErrorCategory
 from tests.helpers.seed_uids import seed_user_uid
@@ -49,7 +49,7 @@ async def vision_graph(neo4j_driver, services):
         (_LP_NO_THEME, "Gardening", "Soil and seasons."),
     ):
         created = await services.lp.core.backend.create(
-            LearningPathDTO(uid=uid, title=title, description=description)
+            LearningPath(uid=uid, title=title, description=description)
         )
         assert created.is_ok, created
 

@@ -165,10 +165,10 @@ async def test_the_faceted_search_passes_the_configs_patterns(
 def test_the_census_sees_every_builder_and_ignores_other_calls() -> None:
     source = """
 class A:
-    _config = DomainConfig(dto_class=X, model_class=Y, graph_enrichment_patterns=(p,))
+    _config = DomainConfig(model_class=Y, graph_enrichment_patterns=(p,))
 
 class B:
-    _config = create_curriculum_domain_config(X, Y, graph_enrichment_patterns=(p,))
+    _config = create_curriculum_domain_config(Y, graph_enrichment_patterns=(p,))
 
 C = dataclasses.replace(base, graph_enrichment_patterns=(p,))
 

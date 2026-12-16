@@ -342,9 +342,8 @@ class HabitsCoreService(
 
         Builds the entity with the SAME converter the generated CRUD route used when it
         converted for itself (the route now enters here), then hands it to the one
-        create primitive. The previous hand-listed ``HabitDTO(...)``
-        dropped ``priority`` and ``tags``, so the two doors persisted different habits
-        from the same request.
+        create primitive, so every request field the converter reads reaches the habit
+        whichever door the request came through.
 
         The four link lists are written here as graph edges (see ``_write_link_edges``),
         and — unlike Goals' hierarchy edge — they CANNOT be written by the entity door:

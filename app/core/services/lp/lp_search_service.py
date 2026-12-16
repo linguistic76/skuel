@@ -22,7 +22,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from core.models.pathways.learning_path import LearningPath
-from core.models.pathways.learning_path_dto import LearningPathDTO
 from core.models.type_hints import UserUID
 from core.services.base_service import BaseService
 from core.services.domain_config import create_curriculum_domain_config
@@ -69,7 +68,6 @@ class LpSearchService(BaseService["LpOperations", LearningPath]):
     # See: /docs/decisions/ADR-025-service-consolidation-patterns.md
     # Note: LP uses name instead of title, and stores main content in goal field
     _config = create_curriculum_domain_config(
-        dto_class=LearningPathDTO,
         model_class=LearningPath,
         search_fields=("title", "description"),  # LP: name→title, goal→description
         search_order_by="updated_at",

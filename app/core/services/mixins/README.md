@@ -1,9 +1,9 @@
 # BaseService Mixins
-*Last updated: 2026-12-15*
+*Last updated: 2026-12-16*
 
 ## Overview
 
-BaseService is composed from **6 focused mixins** following the Single Responsibility Principle (SRP). Each mixin provides a cohesive set of related operations. Every sample in this file runs as written.
+BaseService is composed from **5 focused mixins** following the Single Responsibility Principle (SRP). Each mixin provides a cohesive set of related operations. Every sample in this file runs as written.
 
 The class statement of `/core/services/base_service.py` (its body elided). Old-style type variables let the update type `U` carry a default:
 
@@ -15,7 +15,6 @@ from core.models.update_contracts import RawChanges, SupportsToChanges
 from core.ports import BackendOperations
 from core.services.mixins import (
     ContextOperationsMixin,
-    ConversionHelpersMixin,
     CrudOperationsMixin,
     RelationshipOperationsMixin,
     SearchOperationsMixin,
@@ -28,7 +27,6 @@ U = TypeVar("U", bound=SupportsToChanges, default=RawChanges)
 
 
 class BaseService(
-    ConversionHelpersMixin,
     CrudOperationsMixin[B, T, U],
     SearchOperationsMixin[B, T],
     RelationshipOperationsMixin[B, T],
@@ -45,7 +43,6 @@ class BaseService(
 
 ```
 Foundation Layer (No Dependencies):
-├── ConversionHelpersMixin    # the user_uid validation helper
 └── CrudOperationsMixin        # CRUD + ownership verification
         │
         ├─────────────────────────────────────┐
@@ -58,29 +55,13 @@ Service Layer (Depends on Foundation):
 └── ContextOperationsMixin     ← CrudOperationsMixin (get)
 ```
 
-**Key Insight:** ConversionHelpersMixin and CrudOperationsMixin are **foundational** - they depend on no other mixin. ContextOperationsMixin uses CrudOperationsMixin; SearchOperationsMixin, TimeQueryMixin and RelationshipOperationsMixin use neither: the backend's search and temporal reads answer the domain's models.
+**Key Insight:** CrudOperationsMixin is **foundational** - it depends on no other mixin. ContextOperationsMixin uses CrudOperationsMixin; SearchOperationsMixin, TimeQueryMixin and RelationshipOperationsMixin use neither: the backend's search and temporal reads answer the domain's models.
 
 ---
 
 ## Mixin Catalog
 
-### 1. ConversionHelpersMixin
-**Responsibility:** Validation
-
-**Dependencies:** None (foundational)
-
-**Key Methods:**
-- `_validate_required_user_uid(user_uid, operation)` - `Result.fail` when `user_uid` is missing
-
-It reads no attribute of the composing class. A backend read hands the service the model, so the mixin converts nothing.
-
-**Used By:** the Activity domains' create paths
-
-**File:** `conversion_helpers_mixin.py`
-
----
-
-### 2. CrudOperationsMixin
+### 1. CrudOperationsMixin
 **Responsibility:** Core CRUD operations + ownership-verified CRUD
 
 **Dependencies:** None (foundational)
@@ -100,13 +81,17 @@ It reads no attribute of the composing class. A backend read hands the service t
 - `update_for_user(uid, updates, user_uid)` - Update only if owned
 - `delete_for_user(uid, user_uid)` - Delete only if owned
 
+*Validation:*
+- `_validate_create(entity)`, `_validate_update(current, updates)` - hooks a domain overrides
+- `_validate_required_user_uid(user_uid, operation)` - `Result.fail` when `user_uid` is missing; the Activity domains' create paths call it
+
 **Used By:** ContextOperationsMixin, HierarchyReadMixin (outside BaseService)
 
 **File:** `crud_operations_mixin.py`
 
 ---
 
-### 3. SearchOperationsMixin
+### 2. SearchOperationsMixin
 **Responsibility:** Text search, graph search, and filtering
 
 **Dependencies:** None (the backend's search reads answer the domain's models)
@@ -133,7 +118,7 @@ It reads no attribute of the composing class. A backend read hands the service t
 
 ---
 
-### 4. RelationshipOperationsMixin
+### 3. RelationshipOperationsMixin
 **Responsibility:** Graph relationship management and prerequisite traversal
 
 **Dependencies:** None
@@ -155,7 +140,7 @@ It reads no attribute of the composing class. A backend read hands the service t
 
 ---
 
-### 5. TimeQueryMixin
+### 4. TimeQueryMixin
 **Responsibility:** Date-based queries for calendar and scheduling
 
 **Dependencies:** None (the backend's temporal reads answer the domain's models)
@@ -176,7 +161,7 @@ It reads no attribute of the composing class. A backend read hands the service t
 
 ---
 
-### 6. ContextOperationsMixin
+### 5. ContextOperationsMixin
 **Responsibility:** Content retrieval: an entity with its full body
 
 **Dependencies:** CrudOperationsMixin (`get`)
@@ -196,7 +181,7 @@ It reads no attribute of the composing class. A backend read hands the service t
 
 ### How Mixins Work Together
 
-`search()` shows the flow. `SearchOperationsMixin.search` checks the service is configured for search, asks the backend for the matching entities (`self.backend.text_search(query, self.search_fields, ...)`, the fields read from the config, the models built by the backend's mapper) and returns them.
+`search()` shows the flow. `SearchOperationsMixin.search` asks the backend for the matching entities (`self.backend.text_search(query, self.search_fields, ...)`, the fields read from the config, the models built by the backend's mapper) and returns them.
 
 **Key Insight:** Mixins access each other's methods via `self.*` - Python's MRO (Method Resolution Order) ensures the right method is called.
 
@@ -214,7 +199,6 @@ from unittest.mock import Mock
 
 from core.models.enums import EntityStatus
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.services.base_service import BaseService
 from core.services.domain_config import create_activity_domain_config
 
@@ -222,7 +206,6 @@ from core.services.domain_config import create_activity_domain_config
 # held by the facade and every sub-service (an Activity Domain's services never build
 # their own copy: tests/unit/services/test_activity_domain_config_shared.py)
 TASKS_DOMAIN_CONFIG = create_activity_domain_config(
-    dto_class=TaskDTO,
     model_class=Task,
     date_field="due_date",  # Used by TimeQueryMixin
     completed_statuses=(  # Used by TimeQueryMixin
@@ -251,18 +234,17 @@ assert service.search_fields == config.search_fields  # Reads from cls._config
 
 | Mixin | DomainConfig Fields |
 |-------|---------------------|
-| ConversionHelpersMixin | (none - each call is given the DTO and model classes) |
 | CrudOperationsMixin | (none - uses validation hooks) |
-| SearchOperationsMixin | `dto_class`, `model_class` (the copies `__init__` writes), `search_fields`, `search_order_by`, `category_field`, `graph_enrichment_patterns`, `search_visibility` (from `user_ownership_relationship`), `ownership_property` |
+| SearchOperationsMixin | `search_fields`, `search_order_by`, `category_field`, `graph_enrichment_patterns`, `search_visibility` (from `user_ownership_relationship`), `ownership_property` |
 | RelationshipOperationsMixin | `prerequisite_relationships` (the copy `__init__` writes) |
-| TimeQueryMixin | `dto_class`, `model_class` (the copies `__init__` writes), `date_field`, `completed_statuses`, `temporal_exclude_statuses`, `temporal_secondary_sort` |
+| TimeQueryMixin | `date_field`, `completed_statuses`, `temporal_exclude_statuses`, `temporal_secondary_sort` |
 | ContextOperationsMixin | (none - reads the entity field the service's `_content_field` names, `"content"`) |
 
-Every mixin but ConversionHelpersMixin also names the domain through `config_lookup_label` (the config's field, or `model_class.__name__`) in its errors and log lines, and `get_by_relationship` matches on it as the target label.
+Every mixin names the domain through `config_lookup_label` (the config's field, or `model_class.__name__`) in its errors and log lines, and `get_by_relationship` matches on it as the target label.
 
-`BaseService.__init__` copies `dto_class`, `model_class` and `prerequisite_relationships`
-onto `_dto_class`, `_model_class` and `_prerequisite_relationships`; every other field is
-read from the config itself. No class attribute stands in for a config field
+`BaseService.__init__` copies `model_class` and `prerequisite_relationships` onto
+`_model_class` and `_prerequisite_relationships`; every other field is read from the
+config itself. No class attribute stands in for a config field
 (`tests/unit/services/test_base_service_declares_no_config_twin.py`), and a `BaseService`
 method reads every field, none exempt (`tests/unit/services/test_domain_config_fields_are_read.py`).
 
@@ -279,7 +261,6 @@ is the whole configuration the mixins read:
 from unittest.mock import AsyncMock, Mock
 
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.services.base_service import BaseService
 from core.services.domain_config import DomainConfig
 from core.utils.result_simplified import Result
@@ -288,7 +269,7 @@ from core.utils.result_simplified import Result
 class SearchProbe(BaseService):
     """A minimal service: the mixins read everything from its DomainConfig."""
 
-    _config = DomainConfig(dto_class=TaskDTO, model_class=Task, search_fields=("title",))
+    _config = DomainConfig(model_class=Task, search_fields=("title",))
 
 
 async def test_search():
@@ -342,7 +323,7 @@ async def test_tasks_search_integration(clean_neo4j, production_backends):
 1. **Single Responsibility:** Each mixin should have ONE cohesive purpose
 2. **Minimal Dependencies:** Prefer depending on foundational mixins only
 3. **Document Dependencies:** Use REQUIRES/PROVIDES sections in docstring
-4. **Type Parameters:** A mixin takes the type parameters its declarations use — `[B: BackendOperations, T: DomainModelProtocol]` for one that reads `backend`, `[T: DomainModelProtocol]` for `ConversionHelpersMixin`, which reads none
+4. **Type Parameters:** A mixin takes the type parameters its declarations use — `[B: BackendOperations, T: DomainModelProtocol]` for one that reads `backend`
 5. **Configuration:** Read a field of the service's `DomainConfig` as an attribute of `self._get_config_cls()` (`DomainConfig | None`, so mypy checks the name), or through the config-resolved properties
 
 ### Template
@@ -416,15 +397,11 @@ class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
 
 ### Key Design Decisions
 
-1. **Why ConversionHelpersMixin is foundational:**
-   - A service that reads a node's property map converts it to a domain model through it
-   - Making it foundational avoids circular dependencies
-
-2. **Why CrudOperationsMixin is separate:**
+1. **Why CrudOperationsMixin is separate:**
    - Not all mixins need CRUD (e.g., RelationshipOperationsMixin)
    - CRUD is core but not universal
 
-3. **Why mixins use `self.*` instead of explicit composition:**
+2. **Why mixins use `self.*` instead of explicit composition:**
    - Python MRO handles method resolution automatically
    - Cleaner syntax: `self.get()` vs `self.crud.get()`
    - Type inference works better with inheritance
@@ -444,8 +421,8 @@ class MyFeatureMixin[B: BackendOperations, T: DomainModelProtocol]:
 
 ## Summary
 
-**6 Mixins**, each a focused set of methods for one concern:
-- Foundation: Conversion + CRUD
+**5 Mixins**, each a focused set of methods for one concern:
+- Foundation: CRUD
 - Search: Text + Graph + Filtering
 - Relationships: Graph operations + Prerequisites
 - Time: Calendar queries

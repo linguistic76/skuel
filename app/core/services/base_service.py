@@ -57,13 +57,11 @@ CROSS-CUTTING INFRASTRUCTURE
 MIXIN COMPOSITION — METHOD INDEX
 ---------------------------------
 
-ConversionHelpersMixin:
-    (no public async methods — provides sync conversion helpers)
-
 CrudOperationsMixin:
     create, get, update, delete, list,
     verify_ownership, get_for_user, update_for_user, delete_for_user
     Hooks: _validate_create, _validate_update (sync, pre-op)
+           _validate_required_user_uid (sync, the owner check a create door calls)
            _post_create, _post_update, _post_delete (async, post-op)
 
 SearchOperationsMixin:
@@ -113,14 +111,13 @@ from typing import TYPE_CHECKING, ClassVar, Generic, TypeVar, cast
 
 # Import protocols for type constraints and runtime validation
 from core.models.enums import SearchVisibility
-from core.models.protocols import DomainModelProtocol, DTOProtocol
+from core.models.protocols import DomainModelProtocol
 from core.models.type_hints import EntityUID, UserUID
 from core.models.update_contracts import RawChanges, SupportsToChanges
 from core.ports import BackendOperations
 from core.services.domain_config import DomainConfig
 from core.services.mixins import (
     ContextOperationsMixin,
-    ConversionHelpersMixin,
     CrudOperationsMixin,
     RelationshipOperationsMixin,
     SearchOperationsMixin,
@@ -145,7 +142,6 @@ U = TypeVar("U", bound=SupportsToChanges, default=RawChanges)
 
 
 class BaseService(
-    ConversionHelpersMixin,
     CrudOperationsMixin[B, T, U],
     SearchOperationsMixin[B, T],
     RelationshipOperationsMixin[B, T],
@@ -162,8 +158,8 @@ class BaseService(
         U: Update type (a SupportsToChanges; RawChanges unless the subclass names
            one, as each Activity facade names its frozen *UpdateIntent)
 
-    Its mixins, one concern each: conversion helpers, CRUD (with the validation
-    hooks), search, relationships, time queries, content retrieval.
+    Its mixins, one concern each: CRUD (with the validation hooks), search,
+    relationships, time queries, content retrieval.
     """
 
     # Explicit type annotation for MyPy type inference through inheritance
@@ -199,14 +195,13 @@ class BaseService(
         self.service_name = service_name or self._service_name or self.__class__.__name__
         self.logger = get_logger(f"skuel.services.{self.service_name}")
 
-        # Sync DomainConfig values onto the instance so mixins that read
-        # self._dto_class / self._model_class / self._prerequisite_relationships
-        # see the configured values. Without this, a configured service would fall
+        # Sync DomainConfig values onto the instance so what reads
+        # self._model_class / self._prerequisite_relationships
+        # sees the configured values. Without this, a configured service would fall
         # through to the class-level defaults at runtime, and prerequisite traversal
         # would silently no-op on the empty default.
         config = self._get_config_cls()
         if config is not None:
-            self._dto_class = config.dto_class
             self._model_class = self._configured_model_class(config)
             if config.prerequisite_relationships:
                 self._prerequisite_relationships = config.prerequisite_relationships
@@ -292,17 +287,6 @@ class BaseService(
     # ========================================================================
     # CONFIGURATION PROPERTY WRAPPERS
     # ========================================================================
-
-    @cached_property
-    def dto_class(self) -> type[DTOProtocol] | None:
-        """
-        Get the DTO class from DomainConfig.
-
-        Returns:
-            DTO class, or None when the service has no DomainConfig
-        """
-        config = self._get_config_cls()
-        return config.dto_class if config is not None else None
 
     @cached_property
     def model_class(self) -> type[T] | None:
@@ -450,15 +434,12 @@ class BaseService(
     # DOMAIN-SPECIFIC CONFIGURATION
     # ========================================================================
     # A service is configured by its DomainConfig (``_config``): every setting lives
-    # there. ``__init__`` copies its ``dto_class``, ``model_class`` and
-    # ``prerequisite_relationships`` onto the three instance attributes below, which
-    # the mixins read; every other setting is read from the config itself.
+    # there. ``__init__`` copies its ``model_class`` and ``prerequisite_relationships``
+    # onto the two instance attributes below; every other setting is read from the
+    # config itself.
 
     # The service's DomainConfig
     _config: ClassVar[DomainConfig | None] = None
-
-    # The config's DTO class, copied by __init__
-    _dto_class: type[DTOProtocol] | None = None
 
     # The config's model class, copied by __init__
     _model_class: type[T] | None = None

@@ -140,7 +140,7 @@ def __init__(
     self,
     backend: B,
     graph_intel: GraphIntelligenceService | None = None,
-    relationship_service: UnifiedRelationshipService[Any, Any, Any] | None = None,  # boundary: service-registry
+    relationship_service: UnifiedRelationshipService[Any, Any] | None = None,  # boundary: service-registry
     event_bus: Any | None = None,  # boundary: EventBusOperations
     insight_store: Any | None = None,  # boundary: InsightStore
 ) -> None: ...
@@ -171,7 +171,7 @@ class HabitsIntelligenceService(
         self,
         backend: HabitsOperations,
         # boundary: service-registry
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],
+        relationship_service: UnifiedRelationshipService[Any, Any],
         cross_domain_query: CrossDomainQueryService,
         graph_intel: GraphIntelligenceService | None = None,
         insight_store: InsightStore | None = None,
@@ -229,7 +229,7 @@ class _AnalyticsMixin(BaseRelationshipAnalyticsService[GoalsOperations, Goal]):
 ```
 
 Its constructor takes `relationship_service` with no default and a type that admits no `None`,
-and it declares `relationships: UnifiedRelationshipService[Any, Any, Any]`, so MyPy refuses a
+and it declares `relationships: UnifiedRelationshipService[Any, Any]`, so MyPy refuses a
 typed caller that leaves the service out or passes `None` and checks every read against the
 service itself: no read asserts the attribute and no read guards it. Nothing refuses at runtime
 — an untyped caller's `None` meets an `AttributeError` at the first read; every app writer is

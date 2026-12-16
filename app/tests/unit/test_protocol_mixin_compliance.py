@@ -2,7 +2,7 @@
 Protocol-Mixin Compliance Test Suite
 ======================================
 
-Automated verification that all 6 mixins satisfy their corresponding protocols.
+Automated verification that all 5 mixins satisfy their corresponding protocols.
 
 This test suite ensures that:
 1. Each mixin has all methods defined in its protocol
@@ -22,7 +22,6 @@ import pytest
 
 from core.ports.base_service_interface import (
     ContextOperations,
-    ConversionOperations,
     CrudOperations,
     RelationshipOperations,
     SearchOperations,
@@ -30,7 +29,6 @@ from core.ports.base_service_interface import (
 )
 from core.services.mixins import (
     ContextOperationsMixin,
-    ConversionHelpersMixin,
     CrudOperationsMixin,
     RelationshipOperationsMixin,
     SearchOperationsMixin,
@@ -42,7 +40,6 @@ from core.services.mixins import (
 # ============================================================================
 
 MIXIN_PROTOCOL_PAIRS = [
-    ("Conversion", ConversionHelpersMixin, ConversionOperations, "conversion_helpers_mixin.py"),
     ("CRUD", CrudOperationsMixin, CrudOperations, "crud_operations_mixin.py"),
     ("Search", SearchOperationsMixin, SearchOperations, "search_operations_mixin.py"),
     (
@@ -189,10 +186,10 @@ def test_mixin_has_type_checking_verification_block(name, mixin, protocol, filen
 # ============================================================================
 
 
-def test_all_six_mixins_are_tested():
-    """Ensure all 6 BaseService mixins have test coverage."""
-    assert len(MIXIN_PROTOCOL_PAIRS) == 6, (
-        "BaseService is composed of 6 mixins. "
+def test_all_five_mixins_are_tested():
+    """Ensure all 5 BaseService mixins have test coverage."""
+    assert len(MIXIN_PROTOCOL_PAIRS) == 5, (
+        "BaseService is composed of 5 mixins. "
         f"Found {len(MIXIN_PROTOCOL_PAIRS)} mixin-protocol pairs in test data. "
         "Update MIXIN_PROTOCOL_PAIRS if mixins were added/removed."
     )
@@ -286,23 +283,21 @@ class TestProtocolComplianceExamples:
         """
         Demonstrate Python's Protocol uses structural subtyping.
 
-        ConversionHelpersMixin does NOT inherit from ConversionOperations,
+        CrudOperationsMixin does NOT inherit from CrudOperations,
         but it satisfies the protocol structurally (duck typing for types).
         """
         # Verify mixin doesn't inherit from protocol
-        assert ConversionOperations not in ConversionHelpersMixin.__bases__, (
-            "ConversionHelpersMixin should NOT inherit from ConversionOperations - "
+        assert CrudOperations not in CrudOperationsMixin.__bases__, (
+            "CrudOperationsMixin should NOT inherit from CrudOperations - "
             "it satisfies it structurally via Protocol!"
         )
 
-        # But it still has all the protocol methods
-        protocol_methods = [
-            "_validate_required_user_uid",
-        ]
+        # But it still has the protocol's methods
+        protocol_methods = ["get", "create", "update", "delete"]
 
         for method_name in protocol_methods:
-            assert hasattr(ConversionHelpersMixin, method_name), (
-                f"ConversionHelpersMixin missing {method_name}"
+            assert method_name in vars(CrudOperationsMixin), (
+                f"CrudOperationsMixin missing {method_name}"
             )
 
     def test_example_mypy_verification(self):
@@ -313,22 +308,20 @@ class TestProtocolComplianceExamples:
 
         ```python
         if TYPE_CHECKING:
-            from core.ports.base_service_interface import (
-                ConversionOperations,
-            )
+            from core.ports.base_service_interface import CrudOperations
 
-            _protocol_check: type[ConversionOperations] = ConversionHelpersMixin
+            _protocol_check: type[CrudOperations[Any]] = CrudOperationsMixin
         ```
 
         How it works:
         1. TYPE_CHECKING is only True during static analysis (MyPy), never at runtime
-        2. MyPy tries to assign ConversionHelpersMixin to type[ConversionOperations]
+        2. MyPy tries to assign CrudOperationsMixin to type[CrudOperations[Any]]
         3. This only succeeds if the mixin structurally satisfies the protocol
         4. If signatures don't match, MyPy raises a type error
         5. Zero runtime cost - code is never executed
 
         To verify manually:
-            uv run mypy core/services/mixins/conversion_helpers_mixin.py
+            uv run mypy core/services/mixins/crud_operations_mixin.py
         """
         # This test just documents the behavior
         pass
@@ -337,11 +330,11 @@ class TestProtocolComplianceExamples:
         """
         Example of what happens when signatures diverge.
 
-        If ConversionHelpersMixin._validate_required_user_uid signature was:
-            def _validate_required_user_uid(self, uid: str, operation: str) -> Result[None]:
+        If CrudOperationsMixin.get signature was:
+            async def get(self, entity_uid: str) -> Result[T]:
 
-        But ConversionOperations._validate_required_user_uid signature is:
-            def _validate_required_user_uid(self, user_uid: UserUID | None, operation: str) -> ...:
+        But CrudOperations.get signature is:
+            async def get(self, uid: str) -> Result[T]:
 
         Then:
         1. This test would fail (parameter names don't match)
@@ -351,8 +344,8 @@ class TestProtocolComplianceExamples:
         This prevents the codebase from having mismatched signatures!
         """
         # Verify current signatures match
-        mixin_sig = inspect.signature(ConversionHelpersMixin._validate_required_user_uid)
-        protocol_sig = inspect.signature(ConversionOperations._validate_required_user_uid)
+        mixin_sig = inspect.signature(CrudOperationsMixin.get)
+        protocol_sig = inspect.signature(CrudOperations.get)
 
         mixin_params = list(mixin_sig.parameters.keys())
         protocol_params = list(protocol_sig.parameters.keys())
@@ -379,7 +372,7 @@ def test_protocol_compliance_summary():
     Test suite summary and usage guide.
 
     What this test suite verifies:
-    1. Each of the six mixins implements all its protocol's methods ✓
+    1. Each of the five mixins implements all its protocol's methods ✓
     2. Method signatures match between mixin and protocol ✓
     3. TYPE_CHECKING blocks exist for MyPy verification ✓
     4. All expected files exist ✓

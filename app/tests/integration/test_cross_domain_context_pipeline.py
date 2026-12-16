@@ -131,7 +131,7 @@ async def test_depth2_does_not_self_include_on_reciprocal_cycle(
     async with neo4j_driver.session() as s:
         await _seed_reciprocal_pair(s)
 
-    prin_rel: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    prin_rel: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=rel_backend, config=PRINCIPLES_CONFIG, graph_intel=None
     )
     # depth=2 is the production default for the principles dashboard.
@@ -164,7 +164,7 @@ async def test_habit_incoming_buckets_populate(neo4j_driver, rel_backend, clean_
     async with neo4j_driver.session() as s:
         await _seed_reciprocal_pair(s)
 
-    habit_rel: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    habit_rel: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=rel_backend, config=HABITS_CONFIG, graph_intel=None
     )
     res = await habit_rel.get_cross_domain_context(R_HABIT, depth=2, min_confidence=0.7)
@@ -193,7 +193,7 @@ async def test_goal_buckets_split_its_supporters_by_kind(neo4j_driver, rel_backe
     async with neo4j_driver.session() as s:
         await _seed_reciprocal_pair(s)
 
-    goal_rel: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    goal_rel: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=rel_backend, config=GOALS_CONFIG, graph_intel=None
     )
     res = await goal_rel.get_cross_domain_context(R_GOAL, depth=2, min_confidence=0.7)
@@ -254,7 +254,7 @@ async def test_incoming_buckets_route_by_specific_label(neo4j_driver, rel_backen
                 h=S_HABIT,
             )
 
-    habit_rel: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    habit_rel: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=rel_backend, config=HABITS_CONFIG, graph_intel=None
     )
     res = await habit_rel.get_cross_domain_context(S_HABIT, depth=2, min_confidence=0.7)
@@ -319,7 +319,7 @@ async def test_depth_surfaces_transitive_node_correctly_attributed(
                 b=b,
             )
 
-    habit_rel: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    habit_rel: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=rel_backend, config=HABITS_CONFIG, graph_intel=None
     )
 
@@ -419,7 +419,7 @@ async def _seed_choice_graph(neo4j_driver) -> None:
 
 def _harness(neo4j_driver, rel_backend, choice_uid: str) -> _ChoiceIntelHarness:
     choice = Choice(uid=choice_uid, title="Decide", user_uid=OWNER)
-    rels: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    rels: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=rel_backend, config=CHOICES_CONFIG, graph_intel=None
     )
     return _ChoiceIntelHarness(_FakeChoiceBackend(choice), rels)

@@ -41,8 +41,8 @@ class _EnrichmentMixin:
     # Populated by HabitsService.__init__
     intelligence: HabitsIntelligenceService
     # boundary: service-registry — the facade holds the relationship service the
-    # factory builds as UnifiedRelationshipService[Any, Any, Any].
-    relationships: UnifiedRelationshipService[Any, Any, Any]
+    # factory builds as UnifiedRelationshipService[Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any]
 
     # ========================================================================
     # ANALYTICS - Delegates to HabitsIntelligenceService

@@ -60,7 +60,7 @@ class EventsIntelligenceService(
         self,
         backend: EventsOperations,
         graph_intel=None,
-        relationship_service: UnifiedRelationshipService[Any, Any, Any] | None = None,
+        relationship_service: UnifiedRelationshipService[Any, Any] | None = None,
         cross_domain_query: CrossDomainQueryService | None = None,
         insight_store: Any | None = None,
     ) -> None:

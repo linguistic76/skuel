@@ -1,15 +1,15 @@
 ---
 title: "DTO Tier Retirement — Plan & Ledger"
 updated: 2026-12-16
-status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models) and 4 (the rich context holds models) done, and the scalar-kind check after stage 4; stage 5 (builders build models) in #1842; one fresh context per stage"
+status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models), 4 (the rich context holds models) and 5 (builders build models) done, and the scalar-kind check after stage 4; stage 6 split in two, 6a (production stops naming the tier) in #PR6A and 6b (delete the tier) open; one fresh context per stage"
 registered: 2026-12-15
 ruled: 2026-12-15
 ---
 
 # DTO Tier Retirement — Plan & Ledger
 
-**Status:** ACTIVE — ruled by Mike 2026-12-15. Ten stages, one pull request each, each in a
-**fresh context**. The **Status** column of [§ The stages](#the-stages) is the progress ledger.
+**Status:** ACTIVE — ruled by Mike 2026-12-15. Ten stages, one pull request each except stage 6,
+which is two (6a and 6b), each in a **fresh context**. The **Status** column of [§ The stages](#the-stages) is the progress ledger.
 **Decision record:** [ADR-092 — One Model, One Reader](../decisions/ADR-092-one-model-one-reader.md),
 which supersedes ADR-035.
 **Measured on:** `main` at `83c5ed722`, 2026-12-15. Every number here was measured once. Re-measure
@@ -60,8 +60,9 @@ it in.
 | 3 | **The domain reads return models.** Eleven domain reads, `get_events_on_date`, the three ActivityReport reads, the two sharing reads, and both `get_cited_resources` reads (the PathStep backend's, with its consumers Askesis and `PsService.get_cited_resources`, and the Ku backend's twin), on one typed row. The mixin's `_to_domain_models` and the list converter are deleted. `search_entry_content` is registered in `PLANNED_METHODS` | 11 conversions, 5 direct `from_dict` sites, 2 converter functions | yes, same kind; two reads narrowed, and one unreadable Resource now leaves the citations out ([§ Stage 3's census](#stage-3s-census)) | 6 adapter files, 13 service files, 7 port files, the orchestrator, a route file and 3 UI files | ✅ #1839 |
 | 4 | **The rich context holds models.** `UserContextQueryExecutor` reads every item of the nine `entities_rich` kinds (the six activities, `learning_paths`, `path_steps`, and the `ku` window's Kus through the knowledge rows) as its model; a node the mapper refuses is in no list and is named in `UserContext.unread_rich_nodes`. Readers move from `entity["x"]` to `entity.x`. The Askesis step read (`askesis/context_retriever.py`, a `PathStepDTO.from_dict` over the step's rich-context map) moves with them. The `ku` list holds only Kus the knowledge statement read (see Constraints) | the last conversion, the last direct `from_dict` in `core/`, `dto_converters.py` | readers see enums and dates, not strings; five model defaults and the unread nodes ([§ Stage 4's census](#stage-4s-census)) | 31 source files, 42 test files | ✅ #1840 |
 | 5 | **Builders build models.** The two generators and three `create_event` sites build `Task` / `Event`; the six orchestration handlers answer models | 19 DTO constructions, 3 `to_dto()`, 7 `from_dto` (the one stage 1 left at the DTO-fed site among them), 32 writes onto a built DTO | response JSON for six routes with no UI caller: each item gains three keys; nothing the generators produce changes ([§ Stage 5's census](#stage-5s-census)) | 9 source files, 7 test files | ✅ #1842 |
-| 6 | **Delete the tier.** 25 entity DTOs and 3 bases, `from_dto` / `to_dto`, the `TaskDTO.from_dict` in `scripts/demos/bidirectional_relationships_demo.py`, the conversion in the names `ConversionHelpersMixin` and `ConversionOperations` (their conversion methods went in stages 2 and 3; what is left is the `user_uid` check), `dto_class` everywhere, `DTOProtocol`, the entity half of `dto_helpers.py`, the tier's six test files | about 4,000 lines | none | wide, mechanical | open |
-| 7 | **The non-entity DTOs.** Ten classes, each by [ruling 6](#ruling-6-the-non-entity-dtos) | 10 small classes | none expected | small | open |
+| 6a | **Production stops naming the tier.** `dto_class` leaves `DomainConfig` and its two factories, the 16 relationship configs, and every service, mixin and infrastructure helper that carried it, with `get_user_items_in_range_base`'s two unread class parameters. `ConversionHelpersMixin` and `ConversionOperations` go; the `user_uid` check they held moves, unchanged, into `CrudOperationsMixin`. The refusals that outlived their conversions go: `_ensure_configured_for_search`, `_ensure_conversion_classes` and `TimeQueryMixin`'s four. `DTOProtocol`, `DomainModelClassProtocol` and the `KnowledgeUnitDTO` alias go. The demo builds a `Task`, and every test fixture outside the tier's own tests that built a model through its DTO builds the model | the tier's names in 34 production files and 4 model files, and in 32 of the 65 test files that named it ([§ Stage 6's census](#stage-6s-census)) | none for a door or a page: each of the 46 `BaseService` subclasses has a model class, so no refusal that went could refuse one. The staged `PsGraphService.get_prerequisite_chain` answers its chain, where it answered a database error for any chain with a step in it | 84 source files, 58 test files, 12 docs; about 1,390 lines out, 640 in | #PR6A |
+| 6b | **Delete the tier.** The 28 entity DTO modules, `from_dto` / `to_dto` on every model, the protocols' DTO members, the entity half of `dto_helpers.py`, `GroupDTO`, the orphaned `UserProgress` and `Transcription` pairs, and the tier's tests, each rule they hold moved to its holder first ([§ What 6b deletes, and where each rule goes](#what-6b-deletes-and-where-each-rule-goes)) | 3,544 lines of DTO modules, plus the model methods, helpers and tests | none | wide, mechanical | open |
+| 7 | **The non-entity DTOs.** Nine classes, each by [ruling 6](#ruling-6-the-non-entity-dtos) (the tenth, `GroupDTO`, goes in 6b) | 9 small classes | none expected | small | open |
 | 8 | **The row reads.** Every other backend read that hands `core/` a node's property map hands it the model instead, inside a typed row where the read also carries a score or graph context ([appendix A5](#a5-candidate-row-reads-stage-8); ruling 3). Starts with its own census; each read gets one of three outcomes: the model built in the adapter, a typed row of only the fields the service uses, or deletion | about 22 reads of entity nodes, to be censused at the stage's start | yes, same kind | not measured; splits if the census shows few are simple projections | open |
 | 9 | **The record.** Delete `three_tier_type_system.md` after rehoming what is still true; rewrite the Type System section of `CLAUDE.md`; sweep the 53 citing files and the `pydantic` and `python` skills | the doc | none | docs, comments | open |
 
@@ -114,6 +115,152 @@ stored JSON text. A read that moves keeps that, with a test that reads a stored 
 The rich context already carries full property maps, vectors included: the MEGA-QUERY returns
 `properties(task)` and its five siblings. Stage 4 adds no weight.
 
+### What 6b deletes, and where each rule goes
+
+After 6a no code outside `core/models` names an entity DTO, `dto_class`, `DTOProtocol` or the
+conversion mixin, and no production code calls an entity's `from_dto` or `to_dto`. 6b deletes
+what is left, in one pull request, and moves each rule the DTO path held to the holder named
+below in the same diff. Re-run 6a's census first ([§ Stage 6's census](#stage-6s-census)); its
+TESTS list is the test worklist below. Every name and count here was measured at 6a's head.
+
+**Production code to delete.**
+
+- **The DTO modules:** the 28 entity DTO modules, 3,544 lines. They are
+  `core/models/entity_dto.py`, `core/models/user_owned_dto.py`, `core/models/curriculum_dto.py`,
+  and every `*_dto.py` under `core/models/` except the four stage 7 owns
+  (`askesis/askesis_dto.py`, `habit/completion_dto.py`, `principle/reflection_dto.py`,
+  `user/user_dto.py`).
+- **The model side:**
+  - on `Entity` (`core/models/entity.py`): `from_dto`, `_from_dto`, `to_dto`, and `_ABSENT`,
+    the sentinel `_from_dto` reads with;
+  - the `from_dto` / `to_dto` pair on `Curriculum` and on each of the 25 leaves;
+  - each model module's import of its DTO (27 modules), and `entity.py`'s and
+    `entity_type_declaration.py`'s;
+  - the package `__init__`s that re-export a DTO: `core/models/templates`, `forms`,
+    `user_entry`, `interaction`.
+- **The protocols, in `core/models/protocols/`:** `DomainModelProtocol`'s `from_dto` / `to_dto`
+  members; the whole of `conversion_protocols.py` (`DTOConvertible` and `DomainModelConvertible`,
+  which nothing uses); and their re-exports in `protocols/__init__.py`.
+- **The DTO half of `core/models/entity_type_declaration.py`:** the rule
+  `EntityDTO.__init_subclass__` applies.
+- **The entity half of `core/models/dto_helpers.py`:** each function, and each
+  `dto_from_dict` / `dto_to_dict` parameter, that only the entity DTOs reach. Census them against
+  the users that stay. On the day those were:
+  - `habit/completion_dto.py` and `principle/reflection_dto.py`: `dto_from_dict`, `dto_to_dict`;
+  - `user/user_dto.py`: `dto_to_dict`, `ensure_dict_fields`, `parse_datetime_fields`;
+  - `lifepath/lifepath_core_service.py`: `parse_datetime_field`;
+  - `askesis.py`, `completion.py`, `reflection.py`: `domain_to_dto`;
+  - `test_mapper_refuses_unreadable_values.py` and `test_search_visibility_scoping.py`:
+    `parse_enum_field`.
+
+  Whatever only the entity DTOs reach goes in 6b; the rest goes in stage 7.
+- **Two offset helpers:** `offset_to_jsonable` and `jsonable_to_offset`
+  (`core/models/templates/offset_helpers.py`).
+  - Only the template DTOs use them, and one test, `test_activity_template_vault_door.py`, which
+    reads a stored offset with `jsonable_to_offset`; read it through the mapper.
+  - `authored_offset_to_jsonable` stays: the vault door uses it.
+  - Its docstring and the preparer's `canonicalize_template_offsets` describe the vault-door
+    offset as the same three-key shape "the DTO write path" stores. The preparer's also names a
+    JSON API template door. Neither path exists. Correct both to the shape the mapper stores.
+- **GroupDTO:** `GroupDTO`, `Group.from_dto` / `to_dto`, and the converter functions
+  `group_pure_to_dto` and `group_dto_to_pure`. By [ruling 6](#ruling-6-the-non-entity-dtos) it
+  goes with `dto_class`, which 6a removed.
+- **Two pairs left without a caller:** `UserProgress.from_dto` / `to_dto` and
+  `Transcription.from_dto` / `to_dto`. They exist to satisfy `DomainModelProtocol` and nothing
+  calls them.
+- **Three RENAMED values in `scripts/health/stale_names.py`** that point at a DTO:
+  `JournalSubmissionDTO` and `JournalReportDTO` point at `UserEntryDTO`, and the `ku` import entry
+  points at `KuDTO`. Adding the deleted DTO names to DELETED is stage 9's work
+  ([§ For stage 9](#for-stage-9-what-must-find-a-home-before-the-three-tier-doc-is-deleted)).
+- **Comments that describe the tier as live:**
+  - `neo4j_mapper.py`: "an instance of another class (a DTO)";
+  - `universal_backend.py`: "`DomainModelProtocol` (uid, created_at, to_dto, from_dto)";
+  - `user_backend.py`'s module docstring, and the comment that repeats it in
+    `services_bootstrap/_backends.py`;
+  - `crud_queries.py`: "DTOs use `list[str]`";
+  - `timestamp_helpers.py` and `type_converters.py`, which name DTO parsing;
+  - the `_bound_entity_type` docstring in `detect_bloat.py`;
+  - the comments in `entity.py`.
+- **Two test doubles that exist only to satisfy the protocol's pair:** `MockDTO`, and
+  `MockModel`'s `from_dto` / `to_dto`, in `tests/unit/test_base_service.py`.
+
+**Left in place on purpose.**
+
+- `Entity.__post_init__`'s fallback for `visibility=None`. Its comment justifies it only by
+  "dict/DTO", and only a model built by hand reaches it. 6b decides whether it goes.
+- `status_transitions._as_int`, which is stage 8's
+  ([appendix A5](#a5-candidate-row-reads-stage-8)).
+
+**The rules the DTO path held, and where each lives after 6b.** Each holder was probed at 6a's
+head.
+
+| Rule | Its holder after 6b | Its test after 6b |
+|---|---|---|
+| A user-owned entity has an owner (`_from_dto` refused a DTO with no `user_uid`) | the mapper: `UserOwnedEntity.user_uid` is required, and each of the 13 user-owned types refuses an absent or null `user_uid` with `UnreadableStoredValueError` | `test_mapper_refuses_unreadable_values.py` holds required fields in general, and one owner case: a Task with no `user_uid` (`no-owner`). **Add** one mapper test over the 13 types, absent and null |
+| An absent or null `status` reads as the type's default (Task `draft`, Event `scheduled`, Habit `active`, Ku `completed`, …) | the mapper | held for all 25 types only by `test_dto_status_default.py::test_the_mapper_and_the_dto_path_read_one_status`. **Move** it to a mapper test over the 25 types, absent and null; the DTO half of the file dies |
+| Stored list text reads as its items: a JSON list as its items, a lone JSON object as one item, `""` and null as none. Text that is not JSON is refused | the mapper (`_sequence_items`) | held only through `ensure_list_field` (two tests in `test_declared_types.py`). **Add** the lone-object, `""` and not-JSON cases as mapper reads |
+| A record field reads as its records, and an item that is not one is refused | the mapper | the mapper path of `test_nested_values_round_trip.py` (every record field, 25 types) and `test_declared_types.py`. `test_from_dto_refuses_a_value_no_record_can_be_read_from` dies. The mapper also refuses its value, `milestones=["[", "{"]`, with "an item is a str, not a Milestone"; add that case to a mapper test if none holds it |
+| A list becomes a tuple | nobody: only `_from_dto` did it | none. A model built directly takes the value it is given, and 6a's fixtures pass tuples |
+| A leaf refuses another type's `entity_type` | the model | `TestFrozenTier::test_leaf_model_refuses_everything_but_its_own_member`; `TestDTOTier` dies |
+| Dates, instants and enums parse from their stored form, and driver temporals convert | the mapper | `test_mapper_refuses_unreadable_values.py`, `test_persistence_instant_readers.py`, `test_rich_context_reader.py` (DriverDate, DriverTime, DriverDateTime), `test_declared_types.py`, and the integration door file below |
+| `publication_state` reads as its enum on PathStep, LearningPath, Exercise and Ku; an absent one reads `published` | the mapper | held only through the DTO (`test_search_visibility_scoping.py::test_publication_state_survives_the_dto_round_trip`). **Move** it to a mapper read of the four types |
+| These fields reach the model: a turn-in's `turn_in_revision`, a principle's `why_important`, a choice's `decision_context`, an event's and a choice's `completed_at`, and a Ku's `nous_subtopic` and `complexity` | the mapper | each file's DTO cases die. **Move** each case that has no mapper twin to a `from_neo4j_node` read: `test_turn_in_label.py`, `test_promoted_activity_columns.py`, `test_completion_fields.py`, `test_nous_subtopic.py`. `test_ku_complexity.py` holds both paths; its DTO half dies |
+| The embedding fields are left out of a DTO | nobody: the model declares them and the mapper reads them | `test_dto_from_dict_embedding_filter.py` dies |
+| The `create_*` factories' defaults (a uid, PRIVATE, the status) | nobody calls the factories in production; the model's own defaults | `test_model_clarity_invariants.py::test_visibility_defaults_are_real_typed_field_defaults`; `test_uid_generator.py`'s `task_dto_with_a_title` case dies |
+
+**The test files, each with its fate.** 6a's census lists 33 files that still name an entity
+DTO class or `dto_class`. Five more test the tier without naming one:
+`test_dtos_have_no_update_path.py`, `test_dto_date_write_normalization.py`,
+`test_dto_path_driver_temporals.py`, `test_nested_values_round_trip.py` and `test_base_service.py`.
+
+- **Delete:**
+  - `test_dtos_have_no_update_path.py` (the `stale_names` DELETED list already names
+    `update_from`);
+  - `test_dto_from_dict_embedding_filter.py`.
+- **Move the rule, then delete the rest:** `test_dto_status_default.py` (the status rule above).
+- **Rename and keep:**
+  - `test_dto_date_write_normalization.py`: keep `TestDerivedDateFields` and
+    `TestUpdateIntentDateNormalization`, which are update-intent rules, under a name such as
+    `test_update_intent_date_fields.py`. Its other classes (`TestConvertDatesToIso`,
+    `_DateOnlyDTO`, `TestDtoToDictDateNormalization`) test `convert_dates_to_iso` and
+    `dto_to_dict`, and go or stay with those helpers (above).
+  - `tests/integration/routes/test_dto_path_driver_temporals.py`: keep its three door tests,
+    which are live mapper and JSON-boundary rules, under a new name. Its docstring wrongly says
+    the reads go through the DTO.
+- **Trim:** `test_dto_driver_temporals.py` loses the Event parity and serialization tests and
+  the `parse_time_field` cases. Until stage 7 it keeps the `parse_date_field`,
+  `parse_datetime_field` and `ensure_dict_field` cases, and the census over the DTOs that remain.
+- **Drop the DTO cases, keep the rest:**
+  - `test_entity_type_integrity.py`: `TestDTOTier` goes, `TestFrozenTier` stays;
+  - `test_model_clarity_invariants.py`: the DTO equality and registration cases;
+  - `test_nested_values_round_trip.py`: four of its five paths go, the mapper path stays;
+  - `test_converters_leave_inputs_alone.py`: the class-map and `from_dto` cases, and the entity
+    DTOs in its `from_dict` census (the non-entity DTOs stay in it until stage 7);
+  - `test_entity_owns_nested_data.py`: the export cases;
+  - `test_enum_named_fields.py`: the DTO classes in its census;
+  - `test_declared_types.py`: one test;
+  - `test_curriculum_ku_hierarchy.py`: the DTO round-trip class, and the DTO halves of its two
+    "unauthored" tests;
+  - after its rule moves: `test_search_visibility_scoping.py`, `test_turn_in_label.py`,
+    `test_promoted_activity_columns.py`, `test_completion_fields.py`, `test_nous_subtopic.py`,
+    `test_ku_complexity.py`;
+  - `test_entity_type_status_coverage.py`: its `ActivityReportDTO` case;
+  - `test_habit_keystone_is_identity.py` (`total_attempts`) and `test_principle_dormant.py`
+    (`is_active`): each asserts that a field is on no DTO; the model half stays;
+  - `test_uid_generator.py`: `task_dto_with_a_title`;
+  - `test_activity_template_ingestion.py`: the DTO half of its offset parity test;
+  - `test_base_service.py`: `MockDTO`, and `MockModel`'s pair.
+- **Mostly the tier.** Read each, keep what tests the model, delete what tests the DTO:
+  - `test_ku_three_tier.py`;
+  - the six `tests/unit/models/test_*_template.py` files' DTO serialization tests;
+  - `test_form_submission.py`, `test_form_template.py`, `test_user_entry.py`;
+  - `test_resource_ku.py` (it dispatches through `Entity.from_dto`);
+  - `test_submission_types_extension.py`.
+- **Not the tier; these stay:**
+  - `test_habits_completion_service.py`: `HabitCompletionDTO`, stage 7;
+  - `test_finance_api_routes.py`: `InvoiceDTO`, D7;
+  - `test_data_flow_walkthrough_doc.py`: it asserts the tier's absence.
+
 ## Rulings (Mike, 2026-12-15)
 
 Do not re-litigate.
@@ -165,7 +312,7 @@ declaration of it, so no caller is owed.
 | `AskesisCreateDTO`, `AskesisUpdateDTO` | creating and changing a user's Askesis settings | staged: `create_askesis` / `update_askesis` are in `PLANNED_METHODS` and do call these, through helper functions | the capability stays staged; its methods build `Askesis` and the patch from the request |
 | `AskesisDTO` | the default Askesis record | live: `get_or_create_for_user` | build `Askesis` |
 | `HabitCompletionDTO` | recording a completion | live; built and converted on the next line, twice | build `HabitCompletion` |
-| `GroupDTO` | none of its own; it is `GroupService`'s `dto_class` (it lives beside `Group` in `core/models/group/group.py`) | `Group` | goes with `dto_class` |
+| `GroupDTO` | none of its own; it was `GroupService`'s `dto_class` (it lives beside `Group` in `core/models/group/group.py`) | `Group` | goes with `dto_class`: 6a removed it as the `dto_class`, and 6b deletes it with `Group.from_dto` / `to_dto` and the converters `group_pure_to_dto` and `group_dto_to_pure` |
 | `AnalyticsSummaryDTO` | a generated analytics report | live: built in `analytics_service.py:394` and converted on the next statement by `dto_to_summary` | build `AnalyticsSummary` |
 | `SearchResultDTO` | a cross-domain search result | `SearchResponse` (`core/models/search_request.py`); the DTO is one re-export with no reader | no caller to build; delete |
 | `InvoiceDTO` | invoices | the invoice module takes no changes while it waits for ChargeKeep | stays; ADR-092 D7 names it as the one exception |
@@ -317,31 +464,38 @@ lacks):
   their parsers. Outside `core/models`, `dto_from_dict` has one user and the other two none.
 - `core/utils/dto_converters.py` is deleted (stage 4, with its last caller; its list twin went in
   stage 3 with the mixin's `_to_domain_models` and its `ConversionOperations` declaration, the
-  singular in stage 2); `ConversionHelpersMixin` and `ConversionOperations` hold only `_validate_required_user_uid`;
-  `dto_class` on `DomainConfig` and its readers (`search_operations_mixin.py`, `time_query_mixin.py`, `hierarchy_read_mixin.py`,
-  `domain_config.py`, `unified_relationship_service.py`, `learning_alignment_bridge.py`,
-  `base_service.py`, `base_analytics_service.py`, `semantic_relationship_linker.py`,
-  `core/ports/base_service_interface.py`, `core/models/relationship_registry.py`,
-  `core/models/protocols/conversion_protocols.py`).
+  singular in stage 2). `ConversionHelpersMixin` and `ConversionOperations` held only
+  `_validate_required_user_uid` until 6a deleted them and moved the method into
+  `CrudOperationsMixin`.
+- `dto_class` (6a removed every one): the `DomainConfig` field, set by the six activity domain
+  configs and by 14 services' own configs; the 16 relationship configs; and the readers, the
+  three service mixins (`search_operations_mixin.py`, `time_query_mixin.py`,
+  `hierarchy_read_mixin.py`), `base_service.py`, `unified_relationship_service.py`,
+  `learning_alignment_bridge.py` and `semantic_relationship_linker.py`. A list measured at
+  `83c5ed722` also named `base_analytics_service.py`, `core/ports/base_service_interface.py` and
+  `core/models/protocols/conversion_protocols.py`. None of the three reads `dto_class`: the first
+  named the relationship service's DTO type parameter, the second the `DTO` type variable
+  `ConversionOperations` took, the third shows `dto_class` in a docstring example.
 - `Entity.from_dto` / `_from_dto` / `to_dto` and each leaf's pair; `DTOProtocol` and the
   `from_dto` / `to_dto` members of `DomainModelProtocol`
   (`core/models/protocols/domain_model_protocol.py`); the DTO half of
   `core/models/entity_type_declaration.py` and `enum_field_registry.py`.
 - Since stage 4 no module calls a converter (twelve before stage 1, one before stage 4). The one
   direct `DTO.from_dict` left in a first-party tree is the demo's, named in the stage row.
-- Read by nothing since stage 1, and left for this stage: `LearningAlignmentBridge.service` and
-  `.dto_class`; `UnifiedRelationshipService._dto_class` and `._model_class`;
-  `SemanticRelationshipLinker.dto_class`. `SearchOperationsMixin`'s `get_by_status`,
-  `get_all_for_user` and `get_by_category` still call `_ensure_configured_for_search()`, which
-  fails a service with no `dto_class` or `model_class`, though none of the three reads either now.
-- Left by stage 2, each a refusal that outlived its conversion:
-  `SearchOperationsMixin._ensure_configured_for_search()` and
-  `HierarchyReadMixin._ensure_conversion_classes()` still refuse a service with no `dto_class` or
-  `model_class` and return the pair, which the five moved search reads and the three hierarchy
-  reads no longer unpack; `TimeQueryMixin`'s three `self._dto_class is None` refusals; and
-  `get_user_items_in_range_base`'s `dto_class` and `model_class` parameters, read by nothing.
+- Read by nothing since stage 1, and removed in 6a: `LearningAlignmentBridge.service` and
+  `.dto_class`; `UnifiedRelationshipService._dto_class` and its `dto_class` property;
+  `SemanticRelationshipLinker.dto_class`. `UnifiedRelationshipService._model_class` stays: the
+  no-config fallback of `config_lookup_label` reads it. So does the bridge's refusal of a
+  service with no `model_class`.
+- Left by stage 2, each a refusal that outlived its conversion, and removed in 6a:
+  `SearchOperationsMixin._ensure_configured_for_search()` (nine calls) and
+  `HierarchyReadMixin._ensure_conversion_classes()` refused a service with no `dto_class` or
+  `model_class` and returned the pair, which the moved search reads and the three hierarchy reads
+  no longer unpacked; `TimeQueryMixin`'s four refusals (three on `self._dto_class is None`, one
+  through a local copy; the first count said three); and `get_user_items_in_range_base`'s
+  `dto_class` and `model_class` parameters, read by nothing.
 - `DomainModelClassProtocol` (`core/models/protocols/domain_model_protocol.py`): exported, used
-  by nothing.
+  by nothing; deleted in 6a with `DTOProtocol`.
 - Docs that named the converter: stage 4 took it out of `docs/patterns/three_tier_type_system.md`
   and the `python` and `neo4j-cypher-patterns` skills when it deleted it. Stage 3 rewrote the four that named the
   mixin's conversion method (`core/services/mixins/README.md`, `SERVICE_TOPOLOGY.md`,
@@ -354,14 +508,16 @@ lacks):
 
 - 77 test files name an entity DTO class; 238 lines call `.to_dto()`, `.from_dto(` or
   `XDTO.from_dict(`.
-- Six files test the tier itself and go with it in stage 6:
+- Six files are named for the tier:
   `tests/unit/models/test_dto_date_write_normalization.py`,
   `tests/unit/models/test_dto_driver_temporals.py`,
   `tests/unit/models/test_dto_status_default.py`,
   `tests/unit/models/test_dtos_have_no_update_path.py`,
   `tests/unit/test_dto_from_dict_embedding_filter.py`,
-  `tests/integration/routes/test_dto_path_driver_temporals.py`. Before deleting one, check whether
-  it holds a rule about the mapper too; a rule the mapper must still keep moves to a mapper test.
+  `tests/integration/routes/test_dto_path_driver_temporals.py`. Stage 6's census found that only
+  two of them test the tier and nothing else. The other four also hold a rule that outlives it:
+  a mapper rule, an update-intent rule, or a helper the non-entity DTOs still use. 6b's list gives
+  each file its fate ([§ What 6b deletes, and where each rule goes](#what-6b-deletes-and-where-each-rule-goes)).
 - Many unit-test fakes hand a service a property dict where the real backend hands a model. They
   pass today only because the converter accepts anything. Once it is gone they return models, as
   the backend does ([appendix A4](#a4-unit-test-files-whose-fakes-hand-a-dict-to-a-no-op-site-stage-1)).
@@ -384,6 +540,36 @@ lacks):
   declared on the class header, the User exception (which stops being an exception).
 - Size on the day: 53 files cite `three_tier_type_system.md` (25 of them `.py`), 37 code files say
   "three-tier" or "Tier 2", and three skills cite the doc.
+- **Added by stage 6a.** These docs and skills name what 6a removed: `dto_class`, `_dto_class`,
+  `ConversionHelpersMixin`, `ConversionOperations` and `DTOProtocol`. Each sample that passes
+  `dto_class=` now raises `TypeError`.
+  - `CLAUDE.md`: the BaseService line "**6 Mixins:** ConversionHelpers, CRUD, …" (there are
+    five), and the DomainConfig line that lists `dto_class` first.
+  - `docs/patterns/CONFIGURATION_DRIVEN_SERVICE_ARCHITECTURE.md` says "Every sample on this page
+    runs as written". Its samples pass `dto_class=`. Its field table marks `dto_class` required.
+    It says `__init__` copies three fields; it copies two.
+  - `docs/guides/BASESERVICE_QUICK_START.md`, four sites: the mixin tree's
+    `ConversionHelpersMixin` line, two `dto_class=` samples, and the `ConversionOperations`
+    protocol-check sample.
+  - `docs/architecture/SERVICE_TOPOLOGY.md`: the mixin tree, which names `ConversionHelpersMixin`
+    as the row readers' foundation, and two `dto_class: TaskDTO` samples.
+  - `docs/patterns/protocol_architecture.md`: the `ConversionHelpersMixin` →
+    `ConversionOperations` sample.
+  - `docs/patterns/LEARNING_ALIGNMENT_BRIDGE.md`: it says the bridge derives `dto_class` from the
+    service's config; the bridge reads only `model_class`.
+  - Samples with `dto_class=` or `_dto_class` in eight more docs:
+    `docs/patterns/search_service_pattern.md`, `SERVICE_CONSOLIDATION_PATTERNS.md`,
+    `error_handling_decorators.md`, `docs/architecture/SEARCH_ARCHITECTURE.md`,
+    `CURRICULUM_GROUPING_PATTERNS.md`, `RELATIONSHIPS_ARCHITECTURE.md` (§ the config's fields),
+    `docs/domains/ku.md` and `lp.md`.
+  - The same in five skill files: `activity-domains/COMMON_PATTERNS.md`,
+    `curriculum-domains/ARCHITECTURE_DIFFERENCES.md` and `PATTERNS.md`, and
+    `skuel-search-architecture/SKILL.md` and `PATTERNS.md`.
+  - Records: ADR-023, ADR-024, ADR-025, ADR-026 and ADR-031 (whose mixin table names
+    `_dto_class: type[DTOProtocol]`), `docs/investigations/PROTOCOL_MIXIN_ALIGNMENT_SOLUTIONS.md`,
+    and three files under `docs/migrations/`. Decide whether each takes a note or is left as
+    history.
+  - After 6b: add the deleted DTO names to `scripts/health/stale_names.py`'s DELETED list.
 
 ### Stage 1's census
 
@@ -795,6 +981,86 @@ Measured on `main` at `c9e9e8a01`.
   (`jsonable_content` leaves it out of a model). `POST /api/context/goal/tasks`, which already
   answered `Task`, answers the same JSON.
 
+### Stage 6's census
+
+Measured on `main` at `a09c87d52`. The stage's review split it in two. 6a takes the tier's names
+out of production, and out of every test that does not test the tier itself. 6b deletes the tier
+([§ What 6b deletes, and where each rule goes](#what-6b-deletes-and-where-each-rule-goes)).
+
+- **Sites.** An AST census of every `.py` file looked for a name, attribute, import, definition,
+  argument or keyword that names one of these:
+  - one of the 28 entity DTO classes, or the `KnowledgeUnitDTO` alias;
+  - `dto_class` or `_dto_class`;
+  - `DTOProtocol`, `ConversionHelpersMixin` or `ConversionOperations`.
+
+  | | Before | After |
+  |---|---|---|
+  | Production files, outside `tests/` and `core/models/` | 34 | 0 |
+  | Files under `core/models/` naming anything but an entity DTO | 4 | 0 |
+  | Test files | 65 | 33 |
+
+  The four under `core/models/` were `calendar_optimization.py`'s alias,
+  `relationship_registry.py`'s 16 `dto_class` entries, and `DTOProtocol` in two files under
+  `protocols/`. The 33 test files left are on 6b's list, with five more the census cannot see. The census leaves out `dto_helpers.py`, where
+  `dto_class` is `domain_to_dto`'s own name for the class it builds, not the config field.
+- **Docstrings and comments.** The census does not see them, so they were read by grep for the
+  word.
+  - The production comments and docstrings that described the DTO path as live, or as the
+    alternative to what the code does, were corrected; the ones that told the history of a fix
+    now state what the code does.
+  - The comments 6b's deletions make wrong are in its list.
+  - The docs and skills are stage 9's
+    ([§ For stage 9](#for-stage-9-what-must-find-a-home-before-the-three-tier-doc-is-deleted)).
+- **No service answers anything new.** Every refusal that went refused a service with no
+  `dto_class` or no `model_class`.
+  - On `main` each of the 46 `BaseService` subclasses had both. 45 had them through a
+    `DomainConfig`. `UnifiedRelationshipService` had them from its relationship config, and each
+    of the 16 relationship configs named both.
+  - On the head each subclass has its model class.
+  - So no configured service could be refused by the 9 `_ensure_configured_for_search` calls, the
+    3 `_ensure_conversion_classes` calls or `TimeQueryMixin`'s 4 refusals.
+  - `LearningAlignmentBridge` keeps its refusal of a service with no `model_class`.
+- **The owner check.** `_validate_required_user_uid` moved into `CrudOperationsMixin`
+  byte-for-byte. Its two tests in `test_base_service.py` are unchanged and pass. Its six callers
+  are the Activity create paths.
+- **The fixtures.** Seventeen test files built a model through its DTO, or handed a DTO where the
+  backend hands a model: 14 unit files and 3 integration files. They now build the model, and
+  pass a tuple wherever `_from_dto` turned a list into one.
+  - **Unit fixtures, checked on `main`'s source.** Every fixture that converted was built both
+    ways, and every field was compared.
+    - The 19 nested `Model.from_dto(ModelDTO(…))` calls, rewritten by script: 106 executed calls
+      of 40 to 51 fields each. No field differed except clock reads less than a second apart.
+    - The two-statement helpers of the habit and principle search tests: 23 calls.
+    - The task core service's fixture shapes: 29 checks.
+    - The task-service, habit and dependency-scheduling helpers, and the bare principle: 10
+      builds.
+    - One difference was found. `Habit.success_rate` is a projection that is never stored, so a
+      habit read back through its DTO had none. The completion test's stored habit now says so
+      (`replace(…, success_rate=None)`).
+  - **Unit fakes that lied about the type.** In three files a DTO stood in for the model the
+    backend answers: `test_ku_graph_service.py`, `test_ku_semantic_service.py` and
+    `test_calendar_optimization_service.py`. They hand the model, which found the bug below.
+  - **Integration fixtures, compared as stored nodes.** Each test handed its DTO to
+    `backend.create`. 12 builds were compared as the node `to_neo4j_node` writes.
+    - The model stores every property the DTO stored, with the same value.
+    - It also stores the fields the DTO lacked. For Goal, Task and Event these are only null
+      embedding keys, which Neo4j does not store.
+    - For a LearningPath or PathStep the model also stores `visibility`. Where a `CurriculumDTO`
+      stood for a PathStep, it also stores `mastery_threshold` and the empty list fields.
+    - So the rewritten fixtures store what the app's own model path stores.
+- **One staged bug, found by the honest fakes.** `PsGraphService.get_prerequisite_chain`
+  (`PLANNED_METHODS`) put each step through `dataclasses.asdict`. That deep-copies, and a frozen
+  model holds its `metadata` as a `mappingproxy`, which cannot be copied. So every chain with a
+  step in it answered a database error; the old fake hid this by handing DTOs. Each step is now a
+  shallow mapping of its fields. The test is red on `main`'s source ("cannot pickle
+  'mappingproxy' object") and green on the head.
+- **What still names a DTO after 6a.**
+  - `core/models`, the tier itself.
+  - The 33 test files.
+  - The non-entity DTOs that stage 7 owns, and `InvoiceDTO` (D7).
+  - The comments in 6b's list.
+  - The docs and skills that § For stage 9 names.
+
 ## How to re-run the probes
 
 - **Static:** from stage 1 until stage 4 deleted the last of them, the converter, the mixin's conversion methods (one since stage 2) and `ConversionOperations` took
@@ -808,6 +1074,12 @@ Measured on `main` at `c9e9e8a01`.
   restore both files; each `Argument 1` error was a call site passing a built model. `mypy .`
   checks `tests/` with `arg-type` off, so a test passing a model is not refused (a list of models
   is, as `list-item`).
+- **Names (stage 6):** `ast.walk` over every `.py` file git tracks but `typings/`, collecting each `Name` id, `Attribute` attr, import alias and module part,
+  class, function, argument and keyword name, and reporting those in the set (the 28 entity DTO
+  classes, `KnowledgeUnitDTO`, `dto_class`, `_dto_class`, `DTOProtocol`, `ConversionHelpersMixin`,
+  `ConversionOperations`) by file, in three sections: production, `core/models/` (all but the
+  entity DTO names, and not `dto_helpers.py`), and tests. Run it on `main` and on the head. Comments
+  and docstrings: `git grep -n -E '\bDTOs?\b|\w+DTO\b'` over the production trees.
 - **Live:** a pytest plugin (`-p`, on `PYTHONPATH`) that wraps the three converters,
   `dto_from_dict`, `EntityDTO.__post_init__` and `Entity._from_dto`, and records branch, calling
   line and test. It edits no source file. Over `tests/integration/` it took 35 minutes; over
@@ -937,6 +1209,14 @@ Three of these reach a service as a node's property map that it reads by key, fo
 key census: `search_by_alias` at `ku/ku_search_service.py:84`, `faceted_search_raw` at
 `mixins/search_operations_mixin.py:606`, and `query_foundational_knowledge` at
 `ps/ps_graph_service.py:442` (which reads only the `uid` and reads the step again by it).
+
+`read_entity_fields` (`ingestion_write_backend.py`) returns a projection of named properties,
+keyed by uid. Its reader is `status_transitions.build_completion_events`, which builds each
+completion event from those values by key. One of them is read with a tolerance the mapper does
+not have. `_as_int` reads a Task's `actual_minutes` from an int, from a float (truncated), or from
+a string of digits. It answers `None` for a bool or for anything else. The mapper refuses a value
+of another kind in an `int` field. Found by stage 6's review and left for this stage, because it
+is a read of this kind, not a conversion.
 
 `get_hierarchy_raw` in `_organizes_mixin.py` (PathStep and UserEntry backends): ORGANIZES context
 over `:Entity` nodes of any type, with no caller and no port, annotated `HierarchyContextRaw`,

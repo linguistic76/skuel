@@ -72,7 +72,7 @@ class PrinciplesIntelligenceService(
         self,
         backend: PrinciplesOperations,
         # boundary: service-registry
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],
+        relationship_service: UnifiedRelationshipService[Any, Any],
         graph_intel=None,
         insight_store: Any | None = None,
     ) -> None:

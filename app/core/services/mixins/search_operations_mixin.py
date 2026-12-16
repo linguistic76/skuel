@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Any
 
 from core.models.enums import EntityStatus, SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
-from core.models.protocols import DomainModelProtocol, DTOProtocol
+from core.models.protocols import DomainModelProtocol
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
 from core.ports import BackendOperations
@@ -68,23 +68,17 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         config_lookup_label: str - the domain's name (e.g., "Task", "PathStep"): the
             target_label filter of get_by_relationship and the log lines. What Cypher
             matches is the backend's own label.
-        service_name: str - For error messages
         search_fields: tuple[str, ...] - Fields to search (DomainConfig-resolved property)
         search_order_by: str - Default sort field (DomainConfig-resolved property)
         category_field: str - Field for categorization (DomainConfig-resolved property)
         search_visibility: SearchVisibility - Scoping declaration (DomainConfig-resolved property)
         ownership_property: str - OWNER_ONLY scoping property (DomainConfig-resolved property)
         graph_enrichment_patterns: tuple - faceted-result neighbours (DomainConfig-resolved property)
-        _dto_class: type[DTOProtocol] - the config's DTO class, copied by BaseService.__init__
-        _model_class: type[T] - the config's model class, copied by BaseService.__init__
     """
 
     # Type hints for attributes that must be provided by composing class
     backend: B
     logger: FilteringBoundLogger
-    service_name: str
-    _dto_class: type[DTOProtocol] | None
-    _model_class: type[T] | None
 
     @property
     @abstractmethod
@@ -155,35 +149,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         (default ``"user_uid"``; Group declares ``"owner_uid"`` — ADR-086).
         """
         ...
-
-    # ========================================================================
-    # CONFIGURATION VALIDATION
-    # ========================================================================
-
-    def _ensure_configured_for_search(
-        self,
-    ) -> Result[tuple[type[DTOProtocol], type[T]]]:
-        """
-        Fail-fast validation: ensure search configuration exists.
-
-        Checks that _dto_class and _model_class are configured, which are
-        required for all search operations the backend serves. Returns
-        the narrowed (non-None) pair.
-
-        Returns:
-            Result.ok((dto_class, model_class)) if configured,
-            Result.fail() with clear error otherwise.
-        """
-        if self._dto_class is None or self._model_class is None:
-            return Result.fail(
-                Errors.validation(
-                    message=f"{self.service_name} is not configured for search operations. "
-                    "Set dto_class and model_class in the service's DomainConfig.",
-                    field="configuration",
-                    user_message="Search is not available for this entity type",
-                )
-            )
-        return Result.ok((self._dto_class, self._model_class))
 
     # ========================================================================
     # SEARCH AND QUERY OPERATIONS
@@ -272,10 +237,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         if not query:
             return Result.fail(Errors.validation(message="Search query is required", field="query"))
 
-        config_result = self._ensure_configured_for_search()
-        if config_result.is_error:
-            return Result.fail(config_result)
-
         result = await self.backend.text_search(
             query,
             self.search_fields,
@@ -322,10 +283,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
             return Result.fail(
                 Errors.validation(message="related_uid is required", field="related_uid")
             )
-
-        config_result = self._ensure_configured_for_search()
-        if config_result.is_error:
-            return Result.fail(config_result)
 
         result = await self.backend.relationship_traversal(
             source_uid=related_uid,
@@ -382,10 +339,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
                 Errors.validation(message="related_uid is required", field="related_uid")
             )
 
-        config_result = self._ensure_configured_for_search()
-        if config_result.is_error:
-            return Result.fail(config_result)
-
         result = await self.backend.graph_aware_search(
             query,
             source_uid=related_uid,
@@ -434,10 +387,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
             return Result.fail(
                 Errors.validation(message="At least one tag is required", field="tags")
             )
-
-        config_result = self._ensure_configured_for_search()
-        if config_result.is_error:
-            return Result.fail(config_result)
 
         result = await self.backend.array_any_match(
             "tags",
@@ -489,10 +438,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
             return Result.fail(Errors.validation(message="Field name is required", field="field"))
         if not value:
             return Result.fail(Errors.validation(message="Search value is required", field="value"))
-
-        config_result = self._ensure_configured_for_search()
-        if config_result.is_error:
-            return Result.fail(config_result)
 
         result = await self.backend.array_contains(
             field,
@@ -549,10 +494,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
             ``_graph_context`` when the config names ``graph_enrichment_patterns``,
             and ``_row_facts`` when the domain's backend reads facts about each row
         """
-        config_result = self._ensure_configured_for_search()
-        if config_result.is_error:
-            return Result.fail(config_result)
-
         # The domain's declaration is the ONLY scoping input the backend gets:
         # it composes every visibility through build_search_visibility_clause.
         visibility = self.search_visibility
@@ -652,10 +593,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         Returns:
             Result containing entities with matching status
         """
-        config_result = self._ensure_configured_for_search()
-        if config_result.is_error:
-            return Result.fail(config_result)
-
         status_str = status.value if isinstance(status, EntityStatus) else status
         filters: dict[str, Any] = {"status": status_str, "limit": limit}
         if user_uid:
@@ -685,10 +622,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         """
         if not user_uid:
             return Result.fail(Errors.validation(message="user_uid is required", field="user_uid"))
-
-        config_result = self._ensure_configured_for_search()
-        if config_result.is_error:
-            return Result.fail(config_result)
 
         result = await find_all_by(
             self.backend, self.logger, f"{self.config_lookup_label} list", user_uid=user_uid
@@ -720,10 +653,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         Returns:
             Result containing entities in the specified category
         """
-        config_result = self._ensure_configured_for_search()
-        if config_result.is_error:
-            return Result.fail(config_result)
-
         # `has` = exact match on scalar category fields (Goals `domain`),
         # element membership on array fields (Ku/PS `nous` topic lists).
         filters: dict[str, Any] = {f"{self.category_field}__has": category, "limit": limit}

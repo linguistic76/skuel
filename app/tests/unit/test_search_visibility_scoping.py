@@ -723,26 +723,17 @@ class TestFacetedPathComposesTheClause:
 # ============================================================================
 
 
-class _FakeDTO:
-    @classmethod
-    def from_dict(cls, _data: dict) -> _FakeDTO:
-        return cls()
-
-
 class TestDomainConfigDerivation:
     def test_ownership_relationship_derives_owner_only(self) -> None:
-        config = DomainConfig(dto_class=_FakeDTO, model_class=Task)
+        config = DomainConfig(model_class=Task)
         assert config.get_search_visibility() is SearchVisibility.OWNER_ONLY
 
     def test_no_ownership_derives_public(self) -> None:
-        config = DomainConfig(
-            dto_class=_FakeDTO, model_class=Task, user_ownership_relationship=None
-        )
+        config = DomainConfig(model_class=Task, user_ownership_relationship=None)
         assert config.get_search_visibility() is SearchVisibility.PUBLIC
 
     def test_explicit_declaration_wins(self) -> None:
         config = DomainConfig(
-            dto_class=_FakeDTO,
             model_class=Task,
             user_ownership_relationship=RelationshipName.OWNS,
             search_visibility=SearchVisibility.PUBLIC,
@@ -762,16 +753,14 @@ class TestDomainConfigDerivation:
 
     def test_read_visibility_defaults_to_the_search_declaration(self) -> None:
         """ADR-088 §5: a direct read and a search agree by construction unless declared apart."""
-        config = DomainConfig(dto_class=_FakeDTO, model_class=Task)
+        config = DomainConfig(model_class=Task)
         assert config.get_read_visibility() is SearchVisibility.OWNER_ONLY
         explicit = DomainConfig(
-            dto_class=_FakeDTO,
             model_class=Task,
             search_visibility=SearchVisibility.PUBLIC,
         )
         assert explicit.get_read_visibility() is SearchVisibility.PUBLIC
         declared = DomainConfig(
-            dto_class=_FakeDTO,
             model_class=Task,
             read_visibility=SearchVisibility.OWNER_OR_AUDIENCE,
         )
@@ -782,14 +771,12 @@ class TestDomainConfigDerivation:
         """A search row carries status and the processed body — never a recipient's (R6)."""
         with pytest.raises(ValueError, match="read_visibility, never a search_visibility"):
             DomainConfig(
-                dto_class=_FakeDTO,
                 model_class=Task,
                 search_visibility=SearchVisibility.OWNER_OR_AUDIENCE,
             )
 
     def test_owner_or_addressee_is_a_search_declaration_and_the_read_follows(self) -> None:
         config = DomainConfig(
-            dto_class=_FakeDTO,
             model_class=Task,
             search_visibility=SearchVisibility.OWNER_OR_ADDRESSEE,
         )
@@ -813,7 +800,7 @@ class TestDomainConfigDerivation:
         assert UserEntryService._config.get_read_visibility() is SearchVisibility.OWNER_OR_AUDIENCE
 
     def test_ownership_property_defaults_to_user_uid(self) -> None:
-        config = DomainConfig(dto_class=_FakeDTO, model_class=Task)
+        config = DomainConfig(model_class=Task)
         assert config.ownership_property == "user_uid"
 
     def test_ownership_property_must_be_an_identifier(self) -> None:
@@ -821,9 +808,7 @@ class TestDomainConfigDerivation:
         (as an identifier), so a non-identifier can only be a typo or an
         injection attempt — refuse it before any query composes."""
         with pytest.raises(ValueError):
-            DomainConfig(
-                dto_class=_FakeDTO, model_class=Task, ownership_property="owner-uid OR 1=1"
-            )
+            DomainConfig(model_class=Task, ownership_property="owner-uid OR 1=1")
 
     def test_group_declares_owner_uid(self) -> None:
         from core.services.groups.group_service import GroupService
@@ -835,7 +820,6 @@ class _OwnerUidDeclaringService(BaseService[Any, Task]):
     """A domain declaring ownership_property="owner_uid" (Group's shape)."""
 
     _config = DomainConfig(
-        dto_class=_FakeDTO,
         model_class=Task,
         ownership_property="owner_uid",
     )

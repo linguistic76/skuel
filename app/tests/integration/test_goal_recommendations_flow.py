@@ -35,7 +35,6 @@ from core.models.enums.entity_enums import EntityStatus as HabitStatus
 from core.models.enums.goal_enums import GoalType, MeasurementType
 from core.models.enums.principle_enums import PrincipleCategory
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.habit.habit import Habit
 from core.models.ku.ku import Ku
 from core.models.principle.principle import Principle
@@ -178,7 +177,7 @@ class TestGoalRecommendationsFlow:
 
         # Link through the writer each GoalsService.link_goal_to_* method delegates to,
         # so every edge has the direction GOALS_CONFIG declares.
-        relationships = UnifiedRelationshipService[UniversalNeo4jBackend[GoalDTO], Goal, GoalDTO](
+        relationships = UnifiedRelationshipService[UniversalNeo4jBackend[Goal], Goal](
             backend=build_production_backends(neo4j_driver)["goals_backend"],
             config=GOALS_CONFIG,
             graph_intel=None,

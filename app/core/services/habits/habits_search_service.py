@@ -172,7 +172,7 @@ class HabitsSearchService(BaseService[HabitsOperations, Habit]):
             habits, self.backend.get_goal_links_for_habits, _with_goal, active_goal_uids
         )
 
-    # get_by_relationship() - inherited from BaseService using _dto_class, _model_class
+    # get_by_relationship() - inherited from BaseService
 
     @with_error_handling("get_upcoming", error_type="database")
     async def get_upcoming(

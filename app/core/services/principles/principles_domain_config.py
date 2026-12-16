@@ -17,11 +17,9 @@ retrievable semantically: ``EMBEDDING_FIELD_MAPS[PRINCIPLE]`` carries it.
 
 from core.models.enums import EntityStatus
 from core.models.principle.principle import Principle
-from core.models.principle.principle_dto import PrincipleDTO
 from core.services.domain_config import DomainConfig, create_activity_domain_config
 
 PRINCIPLES_DOMAIN_CONFIG: DomainConfig = create_activity_domain_config(
-    dto_class=PrincipleDTO,
     model_class=Principle,
     date_field="created_at",
     completed_statuses=(EntityStatus.ARCHIVED.value,),

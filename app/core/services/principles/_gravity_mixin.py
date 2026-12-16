@@ -42,8 +42,8 @@ class _GravityMixin:
 
     # Populated by PrinciplesService.__init__
     # boundary: service-registry — the facade holds the relationship service the
-    # factory builds as UnifiedRelationshipService[Any, Any, Any].
-    relationships: UnifiedRelationshipService[Any, Any, Any]
+    # factory builds as UnifiedRelationshipService[Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any]
     logger: FilteringBoundLogger
 
     # The PRINCIPLES_CONFIG relationship method key each link type writes and reads

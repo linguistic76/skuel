@@ -25,7 +25,6 @@ import pytest
 import core.services
 from core.models.enums import EntityStatus
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.services.activity_domain_config import ACTIVITY_DOMAIN_CONFIGS
 from core.services.base_service import BaseService
 from core.services.domain_config import DomainConfig, create_activity_domain_config
@@ -100,7 +99,6 @@ def test_a_service_with_its_own_equal_copy_is_divergent() -> None:
 
     class _TasksCopyService(BaseService[Any, Task]):
         _config = create_activity_domain_config(
-            dto_class=TaskDTO,
             model_class=Task,
             date_field="due_date",
             completed_statuses=(EntityStatus.COMPLETED.value, EntityStatus.CANCELLED.value),

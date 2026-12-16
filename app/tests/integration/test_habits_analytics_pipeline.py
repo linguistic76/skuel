@@ -112,7 +112,7 @@ def _harness(
         user_uid=seed_user_uid("hbctx_user"),
         current_streak=10,
     )
-    rels: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    rels: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=rel_backend, config=HABITS_CONFIG, graph_intel=None
     )
     return _HabitIntelHarness(_FakeHabitBackend(habit, done_days_ago), rels)

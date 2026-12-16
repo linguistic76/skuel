@@ -18,7 +18,6 @@ Does NOT handle:
 
 from core.models.enums.interaction_enums import InteractionResult
 from core.models.interaction.interaction import Interaction
-from core.models.interaction.interaction_dto import InteractionDTO
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import Neo4jProperties
 from core.ports.interaction_protocols import InteractionBackendOperations
@@ -45,7 +44,6 @@ class InteractionService(BaseService[InteractionBackendOperations, Interaction])
     """
 
     _config = DomainConfig(
-        dto_class=InteractionDTO,
         model_class=Interaction,
         search_fields=("interaction_type", "target_uid"),
         search_order_by="created_at",

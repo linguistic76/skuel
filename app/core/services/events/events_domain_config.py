@@ -10,11 +10,9 @@ Events are ordered by ``event_date``, not ``created_at``, and ``get_upcoming`` /
 
 from core.models.enums import EntityStatus
 from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
 from core.services.domain_config import DomainConfig, create_activity_domain_config
 
 EVENTS_DOMAIN_CONFIG: DomainConfig = create_activity_domain_config(
-    dto_class=EventDTO,
     model_class=Event,
     date_field="event_date",
     completed_statuses=(EntityStatus.COMPLETED.value,),

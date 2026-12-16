@@ -56,7 +56,7 @@ def rel_backend(neo4j_driver):
 
 @pytest.fixture
 def goal_rel(rel_backend):
-    return UnifiedRelationshipService[Any, Any, Any](
+    return UnifiedRelationshipService[Any, Any](
         backend=rel_backend, config=GOALS_CONFIG, graph_intel=None
     )
 

@@ -30,9 +30,10 @@ from core.models.calendar_optimization import (
     SchedulingStrategy,
     SlotEnergyLevel,
 )
-from core.models.curriculum_dto import CurriculumDTO
-from core.models.enums import Domain, EntityType, Priority
+from core.models.curriculum import Curriculum
+from core.models.enums import Domain, Priority
 from core.models.event.event import Event
+from core.models.pathways.path_step import PathStep
 from core.models.task.task import Task
 from core.services.calendar_optimization_service import CalendarOptimizationService
 
@@ -811,17 +812,9 @@ class TestOptimizeKnowledgeSchedulingEndToEnd:
                 end_time=time(11, 0),
             )
         ]
-        knowledge_units = [
-            CurriculumDTO(
-                uid="ps_e2e_graphs_1",
-                title="Graph Theory Basics",
-                entity_type=EntityType.PATH_STEP,
-            ),
-            CurriculumDTO(
-                uid="ps_e2e_cypher_1",
-                title="Cypher Fundamentals",
-                entity_type=EntityType.PATH_STEP,
-            ),
+        knowledge_units: list[Curriculum] = [
+            PathStep(uid="ps_e2e_graphs_1", title="Graph Theory Basics"),
+            PathStep(uid="ps_e2e_cypher_1", title="Cypher Fundamentals"),
         ]
 
         result = service.optimize_knowledge_scheduling(

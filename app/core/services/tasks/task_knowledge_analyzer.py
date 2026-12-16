@@ -97,8 +97,8 @@ class TaskKnowledgeAnalyzer:
     def __init__(
         self,
         # boundary: service-registry — the Tasks relationship service, built as
-        # UnifiedRelationshipService[Any, Any, Any] like every domain's.
-        relationship_service: UnifiedRelationshipService[Any, Any, Any],
+        # UnifiedRelationshipService[Any, Any] like every domain's.
+        relationship_service: UnifiedRelationshipService[Any, Any],
         graph_intel: GraphIntelligenceService | None = None,
     ) -> None:
         self.logger = get_logger("skuel.analytics.knowledge")

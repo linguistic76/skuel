@@ -26,7 +26,6 @@ import pytest
 from core.models.relationship_names import RelationshipName
 from core.models.search_request import SearchRequest
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.services.base_service import BaseService
 from core.services.domain_config import DomainConfig
 from core.utils.result_simplified import Result
@@ -78,7 +77,6 @@ def _recording_config(
 
     recording = type("_Recording", (config_class,), {"__getattribute__": recorded_read})
     config = recording(
-        dto_class=TaskDTO,
         model_class=Task,
         config_lookup_label="Task",
         date_field="due_date",

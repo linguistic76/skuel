@@ -11,11 +11,9 @@ A habit has no due date, so its range reads match ``created_at`` (and ``get_upco
 
 from core.models.enums import EntityStatus
 from core.models.habit.habit import Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.services.domain_config import DomainConfig, create_activity_domain_config
 
 HABITS_DOMAIN_CONFIG: DomainConfig = create_activity_domain_config(
-    dto_class=HabitDTO,
     model_class=Habit,
     date_field="created_at",
     completed_statuses=(EntityStatus.ARCHIVED.value,),

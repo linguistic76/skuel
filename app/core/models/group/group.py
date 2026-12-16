@@ -70,11 +70,7 @@ class GroupDTO:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> GroupDTO:
-        """Create GroupDTO from dictionary (from database).
-
-        Completes the DTOProtocol contract (``metadata`` + ``to_dict`` + ``from_dict``)
-        so GroupDTO is structurally accepted as ``type[DTOProtocol]`` by DomainConfig.
-        """
+        """Create GroupDTO from dictionary (from database)."""
         from core.models.dto_helpers import dto_from_dict
         from core.models.enum_field_registry import enum_fields_for
 

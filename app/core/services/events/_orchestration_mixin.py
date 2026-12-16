@@ -62,8 +62,8 @@ class _OrchestrationMixin:
     backend: EventsOperations
     core: EventsCoreService
     # boundary: service-registry — the facade holds the relationship service the
-    # factory builds as UnifiedRelationshipService[Any, Any, Any].
-    relationships: UnifiedRelationshipService[Any, Any, Any]
+    # factory builds as UnifiedRelationshipService[Any, Any].
+    relationships: UnifiedRelationshipService[Any, Any]
     event_bus: EventBusOperations | None
     logger: FilteringBoundLogger
 

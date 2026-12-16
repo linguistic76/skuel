@@ -14,7 +14,6 @@ import pytest
 from core.models.enums import SearchVisibility
 from core.models.relationship_names import RelationshipName
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.services.domain_config import DomainConfig
 
 #: Each refusal, keyed by the field it names, with the value that triggers it.
@@ -34,7 +33,7 @@ REFUSALS: dict[str, dict[str, Any]] = {
 
 def _refusal(**fields: Any) -> str:  # boundary: forwards the DomainConfig keywords
     with pytest.raises((ValueError, TypeError)) as raised:
-        DomainConfig(dto_class=TaskDTO, model_class=Task, **fields)
+        DomainConfig(model_class=Task, **fields)
     return str(raised.value)
 
 

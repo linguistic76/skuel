@@ -40,7 +40,6 @@ from tests.helpers.seed_uids import seed_user_uid
 if TYPE_CHECKING:
     from neo4j import AsyncDriver, AsyncSession
 
-    from core.models.task.task_dto import TaskDTO
     from core.ports.base_protocols import BackendOperations
 
 P = "nbo."  # uid prefix for this module's fixture graph
@@ -170,7 +169,7 @@ async def test_neighbourhood_is_the_owners_nodes_and_shared_content(
 
     assert await _raw_neighbourhood(backend, config) == {KU, MINE_VIA_KU}
 
-    relationships: UnifiedRelationshipService[BackendOperations[Task], Task, TaskDTO] = (
+    relationships: UnifiedRelationshipService[BackendOperations[Task], Task] = (
         UnifiedRelationshipService(backend=backend, config=config, graph_intel=None)
     )
     bucketed = await relationships.get_cross_domain_context(CENTER, depth=2, min_confidence=0.7)

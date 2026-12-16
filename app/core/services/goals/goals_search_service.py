@@ -108,7 +108,7 @@ class GoalsSearchService(BaseService[GoalsOperations, Goal]):
         self.logger.info(f"Prioritized {len(prioritized)} goals for user {user_context.user_uid}")
         return Result.ok(prioritized)
 
-    # get_by_relationship() - inherited from BaseService using _dto_class, _model_class
+    # get_by_relationship() - inherited from BaseService
     # get_upcoming(), get_overdue(), get_active() - inherited from TimeQueryMixin via DomainConfig
 
     # get_by_category() - inherited from BaseService (uses category_field = "domain")

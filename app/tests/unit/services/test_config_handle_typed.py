@@ -19,7 +19,7 @@ by a planted sample below:
 
 The field names come from ``DomainConfig`` itself, so a new field is covered when it is added.
 The values each read answers are pinned beside the census: a relationship service answers
-its relationship config's two classes, and a service with no config answers the values the
+its relationship config's model class, and a service with no config answers the values the
 reads give when there is none.
 """
 
@@ -41,7 +41,6 @@ import core.services.base_service as base_service_module
 from core.models import relationship_registry
 from core.models.relationship_registry import DomainRelationshipConfig
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.services.base_service import BaseService
 from core.services.domain_config import DomainConfig
 from core.services.relationships.unified_relationship_service import (
@@ -137,7 +136,6 @@ def test_the_census_reads_every_module_under_core() -> None:
 def test_the_field_names_are_the_config_s_own() -> None:
     """Control: the names the census matches are ``DomainConfig``'s fields, read from it."""
     assert {
-        "dto_class",
         "model_class",
         "search_fields",
         "search_order_by",
@@ -227,15 +225,14 @@ def test_the_registry_holds_the_relationship_configs() -> None:
 def test_a_relationship_service_answers_its_relationship_config_s_classes(
     config: DomainRelationshipConfig,
 ) -> None:
-    """A relationship service has no ``DomainConfig``: its two classes come from the
+    """A relationship service has no ``DomainConfig``: its model class comes from the
     relationship config it is built with, and its search properties are the no-config values."""
     # boundary: the service's type parameters are whatever the registry config names
-    service: UnifiedRelationshipService[Any, Any, Any] = UnifiedRelationshipService(
+    service: UnifiedRelationshipService[Any, Any] = UnifiedRelationshipService(
         backend=Mock(), config=config
     )
 
     assert service._get_config_cls() is None
-    assert service.dto_class is config.dto_class
     assert service.model_class is config.model_class
     assert _typed(service.search_fields) == (tuple, ("title", "description"))
     assert _typed(service.search_order_by) == (str, "created_at")
@@ -244,7 +241,7 @@ def test_a_relationship_service_answers_its_relationship_config_s_classes(
 
 
 class _NoConfigService(BaseService[Any, Task]):  # boundary: the recording backend has no protocol
-    """No ``DomainConfig``; the instance carries the two classes, as a relationship service's does."""
+    """No ``DomainConfig``; the instance carries the model class, as a relationship service's does."""
 
 
 def _time_query_backend() -> Mock:
@@ -259,7 +256,6 @@ def test_a_service_with_no_config_answers_the_no_config_properties() -> None:
     service = _NoConfigService(backend=Mock())
 
     assert service._get_config_cls() is None
-    assert service.dto_class is None
     assert service.model_class is None
     assert _typed(service.search_fields) == (tuple, ("title", "description"))
     assert _typed(service.search_order_by) == (str, "created_at")
@@ -274,7 +270,6 @@ async def test_a_service_with_no_config_sends_the_no_config_time_query_arguments
     statuses out of the temporal reads unless its config says otherwise."""
     backend = _time_query_backend()
     service = _NoConfigService(backend=backend)
-    service._dto_class = TaskDTO
     service._model_class = Task
 
     await service.get_user_items_in_range("user_probe", date(2026, 1, 1), date(2026, 2, 1))
@@ -289,4 +284,4 @@ async def test_a_service_with_no_config_sends_the_no_config_time_query_arguments
     backend.upcoming.assert_not_awaited()
     backend.overdue.assert_not_awaited()
     assert backend.active.await_args.kwargs["exclude_statuses"] is None
-    assert DomainConfig(dto_class=TaskDTO, model_class=Task).temporal_exclude_statuses
+    assert DomainConfig(model_class=Task).temporal_exclude_statuses

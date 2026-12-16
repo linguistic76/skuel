@@ -62,7 +62,6 @@ from core.models.relationship_names import RelationshipName
 from core.models.type_hints import EntityUID, UserUID
 from core.models.user_entry.submitted_copy import SubmittedCopy
 from core.models.user_entry.user_entry import PERIODIC_NOTE_KINDS, UserEntry, periodic_note_uid
-from core.models.user_entry.user_entry_dto import UserEntryDTO
 from core.models.user_entry.user_entry_request import (
     UserEntryCreateRequest,
     UserEntryUpdateRequest,
@@ -154,7 +153,6 @@ class UserEntryService(BaseService[UserEntryOperations, UserEntry]):
     """
 
     _config = DomainConfig(
-        dto_class=UserEntryDTO,
         model_class=UserEntry,
         search_fields=("title", "content", "processed_content", "original_filename"),
         search_order_by="created_at",
