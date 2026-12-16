@@ -10,7 +10,9 @@ the same edit, keeps its entity, its edges and its old tracker row until a sync 
 fixed (a Group, through the single-file door, the same); a file deleted beside a refused one
 is still deleted; a step drawing an edge to a refused step is told the edge is missing and
 draws it once the target is fixed, while an edge to a stored step whose edit is refused is
-drawn as before. The syncs run through
+drawn as before; a step waiting on a refused target still retracts an edge it drops; and a
+map linking a moved, refused step keeps its edge, and one linking a new, refused step draws
+its edge once the step is fixed. The syncs run through
 ``VaultReconciler`` over temp vaults and the bootstrapped app's graph; the owner's rich
 context is built after, by the app's own builder.
 """
@@ -575,3 +577,135 @@ async def test_an_edge_to_a_stored_step_whose_edit_is_refused_is_drawn_without_a
     [refusal] = _reported(linked.value, "target.md")
     assert "'estimated_time_minutes' holds '45'" in refusal
     assert not [line for line in linked.value.warnings if "edge not created" in line]
+
+
+async def _edge_count(
+    services: Any,  # boundary: the composed Services container
+    cypher: str,
+    **params: str,
+) -> int:
+    async with services.neo4j_driver.session() as session:
+        record = await (await session.run(cypher, **params)).single()
+    assert record is not None
+    return int(record["n"])
+
+
+async def test_a_step_waiting_on_a_refused_target_still_retracts_an_edge_it_drops(
+    skuel_app: FastHTMLApp, tmp_path: Path
+) -> None:
+    services = skuel_app.state.services
+    content_root, personal_root, family = (tmp_path / "content", tmp_path / "me", tmp_path / "all")
+    for directory in (content_root, personal_root, family):
+        directory.mkdir(parents=True)
+    source, kept, refused = STEP_MOVED, STEP_BESIDE, STEP_NEW
+    (content_root / "source.md").write_text(
+        _step(source, f"estimated_time_minutes: 30\nprerequisite_step_uids: [{kept}, {refused}]\n")
+    )
+    (content_root / "kept.md").write_text(_step(kept))
+    (content_root / "refused.md").write_text(_step(refused, 'estimated_time_minutes: "30"\n'))
+    reconciler = _reconciler(services, content_root, personal_root, family)
+    requires = (
+        "OPTIONAL MATCH (:PathStep {uid: $source})-[e:REQUIRES_STEP]->"
+        "(:PathStep {uid: $target}) RETURN count(e) AS n"
+    )
+
+    try:
+        waiting = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        while_refused = (
+            await _edge_count(services, requires, source=source, target=kept),
+            await _edge_count(services, requires, source=source, target=refused),
+        )
+        (content_root / "source.md").write_text(
+            _step(source, f"estimated_time_minutes: 30\nprerequisite_step_uids: [{refused}]\n")
+        )
+        (content_root / "refused.md").write_text(_step(refused))
+        fixed = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        once_fixed = (
+            await _edge_count(services, requires, source=source, target=kept),
+            await _edge_count(services, requires, source=source, target=refused),
+        )
+    finally:
+        await _forget_moved_steps(services)
+
+    assert waiting.is_ok, waiting.is_error and waiting.expect_error().message
+    assert fixed.is_ok, fixed.is_error and fixed.expect_error().message
+    assert while_refused == (1, 0)
+    assert once_fixed == (0, 1)
+
+
+async def test_a_map_linking_a_moved_refused_step_keeps_its_edge_and_resolves_once_fixed(
+    skuel_app: FastHTMLApp, tmp_path: Path
+) -> None:
+    services = skuel_app.state.services
+    content_root, personal_root, family = (tmp_path / "content", tmp_path / "me", tmp_path / "all")
+    for directory in (content_root, personal_root, family):
+        directory.mkdir(parents=True)
+    step, step_map = STEP_MOVED, STEP_GONE
+
+    def _map(link: str) -> str:
+        return (
+            f"---\nuid: {step_map}\ntype: path_step\ntitle: map\nmoc: true\n"
+            f"estimated_time_minutes: 30\npublication_state: published\n---\n\n- [[{link}]]\n"
+        )
+
+    (content_root / "a-step.md").write_text(_step(step))
+    (content_root / "another-step.md").write_text(_step(STEP_BESIDE))
+    (content_root / "map.md").write_text(_map("a-step"))
+    reconciler = _reconciler(services, content_root, personal_root, family)
+    organizes = (
+        "OPTIONAL MATCH (:Entity {uid: $map})-[e:ORGANIZES]->(:Entity {uid: $step}) "
+        "RETURN count(e) AS n"
+    )
+
+    try:
+        first = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        linked = await _edge_count(services, organizes, map=step_map, step=step)
+        (content_root / "a-step.md").unlink()
+        (content_root / "renamed-step.md").write_text(_step(step, 'estimated_time_minutes: "30"\n'))
+        (content_root / "map.md").write_text(_map("renamed-step"))
+        refused = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        while_refused = await _edge_count(services, organizes, map=step_map, step=step)
+        (content_root / "renamed-step.md").write_text(_step(step))
+        fixed = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        once_fixed = await _edge_count(services, organizes, map=step_map, step=step)
+    finally:
+        await _forget_moved_steps(services)
+
+    assert first.is_ok, first.is_error and first.expect_error().message
+    assert refused.is_ok, refused.is_error and refused.expect_error().message
+    assert fixed.is_ok, fixed.is_error and fixed.expect_error().message
+    assert (linked, while_refused, once_fixed) == (1, 1, 1)
+    assert not [line for line in fixed.value.warnings if "does not resolve" in line]
+
+
+async def test_a_map_linking_a_new_refused_step_draws_its_edge_once_fixed(
+    skuel_app: FastHTMLApp, tmp_path: Path
+) -> None:
+    services = skuel_app.state.services
+    content_root, personal_root, family = (tmp_path / "content", tmp_path / "me", tmp_path / "all")
+    for directory in (content_root, personal_root, family):
+        directory.mkdir(parents=True)
+    step, step_map = STEP_NEW, STEP_GONE
+    (content_root / "new-step.md").write_text(_step(step, 'estimated_time_minutes: "30"\n'))
+    (content_root / "map.md").write_text(
+        f"---\nuid: {step_map}\ntype: path_step\ntitle: map\nmoc: true\n"
+        "estimated_time_minutes: 30\npublication_state: published\n---\n\n- [[new-step]]\n"
+    )
+    reconciler = _reconciler(services, content_root, personal_root, family)
+    organizes = (
+        "OPTIONAL MATCH (:Entity {uid: $map})-[e:ORGANIZES]->(:Entity {uid: $step}) "
+        "RETURN count(e) AS n"
+    )
+
+    try:
+        refused = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        while_refused = await _edge_count(services, organizes, map=step_map, step=step)
+        (content_root / "new-step.md").write_text(_step(step))
+        fixed = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        once_fixed = await _edge_count(services, organizes, map=step_map, step=step)
+    finally:
+        await _forget_moved_steps(services)
+
+    assert refused.is_ok, refused.is_error and refused.expect_error().message
+    assert fixed.is_ok, fixed.is_error and fixed.expect_error().message
+    assert (while_refused, once_fixed) == (0, 1)

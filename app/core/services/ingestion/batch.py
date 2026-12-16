@@ -1615,6 +1615,9 @@ async def ingest_directory(
             )
     # The fingerprint stamped per file below (absent → the prior stays).
     authored_edges_by_file: dict[str, list[str]] = {}
+    # The fingerprint a pending file's row takes: a file left pending only for a
+    # refused target. Every other pending file keeps the fingerprint its row has.
+    pending_edges_by_file: dict[str, list[str]] = {}
     # The uids this sync refused whose node is not in the graph: an edge to one was
     # not drawn. A refused edit of a node already stored leaves that node, and its
     # edges, in place. Unread (a failed lookup) counts every refused uid as absent.
@@ -1709,7 +1712,9 @@ async def ingest_directory(
             fingerprint = authored_edge_fingerprint(entity, rel_config)
             # A target whose file this sync refused and whose node is not stored drew
             # no edge: the edge is named as missing and the file stays pending, read
-            # again next sync, when the target's file may be fixed.
+            # again next sync, when the target's file may be fixed. Its other edges
+            # are handled as usual — what it dropped is retracted below — and the
+            # pending row keeps this fingerprint, so the retry diffs against it.
             refused_targets = sorted(
                 {
                     edge.target_uid
@@ -1725,7 +1730,7 @@ async def ingest_directory(
                     )
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = str(entity["uid"])
-                continue
+                pending_edges_by_file[file_str] = fingerprint
             authored_edges_by_file[file_str] = fingerprint
             dropped = retracted_edges(prior_authored_edges.get(file_str, []), fingerprint)
             if not dropped:
@@ -1738,6 +1743,7 @@ async def ingest_directory(
                 )
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = source_uid
+                pending_edges_by_file.pop(file_str, None)
                 continue
             try:
                 deleted = await write_backend.delete_authored_edges(source_uid, dropped)
@@ -1757,6 +1763,7 @@ async def ingest_directory(
                 )
                 file_entity_map.pop(file_str, None)
                 retry_uids[file_str] = source_uid
+                pending_edges_by_file.pop(file_str, None)
                 continue
             logger.info(
                 f"Retracted {deleted} frontmatter edge(s) {source_uid} no longer declares "
@@ -1825,7 +1832,9 @@ async def ingest_directory(
         # pending row, so its next sync re-ingests it on the same uid — a
         # first sync's minted uid is never lost to a retry.
         for file_str, uid in retry_uids.items():
-            pending = await tracker.record_pending(Path(file_str), uid)
+            pending = await tracker.record_pending(
+                Path(file_str), uid, authored_edges=pending_edges_by_file.get(file_str)
+            )
             if pending.is_error:
                 # The file persisted but its identity and its retry did not:
                 # an existing row keeps its old stamp (the next sync may skip
@@ -1887,11 +1896,28 @@ async def ingest_directory(
     # surfaced AND the file's metadata row is dropped so the next sync
     # re-processes it (its hash would otherwise read as unchanged and the
     # edge pass would never retry).
+    #
+    # A link to a file this sync refused finds no tracker row for its path: the
+    # refresh spares the edge to that file's entity, and the MOC stays pending, so
+    # the sync after the file is fixed resolves the link.
+    refused_by_path = {
+        Path(path).as_posix(): uid for uid, paths in held_by_refusal.items() for path in paths
+    }
     if moc_items and moc_pass_fn is not None:
         for moc_uid, moc_links, moc_path, moc_protected in moc_items:
+            linked_refused = sorted(
+                {
+                    uid
+                    for path, uid in refused_by_path.items()
+                    if any(path.endswith(suffix) for suffix in moc_links)
+                }
+            )
+            moc_pending = bool(linked_refused)
             try:
                 validation_warnings.extend(
-                    await moc_pass_fn(moc_uid, moc_links, moc_path, moc_protected)
+                    await moc_pass_fn(
+                        moc_uid, moc_links, moc_path, [*moc_protected, *linked_refused]
+                    )
                 )
             except NEO4J_EXCEPTIONS as e:
                 errors.append(
@@ -1902,10 +1928,11 @@ async def ingest_directory(
                         error_type="database",
                     ).to_dict()
                 )
-                if tracker is not None and ingestion_mode != "full":
-                    # Pending, not deleted: the row keeps the uid a uid-less
-                    # note was given, so the retry upserts the same entity.
-                    await tracker.record_pending(moc_path, moc_uid)
+                moc_pending = True
+            if moc_pending and tracker is not None and ingestion_mode != "full":
+                # Pending, not deleted: the row keeps the uid a uid-less
+                # note was given, so the retry upserts the same entity.
+                await tracker.record_pending(moc_path, moc_uid)
 
     # Status transitions (ADR-087) — AFTER every edge this run writes: phase
     # 2's frontmatter relationships, the edge files, and the MOC pass above.

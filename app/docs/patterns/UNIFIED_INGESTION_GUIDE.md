@@ -603,7 +603,9 @@ MOC because it has ORGANIZES edges (the "ORGANIZES Path" to knowledge).
 - **Two postures, one mechanism (ruled 2026-07-04):** in a *personal* vault
   an unresolved link is a **plan**, not an error — skipped silently, filling
   in when the MOC file is next re-ingested after the target lands. The
-  *content* vault keeps Arc E strict dangling-target warnings.
+  *content* vault keeps Arc E strict dangling-target warnings. A link to a
+  file this sync refused spares the edge to that file's entity and leaves
+  the MOC file unstamped, so the sync after the file is fixed resolves it.
 - **Re-sync semantics:** editing the MOC re-draws its edges on next sync —
   removed links drop their edges (full refresh, mirroring how rel-config
   `order_property` values refresh); an unchanged file is skipped entirely
@@ -842,7 +844,8 @@ warning and no `--force` follow-up. Only targets missing from BOTH the graph and
 the sync payload (typos, cross-vault references) warn — and a target in the payload
 whose file the write then refuses, when no node of it is stored: the edge is named
 missing and its source file stays unstamped, so the sync after the target is fixed
-draws it:
+draws it (the source's other edges are written and retracted as usual, and its
+tracker row keeps the fingerprint they leave):
 
 ```python
 stats = await service.ingest_directory(

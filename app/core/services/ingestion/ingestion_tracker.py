@@ -301,7 +301,12 @@ class IngestionTracker:
             "authored_edges": None if authored_edges is None else list(authored_edges),
         }
 
-    async def record_pending(self, file_path: Path, entity_uid: str) -> Result[None]:
+    async def record_pending(
+        self,
+        file_path: Path,
+        entity_uid: str,
+        authored_edges: Sequence[str] | None = None,
+    ) -> Result[None]:
         """Keep a file's identity while forcing its next sync to re-ingest it.
 
         For a file whose entity persisted this run but whose ingest must be
@@ -309,13 +314,17 @@ class IngestionTracker:
         extraction failed, or whose vault edit was refused: stamping it
         normally would skip the retry, and stamping nothing would lose the
         uid a first sync minted, so every retry would mint another node. The
-        row's edge fingerprint is kept: the file's edge pass did not run.
+        row's edge fingerprint is kept (the file's edge pass did not run)
+        unless ``authored_edges`` names the one the pass wrote.
 
         Backend: IngestionBackend.update_ingestion_metadata.
         """
         result = await self.backend.update_ingestion_metadata(
             self._pending_row(
-                self._canonical(file_path), entity_uid, self.compute_file_hash(file_path), None
+                self._canonical(file_path),
+                entity_uid,
+                self.compute_file_hash(file_path),
+                authored_edges,
             )
         )
         if result.is_error:
