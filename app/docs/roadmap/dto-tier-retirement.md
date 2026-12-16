@@ -1,7 +1,7 @@
 ---
 title: "DTO Tier Retirement — Plan & Ledger"
-updated: 2026-12-15
-status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models) and 3 (the domain reads return models) done; stage 4 is next; one fresh context per stage"
+updated: 2026-12-16
+status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models) and 4 (the rich context holds models) done, and the scalar-kind check after stage 4; stage 5 is next; one fresh context per stage"
 registered: 2026-12-15
 ruled: 2026-12-15
 ---
@@ -84,7 +84,11 @@ Stages 2, 3 and 8. Four things change; decide and test each before the first rea
    `uid` or `title`, and a bad value in five structured fields the DTO does not parse (stage 2's
    probe, [§ Stage 2's census](#stage-2s-census)). The DTO path did not refuse every bad value in
    a field it parses: it reads a date from a value's first ten characters, so a `due_date` stored
-   as `2026-10-21 09:00:00` reads through it and the mapper refuses it. The live graph has no
+   as `2026-10-21 09:00:00` reads through it and the mapper refuses it. Since #1841 the mapper
+   also refuses a plain field's value of another kind (text in a number or `bool` field, a
+   number in a text field, a float in an `int` field, a bool in a number field) and a
+   collection item of another kind; an `int` in a `float` field reads as the int it is
+   ([§ Stage 4's census](#stage-4s-census)). The live graph has no
    unreadable value today (`./dev stored-value-census`, 33 labels, no unreadable value, no
    undeclared key), and the integration census already fails any test that writes one. Run the
    census again before each stage that moves a read, with the vector check beside it: the census
@@ -701,16 +705,42 @@ Measured on `main` at `67c13e5ae`.
   the mapper reads it as an aware time, which `_is_still_ahead` now places on its instant).
   Twenty-four mutation controls (fifteen of the source, nine of the test data) each turned a
   test red.
-- **The mapper does not check a scalar's kind** (filed from stage 1): a testcontainer measurement
-  found that the content-vault and personal-vault syncs store a quoted number as a string (a
-  step's `estimated_time_minutes: "30"`, a task's `duration_minutes: "45"`, a goal's
-  `progress_percentage: "40"`), that `to_neo4j_node` and `to_neo4j_patch` refuse none of them,
-  and that the HTTP create route stores the number, so a goal stored that way fails its owner's
-  whole rich context on `main` already, while this stage adds two regressions, `GET
-  /insights/hub/learn-next` raising for a step in progress whose minutes are stored as a string
-  (`UserContext.estimated_minutes` no longer reads them through `int()`) and a rich node storing
-  a number in `content` failing the whole build when its model is constructed, with neither
-  stored on the live graph; that find's own PR follows stage 4.
+- **The mapper checks a scalar's kind** (filed from stage 1, closed by #1841 between stages 4 and
+  5). A plain field reads only a value of its kind: `str` (and a `NewType` over it) only text,
+  `int` an int that is not a bool (no float, `15.0` included), `float` an int or a float that is
+  not a bool, kept as stored (an int stays an int), `bool` only a bool; the items of a `tuple`,
+  `list` or `set` of a plain kind the same, and a `dict` item only a mapping. The refusal names
+  both in words: `'duration_minutes' holds '45', which that field cannot read (it holds text,
+  not a whole number)`. The rule is in the mapper's one per-field read, so the writers, the
+  vault doors, the stored-value census, the poller and the integration graph census gain it
+  from there. Before it, the content-vault and personal-vault syncs stored a quoted number as a
+  string (a step's `estimated_time_minutes: "30"`, a task's `duration_minutes: "45"`, a goal's
+  `progress_percentage: "40"`), `to_neo4j_node` and `to_neo4j_patch` refused none of them, and a
+  task file whose `tags` mixed a number with text failed its whole personal-vault batch at
+  Neo4j. Both stage-4 regressions are closed: `GET /insights/hub/learn-next` answers for a step
+  in progress whose minutes are stored as text, and a rich node storing a number in `content`
+  is left out and named, not a failed build
+  (`tests/integration/test_a_stored_wrong_kind_scalar_is_refused.py`); the vault doors refuse
+  the one file (`tests/integration/test_vault_refuses_a_wrong_kind_scalar.py`); the read and
+  write rules per kind are `tests/unit/adapters/test_mapper_refuses_unreadable_values.py` and
+  `test_write_gate_refuses_unstorable_values.py`. On the live graph (read-only, on the day) no
+  value of 3,823 in 33 labels, nor any of 1,777 list items, is outside its kind; one `int` sits
+  in a `float` field (`GoalTemplate.target_value`) and reads as before. What the rule does not
+  reach:
+  - **The goal statements' division.** `user_context_queries.py` divides
+    `coalesce(goal.progress_percentage, 0.0) / 100.0` in Cypher, so a goal node holding its
+    progress as text, stored before #1841 or by raw Cypher, still fails its owner's rich context
+    as DATABASE; the stored-value census and the poller name such a node.
+  - **Raw-Cypher SETs of plain node fields**, outside the mapper, each writing a parameter,
+    another node's value or a literal of the field's kind: `_adaptive_mixin.py`
+    (`times_practiced_in_events`), `_user_entry_lifecycle_mixin.py` (`turn_in_exercise_uid`,
+    `turn_in_exercise_title`, `turn_in_revision`, `title`), `exercise_backends.py` (the revised
+    exercise's `uid`, `revision_number`, `submission_uid`, `student_uid`, `title`),
+    `collab_backends.py` (the default group's `name`, `description`, `is_active`),
+    `misc_backends.py` (`annotation_mode`, `user_annotation`, `user_revision`), `user_backend.py`
+    (`is_active`, `display_name`, `password_hash`, and `is_valid` on the account's sessions),
+    `session_backend.py` (`is_valid`, `password_hash`), `lifepath_backend.py`
+    (`vision_statement`) and `embeddings_backend.py` (`embedding_model`).
 
 ## How to re-run the probes
 

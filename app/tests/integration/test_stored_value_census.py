@@ -2,8 +2,9 @@
 
 Over the testcontainer: a task whose ``status`` no ``EntityStatus`` names, a Ku whose
 ``complexity`` no ``KuComplexity`` names, a user whose ``preferences`` blob is not
-JSON, a task holding no ``title`` (which a Task requires), and a clean task beside
-them. The census reads each through the mapper's own rule, so it names the four —
+JSON, a task holding no ``title`` (which a Task requires), a task whose
+``duration_minutes`` holds text, and a clean task beside them. The census reads each
+through the mapper's own rule, so it names the five —
 each read through its backend fails the same way — and not the clean one. Strays are stored by raw Cypher, as a migration, a retired enum
 member or an unchecked property patch would leave them.
 
@@ -24,6 +25,7 @@ OWNER = seed_user_uid("zzzstoredvalue")
 STRAY_TASK = "task_5f0e1d2c3b4a6978"
 CLEAN_TASK = "task_6a7b8c9d0e1f2a3b"
 UNTITLED_TASK = "task_7c8d9e0f1a2b3c4d"
+TEXT_MINUTES_TASK = "task_9e0f1a2b3c4d5e6f"
 STRAY_KU = "ku.test.stored-value-stray"
 KEYED_TASK = "task_8d9e0f1a2b3c4d5e"
 KEYED_KU = "ku.test.stored-key-stray"
@@ -34,7 +36,8 @@ def _ours(refusals: list) -> set[tuple[str, object, str]]:
     return {
         (refusal.entity_class, refusal.uid, refusal.field)
         for refusal in refusals
-        if refusal.uid in {STRAY_TASK, CLEAN_TASK, UNTITLED_TASK, STRAY_KU, OWNER}
+        if refusal.uid
+        in {STRAY_TASK, CLEAN_TASK, UNTITLED_TASK, TEXT_MINUTES_TASK, STRAY_KU, OWNER}
     }
 
 
@@ -59,6 +62,8 @@ async def test_the_census_names_each_unreadable_value_and_nothing_else(
                                   user_uid: $owner, status: 'active'})
             CREATE (:Entity:Task {uid: $untitled, entity_type: 'task', user_uid: $owner,
                                   status: 'active'})
+            CREATE (:Entity:Task {uid: $text_minutes, title: 'Text minutes', entity_type: 'task',
+                                  user_uid: $owner, status: 'active', duration_minutes: '45'})
             CREATE (:Entity:Ku {uid: $ku, title: 'Stray', entity_type: 'ku',
                                 complexity: 'no-such-complexity'})
             """,
@@ -66,6 +71,7 @@ async def test_the_census_names_each_unreadable_value_and_nothing_else(
             stray=STRAY_TASK,
             clean=CLEAN_TASK,
             untitled=UNTITLED_TASK,
+            text_minutes=TEXT_MINUTES_TASK,
             ku=STRAY_KU,
         )
     try:
@@ -74,6 +80,7 @@ async def test_the_census_names_each_unreadable_value_and_nothing_else(
         assert _ours(after.value) == {
             ("Task", STRAY_TASK, "status"),
             ("Task", UNTITLED_TASK, "title"),
+            ("Task", TEXT_MINUTES_TASK, "duration_minutes"),
             ("Ku", STRAY_KU, "complexity"),
             ("User", OWNER, "preferences"),
         }
@@ -81,6 +88,7 @@ async def test_the_census_names_each_unreadable_value_and_nothing_else(
         # Each one the census names, its backend's read refuses; the clean one reads.
         assert (await backends["tasks_backend"].get(STRAY_TASK)).is_error
         assert (await backends["tasks_backend"].get(UNTITLED_TASK)).is_error
+        assert (await backends["tasks_backend"].get(TEXT_MINUTES_TASK)).is_error
         assert (await backends["ku_backend"].get(STRAY_KU)).is_error
         assert (await backends["users_backend"].get_user_by_uid(OWNER)).is_error
         clean = await backends["tasks_backend"].get(CLEAN_TASK)

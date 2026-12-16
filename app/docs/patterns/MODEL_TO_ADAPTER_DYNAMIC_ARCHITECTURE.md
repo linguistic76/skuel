@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-12-15
+updated: 2026-12-16
 category: patterns
 related_skills: []
 related_docs:
@@ -645,12 +645,14 @@ class Task:
     priority: Priority
 
 # from_neo4j_node uses type hints to reconstruct correctly:
-# str → str
-# float → float
+# str → str (only text: a number there is refused)
+# float → float (an int or a float, read as stored; text or a bool is refused)
 # 'high' → Priority.HIGH (enum reconstruction)
 ```
 
-A stored value its field's type cannot read — `status: 'bogus'`, an unparseable date —
+A stored value its field's type cannot read — `status: 'bogus'`, an unparseable date,
+a value of another kind in a plain field (`duration_minutes: '45'`, a number in a `str`
+field, a float in an `int` one, a number among a `tuple[str]`'s items) —
 raises `UnreadableStoredValueError` and the read fails; nothing reads it as the raw
 value or a default (`/docs/patterns/three_tier_type_system.md`). So does a field the
 class requires that the node does not hold. The stored-value census (`unreadable_fields`)

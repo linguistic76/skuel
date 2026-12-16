@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-12
+updated: 2026-12-16
 category: patterns
 related_skills: []
 related_docs:
@@ -965,7 +965,11 @@ upsert serializes each file by the read's own rule for its type's model class
 unparseable `created_at`, a `start_time: 9am` is not written, and neither is a key that
 names no field of the model and no relationship of the type (`category:` on a habit, whose
 field is `habit_category`; `prerequisites:` on a learning path, which draws no edge) — its
-report names the field the author most likely meant. The file is reported
+report names the field the author most likely meant. Nor is a value of another kind in a plain
+field: YAML reads a quoted number as text, so `progress_percentage: "40"` is refused (`it holds
+text, not a number`), and so are `title: 1984` (a number where text belongs; quote it),
+`knowledge_mastery_check: 1`, and `tags: [2024, work]`, whose items mix a number with text. The
+file is reported
 against that field (validation, ignored-with-reason) and left unstamped, and the rest of
 its batch is written — stored, the value would fail every read of its node and every list
 read of its owner. The dry-run validator (`validate_file`) does not see these refusals.

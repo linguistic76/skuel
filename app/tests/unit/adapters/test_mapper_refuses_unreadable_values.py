@@ -5,7 +5,9 @@ cannot read raises ``UnreadableStoredValueError`` naming the class, uid and fiel
 never a model holding the raw value, a default, or ``None`` for a required field.
 Each conversion kind is pinned, with the three shapes a lax reader hands back without a
 word (a non-string on an enum field, a non-temporal on a date field, an unmatched item in
-an enum collection). The DTO path reads an enum string by
+an enum collection). A plain field (text, a whole number, a number, true or false) and a
+collection's items read only a value of their kind, and one of it reads exactly as stored
+(an int in a float field stays an int). The DTO path reads an enum string by
 the same rule (``read_enum_value``), so one stored value answers the same on both.
 """
 
@@ -30,6 +32,7 @@ from core.models.goal.goal import Goal
 from core.models.goal.milestone import Milestone
 from core.models.ku.ku import Ku
 from core.models.task.task import Task
+from core.models.user.user import User
 
 _UID = "task_0123456789abcdef"
 
@@ -65,6 +68,18 @@ def _refusal(
         pytest.param("tags", "[not json", id="collection-unparseable-json"),
         pytest.param("metadata", "[1, 2]", id="dict-whose-json-is-a-list"),
         pytest.param("metadata", 42, id="dict-holding-a-number"),
+        pytest.param("duration_minutes", "45", id="int-holding-a-numeric-string"),
+        pytest.param("goal_progress_contribution", "0.5", id="float-holding-a-numeric-string"),
+        pytest.param("knowledge_mastery_check", "true", id="bool-holding-a-string"),
+        pytest.param("title", 1984, id="str-holding-a-number"),
+        pytest.param("content", 42, id="str-holding-a-number-the-model-would-split"),
+        pytest.param("user_uid", 7, id="newtype-of-str-holding-a-number"),
+        pytest.param("duration_minutes", 15.0, id="int-holding-a-whole-float"),
+        pytest.param("duration_minutes", True, id="int-holding-a-bool"),
+        pytest.param("goal_progress_contribution", False, id="float-holding-a-bool"),
+        pytest.param("knowledge_mastery_check", 1, id="bool-holding-an-int"),
+        pytest.param("tags", ["a", 2], id="text-collection-holding-a-number"),
+        pytest.param("tags", "42", id="text-collection-whose-json-is-a-number"),
     ],
 )
 def test_a_value_its_type_cannot_read_refuses_the_read(field: str, stored: object) -> None:
@@ -164,6 +179,100 @@ def test_readable_values_still_read() -> None:
     assert task.tags == ("a", "b")
     assert task.metadata == {"k": 1}
     assert milestones == (Milestone(uid="ms.1", title="M1"),)
+
+
+@pytest.mark.parametrize(
+    ("node", "entity_class", "field"),
+    [
+        pytest.param(
+            {"uid": "goal_x", "title": "G", "user_uid": "user_x", "progress_history": '["x"]'},
+            Goal,
+            "progress_history",
+            id="a-dict-item-that-is-not-a-mapping",
+        ),
+        pytest.param(
+            {"uid": "user_x", "title": "U", "active_entity_uids": [1]},
+            User,
+            "active_entity_uids",
+            id="a-set-item-of-another-kind",
+        ),
+    ],
+)
+def test_a_collection_item_of_another_kind_refuses_the_read(
+    node: dict[str, Any],  # boundary: neo4j node properties
+    entity_class: type,
+    field: str,
+) -> None:
+    assert _refusal(node, entity_class).field == field
+
+
+@pytest.mark.parametrize(
+    ("stored", "reason"),
+    [
+        pytest.param({"duration_minutes": "45"}, "it holds text, not a whole number", id="text"),
+        pytest.param(
+            {"duration_minutes": 45.5},
+            "it holds a decimal number, not a whole number",
+            id="decimal",
+        ),
+        pytest.param(
+            {"goal_progress_contribution": "0.5"}, "it holds text, not a number", id="number"
+        ),
+        pytest.param(
+            {"knowledge_mastery_check": "yes"},
+            "it holds text, not true or false",
+            id="true-or-false",
+        ),
+        pytest.param({"description": 42}, "it holds a whole number, not text", id="whole-number"),
+        pytest.param(
+            {"duration_minutes": True}, "it holds true or false, not a whole number", id="a-bool"
+        ),
+        pytest.param({"tags": ["a", 2]}, "an item is a whole number, not text", id="an-item"),
+        pytest.param({"status": 7}, "it holds an int, not an EntityStatus", id="an-enum"),
+    ],
+)
+def test_a_refusal_names_what_the_value_is_and_what_the_field_takes(
+    stored: dict[str, Any],  # boundary: neo4j node properties
+    reason: str,
+) -> None:
+    assert _refusal(_task(**stored), Task).reason == reason
+
+
+@pytest.mark.parametrize(
+    ("field", "stored"),
+    [
+        pytest.param("duration_minutes", 30, id="int"),
+        pytest.param("goal_progress_contribution", 0.5, id="float"),
+        pytest.param("goal_progress_contribution", 1, id="an-int-in-a-float-field-stays-an-int"),
+        pytest.param("knowledge_mastery_check", True, id="bool"),
+        pytest.param("description", "Sit still", id="str"),
+        pytest.param("user_uid", "user_y", id="newtype-of-str"),
+    ],
+)
+def test_a_value_of_its_kind_reads_exactly_as_stored(field: str, stored: object) -> None:
+    value = getattr(from_neo4j_node(_task(**{field: stored}), Task), field)
+
+    assert (value, type(value)) == (stored, type(stored))
+
+
+def test_a_collection_of_its_kinds_reads_its_items_as_stored() -> None:
+    task = from_neo4j_node(_task(tags=["a", "b"]), Task)
+    goal = from_neo4j_node(
+        {
+            "uid": "goal_x",
+            "title": "G",
+            "user_uid": "user_x",
+            "progress_percentage": 40,
+            "progress_history": '[{"value": 40}]',
+        },
+        Goal,
+    )
+    user = from_neo4j_node({"uid": "user_x", "title": "U", "active_entity_uids": ["a"]}, User)
+
+    assert task.tags == ("a", "b")
+    assert (goal.progress_percentage, type(goal.progress_percentage)) == (40, int)
+    assert goal.progress_history == ({"value": 40},)
+    assert user.active_entity_uids == {"a"}
 
 
 @dataclass(frozen=True)
