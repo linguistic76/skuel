@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from core.ingestion.ingestion_types import RelationshipConfig
 from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
 from core.services.vault.vault_descriptor import VaultKind
@@ -42,6 +43,7 @@ from .authored_edges import (
     authored_edge_fingerprint,
     goals_losing_contributions,
     goals_losing_habits,
+    parse_authored_edge,
     retracted_edges,
 )
 from .config import (
@@ -1241,9 +1243,11 @@ async def ingest_directory(
     total_nodes_created = 0
     total_nodes_updated = 0
     total_relationships_created = 0
-    # Each uid a file this sync refused names (another owner's node, or a value
-    # the write refuses), with that file's paths: deletion reconciliation keeps
-    # a gone row with one of them, since the file that claims it was not stamped.
+    # Each uid a file this sync refused names (another owner's node, a value the
+    # write refuses, or the single-file door's refusal of its content), with that
+    # file's paths. The file wrote nothing and was not stamped: deletion
+    # reconciliation keeps a gone row naming it, and a file drawing an edge to it
+    # stays pending.
     held_by_refusal: dict[str, list[str]] = {}
 
     # MOC edge passes (``moc: true`` files) collected during the per-type loops
@@ -1321,7 +1325,9 @@ async def ingest_directory(
                         entity_type=entity_type_value,
                     ).to_dict()
                 )
-                file_entity_map.pop(str(entity_path), None)
+                _, refused_uid = file_entity_map.pop(str(entity_path), (None, ""))
+                if is_content_fault and refused_uid:
+                    held_by_refusal.setdefault(str(refused_uid), []).append(str(entity_path))
                 return None
             return per_file_result.value or {}
 
@@ -1609,6 +1615,32 @@ async def ingest_directory(
             )
     # The fingerprint stamped per file below (absent → the prior stays).
     authored_edges_by_file: dict[str, list[str]] = {}
+    # The uids this sync refused whose node is not in the graph: an edge to one was
+    # not drawn. A refused edit of a node already stored leaves that node, and its
+    # edges, in place. Unread (a failed lookup) counts every refused uid as absent.
+    absent_refused: set[str] = set()
+    if held_by_refusal and relationship_passes:
+        absent_refused = set(held_by_refusal)
+        if write_backend is not None:
+            try:
+                absent_refused -= set(
+                    await write_backend.find_existing_uids_for_label(
+                        NeoLabel.ENTITY, sorted(held_by_refusal)
+                    )
+                )
+            except NEO4J_EXCEPTIONS as e:
+                errors.append(
+                    IngestionError(
+                        file="<batch>",
+                        error=(
+                            f"Could not read whether the refused files' entities exist ({e}); "
+                            "files linking to them are left unstamped"
+                        ),
+                        stage="relationships",
+                        error_type="database",
+                        suggestion="Check Neo4j connection and database constraints.",
+                    ).to_dict()
+                )
 
     def _leave_pending(
         pass_entities: list[dict[str, Any]],  # boundary: prepared frontmatter dicts, by type
@@ -1675,6 +1707,25 @@ async def ingest_directory(
                 retry_uids[file_str] = str(entity["uid"])
                 continue
             fingerprint = authored_edge_fingerprint(entity, rel_config)
+            # A target whose file this sync refused and whose node is not stored drew
+            # no edge: the edge is named as missing and the file stays pending, read
+            # again next sync, when the target's file may be fixed.
+            refused_targets = sorted(
+                {
+                    edge.target_uid
+                    for key in fingerprint
+                    if (edge := parse_authored_edge(key)) is not None
+                    and edge.target_uid in absent_refused
+                }
+            )
+            if refused_targets:
+                for target_uid in refused_targets:
+                    validation_warnings.append(
+                        missing_target_warning(str(entity["uid"]), target_uid)
+                    )
+                file_entity_map.pop(file_str, None)
+                retry_uids[file_str] = str(entity["uid"])
+                continue
             authored_edges_by_file[file_str] = fingerprint
             dropped = retracted_edges(prior_authored_edges.get(file_str, []), fingerprint)
             if not dropped:

@@ -839,7 +839,10 @@ yet. The two-phase ingest persists ALL nodes before ANY relationships (Phase 1
 then Phase 2), so same-sync forward references resolve on the single pass — a
 wave of new, mutually-referencing entities links completely on one sync with no
 warning and no `--force` follow-up. Only targets missing from BOTH the graph and
-the sync payload (typos, cross-vault references) warn:
+the sync payload (typos, cross-vault references) warn — and a target in the payload
+whose file the write then refuses, when no node of it is stored: the edge is named
+missing and its source file stays unstamped, so the sync after the target is fixed
+draws it:
 
 ```python
 stats = await service.ingest_directory(
@@ -1453,9 +1456,12 @@ entity + content subtree (Content/ContentChunk/ContentMetadata) + IngestionMetad
 relationship identity (`edge:{from}|{REL}|{to}`) in the uid slot, so deleting the file deletes
 exactly that relationship (and unchanged edge files skip on later runs). Moved/renamed files
 lose only the stale tracking row. A file moved and, in the same edit, refused by the write
-(a value its field cannot read, or a node another user owns) claims its uid without being
-stamped, so the gone row whose uid it names keeps its entity and its row, and the sync warns
-(`kept_for_refused` → stats `warnings`) until a sync reads the file fixed and finds the rename.
+(a value its field cannot read, or a node another user owns; a Group file the single-file
+door refuses for its content) claims its uid without being stamped, so the gone row whose uid
+it names keeps its entity and its row, and the sync warns (`kept_for_refused` → stats
+`warnings`) until a sync reads the file fixed and finds the rename. The hold is the sync's
+own: a run whose `pattern` does not read the refused file holds nothing (every vault door
+reads the whole vault).
 Reconciliation honors the run's `pattern` — a `*.md`-scoped
 run never deletes tracked YAML entities. Two mass-deletion safety valves: the **GLOBAL valve**
 refuses when NO tracked file under the directory physically exists (unmounted vault, sync

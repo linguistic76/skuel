@@ -7,7 +7,10 @@ value, and the files beside them are stored. So is a task file whose ``tags`` mi
 number with text (``[2024, work]``), which Neo4j cannot store as one list: the file is
 refused, not its whole batch. A content file moved to a new path and refused there, in
 the same edit, keeps its entity, its edges and its old tracker row until a sync reads it
-fixed; a file deleted beside a refused one is still deleted. The syncs run through
+fixed (a Group, through the single-file door, the same); a file deleted beside a refused one
+is still deleted; a step drawing an edge to a refused step is told the edge is missing and
+draws it once the target is fixed, while an edge to a stored step whose edit is refused is
+drawn as before. The syncs run through
 ``VaultReconciler`` over temp vaults and the bootstrapped app's graph; the owner's rich
 context is built after, by the app's own builder.
 """
@@ -49,6 +52,8 @@ STEP_GONE = "ps.wrong-kind-vault.gone"
 STEP_BESIDE = "ps.wrong-kind-vault.beside"
 STEP_NEW = "ps.wrong-kind-vault.new"
 MOVED_STEPS = [STEP_MOVED, STEP_GONE, STEP_BESIDE, STEP_NEW]
+GROUP_MOVED = "group.wrong-kind-vault.moved"
+GROUP_BESIDE = "group.wrong-kind-vault.beside"
 
 
 def _reconciler(
@@ -420,3 +425,153 @@ async def test_a_file_deleted_beside_a_refused_file_is_still_deleted(
     assert gone_rows == []
     assert _reported(synced.value, "new-step.md")
     assert not [line for line in synced.value.warnings if "deletion skipped" in line]
+
+
+def _group(uid: str, members: str = "") -> str:
+    return f"---\ntype: group\nuid: {uid}\nname: Group {uid}\nowner_uid: {ADMIN}\n{members}---\nBody.\n"
+
+
+async def test_a_moved_group_whose_edit_is_refused_keeps_its_group_and_members(
+    skuel_app: FastHTMLApp, tmp_path: Path
+) -> None:
+    services = skuel_app.state.services
+    content_root, personal_root, family = (tmp_path / "content", tmp_path / "me", tmp_path / "all")
+    for directory in (content_root, personal_root, family):
+        directory.mkdir(parents=True)
+    (content_root / "a-group.md").write_text(_group(GROUP_MOVED, "max_members: 30\n"))
+    (content_root / "another-group.md").write_text(_group(GROUP_BESIDE))
+    reconciler = _reconciler(services, content_root, personal_root, family)
+
+    try:
+        async with (
+            signed_in_client(skuel_app, ADMIN, MARK),
+            signed_in_client(skuel_app, OWNER, MARK),
+        ):
+            first = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+            async with services.neo4j_driver.session() as session:
+                await session.run(
+                    "MATCH (u:User {uid: $owner}), (g:Group {uid: $group}) "
+                    "MERGE (u)-[:MEMBER_OF]->(g)",
+                    owner=OWNER,
+                    group=GROUP_MOVED,
+                )
+            (content_root / "a-group.md").unlink()
+            (content_root / "renamed-group.md").write_text(
+                _group(GROUP_MOVED, 'max_members: "30"\n')
+            )
+            synced = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+            stored = await _stored(services, "Group", GROUP_MOVED, "max_members")
+            async with services.neo4j_driver.session() as session:
+                members = await (
+                    await session.run(
+                        "OPTIONAL MATCH (:User)-[m:MEMBER_OF]->(:Group {uid: $group}) "
+                        "RETURN count(m) AS n",
+                        group=GROUP_MOVED,
+                    )
+                ).single()
+    finally:
+        async with services.neo4j_driver.session() as session:
+            await session.run(
+                "MATCH (n) WHERE (n:Group AND n.uid IN $uids) "
+                "OR (n:IngestionMetadata AND n.entity_uid IN $uids) DETACH DELETE n",
+                uids=[GROUP_MOVED, GROUP_BESIDE],
+            )
+
+    assert first.is_ok, first.is_error and first.expect_error().message
+    assert synced.is_ok, synced.is_error and synced.expect_error().message
+    assert synced.value.entities_deleted == 0
+    assert stored == (True, 30)
+    assert members is not None and members["n"] == 1
+    [refusal] = _reported(synced.value, "renamed-group.md")
+    assert "'max_members' holds '30'" in refusal
+    assert [line for line in synced.value.warnings if "deletion skipped" in line] == [
+        f"deletion skipped for a-group.md: entity {GROUP_MOVED} is claimed by "
+        "renamed-group.md, which this sync refused — fix that file and sync again"
+    ]
+
+
+async def test_an_edge_to_a_refused_step_is_named_missing_and_drawn_once_it_is_fixed(
+    skuel_app: FastHTMLApp, tmp_path: Path
+) -> None:
+    services = skuel_app.state.services
+    content_root, personal_root, family = (tmp_path / "content", tmp_path / "me", tmp_path / "all")
+    for directory in (content_root, personal_root, family):
+        directory.mkdir(parents=True)
+    source, target = STEP_MOVED, STEP_NEW
+    (content_root / "source.md").write_text(
+        _step(source, f"estimated_time_minutes: 30\nprerequisite_step_uids: [{target}]\n")
+    )
+    (content_root / "target.md").write_text(_step(target, 'estimated_time_minutes: "30"\n'))
+    reconciler = _reconciler(services, content_root, personal_root, family)
+
+    async def edges() -> int:
+        async with services.neo4j_driver.session() as session:
+            record = await (
+                await session.run(
+                    "OPTIONAL MATCH (:PathStep {uid: $source})-[e:REQUIRES_STEP]->"
+                    "(:PathStep {uid: $target}) RETURN count(e) AS n",
+                    source=source,
+                    target=target,
+                )
+            ).single()
+        assert record is not None
+        return int(record["n"])
+
+    try:
+        refused = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        edges_while_refused = await edges()
+        (content_root / "target.md").write_text(_step(target))
+        fixed = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        edges_once_fixed = await edges()
+    finally:
+        await _forget_moved_steps(services)
+
+    assert refused.is_ok, refused.is_error and refused.expect_error().message
+    assert fixed.is_ok, fixed.is_error and fixed.expect_error().message
+    assert (edges_while_refused, edges_once_fixed) == (0, 1)
+    assert (
+        f"{source}: relationship target '{target}' does not exist — edge not created"
+        in refused.value.warnings
+    )
+    assert not [line for line in fixed.value.warnings if "edge not created" in line]
+
+
+async def test_an_edge_to_a_stored_step_whose_edit_is_refused_is_drawn_without_a_warning(
+    skuel_app: FastHTMLApp, tmp_path: Path
+) -> None:
+    services = skuel_app.state.services
+    content_root, personal_root, family = (tmp_path / "content", tmp_path / "me", tmp_path / "all")
+    for directory in (content_root, personal_root, family):
+        directory.mkdir(parents=True)
+    source, target = STEP_MOVED, STEP_NEW
+    (content_root / "source.md").write_text(_step(source))
+    (content_root / "target.md").write_text(_step(target))
+    reconciler = _reconciler(services, content_root, personal_root, family)
+
+    try:
+        first = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        (content_root / "source.md").write_text(
+            _step(source, f"estimated_time_minutes: 30\nprerequisite_step_uids: [{target}]\n")
+        )
+        (content_root / "target.md").write_text(_step(target, 'estimated_time_minutes: "45"\n'))
+        linked = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        stored = await _stored(services, "PathStep", target, "estimated_time_minutes")
+        async with services.neo4j_driver.session() as session:
+            record = await (
+                await session.run(
+                    "OPTIONAL MATCH (:PathStep {uid: $source})-[e:REQUIRES_STEP]->"
+                    "(:PathStep {uid: $target}) RETURN count(e) AS n",
+                    source=source,
+                    target=target,
+                )
+            ).single()
+    finally:
+        await _forget_moved_steps(services)
+
+    assert first.is_ok, first.is_error and first.expect_error().message
+    assert linked.is_ok, linked.is_error and linked.expect_error().message
+    assert record is not None and record["n"] == 1
+    assert stored == (True, 30)
+    [refusal] = _reported(linked.value, "target.md")
+    assert "'estimated_time_minutes' holds '45'" in refusal
+    assert not [line for line in linked.value.warnings if "edge not created" in line]
