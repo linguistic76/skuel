@@ -6,11 +6,15 @@ silent on a graph whose every value reads, one ERROR naming a few while any does
 not. ``mapper_readers`` is the set the census reads: every node reader the backends
 are, users and sessions, never the base ``Entity`` reader. The module logger is
 stubbed, as in ``test_uid_grammar_check.py`` — structlog's sink is process-global.
+The census names a node whatever its stored uid holds, a list included.
 """
 
 import pytest
 
-from adapters.persistence.neo4j.stored_value_census_backend import mapper_readers
+from adapters.persistence.neo4j.stored_value_census_backend import (
+    StoredValueCensusBackend,
+    mapper_readers,
+)
 from core.infrastructure.monitoring import stored_value_check
 from core.infrastructure.monitoring.stored_value_check import (
     UnreadableStoredValues,
@@ -18,7 +22,9 @@ from core.infrastructure.monitoring.stored_value_check import (
 )
 from core.models.auth.session import Session
 from core.models.enums.neo_labels import NeoLabel
+from core.models.task.task import Task
 from core.models.user.user import User
+from core.utils.result_simplified import Result
 from tests.helpers.production_backends import build_production_backends
 
 
@@ -65,3 +71,29 @@ def test_the_census_reads_every_backend_node_reader() -> None:
     assert {NeoLabel.TASK, NeoLabel.KU, NeoLabel.GROUP, NeoLabel.LEARNING_PATH} <= labels
     assert NeoLabel.ENTITY not in labels
     assert len(readers) == len(set(readers))
+
+
+class OneRowExecutor:
+    """Answers the census's one statement with the rows it was given."""
+
+    def __init__(self, rows: list[dict[str, object]]) -> None:
+        self.rows = rows
+
+    async def execute_query(
+        self, _query: str, _params: dict[str, object]
+    ) -> Result[list[dict[str, object]]]:
+        return Result.ok(self.rows)
+
+
+async def test_the_census_names_a_node_whose_uid_is_a_list() -> None:
+    stored = {"uid": ["task_a", "task_b"], "title": "Probe", "entity_type": "task", "user_uid": "u"}
+    census = StoredValueCensusBackend(
+        OneRowExecutor([{"labels": ["Entity", "Task"], "n": stored, "embedded": False}]),
+        readers=((NeoLabel.TASK, Task),),
+    )
+
+    summary = await census.read_summary(sample=5)
+
+    assert summary.is_ok, summary.expect_error().message
+    assert summary.value.unreadable.count == 1
+    assert summary.value.unreadable.sample == ("Task ['task_a', 'task_b'].uid",)
