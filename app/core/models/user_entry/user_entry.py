@@ -54,19 +54,14 @@ See: /docs/decisions/ADR-054-user-entry-unified-submissions.md
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, ClassVar
-
-from core.utils.timestamp_helpers import as_utc
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.user_entry.user_entry_dto import UserEntryDTO
+from typing import ClassVar
 
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.pipeline import Pipeline
 from core.models.enums.user_entry_enums import SubmissionModality
 from core.models.node_state import GROUNDING_STAMPS
 from core.models.user_owned_entity import UserOwnedEntity
+from core.utils.timestamp_helpers import as_utc
 from core.utils.uid_grammar import hashed_uid
 
 # The title an exchange shows for a turn-in whose exercise is gone and whose
@@ -271,21 +266,8 @@ class UserEntry(UserOwnedEntity, entity_type=EntityType.USER_ENTRY):
         return f"UserEntry(pipeline={self.pipeline.value}): {self.title}"
 
     # =========================================================================
-    # CONVERSION (generic — uses Entity._from_dto / to_dto)
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | UserEntryDTO) -> UserEntry:
-        """Create UserEntry from an EntityDTO or UserEntryDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> UserEntryDTO:
-        """Convert UserEntry to domain-specific UserEntryDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.user_entry.user_entry_dto import UserEntryDTO
-
-        return domain_to_dto(self, UserEntryDTO)
 
     def __str__(self) -> str:
         return f"UserEntry(uid={self.uid}, pipeline={self.pipeline.value}, title='{self.title}')"

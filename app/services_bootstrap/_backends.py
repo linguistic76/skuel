@@ -260,7 +260,7 @@ def create_all_backends(
         driver, NeoLabel.TRANSCRIPTION, Transcription, prometheus_metrics=prometheus_metrics
     )
 
-    # IDENTITY/FOUNDATION - Use dedicated UserBackend (no DTO conversion lifecycle)
+    # IDENTITY/FOUNDATION - Use dedicated UserBackend
 
     users_backend = UserBackend(driver)
     ps_backend = PsBackend(

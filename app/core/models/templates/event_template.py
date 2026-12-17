@@ -21,17 +21,12 @@ from dataclasses import dataclass
 from datetime import (
     time,
 )
-from typing import TYPE_CHECKING
 
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.event_enums import EventType
 from core.models.enums.scheduling_enums import RecurrencePattern
 from core.models.templates.relative_offset import RelativeOffset
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.templates.event_template_dto import EventTemplateDTO
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -91,18 +86,8 @@ class EventTemplate(Entity, entity_type=EntityType.EVENT_TEMPLATE):
     skip_breaks_habit_streak: bool = False
 
     # =========================================================================
-    # CONVERSION
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | EventTemplateDTO) -> EventTemplate:
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> EventTemplateDTO:
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.templates.event_template_dto import EventTemplateDTO
-
-        return domain_to_dto(self, EventTemplateDTO)
 
     def __str__(self) -> str:
         return f"EventTemplate(uid={self.uid}, title='{self.title}', offset={self.event_offset})"

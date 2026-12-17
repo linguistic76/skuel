@@ -90,12 +90,6 @@ def _insight() -> str:
     return PersistedInsight.generate_uid()
 
 
-def _task_dto() -> str:
-    from core.models.task.task_dto import TaskDTO
-
-    return TaskDTO.create_task("user_admin", "Van on Monday").uid
-
-
 _RANDOM: dict[str, tuple[str, Callable[[], str]]] = {
     "auth_event": ("auth", _auth_event),
     "session": ("session", _session),
@@ -104,7 +98,6 @@ _RANDOM: dict[str, tuple[str, Callable[[], str]]] = {
     "search_event": ("search", _search_event),
     "transcription": ("transcription", _transcription),
     "insight": ("insight", _insight),
-    "task_dto_with_a_title": ("task", _task_dto),
 }
 
 

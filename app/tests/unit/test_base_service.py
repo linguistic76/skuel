@@ -45,29 +45,8 @@ from core.services.domain_config import DomainConfig
 from core.utils.result_simplified import Errors, Result
 
 # ============================================================================
-# TEST FIXTURES - Mock Models and DTOs
+# TEST FIXTURES - Mock Models
 # ============================================================================
-
-
-@dataclass
-class MockDTO:
-    """The type MockModel's ``from_dto`` / ``to_dto`` speak: DomainModelProtocol requires the pair."""
-
-    uid: str
-    title: str
-    description: str
-    status: str = "active"
-    created_by: str | None = None
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> MockDTO:
-        return cls(
-            uid=data.get("uid", ""),
-            title=data.get("title", ""),
-            description=data.get("description", ""),
-            status=data.get("status", "active"),
-            created_by=data.get("created_by"),
-        )
 
 
 @dataclass(frozen=True)
@@ -81,25 +60,6 @@ class MockModel:
     created_by: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
-
-    @classmethod
-    def from_dto(cls, dto: MockDTO) -> MockModel:
-        return cls(
-            uid=dto.uid,
-            title=dto.title,
-            description=dto.description,
-            status=dto.status,
-            created_by=dto.created_by,
-        )
-
-    def to_dto(self) -> MockDTO:
-        return MockDTO(
-            uid=self.uid,
-            title=self.title,
-            description=self.description,
-            status=self.status,
-            created_by=self.created_by,
-        )
 
 
 class ConcreteTestService(BaseService["BackendOperations[MockModel]", MockModel]):

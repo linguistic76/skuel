@@ -48,11 +48,7 @@ See: /docs/architecture/CURRICULUM_GROUPING_PATTERNS.md
 from dataclasses import dataclass
 from datetime import datetime
 from math import exp, log
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from core.models.curriculum_dto import CurriculumDTO
-    from core.models.entity_dto import EntityDTO
+from typing import Any
 
 from core.models.entity import Entity
 from core.models.enums import (
@@ -535,21 +531,8 @@ class Curriculum(Entity):
         }
 
     # =========================================================================
-    # CONVERSION (generic -- uses Entity._from_dto / to_dto)
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | CurriculumDTO) -> Curriculum:
-        """Create Curriculum from an EntityDTO or CurriculumDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> CurriculumDTO:
-        """Convert Curriculum to domain-specific CurriculumDTO."""
-
-        from core.models.curriculum_dto import CurriculumDTO
-        from core.models.dto_helpers import domain_to_dto
-
-        return domain_to_dto(self, CurriculumDTO)
 
     def __str__(self) -> str:
         return f"Curriculum(uid={self.uid}, title='{self.title}')"

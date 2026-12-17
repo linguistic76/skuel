@@ -11,7 +11,7 @@ Inherits ~48 common fields from Entity. Adds 14 life-path-specific fields:
 - Vision (3): vision_statement, vision_themes, vision_captured_at
 
 Life-path-specific methods: is_designated, calculate_alignment_score,
-get_weakest_dimension, get_summary, from_dto.
+get_weakest_dimension, get_summary.
 
 Note: LifePath is a designation on a Learning Path, carried entirely by the
 ULTIMATE_PATH edge — designation does NOT change the LearningPath node, which
@@ -25,11 +25,6 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.life_path.life_path_dto import LifePathDTO
 
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.principle_enums import AlignmentLevel
@@ -118,21 +113,8 @@ class LifePath(UserOwnedEntity, entity_type=EntityType.LIFE_PATH):
         return text[: max_length - 3] + "..."
 
     # =========================================================================
-    # CONVERSION (generic -- uses Entity._from_dto / to_dto)
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | LifePathDTO) -> LifePath:
-        """Create LifePath from an EntityDTO or LifePathDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> LifePathDTO:
-        """Convert LifePath to domain-specific LifePathDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.life_path.life_path_dto import LifePathDTO
-
-        return domain_to_dto(self, LifePathDTO)
 
     def __str__(self) -> str:
         return f"LifePath(uid={self.uid}, title='{self.title}')"

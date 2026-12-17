@@ -49,7 +49,7 @@ See: /docs/decisions/ADR-091-one-door-for-curriculum.md
 import json
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from core.constants import LLMDefaults
 from core.models.curriculum import Curriculum
@@ -58,10 +58,6 @@ from core.models.enums.learning_enums import MasteryImpact
 from core.models.enums.user_entry_enums import EnrichmentMode, ExerciseScope, SubmissionModality
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.exercises.exercise_dto import ExerciseDTO
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -106,7 +102,7 @@ class Exercise(Curriculum, entity_type=EntityType.EXERCISE):
                 object.__setattr__(self, "form_schema", tuple(parsed) if parsed else None)
             except json.JSONDecodeError, TypeError:
                 object.__setattr__(self, "form_schema", None)
-        # Convert string enrichment_mode from DTO to enum
+        # Read a string enrichment_mode as its enum member
         if isinstance(self.enrichment_mode, str) and not isinstance(
             self.enrichment_mode, EnrichmentMode
         ):
@@ -205,21 +201,8 @@ class Exercise(Curriculum, entity_type=EntityType.EXERCISE):
         return text[: max_length - 3] + "..."
 
     # =========================================================================
-    # CONVERSION
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | ExerciseDTO) -> Exercise:
-        """Create Exercise from an EntityDTO or ExerciseDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> ExerciseDTO:
-        """Convert Exercise to domain-specific ExerciseDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.exercises.exercise_dto import ExerciseDTO
-
-        return domain_to_dto(self, ExerciseDTO)
 
     def __str__(self) -> str:
         return f"Exercise(uid={self.uid}, title='{self.title}')"

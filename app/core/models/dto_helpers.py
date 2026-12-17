@@ -2,23 +2,14 @@
 DTO Conversion Helpers
 ======================
 
-Small, focused utility functions for common DTO operations.
-
-Following SKUEL principles:
-- Explicit over implicit
-- Small, single-purpose functions
-- No base class complexity
-- Easy to understand and debug
-
-These helpers eliminate repetitive boilerplate in DTO conversion methods
-while preserving explicitness and clarity.
-
-Version: 1.0.0
-Date: 2025-10-21
+The parse and serialize helpers the non-entity DTOs (``HabitCompletionDTO``,
+``PrincipleReflectionDTO``, ``UserDTO``) and their models' ``to_dto`` use:
+``dto_from_dict``, ``dto_to_dict``, ``domain_to_dto`` and the field parsers they
+apply. ``LifePathCoreService`` reads one stored datetime with
+``parse_datetime_field``.
 """
 
 import json
-from collections.abc import Callable, Mapping
 from datetime import date, datetime, time
 from enum import Enum
 from typing import Any
@@ -28,10 +19,8 @@ from core.models.enums.entity_enums import EntityStatus
 from core.utils.neo4j_temporal import (
     convert_neo4j_date,
     convert_neo4j_datetime,
-    convert_neo4j_time,
     is_neo4j_date,
     is_neo4j_datetime,
-    is_neo4j_time,
 )
 from core.utils.type_converters import EnumLike, read_enum_value
 
@@ -92,31 +81,6 @@ def parse_date_field(data: dict, field_name: str) -> None:
         data[field_name] = convert_neo4j_date(value)
 
 
-def parse_time_field(data: dict, field_name: str) -> None:
-    """
-    Parse a time field in-place: an ISO string, or the driver's ``Time``.
-
-    The mapper writes a ``time`` as a native LOCAL TIME, so a node read raw from
-    the graph (an Event's ``start_time``) carries the driver's type here;
-    ``convert_neo4j_time`` turns it into a Python ``time``, as
-    ``parse_datetime_field`` does for a datetime.
-
-    Args:
-        data: Dictionary to modify
-        field_name: Field name to parse
-
-    Example:
-        data = {'start_time': '10:30:00'}
-        parse_time_field(data, 'start_time')
-        # data['start_time'] is now time(10, 30, 0)
-    """
-    value = data.get(field_name)
-    if isinstance(value, str):
-        data[field_name] = time.fromisoformat(value)
-    elif is_neo4j_time(value):
-        data[field_name] = convert_neo4j_time(value)
-
-
 def parse_enum_field(data: dict, field_name: str, enum_class: type[Enum]) -> None:
     """
     Parse enum field in-place if it's a string, through ``read_enum_value``.
@@ -140,45 +104,6 @@ def parse_enum_field(data: dict, field_name: str, enum_class: type[Enum]) -> Non
         data[field_name] = read_enum_value(
             data[field_name], enum_class, may_be_absent=enum_class is not EntityStatus
         )
-
-
-def ensure_list_field(data: dict, field_name: str) -> None:
-    """
-    Ensure field is a list: None or empty text is [], a tuple becomes a list,
-    and a stored JSON list is decoded.
-
-    A node holds a list of records as JSON text (the mapper's ``to_node`` writes
-    a collection of dicts or dataclasses with ``json.dumps``; Neo4j stores no
-    nested maps), so a node read raw hands this the text. A JSON value that is
-    not a list is read as the one item, and text that is not JSON is a corrupt
-    property and raises, both as the mapper's own read does. Text is never read
-    as a list of its characters.
-
-    Args:
-        data: Dictionary to modify
-        field_name: Field name to ensure is a list
-
-    Raises:
-        ValueError: the field holds text that is not JSON
-
-    Example:
-        data = {'milestones': '[{"uid": "m1", "title": "First"}]'}
-        ensure_list_field(data, 'milestones')
-        # data['milestones'] is now [{'uid': 'm1', 'title': 'First'}]
-    """
-    if field_name not in data:
-        return
-    value = data[field_name]
-    if value is None or value == "":
-        data[field_name] = []
-    elif isinstance(value, str):
-        try:
-            parsed = json.loads(value)
-        except ValueError as e:
-            raise ValueError(f"Field '{field_name}': stored text is not JSON") from e
-        data[field_name] = parsed if isinstance(parsed, list) else [parsed]
-    elif not isinstance(value, list):
-        data[field_name] = list(value)
 
 
 def ensure_dict_field(data: dict, field_name: str) -> None:
@@ -215,82 +140,6 @@ def ensure_dict_field(data: dict, field_name: str) -> None:
         if not isinstance(parsed, dict):
             raise ValueError(f"Field '{field_name}': stored JSON is not an object")
         data[field_name] = parsed
-
-
-def read_json_text(value: object) -> object:
-    """
-    Read a property a node holds as JSON text; any other value is returned as it is.
-
-    Text that is not JSON reads as None.
-
-    Example:
-        read_json_text('{"fields": []}')  # {'fields': []}
-        read_json_text({"fields": []})    # the same dict
-    """
-    if not isinstance(value, str):
-        return value
-    try:
-        return json.loads(value)
-    except json.JSONDecodeError:
-        return None
-
-
-def convert_dates_to_iso(data: dict, field_names: list[str]) -> None:
-    """
-    Convert multiple *date* fields to ISO ``YYYY-MM-DD`` strings in-place.
-
-    ``field_names`` are declared date fields, so a ``datetime`` value that reached
-    one is a mis-write (some upstream path handed a ``datetime`` where a ``date``
-    belongs). ``datetime`` subclasses ``date``, so a bare ``.isoformat()`` would
-    persist the time component (``"2026-06-17T09:00:00"``) — which then makes
-    Cypher's ``date()`` throw on read and blanks the whole range (#766, write side).
-    This is the single serialization chokepoint every DTO's ``to_dict`` routes
-    through, so normalizing ``datetime → .date()`` here guarantees the invariant:
-    a date field never persists a time component. (The read side coerces defensively
-    for any legacy rows; this keeps new writes clean.)
-
-    Args:
-        data: Dictionary to modify
-        field_names: List of date field names to convert
-
-    Example:
-        data = {
-            'start_date': date(2025, 10, 21),
-            'end_date': date(2025, 12, 31)
-        }
-        convert_dates_to_iso(data, ['start_date', 'end_date'])
-        # Both fields are now ISO strings
-    """
-    for field_name in field_names:
-        if field_name not in data:
-            continue
-        value = data[field_name]
-        # datetime FIRST — it is a subclass of date; strip the time component.
-        if isinstance(value, datetime):
-            data[field_name] = value.date().isoformat()
-        elif isinstance(value, date):
-            data[field_name] = value.isoformat()
-
-
-def convert_datetimes_to_iso(data: dict, field_names: list[str]) -> None:
-    """
-    Convert multiple datetime fields to ISO format in-place.
-
-    Args:
-        data: Dictionary to modify
-        field_names: List of field names to convert
-
-    Example:
-        data = {
-            'created_at': datetime.now(),
-            'updated_at': datetime.now()
-        }
-        convert_datetimes_to_iso(data, ['created_at', 'updated_at'])
-        # Both fields are now ISO strings
-    """
-    for field_name in field_names:
-        if field_name in data and isinstance(data[field_name], datetime):
-            data[field_name] = data[field_name].isoformat()
 
 
 def convert_enums_to_values(data: dict, field_names: list[str]) -> None:
@@ -339,30 +188,6 @@ def parse_datetime_fields(data: dict, field_names: list[str]) -> None:
     """
     for field_name in field_names:
         parse_datetime_field(data, field_name)
-
-
-def parse_time_fields(data: dict, field_names: list[str]) -> None:
-    """
-    Parse multiple time fields in-place.
-
-    Args:
-        data: Dictionary to modify
-        field_names: List of field names to parse
-    """
-    for field_name in field_names:
-        parse_time_field(data, field_name)
-
-
-def ensure_list_fields(data: dict, field_names: list[str]) -> None:
-    """
-    Ensure multiple fields are lists.
-
-    Args:
-        data: Dictionary to modify
-        field_names: List of field names to ensure are lists
-    """
-    for field_name in field_names:
-        ensure_list_field(data, field_name)
 
 
 def ensure_dict_fields(data: dict, field_names: list[str]) -> None:
@@ -427,44 +252,24 @@ def domain_to_dto[T](domain_obj: Any, dto_class: type[T]) -> T:
     return dto_class(**kwargs)
 
 
-def dto_to_dict(
-    obj: Any,
-    *,
-    enum_fields: list[str],
-    date_fields: list[str] | None = None,
-    datetime_fields: list[str] | None = None,
-    time_fields: list[str] | None = None,
-) -> dict[str, Any]:
+def dto_to_dict(obj: Any, *, enum_fields: list[str]) -> dict[str, Any]:
     """
-    Generic DTO to dictionary serialization.
+    Generic DTO to dictionary serialization: ``asdict`` with the named enum
+    fields written as their values.
 
-    Consolidates the common pattern of asdict() + enum/date/datetime conversion
-    that appears in 20+ DTOs. Keeps serialization explicit while eliminating
-    duplicated conversion logic.
-
-    The named fields are the DTO's own. A value held inside a list or dict (a
-    milestone's dates, an alignment entry's level) is written in its JSON form
-    whatever its field: an enum as its value, a date, datetime or time as ISO
-    text. ``read_as`` (``core/models/declared_types.py``) reads each back.
+    A value held inside a list or dict is written in its JSON form whatever its
+    field: an enum as its value, a date, datetime or time as ISO text.
 
     Args:
         obj: Dataclass instance to serialize
         enum_fields: Fields containing enums to convert to values
-        date_fields: Fields containing dates to convert to ISO format
-        datetime_fields: Fields containing datetimes to convert to ISO format
-        time_fields: Fields containing times to convert to ISO format
 
     Returns:
-        Dictionary with all fields serialized to JSON-compatible types
+        Dictionary with the enum fields and every collection's contents in JSON form
 
     Example:
-        # TaskDTO
-        return dto_to_dict(
-            self,
-            enum_fields=["status", "priority", "recurrence_pattern"],
-            date_fields=["due_date", "scheduled_date", "completion_date"],
-            datetime_fields=["created_at", "updated_at"],
-        )
+        # PrincipleReflectionDTO
+        return dto_to_dict(self, enum_fields=["alignment_level", "trigger_type"])
     """
     from dataclasses import asdict
 
@@ -472,20 +277,6 @@ def dto_to_dict(
 
     # Convert enums to their values
     convert_enums_to_values(data, enum_fields)
-
-    # Convert dates to ISO format
-    if date_fields:
-        convert_dates_to_iso(data, date_fields)
-
-    # Convert datetimes to ISO format
-    if datetime_fields:
-        convert_datetimes_to_iso(data, datetime_fields)
-
-    # Convert times to ISO format
-    if time_fields:
-        for field_name in time_fields:
-            if field_name in data and isinstance(data[field_name], time):
-                data[field_name] = data[field_name].isoformat()
 
     # Write what the collections hold (a milestone's dates) in JSON form
     for field_name, value in data.items():
@@ -517,17 +308,11 @@ def dto_from_dict[T](
     enum_fields: dict[str, type[Enum]],
     date_fields: list[str] | None = None,
     datetime_fields: list[str] | None = None,
-    time_fields: list[str] | None = None,
-    list_fields: list[str] | None = None,
     dict_fields: list[str] | None = None,
-    field_readers: Mapping[str, Callable[[object], object]] | None = None,
 ) -> T:
     """
-    Generic dictionary to DTO deserialization.
-
-    Consolidates the common pattern of parse + ensure + construct that appears
-    in 20+ DTOs. Keeps deserialization explicit while eliminating duplicated
-    parsing logic.
+    Generic dictionary to DTO deserialization: parse the named fields, then
+    construct the class from the keys that name one of its fields.
 
     Every parse is applied to this function's own copy of ``data``: the
     caller's dictionary holds the same values under the same keys afterwards.
@@ -539,25 +324,19 @@ def dto_from_dict[T](
         enum_fields: Dict mapping field name -> Enum class for parsing
         date_fields: Fields to parse as date (ISO string or the driver's Date)
         datetime_fields: Fields to parse as datetime (ISO string or the driver's DateTime)
-        time_fields: Fields to parse as time (ISO string or the driver's Time)
-        list_fields: Fields to ensure are lists (None -> [])
         dict_fields: Fields to ensure are dicts (None -> {})
-        field_readers: Dict mapping field name -> the function that reads the
-            field's stored form (``read_json_text`` for a property held as JSON
-            text); applied first, to each named field the dictionary holds
 
     Returns:
         DTO instance of type cls
 
     Example:
-        # TaskDTO
+        # PrincipleReflectionDTO
         return dto_from_dict(
             cls,
             data,
-            enum_fields=enum_fields_for("status", "recurrence_pattern"),
-            date_fields=["due_date", "scheduled_date", "completion_date"],
+            enum_fields=enum_fields_for("alignment_level", "trigger_type"),
+            date_fields=["reflection_date"],
             datetime_fields=["created_at", "updated_at"],
-            list_fields=["tags", "knowledge_patterns_detected"],
             dict_fields=["metadata"],
         )
     """
@@ -566,48 +345,21 @@ def dto_from_dict[T](
 
     data = dict(data)
 
-    # Read fields held in a stored form of their own
-    if field_readers:
-        for field_name, read in field_readers.items():
-            if field_name in data:
-                data[field_name] = read(data[field_name])
-
-    # Parse date/datetime/time values (ISO strings and the driver's temporals)
+    # Parse date/datetime values (ISO strings and the driver's temporals)
     if date_fields:
         parse_date_fields(data, date_fields)
     if datetime_fields:
         parse_datetime_fields(data, datetime_fields)
-    if time_fields:
-        parse_time_fields(data, time_fields)
 
     # Parse enums from string values
     for field_name, enum_class in enum_fields.items():
         parse_enum_field(data, field_name, enum_class)
 
-    # Ensure collection fields are initialized
-    if list_fields:
-        ensure_list_fields(data, list_fields)
+    # Ensure dict fields are initialized
     if dict_fields:
         ensure_dict_fields(data, dict_fields)
 
-    # Filter out fields that don't exist in the dataclass
-    #
-    # ARCHITECTURAL DECISION (2026-02-01):
-    # Infrastructure fields (embeddings, indexes) are filtered out from DTOs.
-    # Embeddings are stored in Neo4j for vector search but are NOT part of
-    # the domain model. Application code doesn't need raw 1024-dim vectors.
-    #
-    # This handles cases where Neo4j returns extra properties that aren't
-    # defined in the DTO:
-    # - embedding: 1024-dimensional vector for semantic search (provider via create_embedding_client() — ADR-068/083)
-    # - embedding_version: Embedding version (e.g., "v3")
-    # - embedding_model: Model name
-    # - embedding_updated_at: When embedding was last generated
-    #
-    # All Activity domains (Task, Goal, Habit, Event, Choice, Principle) have
-    # embeddings stored in Neo4j but excluded from DTOs for consistency.
-    #
-    # See: /docs/patterns/three_tier_type_system.md
+    # A key that names no field of the class is left out
     if is_dataclass(cls):
         valid_field_names = {f.name for f in dataclass_fields(cls)}
         filtered_data = {k: v for k, v in data.items() if k in valid_field_names}

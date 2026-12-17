@@ -1,5 +1,5 @@
 """
-Event domain models — Event, EventDTO, requests, calendar models.
+Event domain models — Event, requests, calendar models.
 """
 
 from .event_request import EventCreateRequest, EventUpdateRequest

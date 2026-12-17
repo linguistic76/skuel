@@ -9,8 +9,7 @@ Specialized backend for User entity persistence and retrieval.
 User is NOT an activity domain - it's the foundation/identity layer that all domains reference.
 
 Unlike activity domains (Task, Goal, Habit), User:
-- Has no DTO conversion lifecycle (from_dto/to_dto)
-- Is created via factory functions (create_user), not rebuilt from DTOs
+- Is created via factory functions (create_user)
 - Delegates rich state to UserContext (not stored in User itself)
 - Focuses on identity persistence, not activity CRUD
 

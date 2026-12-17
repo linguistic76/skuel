@@ -1,19 +1,12 @@
-"""The DTO path reads the driver's temporal types as the mapper does.
+"""The non-entity DTOs read the driver's temporal types as the mapper does.
 
-A node read raw from the graph carries the driver's own temporals: the mapper writes
-a ``time`` as a native LOCAL TIME (an Event's ``start_time``), and Cypher
-``datetime()`` stamps a native (bulk upsert's ``updated_at`` on re-ingest, the
-exercise backend's stamps). Two paths read such a record as a model: the mapper's
-``from_neo4j_node`` and the DTO's ``{Domain}DTO.from_dict`` → ``from_dto``. These tests
-hand both paths the same raw Event record and pin that they agree, field by field, and that
-the result serializes at the JSON boundary, which refuses a driver temporal. A census
-then builds every DTO under ``core/models`` from a driver value in each ``date`` /
-``datetime`` / ``time`` field it declares, so a field left off its DTO's parse list
-fails here. A second census hands every ``dict`` field a DTO declares the JSON text the
-mapper stores for it (Neo4j holds no maps), so a dict field read raw reaches the model
-as a dict, never as its text.
-
-The route-level proof is ``tests/integration/routes/test_dto_path_driver_temporals.py``.
+A node read raw from the graph carries the driver's own temporals (Cypher
+``datetime()`` stamps a native). ``parse_date_field`` and ``parse_datetime_field``
+convert one as ``from_neo4j_node`` does. A census then builds every DTO under
+``core/models`` from a driver value in each ``date`` / ``datetime`` field it declares,
+so a field left off its DTO's parse list fails here. A second census hands every
+``dict`` field a DTO declares the JSON text the mapper stores for it (Neo4j holds no
+maps), so a dict field read raw reaches the DTO as a dict, never as its text.
 """
 
 from __future__ import annotations
@@ -30,60 +23,14 @@ from typing import Any
 import neo4j.time
 import pytest
 
-from adapters.inbound.boundary import jsonable_content
-from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
-from core.models.dto_helpers import parse_date_field, parse_datetime_field, parse_time_field
-from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
+from core.models.dto_helpers import parse_date_field, parse_datetime_field
 
 _STAMP = datetime(2026, 11, 8, 17, 4, 5, 123000, tzinfo=UTC)
-
-
-def _raw_event() -> dict[str, Any]:  # boundary: a stored node's property dict
-    """An Event as the driver hands back a node the create door wrote."""
-    return {
-        "uid": "event_0123456789abcdef",
-        "title": "Morning run",
-        "entity_type": "event",
-        "user_uid": "user_0123456789abcdef",
-        "status": "scheduled",
-        "event_date": neo4j.time.Date(2026, 11, 20),
-        "start_time": neo4j.time.Time(9, 30, 0),
-        "end_time": neo4j.time.Time(10, 15, 0),
-        "created_at": "2026-11-01T08:00:00",
-        "updated_at": neo4j.time.DateTime.from_native(_STAMP),
-    }
-
-
-_TEMPORAL_FIELDS = ("event_date", "start_time", "end_time", "created_at", "updated_at")
-
-
-def test_both_converters_read_a_raw_event_alike() -> None:
-    via_dto = Event.from_dto(EventDTO.from_dict(_raw_event()))
-    via_mapper = from_neo4j_node(_raw_event(), Event)
-    for name in _TEMPORAL_FIELDS:
-        dto_value, mapper_value = getattr(via_dto, name), getattr(via_mapper, name)
-        assert type(dto_value) is type(mapper_value), name
-        assert dto_value == mapper_value, name
-    assert via_dto.event_date == date(2026, 11, 20)
-    assert via_dto.start_time == time(9, 30)
-    assert via_dto.end_time == time(10, 15)
-    assert via_dto.updated_at == _STAMP
-
-
-def test_a_raw_event_read_through_the_dto_serializes() -> None:
-    content = jsonable_content(Event.from_dto(EventDTO.from_dict(_raw_event())))
-    assert content["start_time"] == "09:30:00"
-    assert content["end_time"] == "10:15:00"
-    assert content["event_date"] == "2026-11-20"
-    assert content["updated_at"] == "2026-11-08T17:04:05.123000Z"
 
 
 @pytest.mark.parametrize(
     ("parse", "stored", "expected"),
     [
-        (parse_time_field, neo4j.time.Time(9, 30, 15), time(9, 30, 15)),
-        (parse_time_field, "09:30:15", time(9, 30, 15)),
         (parse_date_field, neo4j.time.Date(2026, 11, 20), date(2026, 11, 20)),
         (parse_date_field, "2026-11-20", date(2026, 11, 20)),
         (parse_datetime_field, neo4j.time.DateTime.from_native(_STAMP), _STAMP),
@@ -91,7 +38,7 @@ def test_a_raw_event_read_through_the_dto_serializes() -> None:
     ],
 )
 def test_each_parser_reads_a_driver_value_and_an_iso_string(
-    parse: Any,  # boundary: one of the three parsers
+    parse: Any,  # boundary: one of the two parsers
     stored: object,
     expected: object,
 ) -> None:
@@ -101,9 +48,9 @@ def test_each_parser_reads_a_driver_value_and_an_iso_string(
     assert data["field"] == expected
 
 
-@pytest.mark.parametrize("parse", [parse_time_field, parse_date_field, parse_datetime_field])
+@pytest.mark.parametrize("parse", [parse_date_field, parse_datetime_field])
 def test_an_absent_or_null_field_is_left_as_it_is(
-    parse: Any,  # boundary: one of the three parsers
+    parse: Any,  # boundary: one of the two parsers
 ) -> None:
     absent: dict[str, object] = {}
     parse(absent, "field")
@@ -137,17 +84,12 @@ _REQUIRED: dict[str, dict[str, object]] = {
 
 
 def _buildable(dto_class: type, declared: set[str]) -> dict[str, object]:
-    """The fields ``from_dict`` needs to build ``dto_class``, of the ones it declares.
-
-    A leaf entity DTO takes its own type; one that carries any type is told one.
-    """
+    """The fields ``from_dict`` needs to build ``dto_class``, of the ones it declares."""
     common: dict[str, object] = {
         "uid": "x_0123456789abcdef",
         "title": "census",
         "user_uid": "user_0123456789abcdef",
     }
-    if getattr(dto_class, "ENTITY_TYPE", None) is None:
-        common["entity_type"] = "task"
     return {
         key: value
         for key, value in {**common, **_REQUIRED.get(dto_class.__name__, {})}.items()
@@ -193,8 +135,7 @@ _DTOS = _dto_classes()
 
 def test_the_census_finds_the_dtos() -> None:
     names = {dto.__name__ for dto in _DTOS}
-    assert {"EventDTO", "TaskDTO", "UserEntryDTO", "PrincipleReflectionDTO"} <= names
-    assert len(_DTOS) >= 31
+    assert {"HabitCompletionDTO", "PrincipleReflectionDTO", "UserDTO"} <= names
 
 
 def _dto_name(dto_class: type) -> str:

@@ -239,7 +239,7 @@ def read_enum_value[E: Enum](raw: str, enum_class: type[E], *, may_be_absent: bo
     """
     Read one string as a member of ``enum_class``: the one rule both read paths use.
 
-    The backend's mapper (``from_neo4j_node``) and every DTO's ``from_dict``
+    The backend's mapper (``from_neo4j_node``) and the non-entity DTOs' ``from_dict``
     (``parse_enum_field``, ``core/models/dto_helpers.py``) read an enum-valued
     string through this function, so one stored value reads the same whichever
     path builds the model. Accepted,

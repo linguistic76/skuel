@@ -1,4 +1,4 @@
-"""Invariants the model layer is held to: DTO equality, Subsystem mapping, LLMDefaults, Entity and EntityDTO registration, FieldStorage roles, kw_only and visibility defaults."""
+"""Invariants the model layer is held to: Subsystem mapping, LLMDefaults, Entity registration, FieldStorage roles, kw_only and visibility defaults."""
 
 from __future__ import annotations
 
@@ -21,30 +21,23 @@ from core.config.unified_config import AskesisConfig
 from core.constants import LLMDefaults
 from core.models import entity_types
 from core.models.curriculum import Curriculum
-from core.models.curriculum_dto import CurriculumDTO
 from core.models.entity import Entity
-from core.models.entity_dto import EntityDTO
 from core.models.enums import Domain, EntityType, NeoLabel, Subsystem, entity_enums
 from core.models.enums.metadata_enums import Visibility
 from core.models.event.event import Event
 from core.models.exercises.exercise import Exercise
-from core.models.exercises.exercise_dto import ExerciseDTO
 from core.models.exercises.revised_exercise import RevisedExercise
-from core.models.exercises.revised_exercise_dto import RevisedExerciseDTO
 from core.models.field_storage import (
     FieldStorage,
     field_storage,
     fields_with_storage,
     non_stored_fields,
 )
-from core.models.goal.goal_dto import GoalDTO
 from core.models.habit.habit import Habit
 from core.models.report.activity_report import ActivityReport
 from core.models.report.entry_report import EntryReport
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.models.type_hints import EntityUID, UserUID
-from core.models.user_owned_dto import UserOwnedDTO
 from core.models.user_owned_entity import UserOwnedEntity
 from core.ports.output_generator_protocols import OutputInstruction
 from core.services import chat as chat_pkg
@@ -115,53 +108,6 @@ def _all_subclasses[T](cls: type[T]) -> list[type[T]]:
     return found
 
 
-def test_all_entity_dto_subclasses_inherit_base_equality() -> None:
-    """Every EntityDTO descendant inherits ``EntityDTO.__eq__`` and declares no ``__hash__``.
-
-    A bare ``@dataclass`` on a subclass writes a field-wise ``__eq__`` (and
-    ``__hash__ = None``) into the class, so it is reported here too.
-    """
-    _import_every_model_module()
-
-    subclasses = _all_subclasses(EntityDTO)
-    # The walk is a census only if it reached a DTO for every EntityType.
-    covered = {
-        f.default
-        for cls in subclasses
-        for f in dataclasses.fields(cls)
-        if f.name == "entity_type" and isinstance(f.default, EntityType)
-    }
-    assert covered == set(EntityType)
-
-    redeclared = [
-        f"{cls.__name__}.{name}"
-        for cls in subclasses
-        for name in ("__eq__", "__hash__")
-        if name in cls.__dict__
-    ]
-    assert redeclared == [], f"EntityDTO subclasses re-declared equality: {redeclared}"
-    assert all(cls.__eq__ is EntityDTO.__eq__ for cls in subclasses)
-
-
-def test_entity_dto_equality_is_uid_based_and_exact_type() -> None:
-    """DTO equality compares by UID within the same DTO class symmetrically."""
-    task_a = TaskDTO(uid="task_1", title="First")
-    task_a_copy = TaskDTO(uid="task_1", title="Renamed")
-    task_b = TaskDTO(uid="task_2", title="First")
-    goal_same_uid = GoalDTO(uid="task_1", title="First")
-    base_same_uid = EntityDTO(uid="task_1", entity_type=EntityType.TASK)
-    owned_a = UserOwnedDTO(uid="uo_1", entity_type=EntityType.TASK)
-    owned_a_copy = UserOwnedDTO(uid="uo_1", entity_type=EntityType.TASK, title="Other")
-
-    assert task_a == task_a_copy
-    assert task_a != task_b
-    assert task_a != goal_same_uid
-    assert goal_same_uid != task_a
-    assert task_a != base_same_uid
-    assert base_same_uid != task_a
-    assert owned_a == owned_a_copy
-
-
 def test_every_entity_type_maps_to_a_subsystem() -> None:
     """``EntityType.subsystems()`` is the Member EntityTypes column of SEVEN_SUBSYSTEMS.md.
 
@@ -207,12 +153,10 @@ def test_removed_dead_vocabulary_stays_absent() -> None:
 def test_domain_and_service_defaults_use_llm_defaults() -> None:
     """Models and configs default to centralized LLMDefaults constants."""
     assert Exercise(uid="ex.test.one", title="Ex").model == LLMDefaults.EXERCISE_MODEL
-    assert ExerciseDTO(uid="ex.test.one").model == LLMDefaults.EXERCISE_MODEL
     assert (
         RevisedExercise(uid="re_1", title="Rev", user_uid="user_t").model
         == LLMDefaults.EXERCISE_MODEL
     )
-    assert RevisedExerciseDTO(uid="re_1").model == LLMDefaults.EXERCISE_MODEL
     assert OutputInstruction(prompt_text="x").model == LLMDefaults.LIGHTWEIGHT_MODEL
     assert LLMConfig().model_name == LLMDefaults.LIGHTWEIGHT_MODEL
     assert GroundingConfig().judge_model == LLMDefaults.LIGHTWEIGHT_MODEL
@@ -392,100 +336,6 @@ def test_every_entity_subclass_declares_a_type_or_is_a_named_intermediate() -> N
     assert set(first_party) == registered | intermediates
 
 
-def test_leaf_dtos_register_via_init_subclass_beside_their_models() -> None:
-    """Every leaf DTO registers once via __init_subclass__, pairs with its model, and derives its default."""
-    _import_every_model_module()
-    registry = EntityDTO.registered_types()
-    assert set(registry) == set(EntityType)
-
-    with pytest.raises(TypeError):
-        registry[EntityType.TASK] = EntityDTO  # type: ignore[index]
-
-    for entity_type, dto_cls in registry.items():
-        model_cls = entity_types.ENTITY_TYPE_CLASS_MAP[entity_type]
-        assert dto_cls.__name__ == f"{model_cls.__name__}DTO"
-        assert dto_cls.__module__ == f"{model_cls.__module__}_dto"
-        assert dto_cls.ENTITY_TYPE is entity_type
-
-        declared = next(f for f in dataclasses.fields(dto_cls) if f.name == "entity_type")
-        assert declared.default is entity_type
-        assert declared.kw_only
-
-        assert dto_cls(uid="x", title="t").entity_type is entity_type
-
-
-def test_dto_registration_guards_and_subclass_inheritance() -> None:
-    """A leaf DTO's type is declared once, on its header, and belongs to one class."""
-    with pytest.raises(TypeError, match="already registered"):
-
-        @dataclass(eq=False)
-        class DuplicateTaskDTO(UserOwnedDTO, entity_type=EntityType.TASK):
-            pass
-
-    assert EntityDTO.registered_types()[EntityType.TASK] is TaskDTO
-
-    with pytest.raises(TypeError, match="EntityType member"):
-
-        @dataclass(eq=False)
-        class BadTypeDTO(EntityDTO, entity_type="task"):  # type: ignore[arg-type]
-            pass
-
-    # A body declaration is refused before the header is read, under an intermediate
-    # and under a registered leaf.
-    with pytest.raises(TypeError, match="in its class body"):
-
-        @dataclass(eq=False)
-        class HeaderAndBodyDTO(UserOwnedDTO, entity_type=EntityType.TASK):
-            entity_type: EntityType = field(default=EntityType.GOAL, kw_only=True)
-
-    with pytest.raises(TypeError, match="in its class body"):
-
-        @dataclass(eq=False)
-        class BodyOnlyDTO(UserOwnedDTO):
-            entity_type: EntityType = field(default=EntityType.TASK, kw_only=True)
-
-    with pytest.raises(TypeError, match="in its class body"):
-
-        @dataclass(eq=False)
-        class BodyOnlyAttributeDTO(TaskDTO):
-            entity_type = EntityType.GOAL
-
-    assert EntityDTO.registered_types()[EntityType.TASK] is TaskDTO
-
-    @dataclass(eq=False)
-    class SubTaskDTO(TaskDTO):
-        note: str = ""
-
-    assert EntityDTO.registered_types()[EntityType.TASK] is TaskDTO
-    assert SubTaskDTO.ENTITY_TYPE is EntityType.TASK
-    assert SubTaskDTO(uid="task_sub", title="Sub").entity_type is EntityType.TASK
-
-
-def test_every_entity_dto_subclass_declares_a_type_or_is_a_named_intermediate() -> None:
-    """No DTO escapes the header declaration.
-
-    A subclass that passes no ``entity_type`` raises nothing and registers nothing,
-    so the registry cannot name it: this reads the subclass tree of every module
-    under ``core/models`` instead.
-    """
-    _import_every_model_module()
-
-    intermediates: set[type[EntityDTO]] = {UserOwnedDTO, CurriculumDTO}
-    assert EntityDTO.ENTITY_TYPE is None
-    assert all(cls.ENTITY_TYPE is None for cls in intermediates)
-    registered = set(EntityDTO.registered_types().values())
-    first_party = [cls for cls in _all_subclasses(EntityDTO) if cls.__module__.startswith("core.")]
-    undeclared = sorted(
-        f"{cls.__module__}.{cls.__qualname__}"
-        for cls in first_party
-        if cls not in registered and cls not in intermediates
-    )
-    assert undeclared == [], (
-        f"EntityDTO subclasses with no entity_type on their class header: {undeclared}"
-    )
-    assert set(first_party) == registered | intermediates
-
-
 def test_entity_type_ownership_derives_from_user_owned_entity_hierarchy(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -516,6 +366,16 @@ def test_entity_type_ownership_derives_from_user_owned_entity_hierarchy(
             EntityType.TASK.is_user_owned()
     finally:
         entity_enums._user_owned_types.cache_clear()
+
+
+@dataclass
+class _TaskShaped:
+    """Not a Task: a class whose fields a Task also declares."""
+
+    uid: str
+    title: str
+    user_uid: str
+    parent_uid: str | None = None
 
 
 def test_field_storage_roles_live_on_models_and_drive_neo4j_mapper() -> None:
@@ -592,12 +452,11 @@ def test_field_storage_roles_live_on_models_and_drive_neo4j_mapper() -> None:
     for skipped in non_stored_fields(Task):
         assert skipped not in task_props
 
-    # DTO passed to to_neo4j_node(..., Task) also drops Task's non-stored fields
-    task_dto_props = to_neo4j_node(
-        TaskDTO(uid="task_1", title="T", user_uid=UserUID("user_1"), parent_uid="task_parent"),
-        Task,
+    # An instance of another class written as a Task also drops Task's non-stored fields
+    task_shaped_props = to_neo4j_node(
+        _TaskShaped(uid="task_1", title="T", user_uid="user_1", parent_uid="task_parent"), Task
     )
-    assert "parent_uid" not in task_dto_props
+    assert "parent_uid" not in task_shaped_props
 
     # Per-class precision: EntryReport.subject_uid skipped, ActivityReport.subject_uid stored
     entry_report = EntryReport(
@@ -686,14 +545,6 @@ def test_visibility_defaults_are_real_typed_field_defaults() -> None:
         assert leaf_vis is expected, (
             f"{model_cls.__name__}.visibility defaults to {leaf_vis!r}, expected {expected!r}"
         )
-
-    # Defensive fallback if an unvalidated dict/DTO passes None at runtime
-    shared_none = Entity(uid=EntityUID("ku_2"), title="Shared", visibility=None)  # type: ignore[arg-type]
-    assert shared_none.visibility is Visibility.PUBLIC
-    task_none = Task(
-        uid=EntityUID("task_2"), title="Owned", user_uid=UserUID("user_1"), visibility=None
-    )  # type: ignore[arg-type]
-    assert task_none.visibility is Visibility.PRIVATE
 
 
 def test_default_chat_model_alias_removed() -> None:

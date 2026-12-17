@@ -1,31 +1,15 @@
-"""The converters read their inputs and leave them as they found them.
+"""Every ``from_dict`` reads its input and leaves it as it found it.
 
-Two rules, each held for every type in ``ENTITY_TYPE_CLASS_MAP`` so a new
-entity type is covered without a new test:
-
-- ``DTO.from_dict`` parses its own copy: the caller's dictionary holds the same
-  values under the same keys afterwards. Every DTO class in the type's MRO that
-  defines ``from_dict`` is read (``GoalDTO``, ``UserOwnedDTO``, ``EntityDTO``).
-- ``from_dto`` passes only the fields the DTO carries. A field the DTO lacks
-  holds what the class gives a field nobody passed: its declared default, as
-  ``__post_init__`` leaves it.
-
-The stored forms a DTO reads through ``field_readers`` are covered where a
-registry names them (``TEMPLATE_OFFSET_FIELDS``); the three JSON-text fields no
-registry names have their own test.
-
-The first rule reaches past the class map: a census reads the source of every
-``from_dict`` in the first-party trees and refuses one that writes into the
-dictionary it is given before it holds its own copy on every path, so a reader
-that does not go through ``dto_from_dict`` is held too. Three such readers are
-also run.
+A census reads the source of every ``from_dict`` in the first-party trees and
+refuses one that writes into the dictionary it is given before it holds its own
+copy on every path, so a reader that does not go through ``dto_from_dict`` is
+held too. Three such readers are also run.
 """
 
 from __future__ import annotations
 
 import ast
 import copy
-import dataclasses
 import inspect
 import json
 from datetime import datetime
@@ -35,141 +19,10 @@ from typing import Any
 import pytest
 
 from core.models import dto_helpers
-from core.models.entity import Entity
-from core.models.entity_dto import EntityDTO
-from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
-from core.models.enums.entity_enums import EntityType
-from core.models.exercises.exercise_dto import ExerciseDTO
-from core.models.forms.form_submission_dto import FormSubmissionDTO
-from core.models.forms.form_template_dto import FormTemplateDTO
 from core.models.habit.completion_dto import HabitCompletionDTO
 from core.models.ps_content.content import CurriculumContent
-from core.models.templates.offset_helpers import TEMPLATE_OFFSET_FIELDS
-from core.models.templates.relative_offset import RelativeOffset
 from core.models.user.user_dto import UserDTO
-from tests.helpers.entity_samples import OWNER, required_fields
-
-_EVERY_TYPE = pytest.mark.parametrize(
-    ("entity_type", "model"),
-    list(ENTITY_TYPE_CLASS_MAP.items()),
-    ids=[entity_type.value for entity_type in ENTITY_TYPE_CLASS_MAP],
-)
-
-
-def test_the_class_map_names_every_entity_type() -> None:
-    assert set(ENTITY_TYPE_CLASS_MAP) == set(EntityType)
-
-
-def _minimal(entity_type: EntityType, model: type[Entity]) -> Entity:
-    """An entity given its required fields and nothing else."""
-    return model(**required_fields(entity_type, model))
-
-
-def _populated(entity_type: EntityType, model: type[Entity]) -> Entity:
-    """An entity whose tuple, dict and offset fields hold values."""
-    offsets = dict.fromkeys(TEMPLATE_OFFSET_FIELDS.get(entity_type, ()), RelativeOffset(days=1))
-    return model(
-        **required_fields(entity_type, model), tags=("a", "b"), metadata={"k": [1]}, **offsets
-    )
-
-
-def _dto_classes(dto: EntityDTO) -> list[type[EntityDTO]]:
-    """The DTO's class and each base that defines its own ``from_dict``."""
-    return [klass for klass in type(dto).__mro__ if "from_dict" in vars(klass)]
-
-
-def _as_nearest_base(dto: EntityDTO) -> EntityDTO:
-    """The same values in the DTO's nearest base class, which carries fewer fields."""
-    base = next(
-        klass
-        for klass in type(dto).__mro__[1:]
-        if dataclasses.is_dataclass(klass) and issubclass(klass, EntityDTO)
-    )
-    return base(**{f.name: getattr(dto, f.name) for f in dataclasses.fields(base)})
-
-
-# ============================================================================
-# DTO.from_dict
-# ============================================================================
-
-
-@_EVERY_TYPE
-def test_from_dict_leaves_the_callers_dict_as_it_was(
-    entity_type: EntityType, model: type[Entity]
-) -> None:
-    dto = _populated(entity_type, model).to_dto()
-    payload = dto.to_dict()
-    # A tuple where the DTO holds a list, beside the enum values and ISO text
-    # ``to_dict`` wrote: every kind of value ``from_dict`` parses.
-    payload["tags"] = tuple(payload["tags"])
-    held = dict(payload)
-    frozen = copy.deepcopy(payload)
-
-    for dto_class in _dto_classes(dto):
-        read = dto_class.from_dict(payload)
-
-        assert read.entity_type is entity_type
-        assert isinstance(read.created_at, datetime)
-        assert read.tags == ["a", "b"]
-
-        assert payload.keys() == held.keys()
-        for key, value in held.items():
-            assert payload[key] is value, (
-                f"{dto_class.__name__}.from_dict replaced the caller's {key!r}: "
-                f"{value!r} became {payload[key]!r}"
-            )
-        assert payload == frozen
-
-
-@_EVERY_TYPE
-def test_from_dict_reads_a_stored_offset_on_its_own_copy(
-    entity_type: EntityType, model: type[Entity]
-) -> None:
-    offset_fields = TEMPLATE_OFFSET_FIELDS.get(entity_type, ())
-    dto = _populated(entity_type, model).to_dto()
-    payload = dto.to_dict()
-
-    read = type(dto).from_dict(payload)
-
-    for name in offset_fields:
-        assert isinstance(payload[name], str), f"{name} is stored as JSON text"
-        assert getattr(read, name) == RelativeOffset(days=1)
-
-
-@pytest.mark.parametrize(
-    ("dto_class", "entity_type", "field", "stored"),
-    [
-        (FormTemplateDTO, EntityType.FORM_TEMPLATE, "form_schema", [{"name": "q1"}]),
-        (ExerciseDTO, EntityType.EXERCISE, "form_schema", [{"name": "q1"}]),
-        (ExerciseDTO, EntityType.EXERCISE, "scoring_rubric", [{"criterion": "c1"}]),
-        (FormSubmissionDTO, EntityType.FORM_SUBMISSION, "form_data", {"q1": "answer"}),
-    ],
-    ids=["form_template", "exercise-schema", "exercise-rubric", "form_submission"],
-)
-def test_from_dict_reads_json_text_on_its_own_copy(
-    dto_class: type[EntityDTO],
-    entity_type: EntityType,
-    field: str,
-    stored: object,
-) -> None:
-    text = json.dumps(stored)
-    payload = {
-        "uid": f"{entity_type.value}.probe",
-        "title": "Probe",
-        "user_uid": OWNER,
-        "entity_type": entity_type.value,
-        field: text,
-    }
-
-    read = dto_class.from_dict(payload)
-
-    assert getattr(read, field) == stored
-    assert payload[field] is text
-
-    payload[field] = "not json"
-    assert not getattr(dto_class.from_dict(payload), field)
-    assert payload[field] == "not json"
-
+from tests.helpers.entity_samples import OWNER
 
 # ============================================================================
 # Every from_dict in the first-party trees
@@ -179,8 +32,8 @@ def test_from_dict_reads_json_text_on_its_own_copy(
 # a write into the dictionary parameter, a call that hands it to one of the
 # ``dto_helpers`` that parse in place, and a write into a value read out of it.
 # It does not follow another name bound to the dictionary or to one of its
-# values, nor a callee outside ``dto_helpers``; the readers run below and the
-# class-map tests above are what see those.
+# values, nor a callee outside ``dto_helpers``; the readers run below are what
+# see those.
 
 _APP = Path(__file__).resolve().parents[3]
 _TREES = ("core", "adapters", "ui", "services_bootstrap")
@@ -356,7 +209,7 @@ def test_the_census_reads_the_readers_and_names_the_in_place_helpers() -> None:
     assert "parse_datetime_fields" in _IN_PLACE_HELPERS
     assert "ensure_dict_field" in _IN_PLACE_HELPERS
     assert "dto_from_dict" not in _IN_PLACE_HELPERS
-    assert len(_FROM_DICTS) > 40
+    assert len(_FROM_DICTS) >= 16
     assert _dict_parameter(_FROM_DICTS[0][1]) is not None
 
 
@@ -492,46 +345,3 @@ def test_a_reader_outside_the_class_map_leaves_the_callers_dict_as_it_was(
         assert payload[key] is value, f"{reader.__name__}.from_dict replaced the caller's {key!r}"
     assert payload == frozen
     assert json.dumps(payload)
-
-
-# ============================================================================
-# from_dto
-# ============================================================================
-
-
-@_EVERY_TYPE
-def test_a_field_the_dto_lacks_takes_its_declared_default(
-    entity_type: EntityType, model: type[Entity]
-) -> None:
-    reference = _minimal(entity_type, model)
-    own_dto = reference.to_dto()
-
-    for dto in (own_dto, _as_nearest_base(own_dto)):
-        carried = {f.name for f in dataclasses.fields(dto)}
-        absent = [
-            f.name
-            for f in dataclasses.fields(model)
-            if f.name not in carried and not f.name.startswith("_")
-        ]
-        for built in (model.from_dto(dto), Entity.from_dto(dto)):
-            assert type(built) is model
-            for name in absent:
-                assert getattr(built, name) == getattr(reference, name), (
-                    f"{model.__name__}.{name} from a {type(dto).__name__}, which lacks it: "
-                    f"{getattr(built, name)!r}, where an unpassed field holds "
-                    f"{getattr(reference, name)!r}"
-                )
-
-
-@_EVERY_TYPE
-def test_a_field_the_dto_carries_is_read_from_it(
-    entity_type: EntityType, model: type[Entity]
-) -> None:
-    entity = _populated(entity_type, model)
-
-    built = model.from_dto(entity.to_dto())
-
-    for f in dataclasses.fields(model):
-        if f.name.startswith("_"):
-            continue
-        assert getattr(built, f.name) == getattr(entity, f.name), f"{model.__name__}.{f.name}"

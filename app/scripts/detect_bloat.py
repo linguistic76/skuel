@@ -3151,7 +3151,7 @@ def _bound_entity_type(cls: ast.ClassDef) -> str | None:
     """The member a class binds as its ``entity_type`` default, if any.
 
     Two shapes in the model tree: ``class Leaf(Base, entity_type=EntityType.X):``
-    (every concrete leaf, frozen ``Entity`` model and DTO alike) and
+    (every concrete leaf) and
     ``entity_type: EntityType = EntityType.X`` (the ``Entity`` base).
     """
     for keyword in cls.keywords:

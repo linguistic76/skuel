@@ -1,9 +1,10 @@
-"""Tests for PrincipleTemplate domain model + DTO."""
+"""Tests for the PrincipleTemplate domain model and how the mapper stores it."""
 
 from __future__ import annotations
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.enums.principle_enums import (
@@ -13,7 +14,6 @@ from core.models.enums.principle_enums import (
 )
 from core.models.principle.principle_types import PrincipleExpression
 from core.models.templates.principle_template import PrincipleTemplate
-from core.models.templates.principle_template_dto import PrincipleTemplateDTO
 
 
 class TestPrincipleTemplateConstruction:
@@ -64,7 +64,7 @@ class TestPrincipleTemplateConstruction:
 
 
 class TestPrincipleTemplateConversion:
-    def test_dto_roundtrip(self):
+    def test_mapper_roundtrip(self):
         original = PrincipleTemplate(
             uid="ptpl_rt",
             title="Honesty",
@@ -73,31 +73,34 @@ class TestPrincipleTemplateConversion:
             potential_conflicts=("efficiency",),
             resolution_strategies=("favor truth over speed",),
         )
-        rt = PrincipleTemplate._from_dto(original.to_dto())
+        rt = from_neo4j_node(to_neo4j_node(original, PrincipleTemplate), PrincipleTemplate)
         assert rt.statement == "Always speak truth"
         assert rt.principle_category == PrincipleCategory.ETHICAL
         assert rt.potential_conflicts == ("efficiency",)
         assert rt.resolution_strategies == ("favor truth over speed",)
 
 
-class TestPrincipleTemplateDTOSerialization:
-    def test_to_dict_basic(self):
-        dto = PrincipleTemplateDTO(
-            uid="ptpl_ser",
-            title="t",
-            principle_category=PrincipleCategory.ETHICAL,
+class TestPrincipleTemplateStorage:
+    def test_stored_basic(self):
+        data = to_neo4j_node(
+            PrincipleTemplate(
+                uid="ptpl_ser",
+                title="t",
+                principle_category=PrincipleCategory.ETHICAL,
+            ),
+            PrincipleTemplate,
         )
-        data = dto.to_dict()
         assert data["principle_category"] == PrincipleCategory.ETHICAL.value
 
-    def test_from_dict_basic(self):
-        dto = PrincipleTemplateDTO.from_dict(
+    def test_a_stored_node_basic(self):
+        read = from_neo4j_node(
             {
                 "uid": "ptpl_de",
                 "title": "t",
                 "principle_category": "ethical",
                 "key_behaviors": ["a", "b"],
-            }
+            },
+            PrincipleTemplate,
         )
-        assert dto.principle_category == PrincipleCategory.ETHICAL
-        assert dto.key_behaviors == ["a", "b"]
+        assert read.principle_category == PrincipleCategory.ETHICAL
+        assert read.key_behaviors == ("a", "b")

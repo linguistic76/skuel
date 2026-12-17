@@ -6,12 +6,12 @@ from datetime import datetime
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.enums.pipeline import Pipeline
 from core.models.enums.user_entry_enums import SubmissionModality
 from core.models.user_entry.user_entry import UserEntry, periodic_note_uid
-from core.models.user_entry.user_entry_dto import UserEntryDTO
 from core.utils.uid_grammar import UidVerdict, classify, exemptions_for
 
 
@@ -157,10 +157,10 @@ class TestPeriodicNoteUid:
         assert periodic_note_uid("daily", "user_1", "2026-10-23") != periodic_note_uid(*other)
 
 
-class TestUserEntryDTORoundtrip:
-    """DTO <-> domain model round-trip."""
+class TestUserEntryStorage:
+    """The mapper stores an entry and reads it back."""
 
-    def test_to_dto_preserves_core_fields(self):
+    def test_an_entry_round_trips_through_the_mapper(self):
         entry = UserEntry(
             uid="ue_rt",
             title="Roundtrip",
@@ -170,44 +170,31 @@ class TestUserEntryDTORoundtrip:
             modality=SubmissionModality.FILE_UPLOAD,
             original_filename="essay.md",
             file_size=1024,
-        )
-        dto = entry.to_dto()
-        assert isinstance(dto, UserEntryDTO)
-        assert dto.uid == "ue_rt"
-        assert dto.title == "Roundtrip"
-        assert dto.pipeline == Pipeline.TEACHER_REVIEW
-        assert dto.modality == SubmissionModality.FILE_UPLOAD
-        assert dto.original_filename == "essay.md"
-        assert dto.file_size == 1024
-
-    def test_dto_to_dict_includes_pipeline(self):
-        dto = UserEntryDTO(
-            uid="ue_dict",
-            title="Dict",
-            user_uid="user_1",
-            entity_type=EntityType.USER_ENTRY,
-            status=EntityStatus.SUBMITTED,
-            pipeline=Pipeline.TRANSCRIBE,
-        )
-        data = dto.to_dict()
-        assert data["pipeline"] == "transcribe"
-        assert data["uid"] == "ue_dict"
-
-    def test_from_dto_restores_entry(self):
-        dto = UserEntryDTO(
-            uid="ue_back",
-            title="Back",
-            user_uid="user_1",
-            entity_type=EntityType.USER_ENTRY,
-            status=EntityStatus.ACTIVE,
-            pipeline=Pipeline.LLM_SUMMARY,
             instructions="summarize in 3 bullets",
         )
-        entry = UserEntry.from_dto(dto)
-        assert entry.uid == "ue_back"
-        assert entry.pipeline == Pipeline.LLM_SUMMARY
-        assert entry.instructions == "summarize in 3 bullets"
-        assert entry.entity_type == EntityType.USER_ENTRY
+        stored = to_neo4j_node(entry, UserEntry)
+        assert stored["pipeline"] == "teacher_review"
+
+        restored = from_neo4j_node(stored, UserEntry)
+        assert restored.entity_type is EntityType.USER_ENTRY
+        assert restored.pipeline is Pipeline.TEACHER_REVIEW
+        assert restored.modality is SubmissionModality.FILE_UPLOAD
+        assert restored.original_filename == "essay.md"
+        assert restored.file_size == 1024
+        assert restored.instructions == "summarize in 3 bullets"
+
+    def test_a_stored_entry_reads_its_pipeline_and_status(self):
+        stored = {
+            "uid": "ue_back",
+            "title": "Back",
+            "user_uid": "user_1",
+            "entity_type": "user_entry",
+            "status": "submitted",
+            "pipeline": "transcribe",
+        }
+        entry = from_neo4j_node(stored, UserEntry)
+        assert entry.pipeline is Pipeline.TRANSCRIBE
+        assert entry.status is EntityStatus.SUBMITTED
 
 
 class TestFrozenSubmission:

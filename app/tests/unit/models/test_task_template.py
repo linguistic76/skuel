@@ -1,4 +1,4 @@
-"""Tests for TaskTemplate domain model + DTO."""
+"""Tests for the TaskTemplate domain model and how the mapper stores it."""
 
 from __future__ import annotations
 
@@ -6,11 +6,15 @@ import json
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import (
+    UnreadableStoredValueError,
+    from_neo4j_node,
+    to_neo4j_node,
+)
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.templates import RelativeOffset
 from core.models.templates.task_template import TaskTemplate
-from core.models.templates.task_template_dto import TaskTemplateDTO
 
 
 class TestTaskTemplateConstruction:
@@ -76,39 +80,27 @@ class TestTaskTemplateConstruction:
 
 
 class TestTaskTemplateConversion:
-    """Round-trip between TaskTemplate (frozen) and TaskTemplateDTO (mutable)."""
+    """A TaskTemplate stored by the mapper and read back."""
 
-    def test_to_dto(self):
+    def test_mapper_roundtrip_preserves_fields(self):
         tt = TaskTemplate(
-            uid="ttpl_dto1",
+            uid="ttpl_rt1",
             title="t",
             due_offset=RelativeOffset(days=7),
             duration_minutes=30,
             contributes_to_goal_template_uid="gtpl_x",
             knowledge_mastery_check=True,
-        )
-        dto = tt.to_dto()
-        assert isinstance(dto, TaskTemplateDTO)
-        assert dto.uid == "ttpl_dto1"
-        assert dto.due_offset == RelativeOffset(days=7)
-        assert dto.duration_minutes == 30
-        assert dto.contributes_to_goal_template_uid == "gtpl_x"
-        assert dto.knowledge_mastery_check is True
-
-    def test_from_dto(self):
-        dto = TaskTemplateDTO(
-            uid="ttpl_dto2",
-            title="t",
-            scheduled_offset=RelativeOffset(days=1),
             project="prj-1",
         )
-        tt = TaskTemplate._from_dto(dto)
-        assert tt.uid == "ttpl_dto2"
-        assert tt.entity_type == EntityType.TASK_TEMPLATE
-        assert tt.scheduled_offset == RelativeOffset(days=1)
-        assert tt.project == "prj-1"
+        rt = from_neo4j_node(to_neo4j_node(tt, TaskTemplate), TaskTemplate)
+        assert rt.entity_type is EntityType.TASK_TEMPLATE
+        assert rt.due_offset == RelativeOffset(days=7)
+        assert rt.duration_minutes == 30
+        assert rt.contributes_to_goal_template_uid == "gtpl_x"
+        assert rt.knowledge_mastery_check is True
+        assert rt.project == "prj-1"
 
-    def test_dto_roundtrip_preserves_offset_fields(self):
+    def test_mapper_roundtrip_preserves_offset_fields(self):
         original = TaskTemplate(
             uid="ttpl_rt",
             title="t",
@@ -116,31 +108,28 @@ class TestTaskTemplateConversion:
             scheduled_offset=RelativeOffset(days=1, hours=12),
             recurrence_end_offset=RelativeOffset(days=30),
         )
-        roundtripped = TaskTemplate._from_dto(original.to_dto())
+        roundtripped = from_neo4j_node(to_neo4j_node(original, TaskTemplate), TaskTemplate)
         assert roundtripped.due_offset == original.due_offset
         assert roundtripped.scheduled_offset == original.scheduled_offset
         assert roundtripped.recurrence_end_offset == original.recurrence_end_offset
 
 
-class TestTaskTemplateDTOSerialization:
-    """to_dict / from_dict for the Neo4j boundary."""
+class TestTaskTemplateStorage:
+    """The stored form of an offset."""
 
-    def test_to_dict_serializes_offsets_as_json_strings(self):
-        dto = TaskTemplateDTO(
-            uid="ttpl_ser",
-            title="t",
-            due_offset=RelativeOffset(days=7),
+    def test_an_offset_is_stored_as_json_text(self):
+        data = to_neo4j_node(
+            TaskTemplate(uid="ttpl_ser", title="t", due_offset=RelativeOffset(days=7)),
+            TaskTemplate,
         )
-        data = dto.to_dict()
         assert data["uid"] == "ttpl_ser"
         assert isinstance(data["due_offset"], str)
-        parsed = json.loads(data["due_offset"])
-        assert parsed == {"days": 7, "hours": 0, "minutes": 0}
-        # Untouched offset fields serialize as None
+        assert json.loads(data["due_offset"]) == {"days": 7, "hours": 0, "minutes": 0}
+        # Untouched offset fields are stored as None
         assert data["scheduled_offset"] is None
         assert data["recurrence_end_offset"] is None
 
-    def test_from_dict_parses_offset_json_string(self):
+    def test_a_stored_offset_reads_as_its_relative_offset(self):
         data = {
             "uid": "ttpl_de",
             "title": "t",
@@ -148,26 +137,15 @@ class TestTaskTemplateDTOSerialization:
             "scheduled_offset": None,
             "recurrence_end_offset": None,
         }
-        dto = TaskTemplateDTO.from_dict(data)
-        assert dto.uid == "ttpl_de"
-        assert dto.due_offset == RelativeOffset(days=7)
-        assert dto.scheduled_offset is None
-        assert dto.recurrence_end_offset is None
+        read = from_neo4j_node(data, TaskTemplate)
+        assert read.due_offset == RelativeOffset(days=7)
+        assert read.scheduled_offset is None
+        assert read.recurrence_end_offset is None
 
-    def test_from_dict_accepts_dict_payload_for_offset(self):
-        """Round-trip through asdict() (dict, not JSON string) should also parse."""
-        data = {
-            "uid": "ttpl_dict_off",
-            "title": "t",
-            "due_offset": {"days": 3, "hours": 0, "minutes": 0},
-        }
-        dto = TaskTemplateDTO.from_dict(data)
-        assert dto.due_offset == RelativeOffset(days=3)
-
-    def test_from_dict_accepts_invalid_offset_as_none(self):
+    def test_offset_text_that_is_not_json_is_refused(self):
         data = {"uid": "ttpl_bad", "title": "t", "due_offset": "not json"}
-        dto = TaskTemplateDTO.from_dict(data)
-        assert dto.due_offset is None
+        with pytest.raises(UnreadableStoredValueError, match="due_offset"):
+            from_neo4j_node(data, TaskTemplate)
 
 
 class TestTaskTemplateEntityTypeTraits:

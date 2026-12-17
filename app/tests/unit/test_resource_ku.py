@@ -2,19 +2,19 @@
 Resource Unit Tests
 ======================
 
-Tests for Resource creation, field defaults, DTO round-trip,
-and dispatch from Entity.from_dto().
+Tests for Resource creation, field defaults, and how the mapper
+stores and reads it.
 """
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.curriculum import Curriculum
 from core.models.entity import Entity
 from core.models.enums import Domain
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.resource.resource import Resource
-from core.models.resource.resource_dto import ResourceDTO
 
 
 class TestResourceKuCreation:
@@ -91,54 +91,13 @@ class TestResourceKuIsNotCurriculumKu:
         assert isinstance(r, Entity)
 
 
-class TestResourceDTORoundTrip:
-    """Test Resource ↔ ResourceDTO lossless conversion."""
-
-    def test_dto_to_resource_ku(self):
-        """ResourceDTO with entity_type=RESOURCE dispatches to Resource."""
-        dto = ResourceDTO(
-            uid="ku_yoga-book_abc123",
-            title="Yoga for Beginners",
-            entity_type=EntityType.RESOURCE,
-            domain=Domain.KNOWLEDGE,
-            author="BKS Iyengar",
-            publisher="Schocken Books",
-            publication_year=1966,
-            media_type="book",
-            isbn="978-0805210316",
-        )
-        ku = Entity.from_dto(dto)
-        assert isinstance(ku, Resource)
-        assert ku.uid == dto.uid
-        assert ku.author == "BKS Iyengar"
-        assert ku.publisher == "Schocken Books"
-        assert ku.publication_year == 1966
-        assert ku.media_type == "book"
-        assert ku.isbn == "978-0805210316"
-
-    def test_resource_ku_to_dto_preserves_fields(self):
-        """Resource.to_dto() preserves all resource-specific fields."""
-        r = Resource(
-            uid="ku_talk_abc123",
-            title="TED Talk on Mindfulness",
-            author="Jon Kabat-Zinn",
-            source_url="https://example.com/talk",
-            media_type="talk",
-            resource_duration_minutes=20,
-        )
-        dto = r.to_dto()
-        assert dto.uid == r.uid
-        assert dto.author == "Jon Kabat-Zinn"
-        assert dto.source_url == "https://example.com/talk"
-        assert dto.media_type == "talk"
-        assert dto.resource_duration_minutes == 20
+class TestResourceStorage:
+    """A Resource stored by the mapper and read back."""
 
     def test_full_round_trip(self):
-        """ResourceDTO → Resource → ResourceDTO preserves all fields."""
-        dto1 = ResourceDTO(
+        resource = Resource(
             uid="ku_film_abc123",
             title="Jiro Dreams of Sushi",
-            entity_type=EntityType.RESOURCE,
             domain=Domain.KNOWLEDGE,
             author="David Gelb",
             publisher="Magnolia Pictures",
@@ -146,21 +105,19 @@ class TestResourceDTORoundTrip:
             media_type="film",
             resource_duration_minutes=81,
             source_url="https://example.com/jiro",
-            isbn=None,
+            isbn="978-0805210316",
         )
-        ku = Entity.from_dto(dto1)
-        assert isinstance(ku, Resource)
-        dto2 = ku.to_dto()
+        read = from_neo4j_node(to_neo4j_node(resource, Resource), Resource)
 
-        assert dto2.uid == dto1.uid
-        assert dto2.title == dto1.title
-        assert dto2.entity_type == dto1.entity_type
-        assert dto2.author == dto1.author
-        assert dto2.publisher == dto1.publisher
-        assert dto2.publication_year == dto1.publication_year
-        assert dto2.media_type == dto1.media_type
-        assert dto2.resource_duration_minutes == dto1.resource_duration_minutes
-        assert dto2.source_url == dto1.source_url
+        assert read.entity_type is EntityType.RESOURCE
+        assert read.domain is Domain.KNOWLEDGE
+        assert read.author == "David Gelb"
+        assert read.publisher == "Magnolia Pictures"
+        assert read.publication_year == 2011
+        assert read.media_type == "film"
+        assert read.resource_duration_minutes == 81
+        assert read.source_url == "https://example.com/jiro"
+        assert read.isbn == "978-0805210316"
 
 
 class TestResourceKuMethods:

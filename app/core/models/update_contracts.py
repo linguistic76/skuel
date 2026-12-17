@@ -98,8 +98,7 @@ class UpdateIntent:
         Fields left ``UNSET`` are omitted (untouched); a field set to ``None`` is
         included (an explicit clear). This is the dict materialized at the single
         ``backend.update`` seam. A ``datetime`` in a field declared ``date`` is
-        down-cast to its date, so an update never stores a time in a date field: the
-        intent's values reach the write without passing a DTO's ``to_dict``, and a
+        down-cast to its date, so an update never stores a time in a date field: a
         stored time makes Cypher's ``date()`` throw on a range read (#766).
         """
         changes = {

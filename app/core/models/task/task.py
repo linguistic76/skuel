@@ -27,8 +27,6 @@ from core.utils.timestamp_helpers import day_of, today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.task.task_dto import TaskDTO
     from core.models.task.task_request import TaskCreateRequest
     from core.models.type_hints import UserUID
 
@@ -290,19 +288,6 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     # =========================================================================
 
     @classmethod
-    def from_dto(cls, dto: EntityDTO | TaskDTO) -> Task:
-        """Create Task from an EntityDTO or TaskDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> TaskDTO:
-        """Convert Task to domain-specific TaskDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.task.task_dto import TaskDTO
-
-        return domain_to_dto(self, TaskDTO)
-
-    @classmethod
     def from_request(cls, request: TaskCreateRequest, *, user_uid: UserUID) -> Task:
         """Construct a frozen Task from a validated TaskCreateRequest.
 
@@ -317,13 +302,11 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
         (``applies_knowledge_uids``, ``prerequisite_knowledge_uids``) reach no Task field
         and stay request-only.
 
-        The result is handed to the backend as the ENTITY, not as
-        ``self.to_dto().to_dict()``: ``create_task`` now persists through the shared
-        ``TasksCoreService.create`` primitive so the entity door and the request door
-        cannot diverge on events. This factory exists so the create path
-        stays frozen-domain end-to-end up to the persistence boundary — inference
-        enrichment is applied via ``dataclasses.replace`` on the result, not via DTO
-        mutation.
+        The result is handed to the backend as the ENTITY: ``create_task`` persists
+        through the shared ``TasksCoreService.create`` primitive, so the entity door
+        and the request door cannot diverge on events. The create path stays a frozen
+        model up to the persistence boundary — inference enrichment is applied via
+        ``dataclasses.replace`` on the result.
         """
         from core.models.type_hints import EntityUID
         from core.utils.uid_generator import UIDGenerator

@@ -33,16 +33,10 @@ See: /home/mike/0bsidian/0design/layers - architecture 0.md
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.interaction_enums import InteractionResult, InteractionType
-from core.models.type_hints import EntityUID
 from core.models.user_owned_entity import UserOwnedEntity
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.interaction.interaction_dto import InteractionDTO
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -102,49 +96,3 @@ class Interaction(UserOwnedEntity, entity_type=EntityType.INTERACTION):
     def has_curriculum_context(self) -> bool:
         """Check if this interaction has PathStep or LearningPath context."""
         return self.context_path_step_uid is not None or self.context_learning_path_uid is not None
-
-    def to_dto(self) -> InteractionDTO:
-        """Convert to mutable InteractionDTO for service layer operations."""
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.interaction.interaction_dto import InteractionDTO
-
-        return domain_to_dto(self, InteractionDTO)
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | InteractionDTO) -> Interaction:
-        """Create Interaction from an EntityDTO or InteractionDTO."""
-        return cls._from_dto(dto)
-
-    @classmethod
-    def from_interaction_dto(cls, dto: InteractionDTO) -> Interaction:
-        """Create immutable Interaction from mutable InteractionDTO.
-
-        Note: Entity.from_dto dispatcher uses _from_dto() for generic construction.
-        This method is available for explicit InteractionDTO → Interaction conversion
-        in the interaction service layer.
-        """
-        if dto.user_uid is None:
-            raise ValueError(
-                f"Interaction.from_interaction_dto: dto.user_uid is None — "
-                f"user-owned entities require an owner (uid={dto.uid!r})"
-            )
-        return cls(
-            uid=EntityUID(dto.uid or ""),
-            entity_type=EntityType.INTERACTION,
-            title=dto.title or "",
-            description=dto.description,
-            content=dto.content,
-            status=dto.status,
-            tags=tuple(dto.tags) if dto.tags else (),
-            metadata=dict(dto.metadata) if dto.metadata else {},
-            user_uid=dto.user_uid,
-            priority=dto.priority,
-            created_at=dto.created_at,
-            updated_at=dto.updated_at,
-            interaction_type=dto.interaction_type or InteractionType.EXERCISE_SUBMISSION,
-            target_uid=dto.target_uid or "",
-            context_path_step_uid=dto.context_path_step_uid,
-            context_learning_path_uid=dto.context_learning_path_uid,
-            source_entity_uid=dto.source_entity_uid,
-            result_status=dto.result_status or InteractionResult.PENDING,
-        )

@@ -18,14 +18,10 @@ See: /docs/user-guides/form-submissions.md
 import json
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.forms.form_template_dto import FormTemplateDTO
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -179,22 +175,6 @@ class FormTemplate(Entity, entity_type=EntityType.FORM_TEMPLATE):
                     errors.append(f"Field '{name}' must be a number, got '{value}'")
 
         return errors
-
-    # =========================================================================
-    # CONVERSION
-    # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | FormTemplateDTO) -> FormTemplate:
-        """Create FormTemplate from an EntityDTO or FormTemplateDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> FormTemplateDTO:
-        """Convert to FormTemplateDTO."""
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.forms.form_template_dto import FormTemplateDTO
-
-        return domain_to_dto(self, FormTemplateDTO)
 
     # =========================================================================
     # DISPLAY

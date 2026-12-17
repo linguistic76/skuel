@@ -31,16 +31,11 @@ Field shape vs Task (instance):
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.scheduling_enums import RecurrencePattern
 from core.models.templates.relative_offset import RelativeOffset
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.templates.task_template_dto import TaskTemplateDTO
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -80,20 +75,8 @@ class TaskTemplate(Entity, entity_type=EntityType.TASK_TEMPLATE):
     completion_updates_goal: bool = True
 
     # =========================================================================
-    # CONVERSION
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | TaskTemplateDTO) -> TaskTemplate:
-        """Create TaskTemplate from an EntityDTO or TaskTemplateDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> TaskTemplateDTO:
-        """Convert TaskTemplate to TaskTemplateDTO."""
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.templates.task_template_dto import TaskTemplateDTO
-
-        return domain_to_dto(self, TaskTemplateDTO)
 
     def __str__(self) -> str:
         return f"TaskTemplate(uid={self.uid}, title='{self.title}', due={self.due_offset})"

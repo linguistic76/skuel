@@ -18,21 +18,13 @@ Inherits common fields from UserOwnedEntity. Adds event-specific fields:
   recurrence_maintains_habit, skip_breaks_habit_streak
 
 Event-specific methods: start_datetime, end_datetime, overlaps_with, is_past,
-get_summary, explain_existence, category, is_from_path_step, from_dto.
+get_summary, explain_existence, category, is_from_path_step.
 
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
-from typing import TYPE_CHECKING
-
-from core.utils.timestamp_helpers import today_in
-from core.utils.zone_context import current_zone
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.event.event_dto import EventDTO
 
 from core.models.enums.activity_enums import EngagementState
 from core.models.enums.entity_enums import EntityType
@@ -40,6 +32,8 @@ from core.models.enums.event_enums import EventType
 from core.models.enums.scheduling_enums import RecurrencePattern
 from core.models.field_storage import CREATE_INPUT_META, EDGE_CARRIER_META, PROJECTION_META
 from core.models.user_owned_entity import UserOwnedEntity
+from core.utils.timestamp_helpers import today_in
+from core.utils.zone_context import current_zone
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -214,21 +208,8 @@ class Event(UserOwnedEntity, entity_type=EntityType.EVENT):
         return self.description or self.summary or f"event: {self.title}"
 
     # =========================================================================
-    # CONVERSION (generic -- uses Entity._from_dto / to_dto)
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | EventDTO) -> Event:
-        """Create Event from an EntityDTO or EventDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> EventDTO:
-        """Convert Event to domain-specific EventDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.event.event_dto import EventDTO
-
-        return domain_to_dto(self, EventDTO)
 
     def __str__(self) -> str:
         return f"Event(uid={self.uid}, title='{self.title}', date={self.event_date})"

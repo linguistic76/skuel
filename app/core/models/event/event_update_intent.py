@@ -27,7 +27,7 @@ Deliberately **absent**: ``practices_knowledge_uids`` / ``executes_tasks`` (on
 ``EventUpdateRequest`` but neither node columns nor handled edges on the update path — the
 create path drops them too); the write would refuse them.
 ``completed_at`` IS here — the canonical Event completion stamp, a real column on
-``Event``/``EventDTO``.
+``Event``.
 
 See: ADR-066 (Typed Update Intents) — the write-path sibling of ADR-065's
 ``*InferenceResult``; ``docs/roadmap/done/update-intents.md`` for the phased migration.

@@ -3,16 +3,16 @@ Unit Tests for Submission/Report Types Extension
 ===================================================
 
 Tests EntityType enum values, display names, is_processable,
-subject_uid on EntryReport, and converter logic.
+subject_uid on EntryReport, and how the mapper reads it.
 
 Updated for ADR-054: ExerciseSubmission, JeInput, JeOutput collapsed into UserEntry.
 """
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.curriculum import Curriculum
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.report.activity_report import ActivityReport
 from core.models.report.entry_report import EntryReport
-from core.models.report.entry_report_dto import EntryReportDTO
 from core.models.user_entry.user_entry import UserEntry
 
 # ============================================================================
@@ -136,39 +136,24 @@ class TestKuSubjectUid:
 
 
 class TestKuConversions:
-    """Test subject_uid roundtrips through DTO conversions."""
+    """subject_uid is read from the read's projection and never stored."""
 
-    def test_to_dto_preserves_subject_uid(self):
-        ku = EntryReport(
-            uid="er_test_123",
-            title="Teacher Feedback",
-            user_uid="user_teacher",
-            status=EntityStatus.COMPLETED,
-            subject_uid="user_student",
-        )
-        dto = ku.to_dto()
-        assert dto.subject_uid == "user_student"
+    def test_a_projected_subject_uid_is_read(self):
+        stored = {
+            "uid": "er_test_123",
+            "title": "Teacher Feedback",
+            "user_uid": "user_teacher",
+            "status": "completed",
+            "subject_uid": "es_submission_uid",
+        }
+        assert from_neo4j_node(stored, EntryReport).subject_uid == "es_submission_uid"
 
-    def test_from_dto_preserves_subject_uid(self):
-        dto = EntryReportDTO(
-            uid="er_test_123",
-            title="Teacher Feedback",
-            entity_type=EntityType.ENTRY_REPORT,
-            user_uid="user_teacher",
-            status=EntityStatus.COMPLETED,
-            subject_uid="user_student",
-        )
-        ku = EntryReport.from_dto(dto)
-        assert ku.subject_uid == "user_student"
-
-    def test_roundtrip_report_preserves_subject_uid(self):
-        ku = EntryReport(
+    def test_subject_uid_is_not_stored(self):
+        report = EntryReport(
             uid="er_test_456",
             title="Teacher Feedback",
             user_uid="user_teacher",
             status=EntityStatus.COMPLETED,
             subject_uid="es_submission_uid",
         )
-        dto = ku.to_dto()
-        restored = EntryReport.from_dto(dto)
-        assert restored.subject_uid == "es_submission_uid"
+        assert "subject_uid" not in to_neo4j_node(report, EntryReport)

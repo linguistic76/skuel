@@ -1,4 +1,4 @@
-"""Tests for EventTemplate domain model + DTO."""
+"""Tests for the EventTemplate domain model and how the mapper stores it."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ from datetime import time
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.templates import RelativeOffset
 from core.models.templates.event_template import EventTemplate
-from core.models.templates.event_template_dto import EventTemplateDTO
 
 
 class TestEventTemplateConstruction:
@@ -59,7 +59,7 @@ class TestEventTemplateConstruction:
 
 
 class TestEventTemplateConversion:
-    def test_dto_roundtrip(self):
+    def test_mapper_roundtrip(self):
         original = EventTemplate(
             uid="etpl_rt",
             title="t",
@@ -69,34 +69,37 @@ class TestEventTemplateConversion:
             location="Online",
             is_online=True,
         )
-        rt = EventTemplate._from_dto(original.to_dto())
+        rt = from_neo4j_node(to_neo4j_node(original, EventTemplate), EventTemplate)
         assert rt.event_offset == original.event_offset
         assert rt.recurrence_end_offset == original.recurrence_end_offset
         assert rt.start_time == time(9, 30)
         assert rt.is_online is True
 
 
-class TestEventTemplateDTOSerialization:
-    def test_to_dict_offsets_as_json(self):
-        dto = EventTemplateDTO(
-            uid="etpl_ser",
-            title="t",
-            event_offset=RelativeOffset(days=14),
-            recurrence_end_offset=RelativeOffset(days=60),
+class TestEventTemplateStorage:
+    def test_stored_offsets_as_json(self):
+        data = to_neo4j_node(
+            EventTemplate(
+                uid="etpl_ser",
+                title="t",
+                event_offset=RelativeOffset(days=14),
+                recurrence_end_offset=RelativeOffset(days=60),
+            ),
+            EventTemplate,
         )
-        data = dto.to_dict()
         assert json.loads(data["event_offset"])["days"] == 14
         assert json.loads(data["recurrence_end_offset"])["days"] == 60
 
-    def test_from_dict_offsets_parse(self):
-        dto = EventTemplateDTO.from_dict(
+    def test_a_stored_node_offsets_parse(self):
+        read = from_neo4j_node(
             {
                 "uid": "etpl_de",
                 "title": "t",
                 "event_offset": json.dumps({"days": 7, "hours": 0, "minutes": 0}),
                 "recurrence_end_offset": None,
                 "start_time": "09:30:00",
-            }
+            },
+            EventTemplate,
         )
-        assert dto.event_offset == RelativeOffset(days=7)
-        assert dto.start_time == time(9, 30)
+        assert read.event_offset == RelativeOffset(days=7)
+        assert read.start_time == time(9, 30)

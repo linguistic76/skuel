@@ -7,7 +7,7 @@ Frozen dataclass for learning path entities (EntityType.LEARNING_PATH).
 Inherits common fields from Entity via Curriculum. Adds 4 learning-path-specific fields:
 - Path configuration (4): path_type, outcomes, checkpoint_week_intervals, estimated_hours
 
-Learning-path-specific methods/properties: goal, get_summary, from_dto.
+Learning-path-specific methods/properties: goal, get_summary.
 
 Note: LP steps are graph relationships (HAS_STEP), not model attributes. The LP
 backend's path reads compose them into ``metadata["steps"]``; read them with
@@ -17,11 +17,6 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.pathways.learning_path_dto import LearningPathDTO
 
 from core.models.curriculum import Curriculum
 from core.models.enums.curriculum_enums import LpType
@@ -67,21 +62,8 @@ class LearningPath(Curriculum, entity_type=EntityType.LEARNING_PATH):
         return text[: max_length - 3] + "..."
 
     # =========================================================================
-    # CONVERSION (generic -- uses Entity._from_dto / to_dto)
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | LearningPathDTO) -> LearningPath:
-        """Create LearningPath from an EntityDTO or LearningPathDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> LearningPathDTO:
-        """Convert LearningPath to domain-specific LearningPathDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.pathways.learning_path_dto import LearningPathDTO
-
-        return domain_to_dto(self, LearningPathDTO)
 
     def __str__(self) -> str:
         return f"LearningPath(uid={self.uid}, path_type={self.path_type}, title='{self.title}')"

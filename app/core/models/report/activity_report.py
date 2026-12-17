@@ -21,16 +21,11 @@ See: /docs/architecture/REPORT_ARCHITECTURE.md
 
 from dataclasses import dataclass, field
 from datetime import datetime, tzinfo
-from typing import TYPE_CHECKING, Any
-
-from core.models.type_hints import UserUID
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.report.activity_report_dto import ActivityReportDTO
+from typing import Any
 
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.pipeline import ReportSource
+from core.models.type_hints import UserUID
 from core.models.user_owned_entity import UserOwnedEntity
 from core.utils.timestamp_helpers import as_utc, day_of
 
@@ -109,7 +104,7 @@ class ActivityReport(UserOwnedEntity, entity_type=EntityType.ACTIVITY_REPORT):
     annotation_updated_at: datetime | None = None
 
     # =========================================================================
-    # CONVERSION
+    # FACTORY
     # =========================================================================
 
     @classmethod
@@ -177,19 +172,6 @@ class ActivityReport(UserOwnedEntity, entity_type=EntityType.ACTIVITY_REPORT):
             metadata=metadata or {},
             created_by=created_by,
         )
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | ActivityReportDTO) -> ActivityReport:
-        """Create ActivityReport from an EntityDTO or ActivityReportDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> ActivityReportDTO:
-        """Convert ActivityReport to domain-specific ActivityReportDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.report.activity_report_dto import ActivityReportDTO
-
-        return domain_to_dto(self, ActivityReportDTO)
 
     def __str__(self) -> str:
         return f"ActivityReport(uid={self.uid}, title='{self.title}')"

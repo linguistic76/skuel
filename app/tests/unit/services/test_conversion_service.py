@@ -180,7 +180,7 @@ class TestPrincipleConversion:
 
     def test_decision_criteria_request_only_field_filtered_out(self) -> None:
         # Principle has no decision_criteria field (it is absent from
-        # Principle/PrincipleDTO — see the note in principle_request.py
+        # Principle — see the note in principle_request.py
         # to_intent docstring); the generic engine filters it out silently.
         principle = ConversionServiceV2.principle_create_to_pure(
             PrincipleCreateRequest(

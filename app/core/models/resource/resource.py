@@ -17,11 +17,6 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.resource.resource_dto import ResourceDTO
 
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
@@ -90,21 +85,8 @@ class Resource(Entity, entity_type=EntityType.RESOURCE):
         return self.resource_duration_minutes is not None
 
     # =========================================================================
-    # CONVERSION (generic -- uses Entity._from_dto / to_dto)
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | ResourceDTO) -> Resource:
-        """Create Resource from an EntityDTO or ResourceDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> ResourceDTO:
-        """Convert Resource to domain-specific ResourceDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.resource.resource_dto import ResourceDTO
-
-        return domain_to_dto(self, ResourceDTO)
 
     def __str__(self) -> str:
         return f"Resource(uid={self.uid}, title='{self.title}', media_type={self.media_type})"

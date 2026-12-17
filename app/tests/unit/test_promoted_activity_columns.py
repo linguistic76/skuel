@@ -11,18 +11,17 @@ string-splice or a phantom would have hidden in:
 
   1. the frozen dataclass carries the value (nothing to unpack from a sibling field)
   2. the request → typed update intent (ADR-066) carries it, and only when SET
-  3. the DTO round-trips it through the persistence shape
+  3. the mapper stores it and reads it back
 
 See: docs/architecture/MODEL_ARCHITECTURE.md, ADR-066.
 """
 
 from __future__ import annotations
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.choice.choice import Choice
-from core.models.choice.choice_dto import ChoiceDTO
 from core.models.choice.choice_request import ChoiceUpdateRequest
 from core.models.principle.principle import Principle
-from core.models.principle.principle_dto import PrincipleDTO
 from core.models.principle.principle_request import PrincipleUpdateRequest
 from core.models.sentinels import UNSET
 
@@ -60,29 +59,26 @@ class TestPrincipleWhyImportantIsARealColumn:
 
         assert intent.to_changes()["why_important"] is None
 
-    def test_dto_round_trip(self) -> None:
-        """The persistence shape carries it, so a vault-authored value is finally read.
+    def test_mapper_round_trip(self) -> None:
+        """The stored node carries it, so a vault-authored value is read.
 
-        Vault principles already carried a real ``why_important`` node property —
-        ingestion writes frontmatter keys verbatim — which the model could not see.
+        Vault principles carry a real ``why_important`` node property — ingestion
+        writes frontmatter keys verbatim.
         """
-        dto = PrincipleDTO.from_dict(
+        principle = from_neo4j_node(
             {
                 "uid": "principle_x",
                 "user_uid": "u",
                 "title": "Observe first",
                 "entity_type": "principle",
                 "why_important": "Plans built on shallow understanding do not stick.",
-            }
+            },
+            Principle,
         )
 
-        assert dto.why_important == "Plans built on shallow understanding do not stick."
-        assert dto.to_dict()["why_important"] == (
+        assert principle.why_important == "Plans built on shallow understanding do not stick."
+        assert to_neo4j_node(principle, Principle)["why_important"] == (
             "Plans built on shallow understanding do not stick."
-        )
-        assert (
-            Principle.from_dto(dto).why_important
-            == "Plans built on shallow understanding do not stick."
         )
 
 
@@ -118,17 +114,19 @@ class TestChoiceDecisionContextIsARealColumn:
         assert intent.decision_context is UNSET
         assert "decision_context" not in intent.to_changes()
 
-    def test_dto_round_trip(self) -> None:
-        dto = ChoiceDTO.from_dict(
+    def test_mapper_round_trip(self) -> None:
+        choice = from_neo4j_node(
             {
                 "uid": "choice_x",
                 "user_uid": "u",
                 "title": "Pick a graph host",
                 "entity_type": "choice",
                 "decision_context": "The sandbox instance keeps pausing.",
-            }
+            },
+            Choice,
         )
 
-        assert dto.decision_context == "The sandbox instance keeps pausing."
-        assert dto.to_dict()["decision_context"] == "The sandbox instance keeps pausing."
-        assert Choice.from_dto(dto).decision_context == "The sandbox instance keeps pausing."
+        assert choice.decision_context == "The sandbox instance keeps pausing."
+        assert to_neo4j_node(choice, Choice)["decision_context"] == (
+            "The sandbox instance keeps pausing."
+        )

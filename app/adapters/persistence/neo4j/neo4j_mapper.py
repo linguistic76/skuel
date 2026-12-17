@@ -216,7 +216,7 @@ class Neo4jGenericMapper:
         Args:
             entity: Domain entity (a dataclass instance)
             extra_skip: The non-stored fields of the class the node is read as,
-                where ``entity`` is an instance of another class (a DTO)
+                where ``entity`` is an instance of another class
 
         Returns:
             Dictionary of Neo4j-compatible properties

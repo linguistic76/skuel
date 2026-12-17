@@ -30,11 +30,7 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, ClassVar
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.pathways.path_step_dto import PathStepDTO
+from typing import ClassVar
 
 from core.models.curriculum import Curriculum
 from core.models.enums.curriculum_enums import StepDifficulty
@@ -153,21 +149,8 @@ class PathStep(Curriculum, entity_type=EntityType.PATH_STEP):
         return text[: max_length - 3] + "..."
 
     # =========================================================================
-    # CONVERSION (generic -- uses Entity._from_dto / to_dto)
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | PathStepDTO) -> PathStep:
-        """Create PathStep from an EntityDTO or PathStepDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> PathStepDTO:
-        """Convert PathStep to domain-specific PathStepDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.pathways.path_step_dto import PathStepDTO
-
-        return domain_to_dto(self, PathStepDTO)
 
     def __str__(self) -> str:
         return f"PathStep(uid={self.uid}, sequence={self.sequence}, title='{self.title}')"

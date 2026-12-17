@@ -24,15 +24,11 @@ from pathlib import Path
 
 import pytest
 
-from adapters.persistence.neo4j.neo4j_mapper import to_neo4j_patch
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node, to_neo4j_patch
 from core.models.enums.entity_enums import EntityStatus, EntityType
-from core.models.templates.offset_helpers import (
-    TEMPLATE_OFFSET_FIELDS,
-    jsonable_to_offset,
-)
+from core.models.templates.offset_helpers import TEMPLATE_OFFSET_FIELDS
 from core.models.templates.relative_offset import RelativeOffset
 from core.models.templates.task_template import TaskTemplate
-from core.models.templates.task_template_dto import TaskTemplateDTO
 from core.services.ingestion.config import (
     ENTITY_CONFIGS,
     generate_ingestion_relationship_config,
@@ -218,8 +214,8 @@ def test_authored_offset_canonicalized_to_storage_shape() -> None:
     assert prepared["due_offset"] == {"days": 7, "hours": 0, "minutes": 0}
 
 
-def test_ingested_offset_matches_the_dto_write_path_byte_for_byte() -> None:
-    """The vault persists the shape the template DTO writes and reads back.
+def test_ingested_offset_matches_the_model_write_byte_for_byte() -> None:
+    """The vault persists the shape the mapper writes for a model, and reads it back.
 
     The mapper is the single ``json.dumps``; the preparer only normalizes the
     value it serializes.
@@ -233,11 +229,12 @@ def test_ingested_offset_matches_the_dto_write_path_byte_for_byte() -> None:
     )
     from_vault = to_neo4j_patch(prepared, TaskTemplate)["due_offset"]
 
-    dto = TaskTemplateDTO(uid="tt.x", title="T", due_offset=RelativeOffset(days=7))
-    from_dto = to_neo4j_patch(dto.to_dict(), TaskTemplate)["due_offset"]
+    model = TaskTemplate(uid="tt.x", title="T", due_offset=RelativeOffset(days=7))
+    from_model = to_neo4j_node(model, TaskTemplate)["due_offset"]
 
-    assert from_vault == from_dto
-    assert jsonable_to_offset(from_vault) == RelativeOffset(days=7)
+    assert from_vault == from_model
+    read = from_neo4j_node({"uid": "tt.x", "title": "T", "due_offset": from_vault}, TaskTemplate)
+    assert read.due_offset == RelativeOffset(days=7)
 
 
 @pytest.mark.parametrize(

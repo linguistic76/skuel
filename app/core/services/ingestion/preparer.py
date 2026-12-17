@@ -114,10 +114,10 @@ def canonicalize_template_offsets(
     """Rewrite authored Activity-Template offsets to their canonical storage dict, in place.
 
     ``due_offset: {days: 7}`` in frontmatter becomes ``{"days": 7, "hours": 0,
-    "minutes": 0}`` — the same three-key shape the DTO write path stores, so a
-    template authored in the vault and one created through the JSON API persist
-    identically. The single ``json.dumps`` still happens once, in the Neo4j
-    mapper; this only normalizes the value it serializes.
+    "minutes": 0}`` — the three-key shape the Neo4j mapper stores for a
+    ``RelativeOffset``, which it reads back as the dataclass. The single
+    ``json.dumps`` happens once, in the mapper; this only normalizes the value
+    it serializes.
 
     An UNAUTHORABLE value (an int, a list, a mapping with a mistyped key) is
     left verbatim on purpose — ``validate_entity_data`` owns the rejection so
