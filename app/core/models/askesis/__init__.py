@@ -2,26 +2,13 @@
 Askesis Domain Models Package
 =============================
 
-Three-tier models for Askesis - the AI assistant and domain integration orchestrator.
-
-Tier 1 (External): Pydantic models for API validation
-Tier 2 (Transfer): Mutable DTOs for data movement
-Tier 3 (Core): Immutable domain models with business logic
+Models for Askesis - the AI assistant and domain integration orchestrator:
+the Pydantic requests that create and change an instance, and the frozen
+``Askesis`` it is stored and read as.
 """
 
 from .askesis import (
     Askesis,
-)
-from .askesis_converters import (
-    askesis_create_request_to_dto,
-    askesis_update_changes,
-    askesis_update_request_to_dto,
-    create_askesis_dto_from_create_dto,
-)
-from .askesis_dto import (
-    AskesisCreateDTO,
-    AskesisDTO,
-    AskesisUpdateDTO,
 )
 from .askesis_request import (
     AskesisCreateRequest,
@@ -39,16 +26,7 @@ __all__ = [
     "PsBundle",
     "PedagogicalIntent",
     "StructuredLearningObjective",
-    "AskesisCreateDTO",
     # Request models
     "AskesisCreateRequest",
-    # DTOs
-    "AskesisDTO",
-    "AskesisUpdateDTO",
     "AskesisUpdateRequest",
-    # Converters
-    "askesis_create_request_to_dto",
-    "askesis_update_changes",
-    "askesis_update_request_to_dto",
-    "create_askesis_dto_from_create_dto",
 ]

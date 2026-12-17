@@ -37,9 +37,8 @@ Usage:
     # "Today" is today in the current zone, never the host's day
     overdue = task.due_date < today_in(current_zone())
 
-Note: dict-level batch parsing for the non-entity DTOs' deserialization lives in
-``core/models/dto_helpers.py`` (their from_dict parse layer);
-this module only owns scalar/date arithmetic helpers.
+This module owns scalar/date arithmetic helpers; a stored node is read into its
+model by the persistence mapper.
 """
 
 import dataclasses

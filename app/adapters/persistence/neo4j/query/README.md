@@ -4,7 +4,6 @@
 
 Located at `/adapters/persistence/neo4j/query/` — the adapter layer.
 Core-layer types (`QueryIntent`, `IndexStrategy`) live in `/core/models/query_types.py`.
-Search boundary models live in `/core/models/search_models.py`.
 
 Two layers, not three: a fluent facade (`UnifiedQueryBuilder`) over a package of
 Cypher-building functions (`cypher/`). Callers may use either — calling a

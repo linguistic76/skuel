@@ -2,24 +2,15 @@
 Analytics Models Package
 ========================
 
-Clean public API for analytics domain models following three-tier architecture.
+The analytics report's frozen model and the Pydantic request a door validates.
 """
 
-from core.models.analytics.analytics import (
-    AnalyticsSummary,
-    AnalyticsSummaryDTO,
-    dto_to_summary,
-    summary_to_dto,
-)
+from core.models.analytics.analytics import AnalyticsSummary
 from core.models.analytics.analytics_report_request import WeeklyPlanningRequest
 
 __all__ = [
     # Domain models
-    "AnalyticsSummaryDTO",
     "AnalyticsSummary",
     # Request models (Pydantic)
     "WeeklyPlanningRequest",
-    # Conversion functions
-    "dto_to_summary",
-    "summary_to_dto",
 ]

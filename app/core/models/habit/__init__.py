@@ -3,7 +3,6 @@ Habit domain models — Habit, requests, completions.
 """
 
 from .completion import HabitCompletion
-from .completion_dto import HabitCompletionDTO
 from .habit_completion_request import (
     HabitCompletionFilterRequest,
     HabitCompletionUpdateRequest,
@@ -18,7 +17,6 @@ from .habit_update_intent import HabitUpdateIntent
 
 __all__ = [
     "HabitCompletion",
-    "HabitCompletionDTO",
     "HabitCompletionFilterRequest",
     "HabitCompletionUpdateRequest",
     "HabitCreateRequest",

@@ -2,21 +2,18 @@
 Enum field registry + ingestion casing normalization (PR #513 residue).
 
 The registry (core/models/enum_field_registry.py) is THE single source of
-truth for field→Enum associations; DTOs slice it via ``enum_fields_for`` and
-the ingestion preparer canonicalizes authored values against the full map
-(casing, each enum's ``from_string`` aliases, the ``none`` absence marker —
-mirroring the ``parse_enum_field`` read tolerances); the ingestion
-validator's vocabulary gate rejects what remains non-member.
+truth for field→Enum associations; the ingestion preparer canonicalizes
+authored values against it (casing, each enum's ``from_string`` aliases, the
+``none`` absence marker — mirroring the read tolerances of ``read_enum_value``);
+the ingestion validator's vocabulary gate rejects what remains non-member.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
-from core.models.enum_field_registry import ENUM_FIELD_TYPES, enum_fields_for
-from core.models.enums import LearningLevel, SELCategory
+from core.models.enum_field_registry import ENUM_FIELD_TYPES
+from core.models.enums import LearningLevel
 from core.models.enums.entity_enums import EntityStatus, EntityType, NonKuDomain
 from core.services.ingestion.config import ENTITY_CONFIGS
 from core.services.ingestion.preparer import canonicalize_enum_values, prepare_entity_data
@@ -24,15 +21,7 @@ from core.services.ingestion.validator import validate_entity_data
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
 
 
-class TestEnumFieldsFor:
-    def test_slices_registry(self) -> None:
-        sliced = enum_fields_for("status", "sel_category")
-        assert sliced == {"status": EntityStatus, "sel_category": SELCategory}
-
-    def test_unknown_field_is_a_real_bug(self) -> None:
-        with pytest.raises(KeyError):
-            enum_fields_for("status", "not_a_registered_field")
-
+class TestRegistry:
     def test_registry_values_are_enums(self) -> None:
         for field_name, enum_cls in ENUM_FIELD_TYPES.items():
             assert isinstance(field_name, str)

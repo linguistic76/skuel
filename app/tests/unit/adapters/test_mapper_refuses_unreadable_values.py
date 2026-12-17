@@ -7,9 +7,8 @@ Each conversion kind is pinned, with the three shapes a lax reader hands back wi
 word (a non-string on an enum field, a non-temporal on a date field, an unmatched item in
 an enum collection). A plain field (text, a whole number, a number, true or false) and a
 collection's items read only a value of their kind, and one of it reads exactly as stored
-(an int in a float field stays an int). A non-entity DTO's ``parse_enum_field`` reads
-an enum string by the same rule (``read_enum_value``), so one stored value answers the
-same on both.
+(an int in a float field stays an int). An enum string reads by ``read_enum_value``'s
+rule: a value, a name, any casing, or an alias the enum's parser knows.
 """
 
 from __future__ import annotations
@@ -25,7 +24,6 @@ from adapters.persistence.neo4j.neo4j_mapper import (
     from_neo4j_node,
     unreadable_fields,
 )
-from core.models.dto_helpers import parse_enum_field
 from core.models.enums import KuComplexity
 from core.models.enums.entity_enums import EntityStatus
 from core.models.event.event import Event
@@ -300,32 +298,25 @@ def test_the_census_reads_every_refusal_without_stopping_at_the_first() -> None:
     assert unreadable_fields(_task(status="active"), Task) == []
 
 
-class TestBothPathsAnswerTheSame:
-    """The mapper and a DTO's ``parse_enum_field`` read an enum string by one rule."""
+class TestAnEnumStringReadsByOneRule:
+    """The mapper reads an enum string through ``read_enum_value``."""
 
     @pytest.mark.parametrize("stored", ["basic", "BASIC", "Basic"])
     def test_casing_and_member_names(self, stored: str) -> None:
-        data = {"complexity": stored}
-        parse_enum_field(data, "complexity", KuComplexity)
         ku = from_neo4j_node({"uid": "ku.test.x", "title": "X", "complexity": stored}, Ku)
 
-        assert data["complexity"] is ku.complexity is KuComplexity.BASIC
+        assert ku.complexity is KuComplexity.BASIC
 
     def test_an_alias_its_parser_knows(self) -> None:
-        data = {"status": "pending"}
-        parse_enum_field(data, "status", EntityStatus)
-
-        assert data["status"] is from_neo4j_node(_task(status="pending"), Task).status
+        assert from_neo4j_node(_task(status="pending"), Task).status is EntityStatus.from_string(
+            "pending"
+        )
 
     def test_a_value_outside_the_vocabulary(self) -> None:
-        with pytest.raises(ValueError):
-            parse_enum_field({"complexity": "bogus"}, "complexity", KuComplexity)
         with pytest.raises(UnreadableStoredValueError):
             from_neo4j_node({"uid": "ku.test.x", "title": "X", "complexity": "bogus"}, Ku)
 
     def test_a_required_status_written_none(self) -> None:
-        with pytest.raises(ValueError):
-            parse_enum_field({"status": "none"}, "status", EntityStatus)
         with pytest.raises(UnreadableStoredValueError):
             from_neo4j_node(_task(status="none"), Task)
 

@@ -13,8 +13,8 @@ enforce:
    vault-authored activities.
 2. **Canonical enum casing** — authored ``learning_level: BEGINNER`` /
    ``sel_category: SELF_AWARENESS`` is normalized to canonical lowercase at
-   the preparer, so exact-match property filters keep working; the
-   ``parse_enum_field`` read tolerance (#513) stays as belt-and-suspenders.
+   the preparer, so exact-match property filters keep working; the mapper's
+   ``read_enum_value`` read tolerance (#513) stays as belt-and-suspenders.
 
 Plus the invariant guard ruled in the design pass: after ingestion, zero
 user_uid-bearing Entities lack a matching OWNS edge — the write-door invariant

@@ -20,11 +20,11 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from core.models.dto_helpers import parse_datetime_field
 from core.models.enums.principle_enums import AlignmentLevel
 from core.models.type_hints import UserUID
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
+from core.utils.neo4j_temporal import convert_neo4j_datetime, is_neo4j_datetime
 from core.utils.result_simplified import Errors, Result
 
 from .lifepath_types import LifePathDesignation
@@ -35,6 +35,20 @@ if TYPE_CHECKING:
     from core.services.lp_service import LpService
 
 logger = get_logger(__name__)
+
+
+def _parse_datetime_field(record: dict[str, Any], field_name: str) -> None:
+    """Read a designation row's stamp as a ``datetime``, in place.
+
+    The designation writers store each stamp as ISO text; the driver's own
+    ``DateTime`` reads the same. Any other value, an absent one included, is left
+    as it is; ISO text that does not parse raises ``ValueError``.
+    """
+    value = record.get(field_name)
+    if isinstance(value, str):
+        record[field_name] = datetime.fromisoformat(value)
+    elif is_neo4j_datetime(value):
+        record[field_name] = convert_neo4j_datetime(value)
 
 
 class LifePathCoreService:
@@ -92,8 +106,8 @@ class LifePathCoreService:
             record = dict(result.value[0])
             # Timestamps are persisted as ISO strings — coerce them back to
             # datetime so LifePathDesignation consumers can call .isoformat()
-            parse_datetime_field(record, "vision_captured_at")
-            parse_datetime_field(record, "designated_at")
+            _parse_datetime_field(record, "vision_captured_at")
+            _parse_datetime_field(record, "designated_at")
 
             # User exists but may not have a designation
             vision_statement = record.get("vision_statement") or ""
@@ -228,12 +242,12 @@ class LifePathCoreService:
                 return Result.fail(Errors.not_found("User or LP", f"{user_uid} or {life_path_uid}"))
 
             record = dict(records[0])
-            parse_datetime_field(record, "vision_captured_at")
+            _parse_datetime_field(record, "vision_captured_at")
             # Read the timestamp BACK rather than reporting `now`. Designation
             # is idempotent, so re-designating the current path preserves the
             # date the learner originally committed to it — and reporting `now`
             # would tell the caller the commitment had just been made.
-            parse_datetime_field(record, "designated_at")
+            _parse_datetime_field(record, "designated_at")
             logger.info(f"Life path {life_path_uid} designated for user {user_uid}")
 
             return Result.ok(

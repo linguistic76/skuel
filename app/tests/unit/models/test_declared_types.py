@@ -13,9 +13,7 @@ from __future__ import annotations
 import dataclasses
 import typing
 from dataclasses import dataclass
-from datetime import date, datetime, time
-from enum import Enum
-from typing import Any, NamedTuple
+from typing import Any
 
 import pytest
 
@@ -23,7 +21,6 @@ from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_no
 from adapters.persistence.neo4j.stored_value_census_backend import mapper_readers
 from core.models.choice.choice_option import ChoiceOption
 from core.models.declared_types import UnresolvedAnnotationError, field_types, without_none
-from core.models.dto_helpers import dto_to_dict
 from core.models.entity import Entity
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.goal.goal import Goal
@@ -132,11 +129,6 @@ def test_an_unresolved_annotation_is_no_data_conversion_error() -> None:
 # ============================================================================
 
 
-class _Colour(Enum):
-    RED = "red"
-    BLUE = "blue"
-
-
 @dataclass(frozen=True)
 class _Leaf:
     uid: str
@@ -147,43 +139,3 @@ def test_without_none_takes_none_out_of_a_union_and_says_whether_it_was_there() 
     assert without_none(int | str | None) == (int | str | None, True)
     assert without_none(_Leaf | None) == (_Leaf, True)
     assert without_none(_Leaf) == (_Leaf, False)
-
-
-# ============================================================================
-# dto_to_dict
-# ============================================================================
-
-
-class _Span(NamedTuple):
-    start: date
-    end: date
-
-
-@dataclass
-class _Holder:
-    uid: str
-    spans: list[_Span]
-    notes: dict[str, Any]  # boundary: a free-form dictionary
-    pair: tuple[_Colour, time]
-
-
-def test_a_dictionary_writes_what_its_collections_hold_in_json_form() -> None:
-    holder = _Holder(
-        uid="h1",
-        spans=[_Span(date(2027, 1, 2), date(2027, 1, 3))],
-        notes={
-            "seen": datetime(2027, 1, 2, 3, 4, 5),
-            "kind": _Colour.BLUE,
-            "depth": [{"on": date(2027, 2, 1)}],
-        },
-        pair=(_Colour.RED, time(9, 30)),
-    )
-
-    assert dto_to_dict(holder, enum_fields=[]) == {
-        "uid": "h1",
-        "spans": [("2027-01-02", "2027-01-03")],
-        "notes": {"seen": "2027-01-02T03:04:05", "kind": "blue", "depth": [{"on": "2027-02-01"}]},
-        "pair": ("red", "09:30:00"),
-    }
-    assert holder.spans == [_Span(date(2027, 1, 2), date(2027, 1, 3))]
-    assert holder.notes["kind"] is _Colour.BLUE

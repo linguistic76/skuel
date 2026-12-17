@@ -18,7 +18,6 @@ from .principle_types import (
 )
 from .principle_update_intent import PrincipleUpdateIntent
 from .reflection import PrincipleReflection
-from .reflection_dto import PrincipleReflectionDTO
 
 __all__ = [
     "AlignmentAssessment",
@@ -27,6 +26,5 @@ __all__ = [
     "PrincipleDecision",
     "PrincipleExpression",
     "PrincipleReflection",
-    "PrincipleReflectionDTO",
     "PrincipleUpdateIntent",
 ]

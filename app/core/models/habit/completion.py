@@ -1,6 +1,6 @@
 """
-Habit Completion Domain Model (Tier 3 - Core)
-==============================================
+Habit Completion Domain Model
+=============================
 
 Immutable domain model with business logic for habit completions.
 This is the core business entity that encapsulates all completion-related rules.
@@ -13,8 +13,6 @@ from core.models.enums.scheduling_enums import TimeOfDay
 from core.models.type_hints import UserUID
 from core.utils.timestamp_helpers import day_of, hour_of, today_in
 from core.utils.zone_context import current_zone
-
-from .completion_dto import HabitCompletionDTO
 
 
 @dataclass(frozen=True)
@@ -51,31 +49,6 @@ class HabitCompletion:
 
         if self.duration_actual is not None and self.duration_actual < 0:
             raise ValueError("Duration cannot be negative")
-
-    # ========================================================================
-    # FACTORY METHODS
-    # ========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: HabitCompletionDTO) -> HabitCompletion:
-        """Create domain model from DTO."""
-        return cls(
-            uid=dto.uid,
-            habit_uid=dto.habit_uid,
-            user_uid=dto.user_uid,
-            completed_at=dto.completed_at,
-            notes=dto.notes,
-            quality=dto.quality,
-            duration_actual=dto.duration_actual,
-            created_at=dto.created_at,
-            updated_at=dto.updated_at,
-        )
-
-    def to_dto(self) -> HabitCompletionDTO:
-        """Convert to DTO for transfer operations."""
-        from core.models.dto_helpers import domain_to_dto
-
-        return domain_to_dto(self, HabitCompletionDTO)
 
     # ========================================================================
     # BUSINESS LOGIC METHODS
