@@ -23,7 +23,12 @@ from core.utils.result_simplified import Result
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from core.ingestion.ingestion_types import AuthoredEdge, IngestionResult, RelationshipConfig
+    from core.ingestion.ingestion_types import (
+        AuthoredEdge,
+        IngestionHistoryEntry,
+        IngestionResult,
+        RelationshipConfig,
+    )
     from core.models.enums.neo_labels import NeoLabel
     from core.models.relationship_names import RelationshipName
     from core.ports.query_types import EntityContentRow
@@ -56,9 +61,13 @@ class IngestionBackendOperations(Protocol):
         self, operation_id: str, errors: list[dict[str, Any]]
     ) -> Result[list[dict[str, Any]]]: ...
 
-    async def get_history(self, limit: int, offset: int) -> Result[list[dict[str, Any]]]: ...
+    async def get_history(self, limit: int, offset: int) -> Result[list[IngestionHistoryEntry]]:
+        """One page of ingestion history, newest first, each entry with its errors."""
+        ...
 
-    async def get_history_entry(self, operation_id: str) -> Result[list[dict[str, Any]]]: ...
+    async def get_history_entry(self, operation_id: str) -> Result[IngestionHistoryEntry | None]:
+        """One ingestion operation with its errors; None when no operation has that id."""
+        ...
 
     async def get_history_count(self) -> Result[list[dict[str, Any]]]: ...
 

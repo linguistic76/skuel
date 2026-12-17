@@ -128,7 +128,7 @@ Service Layer (Depends on Foundation):
 *Core Relationships:*
 - `add_relationship(from_uid, rel_type: RelationshipName, to_uid, properties)` - Create edge (delegates to `relate(...)`; the enum is required, there is no string form)
 - `get_relationships(uid, rel_type, direction)` - Get all relationships
-- `traverse(start_uid, rel_pattern, max_depth, include_properties)` - Graph traversal
+- `traverse(start_uid, rel_pattern, max_depth)` - Graph traversal (uid, labels and depth of each node reached)
 
 *Prerequisite Operations:*
 - `get_prerequisites(uid)` - Get prerequisite entities (configured via DomainConfig)

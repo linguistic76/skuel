@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from core.models.enums import Domain, KuComplexity
+from core.models.ku.ku import Ku
 from core.models.pathways.path_step import PathStep
 from core.services.ps.ps_graph_service import PsGraphService
 from core.services.ps_service import PsService
@@ -77,29 +78,23 @@ class TestGraphTraversal:
     async def test_find_prerequisites_success(self, service):
         """Test successful prerequisite discovery."""
 
-        # Mock repo.get for source AND prerequisites
-        async def get_unit(uid):
-            if uid == "ku.test.1":
-                return Result.ok(make_path_step("ku.test.1", "Source"))
-            elif uid == "ku.prereq.1":
-                return Result.ok(make_path_step("ku.prereq.1", "Prereq 1"))
-            elif uid == "ku.prereq.2":
-                return Result.ok(make_path_step("ku.prereq.2", "Prereq 2"))
-            return Result.fail(MagicMock())
-
-        service.repo.get = AsyncMock(side_effect=get_unit)
-
-        # Mock backend method returns prerequisites - wrapped in Result.ok()
+        service.repo.get = AsyncMock(return_value=Result.ok(make_path_step("ku.test.1", "Source")))
+        # The backend hands each chain end over as its model: a step or a Ku.
+        steps = [
+            make_path_step("ku.prereq.1", "Prereq 1"),
+            make_path_step("ku.prereq.2", "Prereq 2"),
+        ]
+        ku = Ku(uid="ku.prereq.ku", title="A Ku end")
         service.repo.find_prerequisite_chain = AsyncMock(
-            return_value=Result.ok(
-                [{"prereq": {"uid": "ku.prereq.1"}}, {"prereq": {"uid": "ku.prereq.2"}}]
-            )
+            return_value=Result.ok([steps[0], ku, steps[1]])
         )
 
         result = await service.find_prerequisites("ku.test.1", depth=3)
 
         assert result.is_ok
-        assert len(result.value) == 2
+        assert result.value == steps
+        # The source is read once; no end is read again by uid.
+        service.repo.get.assert_awaited_once_with("ku.test.1")
 
     @pytest.mark.asyncio
     async def test_find_next_steps_unit_not_found(self, service):

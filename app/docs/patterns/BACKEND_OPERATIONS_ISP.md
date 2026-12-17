@@ -1,6 +1,6 @@
 ---
 title: BackendOperations Protocol Architecture
-updated: 2026-12-15
+updated: 2026-12-17
 category: patterns
 related_skills: []
 related_docs:
@@ -31,7 +31,7 @@ BackendOperations[T]  ← THE protocol (UniversalNeo4jBackend implements this)
     ├── RelationshipQueryOperations        (3 methods)
     ├── OrderedRelationshipOperations      (5 methods)
     ├── BatchRelationshipOperations        (2 methods)
-    ├── GraphTraversalOperations           (6 methods)
+    ├── GraphTraversalOperations           (4 methods)
     └── LowLevelOperations                 (2 methods + driver)
 ```
 
@@ -152,12 +152,12 @@ class BatchRelationshipOperations(Protocol):
     async def batch_count_related(self, entity_uids: list[str], relationship_type: RelationshipName, direction: Direction, properties: Neo4jProperties | None = None, target_label: NeoLabel | None = None) -> Result[dict[str, int]]: ...
 ```
 
-### GraphTraversalOperations (6 methods)
+### GraphTraversalOperations (4 methods)
 Graph traversal operations for path finding and context queries.
 
 ```python
 class GraphTraversalOperations(Protocol):
-    async def traverse(self, start_uid: str, rel_pattern: str, max_depth: int = 3, include_properties: bool = False) -> Any: ...
+    async def traverse(self, start_uid: str, rel_pattern: str, max_depth: int = 3) -> Result[list[TraversalNodeRow]]: ...
     async def get_domain_context_raw(self, entity_uid: EntityUID, entity_label: NeoLabel, relationship_types: list[str], depth: int = 2, min_confidence: float = 0.7, bidirectional: bool = False) -> Result[list[GraphContextNode]]: ...
 ```
 

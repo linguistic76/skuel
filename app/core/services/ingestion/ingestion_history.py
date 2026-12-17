@@ -33,10 +33,10 @@ Usage:
 """
 
 import uuid
-from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from core.ingestion.ingestion_types import IngestionHistoryEntry
 from core.models.type_hints import UserUID
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
@@ -46,21 +46,6 @@ if TYPE_CHECKING:
     from core.ports.ingestion_protocols import IngestionBackendOperations
 
 logger = get_logger("skuel.services.ingestion.ingestion_history")
-
-
-@dataclass
-class IngestionHistoryEntry:
-    """Record of an ingestion operation."""
-
-    operation_id: str
-    operation_type: str  # "file" | "directory" | "vault" | "bundle"
-    started_at: datetime
-    completed_at: datetime | None
-    status: str  # "in_progress" | "completed" | "failed"
-    user_uid: UserUID
-    source_path: str
-    stats: dict[str, Any]  # IngestionStats/IncrementalStats as dict
-    errors: list[dict[str, Any]]  # IngestionError dicts
 
 
 class IngestionHistoryService:
@@ -225,54 +210,7 @@ class IngestionHistoryService:
                 )
             )
 
-        entries: list[IngestionHistoryEntry] = []
-        for record in result.value:
-            ih = record["ih"]
-            errors = record["errors"]
-
-            # Convert Neo4j datetime to Python datetime
-            started_at = ih["started_at"]
-            completed_at = ih.get("completed_at")
-
-            # Convert error nodes to dicts
-            error_dicts = [
-                {
-                    "file": e["file"],
-                    "error": e["error"],
-                    "stage": e["stage"],
-                    "error_type": e.get("error_type", "unknown"),
-                    "entity_type": e.get("entity_type"),
-                    "suggestion": e.get("suggestion"),
-                }
-                for e in errors
-                if e is not None
-            ]
-
-            # Build stats dict
-            stats_dict = {
-                "total_files": ih.get("total_files", 0),
-                "successful": ih.get("successful", 0),
-                "failed": ih.get("failed", 0),
-                "nodes_created": ih.get("nodes_created", 0),
-                "nodes_updated": ih.get("nodes_updated", 0),
-                "relationships_created": ih.get("relationships_created", 0),
-                "duration_seconds": ih.get("duration_seconds", 0.0),
-            }
-
-            entry = IngestionHistoryEntry(
-                operation_id=ih["operation_id"],
-                operation_type=ih["operation_type"],
-                started_at=started_at,
-                completed_at=completed_at,
-                status=ih["status"],
-                user_uid=ih["user_uid"],
-                source_path=ih["source_path"],
-                stats=stats_dict,
-                errors=error_dicts,
-            )
-            entries.append(entry)
-
-        return Result.ok(entries)
+        return Result.ok(result.value)
 
     async def get_entry(self, operation_id: str) -> Result[IngestionHistoryEntry | None]:
         """
@@ -295,55 +233,7 @@ class IngestionHistoryService:
                 )
             )
 
-        if not result.value:
-            return Result.ok(None)
-
-        record = result.value[0]
-        ih = record["ih"]
-        errors = record["errors"]
-
-        # Convert Neo4j datetime to Python datetime
-        started_at = ih["started_at"]
-        completed_at = ih.get("completed_at")
-
-        # Convert error nodes to dicts
-        error_dicts = [
-            {
-                "file": e["file"],
-                "error": e["error"],
-                "stage": e["stage"],
-                "error_type": e.get("error_type", "unknown"),
-                "entity_type": e.get("entity_type"),
-                "suggestion": e.get("suggestion"),
-            }
-            for e in errors
-            if e is not None
-        ]
-
-        # Build stats dict
-        stats_dict = {
-            "total_files": ih.get("total_files", 0),
-            "successful": ih.get("successful", 0),
-            "failed": ih.get("failed", 0),
-            "nodes_created": ih.get("nodes_created", 0),
-            "nodes_updated": ih.get("nodes_updated", 0),
-            "relationships_created": ih.get("relationships_created", 0),
-            "duration_seconds": ih.get("duration_seconds", 0.0),
-        }
-
-        entry = IngestionHistoryEntry(
-            operation_id=ih["operation_id"],
-            operation_type=ih["operation_type"],
-            started_at=started_at,
-            completed_at=completed_at,
-            status=ih["status"],
-            user_uid=ih["user_uid"],
-            source_path=ih["source_path"],
-            stats=stats_dict,
-            errors=error_dicts,
-        )
-
-        return Result.ok(entry)
+        return Result.ok(result.value)
 
     # -------------------------------------------------------------------------
     # Test-covered count API — no production caller yet (PLANNED)
@@ -371,4 +261,4 @@ class IngestionHistoryService:
         return Result.ok(total)
 
 
-__all__ = ["IngestionHistoryEntry", "IngestionHistoryService"]
+__all__ = ["IngestionHistoryService"]

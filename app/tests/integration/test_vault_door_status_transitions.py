@@ -34,6 +34,7 @@ Requires: Docker running with Neo4j testcontainer.
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -395,6 +396,30 @@ async def test_completion_publishes_only_after_the_entity_edges_exist(
         "the APPLIES_KNOWLEDGE edge must already exist when the completion "
         f"event publishes, got {completion_probes}"
     )
+
+
+@pytest.mark.asyncio
+# The authored day widens to its first instant in the owner's zone (the laptop's
+# case, on the default), held on the stored (UTC) clock.
+@pytest.mark.usefixtures("laptop_zone")
+async def test_an_event_completed_on_an_authored_day_reports_that_day(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path
+) -> None:
+    """``completed_at: 2026-03-04`` is stored as the bare day it was authored as.
+
+    The event's moment is the day's first instant in the owner's zone, and its
+    completion date that day, whichever clock the stored value reads on.
+    """
+    path = _write(
+        tmp_path, "vault-status-day", "status: completed\ncompleted_at: 2026-03-04\n", "event"
+    )
+
+    assert (await door.ingest_file(path)).is_ok
+
+    assert await _prop(neo4j_driver, "event.vault-status-day", "completed_at") == "2026-03-04"
+    (event,) = bus.completions(CalendarEventCompleted)
+    assert event.occurred_at == laptop_wall(2026, 3, 4)
+    assert event.completion_date == date(2026, 3, 4)
 
 
 @pytest.mark.asyncio

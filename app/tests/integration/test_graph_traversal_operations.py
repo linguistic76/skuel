@@ -185,44 +185,18 @@ class TestTraverseOperations:
         depths = [n["depth"] for n in nodes]
         assert depths == sorted(depths), "Results should be ordered by depth"
 
-    async def test_traverse_include_properties_true(self, ku_backend, traversal_graph):
-        """Test that include_properties=True returns node properties."""
+    async def test_traverse_answers_uid_labels_and_depth_only(self, ku_backend, traversal_graph):
+        """A row names the node reached and carries none of its properties."""
         result = await ku_backend.traverse(
             start_uid="ps.traverse-a",
             rel_pattern="REQUIRES_KNOWLEDGE",
             max_depth=1,
-            include_properties=True,
         )
 
         assert result.is_ok
         nodes = result.value
         assert len(nodes) > 0
-
-        # When include_properties=True, should have 'properties' field
-        node = nodes[0]
-        assert "properties" in node
-        assert "title" in node["properties"]
-        assert "domain" in node["properties"]
-
-    async def test_traverse_include_properties_false(self, ku_backend, traversal_graph):
-        """Test that include_properties=False returns minimal data."""
-        result = await ku_backend.traverse(
-            start_uid="ps.traverse-a",
-            rel_pattern="REQUIRES_KNOWLEDGE",
-            max_depth=1,
-            include_properties=False,
-        )
-
-        assert result.is_ok
-        nodes = result.value
-        assert len(nodes) > 0
-
-        # When include_properties=False, should NOT have 'properties' field
-        node = nodes[0]
-        assert "uid" in node
-        assert "labels" in node
-        assert "depth" in node
-        assert "properties" not in node
+        assert all(set(node) == {"uid", "labels", "depth"} for node in nodes)
 
     async def test_traverse_deduplication(self, ku_backend, traversal_graph):
         """Test that nodes reached via multiple paths appear only once."""

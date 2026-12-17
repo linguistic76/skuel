@@ -2,14 +2,16 @@
 Ingestion Cross-Boundary Types
 ==============================
 
-The two ingestion types that cross the hexagonal boundary (ADR-044):
+The ingestion types that cross the hexagonal boundary (ADR-044), among them:
 
 - ``RelationshipConfig`` — passed INTO the bulk-upsert backend by the ingestion
   service / ``config.py`` to describe how YAML connection fields become edges.
 - ``IngestionResult`` — returned OUT of the backend to the service as the
   per-operation statistics payload.
+- ``IngestionHistoryEntry`` — one recorded ingestion operation, built by the
+  backend's history reads from the stored ``:IngestionHistory`` node.
 
-Both must live in core so the ``core/ports`` protocol and its
+They live in core so the ``core/ports`` protocol and its
 ``adapters/persistence/neo4j`` implementation can share the contract without the
 service layer importing the adapter. The Cypher that consumes/produces them
 lives below the boundary in ``adapters/persistence/neo4j/bulk_upsert_backend.py``.
@@ -18,9 +20,11 @@ lives below the boundary in ``adapters/persistence/neo4j/bulk_upsert_backend.py`
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal, NamedTuple, TypedDict
+from datetime import datetime
+from typing import Any, Literal, NamedTuple, TypedDict
 
 from core.models.relationship_names import RelationshipName
+from core.models.type_hints import UserUID
 
 
 class RelationshipConfig(TypedDict, total=False):
@@ -130,3 +134,18 @@ class IngestionResult:
         if self.total_processed == 0:
             return 0.0
         return ((self.total_processed - len(self.errors)) / self.total_processed) * 100
+
+
+@dataclass
+class IngestionHistoryEntry:
+    """Record of an ingestion operation."""
+
+    operation_id: str
+    operation_type: str  # "file" | "directory" | "vault" | "bundle"
+    started_at: datetime
+    completed_at: datetime | None
+    status: str  # "in_progress" | "completed" | "failed"
+    user_uid: UserUID
+    source_path: str
+    stats: dict[str, Any]  # IngestionStats/IncrementalStats as dict
+    errors: list[dict[str, Any]]  # IngestionError dicts

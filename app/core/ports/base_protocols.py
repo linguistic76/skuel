@@ -153,26 +153,6 @@ class HierarchyContext[T: "DomainModelProtocol"](TypedDict):
     children: list[T]
 
 
-class HierarchyContextRaw(TypedDict):
-    """
-    Typed result from the organizes mixin's get_hierarchy_raw() — ORGANIZES context.
-
-    Always contains all three keys. Each list holds the query's records, the node under
-    its column name (``ancestor`` with its ``depth``, ``child``, ``sibling``), so the
-    annotation names a property map where the read hands a record. No service reads
-    this row; the shared hierarchy reads answer ``HierarchyContext``.
-
-    Keys:
-        ancestors: Root-to-parent path (excludes the entity itself), ordered by depth DESC.
-        siblings: Other children of the same parent.
-        children: Immediate children of the entity.
-    """
-
-    ancestors: list[Neo4jProperties]
-    siblings: list[Neo4jProperties]
-    children: list[Neo4jProperties]
-
-
 class GraphContextNode(TypedDict, total=False):
     """
     Typed representation of graph traversal result from get_domain_context_raw().
@@ -1285,12 +1265,11 @@ class GraphTraversalOperations(Protocol):
     """
 
     async def traverse(
-        self, start_uid: str, rel_pattern: str, max_depth: int = 3, include_properties: bool = False
+        self, start_uid: str, rel_pattern: str, max_depth: int = 3
     ) -> ResultType[builtins.list[TraversalNodeRow]]:
         """Traverse the graph following a relationship pattern.
 
-        Returns the flat set of nodes reached — ``uid``/``labels``/``depth``
-        (+ ``properties`` when ``include_properties``) — not paths.
+        Returns the flat set of nodes reached — ``uid``/``labels``/``depth`` — not paths.
         """
         ...
 
@@ -1319,14 +1298,6 @@ class GraphTraversalOperations(Protocol):
         semantic_type_values: builtins.list[str] | None = None,
     ) -> ResultType[builtins.list[str]]:
         """Find the user's entity UIDs matching a semantic relationship pattern."""
-        ...
-
-    async def get_batch_cross_domain_context(
-        self,
-        entity_label: NeoLabel,
-        entity_uids: builtins.list[str],
-    ) -> ResultType[builtins.list[dict[str, Any]]]:
-        """Batch-retrieve cross-domain relationship context for entities."""
         ...
 
     async def get_citation_export(
@@ -1624,7 +1595,6 @@ __all__ = [
     "GraphRelationshipOperations",
     # Hierarchy Operations (1 TypedDict + 1 Protocol)
     "HierarchyContext",
-    "HierarchyContextRaw",
     "GraphTraversalOperations",  # Graph traversal
     "GtConstraint",
     # Timestamp Protocols (3)

@@ -17,12 +17,10 @@ are already native and intentionally left uncoerced.
 """
 
 from datetime import UTC, datetime, timedelta
-from typing import cast
 
 import pytest
 
 from core.models.insight.persisted_insight import ActiveInsightFilter
-from core.models.type_hints import Neo4jProperties
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 from tests.helpers.production_backends import build_production_backends
@@ -43,7 +41,8 @@ class TestTimestampFieldCoercionResidual:
                 """
                 MERGE (u:User {uid: $user_insight}) ON CREATE SET u.title = $user_insight
                 CREATE (u)-[:HAS_INSIGHT]->(:Insight {
-                    insight_id: 'ins_active', user_uid: $user_insight,
+                    uid: 'insight.active', user_uid: $user_insight,
+                    insight_type: 'knowledge_gap',
                     dismissed: false, actioned: false,
                     impact: 'high', confidence: 0.9,
                     created_at: $now, expires_at: $future})
@@ -58,8 +57,8 @@ class TestTimestampFieldCoercionResidual:
             seed_user_uid("insight"), ActiveInsightFilter(), 10, 0
         )
         assert result.is_ok, f"get_active_insights failed: {result}"
-        ids = {cast("Neo4jProperties", row["i"])["insight_id"] for row in result.value}
-        assert "ins_active" in ids  # excluded under string-vs-datetime
+        ids = {insight.uid for insight in result.value}
+        assert "insight.active" in ids  # excluded under string-vs-datetime
 
     async def test_active_habits_prioritized_streak_at_risk_first(self, neo4j_driver, clean_neo4j):
         """A streak-at-risk habit (string last_completed in the past) sorts first.

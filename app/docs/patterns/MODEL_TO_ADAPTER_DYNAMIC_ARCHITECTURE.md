@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-12-16
+updated: 2026-12-17
 category: patterns
 related_skills: []
 related_docs:
@@ -352,7 +352,6 @@ Created 5 new standalone typed backends for infrastructure and cross-domain serv
 | `_LpStepMixin` | ~~`get_next_step_sequence`~~ | none — deleted with the in-app curriculum writers (ADR-091) |
 | `_TraversalMixin` | `get_citation_export` | `KuCoreService` |
 | `_TraversalMixin` | `find_uids_by_semantic_filter` | `GraphIntelligenceService` |
-| `_TraversalMixin` | `get_batch_cross_domain_context` | none — no production caller ([findings §13](CYPHER_VOCABULARY_FINDINGS.md)) |
 | `CrossDomainBackend` | `get_journal_entries_in_range` | `CrossDomainQueryService` |
 
 **Remaining exempted `execute_query` usage (infrastructure, not domain):**

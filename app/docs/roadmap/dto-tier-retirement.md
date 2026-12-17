@@ -1,15 +1,15 @@
 ---
 title: "DTO Tier Retirement — Plan & Ledger"
 updated: 2026-12-17
-status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models), 4 (the rich context holds models) and 5 (builders build models) done, and the scalar-kind check after stage 4; stage 6 split in two, 6a (production stops naming the tier) in #1843 and 6b (delete the tier) in #1845; stage 7 (the non-entity DTOs) in #1847; stage 8 split in two, 8a (the census and the simple row reads) in #1848, 8b (the rest) open; one fresh context per stage"
+status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models), 4 (the rich context holds models) and 5 (builders build models) done, and the scalar-kind check after stage 4; stage 6 split in two, 6a (production stops naming the tier) in #1843 and 6b (delete the tier) in #1845; stage 7 (the non-entity DTOs) in #1847; stage 8 split in four, 8a (the census and the simple row reads) in #1848, 8b (the other reads but the post-write read, the search hub and the forms) in #1849, 8c (the vault door's post-write read) and 8d (the search hub and the forms reads) open; one fresh context per stage"
 registered: 2026-12-15
 ruled: 2026-12-15
 ---
 
 # DTO Tier Retirement — Plan & Ledger
 
-**Status:** ACTIVE — ruled by Mike 2026-12-15. Ten stages, one pull request each except stages 6
-and 8, which are two each (6a and 6b, 8a and 8b), each in a **fresh context**. The **Status** column of [§ The stages](#the-stages) is the progress ledger.
+**Status:** ACTIVE — ruled by Mike 2026-12-15. Ten stages, one pull request each except stage 6,
+which is two (6a and 6b), and stage 8, which is four (8a, 8b, 8c and 8d), each in a **fresh context**. The **Status** column of [§ The stages](#the-stages) is the progress ledger.
 **Decision record:** [ADR-092 — One Model, One Reader](../decisions/ADR-092-one-model-one-reader.md),
 which supersedes ADR-035.
 **Measured on:** `main` at `83c5ed722`, 2026-12-15. Every number here was measured once. Re-measure
@@ -64,7 +64,9 @@ it in.
 | 6b | **Delete the tier.** The 28 entity DTO modules, `from_dto` / `to_dto` on every model, the protocols' DTO members, the entity half of `dto_helpers.py`, `GroupDTO`, the orphaned `UserProgress` and `Transcription` pairs, and the tier's tests, each rule they hold moved to its holder first ([§ What 6b deletes, and where each rule goes](#what-6b-deletes-and-where-each-rule-goes)) | 3,544 lines of DTO modules, plus the model methods, helpers and tests | none | wide, mechanical | #1845 |
 | 7 | **The non-entity DTOs.** Nine classes, each by [ruling 6](#ruling-6-the-non-entity-dtos) (the tenth, `GroupDTO`, goes in 6b), then `dto_helpers.py`, the Askesis converters, `enum_fields_for` and the DTO halves of three tests ([§ Stage 7's census](#stage-7s-census)) | 9 classes, 7 modules (1,193 lines) | none for a door or a page: no door reaches the two Askesis creates, whose stored node now carries the model's `updated_at` | 25 source files, 13 test files; 2,228 lines out, 322 in | #1847 |
 | 8a | **The census and the simple row reads.** Stage 8's census of every backend read that hands `core/` a node's property map ([§ Stage 8's census](#stage-8s-census)). The reads that are simple projections move: `search_by_alias`, `query_foundational_knowledge` and the staged `search_entry_content` build the model in the adapter; `query_relationships_by_type`, `discover_semantic_bridges`, the staged `infer_transitive_relationships`, `list_for_pathstep` and the two designation reads answer a typed row; `find_cross_domain_connections` loses the property map no reader read | 10 backend methods; `LifePathCoreService._parse_datetime_field` | yes, same kind (D8): the foundational read ranks PathSteps only, where a Ku could take a place in its limit; a bridge or an inference whose links hold no confidence is read where the service raised `TypeError`; a designation stamp that is not a moment fails the read. Nothing a page shows changes for a value the writers store | 21 source files, 6 test files; about 900 lines in, 270 out | #1848 |
-| 8b | **The remaining row reads.** What [§ Stage 8's census](#stage-8s-census) leaves: the two index reads under the vector search service, `faceted_search_raw`, the two forms reads, `read_entity_fields`, `traverse(include_properties=True)`, the two reads with no caller, and whether the rule reaches the four kinds of node that are not entities | 9 reads of entity nodes, 8 of other nodes | yes, same kind; the forms reads change an API's JSON | not measured | open |
+| 8b | **The other remaining reads.** What [§ Stage 8's census](#stage-8s-census) leaves, but the post-write read, the search hub and the forms reads: the four insight reads and the two ingestion history reads build their models in the adapter; the staged `find_prerequisite_chain`, which both censuses missed, answers each end as its model; `traverse(include_properties=True)` and the two reads with no caller are deleted ([§ Stage 8b's census](#stage-8bs-census)) | 7 backend reads moved, 3 deleted | yes, same kind (D8): an ingestion history stamp is a `datetime`. Nothing a door stores or a page shows changes | 18 source files, 6 docs, 9 test files; about 670 lines in, 460 out | #1849 |
+| 8c | **The vault door's post-write read.** `read_entity_fields`, which the door's completion and reopen events are built from, read by the lenient readers in `status_transitions.py`. Started from a written table of every case `main`'s read answers, because #1849's two review rounds each found a case its model read lost ([§ Stage 8b's census](#stage-8bs-census), Left for 8c) | 1 read; the lenient readers | not decided: the table decides it | not measured | open |
+| 8d | **The search hub and the forms reads.** `query_vector_index`, `query_fulltext_index` and `faceted_search_raw`, which reach `SearchResultItem` / `SearchResponse`; the forms `get_submissions_for_template` and `list_by_user` | 5 reads | yes; the forms reads change an API's JSON | not measured | open |
 | 9 | **The record.** Delete `three_tier_type_system.md` after rehoming what is still true; rewrite the Type System section of `CLAUDE.md`; sweep the 53 citing files and the `pydantic` and `python` skills | the doc | none | docs, comments | open |
 
 ### Why stage 1 comes first
@@ -623,6 +625,17 @@ lacks):
     `askesis_create_request_to_dto`, `askesis_update_request_to_dto`,
     `create_askesis_dto_from_create_dto`, `askesis_update_changes`, `parse_datetime_field` (the
     private copy in `LifePathCoreService`'s module went in stage 8a).
+- **Added by stage 8b.**
+  - ADR-092's open question on the nodes that are not entities is answered in
+    [§ Stage 8b's census](#stage-8bs-census): the rule reaches them.
+  - `docs/migrations/PROTOCOL_MIXIN_ALIGNMENT_COMPLETE_2026-01-29.md` names `traverse`'s
+    `include_properties` (history).
+  - `docs/patterns/INSIGHT_ACTION_TRACKING.md`'s `get_insight_history` sample shows the store
+    running the Cypher and calling `PersistedInsight.from_dict` on the node; the backend builds
+    the insight since 8b.
+  - The names for `stale_names` DELETED: `get_batch_cross_domain_context`, `HierarchyContextRaw`,
+    `_insight_from_node`, `get_hierarchy_raw` (stage 2 renamed the hierarchy mixin's read of that
+    name; 8b deleted `_OrganizesMixin`'s).
 
 ### Stage 1's census
 
@@ -1294,7 +1307,8 @@ Measured on `main` at `b03b6825f`.
   It missed one that is: `_TraversalMixin.traverse(include_properties=True)`, whose
   `TraversalNodeRow.properties` is `properties(node)` for any node; its facade method,
   `RelationshipOperationsMixin.traverse`, has no production caller and no PLANNED entry.
-- **Left for 8b.**
+- **Left for 8b** (8b's census corrects this list, and leaves the post-write read for 8c and the
+  search hub and the forms reads for 8d: [§ Stage 8b's census](#stage-8bs-census)).
   - `VectorSearchBackend.query_vector_index` and `query_fulltext_index`: nodes of several types,
     handed with a score through the vector search service's internal readers.
   - `faceted_search_raw`: the search hub's rows, which carry `_domain`, `_graph_context` and
@@ -1320,6 +1334,93 @@ Measured on `main` at `b03b6825f`.
   again). `tests/unit/services/test_lifepath_designation_stamps.py` drives the real
   `LifePathBackend` over a stand-in driver: its refusal test is red on `main`, and each stamp
   case was red when its branch of the reader was removed (2 of 5 each).
+
+### Stage 8b's census
+
+Measured on `main` at `10081e07e`.
+
+- **Method.** The same AST walk as stage 8's, over `adapters/persistence/neo4j`: 115 public
+  functions whose Cypher returns a bare variable, `properties(x)` or `x {.*}`, 74 of them reaching
+  no mapper; each was read by hand, most return named fields or a `WITH` variable. The walk does
+  not see a `YIELD node` (the two index reads), an f-string `RETURN` (`faceted_search_raw`) or a
+  `properties()` inside `WITH` (`traverse`); those were read from [§ Stage 8's census](#stage-8s-census).
+  A read of the live graph (read access only) measured the Task fields the post-write read hands
+  on: `actual_minutes` is stored on none of the 75 tasks; `completion_date` and `due_date` are
+  strings where present. `./dev stored-value-census` read every stored node as its class.
+- **Where it differs from stage 8's census and from A5.**
+  - Missed by both: `_SemanticMixin.find_prerequisite_chain`, staged (`_PS_PREREQUISITE_ANALYSIS`),
+    which handed the gap analysis each chain end as a node; the service read each uid again
+    through `PsBackend.get`, which reads a Ku as nothing.
+  - Not a property map: `conversation_backend.get_turns` and the session reads project named
+    fields (`t {.turn_id, .session_id, …}`) and `_turn_record` / `_session_record` type the stamps
+    in the adapter; `core/` only constructs the dataclass. Stage 8a's ruling on sessions holds.
+  - Not this stage's: `neo4j_content_adapter.get_chunks` is staged (its docstring, ruled
+    2026-07-02), has no port and no reader in `core/`, and `ContentChunk` is not the stored chunk
+    node's model (the node stores no `parent_uid`, `context_before/after` or `heading`). Its first
+    caller chooses its row.
+  - The second `get_history` the kickoff named (`backends/misc_backends.py`) is the ActivityReport
+    history read, a model since stage 3.
+- **The rule reaches the nodes that are not entities** (ADR-092 D6). Insights and ingestion
+  history are built in the adapter as their `core/` classes; conversation turns already were;
+  content chunks have no reader.
+- **Moved or deleted here (8b).**
+
+  | Read | Outcome | Door |
+  |---|---|---|
+  | `_SemanticMixin.find_prerequisite_chain` | each end as its model (`PathStep` or `Ku`); the gap analysis keeps the steps and reads none again | staged (`_PS_PREREQUISITE_ANALYSIS`) |
+  | `InsightBackend.get`, `get_active_insights`, `get_insights_for_entity`, `get_insight_history` | `PersistedInsight` (`get`: or None); `_insight_from_node` moves into the adapter, and an insight it cannot read fails the read as a `Result` | the insights pages and routes |
+  | `IngestionBackend.get_history`, `get_history_entry` | `IngestionHistoryEntry` (moved to `core/ingestion/ingestion_types.py`), each stamp a `datetime`; `get_history_entry` answers None for no operation | none: `IngestionHistoryService` is built only by tests |
+  | `traverse(include_properties=True)` | the parameter and its `properties(node)` branch are deleted; a row is uid, labels and depth | none: the facade method has no production caller |
+  | `_TraversalMixin.get_batch_cross_domain_context` | deleted, with its port declaration | none |
+  | `_OrganizesMixin.get_hierarchy_raw` | deleted, with `HierarchyContextRaw` | none |
+
+- **Why each deletion.** Each was tried against keep-future-capabilities: staged by default,
+  retired only on evidence. `get_batch_cross_domain_context`'s one caller went in #208 (the
+  dynamic-dispatch surface deleted as dead), the rich context and `get_domain_context_raw` carry
+  the same links on live paths, and its Cypher used the retired `|:` syntax. `get_hierarchy_raw`
+  never had a caller or a port; `get_organized_children` and `find_organizers` are the live,
+  type-scoped ORGANIZES reads, and it was unscoped (it could name another user's entries as
+  siblings). `include_properties=True` handed `core/` the property map of any node a pattern
+  reached, a User's included; its facade has no production caller and no PLANNED entry, and the
+  uid, labels and depth plus each domain backend's `get_many` are the live means.
+- **What changes (D8).**
+  - An ingestion history entry's stamps are `datetime`s, where the service handed on the stored
+    ISO string in a field typed `datetime`.
+  - An insight the reads cannot build (a stored `impact` no `InsightImpact` names) fails the
+    backend read as a SYSTEM `Result`; the store answers it as the database failure it answered
+    when it caught the conversion itself, and its four conversion `except` clauses are deleted
+    (Codex round 3).
+  - Nothing a door stores or a page shows changes.
+- **Tests.** `tests/integration/test_remaining_reads_answer_models.py` holds each moved read against
+  a real graph. Its first four tests were red against `main`'s code in a detached worktree (each
+  imported module's `__file__` printed in the same run; the test's one import moved to `main`'s
+  location for the run); the fifth, an unreadable insight, was red with the four reads'
+  `safe_backend_operation` removed.
+  `tests/integration/test_vault_door_status_transitions.py` gains a case that holds `main`'s
+  reading of a bare-day `completed_at` through the door, for 8c to keep.
+- **Left for 8c: the vault door's post-write read.** #1849 first moved it, as
+  `read_entities(entity_type, uids)` answering each entity as its model, and two Codex rounds each
+  found a case the model read loses; the PR then kept `main`'s read. What the two rounds
+  measured, and 8c's table must answer:
+  - A moment stamp (`completed_at`: Event, Habit, Choice) authored as a calendar day is stored as
+    that bare day, quoted or not; `main` reads it as the day's first instant in the owner's zone,
+    the mapper as the stored clock's midnight. Measured through the door, on `main` and on the
+    model read, for a Vancouver owner: March 4 08:00 UTC and completion date March 4, against
+    March 4 00:00 and March 3.
+  - The model reads an absent `status` as the type's default (a Goal's DRAFT), where `main` reads
+    it as no status and announces no reopen.
+  - The read follows the upsert, so another writer can change the node between the two: an app
+    edit of the stamp, a goal archived or completed, a second sync erasing the status. Two files
+    can also share a uid in one batch. The file and the read-back can disagree.
+  - Codex's round-2 suggestion: a typed row built in the adapter that keeps whether a status is
+    stored and whether a stamp is a bare day.
+- **Left for 8d.** The search hub: `VectorSearchBackend.query_vector_index` and
+  `query_fulltext_index` (nodes of several types, handed with a score through the vector search
+  service's internal readers to eight consumers) and `faceted_search_raw` (rows carrying `_domain`,
+  `_graph_context` and `_row_facts` to `SearchRouter`), which all reach `SearchResultItem` /
+  `SearchResponse`. `SearchResultItem.entity` is typed `Any` and read with `getattr(…, "tags")`,
+  which answers nothing for a dict: measure it there. And the two forms reads, whose move changes
+  `GET /api/form-submissions`'s JSON, which waits on Mike's answer.
 
 ## How to re-run the probes
 
@@ -1467,6 +1568,8 @@ stage 4 moved it with the rich context.
 
 [§ Stage 8's census](#stage-8s-census) corrects this list: seven of the reads named below return
 named fields, not a property map, and `traverse(include_properties=True)` was missing.
+[§ Stage 8b's census](#stage-8bs-census) corrects it again: `find_prerequisite_chain` was missing,
+and `get_turns` returns named fields.
 
 A heuristic list; census again at the stage's start. Found by the backend census: a public read
 whose Cypher returns a bare node, a `properties()` call or a `{.*}` projection, that does not call

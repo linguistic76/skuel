@@ -22,8 +22,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from adapters.persistence.neo4j.query.cypher import build_publication_clause
-from core.models.type_hints import EntityUID
-from core.ports.base_protocols import HierarchyContextRaw
 from core.ports.query_types import OrganizerResult, RootOrganizerResult
 from core.utils.result_simplified import Errors, Result
 
@@ -42,7 +40,8 @@ class _OrganizesMixin:
     Domain backends that manage ORGANIZES hierarchies should:
     1. Add ``_OrganizesMixin`` to their class bases.
 
-    All methods return raw records — the service layer converts to typed models.
+    Each read answers typed rows of named fields (uids, titles, orders, counts), never a
+    whole node.
 
     Every statement matches ``:Entity`` — an organizer or a child can be any
     entity type, which is what makes MOC identity emergent. The three reads that
@@ -216,43 +215,6 @@ class _OrganizesMixin:
             for r in (result.value or [])
         ]
         return Result.ok(roots)
-
-    async def get_hierarchy_raw(self, entity_uid: EntityUID) -> Result[HierarchyContextRaw]:
-        """Get full hierarchy context: ancestors, children, siblings."""
-        ancestors_query = """
-        MATCH path = (ancestor:Entity)-[:ORGANIZES*]->(ku:Entity {uid: $entity_uid})
-        RETURN ancestor, length(path) as depth
-        ORDER BY depth DESC
-        """
-        children_query = """
-        MATCH (ku:Entity {uid: $entity_uid})-[:ORGANIZES]->(child:Entity)
-        RETURN child
-        ORDER BY child.title
-        """
-        siblings_query = """
-        MATCH (parent:Entity)-[:ORGANIZES]->(sibling:Entity)
-        WHERE (parent)-[:ORGANIZES]->(:Entity {uid: $entity_uid})
-        AND sibling.uid <> $entity_uid
-        RETURN DISTINCT sibling
-        ORDER BY sibling.title
-        """
-        params = {"entity_uid": entity_uid}
-        ancestors_result = await self.execute_query(ancestors_query, params)
-        if ancestors_result.is_error:
-            return Result.fail(ancestors_result)
-        children_result = await self.execute_query(children_query, params)
-        if children_result.is_error:
-            return Result.fail(children_result)
-        siblings_result = await self.execute_query(siblings_query, params)
-        if siblings_result.is_error:
-            return Result.fail(siblings_result)
-        return Result.ok(
-            {
-                "ancestors": ancestors_result.value or [],
-                "children": children_result.value or [],
-                "siblings": siblings_result.value or [],
-            }
-        )
 
     async def check_organizes_cycle(
         self, parent_uid: str, child_uid: str

@@ -120,7 +120,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 | `get_hierarchy` | `(uid: str) -> Result[dict[str, Any]]` | Get hierarchical structure for this entity. |
 | `get_prerequisites` | `(uid: str, depth: int = 3) -> Result[builtins.list[T]]` | Get prerequisite entities for this entity. **Staged** (`PLANNED_METHODS`). |
 | `get_relationships` | `(uid: str, rel_type: RelationshipName \| None = None, direction: Direction = 'both') -> Result[builtins.list[RelationshipRow]]` | Get all relationships for an entity. |
-| `traverse` | `(start_uid: str, rel_pattern: str, max_depth: int = 3, include_properties: bool = False) -> Result[builtins.list[TraversalNodeRow]]` | Traverse the graph following a relationship pattern. |
+| `traverse` | `(start_uid: str, rel_pattern: str, max_depth: int = 3) -> Result[builtins.list[TraversalNodeRow]]` | Traverse the graph following a relationship pattern. |
 
 ### TimeQueryMixin
 

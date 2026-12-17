@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-29
+updated: 2026-12-17
 ---
 
 # Cypher Vocabulary Findings (SKUEL030 introduction sweep, 2026-07-19)
@@ -467,8 +467,8 @@ residue of the native expense module ADR-052 demolished (§11). So there was no
 live twin to repoint onto. The `FUNDS_*` arms are deleted from
 `_TraversalMixin.get_batch_cross_domain_context`, and the `habits` result key
 went with them — `FUNDS_HABIT` was the only edge that could ever populate it, and
-leaving a permanently empty list would just relocate the silent zero. (That
-method is itself production-caller-less — recorded in §13.)
+leaving a permanently empty list would just relocate the silent zero. (The
+method itself had no production caller and is deleted — §13.)
 
 ### `CONTRIBUTES_TO`
 
@@ -794,12 +794,12 @@ carry no baseline pairs — recorded here so they don't get lost.
   `Backend`/protocol, bootstrap wiring, `KnowledgeDomainView`, the two phantom
   `ku.knowledge_domain` indexes; the `faceted_query_builder` domain facet + template
   were repointed to the live `n.domain` property.
-- **`_TraversalMixin.get_batch_cross_domain_context` is production-caller-less.**
+- **`_TraversalMixin.get_batch_cross_domain_context` had no production caller.**
   Found while removing its `FUNDS_*` arms (§8): only the protocol declaration in
-  `core/ports/base_protocols.py` and the implementation exist. Its principle arm and
+  `core/ports/base_protocols.py` and the implementation existed. Its principle arm and
   `principles` key went when a principle ↔ choice link became one `INFORMS_CHOICE`
   edge (Activity Links arc PR 3); the arm read the retired choice-side type. Bloat
-  finding, not a vocabulary one — left standing, wants its own One Path Forward ruling.
+  finding, not a vocabulary one; deleted in DTO-tier stage 8b (its one caller went in #208).
 - **The scan was also bounded by the GATE, not just by the membership check
   (2026-07-26).** `scan_names()` returns `[]` outright for any fragment
   `looks_like_cypher()` rejects, so every finding in this document was drawn only

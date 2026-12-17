@@ -15,13 +15,18 @@ See: /docs/patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from adapters.persistence.neo4j.query.cypher.crud_queries import build_content_subtree_delete
+from core.ingestion.ingestion_types import IngestionHistoryEntry
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
+from core.models.type_hints import UserUID
 from core.ports.query_types import EntityContentRow
+from core.utils.error_boundary import safe_backend_operation
 from core.utils.result_simplified import Result
+from core.utils.timestamp_helpers import parse_stamp
 
 if TYPE_CHECKING:
     from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
@@ -114,9 +119,10 @@ class IngestionBackend:
             {"operation_id": operation_id, "errors": errors},
         )
 
-    async def get_history(self, limit: int, offset: int) -> Result[list[dict[str, Any]]]:
-        """Retrieve paginated ingestion history with error nodes."""
-        return await self._executor.execute_query(
+    @safe_backend_operation("get_ingestion_history")
+    async def get_history(self, limit: int, offset: int) -> Result[list[IngestionHistoryEntry]]:
+        """One page of ingestion history, newest first, each entry with its errors."""
+        found = await self._executor.execute_query(
             """
             MATCH (ih:IngestionHistory)
             OPTIONAL MATCH (ih)-[:HAD_ERROR]->(e:IngestionError)
@@ -128,10 +134,14 @@ class IngestionBackend:
             """,
             {"limit": limit, "offset": offset},
         )
+        if found.is_error:
+            return Result.fail(found)
+        return Result.ok([_history_entry(record) for record in found.value])
 
-    async def get_history_entry(self, operation_id: str) -> Result[list[dict[str, Any]]]:
-        """Get a specific IngestionHistory entry with error nodes."""
-        return await self._executor.execute_query(
+    @safe_backend_operation("get_ingestion_history_entry")
+    async def get_history_entry(self, operation_id: str) -> Result[IngestionHistoryEntry | None]:
+        """One ingestion operation with its errors; None when no operation has that id."""
+        found = await self._executor.execute_query(
             """
             MATCH (ih:IngestionHistory {operation_id: $operation_id})
             OPTIONAL MATCH (ih)-[:HAD_ERROR]->(e:IngestionError)
@@ -140,6 +150,9 @@ class IngestionBackend:
             """,
             {"operation_id": operation_id},
         )
+        if found.is_error:
+            return Result.fail(found)
+        return Result.ok(_history_entry(found.value[0]) if found.value else None)
 
     async def get_history_count(self) -> Result[list[dict[str, Any]]]:
         """Get total count of IngestionHistory entries."""
@@ -436,3 +449,51 @@ class IngestionBackend:
             """,
             {"file_path": file_path, "from_uid": from_uid, "to_uid": to_uid},
         )
+
+
+def _moment(value: object, field_name: str) -> datetime | None:
+    """A stored ingestion stamp (an ISO string or a temporal) as a datetime; None if absent."""
+    if value is None:
+        return None
+    stamp = parse_stamp(value)
+    if not isinstance(stamp, datetime):
+        raise ValueError(f"IngestionHistory.{field_name} holds {value!r}, not a moment")
+    return stamp
+
+
+def _history_entry(record: dict[str, Any]) -> IngestionHistoryEntry:  # boundary: {ih, errors}
+    """A stored ``:IngestionHistory`` node and its ``:IngestionError`` nodes as an entry."""
+    ih = dict(record["ih"])
+    started_at = _moment(ih["started_at"], "started_at")
+    if started_at is None:
+        raise ValueError("IngestionHistory.started_at is absent")
+    return IngestionHistoryEntry(
+        operation_id=ih["operation_id"],
+        operation_type=ih["operation_type"],
+        started_at=started_at,
+        completed_at=_moment(ih.get("completed_at"), "completed_at"),
+        status=ih["status"],
+        user_uid=UserUID(ih["user_uid"]),
+        source_path=ih["source_path"],
+        stats={
+            "total_files": ih.get("total_files", 0),
+            "successful": ih.get("successful", 0),
+            "failed": ih.get("failed", 0),
+            "nodes_created": ih.get("nodes_created", 0),
+            "nodes_updated": ih.get("nodes_updated", 0),
+            "relationships_created": ih.get("relationships_created", 0),
+            "duration_seconds": ih.get("duration_seconds", 0.0),
+        },
+        errors=[
+            {
+                "file": e["file"],
+                "error": e["error"],
+                "stage": e["stage"],
+                "error_type": e.get("error_type", "unknown"),
+                "entity_type": e.get("entity_type"),
+                "suggestion": e.get("suggestion"),
+            }
+            for e in record["errors"]
+            if e is not None
+        ],
+    )

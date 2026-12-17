@@ -71,8 +71,8 @@ class PsGraphService:
         The ends of a path step's knowledge-prerequisite chains, read back as path steps.
 
         Walks REQUIRES_KNOWLEDGE alone and keeps only a chain's last node, on edges at or
-        above ``min_confidence`` and inside their validity window. A Ku reads back as nothing
-        and is dropped. A draft is not withheld.
+        above ``min_confidence`` and inside their validity window. A Ku end is dropped. A
+        draft is not withheld.
 
         Backend: PsBackend.find_prerequisite_chain
 
@@ -100,14 +100,7 @@ class PsGraphService:
         if results.is_error:
             return Result.fail(results)
 
-        # Each row names a step; the backend reads it by uid as its model.
-        prerequisites = []
-        for record in results.value:
-            prereq_data = record.get("prereq")
-            if prereq_data:
-                step_result = await self.repo.get(prereq_data.get("uid"))
-                if step_result.is_ok and step_result.value:
-                    prerequisites.append(step_result.value)
+        prerequisites = [end for end in results.value if isinstance(end, PathStep)]
 
         self.logger.debug(
             f"Found {len(prerequisites)} prerequisites for {uid} "

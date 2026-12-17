@@ -23,7 +23,8 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from core.services.ingestion.ingestion_history import IngestionHistoryEntry, IngestionHistoryService
+from core.ingestion.ingestion_types import IngestionHistoryEntry
+from core.services.ingestion.ingestion_history import IngestionHistoryService
 from core.utils.result_simplified import Errors, Result
 
 # ============================================================================
@@ -40,7 +41,7 @@ def mock_backend():
     backend.update_history_entry = AsyncMock(return_value=Result.ok([]))
     backend.create_error_nodes = AsyncMock(return_value=Result.ok([]))
     backend.get_history = AsyncMock(return_value=Result.ok([]))
-    backend.get_history_entry = AsyncMock(return_value=Result.ok([]))
+    backend.get_history_entry = AsyncMock(return_value=Result.ok(None))
     backend.get_history_count = AsyncMock(return_value=Result.ok([]))
     return backend
 
@@ -64,6 +65,21 @@ def mock_ingestion_history_data():
         "relationships_created": 800,
         "duration_seconds": 45.0,
     }
+
+
+def _entry(data: dict, errors: list | None = None) -> IngestionHistoryEntry:
+    """The entry the backend's history read builds from ``data`` (its node)."""
+    return IngestionHistoryEntry(
+        operation_id=data["operation_id"],
+        operation_type=data["operation_type"],
+        started_at=data["started_at"],
+        completed_at=data.get("completed_at"),
+        status=data["status"],
+        user_uid=data["user_uid"],
+        source_path=data["source_path"],
+        stats={key: data.get(key, 0) for key in ("total_files", "successful", "failed")},
+        errors=errors or [],
+    )
 
 
 @pytest.fixture
@@ -241,14 +257,7 @@ async def test_get_history_success(
     ingestion_history_service, mock_backend, mock_ingestion_history_data
 ):
     """Test successful retrieval of ingestion history."""
-    mock_backend.get_history.return_value = Result.ok(
-        [
-            {
-                "ih": mock_ingestion_history_data,
-                "errors": [],
-            }
-        ]
-    )
+    mock_backend.get_history.return_value = Result.ok([_entry(mock_ingestion_history_data)])
 
     result = await ingestion_history_service.get_history(limit=50, offset=0)
 
@@ -286,12 +295,7 @@ async def test_get_history_with_errors(
     }
 
     mock_backend.get_history.return_value = Result.ok(
-        [
-            {
-                "ih": mock_ingestion_history_data,
-                "errors": [error_node],
-            }
-        ]
+        [_entry(mock_ingestion_history_data, [error_node])]
     )
 
     result = await ingestion_history_service.get_history()
@@ -326,14 +330,7 @@ async def test_get_entry_found(
     ingestion_history_service, mock_backend, mock_ingestion_history_data
 ):
     """Test successful retrieval of specific entry."""
-    mock_backend.get_history_entry.return_value = Result.ok(
-        [
-            {
-                "ih": mock_ingestion_history_data,
-                "errors": [],
-            }
-        ]
-    )
+    mock_backend.get_history_entry.return_value = Result.ok(_entry(mock_ingestion_history_data))
 
     result = await ingestion_history_service.get_entry("test-uuid-123")
 
@@ -346,7 +343,7 @@ async def test_get_entry_found(
 @pytest.mark.asyncio
 async def test_get_entry_not_found(ingestion_history_service, mock_backend):
     """Test get_entry returns None when entry doesn't exist."""
-    mock_backend.get_history_entry.return_value = Result.ok([])
+    mock_backend.get_history_entry.return_value = Result.ok(None)
 
     result = await ingestion_history_service.get_entry("nonexistent-uuid")
 
@@ -454,14 +451,7 @@ async def test_complete_ingestion_workflow(ingestion_history_service, mock_backe
         **stats,
     }
 
-    mock_backend.get_history_entry.return_value = Result.ok(
-        [
-            {
-                "ih": ih_data,
-                "errors": [],
-            }
-        ]
-    )
+    mock_backend.get_history_entry.return_value = Result.ok(_entry(ih_data))
 
     get_result = await ingestion_history_service.get_entry(operation_id)
     assert get_result.is_ok
