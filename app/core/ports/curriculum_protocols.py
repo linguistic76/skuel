@@ -98,6 +98,7 @@ from core.ports.query_types import (
     KuEmbeddingRow,
     LearningGapResult,
     LearningRecommendationResult,
+    LinkOfTypeRow,
     LpKnowledgeScopeSummary,
     MasteredWriteRow,
     OrganizerResult,
@@ -115,9 +116,11 @@ from core.ports.query_types import (
     RevisionChainResult,
     RevisionStanding,
     RootOrganizerResult,
+    SemanticBridgeRow,
     StepHoldRow,
     StepMasteryGapRow,
     StepStartRow,
+    TransitiveInferenceRow,
     UserMasteryResult,
     UserProgressResult,
 )
@@ -281,8 +284,8 @@ class KuOperations(BackendOperations["Ku"], Protocol):
     # ALIAS SEARCH
     # =========================================================================
 
-    async def search_by_alias(self, alias: str) -> Result[list[Neo4jProperties]]:
-        """Search Kus by alias (case-insensitive substring)."""
+    async def search_by_alias(self, alias: str) -> Result[list[Ku]]:
+        """The published Kus holding an alias that contains ``alias``, case ignored, by title."""
         ...
 
     async def get_published_titles(self, uids: list[str]) -> Result[list[Neo4jProperties]]:
@@ -735,7 +738,7 @@ class PsOperations(
         rel_name: str,
         direction: Literal["outgoing", "incoming", "both"] = "both",
         predicate: str | None = None,
-    ) -> Result[list[dict[str, Any]]]:  # boundary: returns target node + rel properties
+    ) -> Result[list[LinkOfTypeRow]]:
         """A curriculum node's links of one edge type, narrowed to one reading when given.
 
         The far end is published shared content.
@@ -744,14 +747,14 @@ class PsOperations(
 
     async def discover_semantic_bridges(
         self, uid: str, target_domain: str | None, limit: int
-    ) -> Result[list[dict[str, Any]]]:  # boundary: returns target node + bridge metadata
-        """Discover cross-domain semantic bridges via shared concepts."""
+    ) -> Result[list[SemanticBridgeRow]]:
+        """The nodes in other domains that meet ``uid`` at a shared concept by one edge type."""
         ...
 
     async def infer_transitive_relationships(
         self, uid: str, limit: int
-    ) -> Result[list[dict[str, Any]]]:  # boundary: returns target node + inference metadata
-        """Infer potential relationships via transitive closure."""
+    ) -> Result[list[TransitiveInferenceRow]]:
+        """The nodes two links of one edge type from ``uid`` that ``uid`` does not link to."""
         ...
 
     # =========================================================================
@@ -778,8 +781,8 @@ class PsOperations(
 
     async def query_foundational_knowledge(
         self, domain: str | None, min_hub_score: int, limit: int
-    ) -> Result[list[dict[str, Any]]]:  # boundary: returns full entity node properties
-        """Query high-hub-score entities (foundational concepts)."""
+    ) -> Result[list[PathStep]]:
+        """The published path steps with the highest hub scores (foundational concepts)."""
         ...
 
     async def find_prerequisite_chain(

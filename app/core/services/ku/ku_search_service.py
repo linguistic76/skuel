@@ -10,8 +10,6 @@ is what SearchRouter resolves for KU domain searches.
 See: /docs/architecture/SEARCH_ARCHITECTURE.md
 """
 
-from typing import Any, cast
-
 from core.models.ku.ku import Ku
 from core.ports.curriculum_protocols import KuOperations
 from core.ports.query_types import NousSubtopicPair, to_nous_subtopic_pairs
@@ -63,20 +61,9 @@ class KuSearchService(BaseService[KuOperations, Ku]):
         """
         return await self.backend.list_library(limit)
 
-    async def search_by_alias(
-        self, alias: str
-    ) -> Result[list[dict[str, Any]]]:  # boundary: Neo4j node properties — Ku fields
-        """Search Kus by alias (alternative name).
+    async def search_by_alias(self, alias: str) -> Result[list[Ku]]:
+        """The published Kus holding an alias that contains ``alias``, case ignored, by title.
 
-        Args:
-            alias: Alias to search for (case-insensitive substring)
-
-        Returns:
-            Result containing list of matching Ku property dicts from Neo4j
+        Backend: ``KuBackend.search_by_alias``.
         """
-        result = await self.backend.search_by_alias(alias)
-        if result.is_error:
-            return Result.fail(result)
-
-        # Each row's "ku" is a Neo4j node projected to a property dict.
-        return Result.ok([cast("dict[str, Any]", record["ku"]) for record in (result.value or [])])
+        return await self.backend.search_by_alias(alias)

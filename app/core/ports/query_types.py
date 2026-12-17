@@ -1679,6 +1679,23 @@ class DesignationData(TypedDict, total=False):
     vision_statement: str
 
 
+class LifePathDesignationRow(TypedDict):
+    """A user's vision and life-path designation, as the designation read and writer read them.
+
+    The vision is node state on the User (``LifePathBackend.save_vision``); the designated
+    path, its ``designated_at`` and its ``alignment_score`` are on the ``ULTIMATE_PATH``
+    edge, ``None`` while the user has none. Each stamp is read as a ``datetime`` from the
+    ISO text its writer stores (a driver ``DateTime`` reads the same).
+    """
+
+    vision_statement: str | None
+    vision_themes: list[str]
+    vision_captured_at: datetime | None
+    life_path_uid: str | None
+    designated_at: datetime | None
+    alignment_score: float | None
+
+
 class AlignmentDimensions(TypedDict):
     """Nested shape for alignment dimension scores."""
 
@@ -2542,6 +2559,62 @@ class SemanticReadingRow(TypedDict):
     confidence: float
     strength: float
     notes: str | None
+
+
+class LinkOfTypeRow(TypedDict):
+    """One link of a curriculum node of one edge type, as ``query_relationships_by_type`` reads it.
+
+    ``subject_uid`` → ``object_uid`` is the link; ``target_title`` the far end's title.
+    ``confidence`` and ``strength`` are the link's (1.0 where the link stores none);
+    ``notes`` the write that created it, when it gave any.
+    """
+
+    subject_uid: str
+    object_uid: str
+    target_title: str | None
+    confidence: float
+    strength: float
+    notes: str | None
+
+
+class SemanticBridgeRow(TypedDict):
+    """A node in another domain that meets the source at a shared concept by the same edge type.
+
+    ``target_uid`` / ``target_title`` / ``target_domain`` are the far node's, as stored;
+    ``bridge_type`` the edge type both links have; ``shared_concept`` the uid of the node
+    they meet at (any label, so ``None`` for a node with no uid); ``combined_confidence``
+    the two links' confidences summed, 1.0 when either has none.
+    """
+
+    target_uid: str
+    target_title: str | None
+    target_domain: str | None
+    bridge_type: str
+    shared_concept: str | None
+    combined_confidence: float
+
+
+class TransitiveInferenceRow(TypedDict):
+    """A node two links of one edge type from the source, with no link from the source to it.
+
+    ``target_uid`` / ``target_title`` are the far node's; ``inferred_type`` the edge type of
+    both links; ``via_uid`` the uid of the node between (any label, so ``None`` for a node
+    with no uid); ``confidence`` the two links' confidences multiplied, 0.0 when either
+    has none.
+    """
+
+    target_uid: str
+    target_title: str | None
+    inferred_type: str
+    via_uid: str | None
+    confidence: float
+
+
+class AttachedTemplateRow(TypedDict):
+    """An Activity Template a PathStep attaches, as the teacher's templates panel names it."""
+
+    uid: str
+    title: str | None
 
 
 class TraversalNodeRow(TypedDict, total=False):
@@ -4935,11 +5008,16 @@ __all__ = [
     # Life Path Nested Types
     "VisionData",
     "DesignationData",
+    "LifePathDesignationRow",
     "AlignmentDimensions",
     # Lateral Relationship Backend Result Types
     "LateralRelationshipRow",
     "SemanticLinkRow",
     "SemanticReadingRow",
+    "LinkOfTypeRow",
+    "SemanticBridgeRow",
+    "TransitiveInferenceRow",
+    "AttachedTemplateRow",
     "SiblingRow",
     "CousinRow",
     "BlockingChainRow",

@@ -1,15 +1,15 @@
 ---
 title: "DTO Tier Retirement — Plan & Ledger"
 updated: 2026-12-17
-status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models), 4 (the rich context holds models) and 5 (builders build models) done, and the scalar-kind check after stage 4; stage 6 split in two, 6a (production stops naming the tier) in #1843 and 6b (delete the tier) in #1845; stage 7 (the non-entity DTOs) in #1847; one fresh context per stage"
+status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models), 4 (the rich context holds models) and 5 (builders build models) done, and the scalar-kind check after stage 4; stage 6 split in two, 6a (production stops naming the tier) in #1843 and 6b (delete the tier) in #1845; stage 7 (the non-entity DTOs) in #1847; stage 8 split in two, 8a (the census and the simple row reads) in #1848, 8b (the rest) open; one fresh context per stage"
 registered: 2026-12-15
 ruled: 2026-12-15
 ---
 
 # DTO Tier Retirement — Plan & Ledger
 
-**Status:** ACTIVE — ruled by Mike 2026-12-15. Ten stages, one pull request each except stage 6,
-which is two (6a and 6b), each in a **fresh context**. The **Status** column of [§ The stages](#the-stages) is the progress ledger.
+**Status:** ACTIVE — ruled by Mike 2026-12-15. Ten stages, one pull request each except stages 6
+and 8, which are two each (6a and 6b, 8a and 8b), each in a **fresh context**. The **Status** column of [§ The stages](#the-stages) is the progress ledger.
 **Decision record:** [ADR-092 — One Model, One Reader](../decisions/ADR-092-one-model-one-reader.md),
 which supersedes ADR-035.
 **Measured on:** `main` at `83c5ed722`, 2026-12-15. Every number here was measured once. Re-measure
@@ -63,7 +63,8 @@ it in.
 | 6a | **Production stops naming the tier.** `dto_class` leaves `DomainConfig` and its two factories, the 16 relationship configs, and every service, mixin and infrastructure helper that carried it, with `get_user_items_in_range_base`'s two unread class parameters. `ConversionHelpersMixin` and `ConversionOperations` go; the `user_uid` check they held moves, unchanged, into `CrudOperationsMixin`. The refusals that outlived their conversions go: `_ensure_configured_for_search`, `_ensure_conversion_classes` and `TimeQueryMixin`'s four. `DTOProtocol`, `DomainModelClassProtocol` and the `KnowledgeUnitDTO` alias go. The demo builds a `Task`, and every test fixture outside the tier's own tests that built a model through its DTO builds the model | the tier's names in 34 production files and 4 model files, and in 32 of the 65 test files that named it ([§ Stage 6's census](#stage-6s-census)) | none for a door or a page: each of the 46 `BaseService` subclasses has a model class, so no refusal that went could refuse one. The staged `PsGraphService.get_prerequisite_chain` answers its chain, where it answered a database error for any chain with a step in it | 84 source files, 58 test files, 12 docs; about 1,390 lines out, 640 in | #1843 |
 | 6b | **Delete the tier.** The 28 entity DTO modules, `from_dto` / `to_dto` on every model, the protocols' DTO members, the entity half of `dto_helpers.py`, `GroupDTO`, the orphaned `UserProgress` and `Transcription` pairs, and the tier's tests, each rule they hold moved to its holder first ([§ What 6b deletes, and where each rule goes](#what-6b-deletes-and-where-each-rule-goes)) | 3,544 lines of DTO modules, plus the model methods, helpers and tests | none | wide, mechanical | #1845 |
 | 7 | **The non-entity DTOs.** Nine classes, each by [ruling 6](#ruling-6-the-non-entity-dtos) (the tenth, `GroupDTO`, goes in 6b), then `dto_helpers.py`, the Askesis converters, `enum_fields_for` and the DTO halves of three tests ([§ Stage 7's census](#stage-7s-census)) | 9 classes, 7 modules (1,193 lines) | none for a door or a page: no door reaches the two Askesis creates, whose stored node now carries the model's `updated_at` | 25 source files, 13 test files; 2,228 lines out, 322 in | #1847 |
-| 8 | **The row reads.** Every other backend read that hands `core/` a node's property map hands it the model instead, inside a typed row where the read also carries a score or graph context ([appendix A5](#a5-candidate-row-reads-stage-8); ruling 3). Starts with its own census; each read gets one of three outcomes: the model built in the adapter, a typed row of only the fields the service uses, or deletion | about 22 reads of entity nodes, to be censused at the stage's start | yes, same kind | not measured; splits if the census shows few are simple projections | open |
+| 8a | **The census and the simple row reads.** Stage 8's census of every backend read that hands `core/` a node's property map ([§ Stage 8's census](#stage-8s-census)). The reads that are simple projections move: `search_by_alias`, `query_foundational_knowledge` and the staged `search_entry_content` build the model in the adapter; `query_relationships_by_type`, `discover_semantic_bridges`, the staged `infer_transitive_relationships`, `list_for_pathstep` and the two designation reads answer a typed row; `find_cross_domain_connections` loses the property map no reader read | 10 backend methods; `LifePathCoreService._parse_datetime_field` | yes, same kind (D8): the foundational read ranks PathSteps only, where a Ku could take a place in its limit; a bridge or an inference whose links hold no confidence is read where the service raised `TypeError`; a designation stamp that is not a moment fails the read. Nothing a page shows changes for a value the writers store | 21 source files, 6 test files; about 900 lines in, 270 out | #1848 |
+| 8b | **The remaining row reads.** What [§ Stage 8's census](#stage-8s-census) leaves: the two index reads under the vector search service, `faceted_search_raw`, the two forms reads, `read_entity_fields`, `traverse(include_properties=True)`, the two reads with no caller, and whether the rule reaches the four kinds of node that are not entities | 9 reads of entity nodes, 8 of other nodes | yes, same kind; the forms reads change an API's JSON | not measured | open |
 | 9 | **The record.** Delete `three_tier_type_system.md` after rehoming what is still true; rewrite the Type System section of `CLAUDE.md`; sweep the 53 citing files and the `pydantic` and `python` skills | the doc | none | docs, comments | open |
 
 ### Why stage 1 comes first
@@ -620,8 +621,8 @@ lacks):
     `parse_enum_field`, `parse_date_field(s)`, `parse_datetime_fields`, `ensure_dict_field(s)`,
     `convert_enums_to_values`, `enum_fields_for`, `dto_to_summary`, `summary_to_dto`,
     `askesis_create_request_to_dto`, `askesis_update_request_to_dto`,
-    `create_askesis_dto_from_create_dto`, `askesis_update_changes`. (`parse_datetime_field` lives
-    on as a private function of `LifePathCoreService`'s module until stage 8.)
+    `create_askesis_dto_from_create_dto`, `askesis_update_changes`, `parse_datetime_field` (the
+    private copy in `LifePathCoreService`'s module went in stage 8a).
 
 ### Stage 1's census
 
@@ -1230,6 +1231,96 @@ Measured on `main` at `41a3a3d00` and on the head.
   stamp read losing its text branch (2 of 4) and its driver branch (2 of 4), `read_enum_value`
   losing its any-casing branch (1 of 12).
 
+### Stage 8's census
+
+Measured on `main` at `b03b6825f`.
+
+- **Method.** An AST walk over every public function under `adapters/persistence/neo4j` found
+  each whose Cypher returns a bare variable, `properties(x)` or `x {.*}`, and followed its calls
+  to see whether it reaches the mapper: 207 functions, 148 of them reaching no mapper. A second
+  pass read each RETURN clause, and a string pass over the module-level query constants found
+  only rows of named fields. Each candidate's consumers were then read.
+- **Not a node's property map** (A5 named several; nothing to move):
+  - `get_hierarchical_children_single` / `_two_level`: the child's uid and title, and the edge's
+    `properties(r)` (staged).
+  - `get_entries_for_path_step`: named fields; the service builds `PathStepSubmissionRow`.
+  - `get_exchange_thread_raw`: named `{.uid, …}` projections, one of the report rows outside
+    this stage.
+  - `get_recent_activities`, `ExerciseBackend.get_required_knowledge_for_user` and
+    `get_user_learning_state`: maps of named fields.
+  - The three `_lp_intelligence_mixin` reads: they collect nodes inside the statement and
+    return maps of named fields.
+  - The two designation reads: named User and edge fields. They move anyway, to a typed row,
+    so the service stops parsing the stamps.
+  - Every edge's `properties(r)` (`get_relationships`, `get_relationship_metadata`, the
+    lateral reads), and the conversation sessions, which `_node_to_session` already types.
+- **Moved here (8a).** Each read's outcome, and whether a door reaches it:
+
+  | Read | Outcome | Door |
+  |---|---|---|
+  | `KuBackend.search_by_alias` | `Ku` | none: `KuSearchService` ← `KuService` only |
+  | `_SemanticMixin.query_foundational_knowledge` | `PathStep` | none: `PsGraphService` ← `PsService` |
+  | `_UserEntryCrudMixin.search_entry_content` | `UserEntry` | staged (`PLANNED_METHODS`) |
+  | `_SemanticMixin.query_relationships_by_type` | `LinkOfTypeRow` | `GET /api/path-steps/relationships` |
+  | `_SemanticMixin.discover_semantic_bridges` | `SemanticBridgeRow` | none: its service method has no caller |
+  | `_SemanticMixin.infer_transitive_relationships` | `TransitiveInferenceRow` | staged (`_PS_SEMANTIC_INFER`) |
+  | `TemplateAttachmentBackend.list_for_pathstep` | `AttachedTemplateRow` (uid, title) | the teacher's templates panel |
+  | `LifePathBackend.get_designation`, `designate_life_path` | `LifePathDesignationRow` | the life-path pages |
+  | `CrossDomainBackend.find_cross_domain_connections` | the unread `properties` key leaves the row | none: `intelligence_queries.find_cross_domain_connections` has no caller |
+
+  Each model read is under `safe_backend_operation`, so a node the mapper refuses fails the read
+  as a SYSTEM `Result` (D8.1, D8.4); each carries the node's `embedding` (D8.2) and its stored
+  `visibility` (D8.3; the test holds it for the Ku). The designation row reads each stamp as a
+  `datetime` from ISO text or a driver `DateTime`, and refuses any other value; the service's
+  `_parse_datetime_field` is deleted, and the two designation reads in the service propagate the
+  backend's failure rather than relabel it as a database error.
+- **Found by the census and fixed with the move.**
+  - `query_foundational_knowledge` matched any knowledge type, so a Ku ranked by hub score took a
+    place in the limit, and the service then read each uid again through `PsBackend.get`, which
+    found no PathStep for it. The read now matches PathSteps, builds them in the adapter, and the
+    second read is gone.
+  - `discover_semantic_bridges` and `infer_relationships` raised `TypeError` in the service when a
+    link stored no confidence (`None / 2.0`, `None >= float`). The read now supplies the value in
+    Cypher, before it ranks and limits: a bridge whose links hold none is a combined 1.0
+    (transferability 0.5, the value the service's `.get(…, 1.0)` meant), an inference 0.0, below
+    any threshold.
+  - `discover_semantic_bridges` checked publication but not ownership, so a user's Goal or Task
+    linked to the same concept could be named; `infer_transitive_relationships` checked neither.
+    Each read's projected nodes now compose `build_far_node_clause(…, "[]")` and
+    `build_publication_clause`: published shared content only. The inference read is registered
+    GATED in `scripts/publication_gate_registry.py` and measured by
+    `test_publication_gate_output_invariant.py` on the fixture's draft chain.
+- **Where the census differs from A5.** A5 named seven reads that are not property maps (above).
+  It missed one that is: `_TraversalMixin.traverse(include_properties=True)`, whose
+  `TraversalNodeRow.properties` is `properties(node)` for any node; its facade method,
+  `RelationshipOperationsMixin.traverse`, has no production caller and no PLANNED entry.
+- **Left for 8b.**
+  - `VectorSearchBackend.query_vector_index` and `query_fulltext_index`: nodes of several types,
+    handed with a score through the vector search service's internal readers.
+  - `faceted_search_raw`: the search hub's rows, which carry `_domain`, `_graph_context` and
+    `_row_facts` to `SearchRouter`.
+  - The forms `get_submissions_for_template` and `list_by_user` (the `# type: ignore[override]`
+    "raw-props variant"): the teacher's forms page and `form_submissions_api.py` read them, and
+    the page parses `form_data` by hand; moving them changes the API's JSON.
+  - `read_entity_fields`: a projection of named fields keyed by uid, read by the lenient
+    `_as_int` / `_as_date` / `_as_datetime` in `status_transitions.py`; its row needs a rule and
+    a measurement of the `actual_minutes` values the graph holds.
+  - `traverse(include_properties=True)` (above).
+  - With no caller: `get_batch_cross_domain_context` (declared on the base port) and
+    `_OrganizesMixin.get_hierarchy_raw` (no port).
+  - The nodes that are not entities: the four `insight_backend` reads, the two ingestion history
+    reads, `conversation_backend.get_turns`, `neo4j_content_adapter.get_chunks`.
+- **Tests.** `tests/integration/test_curriculum_and_designation_reads_answer_models_or_rows.py`
+  holds each moved read against a real graph, through the service where there is one. Nine of
+  its ten tests were red against `main`'s code in a detached worktree (each imported module's
+  `__file__` printed in the same run). The tenth holds the links-of-one-reading row, whose output
+  did not change; it was red under a mutation that read the strength column from the
+  confidence. The bridge and inference tests also hold the scope and the ranking under a limit of
+  one, each red under a mutation (the scope clauses removed; each read ordered by its raw value
+  again). `tests/unit/services/test_lifepath_designation_stamps.py` drives the real
+  `LifePathBackend` over a stand-in driver: its refusal test is red on `main`, and each stamp
+  case was red when its branch of the reader was removed (2 of 5 each).
+
 ## How to re-run the probes
 
 - **Static:** from stage 1 until stage 4 deleted the last of them, the converter, the mixin's conversion methods (one since stage 2) and `ConversionOperations` took
@@ -1373,6 +1464,9 @@ stage 4 moved it with the rich context.
 `tests/unit/test_tasks_search_service.py`.
 
 ### A5. Candidate row reads (stage 8)
+
+[§ Stage 8's census](#stage-8s-census) corrects this list: seven of the reads named below return
+named fields, not a property map, and `traverse(include_properties=True)` was missing.
 
 A heuristic list; census again at the stage's start. Found by the backend census: a public read
 whose Cypher returns a bare node, a `properties()` call or a `{.*}` projection, that does not call

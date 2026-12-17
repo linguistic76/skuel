@@ -31,6 +31,13 @@ if TYPE_CHECKING:
     from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
     from core.models.enums.neo_labels import NeoLabel
     from core.models.relationship_names import RelationshipName
+    from core.ports.query_types import AttachedTemplateRow
+
+
+def _attached_template_rows(
+    records: list[dict[str, Any]],  # boundary: driver records, the RETURN's two columns
+) -> list[AttachedTemplateRow]:
+    return [{"uid": str(record["uid"]), "title": record["title"]} for record in records]
 
 
 class TemplateAttachmentBackend:
@@ -41,16 +48,17 @@ class TemplateAttachmentBackend:
 
     async def list_for_pathstep(
         self, ps_uid: str, edge_name: RelationshipName, template_label: NeoLabel
-    ) -> Result[list[dict[str, Any]]]:
-        """Return ``props`` rows for the ``template_label`` nodes ``ps_uid`` attaches."""
+    ) -> Result[list[AttachedTemplateRow]]:
+        """The ``uid`` and ``title`` of each ``template_label`` node ``ps_uid`` attaches, oldest first."""
         query = (
             "MATCH (ps:Entity:PathStep {uid: $ps_uid})"
             f"-[:{edge_name}]->(t:Entity:{template_label}) "
-            "RETURN properties(t) AS props "
+            "RETURN t.uid AS uid, t.title AS title "
             "ORDER BY datetime(t.created_at)"
         )
         return await self._executor.execute(
             query=query,
             params={"ps_uid": ps_uid},
+            processor=_attached_template_rows,
             operation="list_templates_for_pathstep",
         )

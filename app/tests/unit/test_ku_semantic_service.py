@@ -180,10 +180,12 @@ class TestRelationshipManagement:
             return_value=Result.ok(
                 [
                     {
-                        "target": {"uid": "ku.target.1", "title": "Target 1"},
-                        "r": {"confidence": 0.9, "strength": 0.8, "notes": "Test"},
                         "subject_uid": "ku.test.1",
                         "object_uid": "ku.target.1",
+                        "target_title": "Target 1",
+                        "confidence": 0.9,
+                        "strength": 0.8,
+                        "notes": "Test",
                     }
                 ]
             )
@@ -234,11 +236,9 @@ class TestRelationshipDiscovery:
             return_value=Result.ok(
                 [
                     {
-                        "target": {
-                            "uid": "ku.bridge.1",
-                            "title": "Bridge Target",
-                            "domain": "business",
-                        },
+                        "target_uid": "ku.bridge.1",
+                        "target_title": "Bridge Target",
+                        "target_domain": "business",
                         "bridge_type": "SHARES_PRINCIPLE_WITH",
                         "shared_concept": "ku.concept.1",
                         "combined_confidence": 1.6,
@@ -280,7 +280,8 @@ class TestRelationshipDiscovery:
             return_value=Result.ok(
                 [
                     {
-                        "target": {"uid": "ku.inferred.1", "title": "Inferred Target"},
+                        "target_uid": "ku.inferred.1",
+                        "target_title": "Inferred Target",
                         "inferred_type": "REQUIRES_THEORETICAL_UNDERSTANDING",
                         "via_uid": "ku.intermediate.1",
                         "confidence": 0.81,  # 0.9 * 0.9
@@ -310,7 +311,8 @@ class TestRelationshipDiscovery:
             return_value=Result.ok(
                 [
                     {
-                        "target": {"uid": "ku.low.1", "title": "Low Confidence"},
+                        "target_uid": "ku.low.1",
+                        "target_title": "Low Confidence",
                         "inferred_type": "REQUIRES_THEORETICAL_UNDERSTANDING",
                         "via_uid": "ku.via.1",
                         "confidence": 0.5,  # Below min_confidence

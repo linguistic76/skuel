@@ -15,12 +15,15 @@ See: /docs/guides/ACTIVITY_TEMPLATE_AUTHORING.md
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fasthtml.common import FT, H3, H4, Code, Div, Li, P, Span, Ul
 
 from ui.feedback import Badge, BadgeT
 from ui.layout import Size
+
+if TYPE_CHECKING:
+    from core.ports.query_types import AttachedTemplateRow
 
 TEMPLATES_PANEL_ID = "ps-templates-panel"
 
@@ -39,14 +42,14 @@ PANEL_DOMAINS: tuple[tuple[str, str], ...] = (
 
 def render_templates_panel(
     ps_uid: str,
-    attached: dict[str, list[dict[str, Any]]],
+    attached: dict[str, list[AttachedTemplateRow]],
 ) -> FT:
     """Render the read-only templates panel for a PathStep.
 
     Args:
         ps_uid: PathStep UID — identifies the panel in the rendered markup.
-        attached: ``{domain: [template_props_dict, ...]}``. Each dict carries
-            at minimum ``uid`` and ``title``. Missing domains render as empty.
+        attached: ``{domain: [template row, ...]}``, each its ``uid`` and ``title``.
+            Missing domains render as empty.
     """
     rows = [
         _render_domain_row(domain, label, attached.get(domain, []))
@@ -81,7 +84,7 @@ def render_templates_panel(
 def _render_domain_row(
     domain: str,
     label: str,
-    templates: list[dict[str, Any]],
+    templates: list[AttachedTemplateRow],
 ) -> Any:
     """One domain's subsection: header + list of attached templates."""
     header = Div(
@@ -115,10 +118,10 @@ def _render_domain_row(
     )
 
 
-def _render_template_row(template: dict[str, Any]) -> Any:
+def _render_template_row(template: AttachedTemplateRow) -> Any:
     """One template row: title + its authored UID."""
-    uid = str(template.get("uid", ""))
-    title = str(template.get("title") or uid)
+    uid = template["uid"]
+    title = template["title"] or uid
 
     return Li(
         Span(title, cls="text-sm flex-1 min-w-0 truncate"),

@@ -182,7 +182,8 @@ class TestDesignationIsIdempotentAndSingular:
         second = await backend.designate_life_path(USER, LP, datetime.now(UTC).isoformat())
 
         assert second.is_ok, "re-designating the same path failed — retry is impossible"
-        assert (second.value or [])[0]["life_path_uid"] == LP
+        assert second.value is not None
+        assert second.value["life_path_uid"] == LP
 
     async def test_re_designating_preserves_the_original_timestamp(self, graph):
         """Re-designation is a no-op, not a delete-and-recreate.

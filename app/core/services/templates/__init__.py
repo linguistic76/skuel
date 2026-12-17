@@ -17,10 +17,11 @@ kind, whatever an edge points at.
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import ClassVar
 
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
+from core.ports.query_types import AttachedTemplateRow
 from core.ports.template_protocols import TemplateAttachmentOperations
 from core.utils.result_simplified import Result
 
@@ -40,21 +41,17 @@ class _BaseTemplateService:
     def __init__(self, attachment: TemplateAttachmentOperations) -> None:
         self._attachment = attachment
 
-    async def list_for_pathstep(self, ps_uid: str) -> Result[list[dict[str, Any]]]:
-        """List the properties of this kind's templates attached to ``ps_uid``.
+    async def list_for_pathstep(self, ps_uid: str) -> Result[list[AttachedTemplateRow]]:
+        """The ``uid`` and ``title`` of this kind's templates attached to ``ps_uid``, oldest first.
 
         Only a PathStep's edges to a template of this service's kind are read, so
-        an edge to any other node is never returned. Returns raw property dicts
-        (uid, title, status, ...) rather than domain models — the templates panel
-        renders the dicts directly.
+        an edge to any other node is never returned. The templates panel names
+        each by its title and uid.
         Backend: ``TemplateAttachmentBackend.list_for_pathstep``.
         """
-        result = await self._attachment.list_for_pathstep(
+        return await self._attachment.list_for_pathstep(
             ps_uid, self._edge_name, self._template_label
         )
-        if result.is_error:
-            return Result.fail(result)
-        return Result.ok([record["props"] for record in result.value])
 
 
 class TaskTemplateService(_BaseTemplateService):

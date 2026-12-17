@@ -690,6 +690,10 @@ def build_surfaces(driver: AsyncDriver) -> dict[tuple[str, str], SurfaceCall]:
         ): partial(ps.discover_semantic_bridges, KU_SHARED, None, LIMIT),
         (
             "adapters.persistence.neo4j._semantic_mixin",
+            "_SemanticMixin.infer_transitive_relationships",
+        ): partial(ps.infer_transitive_relationships, STEP_REQUIRES_DRAFT, LIMIT),
+        (
+            "adapters.persistence.neo4j._semantic_mixin",
             "_SemanticMixin.query_relationships_by_type",
         ): partial(
             ps.query_relationships_by_type,
@@ -1023,6 +1027,10 @@ _COVERED_KEYS = (
         "ExerciseBackend.get_ps_exercises_with_status",
     ),
     ("adapters.persistence.neo4j._semantic_mixin", "_SemanticMixin.discover_semantic_bridges"),
+    (
+        "adapters.persistence.neo4j._semantic_mixin",
+        "_SemanticMixin.infer_transitive_relationships",
+    ),
     ("adapters.persistence.neo4j._semantic_mixin", "_SemanticMixin.query_relationships_by_type"),
     ("adapters.persistence.neo4j._semantic_mixin", "_SemanticMixin.query_semantic_neighborhood"),
     (
@@ -1394,10 +1402,9 @@ async def test_writer_does_not_inherit_the_readers_gate(gate_graph: AsyncDriver)
     # must score what the reader refuses to name.
     ku = backends["ku_backend"]
     reader = await ku.search_by_alias("gate")
-    # Walked with fixture_identities rather than by reading a "uid" key: this
-    # surface RETURNs whole nodes, so the row is {"ku": <Node>} and a hand-rolled
-    # row["uid"] finds nothing — which made the withheld-draft assertion below
-    # pass vacuously until the KU_SHARED guard caught it.
+    # Walked with fixture_identities, which reads each Ku model's uid; the
+    # KU_SHARED guard keeps the withheld-draft assertion below from passing on
+    # a read that named nothing.
     reader_uids = fixture_identities(_payload(reader, "search_by_alias"))
     assert KU_SHARED in reader_uids, (
         "the gated reader returned nothing at all, so the next assertion would "

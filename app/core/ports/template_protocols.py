@@ -12,10 +12,11 @@ Implemented by every ``_BaseTemplateService`` subclass in
 
 from __future__ import annotations
 
-from typing import Any, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
+from core.ports.query_types import AttachedTemplateRow
 from core.utils.result_simplified import Result
 
 
@@ -36,8 +37,8 @@ class TemplateAttachmentOperations(Protocol):
 
     async def list_for_pathstep(
         self, ps_uid: str, edge_name: RelationshipName, template_label: NeoLabel
-    ) -> Result[list[dict[str, Any]]]:
-        """Return ``props`` rows for the ``template_label`` nodes ``ps_uid`` attaches."""
+    ) -> Result[list[AttachedTemplateRow]]:
+        """The ``uid`` and ``title`` of each ``template_label`` node ``ps_uid`` attaches, oldest first."""
         ...
 
 
@@ -52,12 +53,12 @@ class ActivityTemplateOperations(Protocol):
     fields and the templates panel on the PS detail page hold them as this
     protocol.
 
-    Not generic in the template type — every member here returns property dicts
-    read back from the graph, so no template model appears in the signature.
+    Not generic in the template type: the one member answers the panel's
+    ``uid`` / ``title`` rows, so no template model appears in the signature.
 
     See: /docs/guides/ACTIVITY_TEMPLATE_AUTHORING.md
     """
 
-    async def list_for_pathstep(self, ps_uid: str) -> Result[list[dict[str, Any]]]:
-        """List template property dicts attached to ``ps_uid``."""
+    async def list_for_pathstep(self, ps_uid: str) -> Result[list[AttachedTemplateRow]]:
+        """The templates of this kind ``ps_uid`` attaches, oldest first."""
         ...
