@@ -217,14 +217,6 @@ class InsightStore:
                     operation="get_insight_by_uid",
                 )
             )
-        except (ValueError, KeyError, TypeError) as e:
-            self.logger.error(f"Data conversion error getting insight {uid}: {e}", exc_info=True)
-            return Result.fail(
-                Errors.database(
-                    message=f"Failed to get insight: {e}",
-                    operation="get_insight_by_uid",
-                )
-            )
 
     async def get_active_insights(
         self,
@@ -270,14 +262,6 @@ class InsightStore:
 
         except NEO4J_EXCEPTIONS as e:
             self.logger.error(f"Database error getting active insights: {e}", exc_info=True)
-            return Result.fail(
-                Errors.database(
-                    message=f"Failed to get active insights: {e}",
-                    operation="get_active_insights",
-                )
-            )
-        except (ValueError, KeyError, TypeError) as e:
-            self.logger.error(f"Data conversion error getting active insights: {e}", exc_info=True)
             return Result.fail(
                 Errors.database(
                     message=f"Failed to get active insights: {e}",
@@ -361,17 +345,6 @@ class InsightStore:
         except NEO4J_EXCEPTIONS as e:
             self.logger.error(
                 f"Database error getting insights for entity {entity_uid}: {e}", exc_info=True
-            )
-            return Result.fail(
-                Errors.database(
-                    message=f"Failed to get insights for entity: {e}",
-                    operation="get_insights_for_entity",
-                )
-            )
-        except (ValueError, KeyError, TypeError) as e:
-            self.logger.error(
-                f"Data conversion error getting insights for entity {entity_uid}: {e}",
-                exc_info=True,
             )
             return Result.fail(
                 Errors.database(
@@ -544,14 +517,6 @@ class InsightStore:
 
         except NEO4J_EXCEPTIONS as e:
             self.logger.error(f"Database error getting insight history: {e}", exc_info=True)
-            return Result.fail(
-                Errors.database(
-                    message=f"Failed to get insight history: {e}",
-                    operation="get_insight_history",
-                )
-            )
-        except (ValueError, KeyError, TypeError) as e:
-            self.logger.error(f"Data conversion error getting insight history: {e}", exc_info=True)
             return Result.fail(
                 Errors.database(
                     message=f"Failed to get insight history: {e}",

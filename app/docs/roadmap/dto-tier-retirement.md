@@ -1368,7 +1368,7 @@ Measured on `main` at `10081e07e`.
   | Read | Outcome | Door |
   |---|---|---|
   | `_SemanticMixin.find_prerequisite_chain` | each end as its model (`PathStep` or `Ku`); the gap analysis keeps the steps and reads none again | staged (`_PS_PREREQUISITE_ANALYSIS`) |
-  | `InsightBackend.get`, `get_active_insights`, `get_insights_for_entity`, `get_insight_history` | `PersistedInsight` (`get`: or None); `_insight_from_node` moves into the adapter | the insights pages and routes |
+  | `InsightBackend.get`, `get_active_insights`, `get_insights_for_entity`, `get_insight_history` | `PersistedInsight` (`get`: or None); `_insight_from_node` moves into the adapter, and an insight it cannot read fails the read as a `Result` | the insights pages and routes |
   | `IngestionBackend.get_history`, `get_history_entry` | `IngestionHistoryEntry` (moved to `core/ingestion/ingestion_types.py`), each stamp a `datetime`; `get_history_entry` answers None for no operation | none: `IngestionHistoryService` is built only by tests |
   | `traverse(include_properties=True)` | the parameter and its `properties(node)` branch are deleted; a row is uid, labels and depth | none: the facade method has no production caller |
   | `_TraversalMixin.get_batch_cross_domain_context` | deleted, with its port declaration | none |
@@ -1386,11 +1386,16 @@ Measured on `main` at `10081e07e`.
 - **What changes (D8).**
   - An ingestion history entry's stamps are `datetime`s, where the service handed on the stored
     ISO string in a field typed `datetime`.
+  - An insight the reads cannot build (a stored `impact` no `InsightImpact` names) fails the
+    backend read as a SYSTEM `Result`; the store answers it as the database failure it answered
+    when it caught the conversion itself, and its four conversion `except` clauses are deleted
+    (Codex round 3).
   - Nothing a door stores or a page shows changes.
 - **Tests.** `tests/integration/test_remaining_reads_answer_models.py` holds each moved read against
-  a real graph. Its four tests were red against `main`'s code in a detached worktree (each
+  a real graph. Its first four tests were red against `main`'s code in a detached worktree (each
   imported module's `__file__` printed in the same run; the test's one import moved to `main`'s
-  location for the run).
+  location for the run); the fifth, an unreadable insight, was red with the four reads'
+  `safe_backend_operation` removed.
   `tests/integration/test_vault_door_status_transitions.py` gains a case that holds `main`'s
   reading of a bare-day `completed_at` through the door, for 8c to keep.
 - **Left for 8c: the vault door's post-write read.** #1849 first moved it, as

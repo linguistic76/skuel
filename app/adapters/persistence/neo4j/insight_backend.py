@@ -22,6 +22,7 @@ from core.models.insight.persisted_insight import (
     InsightField,
     PersistedInsight,
 )
+from core.utils.error_boundary import safe_backend_operation
 from core.utils.neo4j_props import deserialize_json_fields
 from core.utils.result_simplified import Result
 
@@ -37,7 +38,8 @@ def _insight(node: Any) -> PersistedInsight:  # boundary: a neo4j Node, a Mappin
     """A stored Insight node as a ``PersistedInsight`` — the one read every query shares.
 
     Decodes the JSON-string fields, then hands the properties to ``from_dict``, which
-    parses the stamps. A node it cannot read raises, and the caller answers the read.
+    parses the stamps. A node it cannot read raises, and each read that calls it answers
+    that as a failed ``Result`` (``safe_backend_operation``).
     """
     props = dict(node)
     deserialize_json_fields(props, *_INSIGHT_JSON_FIELDS)
@@ -149,6 +151,7 @@ class InsightBackend:
             params,
         )
 
+    @safe_backend_operation("get_insight")
     async def get(self, uid: str, user_uid: str) -> Result[PersistedInsight | None]:
         """A single insight by UID, only when owned by the requesting user; None otherwise.
 
@@ -169,6 +172,7 @@ class InsightBackend:
             return Result.fail(found)
         return Result.ok(found.value[0] if found.value else None)
 
+    @safe_backend_operation("get_active_insights")
     async def get_active_insights(
         self,
         user_uid: str,
@@ -219,6 +223,7 @@ class InsightBackend:
             _matching_params(user_uid, match),
         )
 
+    @safe_backend_operation("get_insights_for_entity")
     async def get_insights_for_entity(
         self,
         entity_uid: str,
@@ -296,6 +301,7 @@ class InsightBackend:
     # Query / Analytics
     # ========================================================================
 
+    @safe_backend_operation("get_insight_history")
     async def get_insight_history(
         self,
         user_uid: str,

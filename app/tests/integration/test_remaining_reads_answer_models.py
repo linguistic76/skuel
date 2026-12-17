@@ -6,7 +6,7 @@ Held against a real graph (ADR-092 D3, D6, D8):
   names, a step with its ``embedding``; the gap analysis keeps the steps and drops a
   Ku; a node the mapper refuses fails the read as the backend's SYSTEM ``Result``;
 - the four insight reads answer ``PersistedInsight``, its JSON fields decoded; a
-  foreign uid reads as None;
+  foreign uid reads as None, and an insight they cannot read fails each read;
 - the ingestion history reads answer ``IngestionHistoryEntry``, each stamp a
   ``datetime``, each entry with its errors.
 """
@@ -199,6 +199,50 @@ async def test_the_insight_reads_answer_persisted_insights(
     assert type(read) is PersistedInsight
     assert read.dismissed is True
     assert isinstance(read.dismissed_at, datetime)
+
+
+async def test_an_unreadable_insight_fails_each_insight_read_as_a_result(
+    production_backends, neo4j_driver, clean_neo4j
+) -> None:
+    """An insight whose stored ``impact`` no ``InsightImpact`` names: each read answers
+    the backend's SYSTEM ``Result``, never raises."""
+    owner = await _user(neo4j_driver, f"{MARK}_unreadable")
+    backend = production_backends["insight_backend"]
+    insight = PersistedInsight(
+        uid=PersistedInsight.generate_uid(),
+        user_uid=owner,
+        insight_type=InsightType.KNOWLEDGE_GAP,
+        domain="tasks",
+        title="a gap",
+        description="a gap in what you know",
+        confidence=0.9,
+        impact=InsightImpact.HIGH,
+        entity_uid=f"task.{MARK}.unreadable",
+    )
+    assert (await InsightStore(backend).create_insight(insight)).is_ok
+    async with neo4j_driver.session() as session:
+        await session.run(
+            "MATCH (i:Insight {uid: $uid}) SET i.impact = $impact",
+            uid=insight.uid,
+            impact=f"{MARK}-stray",
+        )
+
+    reads = [
+        await backend.get(insight.uid, owner),
+        await backend.get_active_insights(owner, ActiveInsightFilter(), 10, 0),
+        await backend.get_insights_for_entity(insight.entity_uid, owner, False),
+    ]
+    async with neo4j_driver.session() as session:
+        await session.run(
+            "MATCH (i:Insight {uid: $uid}) SET i.dismissed = true, i.dismissed_at = $at",
+            uid=insight.uid,
+            at="2026-03-04T08:00:00",
+        )
+    reads.append(await backend.get_insight_history(owner, "dismissed", 10))
+
+    for read in reads:
+        assert read.is_error, read
+        assert read.expect_error().category is ErrorCategory.SYSTEM
 
 
 # ============================================================================
