@@ -9,8 +9,9 @@ Held against a real graph, through the service a caller reaches where there is o
   the backend's SYSTEM ``Result`` (D8.1, D8.4);
 - the foundational read ranks PathSteps only, so a Ku with a higher hub score takes no
   place in its limit;
-- the links-of-one-reading, bridge and inference reads answer their rows, and a link
-  stored with no confidence is read, not raised on;
+- the links-of-one-reading, bridge and inference reads answer their rows; a link stored
+  with no confidence is read, not raised on, and ranked by the value it is read as, so a
+  limit keeps the strongest; a bridge names no user's entity;
 - the attached-templates read answers each template's uid and title, oldest first;
 - the designation reads answer one row with each stamp as a ``datetime``, ``None`` for
   a user no node holds;
@@ -30,6 +31,7 @@ from core.infrastructure.relationships.semantic_relationships import SemanticRel
 from core.models.enums import Domain
 from core.models.enums.metadata_enums import Visibility
 from core.models.enums.pipeline import Pipeline
+from core.models.goal.goal import Goal
 from core.models.ku.ku import Ku
 from core.models.pathways.learning_path import LearningPath
 from core.models.pathways.path_step import PathStep
@@ -277,8 +279,9 @@ async def test_the_links_of_one_reading_answer_their_rows(
 
 
 async def test_a_bridge_whose_links_hold_no_confidence_is_read_half_transferable(
-    production_backends, neo4j_driver, clean_neo4j
+    production_backends, goals_backend, neo4j_driver, clean_neo4j
 ) -> None:
+    user = await _user(neo4j_driver, f"{MARK}_bridges")
     ps_backend = production_backends["ps_backend"]
     source = await _create(ps_backend, _step("bridge-source", domain=Domain.TECH))
     weighed = await _create(ps_backend, _step("bridge-weighed", domain=Domain.BUSINESS))
@@ -289,8 +292,15 @@ async def test_a_bridge_whose_links_hold_no_confidence_is_read_half_transferable
     await _link(neo4j_driver, weighed.uid, shared.uid, confidence=0.7)
     await _link(neo4j_driver, source.uid, unweighed.uid)
     await _link(neo4j_driver, bare.uid, unweighed.uid)
+    private = await _create(
+        goals_backend, Goal(uid=f"goal.{MARK}.private", title=f"{MARK} private", user_uid=user)
+    )
+    await _link(neo4j_driver, private.uid, unweighed.uid)
+    await _link(neo4j_driver, private.uid, shared.uid, confidence=0.9)
+    service = PsSemanticService(repo=ps_backend)
 
-    found = await PsSemanticService(repo=ps_backend).discover_semantic_bridges(source.uid)
+    found = await service.discover_semantic_bridges(source.uid)
+    strongest = await service.discover_semantic_bridges(source.uid, max_results=1)
 
     assert found.is_ok, found
     by_target = {bridge["target_uid"]: bridge for bridge in found.value}
@@ -305,6 +315,8 @@ async def test_a_bridge_whose_links_hold_no_confidence_is_read_half_transferable
     }
     assert by_target[bare.uid]["shared_concept"] == unweighed.uid
     assert by_target[bare.uid]["transferability"] == 0.5
+    assert strongest.is_ok, strongest
+    assert [bridge["target_uid"] for bridge in strongest.value] == [weighed.uid]
 
 
 async def test_an_inference_whose_links_hold_no_confidence_is_not_confident(
@@ -322,10 +334,13 @@ async def test_an_inference_whose_links_hold_no_confidence_is_not_confident(
     await _link(neo4j_driver, source.uid, bare_via.uid)
     await _link(neo4j_driver, bare_via.uid, bare_target.uid)
 
-    found = await PsSemanticService(repo=ps_backend).infer_relationships(
-        source.uid, min_confidence=0.7
-    )
+    service = PsSemanticService(repo=ps_backend)
 
+    found = await service.infer_relationships(source.uid, min_confidence=0.7)
+    strongest = await service.infer_relationships(source.uid, max_inferences=1, min_confidence=0.7)
+
+    assert strongest.is_ok, strongest
+    assert [inference["target_uid"] for inference in strongest.value] == [target.uid]
     assert found.is_ok, found
     (inference,) = found.value
     assert inference == {

@@ -2583,7 +2583,7 @@ class SemanticBridgeRow(TypedDict):
     ``target_uid`` / ``target_title`` / ``target_domain`` are the far node's, as stored;
     ``bridge_type`` the edge type both links have; ``shared_concept`` the uid of the node
     they meet at (any label, so ``None`` for a node with no uid); ``combined_confidence``
-    the two links' confidences summed, ``None`` when either has none.
+    the two links' confidences summed, 1.0 when either has none.
     """
 
     target_uid: str
@@ -2591,7 +2591,7 @@ class SemanticBridgeRow(TypedDict):
     target_domain: str | None
     bridge_type: str
     shared_concept: str | None
-    combined_confidence: float | None
+    combined_confidence: float
 
 
 class TransitiveInferenceRow(TypedDict):
@@ -2599,7 +2599,7 @@ class TransitiveInferenceRow(TypedDict):
 
     ``target_uid`` / ``target_title`` are the far node's; ``inferred_type`` the edge type of
     both links; ``via_uid`` the uid of the node between (any label, so ``None`` for a node
-    with no uid); ``confidence`` the two links' confidences multiplied, ``None`` when either
+    with no uid); ``confidence`` the two links' confidences multiplied, 0.0 when either
     has none.
     """
 
@@ -2607,7 +2607,7 @@ class TransitiveInferenceRow(TypedDict):
     target_title: str | None
     inferred_type: str
     via_uid: str | None
-    confidence: float | None
+    confidence: float
 
 
 class AttachedTemplateRow(TypedDict):

@@ -43,11 +43,6 @@ if TYPE_CHECKING:
     from core.ports.query_types import LinkOfTypeRow, SemanticBridgeRow, TransitiveInferenceRow
 
 
-def _confidence(value: object) -> float | None:
-    """A confidence computed in Cypher from two links' values; ``None`` where either had none."""
-    return float(value) if isinstance(value, int | float) else None
-
-
 class _SemanticMixin:
     """Semantic relationship and graph analysis operations.
 
@@ -162,8 +157,9 @@ class _SemanticMixin:
     ) -> Result[list[SemanticBridgeRow]]:
         """The nodes in other domains that meet ``uid`` at a shared concept by one edge type.
 
-        Strongest first (the two links' confidences summed), at most ``limit``; the far node
-        and the shared concept are both published.
+        Strongest first (the two links' confidences summed, 1.0 when either link holds
+        none), at most ``limit``; the far node and the shared concept are both published
+        shared content, so no user's entity is named.
         """
         # Discovery: the whole point is to surface entities in OTHER domains
         # that the caller never referenced — draft curriculum must not be one
@@ -176,6 +172,8 @@ class _SemanticMixin:
         # being unlabelled does not exempt it.
         published_target, target_params = build_publication_clause("target")
         published_shared, shared_params = build_publication_clause("shared")
+        shared_target, _ = build_far_node_clause("target", "[]")
+        shared_concept, _ = build_far_node_clause("shared", "[]")
         query = f"""
         MATCH (source:Entity {{uid: $uid}})
         MATCH (source)-[r1]->(shared)
@@ -185,12 +183,14 @@ class _SemanticMixin:
         AND type(r1) = type(r2)
         AND {published_target}
         AND {published_shared}
+        AND {shared_target}
+        AND {shared_concept}
         RETURN DISTINCT target.uid AS target_uid,
                target.title AS target_title,
                target.domain AS target_domain,
                type(r1) as bridge_type,
                shared.uid as shared_concept,
-               r1.confidence + r2.confidence as combined_confidence
+               coalesce(r1.confidence + r2.confidence, 1.0) as combined_confidence
         ORDER BY combined_confidence DESC
         LIMIT $limit
         """
@@ -214,7 +214,7 @@ class _SemanticMixin:
                     "target_domain": row["target_domain"],
                     "bridge_type": row["bridge_type"],
                     "shared_concept": row["shared_concept"],
-                    "combined_confidence": _confidence(row["combined_confidence"]),
+                    "combined_confidence": float(row["combined_confidence"]),
                 }
                 for row in result.value or []
             ]
@@ -226,8 +226,8 @@ class _SemanticMixin:
     ) -> Result[list[TransitiveInferenceRow]]:
         """The nodes two links of one edge type from ``uid`` that ``uid`` does not link to.
 
-        A->B->C => A->C, strongest first (the two links' confidences multiplied), at most
-        ``limit``.
+        A->B->C => A->C, strongest first (the two links' confidences multiplied, 0.0 when
+        either link holds none), at most ``limit``.
         """
         query = """
         MATCH (source:Entity {uid: $uid})-[r1]->(intermediate)
@@ -238,7 +238,7 @@ class _SemanticMixin:
                target.title AS target_title,
                type(r1) as inferred_type,
                intermediate.uid as via_uid,
-               (r1.confidence * r2.confidence) as confidence
+               coalesce(r1.confidence * r2.confidence, 0.0) as confidence
         ORDER BY confidence DESC
         LIMIT $limit
         """
@@ -252,7 +252,7 @@ class _SemanticMixin:
                     "target_title": row["target_title"],
                     "inferred_type": row["inferred_type"],
                     "via_uid": row["via_uid"],
-                    "confidence": _confidence(row["confidence"]),
+                    "confidence": float(row["confidence"]),
                 }
                 for row in result.value or []
             ]

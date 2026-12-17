@@ -237,10 +237,6 @@ class PsSemanticService:
 
         bridges = []
         for bridge in results.value:
-            # A bridge whose links carry no confidence is read as a combined 1.0.
-            combined = bridge["combined_confidence"]
-            if combined is None:
-                combined = 1.0
             bridges.append(
                 {
                     "target_uid": bridge["target_uid"],
@@ -248,7 +244,7 @@ class PsSemanticService:
                     "target_domain": bridge["target_domain"],
                     "bridge_type": bridge["bridge_type"],
                     "shared_concept": bridge["shared_concept"],
-                    "transferability": combined / 2.0,
+                    "transferability": bridge["combined_confidence"] / 2.0,
                 }
             )
 
@@ -286,10 +282,7 @@ class PsSemanticService:
 
         inferences = []
         for inference in results.value:
-            # An inference whose links carry no confidence is read as 0.0.
             confidence = inference["confidence"]
-            if confidence is None:
-                confidence = 0.0
             if confidence >= min_confidence:
                 inferences.append(
                     {

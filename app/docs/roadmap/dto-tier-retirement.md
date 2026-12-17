@@ -1280,9 +1280,13 @@ Measured on `main` at `b03b6825f`.
     found no PathStep for it. The read now matches PathSteps, builds them in the adapter, and the
     second read is gone.
   - `discover_semantic_bridges` and `infer_relationships` raised `TypeError` in the service when a
-    link stored no confidence (`None / 2.0`, `None >= float`). A bridge whose links hold none is
-    read as a combined 1.0 (transferability 0.5, the value the service's `.get(…, 1.0)` meant);
-    an inference as 0.0, below any threshold.
+    link stored no confidence (`None / 2.0`, `None >= float`). The read now supplies the value in
+    Cypher, before it ranks and limits: a bridge whose links hold none is a combined 1.0
+    (transferability 0.5, the value the service's `.get(…, 1.0)` meant), an inference 0.0, below
+    any threshold.
+  - `discover_semantic_bridges` checked publication but not ownership, so a user's Goal or Task
+    linked to the same concept could be named. Both projected nodes now compose
+    `build_far_node_clause(…, "[]")`: shared content only.
 - **Where the census differs from A5.** A5 named seven reads that are not property maps (above).
   It missed one that is: `_TraversalMixin.traverse(include_properties=True)`, whose
   `TraversalNodeRow.properties` is `properties(node)` for any node; its facade method,
@@ -1308,7 +1312,9 @@ Measured on `main` at `b03b6825f`.
   its ten tests were red against `main`'s code in a detached worktree (each imported module's
   `__file__` printed in the same run). The tenth holds the links-of-one-reading row, whose output
   did not change; it was red under a mutation that read the strength column from the
-  confidence. `tests/unit/services/test_lifepath_designation_stamps.py` drives the real
+  confidence. The bridge and inference tests also hold the scope and the ranking under a limit of
+  one, each red under a mutation (the scope clauses removed; each read ordered by its raw value
+  again). `tests/unit/services/test_lifepath_designation_stamps.py` drives the real
   `LifePathBackend` over a stand-in driver: its refusal test is red on `main`, and each stamp
   case was red when its branch of the reader was removed (2 of 5 each).
 
