@@ -2,15 +2,11 @@
 Askesis Application Models
 ==========================
 
-Tier 3 (Core) domain model for Askesis — the AI tutor/assistant.
+The domain model for Askesis — the AI tutor/assistant.
 
 `Askesis` is the immutable representation of a user's personalised assistant:
-learned preferences, per-domain expertise, and intelligence metrics.
-
-Three-tier pattern:
-- Tier 1 (External): `askesis_request.py` (Pydantic)
-- Tier 2 (Transfer): `askesis_dto.py` (mutable dataclasses)
-- Tier 3 (Core): this module (frozen dataclasses)
+learned preferences, per-domain expertise, and intelligence metrics. The
+Pydantic requests that create and change one are in `askesis_request.py`.
 """
 
 __version__ = "2.1"
@@ -19,11 +15,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from core.models.askesis.askesis_dto import AskesisDTO
+from core.models.askesis.askesis_request import AskesisCreateRequest
 from core.models.enums import GuidanceMode
 from core.models.enums.askesis_enums import QueryComplexity
 from core.models.type_hints import UserUID
 from core.utils.timestamp_helpers import as_utc, now_utc
+from core.utils.uid_generator import UIDGenerator
 
 
 def _utcnow() -> Any:
@@ -32,7 +29,7 @@ def _utcnow() -> Any:
 
 
 # ============================================================================
-# ASKESIS DOMAIN MODEL (Tier 3 - Frozen)
+# ASKESIS DOMAIN MODEL
 # ============================================================================
 
 
@@ -43,11 +40,6 @@ class Askesis:
 
     Represents a personalized AI assistant that learns user preferences,
     domain expertise, and provides intelligent guidance across domains.
-
-    Following three-tier pattern:
-    - Tier 1 (External): AskesisCreateRequest/AskesisUpdateRequest (Pydantic)
-    - Tier 2 (Transfer): AskesisDTO (mutable dataclass)
-    - Tier 3 (Core): Askesis (frozen dataclass) - THIS CLASS
     """
 
     # Identity
@@ -134,56 +126,17 @@ class Askesis:
         return hours_since_update >= hours_threshold
 
     @classmethod
-    def from_dto(cls, dto: AskesisDTO) -> Askesis:
-        """Convert from mutable DTO to immutable domain model."""
+    def from_request(cls, request: AskesisCreateRequest, *, user_uid: UserUID) -> Askesis:
+        """A new Askesis for ``user_uid``, named and set as the request asks, with a fresh uid.
 
+        The request holds a mode it was given as the mode's value, and one left at its
+        default as the member (``use_enum_values``); the model holds the member.
+        """
         return cls(
-            uid=dto.uid,
-            user_uid=dto.user_uid,
-            name=dto.name,
-            version=dto.version,
-            intelligence_confidence=dto.intelligence_confidence,
-            total_conversations=dto.total_conversations,
-            total_domain_integrations=dto.total_domain_integrations,
-            integration_success_rate=dto.integration_success_rate,
-            pattern_recognition_accuracy=dto.pattern_recognition_accuracy,
-            proactive_guidance_success_rate=dto.proactive_guidance_success_rate,
-            preferred_guidance_mode=(
-                GuidanceMode(dto.preferred_guidance_mode)
-                if isinstance(dto.preferred_guidance_mode, str)
-                else dto.preferred_guidance_mode
-            ),
-            preferred_complexity_level=(
-                QueryComplexity(dto.preferred_complexity_level)
-                if isinstance(dto.preferred_complexity_level, str)
-                else dto.preferred_complexity_level
-            ),
-            response_preferences=tuple(dto.response_preferences.items())
-            if dto.response_preferences
-            else (),
-            domain_expertise_levels=tuple(dto.domain_expertise_levels.items())
-            if dto.domain_expertise_levels
-            else (),
-            domain_usage_patterns=tuple(dto.domain_usage_patterns.items())
-            if dto.domain_usage_patterns
-            else (),
-            cross_domain_synergies=tuple(dto.cross_domain_synergies.items())
-            if dto.cross_domain_synergies
-            else (),
-            active_learning_areas=tuple(dto.active_learning_areas)
-            if dto.active_learning_areas
-            else (),
-            knowledge_gaps=tuple(dto.knowledge_gaps) if dto.knowledge_gaps else (),
-            optimization_opportunities=tuple(dto.optimization_opportunities)
-            if dto.optimization_opportunities
-            else (),
-            created_at=dto.created_at or datetime.now(UTC),
-            last_interaction=dto.last_interaction,
-            last_intelligence_update=dto.last_intelligence_update,
+            uid=UIDGenerator.generate_random_uid("askesis"),
+            user_uid=user_uid,
+            name=request.name,
+            version=request.version,
+            preferred_guidance_mode=GuidanceMode(request.preferred_guidance_mode),
+            preferred_complexity_level=QueryComplexity(request.preferred_complexity_level),
         )
-
-    def to_dto(self) -> AskesisDTO:
-        """Convert from immutable domain model to mutable DTO."""
-        from core.models.dto_helpers import domain_to_dto
-
-        return domain_to_dto(self, AskesisDTO)

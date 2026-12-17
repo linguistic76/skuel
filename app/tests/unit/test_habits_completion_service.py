@@ -24,7 +24,6 @@ from core.models.enums import Priority, RecurrencePattern
 from core.models.enums.entity_enums import EntityStatus as HabitStatus
 from core.models.enums.entity_enums import EntityType
 from core.models.habit.completion import HabitCompletion
-from core.models.habit.completion_dto import HabitCompletionDTO
 from core.models.habit.habit import Habit as Habit
 from core.services.habits.habits_completion_service import HabitsCompletionService
 from core.utils.result_simplified import Errors, Result
@@ -675,9 +674,8 @@ class TestAnalytics:
         mock_habits_backend.find_by.return_value = Result.ok([habit1])
 
         # Create high-quality completions
-        completions = []
-        for i in range(15):
-            comp_dto = HabitCompletionDTO(
+        completions = [
+            HabitCompletion(
                 uid=f"hc.{i}",
                 habit_uid="habit.1",
                 user_uid="user_mike",
@@ -686,7 +684,8 @@ class TestAnalytics:
                 created_at=datetime.now(),
                 updated_at=datetime.now(),
             )
-            completions.append(HabitCompletion.from_dto(comp_dto))
+            for i in range(15)
+        ]
 
         mock_completions_backend.find_by_date_range.return_value = Result.ok(completions)
         # High-quality count is a Cypher aggregate now, not a row fetch — a row

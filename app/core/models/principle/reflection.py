@@ -1,6 +1,6 @@
 """
-Principle Reflection Domain Model (Tier 3 - Core)
-==================================================
+Principle Reflection Domain Model
+=================================
 
 Immutable domain model with business logic for principle reflections.
 This is the core business entity that captures moments of alignment assessment
@@ -14,15 +14,12 @@ Architecture:
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from core.models.enums.principle_enums import AlignmentLevel, TriggerType
 from core.models.type_hints import UserUID
 from core.utils.timestamp_helpers import hour_of, today_in
 from core.utils.zone_context import current_zone
-
-if TYPE_CHECKING:
-    from .reflection_dto import PrincipleReflectionDTO
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -88,38 +85,6 @@ class PrincipleReflection:
                 raise ValueError(
                     f"trigger_type must be a TriggerType value, got '{self.trigger_type}'"
                 ) from err
-
-    # ========================================================================
-    # FACTORY METHODS
-    # ========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: PrincipleReflectionDTO) -> PrincipleReflection:
-        """Create domain model from DTO."""
-        return cls(
-            uid=dto.uid,
-            principle_uid=dto.principle_uid,
-            user_uid=dto.user_uid,
-            reflection_date=dto.reflection_date,
-            alignment_level=dto.alignment_level,
-            evidence=dto.evidence,
-            reflection_notes=dto.reflection_notes,
-            reflection_quality_score=dto.reflection_quality_score,
-            trigger_type=dto.trigger_type,
-            trigger_uid=dto.trigger_uid,
-            trigger_context=dto.trigger_context,
-            created_at=dto.created_at,
-            updated_at=dto.updated_at,
-            metadata=dto.metadata or {},
-        )
-
-    def to_dto(self) -> PrincipleReflectionDTO:
-        """Convert to DTO for transfer operations."""
-        from core.models.dto_helpers import domain_to_dto
-
-        from .reflection_dto import PrincipleReflectionDTO
-
-        return domain_to_dto(self, PrincipleReflectionDTO)
 
     # ========================================================================
     # ALIGNMENT ANALYSIS

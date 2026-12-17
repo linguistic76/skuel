@@ -1,7 +1,7 @@
 ---
 title: "DTO Tier Retirement — Plan & Ledger"
 updated: 2026-12-17
-status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models), 4 (the rich context holds models) and 5 (builders build models) done, and the scalar-kind check after stage 4; stage 6 split in two, 6a (production stops naming the tier) in #1843 and 6b (delete the tier) in #1845; one fresh context per stage"
+status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models), 4 (the rich context holds models) and 5 (builders build models) done, and the scalar-kind check after stage 4; stage 6 split in two, 6a (production stops naming the tier) in #1843 and 6b (delete the tier) in #1845; stage 7 (the non-entity DTOs) in #PR7; one fresh context per stage"
 registered: 2026-12-15
 ruled: 2026-12-15
 ---
@@ -62,7 +62,7 @@ it in.
 | 5 | **Builders build models.** The two generators and three `create_event` sites build `Task` / `Event`; the six orchestration handlers answer models | 19 DTO constructions, 3 `to_dto()`, 7 `from_dto` (the one stage 1 left at the DTO-fed site among them), 32 writes onto a built DTO | response JSON for six routes with no UI caller: each item gains three keys; nothing the generators produce changes ([§ Stage 5's census](#stage-5s-census)) | 9 source files, 7 test files | ✅ #1842 |
 | 6a | **Production stops naming the tier.** `dto_class` leaves `DomainConfig` and its two factories, the 16 relationship configs, and every service, mixin and infrastructure helper that carried it, with `get_user_items_in_range_base`'s two unread class parameters. `ConversionHelpersMixin` and `ConversionOperations` go; the `user_uid` check they held moves, unchanged, into `CrudOperationsMixin`. The refusals that outlived their conversions go: `_ensure_configured_for_search`, `_ensure_conversion_classes` and `TimeQueryMixin`'s four. `DTOProtocol`, `DomainModelClassProtocol` and the `KnowledgeUnitDTO` alias go. The demo builds a `Task`, and every test fixture outside the tier's own tests that built a model through its DTO builds the model | the tier's names in 34 production files and 4 model files, and in 32 of the 65 test files that named it ([§ Stage 6's census](#stage-6s-census)) | none for a door or a page: each of the 46 `BaseService` subclasses has a model class, so no refusal that went could refuse one. The staged `PsGraphService.get_prerequisite_chain` answers its chain, where it answered a database error for any chain with a step in it | 84 source files, 58 test files, 12 docs; about 1,390 lines out, 640 in | #1843 |
 | 6b | **Delete the tier.** The 28 entity DTO modules, `from_dto` / `to_dto` on every model, the protocols' DTO members, the entity half of `dto_helpers.py`, `GroupDTO`, the orphaned `UserProgress` and `Transcription` pairs, and the tier's tests, each rule they hold moved to its holder first ([§ What 6b deletes, and where each rule goes](#what-6b-deletes-and-where-each-rule-goes)) | 3,544 lines of DTO modules, plus the model methods, helpers and tests | none | wide, mechanical | #1845 |
-| 7 | **The non-entity DTOs.** Nine classes, each by [ruling 6](#ruling-6-the-non-entity-dtos) (the tenth, `GroupDTO`, goes in 6b) | 9 small classes | none expected | small | open |
+| 7 | **The non-entity DTOs.** Nine classes, each by [ruling 6](#ruling-6-the-non-entity-dtos) (the tenth, `GroupDTO`, goes in 6b), then `dto_helpers.py`, the Askesis converters, `enum_fields_for` and the DTO halves of three tests ([§ Stage 7's census](#stage-7s-census)) | 9 classes, 7 modules (1,193 lines) | none for a door or a page: no door reaches the two Askesis creates, whose stored node now carries the model's `updated_at` | 25 source files, 13 test files; 2,228 lines out, 322 in | #PR7 |
 | 8 | **The row reads.** Every other backend read that hands `core/` a node's property map hands it the model instead, inside a typed row where the read also carries a score or graph context ([appendix A5](#a5-candidate-row-reads-stage-8); ruling 3). Starts with its own census; each read gets one of three outcomes: the model built in the adapter, a typed row of only the fields the service uses, or deletion | about 22 reads of entity nodes, to be censused at the stage's start | yes, same kind | not measured; splits if the census shows few are simple projections | open |
 | 9 | **The record.** Delete `three_tier_type_system.md` after rehoming what is still true; rewrite the Type System section of `CLAUDE.md`; sweep the 53 citing files and the `pydantic` and `python` skills | the doc | none | docs, comments | open |
 
@@ -311,7 +311,7 @@ declaration of it, so no caller is owed.
 | `UserDTO`, `UserPreferencesDTO` | reading and writing an account | `User` through the mapper; `User` has no `to_dto` / `from_dto` at all | no caller to build; delete |
 | `PrincipleReflectionDTO` | a reflection on a principle | live: `PrinciplesService` and `principles_api.py` over `UniversalNeo4jBackend[PrincipleReflection]` | no caller to build; delete |
 | `AskesisCreateDTO`, `AskesisUpdateDTO` | creating and changing a user's Askesis settings | staged: `create_askesis` / `update_askesis` are in `PLANNED_METHODS` and do call these, through helper functions | the capability stays staged; its methods build `Askesis` and the patch from the request |
-| `AskesisDTO` | the default Askesis record | live: `get_or_create_for_user` | build `Askesis` |
+| `AskesisDTO` | the default Askesis record | `get_or_create_for_user`, which has no caller in production (measured in stage 7: only its own file's `get_user_askesis` and a protocol name it, and nothing calls `get_user_askesis`) | build `Askesis` |
 | `HabitCompletionDTO` | recording a completion | live; built and converted on the next line, twice | build `HabitCompletion` |
 | `GroupDTO` | none of its own; it was `GroupService`'s `dto_class` (it lives beside `Group` in `core/models/group/group.py`) | `Group` | goes with `dto_class`: 6a removed it as the `dto_class`, and 6b deletes it with `Group.from_dto` / `to_dto` and the converters `group_pure_to_dto` and `group_dto_to_pure` |
 | `AnalyticsSummaryDTO` | a generated analytics report | live: built in `analytics_service.py:394` and converted on the next statement by `dto_to_summary` | build `AnalyticsSummary` |
@@ -595,6 +595,33 @@ lacks):
     `offset_to_jsonable`, `jsonable_to_offset`, `parse_time_field(s)`, `ensure_list_field(s)`,
     `read_json_text`, `convert_dates_to_iso`, `convert_datetimes_to_iso`,
     `from_interaction_dto`.
+- **Added by stage 7.** What the deletion made false and stage 7 did not correct:
+  - 11 tracked Markdown files name a deleted class, module or helper:
+    `docs/architecture/ANALYTICS_ARCHITECTURE.md` (§ `AnalyticsSummaryDTO`),
+    `docs/architecture/MODEL_ARCHITECTURE.md` (the `dto_from_dict` / `enum_fields_for` line, the
+    `user/` and `askesis/` rows, the `dto_helpers.py` row), `docs/patterns/UNIFIED_INGESTION_GUIDE.md`
+    (`parse_enum_field`), `docs/patterns/DOMAIN_PATTERNS_CATALOG.md` (`domain_to_dto`),
+    `docs/patterns/three_tier_type_system.md`, `docs/roadmap/request-models-no-door-reads.md`
+    (`UserDTO`), `docs/roadmap/utc-instants-arc.md` (`dto_helpers`, three lines),
+    `docs/decisions/ADR-037-embedding-infrastructure-separation.md`,
+    `docs/migrations/EMBEDDING_INFRASTRUCTURE_ALIGNMENT_2026-02-01.md`,
+    `docs/roadmap/done/submission-sharing-arc.md` (`dto_helpers.py:110-129`, history) and
+    `.claude/skills/neo4j-cypher-patterns/PATTERNS.md`.
+  - `tests/integration/routes/test_data_flow_walkthrough_doc.py` asserts the walkthrough reaches
+    neither `core/models/task/task_dto.py` nor `core/models/dto_helpers.py`; both are deleted, so
+    the assertion holds of nothing.
+  - Module docstrings still describe tiers in files stage 7 did not edit:
+    `core/models/askesis/askesis_request.py` ("Tier 1 - External") among them; the sweep's
+    "three-tier" / "Tier 2" grep finds them.
+  - The names for `stale_names` DELETED: `UserDTO`, `UserPreferencesDTO`,
+    `PrincipleReflectionDTO`, `AskesisDTO`, `AskesisCreateDTO`, `AskesisUpdateDTO`,
+    `HabitCompletionDTO`, `AnalyticsSummaryDTO`, `SearchResultDTO`, `dto_helpers`,
+    `askesis_converters`, `search_models`, `domain_to_dto`, `dto_from_dict`, `dto_to_dict`,
+    `parse_enum_field`, `parse_date_field(s)`, `parse_datetime_fields`, `ensure_dict_field(s)`,
+    `convert_enums_to_values`, `enum_fields_for`, `dto_to_summary`, `summary_to_dto`,
+    `askesis_create_request_to_dto`, `askesis_update_request_to_dto`,
+    `create_askesis_dto_from_create_dto`, `askesis_update_changes`. (`parse_datetime_field` lives
+    on as a private function of `LifePathCoreService`'s module until stage 8.)
 
 ### Stage 1's census
 
@@ -1135,6 +1162,74 @@ Measured on `main` at `b212969f1` and on the head.
   - `EntryReport.subject_uid` is read from a read's projection and never stored (the DTO kept it
     through its own round trip).
 
+### Stage 7's census
+
+Measured on `main` at `41a3a3d00` and on the head.
+
+- **Sites.** The AST walk of [§ How to re-run the probes](#how-to-re-run-the-probes) (stage 7's
+  name set) found 71 file sections on `main` (50 production, 21 test) and none on the head. A
+  string grep over every tracked `.py` file leaves one hit: a negative assertion in
+  `tests/integration/routes/test_data_flow_walkthrough_doc.py` naming two deleted paths (stage 9).
+  The kickoff's site table matched, but for three things it did not list:
+  - `search_models.py` held only `SearchResultDTO`, so the module went whole, with its one-line
+    mention in `adapters/persistence/neo4j/query/README.md`.
+  - `enum_fields_for` had one production reader, `PrincipleReflectionDTO.from_dict`. It went;
+    `ENUM_FIELD_TYPES` stays for ingestion.
+  - `get_or_create_for_user` has no production caller (ruling 6's table said live; corrected).
+- **What each class became.**
+  - `HabitCompletionDTO`: the two writers in `HabitsCompletionService` build `HabitCompletion`
+    with the same fields; `from_dto` dropped only `metadata`, which the model does not declare.
+  - `AnalyticsSummaryDTO`: `generate_report` builds `AnalyticsSummary`. `dto_to_summary`'s title
+    fallback could not fire (`_generate_title` always answers text), and the metrics it copied
+    are built fresh for each report.
+  - `AskesisDTO`, `AskesisCreateDTO`, `AskesisUpdateDTO` and `askesis_converters.py`:
+    `Askesis.from_request` builds the model from `AskesisCreateRequest` (as `Task.from_request`
+    does), and `update_askesis` takes its patch from the request with Pydantic's own
+    `model_dump(include=…, exclude_none=True)` over the model's field names. The patch is the
+    same as before for five requests, compared against `main`'s code in a detached worktree.
+    The two creates now hand the backend the model, so the stored node carries `updated_at`
+    (before, it was absent and every read took the read's own clock), stores the four empty
+    maps as `[]` rather than null, and takes the model's UTC `created_at`. Every node reads back
+    equal. Neither create has a door: `create_askesis` is staged, `get_or_create_for_user` has
+    no caller.
+  - `PrincipleReflectionDTO`, `UserDTO`, `UserPreferencesDTO`, `SearchResultDTO`: deleted; no
+    production path built or read them.
+  - `core/models/dto_helpers.py` is deleted. Its one reader outside the tier,
+    `LifePathCoreService`'s two designation reads, keeps `parse_datetime_field` as a private
+    function of its own module (four calls), for stage 8 to take with the row read.
+- **Where each rule the tests held went.**
+  - `test_dto_driver_temporals.py` is deleted. Its DTO censuses (every temporal and dict field on
+    a DTO's parse list) die with the parse lists: the mapper reads both by the model's annotation
+    (a driver temporal held through the doors in
+    `tests/integration/routes/test_reads_convert_driver_temporals.py`, JSON text in
+    `test_mapper_refuses_unreadable_values.py`). No live read went through a DTO's parse list.
+    Its `parse_datetime_field` cases moved to the reader:
+    `tests/unit/services/test_lifepath_designation_stamps.py` reads ISO text and a driver
+    `DateTime` through `get_designation` and `designate_life_path`.
+  - `test_converters_leave_inputs_alone.py` keeps its census of every `from_dict` (13 on the head,
+    16 on `main`) and its `CurriculumContent` run; the half that named `dto_helpers`' in-place
+    parsers, and the `UserDTO` and `HabitCompletionDTO` runs, went with them.
+  - `test_enum_named_fields.py` keeps the rule over every `Entity` subclass; its two DTO halves
+    (`from_dict` reads an enum field as the member, `to_dict` writes the value) went: the mapper
+    reads and writes by annotation. Widening the walk to every class the mapper is handed was
+    measured and not done: `InvoicePure`, `Transcription` and `UserProgress` use `status` (and
+    `UserProgress` `entity_type`) for other vocabularies, and `PrincipleReflection`, the one class
+    whose DTO the rule held, declares both its fields as the registered enums.
+  - `parse_enum_field`'s cases now hold `read_enum_value`, the mapper's rule: through
+    `from_neo4j_node` in `test_mapper_refuses_unreadable_values.py`, and directly in
+    `test_search_visibility_scoping.py` § 6.
+  - The Askesis converter tests became `test_askesis_settings_requests.py`: the model from a
+    create request, the patch through `update_askesis` over a recording backend.
+  - `UserDTO.from_dict` refused a stored zone name zoneinfo does not list. No live read went
+    through it; the mapper reads `User` and `zone_for` reads such a name as no choice, with a
+    warning. That rule dies with the DTO; the Settings door's refusal stays tested.
+  - `dto_to_dict`'s case in `test_declared_types.py` and `enum_fields_for`'s two cases went with
+    their functions.
+- **Mutation controls.** Each moved test was red under a mutation of what it holds: the model
+  keeping the request's raw mode (1 of 7), the patch taking every request field (1 of 7), the
+  stamp read losing its text branch (2 of 4) and its driver branch (2 of 4), `read_enum_value`
+  losing its any-casing branch (1 of 12).
+
 ## How to re-run the probes
 
 - **Static:** from stage 1 until stage 4 deleted the last of them, the converter, the mixin's conversion methods (one since stage 2) and `ConversionOperations` took
@@ -1160,6 +1255,12 @@ Measured on `main` at `b212969f1` and on the head.
   `group_dto_to_pure` and the deleted helpers; a second section for a def or call of `from_dto` /
   `to_dto` outside the non-entity models and invoices; a third for the deleted `dto_from_dict` /
   `dto_to_dict` keywords. Exit 1 on any hit: non-empty on `main`, empty on the head.
+- **Names (stage 7):** the same walk over the nine stage-7 classes, the modules `user_dto`,
+  `reflection_dto`, `askesis_dto`, `completion_dto`, `askesis_converters`, `search_models` and
+  `dto_helpers` (as an import's module part or alias), the helpers only they read (every
+  `dto_helpers` function, the four Askesis converters and `_enum_value`, `dto_to_summary`,
+  `summary_to_dto`, `enum_fields_for`), and a def or call of `from_dto` / `to_dto` outside the
+  invoice files. Exit 1 on any hit.
 - **Live:** a pytest plugin (`-p`, on `PYTHONPATH`) that wraps the three converters,
   `dto_from_dict`, `EntityDTO.__post_init__` and `Entity._from_dto`, and records branch, calling
   line and test. It edits no source file. Over `tests/integration/` it took 35 minutes; over

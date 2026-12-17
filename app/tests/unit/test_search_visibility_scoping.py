@@ -17,12 +17,13 @@ Unit coverage for the SearchVisibility mechanism (the #512 follow-up):
    entity_types normalized back to enums (the ``use_enum_values`` 500).
 5. ``/api/search/unified`` passes the authenticated caller's uid into
    the SearchRequest.
-6. ``parse_enum_field`` case-insensitive fallback (vault-authored
-   uppercase enum values made curriculum exercises unconvertible).
+6. ``read_enum_value``'s case-insensitive fallback, the mapper's enum read
+   (vault-authored uppercase enum values made curriculum exercises unconvertible).
 """
 
 from __future__ import annotations
 
+from enum import Enum
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -37,7 +38,6 @@ from adapters.persistence.neo4j.query.cypher.crud_queries import (
     build_relationship_traversal_query,
     build_text_search_query,
 )
-from core.models.dto_helpers import parse_enum_field
 from core.models.enums import LearningLevel, SearchVisibility, SELCategory
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
@@ -48,6 +48,7 @@ from core.orchestrator.search_router import SearchRouter
 from core.services.base_service import BaseService
 from core.services.domain_config import DomainConfig
 from core.utils.result_simplified import Result
+from core.utils.type_converters import read_enum_value
 from tests.helpers.faceted_capture import CapturedQuery, run_faceted
 from tests.helpers.route_collector import route_collector
 
@@ -990,38 +991,36 @@ class TestUnifiedRouteUserScope:
 
 
 # ============================================================================
-# 6. parse_enum_field case-insensitive read boundary
+# 6. read_enum_value case-insensitive read boundary
 # ============================================================================
 
 
 class TestEnumReadBoundaryCaseFallback:
+    """An optional enum field's read: the mapper calls ``read_enum_value`` with
+    ``may_be_absent=True``."""
+
     def test_uppercase_persisted_values_parse(self) -> None:
-        data = {"learning_level": "BEGINNER", "sel_category": "RESPONSIBLE_DECISION_MAKING"}
-        parse_enum_field(data, "learning_level", LearningLevel)
-        parse_enum_field(data, "sel_category", SELCategory)
-        assert data["learning_level"] is LearningLevel.BEGINNER
-        assert data["sel_category"] is SELCategory.RESPONSIBLE_DECISION_MAKING
+        assert _read("BEGINNER", LearningLevel) is LearningLevel.BEGINNER
+        assert (
+            _read("RESPONSIBLE_DECISION_MAKING", SELCategory)
+            is SELCategory.RESPONSIBLE_DECISION_MAKING
+        )
 
     def test_genuinely_invalid_value_still_raises(self) -> None:
-        data = {"learning_level": "GALACTIC"}
         with pytest.raises(ValueError):
-            parse_enum_field(data, "learning_level", LearningLevel)
+            _read("GALACTIC", LearningLevel)
 
     def test_authored_none_marker_means_absence(self) -> None:
         """`sel_category: none` (NOUS anchor Kus, rawness principle) parses to
         None instead of killing the whole Ku search sweep with ValueError."""
-        data = {"sel_category": "none"}
-        parse_enum_field(data, "sel_category", SELCategory)
-        assert data["sel_category"] is None
+        assert _read("none", SELCategory) is None
 
     def test_enum_with_real_none_member_keeps_it(self) -> None:
         """Enums that define NONE = 'none' (Pipeline, RecurrencePattern) parse
         strictly and never hit the absence fallback."""
         from core.models.enums.scheduling_enums import RecurrencePattern
 
-        data = {"recurrence_pattern": "none"}
-        parse_enum_field(data, "recurrence_pattern", RecurrencePattern)
-        assert data["recurrence_pattern"] is RecurrencePattern.NONE
+        assert _read("none", RecurrencePattern) is RecurrencePattern.NONE
 
     def test_uppercase_none_on_real_none_member_enum_keeps_it(self) -> None:
         """Persisted 'NONE' must round-trip to the enum member, not Python
@@ -1029,11 +1028,11 @@ class TestEnumReadBoundaryCaseFallback:
         parse also fails (Kody, PR #536)."""
         from core.models.enums.scheduling_enums import RecurrencePattern
 
-        data = {"recurrence_pattern": "NONE"}
-        parse_enum_field(data, "recurrence_pattern", RecurrencePattern)
-        assert data["recurrence_pattern"] is RecurrencePattern.NONE
+        assert _read("NONE", RecurrencePattern) is RecurrencePattern.NONE
 
     def test_uppercase_none_marker_means_absence(self) -> None:
-        data = {"sel_category": "NONE"}
-        parse_enum_field(data, "sel_category", SELCategory)
-        assert data["sel_category"] is None
+        assert _read("NONE", SELCategory) is None
+
+
+def _read[E: Enum](stored: str, enum_class: type[E]) -> E | None:
+    return read_enum_value(stored, enum_class, may_be_absent=True)

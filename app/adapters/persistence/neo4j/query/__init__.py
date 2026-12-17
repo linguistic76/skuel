@@ -74,9 +74,6 @@ from core.constants import GraphDepth
 # deleted 2026-08-17); `__all__` promises the name.
 from core.models.query_types import QueryIntent
 
-# Search result DTO — canonical location is core.models.search_models
-from core.models.search_models import SearchResultDTO
-
 from ._provenance_queries import ProvenanceQueries
 
 # Confidence filtering utilities (December 2025)
@@ -155,10 +152,6 @@ __all__ = [
     "CONFIDENCE_DEFAULTS",
     "ConfidenceMode",
     "GraphDepth",  # Imported from core.constants for convenience
-    # ============================================================================
-    # SEARCH BOUNDARY MODELS
-    # ============================================================================
-    "SearchResultDTO",
     # ============================================================================
     # QUERY MODELS & STRATEGIES
     # ============================================================================

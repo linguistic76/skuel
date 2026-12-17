@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from core.models.analytics import AnalyticsSummary, AnalyticsSummaryDTO, dto_to_summary
+from core.models.analytics import AnalyticsSummary
 from core.models.enums import AnalyticsDomain
 from core.models.type_hints import UserUID
 from core.services.analytics import (
@@ -390,8 +390,7 @@ class AnalyticsService:
             analytics_domain, metrics, period_start, period_end
         )
 
-        # Build DTO
-        dto = AnalyticsSummaryDTO(
+        report = AnalyticsSummary(
             uid=UIDGenerator.generate_random_uid("report"),
             user_uid=user_uid,
             analytics_domain=analytics_domain,
@@ -403,9 +402,6 @@ class AnalyticsService:
             markdown_content=markdown_content,
             metadata={"source": "AnalyticsService"},
         )
-
-        # Convert to immutable domain model
-        report = dto_to_summary(dto)
 
         # Save to file
         self._save_report(report)

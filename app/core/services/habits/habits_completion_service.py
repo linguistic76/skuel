@@ -18,7 +18,6 @@ from typing import Any
 from core.constants import QueryLimit
 from core.events import publish_event
 from core.models.habit.completion import HabitCompletion
-from core.models.habit.completion_dto import HabitCompletionDTO
 from core.models.habit.habit import Habit
 from core.models.type_hints import FilterParams, UserUID
 from core.ports.base_protocols import BackendOperations
@@ -144,7 +143,7 @@ class HabitsCompletionService:
 
         # Create completion record
         completion_uid = habit_completion_uid(user_uid, habit_uid, completed_at)
-        completion_dto = HabitCompletionDTO(
+        completion = HabitCompletion(
             uid=completion_uid,
             habit_uid=habit_uid,
             user_uid=user_uid,
@@ -155,7 +154,6 @@ class HabitsCompletionService:
             created_at=now,
             updated_at=now,
         )
-        completion = HabitCompletion.from_dto(completion_dto)
         create_result = await self.completions_backend.create(completion)
         if create_result.is_error:
             return Result.fail(create_result)
@@ -278,20 +276,14 @@ class HabitsCompletionService:
         completion_uid = habit_completion_uid(user_uid, habit_uid, completed_at)
         now = datetime.now()
 
-        completion_dto = HabitCompletionDTO(
+        completion = HabitCompletion(
             uid=completion_uid,
             habit_uid=habit_uid,
             user_uid=user_uid,
             completed_at=completed_at,
-            quality=None,
-            duration_actual=None,
-            notes=None,
             created_at=now,
             updated_at=now,
         )
-
-        # Store completion
-        completion = HabitCompletion.from_dto(completion_dto)
         create_result = await self.completions_backend.create(completion)
         if create_result.is_error:
             return Result.fail(create_result)

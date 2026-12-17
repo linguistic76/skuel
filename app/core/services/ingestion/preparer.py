@@ -137,7 +137,7 @@ def canonicalize_template_offsets(
 def canonicalize_enum_values(entity_data: dict[str, Any]) -> None:
     """
     Canonicalize authored enum values in place — the write-door mirror of the
-    ``parse_enum_field`` read tolerances (#513, #536).
+    read tolerances of ``read_enum_value`` (#513, #536).
 
     Exact-match property filters (the faceted ``sel_category`` facet) compare
     raw strings, so only canonical member values may reach the graph. For

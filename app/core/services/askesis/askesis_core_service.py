@@ -7,16 +7,11 @@ Handles basic CRUD operations for Askesis AI assistant instances.
 
 from __future__ import annotations
 
+from dataclasses import fields
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from core.models.askesis.askesis_converters import (
-    askesis_create_request_to_dto,
-    askesis_update_changes,
-    askesis_update_request_to_dto,
-    create_askesis_dto_from_create_dto,
-)
-from core.models.askesis.askesis_dto import AskesisDTO
+from core.models.askesis.askesis import Askesis
 from core.models.type_hints import UserUID
 from core.models.update_contracts import PlannedWrite
 from core.utils.logging import get_logger
@@ -24,7 +19,6 @@ from core.utils.result_simplified import Errors, Result
 from core.utils.uid_generator import UIDGenerator
 
 if TYPE_CHECKING:
-    from core.models.askesis.askesis import Askesis
     from core.models.askesis.askesis_request import (
         AskesisCreateRequest,
         AskesisUpdateRequest,
@@ -89,15 +83,7 @@ class AskesisCoreService:
         self.logger.info(f"Creating default Askesis instance for user {user_uid}")
 
         askesis_uid = UIDGenerator.generate_random_uid("askesis")
-        dto = AskesisDTO(
-            uid=askesis_uid,
-            user_uid=user_uid,
-            name="Askesis",
-            version="1.0",
-            created_at=datetime.now(),
-        )
-
-        create_result = await self.backend.create(dto)
+        create_result = await self.backend.create(Askesis(uid=askesis_uid, user_uid=user_uid))
         if create_result.is_error:
             return Result.fail(create_result)
 
@@ -136,17 +122,13 @@ class AskesisCoreService:
                 )
             )
 
-        # Run the three-tier conversion chain: Request -> CreateDTO -> AskesisDTO.
-        # ``create_askesis_dto_from_create_dto`` generates the UID via
-        # UIDGenerator so the format matches the rest of SKUEL.
-        create_dto = askesis_create_request_to_dto(create_request, user_uid)
-        dto = create_askesis_dto_from_create_dto(create_dto)
+        askesis = Askesis.from_request(create_request, user_uid=user_uid)
 
-        result = await self.backend.create(dto)
+        result = await self.backend.create(askesis)
         if result.is_error:
             return Result.fail(result)
 
-        self.logger.info(f"Created Askesis instance {dto.uid} for user {user_uid}")
+        self.logger.info(f"Created Askesis instance {askesis.uid} for user {user_uid}")
         return Result.ok(result.value)
 
     async def get_askesis(self, askesis_uid: str) -> Result[Askesis]:
@@ -201,9 +183,11 @@ class AskesisCoreService:
         Returns:
             Result containing updated Askesis
         """
-        # A partial patch of the fields the request sets, so a concurrent write of any
-        # other field (``record_conversation``'s count) is never written back.
-        changes = askesis_update_changes(askesis_update_request_to_dto(update_request, askesis_uid))
+        # A partial patch of the Askesis fields the request sets, so a concurrent write of
+        # any other field (``record_conversation``'s count) is never written back.
+        askesis_fields = {field.name for field in fields(Askesis)}
+        changes = update_request.model_dump(include=askesis_fields, exclude_none=True)
+        changes["last_intelligence_update"] = datetime.now()
         changes["last_interaction"] = datetime.now()
 
         update_result = await self.backend.update(askesis_uid, changes)

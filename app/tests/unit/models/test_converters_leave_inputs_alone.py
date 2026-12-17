@@ -2,15 +2,13 @@
 
 A census reads the source of every ``from_dict`` in the first-party trees and
 refuses one that writes into the dictionary it is given before it holds its own
-copy on every path, so a reader that does not go through ``dto_from_dict`` is
-held too. Three such readers are also run.
+copy on every path. One such reader is also run.
 """
 
 from __future__ import annotations
 
 import ast
 import copy
-import inspect
 import json
 from datetime import datetime
 from pathlib import Path
@@ -18,35 +16,20 @@ from typing import Any
 
 import pytest
 
-from core.models import dto_helpers
-from core.models.habit.completion_dto import HabitCompletionDTO
 from core.models.ps_content.content import CurriculumContent
-from core.models.user.user_dto import UserDTO
-from tests.helpers.entity_samples import OWNER
 
 # ============================================================================
 # Every from_dict in the first-party trees
 # ============================================================================
 #
 # The census reads source, so its reach is what a function's own body shows:
-# a write into the dictionary parameter, a call that hands it to one of the
-# ``dto_helpers`` that parse in place, and a write into a value read out of it.
-# It does not follow another name bound to the dictionary or to one of its
-# values, nor a callee outside ``dto_helpers``; the readers run below are what
-# see those.
+# a write into the dictionary parameter, and a write into a value read out of
+# it. It does not follow another name bound to the dictionary or to one of its
+# values, nor into a callee; the reader run below is what sees those.
 
 _APP = Path(__file__).resolve().parents[3]
 _TREES = ("core", "adapters", "ui", "services_bootstrap")
 
-# The helpers that parse the dictionary they are handed: every function in
-# ``dto_helpers`` whose first parameter is the dictionary.
-_IN_PLACE_HELPERS = frozenset(
-    name
-    for name, helper in vars(dto_helpers).items()
-    if inspect.isfunction(helper)
-    and helper.__module__ == dto_helpers.__name__
-    and next(iter(inspect.signature(helper).parameters), None) in {"data", "changes"}
-)
 _DICT_WRITERS = frozenset(
     {"pop", "popitem", "setdefault", "update", "clear", "__setitem__", "__delitem__", "__ior__"}
 )
@@ -138,10 +121,6 @@ def _write(node: ast.AST, param: str) -> tuple[str, bool] | None:
                 return f"{param}.{func.attr}()", True
             if _is_value_held_in(func.value, param) and func.attr in _VALUE_WRITERS:
                 return f"a value held in {param} has {func.attr}() called on it", False
-        callee = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
-        handed = [*node.args, *(keyword.value for keyword in node.keywords)]
-        if callee in _IN_PLACE_HELPERS and any(_is_name(arg, param) for arg in handed):
-            return f"{callee}({param}) parses in place", True
     return None
 
 
@@ -205,11 +184,8 @@ def _flagged(body: str) -> list[str]:
     return _writes_into_its_argument(function)
 
 
-def test_the_census_reads_the_readers_and_names_the_in_place_helpers() -> None:
-    assert "parse_datetime_fields" in _IN_PLACE_HELPERS
-    assert "ensure_dict_field" in _IN_PLACE_HELPERS
-    assert "dto_from_dict" not in _IN_PLACE_HELPERS
-    assert len(_FROM_DICTS) >= 16
+def test_the_census_reads_the_readers() -> None:
+    assert len(_FROM_DICTS) >= 13
     assert _dict_parameter(_FROM_DICTS[0][1]) is not None
 
 
@@ -222,14 +198,10 @@ def test_the_census_reads_the_readers_and_names_the_in_place_helpers() -> None:
         ("data.pop('extra')", 1),
         ("data.update(extra=1)", 1),
         ("data |= {'metadata': {}}", 1),
-        ("parse_datetime_fields(data, ['created_at'])", 1),
-        ("parse_datetime_fields(field_names=['created_at'], data=data)", 1),
-        ("dto_helpers.ensure_dict_field(data, 'metadata')", 1),
         ("data['metadata']['k'] = 1", 1),
         ("data['chunks'].append(1)", 1),
         ("data.get('chunks').sort()", 1),
         ("value = data.get('k')\nitems = sorted(data['chunks'])\nreturn cls(**data)", 0),
-        ("return dto_from_dict(cls, data, enum_fields={})", 0),
     ],
 )
 def test_the_census_sees_each_kind_of_write(body: str, writes: int) -> None:
@@ -240,14 +212,14 @@ def test_the_census_sees_each_kind_of_write(body: str, writes: int) -> None:
     ("body", "writes"),
     [
         # Owned on every path: the copy is a statement of the function's body.
-        ("data = dict(data)\nparse_datetime_fields(data, ['created_at'])\ndata['k'] = 1", 0),
+        ("data = dict(data)\ndata.pop('extra')\ndata['k'] = 1", 0),
         ("data = data.copy()\ndata |= {'k': 1}", 0),
         ("data = {**data, 'k': 1}\ndata.pop('k')", 0),
         ("data = copy.deepcopy(data)\ndata['k'] = 1", 0),
         # Written before the copy.
         ("data['k'] = 1\ndata = dict(data)", 1),
         # The copy is skipped on some path to the write.
-        ("if 'preferences' in data:\n    data = dict(data)\nparse_datetime_fields(data, ['k'])", 1),
+        ("if 'preferences' in data:\n    data = dict(data)\ndata['k'] = 1", 1),
         ("for _ in range(1):\n    data = dict(data)\ndata['k'] = 1", 1),
         ("try:\n    data = dict(data)\nexcept KeyError:\n    pass\ndata['k'] = 1", 1),
         # Rebinding to something that is no copy of the parameter.
@@ -283,32 +255,6 @@ _STAMP = "2026-12-01T09:00:00"
     ("reader", "payload", "parsed_field"),
     [
         (
-            HabitCompletionDTO,
-            {
-                "uid": "completion_0123456789abcdef",
-                "habit_uid": "habit_0123456789abcdef",
-                "user_uid": OWNER,
-                "completed_at": _STAMP,
-                "created_at": _STAMP,
-                "updated_at": _STAMP,
-                "metadata": None,
-            },
-            "completed_at",
-        ),
-        (
-            UserDTO,
-            {
-                "uid": OWNER,
-                "username": "probe",
-                "email": "probe@example.com",
-                "created_at": _STAMP,
-                "metadata": None,
-                "preferences": {"timezone": "UTC"},
-                "team_uids": ["team_0123456789abcdef"],
-            },
-            "created_at",
-        ),
-        (
             CurriculumContent,
             {
                 "unit_uid": "ps.probe.step",
@@ -327,10 +273,10 @@ _STAMP = "2026-12-01T09:00:00"
             "created_at",
         ),
     ],
-    ids=["habit_completion", "user", "curriculum_content"],
+    ids=["curriculum_content"],
 )
 def test_a_reader_outside_the_class_map_leaves_the_callers_dict_as_it_was(
-    reader: Any,  # boundary: three unrelated classes that share only ``from_dict``
+    reader: Any,  # boundary: a class that reads a dict through its own ``from_dict``
     payload: dict[str, object],
     parsed_field: str,
 ) -> None:

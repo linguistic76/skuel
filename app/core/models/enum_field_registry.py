@@ -5,17 +5,13 @@ Enum Field Registry
 THE single source of truth for "which node/frontmatter fields are enum-valued,
 and which Enum canonicalizes them". SKUEL's naming discipline keeps field names
 globally consistent across entity types (``status`` is always ``EntityStatus``,
-``sel_category`` is always ``SELCategory``, ...), so one flat map serves every
-consumer:
-
-- A non-entity DTO's ``from_dict`` (``PrincipleReflectionDTO``) slices its
-  per-class map from here via ``enum_fields_for(...)``.
-- Ingestion canonicalizes authored enum values against the full registry
-  (``canonicalize_enum_values`` in ``core/services/ingestion/preparer.py``)
-  so vault authors can type ``learning_level: BEGINNER``, a documented alias
-  (``status: pending``), or the ``none`` absence marker and the graph still
-  stores the canonical member value (or drops the property); what remains
-  non-member is rejected by the ingestion validator's vocabulary gate.
+``sel_category`` is always ``SELCategory``, ...), so one flat map serves
+ingestion: it canonicalizes authored enum values against the registry
+(``canonicalize_enum_values`` in ``core/services/ingestion/preparer.py``) so
+vault authors can type ``learning_level: BEGINNER``, a documented alias
+(``status: pending``), or the ``none`` absence marker and the graph still
+stores the canonical member value (or drops the property); what remains
+non-member is rejected by the ingestion validator's vocabulary gate.
 
 Adding a NEW enum-valued field: register it here and type it as its enum on
 the model (the persistence mapper reads it by that annotation);
@@ -111,15 +107,4 @@ ENUM_FIELD_TYPES: dict[str, type[Enum]] = {
 }
 
 
-def enum_fields_for(*field_names: str) -> dict[str, type[Enum]]:
-    """
-    Slice the registry into a non-entity DTO's ``enum_fields`` map.
-
-    A KeyError here is a real bug — the field is enum-valued somewhere but was
-    never registered, which would also leave its authored casing unnormalized
-    at ingestion.
-    """
-    return {name: ENUM_FIELD_TYPES[name] for name in field_names}
-
-
-__all__ = ["ENUM_FIELD_TYPES", "enum_fields_for"]
+__all__ = ["ENUM_FIELD_TYPES"]
