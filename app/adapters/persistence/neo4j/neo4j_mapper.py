@@ -839,7 +839,8 @@ def to_neo4j_node(
     raises ``UnstorableValueError``, and a property that names no field of
     ``entity_class`` — a model of another class, whose own fields that read never reads
     — raises ``UnknownFieldError``; nothing is written. An enum value is stored as its
-    member's value. A field ``entity_class`` declares non-stored
+    member's value, and a ``date`` field as its ISO day (``YYYY-MM-DD``). A field
+    ``entity_class`` declares non-stored
     (``core/models/field_storage.py``) is left out: it is no node property.
 
     Example:
@@ -915,8 +916,10 @@ def _stored_form(
     A field the read would refuse raises ``UnstorableValueError``, logged by the door
     that answers it (a backend write, at ERROR; the vault door reports the file). An
     enum field read from a spelling the rule tolerates (``BASIC``, an
-    alias) is stored as its member's value, so a Cypher filter comparing the stored
-    value finds it; every other value is stored as serialized.
+    alias) is stored as its member's value, and a ``date`` field read from a datetime,
+    compact ISO text or driver ``Date`` is stored as its ISO day (``YYYY-MM-DD``), so
+    a Cypher filter comparing the stored value finds it; every other value is stored as
+    serialized.
     """
     for spec in _field_specs(entity_class):
         name = spec.field.name
@@ -930,6 +933,8 @@ def _stored_form(
             ) from refusal
         if isinstance(read, Enum):
             props[name] = read.value
+        elif isinstance(read, date) and not isinstance(read, datetime):
+            props[name] = read.isoformat()
     return props
 
 
