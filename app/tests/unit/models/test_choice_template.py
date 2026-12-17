@@ -1,4 +1,4 @@
-"""Tests for ChoiceTemplate domain model + DTO."""
+"""Tests for the ChoiceTemplate domain model and how the mapper stores it."""
 
 from __future__ import annotations
 
@@ -6,13 +6,13 @@ import json
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.choice.choice_option import ChoiceOption
 from core.models.enums.choice_enums import ChoiceType
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.templates import RelativeOffset
 from core.models.templates.choice_template import ChoiceTemplate
-from core.models.templates.choice_template_dto import ChoiceTemplateDTO
 
 
 class TestChoiceTemplateConstruction:
@@ -59,7 +59,7 @@ class TestChoiceTemplateConstruction:
 
 
 class TestChoiceTemplateConversion:
-    def test_dto_roundtrip_preserves_offset(self):
+    def test_mapper_roundtrip_preserves_offset(self):
         original = ChoiceTemplate(
             uid="ctpl_rt",
             title="t",
@@ -67,28 +67,31 @@ class TestChoiceTemplateConversion:
             decision_criteria=("a", "b"),
             stakeholders=("self", "team"),
         )
-        rt = ChoiceTemplate._from_dto(original.to_dto())
+        rt = from_neo4j_node(to_neo4j_node(original, ChoiceTemplate), ChoiceTemplate)
         assert rt.decision_deadline_offset == RelativeOffset(days=3)
         assert rt.decision_criteria == ("a", "b")
         assert rt.stakeholders == ("self", "team")
 
 
-class TestChoiceTemplateDTOSerialization:
-    def test_to_dict_offset_as_json(self):
-        dto = ChoiceTemplateDTO(
-            uid="ctpl_ser",
-            title="t",
-            decision_deadline_offset=RelativeOffset(days=3),
+class TestChoiceTemplateStorage:
+    def test_stored_offset_as_json(self):
+        data = to_neo4j_node(
+            ChoiceTemplate(
+                uid="ctpl_ser",
+                title="t",
+                decision_deadline_offset=RelativeOffset(days=3),
+            ),
+            ChoiceTemplate,
         )
-        data = dto.to_dict()
         assert json.loads(data["decision_deadline_offset"])["days"] == 3
 
-    def test_from_dict_offset_parses(self):
-        dto = ChoiceTemplateDTO.from_dict(
+    def test_a_stored_node_offset_parses(self):
+        read = from_neo4j_node(
             {
                 "uid": "ctpl_de",
                 "title": "t",
                 "decision_deadline_offset": json.dumps({"days": 5, "hours": 0, "minutes": 0}),
-            }
+            },
+            ChoiceTemplate,
         )
-        assert dto.decision_deadline_offset == RelativeOffset(days=5)
+        assert read.decision_deadline_offset == RelativeOffset(days=5)

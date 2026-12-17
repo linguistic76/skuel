@@ -7,8 +7,9 @@ Each conversion kind is pinned, with the three shapes a lax reader hands back wi
 word (a non-string on an enum field, a non-temporal on a date field, an unmatched item in
 an enum collection). A plain field (text, a whole number, a number, true or false) and a
 collection's items read only a value of their kind, and one of it reads exactly as stored
-(an int in a float field stays an int). The DTO path reads an enum string by
-the same rule (``read_enum_value``), so one stored value answers the same on both.
+(an int in a float field stays an int). A non-entity DTO's ``parse_enum_field`` reads
+an enum string by the same rule (``read_enum_value``), so one stored value answers the
+same on both.
 """
 
 from __future__ import annotations

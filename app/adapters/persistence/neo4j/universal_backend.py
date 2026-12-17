@@ -182,7 +182,7 @@ class UniversalNeo4jBackend[T: DomainModelProtocol](  # type: ignore[misc]  # Mi
         - **Type Safety**: Generic type parameter ensures type-safe operations
 
     Architecture:
-        - Type Parameter: T must implement DomainModelProtocol (uid, created_at, to_dto, from_dto)
+        - Type Parameter: T must implement DomainModelProtocol (uid, created_at, updated_at)
         - Query Building: Uses UnifiedQueryBuilder for all Cypher generation
         - Error Handling: All methods return Result[T] (never raise exceptions)
 

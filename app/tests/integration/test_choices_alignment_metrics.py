@@ -7,7 +7,7 @@ Real-Neo4j guard for the Choices alignment metrics.
     sum(1 for c in choices if getattr(c, "aligned_principles", None))
     sum(1 for c in choices if getattr(c, "related_goals", None))
 
-Neither name is a field on ``Choice`` or ``ChoiceDTO``, so the ``None`` default made both
+Neither name is a field on ``Choice``, so the ``None`` default made both
 sums **structurally 0 for every input** — no error, no warning. ``principle_aligned_percentage``,
 ``goal_oriented_percentage``, ``principle_alignment_score`` and the ``strategic_vs_tactical``
 band derived from them were therefore pinned at 0.0 / "tactical" for every user forever.

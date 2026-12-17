@@ -19,7 +19,6 @@ from fasthtml.common import to_xml
 from core.models.enums import EntityStatus
 from core.models.enums.principle_enums import PrincipleStrength
 from core.models.principle.principle import Principle
-from core.models.principle.principle_dto import PrincipleDTO
 from core.services.principles.principles_intelligence_service import (
     PrinciplesIntelligenceService,
 )
@@ -41,7 +40,6 @@ def test_a_principle_carries_no_second_switch() -> None:
     """``status`` is the one record of whether a principle is held: no field beside
     it can say otherwise."""
     assert "is_active" not in {f.name for f in fields(Principle)}
-    assert "is_active" not in {f.name for f in fields(PrincipleDTO)}
 
 
 @pytest.mark.parametrize(

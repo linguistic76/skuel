@@ -11,10 +11,8 @@ Models:
 """
 
 from core.models.forms.form_submission import FormSubmission
-from core.models.forms.form_submission_dto import FormSubmissionDTO
 from core.models.forms.form_submission_request import FormSubmissionCreateRequest
 from core.models.forms.form_template import FormTemplate
-from core.models.forms.form_template_dto import FormTemplateDTO
 from core.models.forms.form_template_request import (
     FormTemplateCreateRequest,
     FormTemplateUpdateRequest,
@@ -22,10 +20,8 @@ from core.models.forms.form_template_request import (
 
 __all__ = [
     "FormTemplate",
-    "FormTemplateDTO",
     "FormTemplateCreateRequest",
     "FormTemplateUpdateRequest",
     "FormSubmission",
-    "FormSubmissionDTO",
     "FormSubmissionCreateRequest",
 ]

@@ -14,7 +14,7 @@ set fields — the patch to apply at the backend seam.
 Principles have **no edge fields on the update path** (like Goals/Choices, unlike
 Tasks). They carry one request-only field that is *not* a node column and is therefore
 deliberately absent here: ``decision_criteria`` is present on the request but absent
-from both ``Principle`` and ``PrincipleDTO``, so writing it would be a junk node
+from ``Principle``, so writing it would be a junk node
 property and ``PrincipleUpdateRequest.to_intent()`` drops it.
 
 Beyond the request-settable columns, this intent also models ``status`` — set by the

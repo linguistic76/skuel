@@ -1,5 +1,5 @@
 """
-Habit domain models — Habit, HabitDTO, requests, completions.
+Habit domain models — Habit, requests, completions.
 """
 
 from .completion import HabitCompletion

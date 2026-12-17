@@ -17,7 +17,6 @@ See: /docs/decisions/ADR-054-user-entry-unified-submissions.md
 """
 
 from core.models.user_entry.user_entry import UserEntry
-from core.models.user_entry.user_entry_dto import UserEntryDTO
 from core.models.user_entry.user_entry_request import (
     UserEntryCreateRequest,
     UserEntryProcessRequest,
@@ -26,7 +25,6 @@ from core.models.user_entry.user_entry_request import (
 
 __all__ = [
     "UserEntry",
-    "UserEntryDTO",
     "UserEntryCreateRequest",
     "UserEntryProcessRequest",
     "UserEntryUpdateRequest",

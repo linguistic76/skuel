@@ -4,10 +4,21 @@ import json
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import (
+    UnreadableStoredValueError,
+    from_neo4j_node,
+    to_neo4j_node,
+)
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.forms.form_submission import FormSubmission
-from core.models.forms.form_submission_dto import FormSubmissionDTO
+
+_STORED = {
+    "uid": "fs_stored",
+    "title": "Test",
+    "user_uid": "user_1",
+    "entity_type": "form_submission",
+}
 
 
 class TestFormSubmissionConstruction:
@@ -63,8 +74,10 @@ class TestFormSubmissionConstruction:
         assert fs.has_data() is False
 
 
-class TestFormSubmissionConversion:
-    def test_to_dto(self):
+class TestFormSubmissionStorage:
+    """The mapper stores a submission and reads it back."""
+
+    def test_a_submission_round_trips_through_the_mapper(self):
         fs = FormSubmission(
             uid="fs_conv",
             title="Test",
@@ -72,125 +85,39 @@ class TestFormSubmissionConversion:
             form_template_uid="ft_1",
             form_data={"q1": "answer"},
             processed_content="q1: answer",
+            template_schema_hash="a" * 64,
         )
-        dto = fs.to_dto()
-        assert isinstance(dto, FormSubmissionDTO)
-        assert dto.uid == "fs_conv"
-        assert dto.user_uid == "user_1"
-        assert dto.form_template_uid == "ft_1"
-        assert dto.form_data == {"q1": "answer"}
-        assert dto.processed_content == "q1: answer"
+        stored = to_neo4j_node(fs, FormSubmission)
+        assert json.loads(stored["form_data"]) == {"q1": "answer"}
+        assert stored["template_schema_hash"] == "a" * 64
 
-    def test_from_dto(self):
-        dto = FormSubmissionDTO(
-            uid="fs_from_dto",
-            title="From DTO",
-            user_uid="user_2",
-            form_template_uid="ft_2",
-            form_data={"q1": "val"},
-        )
-        fs = FormSubmission._from_dto(dto)
-        assert fs.uid == "fs_from_dto"
-        assert fs.entity_type == EntityType.FORM_SUBMISSION
-        assert fs.user_uid == "user_2"
-        assert fs.form_template_uid == "ft_2"
+        restored = from_neo4j_node(stored, FormSubmission)
+        assert restored.entity_type is EntityType.FORM_SUBMISSION
+        assert restored.user_uid == "user_1"
+        assert restored.form_template_uid == "ft_1"
+        assert restored.form_data == {"q1": "answer"}
+        assert restored.processed_content == "q1: answer"
+        assert restored.template_schema_hash == "a" * 64
 
+    def test_stored_json_text_reads_as_a_dict(self):
+        stored = {**_STORED, "form_data": json.dumps({"q1": "answer"})}
+        assert from_neo4j_node(stored, FormSubmission).form_data == {"q1": "answer"}
 
-class TestFormSubmissionDTOSerialization:
-    def test_to_dict(self):
-        dto = FormSubmissionDTO(
-            uid="fs_ser",
-            title="Test",
-            user_uid="user_1",
-            form_data={"q1": "answer"},
-        )
-        d = dto.to_dict()
-        assert d["uid"] == "fs_ser"
-        assert d["user_uid"] == "user_1"
-        # form_data should be JSON string for Neo4j
-        assert isinstance(d["form_data"], str)
-        parsed = json.loads(d["form_data"])
-        assert parsed["q1"] == "answer"
-
-    def test_from_dict_json_string(self):
-        data = {
-            "uid": "fs_deser",
-            "title": "Test",
-            "user_uid": "user_1",
-            "form_data": json.dumps({"q1": "answer"}),
-            "form_template_uid": "ft_1",
-        }
-        dto = FormSubmissionDTO.from_dict(data)
-        assert dto.uid == "fs_deser"
-        assert isinstance(dto.form_data, dict)
-        assert dto.form_data["q1"] == "answer"
-
-    def test_from_dict_preserves_none_form_data(self):
-        for data in (
-            {"uid": "fs_none", "title": "Test", "user_uid": "user_1", "form_data": None},
-            {"uid": "fs_absent", "title": "Test", "user_uid": "user_1"},
-        ):
-            dto = FormSubmissionDTO.from_dict(data)
-            assert dto.form_data is None
-            model = FormSubmission.from_dto(dto)
-            assert model.form_data is None
-
-    def test_to_dict_and_from_dict_preserve_empty_dict_form_data(self):
-        dto = FormSubmissionDTO(
-            uid="fs_empty_dict",
-            title="Test",
-            user_uid="user_1",
-            form_data={},
-        )
-        d = dto.to_dict()
-        assert d["form_data"] == "{}"
-        restored = FormSubmissionDTO.from_dict(d)
-        assert restored.form_data == {}
-        assert FormSubmission.from_dto(restored).form_data == {}
+    def test_a_null_or_absent_form_data_reads_as_none(self):
+        assert from_neo4j_node({**_STORED, "form_data": None}, FormSubmission).form_data is None
+        assert from_neo4j_node(_STORED, FormSubmission).form_data is None
 
     @pytest.mark.parametrize(
         "bad_form_data",
         [json.dumps("answer"), json.dumps(["a"]), json.dumps(42), 123],
     )
-    def test_from_dict_rejects_non_object_form_data(self, bad_form_data):
-        data = {
-            "uid": "fs_bad",
-            "title": "Test",
-            "user_uid": "user_1",
-            "form_data": bad_form_data,
-        }
-        with pytest.raises(ValueError, match="form_data"):
-            FormSubmissionDTO.from_dict(data)
-
-
-class TestFormSubmissionSchemaHash:
-    def test_schema_hash_roundtrip(self):
-        """template_schema_hash survives to_dto() / _from_dto() round-trip."""
-        fs = FormSubmission(
-            uid="fs_hash",
-            title="Test",
-            user_uid="user_1",
-            form_template_uid="ft_1",
-            form_data={"q1": "answer"},
-            template_schema_hash="a" * 64,
-        )
-        dto = fs.to_dto()
-        assert dto.template_schema_hash == "a" * 64
-        restored = FormSubmission._from_dto(dto)
-        assert restored.template_schema_hash == "a" * 64
+    def test_a_stored_form_data_that_is_no_object_is_refused(self, bad_form_data):
+        with pytest.raises(UnreadableStoredValueError, match="form_data"):
+            from_neo4j_node({**_STORED, "form_data": bad_form_data}, FormSubmission)
 
     def test_schema_hash_default_none(self):
         fs = FormSubmission(uid="fs_no_hash", title="Test", user_uid="user_1")
         assert fs.template_schema_hash is None
-
-    def test_schema_hash_in_dto_to_dict(self):
-        dto = FormSubmissionDTO(
-            uid="fs_dict",
-            title="Test",
-            template_schema_hash="b" * 64,
-        )
-        d = dto.to_dict()
-        assert d["template_schema_hash"] == "b" * 64
 
 
 class TestFormSubmissionEntityType:

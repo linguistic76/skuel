@@ -87,8 +87,8 @@ RENAMED: dict[str, str] = {
     "EntityType.JOURNAL_REPORT": "EntityType.USER_ENTRY",
     "JournalSubmission": "UserEntry (pipeline=transcribe_and_structure)",
     "JournalReport": "UserEntry (TRANSFORMS output)",
-    "JournalSubmissionDTO": "UserEntryDTO",
-    "JournalReportDTO": "UserEntryDTO",
+    "JournalSubmissionDTO": "deleted — the model is UserEntry; entities have no DTO (ADR-092)",
+    "JournalReportDTO": "deleted — the model is UserEntry; entities have no DTO (ADR-092)",
     # Class renames (Feb–Mar 2026)
     "AiFeedback": "ActivityReport",
     "KuTaskCreateRequest": "TaskCreateRequest",
@@ -141,7 +141,7 @@ RENAMED: dict[str, str] = {
     "class Feedback(": "class EntryReport(",
     # Old import paths (post ku/ monolith dissolution, Feb 2026)
     "from core.models.ku.ku_enums import": "from core.models.enums.entity_enums import (or domain-specific enums file)",
-    "from core.models.ku import": "from core.models.ku.ku import Ku / from core.models.ku.ku_dto import KuDTO (package __init__ does not re-export)",
+    "from core.models.ku import": "from core.models.ku.ku import Ku (package __init__ does not re-export)",
     # Old report domain imports (Reports→Submissions, Feb 2026)
     "from core.services.reports": "from core.services.report or core.services.user_entry",
     "from core.models.reports": "from core.models.report or core.models.user_entry",

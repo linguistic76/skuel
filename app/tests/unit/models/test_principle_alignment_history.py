@@ -1,14 +1,36 @@
-"""``AlignmentAssessment`` carries its kind and round-trips through the stored record."""
+"""``AlignmentAssessment`` carries its kind and round-trips through the stored record.
+
+A principle's ``alignment_history`` is stored as the JSON text of its records; the
+persistence mapper reads each one back as the ``AlignmentAssessment`` it was.
+"""
 
 from __future__ import annotations
 
+import json
 from datetime import date
+from typing import Any
 
 import pytest
 
-from core.models.declared_types import read_as
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.models.enums.principle_enums import AlignmentLevel
+from core.models.principle.principle import Principle
 from core.models.principle.principle_types import AlignmentAssessment
+from tests.helpers.entity_samples import OWNER
+
+
+def _read_back(
+    *records: dict[str, Any],
+) -> tuple[AlignmentAssessment, ...]:  # boundary: stored records
+    """A principle node holding ``records`` as its history, read by the mapper."""
+    stored = {
+        "uid": "principle.probe",
+        "title": "Probe",
+        "user_uid": OWNER,
+        "entity_type": "principle",
+        "alignment_history": json.dumps(list(records)),
+    }
+    return from_neo4j_node(stored, Principle).alignment_history
 
 
 @pytest.mark.parametrize("kind", ["assessment", "reflection", "seeded"])
@@ -28,7 +50,7 @@ def test_every_kind_and_level_round_trips_through_the_stored_record(
     record = entry.to_record()
     assert record["kind"] == kind
     assert record["alignment_level"] == level.value
-    assert read_as(record, AlignmentAssessment) == entry
+    assert _read_back(record) == (entry,)
 
 
 def test_record_round_trips_with_its_kind() -> None:
@@ -46,7 +68,7 @@ def test_record_round_trips_with_its_kind() -> None:
         "reflection": None,
         "kind": "reflection",
     }
-    assert read_as(record, AlignmentAssessment) == reflection
+    assert _read_back(record) == (reflection,)
 
 
 def test_a_stored_record_without_a_kind_reads_as_an_assessment() -> None:
@@ -56,6 +78,6 @@ def test_a_stored_record_without_a_kind_reads_as_an_assessment() -> None:
         "evidence": "Self-rated",
         "reflection": "Getting there",
     }
-    entry = read_as(stored, AlignmentAssessment)
+    (entry,) = _read_back(stored)
     assert entry.kind == "assessment"
     assert entry.alignment_level is AlignmentLevel.PARTIAL

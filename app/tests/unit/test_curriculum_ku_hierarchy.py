@@ -9,21 +9,20 @@ Tests for the Curriculum base class and leaf class hierarchy. Verifies:
 3. PathStep and LearningPath inherit from Curriculum (not Entity)
 4. Substance methods work with real data (not stubs)
 5. Learning methods (complexity, SEL, level) work correctly
-6. DTO round-trip for Curriculum subclasses
+6. An unauthored complexity or level is stored and read back as none
 """
 
 from datetime import datetime, timedelta
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.curriculum import Curriculum
 from core.models.entity import Entity
 from core.models.enums import Domain, KuComplexity, LearningLevel, SELCategory
 from core.models.enums.entity_enums import EntityType
 from core.models.pathways.learning_path import LearningPath
-from core.models.pathways.learning_path_dto import LearningPathDTO
 from core.models.pathways.path_step import PathStep
-from core.models.pathways.path_step_dto import PathStepDTO
 
 # =========================================================================
 # Curriculum creation and field defaults
@@ -201,25 +200,19 @@ class TestCurriculumKuLearningMethods:
         assert cu.is_basic() is False
         assert cu.requires_prerequisites() is False
 
-    def test_unauthored_complexity_survives_the_dto_round_trip(self):
-        """A DTO with no complexity builds a model with none, and back."""
-        dto = PathStepDTO(uid="ps.test.n", title="N", entity_type=EntityType.PATH_STEP)
-        assert dto.complexity is None
-        step = Entity.from_dto(dto)
-        assert isinstance(step, PathStep)
+    def test_unauthored_complexity_survives_the_mapper_round_trip(self):
+        """A node with no complexity reads as a model with none, and is stored back so."""
+        step = from_neo4j_node({"uid": "ps.test.n", "title": "N"}, PathStep)
         assert step.complexity is None
-        assert step.to_dto().complexity is None
-        assert PathStepDTO.from_dict({"uid": "ps.test.n", "title": "N"}).complexity is None
+        assert from_neo4j_node(to_neo4j_node(step, PathStep), PathStep).complexity is None
 
-    def test_unauthored_level_survives_the_dto_round_trip(self):
-        """A DTO with no learning level builds a model with none, and back."""
-        dto = LearningPathDTO(uid="lp.test.n", title="N", entity_type=EntityType.LEARNING_PATH)
-        assert dto.learning_level is None
-        path = Entity.from_dto(dto)
-        assert isinstance(path, LearningPath)
+    def test_unauthored_level_survives_the_mapper_round_trip(self):
+        """A node with no learning level reads as a model with none, and is stored back so."""
+        path = from_neo4j_node({"uid": "lp.test.n", "title": "N"}, LearningPath)
         assert path.learning_level is None
-        assert path.to_dto().learning_level is None
-        assert PathStepDTO.from_dict({"uid": "ps.test.n", "title": "N"}).learning_level is None
+        stored = to_neo4j_node(path, LearningPath)
+        assert from_neo4j_node(stored, LearningPath).learning_level is None
+        assert from_neo4j_node({"uid": "ps.test.n", "title": "N"}, PathStep).learning_level is None
 
     def test_requires_prerequisites(self):
         """Advanced TECH knowledge requires prerequisites."""
@@ -412,62 +405,3 @@ class TestCurriculumKuSEL:
         ctx = cu.get_sel_context()
         assert ctx["sel_category"] is None
         assert ctx["sel_category_icon"] == ""
-
-
-# =========================================================================
-# DTO round-trip for Curriculum subclasses
-# =========================================================================
-
-
-class TestCurriculumKuSubclassDTORoundTrip:
-    """Test DTO round-trip for PathStep and LearningPath."""
-
-    def test_path_step_dto_round_trip(self):
-        """PathStep DTO round-trip preserves curriculum + step fields."""
-        dto = PathStepDTO(
-            uid="ls_test_abc",
-            title="Learn Python Basics",
-            entity_type=EntityType.PATH_STEP,
-            complexity="advanced",
-            learning_level=LearningLevel.INTERMEDIATE,
-            difficulty_rating=0.7,
-            times_applied_in_tasks=3,
-            semantic_links=["ku_python"],
-        )
-        ku = Entity.from_dto(dto)
-        assert isinstance(ku, PathStep)
-        assert isinstance(ku, Curriculum)
-        assert ku.complexity == KuComplexity.ADVANCED
-        assert ku.learning_level == LearningLevel.INTERMEDIATE
-        assert ku.difficulty_rating == 0.7
-        assert ku.times_applied_in_tasks == 3
-        assert ku.semantic_links == ("ku_python",)
-
-        # Round-trip back
-        dto2 = ku.to_dto()
-        assert dto2.complexity == "advanced"
-        assert dto2.times_applied_in_tasks == 3
-        assert dto2.semantic_links == ["ku_python"]
-
-    def test_learning_path_dto_round_trip(self):
-        """LearningPath DTO round-trip preserves curriculum + path fields."""
-        dto = LearningPathDTO(
-            uid="lp_test_abc",
-            title="Python Learning Path",
-            entity_type=EntityType.LEARNING_PATH,
-            complexity="basic",
-            estimated_time_minutes=120,
-            quality_score=0.85,
-        )
-        ku = Entity.from_dto(dto)
-        assert isinstance(ku, LearningPath)
-        assert isinstance(ku, Curriculum)
-        assert ku.complexity == KuComplexity.BASIC
-        assert ku.estimated_time_minutes == 120
-        assert ku.quality_score == 0.85
-
-        # Round-trip back
-        dto2 = ku.to_dto()
-        assert dto2.complexity == "basic"
-        assert dto2.estimated_time_minutes == 120
-        assert dto2.quality_score == 0.85

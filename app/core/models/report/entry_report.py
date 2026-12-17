@@ -36,11 +36,6 @@ See: /docs/decisions/ADR-040-teacher-exercise-workflow.md
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.report.entry_report_dto import EntryReportDTO
 
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import AssessmentOutcome
@@ -94,21 +89,8 @@ class EntryReport(UserOwnedEntity, entity_type=EntityType.ENTRY_REPORT):
     author_uid: str | None = None
 
     # =========================================================================
-    # CONVERSION
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | EntryReportDTO) -> EntryReport:
-        """Create EntryReport from an EntityDTO or EntryReportDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> EntryReportDTO:
-        """Convert to EntryReportDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.report.entry_report_dto import EntryReportDTO
-
-        return domain_to_dto(self, EntryReportDTO)
 
     def __str__(self) -> str:
         return f"EntryReport(uid={self.uid}, title='{self.title}', subject={self.subject_uid})"

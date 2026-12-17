@@ -976,7 +976,7 @@ def test_model_field_index_reads_class_header_entity_type_bindings(live_codebase
     index = detect_bloat.ModelFieldIndex(live_codebase).build()
     habit_fields = index.fields("HABIT")
     assert habit_fields is not None
-    # success_rate exists on Habit (frozen Entity) and not on HabitDTO.
+    # success_rate exists on Habit (a frozen Entity).
     assert "success_rate" in habit_fields
     task_fields = index.fields("TASK")
     assert task_fields is not None

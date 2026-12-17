@@ -1,4 +1,4 @@
-"""Tests for HabitTemplate domain model + DTO."""
+"""Tests for the HabitTemplate domain model and how the mapper stores it."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ import json
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.habit_enums import HabitCategory, HabitDifficulty, HabitPolarity
 from core.models.enums.metadata_enums import Visibility
 from core.models.templates import RelativeOffset
 from core.models.templates.habit_template import HabitTemplate
-from core.models.templates.habit_template_dto import HabitTemplateDTO
 
 
 class TestHabitTemplateConstruction:
@@ -59,7 +59,7 @@ class TestHabitTemplateConstruction:
 
 
 class TestHabitTemplateConversion:
-    def test_dto_roundtrip(self):
+    def test_mapper_roundtrip(self):
         original = HabitTemplate(
             uid="htpl_rt",
             title="t",
@@ -68,30 +68,33 @@ class TestHabitTemplateConversion:
             target_days_per_week=5,
             reminder_days=("mon", "wed", "fri"),
         )
-        rt = HabitTemplate._from_dto(original.to_dto())
+        rt = from_neo4j_node(to_neo4j_node(original, HabitTemplate), HabitTemplate)
         assert rt.polarity == HabitPolarity.BUILD
         assert rt.recurrence_end_offset == RelativeOffset(days=30)
         assert rt.target_days_per_week == 5
         assert rt.reminder_days == ("mon", "wed", "fri")
 
 
-class TestHabitTemplateDTOSerialization:
-    def test_to_dict_offset_as_json(self):
-        dto = HabitTemplateDTO(
-            uid="htpl_ser",
-            title="t",
-            recurrence_end_offset=RelativeOffset(days=14),
+class TestHabitTemplateStorage:
+    def test_stored_offset_as_json(self):
+        data = to_neo4j_node(
+            HabitTemplate(
+                uid="htpl_ser",
+                title="t",
+                recurrence_end_offset=RelativeOffset(days=14),
+            ),
+            HabitTemplate,
         )
-        data = dto.to_dict()
         assert isinstance(data["recurrence_end_offset"], str)
         assert json.loads(data["recurrence_end_offset"])["days"] == 14
 
-    def test_from_dict_offset_parses(self):
-        dto = HabitTemplateDTO.from_dict(
+    def test_a_stored_node_offset_parses(self):
+        read = from_neo4j_node(
             {
                 "uid": "htpl_de",
                 "title": "t",
                 "recurrence_end_offset": json.dumps({"days": 7, "hours": 0, "minutes": 0}),
-            }
+            },
+            HabitTemplate,
         )
-        assert dto.recurrence_end_offset == RelativeOffset(days=7)
+        assert read.recurrence_end_offset == RelativeOffset(days=7)

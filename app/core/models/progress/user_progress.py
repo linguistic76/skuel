@@ -99,17 +99,6 @@ class UserProgress:
     def updated_at(self) -> datetime:
         return self.tracked_at
 
-    @classmethod
-    def from_dto(cls, dto: dict[str, Any]) -> UserProgress:
-        """Create UserProgress from dict payload — no dedicated DTO."""
-        return cls(**dto)
-
-    def to_dto(self) -> dict[str, Any]:
-        """Convert UserProgress to dict payload — no dedicated DTO."""
-        from dataclasses import asdict
-
-        return asdict(self)
-
     @property
     def is_completed(self) -> bool:
         """Check if progress is completed."""

@@ -2,7 +2,7 @@
 
 Covers the mechanism shipped ahead of the data (there is no authored
 `nous_subtopic` content yet — every faucet is fail-soft empty):
-- Ku model/DTO round-trip: frontmatter list → tuple, survives DTO → model → DTO
+- Ku model and mapper round-trip: a stored list → tuple on the model → a stored list
 - SearchRequest: the `nous_subtopic` facet lands in property filters (which feed
   chunk `parent_filters`, so scoped RAG retrieval honors it for free)
 - from_form_params parses + empty-normalizes it
@@ -19,9 +19,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fasthtml.common import to_xml
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.enums.entity_enums import EntityType
 from core.models.ku.ku import Ku
-from core.models.ku.ku_dto import KuDTO
 from core.models.search_request import SearchRequest
 from core.orchestrator.search_router import SearchRouter
 from core.utils.result_simplified import Result
@@ -44,18 +44,14 @@ class TestKuNousSubtopicField:
 
         assert ku.nous_subtopic == ()
 
-    def test_dto_round_trip_carries_nous_subtopic(self) -> None:
-        # frontmatter/db dict → DTO → model → DTO
-        dto = KuDTO.from_dict(
-            {"uid": "ku_test_3", "title": "Body", "nous_subtopic": ["nervous-system"]}
+    def test_mapper_round_trip_carries_nous_subtopic(self) -> None:
+        # stored list → tuple on the model → stored list
+        ku = from_neo4j_node(
+            {"uid": "ku_test_3", "title": "Body", "nous_subtopic": ["nervous-system"]}, Ku
         )
-        assert dto.nous_subtopic == ["nervous-system"]
-
-        ku = Ku.from_dto(dto)
         assert ku.nous_subtopic == ("nervous-system",)
 
-        back = ku.to_dto()
-        assert back.nous_subtopic == ["nervous-system"]
+        assert to_neo4j_node(ku, Ku)["nous_subtopic"] == ["nervous-system"]
 
 
 class TestSearchRequestNousSubtopicFacet:

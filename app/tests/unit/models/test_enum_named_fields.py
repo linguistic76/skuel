@@ -3,8 +3,8 @@
 Three promises, held for every class at once:
 
 - A field whose name ``ENUM_FIELD_TYPES`` registers is annotated with the registry's
-  enum on every ``Entity`` and ``EntityDTO`` subclass and on every DTO that converts
-  through its own ``from_dict``.
+  enum on every ``Entity`` subclass and on every DTO that converts through its own
+  ``from_dict``.
 - A DTO's ``from_dict`` turns a stored member value into the member for every field
   its annotation types as an enum. A field left out of a DTO's hand-written conversion
   list would hold the raw ``str`` under an enum annotation.
@@ -33,7 +33,6 @@ import pytest
 
 import core.models
 from core.models.entity import Entity
-from core.models.entity_dto import EntityDTO
 from core.models.enum_field_registry import ENUM_FIELD_TYPES
 
 
@@ -89,9 +88,7 @@ def _dto_classes() -> list[type]:
 
 def _annotated_classes() -> list[type]:
     _import_every_model_module()
-    classes = (
-        _first_party_subclasses(Entity) | _first_party_subclasses(EntityDTO) | set(_dto_classes())
-    )
+    classes = _first_party_subclasses(Entity) | set(_dto_classes())
     return sorted(classes, key=_class_id)
 
 
@@ -186,8 +183,8 @@ class TestTheWalkReachesEveryClass:
             "Curriculum",
             "UserOwnedEntity",
             "EventTemplate",
-            "KuDTO",
-            "TaskDTO",
+            "Ku",
+            "Task",
             "PrincipleReflectionDTO",
         } <= names
 

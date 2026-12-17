@@ -14,14 +14,10 @@ See: /docs/user-guides/form-submissions.md
 """
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from core.models.enums.entity_enums import EntityType
 from core.models.user_owned_entity import UserOwnedEntity
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.forms.form_submission_dto import FormSubmissionDTO
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -50,22 +46,6 @@ class FormSubmission(UserOwnedEntity, entity_type=EntityType.FORM_SUBMISSION):
     def has_data(self) -> bool:
         """Check if this submission has form data."""
         return self.form_data is not None and len(self.form_data) > 0
-
-    # =========================================================================
-    # CONVERSION
-    # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | FormSubmissionDTO) -> FormSubmission:
-        """Create FormSubmission from an EntityDTO or FormSubmissionDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> FormSubmissionDTO:
-        """Convert to FormSubmissionDTO."""
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.forms.form_submission_dto import FormSubmissionDTO
-
-        return domain_to_dto(self, FormSubmissionDTO)
 
     # =========================================================================
     # DISPLAY

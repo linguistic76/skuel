@@ -5,7 +5,7 @@ Entity Type Aliases and Class Dispatch Map
 Type aliases and the EntityType→class map for all 25 entity types.
 
 For construction: Use the specific subclass (Task, Ku, Goal, etc.)
-For dispatched deserialization: Use Entity.from_dto(dto)
+For reading a node of a type known only at run time: ENTITY_TYPE_CLASS_MAP[entity_type]
 For type annotations: Use Entity (base type for all domain models)
 For domain-specific annotations: Use ActivityEntity, CurriculumEntity, ReportEntity
 
@@ -64,8 +64,8 @@ ReportEntity = ActivityReport | EntryReport
 # =============================================================================
 # TYPE CLASS MAP — derived from Entity.__init_subclass__ registrations
 #
-# Maps EntityType to domain-specific subclass. Used by Entity.from_dto() dispatcher
-# and cross-domain deserialization.
+# Maps EntityType to domain-specific subclass. Used by a read that learns a
+# node's type at run time (the sharing backend) and by the per-type checks.
 # =============================================================================
 ENTITY_TYPE_CLASS_MAP: Mapping[EntityType, type[Entity]] = Entity.registered_types()
 

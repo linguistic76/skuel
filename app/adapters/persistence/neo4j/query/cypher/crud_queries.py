@@ -40,9 +40,9 @@ def _is_sequence_field(entity_class: type, field_name: str) -> bool:
     """
     True when the model annotates ``field_name`` as list or tuple.
 
-    Frozen domain models use ``tuple[str, ...]`` (e.g. ``tags``, ``nous``),
-    DTOs use ``list[str]`` — both are array properties in Neo4j, so operators
-    that branch on shape (``contains``, ``has``) must treat them alike.
+    A model annotates a sequence as ``tuple[str, ...]`` (e.g. ``tags``, ``nous``)
+    or ``list[str]`` — both are array properties in Neo4j, so operators that
+    branch on shape (``contains``, ``has``) must treat them alike.
     """
     try:
         type_hints = get_type_hints(entity_class)

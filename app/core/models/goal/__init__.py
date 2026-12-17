@@ -1,5 +1,5 @@
 """
-Goal domain models — Goal, GoalDTO, Milestone, requests.
+Goal domain models — Goal, Milestone, requests.
 """
 
 from .goal_request import (

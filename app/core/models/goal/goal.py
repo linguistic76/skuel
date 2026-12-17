@@ -22,21 +22,16 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any
-
-from core.utils.timestamp_helpers import today_in
-from core.utils.zone_context import current_zone
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.goal.goal_dto import GoalDTO
+from typing import Any
 
 from core.models.enums.activity_enums import EngagementState
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.goal_enums import GoalTimeframe, GoalType, MeasurementType
 from core.models.goal.milestone import Milestone
 from core.models.user_owned_entity import UserOwnedEntity
+from core.utils.timestamp_helpers import today_in
 from core.utils.type_converters import finite_float
+from core.utils.zone_context import current_zone
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -91,7 +86,7 @@ class Goal(UserOwnedEntity, entity_type=EntityType.GOAL):
     # Dual-track perception-gap check-ins (ADR-030). Append-only log of
     # self-rated-vs-measured progress snapshots, written by the dual-track
     # store_callback. tuple[dict] (not a typed record) round-trips through
-    # neo4j_mapper as a JSON property with no _from_dto rehydration — same
+    # neo4j_mapper as a JSON property read back as plain dicts — same
     # shape as progress_history above. See: core/models/shared/dual_track.py.
     dual_track_checkins: tuple[dict, ...] = ()
 
@@ -307,21 +302,8 @@ class Goal(UserOwnedEntity, entity_type=EntityType.GOAL):
         return self.domain.value if self.domain else None
 
     # =========================================================================
-    # CONVERSION (generic — uses Entity._from_dto / to_dto)
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | GoalDTO) -> Goal:
-        """Create Goal from an EntityDTO or GoalDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> GoalDTO:
-        """Convert Goal to domain-specific GoalDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.goal.goal_dto import GoalDTO
-
-        return domain_to_dto(self, GoalDTO)
 
     def __str__(self) -> str:
         return f"Goal(uid={self.uid}, title='{self.title}', target={self.target_date})"

@@ -1,4 +1,4 @@
-"""Tests for GoalTemplate domain model + DTO."""
+"""Tests for the GoalTemplate domain model and how the mapper stores it."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ import json
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.goal_enums import GoalTimeframe, GoalType, MeasurementType
 from core.models.enums.metadata_enums import Visibility
 from core.models.templates import RelativeOffset
 from core.models.templates.goal_template import GoalTemplate
-from core.models.templates.goal_template_dto import GoalTemplateDTO
 
 
 class TestGoalTemplateConstruction:
@@ -69,7 +69,7 @@ class TestGoalTemplateConstruction:
 
 
 class TestGoalTemplateConversion:
-    def test_dto_roundtrip(self):
+    def test_mapper_roundtrip(self):
         original = GoalTemplate(
             uid="gtpl_rt",
             title="t",
@@ -79,7 +79,7 @@ class TestGoalTemplateConversion:
             potential_obstacles=("a", "b"),
             strategies=("x",),
         )
-        rt = GoalTemplate._from_dto(original.to_dto())
+        rt = from_neo4j_node(to_neo4j_node(original, GoalTemplate), GoalTemplate)
         assert rt.target_value == 100.0
         assert rt.start_offset == original.start_offset
         assert rt.target_offset == original.target_offset
@@ -87,26 +87,29 @@ class TestGoalTemplateConversion:
         assert rt.strategies == ("x",)
 
 
-class TestGoalTemplateDTOSerialization:
-    def test_to_dict_serializes_offsets_as_json(self):
-        dto = GoalTemplateDTO(
-            uid="gtpl_ser",
-            title="t",
-            target_offset=RelativeOffset(days=30),
+class TestGoalTemplateStorage:
+    def test_stored_serializes_offsets_as_json(self):
+        data = to_neo4j_node(
+            GoalTemplate(
+                uid="gtpl_ser",
+                title="t",
+                target_offset=RelativeOffset(days=30),
+            ),
+            GoalTemplate,
         )
-        data = dto.to_dict()
         assert data["start_offset"] is None
         assert isinstance(data["target_offset"], str)
         assert json.loads(data["target_offset"])["days"] == 30
 
-    def test_from_dict_parses_offsets(self):
-        dto = GoalTemplateDTO.from_dict(
+    def test_a_stored_node_parses_offsets(self):
+        read = from_neo4j_node(
             {
                 "uid": "gtpl_de",
                 "title": "t",
                 "start_offset": json.dumps({"days": 0, "hours": 0, "minutes": 0}),
                 "target_offset": json.dumps({"days": 60, "hours": 0, "minutes": 0}),
-            }
+            },
+            GoalTemplate,
         )
-        assert dto.start_offset == RelativeOffset(days=0)
-        assert dto.target_offset == RelativeOffset(days=60)
+        assert read.start_offset == RelativeOffset(days=0)
+        assert read.target_offset == RelativeOffset(days=60)

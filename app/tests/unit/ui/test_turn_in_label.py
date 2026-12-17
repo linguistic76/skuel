@@ -11,10 +11,10 @@ from datetime import datetime
 from fastcore.xml import to_xml
 
 from adapters.inbound.user_entry_ui import _to_history_dict
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.pipeline import Pipeline
 from core.models.user_entry.user_entry import UserEntry
-from core.models.user_entry.user_entry_dto import UserEntryDTO
 from ui.learning_loop.report import render_submission_history_row
 from ui.learning_loop.turn_in_label import TurnInBadge, TurnInNote, turn_in_label
 from ui.teaching.cards import render_queue_item
@@ -41,8 +41,8 @@ def test_note_and_badge_carry_the_label():
     assert "The Gentle Return · v3" in to_xml(TurnInBadge("The Gentle Return", 3))
 
 
-def test_the_snapshot_version_rides_the_dto_onto_the_model():
-    dto = UserEntryDTO.from_dict(
+def test_the_snapshot_version_is_stored_and_read_back():
+    entry = from_neo4j_node(
         {
             "uid": "ue_1",
             "title": "My own words",
@@ -52,11 +52,11 @@ def test_the_snapshot_version_rides_the_dto_onto_the_model():
             "turn_in_exercise_uid": "ex.root",
             "turn_in_exercise_title": "The Gentle Return",
             "turn_in_revision": 3,
-        }
+        },
+        UserEntry,
     )
-    entry = UserEntry.from_dto(dto)
     assert entry.turn_in_revision == 3
-    assert entry.to_dto().turn_in_revision == 3
+    assert to_neo4j_node(entry, UserEntry)["turn_in_revision"] == 3
 
 
 def _entry() -> UserEntry:

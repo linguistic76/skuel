@@ -12,7 +12,6 @@ from dataclasses import fields
 
 from core.models.enums.entity_enums import EntityStatus
 from core.models.habit.habit import Habit
-from core.models.habit.habit_dto import HabitDTO
 from core.utils.activity_list_views import HABIT_LIST_VIEW
 from core.utils.activity_stats import compute_habit_stats
 
@@ -28,9 +27,8 @@ def _habit(uid: str, *, identity: bool, streak: int = 0) -> Habit:
     )
 
 
-def test_total_attempts_is_gone_from_model_and_dto() -> None:
+def test_total_attempts_is_gone_from_the_model() -> None:
     assert "total_attempts" not in {f.name for f in fields(Habit)}
-    assert "total_attempts" not in {f.name for f in fields(HabitDTO)}
 
 
 def test_habit_has_no_consistency_score_or_keystone_alias() -> None:

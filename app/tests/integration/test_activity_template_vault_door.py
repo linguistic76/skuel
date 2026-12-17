@@ -33,9 +33,10 @@ from typing import Any, cast
 import pytest
 import pytest_asyncio
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
-from core.models.templates.offset_helpers import jsonable_to_offset
 from core.models.templates.relative_offset import RelativeOffset
+from core.models.templates.task_template import TaskTemplate
 from core.services.ingestion.types import IncrementalStats
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
 from tests.helpers.production_backends import build_ingestion_service, build_production_backends
@@ -233,7 +234,7 @@ class TestActivityTemplateVaultDoor:
         self, template_service, neo4j_driver, tmp_path: Path
     ):
         """A nested map cannot be a Neo4j property — it must land as JSON the
-        reader can rebuild, in the same shape the DTO write path stores."""
+        mapper reads back, in the same shape it stores for a model."""
         vault = tmp_path / "vault"
         vault.mkdir()
         _full_vault(vault)
@@ -243,7 +244,7 @@ class TestActivityTemplateVaultDoor:
         assert node is not None
         stored = node["props"]["due_offset"]
         assert isinstance(stored, str), "an offset must persist as JSON, not a map"
-        assert jsonable_to_offset(stored) == RelativeOffset(days=7)
+        assert from_neo4j_node(node["props"], TaskTemplate).due_offset == RelativeOffset(days=7)
 
     async def test_dropped_attachment_loses_its_edge_on_the_next_sync(
         self, template_service, neo4j_driver, tmp_path: Path

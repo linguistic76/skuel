@@ -18,17 +18,12 @@ makes the decision on the spawned Choice.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from core.models.choice.choice_option import ChoiceOption
 from core.models.entity import Entity
 from core.models.enums.choice_enums import ChoiceType
 from core.models.enums.entity_enums import EntityType
 from core.models.templates.relative_offset import RelativeOffset
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.templates.choice_template_dto import ChoiceTemplateDTO
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -57,18 +52,8 @@ class ChoiceTemplate(Entity, entity_type=EntityType.CHOICE_TEMPLATE):
     expands_possibilities: bool = False
 
     # =========================================================================
-    # CONVERSION
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | ChoiceTemplateDTO) -> ChoiceTemplate:
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> ChoiceTemplateDTO:
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.templates.choice_template_dto import ChoiceTemplateDTO
-
-        return domain_to_dto(self, ChoiceTemplateDTO)
 
     def __str__(self) -> str:
         return f"ChoiceTemplate(uid={self.uid}, title='{self.title}', type={self.choice_type})"

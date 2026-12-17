@@ -37,8 +37,8 @@ Usage:
     # "Today" is today in the current zone, never the host's day
     overdue = task.due_date < today_in(current_zone())
 
-Note: dict-level batch parsing for DTO deserialization lives in
-``core/models/dto_helpers.py`` (the canonical from_dict parse layer);
+Note: dict-level batch parsing for the non-entity DTOs' deserialization lives in
+``core/models/dto_helpers.py`` (their from_dict parse layer);
 this module only owns scalar/date arithmetic helpers.
 """
 

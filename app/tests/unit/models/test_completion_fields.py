@@ -14,9 +14,9 @@ These tests pin the PR-1 contract:
   writers from the readers — ``migrate_activity_completion_aliases.py`` exists
   precisely because it did).
 - ``complete_goal`` stamps ``achieved_date`` through the intent.
-- Event/Choice carry ``completed_at`` across all four layers
-  (model / DTO / intent / request), round-tripping the writer storage shape
-  (ISO-8601 strings on the node — fixtures mirror writer shapes, #1116).
+- Event/Choice carry ``completed_at`` across the model, the intent and the
+  request, and the mapper round-trips the writer storage shape (ISO-8601
+  strings on the node — fixtures mirror writer shapes, #1116).
 """
 
 from __future__ import annotations
@@ -28,13 +28,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.choice.choice import Choice
-from core.models.choice.choice_dto import ChoiceDTO
 from core.models.choice.choice_request import ChoiceUpdateRequest
 from core.models.choice.choice_update_intent import ChoiceUpdateIntent
 from core.models.enums.entity_enums import EntityStatus
 from core.models.event.event import Event
-from core.models.event.event_dto import EventDTO
 from core.models.event.event_request import EventUpdateRequest
 from core.models.event.event_update_intent import EventUpdateIntent
 from core.models.goal.goal_request import GoalUpdateRequest
@@ -121,29 +120,26 @@ class TestCompleteGoalWriter:
 
 
 class TestEventCompletedAt:
-    """Event ``completed_at`` exists on all four layers and round-trips."""
+    """Event ``completed_at`` exists on the model, intent and request, and round-trips."""
 
     def test_model_accepts_completed_at(self):
         event = Event(uid="event_c1", user_uid="user_t", title="Retro", completed_at=STAMP)
         assert event.completed_at == STAMP
 
-    def test_dto_roundtrips_writer_storage_shape(self):
-        # Writers store ISO strings on the node (mapper .isoformat()) — the DTO
-        # must parse that shape back and emit it again.
-        dto = EventDTO.from_dict(
+    def test_mapper_roundtrips_writer_storage_shape(self):
+        # The mapper stores an ISO string on the node and reads that shape back.
+        event = from_neo4j_node(
             {
                 "uid": "event_c2",
                 "title": "Retro",
                 "entity_type": "event",
                 "user_uid": "user_t",
                 "completed_at": STAMP.isoformat(),
-            }
+            },
+            Event,
         )
-        assert dto.completed_at == STAMP
-        assert (
-            EventDTO.create_event("user_t", "Retro", completed_at=STAMP).to_dict()["completed_at"]
-            == STAMP.isoformat()
-        )
+        assert event.completed_at == STAMP
+        assert to_neo4j_node(event, Event)["completed_at"] == STAMP.isoformat()
 
     def test_intent_carries_completed_at_untouched(self):
         # A datetime lifecycle stamp — to_changes must NOT date-downcast it.
@@ -162,7 +158,7 @@ class TestEventCompletedAt:
 
 
 class TestChoiceCompletedAt:
-    """Choice ``completed_at`` exists on all four layers and round-trips."""
+    """Choice ``completed_at`` exists on the model, intent and request, and round-trips."""
 
     def test_model_accepts_completed_at_distinct_from_decided_at(self):
         choice = Choice(
@@ -175,23 +171,19 @@ class TestChoiceCompletedAt:
         assert choice.completed_at == STAMP
         assert choice.decided_at != choice.completed_at
 
-    def test_dto_roundtrips_writer_storage_shape(self):
-        dto = ChoiceDTO.from_dict(
+    def test_mapper_roundtrips_writer_storage_shape(self):
+        choice = from_neo4j_node(
             {
                 "uid": "choice_c2",
                 "title": "Pick a stack",
                 "entity_type": "choice",
                 "user_uid": "user_t",
                 "completed_at": STAMP.isoformat(),
-            }
+            },
+            Choice,
         )
-        assert dto.completed_at == STAMP
-        assert (
-            ChoiceDTO.create_choice("user_t", "Pick a stack", completed_at=STAMP).to_dict()[
-                "completed_at"
-            ]
-            == STAMP.isoformat()
-        )
+        assert choice.completed_at == STAMP
+        assert to_neo4j_node(choice, Choice)["completed_at"] == STAMP.isoformat()
 
     def test_intent_carries_completed_at_untouched(self):
         changes = ChoiceUpdateIntent(completed_at=STAMP).to_changes()

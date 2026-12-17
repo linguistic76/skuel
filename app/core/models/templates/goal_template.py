@@ -16,17 +16,12 @@ structure; instance milestones are spawned alongside the goal).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.goal_enums import GoalTimeframe, GoalType, MeasurementType
 from core.models.goal.milestone import Milestone
 from core.models.templates.relative_offset import RelativeOffset
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.templates.goal_template_dto import GoalTemplateDTO
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -80,18 +75,8 @@ class GoalTemplate(Entity, entity_type=EntityType.GOAL_TEMPLATE):
     identity_evidence_required: int = 0
 
     # =========================================================================
-    # CONVERSION
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | GoalTemplateDTO) -> GoalTemplate:
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> GoalTemplateDTO:
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.templates.goal_template_dto import GoalTemplateDTO
-
-        return domain_to_dto(self, GoalTemplateDTO)
 
     def __str__(self) -> str:
         return f"GoalTemplate(uid={self.uid}, title='{self.title}', target={self.target_offset})"

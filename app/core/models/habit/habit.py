@@ -19,7 +19,7 @@ Inherits common fields from UserOwnedEntity. Adds 30 habit-specific fields:
 - Flags (1): curriculum_practice_type
 
 Habit-specific methods: should_do_today, get_effort_score, is_identity_based,
-get_atomic_habits_analysis, get_summary, explain_existence, category, from_dto.
+get_atomic_habits_analysis, get_summary, explain_existence, category.
 
 A keystone habit (the list filter, the stats chip, the scheduler's HIGH priority
 and OPTIMAL_TIME strategy, the 7-streak keystone effects) IS an identity habit —
@@ -30,11 +30,7 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, ClassVar
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.habit.habit_dto import HabitDTO
+from typing import Any, ClassVar
 
 from core.models.enums.activity_enums import EngagementState
 from core.models.enums.entity_enums import EntityStatus, EntityType
@@ -131,7 +127,7 @@ class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):
     # =========================================================================
     # Append-only log of self-rated-vs-measured consistency snapshots, written
     # by the dual-track store_callback. tuple[dict] round-trips through
-    # neo4j_mapper as a JSON property with no _from_dto rehydration.
+    # neo4j_mapper as a JSON property read back as plain dicts.
     # See: core/models/shared/dual_track.py.
     dual_track_checkins: tuple[dict, ...] = ()
 
@@ -271,21 +267,8 @@ class Habit(UserOwnedEntity, entity_type=EntityType.HABIT):
         return self.source_path_step_uid is not None
 
     # =========================================================================
-    # CONVERSION (generic -- uses Entity._from_dto / to_dto)
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | HabitDTO) -> Habit:
-        """Create Habit from an EntityDTO or HabitDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> HabitDTO:
-        """Convert Habit to domain-specific HabitDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.habit.habit_dto import HabitDTO
-
-        return domain_to_dto(self, HabitDTO)
 
     def __str__(self) -> str:
         return f"Habit(uid={self.uid}, title='{self.title}', streak={self.current_streak})"

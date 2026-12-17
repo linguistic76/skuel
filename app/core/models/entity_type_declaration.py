@@ -2,16 +2,15 @@
 The Class-Header Declaration of a Leaf's EntityType
 ===================================================
 
-A concrete leaf names its type once, on its class header, in both tiers:
+A concrete leaf names its type once, on its class header:
 
     class Task(UserOwnedEntity, entity_type=EntityType.TASK): ...
-    class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK): ...
 
-``Entity`` and ``EntityDTO`` each pass every subclass through
-``declare_leaf_entity_type`` from ``__init_subclass__``. It derives the leaf's
-``entity_type`` dataclass field default, sets its ``ENTITY_TYPE`` and registers
-the class under that type in the root's registry. A subclass that names no type
-is an intermediate: it registers nothing and keeps what it inherits.
+``Entity`` passes every subclass through ``declare_leaf_entity_type`` from
+``__init_subclass__``. It derives the leaf's ``entity_type`` dataclass field
+default, sets its ``ENTITY_TYPE`` and registers the class under that type in
+``Entity``'s registry. A subclass that names no type is an intermediate: it
+registers nothing and keeps what it inherits.
 
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
@@ -25,17 +24,16 @@ from core.models.enums.entity_enums import EntityType
 
 if TYPE_CHECKING:
     from core.models.entity import Entity
-    from core.models.entity_dto import EntityDTO
 
 
-def declare_leaf_entity_type[C: (Entity, EntityDTO)](
-    cls: type[C],
+def declare_leaf_entity_type(
+    cls: type[Entity],
     entity_type: EntityType | None,
-    registry: dict[EntityType, type[C]],
+    registry: dict[EntityType, type[Entity]],
 ) -> None:
     """Hold a new subclass to the header declaration, and register it when it names a type.
 
-    Called from the root's ``__init_subclass__``, before ``@dataclass`` reads the
+    Called from ``Entity.__init_subclass__``, before ``@dataclass`` reads the
     class. No subclass declares ``entity_type`` in its body, with or without the
     header keyword. One that passes ``entity_type=None`` is an intermediate and is
     left as it is.
@@ -43,7 +41,7 @@ def declare_leaf_entity_type[C: (Entity, EntityDTO)](
     Args:
         cls: The subclass being created.
         entity_type: What its class header names, or ``None``.
-        registry: The root's EntityType → leaf class registry.
+        registry: ``Entity``'s EntityType → leaf class registry.
 
     Raises:
         TypeError: the body declares ``entity_type``, the header names something
@@ -82,7 +80,7 @@ def declare_leaf_entity_type[C: (Entity, EntityDTO)](
     registry[entity_type] = cls
 
 
-def _annotate_entity_type[C: (Entity, EntityDTO)](cls: type[C]) -> None:
+def _annotate_entity_type(cls: type[Entity]) -> None:
     """Annotate ``entity_type`` on a leaf, so ``@dataclass`` reads it as that class's field."""
     orig_annotate = annotationlib.get_annotate_from_class_namespace(cls.__dict__)
     if orig_annotate is not None:

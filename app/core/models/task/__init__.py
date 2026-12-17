@@ -1,5 +1,5 @@
 """
-Task domain models — Task, TaskDTO, requests, update intent.
+Task domain models — Task, requests, update intent.
 """
 
 from .task_request import TaskCreateRequest, TaskUpdateRequest

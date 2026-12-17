@@ -4,10 +4,10 @@ import json
 
 import pytest
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.forms.form_template import FormTemplate
-from core.models.forms.form_template_dto import FormTemplateDTO
 
 
 class TestFormTemplateConstruction:
@@ -104,60 +104,36 @@ class TestFormTemplateQueries:
         assert ft.is_valid() is False
 
 
-class TestFormTemplateConversion:
-    def test_to_dto(self):
+class TestFormTemplateStorage:
+    """The mapper stores a template and reads it back."""
+
+    def test_a_template_round_trips_through_the_mapper(self):
         ft = FormTemplate(
             uid="ft_conv",
             title="Test",
-            form_schema=[{"name": "q1", "type": "text", "label": "Q1"}],
+            form_schema=({"name": "q1", "type": "text", "label": "Q1"},),
             instructions="Fill this out",
             tags=("tag1", "tag2"),
         )
-        dto = ft.to_dto()
-        assert isinstance(dto, FormTemplateDTO)
-        assert dto.uid == "ft_conv"
-        assert dto.form_schema == [{"name": "q1", "type": "text", "label": "Q1"}]
-        assert dto.instructions == "Fill this out"
-        assert dto.tags == ["tag1", "tag2"]
+        stored = to_neo4j_node(ft, FormTemplate)
+        assert json.loads(stored["form_schema"]) == [{"name": "q1", "type": "text", "label": "Q1"}]
 
-    def test_from_dto(self):
-        dto = FormTemplateDTO(
-            uid="ft_from_dto",
-            title="From DTO",
-            form_schema=[{"name": "q1", "type": "text", "label": "Q1"}],
-            instructions="Instructions here",
-        )
-        ft = FormTemplate._from_dto(dto)
-        assert ft.uid == "ft_from_dto"
-        assert ft.entity_type == EntityType.FORM_TEMPLATE
-        assert isinstance(ft.form_schema, tuple)
-        assert ft.instructions == "Instructions here"
+        restored = from_neo4j_node(stored, FormTemplate)
+        assert restored.entity_type is EntityType.FORM_TEMPLATE
+        assert restored.form_schema == ({"name": "q1", "type": "text", "label": "Q1"},)
+        assert restored.instructions == "Fill this out"
+        assert restored.tags == ("tag1", "tag2")
 
-
-class TestFormTemplateDTOSerialization:
-    def test_to_dict(self):
-        dto = FormTemplateDTO(
-            uid="ft_ser",
-            title="Test",
-            form_schema=[{"name": "q1", "type": "text", "label": "Q1"}],
-        )
-        d = dto.to_dict()
-        assert d["uid"] == "ft_ser"
-        # form_schema should be JSON string for Neo4j
-        assert isinstance(d["form_schema"], str)
-        parsed = json.loads(d["form_schema"])
-        assert parsed[0]["name"] == "q1"
-
-    def test_from_dict_json_string(self):
-        data = {
+    def test_stored_json_text_reads_as_its_fields(self):
+        stored = {
             "uid": "ft_deser",
             "title": "Test",
+            "entity_type": "form_template",
             "form_schema": json.dumps([{"name": "q1", "type": "text", "label": "Q1"}]),
         }
-        dto = FormTemplateDTO.from_dict(data)
-        assert dto.uid == "ft_deser"
-        assert isinstance(dto.form_schema, list)
-        assert dto.form_schema[0]["name"] == "q1"
+        ft = from_neo4j_node(stored, FormTemplate)
+        assert isinstance(ft.form_schema, tuple)
+        assert ft.form_schema[0]["name"] == "q1"
 
 
 class TestFormTemplateSchemaFingerprint:

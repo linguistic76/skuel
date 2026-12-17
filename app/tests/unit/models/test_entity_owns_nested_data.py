@@ -1,13 +1,12 @@
-"""An entity owns its nested data — independent of its sources and its exports.
+"""An entity owns its nested data — independent of the values it was built from.
 
 Every plain mutable structure an entity holds (``metadata``, ``progress_history``,
 ``dual_track_checkins``, ``form_schema``, ``scoring_rubric``, ``form_data``,
 ``structured_learning_objectives``, and any future field whose annotation can
-hold plain mutable data) is copied on construction in ``Entity.__post_init__``
-and copied again on export in ``domain_to_dto``.
+hold plain mutable data) is copied on construction in ``Entity.__post_init__``.
 
-The contract is independence, not deep immutability: nothing a caller holds, and
-nothing an exported DTO holds, shares a mutable container with the entity.
+The contract is independence, not deep immutability: nothing a caller holds shares
+a mutable container with the entity.
 ``Entity.metadata`` keeps a read-only top-level ``MappingProxyType`` view.
 """
 
@@ -26,6 +25,7 @@ import pytest
 from pydantic_core import to_jsonable_python
 
 from adapters.inbound.boundary import ENTITY_EMBEDDING_FIELDS, jsonable_content
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.askesis.learning_objective import StructuredLearningObjective
 from core.models.declared_types import copy_plain_data, plain_data_fields, without_none
 from core.models.entity import Entity
@@ -33,7 +33,6 @@ from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.forms.form_template import FormTemplate
 from core.models.goal.goal import Goal
-from core.models.goal.goal_dto import GoalDTO
 from core.models.goal.milestone import Milestone
 from core.models.pathways.path_step import PathStep
 from tests.helpers.entity_samples import OWNER, required_fields
@@ -86,12 +85,6 @@ def _nested_dict() -> dict[str, Any]:  # boundary: arbitrary nested plain data
 def _sample_for_entity(model: type[Entity], field_name: str) -> Any:  # boundary: plain field value
     if _is_tuple_field(model, field_name):
         return (_nested_dict(),)
-    return _nested_dict()
-
-
-def _sample_for_dto(model: type[Entity], field_name: str) -> Any:  # boundary: plain field value
-    if _is_tuple_field(model, field_name):
-        return [_nested_dict()]
     return _nested_dict()
 
 
@@ -274,46 +267,6 @@ def test_source_edits_at_construction_do_not_change_entity(
     assert copy_plain_data(getattr(entity, field_name)) == expected
 
 
-@pytest.mark.parametrize(
-    ("model", "field_name"),
-    _model_and_plain_fields(),
-    ids=[_pair_id(pair) for pair in _model_and_plain_fields()],
-)
-def test_dto_source_edits_after_from_dto_do_not_change_entity(
-    model: type[Entity], field_name: str
-) -> None:
-    dto_class = type(_build_entity(model).to_dto())
-    source = _sample_for_dto(model, field_name)
-    expected = copy_plain_data(tuple(source) if isinstance(source, list) else source)
-    dto_kwargs = {
-        **required_fields(_entity_type_of(model), model),
-        "entity_type": _entity_type_of(model),
-        field_name: source,
-    }
-    dto = dto_class(**dto_kwargs)
-
-    entity = model.from_dto(dto)
-    _mutate_plain(getattr(dto, field_name))
-
-    assert copy_plain_data(getattr(entity, field_name)) == expected
-
-
-@pytest.mark.parametrize(
-    ("model", "field_name"),
-    _model_and_plain_fields(),
-    ids=[_pair_id(pair) for pair in _model_and_plain_fields()],
-)
-def test_exported_dto_edits_do_not_change_entity(model: type[Entity], field_name: str) -> None:
-    source = _sample_for_entity(model, field_name)
-    entity = _build_entity(model, **{field_name: source})
-    before = copy_plain_data(getattr(entity, field_name))
-
-    dto = entity.to_dto()
-    _mutate_plain(getattr(dto, field_name))
-
-    assert copy_plain_data(getattr(entity, field_name)) == before
-
-
 # ============================================================================
 # Metadata view, FormTemplate list input, dataclasses.replace
 # ============================================================================
@@ -347,7 +300,7 @@ def test_form_template_owns_list_form_schema_input() -> None:
     )
 
 
-def test_structured_learning_objective_rubric_is_isolated_on_construction_and_export() -> None:
+def test_structured_learning_objective_rubric_is_isolated_on_construction() -> None:
     rubric = {"surface": "recall", "deep": "apply"}
     objective = StructuredLearningObjective(statement="Explain", depth_levels=rubric)
     step = PathStep(
@@ -362,22 +315,6 @@ def test_structured_learning_objective_rubric_is_isolated_on_construction_and_ex
         "surface": "recall",
         "deep": "apply",
     }
-
-    dto = step.to_dto()
-    dto.structured_learning_objectives[0].depth_levels["deep"] = "mutated-dto"
-    assert step.structured_learning_objectives[0].depth_levels == {
-        "surface": "recall",
-        "deep": "apply",
-    }
-    assert json.loads(json.dumps(step.to_dto().to_dict()))["structured_learning_objectives"] == [
-        {
-            "statement": "Explain",
-            "assessment_type": "conceptual",
-            "evidence_markers": [],
-            "depth_levels": {"surface": "recall", "deep": "apply"},
-            "ku_uid": None,
-        }
-    ]
 
 
 def test_goal_metadata_detaches_sets_and_non_dict_mappings() -> None:
@@ -396,28 +333,8 @@ def test_goal_metadata_detaches_sets_and_non_dict_mappings() -> None:
     assert goal.metadata["labels"] == {"focus", "health"}
     assert goal.metadata["nested"] == {"notes": ["a"]}
 
-    dto = goal.to_dto()
-    dto.metadata["labels"].add("from-dto")
-    dto.metadata["nested"]["notes"].append("c")
-    assert goal.metadata["labels"] == {"focus", "health"}
-    assert goal.metadata["nested"] == {"notes": ["a"]}
 
-
-def test_top_level_tuple_subclass_becomes_mutable_list_on_dto_export() -> None:
-    step = PathStep(
-        uid="ps.age",
-        title="Age Range",
-        target_age_range=_AgeRange(8, 12),
-    )
-
-    dto = step.to_dto()
-    assert type(dto.target_age_range) is list
-    assert dto.target_age_range == [8, 12]
-    dto.target_age_range[0] = 10
-    assert step.target_age_range == _AgeRange(8, 12)
-
-
-def test_nested_named_tuple_with_mutable_field_is_isolated_on_construction_and_export() -> None:
+def test_nested_named_tuple_with_mutable_field_is_isolated_on_construction() -> None:
     items = ["a"]
     record = _TaggedRecord(label="one", items=items)
     goal = Goal(
@@ -432,18 +349,13 @@ def test_nested_named_tuple_with_mutable_field_is_isolated_on_construction_and_e
     items.append("from-source")
     assert goal.metadata["record"] == _TaggedRecord(label="one", items=["a"])
 
-    dto = goal.to_dto()
-    assert type(dto.metadata["record"]) is _TaggedRecord
-    dto.metadata["record"].items.append("from-dto")
-    assert goal.metadata["record"] == _TaggedRecord(label="one", items=["a"])
-
 
 # ============================================================================
-# Goal progress_history serialisation and HTTP boundary (F6, F7)
+# Goal progress_history storage and HTTP boundary (F6, F7)
 # ============================================================================
 
 
-def test_populated_goal_with_history_serialises_through_to_dict_and_json() -> None:
+def test_populated_goal_with_history_round_trips_through_the_mapper() -> None:
     entry: dict[str, str | float] = {
         "date": "2026-12-01T00:00:00",
         "progress_percentage": 25.0,
@@ -477,10 +389,7 @@ def test_populated_goal_with_history_serialises_through_to_dict_and_json() -> No
     )
     assert type(goal.progress_history[0]) is dict
 
-    payload = goal.to_dto().to_dict()
-    encoded = json.dumps(payload)
-    decoded = json.loads(encoded)
-    rebuilt = Goal.from_dto(GoalDTO.from_dict(decoded))
+    rebuilt = from_neo4j_node(to_neo4j_node(goal, Goal), Goal)
 
     assert rebuilt.progress_history == goal.progress_history
     assert rebuilt.milestones == goal.milestones
@@ -492,8 +401,7 @@ def test_populated_goal_from_mapping_proxy_history_entries_serialises_cleanly() 
     goal = Goal(uid="goal.proxy", title="Proxy", user_uid=OWNER, progress_history=held)  # type: ignore[arg-type]
 
     assert type(goal.progress_history[0]) is dict
-    payload = goal.to_dto().to_dict()
-    assert json.loads(json.dumps(payload))["progress_history"] == [
+    assert jsonable_content(goal)["progress_history"] == [
         {"date": "2026-12-01T00:00:00", "progress_percentage": 10.0}
     ]
 

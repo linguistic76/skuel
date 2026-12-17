@@ -15,21 +15,14 @@ Inherits common fields from UserOwnedEntity. Adds 20 principle-specific fields:
 - Adoption (1): adopted_date
 
 Principle-specific methods: is_well_aligned, has_alignment_issues, has_concrete_behaviors,
-is_actionable, assess_alignment, get_summary, explain_existence, category, from_dto.
+is_actionable, assess_alignment, get_summary, explain_existence, category.
 
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, Any
-
-from core.utils.timestamp_helpers import day_of, today_in
-from core.utils.zone_context import current_zone
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.principle.principle_dto import PrincipleDTO
+from typing import Any
 
 from core.models.enums.activity_enums import EngagementState, Priority
 from core.models.enums.entity_enums import EntityStatus, EntityType
@@ -41,6 +34,8 @@ from core.models.enums.principle_enums import (
 )
 from core.models.principle.principle_types import AlignmentAssessment, PrincipleExpression
 from core.models.user_owned_entity import UserOwnedEntity
+from core.utils.timestamp_helpers import day_of, today_in
+from core.utils.zone_context import current_zone
 
 #: ``Principle.is_dormant``: the statuses in which a principle is not asked for review.
 DORMANT_STATUSES: frozenset[EntityStatus] = frozenset({EntityStatus.ARCHIVED, EntityStatus.PAUSED})
@@ -254,21 +249,8 @@ class Principle(UserOwnedEntity, entity_type=EntityType.PRINCIPLE):
         )
 
     # =========================================================================
-    # CONVERSION (generic -- uses Entity._from_dto / to_dto)
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | PrincipleDTO) -> Principle:
-        """Create Principle from an EntityDTO or PrincipleDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> PrincipleDTO:
-        """Convert Principle to domain-specific PrincipleDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.principle.principle_dto import PrincipleDTO
-
-        return domain_to_dto(self, PrincipleDTO)
 
     def __str__(self) -> str:
         return (

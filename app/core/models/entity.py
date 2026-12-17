@@ -24,17 +24,13 @@ Hierarchy:
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
-import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
+from typing import Any, ClassVar
 
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-
-from core.models.declared_types import copy_plain_data, plain_data_fields, read_as, record_fields
+from core.models.declared_types import copy_plain_data, plain_data_fields
 from core.models.entity_type_declaration import declare_leaf_entity_type
 from core.models.enums import Domain
 from core.models.enums.entity_enums import EntityStatus, EntityType
@@ -42,9 +38,6 @@ from core.models.enums.metadata_enums import Visibility
 from core.models.node_state import EMBEDDING_STAMPS
 from core.models.type_hints import EntityUID
 from core.utils.timestamp_helpers import as_utc, now_utc
-
-# What ``_from_dto`` reads for a field the DTO does not carry.
-_ABSENT: Final = object()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -104,7 +97,7 @@ class Entity:
     uid: EntityUID
     title: str
     # Base default is Ku-flavored for direct Entity/Curriculum construction only
-    # (tests, seed scripts, the from_dto fallback). Concrete leaf models declare
+    # (tests, seed scripts). Concrete leaf models declare
     # ``entity_type=EntityType.<X>`` on the class header; __init_subclass__ derives
     # the field default and __post_init__ rejects a mismatch.
     entity_type: EntityType = EntityType.KU
@@ -151,9 +144,9 @@ class Entity:
         """Validate declared leaf identity and set conditional defaults.
 
         A leaf holds the member its class header names and nothing else. The type
-        is compared by identity, as ``EntityDTO.__post_init__`` compares it:
-        ``EntityType`` is a ``StrEnum``, so the string ``"task"`` and any other
-        enum's ``"task"`` member equal ``EntityType.TASK`` without being it.
+        is compared by identity: ``EntityType`` is a ``StrEnum``, so the string
+        ``"task"`` and any other enum's ``"task"`` member equal ``EntityType.TASK``
+        without being it.
 
         Raises:
             ValueError: a leaf model given anything but the member its class
@@ -169,11 +162,6 @@ class Entity:
         # Default status from EntityType (type-aware)
         if self.status is None:
             object.__setattr__(self, "status", self.entity_type.default_status())
-
-        # Defensive fallback if an unvalidated dict/DTO passed visibility=None.
-        if self.visibility is None:
-            default_vis = type(self).__dataclass_fields__["visibility"].default
-            object.__setattr__(self, "visibility", default_vis)
 
         # Compute word_count from content if not set
         if self.word_count == 0 and self.content:
@@ -284,91 +272,6 @@ class Entity:
     def needs_review(self) -> bool:
         """Non-curriculum types never need spaced repetition review."""
         return False
-
-    # =========================================================================
-    # CONVERSION — DISPATCHER + GENERIC EXTRACTION
-    # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO) -> Entity:
-        """
-        Dispatch to appropriate domain subclass based on dto.entity_type.
-
-        Routes EntityType.TASK → Task, EntityType.GOAL → Goal, etc.
-        Falls back to Curriculum for unmapped types.
-        """
-        from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
-
-        target_class = ENTITY_TYPE_CLASS_MAP.get(dto.entity_type)
-        if target_class is None:
-            from core.models.curriculum import Curriculum
-
-            target_class = Curriculum
-        return target_class._from_dto(dto)
-
-    @classmethod
-    def _from_dto(cls, dto: EntityDTO) -> Self:
-        """
-        Generic: extract only fields defined on THIS class from the unified DTO.
-
-        Uses dataclasses.fields(cls) to determine which fields to extract,
-        ensuring each subclass only gets its own fields + inherited Entity fields.
-        A field the DTO does not carry is not passed, so it takes its declared
-        default. A field that declares records (a dataclass, an optional
-        dataclass, a tuple of dataclasses) is read as its declared type by
-        ``read_as``, so a DTO holding the plain form (dicts, ISO dates) builds
-        the same model as one holding the records. Any other list becomes a
-        tuple.
-
-        Raises:
-            ValueError: the DTO has no owner for a user-owned type, or holds a
-                value its field's declared records cannot be read from.
-        """
-        from core.models.user_owned_entity import UserOwnedEntity
-
-        # Fail-fast at the DTO→Entity boundary: a user-owned entity cannot exist
-        # without an owner. Every create path (services, ingestion, bulk upload)
-        # sets user_uid; a None here means a caller built the DTO partially.
-        if issubclass(cls, UserOwnedEntity) and getattr(dto, "user_uid", None) is None:
-            raise ValueError(
-                f"{cls.__name__}._from_dto: dto.user_uid is None — user-owned "
-                f"entities require an owner (uid={getattr(dto, 'uid', '?')})"
-            )
-
-        field_names = {f.name for f in dataclasses.fields(cls) if not f.name.startswith("_")}
-        records = record_fields(cls)
-        kwargs: dict[str, Any] = {}
-        for name in field_names:
-            value = getattr(dto, name, _ABSENT)
-            if value is _ABSENT:
-                continue
-            if name in records and value is not None:
-                try:
-                    value = read_as(value, records[name])
-                except ValueError as error:
-                    raise ValueError(f"{cls.__name__}.{name}: {error}") from error
-            elif isinstance(value, list):
-                value = tuple(value)
-            kwargs[name] = value
-        # Wrap uid as EntityUID at the DTO→Entity boundary (DTOs store uid as str).
-        if "uid" in kwargs and kwargs["uid"] is not None:
-            kwargs["uid"] = EntityUID(str(kwargs["uid"]))
-        return cls(**kwargs)
-
-    def to_dto(self) -> EntityDTO:
-        """
-        Convert Entity to EntityDTO with common fields.
-
-        Per-domain subclasses override this to return their specific DTOs
-        (TaskDTO, GoalDTO, etc.) with full domain-specific fields.
-        This base implementation returns EntityDTO with ~18 common fields.
-
-        Converts tuples back to lists for DTO mutability.
-        """
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.entity_dto import EntityDTO
-
-        return domain_to_dto(self, EntityDTO)
 
     # =========================================================================
     # DISPLAY

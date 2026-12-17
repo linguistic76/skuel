@@ -24,18 +24,13 @@ See: /docs/architecture/LEARNING_LOOP_ARCHITECTURE.md
 """
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar, Final
+from typing import ClassVar, Final
 
 from core.constants import LLMDefaults
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import FeedbackCategory
 from core.models.enums.user_entry_enums import SubmissionModality
 from core.models.user_owned_entity import UserOwnedEntity
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.exercises.revised_exercise_dto import RevisedExerciseDTO
-
 
 #: The approval's stamp on a revision: when its teacher approved the entry it answers. Node
 #: state, registered on ``RevisedExercise``.
@@ -160,21 +155,8 @@ class RevisedExercise(UserOwnedEntity, entity_type=EntityType.REVISED_EXERCISE):
         )
 
     # =========================================================================
-    # CONVERSION
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | RevisedExerciseDTO) -> RevisedExercise:
-        """Create RevisedExercise from an EntityDTO or RevisedExerciseDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> RevisedExerciseDTO:
-        """Convert RevisedExercise to domain-specific RevisedExerciseDTO."""
-
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.exercises.revised_exercise_dto import RevisedExerciseDTO
-
-        return domain_to_dto(self, RevisedExerciseDTO)
 
     def __str__(self) -> str:
         return f"RevisedExercise(uid={self.uid}, title='{self.title}')"

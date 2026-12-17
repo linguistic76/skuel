@@ -1,32 +1,21 @@
 """
-Declared Types — one reader of plain data
-=========================================
+Declared Types — one resolution of a dataclass's annotations
+============================================================
 
-``read_as(value, declared)`` reads plain data — what ``asdict`` and a JSON
-decode produce — as the type a dataclass field declares: a mapping as a
-dataclass, an ISO string as a ``date``, ``datetime`` or ``time``, a value as
-its enum member, a list as a declared tuple, each applied to what it holds. A
-value that already is the declared type is returned as the same object, and
-the input is never modified.
+``field_types(cls)`` resolves a dataclass's annotations once per class, and
+refuses a class whose annotations name something that does not resolve at
+runtime. The persistence mapper reads every node through it, with
+``without_none`` taking ``| None`` off a declared type.
 
-It reads plain data only. A node's stored forms (a nested value held as JSON
-text, the driver's temporal types) are read by the persistence mapper, which
-shares ``field_types`` — the one resolution of a dataclass's annotations.
-
-A value the declared type cannot read raises ``ValueError``: no caller is
-handed a model holding a value of another type.
+``plain_data_fields`` and ``copy_plain_data`` let ``Entity.__post_init__`` own
+the plain nested data a model is built with, so a caller's later edit cannot
+reach the model.
 """
 
 import dataclasses
 import types
 from collections.abc import Mapping
-from datetime import date, datetime, time
-from enum import Enum
-from typing import Any, Final, Union, get_args, get_origin, get_type_hints
-
-from core.utils.type_converters import read_enum_value
-
-_ABSENT: Final = object()
+from typing import Any, Union, get_args, get_origin, get_type_hints
 
 
 class UnresolvedAnnotationError(Exception):
@@ -48,7 +37,6 @@ class UnresolvedAnnotationError(Exception):
 
 
 _field_types_by_class: dict[type, Mapping[str, Any]] = {}  # boundary: resolved annotations
-_record_fields_by_class: dict[type, Mapping[str, Any]] = {}  # boundary: resolved annotations
 _plain_data_fields_by_class: dict[type, tuple[str, ...]] = {}
 
 
@@ -84,38 +72,10 @@ def without_none(declared: Any) -> tuple[Any, bool]:  # boundary: an annotation 
     return declared, False
 
 
-def record_fields(cls: type) -> Mapping[str, Any]:  # boundary: resolved annotations
-    """The fields of dataclass ``cls`` that hold records, each with its declared type.
-
-    A field holds records when it declares a dataclass, an optional dataclass, or
-    a tuple of dataclasses.
-    """
-    found = _record_fields_by_class.get(cls)
-    if found is None:
-        declared = field_types(cls)
-        found = _record_fields_by_class[cls] = {
-            field.name: declared[field.name]
-            for field in _fields(cls)
-            if _holds_records(declared[field.name])
-        }
-    return found
-
-
 def _fields(cls: type) -> tuple[dataclasses.Field[Any], ...]:  # boundary: fields of any type
     if not dataclasses.is_dataclass(cls):
         raise TypeError(f"{cls.__name__} is not a dataclass")
     return dataclasses.fields(cls)
-
-
-def _holds_records(declared: Any) -> bool:  # boundary: an annotation
-    target, _ = without_none(declared)
-    if _is_record_type(target):
-        return True
-    return get_origin(target) is tuple and any(_is_record_type(arg) for arg in get_args(target))
-
-
-def _is_record_type(target: Any) -> bool:  # boundary: an annotation
-    return isinstance(target, type) and dataclasses.is_dataclass(target)
 
 
 def plain_data_fields(cls: type) -> tuple[str, ...]:
@@ -187,126 +147,3 @@ def copy_plain_data(value: Any) -> Any:  # boundary: plain nested data of any sh
             value, **{name: copy_plain_data(getattr(value, name)) for name in mutable}
         )
     return value
-
-
-def read_as(value: object, declared: Any) -> Any:  # boundary: an annotation in, its value out
-    """``value`` read as the type ``declared`` names.
-
-    - ``None`` is read where ``declared`` allows it.
-    - A mapping is read as a dataclass: each field from its key, by the field's
-      own declared type. A key that names no field is not read. An absent key
-      takes the field's default, and so does a ``None`` the field cannot hold;
-      a field with no default requires a value.
-    - A list or tuple is read as a declared tuple or list, item by item.
-    - A string is read as an enum member (``read_enum_value``) or as an ISO
-      ``date``, ``datetime`` or ``time``. A date field takes the day of a
-      datetime, given as text or as a value.
-    - A value that already is the declared type is returned as the same object.
-    - A type that is none of these (``str``, ``int``, ``dict``, a union of
-      several types) reads its value as it is.
-
-    Raises:
-        ValueError: ``value`` cannot be read as ``declared``; the message names
-            the record field or the item that could not be read.
-    """
-    target, optional = without_none(declared)
-    if value is None and optional:
-        return None
-
-    origin = get_origin(target)
-    if origin is tuple:
-        return tuple(_read_items(value, get_args(target), "tuple"))
-    if origin is list:
-        return _read_items(value, (*get_args(target), ...), "list")
-    if not isinstance(target, type):
-        return value
-    if dataclasses.is_dataclass(target):
-        if isinstance(value, target):
-            return value
-        if isinstance(value, Mapping):
-            return _read_record(value, target)
-    elif issubclass(target, Enum):
-        if isinstance(value, target):
-            return value
-        if isinstance(value, str):
-            return read_enum_value(value, target, may_be_absent=optional)
-        if value is not None:
-            return target(value)
-    elif issubclass(target, datetime):
-        if isinstance(value, datetime):
-            return value
-        if isinstance(value, str):
-            return datetime.fromisoformat(value)
-    elif issubclass(target, date):
-        if isinstance(value, datetime):
-            return value.date()
-        if isinstance(value, date):
-            return value
-        if isinstance(value, str):
-            return date.fromisoformat(value[:10])
-    elif issubclass(target, time):
-        if isinstance(value, time):
-            return value
-        if isinstance(value, str):
-            return time.fromisoformat(value)
-    else:
-        return value
-    raise ValueError(_is_not_a(value, target.__name__))
-
-
-def _is_not_a(value: object, expected: str) -> str:
-    return f"{type(value).__name__} is not a {expected}"
-
-
-def _read_items(
-    value: object,
-    item_types: tuple[Any, ...],  # boundary: a tuple's type arguments
-    kind: str,
-) -> list[Any]:  # boundary: one value per item, each its own type
-    """The items of a list or tuple, each read as its declared type."""
-    if not isinstance(value, list | tuple):
-        raise ValueError(_is_not_a(value, kind))
-    if not item_types:
-        return list(value)
-    if len(item_types) == 2 and item_types[1] is ...:
-        item_types = (item_types[0],) * len(value)
-    elif len(item_types) != len(value):
-        raise ValueError(f"{len(value)} items are not the {len(item_types)} the {kind} declares")
-    items = []
-    for index, (item, item_type) in enumerate(zip(value, item_types, strict=True)):
-        try:
-            items.append(read_as(item, item_type))
-        except ValueError as error:
-            raise ValueError(f"item {index}: {error}") from error
-    return items
-
-
-def _allows_none(declared: Any) -> bool:  # boundary: an annotation
-    target, optional = without_none(declared)
-    return optional or target is Any or target is object
-
-
-def _read_record[R](data: Mapping[str, object], cls: type[R]) -> R:
-    """A mapping read as dataclass ``cls``, each field by its declared type."""
-    declared = field_types(cls)
-    kwargs: dict[str, Any] = {}  # boundary: one value per field, each its own type
-    for field in _fields(cls):
-        if not field.init:
-            continue
-        value = data.get(field.name, _ABSENT)
-        has_default = (
-            field.default is not dataclasses.MISSING
-            or field.default_factory is not dataclasses.MISSING
-        )
-        if value is _ABSENT or (value is None and not _allows_none(declared[field.name])):
-            if has_default:
-                continue
-            found = "absent" if value is _ABSENT else "None"
-            raise ValueError(
-                f"{cls.__name__}.{field.name}: {found}, and the field requires a value"
-            )
-        try:
-            kwargs[field.name] = read_as(value, declared[field.name])
-        except ValueError as error:
-            raise ValueError(f"{cls.__name__}.{field.name}: {error}") from error
-    return cls(**kwargs)

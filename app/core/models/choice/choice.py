@@ -15,28 +15,22 @@ Inherits common fields from UserOwnedEntity. Adds 17 choice-specific fields:
 
 Choice-specific methods: is_decided, is_pending, has_high_stakes,
 calculate_decision_complexity, get_decision_quality_score, get_summary,
-explain_existence, category, from_dto.
+explain_existence, category.
 
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING
 
 from core.constants import SatisfactionScale
-from core.utils.timestamp_helpers import day_of, today_in
-from core.utils.zone_context import current_zone
-
-if TYPE_CHECKING:
-    from core.models.choice.choice_dto import ChoiceDTO
-    from core.models.entity_dto import EntityDTO
-
 from core.models.choice.choice_option import ChoiceOption
 from core.models.enums.activity_enums import EngagementState
 from core.models.enums.choice_enums import ChoiceType
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.user_owned_entity import UserOwnedEntity
+from core.utils.timestamp_helpers import day_of, today_in
+from core.utils.zone_context import current_zone
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -200,21 +194,8 @@ class Choice(UserOwnedEntity, entity_type=EntityType.CHOICE):
         )
 
     # =========================================================================
-    # CONVERSION (generic -- uses Entity._from_dto / to_dto)
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | ChoiceDTO) -> Choice:
-        """Create Choice from an EntityDTO or ChoiceDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> ChoiceDTO:
-        """Convert Choice to domain-specific ChoiceDTO."""
-
-        from core.models.choice.choice_dto import ChoiceDTO
-        from core.models.dto_helpers import domain_to_dto
-
-        return domain_to_dto(self, ChoiceDTO)
 
     def __str__(self) -> str:
         return f"Choice(uid={self.uid}, title='{self.title}', type={self.choice_type})"

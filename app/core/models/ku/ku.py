@@ -22,11 +22,7 @@ See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, ClassVar
-
-if TYPE_CHECKING:
-    from core.models.entity_dto import EntityDTO
-    from core.models.ku.ku_dto import KuDTO
+from typing import ClassVar
 
 from core.models.curriculum import SUBSTANCE_COUNTERS, SUBSTANCE_TIMESTAMPS
 from core.models.entity import Entity
@@ -99,20 +95,8 @@ class Ku(Entity, entity_type=EntityType.KU):
         super().__post_init__()
 
     # =========================================================================
-    # CONVERSION
+    # DISPLAY
     # =========================================================================
-
-    @classmethod
-    def from_dto(cls, dto: EntityDTO | KuDTO) -> Ku:
-        """Create Ku from an EntityDTO or KuDTO."""
-        return cls._from_dto(dto)
-
-    def to_dto(self) -> KuDTO:
-        """Convert Ku to domain-specific KuDTO."""
-        from core.models.dto_helpers import domain_to_dto
-        from core.models.ku.ku_dto import KuDTO
-
-        return domain_to_dto(self, KuDTO)
 
     def __str__(self) -> str:
         return f"Ku(uid={self.uid}, title='{self.title}')"

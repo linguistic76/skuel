@@ -1,10 +1,8 @@
 """A Ku carries the complexity its curriculum file authored, or ``None``.
 
-A Ku reaches a model through two converters: the backend's type-hint mapper
-(``from_neo4j_node``) and the DTO path (``KuDTO.from_dict`` → ``Ku.from_dto``). Each
-must turn a stored ``complexity`` into a ``KuComplexity`` and leave an unauthored one
-``None`` (never a stand-in such as MEDIUM). A value outside the vocabulary is never
-read as absent: both paths refuse it.
+The persistence mapper (``from_neo4j_node``) turns a stored ``complexity`` into a
+``KuComplexity`` and leaves an unauthored one ``None`` (never a stand-in such as
+MEDIUM). A value outside the vocabulary is never read as absent: the mapper refuses it.
 """
 
 from __future__ import annotations
@@ -13,10 +11,13 @@ from typing import Any
 
 import pytest
 
-from adapters.persistence.neo4j.neo4j_mapper import UnreadableStoredValueError, from_neo4j_node
+from adapters.persistence.neo4j.neo4j_mapper import (
+    UnreadableStoredValueError,
+    from_neo4j_node,
+    to_neo4j_node,
+)
 from core.models.enums import KuComplexity
 from core.models.ku.ku import Ku
-from core.models.ku.ku_dto import KuDTO
 
 _ABSENT = object()
 
@@ -42,29 +43,11 @@ class TestMapperPath:
 
         assert (refused.value.uid, refused.value.field) == ("ku.test.complexity", "complexity")
 
-
-class TestDtoPath:
-    def test_from_dict_parses_the_enum_and_the_model_keeps_it(self) -> None:
-        dto = KuDTO.from_dict(_node(complexity="advanced"))
-
-        assert getattr(dto, "complexity", _ABSENT) is KuComplexity.ADVANCED
-        assert getattr(Ku.from_dto(dto), "complexity", _ABSENT) is KuComplexity.ADVANCED
-
-    def test_an_unauthored_complexity_stays_none_through_the_dto(self) -> None:
-        dto = KuDTO.from_dict(_node())
-
-        assert getattr(dto, "complexity", _ABSENT) is None
-        assert getattr(Ku.from_dto(dto), "complexity", _ABSENT) is None
-
-    def test_a_value_outside_the_vocabulary_is_refused(self) -> None:
-        with pytest.raises(ValueError):
-            KuDTO.from_dict(_node(complexity="bogus"))
-
-    def test_round_trip_model_to_dict_and_back(self) -> None:
+    def test_a_stored_complexity_round_trips(self) -> None:
         ku = from_neo4j_node(_node(complexity="medium"), Ku)
 
-        as_dict = ku.to_dto().to_dict()
-        assert as_dict.get("complexity", _ABSENT) == "medium"
+        stored = to_neo4j_node(ku, Ku)
+        assert stored.get("complexity", _ABSENT) == "medium"
 
-        back = Ku.from_dto(KuDTO.from_dict(as_dict))
+        back = from_neo4j_node(stored, Ku)
         assert getattr(back, "complexity", _ABSENT) is KuComplexity.MEDIUM
