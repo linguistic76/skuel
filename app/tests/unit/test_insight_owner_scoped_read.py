@@ -27,13 +27,13 @@ class TestStoreForwardsTheRequestingUser:
     @pytest.mark.anyio
     async def test_get_insight_by_uid_passes_user_to_backend(self) -> None:
         backend = MagicMock()
-        # Empty rows → NotFound; the pin is the call shape, not the payload.
-        backend.get = AsyncMock(return_value=Result.ok([]))
+        # No insight → NotFound; the pin is the call shape, not the payload.
+        backend.get = AsyncMock(return_value=Result.ok(None))
         store = InsightStore(backend=backend)
 
         result = await store.get_insight_by_uid("insight_1", "user_owner")
 
-        assert result.is_error  # zero rows → NotFound (not-yours looks identical)
+        assert result.is_error  # no insight → NotFound (not-yours looks identical)
         backend.get.assert_awaited_once_with("insight_1", "user_owner")
 
 

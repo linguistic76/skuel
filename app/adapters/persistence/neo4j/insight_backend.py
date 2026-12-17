@@ -17,11 +17,38 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from core.models.insight.persisted_insight import ActiveInsightFilter, InsightField
+from core.models.insight.persisted_insight import (
+    ActiveInsightFilter,
+    InsightField,
+    PersistedInsight,
+)
+from core.utils.neo4j_props import deserialize_json_fields
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
     from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
+
+
+# Fields stored as JSON strings (dicts/lists a Neo4j property cannot hold).
+_INSIGHT_JSON_FIELDS = ("related_entities", "recommended_actions", "supporting_data")
+
+
+def _insight(node: Any) -> PersistedInsight:  # boundary: a neo4j Node, a Mapping at runtime
+    """A stored Insight node as a ``PersistedInsight`` — the one read every query shares.
+
+    Decodes the JSON-string fields, then hands the properties to ``from_dict``, which
+    parses the stamps. A node it cannot read raises, and the caller answers the read.
+    """
+    props = dict(node)
+    deserialize_json_fields(props, *_INSIGHT_JSON_FIELDS)
+    return PersistedInsight.from_dict(props)
+
+
+def _insights(result: Result[list[dict[str, Any]]]) -> Result[list[PersistedInsight]]:
+    """Each row's ``i`` as a ``PersistedInsight``, in row order."""
+    if result.is_error:
+        return Result.fail(result)
+    return Result.ok([_insight(record["i"]) for record in result.value])
 
 
 # An active insight: neither dismissed nor actioned, and not past its expiry.
@@ -120,20 +147,25 @@ class InsightBackend:
             params,
         )
 
-    async def get(self, uid: str, user_uid: str) -> Result[list[dict[str, Any]]]:
-        """Get a single insight by UID, only when owned by the requesting user.
+    async def get(self, uid: str, user_uid: str) -> Result[PersistedInsight | None]:
+        """A single insight by UID, only when owned by the requesting user; None otherwise.
 
         Owner-scoped in the MATCH itself (ADR-085 G6 — the shape
         ``get_insights_for_entity`` already uses): a foreign UID matches zero
         rows, so not-found and not-yours are indistinguishable.
         """
-        return await self._executor.execute_query(
-            """
-            MATCH (i:Insight {uid: $uid, user_uid: $user_uid})
-            RETURN i
-            """,
-            {"uid": uid, "user_uid": user_uid},
+        found = _insights(
+            await self._executor.execute_query(
+                """
+                MATCH (i:Insight {uid: $uid, user_uid: $user_uid})
+                RETURN i
+                """,
+                {"uid": uid, "user_uid": user_uid},
+            )
         )
+        if found.is_error:
+            return Result.fail(found)
+        return Result.ok(found.value[0] if found.value else None)
 
     async def get_active_insights(
         self,
@@ -141,7 +173,7 @@ class InsightBackend:
         match: ActiveInsightFilter,
         limit: int,
         offset: int,
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[PersistedInsight]]:
         """One page of a user's active insights that ``match`` selects.
 
         Ordered by impact, then confidence, then newest first; the uid breaks the
@@ -168,7 +200,7 @@ class InsightBackend:
             "offset": offset,
             "limit": limit,
         }
-        return await self._executor.execute_query(query, params)
+        return _insights(await self._executor.execute_query(query, params))
 
     async def count_active_insights(
         self, user_uid: str, match: ActiveInsightFilter
@@ -190,7 +222,7 @@ class InsightBackend:
         entity_uid: str,
         user_uid: str,
         include_dismissed: bool,
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[PersistedInsight]]:
         """Get insights related to a specific entity."""
         dismissed_filter = "" if include_dismissed else "AND i.dismissed = false"
 
@@ -203,8 +235,10 @@ class InsightBackend:
         ORDER BY datetime(i.created_at) DESC
         """
 
-        return await self._executor.execute_query(
-            query, {"entity_uid": entity_uid, "user_uid": user_uid}
+        return _insights(
+            await self._executor.execute_query(
+                query, {"entity_uid": entity_uid, "user_uid": user_uid}
+            )
         )
 
     # ========================================================================
@@ -265,7 +299,7 @@ class InsightBackend:
         user_uid: str,
         history_type: str,
         limit: int,
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[PersistedInsight]]:
         """Get dismissed or actioned insights for history page."""
         if history_type == "dismissed":
             where_clause = "AND i.dismissed = true"
@@ -282,7 +316,9 @@ class InsightBackend:
         LIMIT $limit
         """
 
-        return await self._executor.execute_query(query, {"user_uid": user_uid, "limit": limit})
+        return _insights(
+            await self._executor.execute_query(query, {"user_uid": user_uid, "limit": limit})
+        )
 
     async def get_insight_stats(self, user_uid: str) -> Result[list[dict[str, Any]]]:
         """Get statistics about a user's insights.

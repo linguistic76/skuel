@@ -2617,21 +2617,18 @@ class AttachedTemplateRow(TypedDict):
     title: str | None
 
 
-class TraversalNodeRow(TypedDict, total=False):
+class TraversalNodeRow(TypedDict):
     """Single node row from ``traverse()``.
 
     Runtime shape produced by ``_TraversalMixin.traverse`` and surfaced by
     ``RelationshipOperationsMixin.traverse`` — flat nodes reached from the
     start node, NOT paths. The Cypher RETURNs ``node.uid as uid,
-    node_labels as labels, min(depth) as depth``, plus ``props as properties``
-    only when ``include_properties=True``; ``total=False`` is what carries
-    that last conditional column.
+    node_labels as labels, min(depth) as depth``.
     """
 
     uid: str
     labels: list[str]
     depth: int
-    properties: Neo4jProperties
 
 
 class ExtractionTwinRow(TypedDict):

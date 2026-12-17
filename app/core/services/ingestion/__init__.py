@@ -40,7 +40,7 @@ from .config import (
 from .detector import detect_entity_type, detect_format, is_edge_type
 
 # Ingestion history
-from .ingestion_history import IngestionHistoryEntry, IngestionHistoryService
+from .ingestion_history import IngestionHistoryService
 
 # Ingestion tracking
 from .ingestion_tracker import FileIngestionMetadata, IngestionDecision, IngestionTracker
@@ -95,7 +95,6 @@ __all__ = [
     "IngestionDecision",
     "IngestionTracker",
     # Ingestion history
-    "IngestionHistoryEntry",
     "IngestionHistoryService",
     # Primary service
     "UnifiedIngestionService",

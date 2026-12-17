@@ -25,6 +25,7 @@ from adapters.persistence.neo4j.query.cypher import (
     build_knowledge_read_clause,
     build_publication_clause,
 )
+from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
 from core.utils.error_boundary import safe_backend_operation
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
     from core.infrastructure.relationships.semantic_relationships import (
         SemanticRelationshipType,
     )
+    from core.models.entity import Entity
     from core.models.pathways.path_step import PathStep
     from core.models.type_hints import Neo4jProperties
     from core.ports.query_types import LinkOfTypeRow, SemanticBridgeRow, TransitiveInferenceRow
@@ -347,13 +349,15 @@ class _SemanticMixin:
             [from_neo4j_node(dict(row["step"]), self.entity_class) for row in result.value or []]
         )
 
+    @safe_backend_operation("find_prerequisite_chain")
     async def find_prerequisite_chain(
         self, uid: str, depth: int, min_confidence: float
-    ) -> Result[list[Neo4jProperties]]:
-        """The ends of a node's REQUIRES_KNOWLEDGE chains, drafts included.
+    ) -> Result[list[Entity]]:
+        """The ends of a node's REQUIRES_KNOWLEDGE chains, drafts included, deepest first.
 
-        Staged: no route reaches this (PLANNED_METHODS). The prerequisites door reads
-        ``prerequisite_chain_with_distance``.
+        Each end is the model its stored ``entity_type`` names (a step or a Ku), once per
+        depth it is reached at. Staged: no route reaches this (PLANNED_METHODS). The
+        prerequisites door reads ``prerequisite_chain_with_distance``.
         """
         from adapters.persistence.neo4j.query import build_simple_prerequisite_chain
         from core.models.relationship_names import RelationshipName
@@ -367,4 +371,13 @@ class _SemanticMixin:
             include_leaf_only=True,
             min_confidence=min_confidence,
         )
-        return await self.execute_query(query, params)
+        result = await self.execute_query(query, params)
+        if result.is_error:
+            return Result.fail(result)
+        ends: list[Entity] = []
+        for row in result.value or []:
+            props = dict(row["prereq"])
+            ends.append(
+                from_neo4j_node(props, ENTITY_TYPE_CLASS_MAP[EntityType(props["entity_type"])])
+            )
+        return Result.ok(ends)

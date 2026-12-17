@@ -134,6 +134,7 @@ if TYPE_CHECKING:
         SemanticRelationshipType,
     )
     from core.models.context_types import ContextualExercise
+    from core.models.entity import Entity
     from core.models.enums.neo_labels import NeoLabel
     from core.models.exercises.exercise import Exercise
     from core.models.exercises.revised_exercise import RevisedExercise
@@ -787,8 +788,8 @@ class PsOperations(
 
     async def find_prerequisite_chain(
         self, uid: str, depth: int, min_confidence: float
-    ) -> Result[list[dict[str, Any]]]:  # boundary: variable-depth traversal
-        """Find prerequisite chain."""
+    ) -> Result[list[Entity]]:
+        """The ends of a node's REQUIRES_KNOWLEDGE chains, each the model of its type."""
         ...
 
     async def find_next_steps(self, uid: str, limit: int) -> Result[list[PathStep]]:

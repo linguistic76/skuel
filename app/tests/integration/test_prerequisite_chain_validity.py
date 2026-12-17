@@ -81,4 +81,4 @@ class TestPrerequisiteValidityWindow:
         chain = await ps_backend.find_prerequisite_chain(TARGET, depth=3, min_confidence=0.0)
 
         assert chain.is_ok, chain
-        assert {row["prereq"]["uid"] for row in chain.value} == {CURRENT, OPEN}
+        assert {end.uid for end in chain.value} == {CURRENT, OPEN}

@@ -38,7 +38,6 @@ import re
 
 from adapters.persistence.neo4j import (
     _lp_progress_mixin,
-    _traversal_mixin,
     lifepath_backend,
     user_context_queries,
 )
@@ -188,18 +187,6 @@ def test_momentum_does_not_collapse_when_recent_activity_is_zero() -> None:
     # Both week-window legs are OPTIONAL; a mandatory MATCH would return no rows
     # and the service would fall back to the neutral 0.5 default.
     assert query.count(f"OPTIONAL MATCH (u:User {{uid: $user_uid}})-[:{OWNS}]->") == 2
-
-
-def test_batch_cross_domain_context_drops_the_dead_funds_arms() -> None:
-    """FUNDS_* is ADR-052 residue with no writer; `habits` went with it."""
-    source = _cypher_only(_source(_traversal_mixin._TraversalMixin.get_batch_cross_domain_context))
-
-    assert "FUNDS_HABIT" not in source
-    assert "FUNDS_TASK" not in source
-    # The key could never be populated once its only edge was gone, so it must
-    # not survive as a permanently empty list.
-    assert "as habits" not in source
-    assert "collect(DISTINCT habit)" not in source
 
 
 def test_the_rich_context_composition_token_is_actually_substituted() -> None:

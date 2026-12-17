@@ -112,8 +112,8 @@ from .preparer import (
     prepare_entity_data,
 )
 from .status_transitions import (
-    EVENT_SOURCE_FIELDS,
-    REOPEN_EVENT_SOURCE_FIELDS,
+    COMPLETION_EVENT_TYPES,
+    REOPEN_EVENT_TYPES,
     build_completion_events,
     build_reopen_events,
     classify_ingest_status_transitions,
@@ -918,7 +918,7 @@ class UnifiedIngestionService:
         """Announce entities this ingest moved OUT of completed, as the graph now holds them.
 
         The mirror of :meth:`_publish_completions`, for the domains with a reopen
-        event (``REOPEN_EVENT_SOURCE_FIELDS`` — Task, Goal). Both events' subscriber is
+        event (``REOPEN_EVENT_TYPES`` — Task, Goal). Both events' subscriber is
         context invalidation: the vault door publishes no ``TaskUpdated`` or
         ``GoalUpdated``, so without this a cached context would keep an entity reopened
         in Obsidian as completed. A reopened goal's progress subscriber gives it the
@@ -926,23 +926,19 @@ class UnifiedIngestionService:
         ``GoalContributionsChanged``, published by ``_apply_primitive_parity``. A read
         failure loses the announcement, logged at ERROR, as a completion's does.
 
-        Backend: IngestionWriteBackend.read_entity_fields.
+        Backend: IngestionWriteBackend.read_entities.
         """
-        fields = REOPEN_EVENT_SOURCE_FIELDS.get(entity_type)
-        if not fields:
+        if entity_type not in REOPEN_EVENT_TYPES:
             return
-        try:
-            persisted = await self._write_backend.read_entity_fields(
-                list(reopened_uids), list(fields)
-            )
-        except NEO4J_EXCEPTIONS as e:
+        persisted = await self._write_backend.read_entities(entity_type, list(reopened_uids))
+        if persisted.is_error:
             self.logger.error(
                 f"Failed to read back {len(reopened_uids)} reopened {entity_type.value} "
                 f"entit(ies); their reopen events are not published and nothing retries "
-                f"them: {e}"
+                f"them: {persisted.expect_error().message}"
             )
             return
-        for event in build_reopen_events(entity_type, reopened_uids, persisted):
+        for event in build_reopen_events(entity_type, reopened_uids, persisted.value):
             await publish_event(self.event_bus, event, self.logger)
 
     async def _publish_completions(
@@ -955,31 +951,27 @@ class UnifiedIngestionService:
         declares nothing but ``status`` leaves the stored due date and elapsed
         duration standing on the node — building the event from the payload
         alone would report a task as neither overdue nor timed while the
-        persisted task carries both. So the fields each domain's event reads are
-        fetched back after the write.
+        persisted task carries both. So each entity is read back after the write, as
+        its model.
 
         A read failure loses the announcement rather than the ingest: the
         entities and their edges have landed, and there is nothing left to retry
         against (the next ingest reads them as already completed). It is logged
         at ERROR for that reason.
 
-        Backend: IngestionWriteBackend.read_entity_fields.
+        Backend: IngestionWriteBackend.read_entities.
         """
-        fields = EVENT_SOURCE_FIELDS.get(entity_type)
-        if not fields:
+        if entity_type not in COMPLETION_EVENT_TYPES:
             return
-        try:
-            persisted = await self._write_backend.read_entity_fields(
-                list(completed_uids), list(fields)
-            )
-        except NEO4J_EXCEPTIONS as e:
+        persisted = await self._write_backend.read_entities(entity_type, list(completed_uids))
+        if persisted.is_error:
             self.logger.error(
                 f"Failed to read back {len(completed_uids)} completed {entity_type.value} "
                 f"entit(ies); their completion events are not published and nothing retries "
-                f"them: {e}"
+                f"them: {persisted.expect_error().message}"
             )
             return
-        for event in build_completion_events(entity_type, completed_uids, persisted):
+        for event in build_completion_events(entity_type, completed_uids, persisted.value):
             await publish_event(self.event_bus, event, self.logger)
 
     # ========================================================================

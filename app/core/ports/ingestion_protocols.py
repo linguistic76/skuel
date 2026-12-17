@@ -23,7 +23,14 @@ from core.utils.result_simplified import Result
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from core.ingestion.ingestion_types import AuthoredEdge, IngestionResult, RelationshipConfig
+    from core.ingestion.ingestion_types import (
+        AuthoredEdge,
+        IngestionHistoryEntry,
+        IngestionResult,
+        RelationshipConfig,
+    )
+    from core.models.entity import Entity
+    from core.models.enums.entity_enums import EntityType
     from core.models.enums.neo_labels import NeoLabel
     from core.models.relationship_names import RelationshipName
     from core.ports.query_types import EntityContentRow
@@ -56,9 +63,13 @@ class IngestionBackendOperations(Protocol):
         self, operation_id: str, errors: list[dict[str, Any]]
     ) -> Result[list[dict[str, Any]]]: ...
 
-    async def get_history(self, limit: int, offset: int) -> Result[list[dict[str, Any]]]: ...
+    async def get_history(self, limit: int, offset: int) -> Result[list[IngestionHistoryEntry]]:
+        """One page of ingestion history, newest first, each entry with its errors."""
+        ...
 
-    async def get_history_entry(self, operation_id: str) -> Result[list[dict[str, Any]]]: ...
+    async def get_history_entry(self, operation_id: str) -> Result[IngestionHistoryEntry | None]:
+        """One ingestion operation with its errors; None when no operation has that id."""
+        ...
 
     async def get_history_count(self) -> Result[list[dict[str, Any]]]: ...
 
@@ -221,19 +232,17 @@ class IngestionWriteOperations(Protocol):
         """
         ...
 
-    async def read_entity_fields(
-        self, uids: list[str], fields: list[str]
-    ) -> dict[str, dict[str, Any]]:
-        """Read ``fields`` off each named entity; return them keyed by uid.
+    async def read_entities(
+        self, entity_type: EntityType, uids: list[str]
+    ) -> Result[dict[str, Entity]]:
+        """Each named entity of ``entity_type`` as its model, keyed by uid.
 
-        The post-write read the ingest door's completion events are built from
-        (ADR-087): the upsert MERGES properties, so a file that declares only
-        ``status`` still leaves the stored due date and elapsed duration on the
-        node, and an event built from the file fragment would report neither.
-        ``fields`` comes from ``EVENT_SOURCE_FIELDS`` in
-        ``core.services.ingestion.status_transitions`` — enum-keyed and trusted,
-        never user input. A uid with no node yields no entry, which is how the
-        caller tells "gone" from "has no values".
+        The post-write read the ingest door's completion and reopen events are built
+        from (ADR-087): the upsert MERGES properties, so a file that declares only
+        ``status`` still leaves the stored due date and elapsed duration on the node,
+        and an event built from the file fragment would report neither. A uid with no
+        node yields no entry, which is how the caller tells "gone" from "has no
+        values"; a node the mapper refuses fails the read.
         """
         ...
 

@@ -27,9 +27,12 @@ from adapters.persistence.neo4j.endpoint_queries import (
     PUBLISHED_UIDS_BATCH_PARAMS,
     PUBLISHED_UIDS_BATCH_QUERY,
 )
-from core.models.enums.entity_enums import EntityStatus
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
+from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
+from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.neo_labels import NeoLabel
 from core.utils import timestamp_helpers
+from core.utils.error_boundary import safe_backend_operation
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.result_simplified import Errors, Result
 from core.utils.zone_context import current_zone
@@ -40,6 +43,7 @@ if TYPE_CHECKING:
     from neo4j import AsyncDriver
 
     from core.ingestion.ingestion_types import AuthoredEdge
+    from core.models.entity import Entity
     from core.models.relationship_names import RelationshipName
 
 
@@ -465,33 +469,34 @@ class IngestionWriteBackend:
         )
         return int(records[0]["dated"]) if records else 0
 
-    async def read_entity_fields(
-        self, uids: list[str], fields: list[str]
-    ) -> dict[str, dict[str, Any]]:
-        """Read ``fields`` off each named entity; return them keyed by uid.
+    @safe_backend_operation("read_entities")
+    async def read_entities(
+        self, entity_type: EntityType, uids: list[str]
+    ) -> Result[dict[str, Entity]]:
+        """Each named entity of ``entity_type`` as its model, keyed by uid.
 
-        The post-write read the ingest door's completion events are built from
-        (ADR-087). The upsert MERGES properties, so what a file declares is only
+        The post-write read the ingest door's completion and reopen events are built
+        from (ADR-087). The upsert MERGES properties, so what a file declares is only
         part of what the node ends up holding — a file that changes nothing but
-        ``status`` leaves the stored due date and elapsed duration standing, and
-        an event built from the file fragment alone would report neither.
-
-        ``fields`` comes from ``EVENT_SOURCE_FIELDS`` in
-        ``core.services.ingestion.status_transitions`` (enum-keyed, trusted —
-        never user input), which is what makes the projection safe; the driver
-        requires a ``LiteralString``, hence the ignores. A uid with no node
-        yields no entry rather than an empty one, so the caller can tell "gone"
-        from "has no values".
+        ``status`` leaves the stored due date and elapsed duration standing, and an
+        event built from the file fragment alone would report neither. A uid with no
+        node yields no entry rather than an empty one, so the caller can tell "gone"
+        from "has no values"; a node the mapper refuses fails the read.
         """
-        if not uids or not fields:
-            return {}
-        projection = ", ".join(f".{field}" for field in fields)
-        records, _, _ = await self._driver.execute_query(  # pyright: ignore[reportArgumentType, reportCallIssue]
-            f"""
+        if not uids:
+            return Result.ok({})
+        records, _, _ = await self._driver.execute_query(
+            """
             UNWIND $uids AS uid
-            MATCH (n:Entity {{uid: uid}})
-            RETURN uid, n{{{projection}}} AS props
+            MATCH (n:Entity {uid: uid})
+            RETURN uid, n
             """,
             uids=list(uids),
         )
-        return {str(record["uid"]): dict(record["props"]) for record in records}
+        entity_class = ENTITY_TYPE_CLASS_MAP[entity_type]
+        return Result.ok(
+            {
+                str(record["uid"]): from_neo4j_node(dict(record["n"]), entity_class)
+                for record in records
+            }
+        )

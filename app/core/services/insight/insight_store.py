@@ -41,16 +41,12 @@ from core.models.type_hints import EntityUID, UserUID
 from core.ports.query_types import ChartJsConfig
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.logging import get_logger
-from core.utils.neo4j_props import deserialize_json_fields
 from core.utils.palette import ChartColor, SemanticColor, rgba
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
     from core.ports.insight_protocols import InsightBackendOperations
 
-
-# Fields stored as JSON strings in Neo4j (dicts/lists that Neo4j can't store natively)
-_INSIGHT_JSON_FIELDS = ("related_entities", "recommended_actions", "supporting_data")
 
 # The field each smart-dismiss filter matches on ("type" is the insight's type).
 _SMART_DISMISS_FIELD: dict[SmartDismissFilter, InsightField] = {
@@ -72,17 +68,6 @@ def _by_count_then_name(item: tuple[str, int]) -> tuple[int, str]:
     """Sort key: the largest count first, a tie in name order."""
     name, count = item
     return (-count, name)
-
-
-def _insight_from_node(node: Any) -> PersistedInsight:  # boundary: neo4j Node or property dict
-    """A stored Insight node as a ``PersistedInsight`` — the one read every query shares.
-
-    Decodes the JSON-string fields, then hands the properties to ``from_dict``, which
-    parses the native stamps.
-    """
-    insight_data = dict(node) if not isinstance(node, dict) else node
-    deserialize_json_fields(insight_data, *_INSIGHT_JSON_FIELDS)
-    return PersistedInsight.from_dict(insight_data)
 
 
 class InsightStore:
@@ -219,10 +204,10 @@ class InsightStore:
                     )
                 )
 
-            if not result.value:
+            if result.value is None:
                 return Result.fail(Errors.not_found(resource="Insight", identifier=uid))
 
-            return Result.ok(_insight_from_node(result.value[0]["i"]))
+            return Result.ok(result.value)
 
         except NEO4J_EXCEPTIONS as e:
             self.logger.error(f"Database error getting insight {uid}: {e}", exc_info=True)
@@ -278,7 +263,7 @@ class InsightStore:
                     )
                 )
 
-            insights = [_insight_from_node(record["i"]) for record in result.value]
+            insights = result.value
 
             self.logger.debug(f"Retrieved {len(insights)} active insights for user {user_uid}")
             return Result.ok(insights)
@@ -371,7 +356,7 @@ class InsightStore:
                     )
                 )
 
-            return Result.ok([_insight_from_node(record["i"]) for record in result.value])
+            return Result.ok(result.value)
 
         except NEO4J_EXCEPTIONS as e:
             self.logger.error(
@@ -549,7 +534,7 @@ class InsightStore:
                     )
                 )
 
-            insights = [_insight_from_node(record["i"]) for record in result.value]
+            insights = result.value
 
             self.logger.debug(
                 f"Retrieved {len(insights)} historical insights",

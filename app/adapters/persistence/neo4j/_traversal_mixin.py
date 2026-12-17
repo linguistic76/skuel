@@ -161,7 +161,6 @@ class _TraversalMixin:
         start_uid: str,
         rel_pattern: str,
         max_depth: int = 3,
-        include_properties: bool = False,
     ) -> Result[builtins.list[TraversalNodeRow]]:
         """
         Traverse the graph from a starting point.
@@ -172,11 +171,11 @@ class _TraversalMixin:
             start_uid: Starting entity UID
             rel_pattern: Relationship pattern (e.g., "REQUIRES", "REQUIRES|ENABLES")
             max_depth: Maximum traversal depth (default: 3)
-            include_properties: Whether to include node properties in results
 
         Returns:
             Result[list[TraversalNodeRow]]: the nodes reached — uid / labels /
-            depth, plus properties when include_properties. Nodes, not paths.
+            depth. Nodes, not paths; a caller that needs a node reads it by uid
+            through its domain's backend, as the model.
         """
         # Validate rel_pattern segments before Cypher interpolation
         if rel_pattern:
@@ -196,29 +195,18 @@ class _TraversalMixin:
         # Build relationship filter
         rel_filter = f":{rel_pattern}" if rel_pattern else ""
 
-        if include_properties:
-            cypher = f"""
-            MATCH path = (start:Entity {{uid: $start_uid}})-[{rel_filter}*1..{max_depth}]-(node)
-            UNWIND range(1, length(path)) as depth
-            WITH node, depth, labels(node) as node_labels, properties(node) as props
-            RETURN DISTINCT node.uid as uid, node_labels as labels,
-                   min(depth) as depth, props as properties
-            ORDER BY depth
-            """
-        else:
-            cypher = f"""
-            MATCH path = (start:Entity {{uid: $start_uid}})-[{rel_filter}*1..{max_depth}]-(node)
-            UNWIND range(1, length(path)) as depth
-            WITH node, depth, labels(node) as node_labels
-            RETURN DISTINCT node.uid as uid, node_labels as labels, min(depth) as depth
-            ORDER BY depth
-            """
+        cypher = f"""
+        MATCH path = (start:Entity {{uid: $start_uid}})-[{rel_filter}*1..{max_depth}]-(node)
+        UNWIND range(1, length(path)) as depth
+        WITH node, depth, labels(node) as node_labels
+        RETURN DISTINCT node.uid as uid, node_labels as labels, min(depth) as depth
+        ORDER BY depth
+        """
 
         records = await self._run_records(cypher, {"start_uid": start_uid})
 
-        # Same boundary cast as get_relationships: the two RETURNs above are
-        # what fix the keys, and `properties` is the one conditional column
-        # (hence TraversalNodeRow's total=False).
+        # Same boundary cast as get_relationships: the RETURN above is what
+        # fixes the three keys.
         return Result.ok(cast("builtins.list[TraversalNodeRow]", records))
 
     # ========================================================================
@@ -274,32 +262,6 @@ class _TraversalMixin:
         if result.is_error:
             return Result.fail(result)
         return Result.ok([str(row["uid"]) for row in result.value or [] if row.get("uid")])
-
-    async def get_batch_cross_domain_context(
-        self,
-        entity_label: NeoLabel,
-        entity_uids: list[str],
-    ) -> Result[list[dict[str, Any]]]:
-        """Batch-retrieve cross-domain relationship context for entities."""
-        query = f"""
-        UNWIND $entity_uids AS entity_uid
-        MATCH (entity:{entity_label} {{uid: entity_uid}})
-        OPTIONAL MATCH (entity)-[:SUPPORTS_GOAL]->(goal:Goal)
-        OPTIONAL MATCH (entity)-[:ENABLES_KNOWLEDGE|:APPLIES_KNOWLEDGE]->(ku:Entity)
-        OPTIONAL MATCH (entity)-[:ENABLES_TASK]->(task:Task)
-        RETURN
-            entity_uid,
-            collect(DISTINCT goal) as goals,
-            collect(DISTINCT ku) as knowledge,
-            collect(DISTINCT task) as tasks
-        """
-        # The FUNDS_* arms are gone, and with them the `habits` key. FUNDS_HABIT
-        # is not a RelationshipName member; FUNDS_TASK is registered but, like
-        # FUNDS_EVENT, has no writer anywhere — they are residue of the native
-        # expense module ADR-052 demolished (findings §8, §11). FUNDS_HABIT was
-        # the only edge that could ever populate `habits`, so the key went with
-        # it rather than being left as a permanent empty list.
-        return await self.execute_query(query, {"entity_uids": entity_uids})
 
     async def get_citation_export(
         self,

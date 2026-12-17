@@ -155,7 +155,7 @@ class RelationshipOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         return await self.backend.get_relationships(uid, rel_type, direction)
 
     async def traverse(
-        self, start_uid: str, rel_pattern: str, max_depth: int = 3, include_properties: bool = False
+        self, start_uid: str, rel_pattern: str, max_depth: int = 3
     ) -> Result[builtins.list[TraversalNodeRow]]:
         """
         Traverse the graph following a relationship pattern.
@@ -169,7 +169,6 @@ class RelationshipOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
             start_uid: Starting entity UID
             rel_pattern: Pattern like "REQUIRES*" or "ENABLES+"
             max_depth: Maximum traversal depth
-            include_properties: Include node properties on each row
         """
         if not start_uid:
             return Result.fail(
@@ -186,7 +185,7 @@ class RelationshipOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
             )
 
         # Backend must support traversal - enforced at initialization
-        return await self.backend.traverse(start_uid, rel_pattern, max_depth, include_properties)
+        return await self.backend.traverse(start_uid, rel_pattern, max_depth)
 
     # ========================================================================
     # PREREQUISITE & RELATIONSHIP CHAIN OPERATIONS (January 2026 - Unified)
