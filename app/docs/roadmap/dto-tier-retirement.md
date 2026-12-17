@@ -629,6 +629,9 @@ lacks):
     [§ Stage 8b's census](#stage-8bs-census): the rule reaches them.
   - `docs/migrations/PROTOCOL_MIXIN_ALIGNMENT_COMPLETE_2026-01-29.md` names `traverse`'s
     `include_properties` (history).
+  - `docs/patterns/INSIGHT_ACTION_TRACKING.md`'s `get_insight_history` sample shows the store
+    running the Cypher and calling `PersistedInsight.from_dict` on the node; the backend builds
+    the insight since 8b.
   - The names for `stale_names` DELETED: `read_entity_fields`, `EVENT_SOURCE_FIELDS`,
     `REOPEN_EVENT_SOURCE_FIELDS`, `get_batch_cross_domain_context`, `HierarchyContextRaw`,
     `_insight_from_node`, `get_hierarchy_raw` (stage 2 renamed the hierarchy mixin's read of that
