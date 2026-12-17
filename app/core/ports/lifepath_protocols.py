@@ -15,6 +15,7 @@ from typing import Any, Protocol, runtime_checkable
 from core.ports.query_types import (
     LifePathActivityCounts,
     LifePathComposition,
+    LifePathDesignationRow,
     LifePathKuMasteryRow,
     LifePathMomentumCounts,
     LifePathServingCounts,
@@ -27,7 +28,7 @@ class LifePathBackendOperations(Protocol):
     """Backend operations for life path designation and alignment."""
 
     # Core — Designation CRUD
-    async def get_designation(self, user_uid: str) -> Result[list[dict[str, Any]]]: ...
+    async def get_designation(self, user_uid: str) -> Result[LifePathDesignationRow | None]: ...
 
     async def save_vision(
         self, user_uid: str, vision_statement: str, vision_themes: list[str], captured_at: str
@@ -35,7 +36,7 @@ class LifePathBackendOperations(Protocol):
 
     async def designate_life_path(
         self, user_uid: str, life_path_uid: str, designated_at: str
-    ) -> Result[list[dict[str, Any]]]: ...
+    ) -> Result[LifePathDesignationRow | None]: ...
 
     async def remove_designation(self, user_uid: str) -> Result[list[dict[str, Any]]]: ...
 

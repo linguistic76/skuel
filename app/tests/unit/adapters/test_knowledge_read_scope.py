@@ -108,7 +108,7 @@ KNOWLEDGE_READS: list[tuple[str, Any, str, tuple[Any, ...], str]] = [
         _semantic,
         "query_foundational_knowledge",
         (None, 3, 5),
-        "ku",
+        "step",
     ),
     # compute_hub_scores is deliberately absent: it is a WRITER and composes the
     # ungated variant. Covered by the two dedicated tests below.

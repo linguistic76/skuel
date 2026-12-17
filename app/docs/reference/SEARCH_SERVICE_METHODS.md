@@ -286,7 +286,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 |--------|-----------|---------|
 | `list_library` | `(limit: int) -> Result[tuple[list[Ku], int]]` | The library's first `limit` Kus, oldest first, and its size — drafts are neither listed nor counted. |
 | `nous_subtopic_pairs` | `() -> Result[list[NousSubtopicPair]]` | This Ku label's contribution of (nous, nous_subtopic) co-occurrence pairs. |
-| `search_by_alias` | `(alias: str) -> Result[list[dict[str, Any]]]` | Search Kus by alias (alternative name). |
+| `search_by_alias` | `(alias: str) -> Result[list[Ku]]` | The published Kus holding an alias that contains `alias`, case ignored, by title. |
 
 ### PsSearchService
 

@@ -323,13 +323,17 @@ class _UserEntryCrudMixin:
     # Content search
     # ------------------------------------------------------------------
 
+    @safe_backend_operation("search_entry_content")
     async def search_entry_content(
         self,
         user_uid: UserUID,
         query_text: str,
         limit: int = 50,
-    ) -> Result[list[Neo4jProperties]]:
-        """Case-insensitive substring search across ``processed_content``."""
+    ) -> Result[list[UserEntry]]:
+        """The user's entries whose ``processed_content`` contains ``query_text``, case ignored.
+
+        Newest first, at most ``limit``.
+        """
         cypher = f"""
         MATCH (user:User {{uid: $user_uid}})-[:{RelationshipName.OWNS.value}]->(s:Entity)
         WHERE s.entity_type = $entry_type
@@ -350,7 +354,9 @@ class _UserEntryCrudMixin:
         )
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([record["s"] for record in result.value or []])
+        return Result.ok(
+            [from_neo4j_node(dict(record["s"]), self.entity_class) for record in result.value or []]
+        )
 
     # ------------------------------------------------------------------
     # Feedback counts

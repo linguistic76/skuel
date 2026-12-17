@@ -155,8 +155,8 @@ class KuService:
     # SEARCH (sub-service at .search; extra delegations below)
     # =========================================================================
 
-    async def search_by_alias(self, alias: str) -> Result[list[dict[str, Any]]]:
-        """Search Kus by alias (alternative name)."""
+    async def search_by_alias(self, alias: str) -> Result[list[Ku]]:
+        """The published Kus holding an alias that contains ``alias``, case ignored, by title."""
         return await self.search.search_by_alias(alias)
 
     async def list_library(self, limit: int) -> Result[tuple[list[Ku], int]]:

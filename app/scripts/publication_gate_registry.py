@@ -274,7 +274,7 @@ SURFACES: tuple[Surface, ...] = (
         "adapters.persistence.neo4j._semantic_mixin",
         "_SemanticMixin.query_foundational_knowledge",
         Disposition.GATED,
-        "Ranks the KU corpus by hub score — discovery over everything.",
+        "Ranks the PathSteps by hub score — discovery over every step.",
     ),
     Surface(
         "adapters.persistence.neo4j._semantic_mixin",

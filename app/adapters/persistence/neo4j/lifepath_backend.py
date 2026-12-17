@@ -14,6 +14,7 @@ See: /docs/patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from adapters.persistence.neo4j.query.cypher import CURRICULUM_COMPOSITION_EDGES
@@ -22,17 +23,54 @@ from core.models.relationship_names import RelationshipName
 from core.ports.query_types import (
     LifePathActivityCounts,
     LifePathComposition,
+    LifePathDesignationRow,
     LifePathKuMasteryRow,
     LifePathMomentumCounts,
     LifePathServingCounts,
     LifePathStepRow,
 )
+from core.utils.error_boundary import safe_backend_operation
+from core.utils.neo4j_temporal import convert_neo4j_datetime, is_neo4j_datetime
 from core.utils.result_simplified import Result
 from core.utils.timestamp_helpers import today_in
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
     from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
+
+
+def _stamp(value: object, name: str) -> datetime | None:
+    """A designation stamp as a ``datetime``: the writers' ISO text, or a driver ``DateTime``.
+
+    ``None`` for an absent stamp; any other value is refused, naming the stamp.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return datetime.fromisoformat(value)
+    if is_neo4j_datetime(value):
+        return convert_neo4j_datetime(value)
+    raise TypeError(f"{name} holds {type(value).__name__}, not a moment")
+
+
+def _designation_row(
+    records: list[dict[str, Any]],  # boundary: driver records, the RETURN's six columns
+) -> LifePathDesignationRow | None:
+    """The first record as the user's designation row, ``None`` when the read matched nothing."""
+    if not records:
+        return None
+    record = records[0]
+    themes = record["vision_themes"]
+    score = record["alignment_score"]
+    return {
+        "vision_statement": record["vision_statement"],
+        "vision_themes": list(themes) if themes is not None else [],
+        "vision_captured_at": _stamp(record["vision_captured_at"], "vision_captured_at"),
+        "life_path_uid": record["life_path_uid"],
+        "designated_at": _stamp(record["designated_at"], "designated_at"),
+        "alignment_score": float(score) if score is not None else None,
+    }
+
 
 # Habits reach knowledge over REINFORCES_KNOWLEDGE; tasks over
 # APPLIES_KNOWLEDGE. Matching BOTH and telling the channels apart by the
@@ -295,10 +333,11 @@ class LifePathBackend:
     # Core Service — Designation CRUD
     # ========================================================================
 
-    async def get_designation(self, user_uid: str) -> Result[list[dict[str, Any]]]:
-        """Get user's life path designation and vision data."""
-        return await self._executor.execute_query(
-            """
+    @safe_backend_operation("get_designation")
+    async def get_designation(self, user_uid: str) -> Result[LifePathDesignationRow | None]:
+        """The user's vision and life-path designation; ``None`` when no user has the uid."""
+        return await self._executor.execute(
+            query="""
             MATCH (u:User {uid: $user_uid})
             OPTIONAL MATCH (u)-[r:ULTIMATE_PATH]->(lp:Entity)
             RETURN u.vision_statement AS vision_statement,
@@ -308,7 +347,9 @@ class LifePathBackend:
                    r.designated_at AS designated_at,
                    r.alignment_score AS alignment_score
             """,
-            {"user_uid": user_uid},
+            params={"user_uid": user_uid},
+            processor=_designation_row,
+            operation="get_designation",
         )
 
     async def save_vision(
@@ -335,13 +376,17 @@ class LifePathBackend:
             },
         )
 
+    @safe_backend_operation("designate_life_path")
     async def designate_life_path(
         self,
         user_uid: str,
         life_path_uid: str,
         designated_at: str,
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[LifePathDesignationRow | None]:
         """Designate a LearningPath as this user's life path. IDEMPOTENT.
+
+        Answers the designation as it now stands, ``None`` when the user or the path
+        does not exist.
 
         The designation lives on the ``ULTIMATE_PATH`` edge and NOWHERE else.
         This writer used to also flip the node's ``entity_type`` to
@@ -363,8 +408,8 @@ class LifePathBackend:
         re-designating the current one is a no-op that preserves the original
         ``designated_at`` rather than resetting it.
         """
-        return await self._executor.execute_query(
-            """
+        return await self._executor.execute(
+            query="""
             MATCH (u:User {uid: $user_uid})
             MATCH (lp:Entity {uid: $life_path_uid, entity_type: $learning_path_type})
 
@@ -383,14 +428,17 @@ class LifePathBackend:
                    u.vision_themes AS vision_themes,
                    u.vision_captured_at AS vision_captured_at,
                    lp.uid AS life_path_uid,
-                   r.designated_at AS designated_at
+                   r.designated_at AS designated_at,
+                   r.alignment_score AS alignment_score
             """,
-            {
+            params={
                 "user_uid": user_uid,
                 "life_path_uid": life_path_uid,
                 "designated_at": designated_at,
                 "learning_path_type": EntityType.LEARNING_PATH.value,
             },
+            processor=_designation_row,
+            operation="designate_life_path",
         )
 
     async def remove_designation(self, user_uid: str) -> Result[list[dict[str, Any]]]:

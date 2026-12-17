@@ -92,8 +92,8 @@ class UserEntryCrudOperations(Protocol):
         user_uid: UserUID,
         query_text: str,
         limit: int = 50,
-    ) -> Result[list[Neo4jProperties]]:
-        """Case-insensitive substring search across ``processed_content``."""
+    ) -> Result[list[UserEntry]]:
+        """The user's entries whose ``processed_content`` contains ``query_text``, case ignored."""
         ...
 
     async def get_entries_with_feedback_count(

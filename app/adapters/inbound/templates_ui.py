@@ -30,6 +30,7 @@ from core.utils.logging import get_logger
 from ui.teaching.templates_panel import PANEL_DOMAINS, render_templates_panel
 
 if TYPE_CHECKING:
+    from core.ports.query_types import AttachedTemplateRow
     from services_bootstrap import Services
 
 logger = get_logger("skuel.routes.templates_ui")
@@ -70,8 +71,8 @@ def create_templates_ui_routes(
     user_service = getattr(services, "user", None)
     get_user_service = make_service_getter(user_service)
 
-    async def _gather_attached(ps_uid: str) -> dict[str, list[dict[str, Any]]]:
-        """Fetch the property-dict list of templates attached to ``ps_uid``.
+    async def _gather_attached(ps_uid: str) -> dict[str, list[AttachedTemplateRow]]:
+        """Fetch the templates attached to ``ps_uid``, by domain.
 
         Six independent reads, one per Activity Domain — fanned out rather than
         awaited in turn, because this runs on every TEACHER+ PS detail page

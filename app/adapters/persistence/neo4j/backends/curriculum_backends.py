@@ -22,6 +22,7 @@ from adapters.persistence.neo4j._lp_progress_mixin import _LpProgressMixin
 from adapters.persistence.neo4j._lp_step_mixin import _LpStepMixin
 from adapters.persistence.neo4j._organizes_mixin import _OrganizesMixin
 from adapters.persistence.neo4j._semantic_mixin import _SemanticMixin
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from adapters.persistence.neo4j.query.cypher import (
     CURRICULUM_COMPOSITION_EDGES,
     build_knowledge_read_clause,
@@ -176,8 +177,9 @@ class KuBackend(UniversalNeo4jBackend[Ku]):
         """
         return await self.execute_query(query, {"ku_uid": ku_uid})
 
-    async def search_by_alias(self, alias: str) -> Result[list[Neo4jProperties]]:
-        """Search Kus by alias (case-insensitive substring)."""
+    @safe_backend_operation("search_by_alias")
+    async def search_by_alias(self, alias: str) -> Result[list[Ku]]:
+        """The published Kus holding an alias that contains ``alias``, case ignored, by title."""
         # Discovery: a SEARCH over the whole Ku corpus — the same class as the
         # five text/graph/array strategies #1006 gated via
         # build_search_visibility_clause. NULL-tolerant.
@@ -189,7 +191,12 @@ class KuBackend(UniversalNeo4jBackend[Ku]):
         RETURN ku
         ORDER BY ku.title ASC
         """
-        return await self.execute_query(query, {"alias": alias, **published_params})
+        result = await self.execute_query(query, {"alias": alias, **published_params})
+        if result.is_error:
+            return Result.fail(result)
+        return Result.ok(
+            [from_neo4j_node(dict(row["ku"]), self.entity_class) for row in (result.value or [])]
+        )
 
     async def get_published_titles(self, uids: list[str]) -> Result[list[Neo4jProperties]]:
         """The ``uid`` / ``title`` rows of the published Kus among ``uids``, in one read.
@@ -215,8 +222,6 @@ class KuBackend(UniversalNeo4jBackend[Ku]):
         ``build_knowledge_read_clause`` withholds it, NULL-tolerantly, for every
         viewer, as the library page's own catalogue search does.
         """
-        from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
-
         knowledge, knowledge_params = build_knowledge_read_clause("ku")
         query = f"""
         MATCH (ku:{NeoLabel.KU.value})
@@ -948,8 +953,6 @@ class PsBackend(
         GRAPH-NATIVE: knowledge_uids come from a CONTAINS_KNOWLEDGE traversal,
         not node properties, so they are injected into the data dict.
         """
-        from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
-
         data: dict[str, Any] = dict(record["s"])
         data.setdefault("title", "Path Step")
         data.setdefault("intent", "Complete this path step")
@@ -1047,8 +1050,6 @@ class PsBackend(
     ) -> Result[list[PathStep]]:
         """Convert raw PS node records to PathStep models (Tier 6: conversion
         lives below the hexagonal boundary — services receive typed models)."""
-        from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
-
         if result.is_error:
             return Result.fail(result)
         return Result.ok(

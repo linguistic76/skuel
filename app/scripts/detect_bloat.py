@@ -1369,8 +1369,7 @@ PLANNED_METHODS: dict[str, PlannedEntry] = {
         "case-insensitive substring search over one user's entries' processed_content "
         "(the transcript or enriched text) — the domain's text search reads that field "
         "among four, so this waits on a door that searches the transcript alone; it "
-        "answers node maps, so its first caller moves it to the model (ADR-092) and "
-        "puts it under safe_backend_operation",
+        "answers the UserEntry models",
         since=date(2026, 12, 15),
     ),
     # --- Following another user: the reads, with no writer (ruled staged) ---

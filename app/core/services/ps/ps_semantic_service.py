@@ -184,23 +184,18 @@ class PsSemanticService:
         if results.is_error:
             return Result.fail(results)
 
-        relationships: list[SemanticReadingRow] = []
-        for record in results.value:
-            target_data = record.get("target")
-            rel_data = record.get("r")
-            if not target_data or rel_data is None:
-                continue
-            relationships.append(
-                SemanticReadingRow(
-                    subject_uid=str(record.get("subject_uid")),
-                    predicate=predicate.value,
-                    object_uid=str(record.get("object_uid")),
-                    target_title=target_data.get("title"),
-                    confidence=float(rel_data.get("confidence", 1.0)),
-                    strength=float(rel_data.get("strength", 1.0)),
-                    notes=rel_data.get("notes"),
-                )
+        relationships = [
+            SemanticReadingRow(
+                subject_uid=link["subject_uid"],
+                predicate=predicate.value,
+                object_uid=link["object_uid"],
+                target_title=link["target_title"],
+                confidence=link["confidence"],
+                strength=link["strength"],
+                notes=link["notes"],
             )
+            for link in results.value
+        ]
 
         self.logger.debug(
             f"Found {len(relationships)} {direction} {predicate.value} relationships for {uid}"
@@ -241,19 +236,21 @@ class PsSemanticService:
             return Result.fail(results)
 
         bridges = []
-        for record in results.value:
-            target_data = record.get("target")
-            if target_data:
-                bridges.append(
-                    {
-                        "target_uid": target_data.get("uid"),
-                        "target_title": target_data.get("title"),
-                        "target_domain": target_data.get("domain"),
-                        "bridge_type": record.get("bridge_type"),
-                        "shared_concept": record.get("shared_concept"),
-                        "transferability": record.get("combined_confidence", 1.0) / 2.0,
-                    }
-                )
+        for bridge in results.value:
+            # A bridge whose links carry no confidence is read as a combined 1.0.
+            combined = bridge["combined_confidence"]
+            if combined is None:
+                combined = 1.0
+            bridges.append(
+                {
+                    "target_uid": bridge["target_uid"],
+                    "target_title": bridge["target_title"],
+                    "target_domain": bridge["target_domain"],
+                    "bridge_type": bridge["bridge_type"],
+                    "shared_concept": bridge["shared_concept"],
+                    "transferability": combined / 2.0,
+                }
+            )
 
         self.logger.debug(f"Discovered {len(bridges)} semantic bridges for {uid}")
         return Result.ok(bridges)
@@ -288,21 +285,22 @@ class PsSemanticService:
             return Result.fail(results)
 
         inferences = []
-        for record in results.value:
-            confidence = record.get("confidence", 0.0)
+        for inference in results.value:
+            # An inference whose links carry no confidence is read as 0.0.
+            confidence = inference["confidence"]
+            if confidence is None:
+                confidence = 0.0
             if confidence >= min_confidence:
-                target_data = record.get("target")
-                if target_data:
-                    inferences.append(
-                        {
-                            "target_uid": target_data.get("uid"),
-                            "target_title": target_data.get("title"),
-                            "inferred_type": record.get("inferred_type"),
-                            "via_uid": record.get("via_uid"),
-                            "confidence": confidence,
-                            "reasoning": f"Transitive relationship via {record.get('via_uid')}",
-                        }
-                    )
+                inferences.append(
+                    {
+                        "target_uid": inference["target_uid"],
+                        "target_title": inference["target_title"],
+                        "inferred_type": inference["inferred_type"],
+                        "via_uid": inference["via_uid"],
+                        "confidence": confidence,
+                        "reasoning": f"Transitive relationship via {inference['via_uid']}",
+                    }
+                )
 
         self.logger.debug(f"Inferred {len(inferences)} potential relationships for {uid}")
         return Result.ok(inferences)

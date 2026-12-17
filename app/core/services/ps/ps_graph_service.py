@@ -434,21 +434,9 @@ class PsGraphService:
         )
 
         results = await self.repo.query_foundational_knowledge(domain, min_hub_score, limit)
-
-        # Check for query errors
         if results.is_error:
             return Result.fail(results)
-
-        # Each row names a step; the backend reads it by uid as its model.
-        foundational_steps = []
-        for record in results.value:
-            step_data = record.get("ku")
-            if step_data:
-                uid = step_data.get("uid")
-                if uid:
-                    step_result = await self.repo.get(uid)
-                    if step_result.is_ok and step_result.value:
-                        foundational_steps.append(step_result.value)
+        foundational_steps = results.value
 
         self.logger.info(
             f"Found {len(foundational_steps)} foundational path steps "

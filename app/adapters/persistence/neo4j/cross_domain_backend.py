@@ -1164,7 +1164,10 @@ class CrossDomainBackend:
     async def find_cross_domain_connections(
         self, entity_uid: str, target_domains: list[str]
     ) -> Result[list[dict[str, Any]]]:
-        """Find connections from an entity to targets in specified domain labels."""
+        """An entity's links to nodes carrying any of the labels ``target_domains`` names.
+
+        One row, ``connections``: each link's far node uid and labels, and its edge type.
+        """
         return await self.executor.execute_query(
             """
             MATCH (source:Entity {uid: $entity_uid})
@@ -1174,8 +1177,7 @@ class CrossDomainBackend:
                 collect({
                     target_uid: target.uid,
                     target_labels: labels(target),
-                    relationship_type: type(r),
-                    properties: properties(target)
+                    relationship_type: type(r)
                 }) as connections
             """,
             {"entity_uid": entity_uid, "target_domains": target_domains},
