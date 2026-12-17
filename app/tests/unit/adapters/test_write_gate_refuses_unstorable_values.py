@@ -5,18 +5,21 @@ property they serialize for a field of the class by the read's own rule, and ref
 the write (``UnstorableValueError``) before anything is stored — so no write leaves a
 node that every later read refuses (``UnreadableStoredValueError``), a plain field's
 value of another kind included (``'45'`` in an ``int`` field, ``1984`` in a ``str`` one, a
-number among a ``tuple[str]``'s items). An enum field is stored as its member's value;
+number among a ``tuple[str]``'s items). An enum field is stored as its member's value,
+and a ``date`` field is stored as its ISO day (``YYYY-MM-DD``);
 a key that names no field is refused too (``test_patch_gate_unknown_keys.py``). The vault
 door refuses one file, not its batch (``prepare_batch_items``).
 """
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
+from neo4j.time import Date as DriverDate
 
 from adapters.persistence.neo4j.batch_preparer import prepare_batch_items
 from adapters.persistence.neo4j.neo4j_mapper import (
@@ -36,6 +39,7 @@ from core.models.pathways.path_step import PathStep
 from core.models.task.task import Task
 from core.services.ingestion.config import ENTITY_CONFIGS, ingested_model_class
 from core.services.ingestion.preparer import prepare_entity_data
+from core.services.ingestion.validator import validate_entity_data
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, UnreadableValueError
 from core.utils.result_simplified import ErrorCategory, Result
@@ -133,6 +137,52 @@ def test_an_enum_is_stored_as_its_members_value(authored: str, stored: str) -> N
 
 def test_an_enum_alias_is_stored_as_the_member_it_names() -> None:
     assert to_neo4j_patch({"status": "pending"}, Task)["status"] == "draft"
+
+
+@pytest.mark.parametrize(
+    ("authored", "stored"),
+    [
+        pytest.param(datetime(2026, 6, 17, 9, 30), "2026-06-17", id="naive-datetime"),
+        pytest.param(datetime(2026, 6, 17, 9, 30, tzinfo=UTC), "2026-06-17", id="aware-datetime"),
+        pytest.param("2026-06-17T09:30:00", "2026-06-17", id="iso-datetime-text"),
+        pytest.param("2026-06-17T09:30:00Z", "2026-06-17", id="utc-zulu-datetime-text"),
+        pytest.param("2026-06-17T09:30:00+07:00", "2026-06-17", id="offset-iso-datetime-text"),
+        pytest.param("20260617", "2026-06-17", id="compact-iso-date-text"),
+        pytest.param(DriverDate(2026, 6, 17), "2026-06-17", id="driver-date"),
+        pytest.param(date(2026, 6, 17), "2026-06-17", id="plain-date"),
+    ],
+)
+def test_a_date_field_stores_its_iso_day(authored: object, stored: str) -> None:
+    assert to_neo4j_patch({"due_date": authored}, Task)["due_date"] == stored
+
+
+def test_a_date_field_refuses_a_space_separated_datetime_string() -> None:
+    refusal = _refusal({"due_date": "2026-06-17 09:30:00"}, Task)
+
+    assert refusal.field == "due_date"
+
+
+def test_a_model_holding_a_datetime_in_a_date_field_stores_its_iso_day() -> None:
+    task = Task(uid=_UID, title="T", user_uid=_OWNER, due_date=datetime(2026, 6, 17, 9, 30))
+    event = Event(
+        uid="event_0123456789abcdef",
+        title="E",
+        user_uid=_OWNER,
+        event_date=datetime(2026, 6, 17, 9, 30, tzinfo=UTC),
+    )
+
+    assert to_neo4j_node(task, Task)["due_date"] == "2026-06-17"
+    assert to_neo4j_node(event, Event)["event_date"] == "2026-06-17"
+
+
+def test_a_datetime_field_keeps_its_time() -> None:
+    naive = datetime(2026, 6, 17, 9, 30)
+    aware = datetime(2026, 6, 17, 9, 30, tzinfo=UTC)
+    task = Task(uid=_UID, title="T", user_uid=_OWNER, created_at=aware)
+
+    assert to_neo4j_patch({"created_at": naive}, Task)["created_at"] == "2026-06-17T09:30:00"
+    assert to_neo4j_patch({"created_at": aware}, Task)["created_at"] == "2026-06-17T09:30:00+00:00"
+    assert to_neo4j_node(task, Task)["created_at"] == "2026-06-17T09:30:00+00:00"
 
 
 def test_a_model_holding_a_value_of_another_type_refuses_the_write() -> None:
@@ -278,6 +328,48 @@ class TestTheVaultDoorRefusesTheFileNotTheBatch:
 
         assert refused == []
         assert len(items) == 1
+
+    @pytest.mark.parametrize(
+        ("entity_type", "model_class", "field_name", "frontmatter"),
+        [
+            pytest.param(
+                EntityType.TASK,
+                Task,
+                "due_date",
+                "type: task\ntitle: T\ndue_date: 2026-06-17 09:30:00\n",
+                id="task-due-date-yaml-space",
+            ),
+            pytest.param(
+                EntityType.EVENT,
+                Event,
+                "event_date",
+                "type: event\ntitle: E\nevent_date: 2026-06-17T09:30:00+07:00\n",
+                id="event-date-yaml-iso-offset",
+            ),
+        ],
+    )
+    def test_a_vault_date_with_a_time_stores_its_iso_day(
+        self,
+        entity_type: EntityType,
+        model_class: type,
+        field_name: str,
+        frontmatter: str,
+    ) -> None:
+        parsed = yaml.safe_load(frontmatter)
+        prepared = prepare_entity_data(
+            entity_type,
+            parsed,
+            "body",
+            Path("item.md"),
+            INGESTION_TEST_OWNER,
+        )
+        assert validate_entity_data(entity_type, prepared, Path("item.md")).is_ok
+
+        items, refused = prepare_batch_items([prepared], model_class)
+
+        assert refused == []
+        assert len(items) == 1
+        assert items[0][field_name] == "2026-06-17"
 
     def test_every_ingested_type_names_the_class_its_nodes_are_read_as(self) -> None:
         for entity_type in ENTITY_CONFIGS:
