@@ -19,6 +19,8 @@ See: /docs/decisions/ADR-044-neo4j-committed-architectural-choice.md
 
 from __future__ import annotations
 
+from dataclasses import fields
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 from adapters.persistence.neo4j.endpoint_queries import (
@@ -27,11 +29,19 @@ from adapters.persistence.neo4j.endpoint_queries import (
     PUBLISHED_UIDS_BATCH_PARAMS,
     PUBLISHED_UIDS_BATCH_QUERY,
 )
+from adapters.persistence.neo4j.neo4j_mapper import (
+    UnreadableStoredValueError,
+    log_refusal,
+    read_stored_fields,
+)
+from core.ingestion.ingestion_types import PostWriteRow, PostWriteRows
+from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.neo_labels import NeoLabel
 from core.utils import timestamp_helpers
 from core.utils.exception_types import NEO4J_EXCEPTIONS
 from core.utils.result_simplified import Errors, Result
+from core.utils.timestamp_helpers import is_instant_field, parse_stamp
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
@@ -40,7 +50,10 @@ if TYPE_CHECKING:
     from neo4j import AsyncDriver
 
     from core.ingestion.ingestion_types import AuthoredEdge
+    from core.models.entity import Entity
+    from core.models.enums.entity_enums import EntityType
     from core.models.relationship_names import RelationshipName
+    from core.models.type_hints import Neo4jProperties
 
 
 # ``completion_date`` is a calendar day: ``substring(toString(…), 0, 10)`` is its
@@ -465,33 +478,81 @@ class IngestionWriteBackend:
         )
         return int(records[0]["dated"]) if records else 0
 
-    async def read_entity_fields(
-        self, uids: list[str], fields: list[str]
-    ) -> dict[str, dict[str, Any]]:
-        """Read ``fields`` off each named entity; return them keyed by uid.
+    async def read_post_write_rows[R: PostWriteRow](
+        self, entity_type: EntityType, row_class: type[R], uids: list[str]
+    ) -> Result[PostWriteRows[R]]:
+        """Read each named entity as ``row_class``: the fields one of the door's events reads.
 
-        The post-write read the ingest door's completion events are built from
-        (ADR-087). The upsert MERGES properties, so what a file declares is only
+        The post-write read the ingest door's completion and reopen events are built
+        from (ADR-087). The upsert MERGES properties, so what a file declares is only
         part of what the node ends up holding — a file that changes nothing but
-        ``status`` leaves the stored due date and elapsed duration standing, and
-        an event built from the file fragment alone would report neither.
+        ``status`` leaves the stored due date and elapsed duration standing, and an
+        event built from the file fragment alone would report neither.
 
-        ``fields`` comes from ``EVENT_SOURCE_FIELDS`` in
-        ``core.services.ingestion.status_transitions`` (enum-keyed, trusted —
-        never user input), which is what makes the projection safe; the driver
-        requires a ``LiteralString``, hence the ignores. A uid with no node
-        yields no entry rather than an empty one, so the caller can tell "gone"
-        from "has no values".
+        The row's field names are the projection (``row_class`` is one of the rows in
+        ``core.ingestion.ingestion_types`` — code-owned, never user input, which is
+        what makes the interpolation safe; the driver requires a ``LiteralString``,
+        hence the ignores). Each is read as the field of that name on
+        ``entity_type``'s model (``_post_write_row``). A node one of those fields
+        refuses, or one with no ``user_uid``, has no row and is named in
+        ``unread_uids``; the others are read. A uid with no node is in neither, and a
+        uid named twice is read once.
         """
-        if not uids or not fields:
-            return {}
-        projection = ", ".join(f".{field}" for field in fields)
-        records, _, _ = await self._driver.execute_query(  # pyright: ignore[reportArgumentType, reportCallIssue]
-            f"""
-            UNWIND $uids AS uid
-            MATCH (n:Entity {{uid: uid}})
-            RETURN uid, n{{{projection}}} AS props
-            """,
-            uids=list(uids),
+        if not uids:
+            return Result.ok(PostWriteRows({}))
+        projection = ", ".join(f".{row_field.name}" for row_field in fields(row_class))
+        try:
+            records, _, _ = await self._driver.execute_query(  # pyright: ignore[reportArgumentType, reportCallIssue]
+                f"""
+                UNWIND $uids AS uid
+                MATCH (n:Entity {{uid: uid}})
+                RETURN uid, n{{{projection}}} AS props
+                """,
+                uids=list(dict.fromkeys(uids)),
+            )
+        except NEO4J_EXCEPTIONS as e:
+            return Result.fail(Errors.database("read_post_write_rows", str(e)))
+        model_class = ENTITY_TYPE_CLASS_MAP[entity_type]
+        rows: dict[str, R] = {}
+        unread: list[str] = []
+        for record in records:
+            uid = str(record["uid"])
+            try:
+                rows[uid] = _post_write_row(row_class, model_class, {**record["props"], "uid": uid})
+            except UnreadableStoredValueError:
+                unread.append(uid)
+        return Result.ok(PostWriteRows(rows, tuple(unread)))
+
+
+def _post_write_row[R: PostWriteRow](
+    row_class: type[R],
+    model_class: type[Entity],
+    props: Neo4jProperties,
+) -> R:
+    """One projected node as ``row_class``, each field read as ``model_class`` declares it.
+
+    A property the node does not hold is ``None`` in the row, where the model takes
+    its default. A moment field that holds a calendar day (a date-only string, the
+    form the vault door stores an authored day in) is that day, where the model reads
+    its midnight on the stored clock. ``user_uid`` is required.
+
+    Raises:
+        UnreadableStoredValueError: a value its field's type refuses, or no
+            ``user_uid``; logged at ERROR.
+    """
+    names = [row_field.name for row_field in fields(row_class)]
+    stored = read_stored_fields(props, model_class, names)
+    if "user_uid" not in stored:
+        refusal = UnreadableStoredValueError(
+            model_class, props.get("uid"), "user_uid", None, "is absent, and the row requires it"
         )
-        return {str(record["uid"]): dict(record["props"]) for record in records}
+        log_refusal(refusal)
+        raise refusal
+    # boundary: one value per row field, each read as its own field's type
+    values: dict[str, Any] = {name: stored.get(name) for name in names}
+    for name in names:
+        if is_instant_field(model_class, name):
+            stamp = parse_stamp(props.get(name))
+            if isinstance(stamp, date) and not isinstance(stamp, datetime):
+                values[name] = stamp
+    return row_class(**values)

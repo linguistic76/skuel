@@ -20,7 +20,7 @@ import inspect
 import json
 import re
 import types
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import MISSING, Field, dataclass, fields, is_dataclass
 from datetime import date, datetime, time
 from enum import Enum
@@ -955,11 +955,58 @@ def from_neo4j_node[T](data: Neo4jProperties, entity_class: type[T]) -> T:
     try:
         return _mapper.from_node(data, entity_class)
     except UnreadableStoredValueError as refusal:
-        logger.error(
-            "Unreadable stored value",
-            entity_class=refusal.entity_class,
-            uid=refusal.uid,
-            field=refusal.field,
-            reason=refusal.reason,
-        )
+        log_refusal(refusal)
         raise
+
+
+def read_stored_fields(
+    data: Neo4jProperties, entity_class: type, names: Iterable[str]
+) -> dict[str, Any]:  # boundary: one value per named field, each its own field's type
+    """
+    The named properties a stored node holds, each read as ``entity_class``'s field.
+
+    For a read that takes a few fields of a node and not its model. Each value is read
+    by the rule ``from_neo4j_node`` reads that field by, so a stored value reads the
+    same in a row as in a model. Two things differ from a model build:
+
+    - a property the node does not hold has no entry, where a model takes the field's
+      default: the caller can tell a status or a stamp that is absent from a default;
+    - a field that is not named is not read, so a value only another field's type
+      refuses does not stop the read.
+
+    Example:
+        stored = read_stored_fields(node_data, Task, ("due_date", "actual_minutes"))
+        due_date = stored.get("due_date")
+
+    Each refusal is logged at ERROR here, as ``from_neo4j_node`` logs one.
+
+    Raises:
+        UnreadableStoredValueError: a named property holds a value its field's type
+            cannot read.
+        ValueError: a name ``entity_class`` declares no field for.
+    """
+    specs = {spec.field.name: spec for spec in _field_specs(entity_class)}
+    stored: dict[str, Any] = {}  # boundary: one value per named field
+    for name in names:
+        spec = specs.get(name)
+        if spec is None:
+            raise ValueError(f"{entity_class.__name__} declares no field named {name!r}")
+        if data.get(name) is None:
+            continue
+        try:
+            stored[name] = _read_field(data, entity_class, spec)
+        except UnreadableStoredValueError as refusal:
+            log_refusal(refusal)
+            raise
+    return stored
+
+
+def log_refusal(refusal: UnreadableStoredValueError) -> None:
+    """The ERROR line every read refusal is logged with, once, where it is raised."""
+    logger.error(
+        "Unreadable stored value",
+        entity_class=refusal.entity_class,
+        uid=refusal.uid,
+        field=refusal.field,
+        reason=refusal.reason,
+    )

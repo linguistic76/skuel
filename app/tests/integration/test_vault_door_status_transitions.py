@@ -27,20 +27,33 @@ Pinned:
   where no prior status exists and no transition can be read — and a completed
   file in the same sync keeps its own;
 - both doors behave identically;
-- Habit gets the stamp-clear and no event.
+- Habit gets the stamp-clear and no event;
+- the post-write read the events are built from: what each stored shape answers
+  (``docs/roadmap/dto-tier-retirement.md`` § Stage 8c's census), that a node the
+  read refuses loses its own event and the batch's others are published, and that
+  the node is read as it stands at read time.
 
 Requires: Docker running with Neo4j testcontainer.
 """
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
+from structlog.testing import capture_logs
 
-from core.events import CalendarEventCompleted, GoalAchieved, TaskCompleted, TaskReopened
+from core.events import (
+    CalendarEventCompleted,
+    GoalAchieved,
+    GoalReopened,
+    TaskCompleted,
+    TaskReopened,
+)
+from core.models.enums.entity_enums import EntityType
+from core.services.completion_stamp import COMPLETION_FIELDS
 from tests.helpers.ingestion_owner import INGESTION_TEST_OWNER
 from tests.helpers.laptop_clock import laptop_wall
 from tests.helpers.production_backends import build_ingestion_service, build_production_backends
@@ -616,3 +629,712 @@ async def test_habit_reopen_clears_without_an_event(
         "the embedding request and the re-synced habit's goal recount — a habit reopen "
         "announces no completion event"
     )
+
+
+# ---------------------------------------------------------------------------
+# the post-write read: what each stored shape answers
+# ---------------------------------------------------------------------------
+
+_COMPLETION_EVENT = {"task": TaskCompleted, "goal": GoalAchieved, "event": CalendarEventCompleted}
+_REOPEN_EVENT = {"task": TaskReopened, "goal": GoalReopened}
+# A first ingest that leaves the entity open, and the edit that completes it.
+_OPEN = {"task": "status: active\n", "goal": "status: active\n", "event": "status: scheduled\n"}
+_DONE = {
+    "task": "status: completed\ncompletion_date: 2026-03-04\n",
+    "goal": "status: completed\nachieved_date: 2026-03-04\n",
+    "event": "status: completed\ncompleted_at: '2026-03-04T18:30:00'\n",
+}
+
+
+async def _run(neo4j_driver, uid: str, cypher: str) -> None:
+    """Run ``cypher`` over the node ``n`` holding ``uid``."""
+    async with neo4j_driver.session() as session:
+        result = await session.run(f"MATCH (n:Entity {{uid: $uid}}) {cypher}", {"uid": uid})
+        await result.consume()
+
+
+def _before_the_read(door, monkeypatch, neo4j_driver, uid: str, cypher: str) -> None:
+    """Land another writer's ``cypher`` after the upsert and before the post-write pass.
+
+    The directory door runs that pass at end-of-sync, so the window is real; a
+    single-threaded test reaches it by wrapping the pass.
+    """
+    original = door._apply_primitive_parity
+
+    async def hooked(*args: Any, **kwargs: Any) -> Any:
+        await _run(neo4j_driver, uid, cypher)
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(door, "_apply_primitive_parity", hooked)
+
+
+def _after_the_clear(door, monkeypatch, neo4j_driver, uid: str, cypher: str) -> None:
+    """Land another writer's ``cypher`` between the stamp clear and the reopen read."""
+    original = door._clear_stamps
+
+    async def hooked(*args: Any, **kwargs: Any) -> Any:
+        outcome = await original(*args, **kwargs)
+        await _run(neo4j_driver, uid, cypher)
+        return outcome
+
+    monkeypatch.setattr(door, "_clear_stamps", hooked)
+
+
+def _errors(logs: list[Any]) -> list[Any]:
+    return [line for line in logs if line["log_level"] == "error"]
+
+
+def _refusals(logs: list[Any]) -> list[tuple[str, str]]:
+    """``(uid, field)`` of each value the mapper refused, as its ERROR line names it."""
+    return [
+        (line["uid"], line["field"])
+        for line in _errors(logs)
+        if line["event"] == "Unreadable stored value"
+    ]
+
+
+async def _complete_over(
+    door, neo4j_driver, tmp_path: Path, kind: str, slug: str, stored: str, done: str | None = None
+) -> str:
+    """Ingest ``slug`` open, store ``stored`` on its node, then ingest the completing edit."""
+    path = _write(tmp_path, slug, _OPEN[kind], kind)
+    assert (await door.ingest_file(path)).is_ok
+    uid = f"{kind}.{slug}"
+    await _run(neo4j_driver, uid, stored)
+    _write(tmp_path, slug, _DONE[kind] if done is None else done, kind)
+    assert (await door.ingest_file(path)).is_ok
+    return uid
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("laptop_zone")
+@pytest.mark.parametrize(
+    ("authored", "occurred_at", "completion_date"),
+    [
+        pytest.param(
+            "'2026-03-04T18:30:00-08:00'",
+            datetime(2026, 3, 5, 2, 30),
+            date(2026, 3, 4),
+            id="offset",
+        ),
+        pytest.param(
+            "'2026-03-04T18:30:00Z'", datetime(2026, 3, 4, 18, 30), date(2026, 3, 4), id="z"
+        ),
+        pytest.param(
+            "'2026-03-04T18:30:00'", datetime(2026, 3, 4, 18, 30), date(2026, 3, 4), id="naive"
+        ),
+        pytest.param(
+            "2026-03-04 02:00:00",
+            datetime(2026, 3, 4, 2, 0),
+            date(2026, 3, 3),
+            id="naive-before-the-zones-day",
+        ),
+        pytest.param("'20260304'", datetime(2026, 3, 4, 0, 0), date(2026, 3, 3), id="compact-day"),
+        pytest.param("'2026-W10-3'", datetime(2026, 3, 4, 8, 0), date(2026, 3, 4), id="week-date"),
+        pytest.param(
+            "2026W10T10", datetime(2026, 3, 2, 10, 0), date(2026, 3, 2), id="week-date-and-hour"
+        ),
+    ],
+)
+async def test_an_authored_completion_moment_is_announced_on_the_stored_clock(
+    clean_neo4j,
+    door,
+    bus: _CapturingBus,
+    tmp_path: Path,
+    authored: str,
+    occurred_at: datetime,
+    completion_date: date,
+) -> None:
+    """``occurred_at`` is naive on the stored (UTC) clock whatever offset the file
+    wrote; the completion date is that moment's day in the owner's zone. A spelling
+    that names a day and no time is that day's start in the zone when it is ten
+    characters long, and the stored clock's midnight when it is the compact eight."""
+    path = _write(
+        tmp_path, "vault-read-moment", f"status: completed\ncompleted_at: {authored}\n", "event"
+    )
+
+    assert (await door.ingest_file(path)).is_ok
+
+    (event,) = bus.completions(CalendarEventCompleted)
+    assert event.occurred_at == occurred_at
+    assert event.occurred_at.tzinfo is None
+    assert event.completion_date == completion_date
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("laptop_zone")
+async def test_an_authored_event_date_is_the_completion_date(
+    clean_neo4j, door, bus: _CapturingBus, tmp_path: Path
+) -> None:
+    path = _write(
+        tmp_path,
+        "vault-read-event-date",
+        "status: completed\ncompleted_at: '2026-03-04T18:30:00'\nevent_date: 2026-03-01\n",
+        "event",
+    )
+
+    assert (await door.ingest_file(path)).is_ok
+
+    (event,) = bus.completions(CalendarEventCompleted)
+    assert event.completion_date == date(2026, 3, 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("laptop_zone")
+async def test_a_task_day_authored_as_a_moment_is_its_digits_day(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path
+) -> None:
+    """A day field authored with a time and an offset is stored as the day its
+    digits name — 23:30 at -08:00 stays March 4, not the UTC day after."""
+    path = _write(
+        tmp_path,
+        "vault-read-day",
+        "status: completed\ncompletion_date: '2026-03-04T23:30:00-08:00'\n"
+        "due_date: 2026-03-03\nactual_minutes: 0\n",
+    )
+
+    assert (await door.ingest_file(path)).is_ok
+
+    assert await _prop(neo4j_driver, "task.vault-read-day", "completion_date") == "2026-03-04"
+    (event,) = bus.completions(TaskCompleted)
+    assert event.occurred_at == laptop_wall(2026, 3, 4)
+    assert event.was_overdue is True
+    assert event.completion_time_seconds == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("laptop_zone")
+async def test_overdue_reads_the_due_date_the_creation_rule_wrote(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path
+) -> None:
+    """The keep-a-day rule dates an undated task before the completion read.
+
+    Born completed, the task is due on its completion day and is not overdue. A
+    task created earlier whose completing edit leaves it undated is due on the day
+    it was created, and completing it later is overdue.
+    """
+    born = _write(tmp_path, "vault-read-born", "status: completed\ncompletion_date: 2026-03-04\n")
+    assert (await door.ingest_file(born)).is_ok
+
+    assert await _prop(neo4j_driver, "task.vault-read-born", "due_date") == "2026-03-04"
+    (event,) = bus.completions(TaskCompleted)
+    assert event.was_overdue is False
+
+    bus.published.clear()
+    await _complete_over(
+        door,
+        neo4j_driver,
+        tmp_path,
+        "task",
+        "vault-read-undated",
+        "SET n.created_at = '2026-11-01T12:00:00Z' REMOVE n.due_date",
+        done="status: completed\ncompletion_date: 2026-11-20\n",
+    )
+
+    assert await _prop(neo4j_driver, "task.vault-read-undated", "due_date") == "2026-11-01"
+    (event,) = bus.completions(TaskCompleted)
+    assert event.was_overdue is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("laptop_zone")
+async def test_a_goals_duration_counts_from_its_authored_creation_day(
+    clean_neo4j, door, bus: _CapturingBus, tmp_path: Path
+) -> None:
+    path = _write(
+        tmp_path,
+        "vault-read-span",
+        "status: completed\ncreated_at: 2026-01-01\nachieved_date: 2026-03-04\n",
+        "goal",
+    )
+
+    assert (await door.ingest_file(path)).is_ok
+
+    (event,) = bus.completions(GoalAchieved)
+    assert event.occurred_at == laptop_wall(2026, 3, 4)
+    assert event.actual_duration_days == 62
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("laptop_zone")
+@pytest.mark.parametrize(
+    ("kind", "stored", "done", "expected"),
+    [
+        pytest.param(
+            "event",
+            "SET n.completed_at = datetime('2026-03-04T18:30:00-08:00')",
+            "status: completed\n",
+            {"occurred_at": datetime(2026, 3, 5, 2, 30), "completion_date": date(2026, 3, 4)},
+            id="event-native-zoned-moment",
+        ),
+        pytest.param(
+            "event",
+            "SET n.completed_at = localdatetime('2026-03-04T18:30:00')",
+            "status: completed\n",
+            {"occurred_at": datetime(2026, 3, 4, 18, 30), "completion_date": date(2026, 3, 4)},
+            id="event-native-local-moment",
+        ),
+        pytest.param(
+            "event",
+            "SET n.event_date = date('2026-03-01')",
+            None,
+            {"completion_date": date(2026, 3, 1)},
+            id="event-native-event-date",
+        ),
+        pytest.param(
+            "task",
+            "SET n.due_date = date('2026-03-01')",
+            None,
+            {"was_overdue": True},
+            id="task-native-due-date",
+        ),
+        pytest.param(
+            "task",
+            "SET n.due_date = '2026-03-01T09:00:00'",
+            None,
+            {"was_overdue": True},
+            id="task-due-date-moment-string",
+        ),
+        pytest.param(
+            "task",
+            "SET n.completion_date = date('2026-03-04')",
+            "status: completed\n",
+            {"occurred_at": datetime(2026, 3, 4, 8, 0), "was_overdue": False},
+            id="task-native-completion-date",
+        ),
+        pytest.param(
+            "task",
+            "SET n.completion_date = '20260304'",
+            "status: completed\n",
+            {"occurred_at": datetime(2026, 3, 4, 8, 0)},
+            id="task-compact-completion-date",
+        ),
+        pytest.param(
+            "task",
+            "SET n.completion_date = '2026-03-01T24:00:00'",
+            "status: completed\n",
+            {"occurred_at": datetime(2026, 3, 2, 8, 0)},
+            id="task-completion-date-midnight-ending-the-day",
+        ),
+        pytest.param(
+            "task",
+            "SET n.completion_date = '2026-02-01'",
+            "status: completed\n",
+            {"occurred_at": datetime(2026, 2, 1, 8, 0)},
+            id="task-stamp-already-on-the-node",
+        ),
+        pytest.param(
+            "task",
+            "SET n.actual_minutes = -5",
+            None,
+            {"completion_time_seconds": -300},
+            id="task-negative-minutes",
+        ),
+        pytest.param(
+            "goal",
+            "SET n.created_at = '2026-01-01'",
+            None,
+            {"actual_duration_days": 62},
+            id="goal-created-on-a-bare-day",
+        ),
+        pytest.param(
+            "goal",
+            "SET n.created_at = datetime('2026-01-01T08:00:00Z')",
+            None,
+            {"actual_duration_days": 62},
+            id="goal-native-created-at",
+        ),
+        pytest.param(
+            "goal",
+            "REMOVE n.created_at",
+            None,
+            {"actual_duration_days": None},
+            id="goal-no-created-at",
+        ),
+    ],
+)
+async def test_a_stored_shape_the_mapper_reads_is_announced(
+    clean_neo4j,
+    neo4j_driver,
+    door,
+    bus: _CapturingBus,
+    tmp_path: Path,
+    kind: str,
+    stored: str,
+    done: str | None,
+    expected: dict[str, Any],
+) -> None:
+    """Shapes only another writer stores (a native temporal, an older string form):
+    each is read by its field's rule and the event carries what it says. A goal
+    whose node holds no ``created_at`` reports no duration — never one counted from
+    the moment of the read."""
+    await _complete_over(door, neo4j_driver, tmp_path, kind, "vault-read-shape", stored, done)
+
+    (event,) = bus.completions(_COMPLETION_EVENT[kind])
+    assert {name: getattr(event, name) for name in expected} == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.stores_unreadable_value("the stored value the post-write read refuses")
+@pytest.mark.parametrize(
+    ("kind", "field", "stored"),
+    [
+        pytest.param("event", "completed_at", "date('2026-03-04')", id="event-native-date-stamp"),
+        pytest.param("event", "completed_at", "'garbage'", id="event-word-stamp"),
+        pytest.param("event", "completed_at", "''", id="event-empty-stamp"),
+        pytest.param("event", "completed_at", "20260304", id="event-whole-number-stamp"),
+        pytest.param("event", "completed_at", "20260304.0", id="event-number-stamp"),
+        pytest.param("event", "completed_at", "true", id="event-flag-stamp"),
+        pytest.param("event", "completed_at", "['2026-03-04']", id="event-list-stamp"),
+        pytest.param("event", "event_date", "'garbage'", id="event-word-event-date"),
+        pytest.param("event", "event_date", "'2026-03-01 09:00:00'", id="event-spaced-event-date"),
+        pytest.param("task", "actual_minutes", "45.7", id="task-fractional-minutes"),
+        pytest.param("task", "actual_minutes", "'45'", id="task-text-minutes"),
+        pytest.param("task", "actual_minutes", "true", id="task-flag-minutes"),
+        pytest.param("task", "actual_minutes", "'x'", id="task-word-minutes"),
+        pytest.param("task", "actual_minutes", "toFloat('Infinity')", id="task-infinite-minutes"),
+        pytest.param("task", "actual_minutes", "toFloat('NaN')", id="task-nan-minutes"),
+        pytest.param("task", "due_date", "'garbage'", id="task-word-due-date"),
+        pytest.param("task", "due_date", "''", id="task-empty-due-date"),
+        pytest.param("task", "due_date", "'2026-03-01 09:00:00'", id="task-spaced-due-date"),
+        pytest.param("task", "due_date", "'2026-03-01junk'", id="task-due-date-then-junk"),
+        pytest.param(
+            "task", "due_date", "datetime('2026-03-01T09:00:00Z')", id="task-native-moment-due"
+        ),
+        pytest.param(
+            "task", "due_date", "date('+12345-01-01')", id="task-due-date-the-driver-cannot-decode"
+        ),
+        pytest.param("goal", "created_at", "date('2026-01-01')", id="goal-native-date-created"),
+        pytest.param("goal", "created_at", "'garbage'", id="goal-word-created"),
+        pytest.param("task", "completion_date", "'garbage'", id="task-word-completion-date"),
+        pytest.param("goal", "achieved_date", "'garbage'", id="goal-word-achieved-date"),
+    ],
+)
+async def test_a_stored_value_the_read_refuses_costs_that_entity_its_event(
+    clean_neo4j,
+    neo4j_driver,
+    door,
+    bus: _CapturingBus,
+    tmp_path: Path,
+    kind: str,
+    field: str,
+    stored: str,
+) -> None:
+    """The completion is stored; its event is not published, and the loss is logged
+    at ERROR — the mapper's line names the field, the door's names the entity."""
+    path = _write(tmp_path, "vault-read-refused", _OPEN[kind], kind)
+    assert (await door.ingest_file(path)).is_ok
+    uid = f"{kind}.vault-read-refused"
+    await _run(neo4j_driver, uid, f"SET n.{field} = {stored}")
+    # A completing edit that authors the stamp would overwrite the one under test.
+    is_the_stamp = field == COMPLETION_FIELDS[EntityType(kind)]
+    _write(
+        tmp_path, "vault-read-refused", "status: completed\n" if is_the_stamp else _DONE[kind], kind
+    )
+
+    with capture_logs() as logs:
+        assert (await door.ingest_file(path)).is_ok
+
+    assert await _prop(neo4j_driver, uid, "status") == "completed"
+    assert bus.completions(_COMPLETION_EVENT[kind]) == []
+    assert _refusals(logs) == [(uid, field)]
+    (lost,) = [line for line in _errors(logs) if "not published" in line["event"]]
+    assert uid in lost["event"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("laptop_zone")
+@pytest.mark.stores_unreadable_value("a priority no Task reads, beside the fields the event reads")
+async def test_a_value_refused_in_a_field_the_event_does_not_read_costs_nothing(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path
+) -> None:
+    """The row reads only the fields the event uses, so another field's stray value
+    does not stop the announcement."""
+    with capture_logs() as logs:
+        await _complete_over(
+            door, neo4j_driver, tmp_path, "task", "vault-read-stray", "SET n.priority = 7"
+        )
+
+    (event,) = bus.completions(TaskCompleted)
+    assert event.occurred_at == datetime(2026, 3, 4, 8, 0)
+    assert _errors(logs) == []
+
+
+# ---------------------------------------------------------------------------
+# the post-write read: the node as it stands at read time
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("laptop_zone")
+async def test_the_event_carries_what_the_node_holds_at_read_time(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path, monkeypatch
+) -> None:
+    """A stamp and a due date another writer changed after the upsert are the ones
+    announced: the event is built from the read, never from the file's fragment."""
+    path = _write(tmp_path, "vault-read-redated", _DONE["task"])
+    _before_the_read(
+        door,
+        monkeypatch,
+        neo4j_driver,
+        "task.vault-read-redated",
+        "SET n.completion_date = '2026-03-09', n.due_date = '2026-03-08', n.actual_minutes = 7",
+    )
+
+    assert (await door.ingest_file(path)).is_ok
+
+    (event,) = bus.completions(TaskCompleted)
+    assert event.occurred_at == laptop_wall(2026, 3, 9)
+    assert event.was_overdue is True
+    assert event.completion_time_seconds == 7 * 60
+
+
+@pytest.mark.asyncio
+async def test_a_node_gone_at_read_time_is_announced_by_nobody(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path, monkeypatch
+) -> None:
+    path = _write(tmp_path, "vault-read-gone", _DONE["task"])
+    _before_the_read(door, monkeypatch, neo4j_driver, "task.vault-read-gone", "DETACH DELETE n")
+
+    with capture_logs() as logs:
+        assert (await door.ingest_file(path)).is_ok
+
+    assert bus.completions(TaskCompleted) == []
+    assert _errors(logs) == []
+
+
+@pytest.mark.asyncio
+async def test_a_task_reopened_before_the_read_is_still_announced_completed(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path, monkeypatch
+) -> None:
+    """The completion read does not read ``status``: the file's transition is the
+    verdict, and with the stamp gone the completion is announced as of now."""
+    path = _write(tmp_path, "vault-read-uncompleted", _DONE["task"])
+    _before_the_read(
+        door,
+        monkeypatch,
+        neo4j_driver,
+        "task.vault-read-uncompleted",
+        "SET n.status = 'active' REMOVE n.completion_date",
+    )
+    before = datetime.now()
+
+    assert (await door.ingest_file(path)).is_ok
+
+    (event,) = bus.completions(TaskCompleted)
+    assert before <= event.occurred_at <= datetime.now()
+
+
+@pytest.mark.asyncio
+@pytest.mark.stores_unreadable_value("a node left with no owner, or one that is not text")
+@pytest.mark.parametrize(
+    ("kind", "disown"),
+    [
+        ("task", "REMOVE n.user_uid"),
+        ("goal", "REMOVE n.user_uid"),
+        ("event", "REMOVE n.user_uid"),
+        ("task", "SET n.user_uid = 7"),
+    ],
+)
+async def test_a_completed_node_with_no_owner_is_not_announced(
+    clean_neo4j,
+    neo4j_driver,
+    door,
+    bus: _CapturingBus,
+    tmp_path: Path,
+    monkeypatch,
+    kind: str,
+    disown: str,
+) -> None:
+    """An event with no owner serves nobody: it is not published, and the node is
+    named at ERROR as any refused value is."""
+    uid = f"{kind}.vault-read-ownerless"
+    path = _write(tmp_path, "vault-read-ownerless", _DONE[kind], kind)
+    _before_the_read(door, monkeypatch, neo4j_driver, uid, disown)
+
+    with capture_logs() as logs:
+        assert (await door.ingest_file(path)).is_ok
+
+    assert bus.completions(_COMPLETION_EVENT[kind]) == []
+    assert _refusals(logs) == [(uid, "user_uid")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.stores_unreadable_value("a reopened node left with no owner")
+@pytest.mark.parametrize("kind", ["task", "goal"])
+async def test_a_reopened_node_with_no_owner_is_not_announced(
+    clean_neo4j,
+    neo4j_driver,
+    door,
+    bus: _CapturingBus,
+    tmp_path: Path,
+    monkeypatch,
+    kind: str,
+) -> None:
+    uid = f"{kind}.vault-read-reopen-ownerless"
+    path = _write(tmp_path, "vault-read-reopen-ownerless", _DONE[kind], kind)
+    assert (await door.ingest_file(path)).is_ok
+    _write(tmp_path, "vault-read-reopen-ownerless", "status: active\n", kind)
+    _after_the_clear(door, monkeypatch, neo4j_driver, uid, "REMOVE n.user_uid")
+
+    with capture_logs() as logs:
+        assert (await door.ingest_file(path)).is_ok
+
+    assert bus.completions(_REOPEN_EVENT[kind]) == []
+    assert _refusals(logs) == [(uid, "user_uid")]
+
+
+async def _reopen_goal_over(
+    door, neo4j_driver, bus: _CapturingBus, tmp_path: Path, monkeypatch, slug: str, between: str
+) -> list[Any]:
+    """Reopen a completed goal from its file, with ``between`` landing after the
+    stamp clear; answer the ``GoalReopened`` events and the ERROR lines of that ingest."""
+    path = _write(tmp_path, slug, _DONE["goal"], "goal")
+    assert (await door.ingest_file(path)).is_ok
+    _write(tmp_path, slug, "status: active\n", "goal")
+    if between:
+        _after_the_clear(door, monkeypatch, neo4j_driver, f"goal.{slug}", between)
+    with capture_logs() as logs:
+        assert (await door.ingest_file(path)).is_ok
+    return [bus.completions(GoalReopened), _refusals(logs)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("between", "announced"),
+    [
+        pytest.param("", True, id="still-active"),
+        pytest.param("SET n.status = 'paused'", True, id="another-working-status"),
+        pytest.param("SET n.status = 'ACTIVE'", True, id="a-working-status-in-capitals"),
+        pytest.param("REMOVE n.status", False, id="status-erased"),
+        pytest.param("SET n.status = 'archived'", False, id="archived"),
+        pytest.param(
+            "SET n.status = 'completed', n.achieved_date = '2026-03-05'", False, id="re-completed"
+        ),
+    ],
+)
+async def test_a_goal_is_reopened_only_onto_a_working_status_it_holds_at_read_time(
+    clean_neo4j,
+    neo4j_driver,
+    door,
+    bus: _CapturingBus,
+    tmp_path: Path,
+    monkeypatch,
+    between: str,
+    announced: bool,
+) -> None:
+    """Goal progress rewrites a reopened goal's figure on ``GoalReopened``, so the
+    event waits on where the goal is when it is read: a terminal status keeps the
+    figure, and a node that holds no status has nowhere to have gone — it is not
+    read as its type's default, a draft. A status is read as every read of the goal
+    reads it, whatever its casing."""
+    reopened, refusals = await _reopen_goal_over(
+        door, neo4j_driver, bus, tmp_path, monkeypatch, "vault-read-goal-reopen", between
+    )
+
+    assert len(reopened) == (1 if announced else 0)
+    assert refusals == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.stores_unreadable_value("a goal status no EntityStatus names")
+async def test_a_goal_whose_status_no_member_names_is_not_reopened(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path, monkeypatch
+) -> None:
+    reopened, refusals = await _reopen_goal_over(
+        door,
+        neo4j_driver,
+        bus,
+        tmp_path,
+        monkeypatch,
+        "vault-read-goal-bogus",
+        "SET n.status = 'bogus'",
+    )
+
+    assert reopened == []
+    assert refusals == [("goal.vault-read-goal-bogus", "status")]
+
+
+@pytest.mark.asyncio
+async def test_a_task_re_completed_before_the_reopen_read_is_still_announced_reopened(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path, monkeypatch
+) -> None:
+    """The task reopen row reads no status: ``TaskReopened`` invalidates the owner's
+    context, which is right whichever way the task went next."""
+    path = _write(tmp_path, "vault-read-task-reopen", _DONE["task"])
+    assert (await door.ingest_file(path)).is_ok
+    _write(tmp_path, "vault-read-task-reopen", "status: active\n")
+    _after_the_clear(
+        door,
+        monkeypatch,
+        neo4j_driver,
+        "task.vault-read-task-reopen",
+        "SET n.status = 'completed', n.completion_date = '2026-03-05'",
+    )
+
+    assert (await door.ingest_file(path)).is_ok
+
+    (event,) = bus.completions(TaskReopened)
+    assert event.task_uid == "task.vault-read-task-reopen"
+
+
+# ---------------------------------------------------------------------------
+# the post-write read: refusal is per entity, not per batch
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.stores_unreadable_value("one task of the batch holds minutes stored as a word")
+async def test_one_refused_node_does_not_cost_the_batch_its_events(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path, monkeypatch
+) -> None:
+    """Three tasks completed in one sync, one of them holding a value the read
+    refuses: the other two are announced, and the third is named at ERROR."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    for slug in ("vault-read-batch-a", "vault-read-batch-bad", "vault-read-batch-c"):
+        _write(vault, slug, _DONE["task"])
+    _before_the_read(
+        door,
+        monkeypatch,
+        neo4j_driver,
+        "task.vault-read-batch-bad",
+        "SET n.actual_minutes = 'soon'",
+    )
+
+    with capture_logs() as logs:
+        assert (await door.ingest_directory(vault, ingestion_mode="incremental")).is_ok
+
+    assert sorted(e.task_uid for e in bus.completions(TaskCompleted)) == [
+        "task.vault-read-batch-a",
+        "task.vault-read-batch-c",
+    ]
+    assert _refusals(logs) == [("task.vault-read-batch-bad", "actual_minutes")]
+    (lost,) = [line for line in _errors(logs) if "not published" in line["event"]]
+    assert "task.vault-read-batch-bad" in lost["event"]
+    assert "task.vault-read-batch-a" not in lost["event"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("laptop_zone")
+async def test_two_files_naming_one_event_announce_what_the_node_ends_up_holding(
+    clean_neo4j, door, bus: _CapturingBus, tmp_path: Path
+) -> None:
+    """One file completes the event and another dates it: the node is read once,
+    after both have landed, and the one announcement carries the date."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    for name, frontmatter in (
+        ("vault-read-two-a", "status: completed\n"),
+        ("vault-read-two-b", "completed_at: 2026-03-04\n"),
+    ):
+        (vault / f"{name}.md").write_text(
+            "---\ntype: event\nuid: event.vault-read-two\ntitle: two\n"
+            f"user_uid: {OWNER_UID}\n{frontmatter}---\n\nBody.\n"
+        )
+
+    assert (await door.ingest_directory(vault, ingestion_mode="incremental")).is_ok
+
+    (event,) = bus.completions(CalendarEventCompleted)
+    assert event.occurred_at == laptop_wall(2026, 3, 4)
+    assert event.completion_date == date(2026, 3, 4)

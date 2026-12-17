@@ -65,7 +65,7 @@ it in.
 | 7 | **The non-entity DTOs.** Nine classes, each by [ruling 6](#ruling-6-the-non-entity-dtos) (the tenth, `GroupDTO`, goes in 6b), then `dto_helpers.py`, the Askesis converters, `enum_fields_for` and the DTO halves of three tests ([§ Stage 7's census](#stage-7s-census)) | 9 classes, 7 modules (1,193 lines) | none for a door or a page: no door reaches the two Askesis creates, whose stored node now carries the model's `updated_at` | 25 source files, 13 test files; 2,228 lines out, 322 in | #1847 |
 | 8a | **The census and the simple row reads.** Stage 8's census of every backend read that hands `core/` a node's property map ([§ Stage 8's census](#stage-8s-census)). The reads that are simple projections move: `search_by_alias`, `query_foundational_knowledge` and the staged `search_entry_content` build the model in the adapter; `query_relationships_by_type`, `discover_semantic_bridges`, the staged `infer_transitive_relationships`, `list_for_pathstep` and the two designation reads answer a typed row; `find_cross_domain_connections` loses the property map no reader read | 10 backend methods; `LifePathCoreService._parse_datetime_field` | yes, same kind (D8): the foundational read ranks PathSteps only, where a Ku could take a place in its limit; a bridge or an inference whose links hold no confidence is read where the service raised `TypeError`; a designation stamp that is not a moment fails the read. Nothing a page shows changes for a value the writers store | 21 source files, 6 test files; about 900 lines in, 270 out | #1848 |
 | 8b | **The other remaining reads.** What [§ Stage 8's census](#stage-8s-census) leaves, but the post-write read, the search hub and the forms reads: the four insight reads and the two ingestion history reads build their models in the adapter; the staged `find_prerequisite_chain`, which both censuses missed, answers each end as its model; `traverse(include_properties=True)` and the two reads with no caller are deleted ([§ Stage 8b's census](#stage-8bs-census)) | 7 backend reads moved, 3 deleted | yes, same kind (D8): an ingestion history stamp is a `datetime`. Nothing a door stores or a page shows changes | 18 source files, 6 docs, 9 test files; about 670 lines in, 460 out | #1849 |
-| 8c | **The vault door's post-write read.** `read_entity_fields`, which the door's completion and reopen events are built from, read by the lenient readers in `status_transitions.py`. Started from a written table of every case `main`'s read answers, because #1849's two review rounds each found a case its model read lost ([§ Stage 8b's census](#stage-8bs-census), Left for 8c) | 1 read; the lenient readers | not decided: the table decides it | not measured | open |
+| 8c | **The vault door's post-write read.** `read_entity_fields` handed `core/` a property map per uid, which the lenient readers in `status_transitions.py` read. `read_post_write_rows` answers a typed row per entity, of only the fields its completion or reopen event reads, each read by the mapper's rule for that field. Built from a written table of every case `main`'s read answers, measured through the door ([§ Stage 8c's census](#stage-8cs-census)) | 1 read; 5 lenient readers and 2 field maps | yes, by ruling: a node holding a value the read refuses in a field its event reads, or no `user_uid`, loses that one event (logged at ERROR) where `main` published it from a guess; the batch's other events are published. Only another writer stores such a value. A goal status spelled as only the mapper reads it reopens. Nothing the door stores changes, and no event changes for a value the door stores | 6 source files, 5 test files, 2 docs | open |
 | 8d | **The search hub and the forms reads.** `query_vector_index`, `query_fulltext_index` and `faceted_search_raw`, which reach `SearchResultItem` / `SearchResponse`; the forms `get_submissions_for_template` and `list_by_user` | 5 reads | yes; the forms reads change an API's JSON | not measured | open |
 | 9 | **The record.** Delete `three_tier_type_system.md` after rehoming what is still true; rewrite the Type System section of `CLAUDE.md`; sweep the 53 citing files and the `pydantic` and `python` skills | the doc | none | docs, comments | open |
 
@@ -302,6 +302,17 @@ Also ruled that day:
   them and follow.
 - **`three_tier_type_system.md` is deleted at the end of the arc, not rewritten.** Mike: "there
   really is no three tier system after this".
+
+Ruled 2026-12-18, for stage 8c:
+
+- **The post-write read refuses per entity, not per batch.** Mike: "yes let's go with your
+  recommendation". A node whose field the event reads holds a value the read refuses: that one
+  entity's event is not published, logged at ERROR, and the rest of the batch's events are. The
+  row reads only the fields the event uses, so a stray value in another field does not stop the
+  event. A node with no `user_uid` is refused the same way
+  ([§ Stage 8c's census](#stage-8cs-census), rows C1–C6 and F2).
+- **An aware `completed_at` and a bare day in a moment field keep `main`'s answers**: `occurred_at`
+  naive on the stored clock, and the day widened in the owner's zone (rows A1–A3, B4).
 
 ### Ruling 6: the non-entity DTOs
 
@@ -636,6 +647,13 @@ lacks):
   - The names for `stale_names` DELETED: `get_batch_cross_domain_context`, `HierarchyContextRaw`,
     `_insight_from_node`, `get_hierarchy_raw` (stage 2 renamed the hierarchy mixin's read of that
     name; 8b deleted `_OrganizesMixin`'s).
+- **Added by stage 8c.**
+  - The names for `stale_names` DELETED: `read_entity_fields`, `EVENT_SOURCE_FIELDS`,
+    `REOPEN_EVENT_SOURCE_FIELDS`, and `status_transitions`' `_to_native`, `_as_date`,
+    `_as_datetime`, `_as_int`, `_is_working_status` and `_stamp_of`.
+  - `docs/roadmap/utc-instants-arc.md` names `status_transitions._as_datetime` four times, each in
+    its record of what a PR found or did; its PR 5 record points at the reader's name now,
+    `_on_stored_clock`, for the arc's PR 8.
 
 ### Stage 1's census
 
@@ -1421,6 +1439,186 @@ Measured on `main` at `10081e07e`.
   `SearchResponse`. `SearchResultItem.entity` is typed `Any` and read with `getattr(…, "tags")`,
   which answers nothing for a dict: measure it there. And the two forms reads, whose move changes
   `GET /api/form-submissions`'s JSON, which waits on Mike's answer.
+
+### Stage 8c's census
+
+Measured on `main` at `27cddfbac`, through the real doors (`ingest_file`, `ingest_directory`)
+against the integration graph, for an owner in America/Vancouver.
+
+- **Method: the table before the code.** Two case lists were derived independently, one from the
+  code and the two review rounds of #1849, the other by a second reader given only the file paths
+  and asked what `main`'s read answers for every input. A case in either list is a row. Each row
+  was then measured through the door on `main`: 149 cases, each recording the node the door left
+  and every event it published (one, the directory door's A12, raised out of the door and left no
+  record). A shape the door cannot write (its validator refuses it at the file) was stored by a
+  Cypher `SET` between a first ingest and the completing one; a write "by another writer" was
+  landed between the upsert and the post-write pass by wrapping that pass. The same 149 ran on
+  this stage's code: 111 answer as `main` does, and the 38 that differ are the rows marked
+  **changed** below. All but A4's last case are shapes only another writer stores. The second
+  reader then reviewed the merged table against the code, and its three finds (A4's week date
+  with an hour, B2's `24:00`, C2's value the driver cannot decode) were measured the same way and
+  are rows. The measurements record events, not log lines: the ERROR half of each changed row is
+  held by the tests.
+- **What the read is now.** `IngestionWriteBackend.read_post_write_rows(entity_type, row_class,
+  uids)` answers a typed row per entity, holding only the fields its event reads
+  (`TaskCompletionRow`, `GoalAchievementRow`, `EventCompletionRow`, `TaskReopenRow`,
+  `GoalReopenRow` in `core/ingestion/ingestion_types.py`: ADR-092 D3's third shape). Each field is
+  read by the mapper's rule for the model field of that name (`read_stored_fields`, D2), so a
+  stored value reads the same in a row as in a model. `read_entity_fields`, `EVENT_SOURCE_FIELDS`,
+  `REOPEN_EVENT_SOURCE_FIELDS` and the lenient readers (`_to_native`, `_as_date`, `_as_datetime`,
+  `_as_int`, `_is_working_status`) are deleted.
+- **Why a row and not the model.** The model's read answers three things an event must not be
+  built from, each a case #1849's model read lost: a property the node does not hold reads as the
+  field's default (a goal with no status as DRAFT, a missing `created_at` as now); a moment field
+  holding a calendar day reads as that day's midnight on the stored clock; and a value another
+  field's type refuses fails the whole node. A row holds `None` for an absent property, holds the
+  day (a `date`) where a moment field stores one, and reads only its own fields.
+- **Ruled by Mike, 2026-12-18: refuse per entity, not per batch** ("yes let's go with your
+  recommendation"). A node whose field the event reads holds a value the read refuses: that one
+  entity's event is not published and the node is named at ERROR (the mapper's `Unreadable stored
+  value` line names the field, the door's line names the entity and says nothing retries it); the
+  rest of the batch's events are published. A node with no `user_uid` is refused the same way. On
+  `main` each such value read as absent, or as whatever its text could be parsed to, and the event
+  was published.
+
+**The table.** *Same* means this stage answers as `main` does. Moments are on the stored (UTC)
+clock; "day start" is the day's first instant in the owner's zone (March 4 → `2026-03-04T08:00`).
+
+*A. What the door itself stores.*
+
+| # | Case | `main` | 8c |
+|---|---|---|---|
+| A1 | Event `completed_at` authored as a day (`2026-03-04`, quoted or not): stored as that day | `occurred_at` the day start, `completion_date` March 4 | same; the row holds a `date` |
+| A2 | Event `completed_at` with an offset (`…T18:30:00-08:00`): stored as authored | naive `2026-03-05T02:30`, `completion_date` March 4 | same |
+| A3 | Event `completed_at` with `Z`, or naive, or with a fraction, or a space for the `T` | the same naive value; naive is read as UTC, so `2026-03-04 02:00:00` reports `completion_date` March 3 | same |
+| A4 | Event `completed_at` a compact day (`'20260304'`) or a week date (`'2026-W10-3'`) | compact: UTC midnight, `completion_date` March 3; week date (ten characters): the day start | same |
+| A4b | Event `completed_at` a week date with an hour (`2026W10T10`: ten characters that are a moment, not a day) | absent: every ten-character stamp was tried as a day, and this is not one. `occurred_at` the ingest moment | **changed**, decided below: the moment it names, `2026-03-02T10:00`, as the mapper reads it |
+| A5 | No stamp on the node (the door stamps none) | `occurred_at` the ingest moment; an event's `completion_date` its `event_date`, else that moment's day in the zone | same |
+| A6 | Event `event_date` authored | it is the `completion_date` | same |
+| A7 | Task `completion_date` / `due_date` authored as a moment (`…T23:30:00-08:00`): stored as its digits' day (#1846) | that day; `occurred_at` its day start | same |
+| A8 | Task `actual_minutes` `45`, `0` | `2700`, `0` (not absent) | same |
+| A9 | Task undated: the keep-a-day rule dates it before the read | born completed: due on the completion day, not overdue; created earlier: due on the creation day, overdue | same |
+| A10 | Goal `created_at` (the door stores one `…Z` string; an authored day is its day start) | `actual_duration_days` from it to the achievement, floored at 0; no `achieved_date`: to the ingest moment | same |
+| A11 | A value the file's validator refuses (`completed_at: garbage`, `actual_minutes: 45.7`) | the file is refused; nothing is stored or published | same (the door's check, not the read's) |
+| A12 | A day at the calendar's edge: `completion_date` / `achieved_date` `9999-12-31`, `completed_at` `'0001-01-01T00:00:00'` or `'9999-12-31T23:59:59-08:00'` (and, by the second reader's unit probe, any stamp within its offset of either edge, `0001-01-01` for an owner east of UTC, and a goal `created_at` at either edge) | the builder raises `OverflowError` after the node is stored. Every event of a batch is built before the first is published, so the batch's other completions are lost with it, and its stamp clear and reopen read do not run: `ingest_file` answers a SYSTEM failure, `ingest_directory` raises and the sync's remaining post-write passes do not run | same: [open, below](#stage-8cs-open-question) |
+
+*B. Shapes only another writer stores, which the mapper reads.*
+
+| # | Case | `main` | 8c |
+|---|---|---|---|
+| B1 | A native `DateTime` in a moment field, zoned or local | its instant on the stored clock; local: its digits | same |
+| B2 | A day field holding a native `Date`, a moment string with a `T`, or a compact day | the day its digits name | same |
+| B2b | A day field holding a moment string at `24:00` (`'2026-03-01T24:00:00'`) | March 1, its first ten characters | **changed**, decided below: March 2, as the mapper reads it and as the door's own writer stores that string |
+| B3 | Task `actual_minutes` negative | `-5` → `-300` | same |
+| B4 | Goal `created_at` a day string | the day start in the owner's zone (a Bangkok owner's March 4 starts `2026-03-03T17:00`) | same; the row holds a `date` |
+| B5 | Goal `created_at` absent | `actual_duration_days` `None` | same; the row holds `None`, never the read's clock |
+| B6 | `user_uid` an empty string | the event names `''` | same (the mapper reads it) |
+| B7 | A value its type refuses in a field the event does not read (`priority = 7`) | not read: the event is published | same |
+
+*C. Shapes the mapper refuses, in a field the event reads: **changed**, by the ruling.*
+
+| # | Case | `main` | 8c |
+|---|---|---|---|
+| C1 | A moment field holding a native `Date`, a word, `''`, a whole number, a number, a flag or a list | native `Date`: the day start; `20260304`: its digits as UTC midnight; `20260304.0`: the day start; the rest: absent, so `occurred_at` the ingest moment. Published | refused: not published, ERROR |
+| C2 | A day field holding a word, `''`, a whole number, a flag, a list, a moment string with a space, a day followed by junk, a native `DateTime`, or a value the driver cannot decode (`date('+12345-01-01')`) | a moment string with a space, a day followed by junk and a native `DateTime`: the day its first ten characters name; the rest: absent (`was_overdue` false, `occurred_at` now). Published | refused: not published, ERROR |
+| C3 | Task `actual_minutes` not a whole number: `45.7`, `'45'`, a flag, a word | `45.7` and `'45'` → `2700`; flag and word: absent. Published | refused: not published, ERROR |
+| C4 | Task `actual_minutes` infinite or not-a-number | `OverflowError` / `ValueError` out of the door, as A12 | refused: that task is not announced, the batch's others are |
+| C5 | `user_uid` absent, or not text | every one of the five events published naming `''` (or `'7'`) | refused: not published, ERROR |
+| C6 | Goal `status` a value no `EntityStatus` names (`'bogus'`, `''`, `'none'`, `7`) at the reopen read | no `GoalReopened` | no `GoalReopened`, and ERROR |
+
+*D. The status a reopened entity holds when it is read.*
+
+| # | Case | `main` | 8c |
+|---|---|---|---|
+| D1 | Goal at a working status | `GoalReopened` | same |
+| D2 | Goal terminal (archived, cancelled, failed, or completed again) | none | same |
+| D3 | Goal with no status on the node | none | same; the row holds `None`, never the type's default |
+| D4 | Goal status spelled as only the mapper reads it (`'ACTIVE'`, `'in_progress'`) | none: the strict reader refused it | **changed**: read as its member, so `GoalReopened` (`'done'` reads as completed: none) |
+| D5 | Task, whatever its status at the read (completed again, or a value no member names) | `TaskReopened`: the row reads no status | same |
+
+*E. The node as it stands at read time.*
+
+| # | Case | `main` | 8c |
+|---|---|---|---|
+| E1 | Another writer changed the stamp, the due date or the minutes after the upsert | the event carries the values at read time | same |
+| E2 | The node is gone at read time | no event, nothing logged | same |
+| E3 | The task was reopened after the upsert | `TaskCompleted` still published (the completion read reads no status), `occurred_at` now | same |
+| E4 | The owner changed after the upsert | the event names the owner at read time | same |
+| E5 | An earlier type batch's subscribers wrote to the node in the same end-of-sync pass | read as E1 (by reading: publishing is awaited inline; not probed against the real subscribers) | same |
+| E6 | The node already holds a stamp the completing file does not author (an earlier clear that failed, or another writer's) | `occurred_at` is that stamp's day: the upsert merges, and the read reads the node | same |
+
+*F. Batches, order and failures.*
+
+| # | Case | `main` | 8c |
+|---|---|---|---|
+| F1 | Several entities | one read; events in the order the files were classified | same |
+| F2 | One of them refused (C1–C6) | no refusal on `main` | **changed**: the others are published, the one is named at ERROR |
+| F3 | Two files naming one uid: one completes it, one dates it | one event, carrying the date the node ends up holding | same |
+| F4 | Two files naming one uid, both `completed`; or both reopening it | two events for the one entity; the node is read once | same ([filed](#stage-8cs-open-question)) |
+| F4b | Two files naming one uid, one `completed` and one `active`, on a new node | one `TaskCompleted`; the node is left `completed` | same |
+| F5 | Order: keep-a-day rule, completion read, publish, stamp clear, reopen read, publish | as listed | same |
+| F6 | Habit, Choice; an Event reopened | no read and no event; the stamp clear runs | same |
+| F7 | No event bus | no read; the rule and the clear run | same |
+| F8 | The graph fails the read | caught: that batch's events are lost, ERROR; the clear and the other read still run | same, as a failed `Result` |
+| F9 | The label: `MATCH (n:Entity {uid})`, any type | read as the batch's type | same (a uid held by two nodes is a uid-census breach, and `:Entity(uid)` is unique) |
+| F10 | The read raises something the driver does not (a programming error) | it leaves the door | same (by reading) |
+
+- **Decided without a ruling: D4, A4b and B2b.** The mapper is the one reader (D2), so where it
+  reads a value `main`'s readers read otherwise, the row holds the mapper's answer.
+  - *D4.* It reads an enum by value, name, casing or alias; a goal stored `'ACTIVE'` is active to
+    every other read, so the reopen read says so too. No writer stores that spelling. To reverse:
+    read `status` with `EntityStatus(raw)` in `_post_write_row`.
+  - *A4b.* `main` read `2026W10T10` as absent only because its reader tried every ten-character
+    stamp as a day. It is the one changed case the door itself can store. To reverse: in
+    `_post_write_row`, hold `None` for a ten-character stamp that is not a day.
+  - *B2b.* The door's own writer canonicalizes the same string to March 2. To reverse: hold the
+    day the first ten characters name.
+- **The values a row keeps from `main` that a model read would lose** are B4/A1 (the day), B5 and
+  D3 (absence), B7 (only its own fields) and A2–A3 (the builders put an aware stamp on the stored
+  clock: `occurred_at` is naive for every event).
+- **The four questions** (VALUES.md), for what this stage adds.
+  - *`read_stored_fields` (the mapper).* The driver hands back a property map and SKUEL's one
+    reader of it is the mapper, which read only a whole node. This is that reader's per-field rule
+    (`_read_field`) offered for a few named fields: no second rule, and nothing between a developer
+    and the driver that was not there. Without it the rows would be read by readers of their own,
+    which is what this stage deletes.
+  - *The five rows.* Frozen dataclasses naming model fields: D3's "typed row of only the fields the
+    service uses". What the model does not do that they do is stated where they are defined.
+  - *`PostWriteRows`.* A refused entity has to be told from one that is gone (E2 logs nothing, a
+    refusal is an ERROR), so the answer carries `unread_uids` beside the rows, as the rich context
+    carries `unread_rich_nodes`.
+  - *No new rule or census.* `tests/unit/adapters/test_mapper_readers_answer_a_result.py` reads
+    `read_stored_fields` as a reader that raises the refusal, with a control.
+- **Tests.** Each row is a test: the builders over rows in
+  `tests/unit/services/ingestion/test_status_transitions.py`, each stored shape as its row or its
+  refusal in `tests/unit/adapters/test_post_write_rows.py`, the order and the two kinds of lost
+  read in `tests/unit/services/ingestion/test_post_write_read_publishing.py`, and every stored
+  shape, timing window and batch against a graph in
+  `tests/integration/test_vault_door_status_transitions.py`. That door file was run against `main`
+  in a detached worktree (the imported module's `__file__` printed in the same run): its 36 cases
+  for the **changed** rows are red there and its other 53 green. The cases that hold `main`'s
+  answer were each turned red by one of 22 mutations of this stage's code (the day read as a
+  midnight, an aware stamp handed on, an absent `created_at` read as now, a refusal failing the
+  batch, the clear moved before the completions, and the rest). Three rows hold no door test, on
+  purpose: A12 and F4 are defects kept as `main` has them, and a test would only have to be
+  removed by the fix (F4's builder half is held: a uid named twice is announced twice); F9 and
+  F10 are by reading.
+
+#### Stage 8c's open question
+
+- **A12, a day at the calendar's edge.** `completion_moment` and `day_of` overflow on a day at
+  either end of the calendar, so one such file ends the directory door's post-write pass for the
+  whole sync: the nodes are stored, the remaining batches' events and stamp clears are not, and
+  the next sync reads every one of them as already completed. The read does not refuse the value
+  (it is a valid date), so the ruling does not reach it and this stage keeps `main`'s answer.
+- **F4, two files naming one uid** announce the entity twice. Both rows go to one upsert
+  statement, and each reads the prior status before either writes, so each file is classified as
+  the transition; `main`'s answer, kept. The same statement leaves a node two files create with
+  no `created_at` (measured: no keep-a-day due date on such a task, no duration on such a goal).
+- **A3–A4, a moment field's spellings disagree.** A naive `completed_at` is read as UTC where a
+  naive `created_at` is canonicalized in the owner's zone at the door, and a compact day is UTC
+  midnight where a hyphenated one is the zone's day start. What the door stores is not this
+  stage's.
 
 ## How to re-run the probes
 
