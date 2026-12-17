@@ -44,7 +44,9 @@ def _insight(node: Any) -> PersistedInsight:  # boundary: a neo4j Node, a Mappin
     return PersistedInsight.from_dict(props)
 
 
-def _insights(result: Result[list[dict[str, Any]]]) -> Result[list[PersistedInsight]]:
+def _insights(
+    result: Result[list[dict[str, Any]]],  # boundary: executor records, {i} — a whole :Insight node
+) -> Result[list[PersistedInsight]]:
     """Each row's ``i`` as a ``PersistedInsight``, in row order."""
     if result.is_error:
         return Result.fail(result)

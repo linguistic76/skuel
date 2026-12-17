@@ -799,9 +799,7 @@ carry no baseline pairs — recorded here so they don't get lost.
   `core/ports/base_protocols.py` and the implementation existed. Its principle arm and
   `principles` key went when a principle ↔ choice link became one `INFORMS_CHOICE`
   edge (Activity Links arc PR 3); the arm read the retired choice-side type. Bloat
-  finding, not a vocabulary one: the method and its declaration are deleted (DTO-tier
-  retirement stage 8b — its one caller had gone in #208, and the rich context carries
-  the same links).
+  finding, not a vocabulary one; deleted in DTO-tier stage 8b (its one caller went in #208).
 - **The scan was also bounded by the GATE, not just by the membership check
   (2026-07-26).** `scan_names()` returns `[]` outright for any fragment
   `looks_like_cypher()` rejects, so every finding in this document was drawn only

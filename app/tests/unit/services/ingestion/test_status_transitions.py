@@ -190,6 +190,15 @@ def test_a_goal_left_completed_for_no_working_status_is_not_announced(
     assert transitions.stamp_clear_uids == ("goal.left",)
 
 
+@pytest.mark.parametrize("status", [EntityStatus.ARCHIVED, EntityStatus.COMPLETED])
+def test_a_goal_another_writer_left_terminal_is_not_announced(status: EntityStatus) -> None:
+    """The file reopened the goal, but by the read-back another writer archived or
+    completed it: its figure stays its record."""
+    persisted = {"goal.raced": _persisted(EntityType.GOAL, "goal.raced", status=status)}
+
+    assert build_reopen_events(EntityType.GOAL, ("goal.raced",), persisted) == ()
+
+
 def test_a_stamp_clear_without_a_completed_prior_is_no_reopen() -> None:
     """Born open beside a stamp: the stamp goes, but nothing left ``completed``."""
     transitions = classify_ingest_status_transitions(
@@ -480,6 +489,42 @@ def test_goal_backdated_over_an_ingest_stamped_created_at_floors_at_zero() -> No
     )
 
     assert event.actual_duration_days == 0
+
+
+@pytest.mark.parametrize("authored", ["2026-03-04", date(2026, 3, 4)])
+def test_an_event_completed_on_an_authored_day_reports_that_days_first_instant(
+    authored: object,
+) -> None:
+    """The door stores a bare day in ``completed_at`` as authored, and the model reads
+    it as the stored clock's midnight; the event reports the day's first instant in
+    the owner's zone, as every authored day is read at this door."""
+    file = {"uid": "event.day", "user_uid": OWNER, "status": "completed", "completed_at": authored}
+    transitions = classify_ingest_status_transitions(EntityType.EVENT, [file], {})
+    persisted = {
+        "event.day": _persisted(EntityType.EVENT, "event.day", completed_at=datetime(2026, 3, 4))
+    }
+
+    assert transitions.authored_days == {"event.day": date(2026, 3, 4)}
+    (event,) = build_completion_events(
+        EntityType.EVENT, ("event.day",), persisted, transitions.authored_days
+    )
+    assert isinstance(event, CalendarEventCompleted)
+    assert event.occurred_at == laptop_wall(2026, 3, 4)
+    assert event.completion_date == date(2026, 3, 4)
+
+
+def test_a_moment_authored_with_its_time_is_not_a_day() -> None:
+    file = {
+        "uid": "event.timed",
+        "user_uid": OWNER,
+        "status": "completed",
+        "completed_at": "2026-03-04T18:30:00",
+    }
+
+    transitions = classify_ingest_status_transitions(EntityType.EVENT, [file], {})
+
+    assert transitions.completed_uids == ("event.timed",)
+    assert transitions.authored_days == {}
 
 
 def test_event_completion_date_falls_back_to_the_completion_moment() -> None:

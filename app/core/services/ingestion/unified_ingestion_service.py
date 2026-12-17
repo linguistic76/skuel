@@ -53,6 +53,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from datetime import date
     from pathlib import Path
 
     from core.ports.ingestion_protocols import (
@@ -887,7 +888,9 @@ class UnifiedIngestionService:
             return
         transitions = classify_ingest_status_transitions(entity_type, entities, prior_status_by_uid)
         if transitions.completed_uids and self.event_bus is not None:
-            await self._publish_completions(entity_type, transitions.completed_uids)
+            await self._publish_completions(
+                entity_type, transitions.completed_uids, transitions.authored_days
+            )
         if transitions.stamp_clear_uids:
             await self._clear_stamps(entity_type, transitions.stamp_clear_uids)
         if transitions.reopened_uids and self.event_bus is not None:
@@ -942,7 +945,10 @@ class UnifiedIngestionService:
             await publish_event(self.event_bus, event, self.logger)
 
     async def _publish_completions(
-        self, entity_type: EntityType, completed_uids: tuple[str, ...]
+        self,
+        entity_type: EntityType,
+        completed_uids: tuple[str, ...],
+        authored_days: Mapping[str, date],
     ) -> None:
         """Announce entities this ingest moved INTO completed, as the graph now holds them.
 
@@ -971,7 +977,9 @@ class UnifiedIngestionService:
                 f"them: {persisted.expect_error().message}"
             )
             return
-        for event in build_completion_events(entity_type, completed_uids, persisted.value):
+        for event in build_completion_events(
+            entity_type, completed_uids, persisted.value, authored_days
+        ):
             await publish_event(self.event_bus, event, self.logger)
 
     # ========================================================================

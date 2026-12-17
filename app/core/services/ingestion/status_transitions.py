@@ -46,7 +46,7 @@ See: /docs/decisions/ADR-087-status-guarded-conditional-writes.md,
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
@@ -66,7 +66,7 @@ from core.models.task.task import Task
 from core.models.type_hints import UserUID
 from core.models.user_owned_entity import UserOwnedEntity
 from core.services.completion_stamp import COMPLETION_FIELDS, completion_moment
-from core.utils.timestamp_helpers import as_stored_clock, as_utc, day_of
+from core.utils.timestamp_helpers import as_stored_clock, as_utc, day_of, parse_stamp
 from core.utils.zone_context import current_zone
 
 __all__ = [
@@ -100,12 +100,17 @@ class IngestStatusTransitions:
 
     The events are built separately (:func:`build_completion_events`) because
     they describe the entity as PERSISTED, which needs a read the classification
-    itself cannot do.
+    itself cannot do. ``authored_days`` holds, for a completed entity whose file
+    authors its moment stamp (``completed_at``) as a calendar day, that day: the
+    model reads a stored bare day as the stored clock's midnight, and the event
+    reports the day's first instant in the owner's zone, as every authored day is
+    read at this door.
     """
 
     stamp_clear_uids: tuple[str, ...] = ()
     completed_uids: tuple[str, ...] = ()
     reopened_uids: tuple[str, ...] = ()
+    authored_days: Mapping[str, date] = field(default_factory=dict)
 
 
 def classify_ingest_status_transitions(
@@ -149,6 +154,7 @@ def classify_ingest_status_transitions(
     stamp_clear: list[str] = []
     completed: list[str] = []
     reopened: list[str] = []
+    authored_days: dict[str, date] = {}
     for entity in entities:
         uid = entity.get("uid")
         if not uid:
@@ -169,6 +175,9 @@ def classify_ingest_status_transitions(
         resulting_status = new_status if declares_status else prior_status
         if new_status == _COMPLETED and prior_status != _COMPLETED:
             completed.append(uid)
+            authored = parse_stamp(entity.get(stamp_field))
+            if entity_type in _MOMENT_STAMPED and type(authored) is date:
+                authored_days[uid] = authored
         elif resulting_status != _COMPLETED and (
             # Either the entity is leaving ``completed`` — so whatever stamp
             # that completion left has to go with it — or this write just put a
@@ -184,7 +193,9 @@ def classify_ingest_status_transitions(
             ):
                 reopened.append(uid)
 
-    return IngestStatusTransitions(tuple(stamp_clear), tuple(completed), tuple(reopened))
+    return IngestStatusTransitions(
+        tuple(stamp_clear), tuple(completed), tuple(reopened), authored_days
+    )
 
 
 #: The domains with an entity-completion event. Habit and Choice stamp a completion
@@ -195,6 +206,11 @@ COMPLETION_EVENT_TYPES: frozenset[EntityType] = frozenset(
 
 #: The domains with a reopen event.
 REOPEN_EVENT_TYPES: frozenset[EntityType] = frozenset({EntityType.TASK, EntityType.GOAL})
+
+#: The domains whose completion stamp is a moment (``completed_at``), not a day.
+_MOMENT_STAMPED: frozenset[EntityType] = frozenset(
+    {EntityType.EVENT, EntityType.HABIT, EntityType.CHOICE}
+)
 
 
 def build_reopen_events(
@@ -207,8 +223,11 @@ def build_reopen_events(
     Mirrors the update chokepoints' reopen publishes (``TasksCoreService.update_task``'s
     ``TaskReopened``, ``GoalsCoreService.update_goal``'s ``GoalReopened``), so an entity
     reopened in Obsidian reaches the same subscribers as one reopened in the app. A
-    reopen records no moment, so the event carries none of the file's dates. A uid
-    with no persisted entity is skipped, as in :func:`build_completion_events`.
+    reopen records no moment, so the event carries none of the file's dates. A goal
+    the classification lists is announced only while the goal as persisted holds a
+    status that is not terminal, so a goal another writer archived or completed
+    between the upsert and this read keeps its figure. A uid with no persisted entity
+    is skipped, as in :func:`build_completion_events`.
     """
     if entity_type not in REOPEN_EVENT_TYPES:
         return ()
@@ -220,7 +239,7 @@ def build_reopen_events(
         user_uid = UserUID(_owner_of(entity))
         if entity_type is EntityType.TASK:
             events.append(TaskReopened(task_uid=uid, user_uid=user_uid))
-        else:
+        elif not entity.status.is_terminal():
             events.append(GoalReopened(goal_uid=uid, user_uid=user_uid))
     return tuple(events)
 
@@ -240,6 +259,7 @@ def build_completion_events(
     entity_type: EntityType,
     completed_uids: tuple[str, ...],
     persisted_by_uid: Mapping[str, Entity],
+    authored_days: Mapping[str, date] | None = None,
 ) -> tuple[BaseEvent, ...]:
     """Build the completion events a classified batch owes, from the entities as persisted.
 
@@ -257,7 +277,9 @@ def build_completion_events(
 
     A uid with no persisted entity is skipped rather than guessed at: it means the
     node vanished between the write and this read, and an event about an entity
-    that is gone has nobody to serve.
+    that is gone has nobody to serve. ``authored_days`` is the classification's
+    (:class:`IngestStatusTransitions`): a day it holds for a uid is that entity's
+    completion stamp.
     """
     if entity_type not in COMPLETION_EVENT_TYPES:
         return ()
@@ -266,13 +288,15 @@ def build_completion_events(
         entity = persisted_by_uid.get(uid)
         if entity is None:
             continue
-        event = _completion_event(entity_type, uid, entity)
+        event = _completion_event(entity_type, uid, entity, (authored_days or {}).get(uid))
         if event is not None:
             events.append(event)
     return tuple(events)
 
 
-def _completion_event(entity_type: EntityType, uid: str, entity: Entity) -> BaseEvent | None:
+def _completion_event(
+    entity_type: EntityType, uid: str, entity: Entity, authored_day: date | None
+) -> BaseEvent | None:
     """Build one domain completion event from the entity as persisted.
 
     ``occurred_at`` carries the entity's own completion stamp, which is what lets
@@ -280,7 +304,7 @@ def _completion_event(entity_type: EntityType, uid: str, entity: Entity) -> Base
     moment.
     """
     user_uid = UserUID(_owner_of(entity))
-    occurred_at = completion_moment(_stamp_of(entity_type, entity), current_zone())
+    occurred_at = completion_moment(authored_day or _stamp_of(entity_type, entity), current_zone())
 
     if isinstance(entity, Task):
         due_date = entity.due_date

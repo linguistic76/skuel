@@ -1388,11 +1388,16 @@ Measured on `main` at `10081e07e`.
     The lenient readers that served the node (`_to_native`, `_as_date`, `_as_datetime`, `_as_int`)
     are deleted, with `EVENT_SOURCE_FIELDS` and `REOPEN_EVENT_SOURCE_FIELDS`
     (`COMPLETION_EVENT_TYPES` and `REOPEN_EVENT_TYPES` name the domains).
-  - A goal's reopen is decided from the status the file leaves it holding, in the classification,
-    where it was read off the node. They are the same value: a reopen is a file that declares a
-    status other than completed, and the upsert writes it. Read off the model, a status the file
-    erased reads as the type's default (DRAFT) and would announce a reopen the door never
-    announced; decided from the file, it does not.
+  - A goal's reopen needs both the status the file leaves it holding (in the classification) and
+    the status the goal as persisted holds (in the event builder) to be working ones. Read off the
+    model alone, a status the file erased reads as the type's default (DRAFT) and would announce a
+    reopen the door never announced; read off the file alone, a goal another writer archived
+    between the upsert and the read-back would be announced (Codex round 1).
+  - A moment stamp (`completed_at`) the file authors as a calendar day is stored as that bare
+    day, and the mapper reads it as the stored clock's midnight. The classification records the
+    day, and the event reports its first instant in the owner's zone, as the door's lenient
+    reader did (Codex round 1, measured through the door on `main` and the branch: March 4 08:00
+    UTC and March 3 for a Vancouver owner on the branch's first head).
   - A goal's achievement duration reads the model's `created_at`, which every stored goal holds
     (the vault door stamps one at ingest). The case where none was stored, which answered no
     duration, cannot arise from a model.
