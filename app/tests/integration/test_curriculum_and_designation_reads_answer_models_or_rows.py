@@ -11,7 +11,7 @@ Held against a real graph, through the service a caller reaches where there is o
   place in its limit;
 - the links-of-one-reading, bridge and inference reads answer their rows; a link stored
   with no confidence is read, not raised on, and ranked by the value it is read as, so a
-  limit keeps the strongest; a bridge names no user's entity;
+  limit keeps the strongest; a bridge or an inference names no user's entity;
 - the attached-templates read answers each template's uid and title, oldest first;
 - the designation reads answer one row with each stamp as a ``datetime``, ``None`` for
   a user no node holds;
@@ -320,8 +320,9 @@ async def test_a_bridge_whose_links_hold_no_confidence_is_read_half_transferable
 
 
 async def test_an_inference_whose_links_hold_no_confidence_is_not_confident(
-    production_backends, neo4j_driver, clean_neo4j
+    production_backends, goals_backend, neo4j_driver, clean_neo4j
 ) -> None:
+    user = await _user(neo4j_driver, f"{MARK}_inferences")
     ps_backend = production_backends["ps_backend"]
     kus = production_backends["ku_backend"]
     source = await _create(ps_backend, _step("infer-source"))
@@ -333,6 +334,18 @@ async def test_an_inference_whose_links_hold_no_confidence_is_not_confident(
     await _link(neo4j_driver, via.uid, target.uid, confidence=0.9)
     await _link(neo4j_driver, source.uid, bare_via.uid)
     await _link(neo4j_driver, bare_via.uid, bare_target.uid)
+    # A user's goals, as the node between and as the target, on links stronger than any
+    # above: an unscoped read would rank both first.
+    private_via, private_target = [
+        await _create(
+            goals_backend, Goal(uid=f"goal.{MARK}.{name}", title=f"{MARK} {name}", user_uid=user)
+        )
+        for name in ("private-via", "private-target")
+    ]
+    behind = await _create(kus, _ku("infer-behind-goal"))
+    await _link(neo4j_driver, source.uid, private_via.uid, confidence=0.95)
+    await _link(neo4j_driver, private_via.uid, behind.uid, confidence=0.95)
+    await _link(neo4j_driver, via.uid, private_target.uid, confidence=0.95)
 
     service = PsSemanticService(repo=ps_backend)
 

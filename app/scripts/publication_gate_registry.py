@@ -272,6 +272,13 @@ SURFACES: tuple[Surface, ...] = (
     ),
     Surface(
         "adapters.persistence.neo4j._semantic_mixin",
+        "_SemanticMixin.infer_transitive_relationships",
+        Disposition.GATED,
+        "Names nodes two links out that the caller never referenced: the target and the "
+        "node between (returned as via_uid). Both must be published shared content.",
+    ),
+    Surface(
+        "adapters.persistence.neo4j._semantic_mixin",
         "_SemanticMixin.query_foundational_knowledge",
         Disposition.GATED,
         "Ranks the PathSteps by hub score — discovery over every step.",

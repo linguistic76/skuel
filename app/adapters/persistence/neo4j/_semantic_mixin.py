@@ -227,13 +227,25 @@ class _SemanticMixin:
         """The nodes two links of one edge type from ``uid`` that ``uid`` does not link to.
 
         A->B->C => A->C, strongest first (the two links' confidences multiplied, 0.0 when
-        either link holds none), at most ``limit``.
+        either link holds none), at most ``limit``; the node between and the target are both
+        published shared content, so no user's entity and no draft is named.
         """
-        query = """
-        MATCH (source:Entity {uid: $uid})-[r1]->(intermediate)
-              -[r2]->(target:Entity)
+        published_target, target_params = build_publication_clause("target")
+        published_via, via_params = build_publication_clause("intermediate")
+        shared_target, _ = build_far_node_clause("target", "[]")
+        shared_via, _ = build_far_node_clause("intermediate", "[]")
+        query = f"""
+        MATCH (source:Entity {{uid: $uid}})-[r1]->(intermediate)
+        WHERE {published_via}
+        AND {shared_via}
+        MATCH (intermediate)-[r2]->(target:Entity)
+        WHERE type(r2) = type(r1)
+        AND {published_target}
+        AND {shared_target}
+        // Behind a horizon: planned in one query graph with the scope's subqueries, the
+        // server fails the statement (ExecutionFailed) when a scope predicate is `true`.
+        WITH DISTINCT source, r1, intermediate, r2, target
         WHERE NOT (source)-[]->(target)
-        AND type(r1) = type(r2)
         RETURN DISTINCT target.uid AS target_uid,
                target.title AS target_title,
                type(r1) as inferred_type,
@@ -242,7 +254,9 @@ class _SemanticMixin:
         ORDER BY confidence DESC
         LIMIT $limit
         """
-        result = await self.execute_query(query, {"uid": uid, "limit": limit})
+        result = await self.execute_query(
+            query, {"uid": uid, "limit": limit, **target_params, **via_params}
+        )
         if result.is_error:
             return Result.fail(result)
         return Result.ok(

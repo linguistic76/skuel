@@ -1285,8 +1285,11 @@ Measured on `main` at `b03b6825f`.
     (transferability 0.5, the value the service's `.get(…, 1.0)` meant), an inference 0.0, below
     any threshold.
   - `discover_semantic_bridges` checked publication but not ownership, so a user's Goal or Task
-    linked to the same concept could be named. Both projected nodes now compose
-    `build_far_node_clause(…, "[]")`: shared content only.
+    linked to the same concept could be named; `infer_transitive_relationships` checked neither.
+    Each read's projected nodes now compose `build_far_node_clause(…, "[]")` and
+    `build_publication_clause`: published shared content only. The inference read is registered
+    GATED in `scripts/publication_gate_registry.py` and measured by
+    `test_publication_gate_output_invariant.py` on the fixture's draft chain.
 - **Where the census differs from A5.** A5 named seven reads that are not property maps (above).
   It missed one that is: `_TraversalMixin.traverse(include_properties=True)`, whose
   `TraversalNodeRow.properties` is `properties(node)` for any node; its facade method,

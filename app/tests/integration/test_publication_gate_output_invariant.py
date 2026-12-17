@@ -690,6 +690,10 @@ def build_surfaces(driver: AsyncDriver) -> dict[tuple[str, str], SurfaceCall]:
         ): partial(ps.discover_semantic_bridges, KU_SHARED, None, LIMIT),
         (
             "adapters.persistence.neo4j._semantic_mixin",
+            "_SemanticMixin.infer_transitive_relationships",
+        ): partial(ps.infer_transitive_relationships, STEP_REQUIRES_DRAFT, LIMIT),
+        (
+            "adapters.persistence.neo4j._semantic_mixin",
             "_SemanticMixin.query_relationships_by_type",
         ): partial(
             ps.query_relationships_by_type,
@@ -1023,6 +1027,10 @@ _COVERED_KEYS = (
         "ExerciseBackend.get_ps_exercises_with_status",
     ),
     ("adapters.persistence.neo4j._semantic_mixin", "_SemanticMixin.discover_semantic_bridges"),
+    (
+        "adapters.persistence.neo4j._semantic_mixin",
+        "_SemanticMixin.infer_transitive_relationships",
+    ),
     ("adapters.persistence.neo4j._semantic_mixin", "_SemanticMixin.query_relationships_by_type"),
     ("adapters.persistence.neo4j._semantic_mixin", "_SemanticMixin.query_semantic_neighborhood"),
     (
