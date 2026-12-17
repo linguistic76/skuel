@@ -36,10 +36,11 @@ Pinned here:
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
+from neo4j.time import DateTime as Neo4jDateTime
 
 from core.events import (
     CalendarEventCompleted,
@@ -48,12 +49,10 @@ from core.events import (
     TaskCompleted,
     TaskReopened,
 )
-from core.models.entity import Entity
-from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
-from core.models.enums.entity_enums import EntityStatus, EntityType
+from core.models.enums.entity_enums import EntityType
 from core.services.completion_stamp import COMPLETION_FIELDS
 from core.services.ingestion.status_transitions import (
-    COMPLETION_EVENT_TYPES,
+    EVENT_SOURCE_FIELDS,
     build_completion_events,
     build_reopen_events,
     classify_ingest_status_transitions,
@@ -71,17 +70,9 @@ def _task(uid: str, status: str, **extra: Any) -> dict[str, Any]:
     return {"uid": uid, "user_uid": OWNER, "title": uid, "status": status, **extra}
 
 
-def _persisted(entity_type: EntityType, uid: str, **fields: Any) -> Entity:
-    """``uid`` as the read back after the write hands it over: its model."""
-    entity_class: Any = ENTITY_TYPE_CLASS_MAP[entity_type]  # boundary: one of the five owned types
-    return entity_class(uid=uid, title=uid, user_uid=OWNER, **fields)
-
-
-def _one_event(entity_type: EntityType, uid: str, **fields: Any) -> Any:
-    """Build the single event for ``uid`` from the entity as persisted."""
-    events = build_completion_events(
-        entity_type, (uid,), {uid: _persisted(entity_type, uid, **fields)}
-    )
+def _one_event(entity_type: EntityType, uid: str, **persisted: Any) -> Any:
+    """Build the single event for ``uid`` from its persisted properties."""
+    events = build_completion_events(entity_type, (uid,), {uid: {"user_uid": OWNER, **persisted}})
     assert len(events) == 1
     return events[0]
 
@@ -147,8 +138,9 @@ def test_reopen_yields_a_clear_and_no_completion() -> None:
 
 def test_a_reopen_builds_task_reopened_from_the_persisted_owner() -> None:
     """Goal progress recomputes on ``TaskReopened`` — the vault door must announce it."""
-    persisted = {"task.reopened": _persisted(EntityType.TASK, "task.reopened")}
-    (event,) = build_reopen_events(EntityType.TASK, ("task.reopened",), persisted)
+    (event,) = build_reopen_events(
+        EntityType.TASK, ("task.reopened",), {"task.reopened": {"user_uid": OWNER}}
+    )
 
     assert isinstance(event, TaskReopened)
     assert event.task_uid == "task.reopened"
@@ -159,16 +151,12 @@ def test_a_reopen_builds_task_reopened_from_the_persisted_owner() -> None:
 def test_a_goal_reopened_to_a_working_status_builds_goal_reopened(status: str) -> None:
     """Goal progress gives a reopened goal its measure's figure on ``GoalReopened``,
     so the vault door must announce it as ``update_goal`` does."""
-    goal = {"uid": "goal.reopened", "user_uid": OWNER, "status": status}
-    transitions = classify_ingest_status_transitions(
-        EntityType.GOAL, [goal], {"goal.reopened": "completed"}
+    (event,) = build_reopen_events(
+        EntityType.GOAL,
+        ("goal.reopened",),
+        {"goal.reopened": {"user_uid": OWNER, "status": status}},
     )
-    persisted = {
-        "goal.reopened": _persisted(EntityType.GOAL, "goal.reopened", status=EntityStatus(status))
-    }
 
-    assert transitions.reopened_uids == ("goal.reopened",)
-    (event,) = build_reopen_events(EntityType.GOAL, transitions.reopened_uids, persisted)
     assert isinstance(event, GoalReopened)
     assert event.goal_uid == "goal.reopened"
     assert event.user_uid == OWNER
@@ -179,24 +167,10 @@ def test_a_goal_left_completed_for_no_working_status_is_not_announced(
     status: str | None,
 ) -> None:
     """A terminal status keeps the goal's figure as its record, as at ``update_goal``;
-    a file that erases the status (or names none) says nowhere for the goal to have
-    gone. The stamp goes all the same."""
-    goal = {"uid": "goal.left", "user_uid": OWNER, "status": status}
-    transitions = classify_ingest_status_transitions(
-        EntityType.GOAL, [goal], {"goal.left": "completed"}
-    )
+    a status the node does not name says nowhere for the goal to have gone."""
+    persisted = {"goal.left": {"user_uid": OWNER, "status": status}}
 
-    assert transitions.reopened_uids == ()
-    assert transitions.stamp_clear_uids == ("goal.left",)
-
-
-@pytest.mark.parametrize("status", [EntityStatus.ARCHIVED, EntityStatus.COMPLETED])
-def test_a_goal_another_writer_left_terminal_is_not_announced(status: EntityStatus) -> None:
-    """The file reopened the goal, but by the read-back another writer archived or
-    completed it: its figure stays its record."""
-    persisted = {"goal.raced": _persisted(EntityType.GOAL, "goal.raced", status=status)}
-
-    assert build_reopen_events(EntityType.GOAL, ("goal.raced",), persisted) == ()
+    assert build_reopen_events(EntityType.GOAL, ("goal.left",), persisted) == ()
 
 
 def test_a_stamp_clear_without_a_completed_prior_is_no_reopen() -> None:
@@ -378,14 +352,17 @@ def test_the_event_reads_persisted_properties_the_file_never_declared() -> None:
     assert event.completion_time_seconds == 45 * 60
 
 
-def test_a_uid_with_no_persisted_entity_is_skipped() -> None:
+def test_a_uid_with_no_persisted_row_is_skipped() -> None:
     """A node that vanished between the write and the read has nobody to serve."""
     assert build_completion_events(EntityType.TASK, ("task.gone",), {}) == ()
-    assert build_reopen_events(EntityType.TASK, ("task.gone",), {}) == ()
 
 
-def test_the_three_completion_events_are_the_domains_that_announce_one() -> None:
-    assert {EntityType.TASK, EntityType.GOAL, EntityType.EVENT} == COMPLETION_EVENT_TYPES
+def test_event_source_fields_cover_every_property_the_events_read() -> None:
+    """The fetched field list is the contract — a field added to an event
+    without being listed here reads as absent forever."""
+    assert set(EVENT_SOURCE_FIELDS) == {EntityType.TASK, EntityType.GOAL, EntityType.EVENT}
+    for fields in EVENT_SOURCE_FIELDS.values():
+        assert "user_uid" in fields
 
 
 # ---------------------------------------------------------------------------
@@ -399,27 +376,29 @@ def test_task_occurred_at_is_the_authored_completion_date() -> None:
     assert event.occurred_at == laptop_wall(2026, 3, 4)
 
 
+def test_task_occurred_at_accepts_an_iso_string_stamp() -> None:
+    """Dates reach the graph as native values or strings depending on the writer."""
+    event = _one_event(EntityType.TASK, "task.iso", completion_date="2026-03-04")
+
+    assert event.occurred_at == laptop_wall(2026, 3, 4)
+
+
 def test_task_overdue_is_measured_against_the_completion_moment() -> None:
     """A task completed on time in March is not overdue because March has passed."""
     on_time = _one_event(
-        EntityType.TASK,
-        "task.ontime",
-        completion_date=date(2026, 3, 4),
-        due_date=date(2026, 3, 10),
+        EntityType.TASK, "task.ontime", completion_date="2026-03-04", due_date="2026-03-10"
     )
     late = _one_event(
-        EntityType.TASK,
-        "task.late",
-        completion_date=date(2026, 3, 14),
-        due_date=date(2026, 3, 10),
+        EntityType.TASK, "task.late", completion_date="2026-03-14", due_date="2026-03-10"
     )
 
     assert on_time.was_overdue is False
     assert late.was_overdue is True
 
 
-def test_a_task_with_no_due_date_or_minutes_completes_untimed_and_on_time() -> None:
-    event = _one_event(EntityType.TASK, "task.bare", completion_date=date(2026, 3, 4))
+def test_task_unreadable_optional_field_still_completes() -> None:
+    """A malformed optional analytics field must not swallow a declared completion."""
+    event = _one_event(EntityType.TASK, "task.messy", actual_minutes="soon", due_date="whenever")
 
     assert event.completion_time_seconds is None
     assert event.was_overdue is False
@@ -435,8 +414,8 @@ def test_goal_duration_spans_created_at_to_the_achievement() -> None:
     event = _one_event(
         EntityType.GOAL,
         "goal.spanning",
-        created_at=datetime(2026, 1, 1, 8, 0),
-        achieved_date=date(2026, 3, 2),
+        created_at="2026-01-01T00:00:00",
+        achieved_date="2026-03-02",
     )
 
     assert isinstance(event, GoalAchieved)
@@ -445,30 +424,37 @@ def test_goal_duration_spans_created_at_to_the_achievement() -> None:
     assert event.occurred_at == laptop_wall(2026, 3, 2)
 
 
+def test_goal_created_at_may_carry_a_utc_offset() -> None:
+    """The preparer canonicalizes an authored created_at to a Z-suffixed UTC string,
+    while occurred_at is naive — the subtraction has to normalize."""
+    event = _one_event(
+        EntityType.GOAL,
+        "goal.aware",
+        created_at="2026-01-01T00:00:00Z",
+        achieved_date="2026-03-02",
+    )
+
+    assert event.actual_duration_days == 60
+
+
 @pytest.mark.parametrize(
     "created_at",
     [
-        datetime(2026, 1, 1, 8, 0),  # naive: the stored clock
-        datetime(2026, 1, 1, 8, 0, tzinfo=UTC),
-        datetime(2026, 1, 1, 15, 0, tzinfo=timezone(timedelta(hours=7))),
+        "2026-01-01",  # a bare day: its first instant in the zone (08:00Z, PST)
+        Neo4jDateTime(2026, 1, 1, 8, 0, 0, tzinfo=UTC),
+        "2026-01-01T15:00:00+07:00",
     ],
 )
-def test_goal_created_at_is_read_as_an_instant_naive_or_aware(created_at: datetime) -> None:
-    """``occurred_at`` is naive and a created_at may carry an offset: the subtraction
-    compares instants."""
+def test_goal_created_at_is_read_as_an_instant_in_every_shape(created_at: object) -> None:
     event = _one_event(
-        EntityType.GOAL, "goal.shapes", created_at=created_at, achieved_date=date(2026, 3, 2)
+        EntityType.GOAL, "goal.shapes", created_at=created_at, achieved_date="2026-03-02"
     )
 
     assert event.actual_duration_days == 60
 
 
 def test_an_offset_completion_moment_is_its_instant_on_the_stored_clock() -> None:
-    event = _one_event(
-        EntityType.EVENT,
-        "event.offset",
-        completed_at=datetime(2026, 3, 4, 18, 30, tzinfo=timezone(timedelta(hours=7))),
-    )
+    event = _one_event(EntityType.EVENT, "event.offset", completed_at="2026-03-04T18:30:00+07:00")
 
     assert isinstance(event, CalendarEventCompleted)
     assert event.occurred_at == datetime(2026, 3, 4, 11, 30)
@@ -484,51 +470,22 @@ def test_goal_backdated_over_an_ingest_stamped_created_at_floors_at_zero() -> No
     event = _one_event(
         EntityType.GOAL,
         "goal.backdated",
-        created_at=datetime(2026, 9, 6, 12, 0),
-        achieved_date=date(2026, 3, 4),
+        created_at="2026-09-06T12:00:00",
+        achieved_date="2026-03-04",
     )
 
     assert event.actual_duration_days == 0
 
 
-@pytest.mark.parametrize("authored", ["2026-03-04", date(2026, 3, 4)])
-def test_an_event_completed_on_an_authored_day_reports_that_days_first_instant(
-    authored: object,
-) -> None:
-    """The door stores a bare day in ``completed_at`` as authored, and the model reads
-    it as the stored clock's midnight; the event reports the day's first instant in
-    the owner's zone, as every authored day is read at this door."""
-    file = {"uid": "event.day", "user_uid": OWNER, "status": "completed", "completed_at": authored}
-    transitions = classify_ingest_status_transitions(EntityType.EVENT, [file], {})
-    persisted = {
-        "event.day": _persisted(EntityType.EVENT, "event.day", completed_at=datetime(2026, 3, 4))
-    }
+def test_goal_without_created_at_reports_no_duration() -> None:
+    event = _one_event(EntityType.GOAL, "goal.undated")
 
-    assert transitions.authored_days == {"event.day": date(2026, 3, 4)}
-    (event,) = build_completion_events(
-        EntityType.EVENT, ("event.day",), persisted, transitions.authored_days
-    )
-    assert isinstance(event, CalendarEventCompleted)
-    assert event.occurred_at == laptop_wall(2026, 3, 4)
-    assert event.completion_date == date(2026, 3, 4)
-
-
-def test_a_moment_authored_with_its_time_is_not_a_day() -> None:
-    file = {
-        "uid": "event.timed",
-        "user_uid": OWNER,
-        "status": "completed",
-        "completed_at": "2026-03-04T18:30:00",
-    }
-
-    transitions = classify_ingest_status_transitions(EntityType.EVENT, [file], {})
-
-    assert transitions.completed_uids == ("event.timed",)
-    assert transitions.authored_days == {}
+    assert isinstance(event, GoalAchieved)
+    assert event.actual_duration_days is None
 
 
 def test_event_completion_date_falls_back_to_the_completion_moment() -> None:
-    event = _one_event(EntityType.EVENT, "event.done", completed_at=datetime(2026, 3, 4, 18, 30))
+    event = _one_event(EntityType.EVENT, "event.done", completed_at="2026-03-04T18:30:00")
 
     assert isinstance(event, CalendarEventCompleted)
     assert event.completion_date == date(2026, 3, 4)
@@ -540,8 +497,8 @@ def test_event_prefers_its_authored_event_date() -> None:
     event = _one_event(
         EntityType.EVENT,
         "event.dated",
-        event_date=date(2026, 2, 14),
-        completed_at=datetime(2026, 3, 4, 18, 30),
+        event_date="2026-02-14",
+        completed_at="2026-03-04T18:30:00",
     )
 
     assert event.completion_date == date(2026, 2, 14)
@@ -560,12 +517,11 @@ def test_habit_and_choice_clear_but_never_announce() -> None:
         )
 
         # It IS a transition — it just earns a stamp, never an event.
-        persisted = {uid: _persisted(entity_type, uid)}
         assert completed.completed_uids == (uid,), entity_type
-        assert build_completion_events(entity_type, (uid,), persisted) == (), entity_type
+        assert build_completion_events(entity_type, (uid,), {uid: {}}) == (), entity_type
         assert reopened.stamp_clear_uids == (uid,), entity_type
         assert reopened.completed_uids == (), entity_type
-        assert build_reopen_events(entity_type, (uid,), persisted) == (), entity_type
+        assert build_reopen_events(entity_type, (uid,), {uid: {}}) == (), entity_type
 
 
 def test_domains_without_a_completion_field_derive_nothing() -> None:

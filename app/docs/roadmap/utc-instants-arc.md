@@ -960,9 +960,7 @@ list, sort and window; forced `TZ=America/Vancouver` unit tests on the touched d
   sort, the report page's cutoff) included. `curriculum._naive_local` and the populator's
   `_parse_neo4j_datetime` (which stripped an offset without converting it) are deleted.
   `_spawn_orchestrator._model_clock` is `as_stored_clock`. `status_transitions._as_datetime` is
-  `instant_of` then `as_stored_clock`: `occurred_at` stays naive until PR 8. (DTO-tier stage 8b
-  deleted it: the vault door's events read the entity's model, and `_stamp_of` applies
-  `as_stored_clock` to a datetime stamp.) The goal-progress door's
+  `instant_of` then `as_stored_clock`: `occurred_at` stays naive until PR 8. The goal-progress door's
   `_parse_progress_date` reads a client value through `from_wall_clock`, in the current zone. It is
   a client door that 3b's census missed because the field is a `str`, and it has no route.
 - **Report periods.** `ReportPeriod`'s comparisons read both sides through `as_utc`;

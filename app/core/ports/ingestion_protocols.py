@@ -29,8 +29,6 @@ if TYPE_CHECKING:
         IngestionResult,
         RelationshipConfig,
     )
-    from core.models.entity import Entity
-    from core.models.enums.entity_enums import EntityType
     from core.models.enums.neo_labels import NeoLabel
     from core.models.relationship_names import RelationshipName
     from core.ports.query_types import EntityContentRow
@@ -232,17 +230,19 @@ class IngestionWriteOperations(Protocol):
         """
         ...
 
-    async def read_entities(
-        self, entity_type: EntityType, uids: list[str]
-    ) -> Result[dict[str, Entity]]:
-        """Each named entity of ``entity_type`` as its model, keyed by uid.
+    async def read_entity_fields(
+        self, uids: list[str], fields: list[str]
+    ) -> dict[str, dict[str, Any]]:
+        """Read ``fields`` off each named entity; return them keyed by uid.
 
-        The post-write read the ingest door's completion and reopen events are built
-        from (ADR-087): the upsert MERGES properties, so a file that declares only
-        ``status`` still leaves the stored due date and elapsed duration on the node,
-        and an event built from the file fragment would report neither. A uid with no
-        node yields no entry, which is how the caller tells "gone" from "has no
-        values"; a node the mapper refuses fails the read.
+        The post-write read the ingest door's completion events are built from
+        (ADR-087): the upsert MERGES properties, so a file that declares only
+        ``status`` still leaves the stored due date and elapsed duration on the
+        node, and an event built from the file fragment would report neither.
+        ``fields`` comes from ``EVENT_SOURCE_FIELDS`` in
+        ``core.services.ingestion.status_transitions`` — enum-keyed and trusted,
+        never user input. A uid with no node yields no entry, which is how the
+        caller tells "gone" from "has no values".
         """
         ...
 

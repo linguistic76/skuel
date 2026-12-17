@@ -1,13 +1,10 @@
-"""The prerequisite-chain, post-write, insight and ingestion-history reads answer models.
+"""The prerequisite-chain, insight and ingestion-history reads answer models.
 
 Held against a real graph (ADR-092 D3, D6, D8):
 
 - the prerequisite chain answers each end as the model its stored ``entity_type``
   names, a step with its ``embedding``; the gap analysis keeps the steps and drops a
   Ku; a node the mapper refuses fails the read as the backend's SYSTEM ``Result``;
-- the read the vault door's completion events are built from answers each entity as
-  its model, its dates as dates; a uid with no node is absent, and a refused node
-  fails the read;
 - the four insight reads answer ``PersistedInsight``, its JSON fields decoded; a
   foreign uid reads as None;
 - the ingestion history reads answer ``IngestionHistoryEntry``, each stamp a
@@ -16,14 +13,13 @@ Held against a real graph (ADR-092 D3, D6, D8):
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from core.infrastructure.relationships.semantic_relationships import RelationshipMetadata
 from core.ingestion.ingestion_types import IngestionHistoryEntry
-from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.insight.persisted_insight import (
     ActiveInsightFilter,
     InsightImpact,
@@ -33,7 +29,6 @@ from core.models.insight.persisted_insight import (
 from core.models.ku.ku import Ku
 from core.models.pathways.path_step import PathStep
 from core.models.relationship_names import RelationshipName
-from core.models.task.task import Task
 from core.services.ingestion.ingestion_history import IngestionHistoryService
 from core.services.insight.insight_store import InsightStore
 from core.services.ps.ps_graph_service import PsGraphService
@@ -45,6 +40,7 @@ if TYPE_CHECKING:
 
     from core.models.type_hints import UserUID
     from core.utils.result_simplified import Result
+    from services_bootstrap._backends import Backends
 
 pytestmark = pytest.mark.asyncio
 
@@ -83,7 +79,7 @@ def _refused[T](found: Result[T], field: str) -> None:
     assert field in found.expect_error().message
 
 
-async def _chain(production_backends: Any) -> tuple[PathStep, PathStep, Ku]:
+async def _chain(production_backends: Backends) -> tuple[PathStep, PathStep, Ku]:
     """A target step requiring a step (with a vector) and a Ku, by REQUIRES_KNOWLEDGE."""
     ps_backend = production_backends["ps_backend"]
     target = await _create(ps_backend, PathStep(uid=f"ps.{MARK}.target", title="target"))
@@ -143,62 +139,6 @@ async def test_a_refused_chain_end_fails_the_read_as_a_result(
     _refused(
         await production_backends["ps_backend"].find_prerequisite_chain(
             target.uid, depth=3, min_confidence=0.0
-        ),
-        "status",
-    )
-
-
-# ============================================================================
-# The vault door's post-write read
-# ============================================================================
-
-
-async def _task(production_backends: Any, user: UserUID) -> Task:
-    return await _create(
-        production_backends["tasks_backend"],
-        Task(
-            uid=f"task.{MARK}.done",
-            title="done",
-            user_uid=user,
-            status=EntityStatus.COMPLETED,
-            completion_date=date(2026, 3, 14),
-            due_date=date(2026, 3, 10),
-            actual_minutes=45,
-        ),
-    )
-
-
-async def test_the_post_write_read_answers_each_entity_as_its_model(
-    production_backends, neo4j_driver, clean_neo4j
-) -> None:
-    task = await _task(production_backends, await _user(neo4j_driver, f"{MARK}_door"))
-
-    found = await production_backends["ingestion_write_backend"].read_entities(
-        EntityType.TASK, [task.uid, f"task.{MARK}.absent"]
-    )
-
-    assert found.is_ok, found
-    assert set(found.value) == {task.uid}
-    read = found.value[task.uid]
-    assert type(read) is Task
-    assert read.user_uid == task.user_uid
-    assert read.completion_date == date(2026, 3, 14)
-    assert read.due_date == date(2026, 3, 10)
-    assert read.actual_minutes == 45
-
-
-@pytest.mark.stores_unreadable_value(
-    "a task stores a status no EntityStatus names: the post-write read's refusal is under test"
-)
-async def test_a_refused_node_fails_the_post_write_read_as_a_result(
-    production_backends, neo4j_driver, clean_neo4j
-) -> None:
-    task = await _task(production_backends, await _user(neo4j_driver, f"{MARK}_stray"))
-    await _set(neo4j_driver, task.uid, "status", f"{MARK}-stray")
-
-    _refused(
-        await production_backends["ingestion_write_backend"].read_entities(
-            EntityType.TASK, [task.uid]
         ),
         "status",
     )
