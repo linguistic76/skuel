@@ -289,7 +289,7 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
           # The newest 3.14.x, whatever this job's runner image holds. Without it
           # each job takes the patch release cached on its image, and while GitHub
           # rolls a new image out the jobs of one run sit on two releases — a test
@@ -444,7 +444,7 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
           check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
 
       - name: Install uv
@@ -594,7 +594,7 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
           check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
 
       - name: Install uv
@@ -820,7 +820,7 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
           check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
 
       - name: Install uv
@@ -909,7 +909,7 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
           check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
 
       - name: Install uv
@@ -984,7 +984,7 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
           check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
 
       - name: Install uv
@@ -1025,7 +1025,7 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
           check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
 
       - name: Install uv
@@ -1137,7 +1137,7 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
           check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
 
       - name: Content boundary guard
