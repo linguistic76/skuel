@@ -319,9 +319,9 @@ class TestNeo4jVersionCanary:
     """
     Canary tests for Neo4j version verification.
 
-    The server tracks the calendar line (exact pin: infrastructure/docker-compose.yml); the driver stays on the
-    last 5.x release (5.26.0). The two are DECOUPLED — Bolt keeps the 5.26
-    driver forward-compatible with 2026.x servers. See ADR-067 §§ 3, 3a.
+    The server tracks the calendar line (exact pin: infrastructure/docker-compose.yml); the driver stays on its
+    5 line and moves inside it (`neo4j>=5.26.0,<6`; uv.lock holds the release). The two are DECOUPLED — Bolt
+    keeps a 5.x driver forward-compatible with 2026.x servers. See ADR-067 §§ 3, 3a.
     """
 
     async def test_neo4j_server_version_matches_calendar_pin(self, neo4j_driver: AsyncDriver):
@@ -344,17 +344,19 @@ class TestNeo4jVersionCanary:
             "(ADR-067 § 3a)."
         )
 
-    async def test_driver_version_is_5_26_0(self, neo4j_driver: AsyncDriver):
+    async def test_driver_is_on_the_5_line(self, neo4j_driver: AsyncDriver):
         """
-        Canary: Verify Python driver version is 5.26.0.
+        Canary: the installed Python driver is a 5.x release.
 
-        The driver is pinned to the last 5.x release, decoupled from the server
-        version (ADR-067 § 3) — Bolt keeps it forward-compatible with 2026.x.
+        The driver moves inside its 5 line with the lock, decoupled from the server
+        version (ADR-067 § 3) — Bolt keeps it forward-compatible with 2026.x. The
+        6.x driver is a migration with its own ADR, never a lock update.
         """
         import neo4j
 
         driver_version = neo4j.__version__
 
-        assert driver_version.startswith("5.26"), (
-            f"Expected driver 5.26.x, got {driver_version}. Run 'uv sync' to use pinned version."
+        assert driver_version.split(".")[0] == "5", (
+            f"Expected a 5.x driver, got {driver_version}. pyproject.toml holds the driver "
+            "below 6 (ADR-067 § 3); run 'uv sync' to install the locked release."
         )

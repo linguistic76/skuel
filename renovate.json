@@ -1,22 +1,24 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    ":dependencyDashboard",
-    ":semanticCommits"
-  ],
-  "description": "SKUEL dependency upgrade policy — see app/docs/decisions/ADR-067-dependency-upgrade-policy.md. PR-only, no auto-merge; verify every bump locally (./dev quality + ./dev test-integration) before merge. CI runs unit + integration tests (testcontainer Neo4j) on py/cypher changes as a backstop.",
+  "extends": ["config:recommended", ":dependencyDashboard", ":semanticCommits"],
+  "description": "SKUEL dependency upgrade policy — see app/docs/decisions/ADR-067-dependency-upgrade-policy.md §§ 4, 5. PR-only, no auto-merge. Python packages inside their range move in the weekly lock-maintenance PR; a major waits for a tick on the Dependency Dashboard and then gets its own PR. CI runs unit + integration tests (testcontainer Neo4j) on every lockfile change.",
   "enabledManagers": ["pep621", "npm", "github-actions", "dockerfile", "docker-compose"],
   "docker-compose": {
     "description": "Enabled for the Neo4j sandbox compose: the server image tracks the latest published calendar monthly (ADR-067 § 3a) — Renovate proposes each bump as a PR, CI's testcontainers run the proposed image (tests/integration/_neo4j_pin.py reads this same pin) and the version canary proves they agree. Scope is narrowed by the package rule below, NOT here: managerFilePatterns is additive to the manager defaults and cannot exclude files."
   },
+  "pep621": {
+    "description": "pyproject.toml holds ranges (a floor, a ceiling below the next major — ADR-067 § 1), and uv.lock holds what runs. `replace` edits a range only when the new version is outside it; `bump` would raise the floor on every release, which the policy ended. In-range moves are lock maintenance's.",
+    "rangeStrategy": "replace"
+  },
   "automerge": false,
-  "prConcurrentLimit": 5,
+  "prConcurrentLimit": 0,
   "prHourlyLimit": 0,
+  "rebaseWhen": "conflicted",
   "ignorePaths": ["**/node_modules/**", "**/z_archives/**", "**/legacy/**"],
   "lockFileMaintenance": {
     "enabled": true,
-    "schedule": ["before 6am on monday"]
+    "schedule": ["before 6am on monday"],
+    "description": "Weekly, though the session that merges it is monthly (ADR-067 § 4): the PR that session finds is then at most a week old with a CI run on it. With rebaseWhen=conflicted that costs about four runs a month."
   },
   "packageRules": [
     {
@@ -26,16 +28,11 @@
       "groupName": "python minor/patch"
     },
     {
-      "description": "Major bumps get their own PR — they may need an ADR / migration.",
+      "description": "A Python major gets its own PR, and only after a tick on the Dependency Dashboard (ADR-067 § 5): until then it is a line on that issue, not an open PR running CI. Every runtime range in pyproject.toml ends below the next major, so the neo4j 6.x driver and Deepgram 5+ wait here like any other.",
       "matchManagers": ["pep621"],
       "matchUpdateTypes": ["major"],
-      "groupName": null
-    },
-    {
-      "description": "INTENTIONAL PINS (ADR-067 § Pins) — the neo4j DRIVER stays on the last 5.x, decoupled from the server (ADR-067 § 3); deepgram 5.x+ is a breaking rewrite. Bump only via a deliberate migration, never a routine PR. pypi-scoped on purpose: the `neo4j` DOCKER image is the server and MUST flow (next rule).",
-      "matchDatasources": ["pypi"],
-      "matchPackageNames": ["neo4j", "deepgram-sdk"],
-      "enabled": false
+      "groupName": null,
+      "dependencyDashboardApproval": true
     },
     {
       "description": "The app compose files' images (MariaDB, Firefly, Prometheus, Grafana, Caddy) are dev-only sidecars that stay manual — the docker-compose manager is on for infrastructure/docker-compose.yml alone.",
@@ -57,10 +54,35 @@
       "groupName": "js minor/patch"
     },
     {
-      "description": "Major JS bumps get their own PR — same reasoning as pep621 majors.",
+      "description": "A JS major gets its own PR after a tick on the Dependency Dashboard, as a Python major does.",
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["major"],
-      "groupName": null
+      "groupName": null,
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Packages whose MIDDLE number is the breaking one, capped there in pyproject.toml (ADR-067 § 1). Renovate's `major` means the first number, so these are named: a new middle number waits for a tick like a major, outside the minor/patch group.",
+      "matchManagers": ["pep621"],
+      "matchPackageNames": ["python-fasthtml", "httpx"],
+      "matchUpdateTypes": ["major", "minor"],
+      "groupName": null,
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "The Python line (3.14 to 3.15) is a hand-written PR over every place ADR-067 § 2 lists; a Renovate PR moves three of them and tests nothing on the new line (#1599, reopened as #1853 the minute it was closed). It waits for a tick; patch releases are unaffected.",
+      "matchPackageNames": ["python"],
+      "matchUpdateTypes": ["major", "minor"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "The waiting period (ADR-067 § 5a): a release is proposed once it is a week old. Its uv half is `exclude-newer` in app/pyproject.toml, which holds the lock-maintenance PR to the same week. Scoped to the two registries whose lockfiles this guards; ghcr.io publishes no release timestamp, so a global setting would hold the uv image forever.",
+      "matchDatasources": ["pypi", "npm"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "uv is named in both Dockerfiles (the image tag) and in every workflow's setup-uv step (`version:`), and they move as one PR (ADR-067 § 2; tests/unit/test_uv_version_pin.py holds them equal).",
+      "matchPackageNames": ["astral-sh/uv", "ghcr.io/astral-sh/uv"],
+      "groupName": "uv"
     }
   ]
 }

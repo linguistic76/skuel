@@ -9,70 +9,97 @@ authors = [{name = "MCF", email = "mcf@example.com"}]
 requires-python = ">=3.14,<4.0"
 
 dependencies = [
+    # How these lines are written (ADR-067 § 1). uv.lock holds one exact version of
+    # every package and is what gets installed. A line here names the MAJOR version
+    # SKUEL is on: a floor, and a ceiling below the next major. The floor is not
+    # raised when the lock moves; `./dev deps` shows what is locked. A new major
+    # arrives as its own PR, which lifts the ceiling. A line with no ceiling says why.
+    #
     # Web Framework
-    "python-fasthtml>=0.14.14",
-    "uvicorn>=0.54.0",
-    # Database — pinned for operational stability.
-    # The driver version is DECOUPLED from the server version: the servers run the
-    # Neo4j calendar line (the pin in infrastructure/docker-compose.yml, and AuraDB;
-    # ADR-067 § 3a); this last-5.x driver is Bolt-forward-compatible with 2026.x
-    # servers — the integration suite runs it against the pinned image and daily use
-    # against the live graph, each on Bolt 5.7 (./dev neo4j-identity). Bumping the
-    # driver is a normal latest-stable upgrade (test against the pinned server);
-    # moving to the 6.x driver is a deliberate migration (ADR-worthy), not a routine
-    # bump. See docs/decisions/ADR-067-dependency-upgrade-policy.md §§ 3, 3a.
-    "neo4j==5.26.0",
+    # Capped at the middle number: a 0.x FastHTML release can break (0.14.12 to
+    # 0.14.14 needed a fix here, #1601), and typings/ is held to the installed version.
+    "python-fasthtml>=0.14.14,<0.15",
+    # Capped at 1, not at the middle number: uvicorn's middle number is its ordinary
+    # release (ten between June and December 2026) and no earlier line is patched.
+    "uvicorn>=0.54.0,<1",
+    # Database. The driver stays on its 5 line and moves inside it with the routine
+    # pass; the integration suite runs the locked driver against the pinned server
+    # image. Its version is decoupled from the server's: the servers run Neo4j's
+    # calendar line (the pin in infrastructure/docker-compose.yml, and AuraDB), and a
+    # 5.x driver is Bolt-forward-compatible with them (./dev neo4j-identity prints
+    # the Bolt version each negotiates). The 6.x driver is a separate decision with
+    # its own ADR, due before Python 3.16: the 5.x driver calls
+    # asyncio.iscoroutinefunction, which 3.16 removes.
+    # See docs/decisions/ADR-067-dependency-upgrade-policy.md §§ 3, 3a.
+    "neo4j>=5.26.0,<6",
     # AI/LLM Integration
     # No LangChain: SKUEL talks to the provider SDKs directly behind ChatCompletionPort /
     # EmbeddingClientOperations (ADR-063), and retrieval is hand-written parameterized Cypher
     # below UniversalNeo4jBackend rather than LLM-generated (text2cypher) — see
     # docs/roadmap/askesis-tool-selection-queries.md for why. Four declared-but-never-imported
     # langchain-* packages were removed 2026-07-27.
-    "openai>=3.37.0",
+    "openai>=3.37.0,<4",
     # Configuration & Environment
-    "python-dotenv>=1.2.4",
-    "pydantic>=2.14.1",
+    "python-dotenv>=1.2.4,<2",
+    "pydantic>=2.14.1,<3",
     # Content Processing
-    "pyyaml>=6.0.3",
+    "pyyaml>=6.0.3,<7",
+    # STAGED (Mike 2026-12-18; ADR-067 § 3b): no SKUEL file imports it. No ceiling.
     "python-frontmatter>=1.3.0",
-    "markdown>=3.11.2",
+    "markdown>=3.11.2,<4",
     # Logging
+    # No ceiling: numbered by date (the first number is the year).
     "structlog>=26.1.0",
     # Enhanced Type Safety Dependencies
-    "typing-extensions>=4.16.0",
-    "anthropic>=1.0.0",
+    "typing-extensions>=4.16.0,<5",
+    "anthropic>=1.0.0,<2",
+    # STAGED (Mike 2026-12-18; ADR-067 § 3b): no SKUEL file imports it. No ceiling.
     "rdflib>=7.6.0",
+    # STAGED (Mike 2026-12-18; ADR-067 § 3b): no SKUEL file imports it; pytest-xdist
+    # reads it when present (scripts/run_tests.py). No ceiling.
     "psutil>=7.2.2",
-    # INTENTIONAL CAP — Deepgram 5.x+ is a breaking SDK rewrite; stay on 4.x
-    # until a deliberate migration. See ADR-067 § Pins.
+    # INTENTIONAL CAP — Deepgram 5.x+ is a breaking SDK rewrite. The cap ends with a
+    # planned migration to the current major, not an open-ended hold (ADR-067 § 3).
     "deepgram-sdk>=4.8.1,<5.0.0",
     # Security Dependencies
+    # No ceiling: its first number rises several times a year, and a security library
+    # should move (ADR-067 § 1).
     "cryptography>=50.0.2",
     # Vault-agent WS client (ADR-075 B3) — direct dep, not a transitive ride on
     # deepgram/uvicorn; agent/skuel_vault_agent.py + its unit tests import it.
-    "websockets>=17.3",
+    "websockets>=17.3,<18",
+    # STAGED (Mike 2026-12-18; ADR-067 § 3b): no SKUEL file imports it (uid slugs are
+    # core/utils/uid_grammar.slugify). No ceiling.
     "python-slugify>=8.0.4",
-    "bcrypt>=5.0.0",
+    "bcrypt>=5.0.0,<6",
+    # No ceiling: its first number rises with every feature release (64 to 70 between
+    # January 2025 and September 2026), so it marks no major.
     "weasyprint>=70.0",
-    "prometheus-client>=0.26.0",
-    "resend>=2.50.0",
-    "huggingface-hub>=1.28.0",
+    # Capped at 1, not at the middle number: a middle-number release every three to
+    # five months is its ordinary release.
+    "prometheus-client>=0.26.0,<1",
+    "resend>=2.50.0,<3",
+    "huggingface-hub>=1.28.0,<2",
     # Firefly III REST client (ADR-052)
-    "httpx>=0.28.1",
+    # Capped at the middle number: each httpx middle number is a line of its own with
+    # its own patch releases, about one a year (0.29.0 is the first in two years).
+    "httpx>=0.28.1,<0.29",
     # Stripe webhook signature verification (ADR-051)
+    # STAGED (Mike 2026-12-18; ADR-067 § 3b): no SKUEL file imports it yet. No ceiling.
     "stripe>=15.5.1",
-    "keyring>=25.7.0",
+    "keyring>=25.7.0,<26",
     # Embeddings-adapter deps — direct, NOT a transitive ride. Both were previously
     # supplied only by the (unused) langchain-* tree; removing it exposed them as
     # undeclared. numpy: adapters/external/embeddings/huggingface_adapter.py:33.
     # tenacity (@retry on the embedding calls): huggingface_adapter.py:35 +
     # openai_adapter.py:33. Declared 2026-07-27 — do not drop as "unused".
-    "numpy>=2.5.4",
-    "tenacity>=9.2.1",
+    "numpy>=2.5.4,<3",
+    "tenacity>=9.2.1,<10",
     # The IANA zone database zoneinfo falls back to. Direct, NOT a transitive ride:
     # otherwise only the dev group requires it, boot refuses a SKUEL_TIMEZONE
     # zoneinfo does not list (core/config/validation.py), and a slim production
     # image need not carry the system's zone files.
+    # No ceiling: numbered by date.
     "tzdata>=2026.5",
 ]
 
@@ -82,6 +109,8 @@ skuel-dev = "start_dev:run"
 
 [dependency-groups]
 dev = [
+    # No ceilings in this group (ADR-067 § 1): a bad development tool fails in CI,
+    # never in production, so its majors move with the lock.
     # Testing
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
@@ -128,6 +157,19 @@ dev = [
     # golden-file display test seeds through the real writers under it.
     "time-machine>=3.5.1",
 ]
+
+[tool.uv]
+# The waiting period (ADR-067 § 5a). When uv rewrites the lock (`uv lock --upgrade`,
+# `--upgrade-package`, Renovate's lock PR) it takes only releases that have been on
+# the index for a week. Installing from the lock is unaffected, and
+# `uv lock --check` does not go stale with the calendar.
+# To take a release sooner (a security fix): add the line below, run
+# `uv lock --upgrade-package <name>`, and remove the line in a later session, once
+# the release is a week old. Removed sooner, `uv lock` moves the package back.
+# Write it here, not as a command-line flag: the lock records the exemption, and
+# `uv lock --check` fails when this file does not name it.
+#   exclude-newer-package = { <name> = false }
+exclude-newer = "7 days"
 
 [build-system]
 requires = ["hatchling"]
@@ -580,7 +622,7 @@ timeout_func_only = true
 # Warning filters — silence third-party deprecation noise; escalate a first-party defect
 filterwarnings = [
     # Third-party callers of asyncio.iscoroutinefunction (removed in Python 3.16):
-    # the pinned neo4j==5.26.0 driver (six call sites — the pin's Python-3.16
+    # the 5.x neo4j driver (six call sites — the 5 line's Python-3.16
     # deadline, ADR-067 §3) and fastcore. Module-scoped on purpose: a first-party
     # call would still surface. Unfiltered, the driver alone emits >100k lines per
     # run and buries every other warning.

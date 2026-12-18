@@ -301,6 +301,9 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
+        with:
+          # One uv for every job and both Dockerfiles (ADR-067 § 2); Renovate moves them together.
+          version: "0.14.0"
 
       - name: Load cached venv
         id: cached-uv-dependencies
@@ -449,6 +452,9 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
+        with:
+          # One uv for every job and both Dockerfiles (ADR-067 § 2); Renovate moves them together.
+          version: "0.14.0"
 
       - name: Load cached venv
         id: cached-uv-dependencies
@@ -561,6 +567,9 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
+        with:
+          # One uv for every job and both Dockerfiles (ADR-067 § 2); Renovate moves them together.
+          version: "0.14.0"
 
       - name: Install osv-scanner
         uses: ./.github/actions/install-osv-scanner
@@ -599,6 +608,9 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
+        with:
+          # One uv for every job and both Dockerfiles (ADR-067 § 2); Renovate moves them together.
+          version: "0.14.0"
 
       - name: Load cached venv
         id: cached-uv-dependencies
@@ -825,6 +837,9 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
+        with:
+          # One uv for every job and both Dockerfiles (ADR-067 § 2); Renovate moves them together.
+          version: "0.14.0"
 
       - name: Install dependencies
         working-directory: app
@@ -914,6 +929,9 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
+        with:
+          # One uv for every job and both Dockerfiles (ADR-067 § 2); Renovate moves them together.
+          version: "0.14.0"
 
       - name: Load cached venv
         id: cached-uv-dependencies
@@ -989,6 +1007,9 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
+        with:
+          # One uv for every job and both Dockerfiles (ADR-067 § 2); Renovate moves them together.
+          version: "0.14.0"
 
       - name: Load cached venv
         id: cached-uv-dependencies
@@ -1030,6 +1051,9 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
+        with:
+          # One uv for every job and both Dockerfiles (ADR-067 § 2); Renovate moves them together.
+          version: "0.14.0"
 
       - name: Load cached venv
         id: cached-uv-dependencies

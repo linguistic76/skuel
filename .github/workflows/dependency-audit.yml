@@ -101,6 +101,9 @@ jobs:
       - name: Install uv
         continue-on-error: true
         uses: astral-sh/setup-uv@v10.0.1
+        with:
+          # One uv for every job and both Dockerfiles (ADR-067 § 2); Renovate moves them together.
+          version: "0.14.0"
 
       - name: Install osv-scanner
         continue-on-error: true

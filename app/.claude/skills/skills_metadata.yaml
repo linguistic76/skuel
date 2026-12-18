@@ -62,7 +62,7 @@ skills:
     foundation: []
     dependencies: []
     library_package: null  # Language, not a package
-    library_version: "3.14"  # Pinned in .python-version (ADR-067: latest stable)
+    library_version: "3.14"  # Pinned in .python-version (ADR-067 § 1: the line in use)
     primary_docs:
       - /docs/patterns/three_tier_type_system.md
       - /docs/patterns/ASYNC_SYNC_DESIGN_PATTERN.md
