@@ -363,10 +363,19 @@ Every setting below is in `../renovate.json`, validated with Renovate's own
 | the `uv` group | both of uv's names | § 2: fourteen places, one PR. |
 | the `neo4j` / `deepgram-sdk` rule (`enabled: false`) | deleted | Their ranges and the approval rule hold them as they hold every major, and they are now visible on the dashboard. The Neo4j **server** image rule is unchanged. |
 
-**Not stated in Renovate's documentation, and read off its first run after this change** (the
-ledger records what was seen): what `replace` writes for a `pep621` range such as `>=1.0.0,<2` when a
-major is approved; that `0.14 → 0.15` is classed `minor`; whether the lock PR is rebuilt outside its
-schedule; and whether the uv Renovate runs accepts a duration in `exclude-newer`.
+**Read off its first runs after this change (2026-12-18)**, because Renovate's documentation does
+not state them; [the ledger](../roadmap/dependency-catch-up.md) has the full record:
+
+- `replace` on a `pep621` range writes a new floor and a new ceiling of the same width
+  (`>=0.28.1,<0.29` becomes `>=0.29,<0.30`).
+- The named rule holds a new middle number of `python-fasthtml` and `httpx` behind a tick.
+- The lock PR is not rebuilt when `main` moves, even when `main`'s ranges changed under it. It is
+  rebuilt on its schedule or by its rebase box.
+- The uv Renovate runs accepts the duration in `exclude-newer`: its rebuilt lock held nothing
+  younger than a week and crossed no ceiling.
+- **Approval is asked only before a branch is created.** An update whose branch already exists is
+  opened as a PR again, however often the PR is closed (#1599, #1853, #1856). Close a Renovate PR
+  with its branch (`gh pr close <n> --delete-branch`).
 
 ### 5b. The waiting period: a release is a week old before it enters the Python lock
 
