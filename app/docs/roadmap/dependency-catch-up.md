@@ -1,7 +1,7 @@
 ---
 title: "Dependency Catch-up — Ledger"
 updated: 2026-12-18
-status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858) and 7 (the staged packages) done; one fresh context per PR"
+status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858) and 7 (the staged packages, #1860) done; one fresh context per PR"
 registered: 2026-12-18
 ruled: 2026-12-18
 ---
@@ -49,7 +49,7 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 | 4 | FastHTML 0.15 | Alone: it is the framework, `typings/` is held to the installed version, and the last two patch releases needed a fix here. Lifts `<0.15`. | open |
 | 5 | Anthropic SDK 2 | Alone. 2.0.0 moves every request to a new API version and a new auth header, and the tests mock the client: one real call in FULL tier before merge. `scripts/docs_update.py` uses the SDK too. Lifts `<2`. | open |
 | 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | open |
-| 7 | The staged packages | Remove the two with no purpose left; record what the others wait for (ADR-067 § 3b). | done 2026-12-18 (#ROW7PR). Mike, the same day: `resend` stays (his "except Resend" was a mistake); once each staged package was traced, `psutil` goes ("its purpose was deleted": the service that would have used it left in #1572), `python-slugify` goes (no purpose recorded), and `rdflib` stays for future RDF/OWL tooling. `stripe` and `python-frontmatter` stay. The lock lost three packages (those two and `text-unidecode`) and nothing else moved. |
+| 7 | The staged packages | Remove the two with no purpose left; record what the others wait for (ADR-067 § 3b). | done 2026-12-18 (#1860). Mike, the same day: `resend` stays (his "except Resend" was a mistake); once each staged package was traced, `psutil` goes ("its purpose was deleted": the service that would have used it left in #1572), `python-slugify` goes (no purpose recorded), and `rdflib` stays for future RDF/OWL tooling. `stripe` and `python-frontmatter` stay. The lock lost three packages (those two and `text-unidecode`) and nothing else moved. |
 | 8 | JS development majors | `vitest` 5 (#1236) and `jsdom` 31 (#1785), each by a tick on the dashboard. Both accept the Node SKUEL runs. | open |
 | 9 | Python 3.15 | One hand-written PR over every place ADR-067 § 2 lists. The lock installed on 3.15.3 and the unit tier passed there on 2026-12-18; the integration tier was not run on it. | open |
 | 10 | Later, each a decision of its own | Deepgram's current major (the cap's planned end, ADR-067 § 3); HTMX 2 and a watcher for the other vendored browser files; the Neo4j 6.x driver (before Python 3.16); Node 26; the dev-only Prometheus and Grafana images; the two floating image tags (`caddy:2-alpine`, `fireflyiii/data-importer:latest`). | open |
