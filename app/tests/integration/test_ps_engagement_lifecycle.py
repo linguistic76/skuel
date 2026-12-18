@@ -38,6 +38,7 @@ from adapters.infrastructure.event_bus import InMemoryEventBus
 from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
 from core.events.goal_events import GoalContributionsChanged
 from core.models.enums.entity_enums import EntityStatus
+from core.models.enums.neo_labels import NeoLabel
 from core.models.pathways.path_step import PathStep
 from core.models.templates.choice_template import ChoiceTemplate
 from core.models.templates.event_template import EventTemplate
@@ -562,8 +563,11 @@ class TestCompletePathStep:
 # ============================================================================
 
 
-def _is_not_the_task(row: dict[str, Any]) -> bool:
-    return "Task" not in row["labels"]
+type _Rows = list[dict[str, Any]]  # boundary: Cypher rows, any value the driver answers
+
+
+def _is_not_the_task(row: dict[str, Any]) -> bool:  # boundary: one Cypher row
+    return NeoLabel.TASK.value not in row["labels"]
 
 
 def _delete_the_task_first(service: PsEngagementService) -> None:
@@ -575,7 +579,7 @@ def _delete_the_task_first(service: PsEngagementService) -> None:
     task ahead of the goal itself."""
     real_fetch = service._backend.fetch_engaged_instances
 
-    async def task_first(student_uid: str, ps_uid: str) -> Any:
+    async def task_first(student_uid: str, ps_uid: str) -> Result[_Rows]:
         result = await real_fetch(student_uid, ps_uid)
         if result.is_error:
             return result
