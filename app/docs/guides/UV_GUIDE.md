@@ -1,6 +1,6 @@
 ---
 title: UV Package Manager Guide
-updated: 2026-08-25
+updated: 2026-12-18
 category: guides
 related_skills:
 - python
@@ -20,7 +20,7 @@ SKUEL uses [uv](https://docs.astral.sh/uv/) for Python package management. Poetr
 |------|---------|
 | `pyproject.toml` | Package metadata, dependencies, tool config (PEP 621 `[project]` format) |
 | `uv.lock` | Locked dependency versions for reproducible builds |
-| `.python-version` | Python version pin |
+| `.python-version` | Python version pin: the line (`3.14`), not a patch release |
 
 Dependencies are declared in `pyproject.toml` under `[project.dependencies]`. Dev dependencies use `[dependency-groups]`:
 
@@ -46,6 +46,15 @@ Build system is hatchling (`[build-system]` section).
 | `uv remove <package>` | Remove a dependency |
 | `uv lock` | Regenerate lock file without installing |
 | `uv pip list` | List installed packages |
+| `uv self update` | Move uv itself to the newest release (CI installs the newest on every run) |
+| `uv python upgrade 3.14` | Move the managed interpreter to the newest `3.14.x`; the project's `.venv` follows it |
+
+**Keep the laptop on CI's patch release.** `.python-version` names `3.14`, and uv's managed
+interpreter stays on the patch release it first installed until it is asked to move. CI resolves
+the newest `3.14.x` on every job (`check-latest: true`), so a laptop left alone falls behind, and
+a local green then proves less than CI's: a CPython fix between two patch releases has changed a
+test's answer here. `uv run python -V` says where the laptop is; the two commands above move it.
+See [ADR-067 § 2](../decisions/ADR-067-dependency-upgrade-policy.md).
 
 ## The `./dev` Script
 

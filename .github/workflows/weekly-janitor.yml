@@ -95,9 +95,13 @@ jobs:
       # marker issue.
       - name: Set up Python
         continue-on-error: true
+        id: setup-python
         uses: actions/setup-python@v7
         with:
           python-version: '3.14'
+          # The newest 3.14.x, whatever the runner image holds (ci.yml's mypy job
+          # has the note; ADR-067 § 2).
+          check-latest: true
 
       - name: Install uv
         continue-on-error: true
@@ -109,7 +113,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: app/.venv
-          key: venv-${{ runner.os }}-py3.14-${{ hashFiles('app/uv.lock') }}
+          key: venv-${{ runner.os }}-py${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('app/uv.lock') }}
 
       - name: Install dependencies
         continue-on-error: true
