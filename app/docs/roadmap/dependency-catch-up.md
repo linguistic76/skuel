@@ -41,7 +41,7 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 
 | # | PR | What it does | Status |
 |---|---|---|---|
-| 1 | The policy | Ceilings on the runtime packages, the waiting period, uv named in fourteen places, the Renovate settings, ADR-067 amended. Moves no package: all 159 (name, version) pairs in `uv.lock` are `main`'s. | in review |
+| 1 | The policy (#1854) | Ceilings on the runtime packages, the waiting period, uv named in fourteen places, the Renovate settings, ADR-067 amended. Moves no package: all 159 (name, version) pairs in `uv.lock` are `main`'s. | in review |
 | 2 | The routine pass | Everything inside its range, Python and JS: Renovate's lock PR (#1141) if it is green after row 1, otherwise `uv lock --upgrade` by hand. The JS half by hand (see below). Also `setup-uv` (#1309), osv-scanner (2.5.0, pinned with a checksum in `.github/actions/install-osv-scanner`; nothing proposes its bump), and the vendored Chart.js copy. The driver moves inside 5 here; the integration tier is its test. The development group has no ceiling, so `isort` 9 arrives here. | open |
 | 3 | Neo4j server `2026.11.0` | The monthly image bump, as its own PR. **It has a date** (below). | open |
 | 4 | FastHTML 0.15 | Alone: it is the framework, `typings/` is held to the installed version, and the last two patch releases needed a fix here. Lifts `<0.15`. | open |
