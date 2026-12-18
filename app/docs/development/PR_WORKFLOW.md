@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-18
 ---
 
 # PR-Based Development Workflow
@@ -255,6 +255,7 @@ This closes the record cleanly so the PR history accurately reflects what shippe
 
 ## See also
 
+- [Working Through an Arc](ARC_WORKFLOW.md) — a run of PRs toward one goal: the ledger, a kickoff per PR, orchestrator mode, and what happens to a find a PR does not fix
 - [`.github/workflows/README.md`](../../../.github/workflows/README.md) — operational reference: who runs on a PR, `ci.yml` job graph, branch-protection `gh` command, dashboard-only steps
 - [`AGENTS.md`](../../../AGENTS.md) — the invariants Codex (and other agents) review against
 - [GitHub Fundamentals](../guides/GITHUB_FUNDAMENTALS.md) — local → remote git/GitHub workflow basics

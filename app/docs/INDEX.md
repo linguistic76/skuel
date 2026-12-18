@@ -356,6 +356,7 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 |----------|-------------|
 | **[GitHub Fundamentals - Local to Remote Workflow](guides/GITHUB_FUNDAMENTALS.md)** | |
 | **[PR-Based Development Workflow](development/PR_WORKFLOW.md)** | |
+| **[Working Through an Arc](development/ARC_WORKFLOW.md)** | A multi-PR arc: the ledger, a kickoff per PR, by hand or with an orchestrator, and the findings rule |
 | [HTMX Version Standardization Guide](guides/HTMX_VERSION_STANDARDIZATION.md) | |
 | [Protocol Implementation Guide](guides/PROTOCOL_IMPLEMENTATION_GUIDE.md) | |
 | **[Curriculum Developer Guide](guides/CURRICULUM_DEVELOPER_GUIDE.md)** | |
