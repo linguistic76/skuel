@@ -85,12 +85,15 @@ a design question for Mike, or one where a page has to be opened and looked at w
    differs from the ledger, and correct the ledger in this PR.
 4. **Tests first where behaviour changes**, proved red on old source. A control is made to fail
    once on purpose.
-5. **The gates:** `./dev quality`, the unit tier, and the integration tier by the arc's rule (the
-   files the change touches, or the whole tier alone on the laptop when versions move). Never the
-   unit and integration tiers together on the laptop.
+5. **The gates:** `./dev quality`, the unit tier (on a docs-only PR too: CI skips its test jobs
+   there), and the integration tier by the arc's rule (the files the change touches, or the whole
+   tier alone on the laptop when versions move). Never the unit and integration tiers together on
+   the laptop.
 6. **The review and the merge**, by [PR_WORKFLOW.md](PR_WORKFLOW.md): the Codex review by script
-   after the final push, one "Review consideration" note written from what `gh pr checks` shows at
-   that moment, the stopping rule, `./dev pre-merge`, the bare merge command.
+   after the final push; one "Review consideration" note that answers each finding of the review
+   of the final head, read from the reviewer's own comment (a check's colour says a review ended,
+   not what it found); the stopping rule; `./dev pre-merge`; the bare merge command. Where the
+   note lists checks as passed, that list is read from `gh pr checks` when the note is written.
 7. **Sort the finds** by the findings rule below.
 8. **Record:** the row's Status and measurements in the ledger (in the PR), one lesson, the next
    row's kickoff, and the memory index's line for the arc.
@@ -153,11 +156,15 @@ the arc ends.
    handoff exists to shed) and never two at once (they share one working tree). Tell Mike the
    branch name.
 4. **When it returns, apply the stop rules first.**
-5. **Verify.** The PR's state, head and checks; the review names that head; CI Gate is green and
-   its job list shows the unit and integration jobs ran and were not skipped. Read the diff. Check
-   each claim the PR adds against the code. Re-run the builder's proving commands. Run whatever the
-   arc reserves to the orchestrator (the whole integration tier, when the arc says so). Confirm the
-   ledger's Status cell names the PR and the tree is clean.
+5. **Verify.** The PR's state, head and checks; the review names that head; CI Gate is green.
+   Read CI's job list against what the row changed, because CI runs a test job only for the paths
+   that feed it and CI Gate accepts a job skipped that way: a row that changes Python or a
+   lockfile must show Unit Tests and Integration Tests as run; a docs-only row shows both
+   skipped, and then you run the unit tier yourself (docs are read by tests); a Cypher-only row
+   skips the unit job. A test job skipped on a row that should have fed it is a finding. Read the
+   diff. Check each claim the PR adds against the code. Re-run the builder's proving commands. Run
+   whatever the arc reserves to the orchestrator (the whole integration tier, when the arc says
+   so). Confirm the ledger's Status cell names the PR and the tree is clean.
 6. **Classify the finds** and write the entries. A finding that belongs in the PR goes back to the
    **same** builder by message, as a hypothesis to measure; a new head needs a new review.
 7. **Merge:** `./dev pre-merge <N>`, then the bare merge command. Pull `main`.
@@ -241,8 +248,8 @@ at high effort (the census, the suites and the review rounds are where the token
 - **Say what a number is.** "Round 4 of 4" was read as a gate when it was a count.
 - **Review-first pays on a deletion or a moved read.** A table of what each deleted thing held, who
   else holds it and which test proves it turned a 4,000-line deletion into three tests to move.
-- **Write the consideration note's "verified" list from the checks as they stand,** not from what
-  is expected to pass.
+- **Write the consideration note's list of passed checks from the checks as they stand,** not from
+  what is expected to pass. One note said the integration job had passed while it was running.
 - **A fresh context is asked for at the end of a PR,** not in the middle of one.
 
 ---
