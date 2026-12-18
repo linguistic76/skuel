@@ -1,6 +1,6 @@
 ---
 title: "ADR-067: Dependency upgrade policy (latest-stable default, documented pins)"
-updated: 2026-12-05
+updated: 2026-12-18
 status: current
 category: decisions
 tags: [adr, decisions, dependencies, uv, python, javascript, npm, node, tooling, maintenance]
@@ -57,9 +57,23 @@ This ADR records the policy and the structure that enforces it.
 | Runtime floor | `pyproject.toml` `requires-python` | `>=3.14,<4.0` |
 | Type checking | `[tool.mypy]` `python_version`, `[tool.pyright]` `pythonVersion` | `3.14` |
 | Interpreter pin | `.python-version` | `3.14` |
+| **Interpreter patch release** | every `setup-python` step in `../.github/workflows/` (`check-latest: true`); `uv python upgrade 3.14` on a laptop | the newest `3.14.x` — named nowhere, see below |
 | Container base | `Dockerfile`, `Dockerfile.production` | `python:3.14-slim` |
 | **Lint/format syntax target** | `[tool.ruff]` / `[tool.black]` `target-version` | both **`py314`** (TC002/TC003 permanently ignored; UP037 live since the 2026-09-16 sweep — see Deferred) |
 | **Node runtime** | **Two** `setup-node` pins that must move together — `../.github/workflows/ci.yml` (`js_tests`) and `../.github/workflows/dependency-audit.yml` (`js_audit`) — plus `app/package.json` `engines.node`, `app/.nvmrc`, and `app/.npmrc` (`engine-strict=true`) for local dev | `^24.15.0` (Node 24 LTS Krypton, at jsdom-30's floor; `.nvmrc` = `24`, enforced by engine-strict) — keeps jsdom on 30 / undici on 8.x (§ 6c) |
+
+**The patch release is the newest one, everywhere.** `3.14` names a line, not a release, and two
+places can quietly sit on different releases of it. In CI, `setup-python` with its default
+(`check-latest: false`) takes whichever `3.14.x` is cached on the job's runner image; while GitHub
+rolls a new image out, the jobs of one run land on two releases, and a test that depends on a
+CPython fix passes on one run and fails on the next (measured 2026-12-18: images `20261111` and
+`20261207` held 3.14.10 and 3.14.11, and `date.fromisoformat('20260304T1')` is a day on the first
+and a `ValueError` on the second). So every `setup-python` step sets `check-latest: true`: each job
+resolves the newest `3.14.x`, at the cost of a download while an image lags. On a laptop the
+interpreter is uv's, and it moves only when asked: `uv self update`, then `uv python upgrade 3.14`
+(the project's `.venv` follows it). A local run that is green on an older patch release than CI's
+proves less than it looks. No exact patch release is pinned: that would be a pin to maintain,
+against § 1.
 
 ### 3. Intentional pins (exempt from routine upgrades)
 

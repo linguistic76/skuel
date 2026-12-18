@@ -55,6 +55,9 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.14'
+          # The newest 3.14.x, whatever the runner image holds (ci.yml's mypy job
+          # has the note; ADR-067 § 2).
+          check-latest: true
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
