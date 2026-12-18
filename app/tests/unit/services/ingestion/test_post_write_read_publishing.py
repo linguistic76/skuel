@@ -13,6 +13,7 @@ against a graph, by ``tests/integration/test_vault_door_status_transitions.py``.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 import pytest
@@ -350,6 +351,42 @@ async def test_an_entity_the_read_refused_loses_its_own_completion_only(
     assert "x.bad" in error
     assert "x.before" not in error
     assert "completion event cannot be built" in error
+    assert "not published" in error
+
+
+@pytest.mark.asyncio
+async def test_a_completion_at_the_calendars_edge_costs_that_entity_its_event_only() -> None:
+    """A completion day with no end the calendar can hold: the completions beside it
+    are announced, the stamp clear and the reopens of the batch still run, and the
+    one that is not announced is named at ERROR."""
+    row = TaskCompletionRow(OWNER, None, None, None)
+    service, _backend, bus, trace = _door(
+        {
+            TaskCompletionRow: {
+                "task.before": row,
+                "task.edge": TaskCompletionRow(OWNER, date(9999, 12, 31), None, None),
+                "task.after": row,
+            },
+            TaskReopenRow: {"task.back": TaskReopenRow(OWNER)},
+        }
+    )
+    files = [
+        _file("task.before", "completed"),
+        _file("task.edge", "completed"),
+        _file("task.after", "completed"),
+        _file("task.back", "active"),
+    ]
+
+    with capture_logs() as logs:
+        await service._apply_primitive_parity(EntityType.TASK, files, {"task.back": "completed"})
+
+    assert [e.task_uid for e in bus.of(TaskCompleted)] == ["task.before", "task.after"]
+    assert [e.task_uid for e in bus.of(TaskReopened)] == ["task.back"]
+    assert "stamp_clear" in trace
+    (error,) = _errors(logs)
+    assert "task.edge" in error
+    assert "task.before" not in error
+    assert "calendar's edge" in error
     assert "not published" in error
 
 

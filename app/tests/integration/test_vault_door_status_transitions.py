@@ -1345,6 +1345,78 @@ async def test_one_refused_node_does_not_cost_the_batch_its_events(
     assert "task.vault-read-batch-a" not in lost["event"]
 
 
+# ---------------------------------------------------------------------------
+# a completion day at the calendar's edge: per entity, not per batch
+# ---------------------------------------------------------------------------
+
+# The completing edit whose day has no end the calendar can hold.
+_DONE_AT_THE_EDGE = {
+    "task": "status: completed\ncompletion_date: 9999-12-31\n",
+    "goal": "status: completed\nachieved_date: 9999-12-31\n",
+    "event": "status: completed\ncompleted_at: 9999-12-31\n",
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("laptop_zone")
+@pytest.mark.parametrize("kind", ["task", "goal", "event"])
+async def test_a_completion_day_at_the_calendars_edge_is_stored_and_not_announced(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path, kind: str
+) -> None:
+    """The file is valid and the door stores it. The moment its event would carry is
+    outside the calendar, so the ingest answers ok, announces nothing for it and
+    names it at ERROR."""
+    slug = f"vault-edge-{kind}"
+    path = _write(tmp_path, slug, _OPEN[kind], kind)
+    assert (await door.ingest_file(path)).is_ok
+    _write(tmp_path, slug, _DONE_AT_THE_EDGE[kind], kind)
+
+    with capture_logs() as logs:
+        assert (await door.ingest_file(path)).is_ok
+
+    uid = f"{kind}.{slug}"
+    assert await _prop(neo4j_driver, uid, "status") == "completed"
+    assert bus.completions(_COMPLETION_EVENT[kind]) == []
+    (lost,) = _errors(logs)
+    assert uid in lost["event"]
+    assert "calendar's edge" in lost["event"]
+    assert "not published" in lost["event"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("laptop_zone")
+async def test_one_completion_at_the_calendars_edge_does_not_cost_the_sync_its_events(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path
+) -> None:
+    """Three tasks completed and one goal reopened in one sync, one task on the
+    calendar's last day: the other two tasks are announced, the goal's batch still
+    runs its post-write pass, and the third task is named at ERROR."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    goal = _write(
+        vault, "vault-edge-sync-goal", "status: completed\nachieved_date: 2026-03-04\n", "goal"
+    )
+    assert (await door.ingest_file(goal)).is_ok
+    bus.published.clear()
+    _write(vault, "vault-edge-sync-goal", "status: active\n", "goal")
+    _write(vault, "vault-edge-sync-a", _DONE["task"])
+    _write(vault, "vault-edge-sync-edge", _DONE_AT_THE_EDGE["task"])
+    _write(vault, "vault-edge-sync-c", _DONE["task"])
+
+    with capture_logs() as logs:
+        assert (await door.ingest_directory(vault, ingestion_mode="incremental")).is_ok
+
+    assert sorted(e.task_uid for e in bus.completions(TaskCompleted)) == [
+        "task.vault-edge-sync-a",
+        "task.vault-edge-sync-c",
+    ]
+    assert [e.goal_uid for e in bus.completions(GoalReopened)] == ["goal.vault-edge-sync-goal"]
+    assert await _prop(neo4j_driver, "goal.vault-edge-sync-goal", "achieved_date") is None
+    (lost,) = _errors(logs)
+    assert "task.vault-edge-sync-edge" in lost["event"]
+    assert "task.vault-edge-sync-a" not in lost["event"]
+
+
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("laptop_zone")
 async def test_two_files_naming_one_event_announce_what_the_node_ends_up_holding(

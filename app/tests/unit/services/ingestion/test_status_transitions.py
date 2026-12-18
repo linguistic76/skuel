@@ -111,7 +111,8 @@ def _task_uids(events: tuple[Any, ...]) -> list[str]:  # boundary: either task e
 
 def _one_event(uid: str, row: CompletionRow) -> Any:  # boundary: one of three event classes
     """Build the single event for ``uid`` from its completion row."""
-    events = build_completion_events((uid,), {uid: row})
+    events, beyond_the_calendar = build_completion_events((uid,), {uid: row})
+    assert beyond_the_calendar == ()
     assert len(events) == 1
     return events[0]
 
@@ -236,7 +237,8 @@ def test_a_uid_named_twice_is_announced_twice() -> None:
     rows = {"task.twice": TaskReopenRow(OWNER)}
 
     assert len(build_reopen_events(("task.twice", "task.twice"), rows)) == 2
-    assert len(build_completion_events(("task.twice",) * 2, {"task.twice": _task_row()})) == 2
+    events, _ = build_completion_events(("task.twice",) * 2, {"task.twice": _task_row()})
+    assert len(events) == 2
 
 
 def test_a_stamp_clear_without_a_completed_prior_is_no_reopen() -> None:
@@ -419,20 +421,108 @@ def test_the_event_reads_persisted_properties_the_file_never_declared() -> None:
 def test_a_uid_with_no_row_is_skipped_and_the_rest_announced() -> None:
     """A node that vanished between the write and the read has nobody to serve, and a
     node the read refused has no row either; the batch's other events are built."""
-    events = build_completion_events(
+    events, beyond_the_calendar = build_completion_events(
         ("task.gone", "task.here", "task.unread"), {"task.here": _task_row()}
     )
 
     assert _task_uids(events) == ["task.here"]
+    assert beyond_the_calendar == ()
 
 
 def test_events_follow_the_order_of_the_completed_uids() -> None:
     """The order the files were classified in — neither the rows' nor the uids' own."""
     rows = {"task.a": _task_row(), "task.b": _task_row()}
 
-    events = build_completion_events(("task.b", "task.a"), rows)
+    events, _ = build_completion_events(("task.b", "task.a"), rows)
 
     assert _task_uids(events) == ["task.b", "task.a"]
+
+
+_WEST = timezone(timedelta(hours=-8))
+_EAST = timezone(timedelta(hours=8))
+
+
+@pytest.mark.parametrize(
+    ("zone", "at_the_edge", "beside_it"),
+    [
+        pytest.param(
+            "America/Vancouver", _task_row(date(9999, 12, 31)), _task_row(), id="task-last-day"
+        ),
+        pytest.param(
+            "Asia/Bangkok", _task_row(date(1, 1, 1)), _task_row(), id="task-first-day-east-of-utc"
+        ),
+        pytest.param(
+            "America/Vancouver", _goal_row(date(9999, 12, 31)), _goal_row(), id="goal-last-day"
+        ),
+        pytest.param(
+            "America/Vancouver",
+            _goal_row(date(2026, 3, 4), date(9999, 12, 31)),
+            _goal_row(),
+            id="goal-created-on-the-last-day",
+        ),
+        pytest.param(
+            "America/Vancouver",
+            _goal_row(date(2026, 3, 4), datetime(9999, 12, 31, 23, 59, 59, tzinfo=_WEST)),
+            _goal_row(),
+            id="goal-created-within-its-offset-of-the-end",
+        ),
+        pytest.param(
+            "America/Vancouver", _event_row(date(9999, 12, 31)), _event_row(), id="event-last-day"
+        ),
+        pytest.param(
+            "America/Vancouver",
+            _event_row(datetime(1, 1, 1, tzinfo=_EAST)),
+            _event_row(),
+            id="event-within-its-offset-of-the-start",
+        ),
+        pytest.param(
+            "America/Vancouver",
+            _event_row(datetime(1, 1, 1)),
+            _event_row(),
+            id="event-first-moment-west-of-utc",
+        ),
+        pytest.param(
+            "Asia/Bangkok",
+            _event_row(datetime(9999, 12, 31, 23, 59, 59)),
+            _event_row(),
+            id="event-last-moment-east-of-utc",
+        ),
+    ],
+)
+def test_a_row_at_the_calendars_edge_costs_that_entity_its_event(
+    zone: str, at_the_edge: CompletionRow, beside_it: CompletionRow
+) -> None:
+    """The moment the event would carry is outside the calendar. That entity is
+    answered beside the events, and the entities before and after it are built."""
+    rows = {"x.before": beside_it, "x.edge": at_the_edge, "x.after": beside_it}
+
+    with zone_scope(ZoneInfo(zone)):
+        events, beyond_the_calendar = build_completion_events(
+            ("x.before", "x.edge", "x.after"), rows
+        )
+
+    assert len(events) == 2
+    assert beyond_the_calendar == ("x.edge",)
+
+
+def test_the_last_day_the_calendar_can_end_is_announced() -> None:
+    """December 30 of year 9999 has an end the calendar holds; only the 31st has none."""
+    with zone_scope(ZoneInfo("America/Vancouver")):
+        events, beyond_the_calendar = build_completion_events(
+            ("task.late",), {"task.late": _task_row(date(9999, 12, 30))}
+        )
+
+    assert _task_uids(events) == ["task.late"]
+    assert beyond_the_calendar == ()
+
+
+def test_an_entity_at_the_edge_named_twice_is_answered_once() -> None:
+    rows = {"task.edge": _task_row(date(9999, 12, 31))}
+
+    events, beyond_the_calendar = build_completion_events(("task.edge", "task.edge"), rows)
+
+    assert events == ()
+    assert beyond_the_calendar == ("task.edge",)
 
 
 def test_each_row_names_fields_of_its_domain_model() -> None:

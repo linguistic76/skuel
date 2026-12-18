@@ -315,6 +315,15 @@ Ruled 2026-12-18, for stage 8c:
   `occurred_at` naive on the stored clock, and the day widened in the owner's zone (rows A1–A3,
   B4). A native `Date` there is a value the mapper refuses, so the ruling above takes it (C1).
 
+Ruled 2026-12-18, after stage 8c merged:
+
+- **A completion at the calendar's edge costs its own event, not the batch's.** Asked: should a
+  day such as `completion_date: 9999-12-31`, which makes the event builder raise, cost only its
+  own event as a refused value does? Mike: "let's go with your recommendations here." The
+  builder answers that entity beside the events it built; the door names it at ERROR and
+  publishes the rest; the stamp clear, the reopens and the sync's remaining post-write passes
+  run ([§ Stage 8c's census](#stage-8cs-census), row A12).
+
 ### Ruling 6: the non-entity DTOs
 
 The test applied: is there a capability behind the class that nothing else carries? In every case
@@ -1502,7 +1511,7 @@ clock; "day start" is the day's first instant in the owner's zone (March 4 → `
 | A9 | Task undated: the keep-a-day rule dates it before the read | born completed: due on the completion day, not overdue; created earlier: due on the creation day, overdue | same |
 | A10 | Goal `created_at` (the door stores one `…Z` string; an authored day is its day start) | `actual_duration_days` from it to the achievement, floored at 0; no `achieved_date`: to the ingest moment | same |
 | A11 | A value the file's validator refuses (`completed_at: garbage`, `actual_minutes: 45.7`) | the file is refused; nothing is stored or published | same (the door's check, not the read's) |
-| A12 | A day at the calendar's edge: `completion_date` / `achieved_date` `9999-12-31`, `completed_at` `'0001-01-01T00:00:00'` or `'9999-12-31T23:59:59-08:00'` (and, by the second reader's unit probe and not through the door: an aware stamp within its offset of either edge, `0001-01-01` for an owner east of UTC, and a goal `created_at` that is such a day or such a stamp) | the builder raises `OverflowError` after the node is stored. Every event of a batch is built before the first is published, so the batch's other completions are lost with it, and its stamp clear and reopen read do not run: `ingest_file` answers a SYSTEM failure, `ingest_directory` raises and the sync's remaining post-write passes do not run | same: [open, below](#stage-8cs-open-question) |
+| A12 | A day at the calendar's edge: `completion_date` / `achieved_date` `9999-12-31`, `completed_at` `'0001-01-01T00:00:00'` or `'9999-12-31T23:59:59-08:00'` (and, by the second reader's unit probe and not through the door: an aware stamp within its offset of either edge, `0001-01-01` for an owner east of UTC, and a goal `created_at` that is such a day or such a stamp) | the builder raises `OverflowError` after the node is stored. Every event of a batch is built before the first is published, so the batch's other completions are lost with it, and its stamp clear and reopen read do not run: `ingest_file` answers a SYSTEM failure, `ingest_directory` raises and the sync's remaining post-write passes do not run | same in #1850. **Changed since, by ruling** (PR_NUMBER): that entity's event is not published, logged at ERROR; the batch's other completions are, and the stamp clear, the reopen read and the sync's remaining passes run. Both doors answer ok |
 
 *B. Shapes only another writer stores, which the mapper reads.*
 
@@ -1609,18 +1618,27 @@ clock; "day start" is the day's first instant in the owner's zone (March 4 → `
   on, an absent `created_at` read as now, text that names no day read as a moment, a day field's text read as the mapper reads it, a refusal
   failing the batch, the clear moved before the completions, and the rest) were each run against
   the tests that hold the row, and each turned at least one red: at unit level, and at the door
-  for the fifteen a door test reaches. Six rows hold no test of their own: A12 and F4 at the
-  door are defects kept as `main` has them, which a test would only have to be removed with
-  (F4's builder half is held: a uid named twice is announced twice); F4b is one measured order of
-  an authoring mistake; E5, F9 and F10 are by reading.
+  for the fifteen a door test reaches. Five rows hold no test of their own: F4 at the door is a
+  defect kept as `main` has it, which a test would only have to be removed with (F4's builder
+  half is held: a uid named twice is announced twice); F4b is one measured order of an authoring
+  mistake; E5, F9 and F10 are by reading. A12 had none in #1850, for F4's reason; its tests came
+  with its ruling (PR_NUMBER): the builder over nine rows at either edge in two zones, the door
+  over a file of each type and over a sync of four files, the door cases red on `main` in a
+  detached worktree (a SYSTEM failure from `ingest_file`, `OverflowError` out of
+  `ingest_directory`).
 
 #### Stage 8c's open question
 
-- **A12, a day at the calendar's edge.** `completion_moment` and `day_of` overflow on a day at
-  either end of the calendar, so one such file ends the directory door's post-write pass for the
-  whole sync: the nodes are stored, the remaining batches' events and stamp clears are not, and
-  the next sync reads every one of them as already completed. The read does not refuse the value
-  (it is a valid date), so the ruling does not reach it and this stage keeps `main`'s answer.
+- **A12, a day at the calendar's edge: answered** (§ Rulings, 2026-12-18; PR_NUMBER).
+  `completion_moment`, `day_of` and `as_utc` overflow on a day or moment at either end of the
+  calendar. In #1850, as on `main`, one such file ended the directory door's post-write pass for
+  the whole sync: the nodes were stored, the remaining batches' events and stamp clears were
+  not, and the next sync read every one of them as already completed. The read does not refuse
+  the value (it is a valid date), so the first ruling did not reach it. Which inputs raise was
+  measured on the builder: a bare day `9999-12-31` in any zone, `0001-01-01` for an owner east
+  of UTC, an aware stamp within its offset of either edge, a naive `0001-01-01T00:00:00` with no
+  `event_date` for an owner west of UTC, a naive last moment for an owner east of it, and a
+  goal `created_at` that is such a day or such an aware stamp. `9999-12-30` does not.
 - **F4, two files naming one uid** announce the entity twice. Both rows go to one upsert
   statement, and each reads the prior status before either writes, so each file is classified as
   the transition; `main`'s answer, kept. The same statement leaves a node two files create with

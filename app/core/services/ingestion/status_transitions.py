@@ -237,8 +237,10 @@ def build_reopen_events(
 
 def build_completion_events(
     completed_uids: tuple[str, ...], rows: Mapping[str, CompletionRow]
-) -> tuple[BaseEvent, ...]:
+) -> tuple[tuple[BaseEvent, ...], tuple[str, ...]]:
     """Build the completion events a classified batch owes, from PERSISTED state.
+
+    Answers the events, and the uids of the entities no event could be built for.
 
     ``rows`` holds each entity's completion row (:data:`COMPLETION_ROWS`) read back
     AFTER the upsert, which is the only honest source: the upsert merges
@@ -254,13 +256,23 @@ def build_completion_events(
     the write and this read, and an event about an entity that is gone has nobody to
     serve; or its node holds a value the event cannot be built from, which the read
     named and logged.
+
+    A row whose day or moment lies at the calendar's edge (``completion_date:
+    9999-12-31``: the day has no end the calendar can hold; a stamp within its
+    offset of year 1 or year 9999) has no moment an event can carry. That entity's
+    uid is answered beside the events, once, and the rest of the batch is built.
     """
     events: list[BaseEvent] = []
+    beyond_the_calendar: list[str] = []
     for uid in completed_uids:
         row = rows.get(uid)
-        if row is not None:
+        if row is None:
+            continue
+        try:
             events.append(_completion_event(uid, row))
-    return tuple(events)
+        except OverflowError:
+            beyond_the_calendar.append(uid)
+    return tuple(events), tuple(dict.fromkeys(beyond_the_calendar))
 
 
 def _completion_event(uid: str, row: CompletionRow) -> BaseEvent:
@@ -271,6 +283,10 @@ def _completion_event(uid: str, row: CompletionRow) -> BaseEvent:
     moment. A calendar day (Task and Goal stamp one; an Event's ``completed_at``
     may hold one) is its first instant in the current zone — the vault owner's,
     under the sync's zone scope.
+
+    Raises:
+        OverflowError: a day or moment of the row lies at the calendar's edge, so
+            the moment the event would carry is outside it.
     """
     zone = current_zone()
     if isinstance(row, TaskCompletionRow):
