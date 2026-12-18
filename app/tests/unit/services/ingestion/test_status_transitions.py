@@ -105,11 +105,11 @@ def _event_row(
     return EventCompletionRow(OWNER, completed_at, event_date)
 
 
-def _task_uids(events: tuple[Any, ...]) -> list[str]:
+def _task_uids(events: tuple[Any, ...]) -> list[str]:  # boundary: either task event class
     return [event.task_uid for event in events]
 
 
-def _one_event(uid: str, row: CompletionRow) -> Any:
+def _one_event(uid: str, row: CompletionRow) -> Any:  # boundary: one of three event classes
     """Build the single event for ``uid`` from its completion row."""
     events = build_completion_events((uid,), {uid: row})
     assert len(events) == 1

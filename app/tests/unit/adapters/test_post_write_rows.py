@@ -25,6 +25,7 @@ from neo4j.time import Date as Neo4jDate
 from neo4j.time import DateTime as Neo4jDateTime
 from structlog.testing import capture_logs
 
+from adapters.persistence.neo4j.ingestion_write_backend import IngestionWriteBackend
 from adapters.persistence.neo4j.neo4j_mapper import (
     UnreadableStoredValueError,
     read_stored_fields,
@@ -40,6 +41,7 @@ from core.ingestion.ingestion_types import (
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.goal.goal import Goal
 from core.models.task.task import Task
+from core.models.type_hints import Neo4jProperties
 from core.utils.result_simplified import ErrorCategory
 from tests.helpers.production_backends import build_production_backends
 
@@ -65,12 +67,14 @@ class _FakeDriver:
     property the node does not hold; a uid with no node has no record.
     """
 
-    def __init__(self, nodes: dict[str, dict[str, Any]], *, fail: bool = False) -> None:
+    def __init__(self, nodes: dict[str, Neo4jProperties], *, fail: bool = False) -> None:
         self.nodes = nodes
         self.fail = fail
         self.queries: list[str] = []
 
-    async def execute_query(self, query: str, **params: Any) -> tuple[list[Any], None, None]:
+    async def execute_query(  # boundary: the driver's own signature and records
+        self, query: str, **params: Any
+    ) -> tuple[list[Any], None, None]:
         self.queries.append(query)
         if self.fail:
             raise ServiceUnavailable("graph away")
@@ -86,12 +90,15 @@ class _FakeDriver:
         )
 
 
-def _backend(driver: _FakeDriver) -> Any:
+def _backend(driver: _FakeDriver) -> IngestionWriteBackend:
     """The door's write backend as the composition root builds it, over ``driver``."""
-    return build_production_backends(driver)["ingestion_write_backend"]
+    return build_production_backends(driver)["ingestion_write_backend"]  # type: ignore[arg-type]
 
 
-async def _read[R: PostWriteRow](row_class: type[R], **node: Any) -> R | None:
+async def _read[R: PostWriteRow](
+    row_class: type[R],
+    **node: Any,  # boundary: neo4j node properties, of any stored kind
+) -> R | None:
     """The row for one node holding ``node`` (and an owner unless it names one), or
     ``None`` when the read refused it."""
     backend = _backend(_FakeDriver({"x.one": {"user_uid": OWNER, **node}}))
@@ -265,14 +272,19 @@ async def test_the_owner_is_read_as_stored(stored: str) -> None:
         ),
         pytest.param("2026-03-04T02:00:00Z", date(2026, 3, 4), id="utc-datetime-string-digits-day"),
         pytest.param("20260304", date(2026, 3, 4), id="compact-day"),
-        pytest.param("2026-03-01T24:00:00", date(2026, 3, 2), id="midnight-ending-the-day"),
+        pytest.param("2026-03-01T24:00:00", date(2026, 3, 1), id="midnight-ending-the-day"),
+        pytest.param(
+            "9999-12-30T24:00:00", date(9999, 12, 30), id="midnight-ending-the-last-day-but-one"
+        ),
+        pytest.param("20260304T100000", date(2026, 3, 4), id="compact-moment"),
+        pytest.param("2026W10T10", None, id="week-date-and-hour-names-no-day"),
         pytest.param(None, None, id="absent"),
     ],
 )
 async def test_a_day_field_reads_its_day(stored: object, expected: date | None) -> None:
-    """A datetime string in a day field is its digits' day — never moved to the
-    owner's zone. ``24:00`` is the next day's first moment, as the door's own writer
-    stores it."""
+    """A datetime string in a day field is the day its first ten characters name —
+    never moved to the owner's zone, never rolled forward by ``24:00`` — and no day
+    when they name none."""
     task = await _read(TaskCompletionRow, completion_date=stored, due_date=stored)
     goal = await _read(GoalAchievementRow, achieved_date=stored)
     event = await _read(EventCompletionRow, event_date=stored)

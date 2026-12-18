@@ -661,7 +661,7 @@ def _before_the_read(door, monkeypatch, neo4j_driver, uid: str, cypher: str) -> 
     """
     original = door._apply_primitive_parity
 
-    async def hooked(*args: Any, **kwargs: Any) -> Any:
+    async def hooked(*args: Any, **kwargs: Any) -> Any:  # boundary: the wrapped method's own
         await _run(neo4j_driver, uid, cypher)
         return await original(*args, **kwargs)
 
@@ -672,7 +672,7 @@ def _after_the_clear(door, monkeypatch, neo4j_driver, uid: str, cypher: str) -> 
     """Land another writer's ``cypher`` between the stamp clear and the reopen read."""
     original = door._clear_stamps
 
-    async def hooked(*args: Any, **kwargs: Any) -> Any:
+    async def hooked(*args: Any, **kwargs: Any) -> Any:  # boundary: the wrapped method's own
         outcome = await original(*args, **kwargs)
         await _run(neo4j_driver, uid, cypher)
         return outcome
@@ -680,11 +680,11 @@ def _after_the_clear(door, monkeypatch, neo4j_driver, uid: str, cypher: str) -> 
     monkeypatch.setattr(door, "_clear_stamps", hooked)
 
 
-def _errors(logs: list[Any]) -> list[Any]:
+def _errors(logs: list[Any]) -> list[Any]:  # boundary: structlog event dicts
     return [line for line in logs if line["log_level"] == "error"]
 
 
-def _refusals(logs: list[Any]) -> list[tuple[str, str]]:
+def _refusals(logs: list[Any]) -> list[tuple[str, str]]:  # boundary: structlog event dicts
     """``(uid, field)`` of each value the mapper refused, as its ERROR line names it."""
     return [
         (line["uid"], line["field"])
@@ -931,8 +931,17 @@ async def test_a_goals_duration_counts_from_its_authored_creation_day(
             "task",
             "SET n.completion_date = '2026-03-01T24:00:00'",
             "status: completed\n",
-            {"occurred_at": datetime(2026, 3, 2, 8, 0)},
+            {"occurred_at": datetime(2026, 3, 1, 8, 0)},
             id="task-completion-date-midnight-ending-the-day",
+        ),
+        pytest.param(
+            # The mapper reads this as December 31, a day whose end is past the
+            # calendar; the row holds December 30.
+            "task",
+            "SET n.completion_date = '9999-12-30T24:00:00'",
+            "status: completed\n",
+            {"occurred_at": datetime(9999, 12, 30, 7, 0)},
+            id="task-completion-date-midnight-ending-the-last-day-but-one",
         ),
         pytest.param(
             "task",
@@ -983,7 +992,7 @@ async def test_a_stored_shape_the_mapper_reads_is_announced(
     kind: str,
     stored: str,
     done: str | None,
-    expected: dict[str, Any],
+    expected: dict[str, Any],  # boundary: an event attribute and the value it carries
 ) -> None:
     """Shapes only another writer stores (a native temporal, an older string form):
     each is read by its field's rule and the event carries what it says. A goal
@@ -1207,7 +1216,7 @@ async def test_a_reopened_node_with_no_owner_is_not_announced(
 
 async def _reopen_goal_over(
     door, neo4j_driver, bus: _CapturingBus, tmp_path: Path, monkeypatch, slug: str, between: str
-) -> list[Any]:
+) -> list[Any]:  # boundary: the bus's captured events
     """Reopen a completed goal from its file, with ``between`` landing after the
     stamp clear; answer the ``GoalReopened`` events and the ERROR lines of that ingest."""
     path = _write(tmp_path, slug, _DONE["goal"], "goal")

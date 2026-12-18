@@ -19,6 +19,7 @@ import pytest
 from structlog.testing import capture_logs
 
 from core.events import (
+    BaseEvent,
     CalendarEventCompleted,
     GoalAchieved,
     GoalReopened,
@@ -29,6 +30,7 @@ from core.ingestion.ingestion_types import (
     EventCompletionRow,
     GoalAchievementRow,
     GoalReopenRow,
+    PostWriteRow,
     PostWriteRows,
     TaskCompletionRow,
     TaskReopenRow,
@@ -44,14 +46,14 @@ OWNER = UserUID("user_0123456789abcdef")
 
 class _Bus:
     def __init__(self, trace: list[str]) -> None:
-        self.published: list[Any] = []
+        self.published: list[BaseEvent] = []
         self._trace = trace
 
-    async def publish_async(self, event: Any) -> None:
+    async def publish_async(self, event: BaseEvent) -> None:
         self.published.append(event)
         self._trace.append(f"publish:{type(event).__name__}")
 
-    def of(self, *event_classes: type) -> list[Any]:
+    def of(self, *event_classes: type) -> list[Any]:  # boundary: any of the five event classes
         return [e for e in self.published if isinstance(e, event_classes)]
 
 
@@ -61,7 +63,7 @@ class _Backend:
     def __init__(
         self,
         trace: list[str],
-        rows: dict[type, dict[str, Any]],
+        rows: dict[type, dict[str, PostWriteRow]],
         *,
         failing: tuple[type, ...] = (),
         unread: dict[type, tuple[str, ...]] | None = None,
@@ -82,7 +84,7 @@ class _Backend:
 
     async def read_post_write_rows(
         self, entity_type: EntityType, row_class: type, uids: list[str]
-    ) -> Result[PostWriteRows[Any]]:
+    ) -> Result[PostWriteRows[PostWriteRow]]:
         self._trace.append(f"read:{row_class.__name__}")
         self.reads.append((entity_type, row_class, list(uids)))
         if row_class in self._failing:
@@ -98,7 +100,7 @@ class _Backend:
 
 
 def _door(
-    rows: dict[type, dict[str, Any]],
+    rows: dict[type, dict[str, PostWriteRow]],
     *,
     failing: tuple[type, ...] = (),
     unread: dict[type, tuple[str, ...]] | None = None,
@@ -116,18 +118,18 @@ def _door(
     return service, backend, bus, trace
 
 
-def _file(uid: str, status: str | None) -> dict[str, Any]:
+def _file(uid: str, status: str | None) -> dict[str, Any]:  # boundary: a prepared entity dict
     return {"uid": uid, "user_uid": OWNER, "status": status}
 
 
-def _errors(logs: list[Any]) -> list[str]:
+def _errors(logs: list[Any]) -> list[str]:  # boundary: structlog event dicts
     return [line["event"] for line in logs if line["log_level"] == "error"]
 
 
 # One batch that completes task.done and reopens task.back.
 _TASK_FILES = [_file("task.done", "completed"), _file("task.back", "active")]
 _TASK_PRIOR = {"task.done": "active", "task.back": "completed"}
-_TASK_ROWS: dict[type, dict[str, Any]] = {
+_TASK_ROWS: dict[type, dict[str, PostWriteRow]] = {
     TaskCompletionRow: {"task.done": TaskCompletionRow(OWNER, None, None, None)},
     TaskReopenRow: {"task.back": TaskReopenRow(OWNER)},
 }
@@ -329,7 +331,7 @@ async def test_a_failed_reopen_read_loses_that_batchs_reopens_and_nothing_else()
     ids=str,
 )
 async def test_an_entity_the_read_refused_loses_its_own_completion_only(
-    entity_type: EntityType, row_class: type, event_class: type, row: Any
+    entity_type: EntityType, row_class: type, event_class: type, row: PostWriteRow
 ) -> None:
     """Per entity, not per batch: the entities beside it are announced, and the one
     that is not is named at ERROR."""
@@ -366,7 +368,7 @@ async def test_an_entity_the_read_refused_loses_its_own_completion_only(
     ids=str,
 )
 async def test_an_entity_the_read_refused_loses_its_own_reopen_only(
-    entity_type: EntityType, row_class: type, event_class: type, row: Any
+    entity_type: EntityType, row_class: type, event_class: type, row: PostWriteRow
 ) -> None:
     uids = ["x.before", "x.bad", "x.after"]
     service, _backend, bus, _trace = _door(

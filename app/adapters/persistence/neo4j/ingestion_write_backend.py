@@ -20,7 +20,7 @@ See: /docs/decisions/ADR-044-neo4j-committed-architectural-choice.md
 from __future__ import annotations
 
 from dataclasses import fields
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 from adapters.persistence.neo4j.endpoint_queries import (
@@ -532,10 +532,18 @@ def _post_write_row[R: PostWriteRow](
     """One projected node as ``row_class``, each field read as ``model_class`` declares it.
 
     A property the node does not hold is ``None`` in the row, where the model takes
-    its default. A moment field that holds a calendar day (a date-only string, the
-    form the vault door stores an authored day in) is that day, where the model reads
-    its midnight on the stored clock; text of a day's length that names no day
-    (``2026W10T10``) is no stamp, as ``parse_stamp`` reads it. ``user_uid`` is required.
+    its default. ``user_uid`` is required.
+
+    The mapper decides whether a value is readable. Where a readable value is text in
+    a date field, the row holds the day the event is announced on:
+
+    - a moment field that holds a calendar day (a date-only string, the form the
+      vault door stores an authored day in) is that day, where the model reads its
+      midnight on the stored clock; text of a day's length that names no day
+      (``2026W10T10``) is no stamp, as ``parse_stamp`` reads it;
+    - a day field that holds longer text is the day its first ten characters name,
+      or no day when they name none, where the model reads the moment and takes its
+      day (``2026-03-01T24:00:00`` is March 1 here and March 2 there).
 
     Raises:
         UnreadableStoredValueError: a value its field's type refuses, or no
@@ -553,8 +561,20 @@ def _post_write_row[R: PostWriteRow](
     values: dict[str, Any] = {name: stored.get(name) for name in names}
     for name in names:
         stored_text = props.get(name)
-        if is_instant_field(model_class, name) and isinstance(stored_text, str):
+        if not isinstance(stored_text, str):
+            continue
+        if is_instant_field(model_class, name):
             stamp = parse_stamp(stored_text)
             if not isinstance(stamp, datetime):
                 values[name] = stamp
+        elif isinstance(values[name], date):
+            values[name] = _leading_day(stored_text)
     return row_class(**values)
+
+
+def _leading_day(text: str) -> date | None:
+    """The day the first ten characters of ``text`` name, or ``None`` when they name none."""
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
