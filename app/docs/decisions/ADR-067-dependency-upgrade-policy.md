@@ -69,7 +69,9 @@ rolls a new image out, the jobs of one run land on two releases, and a test that
 CPython fix passes on one run and fails on the next (measured 2026-12-18: images `20261111` and
 `20261207` held 3.14.10 and 3.14.11, and `date.fromisoformat('20260304T1')` is a day on the first
 and a `ValueError` on the second). So every `setup-python` step sets `check-latest: true`: each job
-resolves the newest `3.14.x`, at the cost of a download while an image lags. On a laptop the
+resolves the newest `3.14.x`, at the cost of a download while an image lags; and each job's
+`.venv` cache is keyed by the release that step resolved (its `python-version` output), because a
+`.venv` is linked to one interpreter and uv discards one restored for another. On a laptop the
 interpreter is uv's, and it moves only when asked: `uv self update`, then `uv python upgrade 3.14`
 (the project's `.venv` follows it). A local run that is green on an older patch release than CI's
 proves less than it looks. No exact patch release is pinned: that would be a pin to maintain,
