@@ -34,7 +34,7 @@ SKUEL uses a **separated infrastructure pattern** where infrastructure services 
 
    ```bash
    curl -sSfL -o ~/.local/bin/osv-scanner \
-     https://github.com/google/osv-scanner/releases/download/v2.5.0/osv-scanner_linux_amd64
+     https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
    chmod +x ~/.local/bin/osv-scanner
    ```
 

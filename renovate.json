@@ -75,7 +75,7 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "The waiting period (ADR-067 § 5b): a release is proposed once it is a week old. Its uv half is `exclude-newer` in app/pyproject.toml, which holds the Python lock-maintenance PR to the same week; npm has no such setting here, so what npm resolves when package-lock.json is rebuilt is not held. Scoped to the two registries whose lockfiles this guards; ghcr.io publishes no release timestamp, so a global setting would hold the uv image forever.",
+      "description": "The waiting period (ADR-067 § 5b): a release is proposed once it is a week old. The package managers hold their own lockfiles to the same week whenever they rewrite them: uv by `exclude-newer` in app/pyproject.toml, npm by `min-release-age` in app/.npmrc. Scoped to the two registries whose lockfiles this guards; ghcr.io publishes no release timestamp, so a global setting would hold the uv image forever.",
       "matchDatasources": ["pypi", "npm"],
       "minimumReleaseAge": "7 days"
     },

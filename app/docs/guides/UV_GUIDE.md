@@ -99,7 +99,7 @@ The `.venv` is created inside the container. No system-wide Python packages.
 GitHub Actions use the official uv setup action, at one named uv version:
 
 ```yaml
-- uses: astral-sh/setup-uv@v10.0.1
+- uses: astral-sh/setup-uv@v10.4.2
   with:
     version: "0.14.0"
 

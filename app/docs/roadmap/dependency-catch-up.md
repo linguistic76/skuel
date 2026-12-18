@@ -1,7 +1,7 @@
 ---
 title: "Dependency Catch-up — Ledger"
 updated: 2026-12-18
-status: "active — ruled 2026-12-18; rows 1 (the policy, #1854) and 3 (the Neo4j server image, #1858) done; one fresh context per PR"
+status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859) and 3 (the Neo4j server image, #1858) done; one fresh context per PR"
 registered: 2026-12-18
 ruled: 2026-12-18
 ---
@@ -42,42 +42,88 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 | # | PR | What it does | Status |
 |---|---|---|---|
 | 1 | The policy (#1854) | Ceilings on the runtime packages, the waiting period, uv named in fourteen places, the Renovate settings, ADR-067 amended. Moves no package: all 159 (name, version) pairs in `uv.lock` are `main`'s. | merged 2026-12-18 (#1854, `f955f61e8`) |
-| 2 | The routine pass | Everything inside its range, Python and JS: Renovate's lock PR (#1141) if it is green after row 1, otherwise `uv lock --upgrade` by hand. The JS half by hand (see below). Also `setup-uv` (#1309), osv-scanner (2.5.0, pinned with a checksum in `.github/actions/install-osv-scanner`; nothing proposes its bump), and the vendored Chart.js copy. The driver moves inside 5 here; the integration tier is its test. The development group has no ceiling, so `isort` 9 arrives here. | open |
+| 2 | The routine pass | Everything inside its range, Python and JS. The Python half is Renovate's lock PR (#1141), merged as opened. The JS half by hand, with `setup-uv`, osv-scanner, the vendored Chart.js copy and npm's own waiting period (#1859). | done 2026-12-18: #1141 and #1859. See [§ Row 2](#row-2-what-was-done-and-measured-2026-12-18). |
 | 3 | Neo4j server `2026.11.0` | The monthly image bump, as its own PR. | done 2026-12-18 in #1858, in place of Renovate's #1855. The new image stores a new database in another format, so unordered rows come back in another order; two tests had relied on the old one (ADR-067 § 3a). |
 | 4 | FastHTML 0.15 | Alone: it is the framework, `typings/` is held to the installed version, and the last two patch releases needed a fix here. Lifts `<0.15`. | open |
 | 5 | Anthropic SDK 2 | Alone. 2.0.0 moves every request to a new API version and a new auth header, and the tests mock the client: one real call in FULL tier before merge. `scripts/docs_update.py` uses the SDK too. Lifts `<2`. | open |
 | 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | open |
-| 7 | The staged packages | Only if the answer to the open question below changes what stays. | waiting on Mike |
+| 7 | The staged packages | Nothing to do. | closed: nothing to remove. Mike, 2026-12-18: all five staged packages stay, and so does `resend` (his "except Resend" was a mistake). |
 | 8 | JS development majors | `vitest` 5 (#1236) and `jsdom` 31 (#1785), each by a tick on the dashboard. Both accept the Node SKUEL runs. | open |
 | 9 | Python 3.15 | One hand-written PR over every place ADR-067 § 2 lists. The lock installed on 3.15.3 and the unit tier passed there on 2026-12-18; the integration tier was not run on it. | open |
 | 10 | Later, each a decision of its own | Deepgram's current major (the cap's planned end, ADR-067 § 3); HTMX 2 and a watcher for the other vendored browser files; the Neo4j 6.x driver (before Python 3.16); Node 26; the dev-only Prometheus and Grafana images; the two floating image tags (`caddy:2-alpine`, `fireflyiii/data-importer:latest`). | open |
 
-## Carried forward by row 1, not fixed by it
+## Row 2: what was done and measured (2026-12-18)
 
-- **Renovate cannot rebuild `package-lock.json`**, and has not been able to since 2026-09-15: npm in
-  Mend's environment refuses a download (`EALLOWREMOTE`, on `@tailwindcss/oxide-wasm32-wasi`), and
-  its lock PR says so ("You probably do not want to merge this PR as-is"). Until it can, "merge the
-  lock PR as opened" holds for Python only. Row 2 fixes it or does the JS half by hand.
-- **The waiting period does not yet hold the JS lock at resolution.** Renovate's
-  `minimumReleaseAge` holds the releases it proposes by name. What npm picks when
-  `package-lock.json` is rebuilt (Renovate's lock maintenance, a hand-run `npm update`) has no
-  window, so an indirect JS package can enter that lock on its first day. The installed npm
-  (11.21.3) knows a `min-release-age` setting; it is not set. Row 2 measures it before setting it,
-  as row 1 did for uv: whether it moves or refuses anything in today's lock, whether `npm ci` is
-  affected, and how a security fix is let through.
-- **The open Renovate PRs** are left for the rows above to supersede: #1141 (row 2), #1309 (row 2),
-  #1236 and #1785 (row 8).
+**The Python half was Renovate's lock PR, merged as opened** (#1141, head `aff868dba`): the first
+time the policy could do that. Its lock moved 66 of the 159 packages, added `opentelemetry-api`
+(`anthropic` 1.17.0 brings it) and dropped `six`. No capped package left its range, and its
+youngest file was a week and a day old. Its CI ran the unit and integration tiers; the
+integration tier was run on the laptop on the same lock as well.
+
+| Looked at | Found |
+|---|---|
+| The driver, 5.26.0 to 5.28.8 | The integration tier passed. With the live graph it now negotiates **Bolt 5.8**, where 5.26.0 negotiated 5.7 (`./dev neo4j-identity`, read-only); the same with a container of the pinned image. ADR-067 § 3 and § 3a say so. |
+| `python-fasthtml`, 0.14.14 to 0.14.31 | No work needed: `tests/unit/test_fasthtml_stubs.py` and the rest of the unit tier passed as they were. |
+| `python-dateutil` 3 to 4 (`python-fasthtml` brings it) | FastHTML calls `dateutil.parser.parse` only, to cast a `date` parameter, and SKUEL declares none outside the path. Its changelog for 4.0.0: Python 3.11 at least, `six` gone, a stricter `isoparse`, and nothing about `parse`. |
+| `isort` 9 | Nothing runs `isort`: Ruff sorts imports. It is declared in the development group and configured in `pyproject.toml`, and that is all. |
+| `openai`, 3.37.0 to 3.66.0 | The tests mock the client, and no suite makes a real call. No real call was made here either: one in FULL tier is Mike's to ask for. |
+| The seven first-number changes | As recorded below: all without a ceiling by design. `stripe` is 17.1.0, not that day's 17.2.0 (the waiting period). |
+| The boot smoke test (ADR-067 § 4) | Passed. The command as written refused to open the driver: a bare `python -c` does not pin the clock to UTC. § 4 now writes `TZ=UTC` before it. |
+
+**The JS half was done by hand** (#1859), because #1141 could not carry it.
+
+- **Why Renovate could not rebuild `package-lock.json`, found.** Renovate runs npm 12, where
+  `allow-remote` defaults to `none`, and npm's lock builder counts the tarball of a registry
+  package that bundles its dependencies as a URL dependency (npm/cli issue #9800, open).
+  `@tailwindcss/oxide-wasm32-wasi` is such a package. Reproduced on the laptop with npm 12.2.3,
+  with Mend's exact message. `allow-remote=all` in `app/.npmrc` cures it there; under npm 11,
+  which CI and the laptop run, the line states the default. ADR-067 § 6f has the whole account.
+  **Not yet seen: Mend's run taking the line.** Read the `renovate/artifacts` check of the next
+  lock PR (Monday's rebuild, or the first run after this merge).
+- **npm's waiting period is set**: `min-release-age=7` in `app/.npmrc`, measured first (ADR-067
+  § 5b). Being set, it moved nothing, and `npm ci` is not affected. One difference from uv:
+  `npm update` moves a young release that is already locked back, so the three-day-old vite fix
+  (#1844) needed five `min-release-age-exclude[]` lines, for vite and the releases it requires.
+  **They come out once rolldown 1.5.1 is a week old (2026-12-23)**: the next monthly session's
+  step 4.
+- **What moved**: `tailwindcss` and `@tailwindcss/cli` 4.3.3 to 4.3.5, `chart.js` 4.6.1 to 4.6.3
+  (and the vendored copy with it), and 76 indirect packages. Nothing moved down, and the youngest
+  release brought in was eight days old. `frappe-gantt` stayed at 1.2.2: 1.3.0 and 1.4.1 were six
+  days and one day old. npm 12.2.3 writes the same lock from the same files.
+- **`static/css/output.css` was rebuilt** on Tailwind 4.3.5 and read rule by rule: the same rules,
+  written differently (`var(--x, )` for `var(--x,)`, the `group-hover` and `peer-disabled`
+  selectors regrouped at the same specificity, `rounded-full` as 2147483647px). No page was
+  opened to look. `CACHE_VERSION` went to `skuel-v46` for it and for the Chart.js copy.
+
+**The tools.**
+
+- **`astral-sh/setup-uv`** v10.0.1 to v10.4.2 in all twelve steps, in place of #1309 (closed with
+  its branch). Its release notes between the two change no input SKUEL sets.
+- **osv-scanner** 2.5.0 to **2.7.1**, not 2.8.0: 2.8.0 was one day old, and the waiting period's
+  reason holds for a binary CI runs. The checksum is the one its release publishes
+  (`osv-scanner_SHA256SUMS`), and the audit passed with it over both new lockfiles.
+- **uv**: 0.14.0 is still the newest, so the one-PR-over-fourteen-places behaviour is still unread.
+
+**Carried forward:**
+
+- **Nothing proposes an osv-scanner bump, still.** Renovate's regex manager can propose the
+  version line (documented). Its documentation does not state that any datasource updates the
+  SHA256 of a release file, so such a PR would arrive with the old checksum and a red install
+  step, to be finished by hand. Not added: it is a new kind of rule for one tool, and Mike's to
+  weigh (see the open questions).
+- **The open Renovate PRs**: #1236 and #1785 (row 8). #1141 opens again at its next rebuild, as
+  every week.
 
 ## Open questions for Mike
 
-- **"Except Resend."** His ruling on the staged packages was: "they are for staged work except
-  Resend, I see not use for Resend at this time." `resend` is not one of the five: it is imported
-  (`adapters/outbound/email_service.py`, the password-reset email, built only when
-  `EMAIL_ENABLED=true`). Whether he meant `rdflib`, or wants the Resend email path removed, is
-  asked and not answered. Nothing is removed until it is.
 - **What each staged package waits for.** The repo records a purpose for `stripe` only (ADR-051).
   ADR-067 § 3b says "not recorded" for `python-frontmatter`, `rdflib`, `psutil` and `python-slugify`,
   and wants one line each.
+- **Should Renovate propose the osv-scanner bump, checksum left to a person?** It sat at 2.5.0
+  from August to December because nothing watches it. A regex rule in `renovate.json` would open
+  a PR with the new version and the old checksum; the person merging it pastes the new one. The
+  other way is a line in the monthly session's list, which is prose and has failed before
+  (ADR-067 § 3a, the Neo4j treadmill). Recommended: the Renovate rule, in the next monthly session.
 
 ## What Renovate did after row 1 merged (read 2026-12-18)
 
@@ -91,7 +137,7 @@ rebuilt lock PR.
 | `python-fasthtml` 0.15 and `httpx` 0.29 wait for approval the same way | Yes. The lines read "update dependency python-fasthtml to >=0.15.3,<0.16" and "httpx to >=0.29,<0.30": `replace` writes a new floor and a new ceiling of the same width. |
 | The Python line (3.15) waits for approval, and its PR stays closed | Not on the first run: Renovate opened it again as #1856. The branch `renovate/python-3.x` was still there from #1853, and approval is asked only before a branch is created. Closed with its branch, it went to "Pending Approval" on the next run and no PR was opened. **A Renovate PR is closed with its branch** (`gh pr close <n> --delete-branch`), or it comes back. |
 | The lock PR (#1141), rebuilt, crosses no first number on a capped package, and holds nothing younger than a week | Yes. Rebuilt by its rebase box (head `cd2c76114`): 66 packages moved, and no capped package left its range (`anthropic` 1.17.0, `huggingface-hub` 1.33.0, `neo4j` 5.28.8, `python-fasthtml` 0.14.31, `openai` 3.66.0 and not that day's 3.73.0, `httpx` and `deepgram-sdk` unmoved). Its youngest file is more than a week old. Renovate's uv accepted the duration and wrote the same `[options]` table. Seven packages changed their first number, all without a ceiling by design: `cryptography` 51, `isort` 9, the staged `stripe` 17 and `python-slugify` 9, and three indirect ones: `python-dateutil` 4, which `python-fasthtml` brings into the runtime, and `pymdown-extensions` 13 and `watchdog` 7, which only the docs tools use. Row 2 reads its CI and those seven before merging it. |
-| No Renovate branch was rebuilt merely because `main` moved | Mostly. On the run after the merge, #1236 and #1141 were left behind `main` (the lock PR even though its lock was by then out of step with the new ranges: it waits for its schedule or its box). #1309 was rebuilt, and it conflicted with the workflow edits. #1785 was also rebuilt, and the reason was not read (it is in Mend's log). |
+| No Renovate branch was rebuilt merely because `main` moved | **No: three were, on the run after #1858.** On the run after #1854, #1236 and #1141 were left behind `main` (the lock PR even though its lock was by then out of step with the new ranges). #1309 was rebuilt, and it conflicted with the workflow edits. #1785 was also rebuilt. After #1857 (documentation only, 08:41Z) nothing was rebuilt. After #1858 (10:11Z) #1141, #1236 and #1785 were all rebuilt within two minutes, with no box ticked (no edit of a PR body or of #947 by a person) and no conflict: #1858 changed `infrastructure/docker-compose.yml`, two documents and a test, and each of the three changes `package.json` or a lockfile. #1141's and #1785's changes were the same before and after; #1309, which changes workflow files only, was left. After #1141 (`uv.lock` only, 10:59Z) Renovate ran at 11:00Z and rebuilt nothing: #1236 and #1785 stayed behind `main`. So of four merges that day, the two that were followed by a rebuild nobody asked for (#1854, #1858) each changed a file Renovate reads for versions other than a lockfile (`pyproject.toml`, the workflows and Dockerfiles; the compose file), and the two that were not (#1857, #1141) changed none. That is a pattern over four merges, not a stated rule: `rebaseWhen: conflicted` does not hold as ADR-067 § 5a first recorded it, and each rebuilt branch ran CI again. The rebuilt branches all carry a `package-lock.json` change. Why is in Mend's log (developer.mend.io, Mike's login), which was not read. |
 | uv is proposed as one PR over both Dockerfiles and all twelve workflow steps | Not testable yet: 0.14.0 is the newest uv. The dashboard lists `astral-sh/uv 0.14.0` under every workflow and `ghcr.io/astral-sh/uv 0.14.0` under both Dockerfiles, so all fourteen are seen. Read it at the next uv release. |
 
 Also seen:
