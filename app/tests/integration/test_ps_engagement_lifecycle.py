@@ -38,6 +38,7 @@ from adapters.infrastructure.event_bus import InMemoryEventBus
 from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
 from core.events.goal_events import GoalContributionsChanged
 from core.models.enums.entity_enums import EntityStatus
+from core.models.enums.neo_labels import NeoLabel
 from core.models.pathways.path_step import PathStep
 from core.models.templates.choice_template import ChoiceTemplate
 from core.models.templates.event_template import EventTemplate
@@ -562,6 +563,31 @@ class TestCompletePathStep:
 # ============================================================================
 
 
+type _Rows = list[dict[str, Any]]  # boundary: Cypher rows, any value the driver answers
+
+
+def _is_not_the_task(row: dict[str, Any]) -> bool:  # boundary: one Cypher row
+    return NeoLabel.TASK.value not in row["labels"]
+
+
+def _delete_the_task_first(service: PsEngagementService) -> None:
+    """Hand the abandon loop this engagement's instances with the task first.
+
+    The backend's read asks for no order, so the server answers in any. The goal the
+    same engagement spawned is named only when the task that contributes to it is
+    deleted while that goal still stands, so a test about the announcement puts the
+    task ahead of the goal itself."""
+    real_fetch = service._backend.fetch_engaged_instances
+
+    async def task_first(student_uid: str, ps_uid: str) -> Result[_Rows]:
+        result = await real_fetch(student_uid, ps_uid)
+        if result.is_error:
+            return result
+        return Result.ok(sorted(result.value, key=_is_not_the_task))
+
+    service._backend.fetch_engaged_instances = task_first
+
+
 @pytest.mark.asyncio
 class TestAbandonPathStep:
     async def test_abandon_deletes_all_instances(
@@ -600,6 +626,7 @@ class TestAbandonPathStep:
         )
         assert goal_res.is_ok and goal_res.value
         spawned_goal = goal_res.value[0]["uid"]
+        _delete_the_task_first(engagement_service)
 
         result = await engagement_service.abandon_pathstep(test_user, PS_UID)
 
@@ -645,11 +672,12 @@ class TestAbandonPathStep:
             return result
 
         engagement_service._backend.delete_instance = delete_then_fail
+        _delete_the_task_first(engagement_service)
         event_bus.clear_event_history()
 
         result = await engagement_service.abandon_pathstep(test_user, PS_UID)
 
-        assert state["failed"], "the seed must put an instance after the task in the loop"
+        assert state["failed"], "the task's delete must be followed by another"
         assert result.is_error
         named = {
             goal_uid

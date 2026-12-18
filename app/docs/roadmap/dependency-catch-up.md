@@ -1,7 +1,7 @@
 ---
 title: "Dependency Catch-up — Ledger"
 updated: 2026-12-18
-status: "active — ruled 2026-12-18; row 1 (the policy, no version moves) merged as #1854; one fresh context per PR"
+status: "active — ruled 2026-12-18; rows 1 (the policy, #1854) and 3 (the Neo4j server image, #1858) done; one fresh context per PR"
 registered: 2026-12-18
 ruled: 2026-12-18
 ---
@@ -43,7 +43,7 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 |---|---|---|---|
 | 1 | The policy (#1854) | Ceilings on the runtime packages, the waiting period, uv named in fourteen places, the Renovate settings, ADR-067 amended. Moves no package: all 159 (name, version) pairs in `uv.lock` are `main`'s. | merged 2026-12-18 (#1854, `f955f61e8`) |
 | 2 | The routine pass | Everything inside its range, Python and JS: Renovate's lock PR (#1141) if it is green after row 1, otherwise `uv lock --upgrade` by hand. The JS half by hand (see below). Also `setup-uv` (#1309), osv-scanner (2.5.0, pinned with a checksum in `.github/actions/install-osv-scanner`; nothing proposes its bump), and the vendored Chart.js copy. The driver moves inside 5 here; the integration tier is its test. The development group has no ceiling, so `isort` 9 arrives here. | open |
-| 3 | Neo4j server `2026.11.0` | The monthly image bump, as its own PR. **It has a date** (below). | open: Renovate's PR is #1855 (the old limit of five had held it back) |
+| 3 | Neo4j server `2026.11.0` | The monthly image bump, as its own PR. | done 2026-12-18 in #1858, in place of Renovate's #1855. The new image stores a new database in another format, so unordered rows come back in another order; two tests had relied on the old one (ADR-067 § 3a). |
 | 4 | FastHTML 0.15 | Alone: it is the framework, `typings/` is held to the installed version, and the last two patch releases needed a fix here. Lifts `<0.15`. | open |
 | 5 | Anthropic SDK 2 | Alone. 2.0.0 moves every request to a new API version and a new auth header, and the tests mock the client: one real call in FULL tier before merge. `scripts/docs_update.py` uses the SDK too. Lifts `<2`. | open |
 | 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | open |
@@ -58,9 +58,6 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
   Mend's environment refuses a download (`EALLOWREMOTE`, on `@tailwindcss/oxide-wasm32-wasi`), and
   its lock PR says so ("You probably do not want to merge this PR as-is"). Until it can, "merge the
   lock PR as opened" holds for Python only. Row 2 fixes it or does the JS half by hand.
-- **The Neo4j server bump has a date.** `2026.11.0` was published about 2026-12-10. The pin check's
-  14-day grace ends about 2026-12-25, and `./dev quality` fails after it. If row 2 will not be merged
-  by then, row 3 goes first.
 - **The waiting period does not yet hold the JS lock at resolution.** Renovate's
   `minimumReleaseAge` holds the releases it proposes by name. What npm picks when
   `package-lock.json` is rebuilt (Renovate's lock maintenance, a hand-run `npm update`) has no
@@ -69,7 +66,7 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
   as row 1 did for uv: whether it moves or refuses anything in today's lock, whether `npm ci` is
   affected, and how a security fix is let through.
 - **The open Renovate PRs** are left for the rows above to supersede: #1141 (row 2), #1309 (row 2),
-  #1855 (row 3), #1236 and #1785 (row 8).
+  #1236 and #1785 (row 8).
 
 ## Open questions for Mike
 
@@ -100,7 +97,7 @@ rebuilt lock PR.
 Also seen:
 
 - **The Neo4j server PR (#1855) opened at once.** It had been "rate-limited" behind the five stale
-  PRs. That is row 3's PR.
+  PRs. Its integration job failed, and row 3 was done in #1858 instead.
 - **Node 26 is under "Pending Approval"**, held by the `npm` major rule (row 10).
 - **"Branch not created because artifact update failed"** is still on the dashboard, for
   `renovate/js-minorpatch`: the JS lock problem carried forward above.
