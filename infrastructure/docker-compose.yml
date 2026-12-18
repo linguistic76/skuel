@@ -21,7 +21,7 @@ services:
     # never floating; `./dev quality` fails once a newer one has waited past its
     # grace. The live graph is AuraDB, not this image: ADR-067 § 3a's table says
     # which server answers where (app/docs/decisions/ADR-067-dependency-upgrade-policy.md).
-    image: neo4j:2026.10.2
+    image: neo4j:2026.11.0
     container_name: skuel-neo4j
     restart: unless-stopped
 

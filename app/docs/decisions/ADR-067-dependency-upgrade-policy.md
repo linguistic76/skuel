@@ -211,6 +211,13 @@ label and the plan names the engine that ran.
   environment is reproducible; the bump is a reviewed PR, not an auto-pull. The treadmill lapsed for a
   month before this (pinned `2026.06.0` while `2026.07.1` had been published since 2026-08-25) because
   nothing watched it — a prose obligation is not a trigger, and an unmerged proposal is not one either.
+- **A bump's first failures are read as row order.** A monthly can change what a new database is
+  without marking anything breaking, and every integration container is a new database. From
+  `2026.11.0` the server creates one in the block store format (read in the container:
+  `block-block-1.1`, where `2026.10.2` gave `record-aligned-1.1`; the release notes name the new
+  default for Community). Rows a statement asks for in no order then come back in another order, and
+  not the same one on every run. A test that passes on the old image and fails on the new one is
+  checked for that first: it relied on an order nothing asked for.
 - **The trigger: `./dev quality` fails once the pin has lapsed.** `scripts/neo4j_pin_check.py` reads
   every exact calendar tag Docker Hub lists for `library/neo4j` (`YYYY.MM.N` only — a floating
   `2026.10` or a suffixed tag is never a candidate) and fails once a tag newer than the pin has been
