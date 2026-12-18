@@ -168,7 +168,8 @@ class IngestionHistoryEntry:
 #   no status as DRAFT, a missing ``created_at`` as now); a row holds ``None``;
 # - a moment field holding a calendar day (``completed_at: 2026-03-04``, stored
 #   as authored) reads as that day's midnight on the stored clock; a row holds
-#   the day, and the event widens it in the owner's zone;
+#   the day, and the event widens it in the owner's zone (text of a day's length
+#   that names no day is no stamp: ``None``);
 # - a value another field's type refuses fails the whole node; a row reads only
 #   its own fields.
 #

@@ -731,9 +731,6 @@ async def _complete_over(
         ),
         pytest.param("'20260304'", datetime(2026, 3, 4, 0, 0), date(2026, 3, 3), id="compact-day"),
         pytest.param("'2026-W10-3'", datetime(2026, 3, 4, 8, 0), date(2026, 3, 4), id="week-date"),
-        pytest.param(
-            "2026W10T10", datetime(2026, 3, 2, 10, 0), date(2026, 3, 2), id="week-date-and-hour"
-        ),
     ],
 )
 async def test_an_authored_completion_moment_is_announced_on_the_stored_clock(
@@ -759,6 +756,27 @@ async def test_an_authored_completion_moment_is_announced_on_the_stored_clock(
     assert event.occurred_at == occurred_at
     assert event.occurred_at.tzinfo is None
     assert event.completion_date == completion_date
+
+
+@pytest.mark.asyncio
+async def test_a_stamp_of_a_days_length_that_names_no_day_is_no_stamp(
+    clean_neo4j, neo4j_driver, door, bus: _CapturingBus, tmp_path: Path
+) -> None:
+    """``completed_at: 2026W10T10`` (a week date with an hour) passes the door, since
+    the mapper reads it as a moment, and is stored as authored. A stamp of a day's
+    length is read as a day or not at all, so the event is announced as of now."""
+    path = _write(
+        tmp_path, "vault-read-week-hour", "status: completed\ncompleted_at: 2026W10T10\n", "event"
+    )
+    before = datetime.now()
+
+    with capture_logs() as logs:
+        assert (await door.ingest_file(path)).is_ok
+
+    assert await _prop(neo4j_driver, "event.vault-read-week-hour", "completed_at") == "2026W10T10"
+    (event,) = bus.completions(CalendarEventCompleted)
+    assert before <= event.occurred_at <= datetime.now()
+    assert _errors(logs) == []
 
 
 @pytest.mark.asyncio
@@ -931,10 +949,13 @@ async def test_a_goals_duration_counts_from_its_authored_creation_day(
             id="task-negative-minutes",
         ),
         pytest.param(
+            # From the day's start in the zone (08:00 on the stored clock) to the
+            # achievement day's (07:00, after the clocks change) is 67 days and 23
+            # hours; from the stored clock's midnight it would be 68 days.
             "goal",
             "SET n.created_at = '2026-01-01'",
-            None,
-            {"actual_duration_days": 62},
+            "status: completed\nachieved_date: 2026-03-10\n",
+            {"actual_duration_days": 67},
             id="goal-created-on-a-bare-day",
         ),
         pytest.param(
@@ -1100,7 +1121,7 @@ async def test_a_node_gone_at_read_time_is_announced_by_nobody(
         assert (await door.ingest_file(path)).is_ok
 
     assert bus.completions(TaskCompleted) == []
-    assert _errors(logs) == []
+    assert [line for line in logs if line["log_level"] in ("warning", "error", "critical")] == []
 
 
 @pytest.mark.asyncio

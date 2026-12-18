@@ -20,7 +20,7 @@ See: /docs/decisions/ADR-044-neo4j-committed-architectural-choice.md
 from __future__ import annotations
 
 from dataclasses import fields
-from datetime import date, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from adapters.persistence.neo4j.endpoint_queries import (
@@ -534,7 +534,8 @@ def _post_write_row[R: PostWriteRow](
     A property the node does not hold is ``None`` in the row, where the model takes
     its default. A moment field that holds a calendar day (a date-only string, the
     form the vault door stores an authored day in) is that day, where the model reads
-    its midnight on the stored clock. ``user_uid`` is required.
+    its midnight on the stored clock; text of a day's length that names no day
+    (``2026W10T10``) is no stamp, as ``parse_stamp`` reads it. ``user_uid`` is required.
 
     Raises:
         UnreadableStoredValueError: a value its field's type refuses, or no
@@ -551,8 +552,9 @@ def _post_write_row[R: PostWriteRow](
     # boundary: one value per row field, each read as its own field's type
     values: dict[str, Any] = {name: stored.get(name) for name in names}
     for name in names:
-        if is_instant_field(model_class, name):
-            stamp = parse_stamp(props.get(name))
-            if isinstance(stamp, date) and not isinstance(stamp, datetime):
+        stored_text = props.get(name)
+        if is_instant_field(model_class, name) and isinstance(stored_text, str):
+            stamp = parse_stamp(stored_text)
+            if not isinstance(stamp, datetime):
                 values[name] = stamp
     return row_class(**values)

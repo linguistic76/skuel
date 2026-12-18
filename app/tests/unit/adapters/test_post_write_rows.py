@@ -335,7 +335,6 @@ _MINUS_EIGHT = timezone(timedelta(hours=-8))
             id="native-zoned",
         ),
         pytest.param("20260304", datetime(2026, 3, 4), id="compact-day-is-a-midnight"),
-        pytest.param("2026W10T10", datetime(2026, 3, 2, 10), id="ten-characters-that-are-a-moment"),
         pytest.param(None, None, id="absent"),
     ],
 )
@@ -375,6 +374,19 @@ async def test_a_moment_field_holding_a_calendar_day_is_that_day(
     for day in (event.completed_at, goal.created_at):
         assert type(day) is date
         assert day == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored", ["2026W10T10", "2026W10 10"])
+async def test_text_of_a_days_length_that_names_no_day_is_no_stamp(stored: str) -> None:
+    """A week date with an hour is ten characters and a moment to the mapper, which
+    is why it can be stored. A stamp of a day's length is read as a day or not at
+    all, so the row holds ``None`` and the event is announced as of now."""
+    event = await _read(EventCompletionRow, completed_at=stored)
+    goal = await _read(GoalAchievementRow, created_at=stored)
+
+    assert event is not None and event.completed_at is None
+    assert goal is not None and goal.created_at is None
 
 
 @pytest.mark.asyncio

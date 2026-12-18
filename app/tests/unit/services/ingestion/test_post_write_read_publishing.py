@@ -238,7 +238,7 @@ async def test_a_node_gone_at_read_time_is_announced_by_nobody() -> None:
         await service._apply_primitive_parity(EntityType.TASK, _TASK_FILES, _TASK_PRIOR)
 
     assert bus.of(TaskCompleted, TaskReopened) == []
-    assert _errors(logs) == []
+    assert [line for line in logs if line["log_level"] in ("warning", "error", "critical")] == []
 
 
 @pytest.mark.asyncio
