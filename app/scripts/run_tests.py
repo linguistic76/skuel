@@ -28,9 +28,11 @@ module never split across workers) unless the forwarded args already carry a
 worker or distribution choice (``-n`` / ``--numprocesses`` / ``--dist``), so
 ``./dev test-unit -n 1`` — or ``-n 0`` for an in-process serial run — overrides
 it with no parser surface. ``logical`` rather than ``auto`` because xdist
-resolves ``auto`` to PHYSICAL cores when psutil is importable (it is — a main
-dependency), which on a 4-vCPU runner is two workers; the hyperthreads are
-real capacity for a tier this subprocess- and I/O-heavy. The cap is measured,
+resolves ``auto`` to PHYSICAL cores when psutil is importable, which on a
+4-vCPU runner is two workers; the hyperthreads are real capacity for a tier
+this subprocess- and I/O-heavy. SKUEL declares no psutil, and without it xdist
+counts the CPUs the process may use for both words; ``logical`` keeps the
+count where it is if another package ever brings psutil in. The cap is measured,
 not a guess: every worker imports the app (~0.5 GB resident) and the tier's
 critical path is its longest module (the corpus scanners, ~20–35 s), so eight
 workers already sit on that floor — fourteen run no shorter and cost a 16 GB

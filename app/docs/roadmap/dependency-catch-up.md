@@ -1,7 +1,7 @@
 ---
 title: "Dependency Catch-up — Ledger"
 updated: 2026-12-18
-status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859) and 3 (the Neo4j server image, #1858) done; one fresh context per PR"
+status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858) and 7 (the staged packages, #1860) done; one fresh context per PR"
 registered: 2026-12-18
 ruled: 2026-12-18
 ---
@@ -34,6 +34,8 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 4. A release younger than a week stays out of the lock.
 5. The Neo4j driver may move inside its 5 line. The 6.x driver stays a separate decision.
 6. `stripe`, `python-slugify`, `rdflib`, `psutil` and `python-frontmatter` are staged work and stay.
+   Amended the same day, once each was traced: `psutil` and `python-slugify` are removed, and
+   `rdflib` is kept for future RDF/OWL tooling (row 7).
 7. Python 3.15: after the backlog. Until then ADR-067 records 3.14 as the line in use.
 8. #1599 (Renovate's Python 3.15 PR) is closed.
 
@@ -47,10 +49,11 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 | 4 | FastHTML 0.15 | Alone: it is the framework, `typings/` is held to the installed version, and the last two patch releases needed a fix here. Lifts `<0.15`. | open |
 | 5 | Anthropic SDK 2 | Alone. 2.0.0 moves every request to a new API version and a new auth header, and the tests mock the client: one real call in FULL tier before merge. `scripts/docs_update.py` uses the SDK too. Lifts `<2`. | open |
 | 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | open |
-| 7 | The staged packages | Nothing to do. | closed: nothing to remove. Mike, 2026-12-18: all five staged packages stay, and so does `resend` (his "except Resend" was a mistake). |
+| 7 | The staged packages | Remove the two with no purpose left; record what the others wait for (ADR-067 § 3b). | done 2026-12-18 (#1860). Mike, the same day: `resend` stays (his "except Resend" was a mistake); once each staged package was traced, `psutil` goes ("its purpose was deleted": the service that would have used it left in #1572), `python-slugify` goes (no purpose recorded), and `rdflib` stays for future RDF/OWL tooling. `stripe` and `python-frontmatter` stay. The lock lost three packages (those two and `text-unidecode`) and nothing else moved. |
 | 8 | JS development majors | `vitest` 5 (#1236) and `jsdom` 31 (#1785), each by a tick on the dashboard. Both accept the Node SKUEL runs. | open |
 | 9 | Python 3.15 | One hand-written PR over every place ADR-067 § 2 lists. The lock installed on 3.15.3 and the unit tier passed there on 2026-12-18; the integration tier was not run on it. | open |
 | 10 | Later, each a decision of its own | Deepgram's current major (the cap's planned end, ADR-067 § 3); HTMX 2 and a watcher for the other vendored browser files; the Neo4j 6.x driver (before Python 3.16); Node 26; the dev-only Prometheus and Grafana images; the two floating image tags (`caddy:2-alpine`, `fireflyiii/data-importer:latest`). | open |
+| 11 | Renovate proposes the osv-scanner bump | Ruled by Mike on 2026-12-18: yes, built in the next monthly session. A regex rule in `renovate.json` over `.github/actions/install-osv-scanner/action.yml` opens a PR with the new version; the person merging it pastes the new checksum from the release's `osv-scanner_SHA256SUMS` (Renovate's documentation does not state that it can). The pin sat at 2.5.0 from August to December because nothing watched it. | open: the next monthly session |
 
 ## Row 2: what was done and measured (2026-12-18)
 
@@ -109,21 +112,16 @@ integration tier was run on the laptop on the same lock as well.
 - **Nothing proposes an osv-scanner bump, still.** Renovate's regex manager can propose the
   version line (documented). Its documentation does not state that any datasource updates the
   SHA256 of a release file, so such a PR would arrive with the old checksum and a red install
-  step, to be finished by hand. Not added: it is a new kind of rule for one tool, and Mike's to
-  weigh (see the open questions).
+  step, to be finished by hand. Not added in row 2; Mike ruled the same day that it is built in
+  the next monthly session (row 11).
 - **The open Renovate PRs**: #1236 and #1785 (row 8). #1141 opens again at its next rebuild, as
   every week.
 
 ## Open questions for Mike
 
-- **What each staged package waits for.** The repo records a purpose for `stripe` only (ADR-051).
-  ADR-067 § 3b says "not recorded" for `python-frontmatter`, `rdflib`, `psutil` and `python-slugify`,
-  and wants one line each.
-- **Should Renovate propose the osv-scanner bump, checksum left to a person?** It sat at 2.5.0
-  from August to December because nothing watches it. A regex rule in `renovate.json` would open
-  a PR with the new version and the old checksum; the person merging it pastes the new one. The
-  other way is a line in the monthly session's list, which is prose and has failed before
-  (ADR-067 § 3a, the Neo4j treadmill). Recommended: the Renovate rule, in the next monthly session.
+- **`python-frontmatter`: is ADR-070's line still what it waits for?** ADR-067 § 3b now gives it
+  the purpose ADR-070 records (edits to a vault note that keep its frontmatter as written). Mike
+  ruled on the other three on 2026-12-18 and did not speak to this one.
 
 ## What Renovate did after row 1 merged (read 2026-12-18)
 

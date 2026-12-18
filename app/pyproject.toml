@@ -44,7 +44,8 @@ dependencies = [
     "pydantic>=2.14.1,<3",
     # Content Processing
     "pyyaml>=6.0.3,<7",
-    # STAGED (ADR-067 § 3b): no SKUEL file imports it. No ceiling.
+    # STAGED (ADR-067 § 3b): no SKUEL file imports it; ADR-070 names it for
+    # frontmatter-preserving edits to vault notes. No ceiling.
     "python-frontmatter>=1.3.0",
     "markdown>=3.11.2,<4",
     # Logging
@@ -53,11 +54,9 @@ dependencies = [
     # Enhanced Type Safety Dependencies
     "typing-extensions>=4.16.0,<5",
     "anthropic>=1.0.0,<2",
-    # STAGED (ADR-067 § 3b): no SKUEL file imports it. No ceiling.
+    # STAGED (ADR-067 § 3b): no SKUEL file imports it; kept for future
+    # RDF/OWL tooling. No ceiling.
     "rdflib>=7.6.0",
-    # STAGED (ADR-067 § 3b): no SKUEL file imports it; pytest-xdist
-    # reads it when present (scripts/run_tests.py). No ceiling.
-    "psutil>=7.2.2",
     # INTENTIONAL CAP — Deepgram 5.x+ is a breaking SDK rewrite. The cap ends with a
     # planned migration to the current major, not an open-ended hold (ADR-067 § 3).
     "deepgram-sdk>=4.8.1,<5.0.0",
@@ -68,9 +67,6 @@ dependencies = [
     # Vault-agent WS client (ADR-075 B3) — direct dep, not a transitive ride on
     # deepgram/uvicorn; agent/skuel_vault_agent.py + its unit tests import it.
     "websockets>=17.3,<18",
-    # STAGED (ADR-067 § 3b): no SKUEL file imports it (uid slugs are
-    # core/utils/uid_grammar.slugify). No ceiling.
-    "python-slugify>=8.0.4",
     "bcrypt>=5.0.0,<6",
     # No ceiling: its first number rises with every feature release, so it marks no
     # major (ADR-067 § 1).

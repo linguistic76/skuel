@@ -89,7 +89,7 @@ on the remedies the same day; §§ 1, 3, 3b, 4, 5a and 5b are those rulings.
     December 2026), and a security library should move;
   - `weasyprint`: its first number rises with every feature release (64 to 70 between January 2025
     and September 2026), so it marks no major;
-  - the five staged packages (§ 3b);
+  - the three staged packages (§ 3b);
   - the whole development group: a bad development tool fails in CI, never in production.
 - **Python: 3.14 is the line in use.** 3.15 is out (3.15.3 on 2026-12-18). The move follows the
   dependency backlog ([the ledger](../roadmap/dependency-catch-up.md)) as one hand-written PR over
@@ -252,19 +252,29 @@ rule itself.
 
 ### 3b. Staged packages (declared, imported by nothing)
 
-Five runtime packages are imported by no SKUEL file. Mike ruled on 2026-12-18 that they are staged
+Three runtime packages are imported by no SKUEL file. Mike ruled on 2026-12-18 that they are staged
 work and stay. They carry **no ceiling**: nothing here can break on a major of a package nothing
 calls, and the work should start on the current major when it starts.
 
 | Package | What it waits for |
 |---|---|
 | `stripe` | Webhook signature verification for the Stripe to Firefly revenue sync (ADR-051; the `STRIPE_WEBHOOK_SECRET` credential exists, the import does not) |
-| `python-frontmatter` | Not recorded in the repo. Staged by the ruling. |
-| `rdflib` | Not recorded in the repo. Staged by the ruling. |
-| `psutil` | Not recorded in the repo. Staged by the ruling. (pytest-xdist reads it when present, which is why the unit tier asks for `-n logical`: `scripts/run_tests.py`.) |
-| `python-slugify` | Not recorded in the repo. Staged by the ruling. (uid slugs are `core/utils/uid_grammar.slugify`.) |
+| `python-frontmatter` | Edits to a vault note that keep its frontmatter as written: ADR-070 names it for "YAML frontmatter-aware reads" that preserve "frontmatter structure during body mutation". The vault bridge as built edits task lines only, and every frontmatter read goes through `core/utils/frontmatter.py`. |
+| `rdflib` | Future RDF/OWL tooling (Mike, 2026-12-18). The semantic relationship layer is RDF-inspired, and its roadmap rules out *full* RDF/OWL tooling as a goal, not any ([`semantic-relationship-layer.md`](../roadmap/semantic-relationship-layer.md) § Non-goals). |
 
 A staged package that gets its first import takes a ceiling in the same PR.
+
+**Two were removed on 2026-12-18**, once their history was traced (all five were declared in the
+repository's first commit, and no commit imports any of them):
+
+- `psutil`: its purpose was deleted. The one trace is `PerformanceOptimizationService`, which
+  returned fixed memory and CPU figures with the note "would use psutil in production" and was
+  deleted in #1572. pytest-xdist reads psutil when it is present; without it the unit tier
+  starts the same number of workers (`scripts/run_tests.py`).
+- `python-slugify`: no purpose is recorded anywhere. uid slugs are
+  `core/utils/uid_grammar.slugify`. What the package does that this function does not is
+  transliterate text in other scripts, where `slugify` drops it; that is a reason to add it back
+  with the work that needs it, not to carry it.
 
 ### 4. The monthly session
 
