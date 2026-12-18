@@ -1511,7 +1511,7 @@ clock; "day start" is the day's first instant in the owner's zone (March 4 → `
 | A9 | Task undated: the keep-a-day rule dates it before the read | born completed: due on the completion day, not overdue; created earlier: due on the creation day, overdue | same |
 | A10 | Goal `created_at` (the door stores one `…Z` string; an authored day is its day start) | `actual_duration_days` from it to the achievement, floored at 0; no `achieved_date`: to the ingest moment | same |
 | A11 | A value the file's validator refuses (`completed_at: garbage`, `actual_minutes: 45.7`) | the file is refused; nothing is stored or published | same (the door's check, not the read's) |
-| A12 | A day at the calendar's edge: `completion_date` / `achieved_date` `9999-12-31`, `completed_at` `'0001-01-01T00:00:00'` or `'9999-12-31T23:59:59-08:00'` (and, by the second reader's unit probe and not through the door: an aware stamp within its offset of either edge, `0001-01-01` for an owner east of UTC, and a goal `created_at` that is such a day or such a stamp) | the builder raises `OverflowError` after the node is stored. Every event of a batch is built before the first is published, so the batch's other completions are lost with it, and its stamp clear and reopen read do not run: `ingest_file` answers a SYSTEM failure, `ingest_directory` raises and the sync's remaining post-write passes do not run | same in #1850. **Changed since, by ruling** (PR_NUMBER): that entity's event is not published, logged at ERROR; the batch's other completions are, and the stamp clear, the reopen read and the sync's remaining passes run. Both doors answer ok |
+| A12 | A day at the calendar's edge: `completion_date` / `achieved_date` `9999-12-31`, `completed_at` `'0001-01-01T00:00:00'` or `'9999-12-31T23:59:59-08:00'` (and, by the second reader's unit probe and not through the door: an aware stamp within its offset of either edge, `0001-01-01` for an owner east of UTC, and a goal `created_at` that is such a day or such a stamp) | the builder raises `OverflowError` after the node is stored. Every event of a batch is built before the first is published, so the batch's other completions are lost with it, and its stamp clear and reopen read do not run: `ingest_file` answers a SYSTEM failure, `ingest_directory` raises and the sync's remaining post-write passes do not run | same in #1850. **Changed since, by ruling** (#1851): that entity's event is not published, logged at ERROR; the batch's other completions are, and the stamp clear, the reopen read and the sync's remaining passes run. Both doors answer ok |
 
 *B. Shapes only another writer stores, which the mapper reads.*
 
@@ -1622,14 +1622,14 @@ clock; "day start" is the day's first instant in the owner's zone (March 4 → `
   defect kept as `main` has it, which a test would only have to be removed with (F4's builder
   half is held: a uid named twice is announced twice); F4b is one measured order of an authoring
   mistake; E5, F9 and F10 are by reading. A12 had none in #1850, for F4's reason; its tests came
-  with its ruling (PR_NUMBER): the builder over nine rows at either edge in two zones, the door
+  with its ruling (#1851): the builder over nine rows at either edge in two zones, the door
   over a file of each type and over a sync of four files, the door cases red on `main` in a
   detached worktree (a SYSTEM failure from `ingest_file`, `OverflowError` out of
   `ingest_directory`).
 
 #### Stage 8c's open question
 
-- **A12, a day at the calendar's edge: answered** (§ Rulings, 2026-12-18; PR_NUMBER).
+- **A12, a day at the calendar's edge: answered** (§ Rulings, 2026-12-18; #1851).
   `completion_moment`, `day_of` and `as_utc` overflow on a day or moment at either end of the
   calendar. In #1850, as on `main`, one such file ended the directory door's post-write pass for
   the whole sync: the nodes were stored, the remaining batches' events and stamp clears were
