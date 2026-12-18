@@ -622,8 +622,8 @@ timeout_func_only = true
 # Warning filters — silence third-party deprecation noise; escalate a first-party defect
 filterwarnings = [
     # Third-party callers of asyncio.iscoroutinefunction (removed in Python 3.16):
-    # the 5.x neo4j driver (six call sites — the 5 line's Python-3.16
-    # deadline, ADR-067 §3) and fastcore. Module-scoped on purpose: a first-party
+    # the 5.x neo4j driver (the 5 line's Python-3.16 deadline, ADR-067 §3)
+    # and fastcore. Module-scoped on purpose: a first-party
     # call would still surface. Unfiltered, the driver alone emits >100k lines per
     # run and buries every other warning.
     "ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning:neo4j",

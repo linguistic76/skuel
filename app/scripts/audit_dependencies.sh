@@ -43,7 +43,7 @@ if ! command -v osv-scanner >/dev/null; then
   echo "audit: osv-scanner not found on PATH (CI installs it via .github/actions/install-osv-scanner)." >&2
   echo "audit: local install (Linux x86_64, pin + checksum live in that action):" >&2
   echo "  curl -sSfL -o ~/.local/bin/osv-scanner \\" >&2
-  echo "    https://github.com/google/osv-scanner/releases/download/v2.5.0/osv-scanner_linux_amd64 && \\" >&2
+  echo "    https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 && \\" >&2
   echo "    chmod +x ~/.local/bin/osv-scanner" >&2
   exit 3
 fi

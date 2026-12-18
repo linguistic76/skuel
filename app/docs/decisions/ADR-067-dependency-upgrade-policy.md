@@ -155,12 +155,13 @@ either is a migration, not the next major's ordinary PR:
   server runs the calendar line (see § 3a) while a 5.x driver is kept forward-compatible with
   2026.x servers by the Bolt protocol. Verified where it runs: the integration suite runs the locked
   driver against the pinned image, and daily use runs it against the live graph; each negotiates
-  Bolt 5.7 (`./dev neo4j-identity` prints it). **Inside 5 the driver moves with the lock** (ruled
+  Bolt 5.8 with driver 5.28.8 (read 2026-12-18; 5.26.0 negotiated 5.7; `./dev neo4j-identity`
+  prints it). **Inside 5 the driver moves with the lock** (ruled
   2026-12-18). Until then it was `==5.26.0` with Renovate switched off for it, so nothing proposed a
   release in two years (5.26.0 is from 2024-11-01). The integration tier is the test of a move. The
   floor rises only if SKUEL comes to need something a later 5.x fixed. Moving to the 6.x driver is a
   deliberate migration with its own ADR. **Horizon:** the 5.x driver calls
-  `asyncio.iscoroutinefunction` (six call sites in 5.26), which Python 3.16 removes — the 5 line
+  `asyncio.iscoroutinefunction` (eight call sites in 5.28.8), which Python 3.16 removes — the 5 line
   cannot outlive the interpreter's move to 3.16 (the `filterwarnings` entry in `pyproject.toml`
   silences that deprecation in the test run and points back here).
 - **`deepgram-sdk>=4.8.1,<5.0.0`** — 5.x+ is a breaking SDK rewrite. 4.8.1 (2025-08-02) is the last
@@ -185,10 +186,10 @@ label and the plan names the engine that ran.
 
 | Server | Who starts and upgrades it | What it reports, by which read | Edition | Default Cypher language |
 |---|---|---|---|---|
-| **The live graph** (AuraDB Free) | Neo4j: Aura runs it and upgrades it on its own schedule; no pin of ours applies | Read 2026-12-05: `dbms.components()` kernel `5.27-aura` (a label), Cypher `5`, `25`; the root of `EXPLAIN`: planner and runtime `2026.11.0` — one monthly ahead of the newest published image; server agent `Neo4j/5.27-aura`, Bolt 5.7 | enterprise | `CYPHER 25` (`SHOW DATABASES`, read 2026-12-05) |
+| **The live graph** (AuraDB Free) | Neo4j: Aura runs it and upgrades it on its own schedule; no pin of ours applies | Read 2026-12-05: `dbms.components()` kernel `5.27-aura` (a label), Cypher `5`, `25`; the root of `EXPLAIN`: planner and runtime `2026.11.0` — one monthly ahead of the newest published image; server agent `Neo4j/5.27-aura`, Bolt 5.7 with driver 5.26.0 (Bolt 5.8 with 5.28.8, read 2026-12-18; the other reads were the same that day) | enterprise | `CYPHER 25` (`SHOW DATABASES`, read 2026-12-05) |
 | **The integration containers** | The test session starts each (the shared container, a module's scratch one, the app fixture's, the APOC lockdown's) from the pin; bumping the pin upgrades them | Kernel, planner and runtime all the pin's version — `test_apoc_canary`'s version canary and `tests/integration/test_neo4j_server_identity.py` assert it | community | `CYPHER 25` (the image's default; the containers set none) |
 | **The local sandbox** (`skuel-neo4j`) | A developer, by hand (`./dev up-neo4j`); stopped and opt-in. It starts the pin, and its store migrates forward on the first start of a newer one, with no way back | The pin's version, by the same reads | community | `CYPHER 5` for the databases it creates (compose sets `NEO4J_db_query_default__language`) |
-| **The driver** (`neo4j>=5.26.0,<6`; `uv.lock` holds the release) | `pyproject.toml` holds it below 6; inside 5 it moves with the lock (§ 3, § 4) | `neo4j.__version__`; the Bolt version each server negotiates — 5.7, the driver's highest | — | — (a statement runs in its database's default unless it opens with `CYPHER 5` or `CYPHER 25`) |
+| **The driver** (`neo4j>=5.26.0,<6`; `uv.lock` holds the release) | `pyproject.toml` holds it below 6; inside 5 it moves with the lock (§ 3, § 4) | `neo4j.__version__`; the Bolt version each server negotiates — 5.8 with driver 5.28.8, on the live graph and on the pinned image | — | — (a statement runs in its database's default unless it opens with `CYPHER 5` or `CYPHER 25`) |
 
 - **Track the latest monthly, don't soak.** Neo4j hotfixes each monthly release **only until the next
   monthly ships** — e.g. `2026.04.0` stopped receiving fixes the moment `2026.05` released. So on this
@@ -278,8 +279,10 @@ month; the rest rides on it (ruled 2026-12-18). In that session, in this order:
                              pyproject.toml needs editing.
 3. At most one waiting major tick it on the Dependency Dashboard (issue #947). Its PR lifts the
                              ceiling and carries the work the major needs.
-4. Exemptions                remove any `exclude-newer-package` line whose release is now a week
-                             old, then `uv lock` (§ 5b)
+4. Exemptions                remove any `exclude-newer-package` line (pyproject.toml) whose release
+                             is now a week old, then `uv lock`; remove any
+                             `min-release-age-exclude[]` line (.npmrc) the same way, then
+                             `npm install` (§ 5b)
 ```
 
 `./dev deps` shows the state before and after: each direct package, what is locked, and the newest
@@ -295,17 +298,20 @@ one real call in FULL tier before its PR merges. That is why majors come one at 
 1. ./dev deps                 # what is behind
 2. uv lock --upgrade          # the newest each range allows, at least a week old
 3. uv sync
-4. uv run python -c "import asyncio; from scripts.dev.bootstrap import bootstrap_skuel; asyncio.run(bootstrap_skuel())"
+4. TZ=UTC uv run python -c "import asyncio; from scripts.dev.bootstrap import bootstrap_skuel; asyncio.run(bootstrap_skuel())"
                               # boot smoke test — COMPOSES the app (services + every @rt handler);
-                              # `import main` alone registers nothing (main() is __main__-guarded)
+                              # `import main` alone registers nothing (main() is __main__-guarded).
+                              # TZ=UTC: the driver refuses a process whose clock is not pinned
+                              # (ADR-089), and a bare `python -c` pins nothing
 5. ./dev quality
 6. ./dev test-integration     # LOCAL Docker Neo4j — the suite CI's integration_tests job runs
 ```
 
 CI runs the unit and integration tiers on any lockfile change (the `py` path filter carries
 `uv.lock`), so a Renovate PR is tested there; steps 4 to 6 are for a pass made on the laptop. The
-JS half is § 6d, and until Renovate can rebuild `package-lock.json` again it is done by hand (see
-[the ledger](../roadmap/dependency-catch-up.md)).
+JS half is § 6d. Renovate's lock PR carries it only when its `renovate/artifacts` check passed:
+from 2026-09-15 it failed on every run (§ 6f), and a lock PR with that check red moved `uv.lock`
+alone, so the JS half is then done by hand.
 
 ### 5. Automation: Renovate is LIVE — it opens update PRs; scheduled audits cover vulnerabilities
 
@@ -376,18 +382,22 @@ not state them; [the ledger](../roadmap/dependency-catch-up.md) has the full rec
 - `replace` on a `pep621` range writes a new floor and a new ceiling of the same width
   (`>=0.28.1,<0.29` becomes `>=0.29,<0.30`).
 - The named rule holds a new middle number of `python-fasthtml` and `httpx` behind a tick.
-- The lock PR is not rebuilt when `main` moves, even when `main`'s ranges changed under it. It is
-  rebuilt on its schedule or by its rebase box.
+- A branch is not always left alone when `main` moves. After #1854 the lock PR was left, even
+  though `main`'s ranges had changed under it, and after #1857 every branch was. After #1858 the
+  lock PR and both JS PRs were rebuilt within two minutes, with no box ticked and no conflict;
+  the one PR that holds no `package-lock.json` change was left. The reason is in Mend's log and
+  was not read. Until it is: expect a Renovate PR's head to move when `main` does, and run its
+  review on the head that is about to merge.
 - The uv Renovate runs accepts the duration in `exclude-newer`: its rebuilt lock held nothing
   younger than a week and crossed no ceiling.
 - **Approval is asked only before a branch is created.** An update whose branch already exists is
   opened as a PR again, however often the PR is closed (#1599, #1853, #1856). Close a Renovate PR
   with its branch (`gh pr close <n> --delete-branch`).
 
-### 5b. The waiting period: a release is a week old before it enters the Python lock
+### 5b. The waiting period: a release is a week old before it enters either lock
 
 Ruled 2026-12-18. A provider SDK ships every few days, and a release taken on its first day is the
-one most likely to be bad or tampered with. Two settings, one week:
+one most likely to be bad or tampered with. Three settings, one week:
 
 - **uv:** `exclude-newer = "7 days"` under `[tool.uv]` in `pyproject.toml`. Whenever uv rewrites the
   lock it takes only files that have been on the index for a week.
@@ -396,13 +406,12 @@ one most likely to be bad or tampered with. Two settings, one week:
   requests where uv would not be able to lock the dependencies". It is not set globally: Renovate
   reads no release date from `ghcr.io`, and by default a release with no date is never stable, which
   would hold the uv image for good.
-- **What is not held yet: the JS lock at resolution.** `minimumReleaseAge` holds the releases
-  Renovate proposes by name. It does not hold what npm picks when `package-lock.json` is rebuilt
-  (Renovate's lock maintenance "delegates to the package manager", and a hand-run `npm update` is
-  npm alone), so an indirect JS package can enter that lock on its first day. The uv half has no
-  such gap, because uv applies the window itself. npm's own setting for this is not set here; it
-  is measured and decided with the routine pass
-  ([the ledger](../roadmap/dependency-catch-up.md)).
+- **npm:** `min-release-age=7` in `app/.npmrc`. npm's description: "npm will build the npm tree
+  such that only versions that were available more than the given number of days ago will be
+  installed." Renovate's `minimumReleaseAge` holds only the releases it proposes by name; what npm
+  picks when `package-lock.json` is rebuilt (Renovate's lock maintenance "delegates to the package
+  manager", and a hand-run `npm update` is npm alone) is held by npm itself, as uv holds the
+  Python lock.
 
 Measured on uv 0.14.0, 2026-12-18, before it went in:
 
@@ -418,7 +427,22 @@ Measured on uv 0.14.0, 2026-12-18, before it went in:
    old. Do not lift the window on the command line to see further: `uv tree` locks before it prints,
    and `--exclude-newer` on it rewrote `uv.lock`.
 
-**Letting a security fix through.** Add one line under `[tool.uv]`, upgrade the package, and take
+Measured on npm 11.21.3, 2026-12-18, before it went in:
+
+1. **It moved nothing by being set.** `npm install --package-lock-only` with the window on left
+   `package-lock.json` byte for byte as it was.
+2. **`npm ci` is not affected**, also when the lock holds a release younger than the window (that
+   day's lock held vite 8.4.4, three days old).
+3. **It holds what it should.** `npm update` took nothing younger than a week: the youngest of the
+   80 releases it brought in was eight days old, and `frappe-gantt` stayed at 1.2.2 because 1.3.0
+   and 1.4.1 were six days and one day old.
+4. **Unlike `uv lock`, `npm update` moves a young release that is already locked back.** With
+   the window on and no exemption it took vite from 8.4.4 to 8.4.2, undoing a security fix three
+   days old (#1844). uv leaves such a release where it is (measurement 2 above).
+5. **npm 12, which Renovate runs, writes the same lock**: `npm update` byte for byte, and a
+   rebuild from no lock the same 157 (name, version) pairs.
+
+**Letting a security fix through, Python.** Add one line under `[tool.uv]`, upgrade the package, and take
 the line out later:
 
 ```
@@ -432,6 +456,21 @@ uv lock --upgrade-package openai
   the daily audit.
 - Remove the line once the release is a week old (the monthly session's step 4), and run `uv lock`.
   Measured: removed after the week, the package stays; removed sooner, `uv lock` moves it back.
+
+**Letting a security fix through, JS.** Add `min-release-age-exclude[]=<name>` lines to `app/.npmrc`
+(npm: "Packages whose names match `min-release-age-exclude` are exempt from this filter"; a name or
+a glob), with a comment saying which fix and when the lines can go:
+
+```
+min-release-age-exclude[]=vite                 # in app/.npmrc, then:
+npm update vite
+```
+
+- **Exempt what the fix requires as well.** A fix can require releases as young as itself, and npm
+  then stops: exempting `vite` alone gave "No matching version found for postcss@^8.5.35 with a
+  date before …". The message names the next package to exempt.
+- **The lines stay until the release is a week old** (measurement 4: without them the next
+  `npm update` moves the fix back), then come out in the monthly session's step 4.
 
 ### 6. JavaScript / Node dependencies
 
@@ -499,6 +538,20 @@ npm run test:js                    # vitest's jsdom environment now exercises th
 ./dev quality                      # full gate
 ```
 
+**The routine pass by hand** (when Renovate's lock PR did not carry the JS half, § 4) is `npm update`
+before that recipe, inside the waiting period `app/.npmrc` sets (§ 5b). Three files follow the lock
+and no local check rebuilds them:
+
+```
+npm update                         # the newest each range allows, at least a week old
+npm ci
+npm run vendor:copy                # static/vendor/chart.js follows the lock (tests/js/vendored-chartjs.test.js);
+                                   # it also writes static/vendor/frappe-gantt/, which is not tracked: delete it
+npm run css:prod                   # static/css/output.css follows tailwindcss; CI's CSS Freshness job
+                                   # compares it, ./dev quality does not
+                                   # then bump CACHE_VERSION in static/service-worker.js if either file changed
+```
+
 **6e. The accept mechanism, and the all-severities policy (closed 2026-08-07).** Historically this
 section recorded a gap: `npm audit` had no per-advisory accept mechanism, so an advisory with no
 upstream fix would have hard-blocked `./dev quality` with no documented way to proceed — the reason
@@ -521,6 +574,37 @@ a real cost, the JSON output carries per-finding severity + CVSS, so a post-filt
 *informed* change — the reverse order (filter first, learn never) was rejected deliberately.
 Measured at the ruling: the JS surface had zero findings at any severity, so the unification cost
 nothing on day one.
+
+**6f. `allow-remote=all` in `app/.npmrc`: npm 12 cannot otherwise rebuild this lock (2026-12-18).**
+From 2026-09-15 every Renovate attempt to rebuild `package-lock.json` ended in
+`EALLOWREMOTE … Refusing to fetch "https://registry.npmjs.org/@tailwindcss/oxide-wasm32-wasi/-/…tgz"`.
+Read from npm's source and reproduced on the laptop with npm 12.2.3:
+
+- **npm 12 changed a default.** Its documentation for `allow-remote`: "Limits the ability for npm
+  to fetch dependencies from urls", and "As of npm 12 the default is `none`". In npm 11, which
+  Node 24 ships and CI and the laptop run, it is `all`. The same documentation says tarballs on the
+  configured registry's host "are still installed normally".
+- **npm's lock builder does not keep that promise for a package that bundles its dependencies.**
+  To read what such a package bundles it extracts the tarball by its URL, and the check counts
+  that as a URL dependency. The installer exempts a registry tarball at the same step; the lock
+  builder does not (npm/cli issue #9800, open, reproduced there on 12.2.3 with this same Tailwind
+  package). `@tailwindcss/oxide-wasm32-wasi` bundles six.
+- **So it fails only when npm 12 has to resolve that package afresh:** a rebuild from no lock
+  (Renovate's lock maintenance) and any update that moves Tailwind. `npm ci` passes, and so did
+  Renovate's `vitest` and `jsdom` PRs, which resolve nothing that bundles.
+- **The line cures it, measured:** with `allow-remote=all` in the project's `.npmrc`, npm 12.2.3
+  rebuilt the lock from nothing. `root` does not (the fetch is not the root's). Under npm 11 the
+  line states the default, so nothing changes where SKUEL installs.
+- **What it gives up:** under npm 12 a dependency anywhere in the tree may again name a tarball
+  URL, as it may under npm 11 today. One would show in a lock diff as a `resolved` outside
+  `registry.npmjs.org`. npm's documentation names this file as the place: "Opt in explicitly per
+  project (in `.npmrc`)".
+- **Not stated by Renovate's documentation:** which npm it runs, and that it reads a committed
+  `.npmrc` when its own `npmrc` option is unset (it says only that setting that option overrides
+  the repository's file). Whether Mend's run takes the line is read from the `renovate/artifacts`
+  check of the next lock PR ([the ledger](../roadmap/dependency-catch-up.md)).
+- **Remove the line** when npm's lock builder exempts registry tarballs (#9800 closed in the npm
+  Renovate runs).
 
 ---
 

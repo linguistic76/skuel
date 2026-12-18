@@ -61,7 +61,7 @@ jobs:
           check-latest: true
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.0.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           # One uv for every job and both Dockerfiles (ADR-067 § 2); Renovate moves them together.
           version: "0.14.0"
