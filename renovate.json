@@ -69,13 +69,13 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "The Python line (3.14 to 3.15) is a hand-written PR over every place ADR-067 § 2 lists; a Renovate PR moves three of them and tests nothing on the new line (#1599, reopened as #1853 the minute it was closed). It waits for a tick; patch releases are unaffected.",
+      "description": "The Python line (3.14 to 3.15) is a hand-written PR over every place ADR-067 § 2 lists; a Renovate PR moves three of them and leaves .python-version, so its CI tests nothing on the new line. It waits for a tick; patch releases are unaffected.",
       "matchPackageNames": ["python"],
       "matchUpdateTypes": ["major", "minor"],
       "dependencyDashboardApproval": true
     },
     {
-      "description": "The waiting period (ADR-067 § 5a): a release is proposed once it is a week old. Its uv half is `exclude-newer` in app/pyproject.toml, which holds the lock-maintenance PR to the same week. Scoped to the two registries whose lockfiles this guards; ghcr.io publishes no release timestamp, so a global setting would hold the uv image forever.",
+      "description": "The waiting period (ADR-067 § 5b): a release is proposed once it is a week old. Its uv half is `exclude-newer` in app/pyproject.toml, which holds the Python lock-maintenance PR to the same week; npm has no such setting here, so what npm resolves when package-lock.json is rebuilt is not held. Scoped to the two registries whose lockfiles this guards; ghcr.io publishes no release timestamp, so a global setting would hold the uv image forever.",
       "matchDatasources": ["pypi", "npm"],
       "minimumReleaseAge": "7 days"
     },

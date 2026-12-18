@@ -148,6 +148,12 @@ jobs:
               # Coverage is asserted by the guard itself, not maintained here.
               - '.github/workflows/**'
               - '.github/actions/**'
+              # The uv version guard (tests/unit/test_uv_version_pin.py) reads
+              # every setup-uv step (matched above) and the uv image tag in both
+              # Dockerfiles. A PR that moves only an image's tag must run it.
+              # The guard asserts these two lines are here.
+              - 'app/Dockerfile'
+              - 'app/Dockerfile.production'
               # All of scripts/, not just its *.sh (which the pinning guard
               # above needs — this is a superset): ShellCheck (lint job)
               # discovers shell scripts by shebang as well as suffix (see

@@ -108,7 +108,7 @@ case "$1" in
     echo ""
     uv tree --outdated --depth 1
     echo ""
-    echo -e "${YELLOW}How to read it (ADR-067 §§ 1, 3, 5a):${NC}"
+    echo -e "${YELLOW}How to read it (ADR-067 §§ 1, 3, 5b):${NC}"
     echo "  latest             the newest release at least a week old (the waiting period),"
     echo "                     whatever pyproject.toml's range allows"
     echo "  a new major        waits for its own PR: the range in pyproject.toml ends below it"

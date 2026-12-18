@@ -368,7 +368,7 @@ ledger records what was seen): what `replace` writes for a `pep621` range such a
 major is approved; that `0.14 → 0.15` is classed `minor`; whether the lock PR is rebuilt outside its
 schedule; and whether the uv Renovate runs accepts a duration in `exclude-newer`.
 
-### 5b. The waiting period: a release is a week old before it enters the lock
+### 5b. The waiting period: a release is a week old before it enters the Python lock
 
 Ruled 2026-12-18. A provider SDK ships every few days, and a release taken on its first day is the
 one most likely to be bad or tampered with. Two settings, one week:
@@ -380,6 +380,13 @@ one most likely to be bad or tampered with. Two settings, one week:
   requests where uv would not be able to lock the dependencies". It is not set globally: Renovate
   reads no release date from `ghcr.io`, and by default a release with no date is never stable, which
   would hold the uv image for good.
+- **What is not held yet: the JS lock at resolution.** `minimumReleaseAge` holds the releases
+  Renovate proposes by name. It does not hold what npm picks when `package-lock.json` is rebuilt
+  (Renovate's lock maintenance "delegates to the package manager", and a hand-run `npm update` is
+  npm alone), so an indirect JS package can enter that lock on its first day. The uv half has no
+  such gap, because uv applies the window itself. npm's own setting for this is not set here; it
+  is measured and decided with the routine pass
+  ([the ledger](../roadmap/dependency-catch-up.md)).
 
 Measured on uv 0.14.0, 2026-12-18, before it went in:
 

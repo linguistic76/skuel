@@ -45,7 +45,7 @@ Build system is hatchling (`[build-system]` section).
 | `uv add --dev <package>` | Add a dev dependency |
 | `uv remove <package>` | Remove a dependency |
 | `uv lock` | Regenerate lock file without installing |
-| `uv lock --upgrade` | Move every package to the newest release its range allows that is at least a week old (ADR-067 § 5a) |
+| `uv lock --upgrade` | Move every package to the newest release its range allows that is at least a week old (ADR-067 § 5b) |
 | `uv lock --upgrade-package <name>` | The same, for one package |
 | `uv pip list` | List installed packages |
 | `uv self update` | Move the laptop's uv to the newest release (CI and the images run the version they name — see CI Integration) |

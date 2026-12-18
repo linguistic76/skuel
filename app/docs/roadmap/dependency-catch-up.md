@@ -61,9 +61,13 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 - **The Neo4j server bump has a date.** `2026.11.0` was published about 2026-12-10. The pin check's
   14-day grace ends about 2026-12-25, and `./dev quality` fails after it. If row 2 will not be merged
   by then, row 3 goes first.
-- **The waiting period covers the JS lock only through Renovate** (`minimumReleaseAge` for `npm`). A
-  hand-run `npm update` has no window. Row 2 decides whether npm needs its own setting, from npm's
-  documentation.
+- **The waiting period does not yet hold the JS lock at resolution.** Renovate's
+  `minimumReleaseAge` holds the releases it proposes by name. What npm picks when
+  `package-lock.json` is rebuilt (Renovate's lock maintenance, a hand-run `npm update`) has no
+  window, so an indirect JS package can enter that lock on its first day. The installed npm
+  (11.21.3) knows a `min-release-age` setting; it is not set. Row 2 measures it before setting it,
+  as row 1 did for uv: whether it moves or refuses anything in today's lock, whether `npm ci` is
+  affected, and how a security fix is let through.
 - **The open Renovate PRs** are left for the rows above to supersede: #1141 (row 2), #1309 (row 2),
   #1236 and #1785 (row 8). #1853 is Renovate's re-creation of #1599 and is closed once row 1's
   approval rule is live, so that it stays closed.

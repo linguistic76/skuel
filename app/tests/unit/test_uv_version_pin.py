@@ -55,6 +55,23 @@ def _dockerfile_versions() -> dict[str, object]:
     return versions
 
 
+def test_ci_runs_this_guard_when_a_dockerfile_changes() -> None:
+    """The unit job runs on the `py` path filter; the Dockerfiles are not Python."""
+    ci = yaml.safe_load((GITHUB_DIR / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    filters = [
+        yaml.safe_load(step["with"]["filters"])
+        for job in ci["jobs"].values()
+        for step in job.get("steps", [])
+        if str(step.get("uses", "")).startswith("dorny/paths-filter@")
+    ]
+    assert len(filters) == 1
+    missing = {str(path.relative_to(REPO_ROOT)) for path in DOCKERFILES} - set(filters[0]["py"])
+    assert not missing, (
+        f"ci.yml's `py` filter does not list {sorted(missing)}: a PR that changes only "
+        "that file's uv tag would skip the unit job, and this guard with it."
+    )
+
+
 def test_the_scan_finds_the_places() -> None:
     """A wrong path would make the agreement below hold over nothing."""
     assert len(_workflow_versions()) >= 12
