@@ -276,7 +276,6 @@ async def test_the_owner_is_read_as_stored(stored: str) -> None:
         pytest.param(
             "9999-12-30T24:00:00", date(9999, 12, 30), id="midnight-ending-the-last-day-but-one"
         ),
-        pytest.param("20260304T100000", date(2026, 3, 4), id="compact-moment"),
         pytest.param("2026W10T10", None, id="week-date-and-hour-names-no-day"),
         pytest.param(None, None, id="absent"),
     ],

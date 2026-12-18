@@ -952,7 +952,9 @@ class UnifiedIngestionService:
         A read failure loses the announcement rather than the ingest: the
         entities and their edges have landed, and there is nothing left to retry
         against (the next ingest reads them as already completed). It is logged
-        at ERROR for that reason.
+        at ERROR for that reason. So is an entity whose completion day or moment
+        lies at the calendar's edge: that one event is not published, and the
+        batch's others are.
 
         Backend: IngestionWriteBackend.read_post_write_rows.
         """
@@ -962,7 +964,15 @@ class UnifiedIngestionService:
         rows = await self._read_post_write_rows(
             entity_type, row_class, completed_uids, "completion"
         )
-        for event in build_completion_events(completed_uids, rows):
+        events, beyond_the_calendar = build_completion_events(completed_uids, rows)
+        if beyond_the_calendar:
+            self.logger.error(
+                f"{len(beyond_the_calendar)} {entity_type.value} entit(ies) hold a completion "
+                "day or moment at the calendar's edge, which no event can carry "
+                f"({', '.join(beyond_the_calendar)}); those completion events are not "
+                "published and nothing retries them."
+            )
+        for event in events:
             await publish_event(self.event_bus, event, self.logger)
 
     async def _read_post_write_rows[R: PostWriteRow](
