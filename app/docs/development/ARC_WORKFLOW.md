@@ -85,8 +85,8 @@ a design question for Mike, or one where a page has to be opened and looked at w
    differs from the ledger, and correct the ledger in this PR.
 4. **Tests first where behaviour changes**, proved red on old source. A control is made to fail
    once on purpose.
-5. **The gates:** `./dev quality`, the unit tier (on a docs-only PR too: CI skips its test jobs
-   there), and the integration tier by the arc's rule (the files the change touches, or the whole
+5. **The gates:** `./dev quality`, the unit tier (whatever CI will run: its test jobs are filtered
+   by path, and unit tests read docs), and the integration tier by the arc's rule (the files the change touches, or the whole
    tier alone on the laptop when versions move). Never the unit and integration tiers together on
    the laptop.
 6. **The review and the merge**, by [PR_WORKFLOW.md](PR_WORKFLOW.md): the Codex review by script
@@ -157,11 +157,11 @@ the arc ends.
    branch name.
 4. **When it returns, apply the stop rules first.**
 5. **Verify.** The PR's state, head and checks; the review names that head; CI Gate is green.
-   Read CI's job list against what the row changed, because CI runs a test job only for the paths
-   that feed it and CI Gate accepts a job skipped that way: a row that changes Python or a
-   lockfile must show Unit Tests and Integration Tests as run; a docs-only row shows both
-   skipped, and then you run the unit tier yourself (docs are read by tests); a Cypher-only row
-   skips the unit job. A test job skipped on a row that should have fed it is a finding. Read the
+   Read CI's job list against the row's files. CI runs each test job only for the paths its
+   filter names (the `changes` job in `.github/workflows/ci.yml` is the authority; this page does
+   not restate it), and CI Gate accepts a job skipped that way. A job skipped that the filter
+   says should have run is a finding. A job the filter rightly skipped is not, and then you run
+   that tier yourself wherever the change could still reach it (unit tests read docs). Read the
    diff. Check each claim the PR adds against the code. Re-run the builder's proving commands. Run
    whatever the arc reserves to the orchestrator (the whole integration tier, when the arc says
    so). Confirm the ledger's Status cell names the PR and the tree is clean.
