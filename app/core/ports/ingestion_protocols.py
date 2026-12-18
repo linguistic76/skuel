@@ -27,8 +27,11 @@ if TYPE_CHECKING:
         AuthoredEdge,
         IngestionHistoryEntry,
         IngestionResult,
+        PostWriteRow,
+        PostWriteRows,
         RelationshipConfig,
     )
+    from core.models.enums.entity_enums import EntityType
     from core.models.enums.neo_labels import NeoLabel
     from core.models.relationship_names import RelationshipName
     from core.ports.query_types import EntityContentRow
@@ -230,19 +233,20 @@ class IngestionWriteOperations(Protocol):
         """
         ...
 
-    async def read_entity_fields(
-        self, uids: list[str], fields: list[str]
-    ) -> dict[str, dict[str, Any]]:
-        """Read ``fields`` off each named entity; return them keyed by uid.
+    async def read_post_write_rows[R: PostWriteRow](
+        self, entity_type: EntityType, row_class: type[R], uids: list[str]
+    ) -> Result[PostWriteRows[R]]:
+        """Read each named entity as ``row_class``: the fields one of the door's events reads.
 
-        The post-write read the ingest door's completion events are built from
-        (ADR-087): the upsert MERGES properties, so a file that declares only
-        ``status`` still leaves the stored due date and elapsed duration on the
-        node, and an event built from the file fragment would report neither.
-        ``fields`` comes from ``EVENT_SOURCE_FIELDS`` in
-        ``core.services.ingestion.status_transitions`` — enum-keyed and trusted,
-        never user input. A uid with no node yields no entry, which is how the
-        caller tells "gone" from "has no values".
+        The post-write read the ingest door's completion and reopen events are built
+        from (ADR-087): the upsert MERGES properties, so a file that declares only
+        ``status`` still leaves the stored due date and elapsed duration on the node,
+        and an event built from the file fragment would report neither. ``row_class``
+        is one of the post-write rows in ``core.ingestion.ingestion_types``; each of
+        its fields is read as ``entity_type``'s model declares it. An entity whose
+        node holds a value one of those fields refuses, or no ``user_uid``, has no row
+        and is named in ``unread_uids``; the others are read. A uid with no node is in
+        neither, which is how the caller tells "gone" from "unread".
         """
         ...
 

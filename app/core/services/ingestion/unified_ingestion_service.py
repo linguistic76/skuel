@@ -55,6 +55,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
+    from core.ingestion.ingestion_types import PostWriteRow
     from core.ports.ingestion_protocols import (
         BulkUpsertOperations,
         IngestionBackendOperations,
@@ -112,8 +113,8 @@ from .preparer import (
     prepare_entity_data,
 )
 from .status_transitions import (
-    EVENT_SOURCE_FIELDS,
-    REOPEN_EVENT_SOURCE_FIELDS,
+    COMPLETION_ROWS,
+    REOPEN_ROWS,
     build_completion_events,
     build_reopen_events,
     classify_ingest_status_transitions,
@@ -918,7 +919,7 @@ class UnifiedIngestionService:
         """Announce entities this ingest moved OUT of completed, as the graph now holds them.
 
         The mirror of :meth:`_publish_completions`, for the domains with a reopen
-        event (``REOPEN_EVENT_SOURCE_FIELDS`` — Task, Goal). Both events' subscriber is
+        event (``REOPEN_ROWS`` — Task, Goal). Both events' subscriber is
         context invalidation: the vault door publishes no ``TaskUpdated`` or
         ``GoalUpdated``, so without this a cached context would keep an entity reopened
         in Obsidian as completed. A reopened goal's progress subscriber gives it the
@@ -926,23 +927,13 @@ class UnifiedIngestionService:
         ``GoalContributionsChanged``, published by ``_apply_primitive_parity``. A read
         failure loses the announcement, logged at ERROR, as a completion's does.
 
-        Backend: IngestionWriteBackend.read_entity_fields.
+        Backend: IngestionWriteBackend.read_post_write_rows.
         """
-        fields = REOPEN_EVENT_SOURCE_FIELDS.get(entity_type)
-        if not fields:
+        row_class = REOPEN_ROWS.get(entity_type)
+        if row_class is None:
             return
-        try:
-            persisted = await self._write_backend.read_entity_fields(
-                list(reopened_uids), list(fields)
-            )
-        except NEO4J_EXCEPTIONS as e:
-            self.logger.error(
-                f"Failed to read back {len(reopened_uids)} reopened {entity_type.value} "
-                f"entit(ies); their reopen events are not published and nothing retries "
-                f"them: {e}"
-            )
-            return
-        for event in build_reopen_events(entity_type, reopened_uids, persisted):
+        rows = await self._read_post_write_rows(entity_type, row_class, reopened_uids, "reopen")
+        for event in build_reopen_events(reopened_uids, rows):
             await publish_event(self.event_bus, event, self.logger)
 
     async def _publish_completions(
@@ -956,31 +947,51 @@ class UnifiedIngestionService:
         duration standing on the node — building the event from the payload
         alone would report a task as neither overdue nor timed while the
         persisted task carries both. So the fields each domain's event reads are
-        fetched back after the write.
+        fetched back after the write, as that event's row (``COMPLETION_ROWS``).
 
         A read failure loses the announcement rather than the ingest: the
         entities and their edges have landed, and there is nothing left to retry
         against (the next ingest reads them as already completed). It is logged
         at ERROR for that reason.
 
-        Backend: IngestionWriteBackend.read_entity_fields.
+        Backend: IngestionWriteBackend.read_post_write_rows.
         """
-        fields = EVENT_SOURCE_FIELDS.get(entity_type)
-        if not fields:
+        row_class = COMPLETION_ROWS.get(entity_type)
+        if row_class is None:
             return
-        try:
-            persisted = await self._write_backend.read_entity_fields(
-                list(completed_uids), list(fields)
-            )
-        except NEO4J_EXCEPTIONS as e:
-            self.logger.error(
-                f"Failed to read back {len(completed_uids)} completed {entity_type.value} "
-                f"entit(ies); their completion events are not published and nothing retries "
-                f"them: {e}"
-            )
-            return
-        for event in build_completion_events(entity_type, completed_uids, persisted):
+        rows = await self._read_post_write_rows(
+            entity_type, row_class, completed_uids, "completion"
+        )
+        for event in build_completion_events(completed_uids, rows):
             await publish_event(self.event_bus, event, self.logger)
+
+    async def _read_post_write_rows[R: PostWriteRow](
+        self, entity_type: EntityType, row_class: type[R], uids: tuple[str, ...], event_kind: str
+    ) -> Mapping[str, R]:
+        """The rows the ``event_kind`` events of ``uids`` are built from; what is lost is logged.
+
+        A failed read answers no rows: none of the batch's events is published. An
+        entity the read could not build a row for (its node holds a value the event
+        reads and cannot take) is left out and the others are answered: that one
+        event is not published. Nothing retries either, so both are logged at ERROR.
+        """
+        read = await self._write_backend.read_post_write_rows(entity_type, row_class, list(uids))
+        if read.is_error:
+            self.logger.error(
+                f"Failed to read back {len(uids)} {entity_type.value} entit(ies); their "
+                f"{event_kind} events are not published and nothing retries them: "
+                f"{read.expect_error().message}"
+            )
+            return {}
+        if read.value.unread_uids:
+            self.logger.error(
+                f"{len(read.value.unread_uids)} {entity_type.value} entit(ies) hold a stored "
+                f"value their {event_kind} event cannot be built from "
+                f"({', '.join(read.value.unread_uids)}); those events are not published and "
+                "nothing retries them. Each value is named in an 'Unreadable stored value' "
+                "line above; ./dev stored-value-census lists them."
+            )
+        return read.value.rows
 
     # ========================================================================
     # MOC EDGE PASS — ``moc: true`` body links → ORGANIZES edges

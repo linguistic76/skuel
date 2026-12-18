@@ -10,6 +10,8 @@ The ingestion types that cross the hexagonal boundary (ADR-044), among them:
   per-operation statistics payload.
 - ``IngestionHistoryEntry`` — one recorded ingestion operation, built by the
   backend's history reads from the stored ``:IngestionHistory`` node.
+- the post-write rows (``TaskCompletionRow`` and its four siblings) — what each
+  completion or reopen event reads of an entity the vault door just wrote.
 
 They live in core so the ``core/ports`` protocol and its
 ``adapters/persistence/neo4j`` implementation can share the contract without the
@@ -19,10 +21,12 @@ lives below the boundary in ``adapters/persistence/neo4j/bulk_upsert_backend.py`
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal, NamedTuple, TypedDict
 
+from core.models.enums.entity_enums import EntityStatus
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
 
@@ -149,3 +153,98 @@ class IngestionHistoryEntry:
     source_path: str
     stats: dict[str, Any]  # IngestionStats/IncrementalStats as dict
     errors: list[dict[str, Any]]  # IngestionError dicts
+
+
+# ============================================================================
+# POST-WRITE ROWS — what the vault door's events read of a persisted entity
+# ============================================================================
+#
+# One row per event, holding only the fields that event reads, each named as its
+# model names it and read by the mapper's rule for that field
+# (``read_stored_fields``). A row and not the model, because the model's read
+# answers three things the events must not be built from:
+#
+# - a property the node does not hold reads as the field's default (a goal with
+#   no status as DRAFT, a missing ``created_at`` as now); a row holds ``None``;
+# - a moment field holding a calendar day (``completed_at: 2026-03-04``, stored
+#   as authored) reads as that day's midnight on the stored clock; a row holds
+#   the day, and the event widens it in the owner's zone (text of a day's length
+#   that names no day is no stamp: ``None``);
+# - a day field holding a moment's text reads as that moment's day; a row holds
+#   the day its first ten characters name (``…-03-01T24:00:00`` is March 1);
+# - a value another field's type refuses fails the whole node; a row reads only
+#   its own fields.
+#
+# ``user_uid`` is the one field every row requires: a node without one has no
+# row.
+
+
+@dataclass(frozen=True)
+class TaskCompletionRow:
+    """What ``TaskCompleted`` reads of a task the vault door completed."""
+
+    user_uid: UserUID
+    completion_date: date | None
+    due_date: date | None
+    actual_minutes: int | None
+
+
+@dataclass(frozen=True)
+class GoalAchievementRow:
+    """What ``GoalAchieved`` reads of a goal the vault door completed.
+
+    ``created_at`` is a ``date`` when the node holds a calendar day there.
+    """
+
+    user_uid: UserUID
+    achieved_date: date | None
+    created_at: datetime | date | None
+
+
+@dataclass(frozen=True)
+class EventCompletionRow:
+    """What ``CalendarEventCompleted`` reads of an event the vault door completed.
+
+    ``completed_at`` is a ``date`` when the node holds a calendar day there.
+    """
+
+    user_uid: UserUID
+    completed_at: datetime | date | None
+    event_date: date | None
+
+
+@dataclass(frozen=True)
+class TaskReopenRow:
+    """What ``TaskReopened`` reads of a task the vault door took out of completed."""
+
+    user_uid: UserUID
+
+
+@dataclass(frozen=True)
+class GoalReopenRow:
+    """What ``GoalReopened`` reads of a goal the vault door took out of completed.
+
+    ``status`` is ``None`` when the node holds none.
+    """
+
+    user_uid: UserUID
+    status: EntityStatus | None
+
+
+CompletionRow = TaskCompletionRow | GoalAchievementRow | EventCompletionRow
+ReopenRow = TaskReopenRow | GoalReopenRow
+PostWriteRow = CompletionRow | ReopenRow
+
+
+@dataclass(frozen=True)
+class PostWriteRows[R: PostWriteRow]:
+    """What a post-write read answers for the uids it was asked for.
+
+    ``rows`` holds each entity that was read, by uid. ``unread_uids`` names each
+    whose node holds a value one of the row's fields refuses, or no ``user_uid``:
+    it has no row, and the refusal was logged at ERROR where it was read. A uid in
+    neither names no node.
+    """
+
+    rows: Mapping[str, R]
+    unread_uids: tuple[str, ...] = ()

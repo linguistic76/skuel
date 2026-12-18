@@ -1,7 +1,8 @@
 """Every backend read that builds a model answers a refusal as a failed ``Result``.
 
 ``from_neo4j_node`` raises ``UnreadableStoredValueError`` on a stored value its field's
-type cannot read. A backend method that reaches it — directly, or through helpers in
+type cannot read, and so does ``read_stored_fields``, the mapper's read of a few named
+fields. A backend method that reaches either — directly, or through helpers in
 its own file that answer no ``Result`` themselves — must hand that refusal back as a
 failed ``Result``: decorated with ``safe_backend_operation`` or ``with_error_handling``,
 or catching it in its own body. Otherwise it raises past its caller, out of a service
@@ -16,6 +17,8 @@ import ast
 from pathlib import Path
 
 PERSISTENCE = Path(__file__).resolve().parents[3] / "adapters" / "persistence" / "neo4j"
+#: The mapper's readers that raise the refusal.
+MAPPER_READERS = frozenset({"from_neo4j_node", "read_stored_fields"})
 GUARDS = frozenset({"safe_backend_operation", "with_error_handling"})
 #: Catches that answer the refusal in the method's own body: a failed Result, or (the
 #: rich context's reader) the node named as unread while the rest is read.
@@ -54,7 +57,7 @@ def _unguarded_readers(root: Path = PERSISTENCE) -> set[str]:
         facts = _function_facts(ast.parse(path.read_text(encoding="utf-8")))
         # The functions the refusal can leave as an exception: the mapper's callers,
         # then their unguarded callers, to a fixed point.
-        raising = {name for name, (calls, _) in facts.items() if "from_neo4j_node" in calls}
+        raising = {name for name, (calls, _) in facts.items() if calls & MAPPER_READERS}
         while True:
             leaking = {name for name in raising if not facts[name][1]}
             grown = raising | {name for name, (calls, _) in facts.items() if calls & leaking}
@@ -88,13 +91,17 @@ class Backend:
 
     def _through_a_helper(self):
         return from_neo4j_node({}, Ku)
+
+    @safe_backend_operation("read_rows")
+    async def read_rows(self):
+        return read_stored_fields({}, Ku, ("title",))
 """
 
 
 def test_the_census_finds_a_reader_with_its_guard_removed(tmp_path: Path) -> None:
     """Controls over a module of the same shapes: guarded, it names nothing; with
-    either guard stripped, it names that reader — the direct one and the one that
-    reaches the mapper through a helper."""
+    a guard stripped, it names that reader — the direct one, the one that reaches
+    the mapper through a helper, and the one that reads a few named fields."""
     module = tmp_path / "backend.py"
 
     module.write_text(_GUARDED_MODULE, encoding="utf-8")
@@ -105,3 +112,6 @@ def test_the_census_finds_a_reader_with_its_guard_removed(tmp_path: Path) -> Non
 
     module.write_text(_GUARDED_MODULE.replace('@safe_backend_operation("get_page")', ""))
     assert _unguarded_readers(tmp_path) == {"backend.py::get_page"}
+
+    module.write_text(_GUARDED_MODULE.replace('@safe_backend_operation("read_rows")', ""))
+    assert _unguarded_readers(tmp_path) == {"backend.py::read_rows"}

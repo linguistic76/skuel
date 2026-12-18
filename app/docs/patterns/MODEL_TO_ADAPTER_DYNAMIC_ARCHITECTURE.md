@@ -657,6 +657,13 @@ value or a default (`/docs/patterns/three_tier_type_system.md`). So does a field
 class requires that the node does not hold. The stored-value census (`unreadable_fields`)
 reads each node by the same per-field rule, so it names exactly what a read refuses.
 
+A read that takes a few fields of a node and not its model reads them by that rule too:
+`read_stored_fields(data, entity_class, names)`. It differs from a model build in two
+ways. A property the node does not hold has no entry, where a model takes the field's
+default, and a field that is not named is not read, so its value cannot refuse the read.
+The vault door's post-write rows are its one caller
+(`IngestionWriteBackend.read_post_write_rows`, ADR-092 D3).
+
 The write holds the same rule from the other side. `to_neo4j_node(entity, entity_class)`
 and `to_neo4j_patch(changes, entity_class)` read every property they serialize against
 the class the node is read as (the writing backend's) by the read's own rule, and raise
