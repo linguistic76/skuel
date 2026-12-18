@@ -385,9 +385,11 @@ not state them; [the ledger](../roadmap/dependency-catch-up.md) has the full rec
 - A branch is not always left alone when `main` moves. After #1854 the lock PR was left, even
   though `main`'s ranges had changed under it, and after #1857 every branch was. After #1858 the
   lock PR and both JS PRs were rebuilt within two minutes, with no box ticked and no conflict;
-  the one PR that holds no `package-lock.json` change was left. The reason is in Mend's log and
-  was not read. Until it is: expect a Renovate PR's head to move when `main` does, and run its
-  review on the head that is about to merge.
+  the one PR that holds no `package-lock.json` change was left. After #1141 (`uv.lock` only)
+  nothing was rebuilt. The two merges followed by a rebuild each changed a file Renovate reads
+  for versions other than a lockfile; the two that were not changed none. The reason is in
+  Mend's log and was not read. Until it is: a Renovate PR's head may move when `main` does, so
+  run its review on the head that is about to merge.
 - The uv Renovate runs accepts the duration in `exclude-newer`: its rebuilt lock held nothing
   younger than a week and crossed no ceiling.
 - **Approval is asked only before a branch is created.** An update whose branch already exists is
