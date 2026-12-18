@@ -1,6 +1,6 @@
 ---
 title: Documentation Index
-updated: 2026-12-15
+updated: 2026-12-18
 status: current
 category: index
 tags: [index, navigation, documentation]
@@ -447,6 +447,7 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 | **[UTC Instants Arc — Rulings & Contract](roadmap/utc-instants-arc.md)** | **ACTIVE (ruled 2026-09-27): the multi-PR arc — run from a Claude Code cloud session, with the AuraDB steps on the laptop — that makes every instant UTC and every calendar concept ask the user's zone — founder rulings R1–R8, the verified census (four stored cohorts, the zone history, the live defects), the migration contract, and the PR ledger** |
 | **[DTO Tier Retirement — Plan & Ledger](roadmap/dto-tier-retirement.md)** | **ACTIVE (ruled 2026-12-15): the ten-stage arc that retires the DTO tier under ADR-092 — the stage table whose Status column is the ledger, Mike's rulings, what was measured (97 converter call sites, 69 of them no-ops), what changes when a read moves to the mapper, how to re-run the probes, and the per-stage worklists** |
 | [The PathStep's `GUIDED_BY_PRINCIPLE` (O2)](roadmap/done/pathstep-guided-by-principle.md) | Closed 2026-11-24: retired with the PathStep's six instance channels — a step names Activities at the template grain only (ADR-091 § S2) |
+| **[Dependency Catch-up — Ledger](roadmap/dependency-catch-up.md)** | **ACTIVE (ruled 2026-12-18): the arc that brings SKUEL's dependencies up to date under the amended ADR-067 — the lock is the pin, a range names the major, a major arrives as its own PR; one row per PR, what row 1 carries forward, and what Renovate's next run must show** |
 | [Activity Links Follow-ons — Link Doors, Unwritten Links, Same-Type Pairs](roadmap/activity-links-follow-ons.md) | What the Activity Links arc left outside itself by ruling R8: the link/unlink page controls (the arc after), creating the five links nothing writes, the same-type pairs pass |
 | [Activity Links Arc — Registered Residuals](roadmap/activity-links-registered-residuals.md) | The 27 defects the arc's censuses registered outside its scope, each at its file and line, grouped by subject; all re-verified live at the close |
 | [Askesis Intelligence Doors — the Hub Methods' Second Door](roadmap/askesis-intelligence-doors.md) | The nine hub methods (`UserContextIntelligence`) and their two doors: the Insights cards (first, being built) and the Askesis conversation reaching a method by tool-selection (second, staged) — the eight Askesis wrappers and the zoom lens's filter / sort / metadata half registered PLANNED behind it; rulings of 2026-10-08 |

@@ -108,9 +108,12 @@ case "$1" in
     echo ""
     uv tree --outdated --depth 1
     echo ""
-    echo -e "${YELLOW}Intentional pins — DO NOT bump in a routine upgrade:${NC}"
-    echo "  neo4j==5.26.0       conservative driver pin, Bolt-fwd-compat w/ calendar server (ADR-067 § 3)"
-    echo "  deepgram-sdk<5.0.0  5.x+ is a breaking SDK rewrite (ADR-067 § Pins)"
+    echo -e "${YELLOW}How to read it (ADR-067 §§ 1, 3, 5b):${NC}"
+    echo "  latest             the newest release at least a week old (the waiting period),"
+    echo "                     whatever pyproject.toml's range allows"
+    echo "  a new major        waits for its own PR: the range in pyproject.toml ends below it"
+    echo "  neo4j <6           the driver moves inside 5; the 6.x driver is a separate decision"
+    echo "  deepgram-sdk <5    5.x+ is a rewrite; ends with a planned migration to the current major"
     echo ""
     # The server image is pinned too, in infrastructure/docker-compose.yml: the same
     # line ./dev quality prints. Informational here — a lapse fails ./dev quality, not deps.
@@ -446,7 +449,7 @@ case "$1" in
     echo "  ./dev coverage-summary  - Coverage gap picture from a --cov run's coverage.json (three tables; [path])"
     echo ""
     echo "Dependencies:"
-    echo "  ./dev deps                    - List outdated direct deps + intentional pins (alias: outdated)"
+    echo "  ./dev deps                    - List outdated direct deps + how to read the list (alias: outdated)"
     echo ""
     echo "Documentation:"
     echo "  ./dev docs-check      - Check if docs need updating (runs post-commit hook)"

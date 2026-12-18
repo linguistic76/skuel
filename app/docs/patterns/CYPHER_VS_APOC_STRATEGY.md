@@ -1,6 +1,6 @@
 ---
 title: 'Pure Cypher vs APOC: Strategic Decision Guide'
-updated: 2026-12-05
+updated: 2026-12-18
 status: current
 category: patterns
 tags: [apoc, cypher, patterns, strategy]
@@ -309,11 +309,12 @@ SKILL.md § 0).
 | Component | Pin | Location |
 |-----------|-----|----------|
 | Neo4j server | the exact calendar-line tag in the compose file's `image:` (never a floating tag; the testcontainer reads this same pin) | `infrastructure/docker-compose.yml` |
-| Python driver | `neo4j==5.26.0` (deliberate cap) | `app/pyproject.toml` |
+| Python driver | `neo4j>=5.26.0,<6` — the 5 line (deliberate cap); the exact release is in `app/uv.lock` | `app/pyproject.toml` |
 | APOC plugin | `NEO4J_PLUGINS: '["apoc"]'` — version tracks the server image | `infrastructure/docker-compose.yml` |
 
-The driver pin is **intentional and decoupled** from the server version (Bolt is
-forward-compatible). Neither is a routine Renovate bump. See ADR-067 §3/§3a.
+The driver's cap is **intentional and decoupled** from the server version (Bolt is
+forward-compatible). Inside 5 the driver moves with the lock; the 6.x driver is a
+separate decision. The server image moves by its own monthly PR. See ADR-067 §3/§3a.
 
 ### 2. Canary suite — a plugin canary, **not** a lockdown test
 

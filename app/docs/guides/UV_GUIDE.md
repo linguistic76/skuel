@@ -41,12 +41,14 @@ Build system is hatchling (`[build-system]` section).
 | `uv sync` | Install all dependencies (dev + production) from lock file |
 | `uv sync --no-dev` | Install production dependencies only |
 | `uv run <command>` | Run a command in the project's virtual environment |
-| `uv add <package>` | Add a dependency and update lock file |
+| `uv add '<package>>=X,<Y'` | Add a runtime dependency and update the lock file — written with a ceiling below its next major (bare `uv add <package>` writes only a floor; ADR-067 § 1) |
 | `uv add --dev <package>` | Add a dev dependency |
 | `uv remove <package>` | Remove a dependency |
 | `uv lock` | Regenerate lock file without installing |
+| `uv lock --upgrade` | Move every package to the newest release its range allows that is at least a week old (ADR-067 § 5b) |
+| `uv lock --upgrade-package <name>` | The same, for one package |
 | `uv pip list` | List installed packages |
-| `uv self update` | Move uv itself to the newest release (CI installs the newest on every run) |
+| `uv self update` | Move the laptop's uv to the newest release (CI and the images run the version they name — see CI Integration) |
 | `uv python upgrade 3.14` | Move the managed interpreter to the newest `3.14.x`; the project's `.venv` follows it |
 
 **Keep the laptop on CI's patch release.** `.python-version` names `3.14`, and uv's managed
@@ -80,8 +82,8 @@ See [Linter Guide](LINTER_GUIDE.md) for the full linting command reference.
 Both Dockerfiles use the official uv image for fast installs:
 
 ```dockerfile
-# Copy uv binary from official image
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+# Copy uv binary from official image — an exact tag, never `latest`
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /usr/local/bin/
 
 # Production: install without dev dependencies
 RUN uv sync --no-dev --no-root
@@ -94,13 +96,17 @@ The `.venv` is created inside the container. No system-wide Python packages.
 
 ## CI Integration
 
-GitHub Actions use the official uv setup action:
+GitHub Actions use the official uv setup action, at one named uv version:
 
 ```yaml
-- uses: astral-sh/setup-uv@v6
+- uses: astral-sh/setup-uv@v10.0.1
   with:
-    enable-cache: true
-    cache-dependency-glob: "app/uv.lock"
+    version: "0.14.0"
+
+- uses: actions/cache@v6
+  with:
+    path: app/.venv
+    key: venv-${{ runner.os }}-py${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('app/uv.lock') }}
 
 - run: uv sync --frozen
   working-directory: app
@@ -109,7 +115,15 @@ GitHub Actions use the official uv setup action:
   working-directory: app
 ```
 
-Cache key is based on `uv.lock` for reproducible CI builds.
+The `.venv` cache is keyed by the interpreter release and `uv.lock`.
+
+**uv is named in fourteen places and they agree:** the `version:` of every
+`setup-uv` step and the image tag in both Dockerfiles. Without a `version:` the
+action installs the newest uv on every run. Renovate proposes the bump as one PR
+over all of them, and `tests/unit/test_uv_version_pin.py` fails when one is left
+behind or floats. The laptop's uv is yours to move (`uv self update`); keep it at
+or above the named version, since a lock written by a newer uv is read by CI's.
+See [ADR-067 § 2](../decisions/ADR-067-dependency-upgrade-policy.md).
 
 ### Freezing the lock in CI
 

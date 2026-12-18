@@ -1,5 +1,5 @@
 ---
-title: "ADR-067: Dependency upgrade policy (latest-stable default, documented pins)"
+title: "ADR-067: Dependency upgrade policy (the lock is the pin, a range names the major)"
 updated: 2026-12-18
 status: current
 category: decisions
@@ -7,11 +7,11 @@ tags: [adr, decisions, dependencies, uv, python, javascript, npm, node, tooling,
 related: [ADR-044, ADR-049, ADR-063]
 ---
 
-# ADR-067: Dependency upgrade policy (latest-stable default, documented pins)
+# ADR-067: Dependency upgrade policy (the lock is the pin, a range names the major)
 
 **Status:** Accepted
 
-**Date:** 2026-06-05 (amended 2026-12-05 — § 3a: `./dev quality` checks the server pin against Docker Hub, replacing the manual command, and a table records which server answers where; § 3 states what the driver is verified against; 2026-08-05 — Renovate now live, § 5 + drawbacks updated, § 4 CI-coverage corrected: CI runs integration tests since #701; 2026-08-03 — § 6 added, § 5 corrected)
+**Date:** 2026-06-05 (amended 2026-12-18 — §§ 1, 3, 4 rewritten and §§ 3b, 5a, 5b added on Mike's rulings of that day: every runtime package is capped below its next major, floors are no longer raised with the lock, the session is monthly, a release waits a week, the driver moves inside its 5 line, uv is named; 2026-12-05 — § 3a: `./dev quality` checks the server pin against Docker Hub, replacing the manual command, and a table records which server answers where; § 3 states what the driver is verified against; 2026-08-05 — Renovate now live, § 5 + drawbacks updated, § 4 CI-coverage corrected: CI runs integration tests since #701; 2026-08-03 — § 6 added, § 5 corrected)
 
 **Decision Type:** ✅ Pattern/Practice
 
@@ -37,18 +37,65 @@ principle was stated but never *operationalized* for dependencies:
 
 This ADR records the policy and the structure that enforces it.
 
+**Amended 2026-12-18.** Six months of the first policy showed what it did not hold. The pinning
+worked: the lock is exact and nothing was known vulnerable. The moving did not. Renovate's last
+merged PR was #1076 on 2026-08-21; five of its PRs then sat open at a limit of five, so it opened
+nothing more, and the real updates were made by hand. Its weekly lock PR could not be merged as
+opened, for two reasons: it did not raise the floors § 1 then required, and with open floors it
+carried every major at once (on 2026-12-18 it would have moved 72 packages, nine of them across a
+major). Its own dashboard showed an available update for none of the 52 Python packages it listed,
+because `anthropic>=1.0.0` is already satisfied by 2.x. And uv itself was named nowhere. Mike ruled
+on the remedies the same day; §§ 1, 3, 3b, 4, 5a and 5b are those rulings.
+
 ---
 
 ## Decision
 
-### 1. Latest-stable is the default
+### 1. The lock is the pin; a range names the major
 
-- **Python:** target the **latest stable CPython branch** (currently **3.14**). One back is
-  acceptable only as a deliberate, recorded fallback. Alpha/beta/freethreaded builds are never the
-  target. The interpreter is pinned in `.python-version` so `uv` and contributors converge on it.
-- **Packages:** the `>=` floors in `pyproject.toml` reflect the **currently-locked latest stable**,
-  not a historical minimum. Floors are raised to match reality whenever we upgrade — a stale floor
-  is a lie about what we actually run and test against.
+- **What runs is `uv.lock`.** It holds one exact version of every package, direct and indirect
+  (159 on 2026-12-18), with a checksum of each file. CI (`uv sync --frozen`) and the production
+  image install from it and nothing else, and it changes only through a PR. uv's documentation:
+  "uv will not consider lockfiles outdated when new versions of packages are released — the lockfile
+  needs to be explicitly updated if you want to upgrade dependencies." Writing `==` in
+  `pyproject.toml` as well would repeat the lock for the packages SKUEL names and still leave every
+  indirect one to the lock.
+- **A runtime line in `pyproject.toml` is a floor and a ceiling below the next major:**
+  `openai>=3.37.0,<4`. uv's documentation: "if the project defines an upper bound for a package then
+  an upgrade will not go beyond that version." So neither `uv lock --upgrade` nor Renovate's lock PR
+  can cross a major. **The PR that takes a major lifts its ceiling**, and is that major's own PR. A
+  new runtime package is added with its ceiling (`uv add 'name>=X,<Y'`; a bare `uv add` writes only
+  the floor).
+- **The floor is not raised when the lock moves** (ruled 2026-12-18; until then every floor named
+  the locked version). That rule is why a Renovate lock PR could never be merged as opened: it does
+  not edit the floors, so each pass was rebuilt by hand (#1598 superseded #1141 for that reason).
+  `uv.lock` and `./dev deps` say what runs. Raise a floor only when SKUEL comes to need something a
+  later release added or fixed.
+- **On a 0.x package the ceiling's place is read from its release history** (PyPI, 2026-12-18). A
+  ceiling at the middle number makes every such release wait for its own PR, which is right only
+  where the middle number is a line of its own:
+
+  | Package | Ceiling | What its history shows |
+  |---|---|---|
+  | `python-fasthtml` | `<0.15` (the middle number) | Each middle number is a line with its own patch releases (0.14.0 to 0.14.31). It is the framework, `typings/` is held to the installed version, and 0.14.12 to 0.14.14 already needed a fix here (#1601). |
+  | `httpx` | `<0.29` (the middle number) | Each middle number is a line with its own patch releases, about one a year; 0.29.0 (2026-11-26) is the first release in two years. |
+  | `uvicorn` | `<1` | The middle number is its ordinary release: ten between 0.49 (2026-06-03) and 0.58 (2026-12-16), and no earlier line is patched. |
+  | `prometheus-client` | `<1` | A middle-number release every three to five months is its ordinary release (0.24 in January 2026 to 0.27 in December). |
+
+- **No ceiling, on purpose.** Each of these says so beside its line in `pyproject.toml`, and each
+  moves with the lock, first number included:
+  - packages numbered by date: `tzdata`, `structlog`;
+  - `cryptography`: its first number rises several times a year (42 to 51 between January 2024 and
+    December 2026), and a security library should move;
+  - `weasyprint`: its first number rises with every feature release (64 to 70 between January 2025
+    and September 2026), so it marks no major;
+  - the five staged packages (§ 3b);
+  - the whole development group: a bad development tool fails in CI, never in production.
+- **Python: 3.14 is the line in use.** 3.15 is out (3.15.3 on 2026-12-18). The move follows the
+  dependency backlog ([the ledger](../roadmap/dependency-catch-up.md)) as one hand-written PR over
+  every place § 2 lists. Renovate's own PR for it moves three of those places and leaves
+  `.python-version` alone, so its CI ran on 3.14 and tested nothing on the new line (#1599); it now
+  waits for a tick (§ 5a). Alpha, beta and freethreaded builds are never the target.
 
 ### 2. The version target lives in one place per concern
 
@@ -60,6 +107,7 @@ This ADR records the policy and the structure that enforces it.
 | **Interpreter patch release** | every `setup-python` step in `../.github/workflows/` (`check-latest: true`); `uv python upgrade 3.14` on a laptop | the newest `3.14.x` — named nowhere, see below |
 | Container base | `Dockerfile`, `Dockerfile.production` | `python:3.14-slim` |
 | **Lint/format syntax target** | `[tool.ruff]` / `[tool.black]` `target-version` | both **`py314`** (TC002/TC003 permanently ignored; UP037 live since the 2026-09-16 sweep — see Deferred) |
+| **uv** | the `version:` of every `setup-uv` step in `../.github/workflows/` (twelve) and the image tag in `Dockerfile` and `Dockerfile.production` | one exact release, the same in all fourteen (`tests/unit/test_uv_version_pin.py`) — see below |
 | **Node runtime** | **Two** `setup-node` pins that must move together — `../.github/workflows/ci.yml` (`js_tests`) and `../.github/workflows/dependency-audit.yml` (`js_audit`) — plus `app/package.json` `engines.node`, `app/.nvmrc`, and `app/.npmrc` (`engine-strict=true`) for local dev | `^24.15.0` (Node 24 LTS Krypton, at jsdom-30's floor; `.nvmrc` = `24`, enforced by engine-strict) — keeps jsdom on 30 / undici on 8.x (§ 6c) |
 
 **The patch release is the newest one, everywhere.** `3.14` names a line, not a release, and two
@@ -74,27 +122,54 @@ resolves the newest `3.14.x`, at the cost of a download while an image lags; and
 `.venv` is linked to one interpreter and uv discards one restored for another. On a laptop the
 interpreter is uv's, and it moves only when asked: `uv self update`, then `uv python upgrade 3.14`
 (the project's `.venv` follows it). A local run that is green on an older patch release than CI's
-proves less than it looks. No exact patch release is pinned: that would be a pin to maintain,
-against § 1.
+proves less than it looks. No exact patch release is pinned: that would be a pin to maintain, for a
+line whose patch releases are fixes.
 
-### 3. Intentional pins (exempt from routine upgrades)
+**uv is named, at one exact release, in every place that installs it.** Without a `version:` the
+`setup-uv` action "installs the latest version of uv", and `ghcr.io/astral-sh/uv:latest` does the
+same on every image build, so CI ran a uv released the day before (the class of surprise the patch
+release was, above). uv's Docker guide: "it is best practice to pin to a specific uv version". The
+form was chosen from what the tools document:
 
-Two dependencies are **deliberately capped**. They are NOT stale floors and must not be bumped in a
-routine upgrade pass:
+- **Per step, not `required-version`.** `setup-uv` can read `required-version` from a
+  `pyproject.toml` (with `working-directory: app`, since it looks in the repository root by
+  default), which would be one place and not twelve. But `required-version` binds every uv that
+  opens the project: uv refuses to run when it does not meet it (measured: "Required uv version
+  `==0.13.17` does not match the running version `0.14.0`"), so an exact value would break the
+  laptop on each `uv self update` until the pin moved. And Renovate's documentation lists
+  the `version` input of `astral-sh/setup-uv` among the inputs its `github-actions` manager reads,
+  and `COPY --from` images for its `dockerfile` manager; it does not state that the `pep621` manager
+  reads `required-version`.
+- **Renovate moves all fourteen as one PR** (the `uv` group in `renovate.json`), and
+  `tests/unit/test_uv_version_pin.py` fails when a place floats or is left behind.
+- **The laptop's uv is moved by hand** (`uv self update`) and should be at or above the named
+  release: CI reads the lock the laptop wrote.
 
-- **`neo4j==5.26.0`** — pinned conservatively (ADR-044: Neo4j is a committed architectural choice,
-  not a swappable adapter). The driver's version does **not** track the server's: the server runs the
-  calendar line (see § 3a) while the driver stays on the last 5.x driver, which the Bolt protocol
-  keeps forward-compatible with 2026.x servers. Verified where it runs: the integration suite runs
-  the driver against the pinned image, and daily use runs it against the live graph; each negotiates
-  Bolt 5.7, the driver's highest (`./dev neo4j-identity` prints it). Bumping the driver is a normal
-  latest-stable upgrade under § 4 (test it against the pinned server); moving to the 6.x driver is a
-  deliberate migration with its own ADR. Not a silent `uv lock --upgrade`. **Horizon:** the 5.26
-  driver calls `asyncio.iscoroutinefunction` (six call sites), which Python 3.16 removes — the pin
+### 3. Intentional caps (a ceiling held for a stated reason)
+
+Every runtime package has a ceiling (§ 1). Two are held for a reason of their own, and lifting
+either is a migration, not the next major's ordinary PR:
+
+- **`neo4j>=5.26.0,<6`** — the driver stays on its 5 line (ADR-044: Neo4j is a committed
+  architectural choice, not a swappable adapter). Its version does **not** track the server's: the
+  server runs the calendar line (see § 3a) while a 5.x driver is kept forward-compatible with
+  2026.x servers by the Bolt protocol. Verified where it runs: the integration suite runs the locked
+  driver against the pinned image, and daily use runs it against the live graph; each negotiates
+  Bolt 5.7 (`./dev neo4j-identity` prints it). **Inside 5 the driver moves with the lock** (ruled
+  2026-12-18). Until then it was `==5.26.0` with Renovate switched off for it, so nothing proposed a
+  release in two years (5.26.0 is from 2024-11-01). The integration tier is the test of a move. The
+  floor rises only if SKUEL comes to need something a later 5.x fixed. Moving to the 6.x driver is a
+  deliberate migration with its own ADR. **Horizon:** the 5.x driver calls
+  `asyncio.iscoroutinefunction` (six call sites in 5.26), which Python 3.16 removes — the 5 line
   cannot outlive the interpreter's move to 3.16 (the `filterwarnings` entry in `pyproject.toml`
   silences that deprecation in the test run and points back here).
-- **`deepgram-sdk>=4.8.1,<5.0.0`** — 5.x+ is a breaking SDK rewrite. Stay on 4.x until a deliberate
-  migration.
+- **`deepgram-sdk>=4.8.1,<5.0.0`** — 5.x+ is a breaking SDK rewrite. 4.8.1 (2025-08-02) is the last
+  4.x release, so the cap is not an open-ended hold: it ends with a planned migration to the current
+  major, a row on [the ledger](../roadmap/dependency-catch-up.md). SKUEL's use is one client call in
+  `adapters/external/deepgram/adapter.py` and two exception classes in
+  `core/utils/exception_types.py`.
+
+Both are lines on Renovate's dashboard like any other major (§ 5a).
 
 ### 3a. Neo4j **server** version policy — latest calendar monthly, hotfix-tracked
 
@@ -113,7 +188,7 @@ label and the plan names the engine that ran.
 | **The live graph** (AuraDB Free) | Neo4j: Aura runs it and upgrades it on its own schedule; no pin of ours applies | Read 2026-12-05: `dbms.components()` kernel `5.27-aura` (a label), Cypher `5`, `25`; the root of `EXPLAIN`: planner and runtime `2026.11.0` — one monthly ahead of the newest published image; server agent `Neo4j/5.27-aura`, Bolt 5.7 | enterprise | `CYPHER 25` (`SHOW DATABASES`, read 2026-12-05) |
 | **The integration containers** | The test session starts each (the shared container, a module's scratch one, the app fixture's, the APOC lockdown's) from the pin; bumping the pin upgrades them | Kernel, planner and runtime all the pin's version — `test_apoc_canary`'s version canary and `tests/integration/test_neo4j_server_identity.py` assert it | community | `CYPHER 25` (the image's default; the containers set none) |
 | **The local sandbox** (`skuel-neo4j`) | A developer, by hand (`./dev up-neo4j`); stopped and opt-in. It starts the pin, and its store migrates forward on the first start of a newer one, with no way back | The pin's version, by the same reads | community | `CYPHER 5` for the databases it creates (compose sets `NEO4J_db_query_default__language`) |
-| **The driver** (`neo4j==5.26.0`) | `pyproject.toml`, moved only by a deliberate upgrade (§ 3, § 4) | `neo4j.__version__`; the Bolt version each server negotiates — 5.7, the driver's highest | — | — (a statement runs in its database's default unless it opens with `CYPHER 5` or `CYPHER 25`) |
+| **The driver** (`neo4j>=5.26.0,<6`; `uv.lock` holds the release) | `pyproject.toml` holds it below 6; inside 5 it moves with the lock (§ 3, § 4) | `neo4j.__version__`; the Bolt version each server negotiates — 5.7, the driver's highest | — | — (a statement runs in its database's default unless it opens with `CYPHER 5` or `CYPHER 25`) |
 
 - **Track the latest monthly, don't soak.** Neo4j hotfixes each monthly release **only until the next
   monthly ships** — e.g. `2026.04.0` stopped receiving fixes the moment `2026.05` released. So on this
@@ -145,7 +220,7 @@ label and the plan names the engine that ran.
   fails — a read that finds nothing is broken, not green. It is local only
   (`DELIBERATELY_LOCAL_ONLY` in `tests/unit/scripts/test_quality_ci_parity.py`): a lapse is a fact about
   the date, not about a pull request's diff, and in CI it would block unrelated merges. `./dev deps`
-  prints the same line beside its two pins. Docker Hub reports when a tag was last pushed, not when it
+  prints the same line under its list. Docker Hub reports when a tag was last pushed, not when it
   was first, so a tag rebuilt after its release reads younger than it is: the check can fail late,
   never early.
 - **Upgrades are forward and in-place.** Neo4j auto-migrates the store forward, so `2026.06.0` → a
@@ -160,31 +235,70 @@ label and the plan names the engine that ran.
   too (production runs no Neo4j service — it talks to AuraDB). A floating tag fails the pin reader
   loudly, so "exact tag" is enforced, not requested. Before the 2026-08-28 bump the mirror had drifted
   with the primary for a month.
-- **Driver ↔ server:** kept decoupled on purpose (see § 3). The `5.26.0` driver is Bolt-forward-
+- **Driver ↔ server:** kept decoupled on purpose (see § 3). A 5.x driver is Bolt-forward-
   compatible with the `2026.x` server; they need not share a version.
 
-Each pin carries an inline `# INTENTIONAL PIN/CAP` comment in `pyproject.toml` pointing here. The
-test for "is this a pin or a stale floor?" is: a pin says **why** and references this ADR.
+Every line in `pyproject.toml` that departs from § 1's rule says why beside it: a ceiling at the
+middle number, no ceiling, an intentional cap, a staged package. A ceiling with no comment is the
+rule itself.
 
-### 4. The upgrade workflow (the ritual CI cannot do for us)
+### 3b. Staged packages (declared, imported by nothing)
+
+Five runtime packages are imported by no SKUEL file. Mike ruled on 2026-12-18 that they are staged
+work and stay. They carry **no ceiling**: nothing here can break on a major of a package nothing
+calls, and the work should start on the current major when it starts.
+
+| Package | What it waits for |
+|---|---|
+| `stripe` | Webhook signature verification for the Stripe to Firefly revenue sync (ADR-051; the `STRIPE_WEBHOOK_SECRET` credential exists, the import does not) |
+| `python-frontmatter` | Not recorded in the repo. Staged by the ruling. |
+| `rdflib` | Not recorded in the repo. Staged by the ruling. |
+| `psutil` | Not recorded in the repo. Staged by the ruling. (pytest-xdist reads it when present, which is why the unit tier asks for `-n logical`: `scripts/run_tests.py`.) |
+| `python-slugify` | Not recorded in the repo. Staged by the ruling. (uid slugs are `core/utils/uid_grammar.slugify`.) |
+
+A staged package that gets its first import takes a ceiling in the same PR.
+
+### 4. The monthly session
+
+**Once a month, when the Neo4j pin check turns `./dev quality` red** (§ 3a: a newer monthly image
+has been published for 14 days). That alarm already exists and already forces a dependency PR each
+month; the rest rides on it (ruled 2026-12-18). In that session, in this order:
 
 ```
-1. ./dev deps                 # see what's outdated; note the pins it reminds you of
-2. uv lock --upgrade          # re-resolve to latest allowed (pins/caps hold automatically)
-3. raise the >= floors in pyproject.toml to match the new lock (step 1's "latest" column)
-4. uv sync                    # install onto the pinned interpreter
-5. uv run python -c "import asyncio; from scripts.dev.bootstrap import bootstrap_skuel; asyncio.run(bootstrap_skuel())"
+1. The Neo4j server bump     merge Renovate's PR for the image (CI's integration job ran it)
+2. Renovate's lock PR        "chore(deps): lock file maintenance". If it is behind main, tick its
+                             rebase box and wait for CI. Green: merge it as opened. Nothing in
+                             pyproject.toml needs editing.
+3. At most one waiting major tick it on the Dependency Dashboard (issue #947). Its PR lifts the
+                             ceiling and carries the work the major needs.
+4. Exemptions                remove any `exclude-newer-package` line whose release is now a week
+                             old, then `uv lock` (§ 5b)
+```
+
+`./dev deps` shows the state before and after: each direct package, what is locked, and the newest
+release at least a week old, whatever the range allows, so a waiting major stays visible there.
+
+**What CI does not cover.** No suite makes a real call to a provider (CI holds no provider key). A
+major of a provider SDK (`anthropic`, `openai`, `huggingface-hub`, `deepgram-sdk`, `resend`) needs
+one real call in FULL tier before its PR merges. That is why majors come one at a time.
+
+**The same pass by hand**, when Renovate's PR is missing or cannot be used:
+
+```
+1. ./dev deps                 # what is behind
+2. uv lock --upgrade          # the newest each range allows, at least a week old
+3. uv sync
+4. uv run python -c "import asyncio; from scripts.dev.bootstrap import bootstrap_skuel; asyncio.run(bootstrap_skuel())"
                               # boot smoke test — COMPOSES the app (services + every @rt handler);
                               # `import main` alone registers nothing (main() is __main__-guarded)
-6. ./dev quality              # ruff + SKUEL lint + mypy + pyright + cypher + skills
-7. ./dev test-integration     # LOCAL Docker Neo4j — same suite CI's integration_tests job runs
+5. ./dev quality
+6. ./dev test-integration     # LOCAL Docker Neo4j — the suite CI's integration_tests job runs
 ```
 
-Run steps 5–7 locally before opening the PR — they are the fast pre-push check for an upgrade you are
-making by hand. **CI also runs the integration tier** (since 2026-07-18, #701): the `integration_tests`
-job runs `pytest tests/integration/` against a testcontainer Neo4j on any `py`/`cypher` change — a
-lockfile bump counts — using the same command as step 7. So CI backstops you, but a real driver/runtime
-bump is exactly what you want to see green locally first.
+CI runs the unit and integration tiers on any lockfile change (the `py` path filter carries
+`uv.lock`), so a Renovate PR is tested there; steps 4 to 6 are for a pass made on the laptop. The
+JS half is § 6d, and until Renovate can rebuild `package-lock.json` again it is done by hand (see
+[the ledger](../roadmap/dependency-catch-up.md)).
 
 ### 5. Automation: Renovate is LIVE — it opens update PRs; scheduled audits cover vulnerabilities
 
@@ -194,8 +308,8 @@ bump is exactly what you want to see green locally first.
 > was installed and un-silenced, and it now opens PRs. Dependency freshness is no longer a purely
 > manual responsibility.
 
-`renovate.json` describes PR-only updates for human review (no auto-merge), grouped minor/patch, with
-the intentional pins excluded. As of **2026-08-05** that intent is operating:
+`renovate.json` describes PR-only updates for human review (no auto-merge). Its settings are § 5a;
+the history of how it came to run follows. As of **2026-08-05** it is operating:
 
 - The **Mend-hosted Renovate App** is installed (plan: Community/Free, Renovate v44.12.0). Run logs
   live at the Mend developer portal (`developer.mend.io/github/linguistic76/skuel`), not in the repo.
@@ -213,7 +327,7 @@ a **vulnerability** layer, which reports *published CVEs* rather than staleness:
 | Signal | Covers | Automated? | Trigger |
 |---|---|---|---|
 | Renovate PRs | **both** ecosystems — **freshness** | ✅ yes | Mend App schedule; PR-only, no auto-merge — **live 2026-08-05** |
-| Renovate PRs — Neo4j **server** image | the calendar-monthly treadmill (§ 3a) | ✅ yes | `docker-compose` manager, scoped to `infrastructure/docker-compose.yml` by a package rule disabling `app/**` — **since 2026-08-28**; the pypi-only `neo4j` driver pin rule deliberately does not catch the docker `neo4j` image |
+| Renovate PRs — Neo4j **server** image | the calendar-monthly treadmill (§ 3a) | ✅ yes | `docker-compose` manager, scoped to `infrastructure/docker-compose.yml` by a package rule disabling `app/**` — **since 2026-08-28**; the approval rule for majors names the `pep621` and `npm` managers, so it does not catch the docker `neo4j` image |
 | `dependency-audit.yml` | **both** ecosystems — CVEs | ✅ yes | **daily cron**, independent of any diff — added 2026-08-03 |
 | `dep_audit` CI job (required) | **both** ecosystems — CVEs | ✅ yes | **diff-triggered** — the `py`/`audit` path filters (the `audit` filter carries the JS lockfile) |
 | `./dev quality` check 8 / `./dev audit-deps` | **both** ecosystems — CVEs | local | the same script as both jobs above — one path |
@@ -230,6 +344,78 @@ scheduled job is **advisory** — a cron run has no PR to gate; the PR-side gate
 now extracted; without it the Renovate docs' allowlist semantics (only the listed managers run) would
 have left the JS tree unmanaged. (Was open decision 2 in
 [`/docs/roadmap/done/js-dependency-surface.md`](../roadmap/done/js-dependency-surface.md); now resolved.)
+
+### 5a. What Renovate is set to do (2026-12-18)
+
+Every setting below is in `../renovate.json`, validated with Renovate's own
+`renovate-config-validator --strict` (45.41.3). The quoted words are Renovate's documentation.
+
+| Setting | Value | Why |
+|---|---|---|
+| `prConcurrentLimit` | `0` ("0 means no limit") | It was 5. Five PRs nobody merged filled it, and Renovate opened nothing for months. A list that is too long can be seen; silence cannot. |
+| `rangeStrategy` for `pep621` | `replace` ("Replace the range with a newer one if the new version falls outside it, and update nothing otherwise") | In-range Python moves belong to the lock PR. `bump` would raise the floor on every release, which § 1 ended. |
+| `dependencyDashboardApproval` on `major`, for `pep621` and `npm` | `true` | A waiting major is a line on issue #947 until it is ticked, not an open PR running CI. Scoped to the two package managers so the Neo4j image's change of year is not held as a "major". |
+| the same, by name, for `python-fasthtml` and `httpx` on `minor` | `true` | Their ceiling is at the middle number (§ 1), which Renovate would class as a minor update and put in the minor/patch group. |
+| the same for `python` on `minor` | `true` | The Python line is a hand-written PR (§ 1). Renovate reopened its own (#1853) a minute after #1599 was closed. |
+| `rebaseWhen` | `conflicted` ("Renovate will rebase only if the branch is conflicted") | The default, `auto`, becomes `behind-base-branch` where the repository requires branches to be up to date, and `main`'s ruleset does. So every push to `main` rebuilt every open Renovate PR: about 640 CI runs in the 30 days to 2026-12-18, against 144 on `main`. **Consequence:** a Renovate PR that is behind `main` is brought up by ticking its rebase box, at the moment someone means to merge it. |
+| `lockFileMaintenance.schedule` | weekly, unchanged | The session that merges it is monthly, on a day the Neo4j check picks. A weekly rebuild means the PR it finds is at most a week old with a CI run on it, for about four runs a month. |
+| `minimumReleaseAge` for `pypi` and `npm` | `7 days` | The waiting period, § 5b. |
+| the `uv` group | both of uv's names | § 2: fourteen places, one PR. |
+| the `neo4j` / `deepgram-sdk` rule (`enabled: false`) | deleted | Their ranges and the approval rule hold them as they hold every major, and they are now visible on the dashboard. The Neo4j **server** image rule is unchanged. |
+
+**Not stated in Renovate's documentation, and read off its first run after this change** (the
+ledger records what was seen): what `replace` writes for a `pep621` range such as `>=1.0.0,<2` when a
+major is approved; that `0.14 → 0.15` is classed `minor`; whether the lock PR is rebuilt outside its
+schedule; and whether the uv Renovate runs accepts a duration in `exclude-newer`.
+
+### 5b. The waiting period: a release is a week old before it enters the Python lock
+
+Ruled 2026-12-18. A provider SDK ships every few days, and a release taken on its first day is the
+one most likely to be bad or tampered with. Two settings, one week:
+
+- **uv:** `exclude-newer = "7 days"` under `[tool.uv]` in `pyproject.toml`. Whenever uv rewrites the
+  lock it takes only files that have been on the index for a week.
+- **Renovate:** `minimumReleaseAge: "7 days"` for the `pypi` and `npm` datasources, which holds its
+  own proposals the same way. uv's Renovate guide asks for the pair, "to avoid ending up with pull
+  requests where uv would not be able to lock the dependencies". It is not set globally: Renovate
+  reads no release date from `ghcr.io`, and by default a release with no date is never stable, which
+  would hold the uv image for good.
+- **What is not held yet: the JS lock at resolution.** `minimumReleaseAge` holds the releases
+  Renovate proposes by name. It does not hold what npm picks when `package-lock.json` is rebuilt
+  (Renovate's lock maintenance "delegates to the package manager", and a hand-run `npm update` is
+  npm alone), so an indirect JS package can enter that lock on its first day. The uv half has no
+  such gap, because uv applies the window itself. npm's own setting for this is not set here; it
+  is measured and decided with the routine pass
+  ([the ledger](../roadmap/dependency-catch-up.md)).
+
+Measured on uv 0.14.0, 2026-12-18, before it went in:
+
+1. **It moved nothing.** `uv lock` with the window on left all 159 (name, version) pairs as they
+   were; the youngest file in the lock was 14 days old.
+2. **`uv lock --check` does not go red by the calendar.** The lock records the length of the window
+   (`exclude-newer-span = "P7D"` under `[options]`), not a date. Run with the clock set 1, 10, 45 and
+   400 days ahead, the check passed each time. A lock that already holds a release younger than the
+   window also passes, and `uv lock` leaves it where it is.
+3. **It holds what it should.** `uv lock --upgrade-package openai` took 3.66.0, not that day's
+   3.73.0, and asking for `openai==3.73.0` failed with a message naming the window.
+4. **`./dev deps` is inside the window too.** "latest" there is the newest release at least a week
+   old. Do not lift the window on the command line to see further: `uv tree` locks before it prints,
+   and `--exclude-newer` on it rewrote `uv.lock`.
+
+**Letting a security fix through.** Add one line under `[tool.uv]`, upgrade the package, and take
+the line out later:
+
+```
+exclude-newer-package = { openai = false }     # in pyproject.toml, then:
+uv lock --upgrade-package openai
+```
+
+- Write it in `pyproject.toml`, **not** as `--exclude-newer-package` on the command line. The lock
+  records the exemption, and with the flag form the next plain `uv lock --check` fails ("Exclude-newer
+  override removed for package"). That check is in `./dev quality`, the required `dep_audit` job and
+  the daily audit.
+- Remove the line once the release is a week old (the monthly session's step 4), and run `uv lock`.
+  Measured: removed after the week, the package stays; removed sooner, `uv lock` moves it back.
 
 ### 6. JavaScript / Node dependencies
 
@@ -326,19 +512,23 @@ nothing on day one.
 
 **Positive**
 
-- "Latest stable" is now a checkable state, not an aspiration: `./dev deps` answers it in one line.
-- The two pins are explained once, in code comments *and* here — no more archaeology.
-- The upgrade ritual verifies bumps at the integration layer locally, where driver/runtime breaks surface — a fast pre-push check ahead of the `integration_tests` CI job (added 2026-07-18) that also gates them.
+- What runs is one exact, reviewed set of versions, and `./dev deps` shows how far it is behind.
+- A major version can arrive only as its own PR: the range stops uv, and the approval rule stops
+  Renovate. The monthly lock PR can be merged as it is opened.
+- Every line that departs from the rule says why, in `pyproject.toml` and here.
+- uv, like every package, moves by a PR.
 
 **Negative / trade-offs**
 
-- Raising floors on every upgrade means more `pyproject.toml` churn — accepted; the floors are
-  documentation of reality.
-- Renovate adds PR noise — mitigated by grouping (minor/patch batched) and PR-only, no-auto-merge
-  mode. **Live again as of 2026-08-05** (§ 5): after a stretch where Renovate never ran — during which
-  the real trade-off was the opposite, that freshness was entirely manual — the Mend App is installed
-  and opens grouped PRs. Expect a burst on each run (up to `prConcurrentLimit: 5`), and each bump still
-  needs a local verification pass before merge (§ 4).
+- `pyproject.toml` no longer names the tested version. `uv.lock` and `./dev deps` do.
+- A ceiling can hold a package back without saying so: if a later release of one package needs a
+  capped package's next major, uv keeps the older release of the first. `./dev deps` shows the gap;
+  nothing explains it.
+- The packages with no ceiling (§ 1) and every indirect package still cross majors in the lock PR.
+  CI is their test.
+- A Renovate PR that has fallen behind `main` needs its rebase box ticked before it can merge
+  (§ 5a). That is the price of not rebuilding every open PR on every push.
+- A security fix younger than a week needs the exemption line and its later removal (§ 5b).
 - The scheduled audit files an issue rather than blocking a merge. That is deliberate (§ 6e), and
   the cost is real: a red scheduled run is easy to ignore in a way a red PR check is not.
 
