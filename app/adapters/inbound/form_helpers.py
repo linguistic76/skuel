@@ -222,11 +222,11 @@ def _blank_is_default_names(schema: type[BaseModel]) -> set[str]:
     """Field names whose blank control means the field's default.
 
     A field that has a default and whose type does not take ``None``: a blank control
-    for one is left out of the body, so Pydantic applies the default, as it does for a
-    key the form did not post. Every other blank is ``None`` (a list field's is gathered
-    into a list first): a required field is refused, and a field whose type takes
-    ``None`` gets ``None``, which on an edit form is the explicit clear. Keyed by field
-    name, as the list fields are.
+    for one is read as the default, put in the body as if it had been chosen, so the
+    field's validators read it as they read a chosen value. Every other blank is
+    ``None`` (a list field's is gathered into a list first): a required field is
+    refused, and a field whose type takes ``None`` gets ``None``, which on an edit form
+    is the explicit clear. Keyed by field name, as the list fields are.
     """
     names: set[str] = set()
     for name, field in schema.model_fields.items():
@@ -260,9 +260,10 @@ async def parse_form_body[T: BaseModel](
     Converts form fields to a dict (stripping strings, passing UploadFile through)
     then validates via Pydantic. A blank control for a field with a default whose type
     does not take ``None`` (a select left at its blank option, an empty number box) is
-    left out, so Pydantic applies the default; any other blank is ``None``, so a
-    required field left blank is refused and an optional one is ``None``. Fields
-    declared as ``list[T]`` (or
+    read as that default, validated as if it had been chosen: a field validator that
+    reads another field (a weekly habit targets one day) refuses a default that does
+    not fit. Any other blank is ``None``, so a required field left blank is refused and
+    an optional one is ``None``. Fields declared as ``list[T]`` (or
     ``Optional[list[T]]``) gather every value the key was posted with, each split from
     its textarea string into lines.
 
@@ -302,7 +303,9 @@ async def parse_form_body[T: BaseModel](
             stripped = value.strip()
             if stripped:
                 data[key] = stripped
-            elif key not in blank_is_default:
+            elif key in blank_is_default:
+                data[key] = schema.model_fields[key].get_default(call_default_factory=True)
+            else:
                 data[key] = None
         else:
             data[key] = value

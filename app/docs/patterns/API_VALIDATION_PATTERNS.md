@@ -300,8 +300,10 @@ async def search_results(request: Request, query: str = "", status: str | None =
 
 **A blank control** (a select left at its blank `-- Select --` option, an empty number
 box) is the field's default when the field has a default and its type does not take
-`None`: the reader leaves the key out and Pydantic applies the default, as the one rule
-for request values reads a blank. Every other blank
+`None`, as the one rule for request values reads a blank. The reader puts the default in
+the body as if it had been chosen, so a field validator that reads another field refuses
+a default that does not fit (a weekly habit targets one day, not the default seven).
+Every other blank
 is `None` (a `list[T]` field's is an empty list): a required field left blank is refused,
 and a field whose type takes `None` gets `None`. On an edit form that is the explicit
 clear; on a create form it is `None` even where the default is something else

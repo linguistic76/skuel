@@ -27,6 +27,8 @@ from adapters.inbound.form_helpers import (
     safe_form_bool,
     safe_form_string,
 )
+from core.models.enums import RecurrencePattern
+from core.models.habit.habit_request import HabitCreateRequest
 from core.utils.result_simplified import Result
 
 
@@ -155,19 +157,35 @@ class _SchemaWithDefaults(BaseModel):
     note: str | None = None
 
 
+async def _parse_form[M: BaseModel](fields: dict[str, str], schema: type[M]) -> Result[M]:
+    request = Mock()
+    request.form = AsyncMock(return_value=FormData(list(fields.items())))
+    return await parse_form_body(request, schema)
+
+
 @pytest.mark.asyncio
 class TestParseFormBodyBlankControls:
     """A blank control is its field's default where the type refuses ``None``."""
 
     async def _post(self, fields: dict[str, str]) -> Result[_SchemaWithDefaults]:
-        request = Mock()
-        request.form = AsyncMock(return_value=FormData(list(fields.items())))
-        return await parse_form_body(request, _SchemaWithDefaults)
+        return await _parse_form(fields, _SchemaWithDefaults)
 
     async def test_a_blank_select_or_number_is_the_default(self):
         model = (await self._post({"title": "T", "level": "", "weight": " "})).value
         assert (model.level, model.weight) == (_Level.MEDIUM, 1.0)
-        assert "level" not in model.model_fields_set
+
+    async def test_a_blanks_default_is_validated_as_if_chosen(self):
+        """A weekly habit targets one day: the default seven, left blank, does not fit."""
+        weekly = {"title": "T", "recurrence_pattern": "weekly", "target_days_per_week": ""}
+        refused = await _parse_form(weekly, HabitCreateRequest)
+        assert refused.is_error
+        assert "Weekly habits should target 1 day per week" in refused.expect_error().message
+        both_blank = {**weekly, "recurrence_pattern": ""}
+        habit = (await _parse_form(both_blank, HabitCreateRequest)).value
+        assert (habit.recurrence_pattern, habit.target_days_per_week) == (
+            RecurrencePattern.DAILY,
+            7,
+        )
 
     async def test_a_chosen_value_still_wins(self):
         model = (await self._post({"title": "T", "level": "low", "weight": "2"})).value
