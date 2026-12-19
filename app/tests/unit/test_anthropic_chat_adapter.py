@@ -70,6 +70,15 @@ def _refused_connection(request: httpx2.Request) -> httpx2.Response:
     raise httpx2.ConnectError("connection refused", request=request)
 
 
+@pytest.fixture(autouse=True)
+def _no_sdk_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The SDK client reads its base URL and extra headers from the environment
+    when it is built, and ``tests/conftest.py`` loads the developer's ``.env``:
+    without these two, the request is the one the adapter alone decides."""
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
+    monkeypatch.delenv("ANTHROPIC_CUSTOM_HEADERS", raising=False)
+
+
 def _adapter(respond: Respond) -> tuple[AnthropicChatAdapter, list[httpx2.Request]]:
     """An adapter whose SDK client sends to ``respond``, and the list of what it sent.
 
