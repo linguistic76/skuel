@@ -1304,7 +1304,7 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
         (208, "BUILDS_HABIT"): Allow(_step_templates),
     },
     "docs/decisions/ADR-083-qwen-bge-end-state-commitment.md": {
-        (100, "DEFAULT_CHAT_MODEL"): Allow(_adr083),
+        (101, "DEFAULT_CHAT_MODEL"): Allow(_adr083),
     },
 }
 

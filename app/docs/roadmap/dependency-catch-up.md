@@ -1,7 +1,7 @@
 ---
 title: "Dependency Catch-up — Ledger"
 updated: 2026-12-19
-status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862), 5 (the Anthropic SDK 2, #1866), 7 (the staged packages, #1860), 8 (the JS development majors, #1236 and #1785) and 9 (Python 3.15, #1867) done; row 6 (Hugging Face 2) set aside; rows 10 and 11 open; one fresh context per PR"
+status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862), 5 (the Anthropic SDK 2, #1866), 7 (the staged packages, #1860), 8 (the JS development majors, #1236 and #1785) and 9 (Python 3.15, #1867) done; row 6 (Hugging Face 2) held until the BGE embeddings work, by Mike's ruling of 2026-12-19; rows 10 and 11 open; one fresh context per PR"
 registered: 2026-12-18
 ruled: 2026-12-18
 ---
@@ -37,7 +37,8 @@ rows did, and says what the difference is for.
 5. The Neo4j driver may move inside its 5 line. The 6.x driver stays a separate decision.
 6. `stripe`, `python-slugify`, `rdflib`, `psutil` and `python-frontmatter` are staged work and stay.
    Amended the same day, once each was traced: `psutil` and `python-slugify` are removed, and
-   `rdflib` is kept for future RDF/OWL tooling (row 7).
+   `rdflib` is kept for future RDF/OWL tooling (row 7). Amended 2026-12-19: `python-frontmatter`
+   is removed (ADR-067 § 3b: it re-serializes the frontmatter it was kept to preserve).
 7. Python 3.15: after the backlog. Until then ADR-067 records 3.14 as the line in use.
 8. #1599 (Renovate's Python 3.15 PR) is closed.
 
@@ -50,8 +51,8 @@ rows did, and says what the difference is for.
 | 3 | Neo4j server `2026.11.0` | The monthly image bump, as its own PR. | done 2026-12-18 in #1858, in place of Renovate's #1855. The new image stores a new database in another format, so unordered rows come back in another order; two tests had relied on the old one (ADR-067 § 3a). |
 | 4 | FastHTML 0.15 | Alone: it is the framework, `typings/` is held to the installed version, and the last two patch releases needed a fix here. Lifts `<0.15`. | done 2026-12-19 in #1862: 0.14.31 to 0.15.3, with `htmx4=False` so that no SKUEL document loads HTMX 4. See [§ Row 4](#row-4-what-was-done-and-measured-2026-12-19). |
 | 5 | Anthropic SDK 2 | Alone. 2.0.0 moves every request to a new API version and a new auth header, and the tests mock the client: one real call in FULL tier before merge. `scripts/docs_update.py` uses the SDK too. Lifts `<2`. | done 2026-12-19 in #1866: 1.17.0 to 2.20.0, with no call changed. The one real call passed (Mike's, through the adapter). See [§ Row 5](#row-5-what-was-done-and-measured-2026-12-19). |
-| 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | set aside 2026-12-19 by Mike, on the question whether the package is needed at all. `HuggingFaceEmbeddingAdapter` is staged code (ADR-068): `create_embedding_client()` returns the OpenAI adapter, and only tests build the Hugging Face one. So the major would upgrade a package the app imports and never calls. |
-| 7 | The staged packages | Remove the two with no purpose left; record what the others wait for (ADR-067 § 3b). | done 2026-12-18 (#1860). Mike, the same day: `resend` stays (his "except Resend" was a mistake); once each staged package was traced, `psutil` goes ("its purpose was deleted": the service that would have used it left in #1572), `python-slugify` goes (no purpose recorded), and `rdflib` stays for future RDF/OWL tooling. `stripe` and `python-frontmatter` stay. The lock lost three packages (those two and `text-unidecode`) and nothing else moved. |
+| 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | held, by Mike's ruling of 2026-12-19: the package is not needed now, and the BGE embeddings are wanted. `HuggingFaceEmbeddingAdapter` is staged code (ADR-068): `create_embedding_client()` returns the OpenAI adapter, and only tests build the Hugging Face one. The major is taken as the first PR of ADR-083's Arc 3, with its one real embedding call (ADR-067 § 3). |
+| 7 | The staged packages | Remove the two with no purpose left; record what the others wait for (ADR-067 § 3b). | done 2026-12-18 (#1860). Mike, the same day: `resend` stays (his "except Resend" was a mistake); once each staged package was traced, `psutil` goes ("its purpose was deleted": the service that would have used it left in #1572), `python-slugify` goes (no purpose recorded), and `rdflib` stays for future RDF/OWL tooling. `stripe` and `python-frontmatter` stay. The lock lost three packages (those two and `text-unidecode`) and nothing else moved. `python-frontmatter` followed on 2026-12-19, once it was measured: ADR-067 § 3b. |
 | 8 | JS development majors | `vitest` 5 (#1236) and `jsdom` 31 (#1785), each by a tick on the dashboard. Both accept the Node SKUEL runs. | done 2026-12-19: Renovate's #1236 (`1dd2287d8`) and #1785 (`f7fd71d2f`), each merged as opened, with no change to SKUEL's own files. `vitest` 4.1.12 to 5.1.2, `jsdom` 30.1.3 to 31.2.0. See [§ Row 8](#row-8-what-was-done-and-measured-2026-12-19). |
 | 9 | Python 3.15 | One hand-written PR over every place ADR-067 § 2 lists. The lock installed on 3.15.3 and the unit tier passed there on 2026-12-18; the integration tier was not run on it. | done 2026-12-19 in #1867: 3.14 to 3.15 (3.15.3), `requires-python = ">=3.15,<4.0"`, no package moved. 3.15 lets a dict comprehension unpack, and two AST readers had to read one. See [§ Row 9](#row-9-what-was-done-and-measured-2026-12-19). |
 | 10 | Later, each a decision of its own | Deepgram's current major (the cap's planned end, ADR-067 § 3); HTMX 2 and a watcher for the other vendored browser files; the Neo4j 6.x driver (before Python 3.16); Node 26; the dev-only Prometheus and Grafana images; the two floating image tags (`caddy:2-alpine`, `fireflyiii/data-importer:latest`). | open |
@@ -268,9 +269,10 @@ and builds it again. On a branch still on 3.14, `uv sync` moves it back.
   `surreal=False` drops those two; `default_hdrs=False` drops every default header, the charset
   and viewport tags with them. Row 4 kept `main`'s answer (`htmx4=False`).
 
-- **`python-frontmatter`: is ADR-070's line still what it waits for?** ADR-067 § 3b now gives it
-  the purpose ADR-070 records (edits to a vault note that keep its frontmatter as written). Mike
-  ruled on the other three on 2026-12-18 and did not speak to this one.
+- **`python-frontmatter`: is ADR-070's line still what it waits for?** Answered 2026-12-19: no.
+  Mike left it to a review, to be decided if the answer was clear. The package re-serializes the
+  frontmatter it was kept to preserve, the vault writer never rewrites frontmatter, and the one
+  later use ADR-070 names was ruled out by ADR-091. Removed: ADR-067 § 3b.
 
 ## What Renovate did after row 1 merged (read 2026-12-18)
 

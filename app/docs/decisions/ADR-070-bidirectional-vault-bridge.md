@@ -1,6 +1,6 @@
 ---
 title: "ADR-070: Bidirectional VaultBridge — Obsidian ↔ SKUEL Task Sync"
-updated: 2026-12-13
+updated: 2026-12-19
 status: accepted
 category: decisions
 tags: [adr, decisions, vault, obsidian, bidirectional-sync, vault-bridge]
@@ -196,7 +196,7 @@ Before writing, re-read the file and compute SHA-256. If it differs from the `va
 **Per-root sync serialization (added 2026-07-05, vault security arc PR 5):**
 `VaultReconciler.sync` holds a lazily created `asyncio.Lock` keyed by the resolved vault root around the whole effectful body (consent gate + ingest + outbound). Two concurrent syncs of the SAME root serialize — the second waits, it never errors; distinct roots never block each other. The SHA-256 stale-read guard above remains the per-file defense against out-of-process writers; the lock removes in-process sync interleaving.
 
-**`python-frontmatter`** library for YAML frontmatter-aware reads — preserves frontmatter structure during body mutation.
+**No frontmatter library.** The writer edits task lines in place and never rewrites a note's frontmatter, so the frontmatter stays as its author wrote it. Reads go through `core/utils/frontmatter.py`. (`python-frontmatter`, named here until 2026-12-19, was never imported, and re-serializes frontmatter on write: ADR-067 § 3b.)
 
 **NFS / network drives:** `rename()` atomicity is NOT guaranteed on NFS. If a user's vault is on a network drive, writes may appear partial to Obsidian. Document as unsupported; recommend local-disk vault.
 

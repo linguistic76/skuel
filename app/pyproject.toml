@@ -44,9 +44,6 @@ dependencies = [
     "pydantic>=2.14.1,<3",
     # Content Processing
     "pyyaml>=6.0.3,<7",
-    # STAGED (ADR-067 § 3b): no SKUEL file imports it; ADR-070 names it for
-    # frontmatter-preserving edits to vault notes. No ceiling.
-    "python-frontmatter>=1.3.0",
     "markdown>=3.11.2,<4",
     # Logging
     # No ceiling: numbered by date (the first number is the year).
@@ -75,6 +72,9 @@ dependencies = [
     # five months is its ordinary release.
     "prometheus-client>=0.26.0,<1",
     "resend>=2.50.0,<3",
+    # STAGED adapter (ADR-068): the BGE-M3 embeddings of ADR-083 will call it; today
+    # `create_embedding_client()` returns the OpenAI adapter. Its major 2 is taken when
+    # that work starts (ADR-067 § 3).
     "huggingface-hub>=1.28.0,<2",
     # Firefly III REST client (ADR-052)
     # Capped at the middle number: each httpx middle number is a line of its own with
