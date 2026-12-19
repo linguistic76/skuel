@@ -7564,14 +7564,25 @@ class TestSKUEL034:
         violations = lint_content(make_linter(["SKUEL034"]), content, file_path=self.SVC)
         assert [v.rule_id for v in violations] == ["SKUEL034"]
 
-    def test_unpacking_dict_comprehension_is_materialised(self) -> None:
-        """`{**m for m in ms}` has a key (the mapping unpacked) and no value."""
+    def test_unpacking_dict_comprehension_renders_each_mapping(self) -> None:
+        """`{**m for m in ms}` renders what each `m` renders: its keys and values
+        under `str`, its values under `format_map`, its keys alone under `join`."""
         content = (
             "def f(rows) -> bool:\n"
-            '    return "tech" in str({**{r.name: r.entity_uid} for r in rows})\n'
+            '    a = "tech" in str({**{r.name: r.entity_uid} for r in rows})\n'
+            '    b = "tech" in "{v}".format_map({**{"v": r.entity_uid} for r in rows})\n'
+            "    return a or b\n"
         )
         violations = lint_content(make_linter(["SKUEL034"]), content, file_path=self.SVC)
-        assert [v.rule_id for v in violations] == ["SKUEL034"]
+        assert [v.rule_id for v in violations] == ["SKUEL034"] * 2
+
+    def test_unpacking_dict_comprehension_joined_renders_its_keys(self) -> None:
+        """`",".join({**{"v": uid} for ...})` joins the key `"v"`, never the uid."""
+        content = (
+            "def f(rows) -> bool:\n"
+            '    return "tech" in ",".join({**{"v": r.entity_uid} for r in rows})\n'
+        )
+        assert lint_content(make_linter(["SKUEL034"]), content, file_path=self.SVC) == []
 
     def test_generator_renders_its_repr_not_its_elements(self) -> None:
         """`repr(x.entity_uid for x in rows)` produces `<generator object ...>`

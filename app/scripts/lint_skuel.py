@@ -6628,11 +6628,20 @@ class SkuelLinter:
         if isinstance(node, ast.ListComp | ast.SetComp):
             return cls._comprehension_parts(node), True
         if isinstance(node, ast.DictComp):
+            # A dict comprehension that unpacks (`{**m for m in ms}`) has no value: it
+            # renders what each mapping `m` renders, under the same key and value filters.
+            if node.value is None:
+                return cls._expand_rendered_once(
+                    node.key,
+                    allowed_keys,
+                    dict_keys=dict_keys,
+                    dict_values=dict_values,
+                    consumes_iterator=consumes_iterator,
+                )
             parts: list[ast.expr] = []
             if dict_keys:
                 parts.append(node.key)
-            # A dict comprehension that unpacks (`{**m for m in ms}`) has no value.
-            if dict_values and node.value is not None:
+            if dict_values:
                 parts.append(node.value)
             return parts, False
         # A GENERATOR is not. `repr(x.uid for x in rows)` renders
