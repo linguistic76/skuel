@@ -7564,6 +7564,15 @@ class TestSKUEL034:
         violations = lint_content(make_linter(["SKUEL034"]), content, file_path=self.SVC)
         assert [v.rule_id for v in violations] == ["SKUEL034"]
 
+    def test_unpacking_dict_comprehension_is_materialised(self) -> None:
+        """`{**m for m in ms}` has a key (the mapping unpacked) and no value."""
+        content = (
+            "def f(rows) -> bool:\n"
+            '    return "tech" in str({**{r.name: r.entity_uid} for r in rows})\n'
+        )
+        violations = lint_content(make_linter(["SKUEL034"]), content, file_path=self.SVC)
+        assert [v.rule_id for v in violations] == ["SKUEL034"]
+
     def test_generator_renders_its_repr_not_its_elements(self) -> None:
         """`repr(x.entity_uid for x in rows)` produces `<generator object ...>`
         — no uid spelling reaches the string, so flagging it would be a false

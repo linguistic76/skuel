@@ -1,6 +1,6 @@
 # Python Type Hints Reference
 
-## Modern Syntax (Python 3.14)
+## Modern Syntax (Python 3.15)
 
 ### Built-in Generic Types
 

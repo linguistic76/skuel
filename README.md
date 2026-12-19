@@ -21,7 +21,7 @@ skuel/
 
 ## Key Technologies
 
-**Python 3.14** · **FastHTML** · **Neo4j** · **HTMX + Alpine.js** · **Tailwind CSS** · **uv**
+**Python 3.15** · **FastHTML** · **Neo4j** · **HTMX + Alpine.js** · **Tailwind CSS** · **uv**
 
 ## Quick Start
 

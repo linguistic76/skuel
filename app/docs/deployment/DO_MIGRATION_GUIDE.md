@@ -1,6 +1,6 @@
 ---
 title: Droplet Deployment Guide
-updated: 2026-09-15
+updated: 2026-12-19
 category: deployment
 tags: [deployment, droplet, caddy, auradb, operations]
 related_skills:
@@ -30,7 +30,7 @@ related_skills:
 
 Two containers on one droplet, defined in `app/docker-compose.production.yml`:
 
-- **`skuel-app`** — the FastHTML app built from `Dockerfile.production` (Python 3.14-slim, non-root user `skuel` pinned to UID/GID 10001, `APP_PORT=5001` baked into the image). Published on **loopback only** (`127.0.0.1:5001`) — Caddy fronts the world; the deploy health gate curls it directly.
+- **`skuel-app`** — the FastHTML app built from `Dockerfile.production` (Python 3.15-slim, non-root user `skuel` pinned to UID/GID 10001, `APP_PORT=5001` baked into the image). Published on **loopback only** (`127.0.0.1:5001`) — Caddy fronts the world; the deploy health gate curls it directly.
 - **`caddy`** — `caddy:2-alpine` terminating TLS on 80/443 (+443/udp for HTTP/3), auto-provisioning Let's Encrypt certificates for `SKUEL_DOMAIN`, redirecting `www.` → apex, and reverse-proxying to `skuel-app:5001`. Config in `app/Caddyfile`.
 
 Neo4j is **not** on the droplet. Production talks to AuraDB Free over `neo4j+s://`; boot refuses plaintext URI schemes (`/core/config/validation.py` — `SKUEL_ENVIRONMENT=production` requires `neo4j+s | bolt+s | neo4j+ssc | bolt+ssc`). Startup tolerates a paused/waking Free instance via bounded connect retry (`connect_with_retry`, ADR-080 H0). Getting data INTO AuraDB is [AURADB_MIGRATION_GUIDE.md](./AURADB_MIGRATION_GUIDE.md).

@@ -12,7 +12,7 @@ SKUEL is a knowledge graph-based productivity system built on the principle that
 
 ### Prerequisites
 
-- Python 3.14
+- Python 3.15
 - uv (package manager)
 - Neo4j — a hosted AuraDB Free instance, or the local Docker sandbox at the calendar release pinned in `../infrastructure/docker-compose.yml` (ADR-067 § 3a); see step 3
 - Node.js (for frontend assets)
@@ -351,7 +351,7 @@ uv run ruff format .
 
 ### Core Technologies
 
-- **Language**: Python 3.14
+- **Language**: Python 3.15
 - **Web Framework**: FastHTML
 - **Database**: Neo4j, calendar line — exact pin lives only in `../infrastructure/docker-compose.yml` (ADR-067 § 3a)
 - **Package Manager**: uv

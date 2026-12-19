@@ -10,7 +10,7 @@ allowed-tools: Read, Grep, Glob
 
 > "Type safety as translation - types encode domain language into compiler-verifiable structure"
 
-SKUEL runs on Python 3.14 (pinned in `.python-version`) with strict typing, protocol-based architecture, and Result-based error handling. The goal: code that reads like documentation and fails fast when contracts are violated.
+SKUEL runs on Python 3.15 (pinned in `.python-version`) with strict typing, protocol-based architecture, and Result-based error handling. The goal: code that reads like documentation and fails fast when contracts are violated.
 
 ## Quick Reference
 

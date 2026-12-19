@@ -6631,7 +6631,8 @@ class SkuelLinter:
             parts: list[ast.expr] = []
             if dict_keys:
                 parts.append(node.key)
-            if dict_values:
+            # A dict comprehension that unpacks (`{**m for m in ms}`) has no value.
+            if dict_values and node.value is not None:
                 parts.append(node.value)
             return parts, False
         # A GENERATOR is not. `repr(x.uid for x in rows)` renders

@@ -165,7 +165,11 @@ class _ScopeScan:
             self._visit(first.iter, chain)
             inner = (*chain, node)
             parts = [first.target, *first.ifs, *rest]
-            parts += [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
+            if isinstance(node, ast.DictComp):
+                # A dict comprehension that unpacks (`{**m for m in ms}`) has no value.
+                parts += [node.key] if node.value is None else [node.key, node.value]
+            else:
+                parts.append(node.elt)
             self._visit_all(parts, inner)
         else:
             self._visit_all(list(ast.iter_child_nodes(node)), chain)
@@ -405,6 +409,8 @@ def test_no_raw_text_field_or_select_outside_the_components() -> None:
             "    xs = [Input() for _ in range(2)]\n    ys = [y for y in Input()]",
             ["4: raw Input type=text (default)"],
         ),
+        # A dict comprehension that unpacks has a key and no value.
+        ("from fasthtml.common import Select\nx = {**Select() for _ in ks}", ["2: raw Select"]),
         # A global import binds the module, for every scope that reads it.
         (
             "from ui.components import Input\ndef f():\n    global Input\n"

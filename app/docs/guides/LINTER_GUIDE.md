@@ -1,6 +1,6 @@
 ---
 title: Linter Guide
-updated: 2026-12-18
+updated: 2026-12-19
 category: guides
 related_skills:
 - python
@@ -60,7 +60,7 @@ Additional type checkers run during `./dev quality`:
 
 Configured in `pyproject.toml` under `[tool.ruff]`:
 
-- **Target:** the CPython line in use (`target-version` in `pyproject.toml`, currently `py314` — tracks `.python-version` per ADR-067 § 1)
+- **Target:** the CPython line in use (`target-version` in `pyproject.toml`, currently `py315` — tracks `.python-version` per ADR-067 § 2)
 - **Line length:** 100
 - **All rules auto-fixable:** `fixable = ["ALL"]`
 - **Per-file ignores:** Extensive config for tests, UI, routes, scripts (see `[tool.ruff.lint.per-file-ignores]`)
