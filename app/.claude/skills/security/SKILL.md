@@ -15,7 +15,7 @@ SKUEL has a strong security foundation built into the architecture:
 | **Authorization** | Role-based (REGISTERED/MEMBER/TEACHER/ADMIN), `@require_admin` / `@require_teacher` / `@require_role` decorators | Active |
 | **Ownership verification** | Returns 404 (not 403) for entities the user doesn't own — no information leakage; reads pass one of two chokepoints (ADR-085) | Active |
 | **Error stripping** | `@boundary_handler` strips internal details from HTTP responses | Active |
-| **Unhandled exceptions** | Starlette's `debug` (a traceback answered to the client) and FastHTML's `live` (the `/live-reload` websocket) are on only in the local and development environments (`_create_web_app`, `scripts/dev/bootstrap.py`); in staging and production an exception nothing catches is answered 500 with no detail | Active |
+| **Unhandled exceptions** | Starlette's `debug` (a traceback answered to the client) is on only in the local and development environments (`_create_web_app`, `scripts/dev/bootstrap.py`); in staging and production an exception nothing catches is answered 500 with no detail. FastHTML's `live` (the `/live-reload` websocket) is on in no environment. An unset `SKUEL_ENVIRONMENT` means `local`, so the production image sets it itself (`Dockerfile.production`) | Active |
 | **Session security** | SHA-256 hashing, `SameSite=strict`, `HttpOnly`, `Secure` in production | Active |
 | **CSRF protection** | `SameSite=Strict` (primary) + double-submit `csrf_token` cookie verified by `@csrf_protected` | Active |
 | **Path traversal** | No HTTP route takes a path to ingest — the reconciler walks the vault roots fixed at composition (`VaultRegistry`); `is_relative_to()` containment checks in the vault descriptor/reconciler back the sync wall below | Active |

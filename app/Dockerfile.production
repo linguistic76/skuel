@@ -66,6 +66,12 @@ USER skuel
 ENV APP_HOST=0.0.0.0 \
     APP_PORT=5001
 
+# This image is the production build, so it names its environment itself. The
+# configuration reads SKUEL_ENVIRONMENT and takes `local` when it is unset, and a
+# local boot answers an unhandled exception with its traceback. A bare `docker run`
+# must not be a local boot; compose restates the value as documentation.
+ENV SKUEL_ENVIRONMENT=production
+
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -f http://localhost:5001/health || exit 1

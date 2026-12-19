@@ -648,8 +648,12 @@ FastHTML's documentation: "FastHTMLWithLiveReload should only be used during dev
 `debug` is passed to Starlette, which then answers an unhandled exception with its traceback.
 
 **SKUEL Convention:** the `fast_app(...)` call that builds the app SKUEL serves (`_create_web_app`
-in `scripts/dev/bootstrap.py`) sets `live` and `debug` from the configured environment: both on in
-the local and development environments, both off in staging, production and test.
+in `scripts/dev/bootstrap.py`) sets `debug` from the configured environment: on in the local and
+development environments, off in staging, production and test. It does not set `live`, in any
+environment: live reload reaches only the documents FastHTML builds, SKUEL's pages build their own
+(`BasePage`, `AuthPage`), and `main.py` starts the server without reload. The production image
+sets `SKUEL_ENVIRONMENT=production` itself (`Dockerfile.production`), because an unset value means
+`local`.
 `tests/unit/test_web_app_development_tools.py` checks this.
 
 ## Fastlite Database
