@@ -11,7 +11,7 @@ related: [ADR-044, ADR-049, ADR-063]
 
 **Status:** Accepted
 
-**Date:** 2026-06-05 (amended 2026-12-19 — §§ 1, 2: the line in use is 3.15, `requires-python` moves with the line, and § 2 lists every place the line is named; 2026-12-18 — §§ 1, 3, 4 rewritten and §§ 3b, 5a, 5b added on Mike's rulings of that day: every runtime package is capped below its next major, floors are no longer raised with the lock, the session is monthly, a release waits a week, the driver moves inside its 5 line, uv is named; 2026-12-05 — § 3a: `./dev quality` checks the server pin against Docker Hub, replacing the manual command, and a table records which server answers where; § 3 states what the driver is verified against; 2026-08-05 — Renovate now live, § 5 + drawbacks updated, § 4 CI-coverage corrected: CI runs integration tests since #701; 2026-08-03 — § 6 added, § 5 corrected)
+**Date:** 2026-06-05 (amended 2026-12-19 — §§ 1, 2: the line in use is 3.15, `requires-python` moves with the line, and § 2 lists every place the line is named; § 3: `huggingface-hub` is held below 2 until the BGE embeddings work; § 3b: `python-frontmatter` removed; 2026-12-18 — §§ 1, 3, 4 rewritten and §§ 3b, 5a, 5b added on Mike's rulings of that day: every runtime package is capped below its next major, floors are no longer raised with the lock, the session is monthly, a release waits a week, the driver moves inside its 5 line, uv is named; 2026-12-05 — § 3a: `./dev quality` checks the server pin against Docker Hub, replacing the manual command, and a table records which server answers where; § 3 states what the driver is verified against; 2026-08-05 — Renovate now live, § 5 + drawbacks updated, § 4 CI-coverage corrected: CI runs integration tests since #701; 2026-08-03 — § 6 added, § 5 corrected)
 
 **Decision Type:** ✅ Pattern/Practice
 
@@ -162,8 +162,9 @@ form was chosen from what the tools document:
 
 ### 3. Intentional caps (a ceiling held for a stated reason)
 
-Every runtime package has a ceiling (§ 1). Two are held for a reason of their own, and lifting
-either is a migration, not the next major's ordinary PR:
+Every runtime package has a ceiling (§ 1). Three are held for a reason of their own. Lifting
+either of the first two is a migration, not the next major's ordinary PR; the third waits for the
+work that will call the package:
 
 - **`neo4j>=5.26.0,<6`** — the driver stays on its 5 line (ADR-044: Neo4j is a committed
   architectural choice, not a swappable adapter). Its version does **not** track the server's: the
@@ -185,7 +186,18 @@ either is a migration, not the next major's ordinary PR:
   `adapters/external/deepgram/adapter.py` and two exception classes in
   `core/utils/exception_types.py`.
 
-Both are lines on Renovate's dashboard like any other major (§ 5a).
+- **`huggingface-hub>=1.28.0,<2`** — held until the BGE-M3 embeddings work starts (ruled by Mike,
+  2026-12-19: the package is not needed now, and BGE embeddings are wanted). Its one user is
+  `HuggingFaceEmbeddingAdapter`, staged code (ADR-068): `create_embedding_client()` returns the
+  OpenAI adapter, and only tests build the Hugging Face one. Major 2 replaces the SDK's HTTP
+  library, and § 4 asks one real embedding call of a provider SDK major. Taken now, that call would
+  prove an adapter nothing uses, and it would be made again when the swap comes. So the major is
+  taken at the start of ADR-083's Arc 3 (the embeddings switcher and cutover), as that arc's first
+  PR. The adapter, the `EmbeddingClientOperations` port, `EmbeddingGeometry.DIMENSION` and the
+  one swap point are kept in working order until then: the adapter's unit tests run in every CI
+  run, on the locked 1.x.
+
+All three are lines on Renovate's dashboard like any other major (§ 5a).
 
 ### 3a. Neo4j **server** version policy — latest calendar monthly, hotfix-tracked
 
@@ -267,14 +279,13 @@ rule itself.
 
 ### 3b. Staged packages (declared, imported by nothing)
 
-Three runtime packages are imported by no SKUEL file. Mike ruled on 2026-12-18 that they are staged
+Two runtime packages are imported by no SKUEL file. Mike ruled on 2026-12-18 that they are staged
 work and stay. They carry **no ceiling**: nothing here can break on a major of a package nothing
 calls, and the work should start on the current major when it starts.
 
 | Package | What it waits for |
 |---|---|
 | `stripe` | Webhook signature verification for the Stripe to Firefly revenue sync (ADR-051; the `STRIPE_WEBHOOK_SECRET` credential exists, the import does not) |
-| `python-frontmatter` | Edits to a vault note that keep its frontmatter as written: ADR-070 names it for "YAML frontmatter-aware reads" that preserve "frontmatter structure during body mutation". The vault bridge as built edits task lines only, and every frontmatter read goes through `core/utils/frontmatter.py`. |
 | `rdflib` | Future RDF/OWL tooling (Mike, 2026-12-18). The semantic relationship layer is RDF-inspired, and its roadmap rules out *full* RDF/OWL tooling as a goal, not any ([`semantic-relationship-layer.md`](../roadmap/semantic-relationship-layer.md) § Non-goals). |
 
 A staged package that gets its first import takes a ceiling in the same PR.
@@ -290,6 +301,22 @@ repository's first commit, and no commit imports any of them):
   `core/utils/uid_grammar.slugify`. What the package does that this function does not is
   transliterate text in other scripts, where `slugify` drops it; that is a reason to add it back
   with the work that needs it, not to carry it.
+
+**`python-frontmatter` was removed on 2026-12-19.** Mike left the question to a review, with
+the decision to be made if the answer was clear. It was:
+
+- It cannot do what it was kept for. ADR-070 named it for edits that preserve "frontmatter
+  structure during body mutation". Measured on 1.3.0: load a note, change one line of its body,
+  write it back, and the frontmatter comes out re-serialized: keys sorted, comments gone, a flow
+  list (`[b, a]`) turned into a block list, quotes dropped.
+- The need is met without it. The vault writer edits task lines in place, byte for byte, and
+  never rewrites a note's frontmatter (ADR-070 Decision 4). Every frontmatter read goes through
+  `core/utils/frontmatter.py`, which tells a note with no fence from one whose YAML is broken.
+- The one later use ADR-070 names, merge-in-place frontmatter edits for a SKUEL-side editor of
+  curriculum, is a decision ADR-091 has since made the other way: the app authors no curriculum.
+
+Like the two above, it was declared in the first commit and imported by none. Work that comes to
+write frontmatter chooses its library then, against "as written".
 
 ### 4. The monthly session
 

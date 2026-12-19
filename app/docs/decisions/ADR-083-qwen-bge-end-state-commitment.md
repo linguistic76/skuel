@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-19
 ---
 
 # ADR-083: Qwen + BGE End-State — Committed Destination, Staged Convergence
@@ -90,7 +90,8 @@ These bind all new code from now until convergence:
 - **Arc 3 — embeddings switcher + cutover (deliberately postponed):** `EMBEDDINGS_PROVIDER`
   read in `create_embedding_client()`, `EMBEDDING_VERSION` v3→v4 bump, batch re-embed via the
   existing `--stale`/version machinery, ops runbook. Postponed by design — recorded here so no
-  interim work fights it.
+  interim work fights it. Its first PR takes the Hugging Face SDK's major 2, with one real
+  embedding call: the package is held below 2 until then (ADR-067 § 3).
 
 ### 5. Shipped with this ADR (the redefined PR E polish)
 

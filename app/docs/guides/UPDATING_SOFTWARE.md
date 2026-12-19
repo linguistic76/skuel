@@ -206,8 +206,9 @@ Before starting, and again after reading the release notes:
 - Do the release notes list a changed default? Look for it on purpose: it leaves no line in the
   diff.
 - Is the version named anywhere but the lock? `git grep` the old version before trusting a list.
-- Is SKUEL's own use of the package real? Row 7 removed two packages nothing imported, and row 6
-  (a major of a package the app imports and never calls) was set aside on that question.
+- Is SKUEL's own use of the package real? Row 7 removed packages nothing imported, and row 6
+  (a major of a package the app imports and never calls yet) waits for the work that will call
+  it: taking it sooner would test an adapter nothing uses.
 
 ## Where the rules are
 
