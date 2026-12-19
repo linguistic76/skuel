@@ -403,7 +403,7 @@ skills:
 
   - name: result-pattern
     description: Result[T] error handling pattern
-    last_reviewed: "2026-12-15"
+    last_reviewed: "2026-12-19"
     foundation: [python]
     dependencies: [python]
     library_package: null  # SKUEL pattern, not external library

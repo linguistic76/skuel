@@ -116,7 +116,7 @@ breaks a domain rule.
 |---------|-------|-------------------------|
 | `parse_body(request, Model)` | a door both API clients (JSON) and HTMX forms reach — the CRUD factory's `/create` and `/update?uid=`, the admin account actions, the context integrations | `Result.fail(Errors.validation(...))` → 400 |
 | `parse_json_body(request, Model)` | a JSON-only API route | same |
-| `parse_form_body(request, Model)` | a form-only UI route (empty strings → `None`, `list[T]` split) | same; a UI route usually re-renders the form with a banner (200) |
+| `parse_form_body(request, Model)` | a form-only UI route (a blank control is its field's default or `None`, `list[T]` split) | same; a UI route usually re-renders the form with a banner (200) |
 
 The helpers live in `adapters/inbound/form_helpers.py`. `parse_body` picks its reader by
 Content-Type — htmx url-encodes every body (multipart for a `Form`), whatever an

@@ -1,6 +1,6 @@
 ---
 title: API Validation Patterns
-updated: '2026-12-14'
+updated: '2026-12-19'
 category: patterns
 related_skills:
 - pydantic
@@ -116,7 +116,8 @@ form or button posts a browser encoding — htmx url-encodes every body (multipa
 `hx-headers` Content-Type claims. `parse_body` reads the body by its **Content-Type**,
 the rule FastHTML itself applies during parameter extraction: a form media type
 (`application/x-www-form-urlencoded`, `multipart/form-data`) goes through
-`parse_form_body` — empty strings → `None`, a `list[T]` field gathered from every value
+`parse_form_body` — a blank control read as its field's default or `None` (§ Form Data
+Bodies), a `list[T]` field gathered from every value
 its key was posted with (a checkbox group repeats the key), each split from its textarea
 string into lines — and anything else through `parse_json_body`; a body with no bytes at all,
 whatever type it declares, is the empty field set `{}`, which the schema accepts or
@@ -295,7 +296,20 @@ async def search_results(request: Request, query: str = "", status: str | None =
 
 **Use Case:** POST form data (not JSON) that should be validated as a structured Pydantic model. Replaces manual `(body.get("field") or "").strip()` + enum try/except + required-field checks.
 
-**Helper:** `parse_form_body()` from `adapters/inbound/form_helpers.py` — converts form fields to a dict (stripping strings, converting empty strings to `None`), then validates via Pydantic.
+**Helper:** `parse_form_body()` from `adapters/inbound/form_helpers.py` — converts form fields to a dict (stripping strings), then validates via Pydantic.
+
+**A blank control** (a select left at its blank `-- Select --` option, an empty number
+box) is the field's default when the field has a default and its type does not take
+`None`, as the one rule for request values reads a blank. The reader puts the default in
+the body as if it had been chosen, so a field validator that reads another field refuses
+a default that does not fit (a weekly habit targets one day, not the default seven).
+Every other blank
+is `None` (a `list[T]` field's is an empty list): a required field left blank is refused,
+and a field whose type takes `None` gets `None`. On an edit form that is the explicit
+clear; on a create form it is `None` even where the default is something else
+(`GoalCreateRequest.start_date`, which a JSON body that omits it gets as today). The rule
+is `parse_form_body`'s own (`_blank_is_default_names` in `adapters/inbound/form_helpers.py`).
+A JSON body is not read this way: `null` is `null`.
 
 **Example Request Model:**
 ```python
@@ -324,7 +338,7 @@ async def request_revision(request: Request, uid: str) -> Result[Any]:
 **Benefits:**
 - ✅ Replaces 20-30 lines of imperative form parsing with 3 lines
 - ✅ Required fields, enum coercion, cross-field validation all in the model
-- ✅ Empty strings → `None` for optional fields (HTML form quirk handled automatically)
+- ✅ A blank control is its field's default or `None`, by the rule above
 - ✅ Same Result[T] error flow as `parse_json_body()`
 
 **When to use `parse_form_body()` vs `safe_form_string()`:**
@@ -479,8 +493,8 @@ A `Literal` or an enum field works on a model read through a reader
 value, and a bad one is a 400. It is one more reason never to declare the model as a
 handler parameter (§ Read the body inside the handler).
 
-**⚠️ HTML Form Gotcha:** HTML `<select>` elements send empty strings (`""`) when no option
-is selected. The form readers turn an empty string into `None`. A form read by hand does
+**⚠️ HTML Form Gotcha:** a `<select>` left at a blank option (`value=""`) posts an empty
+string. The form readers read it as the field's default or `None` (§ Form Data Bodies). A form read by hand does
 not: `dict.get("field", "default")` uses the default only when the key is *missing*, so
 the empty string passes through. Strip it with `safe_form_string()` and branch on the
 empty result:
@@ -1042,7 +1056,7 @@ the 400 example above from this very model.
 |--------|---------|----------|
 | `parse_body(request, schema)` | `Result[T]` | JSON or form by Content-Type → Pydantic model; the door both callers reach |
 | `parse_json_body(request, schema)` | `Result[T]` | JSON body → Pydantic model with Result[T] wrapping |
-| `parse_form_body(request, schema)` | `Result[T]` | Form data → Pydantic model (empty strings → None, `list[T]` split) |
+| `parse_form_body(request, schema)` | `Result[T]` | Form data → Pydantic model (a blank control is its field's default or `None`, `list[T]` split) |
 
 ### Query Param Helpers
 
