@@ -1,6 +1,6 @@
 ---
 title: Documentation Index
-updated: 2026-12-18
+updated: 2026-12-19
 status: current
 category: index
 tags: [index, navigation, documentation]
@@ -357,6 +357,7 @@ See [CROSS_REFERENCE_INDEX.md](CROSS_REFERENCE_INDEX.md) for skills ↔ docs map
 | **[GitHub Fundamentals - Local to Remote Workflow](guides/GITHUB_FUNDAMENTALS.md)** | |
 | **[PR-Based Development Workflow](development/PR_WORKFLOW.md)** | |
 | **[Working Through an Arc](development/ARC_WORKFLOW.md)** | A multi-PR arc: the ledger, a kickoff per PR, by hand or with an orchestrator, and the findings rule |
+| **[Updating Software](guides/UPDATING_SOFTWARE.md)** | What an update command does, what it cannot tell you, and what the rest of an update PR is for, with the December 2026 catch-up as examples |
 | [HTMX Version Standardization Guide](guides/HTMX_VERSION_STANDARDIZATION.md) | |
 | [Protocol Implementation Guide](guides/PROTOCOL_IMPLEMENTATION_GUIDE.md) | |
 | **[Curriculum Developer Guide](guides/CURRICULUM_DEVELOPER_GUIDE.md)** | |
