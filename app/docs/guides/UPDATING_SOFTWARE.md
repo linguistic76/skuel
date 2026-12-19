@@ -76,7 +76,7 @@ the command, which is the same size every time.
 | Read what changed | Not done | The release notes and migration guide of the package, from the old version to the new, read against each place SKUEL uses it | 1 |
 | Read the lock's diff | Not done | Every package that moved: none down, none younger than a week, none unrelated | 4 |
 | Known vulnerabilities | Not checked | `./dev audit-deps` over both locks | 4 |
-| Run the tests | Not done | Unit tier on the laptop, the whole unit and integration tiers in CI, their totals compared with `main`'s | 1, 2 |
+| Run the tests | Not done | The tests the change can reach, their totals compared with `main`'s. A Python update: the unit tier on the laptop, the whole unit and integration tiers in CI. A JS-only update: the JS tests and the CSS build (CI's path filters start only those) | 1, 2 |
 | A change tests cannot see | Not looked for | A test that fails on the old behaviour, or a check outside the tests (a real request, the pages opened in a browser) | 2 |
 | Other places naming the version | Not touched | Changed in the same PR, and the list of such places kept in ADR-067 § 2 | 3 |
 | A second reader | None | One review of the final commit before merge | 1 |
