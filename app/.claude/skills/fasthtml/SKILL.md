@@ -644,6 +644,14 @@ serve()
 # Run: python main.py
 ```
 
+FastHTML's documentation: "FastHTMLWithLiveReload should only be used during development." Its
+`debug` is passed to Starlette, which then answers an unhandled exception with its traceback.
+
+**SKUEL Convention:** the `fast_app(...)` call that builds the app SKUEL serves (`_create_web_app`
+in `scripts/dev/bootstrap.py`) sets `live` and `debug` from the configured environment: both on in
+the local and development environments, both off in staging, production and test.
+`tests/unit/test_web_app_development_tools.py` checks this.
+
 ## Fastlite Database
 
 Fastlite is FastHTML's CRUD-oriented SQLite library.

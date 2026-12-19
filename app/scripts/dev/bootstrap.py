@@ -41,7 +41,7 @@ from adapters.inbound.status_pages import install_status_pages
 from adapters.persistence.neo4j.query.cypher import CURRICULUM_COMPOSITION_EDGES
 from adapters.persistence.neo4j.stored_value_census_backend import StoredValueCensusBackend
 from adapters.persistence.neo4j.uid_census_backend import UidCensusBackend
-from core.config import UnifiedConfig
+from core.config import Environment, UnifiedConfig
 from core.events.embedding_publisher import EMBEDDING_EVENT_TYPES
 from core.ports.infrastructure_protocols import DrainableEventBusOperations, EventBusOperations
 from core.ports.service_protocols import GraphAuthOperations
@@ -519,7 +519,7 @@ async def _wire_routes(
 
 
 def _create_web_app(
-    _config: UnifiedConfig,
+    config: UnifiedConfig,
     graph_auth: GraphAuthOperations,
     static_directory: str | None = None,
 ) -> tuple[FastHTMLApp, RouteDecorator]:
@@ -527,7 +527,8 @@ def _create_web_app(
     Create FastHTML app with headers but no routes yet.
 
     Args:
-        config: Application configuration
+        config: Application configuration; its environment decides whether the app
+            answers an unhandled exception with a traceback and serves live reload
         graph_auth: GraphAuthService for per-request session enforcement
             (AuthContextMiddleware fail-fasts on None)
         static_directory: Override static files directory (defaults to ./static relative to current working directory)
@@ -542,9 +543,18 @@ def _create_web_app(
     # Get session configuration for FastHTML
     session_config = get_session_middleware_config()
 
+    # Starlette's `debug` answers an unhandled exception with its traceback, the exception's
+    # message and the source lines around it. FastHTML's `live` serves a `/live-reload`
+    # websocket and puts its script in the documents FastHTML builds; FastHTML's
+    # documentation says it is for development only. Both are on in the local and
+    # development environments. In staging, production and test both are off: an unhandled
+    # exception is answered 500 with no detail, and no live-reload websocket or script is
+    # served.
+    developing = config.environment in (Environment.LOCAL, Environment.DEVELOPMENT)
+
     app, rt = fast_app(
-        debug=True,
-        live=True,
+        debug=developing,
+        live=developing,
         pico=False,  # Disable pico CSS
         # FastHTML wraps a fragment answered to a request without HX-Request in a document
         # of its own. That document's default headers, ahead of the ones below, load an
