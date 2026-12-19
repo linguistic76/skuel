@@ -528,7 +528,7 @@ def _create_web_app(
 
     Args:
         config: Application configuration; its environment decides whether the app
-            answers an unhandled exception with a traceback and serves live reload
+            answers an unhandled exception with a traceback
         graph_auth: GraphAuthService for per-request session enforcement
             (AuthContextMiddleware fail-fasts on None)
         static_directory: Override static files directory (defaults to ./static relative to current working directory)
@@ -544,17 +544,17 @@ def _create_web_app(
     session_config = get_session_middleware_config()
 
     # Starlette's `debug` answers an unhandled exception with its traceback, the exception's
-    # message and the source lines around it. FastHTML's `live` serves a `/live-reload`
-    # websocket and puts its script in the documents FastHTML builds; FastHTML's
-    # documentation says it is for development only. Both are on in the local and
-    # development environments. In staging, production and test both are off: an unhandled
-    # exception is answered 500 with no detail, and no live-reload websocket or script is
-    # served.
+    # message and the source lines around it. It is on in the local and development
+    # environments. In staging, production and test it is off: an unhandled exception is
+    # answered 500 with no detail.
+    #
+    # FastHTML's `live` is left at its default, off, in every environment. It reloads only
+    # the documents FastHTML builds, and SKUEL's pages build their own (`BasePage`,
+    # `AuthPage`); the server does not restart on a code change (`main.py`).
     developing = config.environment in (Environment.LOCAL, Environment.DEVELOPMENT)
 
     app, rt = fast_app(
         debug=developing,
-        live=developing,
         pico=False,  # Disable pico CSS
         # FastHTML wraps a fragment answered to a request without HX-Request in a document
         # of its own. That document's default headers, ahead of the ones below, load an

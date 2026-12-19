@@ -1,16 +1,16 @@
-"""Only a local or development build answers a crash with its traceback and serves live reload.
+"""Only a local or development build answers a crash with its traceback; none serves live reload.
 
 ``_create_web_app`` builds the app, and its ``fast_app(...)`` call sets Starlette's ``debug``
 (an unhandled exception answered with its traceback, its message and the source lines around
-it) and FastHTML's ``live`` (a ``/live-reload`` websocket, and its script in the documents
-FastHTML builds, for development only by FastHTML's documentation). Both are on in the local
-and development environments and off in every other environment. These tests build the
-app through that function, from the config a boot builds for the environment
-(``UnifiedConfig.from_environment``), add a route that raises an exception nothing catches,
-and ask it the way a browser, htmx and a script do.
+it) from the configured environment: on in the local and development environments, off in
+every other. FastHTML's ``live`` (a ``/live-reload`` websocket, and its script in the documents
+FastHTML builds) is on in no environment. These tests build the app through that function, from
+the config a boot builds for the environment (``UnifiedConfig.from_environment``), add a route
+that raises an exception nothing catches, and ask it the way a browser, htmx and a script do.
+
+The production image names its environment itself, so a bare run of it is not a local boot.
 """
 
-import contextlib
 import secrets
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -18,7 +18,7 @@ from unittest.mock import MagicMock
 import pytest
 from fasthtml.common import FT, Div
 from starlette.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect, WebSocketDisconnected
+from starlette.websockets import WebSocketDisconnect
 
 from core.config import Environment, UnifiedConfig
 from scripts.dev.bootstrap import _create_web_app
@@ -77,8 +77,8 @@ def test_outside_local_and_development_a_crash_is_answered_500_with_no_detail(
     assert Path(__file__).name not in answer.text
 
 
-@pytest.mark.parametrize("environment", NOT_DEVELOPING, ids=str)
-def test_outside_local_and_development_no_live_reload_is_served(
+@pytest.mark.parametrize("environment", list(Environment), ids=str)
+def test_no_environment_serves_live_reload(
     environment: Environment, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     client = _client(environment, monkeypatch, tmp_path)
@@ -112,20 +112,12 @@ def test_in_local_and_development_a_crash_is_answered_with_its_traceback(
         assert MESSAGE in text.text
 
 
-@pytest.mark.parametrize("environment", sorted(DEVELOPING), ids=str)
-def test_in_local_and_development_live_reload_is_served(
-    environment: Environment, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    client = _client(environment, monkeypatch, tmp_path)
+def test_the_production_image_names_its_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unset ``SKUEL_ENVIRONMENT`` is a local boot, so the image sets it: a bare run is production."""
+    monkeypatch.setenv("SKUEL_CREDENTIAL_BACKEND", "env")
+    monkeypatch.delenv("SKUEL_ENVIRONMENT", raising=False)
+    assert UnifiedConfig.from_environment().environment is Environment.LOCAL
 
-    document = client.get(FRAGMENT, headers=NAVIGATION)
-    assert document.status_code == 200
-    assert LIVE_RELOAD in document.text
-
-    # The handshake is the question. FastHTML's handler calls receive again after the
-    # disconnect message, which Starlette refuses with WebSocketDisconnected, and TestClient
-    # raises that when the block exits: the block's exit is not part of the question.
-    accepted = False
-    with contextlib.suppress(WebSocketDisconnected), client.websocket_connect(LIVE_RELOAD):
-        accepted = True
-    assert accepted
+    dockerfile = Path(__file__).parents[2] / "Dockerfile.production"
+    production_stage = dockerfile.read_text(encoding="utf-8").split(" AS production", 1)[1]
+    assert "\nENV SKUEL_ENVIRONMENT=production\n" in production_stage
