@@ -24,6 +24,8 @@ the CVE audit went red or someone ran a pass by hand (#1598, 2026-10-22). On 202
 53 direct Python packages and all six JS ones were behind their newest release.
 
 Row 1 changes how packages are pinned and proposed. The rows after it move them.
+[Updating Software](../guides/UPDATING_SOFTWARE.md) sets a plain update command beside what these
+rows did, and says what the difference is for.
 
 ## The rulings (Mike, 2026-12-18)
 
@@ -242,7 +244,7 @@ next monthly session).
 | What 3.15 changed by default | UTF-8 mode (PEP 686): five text I/O calls in `core/` take the default; the laptop's locale was UTF-8 already, and both images report the mode on. `argparse`'s `suggest_on_error`: error text only. Nothing else in What's New reaches SKUEL's code (the PR's table). |
 | The tools | uv 0.14.0, Ruff 0.17.7, Black 26.12.0, mypy 2.4.1 and Pyright 1.1.414 all take 3.15. Ruff at `py315` reported nothing it did not at `py314`, so no sweep. Pyright's 142 warnings are the same at both targets. |
 | Warnings | None added. The unit tier has no warnings summary on either line. Importing all 1265 first-party modules raises the same 31 on both (`asyncio.iscoroutinefunction`, from `neo4j` and `fastcore`, filtered in `pyproject.toml`). |
-| The unit tier | `main` (CI on `b5af3e41a`, CPython 3.14.11): 18330 passed, 2 skipped, 2 xfailed. This row (CI on `15cee917b`, CPython 3.15.3): 18332 passed, 2 skipped, 2 xfailed. The two more are this row's tests. Neither run has a warnings summary. On the laptop on 3.15.3: 18334 passed, 2 xfailed. |
+| The unit tier | `main` (CI on `b5af3e41a`, CPython 3.14.11): 18330 passed, 2 skipped, 2 xfailed. This row (CI on `15cee917b`, CPython 3.15.3): 18332 passed, 2 skipped, 2 xfailed. The two more are this row's tests. The merged head (`04e62ea4a`) ran one more, from the review's fix: 18333 passed, with the integration tier unchanged. Neither run has a warnings summary. On the laptop on 3.15.3: 18334 passed, 2 xfailed. |
 | The integration tier | `main` (CI on `b5af3e41a`, CPython 3.14.11): 5690 passed, 11 skipped, 9 xfailed. This row (CI on `15cee917b`, CPython 3.15.3): 5690 passed, 11 skipped, 9 xfailed, the same. Neither run has a warnings summary. |
 | The other Python jobs | Lint, Type Check, Validate Documentation, Content Boundary and Render Smoke Test resolved 3.15.3 too. Every `.venv` cache key read `py3.15.3` and none was restored, so no job ran on a `.venv` built for 3.14. The mypy cache key reads `py3.15`. Dependency CVE Audit has no `setup-python`, and its `uv lock --check` is quiet, so its log names no interpreter. Generate Metrics runs on pushes to `main` only, and the three weekly workflows (`composed-test-run.yml`, `mypy-suppressions.yml`, `weekly-janitor.yml`) run on Mondays; none of them ran on the PR. |
 | The images | Both built on `python:3.15-slim` from a `git archive` of the head, with no source build: `Dockerfile` (151 packages) and `Dockerfile.production` (`--frozen --no-dev`, 97). In each, with no network, every first-party module imports. `python main.py` in the production image stops at settings validation, as an unconfigured process does on any line. |
