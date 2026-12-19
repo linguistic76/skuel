@@ -235,6 +235,7 @@ The expel step matters: `:rollback` means gate-passed, not good. Without it the 
 | Brute force | 3-layer login protection + per-IP register/reset throttles (`/adapters/inbound/rate_limit.py`, in-memory) | — |
 | Transport | Caddy auto-TLS; production boot refuses plaintext `NEO4J_URI` schemes | `SKUEL_DOMAIN`, `ACME_EMAIL` |
 | Browser headers | `SecurityHeadersMiddleware` as the **outermost ASGI wrapper** in `main.py` (500s are stamped too): X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, CSP **Report-Only** | promote CSP to enforcing once the console stays clean |
+| Unhandled exceptions | the app is built without Starlette's `debug` and FastHTML's `live` outside the local and development environments (`_create_web_app`): an exception nothing catches is answered `500 Internal Server Error` with no detail, its traceback goes to the server log, and no `/live-reload` websocket is served | `SKUEL_ENVIRONMENT` (`production`, pinned in `docker-compose.production.yml`) |
 | HSTS | deliberately absent for now — a proxy concern (Caddyfile note); hardcoding it would poison local `SKUEL_DOMAIN=localhost` rehearsal | add scoped to the real domain at launch |
 | Client IPs behind proxy | `proxy_headers=True` + `FORWARDED_ALLOW_IPS` in `main.py` | `FORWARDED_ALLOW_IPS` |
 | Session cookies | `https_only` + `SameSite=Strict` in production; boot fails without `SESSION_SECRET_KEY` | `SESSION_SECRET_KEY` in secrets.env |
