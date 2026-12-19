@@ -1072,7 +1072,7 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
         (317, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
         (317, "PRACTICED_AT_EVENT"): Allow(_links_arc),
         (317, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates, hits=2),
-        (450, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
+        (451, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
     },
     "docs/decisions/ADR-015-mega-query-rich-queries-completion.md": {
         (25, "GUIDES_GOAL"): Allow(_links_arc),
