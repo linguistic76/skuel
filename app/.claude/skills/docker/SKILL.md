@@ -24,7 +24,7 @@ SKUEL uses Docker in two contexts: the **local Neo4j sandbox** (opt-in since the
     ├── docker-compose.production.yml ← DROPLET: skuel-app + caddy (no Neo4j — AuraDB)
     ├── Caddyfile                     ← TLS termination + reverse proxy for the droplet stack
     ├── Dockerfile                    ← dev image (app/docker-compose.yml builds this)
-    ├── Dockerfile.production         ← droplet image (python:3.14-slim, non-root, port 5001)
+    ├── Dockerfile.production         ← droplet image (python:3.15-slim, non-root, port 5001)
     ├── .deployignore                 ← rsync exclude list for scripts/deploy.sh
     ├── .env.production.example       ← every droplet env var + the secrets.env shape
     └── scripts/deploy.sh             ← ./dev deploy — rsync + build + health gate
@@ -100,10 +100,10 @@ Deploying is `./dev deploy` (`--content`, `--dry-run`): rsync via `.deployignore
 ## Dockerfile.production Conventions
 
 ```dockerfile
-FROM python:3.14-slim AS builder      # matches .python-version / pyproject.toml
+FROM python:3.15-slim AS builder      # matches .python-version / pyproject.toml
 # uv from ghcr.io/astral-sh/uv; RUN uv sync --frozen --no-dev --no-install-project
 
-FROM python:3.14-slim AS production
+FROM python:3.15-slim AS production
 # useradd -r -m -u 10001 -g skuel     ← UID/GID pinned; -m matters (see below)
 # copies .venv from builder — no uv in the final image
 # pre-creates /app/logs /app/data/user_vaults + vault mount points, chowned

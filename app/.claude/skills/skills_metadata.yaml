@@ -58,11 +58,11 @@ skills:
 
   - name: python
     description: Python development patterns in SKUEL
-    last_reviewed: "2026-12-16"
+    last_reviewed: "2026-12-19"
     foundation: []
     dependencies: []
     library_package: null  # Language, not a package
-    library_version: "3.14"  # Pinned in .python-version (ADR-067 § 1: the line in use)
+    library_version: "3.15"  # Pinned in .python-version (ADR-067 § 1: the line in use)
     primary_docs:
       - /docs/patterns/three_tier_type_system.md
       - /docs/patterns/ASYNC_SYNC_DESIGN_PATTERN.md
@@ -339,7 +339,7 @@ skills:
 
   - name: docker
     description: SKUEL's Docker setup — two-directory compose split, the production droplet stack (app + Caddy → AuraDB), Dockerfile.production conventions, startup sequences, and ./dev deploy
-    last_reviewed: "2026-09-29"
+    last_reviewed: "2026-12-19"
     foundation: []
     dependencies: []
     library_package: null  # Docker tooling, not a PyPI package

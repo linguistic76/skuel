@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-24
+updated: 2026-12-19
 ---
 
 # Development Setup Guide
@@ -8,7 +8,7 @@ This guide covers setting up SKUEL for local development.
 
 ## Prerequisites
 
-- Python 3.14 (pinned in `.python-version`)
+- Python 3.15 (pinned in `.python-version`)
 - uv (package manager)
 - A Neo4j database — local Docker for a from-scratch setup, or a hosted AuraDB Free instance (see the note below)
 - OpenAI API key (required at `INTELLIGENCE_TIER=full`)

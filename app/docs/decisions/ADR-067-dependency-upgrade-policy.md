@@ -11,7 +11,7 @@ related: [ADR-044, ADR-049, ADR-063]
 
 **Status:** Accepted
 
-**Date:** 2026-06-05 (amended 2026-12-18 — §§ 1, 3, 4 rewritten and §§ 3b, 5a, 5b added on Mike's rulings of that day: every runtime package is capped below its next major, floors are no longer raised with the lock, the session is monthly, a release waits a week, the driver moves inside its 5 line, uv is named; 2026-12-05 — § 3a: `./dev quality` checks the server pin against Docker Hub, replacing the manual command, and a table records which server answers where; § 3 states what the driver is verified against; 2026-08-05 — Renovate now live, § 5 + drawbacks updated, § 4 CI-coverage corrected: CI runs integration tests since #701; 2026-08-03 — § 6 added, § 5 corrected)
+**Date:** 2026-06-05 (amended 2026-12-19 — §§ 1, 2: the line in use is 3.15, `requires-python` moves with the line, and § 2 lists every place the line is named; 2026-12-18 — §§ 1, 3, 4 rewritten and §§ 3b, 5a, 5b added on Mike's rulings of that day: every runtime package is capped below its next major, floors are no longer raised with the lock, the session is monthly, a release waits a week, the driver moves inside its 5 line, uv is named; 2026-12-05 — § 3a: `./dev quality` checks the server pin against Docker Hub, replacing the manual command, and a table records which server answers where; § 3 states what the driver is verified against; 2026-08-05 — Renovate now live, § 5 + drawbacks updated, § 4 CI-coverage corrected: CI runs integration tests since #701; 2026-08-03 — § 6 added, § 5 corrected)
 
 **Decision Type:** ✅ Pattern/Practice
 
@@ -91,37 +91,52 @@ on the remedies the same day; §§ 1, 3, 3b, 4, 5a and 5b are those rulings.
     and September 2026), so it marks no major;
   - the three staged packages (§ 3b);
   - the whole development group: a bad development tool fails in CI, never in production.
-- **Python: 3.14 is the line in use.** 3.15 is out (3.15.3 on 2026-12-18). The move follows the
-  dependency backlog ([the ledger](../roadmap/dependency-catch-up.md)) as one hand-written PR over
-  every place § 2 lists. Renovate's own PR for it moves three of those places and leaves
-  `.python-version` alone, so its CI ran on 3.14 and tested nothing on the new line (#1599); it now
-  waits for a tick (§ 5a). Alpha, beta and freethreaded builds are never the target.
+- **Python: 3.15 is the line in use** (since 2026-12-19, at 3.15.3: row 9 of
+  [the ledger](../roadmap/dependency-catch-up.md)). A new line is one hand-written PR over every
+  place § 2 lists. Renovate's own PR for it moves three of those places and leaves
+  `.python-version` alone, so its CI runs on the old line and tests nothing on the new one (#1599);
+  it waits for a tick (§ 5a). Alpha, beta and freethreaded builds are never the target.
+- **The runtime floor is the line in use.** `requires-python` moves with `.python-version`, for two
+  reasons. Once the line moves nothing runs the code on the one before: every `setup-python` step
+  and both images name the new line. And the lint and format targets are a floor by their own
+  documentation: Ruff's `target-version` is "the minimum Python version to target" ("to represent
+  supporting Python >=3.12 … specify `target-version = "py312"`"), and Black's is the "Python
+  versions that should be supported by Black's output. You should include all versions that your
+  code supports." A floor below the line would claim a release nothing tests, and hold both
+  targets to it.
 
 ### 2. The version target lives in one place per concern
 
 | Concern | Where | Value |
 |---|---|---|
-| Runtime floor | `pyproject.toml` `requires-python` | `>=3.14,<4.0` |
-| Type checking | `[tool.mypy]` `python_version`, `[tool.pyright]` `pythonVersion` | `3.14` |
-| Interpreter pin | `.python-version` | `3.14` |
-| **Interpreter patch release** | every `setup-python` step in `../.github/workflows/` (`check-latest: true`); `uv python upgrade 3.14` on a laptop | the newest `3.14.x` — named nowhere, see below |
-| Container base | `Dockerfile`, `Dockerfile.production` | `python:3.14-slim` |
-| **Lint/format syntax target** | `[tool.ruff]` / `[tool.black]` `target-version` | both **`py314`** (TC002/TC003 permanently ignored; UP037 live since the 2026-09-16 sweep — see Deferred) |
+| Runtime floor | `pyproject.toml` `requires-python` (and `uv.lock`'s copy, which `uv lock` writes from it) | `>=3.15,<4.0` |
+| Type checking | `[tool.mypy]` `python_version`, `[tool.pyright]` `pythonVersion`; the mypy job's incremental-cache key in `../.github/workflows/ci.yml` (`mypy-…-py3.15-…`) | `3.15` |
+| Interpreter pin | `.python-version` | `3.15` |
+| **Interpreter patch release** | every `setup-python` step in `../.github/workflows/` (eleven: eight in `ci.yml`, one each in `composed-test-run.yml`, `mypy-suppressions.yml` and `weekly-janitor.yml`; each `python-version: '3.15'` with `check-latest: true`); `uv python upgrade 3.15` on a laptop | the newest `3.15.x` — named nowhere, see below |
+| Container base | `Dockerfile`, `Dockerfile.production` (both stages) | `python:3.15-slim` |
+| **Lint/format syntax target** | `[tool.ruff]` / `[tool.black]` `target-version` | both **`py315`** (TC002/TC003 permanently ignored; UP037 live since the 2026-09-16 sweep — see Deferred) |
 | **uv** | the `version:` of every `setup-uv` step in `../.github/workflows/` (twelve) and the image tag in `Dockerfile` and `Dockerfile.production` | one exact release, the same in all fourteen (`tests/unit/test_uv_version_pin.py`) — see below |
 | **Node runtime** | **Two** `setup-node` pins that must move together — the `js_tests` and `css_freshness` jobs of `../.github/workflows/ci.yml` — plus `app/package.json` `engines.node`, `app/.nvmrc`, and `app/.npmrc` (`engine-strict=true`) for local dev | `^24.15.0` (Node 24 LTS Krypton, at jsdom's floor, the same for jsdom 30 and 31; `.nvmrc` = `24`, enforced by engine-strict) — jsdom 31 and undici 8.x run on it (§ 6c) |
 
-**The patch release is the newest one, everywhere.** `3.14` names a line, not a release, and two
+Prose that names the line (`CLAUDE.md`, the READMEs, guides, skills, the description of the Python
+rule in `renovate.json`) moves with it in the same PR; it configures nothing. The vault agent's
+`requires-python = ">=3.14"` (`agent/skuel_vault_agent.py`) is not the line: it is the floor of a
+program that runs on the user's machine, and it moves when the agent needs a newer release.
+
+**The patch release is the newest one, everywhere.** `3.15` names a line, not a release, and two
 places can quietly sit on different releases of it. In CI, `setup-python` with its default
-(`check-latest: false`) takes whichever `3.14.x` is cached on the job's runner image; while GitHub
-rolls a new image out, the jobs of one run land on two releases, and a test that depends on a
-CPython fix passes on one run and fails on the next (measured 2026-12-18: images `20261111` and
-`20261207` held 3.14.10 and 3.14.11, and `date.fromisoformat('20260304T1')` is a day on the first
-and a `ValueError` on the second). So every `setup-python` step sets `check-latest: true`: each job
-resolves the newest `3.14.x`, at the cost of a download while an image lags; and each job's
-`.venv` cache is keyed by the release that step resolved (its `python-version` output), because a
-`.venv` is linked to one interpreter and uv discards one restored for another. On a laptop the
-interpreter is uv's, and it moves only when asked: `uv self update`, then `uv python upgrade 3.14`
-(the project's `.venv` follows it). A local run that is green on an older patch release than CI's
+(`check-latest: false`) takes whichever release of the line is cached on the job's runner image;
+while GitHub rolls a new image out, the jobs of one run land on two releases, and a test that
+depends on a CPython fix passes on one run and fails on the next (measured 2026-12-18: images
+`20261111` and `20261207` held 3.14.10 and 3.14.11, and `date.fromisoformat('20260304T1')` is a day
+on the first and a `ValueError` on the second). So every `setup-python` step sets
+`check-latest: true`: each job resolves the newest release of the line, at the cost of a download
+while an image lags; and each job's `.venv` cache is keyed by the release that step resolved (its
+`python-version` output), because a `.venv` is linked to one interpreter and uv discards one
+restored for another. On a laptop the interpreter is uv's, and it moves only when asked:
+`uv self update`, then `uv python upgrade 3.15` (the project's `.venv` follows it). When the line
+itself moves, `uv python install 3.15`, then `uv sync`: uv removes a `.venv` built on another
+interpreter and builds it again. A local run that is green on an older patch release than CI's
 proves less than it looks. No exact patch release is pinned: that would be a pin to maintain, for a
 line whose patch releases are fixes.
 
@@ -693,4 +708,8 @@ still work:
   `target-version` moved to `py314` in the same PR — its `py312` lag was pinned to this sweep and
   had no other reason. The record: `docs/roadmap/done/py314-annotation-sweeps.md`.
 
-mypy/pyright type-check against 3.14 either way — neither backlog was ever a correctness gap.
+mypy/pyright type-check against the line in use either way — neither backlog was ever a correctness gap.
+
+**The move to `py315` (2026-12-19) asked for no sweep.** Ruff 0.17.7 at `py315` reports nothing
+that `py314` did not (`uv run ruff check --target-version py315 .`, and `ruff format --check` with
+the same flag, both clean on the tree that moved), so no rule was turned on or off with it.

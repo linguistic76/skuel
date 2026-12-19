@@ -294,7 +294,7 @@ class TestNoLegacyMarkers:
 
 
 # ============================================================================
-# TESTS: PYTHON 3.14 EXCEPT SYNTAX CONSISTENCY (PEP 758)
+# TESTS: EXCEPT SYNTAX CONSISTENCY (PEP 758, PYTHON 3.14 AND LATER)
 # ============================================================================
 
 _FMT_PREFILTER_RE = re.compile(r"fmt:\s*(?:skip|off)|yapf:\s*disable")
@@ -393,8 +393,8 @@ def _iter_tracked_python_files() -> list[pathlib.Path]:
     ]
 
 
-class TestPython314ExceptConsistency:
-    """Enforce consistent Python 3.14 PEP 758 except formatting via Ruff."""
+class TestPep758ExceptConsistency:
+    """Enforce consistent PEP 758 except formatting via Ruff."""
 
     def test_detector_catches_fmt_suppressed_except_forms(self) -> None:
         """Guardrail detector catches inline, multiline, except*, and active fmt:off blocks."""
@@ -540,7 +540,7 @@ class TestPython314ExceptConsistency:
     def test_detector_agrees_with_ruff_formatter(
         self, name: str, snippet: str, expected_lines: list[int]
     ) -> None:
-        """Detector matches Ruff's py314 formatter behavior on pragma syntax and block scope."""
+        """Detector matches Ruff's formatter behavior on pragma syntax and block scope."""
         assert _find_fmt_suppressed_except_lines(snippet) == expected_lines, (
             f"Case {name!r}: unexpected suppressed lines"
         )
@@ -570,7 +570,7 @@ class TestPython314ExceptConsistency:
             )
 
     def test_no_fmt_skip_on_except_clauses(self) -> None:
-        """Multi-exception ``except`` headers follow Ruff's py314 PEP 758 format without overrides."""
+        """Multi-exception ``except`` headers follow Ruff's PEP 758 format without overrides."""
         tracked = _iter_tracked_python_files()
         # A scan of no files passes. Git exits 0 and lists nothing when this tree sits
         # untracked inside another repository, so the listing is held to a file it must name.
@@ -588,6 +588,6 @@ class TestPython314ExceptConsistency:
         ]
         assert not violations, (
             f"Found {len(violations)} `except` clause(s) suppressed from Ruff formatting.\n"
-            "SKUEL targets Python 3.14 (PEP 758); let `ruff format` format multi-exception "
+            "SKUEL targets Python 3.15 (PEP 758); let `ruff format` format multi-exception "
             "`except` clauses consistently without formatter overrides:\n" + "\n".join(violations)
         )

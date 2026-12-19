@@ -1,7 +1,7 @@
 ---
 title: "Dependency Catch-up — Ledger"
 updated: 2026-12-19
-status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862), 5 (the Anthropic SDK 2, #1866), 7 (the staged packages, #1860) and 8 (the JS development majors, #1236 and #1785) done; row 6 (Hugging Face 2) set aside; one fresh context per PR"
+status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862), 5 (the Anthropic SDK 2, #1866), 7 (the staged packages, #1860), 8 (the JS development majors, #1236 and #1785) and 9 (Python 3.15, #1867) done; row 6 (Hugging Face 2) set aside; rows 10 and 11 open; one fresh context per PR"
 registered: 2026-12-18
 ruled: 2026-12-18
 ---
@@ -51,7 +51,7 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 | 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | set aside 2026-12-19 by Mike, on the question whether the package is needed at all. `HuggingFaceEmbeddingAdapter` is staged code (ADR-068): `create_embedding_client()` returns the OpenAI adapter, and only tests build the Hugging Face one. So the major would upgrade a package the app imports and never calls. |
 | 7 | The staged packages | Remove the two with no purpose left; record what the others wait for (ADR-067 § 3b). | done 2026-12-18 (#1860). Mike, the same day: `resend` stays (his "except Resend" was a mistake); once each staged package was traced, `psutil` goes ("its purpose was deleted": the service that would have used it left in #1572), `python-slugify` goes (no purpose recorded), and `rdflib` stays for future RDF/OWL tooling. `stripe` and `python-frontmatter` stay. The lock lost three packages (those two and `text-unidecode`) and nothing else moved. |
 | 8 | JS development majors | `vitest` 5 (#1236) and `jsdom` 31 (#1785), each by a tick on the dashboard. Both accept the Node SKUEL runs. | done 2026-12-19: Renovate's #1236 (`1dd2287d8`) and #1785 (`f7fd71d2f`), each merged as opened, with no change to SKUEL's own files. `vitest` 4.1.12 to 5.1.2, `jsdom` 30.1.3 to 31.2.0. See [§ Row 8](#row-8-what-was-done-and-measured-2026-12-19). |
-| 9 | Python 3.15 | One hand-written PR over every place ADR-067 § 2 lists. The lock installed on 3.15.3 and the unit tier passed there on 2026-12-18; the integration tier was not run on it. | open |
+| 9 | Python 3.15 | One hand-written PR over every place ADR-067 § 2 lists. The lock installed on 3.15.3 and the unit tier passed there on 2026-12-18; the integration tier was not run on it. | done 2026-12-19 in #1867: 3.14 to 3.15 (3.15.3), `requires-python = ">=3.15,<4.0"`, no package moved. 3.15 lets a dict comprehension unpack, and two AST readers had to read one. See [§ Row 9](#row-9-what-was-done-and-measured-2026-12-19). |
 | 10 | Later, each a decision of its own | Deepgram's current major (the cap's planned end, ADR-067 § 3); HTMX 2 and a watcher for the other vendored browser files; the Neo4j 6.x driver (before Python 3.16); Node 26; the dev-only Prometheus and Grafana images; the two floating image tags (`caddy:2-alpine`, `fireflyiii/data-importer:latest`). | open |
 | 11 | Renovate proposes the osv-scanner bump | Ruled by Mike on 2026-12-18: yes, built in the next monthly session. A regex rule in `renovate.json` over `.github/actions/install-osv-scanner/action.yml` opens a PR with the new version; the person merging it pastes the new checksum from the release's `osv-scanner_SHA256SUMS` (Renovate's documentation does not state that it can). The pin sat at 2.5.0 from August to December because nothing watched it. | open: the next monthly session |
 
@@ -222,6 +222,35 @@ named jsdom 30: ADR-067 § 2 and § 6c, `CLAUDE.md`, and comments in `ci.yml` an
 (`concurrency: … cancel-in-progress: true`). On `main`, a merge made while the previous merge's run
 is still going leaves that run cancelled, not finished. This row waited: #1236 merged after
 `bd4936a46`'s run had ended, and each run after it ended before the next merge.
+
+## Row 9: what was done and measured (2026-12-19)
+
+**Python 3.14 to 3.15** (#1867), written by hand over every place ADR-067 § 2 lists:
+`.python-version`, `requires-python` and the lock's copy of it, mypy's and Pyright's target, Ruff's
+and Black's `py315`, the eleven `setup-python` steps, the mypy job's cache key (named in no list
+before; § 2 lists it now) and both images' `python:3.15-slim`. 3.15.3 (2026-12-08) is the newest
+release on python.org, in `actions/python-versions` and as the image. No tool's version moved. The
+Dependency Dashboard line (#947, "update dependency python") was left unticked. With this row the
+arc's rows are done except row 6 (set aside), row 10 (each a decision of its own) and row 11 (the
+next monthly session).
+
+| Looked at | Found |
+|---|---|
+| `requires-python` | `>=3.15,<4.0`, the orchestrator's call to reverse. Nothing runs the code on 3.14 after this row, and Ruff's and Black's targets are floors by their own documentation; ADR-067 § 1 now says the floor moves with the line. |
+| The lock | 156 packages before and after, no version, sdist or hash changed. It lost 738 `cp314` wheel entries, two of its four `resolution-markers` (the split on `python_full_version >= '3.15'`), and `anyio`'s `typing-extensions; python_full_version < '3.15'`. Every package installs on cp315 linux x86_64 from a wheel; `pywin32` is Windows-only on either line. |
+| What 3.15 broke | PEP 798 lets a dict comprehension unpack (`{**m for m in ms}`), and the node then has no `value`. The form-field scanner in `tests/unit/ui/test_form_fields_use_components.py` raised `AttributeError` on such a file, and mypy at 3.15 reported its line. SKUEL034's reader in `scripts/lint_skuel.py` took the unpacked mapping for a key, so under `format_map` it missed a uid among the mapping's values, and under `join` it flagged one the join never renders (Codex's finding on this PR). The scanner now reads the key alone, and SKUEL034 reads the mapping as it reads a dict, with its caller's filters; each has a test that fails without the fix. |
+| What 3.15 changed by default | UTF-8 mode (PEP 686): five text I/O calls in `core/` take the default; the laptop's locale was UTF-8 already, and both images report the mode on. `argparse`'s `suggest_on_error`: error text only. Nothing else in What's New reaches SKUEL's code (the PR's table). |
+| The tools | uv 0.14.0, Ruff 0.17.7, Black 26.12.0, mypy 2.4.1 and Pyright 1.1.414 all take 3.15. Ruff at `py315` reported nothing it did not at `py314`, so no sweep. Pyright's 142 warnings are the same at both targets. |
+| Warnings | None added. The unit tier has no warnings summary on either line. Importing all 1265 first-party modules raises the same 31 on both (`asyncio.iscoroutinefunction`, from `neo4j` and `fastcore`, filtered in `pyproject.toml`). |
+| The unit tier | `main` (CI on `b5af3e41a`, CPython 3.14.11): 18330 passed, 2 skipped, 2 xfailed. This row (CI on `15cee917b`, CPython 3.15.3): 18332 passed, 2 skipped, 2 xfailed. The two more are this row's tests. Neither run has a warnings summary. On the laptop on 3.15.3: 18334 passed, 2 xfailed. |
+| The integration tier | `main` (CI on `b5af3e41a`, CPython 3.14.11): 5690 passed, 11 skipped, 9 xfailed. This row (CI on `15cee917b`, CPython 3.15.3): 5690 passed, 11 skipped, 9 xfailed, the same. Neither run has a warnings summary. |
+| The other Python jobs | Lint, Type Check, Validate Documentation, Content Boundary and Render Smoke Test resolved 3.15.3 too. Every `.venv` cache key read `py3.15.3` and none was restored, so no job ran on a `.venv` built for 3.14. The mypy cache key reads `py3.15`. Dependency CVE Audit has no `setup-python`, and its `uv lock --check` is quiet, so its log names no interpreter. Generate Metrics runs on pushes to `main` only, and the three weekly workflows (`composed-test-run.yml`, `mypy-suppressions.yml`, `weekly-janitor.yml`) run on Mondays; none of them ran on the PR. |
+| The images | Both built on `python:3.15-slim` from a `git archive` of the head, with no source build: `Dockerfile` (151 packages) and `Dockerfile.production` (`--frozen --no-dev`, 97). In each, with no network, every first-party module imports. `python main.py` in the production image stops at settings validation, as an unconfigured process does on any line. |
+
+**For a developer:** `uv python install 3.15`, then `uv sync`: uv removes a `.venv` built on 3.14
+and builds it again. On a branch still on 3.14, `uv sync` moves it back.
+
+**Carried forward:** nothing.
 
 ## Open questions for Mike
 

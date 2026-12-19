@@ -258,10 +258,10 @@ def find_violations() -> tuple[list[tuple[str, int, str]], list[str]]:
         try:
             # errors="replace" rather than catching UnicodeDecodeError: binary
             # content decodes to noise that cannot match a citation, and a single
-            # except clause keeps this runnable on any interpreter. (Ruff's py314
+            # except clause keeps this runnable on any interpreter. (Ruff's py315
             # target rewrites `except (A, B):` into PEP 758's unparenthesized
-            # form, which older interpreters reject — CI pins 3.14, a developer's
-            # `python3` may not.)
+            # form, which interpreters before 3.14 reject — CI pins 3.15, a
+            # developer's `python3` may not.)
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue  # unreadable — nothing to cite

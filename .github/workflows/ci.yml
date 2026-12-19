@@ -295,8 +295,8 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
-          # The newest 3.14.x, whatever this job's runner image holds. Without it
+          python-version: '3.15'
+          # The newest 3.15.x, whatever this job's runner image holds. Without it
           # each job takes the patch release cached on its image, and while GitHub
           # rolls a new image out the jobs of one run sit on two releases — a test
           # that depends on a CPython fix then passes or fails by the draw
@@ -343,10 +343,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: app/.mypy_cache
-          key: mypy-${{ runner.os }}-py3.14-${{ github.ref_name }}-${{ github.sha }}
+          key: mypy-${{ runner.os }}-py3.15-${{ github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            mypy-${{ runner.os }}-py3.14-${{ github.ref_name }}-
-            mypy-${{ runner.os }}-py3.14-
+            mypy-${{ runner.os }}-py3.15-${{ github.ref_name }}-
+            mypy-${{ runner.os }}-py3.15-
 
       - name: Run MyPy
         id: mypy
@@ -453,8 +453,8 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
-          check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
+          python-version: '3.15'
+          check-latest: true  # the newest 3.15.x: see the mypy job's Set up Python
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
@@ -609,8 +609,8 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
-          check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
+          python-version: '3.15'
+          check-latest: true  # the newest 3.15.x: see the mypy job's Set up Python
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
@@ -838,8 +838,8 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
-          check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
+          python-version: '3.15'
+          check-latest: true  # the newest 3.15.x: see the mypy job's Set up Python
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
@@ -930,8 +930,8 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
-          check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
+          python-version: '3.15'
+          check-latest: true  # the newest 3.15.x: see the mypy job's Set up Python
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
@@ -1008,8 +1008,8 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
-          check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
+          python-version: '3.15'
+          check-latest: true  # the newest 3.15.x: see the mypy job's Set up Python
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
@@ -1052,8 +1052,8 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
-          check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
+          python-version: '3.15'
+          check-latest: true  # the newest 3.15.x: see the mypy job's Set up Python
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
@@ -1167,8 +1167,8 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
-          check-latest: true  # the newest 3.14.x: see the mypy job's Set up Python
+          python-version: '3.15'
+          check-latest: true  # the newest 3.15.x: see the mypy job's Set up Python
 
       - name: Content boundary guard
         working-directory: app
