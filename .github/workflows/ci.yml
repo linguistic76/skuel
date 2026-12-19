@@ -1098,10 +1098,10 @@ jobs:
         uses: actions/setup-node@v7
         with:
           # Node 24 (LTS). Range, not bare '24', so setup-node cannot select an
-          # older cached 24.0–24.14 (check-latest is false) below jsdom 30's
-          # ^24.15.0 floor — mirrors engines.node exactly. Moves in lockstep with
-          # dependency-audit.yml's js_audit job (ADR-067 § 2 / § 6c). Keeps jsdom
-          # on 30 / undici on 8.x.
+          # older cached 24.0–24.14 (check-latest is false) below jsdom's
+          # ^24.15.0 floor (jsdom 31, as 30) — mirrors engines.node exactly.
+          # Moves in lockstep with css_freshness's setup-node step below
+          # (ADR-067 § 2 / § 6c).
           node-version: '^24.15.0'
           cache: npm
           cache-dependency-path: app/package-lock.json
@@ -1134,7 +1134,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           # Same pin rationale as js_tests: range form mirrors engines.node,
-          # moves in lockstep with dependency-audit.yml (ADR-067 § 2 / § 6c).
+          # moves in lockstep with js_tests's setup-node step (ADR-067 § 2 / § 6c).
           node-version: '^24.15.0'
           cache: npm
           cache-dependency-path: app/package-lock.json

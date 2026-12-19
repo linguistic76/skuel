@@ -1,7 +1,7 @@
 ---
 title: "Dependency Catch-up — Ledger"
 updated: 2026-12-19
-status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862) and 7 (the staged packages, #1860) done; one fresh context per PR"
+status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862), 7 (the staged packages, #1860) and 8 (the JS development majors, #1236 and #1785) done; one fresh context per PR"
 registered: 2026-12-18
 ruled: 2026-12-18
 ---
@@ -50,7 +50,7 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 | 5 | Anthropic SDK 2 | Alone. 2.0.0 moves every request to a new API version and a new auth header, and the tests mock the client: one real call in FULL tier before merge. `scripts/docs_update.py` uses the SDK too. Lifts `<2`. | open |
 | 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | open |
 | 7 | The staged packages | Remove the two with no purpose left; record what the others wait for (ADR-067 § 3b). | done 2026-12-18 (#1860). Mike, the same day: `resend` stays (his "except Resend" was a mistake); once each staged package was traced, `psutil` goes ("its purpose was deleted": the service that would have used it left in #1572), `python-slugify` goes (no purpose recorded), and `rdflib` stays for future RDF/OWL tooling. `stripe` and `python-frontmatter` stay. The lock lost three packages (those two and `text-unidecode`) and nothing else moved. |
-| 8 | JS development majors | `vitest` 5 (#1236) and `jsdom` 31 (#1785), each by a tick on the dashboard. Both accept the Node SKUEL runs. | open |
+| 8 | JS development majors | `vitest` 5 (#1236) and `jsdom` 31 (#1785), each by a tick on the dashboard. Both accept the Node SKUEL runs. | done 2026-12-19: Renovate's #1236 (`1dd2287d8`) and #1785 (`f7fd71d2f`), each merged as opened, with no change to SKUEL's own files. `vitest` 4.1.12 to 5.1.2, `jsdom` 30.1.3 to 31.2.0. See [§ Row 8](#row-8-what-was-done-and-measured-2026-12-19). |
 | 9 | Python 3.15 | One hand-written PR over every place ADR-067 § 2 lists. The lock installed on 3.15.3 and the unit tier passed there on 2026-12-18; the integration tier was not run on it. | open |
 | 10 | Later, each a decision of its own | Deepgram's current major (the cap's planned end, ADR-067 § 3); HTMX 2 and a watcher for the other vendored browser files; the Neo4j 6.x driver (before Python 3.16); Node 26; the dev-only Prometheus and Grafana images; the two floating image tags (`caddy:2-alpine`, `fireflyiii/data-importer:latest`). | open |
 | 11 | Renovate proposes the osv-scanner bump | Ruled by Mike on 2026-12-18: yes, built in the next monthly session. A regex rule in `renovate.json` over `.github/actions/install-osv-scanner/action.yml` opens a PR with the new version; the person merging it pastes the new checksum from the release's `osv-scanner_SHA256SUMS` (Renovate's documentation does not state that it can). The pin sat at 2.5.0 from August to December because nothing watched it. | open: the next monthly session |
@@ -157,6 +157,42 @@ goes.
 
 **Carried forward:** what the document around a fragment opened as a document should load at
 all. See [§ Open questions for Mike](#open-questions-for-mike).
+
+## Row 8: what was done and measured (2026-12-19)
+
+**`vitest` 4.1.12 to 5.1.2 (#1236, `1dd2287d8`) and `jsdom` 30.1.3 to 31.2.0 (#1785, `f7fd71d2f`)**.
+Each was Renovate's own PR and merged as opened. Nothing was pushed to either branch, and neither
+needed a change to any of SKUEL's own files. The ledger PR afterwards updated the lines that still
+named jsdom 30: ADR-067 § 2 and § 6c, `CLAUDE.md`, and comments in `ci.yml` and `app/.npmrc`.
+
+| Looked at | Found |
+|---|---|
+| The rebuilds | `main`'s protection is strict, so each PR had to be rebuilt on `main` before it could merge. #1236's rebase box was ticked at 03:39:09Z, and Renovate rebuilt it on `bd4936a46` at 03:40:21Z. The new lock was byte for byte the old head's, because `main`'s `package-lock.json`, `package.json` and `app/.npmrc` had not changed since #1859. No box was ticked for #1785. Once #1236 merged (04:00:55Z), #1785's lock conflicted with `main`'s (`git merge-tree`), and Renovate rebuilt it on `1dd2287d8` at 04:02:18Z. Both rebuilds are what `rebaseWhen: conflicted` describes. |
+| #1236's lock | 159 → 145 package entries. Up: `vitest` and `@vitest/mocker` 4.1.12 → 5.1.2, `obug` 2.2.1 → 3.0.0, `tinybench` 2.9.0 → 6.2.5, `why-is-node-running` 2.3.0 → 3.2.1. Added: `@vitest/spy` 5.1.2, nested under `@vitest/mocker`. Removed: 15 packages that vitest 5 inlines or no longer needs. `vite` stayed at 8.4.4, now as a peer of vitest. The youngest release moved or added was 5.1.2 of the three vitest packages (2026-11-25, 23.7 days old when read), and 5.1.2 is vitest's `latest`. |
+| #1785's lock | 145 → 138. Up: `jsdom` 30.1.3 → 31.2.0, and nothing else. Added: `bcp-47` 3.0.1 and `bcp-47-match` 3.0.0 (2026-12-04), `parse5-parser-stream` 8.1.1 (2026-11-07), and `is-alphabetical`, `is-alphanumerical` and `is-decimal` 2.0.1 (2021). Removed: 13, the CSS and selector packages that jsdom 31 replaces with its own implementation (`css-tree`, the `@csstools` and `@asamuzakjp` packages, and what they need). The youngest was `jsdom` 31.2.0 (2026-12-11T01:28Z, 8.1 days old). |
+| Both locks | Nothing moved down, and nothing was resolved outside the registry (`lockdiff.py`, run on `main`'s lock and the head's). |
+| Why `jsdom` 31.2.0 and not 31.3.0 | 31.3.0 was published 2026-12-13T09:27Z, so it was 5.8 days old when Renovate rebuilt the branch. Renovate's `minimumReleaseAge` and npm's `min-release-age=7` both held it back. The range `^31.0.0` admits it, and #947 now lists it as `lock file @ 31.3.0` in the `renovate/js-minorpatch` branch, waiting on its release age together with `frappe-gantt` 1.4.1. |
+| Node | vitest 5.1.2's `engines.node` is `^22.12.0 \|\| ^24.0.0 \|\| >=26.0.0`. jsdom 31.2.0's is `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`, the same as 30's. So the `^24.15.0` pins stand (ADR-067 § 6c). CI's JS Tests job and the laptop both ran Node 24.24.0 and npm 11.21.3. |
+| What vitest 5 changed that reaches SKUEL (its migration guide and the 5.0.0 notes) | Mocks are cleared before each test by default. An assignment to a DOM global now reaches jsdom's window. An unawaited `resolves`/`rejects` fails the test. `toThrow("")` matches any message. `it.each` titles are formatted by `pretty-format`. No config file is looked up in a parent directory. Reports go under `.vitest/`. The suite passed unchanged: every `resolves`/`rejects` in `tests/js/` is awaited, nothing calls `toThrow("")` or `vi.mock`, `vitest.config.mjs` is in `app/`, and a run writes no `.vitest/`. |
+| What jsdom 31 changed that reaches SKUEL (its 31.0.0 to 31.2.0 notes) | CSS parsing, selector matching and computed styles have a new implementation ("computed values can differ"); every `querySelector`, and Alpine's transition code, read it. Focus now moves to the viewport asynchronously when an element stops being focusable; `alpine-modal` and `graph-components` assert focus. Two ordering fixes: `MutationObserver` callbacks and reassigned event handlers. `window.matchMedia` exists from 31.1.0, and `chat-shell.test.js` assigns its own over it. New rules for `Secure` and `__Host-` cookies; the tests set only a plain `csrf_token`. Parsing pauses at blocking scripts; the tests build no `JSDOM` of their own. The suite passed unchanged. |
+| The JS tests | Before the row (`main` at `bd4936a46`, vitest 4): 23 files, 177 tests, one `TimeoutNaNWarning`. After #1236 (`1dd2287d8`): 23 files and 177 tests with the same names (`--reporter=verbose`, sorted and compared), and the same warning. vitest 5 also prints a new advice line about jsdom being created once per file (`pool: 'vmThreads'`); `isolate: true` in `vitest.config.mjs` is deliberate. After #1785 (its head `a3b3f2417`): 23 files and 177 tests with the same names, and no warning, in three runs on the laptop and in CI. |
+| The warning jsdom 31 ends | The warning came from Alpine 3.14.8's transition code, `setTimeout(e._x_transitioning.finish, s+a)`, at the column in the vendored file that `node --trace-warnings` names. When `getComputedStyle(el).transitionDuration` is `0s`, that code reads `animationDuration` instead. jsdom 30.1.3 reports `"auto"` there, so the timeout is `NaN` and Node warns. jsdom 31.2.0 reports `"0s"`, so the timeout is `0`. Both values were read on both installs, with a short probe over `new JSDOM(...)`. |
+| `./dev audit-deps` | No findings on either head (145 and 138 JS packages). |
+| `renovate/artifacts` | Absent on both heads. Renovate's documentation says that by default (`statusCheckWhen.artifactError: "failed"`) it sets this check only when an artifact update fails. Neither update resolves a package that bundles its dependencies, so **it is still not seen whether Mend's npm takes `allow-remote=all`** ([§ Row 2](#row-2-what-was-done-and-measured-2026-12-18)). A lock-file maintenance PR, which rebuilds the lock from nothing, is the one that can show it. Mend's log needs a sign-in and was not read. |
+| The review | Codex read each rebuilt head and found nothing. CodeRabbit's check was `skipping` on both. |
+| `main`'s CI | Green to the end after each merge: `bd4936a46` (its run ended at 03:59:25Z, before #1236 merged), then `1dd2287d8` and `f7fd71d2f`, with JS Tests run on both. |
+
+**What Renovate did, as read from #947 and the PRs:**
+
+- **After #1862** (01:53Z): by the dashboard's edit at 01:53:59Z, the `python-fasthtml` line had left "Pending Approval". It had been there when read at 00:08Z, before the merge. Its "Detected" line reads `python-fasthtml >=0.14.14,<0.16`, with no update. By the same edit, the `renovate/js-minorpatch` line that [§ Row 2](#row-2-what-was-done-and-measured-2026-12-18) carried forward ("Branch not created because artifact update failed") read "Pending Status Checks: update dependency frappe-gantt to v1.4.1". That update is held back by its release age and has no branch yet, so the line shows nothing about the artifact failure.
+- **After the tick on #1236** (03:39Z): Renovate rebuilt #1236 alone, within about a minute. #1785 and #947 were left as they were.
+- **After #1236 merged** (04:00:55Z): Renovate rebuilt #1785, which now conflicted, at 04:02:18Z, and edited #947 at 04:02:24Z. vitest left "Open". In the same edit the `huggingface-hub` 2 line left "Pending Approval", and its "Detected" line lost the update it offered (`>=2.7,<3`).
+- **After #1785 merged** (about 04:11Z): in the edit at 04:11:21Z, #947 has no "Open" section, so no Renovate PR is open. The `huggingface-hub` 2 line is back under "Pending Approval", offering `>=2.7,<3` again. `renovate/js-minorpatch` now reads "update js minor/patch (`frappe-gantt`, `jsdom`)", under "Pending Status Checks". **Why the `huggingface-hub` line left and came back is not explained**; that is for row 6 to read.
+
+**A lesson for later rows.** `ci.yml` cancels a run in progress on the same ref
+(`concurrency: … cancel-in-progress: true`). On `main`, a merge made while the previous merge's run
+is still going leaves that run cancelled, not finished. This row waited: #1236 merged after
+`bd4936a46`'s run had ended, and each run after it ended before the next merge.
 
 ## Open questions for Mike
 
