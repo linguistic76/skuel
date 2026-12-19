@@ -18,6 +18,7 @@ from core.models.relationship_names import RelationshipName
 from core.models.type_hints import EntityUID, UserUID
 from core.ports.form_protocols import FormSubmissionBackendOperations, FormTemplateOperations
 from core.ports.infrastructure_protocols import EventBusOperations
+from core.ports.query_types import TemplateSubmissionRow
 from core.ports.sharing_protocols import SharingOperations
 from core.services.base_service import BaseService
 from core.services.domain_config import DomainConfig
@@ -384,8 +385,8 @@ class FormSubmissionService(BaseService[FormSubmissionBackendOperations, FormSub
 
     async def get_my_submissions(
         self, user_uid: UserUID, limit: int = 50
-    ) -> Result[list[dict[str, Any]]]:
-        """Get a user's form submissions."""
+    ) -> Result[list[FormSubmission]]:
+        """Get a user's form submissions, newest first."""
         return await self.backend.list_by_user(user_uid, limit=limit)
 
     # ========================================================================
@@ -394,7 +395,7 @@ class FormSubmissionService(BaseService[FormSubmissionBackendOperations, FormSub
 
     async def get_submissions_for_template(
         self, form_template_uid: str, teacher_uid: UserUID | None
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[TemplateSubmissionRow]]:
         """Submissions for a template, restricted to the caller's classrooms.
 
         Rows carry the submitter's identity and answers, so `teacher_uid` is

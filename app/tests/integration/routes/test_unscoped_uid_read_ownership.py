@@ -43,6 +43,7 @@ backend-level half of the teacher-authority gate).
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -58,6 +59,7 @@ from core.models.enums.user_enums import UserRole
 from core.models.forms.form_submission import FormSubmission
 from core.models.forms.form_template import FormTemplate
 from core.models.group.group import Group
+from core.ports.query_types import TemplateSubmissionRow
 from core.services.forms.form_submission_service import FormSubmissionService
 from core.services.forms.form_template_service import FormTemplateService
 from core.services.groups.group_service import GroupService
@@ -542,36 +544,42 @@ class _FormsBackendStandIn:
 
     def __init__(self) -> None:
         self.rows = [
-            {
-                "uid": SUBMISSION_UID,
-                "user_uid": STUDENT_1,
-                "user_name": "Student One",
-                "title": "Student 1 reflection",
-                "form_data": json.dumps({"reflection": SECRET_ANSWER}),
-                "created_at": "2026-07-01T10:00:00",
-            },
-            {
-                "uid": SUBMISSION_2_UID,
-                "user_uid": STUDENT_2,
-                "user_name": "Student Two",
-                "title": "Student 2 reflection",
-                "form_data": json.dumps({"reflection": SECRET_ANSWER_2}),
-                "created_at": "2026-07-02T10:00:00",
-            },
+            TemplateSubmissionRow(
+                submission=FormSubmission(
+                    uid=SUBMISSION_UID,
+                    user_uid=STUDENT_1,
+                    title="Student 1 reflection",
+                    form_data={"reflection": SECRET_ANSWER},
+                    created_at=datetime(2026, 7, 1, 10, 0, tzinfo=UTC),
+                ),
+                submitter_uid=STUDENT_1,
+                submitter_name="Student One",
+            ),
+            TemplateSubmissionRow(
+                submission=FormSubmission(
+                    uid=SUBMISSION_2_UID,
+                    user_uid=STUDENT_2,
+                    title="Student 2 reflection",
+                    form_data={"reflection": SECRET_ANSWER_2},
+                    created_at=datetime(2026, 7, 2, 10, 0, tzinfo=UTC),
+                ),
+                submitter_uid=STUDENT_2,
+                submitter_name="Student Two",
+            ),
         ]
         # Teacher A owns an active group Student 1 is in; Teacher B, Student 2.
         self.classrooms: dict[str, set[str]] = {TEACHER_A: {STUDENT_1}, TEACHER_B: {STUDENT_2}}
         self.calls: list[Any] = []
 
-    def _visible(self, teacher_uid: str | None) -> list[dict[str, Any]]:
+    def _visible(self, teacher_uid: str | None) -> list[TemplateSubmissionRow]:
         if teacher_uid is None:
             return list(self.rows)
         roster = self.classrooms.get(teacher_uid, set())
-        return [row for row in self.rows if row["user_uid"] in roster]
+        return [row for row in self.rows if row.submitter_uid in roster]
 
     async def get_submissions_for_template(
         self, form_template_uid: str, teacher_uid: str | None
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[TemplateSubmissionRow]]:
         self.calls.append((form_template_uid, teacher_uid))
         if form_template_uid != TEMPLATE_UID:
             return Result.ok([])
@@ -753,7 +761,7 @@ class TestFormSubmissionListIsScoped:
 
         async def _fail(
             form_template_uid: str, teacher_uid: str | None
-        ) -> Result[list[dict[str, Any]]]:
+        ) -> Result[list[TemplateSubmissionRow]]:
             return Result.fail(Errors.database(operation="get_submissions", message="Neo4j down"))
 
         forms_backend.get_submissions_for_template = _fail

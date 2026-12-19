@@ -73,7 +73,7 @@ def create_form_submissions_api_routes(
 
     @rt("/api/form-submissions", methods=["GET"])
     @boundary_handler()
-    async def list_my_submissions(request: Request) -> Result[list[dict[str, Any]]]:
+    async def list_my_submissions(request: Request) -> Result[list[FormSubmission]]:
         """List the authenticated user's form submissions."""
         user_uid = require_authenticated_user(request)
         limit = parse_int_param_strict(request.query_params.get("limit"), "limit", 1, default=50)

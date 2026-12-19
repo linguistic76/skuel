@@ -65,9 +65,12 @@ CREATE (ta:User {uid: $ta, title: $ta}), (tb:User {uid: $tb, title: $tb}), (tc:U
        (gz:Group {uid: $gz, is_active: true, name: $gz}),
        (gi:Group {uid: $gi, is_active: false, name: $gi}),
        (ft:Entity {uid: $ft, entity_type: 'form_template'}),
-       (fs1:Entity {uid: $fs1, entity_type: 'form_submission', created_at: '2026-01-01'}),
-       (fs2:Entity {uid: $fs2, entity_type: 'form_submission', created_at: '2026-01-02'}),
-       (fs3:Entity {uid: $fs3, entity_type: 'form_submission', created_at: '2026-01-03'})
+       (fs1:Entity {uid: $fs1, entity_type: 'form_submission', title: 'One', user_uid: $s1,
+                    created_at: '2026-01-01'}),
+       (fs2:Entity {uid: $fs2, entity_type: 'form_submission', title: 'Two', user_uid: $s1,
+                    created_at: '2026-01-02'}),
+       (fs3:Entity {uid: $fs3, entity_type: 'form_submission', title: 'Three', user_uid: $s1,
+                    created_at: '2026-01-03'})
 CREATE (ta)-[:OWNS]->(gx), (tb)-[:OWNS]->(gy), (tc)-[:OWNS]->(gz), (ta)-[:OWNS]->(gi)
 // joined_at is a Neo4j datetime (GroupBackend.add_member), while a
 // submission's created_at is an ISO *string* — the audience write compares
@@ -156,7 +159,7 @@ async def _granting_groups(backend: Any, submission_uid: str, teacher_uid: str) 
 async def _visible_uids(backend: Any, teacher_uid: str) -> list[str]:
     result = await backend.get_submissions_for_template(TEMPLATE, teacher_uid)
     assert result.is_ok, result.error
-    return sorted(str(row["uid"]) for row in result.value or [])
+    return sorted(row.submission.uid for row in result.value or [])
 
 
 class TestVerifyTeacherSubmissionAccess:
@@ -257,17 +260,17 @@ class TestTeacherScopedTemplateList:
         empty results above are refusals rather than a bad seed."""
         result = await gate_backend.get_submissions_for_template(TEMPLATE, None)
         assert result.is_ok, result.error
-        assert sorted(str(row["uid"]) for row in result.value or []) == sorted(
+        assert sorted(row.submission.uid for row in result.value or []) == sorted(
             [FS_SHARED_X, FS_UNSHARED, FS_SHARED_INACTIVE]
         )
 
     async def test_rows_carry_the_submitter_columns(self, gate_backend: Any) -> None:
-        """Both list queries share one row shaper; the page reads these keys."""
+        """The scoped and the unscoped list answer one row type; the page reads it."""
         result = await gate_backend.get_submissions_for_template(TEMPLATE, TEACHER_A)
         assert result.is_ok, result.error
         row = (result.value or [])[0]
-        assert row["uid"] == FS_SHARED_X
-        assert row["user_uid"] == STUDENT_1
+        assert row.submission.uid == FS_SHARED_X
+        assert row.submitter_uid == STUDENT_1
 
     async def test_a_submission_shared_with_two_owned_groups_appears_once(
         self, gate_backend: Any

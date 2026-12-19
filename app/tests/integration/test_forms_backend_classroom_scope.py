@@ -74,13 +74,14 @@ CREATE (s3)-[:MEMBER_OF]->(g3)
 CREATE (s2)-[:MEMBER_OF]->(g4)
 CREATE (ft:Entity {uid: $template, entity_type: 'form_template', title: 'Survey'})
 CREATE (f1:Entity {uid: $sub_1, entity_type: 'form_submission', title: 'S1',
-                   created_at: '2026-07-01T10:00:00'})
+                   user_uid: $student_1, created_at: '2026-07-01T10:00:00'})
 CREATE (f2:Entity {uid: $sub_2, entity_type: 'form_submission', title: 'S2',
-                   created_at: '2026-07-02T10:00:00'})
+                   user_uid: $student_2, created_at: '2026-07-02T10:00:00'})
 CREATE (f3:Entity {uid: $sub_3, entity_type: 'form_submission', title: 'S3',
-                   created_at: '2026-07-03T10:00:00'})
+                   user_uid: $student_3, created_at: '2026-07-03T10:00:00'})
+// The orphan names a user in its stored uid and has no OWNS edge.
 CREATE (f4:Entity {uid: $sub_orphan, entity_type: 'form_submission', title: 'Orphan',
-                   created_at: '2026-07-04T10:00:00'})
+                   user_uid: $student_3, created_at: '2026-07-04T10:00:00'})
 CREATE (s1)-[:OWNS]->(f1)
 CREATE (s2)-[:OWNS]->(f2)
 CREATE (s3)-[:OWNS]->(f3)
@@ -148,7 +149,7 @@ def templates(forms_graph: Any) -> FormTemplateBackend:
 async def _uids(backend: FormSubmissionBackend, teacher: str | None) -> list[str]:
     result = await backend.get_submissions_for_template(TEMPLATE, teacher)
     assert not result.is_error, result.error
-    return [row["uid"] for row in result.value]
+    return [row.submission.uid for row in result.value]
 
 
 class TestUnscopedReadIsTheControl:
@@ -195,15 +196,15 @@ class TestScopedReadStopsAtTheClassroom:
     ) -> None:
         """The scoped branch must return the same row shape as the unscoped one.
 
-        The page reads `user_name` and `form_data` off these rows; a scoped query
+        The page reads the submitter's name off these rows; a scoped query
         that dropped a column would render "Unknown" for a legitimate student.
         """
         result = await submissions.get_submissions_for_template(TEMPLATE, TEACHER_A)
         assert not result.is_error
         row = result.value[0]
-        assert row["user_uid"] == STUDENT_1
-        assert row["user_name"] == "Student One"
-        assert row["uid"] == SUB_1
+        assert row.submitter_uid == STUDENT_1
+        assert row.submitter_name == "Student One"
+        assert row.submission.uid == SUB_1
 
 
 class TestPredicateShape:

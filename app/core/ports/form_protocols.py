@@ -7,10 +7,6 @@ Two protocol tiers:
   (consumed by service __init__, extend BackendOperations[T] with domain methods)
 - Route-level: FormTemplateOperations, FormSubmissionOperations
   (consumed by route files, service-facing ISP contracts)
-
-boundary: Methods returning list[dict[str, Any]] are intentional — form schemas are
-dynamic/user-defined (FormTemplate.schema is a JSON structure), so query results
-carry variable columns depending on which template relationships are traversed.
 """
 
 from __future__ import annotations
@@ -24,6 +20,7 @@ from core.ports.base_protocols import BackendOperations
 from core.ports.query_types import (
     BackfilledGroupRow,
     TeacherSubmissionAccessRow,
+    TemplateSubmissionRow,
     UnaudiencedSubmissionRow,
 )
 from core.utils.result_simplified import Result
@@ -69,11 +66,11 @@ class FormSubmissionBackendOperations(BackendOperations["FormSubmission"], Proto
 
     async def list_by_user(
         self, user_uid: UserUID, limit: int = 50
-    ) -> Result[list[dict[str, Any]]]: ...
+    ) -> Result[builtins.list[FormSubmission]]: ...
 
     async def get_submissions_for_template(
         self, form_template_uid: str, teacher_uid: UserUID | None
-    ) -> Result[list[dict[str, Any]]]: ...
+    ) -> Result[builtins.list[TemplateSubmissionRow]]: ...
 
     async def verify_teacher_submission_access(
         self, submission_uid: str, teacher_uid: str
@@ -162,13 +159,13 @@ class FormSubmissionOperations(Protocol):
 
     async def get_my_submissions(
         self, user_uid: UserUID, limit: int = 50
-    ) -> Result[list[dict[str, Any]]]: ...
+    ) -> Result[list[FormSubmission]]: ...
 
     async def delete_submission(self, uid: str, user_uid: UserUID) -> Result[bool]: ...
 
     async def get_submissions_for_template(
         self, form_template_uid: str, teacher_uid: UserUID | None
-    ) -> Result[list[dict[str, Any]]]: ...
+    ) -> Result[list[TemplateSubmissionRow]]: ...
 
     async def verify_teacher_access(self, uid: str, teacher_uid: str) -> Result[bool]: ...
 

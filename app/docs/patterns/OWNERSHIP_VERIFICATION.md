@@ -1,6 +1,6 @@
 ---
 title: Ownership Verification Pattern
-updated: '2026-12-02'
+updated: '2026-12-19'
 category: patterns
 related_skills:
 - activity-domains
@@ -504,7 +504,7 @@ Two consequences worth stating, because getting either wrong is silent:
 2. **List and detail must share the gate.** A scoped detail page in front of an
    unscoped list is not a gate — the list hands over the UIDs and a content
    preview. Scope the list in Cypher (see
-   `get_submissions_for_template_for_teacher`) rather than filtering after the
+   `get_submissions_for_template`) rather than filtering after the
    fetch.
 3. **A migration must never widen an existing audience.** Backfilling a default
    audience is only safe for entities that have *none*: one that already names
