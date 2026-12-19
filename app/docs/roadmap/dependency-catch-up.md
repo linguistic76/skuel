@@ -1,7 +1,7 @@
 ---
 title: "Dependency Catch-up — Ledger"
 updated: 2026-12-19
-status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #PRNUM) and 7 (the staged packages, #1860) done; one fresh context per PR"
+status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862) and 7 (the staged packages, #1860) done; one fresh context per PR"
 registered: 2026-12-18
 ruled: 2026-12-18
 ---
@@ -46,7 +46,7 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 | 1 | The policy (#1854) | Ceilings on the runtime packages, the waiting period, uv named in fourteen places, the Renovate settings, ADR-067 amended. Moves no package: all 159 (name, version) pairs in `uv.lock` are `main`'s. | merged 2026-12-18 (#1854, `f955f61e8`) |
 | 2 | The routine pass | Everything inside its range, Python and JS. The Python half is Renovate's lock PR (#1141), merged as opened. The JS half by hand, with `setup-uv`, osv-scanner, the vendored Chart.js copy and npm's own waiting period (#1859). | done 2026-12-18: #1141 and #1859. See [§ Row 2](#row-2-what-was-done-and-measured-2026-12-18). |
 | 3 | Neo4j server `2026.11.0` | The monthly image bump, as its own PR. | done 2026-12-18 in #1858, in place of Renovate's #1855. The new image stores a new database in another format, so unordered rows come back in another order; two tests had relied on the old one (ADR-067 § 3a). |
-| 4 | FastHTML 0.15 | Alone: it is the framework, `typings/` is held to the installed version, and the last two patch releases needed a fix here. Lifts `<0.15`. | done 2026-12-19 in #PRNUM: 0.14.31 to 0.15.3, with `htmx4=False` so that no SKUEL document loads HTMX 4. See [§ Row 4](#row-4-what-was-done-and-measured-2026-12-19). |
+| 4 | FastHTML 0.15 | Alone: it is the framework, `typings/` is held to the installed version, and the last two patch releases needed a fix here. Lifts `<0.15`. | done 2026-12-19 in #1862: 0.14.31 to 0.15.3, with `htmx4=False` so that no SKUEL document loads HTMX 4. See [§ Row 4](#row-4-what-was-done-and-measured-2026-12-19). |
 | 5 | Anthropic SDK 2 | Alone. 2.0.0 moves every request to a new API version and a new auth header, and the tests mock the client: one real call in FULL tier before merge. `scripts/docs_update.py` uses the SDK too. Lifts `<2`. | open |
 | 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | open |
 | 7 | The staged packages | Remove the two with no purpose left; record what the others wait for (ADR-067 § 3b). | done 2026-12-18 (#1860). Mike, the same day: `resend` stays (his "except Resend" was a mistake); once each staged package was traced, `psutil` goes ("its purpose was deleted": the service that would have used it left in #1572), `python-slugify` goes (no purpose recorded), and `rdflib` stays for future RDF/OWL tooling. `stripe` and `python-frontmatter` stay. The lock lost three packages (those two and `text-unidecode`) and nothing else moved. |
@@ -119,7 +119,7 @@ integration tier was run on the laptop on the same lock as well.
 
 ## Row 4: what was done and measured (2026-12-19)
 
-**`python-fasthtml` 0.14.31 to 0.15.3** (#PRNUM), written by hand. The Dependency Dashboard line
+**`python-fasthtml` 0.14.31 to 0.15.3** (#1862), written by hand. The Dependency Dashboard line
 (#947, "update dependency python-fasthtml to >=0.15.3,<0.16") was left unticked. The ceiling is
 now `<0.16`. The floor stays at 0.14.14, which already accepts the one argument this row adds.
 0.15.4 and 0.15.5 (2026-12-15, a Unix-socket proxy) were under a week old. Nothing else in the
@@ -151,8 +151,9 @@ goes.
 | 0.15.3: `is_full_page` renamed `needs_page_shell`; `fill_form`, `html2ft`, SortableJS, OAuth `redir_url` | `needs_page_shell` is the exact negation of `is_full_page`. SKUEL names neither, and uses none of the others. |
 | `typings/` | Nothing needed. `tests/unit/test_fasthtml_stubs.py` passed as it was. |
 | The boot smoke test (ADR-067 § 4) | Passed on both locks against a container of the pinned image: 825 routes each, and the logs differ only in paths. |
-| The unit tier | `main` (CI on `09108789e`): 18320 passed, 2 skipped, 2 xfailed. This row: UNIT_AFTER. |
-| The integration tier | `main` (the same CI run): 5684 passed, 11 skipped, 9 xfailed. This row, on the laptop: INT_AFTER. |
+| The unit tier | `main` (CI on `09108789e`): 18320 passed, 2 skipped, 2 xfailed. This row, on the laptop: 18324 passed, 2 xfailed. The four more passed are the two new tests and the two in `test_uid_grammar_vault_corpus.py`, which skip where there is no vault (CI). |
+| The integration tier | `main` (the same CI run): 5684 passed, 11 skipped, 9 xfailed. This row, on the laptop: 5695 passed, 9 xfailed, nothing skipped, all 5704 collected. The run was stopped at 78% for low memory, with nothing failed, and the 91 files it had not reached were run on their own. The tier's skip sites ask for an embeddings service or vector-index support, so CI's eleven skips are read as those (inferred: its log does not name them). |
+| `./dev smoke` | Passed: every page reached idle. |
 
 **Carried forward:** what the document around a fragment opened as a document should load at
 all. See [§ Open questions for Mike](#open-questions-for-mike).
