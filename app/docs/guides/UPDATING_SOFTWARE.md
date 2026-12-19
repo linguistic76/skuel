@@ -37,9 +37,12 @@ An update moves the lock. These are the commands, each run from `app/`:
 |---|---|---|
 | Every Python package, inside its range | `uv lock --upgrade`, then `uv sync` | `uv.lock`, then the laptop's `.venv` |
 | One Python package, inside its range | `uv lock --upgrade-package <name>`, then `uv sync` | the same |
-| One Python package, to its next major | `uv add '<name>>=X,<Y'` with the new ceiling | `pyproject.toml`, `uv.lock`, `.venv` |
+| One Python package, to its next major | Lift the ceiling in `pyproject.toml` (`<2` to `<3`), then `uv lock --upgrade-package <name>`, then `uv sync` | `pyproject.toml`, `uv.lock`, `.venv` |
 | Every JS package, inside its range | `npm update` | `package-lock.json`, `node_modules/` |
 | The Python interpreter, to a new line | `uv python install 3.15`, `uv python pin 3.15`, then `uv sync` | `.python-version`, `.venv` |
+
+Lifting a ceiling does not move a package by itself: the version already in the lock still fits
+the wider range, and uv keeps it until it is asked to upgrade that package.
 
 That is the whole of a software update as a package manager sees it. The command reads the
 ranges, finds the newest release of each package that fits them all at once, writes those
@@ -69,7 +72,7 @@ the command, which is the same size every time.
 | Step | The command alone | An update PR in SKUEL | Which question it answers |
 |---|---|---|---|
 | Choose the version | The newest that fits the range | The newest that fits the range **and is a week old** (`exclude-newer = "7 days"` in `pyproject.toml`, `min-release-age=7` in `.npmrc`) | 4 |
-| A new major | Arrives with everything else if the range allows it | Cannot arrive by accident: each runtime range has a ceiling below the next major, and lifting it is its own PR | 1 |
+| A new major | Arrives with everything else if the range allows it | A runtime package SKUEL names has a ceiling below its next major, so its major arrives only when a PR lifts the ceiling. A few lines have no ceiling and say why beside them (ADR-067 § 1), and a package that only another package requires has no line here at all: its major can arrive with the routine pass, and is read there (row 2: `python-dateutil` 3 to 4) | 1 |
 | Read what changed | Not done | The release notes and migration guide of the package, from the old version to the new, read against each place SKUEL uses it | 1 |
 | Read the lock's diff | Not done | Every package that moved: none down, none younger than a week, none unrelated | 4 |
 | Known vulnerabilities | Not checked | `./dev audit-deps` over both locks | 4 |
@@ -115,14 +118,17 @@ failed. The PR rewrote them to send through the real SDK to a fake server, where
 the old SDK. Then one real request was sent, because no test reaches the provider. That request
 failed twice, on the new SDK and on the old one alike, which showed that the stored key had
 stopped working at some earlier time. The update did not cause that. Checking the update is what
-found it.
+found it. With a new key the request passed on the new SDK, and the PR merged after that.
 
 **The Neo4j server image (row 3).** One line in a compose file. The new server stores a new
 database in another format, and rows returned without an `ORDER BY` came back in another order.
-Two tests had relied on the old order without saying so.
+Two tests failed. They had relied on the old order without saying so, and the fix was in the
+tests: the app had never promised that order.
 
-In all three the command took seconds and changed what it was asked to change. The time went to
-question 1 (does SKUEL still do the same thing) and question 2 (would the tests know).
+In all three the command took seconds and changed what it was asked to change. In the first two
+the time went to question 1 (does SKUEL still do the same thing) and question 2 (would the tests
+know). In the third the tests did know, and the time went to finding out whether the app or the
+tests were wrong.
 
 ### 3. The version is named in many places
 
@@ -182,8 +188,8 @@ Running the command and the tests is the first thing each row does, and for the 
 is nearly the whole job. It is not enough by itself, for two reasons the arc showed:
 
 - **What breaks loudly is the easy part.** A removed function fails at import and is fixed in
-  minutes. A changed default, a changed header, a changed row order all pass the tests SKUEL
-  had. They were found by reading, not by running.
+  minutes. A changed default and a changed header both passed the tests SKUEL had. They were
+  found by reading, not by running.
 - **A green run is only as good as what it ran.** Before believing a pass, each row reads which
   jobs ran, how many tests they collected, and how those numbers compare with `main`'s. A job
   skipped by a path filter also shows green.
