@@ -108,7 +108,7 @@ on the remedies the same day; §§ 1, 3, 3b, 4, 5a and 5b are those rulings.
 | Container base | `Dockerfile`, `Dockerfile.production` | `python:3.14-slim` |
 | **Lint/format syntax target** | `[tool.ruff]` / `[tool.black]` `target-version` | both **`py314`** (TC002/TC003 permanently ignored; UP037 live since the 2026-09-16 sweep — see Deferred) |
 | **uv** | the `version:` of every `setup-uv` step in `../.github/workflows/` (twelve) and the image tag in `Dockerfile` and `Dockerfile.production` | one exact release, the same in all fourteen (`tests/unit/test_uv_version_pin.py`) — see below |
-| **Node runtime** | **Two** `setup-node` pins that must move together — `../.github/workflows/ci.yml` (`js_tests`) and `../.github/workflows/dependency-audit.yml` (`js_audit`) — plus `app/package.json` `engines.node`, `app/.nvmrc`, and `app/.npmrc` (`engine-strict=true`) for local dev | `^24.15.0` (Node 24 LTS Krypton, at jsdom-30's floor; `.nvmrc` = `24`, enforced by engine-strict) — keeps jsdom on 30 / undici on 8.x (§ 6c) |
+| **Node runtime** | **Two** `setup-node` pins that must move together — the `js_tests` and `css_freshness` jobs of `../.github/workflows/ci.yml` — plus `app/package.json` `engines.node`, `app/.nvmrc`, and `app/.npmrc` (`engine-strict=true`) for local dev | `^24.15.0` (Node 24 LTS Krypton, at jsdom's floor, the same for jsdom 30 and 31; `.nvmrc` = `24`, enforced by engine-strict) — jsdom 31 and undici 8.x run on it (§ 6c) |
 
 **The patch release is the newest one, everywhere.** `3.14` names a line, not a release, and two
 places can quietly sit on different releases of it. In CI, `setup-python` with its default
@@ -515,17 +515,19 @@ dependency tree, and the cap is invisible until an advisory lands:
 ```
 Node 20  →  jsdom ^29  →  undici 7.x   (EOL 2026-04-30 — migrated away 2026-08-05)
 Node 24  →  jsdom 30   →  undici 8.x   (jsdom 30 engines: ^22.22.2 || ^24.15.0 || >=26.0.0)
+Node 24  →  jsdom 31   →  undici 8.x   (jsdom 31.2.0 engines: the same; taken 2026-12-19, #1785)
 ```
 
 **The repo runs Node 24 (LTS Krypton) as of 2026-08-05**, having migrated off end-of-life Node 20.
-The version is pinned in **three places that must move together**: the `setup-node` step in
-`../.github/workflows/ci.yml` (`js_tests`, `node-version: '^24.15.0'`), plus `app/package.json`
-`engines.node` (the same `^24.15.0` — the Node 24 LTS line at jsdom-30's floor; the caret excludes
-non-LTS 25.x, which jsdom 30 does not support) and `app/.nvmrc` (`24`) for local dev. (A fourth pin,
-`dependency-audit.yml`'s `js_audit` setup-node step, left with the osv-scanner consolidation — the
-scheduled audit no longer runs Node at all.) The `setup-node` step uses the range rather than a bare
-`'24'` on purpose: with the default `check-latest: false`, `'24'` can select an older cached
-`24.0–24.14` below jsdom's floor, so the CI pin mirrors `engines.node` exactly.
+The version is pinned in **four places that must move together**: the two `setup-node` steps in
+`../.github/workflows/ci.yml` (`js_tests` and `css_freshness`, both `node-version: '^24.15.0'`), plus
+`app/package.json` `engines.node` (the same `^24.15.0` — the Node 24 LTS line at jsdom's floor, the
+same for jsdom 30 and 31; the caret excludes non-LTS 25.x, which neither supports) and `app/.nvmrc`
+(`24`) for local dev. (Another pin, `dependency-audit.yml`'s `js_audit` setup-node step, left with
+the osv-scanner consolidation — the scheduled audit no longer runs Node at all.) The `setup-node`
+steps use the range rather than a bare `'24'` on purpose: with the default `check-latest: false`,
+`'24'` can select an older cached `24.0–24.14` below jsdom's floor, so the CI pins mirror
+`engines.node` exactly.
 
 `.nvmrc` names the line, not a floor — nvm has no caret syntax, and `nvm use` can resolve a bare `24`
 to an already-installed `24.0–24.14`. So `app/.npmrc` sets **`engine-strict=true`**, which hard-fails
