@@ -76,7 +76,7 @@ the command, which is the same size every time.
 | Read what changed | Not done | The release notes and migration guide of the package, from the old version to the new, read against each place SKUEL uses it | 1 |
 | Read the lock's diff | Not done | Every package that moved: none down, none younger than a week, none unrelated | 4 |
 | Known vulnerabilities | Not checked | `./dev audit-deps` over both locks | 4 |
-| Run the tests | Not done | The tests the change can reach, their totals compared with `main`'s. A Python update: the unit tier on the laptop, the whole unit and integration tiers in CI. A JS-only update: the JS tests and the CSS build (CI's path filters start only those) | 1, 2 |
+| Run the tests | Not done | The tests the change can reach, their totals compared with `main`'s. A Python update: the unit tier on the laptop, the whole unit and integration tiers in CI. A JS-only update: the JS tests and the CSS build, which CI's path filters start in place of the Python tiers | 1, 2 |
 | A change tests cannot see | Not looked for | A test that fails on the old behaviour, or a check outside the tests (a real request, the pages opened in a browser) | 2 |
 | Other places naming the version | Not touched | Changed in the same PR, and the list of such places kept in ADR-067 § 2 | 3 |
 | A second reader | None | One review of the final commit before merge | 1 |
@@ -141,10 +141,12 @@ uv python pin 3.15      # writes .python-version
 uv sync                 # rebuilds .venv on 3.15
 ```
 
-After them the laptop runs 3.15. CI still installs 3.14 and tests on it, the production image is
-still built on 3.14, and the type checkers and the formatter still assume 3.14. Nothing fails:
-each of those places names the line itself and does not read `.python-version`. So the laptop
-would test one interpreter and production would run another.
+After them the laptop runs 3.15, and nothing else has moved. Each CI job names the line itself
+and does not read `.python-version`, so CI would go on installing 3.14. A PR holding only that
+one file would not start CI's Python tests at all: the file is not among the paths that start
+them. The production image would still be built on 3.14, and the type checkers and the formatter
+would still assume 3.14. Nothing fails. The laptop would test one interpreter while CI tested,
+and production ran, another.
 
 The PR that made the move changed 30 files. The places that configure something:
 
