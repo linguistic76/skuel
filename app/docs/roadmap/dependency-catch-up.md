@@ -1,7 +1,7 @@
 ---
 title: "Dependency Catch-up — Ledger"
 updated: 2026-12-19
-status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862), 7 (the staged packages, #1860) and 8 (the JS development majors, #1236 and #1785) done; one fresh context per PR"
+status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862), 7 (the staged packages, #1860) and 8 (the JS development majors, #1236 and #1785) done; row 5 (the Anthropic SDK 2, #1866) built, waiting for the real call; one fresh context per PR"
 registered: 2026-12-18
 ruled: 2026-12-18
 ---
@@ -47,7 +47,7 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 | 2 | The routine pass | Everything inside its range, Python and JS. The Python half is Renovate's lock PR (#1141), merged as opened. The JS half by hand, with `setup-uv`, osv-scanner, the vendored Chart.js copy and npm's own waiting period (#1859). | done 2026-12-18: #1141 and #1859. See [§ Row 2](#row-2-what-was-done-and-measured-2026-12-18). |
 | 3 | Neo4j server `2026.11.0` | The monthly image bump, as its own PR. | done 2026-12-18 in #1858, in place of Renovate's #1855. The new image stores a new database in another format, so unordered rows come back in another order; two tests had relied on the old one (ADR-067 § 3a). |
 | 4 | FastHTML 0.15 | Alone: it is the framework, `typings/` is held to the installed version, and the last two patch releases needed a fix here. Lifts `<0.15`. | done 2026-12-19 in #1862: 0.14.31 to 0.15.3, with `htmx4=False` so that no SKUEL document loads HTMX 4. See [§ Row 4](#row-4-what-was-done-and-measured-2026-12-19). |
-| 5 | Anthropic SDK 2 | Alone. 2.0.0 moves every request to a new API version and a new auth header, and the tests mock the client: one real call in FULL tier before merge. `scripts/docs_update.py` uses the SDK too. Lifts `<2`. | open |
+| 5 | Anthropic SDK 2 | Alone. 2.0.0 moves every request to a new API version and a new auth header, and the tests mock the client: one real call in FULL tier before merge. `scripts/docs_update.py` uses the SDK too. Lifts `<2`. | built, waiting for the real call (#1866): 1.17.0 to 2.20.0, with no call changed. See [§ Row 5](#row-5-what-was-built-and-measured-2026-12-19). |
 | 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | open |
 | 7 | The staged packages | Remove the two with no purpose left; record what the others wait for (ADR-067 § 3b). | done 2026-12-18 (#1860). Mike, the same day: `resend` stays (his "except Resend" was a mistake); once each staged package was traced, `psutil` goes ("its purpose was deleted": the service that would have used it left in #1572), `python-slugify` goes (no purpose recorded), and `rdflib` stays for future RDF/OWL tooling. `stripe` and `python-frontmatter` stay. The lock lost three packages (those two and `text-unidecode`) and nothing else moved. |
 | 8 | JS development majors | `vitest` 5 (#1236) and `jsdom` 31 (#1785), each by a tick on the dashboard. Both accept the Node SKUEL runs. | done 2026-12-19: Renovate's #1236 (`1dd2287d8`) and #1785 (`f7fd71d2f`), each merged as opened, with no change to SKUEL's own files. `vitest` 4.1.12 to 5.1.2, `jsdom` 30.1.3 to 31.2.0. See [§ Row 8](#row-8-what-was-done-and-measured-2026-12-19). |
@@ -158,6 +158,34 @@ goes.
 **Carried forward:** what the document around a fragment opened as a document should load at
 all. See [§ Open questions for Mike](#open-questions-for-mike).
 
+## Row 5: what was built and measured (2026-12-19)
+
+**`anthropic` 1.17.0 to 2.20.0** (#1866), written by hand. **It waits for one real call** before
+it merges (ADR-067 § 4): no suite reaches the provider, and that call is Mike's to make. The
+command is in the PR. The Dependency Dashboard line (#947, "update dependency anthropic to v2")
+was left unticked. The ceiling is now `<3`. The floor stays at 1.0.0: SKUEL's calls are the same
+methods with the same arguments on both lines, and use nothing a 2.x release added. 2.20.0
+(2026-12-10) is the newest release a week old; 2.21.0, 2.22.0 and 2.23.0 were four, two and zero
+days old. Nothing else in the lock moved: 156 packages before and after, with `httpx2` 2.18.1 (the
+SDK's HTTP library on both lines) and `httpx` 0.28.1 unchanged.
+
+| Looked at | Found |
+|---|---|
+| The sentence in the row | Confirmed in the SDK's source: `anthropic-version` goes from `2023-06-01` to `2026-10-21`, and the key from `X-Api-Key` to `Authorization: Bearer`. The provider's migration guide says both, and that the API accepts a key in either header. |
+| What the API version breaks (the guide's "Breaking changes") | `temperature`, `top_p` and `top_k`: a 400 on every model. SKUEL sends none, and sent none on 1.x, whose `messages.create()` already had no sampling parameter, so no Claude call samples differently. A `document` block in an assistant message, `citations` in a user message: SKUEL's messages are a role and a string. The Admin API's renamed fields: SKUEL calls no Admin API. |
+| What the SDK changes (the guide's "SDK and CLI changes") | `MessageParam` becomes a union: SKUEL writes messages as dicts and never calls the name. `betas` leaves `models.retrieve()` and `models.list()`: SKUEL calls neither. The Bearer header: nothing in SKUEL reads or sets `X-Api-Key`. One credential per client: the adapter and the script each pass `api_key` alone. The license goes from MIT to Apache 2.0: SKUEL keeps no record of its dependencies' licenses. |
+| The changelog, 2.0.0 to 2.20.0 | The one breaking entry is 2.0.0's, the API version. Of the rest, these reach SKUEL's calls: error classes for more statuses, all under `APIError` (2.5.0); the API's own message as an error's text (2.17.0); a connection dropped while a response is read raised as `APIConnectionError` (2.18.0); auth headers hidden in debug logs (2.18.0). |
+| The defaults | SKUEL sets none of them and takes the SDK's: a 600 s timeout (5 s to connect), 2 retries, the same connection limits and the same headers. All are as on 1.17.0. The new 5-minute idle timeout (2.19.0) is for streams, and SKUEL does not stream. `max_tokens` is SKUEL's own on every call. |
+| `core/utils/exception_types.py` | Unchanged. The four classes it imports keep their parents, and every status error is still under `APIError`, so `ANTHROPIC_EXCEPTIONS` catches what it caught. |
+| `adapters/external/llm/anthropic_adapter.py` | No call changed. Two comments gave the 1.x SDK as the reason no `temperature` is sent; they now give the API version. |
+| The tests | Each test of the adapter replaced the SDK client with a `MagicMock` and the block types with fakes, so none read what is sent, and all would have passed with a wrong version or header. `tests/unit/test_anthropic_chat_adapter.py` now sends through the real SDK to an `httpx2.MockTransport`. It pins `anthropic-version: 2026-10-21`, the Bearer header and a body with no sampling parameter, and reads the reply through the SDK's own types. With 1.17.0 put first on the path, the version and header tests fail and the other nine pass. No other test builds or patches the SDK client: the caller and service tests use fake ports, and the integration tests replace the caller. |
+| `scripts/docs_update.py` | What it calls is on 2.20.0 unchanged (`Anthropic(api_key=…)`, `messages.create`, `BadRequestError`, `TextBlock`). It tests `str(e)` for "credit balance"; that text is now the API's message, which still holds the phrase (built offline with the SDK's own constructor, on both versions). The script does not start on either line, though: it imports `extract_code_refs` from `scripts/docs_freshness.py`, which has none, and fails before any SDK code runs. Its default model, `claude-sonnet-4-20250514`, is retired. Neither is this row's to fix. |
+| The type check | `mypy .` is clean, but it reads nothing of the SDK (`follow_imports = "skip"` for `anthropic.*`), so it could not have caught a break here. |
+| The unit tier | `main` (CI): 18327 passed, 2 skipped, 2 xfailed. This row, on the laptop: 18332 passed, 2 xfailed. The five more passed are the adapter's three new tests (eight became eleven) and the two in `test_uid_grammar_vault_corpus.py`, which skip where there is no vault (CI). |
+| The integration tier | `main` (CI): 5690 passed, 11 skipped, 9 xfailed. This row (CI): INTNUMBERS |
+
+**Carried forward:** the real call. Until it passes, the row's status says "built", not "done".
+
 ## Row 8: what was done and measured (2026-12-19)
 
 **`vitest` 4.1.12 to 5.1.2 (#1236, `1dd2287d8`) and `jsdom` 30.1.3 to 31.2.0 (#1785, `f7fd71d2f`)**.
@@ -170,7 +198,7 @@ named jsdom 30: ADR-067 § 2 and § 6c, `CLAUDE.md`, and comments in `ci.yml` an
 | The rebuilds | `main`'s protection is strict, so each PR had to be rebuilt on `main` before it could merge. #1236's rebase box was ticked at 03:39:09Z, and Renovate rebuilt it on `bd4936a46` at 03:40:21Z. The new lock was byte for byte the old head's, because `main`'s `package-lock.json`, `package.json` and `app/.npmrc` had not changed since #1859. No box was ticked for #1785. Once #1236 merged (04:00:55Z), #1785's lock conflicted with `main`'s (`git merge-tree`), and Renovate rebuilt it on `1dd2287d8` at 04:02:18Z. Both rebuilds are what `rebaseWhen: conflicted` describes. |
 | #1236's lock | 159 → 145 package entries. Up: `vitest` and `@vitest/mocker` 4.1.12 → 5.1.2, `obug` 2.2.1 → 3.0.0, `tinybench` 2.9.0 → 6.2.5, `why-is-node-running` 2.3.0 → 3.2.1. Added: `@vitest/spy` 5.1.2, nested under `@vitest/mocker`. Removed: 15 packages that vitest 5 inlines or no longer needs. `vite` stayed at 8.4.4, now as a peer of vitest. The youngest release moved or added was 5.1.2 of the three vitest packages (2026-11-25, 23.7 days old when read), and 5.1.2 is vitest's `latest`. |
 | #1785's lock | 145 → 138. Up: `jsdom` 30.1.3 → 31.2.0, and nothing else. Added: `bcp-47` 3.0.1 and `bcp-47-match` 3.0.0 (2026-12-04), `parse5-parser-stream` 8.1.1 (2026-11-07), and `is-alphabetical`, `is-alphanumerical` and `is-decimal` 2.0.1 (2021). Removed: 13, the CSS and selector packages that jsdom 31 replaces with its own implementation (`css-tree`, the `@csstools` and `@asamuzakjp` packages, and what they need). The youngest was `jsdom` 31.2.0 (2026-12-11T01:28Z, 8.1 days old). |
-| Both locks | Nothing moved down, and nothing was resolved outside the registry (`lockdiff.py`, run on `main`'s lock and the head's). |
+| Both locks | Nothing moved down, and nothing was resolved outside the registry (a diff of the two locks' package entries, `main`'s against the head's). |
 | Why `jsdom` 31.2.0 and not 31.3.0 | 31.3.0 was published 2026-12-13T09:27Z, so it was 5.8 days old when Renovate rebuilt the branch. Renovate's `minimumReleaseAge` and npm's `min-release-age=7` both held it back. The range `^31.0.0` admits it, and #947 now lists it as `lock file @ 31.3.0` in the `renovate/js-minorpatch` branch, waiting on its release age together with `frappe-gantt` 1.4.1. |
 | Node | vitest 5.1.2's `engines.node` is `^22.12.0 \|\| ^24.0.0 \|\| >=26.0.0`. jsdom 31.2.0's is `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`, the same as 30's. So the `^24.15.0` pins stand (ADR-067 § 6c). CI's JS Tests job and the laptop both ran Node 24.24.0 and npm 11.21.3. |
 | What vitest 5 changed that reaches SKUEL (its migration guide and the 5.0.0 notes) | Mocks are cleared before each test by default. An assignment to a DOM global now reaches jsdom's window. An unawaited `resolves`/`rejects` fails the test. `toThrow("")` matches any message. `it.each` titles are formatted by `pretty-format`. No config file is looked up in a parent directory. Reports go under `.vitest/`. The suite passed unchanged: every `resolves`/`rejects` in `tests/js/` is awaited, nothing calls `toThrow("")` or `vi.mock`, `vitest.config.mjs` is in `app/`, and a run writes no `.vitest/`. |

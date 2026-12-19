@@ -53,7 +53,7 @@ dependencies = [
     "structlog>=26.1.0",
     # Enhanced Type Safety Dependencies
     "typing-extensions>=4.16.0,<5",
-    "anthropic>=1.0.0,<2",
+    "anthropic>=1.0.0,<3",
     # STAGED (ADR-067 § 3b): no SKUEL file imports it; kept for future
     # RDF/OWL tooling. No ceiling.
     "rdflib>=7.6.0",

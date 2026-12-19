@@ -2,7 +2,7 @@
 Anthropic Chat Adapter — Thin Wrapper for Messages
 ===================================================
 
-Implements ``ChatCompletionPort`` over ``anthropic.Anthropic``. Single
+Implements ``ChatCompletionPort`` over ``anthropic.AsyncAnthropic``. Single
 responsibility: messages → completion → text. No prompt building, no
 business logic.
 
@@ -50,12 +50,11 @@ class AnthropicChatAdapter:
         self._default_model = default_model
         self.logger = logger
 
-    # ⚠ No ``temperature``: the anthropic SDK 1.x removed it from
-    # ``messages.create()`` (sampling controls left the Messages API), so
-    # passing it raises TypeError before any request is made — which silently
-    # degraded every claude-routed chat call. The port still accepts a
-    # ``temperature`` argument for the OpenAI adapter's sake; this adapter
-    # cannot honor it.
+    # ⚠ No ``temperature``: the SDK's ``messages.create()`` has no sampling
+    # parameter (passing one raises TypeError before any request is made), and
+    # the API version the SDK sends refuses ``temperature``, ``top_p`` and
+    # ``top_k`` on every model. The port still accepts a ``temperature``
+    # argument for the OpenAI adapter's sake; this adapter cannot honor it.
     @async_retry(exceptions=ANTHROPIC_EXCEPTIONS, max_attempts=3, base_delay=1.0)
     async def _create(
         self,
@@ -77,7 +76,7 @@ class AnthropicChatAdapter:
         *,
         system_prompt: str | None = None,
         model: str | None = None,
-        temperature: float = 0.7,  # noqa: ARG002 — port contract; the 1.x SDK has no sampling control to honor it with
+        temperature: float = 0.7,  # noqa: ARG002 — port contract; the Messages API takes no sampling parameter
         max_tokens: int = 500,
     ) -> Result[LLMCompletion]:
         model = model or self._default_model
