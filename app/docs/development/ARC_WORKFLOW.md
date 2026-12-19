@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # Working Through an Arc
@@ -98,7 +98,10 @@ a design question for Mike, or one where a page has to be opened and looked at w
 8. **Record:** the row's Status and measurements in the ledger (in the PR), one lesson, the next
    row's kickoff, and the memory index's line for the arc.
 
-After the merge, read `main`'s own CI run to its end before calling the row done.
+After the merge, read `main`'s own CI run to its end before calling the row done, and before
+the next merge: CI cancels a run still in progress on `main` when `main` takes another push
+([PR_WORKFLOW.md § Merge policy](PR_WORKFLOW.md#merge-policy-gates-green--a-considered-review-means-merge-standing-2026-07-25)),
+so a second merge made too soon leaves the first merge's run unfinished.
 
 ---
 

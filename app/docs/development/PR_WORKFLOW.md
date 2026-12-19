@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # PR-Based Development Workflow
@@ -70,6 +70,12 @@ An autonomous merge (including by an AI agent running the workflow) requires BOT
 No additional per-merge human sign-off is required or expected. Earlier ad-hoc practice
 ("wait for the founder's word at merge time") is superseded; the founder's controls are
 the gates and this review-before-autonomous-merge requirement.
+
+**One merge at a time on `main`.** Before merging, wait for `main`'s CI run on the merge
+before it to end. `ci.yml` cancels a run still in progress on the same ref
+(`concurrency: … cancel-in-progress: true`), so a merge made while that run is going cancels
+it, and its integration tier never finishes on `main`. The next run does not make up for it
+when its own change skips those jobs by path filter (a JS-only or docs-only merge).
 
 ### The consideration note
 
