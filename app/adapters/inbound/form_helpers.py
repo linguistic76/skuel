@@ -12,7 +12,7 @@ import json
 import types
 from typing import Any, Union, get_args, get_origin
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from starlette.datastructures import UploadFile
 
 from adapters.inbound.fasthtml_types import Request
@@ -139,8 +139,9 @@ async def parse_body[T: BaseModel](
     form or button posts url-encoded (or multipart) — htmx encodes every body that
     way, whatever ``hx-headers`` claims. The header decides which reader runs, as it
     does in FastHTML's own parameter extraction: a form media type goes through
-    :func:`parse_form_body` (empty strings → ``None``, ``list[T]`` fields split from
-    the textarea string), anything else through :func:`parse_json_body`. A body with
+    :func:`parse_form_body` (a blank control read as its field's default or ``None``,
+    ``list[T]`` fields split from the textarea string), anything else through
+    :func:`parse_json_body`, where a JSON ``null`` stays ``null``. A body with
     no bytes at all is the empty field set, ``{}``, whatever type it declares — a
     bare POST with nothing to say — and the schema decides whether nothing is enough.
 
@@ -217,6 +218,27 @@ def _list_field_names(schema: type[BaseModel]) -> set[str]:
     return names
 
 
+def _blank_is_default_names(schema: type[BaseModel]) -> set[str]:
+    """Field names whose blank control means the field's default.
+
+    A field that has a default and whose type does not take ``None``: a blank control
+    for one is left out of the body, so Pydantic applies the default, as it does for a
+    key the form did not post. Every other blank is ``None`` (a list field's is gathered
+    into a list first): a required field is refused, and a field whose type takes
+    ``None`` gets ``None``, which on an edit form is the explicit clear. Keyed by field
+    name, as the list fields are.
+    """
+    names: set[str] = set()
+    for name, field in schema.model_fields.items():
+        if field.is_required() or field.annotation is None:
+            continue
+        try:
+            TypeAdapter(field.annotation).validate_python(None)
+        except ValidationError:
+            names.add(name)
+    return names
+
+
 def _split_list_input(value: str) -> list[str]:
     """Split a textarea string into trimmed, non-empty items — one per line.
 
@@ -236,9 +258,13 @@ async def parse_form_body[T: BaseModel](
     """Parse form data into a Pydantic model, returning Result[T].
 
     Converts form fields to a dict (stripping strings, passing UploadFile through)
-    then validates via Pydantic. Empty strings become None so optional fields work
-    naturally. Fields declared as ``list[T]`` (or ``Optional[list[T]]``) gather every
-    value the key was posted with, each split from its textarea string into lines.
+    then validates via Pydantic. A blank control for a field with a default whose type
+    does not take ``None`` (a select left at its blank option, an empty number box) is
+    left out, so Pydantic applies the default; any other blank is ``None``, so a
+    required field left blank is refused and an optional one is ``None``. Fields
+    declared as ``list[T]`` (or
+    ``Optional[list[T]]``) gather every value the key was posted with, each split from
+    its textarea string into lines.
 
     Args:
         request: Starlette/FastHTML request
@@ -256,6 +282,7 @@ async def parse_form_body[T: BaseModel](
     """
     form = await request.form()
     list_fields = _list_field_names(schema)
+    blank_is_default = _blank_is_default_names(schema)
     data: dict[str, Any] = {}
     for key in form:
         if key in list_fields:
@@ -273,7 +300,10 @@ async def parse_form_body[T: BaseModel](
             data[key] = value
         elif isinstance(value, str):
             stripped = value.strip()
-            data[key] = stripped if stripped else None
+            if stripped:
+                data[key] = stripped
+            elif key not in blank_is_default:
+                data[key] = None
         else:
             data[key] = value
 

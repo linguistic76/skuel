@@ -1,6 +1,6 @@
 ---
 title: Error Handling Architecture
-updated: '2026-12-13'
+updated: '2026-12-19'
 category: patterns
 related_skills:
 - result-pattern
@@ -819,8 +819,8 @@ preferred_mode: GuidanceMode | None = (
 )
 ```
 
-A body read through `parse_form_body` / `parse_body` needs none of this: the reader turns
-an empty string into `None` before the request model sees it.
+A body read through `parse_form_body` / `parse_body` needs none of this: the reader reads
+a blank as the field's default or as `None` before the request model sees it (`API_VALIDATION_PATTERNS.md` § Form Data Bodies).
 
 ### Guarding Enum Constructor Calls
 

@@ -5,12 +5,14 @@ Tests cover:
 - safe_form_string() / safe_form_bool() — one raw form field,
   typed ``str | UploadFile | None``, read with a default
 - _list_field_names() / _split_list_input() — the textarea-to-list mapping
-- parse_form_body() — list fields split from the textarea string
+- parse_form_body() — list fields split from the textarea string; a blank control
+  read as its field's default, ``None``, or a refusal
 - parse_body() — the Content-Type dispatch between the JSON and form readers
 """
 
 import io
 import json as json_module
+from enum import StrEnum
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -25,6 +27,7 @@ from adapters.inbound.form_helpers import (
     safe_form_bool,
     safe_form_string,
 )
+from core.utils.result_simplified import Result
 
 
 def _upload() -> UploadFile:
@@ -138,6 +141,49 @@ class TestParseFormBodyListFields:
         model = await self._post({"title": "Hello", "count": "5"})
         assert model.title == "Hello"
         assert model.count == 5
+
+
+class _Level(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+
+
+class _SchemaWithDefaults(BaseModel):
+    title: str
+    level: _Level = _Level.MEDIUM
+    weight: float = 1.0
+    note: str | None = None
+
+
+@pytest.mark.asyncio
+class TestParseFormBodyBlankControls:
+    """A blank control is its field's default where the type refuses ``None``."""
+
+    async def _post(self, fields: dict[str, str]) -> Result[_SchemaWithDefaults]:
+        request = Mock()
+        request.form = AsyncMock(return_value=FormData(list(fields.items())))
+        return await parse_form_body(request, _SchemaWithDefaults)
+
+    async def test_a_blank_select_or_number_is_the_default(self):
+        model = (await self._post({"title": "T", "level": "", "weight": " "})).value
+        assert (model.level, model.weight) == (_Level.MEDIUM, 1.0)
+        assert "level" not in model.model_fields_set
+
+    async def test_a_chosen_value_still_wins(self):
+        model = (await self._post({"title": "T", "level": "low", "weight": "2"})).value
+        assert (model.level, model.weight) == (_Level.LOW, 2.0)
+
+    async def test_a_blank_field_that_takes_none_is_an_explicit_none(self):
+        model = (await self._post({"title": "T", "note": ""})).value
+        assert model.note is None
+        assert "note" in model.model_fields_set
+
+    async def test_a_blank_required_field_is_refused_as_a_none(self):
+        result = await self._post({"title": "", "level": ""})
+        assert result.is_error
+        message = result.expect_error().message
+        assert "title" in message and "input_value=None" in message
+        assert "level" not in message
 
 
 # ============================================================================

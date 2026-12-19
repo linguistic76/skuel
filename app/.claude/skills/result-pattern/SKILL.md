@@ -329,7 +329,7 @@ async def habit_track(request: Request) -> Result[dict[str, Any]]:
         return ownership_error
     ...
 
-# Form data (empty strings → None, then validated by Pydantic)
+# Form data (a blank control is its field's default or None, then validated by Pydantic)
 result = await parse_form_body(request, RequestRevisionRequest)
 ```
 

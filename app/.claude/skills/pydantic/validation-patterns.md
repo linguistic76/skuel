@@ -362,7 +362,7 @@ if result.is_error:
     return Result.fail(result)  # SKUEL028: propagate across the type boundary
 req = result.value
 
-# Form data → Pydantic model → Result[T] (empty strings → None)
+# Form data → Pydantic model → Result[T] (a blank control is its field's default or None)
 result = await parse_form_body(request, RequestRevisionRequest)
 
 # When the owner uid is a model field (TrackHabitRequest.habit_uid): parse first, then
