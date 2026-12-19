@@ -18,7 +18,7 @@ dependencies = [
     # Web Framework
     # Capped at the middle number: a 0.x FastHTML release can break, and typings/ is
     # held to the installed version (ADR-067 § 1).
-    "python-fasthtml>=0.14.14,<0.15",
+    "python-fasthtml>=0.14.14,<0.16",
     # Capped at 1, not at the middle number: uvicorn's middle number is its ordinary
     # release and no earlier line is patched (ADR-067 § 1).
     "uvicorn>=0.54.0,<1",

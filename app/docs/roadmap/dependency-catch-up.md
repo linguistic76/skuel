@@ -1,7 +1,7 @@
 ---
 title: "Dependency Catch-up — Ledger"
-updated: 2026-12-18
-status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858) and 7 (the staged packages, #1860) done; one fresh context per PR"
+updated: 2026-12-19
+status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862) and 7 (the staged packages, #1860) done; one fresh context per PR"
 registered: 2026-12-18
 ruled: 2026-12-18
 ---
@@ -46,7 +46,7 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 | 1 | The policy (#1854) | Ceilings on the runtime packages, the waiting period, uv named in fourteen places, the Renovate settings, ADR-067 amended. Moves no package: all 159 (name, version) pairs in `uv.lock` are `main`'s. | merged 2026-12-18 (#1854, `f955f61e8`) |
 | 2 | The routine pass | Everything inside its range, Python and JS. The Python half is Renovate's lock PR (#1141), merged as opened. The JS half by hand, with `setup-uv`, osv-scanner, the vendored Chart.js copy and npm's own waiting period (#1859). | done 2026-12-18: #1141 and #1859. See [§ Row 2](#row-2-what-was-done-and-measured-2026-12-18). |
 | 3 | Neo4j server `2026.11.0` | The monthly image bump, as its own PR. | done 2026-12-18 in #1858, in place of Renovate's #1855. The new image stores a new database in another format, so unordered rows come back in another order; two tests had relied on the old one (ADR-067 § 3a). |
-| 4 | FastHTML 0.15 | Alone: it is the framework, `typings/` is held to the installed version, and the last two patch releases needed a fix here. Lifts `<0.15`. | open |
+| 4 | FastHTML 0.15 | Alone: it is the framework, `typings/` is held to the installed version, and the last two patch releases needed a fix here. Lifts `<0.15`. | done 2026-12-19 in #1862: 0.14.31 to 0.15.3, with `htmx4=False` so that no SKUEL document loads HTMX 4. See [§ Row 4](#row-4-what-was-done-and-measured-2026-12-19). |
 | 5 | Anthropic SDK 2 | Alone. 2.0.0 moves every request to a new API version and a new auth header, and the tests mock the client: one real call in FULL tier before merge. `scripts/docs_update.py` uses the SDK too. Lifts `<2`. | open |
 | 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | open |
 | 7 | The staged packages | Remove the two with no purpose left; record what the others wait for (ADR-067 § 3b). | done 2026-12-18 (#1860). Mike, the same day: `resend` stays (his "except Resend" was a mistake); once each staged package was traced, `psutil` goes ("its purpose was deleted": the service that would have used it left in #1572), `python-slugify` goes (no purpose recorded), and `rdflib` stays for future RDF/OWL tooling. `stripe` and `python-frontmatter` stay. The lock lost three packages (those two and `text-unidecode`) and nothing else moved. |
@@ -117,7 +117,60 @@ integration tier was run on the laptop on the same lock as well.
 - **The open Renovate PRs**: #1236 and #1785 (row 8). #1141 opens again at its next rebuild, as
   every week.
 
+## Row 4: what was done and measured (2026-12-19)
+
+**`python-fasthtml` 0.14.31 to 0.15.3** (#1862), written by hand. The Dependency Dashboard line
+(#947, "update dependency python-fasthtml to >=0.15.3,<0.16") was left unticked. The ceiling is
+now `<0.16`. The floor stays at 0.14.14, which already accepts the one argument this row adds.
+0.15.4 and 0.15.5 (2026-12-15, a Unix-socket proxy) were under a week old. Nothing else in the
+lock moved: 156 packages before and after, with fastcore 2.3.19 and Starlette 1.10.0 unchanged.
+
+**The one answer 0.15 would have changed, and the opt-out.** 0.15.0 ("Default to HTMX 4 with
+configurable `htmx_cfg`") makes `htmx4=True` the default of `fast_app`. FastHTML wraps a fragment
+answered to a request without `HX-Request` in a document, built from its own default headers and
+then the app's. With SKUEL's call unchanged on 0.15.3, that document carried
+`<meta name="htmx-config" …>` and `htmx.org@4.0.2` from a CDN where it had carried
+`htmx.org@2.0.7`. Measured with a route dump of the real app against a container of the pinned
+image, seeded through the vault sync: of 30 doors, only `GET /tasks/content` without `HX-Request`
+differed. The `fast_app(...)` call that builds the app SKUEL serves (`_create_web_app` in
+`scripts/dev/bootstrap.py`) now sets `htmx4=False`.
+This is the orchestrator's ruling, made on Mike's behalf and his to reverse: which HTMX major a
+SKUEL document loads is row 10's decision, not a default's. With the argument, all 30 doors answer
+byte for byte as on `main`. `tests/unit/test_web_app_page_shell.py` builds the app through that
+call and holds the result; without the argument it fails. FastHTML's documentation calls
+`htmx4=False` "legacy HTMX 2": its `fast_app` signature comment, its `skill.py`, its concise guide
+and its `htmxv4_migration` guide. None of them, and not the changelog, names a release in which it
+goes.
+
+| Looked at | Found |
+|---|---|
+| 0.15.0: HTMX 4 by default, `htmx_cfg` | As above. `upload_pb_attrs` now defaults to `htmx4=True`; SKUEL does not call it. |
+| 0.15.1: the partial helpers (`Replace`, `Morph`, `Append`, `Prepend`, `Before`, `After`, `Clear`, `Delete`, `Partials`); `run_js`, `clear` and the toaster move off `hx_swap_oob` | SKUEL uses none of them. No first-party file imports `run_js`, `clear`, `setup_toasts`, `Partial` or the new helpers from FastHTML, and none star-imports it. |
+| 0.15.2: `ws` paths optional; the `APIRouter.__getattr__` fix | SKUEL uses neither. Its one WebSocket is Starlette's `WebSocketRoute` (`adapters/inbound/device_routes.py`), and it has no `APIRouter`. |
+| 0.15.3: parameter lookup refactored | Read in the installed source. The sources are read in the same order, a missing required field gets the same 400, and a failed cast of a path parameter the same 404. The same names count as special (`ws` and the prefixes of `request` and `session`). The untyped-parameter warning keeps the text that `pyproject.toml`'s `filterwarnings` turns into an error. `_find_ps` still merges the query string into the body data, so `read_json_body`'s reason holds. The route dump's malformed doors (a multipart body with a bad boundary and one with none, a JSON array, malformed JSON, `limit=abc`) answered as on `main`. |
+| 0.15.3: `is_full_page` renamed `needs_page_shell`; `fill_form`, `html2ft`, SortableJS, OAuth `redir_url` | `needs_page_shell` is the exact negation of `is_full_page`. SKUEL names neither, and uses none of the others. |
+| `typings/` | Nothing needed. `tests/unit/test_fasthtml_stubs.py` passed as it was. |
+| The boot smoke test (ADR-067 § 4) | Passed on both locks against a container of the pinned image: 825 routes each, and the logs differ only in paths. |
+| The unit tier | `main` (CI on `09108789e`): 18320 passed, 2 skipped, 2 xfailed. This row, on the laptop: 18324 passed, 2 xfailed. The four more passed are the two new tests and the two in `test_uid_grammar_vault_corpus.py`, which skip where there is no vault (CI). |
+| The integration tier | `main` (the same CI run): 5684 passed, 11 skipped, 9 xfailed. This row, on the laptop: 5695 passed, 9 xfailed, nothing skipped, all 5704 collected. The run was stopped at 78% for low memory, with nothing failed, and the 91 files it had not reached were run on their own. The tier's skip sites ask for an embeddings service or vector-index support, so CI's eleven skips are read as those (inferred: its log does not name them). |
+| `./dev smoke` | Passed: every page reached idle. |
+
+**Carried forward:** what the document around a fragment opened as a document should load at
+all. See [§ Open questions for Mike](#open-questions-for-mike).
+
 ## Open questions for Mike
+
+- **What the document FastHTML wraps around a fragment should load.** It loads FastHTML's default
+  headers: HTMX 2.0.7, `fasthtml.js`, Surreal and css-scope-inline, each from a CDN. Then it loads
+  SKUEL's own (vendored HTMX 1.9.10, Alpine, the CSS), so that document loads two HTMX
+  ([HTMX_VERSION_STANDARDIZATION.md](../guides/HTMX_VERSION_STANDARDIZATION.md) calls that the
+  problem). Two requests reach it: a document load of a URL whose handler returns a fragment, and
+  htmx's history restore of such a URL, which sends `HX-History-Restore-Request`. A page handler
+  returns a whole `Html` and is never wrapped. On a history restore, htmx 1.9.10 keeps only the
+  title and the body.
+  `htmx=False` drops HTMX and `fasthtml.js` and keeps Surreal and css-scope-inline;
+  `surreal=False` drops those two; `default_hdrs=False` drops every default header, the charset
+  and viewport tags with them. Row 4 kept `main`'s answer (`htmx4=False`).
 
 - **`python-frontmatter`: is ADR-070's line still what it waits for?** ADR-067 § 3b now gives it
   the purpose ADR-070 records (edits to a vault note that keep its frontmatter as written). Mike
@@ -145,3 +198,14 @@ Also seen:
 - **Node 26 is under "Pending Approval"**, held by the `npm` major rule (row 10).
 - **"Branch not created because artifact update failed"** is still on the dashboard, for
   `renovate/js-minorpatch`: the JS lock problem carried forward above.
+- **After #1859 merged (11:45Z)**, Renovate ran at 11:47Z. It rebuilt #1236 and #1785, which now
+  conflicted with the new `package-lock.json` (what `rebaseWhen: conflicted` is for), and neither
+  shows an artifact failure. #1309 was closed with its branch, and the dashboard reads
+  `setup-uv v10.4.2` in all twelve workflow steps. "Branch not created because artifact update
+  failed" is gone from the dashboard. `renovate/js-minorpatch` is now under "Pending Status
+  Checks" with `frappe-gantt` 1.4.1, published 2026-12-17. That does not show that the
+  `allow-remote=all` line works, because nothing else was left for that branch to propose. Read
+  on 2026-12-18 at 13:50Z and again on 2026-12-19 at 00:00Z, unchanged.
+- **New on the dashboard by 13:50Z: "Package lookup failures"**, reading `Failed to look up pypi
+  package openai: no-result` for `app/pyproject.toml`. The cause is in Mend's log, which was not
+  read.

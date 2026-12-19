@@ -546,6 +546,15 @@ def _create_web_app(
         debug=True,
         live=True,
         pico=False,  # Disable pico CSS
+        # FastHTML wraps a fragment answered to a request without HX-Request in a document
+        # of its own. That document's default headers, ahead of the ones below, load an
+        # HTMX script from a CDN: HTMX 4 by FastHTML's default, HTMX 2 with htmx4=False.
+        # SKUEL's pages load the vendored HTMX whose version ui/theme.py names, and a
+        # FastHTML default does not decide which HTMX major a SKUEL document loads. So
+        # SKUEL opts out of the HTMX 4 default here, and FastHTML's header stays on HTMX 2.
+        # This call builds the app SKUEL serves, so this is the one place the choice is
+        # made (ADR-067 § 1).
+        htmx4=False,
         hdrs=(
             # SKUEL headers (output.css + HTMX + Alpine + main.css + skuel.js)
             *skuel_headers(),

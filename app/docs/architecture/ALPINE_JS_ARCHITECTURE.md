@@ -2,7 +2,7 @@
 related_skills:
 - chartjs
 - ui-browser
-updated: 2026-12-02
+updated: 2026-12-19
 ---
 # Alpine.js Architecture
 ## Related Skills
@@ -73,7 +73,7 @@ SKUEL standardizes on **HTMX 1.9.10** across all pages for navigation consistenc
 
 ### Why Version Consistency Matters
 
-FastHTML's `fast_app()` includes HTMX 2.0.7 by default. When different pages use different HTMX versions, navigation breaks:
+FastHTML's `fast_app()` loads an HTMX of its own in the default headers it wraps a fragment in: HTMX 4 from FastHTML 0.15, HTMX 2.0.7 with the `htmx4=False` SKUEL's call sets (`scripts/dev/bootstrap.py`). When different pages use different HTMX versions, navigation breaks:
 - Navbar links may reload but stay on the same URL
 - Multiple clicks required for navigation to work
 - Inconsistent behavior across page types

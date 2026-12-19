@@ -1,6 +1,6 @@
 ---
 title: HTMX Version Standardization Guide
-updated: 2026-10-17
+updated: 2026-12-19
 status: current
 category: guides
 tags:
@@ -27,7 +27,7 @@ SKUEL standardizes on **HTMX 1.9.10** across all pages. This guide explains why 
 
 ## The Problem
 
-FastHTML's `fast_app()` includes HTMX 2.0.7 by default. When a route returns a `Div` (or any non-Html element), FastHTML automatically wraps it with default headers containing HTMX 2.0.7.
+FastHTML's `fast_app()` puts an HTMX script in its default headers: HTMX 4 from FastHTML 0.15, HTMX 2.0.7 with `htmx4=False`, which SKUEL's `fast_app()` call sets (`scripts/dev/bootstrap.py`). When a route returns a `Div` (or any non-Html element) to a request without `HX-Request`, FastHTML automatically wraps it with those default headers, so SKUEL's wrapped fragments carry HTMX 2.0.7.
 
 This creates a **version mismatch** when some pages explicitly use HTMX 1.9.x while others get the default 2.0.7.
 
@@ -46,7 +46,7 @@ If you observe these behaviors, suspect HTMX version inconsistency:
 
 ```
 Page A (explicit Html)     Page B (returns Div)
-├── HTMX 1.9.10            ├── HTMX 2.0.7 (FastHTML default)
+├── HTMX 1.9.10            ├── HTMX 2.0.7 (FastHTML's default headers)
 ├── Navigation works       ├── Navigation broken
 └── Explicit headers       └── Auto-wrapped headers
 ```

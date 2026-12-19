@@ -1,6 +1,6 @@
 ---
 title: "ADR-067: Dependency upgrade policy (the lock is the pin, a range names the major)"
-updated: 2026-12-18
+updated: 2026-12-19
 status: current
 category: decisions
 tags: [adr, decisions, dependencies, uv, python, javascript, npm, node, tooling, maintenance]
@@ -77,7 +77,7 @@ on the remedies the same day; §§ 1, 3, 3b, 4, 5a and 5b are those rulings.
 
   | Package | Ceiling | What its history shows |
   |---|---|---|
-  | `python-fasthtml` | `<0.15` (the middle number) | Each middle number is a line with its own patch releases (0.14.0 to 0.14.31). It is the framework, `typings/` is held to the installed version, and 0.14.12 to 0.14.14 already needed a fix here (#1601). |
+  | `python-fasthtml` | `<0.16` (the middle number) | Each middle number is a line with its own patch releases (0.14.0 to 0.14.31; 0.15.0 to 0.15.5 by 2026-12-15). It is the framework, `typings/` is held to the installed version, 0.14.12 to 0.14.14 already needed a fix here (#1601), and 0.15.0 moved the HTMX in FastHTML's default page headers from 2 to 4. SKUEL builds its app with `htmx4=False`, so those headers stay on HTMX 2. What they should load at all is an open question, recorded in [the catch-up ledger](../roadmap/dependency-catch-up.md) under row 4. |
   | `httpx` | `<0.29` (the middle number) | Each middle number is a line with its own patch releases, about one a year; 0.29.0 (2026-11-26) is the first release in two years. |
   | `uvicorn` | `<1` | The middle number is its ordinary release: ten between 0.49 (2026-06-03) and 0.58 (2026-12-16), and no earlier line is patched. |
   | `prometheus-client` | `<1` | A middle-number release every three to five months is its ordinary release (0.24 in January 2026 to 0.27 in December). |

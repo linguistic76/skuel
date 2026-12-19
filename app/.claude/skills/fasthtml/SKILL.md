@@ -514,6 +514,20 @@ app, rt = fast_app(
 )
 ```
 
+`fast_app()` puts its own default headers ahead of `hdrs`, and it uses them to wrap a fragment
+answered to a request without `HX-Request` in a document. From FastHTML 0.15 they load HTMX 4,
+with an `htmx-config` meta tag (`htmx_cfg=` overrides it). `htmx4=False` loads HTMX 2 instead,
+which FastHTML's documentation calls "legacy HTMX 2". The WebSocket and SSE examples on this page
+are written for HTMX 2 (`hx_ext='ws'`, `sse_swap='message'`, both dropped under HTMX 4).
+FastHTML's `htmxv4_migration/` guide in its repository says what changes under HTMX 4.
+
+**SKUEL Convention:** SKUEL's pages load the HTMX that SKUEL vendors (the version is
+`HTMX_VERSION` in `ui/theme.py`), through `skuel_headers()`. The `fast_app(...)` call that builds
+the app SKUEL serves (`_create_web_app` in `scripts/dev/bootstrap.py`) sets `htmx4=False`, so the
+document FastHTML wraps around a fragment loads HTMX 2 from FastHTML's header, not HTMX 4.
+`tests/unit/test_web_app_page_shell.py` checks this. See
+`/docs/guides/HTMX_VERSION_STANDARDIZATION.md`.
+
 ### Static Files
 
 ```python
