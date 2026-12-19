@@ -1,7 +1,7 @@
 ---
 title: "Dependency Catch-up — Ledger"
 updated: 2026-12-19
-status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862), 7 (the staged packages, #1860) and 8 (the JS development majors, #1236 and #1785) done; row 5 (the Anthropic SDK 2, #1866) built, waiting for the real call; one fresh context per PR"
+status: "active — ruled 2026-12-18; rows 1 (the policy, #1854), 2 (the routine pass, #1141 and #1859), 3 (the Neo4j server image, #1858), 4 (FastHTML 0.15, #1862), 5 (the Anthropic SDK 2, #1866), 7 (the staged packages, #1860) and 8 (the JS development majors, #1236 and #1785) done; row 6 (Hugging Face 2) set aside; one fresh context per PR"
 registered: 2026-12-18
 ruled: 2026-12-18
 ---
@@ -47,8 +47,8 @@ Row 1 changes how packages are pinned and proposed. The rows after it move them.
 | 2 | The routine pass | Everything inside its range, Python and JS. The Python half is Renovate's lock PR (#1141), merged as opened. The JS half by hand, with `setup-uv`, osv-scanner, the vendored Chart.js copy and npm's own waiting period (#1859). | done 2026-12-18: #1141 and #1859. See [§ Row 2](#row-2-what-was-done-and-measured-2026-12-18). |
 | 3 | Neo4j server `2026.11.0` | The monthly image bump, as its own PR. | done 2026-12-18 in #1858, in place of Renovate's #1855. The new image stores a new database in another format, so unordered rows come back in another order; two tests had relied on the old one (ADR-067 § 3a). |
 | 4 | FastHTML 0.15 | Alone: it is the framework, `typings/` is held to the installed version, and the last two patch releases needed a fix here. Lifts `<0.15`. | done 2026-12-19 in #1862: 0.14.31 to 0.15.3, with `htmx4=False` so that no SKUEL document loads HTMX 4. See [§ Row 4](#row-4-what-was-done-and-measured-2026-12-19). |
-| 5 | Anthropic SDK 2 | Alone. 2.0.0 moves every request to a new API version and a new auth header, and the tests mock the client: one real call in FULL tier before merge. `scripts/docs_update.py` uses the SDK too. Lifts `<2`. | built, waiting for the real call (#1866): 1.17.0 to 2.20.0, with no call changed. See [§ Row 5](#row-5-what-was-built-and-measured-2026-12-19). |
-| 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | open |
+| 5 | Anthropic SDK 2 | Alone. 2.0.0 moves every request to a new API version and a new auth header, and the tests mock the client: one real call in FULL tier before merge. `scripts/docs_update.py` uses the SDK too. Lifts `<2`. | done 2026-12-19 in #1866: 1.17.0 to 2.20.0, with no call changed. The one real call passed (Mike's, through the adapter). See [§ Row 5](#row-5-what-was-done-and-measured-2026-12-19). |
+| 6 | Hugging Face 2 | Alone. 2.0.0 replaces its HTTP library: one real embedding call before merge. Lifts `<2`. | set aside 2026-12-19 by Mike, on the question whether the package is needed at all. `HuggingFaceEmbeddingAdapter` is staged code (ADR-068): `create_embedding_client()` returns the OpenAI adapter, and only tests build the Hugging Face one. So the major would upgrade a package the app imports and never calls. |
 | 7 | The staged packages | Remove the two with no purpose left; record what the others wait for (ADR-067 § 3b). | done 2026-12-18 (#1860). Mike, the same day: `resend` stays (his "except Resend" was a mistake); once each staged package was traced, `psutil` goes ("its purpose was deleted": the service that would have used it left in #1572), `python-slugify` goes (no purpose recorded), and `rdflib` stays for future RDF/OWL tooling. `stripe` and `python-frontmatter` stay. The lock lost three packages (those two and `text-unidecode`) and nothing else moved. |
 | 8 | JS development majors | `vitest` 5 (#1236) and `jsdom` 31 (#1785), each by a tick on the dashboard. Both accept the Node SKUEL runs. | done 2026-12-19: Renovate's #1236 (`1dd2287d8`) and #1785 (`f7fd71d2f`), each merged as opened, with no change to SKUEL's own files. `vitest` 4.1.12 to 5.1.2, `jsdom` 30.1.3 to 31.2.0. See [§ Row 8](#row-8-what-was-done-and-measured-2026-12-19). |
 | 9 | Python 3.15 | One hand-written PR over every place ADR-067 § 2 lists. The lock installed on 3.15.3 and the unit tier passed there on 2026-12-18; the integration tier was not run on it. | open |
@@ -158,12 +158,12 @@ goes.
 **Carried forward:** what the document around a fragment opened as a document should load at
 all. See [§ Open questions for Mike](#open-questions-for-mike).
 
-## Row 5: what was built and measured (2026-12-19)
+## Row 5: what was done and measured (2026-12-19)
 
-**`anthropic` 1.17.0 to 2.20.0** (#1866), written by hand. **It waits for one real call** before
-it merges (ADR-067 § 4): no suite reaches the provider, and that call is Mike's to make. The
-command is in the PR. The Dependency Dashboard line (#947, "update dependency anthropic to v2")
-was left unticked. The ceiling is now `<3`. The floor stays at 1.0.0: SKUEL's calls are the same
+**`anthropic` 1.17.0 to 2.20.0** (#1866), written by hand. No suite reaches the provider, so the
+one real call ADR-067 § 4 asks of a provider SDK major was made by Mike before the merge, and it
+passed. The Dependency Dashboard line (#947, "update dependency anthropic to v2") was left
+unticked. The ceiling is now `<3`. The floor stays at 1.0.0: SKUEL's calls are the same
 methods with the same arguments on both lines, and use nothing a 2.x release added. 2.20.0
 (2026-12-10) is the newest release a week old; 2.21.0, 2.22.0 and 2.23.0 were four, two and zero
 days old. Nothing else in the lock moved: 156 packages before and after, with `httpx2` 2.18.1 (the
@@ -181,10 +181,11 @@ SDK's HTTP library on both lines) and `httpx` 0.28.1 unchanged.
 | The tests | Each test of the adapter replaced the SDK client with a `MagicMock` and the block types with fakes, so none read what is sent, and all would have passed with a wrong version or header. `tests/unit/test_anthropic_chat_adapter.py` now sends through the real SDK to an `httpx2.MockTransport`. It pins `anthropic-version: 2026-10-21`, the Bearer header and a body with no sampling parameter, and reads the reply through the SDK's own types. With 1.17.0 put first on the path, the version and header tests fail and the other nine pass. No other test builds or patches the SDK client: the caller and service tests use fake ports, and the integration tests replace the caller. |
 | `scripts/docs_update.py` | What it calls is on 2.20.0 unchanged (`Anthropic(api_key=…)`, `messages.create`, `BadRequestError`, `TextBlock`). It tests `str(e)` for "credit balance"; that text is now the API's message, which still holds the phrase (built offline with the SDK's own constructor, on both versions). The script does not start on either line, though: it imports `extract_code_refs` from `scripts/docs_freshness.py`, which has none, and fails before any SDK code runs. Its default model, `claude-sonnet-4-20250514`, is retired. Neither is this row's to fix. |
 | The type check | `mypy .` is clean, but it reads nothing of the SDK (`follow_imports = "skip"` for `anthropic.*`), so it could not have caught a break here. |
-| The unit tier | `main` (CI): 18327 passed, 2 skipped, 2 xfailed. This row, on the laptop: 18332 passed, 2 xfailed. The five more passed are the adapter's three new tests (eight became eleven) and the two in `test_uid_grammar_vault_corpus.py`, which skip where there is no vault (CI). |
-| The integration tier | `main` (CI): 5690 passed, 11 skipped, 9 xfailed. This row (CI): INTNUMBERS |
+| The unit tier | `main` (CI on `151766c2c`): 18327 passed, 2 skipped, 2 xfailed. This row (CI on `d375e3221`): 18330 passed, 2 skipped, 2 xfailed; the three more are the adapter's new tests (eight became eleven). On the laptop: 18332 passed, 2 xfailed, with the two in `test_uid_grammar_vault_corpus.py`, which skip where there is no vault, passing. |
+| The integration tier | `main` (CI on `151766c2c`) and this row (CI on `d375e3221`): 5690 passed, 11 skipped, 9 xfailed, the same. |
+| The real call (Mike's, 2026-12-19) | One `messages.create` through `AnthropicChatAdapter.complete()`, with the key read through `get_credential`, the adapter's default model, no system prompt and `max_tokens=16`. The SDK's retries were off, and a second request was refused. It printed `anthropic 2.20.0, anthropic-version 2026-10-21, credential header Authorization`, then `model claude-sonnet-4-6, stop_reason end_turn, input_tokens 14, output_tokens 4`, `reply 'ready'`, `PASS`. So the API version takes the key as a Bearer token, and takes the empty `system` the adapter sends when a caller gives none. Two attempts before it were refused with 401 `invalid x-api-key`, one on 2.20.0 and one with the 1.17.0 wheel first on the path. The old line, sending `X-Api-Key`, failed the same way, which showed the stored key was no longer valid, not the new header; a new key passed. |
 
-**Carried forward:** the real call. Until it passes, the row's status says "built", not "done".
+**Carried forward:** nothing.
 
 ## Row 8: what was done and measured (2026-12-19)
 
