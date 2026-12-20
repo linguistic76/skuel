@@ -25,7 +25,7 @@ import pytest
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import IndexReadAudience
 from core.models.enums.neo_labels import NeoLabel
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import ErrorCategory, Result
 from tests.helpers.production_backends import build_production_backends
 
 _CURRICULUM_HALF = "NOT parent.entity_type IN $user_owned_types"
@@ -451,14 +451,14 @@ async def test_a_chunk_label_is_refused_at_every_entity_door_before_any_query() 
             NeoLabel.CONTENT_CHUNK, 5, [0.1], 0.7, audience=chunk, viewer_uid="user_1"
         ),
         await backend.query_fulltext_index(
-            NeoLabel.KU, "q", 5, audience=chunk, viewer_uid="user_1"
+            NeoLabel.CONTENT_CHUNK, "q", 5, audience=chunk, viewer_uid="user_1"
         ),
         await backend.get_node_embedding(
             NeoLabel.CONTENT_CHUNK, "chunk.a", audience=chunk, viewer_uid="user_1"
         ),
     )
 
-    assert all(r.is_error for r in results)
+    assert [r.expect_error().category for r in results] == [ErrorCategory.VALIDATION] * 3
     assert executor.queries == []
 
 

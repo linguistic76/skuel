@@ -16,8 +16,8 @@ CONNECTION DATA FLOW:
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
+from dataclasses import fields
 from typing import Any
 
 from pydantic_core import to_jsonable_python
@@ -27,6 +27,7 @@ from adapters.persistence.neo4j.neo4j_mapper import (
     Neo4jGenericMapper,
     UnreadableStoredValueError,
     UnstorableValueError,
+    read_stored_fields,
     to_neo4j_patch,
     unwrap_mapping_proxy,
     without_embedding_props,
@@ -113,19 +114,25 @@ def _too_deep_to_read(
     """The refusal of a file whose model no read can build, or None when no field is why.
 
     Its construction ran past the interpreter's recursion limit copying a value nested
-    deeper than any answer's serializer goes, so the field named is the first stored as
-    text whose parsed value no answer sends.
+    deeper than any answer's serializer goes. Each field stored as text is read alone by
+    its own field's rule (``read_stored_fields``), so a text field stays text; the field
+    named is the first the read holds as a mapping or a collection that no answer sends,
+    or whose own read runs past the limit.
     """
+    declared = {entity_field.name for entity_field in fields(entity_class)}
     for key, value in stored.items():
-        if not isinstance(value, str):
+        if not isinstance(value, str) or key not in declared:
             continue
         try:
-            parsed = json.loads(value)
-        except ValueError:
+            held = read_stored_fields(stored, entity_class, (key,)).get(key)
+        except UnreadableStoredValueError:
             continue
-        if not isinstance(parsed, dict | list):
-            continue
-        reason = _why_no_answer_sends(key, parsed)
+        except RecursionError:
+            reason: str | None = "it nests deeper than a read can hold"
+        else:
+            if not isinstance(held, Mapping | list | tuple | set):
+                continue
+            reason = _why_no_answer_sends(key, held)
         if reason is not None:
             return UnsendableValueError(
                 entity_class, authored.get("uid"), key, authored[key], reason

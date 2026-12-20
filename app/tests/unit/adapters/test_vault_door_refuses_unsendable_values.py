@@ -154,3 +154,26 @@ def test_the_search_hubs_answer_sends_what_the_door_stores_and_no_more(
             result_to_response(Result.ok(answer))
     else:
         assert result_to_response(Result.ok(answer)).status_code == status
+
+
+def test_a_file_too_deep_to_read_names_the_field_that_is_and_not_a_text_field() -> None:
+    prepared = _step("ps.x.deep", json.dumps(_nested(1100)))
+    # The text field comes first, so a rule that read it as JSON would name it.
+    step = {
+        "description": '{"weight": NaN}',
+        **{k: v for k, v in prepared.items() if k != "description"},
+    }
+
+    _, [refusal] = prepare_batch_items([step], PathStep)
+
+    assert refusal.field == "metadata"
+
+
+def test_a_text_field_holding_json_looking_text_is_stored() -> None:
+    step = _step("ps.x.text", {"a": 1})
+    step["description"] = json.dumps(_nested(1100))
+
+    items, refused = prepare_batch_items([step], PathStep)
+
+    assert [item["uid"] for item in items] == ["ps.x.text"]
+    assert refused == []
