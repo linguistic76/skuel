@@ -26,6 +26,7 @@ import pytest
 import pytest_asyncio
 
 from adapters.inbound.fasthtml_types import FastHTMLApp
+from core.models.finance.invoice import InvoiceDTO
 from core.models.task.task import Task
 from core.services.goal_task_generator import GoalTaskGenerator
 from core.services.principles._embodiment_mixin import _EmbodimentMixin
@@ -98,14 +99,27 @@ def _stops(heading: str) -> list[tuple[str, str]]:
 
 @dataclass
 class _Calls:
-    """Every first-party function entered while installed as the profiler, in order."""
+    """Every first-party function entered while installed as the profiler, in order.
+
+    A dataclass's generated ``__init__`` is compiled from a string, so its file is ``<string>``:
+    a first-party class it builds is recorded by the class, as ``Class.__init__``.
+    """
 
     seen: list[tuple[str, str]] = field(default_factory=list)
 
     def __call__(self, frame: FrameType, event: str, _arg: object) -> None:
+        if event != "call":
+            return
         code = frame.f_code
-        if event == "call" and code.co_filename.startswith(_SOURCE_ROOTS):
+        if code.co_filename.startswith(_SOURCE_ROOTS):
             self.seen.append((code.co_filename.removeprefix(f"{_ROOT}/"), code.co_qualname))
+        elif code.co_name == "__init__" and code.co_argcount:
+            built = type(frame.f_locals[code.co_varnames[0]])
+            source = getattr(sys.modules.get(built.__module__), "__file__", None) or ""
+            if source.startswith(_SOURCE_ROOTS):
+                self.seen.append(
+                    (source.removeprefix(f"{_ROOT}/"), f"{built.__qualname__}.__init__")
+                )
 
     def not_reached_in_order(self, stops: list[tuple[str, str]]) -> list[tuple[str, str]]:
         """The stops that do not run after the stop before them."""
@@ -292,6 +306,30 @@ async def test_neither_path_reaches_a_dto(world: World, calls: str) -> None:
     recorder: _Calls = getattr(world, calls)
     assert recorder.seen  # a silent profiler would pass the next line
     assert [stop for stop in recorder.seen if any(map(_names_a_dto, stop))] == []
+
+
+async def test_the_recorder_sees_a_dto_built_by_its_generated_init() -> None:
+    """The check above refuses a DTO that only its generated ``__init__`` builds.
+
+    ``InvoiceDTO``, the one DTO left (ADR-092 D7), defines no method its construction runs.
+    """
+    calls = _Calls()
+    previous = sys.getprofile()
+    sys.setprofile(calls)
+    try:
+        InvoiceDTO(
+            uid="invoice_probe",
+            user_uid=CALLER,
+            invoice_type="income",
+            counterparty="probe",
+            invoice_date=RUN_TODAY,
+            items=[],
+        )
+    finally:
+        sys.setprofile(previous)
+    assert [stop for stop in calls.seen if any(map(_names_a_dto, stop))] == [
+        ("core/models/finance/invoice.py", "InvoiceDTO.__init__")
+    ]
 
 
 async def test_the_models_the_page_names_are_built_where_it_says() -> None:

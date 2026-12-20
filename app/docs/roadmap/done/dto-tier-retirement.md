@@ -2060,9 +2060,9 @@ Measured on `main` at `b8917fc22` and on this stage's branch, 2026-12-20.
   MODEL_ARCHITECTURE.md; ADR-092 is Implemented. Every other record stays as written, and a link
   a live ADR keeps to a deleted file carries `<!-- historical -->`.
 - **Tests:** `tests/integration/routes/test_data_flow_walkthrough_doc.py` asserts that both paths
-  reach the stops it records and that no stop names a DTO, where it asserted the absence of two
-  deleted files. Each test docstring that told a fix's history through a deleted DTO states the
-  invariant.
+  reach the stops it records and that nothing either path enters or builds names a DTO, where it
+  asserted the absence of two deleted files; `InvoiceDTO`, built under its recorder, is the control.
+  Each test docstring that told a fix's history through a deleted DTO states the invariant.
 - **The CodeRabbit marker** (Mike, 2026-12-17): `scripts/review_evidence.sh` reads
   `change_assessment_commit:"<sha>"`, which CodeRabbit's summary carries on every review from
   #1831 to #1841; `final_review_risk_coverage`, which the script read, is on 7 of those 11. On
