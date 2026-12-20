@@ -23,6 +23,7 @@ from core.models.query_types import QueryIntent
 from core.services.askesis.query_processor import QueryProcessor
 from core.services.askesis.response_generator import ResponseGenerator
 from core.services.canon import CanonContext, CanonPassage, CanonSource
+from core.services.llm_service import LLMProvider, LLMResponse
 from core.services.user.unified_user_context import UserContext
 from core.utils.result_simplified import Errors, Result
 from ui.askesis.chat import render_assistant_message
@@ -120,8 +121,10 @@ def _make_processor(
     user_service.add_conversation_message = AsyncMock(return_value=Result.ok(True))
 
     llm_service = MagicMock()
-    llm_service.generate = AsyncMock(return_value=MagicMock(content="Guided answer."))
-    llm_service.generate_context_aware_answer = AsyncMock(return_value="Context answer.")
+    llm_service.generate = AsyncMock(
+        return_value=LLMResponse(content="Guided answer.", provider=LLMProvider.MOCK, model="mock")
+    )
+    llm_service.generate_context_aware_answer = AsyncMock(return_value=Result.ok("Context answer."))
 
     processor = QueryProcessor(
         intent_classifier=intent_classifier,

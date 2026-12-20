@@ -25,6 +25,7 @@ from core.models.enums import GuidanceMode
 from core.models.query_types import QueryIntent
 from core.services.askesis.context_retriever import ContextRetriever
 from core.services.askesis.query_processor import QueryProcessor
+from core.services.llm_service import LLMProvider, LLMResponse
 from core.services.ps_engagement.engagement import Engagement
 from core.services.user.unified_user_context import UserContext
 from core.utils.result_simplified import Result
@@ -118,8 +119,10 @@ def _processor(context: UserContext, engagements: MagicMock) -> tuple[QueryProce
     user_service.add_conversation_message = AsyncMock(return_value=Result.ok(True))
     llm_service = MagicMock()
     llm_service.resolve_model = MagicMock(return_value=None)
-    llm_service.generate = AsyncMock(return_value=MagicMock(content="Guided answer."))
-    llm_service.generate_context_aware_answer = AsyncMock(return_value="Context answer.")
+    llm_service.generate = AsyncMock(
+        return_value=LLMResponse(content="Guided answer.", provider=LLMProvider.MOCK, model="mock")
+    )
+    llm_service.generate_context_aware_answer = AsyncMock(return_value=Result.ok("Context answer."))
 
     processor = QueryProcessor(
         intent_classifier=intent_classifier,

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 ---
 
 # Askesis Architecture - Cross-Cutting Intelligence System
@@ -553,7 +553,7 @@ async def _find_similar_chunks(
 `QueryProcessor._generate_context_aware_response()` uses LLMService directly — no fallback:
 
 ```python
-async def _generate_context_aware_response(...) -> str:
+async def _generate_context_aware_response(...) -> Result[str]:
     # Compact inline summary of the retrieved learning context
     context = "\n".join([f"Knowledge units: {len(current_knowledge)}", ...])
     return await self.llm_service.generate_context_aware_answer(
@@ -561,6 +561,16 @@ async def _generate_context_aware_response(...) -> str:
         additional_context=additional_context, intent=intent
     )
 ```
+
+A model call the provider refused or failed is answered as that failure on both branches
+that ask a model for the answer's text: `_generate_guided_answer()` and
+`LLMService.generate_context_aware_answer()` each return an integration error, and
+`answer_user_question()` and `process_query_with_context()` return it as theirs. The first
+returns it before the turn is recorded: the chat door shows the error's `display_message`
+in the reply bubble, the API door answers 502, and neither the session nor a
+`ConversationMessage` holds the exchange (`tests/unit/test_askesis_refused_call.py`,
+`tests/integration/routes/test_askesis_refused_call_doors.py`). A guided call that answers
+with no text gets the request to rephrase.
 
 ### Relevant Knowledge (ContextRelevanceEngine — staged)
 

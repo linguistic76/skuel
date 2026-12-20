@@ -66,7 +66,7 @@ def _make_processor(user_context: MagicMock) -> tuple[QueryProcessor, MagicMock]
     user_service.add_conversation_message = AsyncMock(return_value=Result.ok(True))
 
     llm_service = MagicMock()
-    llm_service.generate_context_aware_answer = AsyncMock(return_value="A real answer.")
+    llm_service.generate_context_aware_answer = AsyncMock(return_value=Result.ok("A real answer."))
 
     processor = QueryProcessor(
         intent_classifier=intent_classifier,

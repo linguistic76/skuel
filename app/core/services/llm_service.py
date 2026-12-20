@@ -292,7 +292,7 @@ class LLMService:
             question, tools, system_prompt=system_prompt, model=resolved_model
         )
 
-    async def generate_context_aware_answer(  # skuel-lint: disable=SKUEL005 -- always answers: errors fold into degraded response text (RAG surface)
+    async def generate_context_aware_answer(
         self,
         query: str,
         user_context: str,
@@ -300,7 +300,7 @@ class LLMService:
         intent: Any | None = None,
         conversation_history: list[dict[str, str]] | None = None,
         model: str | None = None,
-    ) -> str:
+    ) -> Result[str]:
         """
         Generate context-aware answer using full user state.
 
@@ -316,7 +316,8 @@ class LLMService:
                 its prefix selects the provider. Defaults to ``config.model_name``.
 
         Returns:
-            Natural language answer leveraging user's actual data
+            The answer, or an integration failure when the provider refused or
+            failed the call — a failed call is never answered as an answer.
         """
         # Build comprehensive system prompt
         system_prompt = self._build_context_aware_system_prompt(
@@ -334,14 +335,15 @@ class LLMService:
         )
 
         if response.error:
-            # Fallback to structured response if LLM fails
-            return (
-                f"Based on your question about '{query}', here's what I can tell you:\n\n"
-                f"{user_context}\n\n"
-                f"Please let me know if you'd like more specific information."
+            return Result.fail(
+                Errors.integration(
+                    service="LLM",
+                    operation="generate_context_aware_answer",
+                    message=response.error,
+                )
             )
 
-        return response.content
+        return Result.ok(response.content)
 
     def _build_context_aware_system_prompt(
         self, user_context: str, additional_context: dict | None, intent: Any | None

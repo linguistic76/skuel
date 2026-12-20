@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-21
+updated: 2026-12-20
 ---
 
 # Askesis RAG Pipeline — Developer Guide
@@ -228,7 +228,7 @@ paraphrasing the parent's title.
 
 **Entry points:** `answer_user_question(user_uid, question, session_id=None, preferred_mode=None)` and `process_query_with_context(user_uid, query, depth)` — both run the same LP-scoped, GuidanceMode-aware pipeline. Each entry point wraps its pipeline body with `asyncio.wait_for()` (30-second timeout via `AskesisPipelineTimeout`). On timeout, the method returns `Result.fail()` rather than hanging. The pipeline logic lives in `_answer_user_question_pipeline()` and `_process_query_with_context_pipeline()` inner methods.
 
-When `session_id` is provided, `answer_user_question` retrieves or creates a `ConversationSession` via `ConversationContext`, loads prior turns as conversation history (`session.to_llm_messages(max_tokens=2000)`), passes them to the LLM, and records the new user + assistant turns both on the in-memory session (context window) and durably in Neo4j via `user_service.add_conversation_message()` (`(User)-[:HAS_MESSAGE]->(ConversationMessage)`). The Neo4j writes run as a fire-and-forget `asyncio.create_task()` (`_persist_conversation_turns`) so persistence latency cannot consume the 30-second pipeline timeout. Failures are warned-logged but never propagated. Omitting `session_id` keeps fully stateless behavior; Neo4j persistence still runs.
+When `session_id` is provided, `answer_user_question` retrieves or creates a `ConversationSession` via `ConversationContext`, loads prior turns as conversation history (`session.to_llm_messages(max_tokens=2000)`), passes them to the LLM, and records an answered question's user + assistant turns both on the in-memory session (context window) and durably in Neo4j via `user_service.add_conversation_message()` (`(User)-[:HAS_MESSAGE]->(ConversationMessage)`). The Neo4j writes run as a fire-and-forget `asyncio.create_task()` (`_persist_conversation_turns`) so persistence latency cannot consume the 30-second pipeline timeout. Failures are warned-logged but never propagated. Omitting `session_id` keeps fully stateless behavior; Neo4j persistence still runs.
 
 The orchestrator runs 7 steps in sequence:
 
@@ -357,15 +357,17 @@ PsBundle's `curriculum_context_text` when a bundle is present.
 ### Step 5f: Generate Answer via LLM
 
 ```python
-answer = await llm_service.generate_context_aware_answer(
+answer_result = await llm_service.generate_context_aware_answer(
     query=question,
     user_context=llm_context,
     additional_context=relevant_context,
     intent=intent
 )
+if answer_result.is_error:
+    return Result.fail(answer_result)  # before any turn is recorded
 ```
 
-The LLM receives the question, the retrieved context, and the user's state. The system prompt heads with the authored `askesis_stance` fragment (ADR-082 D1/D3); the user-state block is the ADR-082 grounding projection rendered by `ResponseGenerator.build_llm_context()`.
+The LLM receives the question, the retrieved context, and the user's state. A call the provider refused or failed is an integration error, and the guided branch (`_generate_guided_answer()`) answers one the same way: the pipeline returns it before the turn is recorded, so the learner reads the error and no conversation holds it. The system prompt heads with the authored `askesis_stance` fragment (ADR-082 D1/D3); the user-state block is the ADR-082 grounding projection rendered by `ResponseGenerator.build_llm_context()`.
 
 ### Step 5g: Generate Suggested Actions
 
@@ -468,7 +470,7 @@ See: `/docs/architecture/ASKESIS_SOCRATIC_ARCHITECTURE.md`
 | Variable | Required For | Consequence If Missing |
 |----------|-------------|----------------------|
 | `OPENAI_API_KEY` | Embedding generation | FULL-tier bootstrap fails fast (`create_embedding_client()` raises); in CORE the key is never read |
-| `OPENAI_API_KEY` | LLM answer generation | `generate_context_aware_answer()` fails |
+| `OPENAI_API_KEY` | LLM answer generation | An answer from an OpenAI model fails: the chat door shows "Error communicating with LLM", the API door answers 502 |
 | `INTELLIGENCE_TIER=full` | Askesis creation | Askesis not instantiated; routes return 404 |
 | Neo4j vector indexes | Vector search | `db.index.vector.queryNodes()` fails |
 
