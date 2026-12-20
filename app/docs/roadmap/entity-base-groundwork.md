@@ -56,7 +56,7 @@ Earlier rulings the rows rest on:
 | # | Row | What it does | Status |
 |---|---|---|---|
 | 1 | Measure: a vault file renamed and edited between two syncs | A table, measured through the sync in a test graph: does the entity keep its uid and its links. No build. Its table is the evidence for row 6. | **done 2026-12-20, no PR** (measured; [§ Row 1](#row-1-a-vault-file-renamed-and-edited-between-two-syncs)) |
-| 2 | Measure: what each Claude-routed door answers when the provider refuses the call | A census of the doors, and what each answers and stores on a refused call. A fix in the same PR where a door a learner reaches records a failed call as a finished result. | **done** (#PRNUM; [§ Row 2](#row-2-what-each-claude-routed-door-answers-when-the-provider-refuses)) |
+| 2 | Measure: what each Claude-routed door answers when the provider refuses the call | A census of the doors, and what each answers and stores on a refused call. A fix in the same PR where a door a learner reaches records a failed call as a finished result. | **done** (#1876; [§ Row 2](#row-2-what-each-claude-routed-door-answers-when-the-provider-refuses)) |
 | 3 | The stale-names allowlist is anchored by the line's text | `ALLOWED_OCCURRENCES` stops keying on a line number. The scanner's verdict on `main` is unchanged. | not started |
 | 4 | The mapper refuses a stored `entity_type` that names another kind | The read answers the mapper's own refusal, naming the field, where the model's construction raised a bare `ValueError`. | not started |
 | 5 | A designation with no saved vision reads `None` | Two lines leave `LifePathDesignation.__post_init__`; a test holds a stampless row at `None`. | not started |
@@ -232,7 +232,7 @@ SDK retries twice inside each attempt.
 **The logs.** The app last ran on 2026-12-14 and 2026-12-10; neither day holds a request to an
 LLM door or a line from a refused call. They cannot say when the key died.
 
-**Built:** Askesis answers a failed call as a failure and records no turn (#PRNUM). The
+**Built:** Askesis answers a failed call as a failure and records no turn (#1876). The
 adapter's retries are not narrowed, since the PR does not edit the adapter; that is filed.
 
 ## Row 3: the stale-names allowlist is anchored by the line's text
