@@ -351,6 +351,9 @@ as the class's default. Tests: `tests/unit/adapters/test_mapper_refuses_another_
 **The two censuses.** The stored-value census, the graph-health poller and the integration graph
 census now name such a node; none did before. The live graph held none when read
 (`./dev stored-value-census`, 2026-12-20).
+The integration graph census named one test seed that stored one, a `:LearningPath` holding
+`'life_path'` (`tests/integration/test_lifepath_alignment_calculation.py`); it now stores its own
+kind.
 
 ## Row 5: a designation with no saved vision reads `None`
 
