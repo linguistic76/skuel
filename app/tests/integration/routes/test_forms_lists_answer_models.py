@@ -45,7 +45,12 @@ if TYPE_CHECKING:
 
     from services_bootstrap import Services
 
-pytestmark = [pytest.mark.asyncio(loop_scope="session"), NEEDS_THE_APP]
+# The pages show a stamp on the viewer's day: these are a Vancouver viewer's.
+pytestmark = [
+    pytest.mark.asyncio(loop_scope="session"),
+    NEEDS_THE_APP,
+    pytest.mark.usefixtures("laptop_zone"),
+]
 
 MARK = "fmlists"
 ADMIN = seed_user_uid(f"{MARK}_admin")
