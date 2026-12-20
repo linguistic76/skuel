@@ -318,7 +318,7 @@ async def test_the_recorder_sees_a_dto_built_by_its_generated_init() -> None:
     sys.setprofile(calls)
     try:
         InvoiceDTO(
-            uid="invoice_probe",
+            uid="invoice.walkthrough-probe",
             user_uid=CALLER,
             invoice_type="income",
             counterparty="probe",
