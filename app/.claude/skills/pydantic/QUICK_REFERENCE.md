@@ -4,10 +4,10 @@
 
 ---
 
-## Where Pydantic Lives (Three-Tier Type System)
+## Where Pydantic Lives (One Model, One Reader)
 
-Pydantic is **Tier 1 — the edges only**: request/response models validating external input.
-Tier 2 is DTOs (mutable data movement), Tier 3 is frozen dataclasses (core domain logic).
+Pydantic is **the edge only**: request/response models validating external input. The core is
+frozen dataclasses, one per stored thing, read and written by the Neo4j mapper (ADR-092).
 Request models live in `core/models/{domain}/{domain}_request.py` (e.g. `core/models/task/task_request.py`);
 never validate *input* in domain models — a frozen dataclass's `__post_init__` guards its own invariants (G6 `entity_type`), not request fields.
 

@@ -12,7 +12,7 @@ tags:
 related:
   - ADR-047-entity-types-replace-domain-categories
   - ADR-043-intelligence-tier-toggle
-updated: 2026-12-05
+updated: 2026-12-20
 related_skills: [learning-loop]
 ---
 
@@ -119,7 +119,7 @@ result.
 **New files:**
 - `core/models/enums/interaction_enums.py` — `InteractionType` + `InteractionResult`
 - `core/models/interaction/interaction.py` — `Interaction(UserOwnedEntity)`, 6 fields
-- `core/models/interaction/interaction_dto.py` — `InteractionDTO(UserOwnedDTO)`
+- `core/models/interaction/interaction_dto.py` — `InteractionDTO(UserOwnedDTO)` <!-- historical -->
 - `core/services/interaction/interaction_service.py` — `create_interaction()`
 
 **Modified files (key):**

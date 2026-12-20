@@ -1,6 +1,6 @@
 """
-Shared Validation Rules (Tier 1 - External)
-============================================
+Shared Validation Rules
+=======================
 
 Reusable Pydantic validators for request models across all domains.
 Eliminates duplication of common validation patterns.

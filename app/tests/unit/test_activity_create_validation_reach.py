@@ -303,13 +303,13 @@ class TestGoalsRuleAgreesWithItsRequestEdge:
 
 @pytest.mark.asyncio
 class TestGoalsFacadeDoorValidates:
-    """DOOR B — ``create_goal``, which bypassed create() via _create_and_convert.
+    """DOOR B — ``create_goal``, which routes through the ``create()`` primitive.
 
     No inverted-timeline case here: ``GoalCreateRequest`` cannot express one (it
     refuses a past target date and enforces the ordering itself), so the only
-    honest assertion about this door is that it now routes THROUGH the primitive.
-    That is pinned by the agreement test below — if ``create_goal`` went back to
-    building its own DTO, the two doors would diverge again.
+    honest assertion about this door is that it routes THROUGH the primitive.
+    The agreement test below pins that: one request, through either door, persists
+    the same goal.
     """
 
     async def test_valid_request_is_accepted(self, goals_core: GoalsCoreService) -> None:
@@ -324,8 +324,8 @@ class TestGoalsFacadeDoorValidates:
     ) -> None:
         """The two doors must agree, field for field, on one request.
 
-        RED before the fix: the hand-listed DTO carried 13 fields while the route's
-        converter carried the rest, so the same request produced two different goals.
+        ``create_goal`` and the route's converter (``ConversionServiceV2``) build the
+        goal from the same request, so they persist the same goal.
         """
         from core.services.conversion_service import ConversionServiceV2
 
@@ -369,13 +369,13 @@ class TestGoalsDoorBCarriesRequestFields:
     async def test_field_is_carried(
         self, goals_core: GoalsCoreService, field: str, expected: Any
     ) -> None:
-        """RED before the fix: each of these was absent from the hand-built GoalDTO."""
+        """Each of these request fields reaches the goal ``create_goal`` builds."""
         result = await goals_core.create_goal(make_goal_request(), USER_UID)
 
         assert result.is_ok, f"create_goal failed: {result.error}"
         assert getattr(result.value, field) == expected, (
-            f"create_goal dropped '{field}' — the hand-listed DTO did not name it, "
-            "so the two doors persisted different goals from the same request"
+            f"create_goal dropped '{field}', so the two doors persisted different "
+            "goals from the same request"
         )
 
     async def test_parent_goal_uid_survives_the_rename(self, goals_core: GoalsCoreService) -> None:
@@ -508,7 +508,7 @@ class TestHabitsDoorBCarriesRequestFields:
     async def test_field_is_carried(
         self, habits_core: HabitsCoreService, field: str, expected: Any
     ) -> None:
-        """RED before the fix: neither field was named in the hand-built HabitDTO."""
+        """Each of these request fields reaches the habit ``create_habit`` builds."""
         result = await habits_core.create_habit(make_habit_request(), USER_UID)
 
         assert result.is_ok, f"create_habit failed: {result.error}"

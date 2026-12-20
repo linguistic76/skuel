@@ -34,7 +34,7 @@ FLAG_SIGNATURES: dict[str, str] = {
     "in_active_path": f"[:{CURRICULUM_COMPOSITION_EDGES}]->(entity)",
     "supports_goals": "[:OWNS]->(goal:Goal)",
     "builds_on_habits": "[:OWNS]->(habit:Habit)",
-    # datetime() coercion is load-bearing: updated_at is a DTO-written ISO
+    # datetime() coercion is load-bearing: updated_at is a mapper-written ISO
     # string on most nodes; without it the comparison is null.
     "applied_in_tasks": "datetime(task.updated_at)",
     "aligned_with_principles": "[:GROUNDED_IN_KNOWLEDGE]->(entity)",

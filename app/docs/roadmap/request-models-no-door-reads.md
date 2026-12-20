@@ -1,6 +1,6 @@
 ---
 title: "Request Models No Door Reads"
-updated: 2026-11-13
+updated: 2026-12-20
 status: "open — 16 staged (3 wait on a door for a service that exists, 1 on a design, 12 on a re-evaluation) and 1 parked; 23 retired 2026-11-08 and 1 on 2026-11-13; 7 bound by their doors 2026-11-08 to 2026-11-12; one staged field (a user's interests) waits on its representation"
 registered: 2026-11-05
 ruled: "2026-11-05 (Mike) — 23 retire; UserFilterSchema and HabitCompletionFilterRequest move from retire to staged; the rest stay staged or parked, each for the reason in its row"
@@ -140,7 +140,7 @@ Six retired, each with the live means that does its job; one is staged.
 | `settings` | retired: the typed `UserPreferences`, saved by `POST /settings/save` |
 | `interests` | **staged: design.** Three representations exist and no door writes any: `User.interests`, `UserPreferences.preferred_subjects`, and `INTERESTED_IN` edges (`UserBackend.express_interest_in_knowledge`). It waits on choosing one; the edge is recommended, since family lives in edges. The staged `UserFilterSchema` filters on `interests` too |
 
-The `User` and `UserDTO` fields behind these verdicts are still on the models; deleting them is a
+The `User` fields behind these verdicts are still on the model; deleting them is a
 later row. So is an admin's edit of another user's name from `/admin/users/{uid}`.
 
 ## Register

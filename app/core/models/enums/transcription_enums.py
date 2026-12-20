@@ -3,10 +3,6 @@ Transcription Enums - Single Source of Truth
 =============================================
 
 Per One Path Forward: One definition, imported everywhere.
-
-February 2026 cleanup: Deleted 4 dead enums (ProcessingStatus, AudioFormat,
-TranscriptionService, LanguageCode) that were only consumed by the deleted
-three-tier transcription models.
 """
 
 from enum import StrEnum

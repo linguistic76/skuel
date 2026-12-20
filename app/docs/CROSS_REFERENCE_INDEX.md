@@ -278,11 +278,10 @@ For each skill, this section shows all related documentation (architecture docs,
 **Description:** Pydantic V2 validation models
 
 **Patterns (Primary):**
-- [three_tier_type_system.md](patterns/three_tier_type_system.md)
 - [API_VALIDATION_PATTERNS.md](patterns/API_VALIDATION_PATTERNS.md)
 
 **Patterns (Additional):**
-- [DOMAIN_PATTERNS_CATALOG.md](patterns/DOMAIN_PATTERNS_CATALOG.md)
+- [MODEL_ARCHITECTURE.md](architecture/MODEL_ARCHITECTURE.md)
 
 **ADRs:**
 - [ADR-035](decisions/ADR-035-tier-selection-guidelines.md)
@@ -312,14 +311,15 @@ For each skill, this section shows all related documentation (architecture docs,
 
 **Description:** Python development patterns in SKUEL
 
+**Architecture:**
+- [MODEL_ARCHITECTURE.md](architecture/MODEL_ARCHITECTURE.md)
+
 **Patterns (Primary):**
-- [three_tier_type_system.md](patterns/three_tier_type_system.md)
 - [ASYNC_SYNC_DESIGN_PATTERN.md](patterns/ASYNC_SYNC_DESIGN_PATTERN.md)
 - [protocol_architecture.md](patterns/protocol_architecture.md)
 
 **Patterns (Additional):**
 - [DOCSTRING_STANDARDS.md](patterns/DOCSTRING_STANDARDS.md)
-- [DOMAIN_PATTERNS_CATALOG.md](patterns/DOMAIN_PATTERNS_CATALOG.md)
 - [PROTOCOL_LSP_COMPLIANCE.md](patterns/PROTOCOL_LSP_COMPLIANCE.md)
 - [event_driven_architecture.md](patterns/event_driven_architecture.md)
 - [linter_rules.md](patterns/linter_rules.md)
@@ -527,6 +527,7 @@ For each documentation category, this section shows which skills are relevant.
 - [ENTITY_TYPE_ARCHITECTURE.md](architecture/ENTITY_TYPE_ARCHITECTURE.md) → @activity-domains
 - [JOURNALS_DOMAIN_ARCHITECTURE.md](architecture/JOURNALS_DOMAIN_ARCHITECTURE.md) → @journals
 - [LEARNING_LOOP_ARCHITECTURE.md](architecture/LEARNING_LOOP_ARCHITECTURE.md) → @learning-loop
+- [MODEL_ARCHITECTURE.md](architecture/MODEL_ARCHITECTURE.md) → @python
 - [PWA_ARCHITECTURE.md](architecture/PWA_ARCHITECTURE.md) → @pwa
 - [RELATIONSHIPS_ARCHITECTURE.md](architecture/RELATIONSHIPS_ARCHITECTURE.md) → @vis-network
 - [SEARCH_ARCHITECTURE.md](architecture/SEARCH_ARCHITECTURE.md) → @skuel-search-architecture
@@ -546,7 +547,6 @@ For each documentation category, this section shows which skills are relevant.
 - [CONTEXT_FIRST_RELATIONSHIP_PATTERN.md](patterns/CONTEXT_FIRST_RELATIONSHIP_PATTERN.md) → @neo4j-cypher-patterns, @user-context-intelligence
 - [CYPHER_VS_APOC_STRATEGY.md](patterns/CYPHER_VS_APOC_STRATEGY.md) → @neo4j-cypher-patterns
 - [DOCSTRING_STANDARDS.md](patterns/DOCSTRING_STANDARDS.md) → @docs-skills-evolution, @python
-- [DOMAIN_PATTERNS_CATALOG.md](patterns/DOMAIN_PATTERNS_CATALOG.md) → @pydantic, @python
 - [DOMAIN_ROUTE_CONFIG_PATTERN.md](patterns/DOMAIN_ROUTE_CONFIG_PATTERN.md) → @domain-route-config, @fasthtml
 - [ERROR_HANDLING.md](patterns/ERROR_HANDLING.md) → @result-pattern, @security, @ui-error-handling
 - [FASTHTML_ROUTE_REGISTRATION.md](patterns/FASTHTML_ROUTE_REGISTRATION.md) → @domain-route-config, @fasthtml
@@ -580,7 +580,6 @@ For each documentation category, this section shows which skills are relevant.
 - [protocol_architecture.md](patterns/protocol_architecture.md) → @python
 - [query_architecture.md](patterns/query_architecture.md) → @neo4j-cypher-patterns, @skuel-search-architecture
 - [search_service_pattern.md](patterns/search_service_pattern.md) → @base-analytics-service, @skuel-search-architecture
-- [three_tier_type_system.md](patterns/three_tier_type_system.md) → @pydantic, @python
 
 ### ADRs (Architecture Decision Records)
 
@@ -640,9 +639,9 @@ For each documentation category, this section shows which skills are relevant.
 ## Statistics
 
 - **Total skills:** 30
-- **Architecture docs:** 9 docs linked to skills
+- **Architecture docs:** 10 docs linked to skills
 - **Intelligence docs:** 2 docs linked to skills
-- **Pattern docs:** 42 docs linked to skills
+- **Pattern docs:** 40 docs linked to skills
 - **ADRs:** 50 ADRs linked to skills
 
 ---

@@ -1,57 +1,50 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
+related_skills:
+- python
+- pydantic
 ---
 
 # Model Architecture
-*Last updated: 2026-03-03*
+*Last updated: 2026-12-20*
 
 > **Core Principle:** "Pydantic at the edges, pure Python at the core"
 
-`core/models/` contains ~194 files across 30 packages implementing SKUEL's three-tier type system. Every domain entity flows through the same pattern: Pydantic validates at API boundaries, DTOs transfer data between layers, and frozen dataclasses enforce immutability at the core.
+`core/models/` holds 194 files in 37 directories. Every stored thing has one declaration, its frozen dataclass. Pydantic validates a request at the edge, the frozen model is what the core works with, and the Neo4j mapper is the one reader and writer between a model and a node ([ADR-092](../decisions/ADR-092-one-model-one-reader.md)).
 
 ---
 
-## Three-Tier Type System
+## Two Kinds of Model
 
-| Tier | Type | Mutability | Purpose | Example |
+| Kind | Type | Mutability | Purpose | Example |
 |------|------|------------|---------|---------|
-| **External** | Pydantic BaseModel | N/A | API boundary validation | `TaskCreateRequest` |
-| **Transfer** | Mutable dataclass | Mutable | Data movement, serialization | `TaskDTO` |
-| **Core** | Frozen dataclass | Immutable | Business logic, domain rules | `Task` |
+| **Edge** | Pydantic BaseModel | N/A | Request validation | `TaskCreateRequest` |
+| **Core** | Frozen dataclass | Immutable | The stored thing and its rules | `Task` |
 
 **Data flow:**
 
 ```
-HTTP Request
-    → Pydantic validates (Tier 1)
-        → Service creates frozen dataclass (Tier 3)
-            → Backend serializes via DTO (Tier 2)
-                → Neo4j storage
-
-Neo4j read
-    → Backend deserializes to DTO (Tier 2)
-        → Service converts to frozen dataclass (Tier 3)
-            → Route serializes to response
+HTTP  →  Pydantic request  →  frozen model  →  mapper  →  node
+node  →  mapper  →  frozen model  →  JSON boundary  →  HTTP
 ```
+
+A create builds the frozen model from the validated request; an update goes from the request to its `*UpdateIntent` to a patch ([ADR-066](../decisions/ADR-066-typed-update-intents.md)). A backend reads a node into its model with `from_neo4j_node` and writes one with `to_neo4j_node` or `to_neo4j_patch` (`adapters/persistence/neo4j/neo4j_mapper.py`), so `core/` never receives a node's property map. `jsonable_content` (`adapters/inbound/boundary.py`) is the JSON boundary. What the mapper holds (a stored value its field cannot read fails the read; a value a read would refuse is never stored) is in [MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md](../patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md).
 
 **Concrete example (Task):**
 
 ```python
-# Tier 1 — API boundary (core/models/task/task_request.py)
+# Edge (core/models/task/task_request.py)
 class TaskCreateRequest(BaseModel):
     title: str                    # Pydantic validates non-empty
     priority: Priority | None     # Enum auto-validated
 
-# Tier 3 — Core domain (core/models/task/task.py)
+# Core (core/models/task/task.py)
 @dataclass(frozen=True, kw_only=True)
 class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     # __init_subclass__ derives the entity_type default; Entity.__post_init__ rejects mismatches
-
-# Tier 2 — Transfer (core/models/task/task_dto.py)
-class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK):
-    # Mutable mirror of Task fields for serialization; the header names its type too,
-    # and EntityDTO.__post_init__ rejects any other
 ```
+
+One DTO is left: `InvoiceDTO` (`core/models/finance/invoice.py`), which leaves with the invoice module when invoicing moves to ChargeKeep (ADR-092 D7). No new DTO is added.
 
 ---
 
@@ -60,57 +53,58 @@ class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK):
 ### Domain Models (Frozen Dataclasses)
 
 ```
-Entity (~19 fields: uid, title, entity_type, status, visibility, tags, domain,
-│       description, content, source, source_file, parent_entity_uid,
-│       embedding, created_at, updated_at, ...)
+Entity (19 fields: uid, title, entity_type, parent_entity_uid, domain, created_by, content,
+│       summary, description, word_count, status, visibility, tags, created_at, updated_at,
+│       metadata, embedding, embedding_model, embedding_updated_at)
 │
-├── UserOwnedEntity (+user_uid, +priority, overrides visibility → PRIVATE)
-│   │
-│   ├── Task ─────────── entity_type=TASK (leaf default, mismatch rejected)
-│   ├── Goal ─────────── + goal_type, timeframe, measurement_type, target_date, milestones
-│   ├── Habit ────────── + polarity, habit_category, habit_difficulty, frequency, streak
-│   ├── Event ────────── + event_type, location, start_time, end_time, duration
-│   ├── Choice ───────── + choice_type, options, decision_context, decision_rationale, actual_outcome
-│   ├── Principle ────── + principle_category, principle_source, strength, current_alignment, why_important
-│   │
-│   ├── UserEntry ────── + pipeline, modality, file_path, file_size, file_type, processed_content (entity_type=USER_ENTRY — leaf default, mismatch rejected)
-│   ├── EntryReport ── + processed_content, subject_uid, assessment_outcome, report_file_path, report_generated_at (entity_type=ENTRY_REPORT — leaf default, mismatch rejected)
-│   ├── ActivityReport ─── (entity_type=ACTIVITY_REPORT — leaf default, mismatch rejected; NO file fields)
-│   │
-│   └── LifePath ─────── + alignment_level, vision_statement, alignment_score
+├── UserOwnedEntity (+user_uid, +priority; visibility defaults to PRIVATE)
+│   ├── Task ──────────── + due_date, scheduled_date, completion_date, duration_minutes, …
+│   ├── Goal ──────────── + goal_type, timeframe, measurement_type, target_date, milestones, …
+│   ├── Habit ─────────── + polarity, habit_category, habit_difficulty, current_streak, …
+│   ├── Event ─────────── + event_date, start_time, end_time, event_type, location, …
+│   ├── Choice ────────── + choice_type, options, decision_context, decision_rationale, …
+│   ├── Principle ─────── + statement, principle_category, principle_source, strength, …
+│   ├── UserEntry ─────── + pipeline, modality, private, file_path, processed_content, …
+│   ├── EntryReport ───── + processed_content, subject_uid, assessment_outcome, report_file_path, …
+│   ├── ActivityReport ── + processor_type, subject_uid, time_period, period_start, period_end, …
+│   ├── LifePath ──────── + life_path_uid, alignment_score, alignment_level, vision_statement, …
+│   ├── Interaction ───── + interaction_type, target_uid, source_entity_uid, result_status, …
+│   ├── FormSubmission ── + form_template_uid, form_data, processed_content, template_schema_hash
+│   └── RevisedExercise ─ + revision_number, original_exercise_uid, student_uid, instructions, …
 │
-├── Curriculum (+complexity, learning_level, sel_category, quality_score, +21 fields)
-│   ├── Ku ───────────── entity_type=KU (leaf default, mismatch rejected; atomic knowledge unit)
-│   ├── PathStep ─── + step_difficulty, order, lp_uid
-│   ├── LearningPath ─── + path_type, step_count, total_duration
-│   └── Exercise ─────── + scope, expected_modality (FILE_UPLOAD or STRUCTURED_FORM)
+├── Curriculum (+24 fields: complexity, learning_level, sel_category, publication_state,
+│   │           quality_score, learning_objectives, the substance counters, …)
+│   ├── PathStep ──────── + intent, knowledge_uids, learning_path_uid, sequence, step_difficulty, …
+│   ├── LearningPath ──── + path_type, outcomes, checkpoint_week_intervals, estimated_hours
+│   └── Exercise ──────── + scope, instructions, form_schema, expected_modality, scoring_rubric, …
 │
-└── Resource ──────────── + source_url, author, resource_type, year, medium
+├── Ku ────────────────── + aliases, nous, nous_subtopic, sel_category, complexity, publication_state
+├── TaskTemplate, GoalTemplate, HabitTemplate, EventTemplate, ChoiceTemplate, PrincipleTemplate
+│                          (each + the fields of the activity it spawns, its dates as offsets)
+├── FormTemplate ──────── + form_schema, instructions
+└── Resource ──────────── + source_url, author, publisher, publication_year, isbn, media_type, …
 ```
 
-Every concrete leaf model declares its `entity_type` once on its class header (`class Task(UserOwnedEntity, entity_type=EntityType.TASK):`). `Entity.__init_subclass__` derives the `entity_type` field default and registers the class in `ENTITY_TYPE_CLASS_MAP`, and `Entity.__post_init__()` **raises `ValueError` on a mismatch** — a wrong persisted type fails loudly instead of being silently corrected. The write-path guard is on Tier 2: `EntityDTO.entity_type` is REQUIRED (kw_only, no default); only leaf DTOs default, each to the type on its own class header (`class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK):`), derived by `EntityDTO.__init_subclass__`, and `EntityDTO.__post_init__()` raises the same `ValueError` when a leaf DTO is given any other type (`TaskDTO(entity_type=EntityType.HABIT)`, or `TaskDTO.from_dict` of a node stored as a habit). The entity_type drives:
+Every concrete leaf model declares its `entity_type` once on its class header (`class Task(UserOwnedEntity, entity_type=EntityType.TASK):`). `Entity.__init_subclass__` derives the `entity_type` field default and registers the class in `ENTITY_TYPE_CLASS_MAP` (`declare_leaf_entity_type`, `core/models/entity_type_declaration.py`); an `entity_type` declared in a subclass body, or a type another class already holds, is refused at class creation (`TypeError`). `Entity.__post_init__()` **raises `ValueError`** when a leaf is given any other type: another type, or a value that only equals its own (`EntityType` is a `StrEnum`, so the string `"task"` equals `EntityType.TASK`; the check is by identity). So a node stored with another type fails its read instead of being silently corrected. Nothing assigns `entity_type` after construction (`tests/unit/models/test_entity_type_integrity.py`). `Entity`, `UserOwnedEntity` and `Curriculum` name no type: they register nothing and keep the Ku-flavored base default for direct generic construction. The entity_type drives:
 - **Status validation:** `EntityType.TASK.valid_statuses()` → which statuses a Task can have
 - **Default status:** `EntityType.HABIT.default_status()` → `ACTIVE` (not DRAFT)
 - **Neo4j labels:** `NeoLabel.from_entity_type(EntityType.TASK)` → `:Entity:Task`
 
-### DTO Hierarchy
+### Frozen Dataclass Defaults
 
-DTOs mirror the domain model hierarchy with mutable fields:
+A default is a plain default or a `default_factory`. `field(default_factory=...)` works on a frozen dataclass: the generated `__init__` calls the factory for every instance. `Entity` declares `created_at`, `updated_at` and `metadata` that way, and `tags` as an immutable `()`.
 
-```
-EntityDTO (~18 fields)
-├── UserOwnedDTO (+user_uid, visibility, priority)
-│   ├── TaskDTO, GoalDTO, HabitDTO, EventDTO, ChoiceDTO, PrincipleDTO
-│   ├── ActivityReportDTO                      (no file fields — activity patterns)
-│   ├── UserEntryDTO
-│   └── LifePathDTO
-├── KuDTO (+sel_category, complexity, nous, ...)
-├── CurriculumDTO (+complexity, learning_level, ...)
-│   ├── PathStepDTO, LearningPathDTO, ExerciseDTO
-└── ResourceDTO (+source_url, author, ...)
-```
+One field cannot: `status`, whose default depends on another field (`self.entity_type.default_status()`). It is declared `None` with a `# type: ignore[assignment]`, and `Entity.__post_init__` fills it through `object.__setattr__`, the one write a frozen instance allows, during initialization. MyPy cannot see that `__post_init__` replaces the `None` before anything reads it, hence the ignore. Use that shape only for a default that depends on another field. A subclass's own default needs no sentinel: `Entity` declares `visibility: Visibility = Visibility.PUBLIC`, and `UserOwnedEntity` declares `visibility: Visibility = Visibility.PRIVATE` on its class.
 
-Conversion: `to_dict()` calls `.value` on enums. `from_dict()` uses `dto_from_dict()` with enum class mappings sliced from `ENUM_FIELD_TYPES` (`enum_fields_for`). A DTO has no in-place update: an update is a patch (a `*UpdateIntent` or `RawChanges`) written by `backend.update`, or by `update_with_status_guard` when it carries a status, never a DTO mutated and written back whole (ADR-066, ADR-087). Each list is written by hand, so every field a DTO types as an enum must be in it: `tests/unit/models/test_enum_named_fields.py` reads each DTO from member values and fails on a field left as text, and fails on a field the registry names that a model or DTO types as anything but its enum, apart from the fields it lists as still typed `str`.
+`Entity.__post_init__` also takes its own copy of the plain nested data a model is built with (`copy_plain_data`, `core/models/declared_types.py`), so a caller's later edit cannot reach the model, and it holds `metadata` as a read-only `MappingProxyType`.
+
+### Stored Models Outside `Entity`
+
+`User`, `Group`, `Askesis`, `HabitCompletion`, `PrincipleReflection`, `UserProgress`, `Transcription` and the other stored models that are not entities follow the same rule: one frozen model, read and written by the mapper (ADR-092 D6). Each satisfies `DomainModelProtocol` (`core/models/protocols/domain_model_protocol.py`: a `uid` and the two timestamps), the bound of `UniversalNeo4jBackend[T]` and `BaseService`. `User`, `Group` and `Askesis` are not entities: no `:Entity` label, no `EntityType`, no `:OWNS` owner. `User` is the identity every owned entity points at; `UserBackend` (`adapters/persistence/neo4j/user_backend.py`) reads and writes it through the mapper, and a user's rich state is `UserContext`'s.
+
+### Enum Fields and Updates
+
+A field whose name `ENUM_FIELD_TYPES` (`core/models/enum_field_registry.py`) registers is annotated with the registry's enum on every model, so the mapper, which reads an enum field by its annotation, reads it as that enum (`tests/unit/models/test_enum_named_fields.py`). An update is a patch of the fields it changes, a `*UpdateIntent` or a `RawChanges`, written by `backend.update`, or by `update_with_status_guard` when it carries a status; a model is never changed and written back whole (ADR-066, ADR-087).
 
 ---
 
@@ -122,34 +116,34 @@ Each domain follows a consistent file structure:
 
 ```
 core/models/{domain}/
-├── {domain}.py              # Frozen dataclass (Tier 3)
-├── {domain}_dto.py          # Mutable DTO (Tier 2)
-├── {domain}_request.py      # Pydantic request (Tier 1)
-└── __init__.py              # Re-exports
+├── {domain}.py                 # Frozen dataclass (the core model)
+├── {domain}_request.py         # Pydantic requests (the edge)
+├── {domain}_update_intent.py   # The typed update patch (the six Activity Domains)
+└── __init__.py                 # Re-exports
 ```
 
 ### Domain Directories
 
 | Directory | Models | Category | Notes |
 |-----------|--------|----------|-------|
-| `task/` | Task + TaskDTO + requests | Activity | + TaskIntelligence |
-| `goal/` | Goal + GoalDTO + requests | Activity | + Milestone sub-model |
-| `habit/` | Habit + HabitDTO + requests | Activity | + HabitCompletion sub-entity, HabitIntelligence |
-| `event/` | Event + EventDTO + requests | Activity | + calendar_models.py |
-| `choice/` | Choice + ChoiceDTO | Activity | + ChoiceOption sub-model |
-| `principle/` | Principle + PrincipleDTO + requests | Activity | + Reflection sub-entity, PrincipleIntelligence |
-| `exercises/` | Exercise, RevisedExercise + DTOs + requests | Curriculum | Exercise and revision models |
-| `pathways/` | PathStep, LearningPath + DTOs, Mastery, LpPosition, LearningProgress | Curriculum | LP/PS pathway models (PathStep IS the curriculum content entity) |
+| `task/` | Task + requests | Activity | + TaskIntelligence |
+| `goal/` | Goal + requests | Activity | + Milestone sub-model |
+| `habit/` | Habit + requests | Activity | + HabitCompletion sub-entity, HabitIntelligence |
+| `event/` | Event + requests | Activity | + calendar_models.py |
+| `choice/` | Choice + requests | Activity | + ChoiceOption sub-model |
+| `principle/` | Principle + requests | Activity | + Reflection sub-entity, PrincipleIntelligence |
+| `exercises/` | Exercise, RevisedExercise + requests | Curriculum | Exercise and revision models |
+| `pathways/` | PathStep, LearningPath, Mastery, LpPosition, LearningProgress + requests | Curriculum | LP/PS pathway models (PathStep IS the curriculum content entity) |
 | `lesson_content/` | CurriculumContent, ContentChunk, ContentMetadata | Curriculum | PathStep body storage + RAG chunking |
-| `ku/` | Ku + KuDTO | Curriculum | Atomic knowledge units |
-| `resource/` | Resource + ResourceDTO | Shared | Curated content (books, talks) |
-| `user_entry/` | UserEntry + DTOs | User Entry | |
-| `report/` | ActivityReport + ActivityReportDTO, EntryReport + EntryReportDTO | Report | ActivityReport: no file fields; EntryReport: tied to submission via subject_uid |
-| `life_path/` | LifePath + LifePathDTO | Destination | |
+| `ku/` | Ku | Curriculum | Atomic knowledge units |
+| `resource/` | Resource | Shared | Curated content (books, talks) |
+| `user_entry/` | UserEntry + requests | User Entry | |
+| `report/` | ActivityReport, EntryReport | Report | ActivityReport: no file fields; EntryReport: tied to submission via subject_uid |
+| `life_path/` | LifePath | Destination | |
 | `group/` | Group + request | Organizational | Teacher-student classes (ADR-040) |
-| `finance/` | Finance + FinanceDTO + requests | Finance | + Invoice, FinanceIntelligence |
-| `user/` | User + UserDTO + requests | Cross-cutting | + UserLearningIntelligence, ConversationSession |
-| `askesis/` | Askesis + AskesisDTO + requests | Cross-cutting | AI tutor state |
+| `finance/` | InvoicePure + InvoiceDTO + requests (`invoice.py`) | Finance | The one DTO left (ADR-092 D7); bookkeeping is a Firefly III sidecar (ADR-052) |
+| `user/` | User + requests | Cross-cutting | + UserLearningIntelligence, ConversationSession |
+| `askesis/` | Askesis + requests | Cross-cutting | AI tutor state |
 
 ### Root-Level Files
 
@@ -157,9 +151,7 @@ core/models/{domain}/
 |------|---------|
 | `entity.py` | Base frozen dataclass — all 25 EntityType models extend this |
 | `user_owned_entity.py` | Intermediate class adding user_uid, priority |
-| `entity_dto.py` | Base DTO mirroring Entity fields |
-| `entity_type_declaration.py` | The class-header `entity_type=` declaration both `Entity` and `EntityDTO` hold their subclasses to (`declare_leaf_entity_type`) |
-| `user_owned_dto.py` | Intermediate DTO adding visibility, priority |
+| `entity_type_declaration.py` | The class-header `entity_type=` declaration `Entity` holds its subclasses to (`declare_leaf_entity_type`) |
 | `entity_types.py` | `ENTITY_TYPE_CLASS_MAP` dispatcher + `ActivityEntity`, `CurriculumEntity`, `ReportEntity` aliases |
 | `field_storage.py` | Per-field `FieldStorage` roles (`STORED`, `CREATE_INPUT`, `PROJECTION`, `EDGE_CARRIER`) read by `Neo4jGenericMapper` |
 | `entity_requests.py` | Cross-domain Pydantic requests (progress reports and their annotations, activity feedback, admin account actions, insight dismissal, hierarchy and cross-domain links) |
@@ -168,7 +160,6 @@ core/models/{domain}/
 | `search_request.py` | Canonical search request (~50 fields, all search strategies) |
 | `relationship_registry.py` | Single source of truth for all relationship definitions |
 | `relationship_names.py` | `RelationshipName` enum for Neo4j relationship types |
-| `dto_helpers.py` | DTO conversion utilities (domain_to_dto, dto_from_dict, dict_from_dto) |
 | `request_base.py` | Base Pydantic request class with common mixins |
 | `type_hints.py` | `Neo4jProperties`, `FilterParams`, `RelationshipMetadata` type aliases |
 
@@ -179,7 +170,7 @@ core/models/{domain}/
 | `enums/` | 17 | All enum definitions ([ENUM_ARCHITECTURE.md](ENUM_ARCHITECTURE.md)) |
 | `query/` | 19 | Query builders, Cypher generators, search models |
 | `search/` | 5 | Search filters, scoring, query parsing, search router |
-| `protocols/` | 4 | DomainModelProtocol, conversion protocols |
+| `protocols/` | 1 | `DomainModelProtocol`, the bound of every generic backend and service |
 | `shared/` | 1 | DualTrackResult[L] generic assessment model |
 | `auth/` | 3 | Session, auth events, password reset tokens |
 | `progress/` | 1 | UserProgress tracking |
@@ -188,7 +179,7 @@ core/models/{domain}/
 | `insight/` | 1 | PersistedInsight (Neo4j-stored insights) |
 | `transcription/` | 1 | Transcription model |
 | `mixins/` | 1 | Status checking utilities |
-| `analytics/` | 4 | Analytics request models |
+| `analytics/` | 2 | `AnalyticsSummary` and its report request |
 
 ---
 
@@ -202,7 +193,7 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     ...
 ```
 
-`Entity.__init_subclass__` derives the leaf's `entity_type` field default, enforces that identity in `Entity.__post_init__`, and registers the class in `Entity._entity_registry`. `entity_types.py` imports all 25 leaf models and exposes that read-only registry as `ENTITY_TYPE_CLASS_MAP`, along with domain union aliases. The 25 leaf DTOs declare the same way, enforce the same identity in `EntityDTO.__post_init__`, and register in `EntityDTO.registered_types()`; both roots call one rule, `declare_leaf_entity_type` (`core/models/entity_type_declaration.py`).
+`Entity.__init_subclass__` derives the leaf's `entity_type` field default, enforces that identity in `Entity.__post_init__`, and registers the class in `Entity._entity_registry` (`declare_leaf_entity_type`, `core/models/entity_type_declaration.py`). `entity_types.py` imports all 25 leaf models and exposes that read-only registry as `ENTITY_TYPE_CLASS_MAP`, along with domain union aliases.
 
 ```python
 ENTITY_TYPE_CLASS_MAP: Mapping[EntityType, type[Entity]] = Entity.registered_types()
@@ -217,10 +208,9 @@ ReportEntity = ActivityReport | EntryReport
 
 **Note:** `Ku` extends `Entity` directly (atomic reference node), while `PathStep`, `LearningPath`, and `Exercise` extend `Curriculum`.
 
-Cross-domain deserialization uses the dispatcher:
+A read over nodes of mixed types resolves each node's class through the dispatcher and reads it with the mapper, below the boundary (`adapters/persistence/neo4j/backends/sharing_backend.py`):
 ```python
-entity_class = ENTITY_TYPE_CLASS_MAP[dto.entity_type]
-entity = entity_class.from_dto(dto)
+entity = from_neo4j_node(props, ENTITY_TYPE_CLASS_MAP[EntityType(props["entity_type"])])
 ```
 
 ---
@@ -236,7 +226,7 @@ Some domains have nested models that aren't top-level entities:
 | ChoiceOption | Choice | `choice/choice_option.py` | *(embedded)* | Options in a decision |
 | Reflection | Principle | `principle/reflection.py` | `:PrincipleReflection` | Principle reflection entries |
 
-Sub-entities with Neo4j labels (HabitCompletion, Reflection) have their own DTOs and are stored as separate nodes connected via relationships.
+Sub-entities with Neo4j labels (HabitCompletion, Reflection) are stored as separate nodes connected via relationships, each read by the mapper as its own frozen model.
 
 ⚠️ **A node-backed sub-entity of a user-owned parent must carry `user_uid` itself.**
 Being reachable from an owned parent is not ownership: `_create_node` writes the
@@ -262,7 +252,8 @@ Intelligence logic lives in `*IntelligenceService` classes (extending `BaseAnaly
 ## See Also
 
 - [Enum Architecture](ENUM_ARCHITECTURE.md) — Enum landscape, enum-to-model wiring, dynamic patterns
-- [Three-Tier Type System](../patterns/three_tier_type_system.md) — Pattern details and rationale
-- [Domain Patterns Catalog](../patterns/DOMAIN_PATTERNS_CATALOG.md) — Per-domain examples
+- [ADR-092 — One Model, One Reader](../decisions/ADR-092-one-model-one-reader.md) — Why a stored thing has one model and one reader
+- [Model-to-Adapter Dynamic Architecture](../patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md) — The mapper's read and write rules
+- [API Validation Patterns](../patterns/API_VALIDATION_PATTERNS.md) — The Pydantic request models at the edge
 - [Entity Type Architecture](ENTITY_TYPE_ARCHITECTURE.md) — Entity types and relationships
-- Source: `core/models/` (194 files, 30 packages)
+- Source: `core/models/` (194 files, 37 directories)

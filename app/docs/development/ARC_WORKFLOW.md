@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Working Through an Arc
@@ -263,4 +263,4 @@ at high effort (the census, the suites and the review rounds are where the token
   stopping rule
 - CLAUDE.md § Documentation Architecture: the plans folder, `docs/roadmap/` and `done/`
 - [Dependency catch-up](../roadmap/dependency-catch-up.md) and
-  [DTO tier retirement](../roadmap/dto-tier-retirement.md): two ledgers in this form
+  [DTO tier retirement](../roadmap/done/dto-tier-retirement.md): two ledgers in this form

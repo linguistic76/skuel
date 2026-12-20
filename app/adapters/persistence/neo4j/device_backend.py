@@ -4,7 +4,7 @@ Device Backend — Graph-Native Vault-Agent Device Persistence (ADR-075)
 
 Neo4j backend for vault-agent device enrollment, revocation, and the pairing
 code lifecycle. Devices are auth infrastructure (like sessions), NOT an
-EntityType — no ``:Entity`` multi-label, no DTO.
+EntityType — no ``:Entity`` multi-label.
 
 Graph shape:
     (User)-[:HAS_DEVICE]->(Device {uid, pubkey, name, enrolled_at,

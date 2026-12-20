@@ -1,6 +1,6 @@
 ---
 title: Docstring Standards
-updated: 2026-10-24
+updated: 2026-12-20
 category: patterns
 related_skills:
 - python
@@ -47,7 +47,7 @@ SKUEL uses a three-layer approach to documentation, where each layer serves a sp
 2. **Complex Functions** - Non-trivial logic, algorithms, or business rules
 3. **Service Classes** - All service classes and their public methods
 4. **Protocol Definitions** - All Protocol classes and methods
-5. **Data Models** - Domain models, DTOs, Pydantic models
+5. **Data Models** - Domain models, Pydantic models
 
 ### Skip Docstrings For:
 
@@ -117,7 +117,7 @@ class TasksService:
 
     Usage:
         service = TasksService(...)
-        result = await service.create(dto)
+        result = await service.create_task(task_request, user_uid)
     """
 ```
 
@@ -142,7 +142,7 @@ class TasksOperations(Protocol):
     See: /docs/patterns/protocol_architecture.md
     """
 
-    async def create(self, dto: TaskDTO) -> Result[Task]:
+    async def create(self, entity: Task) -> Result[Task]:
         """Create a new task."""
         ...
 
@@ -539,12 +539,12 @@ async def get_user_tasks(self, user_uid: UserUID) -> Result[list[Task]]:
 ### Standard Docstring (Public API)
 
 ```python
-async def create_task(self, dto: TaskDTO, user_uid: UserUID) -> Result[Task]:
+async def create_task(self, task_request: TaskCreateRequest, user_uid: UserUID) -> Result[Task]:
     """
     Create a new task for the user.
 
     Args:
-        dto: Task data (validated)
+        task_request: Task data (validated)
         user_uid: Owner of the task
 
     Returns:

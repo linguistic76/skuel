@@ -22,7 +22,7 @@ that spells an update or a filter has no signature to be passed to.
 
 See Also
 --------
-    /docs/patterns/three_tier_type_system.md - Three-tier architecture
+    /docs/decisions/ADR-066-typed-update-intents.md - Why an update is an intent
     /docs/patterns/query_architecture.md - The filter grammar
     /core/ports/base_protocols.py - Related TypedDicts
     /adapters/persistence/neo4j/query/cypher/_types.py - Cypher query types

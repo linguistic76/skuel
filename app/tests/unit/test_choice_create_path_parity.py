@@ -2,8 +2,8 @@
 Choice creation: the two doors must agree
 ==========================================
 
-Choices have two create doors, and before this suite they disagreed on both the
-data they carried and the rules they enforced:
+Choices have two create doors, and they must agree on both the data they carry
+and the rules they enforce:
 
   DOOR A — generated CRUD route (``CRUDRouteFactory._register_create_route``)
       POST /api/choices/create validates the body into ``ChoiceCreateRequest``,
@@ -13,14 +13,13 @@ data they carried and the rules they enforced:
 
   DOOR B — service facade / UI form (``ChoicesService.create_choice``)
       POST /choices/create delegates to ``ChoicesCoreService.create_choice``,
-      which built a DTO via ``ChoiceDTO.create_choice(...)`` and dropped every
-      field it did not name explicitly — options among them.
+      which builds the choice with the same converter.
 
-Two independent defects met here:
+Two things must hold of both doors:
 
-  1. DOOR B dropped request fields. ``ChoiceDTO.create_choice`` takes ``**kwargs``,
-     so the fields were droppable in silence: options, choice_type,
-     decision_criteria, constraints, stakeholders and tags never reached the DTO.
+  1. Every request field reaches the choice: options, choice_type,
+     decision_criteria, constraints, stakeholders and tags. A builder that takes
+     ``**kwargs`` and names the fields it carries drops the rest in silence.
 
   2. Neither door validated. ``ChoicesCoreService._validate_create`` states the
      domain's rules (>=2 options, BINARY needs exactly 2, STRATEGIC needs a 50+
@@ -231,10 +230,7 @@ class TestDoorBCarriesRequestFields:
         result = await core.create_choice(make_request(), USER_UID)
 
         assert result.is_ok, f"create_choice failed: {result.error}"
-        assert len(result.value.options) == 2, (
-            "DOOR B dropped the request's options — ChoiceDTO.create_choice was "
-            "called without choice_request.options"
-        )
+        assert len(result.value.options) == 2, "DOOR B dropped the request's options"
         assert [o.title for o in result.value.options] == ["Neo4j", "Postgres"]
 
     async def test_options_reach_the_backend_not_just_the_return_value(

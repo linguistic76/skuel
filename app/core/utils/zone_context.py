@@ -23,7 +23,7 @@ system work that acts for no user.
 - **Today** is ``today_in(current_zone())``; ``today_in_current_zone()`` is the
   same read with no argument, for a default factory that cannot take one.
 - **A zone name** is valid when zoneinfo lists it (``zone_names()``). The
-  Settings door, the request model and the DTO parse refuse any other name
+  Settings door's request model refuses any other name
   (``validated_zone_name``); a stored choice is resolved leniently
   (``zone_for``), so no request fails over a preference.
 

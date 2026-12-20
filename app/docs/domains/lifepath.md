@@ -1,7 +1,7 @@
 ---
 title: LifePath Domain
 created: 2025-12-04
-updated: 2026-11-01
+updated: 2026-12-20
 status: current
 category: domains
 tags: [lifepath, destination-domain, domain]
@@ -90,7 +90,7 @@ LifePathService (Facade)
 | **Alignment Service** | `/core/services/lifepath/lifepath_alignment_service.py` |
 | **Intelligence Service** | `/core/services/lifepath/lifepath_intelligence_service.py` |
 | **Service-Layer Types** | `/core/services/lifepath/lifepath_types.py` (LifePathDesignation, VisionTheme, VisionCapture, LpRecommendation, WordActionAlignment) |
-| **Entity Model + DTO** | `/core/models/life_path/` (EntityType.LIFE_PATH registry entry) |
+| **Entity Model** | `/core/models/life_path/` (EntityType.LIFE_PATH registry entry) |
 | **Request Models** | `/core/models/lifepath_request.py` |
 | **Backend** | `/adapters/persistence/neo4j/lifepath_backend.py` (LifePathBackendOperations) |
 | **Routes** | `/adapters/inbound/lifepath_routes.py` (factory) |
@@ -246,15 +246,14 @@ alignment = await lifepath.get_alignment(user_uid)
 # alignment_score: 0.72 (ALIGNED); per-dimension scores in alignment["dimensions"]
 ```
 
-## Three-Tier Type System
+## Models
 
-LifePath follows SKUEL's three-tier pattern:
+LifePath has two kinds of model, as every stored thing does ([ADR-092](../decisions/ADR-092-one-model-one-reader.md)):
 
-| Tier | File | Purpose |
+| Kind | File | Purpose |
 |------|------|---------|
-| **External (Tier 1)** | `core/models/lifepath_request.py` | Pydantic validation for API |
-| **Transfer (Tier 2)** | `core/models/life_path/life_path_dto.py` | Mutable DTOs for data transfer |
-| **Core (Tier 3)** | `core/models/life_path/life_path.py`, `core/services/lifepath/lifepath_types.py` | Frozen domain models + service-layer views |
+| **Edge** | `core/models/lifepath_request.py` | Pydantic validation for API |
+| **Core** | `core/models/life_path/life_path.py`, `core/services/lifepath/lifepath_types.py` | Frozen domain models + service-layer views |
 
 ## UserContext Wiring
 

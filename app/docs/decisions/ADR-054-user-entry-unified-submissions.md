@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-20
 related_skills: [journals, learning-loop, neo4j-cypher-patterns, prometheus-grafana, ui-error-handling]
 ---
 
@@ -415,7 +415,7 @@ type-agnostic).
   entity table shrinks by 2 net (`EXERCISE_SUBMISSION`, `JE_INPUT`,
   `JE_OUTPUT` removed; `USER_ENTRY` added). Affected docs:
   CLAUDE.md "22 Entity Types" heading + table, `/docs/architecture/ENTITY_TYPE_ARCHITECTURE.md`,
-  `/docs/patterns/DOMAIN_PATTERNS_CATALOG.md`, and skill files referencing
+  `/docs/patterns/DOMAIN_PATTERNS_CATALOG.md`, and skill files referencing <!-- historical -->
   the old types.
 - **UserContext MEGA-QUERY updates.** The ~250-field context query pulls
   `JeInput`/`JeOutput` counts and `ExerciseSubmission` states. Phase 2 must
@@ -503,7 +503,7 @@ Phase 1 work:
 - Update CLAUDE.md entity table and the "22 Entity Types" heading
 - Update or delete affected skills: any skill referencing the old types
 - Update `docs/architecture/ENTITY_TYPE_ARCHITECTURE.md`,
-  `docs/patterns/DOMAIN_PATTERNS_CATALOG.md`, and any tutorial that walks
+  `docs/patterns/DOMAIN_PATTERNS_CATALOG.md`, and any tutorial that walks <!-- historical -->
   through a submission flow
 - Confirm `./dev quality` passes (MyPy 0 errors, SKUEL linter clean)
 - Confirm full test suite passes on real Neo4j

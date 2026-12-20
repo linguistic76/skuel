@@ -1,6 +1,6 @@
 ---
 title: "Assigned Exercises After ADR-091"
-updated: 2026-12-15
+updated: 2026-12-20
 status: "deferred — direction ruled 2026-12-15 (both capabilities, associated; by progress and by assignment); the design that builds it is its own session"
 registered: "2026-11-15 (bootstrap typing residuals, row 2h-iii)"
 ruled: "2026-11-15 — keep it, staged: its test marks the retired shape it seeds, and the meaning is decided on its own; 2026-12-15 — an exercise waiting for a learner and an entry waiting for a report are both wanted and shown together; progress on a step and a teacher's assignment both put an exercise in front of a learner"
@@ -93,7 +93,7 @@ design says where they appear. What kind of submission an entry is stays on the 
 The older-named report reads in `_user_entry_report_query_mixin.py`
 (`get_pending_submissions_raw`, `get_report_summary_raw`, `get_submission_chain_raw`) and their
 `submission_types` parameter are left as they are until this design decides their shape
-([DTO Tier Retirement, ruling 5](dto-tier-retirement.md#rulings-mike-2026-12-15)).
+([DTO Tier Retirement, ruling 5](done/dto-tier-retirement.md#rulings-mike-2026-12-15)).
 
 ## Still open for the design
 

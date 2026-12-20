@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-20
 related_skills: [learning-loop]
 ---
 
@@ -15,7 +15,7 @@ related_skills: [learning-loop]
 >
 > **2026-10-12 — Partially superseded by [ADR-091](ADR-091-one-door-for-curriculum.md); changes 4 and 5 implemented.** Exercises are created and edited only in the content vault: the in-app exercise authoring (§2's PERSONAL and ASSIGNED scopes, created by a teacher) and group assignment go (ADR-091 S4). The review page and a teacher's replies on it stay: the `.md` report upload, the revision form and the approve action. A revision request always names an exercise, so the report-only revision on work with no exercise goes (N7), and `scripts/import_reports.py` (§ CLI-Based Offline Review Workflow) goes (N1). Groups and teacher review of what is submitted to a group stay. **The in-app authoring and group assignment are gone (ADR-091 change 4). The report-only revision, the import script and its export twin, and the revised-exercise create, update and delete doors are gone (change 5); a revision is sent only by the exercise's named teacher (N8).**
 
-**Status:** Accepted
+**Status:** Accepted. Its Group model line names the DTO tier; a Group has one frozen model, read and written by the mapper, since the tier went ([ADR-092](ADR-092-one-model-one-reader.md) D6, 2026-12-15).
 **Date:** 2026-02-06
 **Updated:** 2026-02-16 (ReportProject → Assignment rename), 2026-04-02 (admin fallback + auto-enrollment), 2026-04-02 (teacher feedback as .md file upload), 2026-04-02 (fix status guards for submit_report + request_revision), 2026-04-02 (review queue + dashboard stats switch to OWNS-based approach), 2026-04-03 (Assignment → Exercise rename throughout), 2026-09-27 (one review body and revision form on both teacher surfaces; the exercise read server-side; superseded copies take no action), 2026-12-07 (the turn-in door against a revision admits what its page offers; the sender's own turn-in refused)
 **Author:** Claude Code

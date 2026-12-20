@@ -1,12 +1,12 @@
 ---
 title: API Validation Patterns
-updated: '2026-12-19'
+updated: '2026-12-20'
 category: patterns
 related_skills:
 - pydantic
 - skuel-ui
 related_docs:
-- /docs/patterns/three_tier_type_system.md
+- /docs/architecture/MODEL_ARCHITECTURE.md
 - /docs/patterns/ROUTE_FACTORIES.md
 - /docs/patterns/ERROR_HANDLING.md
 ---
@@ -25,7 +25,7 @@ For hands-on implementation:
 3. See [QUICK_REFERENCE.md](../../.claude/skills/pydantic/QUICK_REFERENCE.md) for validation examples
 4. Continue below for complete validation strategy
 
-**Related ADRs:** [ADR-035](../decisions/ADR-035-tier-selection-guidelines.md) - Pydantic's role in three-tier system
+**Related ADRs:** [ADR-092](../decisions/ADR-092-one-model-one-reader.md) - Pydantic at the edge, a frozen model at the core
 
 ---
 
@@ -621,18 +621,20 @@ a reader looking for a 4xx to branch on will not find one.
 
 ---
 
-## Integration with Three-Tier Type System
+## Where the Request Model Stops
 
-Pydantic request models are **Tier 1 (External)** in SKUEL's three-tier architecture:
+A Pydantic request model is the edge: it validates what the client sent, and the handler stops
+it there. A create builds the frozen model from it; an update turns it into its typed intent; the
+service takes the model, the intent or plain typed values, never the request
+([ADR-092](../decisions/ADR-092-one-model-one-reader.md) D4):
 
 ```
-API Request → Pydantic Model → DTO → Domain Model → Core Logic
-  (Tier 1)      (Validation)   (Tier 2)  (Tier 3)
+API request → Pydantic model → frozen model or *UpdateIntent → service
 ```
 
 **Flow Example:**
 ```python
-# Tier 1: External (API boundary) — validates structure and constraints
+# The edge — validates structure and constraints
 class TaskUpdateRequest(UpdateRequestBase):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     actual_minutes: int | None = Field(default=None, ge=0)
@@ -650,11 +652,12 @@ async def update_task(request: Request, uid: str) -> Result[Task]:
 
 # Service layer takes the intent — the Pydantic model stops at the edge
 async def update_task(self, task_uid: str, intent: TaskUpdateIntent) -> Result[Task]:
-    # Business logic — returns the domain model (Tier 3)
+    # Business logic — returns the frozen domain model
     ...
 ```
 
-See [three_tier_type_system.md](three_tier_type_system.md) for details.
+See [MODEL_ARCHITECTURE.md](../architecture/MODEL_ARCHITECTURE.md) for the frozen models a request
+becomes.
 
 ---
 
@@ -664,9 +667,9 @@ See [three_tier_type_system.md](three_tier_type_system.md) for details.
 
 ```
 core/models/{domain}/
-├── {domain}_domain.py     # Domain models (Tier 3)
-├── {domain}_dto.py        # DTOs (Tier 2)
-└── {domain}_request.py    # Pydantic request models (Tier 1)
+├── {domain}.py                 # The frozen domain model
+├── {domain}_request.py         # Pydantic request models
+└── {domain}_update_intent.py   # The typed update patch (the six Activity Domains)
 ```
 
 **Example (context-aware models dissolved into domain request files):**
@@ -684,6 +687,13 @@ core/models/insight_request.py        # BulkInsightUidsRequest, SnoozeInsightReq
 core/models/user_pins_request.py      # PinEntityRequest, ReorderPinsRequest
 core/models/entity_requests.py        # SmartDismissRequest, progress report, hierarchy and link models
 ```
+
+**Two domains differ.** Curriculum has no create or update request: it is authored in the
+content vault ([ADR-091](../decisions/ADR-091-one-door-for-curriculum.md)), and
+`core/models/pathways/pathways_request.py` holds only the learner's filter and progress
+requests. The invoice's requests (`InvoiceCreateRequest`, `InvoiceUpdateRequest`,
+`LineItemInput`) sit beside its model in `core/models/finance/invoice.py`; bookkeeping is a
+Firefly III sidecar (ADR-052).
 
 **Note:** Auth request models validate HTML form data (not JSON bodies), but follow the same Pydantic pattern. Form data is extracted with `safe_form_string()` then passed to the model constructor — passwords and reset tokens are wrapped in `pydantic.SecretStr` on the way in, so the model's `repr` and `model_dump()` cannot disclose them. See `/docs/patterns/AUTH_PATTERNS.md` § Secret-bearing fields are unprintable.
 
@@ -1122,7 +1132,7 @@ the 400 example above from this very model.
 
 ## Related Documentation
 
-- [three_tier_type_system.md](three_tier_type_system.md) - Pydantic's role in architecture
+- [MODEL_ARCHITECTURE.md](../architecture/MODEL_ARCHITECTURE.md) - The frozen models a request becomes
 - [ROUTE_FACTORIES.md](ROUTE_FACTORIES.md) - CRUDRouteFactory uses Pydantic
 - [ERROR_HANDLING.md](ERROR_HANDLING.md) - Result[T] pattern for errors
 - [FASTHTML_ROUTE_REGISTRATION.md](FASTHTML_ROUTE_REGISTRATION.md) - Route patterns

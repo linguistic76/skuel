@@ -111,7 +111,7 @@ class AuthEvent:
     """
     Authentication audit event stored as Neo4j node.
 
-    Immutable event record following three-tier architecture.
+    Immutable event record.
 
     Attributes:
         uid: Unique event identifier

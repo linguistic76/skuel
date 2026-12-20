@@ -1,6 +1,6 @@
 ---
 title: Clean Patterns Reference
-updated: '2026-12-08'
+updated: '2026-12-20'
 category: patterns
 related_skills: []
 related_docs: []
@@ -98,17 +98,16 @@ async def get_user_details(request: Request, uid: str, current_user: Any = None)
 
 **See:** `/docs/patterns/ERROR_HANDLING.md`
 
-## Three-Tier Type System
+## Pydantic at the Edge, a Frozen Model at the Core
 
-External → Transfer → Core, shown on Task:
+Shown on Task; the Neo4j mapper reads and writes the model (ADR-092):
 
-| Tier | Class | Location |
+| Kind | Class | Location |
 |------|-------|----------|
-| 1. Pydantic (external validation) | `TaskCreateRequest` | `core/models/task/task_request.py` |
-| 2. DTO (mutable transfer) | `TaskDTO` (`@dataclass`) | `core/models/task/task_dto.py` |
-| 3. Domain model (immutable) | `Task` (`@dataclass(frozen=True, kw_only=True)`) | `core/models/task/task.py` |
+| Pydantic (edge validation) | `TaskCreateRequest` | `core/models/task/task_request.py` |
+| Domain model (immutable) | `Task` (`@dataclass(frozen=True, kw_only=True)`) | `core/models/task/task.py` |
 
-**See:** `/docs/patterns/three_tier_type_system.md`
+**See:** `/docs/architecture/MODEL_ARCHITECTURE.md`
 
 ## Fail-Fast Architecture
 
@@ -140,7 +139,7 @@ if not self.llm:
 
 ## Related Documentation
 
-- `/docs/patterns/three_tier_type_system.md` - Full type system documentation
+- `/docs/architecture/MODEL_ARCHITECTURE.md` - The models and the mapper
 - `/docs/patterns/ERROR_HANDLING.md` - Error handling patterns
 - `/docs/patterns/protocol_architecture.md` - Protocol architecture
 - `/services_bootstrap/compose.py` - Composition root implementation

@@ -6,9 +6,9 @@ exercised too, not only the bash around them. Shapes follow the API responses
 measured on PRs #1794 to #1799 (2026-12-09):
 
 - CodeRabbit posts one issue comment by ``coderabbitai[bot]`` (a Bot), edited in
-  place on each push, carrying the marker
-  ``final_review_risk_coverage:{"sourceCommitId":…,"coveredCommitId":…,"kind":"reviewed"}``,
-  and a check run by the app ``coderabbitai`` on the head, whose ``details_url``
+  place on each push, whose change assessment names the commit it assessed,
+  ``<!-- change_assessment_commit:"<sha>" -->`` (the summary on every review from
+  #1831 to #1841), and a check run by the app ``coderabbitai`` on the head, whose ``details_url``
   ends ``/pull/<number>`` or ``/pull/<number>?scope=…``. The comment is updated
   seconds before the run completes.
 - The Codex review script posts a comment by a User whose first line is
@@ -185,32 +185,26 @@ def kody_comment(*, created_minutes_ago: int = 9) -> Comment:
     )
 
 
-def coderabbit_summary_body(covered: str = HEAD, kind: str = "reviewed") -> str:
-    coverage = json.dumps(
-        {"sourceCommitId": covered, "coveredCommitId": covered, "kind": kind},
-        separators=(",", ":"),
-    )
+def coderabbit_summary_body(assessed: str = HEAD) -> str:
+    """The summary's shape as CodeRabbit writes it: its change assessment names the commit."""
     return (
         "<!-- coderabbit-ai-generated:v1 -->\n\n"
         "<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n"
-        "<!-- recent_review_status_start -->\n\n"
-        "No actionable comments were generated in the recent review.\n\n"
-        "<!-- recent_review_status_end -->\n"
-        "<!-- final_review_risk_start -->\n"
-        "<!-- final_review_risk_label\n"
-        f"**Merge Risk:** **⚪ Minimal** · up to `{covered[:5]}`\n"
-        "-->\n"
-        f"<!-- final_review_risk_coverage:{coverage} -->\n"
-        "<!-- final_review_risk_end -->\n"
+        "<!-- walkthrough_start -->\n\n"
+        "## Walkthrough\n\n"
+        "The change is described here.\n\n"
+        "<!-- walkthrough_end -->\n"
+        "<!-- change_assessment_start -->\n"
+        f'<!-- change_assessment_commit:"{assessed}" -->\n'
+        '<!-- change_assessment_priority:{"version":1,"urgency":"p2","manual":false} -->\n'
+        "<!-- change_assessment_end -->\n"
     )
 
 
-def coderabbit_summary(
-    covered: str = HEAD, kind: str = "reviewed", *, updated_minutes_ago: int = 2
-) -> Comment:
+def coderabbit_summary(assessed: str = HEAD, *, updated_minutes_ago: int = 2) -> Comment:
     """The one summary comment, opened with the PR and edited as each review ends."""
     return bot_comment(
-        coderabbit_summary_body(covered, kind),
+        coderabbit_summary_body(assessed),
         "coderabbitai[bot]",
         created_minutes_ago=600,
         updated_minutes_ago=updated_minutes_ago,

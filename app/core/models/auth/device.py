@@ -5,7 +5,7 @@ Device - Enrolled Vault-Agent Device Model (ADR-075)
 A Device is a user's enrolled vault-agent machine, identified by an Ed25519
 public key. Devices are auth infrastructure — like sessions and unlike the 25
 domain entities — so Device is explicitly NOT an EntityType: no ``:Entity``
-multi-label, no DTO, no DomainConfig (mirrors how Group lives outside the
+multi-label, no DomainConfig (mirrors how Group lives outside the
 Entity hierarchy).
 
 Graph shape (ADR-075 Decision 2):

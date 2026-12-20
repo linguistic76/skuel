@@ -2,18 +2,17 @@
 User Domain Model
 =================
 
-Core user domain model following the three-tier architecture.
-This is a frozen dataclass (immutable) that represents the core user entity.
+Core user domain model: a frozen dataclass (immutable) that represents the core
+user entity, and the one model of a stored user (ADR-092).
 
 Key principles:
 - User stores identity and preferences
 - Activities are managed as UserOwnedEntity types
 - Relationships handled by unified relationship system
 
-Three-tier position:
-- External: user_request.py (Pydantic validation)
-- Transfer: user_dto.py (mutable DTOs)
-- Core: user.py (this file, frozen domain model)
+Two kinds of model:
+- Edge: user_request.py (Pydantic validation)
+- Core: user.py (this file, frozen domain model; the Neo4j mapper reads and writes it)
 """
 
 __version__ = "2.1"

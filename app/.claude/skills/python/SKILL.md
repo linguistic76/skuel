@@ -20,38 +20,32 @@ SKUEL runs on Python 3.15 (pinned in `.python-version`) with strict typing, prot
 | **Protocols** | `core/ports/` | Interface contracts |
 | **Frozen Dataclasses** | Domain models | Immutable business entities |
 | **Pydantic Models** | API boundaries | Validation & serialization |
-| **DTOs** | Transfer layer | Mutable data movement |
+| **The Neo4j mapper** | `adapters/persistence/neo4j/neo4j_mapper.py` | The one reader and writer between a model and a node |
 
-## Three-Tier Type System
+## Two Kinds of Model
 
-SKUEL separates types by responsibility:
+SKUEL has one model per stored thing, validated at the edge by Pydantic (ADR-092):
 
 ```python
-# Tier 1: External (Pydantic) - validation at the edge
+# The edge (Pydantic) - validation of what the client sent
 # core/models/task/task_request.py
 class TaskCreateRequest(CreateRequestBase):
-    title: str = Field(min_length=1, max_length=200)
-    description: str | None = Field(default=None)
+    title: str = Field(min_length=1, max_length=200, description="Task title")
+    description: str | None = Field(default=None, max_length=2000)
     due_date: date | None = Field(default=None)
-    priority: Priority = Field(default=Priority.MEDIUM)
 
 
-# Tier 2: Transfer (DTO) - mutable data movement
-# core/models/task/task_dto.py
-@dataclass(eq=False)  # inherits EntityDTO.__eq__ (same class + uid)
-class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK):
-    due_date: date | None = None
-
-
-# Tier 3: Core (frozen dataclass) - immutable business logic
+# The core (frozen dataclass) - the stored thing and its rules
 # core/models/task/task.py
 @dataclass(frozen=True, kw_only=True)
 class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     due_date: date | None = None
 
     def is_overdue(self) -> bool:
-        """Business logic in the domain model. "Today" is today in a zone."""
-        if self.is_completed or not self.due_date:
+        """Past its due date and still to be done. "Today" is today in a zone."""
+        if self.status.is_terminal():
+            return False
+        if not self.due_date:
             return False
         return self.due_date < today_in(current_zone())
 ```
@@ -59,11 +53,11 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
 ### Key Rules
 
 1. **Pydantic at edges** - HTTP requests; a rejected body is a **400** (`ErrorCategory.VALIDATION`), not 422
-2. **DTOs for transfer** - Between layers
+2. **One frozen model per stored thing** - a create builds it from the request; an update is its `*UpdateIntent`, a patch of the fields it changes (ADR-066). No DTO stands between them; `InvoiceDTO` is the one left (ADR-092 D7)
 3. **Frozen for business logic** - Domain models are immutable
-4. **A node map becomes a model through the mapper** - `from_neo4j_node` (`adapters/persistence/neo4j/neo4j_mapper.py`), or `Model.from_dto(DTO.from_dict(props))` where a DTO still stands (`DTO.from_dict` alone answers the DTO), never `Model(**props)`: nodes carry undeclared bookkeeping keys (`embedding_version`, `embedding_text_hash`, …) and a splat raises on the first one. A stored enum, temporal or dataclass value its field's type cannot read fails the read (`UnreadableStoredValueError`), never a model holding the raw value, and so does a plain field's value of another kind (text in an `int`, `float` or `bool` field, a number in a `str` one, a float in an `int` one, a bool in a number one; a plain kind's collection items the same; an `int` in a `float` field reads as the int) — and the mapper's writers store none: `to_neo4j_node` / `to_neo4j_patch` refuse it first (`UnstorableValueError`), and a key naming no field of the class (`UnknownFieldError`).
+4. **A node map becomes a model through the mapper, below the boundary** - `from_neo4j_node` (`adapters/persistence/neo4j/neo4j_mapper.py`), never `Model(**props)`: nodes carry undeclared bookkeeping keys (`embedding_version`, `embedding_text_hash`, …) and a splat raises on the first one, and `core/` never receives a node's property map. A stored enum, temporal or dataclass value its field's type cannot read fails the read (`UnreadableStoredValueError`), never a model holding the raw value, and so does a plain field's value of another kind (text in an `int`, `float` or `bool` field, a number in a `str` one, a float in an `int` one, a bool in a number one; a plain kind's collection items the same; an `int` in a `float` field reads as the int) — and the mapper's writers store none: `to_neo4j_node` / `to_neo4j_patch` refuse it first (`UnstorableValueError`), and a key naming no field of the class (`UnknownFieldError`).
 
-**See:** `/docs/patterns/three_tier_type_system.md`
+**See:** `/docs/architecture/MODEL_ARCHITECTURE.md`, `/docs/decisions/ADR-092-one-model-one-reader.md`
 
 ## Result[T] Error Handling
 
@@ -505,7 +499,7 @@ async def test_get_task_not_found(tasks_service):
 ## Related Skills
 
 - **[result-pattern](../result-pattern/SKILL.md)** - Error handling pattern used throughout Python services
-- **[pydantic](../pydantic/SKILL.md)** - Validation layer (Tier 1 of three-tier type system)
+- **[pydantic](../pydantic/SKILL.md)** - Validation at the edge, before the frozen model
 - **[pytest](../pytest/SKILL.md)** - Testing patterns for Python services
 
 ## Foundation
@@ -516,5 +510,5 @@ This skill has no prerequisites. It is a foundational pattern.
 
 - `/docs/patterns/ERROR_HANDLING.md` - Result[T] pattern details
 - `/docs/patterns/protocol_architecture.md` - Protocol-based architecture
-- `/docs/patterns/three_tier_type_system.md` - Complete type system documentation
+- `/docs/architecture/MODEL_ARCHITECTURE.md` - The frozen models, the Pydantic edge and the mapper
 - `/docs/patterns/ASYNC_SYNC_DESIGN_PATTERN.md` - Async/sync patterns

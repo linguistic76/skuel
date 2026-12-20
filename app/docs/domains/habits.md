@@ -1,7 +1,7 @@
 ---
 title: Habits Domain
 created: 2025-12-04
-updated: 2026-12-14
+updated: 2026-12-20
 status: current
 category: domains
 tags:
@@ -30,7 +30,6 @@ Habits represent recurring behaviors with streak tracking. They form the "system
 | Component | Location |
 |-----------|----------|
 | Model | `/core/models/habit/habit.py` |
-| DTO | `/core/models/habit/habit_dto.py` |
 | Request Models | `/core/models/habit/habit_request.py` |
 | Relationships | `/core/services/habits/habit_relationships.py` |
 | **Backend** | `/adapters/persistence/neo4j/backends/activity_backends.py` (`HabitsBackend`) |
@@ -128,7 +127,7 @@ Common sub-services created via `create_common_sub_services()` factory (the fact
 | `target_days_per_week` | `int?` | The target for a custom frequency |
 | `current_streak` / `best_streak` | `int` | Streak counters, written by the completion doors |
 | `total_completions` | `int` | Completion tally |
-| `success_rate` | `float?` | **Derived at read, never stored** — the habit's adherence (below), hydrated after the read by `enrich_habits_with_adherence` (the facade's reads carry it); `None` = no rate yet, never 0.0. Kept off the node by the mapper; not on `HabitDTO` |
+| `success_rate` | `float?` | **Derived at read, never stored** — the habit's adherence (below), hydrated after the read by `enrich_habits_with_adherence` (the facade's reads carry it); `None` = no rate yet, never 0.0. Kept off the node by the mapper |
 | `status` | `EntityStatus` | `is_active()` reads it |
 | `priority` | `Priority` | On `UserOwnedEntity` |
 | `cue` / `routine` / `reward` | `str?` | The habit loop |

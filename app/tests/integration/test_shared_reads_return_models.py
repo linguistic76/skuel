@@ -6,11 +6,11 @@ domain's ``BaseService`` inherits (ADR-092 D2, D8):
 - three reads no other integration test reaches answer the user's stored entities as
   models: ``search_array_field``, ``get_overdue`` and ``TimeQueryMixin.get_active``;
 - a result carries the node's ``embedding``, and the JSON boundary leaves it out (D8.2);
-- ``visibility`` is the node's, for a type whose DTO carries none (D8.3);
+- ``visibility`` is the node's, never the model's default, a Ku's included (D8.3);
 - a node the mapper refuses fails the list, and the read answers that as a ``Result``
   — the backend's SYSTEM error, from a decorated read and from an undecorated one — never
   an exception out of the service (D8.1, D8.4);
-- a stored ``metadata`` reaches the reader parsed and frozen, as the DTO reads it.
+- a stored ``metadata`` reaches the reader parsed and frozen.
 """
 
 from __future__ import annotations

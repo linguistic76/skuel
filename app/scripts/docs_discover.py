@@ -112,11 +112,11 @@ TASK_MAP = {
     ],
     "add validation": [
         "/docs/patterns/API_VALIDATION_PATTERNS.md",
-        "/docs/patterns/three_tier_type_system.md",
         "/.claude/skills/pydantic/SKILL.md",
     ],
     "type system": [
-        "/docs/patterns/three_tier_type_system.md",
+        "/docs/architecture/MODEL_ARCHITECTURE.md",
+        "/docs/patterns/TYPE_SAFETY_OVERVIEW.md",
         "/.claude/skills/python/SKILL.md",
         "/.claude/skills/pydantic/SKILL.md",
     ],

@@ -1,6 +1,6 @@
 """
-Goal Request Models (Tier 1 - External)
-========================================
+Goal Request Models
+===================
 
 Pydantic models for external API requests.
 Handles validation and serialization at system boundaries.

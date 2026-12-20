@@ -2,10 +2,8 @@
 Entity Model Converters
 =======================
 
-Conversion functions for domain models to API response format.
-
-Following SKUEL's three-tier type system:
-- Entity (Domain Model) -> dict (API response)
+Conversion functions for domain models to API response format: an Entity (the
+domain model) becomes the dict an API response carries.
 """
 
 from typing import Any

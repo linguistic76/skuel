@@ -5,14 +5,14 @@
 ## File Locations
 
 ### Models
-| Domain | Model | DTO | Request |
-|--------|-------|-----|---------|
-| Tasks | `core/models/task/task.py` | `task_dto.py` | `task_request.py` |
-| Goals | `core/models/goal/goal.py` | `goal_dto.py` | `goal_request.py` |
-| Habits | `core/models/habit/habit.py` | `habit_dto.py` | `habit_request.py` |
-| Events | `core/models/event/event.py` | `event_dto.py` | `event_request.py` |
-| Choices | `core/models/choice/choice.py` | `choice_dto.py` | `choice_request.py` |
-| Principles | `core/models/principle/principle.py` | `principle_dto.py` | `principle_request.py` |
+| Domain | Model | Request | Update intent |
+|--------|-------|---------|---------------|
+| Tasks | `core/models/task/task.py` | `task_request.py` | `task_update_intent.py` |
+| Goals | `core/models/goal/goal.py` | `goal_request.py` | `goal_update_intent.py` |
+| Habits | `core/models/habit/habit.py` | `habit_request.py` | `habit_update_intent.py` |
+| Events | `core/models/event/event.py` | `event_request.py` | `event_update_intent.py` |
+| Choices | `core/models/choice/choice.py` | `choice_request.py` | `choice_update_intent.py` |
+| Principles | `core/models/principle/principle.py` | `principle_request.py` | `principle_update_intent.py` |
 
 ### Services
 | Domain | Facade | Core | Search | Intelligence |
@@ -100,7 +100,6 @@ the enum is the authority; this table is a snapshot of it.
 ```python
 # Models
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.models.task.task_request import TaskCreateRequest
 
 # Shared enums

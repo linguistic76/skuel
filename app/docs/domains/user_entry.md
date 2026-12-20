@@ -1,7 +1,7 @@
 ---
 title: UserEntry Domain
 created: 2026-09-01
-updated: 2026-12-11
+updated: 2026-12-20
 status: current
 category: domains
 tags: [user-entry, learning-loop, domain]
@@ -63,7 +63,6 @@ created. Making it real means having the upload and form routes stamp it themsel
 | Component | Location |
 |-----------|----------|
 | Model | `/core/models/user_entry/user_entry.py` |
-| DTO | `/core/models/user_entry/user_entry_dto.py` |
 | Request Models | `/core/models/user_entry/user_entry_request.py` |
 | Enums | `/core/models/enums/user_entry_enums.py`, `/core/models/enums/pipeline.py` |
 | Facade | `/core/services/user_entry/user_entry_service.py` |

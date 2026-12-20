@@ -1,6 +1,6 @@
 """
-Exercise Request Models (Tier 1 - External)
-=============================================
+Exercise Request Models
+=======================
 
 Pydantic models for Exercise API validation at the boundary. An exercise is
 authored only in the content vault (ADR-091 S4), so no request creates or edits

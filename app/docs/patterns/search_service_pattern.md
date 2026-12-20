@@ -83,7 +83,7 @@ class DomainSearchOperations(Protocol[T]):
 | Method | Purpose | Configuration |
 |--------|---------|---------------|
 | `search()` | Text search on configurable fields | DomainConfig `search_fields`, `search_order_by` |
-| `get_by_relationship()` | Graph traversal queries | Uses `_dto_class`, `_model_class` |
+| `get_by_relationship()` | Graph traversal queries | Matches the target by `config_lookup_label` |
 | `get_by_status()` | Filter by status field | Generic implementation |
 | `get_by_category()` | Filter by category field | Uses DomainConfig `category_field` |
 | `list_user_categories()`, `list_all_categories()` | List distinct category values (one user's, or everyone's) | Uses DomainConfig `category_field` |
@@ -95,15 +95,14 @@ class DomainSearchOperations(Protocol[T]):
 ```python
 class GoalsSearchService(BaseService[GoalsOperations, Goal]):
     _config = create_activity_domain_config(
-        dto_class=GoalDTO,
         model_class=Goal,
         date_field="target_date",
         # Optional overrides (defaults shown)
         search_fields=("title", "description"),  # Fields for text search
         search_order_by="created_at",            # Sort order for results
     )
-    # BaseService.__init__ copies dto_class, model_class and prerequisite_relationships
-    # onto _dto_class, _model_class and _prerequisite_relationships; every other setting
+    # BaseService.__init__ copies model_class and prerequisite_relationships onto
+    # _model_class and _prerequisite_relationships; every other setting
     # is read from the config. No class attribute stands in for a config field.
 ```
 
@@ -173,7 +172,6 @@ not change routed search (that gap made principles unfindable by `statement`).
 
 ```python
 _config = create_activity_domain_config(
-    dto_class=PrincipleDTO,
     model_class=Principle,
     search_fields=("title", "statement", "description"),
 )

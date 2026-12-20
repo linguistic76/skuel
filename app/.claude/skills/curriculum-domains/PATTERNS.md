@@ -13,7 +13,6 @@ from core.services.domain_config import create_curriculum_domain_config
 
 class PsCoreService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
-        dto_class=PathStepDTO,
         model_class=PathStep,
         search_fields=("title", "intent", "description"),
         search_order_by="updated_at",

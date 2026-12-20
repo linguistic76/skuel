@@ -10,10 +10,10 @@ allowed-tools: Read, Grep, Glob
 
 > "Pydantic at the edges, pure Python at the core"
 
-Pydantic models are the **gatekeepers** of SKUEL - they validate and sanitize all external input before it enters the domain layer. This is Tier 1 of the three-tier type system.
+Pydantic models are the **gatekeepers** of SKUEL - they validate and sanitize all external input before it enters the domain layer. A validated request becomes the frozen domain model (a create) or its typed update intent (an update); nothing stands between them (ADR-092).
 
 ```
-External World → [Pydantic] → [DTOs] → [Domain Models] → Core Logic
+External World → [Pydantic] → [frozen model or *UpdateIntent] → Core Logic
                   ↑ YOU ARE HERE
 ```
 
@@ -28,38 +28,31 @@ External World → [Pydantic] → [DTOs] → [Domain Models] → Core Logic
 | **Model Validators** | `@model_validator(mode="after")` | Cross-field validation |
 | **ConfigDict** | `model_config = ConfigDict(...)` | Serialization behavior |
 
-## Three-Tier Type System
+## Two Kinds of Model
 
 SKUEL separates types by responsibility:
 
-| Tier | Type | Purpose | Mutability |
+| Kind | Type | Purpose | Mutability |
 |------|------|---------|------------|
-| **1. External** | Pydantic Models | Validation & serialization | N/A |
-| **2. Transfer** | DTOs | Data movement between layers | Mutable |
-| **3. Core** | Frozen Dataclasses | Immutable business logic | Frozen |
+| **Edge** | Pydantic Models | Validation & serialization | N/A |
+| **Core** | Frozen Dataclasses | The stored thing and its rules; read and written by the Neo4j mapper | Frozen |
 
 ```python
-# Tier 1: Pydantic (External) - Validation at the edge
+# The edge (Pydantic) - validation of what the client sent
 class TaskCreateRequest(CreateRequestBase):
     title: str = Field(min_length=1, max_length=200)
     due_date: date | None = Field(default=None)
     priority: Priority = Field(default=Priority.MEDIUM)
 
 
-# Tier 2: DTO (Transfer) - Mutable data movement
-@dataclass(eq=False)  # inherits EntityDTO.__eq__ (same class + uid)
-class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK):
-    due_date: date | None = None
-
-
-# Tier 3: Domain Model (Core) - Immutable business logic
+# The core (frozen dataclass) - immutable business logic
 @dataclass(frozen=True, kw_only=True)
 class Task(UserOwnedEntity, entity_type=EntityType.TASK):
     due_date: date | None = None
 
     def is_overdue(self) -> bool:
         """Business logic lives in domain models"""
-        if self.is_completed or not self.due_date:
+        if self.status.is_terminal() or not self.due_date:
             return False
         return self.due_date < today_in(current_zone())
 ```
@@ -391,7 +384,7 @@ class TranscriptionCreateRequest(BaseModel):
 | Option | Use Case |
 |--------|----------|
 | `extra="forbid"` | Reject unknown fields instead of dropping them |
-| `from_attributes=True` | Create from DTO/domain model attributes |
+| `from_attributes=True` | Create from an object's attributes (a domain model, say) |
 | `use_enum_values=True` | Store `.value` strings instead of enum members (default False) |
 | `json_schema_extra` | OpenAPI/Swagger examples |
 
@@ -542,6 +535,7 @@ class TaskRequest(BaseModel):
 
 ## See Also
 
-- `/docs/patterns/three_tier_type_system.md` - Full type system (Pydantic is Tier 1)
+- `/docs/patterns/API_VALIDATION_PATTERNS.md` - The request models, `parse_body` and the 400 rule
+- `/docs/architecture/MODEL_ARCHITECTURE.md` - The frozen models a request becomes
 - `/core/models/validation_rules.py` - Shared validators source
 - `/core/models/request_base.py` - Base classes source

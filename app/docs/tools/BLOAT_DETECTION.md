@@ -1,6 +1,6 @@
 ---
 title: Bloat Detection
-updated: 2026-08-30
+updated: 2026-12-20
 status: current
 category: tools
 tags: [dead-code, events, services, vulture, ast, maintenance]
@@ -42,7 +42,7 @@ is the one field-shaped tier, and it is auditable where a general field
 registry is not — its subject is a *key of a known dict literal*, and the
 hollow set it annotates is derived at run time rather than copied.
 Field-liveness detection itself is out of reach under the design rules below —
-fields are consumed through `**kwargs`, DTO conversion, Neo4j property dicts,
+fields are consumed through `**kwargs`, the mapper's reads and writes by annotation, Neo4j property dicts,
 and frontmatter mapping, which is cross-file dataflow.
 
 ```bash

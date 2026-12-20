@@ -473,13 +473,10 @@ await self.backend.update(uid, {
 # READ: from_neo4j_node() auto-deserializes using type hints
 entity = from_neo4j_node(record["n"], Task)  # JSON strings → dicts/lists based on type hints
 
-# READ through a DTO ({Domain}DTO.from_dict): a field named in
-# dto_from_dict's dict_fields is decoded by ensure_dict_field (JSON object → dict;
-# text that is not one raises), and one named in list_fields by ensure_list_field
-# (JSON list → list; a node holds a list of records as one JSON string).
-# tests/unit/models/test_dto_driver_temporals.py holds every DTO's dict fields to
-# the stored JSON; tests/unit/models/test_nested_values_round_trip.py holds every
-# record field equal after stored properties → from_dict → from_dto.
+# A node holds a list of records as one JSON string; the mapper decodes it by the
+# field's annotation, and a stored value the field cannot read fails the read.
+# tests/unit/models/test_nested_values_round_trip.py holds every record field equal
+# after to_neo4j_node → from_neo4j_node.
 ```
 
 **Custom Cypher Path** (services that bypass UniversalNeo4jBackend):
@@ -558,13 +555,13 @@ ADR-040). Access is relationship-gated in the query and role-gated at the route.
 
 ## Pattern 10: Temporal Property Coercion (string-stored dates vs `date()`/`datetime()`)
 
-**Problem:** SKUEL stores temporal fields as **ISO strings** (DTOs serialize `datetime`/`date` via `.isoformat()`). Neo4j evaluates `string >= date(...)` / `string >= datetime(...)` as **`null`** — not an error, so the predicate silently fails and the row is dropped (or a `CASE` falls through). Whole features quietly return nothing.
+**Problem:** SKUEL stores temporal fields as **ISO strings** (the mapper serializes `datetime`/`date` via `.isoformat()`). Neo4j evaluates `string >= date(...)` / `string >= datetime(...)` as **`null`** — not an error, so the predicate silently fails and the row is dropped (or a `CASE` falls through). Whole features quietly return nothing.
 
 **The discriminator — the WRITER decides the stored type:**
 
 | Write path | Stored type | A direct `field OP date()/datetime()` is… |
 |---|---|---|
-| DTO `.isoformat()` (domain entities: `due_date`, `event_date`, `created_at`, `next_due_at`, `last_completed`, …) | **STRING** | **broken** (string vs temporal → null) |
+| The mapper's `.isoformat()` (domain entities: `due_date`, `event_date`, `created_at`, `next_due_at`, `last_completed`, …) | **STRING** | **broken** (string vs temporal → null) |
 | Cypher `SET n.x = datetime()` / `datetime($param)` (sessions, tokens, insight `created_at` / `expires_at`, `updated_at`, `achieved_at`, `mastered_at`) | **native ZONED DATETIME** | fine |
 
 Before "fixing" a comparison, **grep the write path**: `.isoformat()` → string (coerce); `= datetime(` / `datetime($` → native (leave). Some columns are **mixed** (e.g. `created_at`: mostly strings + a few native datetimes from legacy writes) — coercion handles both.
@@ -662,7 +659,7 @@ the same instant differing only in storage type and asserts the bounded `find_by
 14. **Whitelist `entity_type` at the service boundary** — a service that accepts an `entity_type: EntityType | None` override is a cross-domain bleed waiting to happen: the backend label is `:Entity`, so passing `EntityType.TASK` to a user-entry query silently scopes to Tasks and returns them as entries. Resolve against a `frozenset[EntityType]` of allowed types and refuse a mismatch (`SearchRouter._SEARCHABLE_DOMAINS` + `supports_search()` is the live shape of that check).
 15. **Reject `start_date > end_date` upfront** — an inverted date range produces an impossible `created_at__gte=X AND created_at__lt=Y` Cypher predicate that silently returns `[]`. Callers see "no results" and assume the database is empty. Return `Errors.validation(...)` before hitting the backend so the caller bug surfaces immediately.
 16. **Sanitize text-search inputs before CONTAINS** — `toLower(s.processed_content) CONTAINS toLower($query)` with `query=""` is caught by `if not query:`, but `"   "` and `"a"` sail through and scan every row. Strip and require `len(query.strip()) >= 2` before building the Cypher. Short-circuit to `Result.ok([])` when below threshold.
-17. **Match ISO-string date bounds to the storage invariant** — the mapper writes `created_at` (and every DTO datetime) as `datetime.now().isoformat()` with no offset. The process clock is pinned to UTC (ADR-089, `pin_process_clock_to_utc()`), so those digits are a UTC wall-clock instant, stored offset-less; making the writers zone-aware (default factories, the mapper's `+00:00`) is the UTC arc's open row 7 (`docs/roadmap/utc-instants-arc.md`), so a column today holds offset-less strings beside the `+00:00` and `…Z` strings hand-Cypher writers already produce. String-vs-string comparison sorts `"2026-04-05T00:00:00"` differently from `"2026-04-05T00:00:00+00:00"`, so a bound built as a string must match the shape of the field it is compared to — and the safe move is #18: coerce both sides with `datetime()` and compare instants.
+17. **Match ISO-string date bounds to the storage invariant** — the mapper writes `created_at` (and every model datetime) as `datetime.now().isoformat()` with no offset. The process clock is pinned to UTC (ADR-089, `pin_process_clock_to_utc()`), so those digits are a UTC wall-clock instant, stored offset-less; making the writers zone-aware (default factories, the mapper's `+00:00`) is the UTC arc's open row 7 (`docs/roadmap/utc-instants-arc.md`), so a column today holds offset-less strings beside the `+00:00` and `…Z` strings hand-Cypher writers already produce. String-vs-string comparison sorts `"2026-04-05T00:00:00"` differently from `"2026-04-05T00:00:00+00:00"`, so a bound built as a string must match the shape of the field it is compared to — and the safe move is #18: coerce both sides with `datetime()` and compare instants.
 18. **Coerce string-stored temporals before comparing to `date()`/`datetime()`** — the flip side of #17: when a query compares a stored temporal against a Cypher temporal value (not another string), `string OP date()/datetime()` evaluates to `null` and the row is silently dropped. Wrap the stored field: `datetime(n.created_at) >= datetime($w)`. `datetime()` is universally safe (parses both string shapes, no-op on natives); `date()` ERRORS on a datetime string, so use `date(datetime(field))` for a datetime field compared to a date. The WRITER decides the type — DTO `.isoformat()` → string (coerce); Cypher `= datetime()` → native (leave). **See Pattern 10.**
 18b. **`find_by(field__gte=<datetime>)` is a Cypher range predicate, not a Python filter** — the bound is stringified by `convert_value_for_neo4j`. On an instant field the builder compares instants on both sides (`comparable_property`, the type rule); on a calendar field it compares as stored, so Key Rule #17 applies to a call with no Cypher in sight. For a window of whole days in the user's zone, use `find_by_date_range` (coerced both sides, totally ordered, pageable by `offset`). **See Pattern 10b.**
 

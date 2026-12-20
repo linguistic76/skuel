@@ -159,9 +159,7 @@ types (2+10+11+2) so they check themselves; `EntityType.<T>.content_origin()` is
 
 **Core Principle:** "Pydantic at the edges, pure Python at the core; a type error from MyPy reveals a real design problem"
 
-**Three tiers:** Pydantic (external validation) → DTOs (data movement) → frozen dataclasses (core domain).
-
-**The DTO tier is being retired (ADR-092, accepted 2026-12-15, supersedes ADR-035):** Pydantic at the edge, a frozen model at the core, the Neo4j mapper the one reader; `core/` never receives a node's property map. Add no new DTO and no new conversion through one (`InvoiceDTO` is the one that stays). The code changes in stages, so the rest of this section describes what is still there. **See:** `/docs/decisions/ADR-092-one-model-one-reader.md`, `/docs/roadmap/dto-tier-retirement.md` (the stage ledger).
+**One model, one reader (ADR-092, supersedes ADR-035):** Pydantic validates a request at the edge; a frozen dataclass is a stored thing's one model (`User`, `Group` and `Askesis` too, outside `Entity`); the Neo4j mapper (`adapters/persistence/neo4j/neo4j_mapper.py`) is the one reader and writer between a model and a node, so `core/` never receives a node's property map. A create builds the model from the request; an update is its `*UpdateIntent` (ADR-066). Add no DTO: `InvoiceDTO` is the one left (D7).
 
 **Domain-First Model Hierarchy:**
 ```
@@ -171,9 +169,7 @@ Entity (19 fields: uid, entity_type, title, description, status, tags, ...)
 +-- Curriculum(Entity) +24 fields → PathStep, LearningPath, Exercise
 +-- Resource(Entity) +7 fields (Curated content)
 ```
-DTOs mirror the hierarchy: `EntityDTO → UserOwnedDTO, KuDTO, CurriculumDTO → PathStepDTO, ResourceDTO` (subclasses use `@dataclass(eq=False)` to inherit UID-based equality from `EntityDTO`).
-
-**Model invariants (`tests/unit/models/test_model_clarity_invariants.py`):** All 28 `Entity` classes declare `@dataclass(frozen=True, kw_only=True)`. Each of the 25 concrete leaves declares `entity_type=EntityType.<TYPE>` once in its class header (`Entity.__init_subclass__` derives the default field, populates `ENTITY_TYPE_CLASS_MAP`, and drives `EntityType` ownership). Each leaf DTO declares the same way (`class TaskDTO(UserOwnedDTO, entity_type=EntityType.TASK)`; `EntityDTO.__init_subclass__` derives its default, the base and intermediate DTOs have none) — one rule for both tiers, `core/models/entity_type_declaration.py`. A leaf refuses any other type at construction in both tiers (`ValueError` from `Entity.__post_init__` and `EntityDTO.__post_init__`; `from_dict` and the `create_*` factories included), and nothing assigns `entity_type` afterwards (`tests/unit/models/test_entity_type_integrity.py`). `Entity.visibility` defaults to `Visibility.PUBLIC` and `UserOwnedEntity.visibility` overrides it to `Visibility.PRIVATE`. Non-stored model fields declare `FieldStorage` metadata (`core/models/field_storage.py`), enforced per class by `Neo4jGenericMapper`.
+**Model invariants (`tests/unit/models/test_model_clarity_invariants.py`):** All 28 `Entity` classes declare `@dataclass(frozen=True, kw_only=True)`. Each of the 25 concrete leaves declares `entity_type=EntityType.<TYPE>` once in its class header (`Entity.__init_subclass__` derives the default field, populates `ENTITY_TYPE_CLASS_MAP`, and drives `EntityType` ownership — `core/models/entity_type_declaration.py`). A leaf refuses any other type at construction (`ValueError` from `Entity.__post_init__`), and nothing assigns `entity_type` afterwards (`tests/unit/models/test_entity_type_integrity.py`). `Entity.visibility` defaults to `Visibility.PUBLIC` and `UserOwnedEntity.visibility` overrides it to `Visibility.PRIVATE`. Non-stored model fields declare `FieldStorage` metadata (`core/models/field_storage.py`), enforced per class by `Neo4jGenericMapper`.
 
 **Key enums:** `EntityType` (25 values), `EntityStatus` (14 values) — `entity_enums.py`. **Neo4j Multi-Label:** `:Entity` (universal) + domain label (`:Task`, `:Goal`, etc.). Backend uses `base_label=NeoLabel.ENTITY`.
 
@@ -187,7 +183,7 @@ DTOs mirror the hierarchy: `EntityDTO → UserOwnedDTO, KuDTO, CurriculumDTO →
 
 **`Any` policy:** A = eliminate, B = use specific type (e.g. `Neo4jProperties`), C = permanent boundary (`# boundary:` comment). The rule: "`Any` must mean *genuinely heterogeneous*."
 
-**See:** `docs/architecture/TYPE_SAFETY_DESIGN_PHILOSOPHY.md`, `docs/patterns/TYPE_SAFETY_OVERVIEW.md`, `docs/patterns/ANY_USAGE_POLICY.md`, `/docs/patterns/three_tier_type_system.md`, `/docs/patterns/MYPY_TYPE_SAFETY_PATTERNS.md`
+**See:** `docs/architecture/TYPE_SAFETY_DESIGN_PHILOSOPHY.md`, `docs/patterns/TYPE_SAFETY_OVERVIEW.md`, `docs/patterns/ANY_USAGE_POLICY.md`, `/docs/architecture/MODEL_ARCHITECTURE.md`, `/docs/decisions/ADR-092-one-model-one-reader.md`, `/docs/roadmap/done/dto-tier-retirement.md` (the arc's record), `/docs/patterns/MYPY_TYPE_SAFETY_PATTERNS.md`
 
 ### Dynamic Enum Pattern
 
@@ -236,7 +232,7 @@ Generic backend `UniversalNeo4jBackend[T]` (T constrained by `DomainModelProtoco
 
 ### BaseService Architecture
 
-**6 Mixins:** ConversionHelpers, CRUD, Search, Relationships, TimeQuery, Context.
+**5 Mixins:** CRUD, Search, Relationships, TimeQuery, Context.
 
 **6 Activity Domains:** Tasks, Goals, Habits, Events, Choices, Principles. All use facade pattern with explicit `async def` delegation methods. Factory: `create_common_sub_services()` (builds the common slots — `intelligence` only where the domain's config names a class — and passes through `knowledge_intelligence`, which every facade's constructor requires). Active sub-services: `.core`, `.search`, `.ai` (optional, FULL tier). **Shared:** `ActivityKnowledgeIntelligenceService` (`core/services/knowledge/`) — 4 delegation methods via `KnowledgeIntelligenceDelegationMixin`, inherited by all 6 facades (staged: no caller yet, `PLANNED_METHODS`).
 
@@ -353,7 +349,7 @@ Every status-bearing write in `core/services/` goes through `backend.update_with
 
 **Ownership scoping:** every strategy (text/tags/graph/faceted) is scoped by the domain's `SearchVisibility` declaration on DomainConfig — `OWNER_ONLY` (Activities, UserEntry), `OWNER_OR_ADDRESSEE` (RevisedExercise — the teacher who owns it or the student its `student_uid` names, ADR-085 §2), `PUBLIC` (PS/LP/KU/Exercise — curriculum, a draft unlisted by the publication gate). One Cypher composition point: `build_search_visibility_clause()`. **See:** SEARCH_ARCHITECTURE § Ownership Scoping.
 
-**DomainConfig** is THE single source of truth for BaseService configuration: `dto_class`, `model_class`, `search_fields`, `search_order_by`, `category_field`, `temporal_exclude_statuses`, `user_ownership_relationship`, `search_visibility`, `graph_enrichment_patterns`, etc.
+**DomainConfig** is THE single source of truth for BaseService configuration: `model_class`, `search_fields`, `search_order_by`, `category_field`, `temporal_exclude_statuses`, `user_ownership_relationship`, `search_visibility`, `graph_enrichment_patterns`, etc.
 
 **Factory functions:** `create_activity_domain_config()`, `create_curriculum_domain_config()`
 

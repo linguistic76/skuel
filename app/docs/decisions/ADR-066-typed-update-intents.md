@@ -1,6 +1,6 @@
 ---
 title: "ADR-066: Typed Update Intents (frozen `*UpdateIntent`, one update path)"
-updated: 2026-11-21
+updated: 2026-12-20
 status: current
 category: decisions
 tags: [adr, decisions, architecture, dto, immutability, typing, hexagonal, activity-domains]
@@ -173,6 +173,6 @@ fed it (`update_from`, `update_from_dict`) is deleted; an update is a `*UpdateIn
 - `docs/roadmap/functional-direction.md` — doctrine owner; "update intents" extension
 - `docs/roadmap/done/update-intents.md` — phased migration
 - ADR-087 — Status-Guarded Conditional Writes (no read-then-write-whole)
-- `docs/patterns/three_tier_type_system.md` — Pydantic-edge / frozen-core boundary
+- `docs/architecture/MODEL_ARCHITECTURE.md` — Pydantic-edge / frozen-core boundary (ADR-092)
 - Reference implementation (after Phase 1): `core/models/task/task_update_intent.py`,
   `core/services/tasks/tasks_core_service.py`

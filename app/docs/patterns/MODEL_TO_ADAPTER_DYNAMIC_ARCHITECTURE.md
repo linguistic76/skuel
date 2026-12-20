@@ -653,7 +653,7 @@ A stored value its field's type cannot read — `status: 'bogus'`, an unparseabl
 a value of another kind in a plain field (`duration_minutes: '45'`, a number in a `str`
 field, a float in an `int` one, a number among a `tuple[str]`'s items) —
 raises `UnreadableStoredValueError` and the read fails; nothing reads it as the raw
-value or a default (`/docs/patterns/three_tier_type_system.md`). So does a field the
+value or a default. So does a field the
 class requires that the node does not hold. The stored-value census (`unreadable_fields`)
 reads each node by the same per-field rule, so it names exactly what a read refuses.
 

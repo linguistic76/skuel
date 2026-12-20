@@ -1,6 +1,6 @@
 ---
 title: "Cross-Domain UID Patterns: Structural Anchors vs Enrichment Links"
-updated: 2026-12-14
+updated: 2026-12-20
 status: current
 category: architecture
 tags: [architecture, uid-patterns, cross-domain, structural-anchor, enrichment-link]
@@ -18,7 +18,7 @@ Every cross-domain UID field on an entity falls into exactly one of three catego
 
 | Category | Storage | Populated | Authority |
 |----------|---------|-----------|-----------|
-| **Structural anchor** | Persisted node property (via DTO) | At creation time | Property IS the source of truth |
+| **Structural anchor** | Persisted node property (written by the mapper) | At creation time | Property IS the source of truth |
 | **Enrichment link** | Never a property — `FieldStorage.PROJECTION` | At read time (batch enrich step) | Graph edge is the source of truth |
 | **Edge carrier** | Never a property — `FieldStorage.EDGE_CARRIER` (`CREATE_INPUT` if create-only) | Set on the entity at CREATE, read back from the edge | Graph edge is the source of truth |
 
@@ -64,7 +64,7 @@ Every row is projected on read. The two `reinforces_habit_uid` rows are dual-rol
 
 **How to identify a non-stored field in the code:** the dataclass field declares its role directly via `core/models/field_storage.py` (`PROJECTION_META` for read-time projections, `CREATE_INPUT_META` for create-only edge inputs, `EDGE_CARRIER_META` for dual create-input + read-projection fields). `Neo4jGenericMapper` reads that metadata on both `to_neo4j_node()` and `to_neo4j_patch()`, keeping non-stored fields off the Neo4j node per class (so `EntryReport.subject_uid` is skipped as a `PROJECTION` while `ActivityReport.subject_uid` stays `STORED`). The graph edge is the single source of truth.
 
-⚠ **Absence from the DTO is NOT what makes a field unpersistable.** The generated CRUD route (`CRUDRouteFactory._register_create_route`) converts the request and persists the **ENTITY**, so `to_neo4j_node` reads the dataclass field directly. Declaring `FieldStorage` metadata on the model field is what enforces the rule across every write path.
+⚠ **The `FieldStorage` metadata is what makes a field unpersistable.** The generated CRUD route (`CRUDRouteFactory._register_create_route`) converts the request and persists the **ENTITY**, so `to_neo4j_node` reads the dataclass field directly. Declaring `FieldStorage` metadata on the model field is what enforces the rule across every write path.
 
 **On Tasks and Events, `reinforces_habit_uid` is derived on READ but is the edge's INPUT on CREATE.** It rides on the entity because the entity door has no request — a link the entity cannot carry is a link that door can never write — and `TasksCoreService._write_link_edges` / `EventsCoreService._write_link_edges` turn it into the REINFORCES_HABIT edge for both doors. The goal link of both follows the same shape with a split spelling: the read projection is the singular `contributes_to_goal_uid` (one goal, picked by `pick_goal`), and the create input is the plural `contributes_to_goal_uids` — one CONTRIBUTES_TO_GOAL edge per goal, since a task may contribute to several goals and a habit-scheduled event contributes to every goal its habit supports. Links the entity genuinely cannot carry (`milestone_celebration_for_goal` → CELEBRATES_GOAL) stay request-door-only, written by the same guarded batch when the request is present.
 
@@ -143,7 +143,7 @@ Pattern: **graph edge to the containing entity + property for the sub-entity sel
 
 Before adding a field, decide:
 
-1. **Is this the entity's permanent identity or origin?** → structural anchor: add to model + DTO + write at creation (`FieldStorage.STORED`, the default).
+1. **Is this the entity's permanent identity or origin?** → structural anchor: add to the model + write at creation (`FieldStorage.STORED`, the default).
 2. **Is this a scoring signal read off a graph edge that already exists?** → enrichment projection: declare `field(default=None, metadata=PROJECTION_META)` on the model (`core/models/field_storage.py`), populate in the scoring enrich step.
 3. **Does a create REQUEST supply it, and does the graph own it?** → edge carrier (`EDGE_CARRIER_META` if also projected on read, `CREATE_INPUT_META` if create-only): declare its `FieldStorage` metadata on the model, set it on the entity in both `from_request` and the `ConversionServiceV2` converter, and write the edge on the domain's shared `create()` primitive so both doors do it once. Every request-supplied endpoint must pass `keep_permitted_link_edges` (exists / owner / kind) before it becomes an edge.
 4. **Is this a many-to-many relationship with metadata?** → pure graph edge, no UID field at all. A list-typed request field can only take this shape: it reaches no model field, so the generated route cannot carry it and the request door owns it alone.

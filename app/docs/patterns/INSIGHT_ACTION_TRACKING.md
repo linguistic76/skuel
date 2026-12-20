@@ -1,6 +1,6 @@
 ---
 title: Insight Action Tracking Pattern
-updated: '2026-10-25'
+updated: '2026-12-20'
 category: patterns
 related_skills:
 - chartjs
@@ -165,18 +165,19 @@ async def dismiss_insight(request: Request, uid: str) -> Result[dict[str, str]]:
 
 ### 4. History Query
 
-Retrieve past actions with filtering:
+Retrieve past actions with filtering. `InsightStore.get_insight_history` (`history_type` "all",
+"dismissed" or "actioned"; `limit` 50 by default) asks the backend, which runs the query and builds
+each insight:
 
 ```python
+# adapters/persistence/neo4j/insight_backend.py
 async def get_insight_history(
     self,
-    user_uid: UserUID,
-    history_type: str = "all",  # "all", "dismissed", "actioned"
-    limit: int = 50,
+    user_uid: str,
+    history_type: str,
+    limit: int,
 ) -> Result[list[PersistedInsight]]:
-    """Get dismissed or actioned insights."""
-
-    # Build WHERE clause based on filter
+    """Get dismissed or actioned insights for history page."""
     if history_type == "dismissed":
         where_clause = "AND i.dismissed = true"
     elif history_type == "actioned":
@@ -188,17 +189,15 @@ async def get_insight_history(
     MATCH (i:Insight {{user_uid: $user_uid}})
     WHERE true {where_clause}
     RETURN i
-    ORDER BY coalesce(i.dismissed_at, i.actioned_at) DESC
+    ORDER BY datetime(coalesce(i.dismissed_at, i.actioned_at)) DESC
     LIMIT $limit
     """
 
-    result = await self.driver.execute_query(
-        query,
-        {"user_uid": user_uid, "limit": limit}
+    # _insights reads each row's node with _insight: the JSON-string fields decoded,
+    # then PersistedInsight.from_dict
+    return _insights(
+        await self._executor.execute_query(query, {"user_uid": user_uid, "limit": limit})
     )
-
-    insights = [PersistedInsight.from_dict(dict(r["i"])) for r in result.records]
-    return Result.ok(insights)
 ```
 
 **Key patterns**:

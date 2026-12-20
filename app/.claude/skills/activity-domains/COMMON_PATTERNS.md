@@ -14,7 +14,6 @@ checks identity):
 ```python
 # core/services/tasks/tasks_domain_config.py
 TASKS_DOMAIN_CONFIG = create_activity_domain_config(
-    dto_class=TaskDTO,
     model_class=Task,
     date_field="due_date",
     completed_statuses=(EntityStatus.COMPLETED.value, EntityStatus.CANCELLED.value),
@@ -28,7 +27,6 @@ class TasksCoreService(BaseService[TasksOperations, Task, TaskUpdateIntent]):
 **`create_activity_domain_config` parameters:**
 | Parameter | Purpose | Default |
 |-----------|---------|---------|
-| `dto_class` | DTO for serialization | Required |
 | `model_class` | Domain model class | Required |
 | `date_field` | Date field for time queries | `"created_at"` |
 | `completed_statuses` | Terminal statuses | `()` |
@@ -219,7 +217,7 @@ class TasksBackend(_HierarchyMixin, UniversalNeo4jBackend[Task]):
 
 # 2. Core service (tasks_core_service.py) — inherits the typed hierarchy READS from
 #    HierarchyReadMixin (generic get_subentities / get_parent_entity / get_entity_hierarchy,
-#    converting via the DomainConfig dto/model). Only domain-specific WRITES stay per-domain.
+#    returning the models the backend's hierarchy reads build). Only domain-specific WRITES stay per-domain.
 class TasksCoreService(
     HierarchyReadMixin["TasksOperations", Task],
     BaseService["TasksOperations", Task, TaskUpdateIntent],

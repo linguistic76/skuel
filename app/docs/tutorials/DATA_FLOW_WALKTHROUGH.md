@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-20
 ---
 
 # Data Flow Walkthrough: One Task, Created and Read Back
@@ -164,19 +164,19 @@ that is not.
 | 7 | `result_to_response` | `/adapters/inbound/boundary.py` | 200 |
 | 8 | `jsonable_content` | `/adapters/inbound/boundary.py` | `Task` to JSON types, without the embedding fields |
 
-## Where DTOs live
+## One model on both paths
 
-`TaskDTO` is on neither path. A request becomes a frozen `Task` directly and the mapper turns that
-into a node, which is the intended design. No module under `core/services/` names `TaskDTO`, and
-ADR-092 retires it with the tier. The generators build models too:
+Both paths hold one model. A request becomes a frozen `Task` directly, the mapper turns it into a
+node, and a read turns the node back into a `Task` ([ADR-092](../decisions/ADR-092-one-model-one-reader.md)).
+Neither path reaches a function or class whose name names a DTO. The generators build models too:
 `GoalTaskGenerator.generate_tasks_for_goal` builds each task it suggests as a `Task` and answers
-the tasks the create door returned. No service rewrites an entity through a DTO. A field whose new
-value comes from its current one is planned from the node under its lock and written alone
+the tasks the create door returned. No service rewrites an entity whole. A field whose new value
+comes from its current one is planned from the node under its lock and written alone
 (`rewrite_under_lock`): `PrinciplesService.create_principle_expression` (`_EmbodimentMixin`)
 appends an expression that way.
 
 ## Where to read next
 
-- [Three-Tier Type System](../patterns/three_tier_type_system.md): why the tiers exist
+- [Model Architecture](../architecture/MODEL_ARCHITECTURE.md): the frozen models and the Pydantic edge
 - [Route Factories](../patterns/ROUTE_FACTORIES.md): how `CRUDRouteFactory` builds the handlers
 - [Model to Adapter](../patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md): how the mapper serializes each type

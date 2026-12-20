@@ -1,6 +1,6 @@
 ---
 title: Codebase Health Checks
-updated: 2026-10-16
+updated: 2026-12-20
 status: current
 category: tools
 tags: [health, scripts, dead-code, documentation, maintenance, drift]
@@ -177,7 +177,7 @@ Broken References — 497 dead links:
   docs/INDEX.md  [INDEX.md]
     L  14  [link]      docs/decisions/ADR-029-graphnative-service-removal.md
 
-  docs/patterns/three_tier_type_system.md
+  docs/patterns/protocol_architecture.md
     L 500  [backtick]  /core/services/base_service.py
 ```
 
@@ -376,7 +376,7 @@ Stale Name Scanner
 ============================================================
 Rules: 67 renamed identifiers, 21 deleted identifiers
 
-  docs/patterns/three_tier_type_system.md
+  docs/architecture/ENUM_ARCHITECTURE.md
     L 822  KuType → EntityType
     L 823  KuStatus → EntityStatus
 

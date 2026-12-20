@@ -9,7 +9,7 @@ a PathStep hop that doesn't exist (PS-[:REQUIRES_KNOWLEDGE]->), or compared a
 string-stored ``updated_at`` against a native datetime (null → row dropped).
 
 These tests prove each fragment MATCHES when its canonical pattern is seeded
-with production-shaped data (string ISO timestamps where DTOs write strings),
+with production-shaped data (string ISO timestamps where the mapper writes strings),
 and does NOT match for a different user. A mocked backend cannot catch any of
 this — the failure mode is Cypher evaluating to null against real Neo4j.
 """
@@ -51,7 +51,7 @@ async def _matches(driver, fragment: str, entity_uid: str, user_uid: str) -> boo
 async def seeded_graph(neo4j_driver):
     """Seed one canonical pattern per Smart Filter, torn down after the module.
 
-    Timestamps that DTOs write as ISO strings in production are seeded as
+    Timestamps the mapper writes as ISO strings in production are seeded as
     strings here — that shape is exactly what the coercion fix exists for.
     """
     now_iso = datetime.now(UTC).isoformat()
@@ -99,7 +99,7 @@ async def seeded_graph(neo4j_driver):
             MERGE (u)-[:OWNS]->(bh_habit)
             MERGE (bh_habit)-[:REINFORCES_KNOWLEDGE]->(bh)
 
-            // applied_in_tasks: recent task with STRING updated_at (DTO shape)
+            // applied_in_tasks: recent task with STRING updated_at (the mapper's shape)
             MERGE (at:Entity:Ku {uid: $p + '.at'}) ON CREATE SET at.title = $p + '.at'
             MERGE (at_task:Entity:Task {uid: $p + '.at-task'}) ON CREATE SET at_task.user_uid = u.uid ON CREATE SET at_task.title = $p + '.at-task'
             SET at_task.status = 'completed', at_task.updated_at = $now_iso
@@ -220,7 +220,7 @@ async def test_in_active_path_matches_contains_knowledge_hop(neo4j_driver) -> No
 
 
 async def test_applied_in_tasks_survives_string_updated_at(neo4j_driver) -> None:
-    """Regression: the seeded task's updated_at is an ISO STRING (DTO shape).
+    """Regression: the seeded task's updated_at is an ISO STRING (the mapper's shape).
 
     Without datetime() coercion the comparison is null and this returns no
     rows — exactly the pre-remap bug (56 of 58 dev tasks were strings).

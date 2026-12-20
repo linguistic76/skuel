@@ -101,8 +101,8 @@ def choices_rel(neo4j_driver):
     """Choices UnifiedRelationshipService wired to a real graph_intel — mechanism B.
 
     Uses the REAL ChoicesBackend(entity_class=Choice) the app wires (see
-    services_bootstrap/_backends.py), NOT a DTO-typed UniversalNeo4jBackend — so
-    backend.get() returns a full Choice domain model. This faithfulness is load-bearing
+    services_bootstrap/_backends.py), so backend.get() returns a full Choice domain
+    model. This faithfulness is load-bearing
     for the focal-entity-type assertion below (Codex P2 refutation).
     """
     backends = build_production_backends(neo4j_driver)

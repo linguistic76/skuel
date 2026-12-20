@@ -45,7 +45,7 @@ def _ctx(today_iso: str, *, heading: str = "Today", can_quick_add: bool = True, 
     return base
 
 
-def _task(uid: str, **fields) -> Task:  # type: ignore[no-untyped-def]  # boundary: dto-kwargs
+def _task(uid: str, **fields) -> Task:  # type: ignore[no-untyped-def]  # boundary: model-kwargs
     return Task(uid=uid, user_uid=USER, title=f"Task {uid}", status=EntityStatus.ACTIVE, **fields)
 
 

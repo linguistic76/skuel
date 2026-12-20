@@ -36,12 +36,12 @@
 #               concluded `success`; and its summary comment on the PR (the
 #               first one `coderabbitai[bot]` wrote carrying its "summarize"
 #               marker: it keeps one and edits it) was updated since that run
-#               started and marks this head as covered:
-#               `final_review_risk_coverage:{…"coveredCommitId":"<head>","kind":"reviewed"}`.
-#               Neither alone is a read: a skipped review also ends the check,
-#               a rate-limited one ends it `neutral`, and the comment keeps the
-#               last head it covered. The marker and the link's shape are not
-#               in CodeRabbit's documentation, so both are read strictly: a
+#               started and names this head as the commit it assessed:
+#               `<!-- change_assessment_commit:"<head>" -->`. Neither alone is
+#               a read: a skipped review also ends the check, a rate-limited
+#               one ends it `neutral`, and the comment keeps the last head it
+#               assessed. The marker and the link's shape are not in
+#               CodeRabbit's documentation, so both are read strictly: a
 #               comment or a link in another shape is not a read, never a
 #               guess.
 #   kody        Reviews only when summoned. A check run names no PR, so a Kody
@@ -253,10 +253,8 @@ REPORT=$(jq -r -n \
        | sort_by(.created_at // "") | first) as $summary
     | [$summary | select(. != null)
        | (.updated_at // "") as $updated
-       | .body | match("final_review_risk_coverage:(\\{[^{}]*\\})"; "g").captures[0].string
-       | (try fromjson catch empty)
-       | select(type == "object" and .kind == "reviewed" and (.coveredCommitId | type) == "string")
-       | {covered: .coveredCommitId, updated: $updated}] as $marks
+       | .body | match("<!-- change_assessment_commit:\"([0-9a-f]{40})\" -->"; "g").captures[0].string
+       | {covered: ., updated: $updated}] as $marks
     | if $run == null then
         ["coderabbit", "pending", $wait_from]
       elif $run.status != "completed" then
@@ -267,7 +265,7 @@ REPORT=$(jq -r -n \
       else
         ["coderabbit", "none",
          "check run \($run.conclusion // "unconcluded"); "
-         + (if ($marks | length) == 0 then "no coverage marker on the PR"
+         + (if ($marks | length) == 0 then "no change_assessment_commit marker on the PR"
             elif ([$marks[] | select(.covered == $head)] | length) == 0 then
               "summary comment covers \($marks | last | .covered | short), not \($head | short)"
             elif ([$marks[] | select(.covered == $head and .updated >= ($run.started_at // "~"))] | length) == 0 then

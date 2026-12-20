@@ -1,6 +1,6 @@
 """
-FormSubmission Request Models - API Validation (Tier 1 - External)
-==================================================================
+FormSubmission Request Models - API Validation
+==============================================
 
 Pydantic models for FormSubmission API validation.
 """

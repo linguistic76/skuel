@@ -29,7 +29,7 @@ Pinned:
 - both doors behave identically;
 - Habit gets the stamp-clear and no event;
 - the post-write read the events are built from: what each stored shape answers
-  (``docs/roadmap/dto-tier-retirement.md`` § Stage 8c's census), that a node the
+  (``docs/roadmap/done/dto-tier-retirement.md`` § Stage 8c's census), that a node the
   read refuses loses its own event and the batch's others are published, and that
   the node is read as it stands at read time.
 

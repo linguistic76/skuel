@@ -1,7 +1,7 @@
 ---
 title: Choices Domain
 created: 2025-12-04
-updated: 2026-11-24
+updated: 2026-12-20
 status: current
 category: domains
 tags: [choices, activity-domain, domain]
@@ -23,7 +23,6 @@ Choices represent decisions with outcome tracking. They connect knowledge, princ
 | Component | Location |
 |-----------|----------|
 | Model | `/core/models/choice/choice.py` |
-| DTO | `/core/models/choice/choice_dto.py` |
 | Request Models | `/core/models/choice/choice_request.py` |
 | Relationships | `/core/services/choices/choice_relationships.py` |
 | Core Service | `/core/services/choices/choices_core_service.py` |

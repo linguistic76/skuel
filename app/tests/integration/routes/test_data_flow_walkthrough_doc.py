@@ -280,32 +280,30 @@ async def test_the_read_table_is_the_path_the_read_takes(world: World) -> None:
     assert world.read_calls.not_reached_in_order(_stops("The read path")) == []
 
 
+def _names_a_dto(name: str) -> bool:
+    return "dto" in name.lower()
+
+
 @pytest.mark.parametrize("calls", ["create_calls", "read_calls"])
-async def test_neither_path_touches_a_dto(world: World, calls: str) -> None:
+async def test_neither_path_reaches_a_dto(world: World, calls: str) -> None:
+    assert "Neither path reaches a function or class whose name names a DTO" in _section(
+        "One model on both paths"
+    ).replace("\n", " ")
     recorder: _Calls = getattr(world, calls)
-    reached = {file for file, _ in recorder.seen}
-    assert reached  # a silent profiler would pass the next line
-    assert not reached & {"core/models/task/task_dto.py", "core/models/dto_helpers.py"}
+    assert recorder.seen  # a silent profiler would pass the next line
+    assert [stop for stop in recorder.seen if any(map(_names_a_dto, stop))] == []
 
 
-async def test_the_dtos_the_page_names_live_where_it_says() -> None:
-    section = _section("Where DTOs live").replace("\n", " ")
-    assert "No module under `core/services/` names `TaskDTO`" in section
-    naming = [
-        path.relative_to(_ROOT).as_posix()
-        for path in sorted((_ROOT / "core" / "services").rglob("*.py"))
-        if "TaskDTO" in re.findall(r"\w+", path.read_text())
-    ]
-    assert naming == []
+async def test_the_models_the_page_names_are_built_where_it_says() -> None:
+    section = _section("One model on both paths").replace("\n", " ")
     built = "`GoalTaskGenerator.generate_tasks_for_goal` builds each task it suggests as a `Task`"
     assert built in section
     generator = inspect.getsource(inspect.getmodule(GoalTaskGenerator))
     assert "Task(" in generator
-    assert not {"TaskDTO", "to_dto", "from_dto"} & set(re.findall(r"\w+", generator))
+    assert not [word for word in re.findall(r"\w+", generator) if _names_a_dto(word)]
     assert "`PrinciplesService.create_principle_expression` (`_EmbodimentMixin`)" in section
     source = inspect.getsource(_EmbodimentMixin.create_principle_expression)
     assert "rewrite_principle" in source
-    assert "to_dto" not in source
     assert "to_dict" not in source
 
 

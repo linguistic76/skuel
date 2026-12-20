@@ -51,7 +51,7 @@ class PasswordResetToken:
     """
     Password reset token stored as Neo4j node.
 
-    Immutable token model following three-tier architecture.
+    Immutable token model.
 
     Attributes:
         uid: Unique token identifier

@@ -1,6 +1,6 @@
 """
-Habit Completion Request Models (Tier 1 - External)
-====================================================
+Habit Completion Request Models
+===============================
 
 Pydantic models for external API requests related to habit completions.
 Handles validation and serialization at system boundaries.

@@ -1,6 +1,6 @@
 ---
 title: Protocol LSP Compliance Pattern
-updated: 2026-09-17
+updated: 2026-12-20
 category: patterns
 related_skills:
 - python
@@ -239,7 +239,7 @@ The backend IS working correctly with dicts. The issue was MOC trying to change 
 
 ## Related Patterns
 
-- **Three-Tier Type System** - Pydantic at edges, dicts in backend
+- **One Model, One Reader** ([ADR-092](../decisions/ADR-092-one-model-one-reader.md)) - Pydantic at edges, a frozen model at the core
 - **100% Dynamic Backend** - Dict-based introspection requires dict inputs
 - **Protocol-Based Architecture** - Zero port dependencies via structural typing
 

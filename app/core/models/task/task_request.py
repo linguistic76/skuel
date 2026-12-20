@@ -1,6 +1,6 @@
 """
-Task Request Models (Tier 1 - External)
-========================================
+Task Request Models
+===================
 
 Pydantic models for task API boundaries - validation and serialization.
 

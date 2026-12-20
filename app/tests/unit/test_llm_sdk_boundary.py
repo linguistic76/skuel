@@ -20,7 +20,7 @@ guard does.
 TWO TIERS
 ---------
 1. ``ALLOWED_THIRD_PARTY`` — pure / edge-tier packages ``core/`` may import
-   anywhere: Pydantic at the edges (three-tier type system), YAML + markdown
+   anywhere: Pydantic at the edges (ADR-092), YAML + markdown
    for ingestion/rendering, structlog for logging, bcrypt/cryptography/keyring/
    dotenv for credentials, prometheus_client for metrics. None of these carry a
    transport/client concern that belongs below the boundary.
@@ -71,7 +71,7 @@ _APP_ROOT = _CORE.parent
 # --- Tier 1: pure / edge-tier packages core/ may import anywhere -------------
 ALLOWED_THIRD_PARTY = frozenset(
     {
-        "pydantic",  # validation at the edges (three-tier type system)
+        "pydantic",  # validation at the edges (ADR-092)
         "yaml",  # PyYAML — ingestion / frontmatter parsing
         "markdown",  # markdown rendering
         "structlog",  # structured logging

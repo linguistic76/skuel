@@ -1,6 +1,6 @@
 ---
 title: "ADR-065: Functional Inference Contract (typed `*InferenceResult`, no DTO mutation)"
-updated: 2026-11-08
+updated: 2026-12-20
 status: superseded
 category: decisions
 tags: [adr, decisions, architecture, intelligence, dto, immutability, hexagonal]
@@ -246,7 +246,7 @@ helper.
 - [Activity Domain Inference Migration roadmap](../roadmap/activity-domain-inference-migration.md)
   — per-domain plan to bring Goals/Habits/Events/Choices/Principles to
   parity with the Tasks template.
-- `/docs/patterns/three_tier_type_system.md` § "Intelligence is the
+- `/docs/patterns/three_tier_type_system.md` § "Intelligence is the <!-- historical -->
   exception" — the pattern-level note that points back here.
 - `core/models/task/task_inference_result.py` — the type.
 - `core/services/entity_inference_service.py` — the contract enforced (engine merged in; no separate `advanced_inference_engine.py`).

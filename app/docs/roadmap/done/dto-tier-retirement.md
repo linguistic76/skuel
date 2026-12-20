@@ -1,16 +1,19 @@
 ---
 title: "DTO Tier Retirement — Plan & Ledger"
 updated: 2026-12-20
-status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models), 4 (the rich context holds models) and 5 (builders build models) done, and the scalar-kind check after stage 4; stage 6 split in two, 6a (production stops naming the tier) in #1843 and 6b (delete the tier) in #1845; stage 7 (the non-entity DTOs) in #1847; stage 8 split in five, 8a (the census and the simple row reads) in #1848, 8b (the other reads but the post-write read, the search hub and the forms) in #1849, 8c (the vault door's post-write read) in #1850, 8d (the forms reads) in #1873, and 8e (the search hub) in #1874; one fresh context per stage"
+status: "done"
 registered: 2026-12-15
 ruled: 2026-12-15
 ---
 
 # DTO Tier Retirement — Plan & Ledger
 
-**Status:** ACTIVE — ruled by Mike 2026-12-15. Ten stages, one pull request each except stage 6,
-which is two (6a and 6b), and stage 8, which is five (8a, 8b, 8c, 8d and 8e), each in a **fresh context**. The **Status** column of [§ The stages](#the-stages) is the progress ledger.
-**Decision record:** [ADR-092 — One Model, One Reader](../decisions/ADR-092-one-model-one-reader.md),
+**Status:** CLOSED 2026-12-20 — ruled by Mike 2026-12-15. Ten stages, one pull request each except
+stage 6, which is two (6a and 6b), and stage 8, which is five (8a, 8b, 8c, 8d and 8e), each in a
+**fresh context**. The **Status** column of [§ The stages](#the-stages) names each stage's pull
+request. Nothing here is open: `InvoiceDTO` stays by ruling 6, and the vector leaves the model in
+the Entity-base follow-up ADR-092 names, after this arc.
+**Decision record:** [ADR-092 — One Model, One Reader](../../decisions/ADR-092-one-model-one-reader.md),
 which supersedes ADR-035.
 **Measured on:** `main` at `83c5ed722`, 2026-12-15. Every number here was measured once. Re-measure
 before relying on one ([§ How to re-run the probes](#how-to-re-run-the-probes)).
@@ -287,7 +290,7 @@ Do not re-litigate.
    ([§ Where a service still receives a node's property map](#where-a-service-still-receives-a-nodes-property-map)).
    They return rows, not a node's properties, so this arc has no claim on them, and the design
    that joins an exercise waiting for a learner to an entry waiting for a report will reshape
-   them ([Assigned Exercises After ADR-091](assigned-exercises-after-adr-091.md)).
+   them ([Assigned Exercises After ADR-091](../assigned-exercises-after-adr-091.md)).
 6. **A DTO with no production caller: first consider whether a production caller should be
    built.** His words: "if they have no production caller, consider if a production caller should
    be built." Considered for each, [below](#ruling-6-the-non-entity-dtos).
@@ -608,7 +611,7 @@ lacks):
   `DTOProtocol`, the conversion round-trip tests.
 - Still true; check each has another home, else move it: the Pydantic request-model rules
   (`API_VALIDATION_PATTERNS.md`), the typed write boundary (ADR-066,
-  [update-intents.md](done/update-intents.md)), frozen dataclass dynamic defaults, `entity_type`
+  [update-intents.md](update-intents.md)), frozen dataclass dynamic defaults, `entity_type`
   declared on the class header, the User exception (which stops being an exception).
 - Size on the day: 53 files cite `three_tier_type_system.md` (25 of them `.py`), 37 code files say
   "three-tier" or "Tier 2", and three skills cite the doc.
@@ -2022,6 +2025,50 @@ recommendations for all three questions" ([§ Rulings](#rulings-mike-2026-12-15)
   holds `metadata` in a read-only view the serializer unwraps one level deeper: nesting of 249
   is sent and stored, 250 fails the answer and is refused. The same refusal closes the core-tier
   `unified` 500 for such a node, which `main` answered too.
+
+### Stage 9's census
+
+Measured on `main` at `b8917fc22` and on this stage's branch, 2026-12-20.
+
+- **Deleted:** `docs/patterns/three_tier_type_system.md`; `docs/patterns/DOMAIN_PATTERNS_CATALOG.md`,
+  which held ADR-035's two patterns and nothing else (no domain is two-tier); and
+  `core/models/notes_architecture.md`, a 17-line three-tier note that nothing cited.
+- **Where what still held went** ([§ For stage 9](#for-stage-9-what-must-find-a-home-before-the-three-tier-doc-is-deleted)):
+  the Pydantic request-model rules to
+  [API_VALIDATION_PATTERNS.md § Where the Request Model Stops](../../patterns/API_VALIDATION_PATTERNS.md#where-the-request-model-stops);
+  the typed write boundary to [query_architecture.md](../../patterns/query_architecture.md), beside
+  ADR-066 and [update-intents.md](update-intents.md), which held it already; the frozen-dataclass
+  defaults, `entity_type` on the class header, and the stored models outside `Entity` (User,
+  Group and Askesis, no longer an exception) to
+  [MODEL_ARCHITECTURE.md](../../architecture/MODEL_ARCHITECTURE.md). 34 files cited the doc on
+  `main`, 4 of them `.py`; 8 do now, each a record (ADR-035, ADR-037, ADR-065, ADR-092, two
+  migration records, update-intents.md and this ledger).
+- **CLAUDE.md** § Type System states ADR-092's rule and names `InvoiceDTO` once; the BaseService
+  line names five mixins; the DomainConfig line names the model class alone.
+- **`scripts/health/stale_names.py`:** DELETED holds 99 more names (6a: 8, 6b: 44, 7: 29, 8b to
+  8e: 18). Nine names the stages listed are not in it, because each matches live code under the
+  scanner's rule (a letter or digit beside a name blocks a match; an underscore does not):
+  `read_as`, `record_fields`, `offset_to_jsonable` (inside `authored_offset_to_jsonable`),
+  `_as_int`, `entity_type_value`, `_domain`, `_score`, `_graph_context` and `_row_facts`.
+  `ALLOWED_OCCURRENCES` holds 578 more entries, each a line a record keeps: 377 in this ledger,
+  73 in twelve ADRs, 45 in four migration records, 55 in one investigation, 17 in other closed
+  records, and 11 record lines in live docs (choices.md § History, the closed vocabulary
+  findings, a struck residual, and the UTC Instants arc's survey and finished PRs).
+- **ADRs:** ADR-023, ADR-024, ADR-025, ADR-026, ADR-031, ADR-037 and ADR-040 each carry one line,
+  on the Status line, pointing at ADR-092; ADR-035's banner states the end state; ADR-041's Key
+  Files table, which keeps today's homes, drops the DTO rows; ADR-066's references point at
+  MODEL_ARCHITECTURE.md; ADR-092 is Implemented. Every other record stays as written, and a link
+  a live ADR keeps to a deleted file carries `<!-- historical -->`.
+- **Tests:** `tests/integration/routes/test_data_flow_walkthrough_doc.py` asserts that both paths
+  reach the stops it records and that no stop names a DTO, where it asserted the absence of two
+  deleted files. Each test docstring that told a fix's history through a deleted DTO states the
+  invariant.
+- **The CodeRabbit marker** (Mike, 2026-12-17): `scripts/review_evidence.sh` reads
+  `change_assessment_commit:"<sha>"`, which CodeRabbit's summary carries on every review from
+  #1831 to #1841; `final_review_risk_coverage`, which the script read, is on 7 of those 11. On
+  #1840, `main`'s script answers "no coverage marker on the PR" and this one "read". On every
+  merged PR from #1842 to #1874 the summary is a skip notice: the repository has fewer than 10
+  stars.
 
 ## How to re-run the probes
 

@@ -1,6 +1,6 @@
 """
-Askesis Request Models (Tier 1 - External)
-===========================================
+Askesis Request Models
+======================
 
 Pydantic models for API validation and external interfaces.
 Handles input validation for the Askesis instance create/update API.
