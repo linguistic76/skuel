@@ -112,6 +112,23 @@ def jsonable_content(content: Any) -> Any:  # boundary: json-serialization (see 
     return to_jsonable_python(_without_embedding_fields(content), fallback=_unwrap_unserializable)
 
 
+def json_response_carries(content: Any) -> bool:  # boundary: json-serialization (see above)
+    """Whether a JSON response can be built from ``content``.
+
+    For a door that stores a client's JSON as text and later sends it back parsed. The
+    text holds more than a response sends: Python's JSON writes ``NaN`` and ``Infinity``,
+    escapes a lone surrogate, and nests deeper than ``to_jsonable_python`` goes. This builds
+    the response the way ``result_to_response`` does and answers whether it could, so the
+    door can refuse the value before it is stored. Depth counts from the response's top:
+    pass the value placed as the read will hold it.
+    """
+    try:
+        JSONResponse(content=jsonable_content(content))
+    except ValueError, RecursionError:
+        return False
+    return True
+
+
 # ============================================================================
 # BOUNDARY CONVERTERS - For Routes/Adapters
 # ============================================================================

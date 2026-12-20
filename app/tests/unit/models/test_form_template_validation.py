@@ -345,34 +345,3 @@ class TestValidateResponseTextConstraints:
         )
         assert ft.validate_response({"bio": ""}) == []
         assert ft.validate_response({}) == []
-
-
-class TestValidateResponseFiniteNumbers:
-    """An answer JSON cannot carry is refused, wherever it sits in the answers."""
-
-    def _template(self) -> FormTemplate:
-        return _make_template(
-            form_schema=[
-                {"name": "q1", "type": "textarea", "label": "Q1"},
-                {"name": "n", "type": "number", "label": "N"},
-            ]
-        )
-
-    def test_nan_and_infinity_are_refused(self):
-        for value in (float("nan"), float("inf"), float("-inf")):
-            errors = self._template().validate_response({"q1": value})
-            assert errors == ["Form data holds a number that is not finite (NaN or Infinity)"]
-
-    def test_a_non_finite_number_inside_a_list_is_refused(self):
-        errors = self._template().validate_response({"q1": ["a", {"deep": float("nan")}]})
-        assert errors == ["Form data holds a number that is not finite (NaN or Infinity)"]
-
-    def test_finite_numbers_pass(self):
-        assert self._template().validate_response({"q1": "text", "n": 1.5}) == []
-        assert self._template().validate_response({"n": "2"}) == []
-        assert self._template().validate_response({"n": 10**400}) == []
-        assert self._template().validate_response({"n": 1e308}) == []
-
-    def test_the_words_typed_as_an_answer_pass(self):
-        for words in ("NaN", "Infinity", "-Infinity", "nan and inf"):
-            assert self._template().validate_response({"q1": words}) == []

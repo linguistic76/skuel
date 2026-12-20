@@ -100,8 +100,6 @@ class FormTemplate(Entity, entity_type=EntityType.FORM_TEMPLATE):
         - Text field pattern (regex) constraints
         - Select field values are in allowed options
         - Number fields contain numeric values and respect min/max
-        - No answer holds a number JSON cannot carry (NaN, Infinity), at any depth:
-          the answers are stored and sent as JSON
 
         Returns list of validation error messages (empty = valid).
         """
@@ -118,11 +116,6 @@ class FormTemplate(Entity, entity_type=EntityType.FORM_TEMPLATE):
             for key in form_data
             if key not in schema_names
         )
-
-        try:
-            json.dumps(form_data, allow_nan=False)
-        except ValueError:
-            errors.append("Form data holds a number that is not finite (NaN or Infinity)")
 
         for spec in self.form_schema:
             name = spec["name"]

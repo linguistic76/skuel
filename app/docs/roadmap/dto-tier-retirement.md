@@ -66,7 +66,7 @@ it in.
 | 8a | **The census and the simple row reads.** Stage 8's census of every backend read that hands `core/` a node's property map ([§ Stage 8's census](#stage-8s-census)). The reads that are simple projections move: `search_by_alias`, `query_foundational_knowledge` and the staged `search_entry_content` build the model in the adapter; `query_relationships_by_type`, `discover_semantic_bridges`, the staged `infer_transitive_relationships`, `list_for_pathstep` and the two designation reads answer a typed row; `find_cross_domain_connections` loses the property map no reader read | 10 backend methods; `LifePathCoreService._parse_datetime_field` | yes, same kind (D8): the foundational read ranks PathSteps only, where a Ku could take a place in its limit; a bridge or an inference whose links hold no confidence is read where the service raised `TypeError`; a designation stamp that is not a moment fails the read. Nothing a page shows changes for a value the writers store | 21 source files, 6 test files; about 900 lines in, 270 out | #1848 |
 | 8b | **The other remaining reads.** What [§ Stage 8's census](#stage-8s-census) leaves, but the post-write read, the search hub and the forms reads: the four insight reads and the two ingestion history reads build their models in the adapter; the staged `find_prerequisite_chain`, which both censuses missed, answers each end as its model; `traverse(include_properties=True)` and the two reads with no caller are deleted ([§ Stage 8b's census](#stage-8bs-census)) | 7 backend reads moved, 3 deleted | yes, same kind (D8): an ingestion history stamp is a `datetime`. Nothing a door stores or a page shows changes | 18 source files, 6 docs, 9 test files; about 670 lines in, 460 out | #1849 |
 | 8c | **The vault door's post-write read.** `read_entity_fields` handed `core/` a property map per uid, which the lenient readers in `status_transitions.py` read. `read_post_write_rows` answers a typed row per entity, of only the fields its completion or reopen event reads, each read by the mapper's rule for that field. Built from a written table of every case `main`'s read answers, measured through the door ([§ Stage 8c's census](#stage-8cs-census)) | 1 read; 5 lenient readers and 2 field maps | yes, by ruling: a node holding a value the read refuses in a field its event reads, or no `user_uid`, loses that one event (logged at ERROR) where `main` published it from a guess; the batch's other events are published. Only another writer stores such a value. A goal status spelled as only the mapper reads it reopens. Nothing the door stores changes, and no event changes for a value the door stores (measured: the 34 answers that differ are each a shape only another writer stores) | 6 source files, 5 test files, 3 docs | #1850 |
-| 8d | **The forms reads.** `FormSubmissionBackend.list_by_user` answers `FormSubmission` models and `get_submissions_for_template` a typed row (the model, and the user who owns it); the teacher's page stops parsing `form_data` by hand. First written as one stage with the search hub and split from it, as its kickoff allowed: the forms reads are ruled and small, the hub reaches about 58 test files. Built from a measured table of every case `main`'s reads answer ([§ Stage 8d's census](#stage-8ds-census)) | 2 reads; 3 doors | yes, by ruling: `GET /api/form-submissions` answers the model's fields (`form_data` an object, no vector, no undeclared property). By D8: a submission holding a value its model refuses fails its list where `main` listed it (no door stores one; the live graph holds none). Two more, made by this stage and fixed in it: the learner's forms page shows a failed read as one, and the submit door refuses an answer JSON cannot carry (`NaN`). No page changes for a submission a door stores | 8 source files, 5 test files, 2 docs | #1873 |
+| 8d | **The forms reads.** `FormSubmissionBackend.list_by_user` answers `FormSubmission` models and `get_submissions_for_template` a typed row (the model, and the user who owns it); the teacher's page stops parsing `form_data` by hand. First written as one stage with the search hub and split from it, as its kickoff allowed: the forms reads are ruled and small, the hub reaches about 58 test files. Built from a measured table of every case `main`'s reads answer ([§ Stage 8d's census](#stage-8ds-census)) | 2 reads; 3 doors | yes, by ruling: `GET /api/form-submissions` answers the model's fields (`form_data` an object, no vector, no undeclared property). By D8: a submission holding a value its model refuses fails its list where `main` listed it (no door stores one; the live graph holds none). Two more, made by this stage and fixed in it: the learner's forms page shows a failed read as one, and the submit door refuses an answer a JSON response cannot carry (`NaN`, a lone surrogate, nesting past the serializer's depth). No page changes for a submission a door stores | 8 source files, 5 test files, 2 docs | #1873 |
 | 8e | **The search hub.** `query_vector_index`, `query_fulltext_index` and `faceted_search_raw`, which reach `SearchResultItem` / `SearchResponse`; not split from each other, since they meet in one type. A second reader's case list for the three reads is written; nothing of it is measured yet | 3 reads | not ruled: whether one refused node costs its kind's search or only its own row is Mike's to say, with the measured rows | not measured | open |
 | 9 | **The record.** Delete `three_tier_type_system.md` after rehoming what is still true; rewrite the Type System section of `CLAUDE.md`; sweep the 53 citing files and the `pydantic` and `python` skills | the doc | none | docs, comments | open |
 
@@ -1683,7 +1683,9 @@ by an admin), for a viewer in America/Vancouver.
   `/my-forms/detail/content`): 26 records, 21 of them new. 96 cases in all; 90 drew a page (the
   five `limit` cases and the `NaN` post read only the JSON). The submissions were made by
   calling the service, and one case by an HTTP post; the PathStep-embedded form's door calls the
-  same service and was read, not run. The probes are not kept; their cases are the rows below.
+  same service and was read, not run. A third probe posted ten answers through the submit door
+  (C5) on `main` and on the stage's first pushed head. The probes are not kept; their cases are
+  the rows below.
 - **What moved.** Both reads build `FormSubmission` in the backend, under
   `safe_backend_operation`. `list_by_user` answers the models (its `# type: ignore[override]`
   went: it now answers what the base declares). `get_submissions_for_template` answers
@@ -1716,7 +1718,7 @@ by an admin), for a viewer in America/Vancouver.
   | C2 | `user_uid` absent or a number | teacher **changed, D8**: the list fails; `main` listed it under its owner's name. The learner's list never matched it | *same* |
   | C3 | `created_at` absent | **changed, open below**: the day of the read, where `main` showed no date | **changed**: the moment of the read, where the key was absent |
   | C4 | `created_at` a bare day, `'2026-03-04'` | **changed, open below**: `2026-03-03` / `03 Mar 2026` (read as midnight UTC, shown in the viewer's zone), where `main` showed the 4th | **changed**: `2026-03-04T00:00:00` |
-  | C5 | a stored answer JSON cannot carry (`{"a": NaN}`) | *same*: `a: nan` | **changed**: 500, where `main` sent the stored text. `GET /api/form-submissions/get` answers 500 for it on `main` too. The door stored one on `main`; it refuses one now (decided below) |
+  | C5 | answers a JSON response cannot carry, which the stored JSON text holds: `{"a": NaN}` (set by Cypher, and posted); a lone surrogate inside a list; arrays nested 252 deep or more (both posted through the door) | *same*: `a: nan`; the posted ones answer 200 | **changed**: 500, where `main` sent the stored text. `GET /api/form-submissions/get` answers 500 for the `NaN` one on `main` too. The door stored each on `main` (201); it refuses each now (decided below) |
 
   Of the 90 cases that drew a page, 36 draw what `main` draws. The 54 that differ are the 48 of
   C1 and C2, C3, C4, and the four of B1 on the learner's page. A submission the service made and
@@ -1738,12 +1740,24 @@ by an admin), for a viewer in America/Vancouver.
     fragment's slot at the error's own status, as the same file's detail fragment does. The
     teacher's page already showed a failed read as a banner ("Failed to load submissions"), at
     status 200; that is as on `main`.
-  - **The submit door refuses an answer that is no finite number (C5).** A JSON client can send a
-    bare `NaN`, and `main`'s door stored it (measured: 201). The JSON list would then answer 500
-    for that learner where `main` answered 200, a regression made here; `validate_response`
-    refuses it, at any depth, as a validation error; a large finite number, and the words
-    typed as an answer, are stored as before. One already stored still answers 500 from the
-    list, as it does from the by-uid route on `main` (measured); the live graph holds none.
+  - **The submit door refuses an answer a response cannot carry (C5).** The answers are stored
+    as JSON text, and Python's JSON text holds what a JSON response cannot send: a bare `NaN`
+    or `Infinity`, a lone surrogate (escaped in the text, not encodable as UTF-8), and arrays
+    nested past the depth the response's serializer goes to. `main`'s door stored each
+    (measured: 201) and its list sent the stored text back (200); a list of models answers 500
+    for that learner, a regression made here (the first is the second reader's find, the other
+    two Codex's, each measured on `main` and on the stage's first pushed head). The JSON door now
+    refuses them as a validation error: `json_response_carries`, beside `jsonable_content` in
+    the JSON boundary, builds the response as `result_to_response` does and answers whether it
+    could; the submit handler asks it of the answers placed where a list of submissions holds
+    them, so the depth it stores up to is the depth the list sends (251 arrays, measured on
+    both sides of it). The check is the boundary's and not the template's `validate_response`:
+    what a response can carry is a fact about the JSON door, and the PathStep-embedded form
+    sends text only. A large finite number, the words
+    typed as an answer, and nesting the serializer reaches are stored as before. Two posts
+    that answered 500 on `main` answer 400 now: a lone surrogate as the whole answer, and
+    arrays 2000 deep. One already stored still answers 500 from the list, as the `NaN` one
+    does from the by-uid route on `main` (measured); the live graph holds none.
 - **Kept as on `main`, though it looks wrong** (each a find in the to-do file): one unreadable
   `created_at` on any form submission fails another template's list (B2, measured for two
   templates; that the statement evaluates the order before it narrows to the template is the
@@ -1752,21 +1766,29 @@ by an admin), for a viewer in America/Vancouver.
   page stops at 50 and does not say so.
 - **The four questions** (VALUES.md) for what was added. `TemplateSubmissionRow` is ruling 3's
   own shape (a typed row holding the model), and replaces a dict the page read by key; no layer.
-  The door-test file is the stage's rows as tests; no census, lint rule or helper was added.
-- **Tests.** `tests/integration/routes/test_forms_lists_answer_models.py`, fifteen cases through
-  the three doors over submissions the service made. Run on `main`, ten are red: the ruled JSON
-  (A1, A2, A9, A10), a refused value in three shapes and a submission storing no sender (C1,
-  C2), the learner's page on a failed read (B1), and the `NaN` door. The five green on `main`
-  pin an unchanged answer (order and limit, what each page shows, the preview, the sender, the
-  empty lists). 32 mutations were each run against the test named for it and each turned it
-  red: either list ordered oldest first, by `updated_at` or by title; the limit ignored; the
-  sender read from the stored uid, or its name dropped; the preview dropped; either page's date
-  in the other's format or taken from `updated_at`; the template uid dropped; either page's
-  link pointed at another uid; either empty state reworded; the learner's failure hidden, its
-  refusal header dropped, its status fixed at 500; a refused row skipped; the finite-number
-  check off, reading the text for the word, or refusing a large number.
-  `tests/unit/models/test_form_template_validation.py` holds the finite-number rule: `NaN` and
-  either infinity refused at any depth, a large number and the words typed as an answer passed.
+  `json_response_carries` is the library's own call (Starlette's `JSONResponse` over
+  `jsonable_content`) asked before a write instead of after a read; what the library does not
+  do is say so before the value is stored. The door-test file is the stage's rows as tests; no
+  census, lint rule or layer was added.
+- **Tests.** `tests/integration/routes/test_forms_lists_answer_models.py`, sixteen cases through
+  the three doors over submissions the service made or the door stored. Run on `main`, eleven
+  are red: the ruled JSON (A1, A2, A9, A10), a refused value in three shapes and a submission
+  storing no sender (C1, C2), the learner's page on a failed read (B1), and the two for answers
+  a response cannot carry (C5). The five green on `main` pin an unchanged answer (order and
+  limit, what each page shows, the preview, the sender, the empty lists). 38 mutations were
+  each run against the test named for it and each turned it red: either list ordered oldest
+  first, by `updated_at` or by title; the limit ignored; the sender read from the stored uid,
+  or its name dropped; the preview dropped; either page's date in the other's format or taken
+  from `updated_at`; the template uid dropped; either page's link pointed at another uid;
+  either empty state reworded; the learner's failure hidden, its refusal header dropped, its
+  status fixed at 500; a refused row skipped; and the door's check switched off, asked of the
+  answers at another depth than the list holds them, refusing the word `NaN` or a long answer,
+  always answering yes, converting without encoding, encoding without converting, or letting
+  a recursion error out.
+  `tests/unit/adapters/test_json_response_carries.py` holds the check itself: `NaN` and
+  either infinity at any depth, a lone surrogate and nesting past the serializer not carried;
+  a large number, the words typed as an answer and other Unicode carried; and at every depth
+  near the limit, the check's answer is the response's.
   Not pinned by a test: B2, the two-owner card, and the C1 shapes other than the three.
 
 #### Stage 8d's open question

@@ -8,8 +8,8 @@ read them:
 - ``GET /api/form-submissions`` answers each submission as ``GET /api/form-submissions/get``
   answers it: the model's fields, ``form_data`` an object, no vector and no property the
   model does not declare;
-- ``/my-forms/content`` and the teacher's ``/teaching/forms/detail`` show the same title,
-  date, sender and answers a stored submission showed before the lists held models;
+- ``/my-forms/content`` and the teacher's ``/teaching/forms/detail`` show a stored
+  submission's title, date, sender and answers;
 - the sender on the teacher's list is the user who owns the submission (the ``OWNS``
   edge), not the uid stored on it;
 - a read that fails is shown as one at each door, and the submit door stores no answer
@@ -43,6 +43,8 @@ from tests.integration._app_boot import NEEDS_THE_APP
 if TYPE_CHECKING:
     from neo4j import AsyncDriver
 
+    from services_bootstrap import Services
+
 pytestmark = [pytest.mark.asyncio(loop_scope="session"), NEEDS_THE_APP]
 
 MARK = "fmlists"
@@ -64,7 +66,7 @@ def _client(app: FastHTMLApp) -> httpx.AsyncClient:
     )
 
 
-async def _run(driver: AsyncDriver, query: str, **params: Any) -> None:
+async def _run(driver: AsyncDriver, query: str, **params: object) -> None:
     async with driver.session() as session:
         await (await session.run(query, **params)).consume()
 
@@ -81,7 +83,7 @@ def _text(html: str) -> str:
 
 class _World:
     def __init__(
-        self, app: FastHTMLApp, services: Any, driver: AsyncDriver, admin: httpx.AsyncClient
+        self, app: FastHTMLApp, services: Services, driver: AsyncDriver, admin: httpx.AsyncClient
     ) -> None:
         self.app = app
         self.services = services
@@ -124,12 +126,14 @@ class _World:
         student: str,
         template: str,
         name: str,
-        answers: dict[str, Any],
+        answers: dict[str, Any],  # boundary: a form's answers are any JSON value
         stamp: str = STAMP,
         updated: str = UPDATED,
     ) -> str:
         """A submission through the service, created at ``stamp`` and updated at ``updated``."""
-        sent = await self.services.form_submissions.submit_form(
+        forms = self.services.form_submissions
+        assert forms is not None
+        sent = await forms.submit_form(
             user_uid=student,
             form_template_uid=template,
             form_data=answers,
@@ -496,32 +500,83 @@ async def test_a_stamp_the_statement_cannot_order_fails_the_lists(world: _World)
     assert "Failed to load submissions" in teacher
 
 
-async def test_an_answer_json_cannot_carry_is_refused_at_the_door(world: _World) -> None:
-    """``NaN`` is no JSON number: a client that sends one is answered 400 and nothing is
-    stored, so no list or by-uid read meets an answer it cannot send back. A large finite
-    number, and the words themselves typed as an answer, are answers like any other."""
-    await world.a_student("nan")
-    template = await world.a_template("nan")
+def _nested(depth: int) -> str:
+    """JSON text of an answer nested ``depth`` arrays deep."""
+    return "[" * depth + '"x"' + "]" * depth
+
+
+async def test_an_answer_a_response_cannot_carry_is_refused_at_the_door(world: _World) -> None:
+    """The answers are stored as JSON text, which holds what a JSON response cannot send:
+    ``NaN``, a lone surrogate, arrays nested past the response's serializer. A client that
+    posts one is answered 400 and nothing is stored, so the list is never left unable to
+    send an answer back. A large finite number, the words themselves typed as an answer,
+    and a deeply nested one the serializer reaches are answers like any other."""
+    await world.a_student("unsendable")
+    template = await world.a_template("unsendable")
 
     async def post(answer: str) -> httpx.Response:
+        body = (
+            f'{{"form_template_uid": "{template}", "title": "{MARK} submission posted", '
+            f'"form_data": {{"answer": {answer}}}}}'
+        )
         return await world.student.post(
             "/api/form-submissions/submit",
-            content=f'{{"form_template_uid": "{template}", "form_data": {{"answer": {answer}}}}}',
+            content=body,
             headers={"Content-Type": "application/json"},
         )
 
-    for answer in ("NaN", "Infinity", "-Infinity", "1e400", '[1, {"deep": NaN}]'):
+    unsendable = (
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "1e400",
+        '[1, {"deep": NaN}]',
+        '["\\ud800"]',
+        '"\\ud800"',
+        _nested(300),
+    )
+    for answer in unsendable:
         refused = await post(answer)
-        assert refused.status_code == 400, (answer, refused.text)
-        assert "not finite" in refused.json()["message"]
+        assert refused.status_code == 400, (answer[:40], refused.text)
+        assert "cannot be sent back as JSON" in refused.json()["message"]
     assert (await world.my_list()).json() == []
 
-    for answer in ("1e308", "12345678901234567890123", '"Infinity"', '"NaN"'):
+    for answer in ("1e308", "12345678901234567890123", '"Infinity"', '"NaN"', _nested(100)):
         stored = await post(answer)
-        assert stored.status_code == 201, (answer, stored.text)
-    assert [item["form_data"]["answer"] for item in (await world.my_list()).json()] == [
+        assert stored.status_code == 201, (answer[:40], stored.text)
+    listed = await world.my_list()
+    assert listed.status_code == 200
+    assert [item["form_data"]["answer"] for item in listed.json()][1:] == [
         "NaN",
         "Infinity",
         12345678901234567890123,
         1e308,
     ]
+
+
+async def test_every_depth_of_answer_the_door_stores_the_list_sends(world: _World) -> None:
+    """Around the serializer's depth limit the door turns from storing to refusing, and the
+    list still answers: no depth is stored that the list cannot send."""
+    await world.a_student("depths")
+    template = await world.a_template("depths")
+
+    answers = []
+    for depth in range(246, 258):
+        body = (
+            f'{{"form_template_uid": "{template}", "title": "{MARK} submission depth", '
+            f'"form_data": {{"answer": {_nested(depth)}}}}}'
+        )
+        posted = await world.student.post(
+            "/api/form-submissions/submit",
+            content=body,
+            headers={"Content-Type": "application/json"},
+        )
+        assert posted.status_code in (201, 400), (depth, posted.text)
+        answers.append(posted.status_code)
+
+    assert answers == sorted(answers), "stored up to one depth, refused past it"
+    assert answers[0] == 201
+    assert answers[-1] == 400
+    listed = await world.my_list()
+    assert listed.status_code == 200, listed.text[:200]
+    assert len(listed.json()) == answers.count(201)
