@@ -91,7 +91,7 @@ Created via `create_common_sub_services()` factory in facade `__init__` (intelli
 | `status` | `EntityStatus` | `draft`, `active`, `completed`, `archived` (the decision stages are read from fields, § Decision Tracking) |
 | `priority` | `Priority` | Low, Medium, High, Critical |
 | `domain` | `Domain` | Personal, Business, Health, Finance, Social |
-| `options` | `list[ChoiceOptionDTO]` | Available options (see below) |
+| `options` | `list[ChoiceOption]` | Available options (see below) |
 | `selected_option_uid` | `str?` | UID of chosen option |
 | `decision_context` | `str?` | The circumstance forcing the decision — authored up front, survives whichever option wins |
 | `decision_rationale` | `str?` | Why this option was chosen — written at decision time by `make_decision` |
@@ -105,7 +105,7 @@ Created via `create_common_sub_services()` factory in facade `__init__` (intelli
 | `actual_outcome` | `str?` | What happened |
 | `lessons_learned` | `list[str]` | Lessons learned, one per item |
 
-### ChoiceOptionDTO Fields
+### ChoiceOption Fields
 
 Each option in `options` list:
 

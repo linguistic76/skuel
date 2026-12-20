@@ -134,7 +134,7 @@ def to_intent(self) -> TaskUpdateIntent:
 
 ---
 
-**See Also**: [SKILL.md](SKILL.md) for the three-tier system and full validator catalog
+**See Also**: [SKILL.md](SKILL.md) for the two kinds of model and the full validator catalog
 **See Also**: [validation-patterns.md](validation-patterns.md) for the complete validator reference
 **See Also**: [request-response-reference.md](request-response-reference.md) for Create/Update/Filter/Response patterns
 **See Also**: `/docs/patterns/API_VALIDATION_PATTERNS.md`, `/docs/decisions/ADR-066-typed-update-intents.md`
