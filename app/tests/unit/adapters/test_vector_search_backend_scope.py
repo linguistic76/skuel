@@ -446,7 +446,7 @@ async def test_a_chunk_label_is_refused_at_every_entity_door_before_any_query() 
     backend = build_production_backends(Mock(), executor)["vector_search_backend"]
     chunk = IndexReadAudience.CHUNK
 
-    results: list[Result[Any]] = [
+    results = (
         await backend.query_vector_index(
             NeoLabel.CONTENT_CHUNK, 5, [0.1], 0.7, audience=chunk, viewer_uid="user_1"
         ),
@@ -456,7 +456,7 @@ async def test_a_chunk_label_is_refused_at_every_entity_door_before_any_query() 
         await backend.get_node_embedding(
             NeoLabel.CONTENT_CHUNK, "chunk.a", audience=chunk, viewer_uid="user_1"
         ),
-    ]
+    )
 
     assert all(r.is_error for r in results)
     assert executor.queries == []

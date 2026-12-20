@@ -2016,7 +2016,9 @@ recommendations for all three questions" ([§ Rulings](#rulings-mike-2026-12-15)
   live graph holds none). Built after the ruling: `prepare_batch_items` reads the stored
   properties as the model and checks each field stored as JSON text (a string the model holds
   as a mapping or a collection, so a value authored as JSON text too, as Codex's first round
-  found) placed as the search hub's answer holds it, with the answers' serializer. Measured with the route's own answer, the model
+  found) placed as the search hub's answer holds it, with the answers' serializer; a value
+  nested past what the model's construction copies (about a thousand levels; Codex's second
+  round) is refused the same way, the file alone, where it had aborted the batch. Measured with the route's own answer, the model
   holds `metadata` in a read-only view the serializer unwraps one level deeper: nesting of 249
   is sent and stored, 250 fails the answer and is refused. The same refusal closes the core-tier
   `unified` 500 for such a node, which `main` answered too.

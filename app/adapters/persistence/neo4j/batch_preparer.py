@@ -16,6 +16,7 @@ CONNECTION DATA FLOW:
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from typing import Any
 
@@ -80,17 +81,51 @@ def _unsendable(
     collection: the mapper's serialization of a dict, or of a collection holding one,
     and a value authored as JSON text, which the read parses the same way. Each is
     checked as the model holds it. A file whose properties do not read as its model is
-    not this check's to refuse.
+    not this check's to refuse, but one whose model no read can build, a value nested past
+    what its construction copies, is refused (``_too_deep_to_read``).
     """
     try:
         model: object = Neo4jGenericMapper.from_node(stored, entity_class)
     except UnreadableStoredValueError:
         return None
+    except RecursionError:
+        too_deep = _too_deep_to_read(authored, stored, entity_class)
+        if too_deep is None:
+            raise
+        return too_deep
     for key, value in stored.items():
         held = getattr(model, key, None)
         if not isinstance(value, str) or not isinstance(held, Mapping | list | tuple | set):
             continue
         reason = _why_no_answer_sends(key, held)
+        if reason is not None:
+            return UnsendableValueError(
+                entity_class, authored.get("uid"), key, authored[key], reason
+            )
+    return None
+
+
+def _too_deep_to_read(
+    authored: dict[str, Any],  # boundary: a prepared vault file's node properties
+    stored: dict[str, Any],  # boundary: the same, serialized by ``to_neo4j_patch``
+    entity_class: type,
+) -> UnsendableValueError | None:
+    """The refusal of a file whose model no read can build, or None when no field is why.
+
+    Its construction ran past the interpreter's recursion limit copying a value nested
+    deeper than any answer's serializer goes, so the field named is the first stored as
+    text whose parsed value no answer sends.
+    """
+    for key, value in stored.items():
+        if not isinstance(value, str):
+            continue
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            continue
+        if not isinstance(parsed, dict | list):
+            continue
+        reason = _why_no_answer_sends(key, parsed)
         if reason is not None:
             return UnsendableValueError(
                 entity_class, authored.get("uid"), key, authored[key], reason
