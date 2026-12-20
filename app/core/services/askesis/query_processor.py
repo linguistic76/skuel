@@ -372,26 +372,32 @@ class QueryProcessor:
             # around it (OPEN PROBLEM 2 of the design doc, closed by
             # construction for this slice).
             answer = aggregation.answer_text()
-        elif guided_system_prompt:
-            answer = await self._generate_guided_answer(
-                question,
-                guided_system_prompt,
-                ps_bundle,
-                conversation_history,
-                model=resolved_model,
-            )
         else:
-            llm_context = self.response_generator.build_llm_context(
-                user_context, ps_bundle=ps_bundle
-            )
-            answer = await self.llm_service.generate_context_aware_answer(
-                query=question,
-                user_context=llm_context,
-                additional_context=relevant_context,
-                intent=intent,
-                conversation_history=conversation_history,
-                model=resolved_model,
-            )
+            if guided_system_prompt:
+                answer_result = await self._generate_guided_answer(
+                    question,
+                    guided_system_prompt,
+                    ps_bundle,
+                    conversation_history,
+                    model=resolved_model,
+                )
+            else:
+                llm_context = self.response_generator.build_llm_context(
+                    user_context, ps_bundle=ps_bundle
+                )
+                answer_result = await self.llm_service.generate_context_aware_answer(
+                    query=question,
+                    user_context=llm_context,
+                    additional_context=relevant_context,
+                    intent=intent,
+                    conversation_history=conversation_history,
+                    model=resolved_model,
+                )
+            # A failed model call is answered as the failure, before any turn is
+            # recorded: the learner reads its message, and no conversation holds it.
+            if answer_result.is_error:
+                return Result.fail(answer_result)
+            answer = answer_result.value
 
         # The learner reads which step could not be opened as part of the answer, so the
         # conversation records it too: a follow-up about it reaches the model with it.
@@ -579,11 +585,11 @@ class QueryProcessor:
         related_goals = context_data.get("related_goals", [])
 
         if guided_system_prompt:
-            response = await self._generate_guided_answer(
+            response_result = await self._generate_guided_answer(
                 query_message, guided_system_prompt, ps_bundle
             )
         else:
-            response = await self._generate_context_aware_response(
+            response_result = await self._generate_context_aware_response(
                 query_message=query_message,
                 current_knowledge=current_knowledge,
                 active_learning=active_learning,
@@ -591,6 +597,9 @@ class QueryProcessor:
                 related_goals=related_goals,
                 intent=intent,
             )
+        if response_result.is_error:
+            return Result.fail(response_result)
+        response = response_result.value
 
         # Step 6: Build result
         suggested_actions = self.response_generator.generate_suggested_actions(
@@ -708,7 +717,7 @@ class QueryProcessor:
         ps_bundle: Any,
         conversation_history: list[dict[str, str]] | None = None,
         model: str | None = None,
-    ) -> str:
+    ) -> Result[str]:
         """
         Generate an LLM answer using the guided (Socratic) pipeline.
 
@@ -717,6 +726,9 @@ class QueryProcessor:
         then the learner's message); without, it is the message alone. The LLM
         is called with the guided system prompt. ``model`` is the
         already-resolved per-conversation choice (None rides the config default).
+
+        A call the provider refused or failed is an integration failure. A call
+        that answered with no text gets the request to rephrase.
         """
         user_prompt = question
         if ps_bundle and ps_bundle.curriculum_context_text:
@@ -736,9 +748,20 @@ class QueryProcessor:
             conversation_history=conversation_history,
             model=model,
         )
-        return llm_response.content or (
-            "I'd like to explore this with you, but I'm having trouble "
-            "formulating my response. Could you rephrase your question?"
+        if llm_response.error:
+            return Result.fail(
+                Errors.integration(
+                    service="LLM",
+                    operation="generate_guided_answer",
+                    message=llm_response.error,
+                )
+            )
+        return Result.ok(
+            llm_response.content
+            or (
+                "I'd like to explore this with you, but I'm having trouble "
+                "formulating my response. Could you rephrase your question?"
+            )
         )
 
     def _build_answer_response(
@@ -794,7 +817,7 @@ class QueryProcessor:
         active_tasks: list[Any],
         related_goals: list[Any],
         intent: QueryIntent,
-    ) -> str:
+    ) -> Result[str]:
         """
         Generate AI response using complete context.
 
@@ -807,7 +830,8 @@ class QueryProcessor:
             intent: Query intent
 
         Returns:
-            Generated response string
+            The generated response, or the integration failure of a refused or
+            failed model call (``LLMService.generate_context_aware_answer``)
         """
 
         def extract_title(item: Any) -> str:

@@ -1,0 +1,338 @@
+---
+title: "Groundwork Before the Entity Base — Ledger"
+updated: 2026-12-20
+status: "active — ruled 2026-12-20; six rows; rows 1 and 2 measured, row 2 built; one fresh context per row, orchestrator mode"
+registered: 2026-12-20
+ruled: 2026-12-20
+---
+
+# Groundwork Before the Entity Base — Ledger
+
+**Status:** ACTIVE. Mike ruled on 2026-12-20. One fresh context per row, in orchestrator mode
+([Working Through an Arc](../development/ARC_WORKFLOW.md)). The **Status** column of
+[§ The rows](#the-rows) is the progress ledger.
+**Measured on:** `main` at `c416eb957`, 2026-12-20. Every figure below is dated and is a
+hypothesis: re-measure it before relying on it.
+
+## Why this arc exists
+
+The DTO tier's retirement ([its ledger](done/dto-tier-retirement.md),
+[ADR-092](../decisions/ADR-092-one-model-one-reader.md)) saw problems it did not build, so that it
+could finish what was agreed. The next piece of the simplification review of 2026-12-15 is the
+`Entity` base: a Task still carries fields and defaults that came from the Ku
+(`core/models/entity.py`). Before that work starts, Mike asked which of the unbuilt finds should
+come first. Six do, for one of two reasons:
+
+- **The Entity-base work would make it worse or would edit the same code.** Taking a field off a
+  type makes the vault door refuse more files, and a refused file that was also renamed deletes its
+  entity today (rows 1 and 6). The model's construction check is where a stored `entity_type` of
+  another kind is refused, with no field named (row 4). The Entity-base work rewords many docs and
+  renames `NonKuDomain` in 46 doc places, and the stale-names allowlist is anchored by line number
+  (row 3).
+- **Someone may be harmed today, and an arc of several weeks should not stand in front of the
+  question** (rows 1 and 2).
+
+Row 5 is a fix Mike ruled on 2026-12-17 that was not built.
+
+## The rulings (Mike, 2026-12-20)
+
+1. "I want you to complete all that work you have identified": the six rows below.
+2. Orchestrator mode: one orchestrator session opens a fresh context for each row and holds every
+   merge.
+3. A find a row does not build is sorted by the findings order of
+   [Working Through an Arc § Findings](../development/ARC_WORKFLOW.md#findings-what-to-fix-what-to-file)
+   and filed in the arc's one to-do file. The orchestrator uses its judgement on what a row
+   resolves.
+
+Earlier rulings the rows rest on:
+
+- A designation with no saved vision reports no capture time: keep `None` (Mike, 2026-12-17; row 5).
+- A value its model refuses fails the read ([ADR-092](../decisions/ADR-092-one-model-one-reader.md)
+  D8.1; row 4).
+- Staged work is kept by default and retired only on evidence.
+
+## The rows
+
+| # | Row | What it does | Status |
+|---|---|---|---|
+| 1 | Measure: a vault file renamed and edited between two syncs | A table, measured through the sync in a test graph: does the entity keep its uid and its links. No build. Its table is the evidence for row 6. | **done 2026-12-20, no PR** (measured; [§ Row 1](#row-1-a-vault-file-renamed-and-edited-between-two-syncs)) |
+| 2 | Measure: what each Claude-routed door answers when the provider refuses the call | A census of the doors, and what each answers and stores on a refused call. A fix in the same PR where a door a learner reaches records a failed call as a finished result. | **done** (#PRNUM; [§ Row 2](#row-2-what-each-claude-routed-door-answers-when-the-provider-refuses)) |
+| 3 | The stale-names allowlist is anchored by the line's text | `ALLOWED_OCCURRENCES` stops keying on a line number. The scanner's verdict on `main` is unchanged. | not started |
+| 4 | The mapper refuses a stored `entity_type` that names another kind | The read answers the mapper's own refusal, naming the field, where the model's construction raised a bare `ValueError`. | not started |
+| 5 | A designation with no saved vision reads `None` | Two lines leave `LifePathDesignation.__post_init__`; a test holds a stampless row at `None`. | not started |
+| 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | waits on row 1 and on Mike's ruling |
+
+The first row that opens a PR carries this ledger into `docs/roadmap/`. A measurement row's
+result is written here by the next PR.
+
+**Closed before the first row, by reading (2026-12-20).** The DTO arc asked whether
+`EventsService.create_event_with_context` loses a typed description and priority, and whether
+`create_recurring_instances` copies neither. Neither method has a caller under `adapters/` or
+`ui/` (`git grep` of both names: `core/` only, and `core/events/knowledge_substance_events.py`
+calls the first "staged, no caller"). No door reaches either, so no person's typed text is lost
+today. The defect stays filed for the day one is given a door.
+
+## Row 1: a vault file renamed and edited between two syncs
+
+**The question.** A person renames a note in their vault and edits it before the next sync. Is it
+still the same entity afterwards, with its links?
+
+**Read on `c416eb957` (hypotheses).**
+
+- A personal-vault file authors no uid. Its uid is derived from its owner and its path
+  (`core/services/ingestion/vault_policy.py`, `hashed_uid(config.uid_prefix, owner_uid, path)`) and
+  kept through its tracker row.
+- `IngestionTracker.plan_moves` pairs a gone row with a new file by exact content hash. A second
+  pass, `_detect_similarity_moves`, pairs a renamed and edited file by word-shingle similarity
+  against the gone node's stored `content`; its docstring says candidacy is gated to the
+  uid-less UserEntry world on both sides.
+- Measured in #1841 (2026-12-16): a personal-vault goal file renamed with a refused value added
+  answers `deleted=1`, `moves=[]`; on the `main` of that day the old entity was deleted and the
+  edit stored under a new uid.
+
+**What to measure**, through `VaultReconciler.sync` over a temporary vault directory and a test
+graph (never a real vault, never the live graph). For each case: the entity's uid before and
+after, whether an edge to another entity survives, `entities_deleted`, the move plan, and what the
+preview says.
+
+| Kind of file | Bare rename | Rename and body edit | Rename and frontmatter edit | Rename and a refused value | Rename and a frontmatter syntax error | Moved to another folder, unedited |
+|---|---|---|---|---|---|---|
+| Personal vault, an Activity file (a goal with a linked task) | | | | | | |
+| Personal vault, a UserEntry (a daily note) | | | | | | |
+| Content vault, a file that authors its uid (a PathStep in a path) | | | | | | |
+
+**Hands back:** the filled table, the probe and its exact commands, and a recommendation for row 6.
+If a person acting correctly loses an entity or its links in a case that needs no refused value,
+that is harm today (threshold 1) and the orchestrator says so to Mike in that row's relay report.
+
+### Measured, 2026-12-20, on `c416eb957`
+
+Through `VaultReconciler.sync` and `.preview` over a temporary vault and a test graph, 48 cells,
+run twice by the builder and once more by the orchestrator with the same verdict in every cell.
+Each personal vault also held one untouched note (with a single tracked file the mass-deletion
+guard answers in place of the behaviour measured). "Links" are the edges other entities hold to
+the file's entity: for the goal, a task file's `contributes_to_goal` and a 🆔 task line's
+`@link(goal:…)`; for the daily note, its extracted task's `EXTRACTED_FROM`; for the PathStep,
+its path's `HAS_STEP` and a learner's bookmark.
+
+| Kind of file | Bare rename | Rename and body edit | Rename and frontmatter edit | Rename and a refused value | Rename and a frontmatter syntax error | Moved to another folder, unedited |
+|---|---|---|---|---|---|---|
+| Personal vault, a goal with two linked tasks | same uid, links 2/2 (content hash) | **new uid, old entity deleted, links 0/2** | **new uid, old entity deleted, links 0/2** | old entity deleted, nothing stored, links 0/2 | old entity deleted, nothing stored, links 0/2 | same uid, links 2/2 (content hash) |
+| Personal vault, a daily note with an extracted task | same uid, 1/1 (content hash) | same uid, 1/1 (uid claim) | same uid, 1/1 (uid claim) | old entity deleted, 0/1 | old entity deleted, 0/1 | same uid, 1/1 (content hash) |
+| Personal vault, a note with no uid and no period (extra row) | same uid (content hash) | same uid (similarity 0.93) | same uid (similarity 1.00) | same uid, held (similarity 1.00) | old entity deleted | same uid (content hash) |
+| Content vault, a PathStep in a path, bookmarked | same uid, 2/2 (uid claim) | same uid, 2/2 (uid claim) | same uid, 2/2 (uid claim) | same uid, held, 2/2, with a warning naming the refused file | **old entity deleted, 0/2** | same uid, 2/2 (uid claim) |
+
+The same refused value or syntax error with **no** rename keeps the uid and every link in all
+four rows. So does a body edit with no rename.
+
+**A valid file loses its entity.** A personal goal file renamed and edited (body or frontmatter)
+before the next sync is deleted and stored again under a new uid. Lost, read from the graph: both
+tasks' links to the goal, the status set in the app, `why_important`, and the original
+`created_at`. The person is told "1 notes removed (file deleted)" and nothing else. The task
+file's link is re-drawn only when that file is next edited, and then to a uid that no longer
+exists (a warning); the 🆔 line's link is not re-drawn, a forced sync included. The cause: a
+personal Activity file's uid is derived from its path (`core/services/ingestion/vault_policy.py`),
+the content-hash move pass pairs only an unedited file, and the similarity pass reads `:UserEntry`
+on both sides (`IngestionBackend.get_entity_contents`, `_similarity_candidate_content` in
+`core/services/ingestion/ingestion_tracker.py`), so no pass can find an edited Activity file.
+`tests/integration/test_vault_preview_renames.py` (`uidless-task-renamed-and-edited`) asserts the
+deletion as the expected answer. Inferred, not measured: the other five Activity types, which
+share the uid rule. A note with no uid whose body was half rewritten is also stored under a new
+uid (the similarity floor); what a real note of that kind holds was not measured.
+
+**After the file is fixed.** A renamed goal that was refused, then fixed, is stored under a new
+uid with 0/2 links, a forced sync included. A renamed daily note comes back under the same uid
+(derived from its `date:`) as a new node, and its task re-links; left refused for two or three
+syncs its task is not cancelled (the sweep holds over the incomplete pass). A renamed PathStep
+with a syntax error, fixed, comes back under its uid; a forced sync restores `HAS_STEP`; the
+learner's bookmark is gone.
+
+**Corrections to what this section read above.** A daily note's uid is derived from its `date:`
+(`periodic_note_uid`, `core/models/user_entry/user_entry.py`), not from its path. The preview
+does not foresee a refusal made at the write gate (it says "ingest", or "move", and the sync
+then ignores the file); it does foresee a syntax error and a refused `private:`.
+
+**What it gives row 6.** The candidate rule holds the measured cases only once "could claim" is
+defined, for three reasons. A file with a syntax error claims nothing, since no uid is parsed. A
+UserEntry refused at its door is held under the parse-stage placeholder uid, which no node has,
+so the real one is deleted (the open "moved daily note with a refused `private:`" case). A
+refused personal Activity rename is the valid-file defect above with a refusal added: the new
+path derives a new uid and nothing ties the file to the old row.
+
+## Row 2: what each Claude-routed door answers when the provider refuses
+
+**The question.** On 2026-12-19 the stored Anthropic key was found dead (401 on both SDK lines). Did
+any door a learner reaches record or show a failed call as a finished result?
+
+**Read on `c416eb957` (hypotheses).**
+
+- `UnifiedLLMCaller` (`core/services/llm_caller.py`) routes a model whose name starts with
+  `claude` to the Anthropic adapter. `adapters/external/llm/factory.py` builds that adapter only
+  when a key is present.
+- `LLMDefaults.EXERCISE_MODEL` is `claude-sonnet-4-6` (`core/constants.py`), the default of
+  `Exercise.model` and `RevisedExercise.model`. `UserEntryProcessingService` calls
+  `self.llm_caller.generate` (`core/services/user_entry/user_entry_processing_service.py`).
+  `JournalService` holds a caller too.
+- `logs/skuel_errors.log` and its rotated files hold no line naming Anthropic, `401` or
+  `x-api-key` (`grep`, 2026-12-20; the newest file was last written 2026-12-10). `logs/skuel.log`
+  was not read.
+- The adapter retries every `APIError` three times, a 400 or a 401 included
+  (`adapters/external/llm/anthropic_adapter.py`).
+
+**What to measure.** Every door whose call can route to Claude, by where its model name comes
+from. For each: what the door answers, what it stores and what it logs when the provider refuses
+the call. The refusal is made by a stand-in at the `ChatCompletionPort` seam that raises the SDK's
+own authentication error. No real call is made.
+
+**What to build, in the same PR.** Where a door a learner reaches stores or shows a refused call
+as a finished result (an empty report saved as a report, "no insight" for an outage), the door
+answers the failure with the error pattern that door already has, proved red first. The adapter
+retrying only what a second try can change (a connection error, a 429, a 5xx) may ride in if the
+PR edits the adapter.
+
+**Not given.** New page wording or a new page state; a real, paid call; a change to a model
+default or to the list of supported models.
+
+### Measured, 2026-12-20, on `c416eb957`
+
+Every holder of a `UnifiedLLMCaller` or a `ChatCompletionPort` and every call on one was read;
+each door that can route to Claude was driven over HTTP against a test graph, with the real
+adapter and the real SDK receiving a 401 from a stand-in transport. No real call was made.
+
+**Doors that can route to Claude today:** the exercise report (`POST /api/exercises/report`,
+whose model is the exercise's own, `claude-sonnet-4-6` in every exercise file); the Journals
+discussion and its follow-up (`POST /journals/start`, `/journals/follow-up`, the picker's
+model); Askesis' answers (`POST /askesis/api/submit`, `GET /api/askesis/ask`, the picker's
+model) and its count questions (always the first wired Claude model, whatever the picker says).
+Every other call names an OpenAI model or holds an OpenAI-only port: the entry processing and
+entry response calls, the grounding and prerequisite judges, Journals' three stages and its
+batch, the eight domain AI services, the life-path vision, content enrichment, the progress
+report, the DSL bridge.
+
+| Door | On a 401 from the provider | Stored |
+|---|---|---|
+| Exercise report | 502, "Error communicating with Anthropic" | nothing; the entry stays submitted |
+| Journals discussion and follow-up | "Could not generate a response. Please try again." | nothing; no turn appended |
+| Askesis, a count question | "I couldn't compute that count right now…" | that text, as a turn |
+| **Askesis, an answer with a step in progress** | **200, the text "I'd like to explore this with you, but I'm having trouble formulating my response. Could you rephrase your question?"** | **that text, as the assistant's turn** |
+| **Askesis, an answer in a topic scope or with no readable step** | **200, "Based on your question about '…', here's what I can tell you:" followed by the context written for the model (workload, capacity, the step's uid)** | **that text, as the assistant's turn** |
+
+So one surface records a refused call as a finished answer: Askesis, on both doors, for any
+provider (an OpenAI 401 does the same). `LLMService.generate_context_aware_answer` turns a
+failed call into the context text, and `QueryProcessor._generate_guided_answer` turns an empty
+reply, a failed call included, into the rephrase text; both pipelines then record the turn. With
+no adapter built at all, a Claude request from a picker is answered by `gpt-4o` and the picker
+offers no Claude model; the exercise report, whose model is the exercise's, answers 502.
+
+**The adapter on a refusal.** It never raises: it answers a failed `Result`
+(`INTEGRATION_ANTHROPIC`). It retries every SDK error three times, a 400, 401, 403 and 404
+included (3 requests, about 3 s); a 429, a 5xx or a connection error is 9 requests, since the
+SDK retries twice inside each attempt.
+
+**The logs.** The app last ran on 2026-12-14 and 2026-12-10; neither day holds a request to an
+LLM door or a line from a refused call. They cannot say when the key died.
+
+**Built:** Askesis answers a failed call as a failure and records no turn (#PRNUM). The
+adapter's retries are not narrowed, since the PR does not edit the adapter; that is filed.
+
+## Row 3: the stale-names allowlist is anchored by the line's text
+
+**The defect.** `scripts/health/stale_names.py` holds `ALLOWED_OCCURRENCES`, keyed
+`{path: {(line_number, identifier): Allow(why, hits)}}`: 1,019 entries over 81 docs on
+`c416eb957`, 380 of them for `docs/roadmap/done/dto-tier-retirement.md`.
+`tests/unit/scripts/test_stale_names_allowed_occurrences.py` holds each entry to a real hit at
+that line. A line inserted above an anchored one moves it and turns that test red, and CI's `py`
+path filter does not start the unit job for a docs-only change (`.github/workflows/ci.yml`, the
+`changes` job). #1868 did this to `main` with one line in `docs/INDEX.md`.
+
+**What must hold after.**
+
+1. Inserting or deleting a line elsewhere in a doc changes no verdict.
+2. A new mention of an allowed identifier on another line is reported.
+3. An extra hit on an allowed line is reported.
+4. An entry that matches nothing is a finding.
+5. Every entry is carried over, and the scanner reports the same set on `main` before and after.
+   An entry is carried, not re-judged.
+6. Each of 1 to 4 has a test with a control that was made to fail once.
+
+The scanner's own comment records why the key is not a bare `(file, identifier)`: that key hid a
+new stale mention and the audit stayed green. The recommended key is the line's own text (or a
+digest of it) with the identifier. Two identical lines in one doc naming one identifier are a
+case to census first.
+
+**Not given.** A `SKIP_FILES` line for any doc (the closed DTO ledger's 380 entries stay entries);
+a change to which names are stale; a change to CI's path filter.
+
+**Docs to keep true:** the scanner's module docstring and the comment above the allowlist,
+`docs/tools/HEALTH_CHECKS.md`.
+
+## Row 4: the mapper refuses a stored `entity_type` that names another kind
+
+**The defect.** A `:Task` node holding `entity_type: 'goal'`, read as `Task`, fails in the leaf's
+construction: `Entity.__post_init__` raises `ValueError` (`core/models/entity.py`). The mapper
+(`adapters/persistence/neo4j/neo4j_mapper.py`) does not name `entity_type` anywhere, so the
+refusal is not the mapper's `UnreadableStoredValueError`: `safe_backend_operation` logs
+"Unexpected error" with no field named, and `ValueError` is one of `DATA_CONVERSION_EXCEPTIONS`
+(`core/utils/exception_types.py`), so a catch of those around a read would take it for a
+conversion problem. A stored value that is no member at all (`'bogus'`) is already the mapper's
+refusal. `adapters/persistence/neo4j/rich_context_reader.py` guards the shape itself for this
+reason.
+
+**What to build.** The mapper's model read refuses a stored `entity_type` that is a member and
+not the class's own, as a stored value, naming the field and both kinds. The rich reader's own
+guard goes, since the mapper now answers it. A test proved red on old source for a read through a
+backend and for the rich context.
+
+**Census first.** Every `except` of `ValueError` or `DATA_CONVERSION_EXCEPTIONS` around a mapper
+read; every answer that changes category, status or log line; whether the stored-value census
+(`./dev stored-value-census`) and the integration graph census name such a node today, and after.
+
+**Not given.** A change to `Entity.__post_init__`'s check, or to the `entity_type` default on
+`Entity` (both belong to the Entity-base work); the models outside `Entity`.
+
+## Row 5: a designation with no saved vision reads `None`
+
+**The defect.** `LifePathDesignation.__post_init__` (`core/services/lifepath/lifepath_types.py`)
+turns a `None` `vision_captured_at` into a naive `datetime.now()`, so a learner who designated a
+path and saved no vision is told the vision was captured at the moment of the read.
+
+**Ruled** (Mike, 2026-12-17): keep `None`. Measured that day on `10081e07e`: the two readers in
+`lifepath_service.py` already answer `captured_at: None` for a missing stamp, the full status
+emits no vision block without a statement, and no file under `ui/` or `adapters/inbound/` reads
+the field. So no page or door answer changes. Re-measure all three.
+
+**What to build.** The two lines go; a test holds a stampless row at `None`.
+
+## Row 6: what a vault sync does with a file it could not store
+
+**The question, for Mike.** When a sync cannot store a file (a value its field refuses, a
+frontmatter syntax error, a parse refusal), what may that sync delete or retract on the strength
+of the file being gone from its old path?
+
+**What is known.** #1841 holds a refused file's identity for each uid and patches three passes
+(deletion, edges, maps). Cases it does not reach were measured in that PR and are still open: a
+renamed personal-vault file with a refused edit, a renamed file refused before the write gate, a
+moved daily note with a refused `private:` value, a map that drops `organizes:` while its body
+link moves to a refused file, a fingerprint that holds an edge never drawn. The task-line sweep
+already has one rule for the same situation: it holds over any incomplete inbound pass
+(`inbound_pass_incomplete`, [ADR-070](../decisions/ADR-070-bidirectional-vault-bridge.md)).
+
+**The candidate rule, not ruled:** a sync that refused a file deletes and retracts nothing that
+file could claim.
+
+**How the row runs.** After row 1 the orchestrator puts the question to Mike in prose, with row
+1's table and a recommendation, and goes on with rows 2 to 5. The row is built once he rules. If
+he has not ruled when rows 2 to 5 are done, the run ends with this row open: the wording part of
+the Entity-base work may start, and the part that takes fields off types waits for this row.
+
+## What this arc does not take
+
+Left for the Entity-base work, because it changes the same thing: the stored-value census not
+reading `embedding`, `Interaction`'s generated `repr`, and the prerequisite-chain read that turns
+a step into a dict (all three settle when the vector leaves the model); an absent `created_at` or
+`updated_at` reading as the moment of the read; a Ku with no stored domain shown as `knowledge`;
+the class tree in CLAUDE.md and the package tables in `docs/architecture/MODEL_ARCHITECTURE.md`.
+
+Left as filed: the design for a failed read shown as nothing, the staged methods with no
+registration, the reads with no door, the create forms' page questions, and the rest of the DTO
+arc's finds.
