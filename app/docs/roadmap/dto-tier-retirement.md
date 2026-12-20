@@ -66,7 +66,7 @@ it in.
 | 8a | **The census and the simple row reads.** Stage 8's census of every backend read that hands `core/` a node's property map ([§ Stage 8's census](#stage-8s-census)). The reads that are simple projections move: `search_by_alias`, `query_foundational_knowledge` and the staged `search_entry_content` build the model in the adapter; `query_relationships_by_type`, `discover_semantic_bridges`, the staged `infer_transitive_relationships`, `list_for_pathstep` and the two designation reads answer a typed row; `find_cross_domain_connections` loses the property map no reader read | 10 backend methods; `LifePathCoreService._parse_datetime_field` | yes, same kind (D8): the foundational read ranks PathSteps only, where a Ku could take a place in its limit; a bridge or an inference whose links hold no confidence is read where the service raised `TypeError`; a designation stamp that is not a moment fails the read. Nothing a page shows changes for a value the writers store | 21 source files, 6 test files; about 900 lines in, 270 out | #1848 |
 | 8b | **The other remaining reads.** What [§ Stage 8's census](#stage-8s-census) leaves, but the post-write read, the search hub and the forms reads: the four insight reads and the two ingestion history reads build their models in the adapter; the staged `find_prerequisite_chain`, which both censuses missed, answers each end as its model; `traverse(include_properties=True)` and the two reads with no caller are deleted ([§ Stage 8b's census](#stage-8bs-census)) | 7 backend reads moved, 3 deleted | yes, same kind (D8): an ingestion history stamp is a `datetime`. Nothing a door stores or a page shows changes | 18 source files, 6 docs, 9 test files; about 670 lines in, 460 out | #1849 |
 | 8c | **The vault door's post-write read.** `read_entity_fields` handed `core/` a property map per uid, which the lenient readers in `status_transitions.py` read. `read_post_write_rows` answers a typed row per entity, of only the fields its completion or reopen event reads, each read by the mapper's rule for that field. Built from a written table of every case `main`'s read answers, measured through the door ([§ Stage 8c's census](#stage-8cs-census)) | 1 read; 5 lenient readers and 2 field maps | yes, by ruling: a node holding a value the read refuses in a field its event reads, or no `user_uid`, loses that one event (logged at ERROR) where `main` published it from a guess; the batch's other events are published. Only another writer stores such a value. A goal status spelled as only the mapper reads it reopens. Nothing the door stores changes, and no event changes for a value the door stores (measured: the 34 answers that differ are each a shape only another writer stores) | 6 source files, 5 test files, 3 docs | #1850 |
-| 8d | **The forms reads.** `FormSubmissionBackend.list_by_user` answers `FormSubmission` models and `get_submissions_for_template` a typed row (the model, and the user who owns it); the teacher's page stops parsing `form_data` by hand. First written as one stage with the search hub and split from it, as its kickoff allowed: the forms reads are ruled and small, the hub reaches about 58 test files. Built from a measured table of every case `main`'s reads answer ([§ Stage 8d's census](#stage-8ds-census)) | 2 reads; 3 doors | yes, by ruling: `GET /api/form-submissions` answers the model's fields (`form_data` an object, no vector, no undeclared property). By D8: a submission holding a value its model refuses fails its list where `main` listed it (no door stores one; the live graph holds none). Two more, made by this stage and fixed in it: the learner's forms page shows a failed read as one, and the submit door refuses an answer a JSON response cannot carry (`NaN`, a lone surrogate, nesting past the serializer's depth). No page changes for a submission a door stores | 8 source files, 5 test files, 2 docs | #1873 |
+| 8d | **The forms reads.** `FormSubmissionBackend.list_by_user` answers `FormSubmission` models and `get_submissions_for_template` a typed row (the model, and the user who owns it); the teacher's page stops parsing `form_data` by hand. First written as one stage with the search hub and split from it, as its kickoff allowed: the forms reads are ruled and small, the hub reaches about 58 test files. Built from a measured table of every case `main`'s reads answer ([§ Stage 8d's census](#stage-8ds-census)) | 2 reads; 3 doors | yes, by ruling: `GET /api/form-submissions` answers the model's fields (`form_data` an object, no vector, no undeclared property). By D8, and ruled 2026-12-20: a submission holding a value its model refuses fails its list where `main` listed it, and one with no `created_at` or a bare day in it is dated as the model reads it (no door stores either; the live graph holds none). Two more, made by this stage and fixed in it: the learner's forms page shows a failed read as one, and the submit door refuses an answer a JSON response cannot carry (`NaN`, a lone surrogate, nesting past the serializer's depth). No page changes for a submission a door stores | 8 source files, 5 test files, 2 docs | #1873 |
 | 8e | **The search hub.** `query_vector_index`, `query_fulltext_index` and `faceted_search_raw`, which reach `SearchResultItem` / `SearchResponse`; not split from each other, since they meet in one type. A second reader's case list for the three reads is written; nothing of it is measured yet | 3 reads | not ruled: whether one refused node costs its kind's search or only its own row is Mike's to say, with the measured rows | not measured | open |
 | 9 | **The record.** Delete `three_tier_type_system.md` after rehoming what is still true; rewrite the Type System section of `CLAUDE.md`; sweep the 53 citing files and the `pydantic` and `python` skills | the doc | none | docs, comments | open |
 
@@ -335,6 +335,20 @@ Ruled 2026-12-18, for the forms reads (stage 8d):
   ([§ Stage 8d's census](#stage-8ds-census)). The question said no page's output changes. That
   holds for every submission a door stores; the census names the stored shapes for which it does
   not.
+
+Ruled 2026-12-20, for those shapes (stage 8d), both asked with the measured rows:
+
+- **One form submission its model refuses fails its list.** Asked: fail the list and say so,
+  as every list read has since stage 2 (ADR-092 D8.1), or leave that one submission out, log
+  it at ERROR and list the rest (8c's answer for events)? Recommended: fail. No door stores
+  such a value, the live graph's census is clean, and `main` lists a row it cannot open.
+- **A form submission with no `created_at`, or a bare day in it, is dated as the model reads
+  it**: the moment of the read, and midnight UTC shown in the viewer's zone. Asked: accept this
+  where `main`'s lists showed no date and the day as written? Recommended: accept. No door
+  stores either, the live graph holds neither, and the detail pages already read them so.
+
+  Mike, to both: "yes, go with your recommendations on both"
+  ([§ Stage 8d's census](#stage-8ds-census), rows C1–C4).
 
 ### Ruling 6: the non-entity DTOs
 
@@ -1716,8 +1730,8 @@ by an admin), for a viewer in America/Vancouver.
   | B2 | such a stamp on another template's submission, or another learner's | *same*: the teacher's list of a template that does not hold it fails too (two templates, read by an admin); the learner's own list does not | *same* |
   | C1 | a value the model refuses, on one submission among any number: `form_data` that is not a JSON object (`'{bad'`, `'[]'`, `'0'`, `'""'`, `'null'`, `'[1, 2]'`, `'5'`, `'true'`, a native number or list); `title` absent or a number; `priority` 7; `status` or `visibility` no member; `tags` a string; `metadata` not JSON; a number in `summary` or `processed_content`; text in `word_count`; `updated_at` no stamp; `created_at` text only Cypher reads (`…[America/Vancouver]`, `2026-03`, `2026-063`, `2026`); `uid` absent or a number; a number in `content`, `description`, `created_by`, `parent_entity_uid`, `template_schema_hash`, `form_template_uid` or `embedding_model`; `domain` no member; `status` or `priority` = `''`; `word_count` a float or a boolean; `tags` of numbers; `metadata` = `'[]'`; `embedding` text; `embedding_updated_at` no stamp | **changed, D8**: the list fails. The teacher's page shows `Failed to load submissions`, the learner's an error banner at 500. `main` listed the submission (as `Untitled`, as `7`, `No data`, the stamp's raw text), or answered 500 from the teacher's page for a `form_data` that parsed to a truthy non-object | **changed, D8**: 500 system, where `main` sent the stored properties |
   | C2 | `user_uid` absent or a number | teacher **changed, D8**: the list fails; `main` listed it under its owner's name. The learner's list never matched it | *same* |
-  | C3 | `created_at` absent | **changed, open below**: the day of the read, where `main` showed no date | **changed**: the moment of the read, where the key was absent |
-  | C4 | `created_at` a bare day, `'2026-03-04'` | **changed, open below**: `2026-03-03` / `03 Mar 2026` (read as midnight UTC, shown in the viewer's zone), where `main` showed the 4th | **changed**: `2026-03-04T00:00:00` |
+  | C3 | `created_at` absent | **changed, ruled**: the day of the read, where `main` showed no date | **changed**: the moment of the read, where the key was absent |
+  | C4 | `created_at` a bare day, `'2026-03-04'` | **changed, ruled**: `2026-03-03` / `03 Mar 2026` (read as midnight UTC, shown in the viewer's zone), where `main` showed the 4th | **changed**: `2026-03-04T00:00:00` |
   | C5 | answers a JSON response cannot carry, which the stored JSON text holds: `{"a": NaN}` (set by Cypher, and posted); a lone surrogate inside a list; arrays nested 252 deep or more (both posted through the door) | *same*: `a: nan`; the posted ones answer 200 | **changed**: 500, where `main` sent the stored text. `GET /api/form-submissions/get` answers 500 for the `NaN` one on `main` too. The door stored each on `main` (201); it refuses each now (decided below) |
 
   Of the 90 cases that drew a page, 36 draw what `main` draws. The 54 that differ are the 48 of
@@ -1726,8 +1740,8 @@ by an admin), for a viewer in America/Vancouver.
 - **Decided, and why.**
   - **A refused submission fails its list (C1, C2).** This is ADR-092 D8.1, as for every list
     read since stage 2, and not 8c's ruling (one refused value costs its own event): a list that
-    drops a row shows a wrong list and says nothing. Asked of Mike all the same, below, since it
-    changes what `main` answers. The submit service stores no such value (it writes through the
+    drops a row shows a wrong list and says nothing. Asked of Mike all the same, since it
+    changes what `main` answers, and ruled so (§ Rulings, 2026-12-20). The submit service stores no such value (it writes through the
     mapper, which stores nothing a read would refuse), and `./dev stored-value-census` on the live graph, run for this stage,
     found every node readable; the live graph holds one form submission. On `main` the same node
     already fails when it is opened (measured for 19 of the shapes: the by-uid route answers
@@ -1791,12 +1805,13 @@ by an admin), for a viewer in America/Vancouver.
   near the limit, the check's answer is the response's.
   Not pinned by a test: B2, the two-owner card, and the C1 shapes other than the three.
 
-#### Stage 8d's open question
+#### Stage 8d's questions, answered
 
-- **C1 and C2, fail the list or drop the row: asked of Mike.** Built as D8.1 has it (the list
-  fails, and says so). The other answer is 8c's: the one submission is left out and named at
-  ERROR, and the rest are listed.
-- **C3 and C4, a `created_at` that is absent or a bare day: asked of Mike.** The model reads an
+- **C1 and C2, fail the list or drop the row: answered** (§ Rulings, 2026-12-20): the list
+  fails, and says so, as D8.1 has it and as built. The other answer was 8c's: the one
+  submission left out and named at ERROR, the rest listed.
+- **C3 and C4, a `created_at` that is absent or a bare day: answered** (§ Rulings, 2026-12-20):
+  the model's reading is accepted, as built. The model reads an
   absent `created_at` as its default, now (stage 4 recorded the same default as a visible change
   ruled acceptable for the rich context), and a bare day as midnight UTC, where `main`'s pages
   showed no date and the day as written. 8c's ruling kept `main`'s answer for a day string in a
