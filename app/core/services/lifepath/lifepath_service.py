@@ -184,8 +184,7 @@ class LifePathService:
         designated, or None if they have not expressed a vision (a designated
         path alone is not a vision).
 
-        Carries no capture time: the designation record cannot tell a stored
-        capture time from a missing one.
+        Carries no capture time: neither vision page shows one.
         """
         designation_result = await self.core.get_designation(user_uid)
         if designation_result.is_error:

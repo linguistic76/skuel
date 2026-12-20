@@ -1,6 +1,6 @@
 ---
 title: Protocol Reference Guide
-updated: 2026-12-03
+updated: 2026-12-20
 status: current
 category: reference
 tags: [protocol, reference]
@@ -525,7 +525,7 @@ class LifePathOperations(Protocol):
 
 Routes access it as `lifepath_service.get_alignment(user_uid)`. The facade builds UserContext internally and delegates to `alignment.calculate_alignment(context)`.
 
-The vision pages read through `get_vision`, a facade method, rather than reaching `core.get_designation`: they need the statement, the themes and the designated path's uid (`SavedVision` — the recommendations page marks that path), not the whole designation record (whose capture time reads `now` when none was stored).
+The vision pages read through `get_vision`, a facade method, rather than reaching `core.get_designation`: they need the statement, the themes and the designated path's uid (`SavedVision` — the recommendations page marks that path), not the whole designation record.
 
 ### Vendor-Payload Pattern: VisualizationOperations
 

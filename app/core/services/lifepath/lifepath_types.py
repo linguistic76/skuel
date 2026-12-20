@@ -46,7 +46,7 @@ class LifePathDesignation:
     # THE VISION (user's own words, stored on User node)
     vision_statement: str
     vision_themes: tuple[str, ...] = field(default_factory=tuple)
-    vision_captured_at: datetime | None = None
+    vision_captured_at: datetime | None = None  # as stored; None while no vision is saved
 
     # THE DESIGNATION (carried by the ULTIMATE_PATH edge alone)
     life_path_uid: str | None = None
@@ -61,10 +61,7 @@ class LifePathDesignation:
     alignment_level: AlignmentLevel = AlignmentLevel.EXPLORING
 
     def __post_init__(self) -> None:
-        """Compute derived fields after initialization."""
-        if self.vision_captured_at is None:
-            object.__setattr__(self, "vision_captured_at", datetime.now())
-
+        """Derive ``alignment_level`` from ``alignment_score``."""
         level = AlignmentLevel.from_score(self.alignment_score)
         object.__setattr__(self, "alignment_level", level)
 
