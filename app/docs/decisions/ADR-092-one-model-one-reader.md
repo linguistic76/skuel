@@ -245,14 +245,16 @@ behaviour, and each is a change:
    which it did not check before: a `str` field reads only text, an `int` field an int that
    is not a bool (no float, `15.0` included), a `float` field an int or a float that is not a
    bool, kept as stored, and a `bool` field only a bool; a plain kind's collection items the
-   same, and a `dict` item only a mapping. The writers refuse the same values, and the vault
+   same, and a `dict` item only a mapping. A leaf's `entity_type` reads only its own type: a
+   stored member that names another kind (a `:Task` holding `'goal'`) is refused, naming the
+   field and both kinds. The writers refuse the same values, and the vault
    door the one file that holds one. `./dev stored-value-census` on the live graph found no
-   unreadable value on 2026-12-15, nor any value outside its kind on 2026-12-16, and the
+   unreadable value on 2026-12-15, nor any value outside its kind on 2026-12-16, nor any
+   `entity_type` naming another kind on 2026-12-20, and the
    integration graph census fails any test that writes one. The rich user context is the one read where a refused node does not fail its list. Its
    build reads every list at once, so the node is left out of its list and named in
    `UserContext.unread_rich_nodes` (kind, uid, title, the refusal), with the mapper's ERROR line.
-   A node with an empty uid, or a stored `entity_type` naming another type, is left out the same
-   way. The tasks, goals and principles planners pass over it, Askesis names a step it passed
+   A node with an empty uid is left out the same way. The tasks, goals and principles planners pass over it, Askesis names a step it passed
    over, and the admin snapshot lists it.
 2. **Vectors.** The result carries `embedding`, as `get` and `find_by` results already do. No
    response carries it: `jsonable_content` leaves it out.
@@ -410,3 +412,4 @@ Each record below carries a note at its head or beside the part superseded.
 | 2026-12-16 | Claude Code | Context corrected (stage 5): the DTOs built field by field were written onto 32 times, in the two generators and two event mixins, not twice; stage 5 builds each model once (D5) | 1.7 |
 | 2026-12-16 | Claude Code | Stage 6 split in two (6a, 6b), so eleven pull requests; Context and Positive Consequences corrected: two of the six tier test files test nothing else, and the other four hold a rule that outlives the tier | 1.8 |
 | 2026-12-20 | Claude Code | Implemented (stage 9, the record): the Status line says so; the Related Skills line and the supersession table describe the finished arc and name where three_tier_type_system.md's rules moved | 1.9 |
+| 2026-12-20 | Claude Code | D8.1 (#1878, the Entity-base groundwork's row 4): a leaf's stored `entity_type` naming another kind is the mapper's refusal, naming the field, where the model's construction raised a bare `ValueError`; the rich context's own check for it is gone | 1.10 |

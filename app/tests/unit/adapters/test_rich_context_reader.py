@@ -224,8 +224,8 @@ def test_a_node_whose_uid_is_empty_is_refused_too() -> None:
 
 
 def test_a_node_stored_as_another_entity_type_is_refused_and_its_siblings_read() -> None:
-    # A Task node holding entity_type='goal' is a valid EntityType that the Task model
-    # refuses at construction; it is one unread node, never a failed build.
+    # A Task node holding entity_type='goal' names a valid EntityType that the mapper's
+    # Task read refuses, naming the field; it is one unread node, never a failed build.
     merged = _merged()
     merged["entities"]["tasks"].insert(
         0, {"entity": _task("task_0000000000000003", "Misfiled", entity_type="goal")}
@@ -250,14 +250,16 @@ def test_a_node_stored_as_another_entity_type_is_refused_and_its_siblings_read()
             EntityType.TASK,
             "task_0000000000000003",
             "Misfiled",
-            "is stored with entity_type='goal', not 'task'",
+            "Task 'task_0000000000000003': stored entity_type='goal' is unreadable "
+            "(names the kind 'goal', not 'task')",
             0,
         ),
         (
             EntityType.KU,
             "ku.t.misfiled",
             "Misfiled Ku",
-            "is stored with entity_type='path_step', not 'ku'",
+            "Ku 'ku.t.misfiled': stored entity_type='path_step' is unreadable "
+            "(names the kind 'path_step', not 'ku')",
             1,
         ),
     ]

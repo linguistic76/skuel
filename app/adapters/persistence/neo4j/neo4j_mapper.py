@@ -9,6 +9,7 @@ of repetitive mapping code across all backends.
 Key Features:
 - Automatic enum conversion (value extraction and reconstruction)
 - Plain kinds read as their kind (str, int, float, bool), a value of another kind refused
+- A leaf's ``entity_type`` read as its own type, another kind refused
 - Date/datetime ISO format handling
 - JSON serialization for lists/sets
 - Nested object flattening
@@ -27,6 +28,8 @@ from enum import Enum
 from typing import Any, NewType, TypeVar, get_args, get_origin
 
 from core.models.declared_types import field_types, without_none
+from core.models.entity import Entity
+from core.models.enums.entity_enums import EntityType
 from core.models.field_storage import FieldStorage, field_storage, non_stored_fields
 from core.models.node_state import node_state
 from core.models.type_hints import Neo4jProperties
@@ -599,11 +602,17 @@ class Neo4jGenericMapper:
 
 @dataclass(frozen=True)
 class _FieldSpec:
-    """One dataclass field, its resolved type with ``| None`` unwrapped, and whether ``None`` is allowed."""
+    """One dataclass field, its resolved type with ``| None`` unwrapped, and whether ``None`` is allowed.
+
+    ``own_kind`` is the one member the field reads as on this class, or ``None`` for any: a
+    leaf's ``entity_type`` reads only the type its class header names (``Entity.ENTITY_TYPE``),
+    the one its construction admits.
+    """
 
     field: Field[Any]  # boundary: a dataclass field of any type
     target_type: Any  # boundary: a resolved annotation — a class or a generic alias
     optional: bool
+    own_kind: EntityType | None = None
 
 
 _field_specs_by_class: dict[type, tuple[_FieldSpec, ...]] = {}
@@ -627,8 +636,13 @@ def _resolve_field_specs(entity_class: type) -> tuple[_FieldSpec, ...]:
     if not is_dataclass(entity_class):
         raise ValueError(f"Entity class must be a dataclass, got {entity_class}")
     declared = field_types(entity_class)
+    own_type = entity_class.ENTITY_TYPE if issubclass(entity_class, Entity) else None
     return tuple(
-        _FieldSpec(dataclass_field, *without_none(declared[dataclass_field.name]))
+        _FieldSpec(
+            dataclass_field,
+            *without_none(declared[dataclass_field.name]),
+            own_kind=own_type if dataclass_field.name == "entity_type" else None,
+        )
         for dataclass_field in fields(entity_class)
     )
 
@@ -680,6 +694,14 @@ def _read_field(
             name,
             value,
             "reads as absent, and the field requires a value",
+        )
+    if spec.own_kind is not None and converted is not spec.own_kind:
+        raise UnreadableStoredValueError(
+            entity_class,
+            data.get("uid"),
+            name,
+            value,
+            f"names the kind {converted.value!r}, not {spec.own_kind.value!r}",
         )
     return converted
 
@@ -964,8 +986,9 @@ def from_neo4j_node[T](data: Neo4jProperties, entity_class: type[T]) -> T:
     does with it.
 
     Raises:
-        UnreadableStoredValueError: a stored value its field's type cannot read, or a
-            field the class requires that the node does not hold.
+        UnreadableStoredValueError: a stored value its field's type cannot read (a
+            leaf's ``entity_type`` naming another kind among them), or a field the class
+            requires that the node does not hold.
     """
     try:
         return _mapper.from_node(data, entity_class)

@@ -651,7 +651,8 @@ class Task:
 
 A stored value its field's type cannot read — `status: 'bogus'`, an unparseable date,
 a value of another kind in a plain field (`duration_minutes: '45'`, a number in a `str`
-field, a float in an `int` one, a number among a `tuple[str]`'s items) —
+field, a float in an `int` one, a number among a `tuple[str]`'s items), or a leaf's
+`entity_type` naming another kind (a `:Task` holding `'goal'`) —
 raises `UnreadableStoredValueError` and the read fails; nothing reads it as the raw
 value or a default. So does a field the
 class requires that the node does not hold. The stored-value census (`unreadable_fields`)

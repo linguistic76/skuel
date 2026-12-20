@@ -90,7 +90,7 @@ async def alignment_graph(neo4j_driver):
         await session.run(
             """
             MERGE (lp:Entity:LearningPath {uid: $lp})
-            SET lp.title = 'Rich Alignment LP', lp.entity_type = 'life_path',
+            SET lp.title = 'Rich Alignment LP', lp.entity_type = 'learning_path',
                 lp.status = 'active'
             MERGE (ps:Entity:PathStep {uid: 'ps.test.align-rich'})
             SET ps.title = 'Rich Step', ps.entity_type = 'path_step', ps.status = 'active'

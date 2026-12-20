@@ -1,7 +1,7 @@
 ---
 title: "Groundwork Before the Entity Base — Ledger"
 updated: 2026-12-20
-status: "active — ruled 2026-12-20; six rows; rows 1 and 2 measured, rows 2 and 3 built; one fresh context per row, orchestrator mode"
+status: "active — ruled 2026-12-20; six rows; rows 1 and 2 measured, rows 2, 3 and 4 built; one fresh context per row, orchestrator mode"
 registered: 2026-12-20
 ruled: 2026-12-20
 ---
@@ -58,7 +58,7 @@ Earlier rulings the rows rest on:
 | 1 | Measure: a vault file renamed and edited between two syncs | A table, measured through the sync in a test graph: does the entity keep its uid and its links. No build. Its table is the evidence for row 6. | **done 2026-12-20, no PR** (measured; [§ Row 1](#row-1-a-vault-file-renamed-and-edited-between-two-syncs)) |
 | 2 | Measure: what each Claude-routed door answers when the provider refuses the call | A census of the doors, and what each answers and stores on a refused call. A fix in the same PR where a door a learner reaches records a failed call as a finished result. | **done** (#1876; [§ Row 2](#row-2-what-each-claude-routed-door-answers-when-the-provider-refuses)) |
 | 3 | The stale-names allowlist is anchored by the line's text | `ALLOWED_OCCURRENCES` stops keying on a line number. The scanner's verdict on `main` is unchanged. | **done** (#1877; [§ Row 3](#row-3-the-stale-names-allowlist-is-anchored-by-the-lines-text)) |
-| 4 | The mapper refuses a stored `entity_type` that names another kind | The read answers the mapper's own refusal, naming the field, where the model's construction raised a bare `ValueError`. | not started |
+| 4 | The mapper refuses a stored `entity_type` that names another kind | The read answers the mapper's own refusal, naming the field, where the model's construction raised a bare `ValueError`. | **done** (#1878; [§ Row 4](#row-4-the-mapper-refuses-a-stored-entity_type-that-names-another-kind)) |
 | 5 | A designation with no saved vision reads `None` | Two lines leave `LifePathDesignation.__post_init__`; a test holds a stampless row at `None`. | not started |
 | 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | waits on Mike's ruling (row 1 is measured) |
 
@@ -315,6 +315,45 @@ read; every answer that changes category, status or log line; whether the stored
 
 **Not given.** A change to `Entity.__post_init__`'s check, or to the `entity_type` default on
 `Entity` (both belong to the Entity-base work); the models outside `Entity`.
+
+### Measured and built
+
+**Re-measured on `82fa81eb9`, 2026-12-20.** 89 production calls to a mapper model read, in 30
+files; 13 read a class outside `Entity`, which has no `entity_type` field. No `except ValueError`
+or `except DATA_CONVERSION_EXCEPTIONS` surrounds one: every catch that took the construction's
+`ValueError` is an `except Exception`, which takes the mapper's refusal the same. No read builds a
+model outside the mapper. The census matched the row, and found catches it did not name:
+`EntryReportBackend`'s, below.
+
+| Where | Before, for a `:Task` holding `'goal'` | After |
+|---|---|---|
+| 66 reads under `safe_backend_operation` | SYSTEM, `Unexpected error in <op>`; the log names the `ValueError`, no field | SYSTEM, the refusal's own words; the mapper's `Unreadable stored value` line, field `entity_type`, logged once |
+| `EntryReportBackend`'s five reads, each its own `except Exception` | DATABASE, the `ValueError`'s text; no log line | DATABASE, the refusal's text; the mapper's line |
+| the rich context's reader | its own check: left out, named in `unread_rich_nodes` | the mapper's refusal: left out, named the same, its reason the refusal's words |
+| the vault door's write check | unreachable: the preparer sets the file type's `entity_type` | unreachable |
+| a read as `Entity`, `UserOwnedEntity` or `Curriculum` | reads the node, `entity_type` GOAL | the same: those name no type |
+
+**Doors.** At each door measured over HTTP in the CORE tier, before and after, the status and the
+visible text are the same (`GET /api/tasks/get` 500, the task detail fragment 500, the tasks list fragment
+200 with its error card, `GET /api/tasks/list` 500, `/today` 500, `/api/context/next-action` 200,
+search 200 with its "could not be searched" note). What changes is the log line, the error's
+internal message, and the unread node's reason, which no page renders (the admin activity
+snapshot carries it).
+
+**The refusal.** `Task '<uid>': stored entity_type='goal' is unreadable (names the kind 'goal',
+not 'task')`. The rule sits in the mapper's per-field read, which the writers share, so
+`to_neo4j_node` and `to_neo4j_patch` refuse to store another kind on a leaf; a class that names no
+type reads and writes every member. A spelling the enum rule reads as the class's own (`'TASK'`,
+`'ps'`) reads; `'bogus'` is refused by the enum rule as before; a node with no `entity_type` reads
+as the class's default. Tests: `tests/unit/adapters/test_mapper_refuses_another_kind.py`,
+`tests/integration/test_a_stored_foreign_entity_type_is_refused.py`.
+
+**The two censuses.** The stored-value census, the graph-health poller and the integration graph
+census now name such a node; none did before. The live graph held none when read
+(`./dev stored-value-census`, 2026-12-20).
+The integration graph census named one test seed that stored one, a `:LearningPath` holding
+`'life_path'` (`tests/integration/test_lifepath_alignment_calculation.py`); it now stores its own
+kind.
 
 ## Row 5: a designation with no saved vision reads `None`
 
