@@ -1,6 +1,6 @@
 ---
 title: Unified Ingestion Implementation Guide
-updated: 2026-12-16
+updated: 2026-12-20
 category: patterns
 related_skills: []
 related_docs:
@@ -979,6 +979,17 @@ file is reported
 against that field (validation, ignored-with-reason) and left unstamped, and the rest of
 its batch is written — stored, the value would fail every read of its node and every list
 read of its owner. The dry-run validator (`validate_file`) does not see these refusals.
+
+**So is a value no JSON answer can send.** The mapper stores a dict, or a list holding one
+(`metadata`, a curriculum entity's `structured_learning_objectives`), as JSON text, and Python's JSON holds
+more than an answer sends: `metadata: {a: .nan}` (or `.inf`), a lone surrogate
+(`"\uDC80"`), nesting deeper than the answers' serializer goes. The field reads such a value,
+so the model holds it, and every JSON answer that sends the model fails (the search hub's
+does). `prepare_batch_items` reads the file's properties as its model and checks each such
+field as the search hub's answer holds it: the file is refused, its report naming the field
+and the serializer's words (`which no answer can send (…)`), and the rest of its batch is
+written. The model keeps `metadata` in a read-only view, so the deepest `metadata` stored is
+249 levels.
 
 A directory scan attributes one owner + one wall to the whole batch, so it must belong
 to a single vault: a scan of an ancestor directory that **nests** another vault's root is

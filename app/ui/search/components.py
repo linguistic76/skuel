@@ -1301,7 +1301,7 @@ def _render_revision_card(result: SearchHit | SearchCard, viewer_uid: str | None
     instructions. Its badge says where the revision stands — to do, turned in by the
     student it is addressed to (against it, or as a later version of the revision's
     exercise), or closed (its teacher approved the entry it answers) — the row's
-    ``_row_facts.revision_state``, read in the search's own statement by the one rule; a
+    ``row_facts["revision_state"]``, read in the search's own statement by the one rule; a
     row that carries no state draws no badge. The card reads no turn-in from the row's
     ``graph_context``. A card that is only a row of the text sweep reads its title alone.
     """

@@ -18,11 +18,84 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic_core import to_jsonable_python
+from starlette.responses import JSONResponse
+
 from adapters.persistence.neo4j.neo4j_mapper import (
+    Neo4jGenericMapper,
+    UnreadableStoredValueError,
     UnstorableValueError,
     to_neo4j_patch,
+    unwrap_mapping_proxy,
     without_embedding_props,
 )
+
+
+class UnsendableValueError(UnstorableValueError):
+    """A value its field reads that no JSON answer could send once it is stored.
+
+    The mapper stores a dict, or a list, set or tuple holding one, as JSON text, and
+    Python's JSON writes and reads back more than a JSON answer sends: ``NaN`` and the
+    infinities, a lone surrogate, nesting past the serializer's depth. Read, the model
+    holds the value, and an answer that sends the model fails. ``prepare_batch_items``
+    refuses the file that holds it, as the form-submission door refuses such an answer
+    (``json_response_carries``).
+    """
+
+    def describe(self) -> str:
+        return (
+            f"{self.entity_class} {self.uid!r}: {self.field}={self.value!r:.80} "
+            f"cannot be stored: no JSON answer can send it ({self.reason})"
+        )
+
+
+def _why_no_answer_sends(key: str, held: object) -> str | None:  # boundary: a field's value
+    """Why no JSON answer could send ``held``, a model's ``key``, or None when one can.
+
+    The value is placed as the search hub's answer holds it (``/api/search/unified``
+    sends each of its ``top_results`` whole: the result holds its entity, the entity
+    the field), since the serializer's depth counts from the answer's top, and built
+    as every JSON answer is: ``to_jsonable_python`` with the answers' fallback, then
+    Starlette's ``JSONResponse``.
+    """
+    placed = {"top_results": [{"entity": {key: held}}]}
+    try:
+        JSONResponse(content=to_jsonable_python(placed, fallback=unwrap_mapping_proxy))
+    except (ValueError, RecursionError) as error:
+        return str(error)
+    return None
+
+
+def _unsendable(
+    authored: dict[str, Any],  # boundary: a prepared vault file's node properties
+    stored: dict[str, Any],  # boundary: the same, serialized by ``to_neo4j_patch``
+    entity_class: type,
+) -> UnsendableValueError | None:
+    """The first field stored as JSON text whose value no answer could send, if any.
+
+    A field is JSON text when a dict, or a list, set or tuple holding one, was
+    serialized to a string. Each is checked as the read will hold it: the model is
+    read from the stored properties, and the field's value taken from it. A file
+    whose properties do not read as its model is not this check's to refuse.
+    """
+    json_text = [
+        key
+        for key, value in stored.items()
+        if isinstance(value, str) and isinstance(authored.get(key), dict | list | set | tuple)
+    ]
+    if not json_text:
+        return None
+    try:
+        model: object = Neo4jGenericMapper.from_node(stored, entity_class)
+    except UnreadableStoredValueError:
+        return None
+    for key in json_text:
+        reason = _why_no_answer_sends(key, getattr(model, key))
+        if reason is not None:
+            return UnsendableValueError(
+                entity_class, authored.get("uid"), key, authored[key], reason
+            )
+    return None
 
 
 def prepare_batch_items(
@@ -38,8 +111,9 @@ def prepare_batch_items(
         2. Set the relationship-config keys aside (the edge sources the Cypher template
            consumes), and serialize the rest with ``to_neo4j_patch`` against
            ``entity_class``, the class its node is read as. An entity holding a key
-           that names no field of the class, or a value that read would refuse, is
-           left out and returned among the refusals.
+           that names no field of the class, a value that read would refuse, or a
+           value stored as JSON text that no JSON answer could send, is left out and
+           returned among the refusals.
         3. Put the relationship keys back on the item; with ``rel_config``, each item
            also gets ``_node_props``, the item without them, for node storage.
 
@@ -70,6 +144,10 @@ def prepare_batch_items(
             item = to_neo4j_patch(node_part, entity_class, uid=entity.get("uid"))
         except UnstorableValueError as refusal:
             refusals.append(refusal)
+            continue
+        unsendable = _unsendable(node_part, item, entity_class)
+        if unsendable is not None:
+            refusals.append(unsendable)
             continue
         if rel_config is None:
             items.append(item)

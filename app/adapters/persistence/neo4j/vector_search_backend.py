@@ -13,12 +13,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
+from adapters.persistence.neo4j.neo4j_mapper import (
+    UnreadableStoredValueError,
+    from_neo4j_node,
+    log_refusal,
+)
 from adapters.persistence.neo4j.query.cypher import (
     build_addressee_fragment,
     build_search_visibility_clause,
 )
 from adapters.persistence.neo4j.query.cypher.semantic_queries import build_readings_or_edge_type
+from core.models.entity import Entity
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import IndexReadAudience, SearchVisibility
@@ -27,12 +32,12 @@ from core.ports.query_types import IndexHit
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
+from core.utils.type_converters import read_enum_value
 
 logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
-    from core.models.entity import Entity
     from core.models.type_hints import FilterParams
     from core.ports.query_types import SemanticSearchChunkResult
     from core.utils.result_simplified import ErrorContext
@@ -430,7 +435,7 @@ def _index_hits(
     """An index read's rows, each node as its model with its score.
 
     The class is ``label``'s; a node of the mixed ``Entity`` index is read as the class
-    its ``entity_type`` names. A node its class refuses raises
+    its ``entity_type`` names (``_named_class``). A node its class refuses raises
     (``UnreadableStoredValueError``), and the read answers that failure.
     """
     if rows.is_error:
@@ -439,13 +444,34 @@ def _index_hits(
     hits: list[IndexHit] = []
     for row in rows.value:
         props = dict(row["node"])
-        read_as = (
-            entity_class
-            if entity_class is not None
-            else ENTITY_TYPE_CLASS_MAP[EntityType(props["entity_type"])]
-        )
+        read_as = entity_class if entity_class is not None else _named_class(props)
         hits.append(IndexHit(entity=from_neo4j_node(props, read_as), score=float(row["score"])))
     return Result.ok(hits)
+
+
+def _named_class(props: dict[str, Any]) -> type[Entity]:  # boundary: a node's properties
+    """The class an ``Entity`` index node's ``entity_type`` names, by the mapper's rule.
+
+    The stored value is read as the mapper reads an enum field (``read_enum_value``: a
+    value, a name, an alias). A node whose ``entity_type`` names no type has no class to
+    be read as: it is refused, named and logged at ERROR, as the mapper refuses a value.
+    """
+    stored = props.get("entity_type")
+    try:
+        kind = (
+            read_enum_value(stored, EntityType, may_be_absent=False)
+            if isinstance(stored, str)
+            else None
+        )
+    except ValueError:
+        kind = None
+    if kind is None:
+        refusal = UnreadableStoredValueError(
+            Entity, props.get("uid"), "entity_type", stored, "names no entity type"
+        )
+        log_refusal(refusal)
+        raise refusal
+    return ENTITY_TYPE_CLASS_MAP[kind]
 
 
 def _label_class(label: NeoLabel) -> type[Entity] | None:

@@ -203,10 +203,16 @@ def unstorable_value_reason(value: UnstorableValue) -> str:
 
     Nothing of the file was written: stored, the value would fail every read of
     its node, and every list that holds it — or, for a key that names no field, it
-    would be a property nothing reads.
+    would be a property nothing reads, and for a value no JSON answer can send, every
+    answer that sends its node would fail.
     """
     if value.names_no_field:
         return f"{value.reason} — rename or remove each such line"
+    if value.no_answer_sends:
+        return (
+            f"'{value.field}' holds {value.value!r:.80}, which no answer can send "
+            f"({value.reason}) — fix or remove the line"
+        )
     return (
         f"'{value.field}' holds {value.value!r:.80}, which that field cannot read "
         f"({value.reason}) — fix or remove the line"

@@ -19,7 +19,6 @@ from annotationlib import Format
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import fields, is_dataclass
 from functools import wraps
-from types import MappingProxyType
 from typing import Any, ParamSpec
 
 from fasthtml.common import FT, Div, to_xml
@@ -30,7 +29,7 @@ from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, R
 from adapters.inbound.auth.roles import REQUEST_PARAM
 from adapters.inbound.fasthtml_types import FastHTMLApp, Request
 from adapters.inbound.form_helpers import FORM_MEDIA_TYPES, media_type_of
-from adapters.persistence.neo4j.neo4j_mapper import EMBEDDING_OWNED_PROPERTIES
+from adapters.persistence.neo4j.neo4j_mapper import EMBEDDING_OWNED_PROPERTIES, unwrap_mapping_proxy
 from core.config.settings import get_settings
 from core.models.entity import Entity
 from core.utils.logging import get_logger
@@ -47,18 +46,6 @@ P = ParamSpec("P")
 # T is genuinely erased: the input is whatever value any service returned (frozen
 # domain dataclass, Pydantic model, dict, list, scalar) and the output is whatever
 # JSON-basic shape it maps to. No concrete type can name either side.
-def _unwrap_unserializable(value: Any) -> Any:
-    """Fallback for types ``to_jsonable_python`` can't serialize natively.
-
-    ``Entity.metadata`` exposes a read-only top-level ``MappingProxyType``
-    view; unwrap mapping proxies to plain dicts (the result is re-processed
-    recursively). Anything else is a genuine type-design problem — raise so
-    the boundary safety-net logs it.
-    """
-    if isinstance(value, MappingProxyType):
-        return dict(value)
-    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
-
 
 #: The embedding writer's properties that ``Entity`` declares as fields: ``embedding``,
 #: ``embedding_model`` and ``embedding_updated_at``. A JSON read carries none of them.
@@ -109,7 +96,7 @@ def jsonable_content(content: Any) -> Any:  # boundary: json-serialization (see 
     leaves out ``ENTITY_EMBEDDING_FIELDS``: the keys are absent, not null, so an
     embedded entity's response does not read as one that has no embedding.
     """
-    return to_jsonable_python(_without_embedding_fields(content), fallback=_unwrap_unserializable)
+    return to_jsonable_python(_without_embedding_fields(content), fallback=unwrap_mapping_proxy)
 
 
 def json_response_carries(content: Any) -> bool:  # boundary: json-serialization (see above)

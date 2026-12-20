@@ -15,7 +15,9 @@ All tests use mock embedding services to avoid API calls.
 
 import pytest
 
+from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
+from core.ports.query_types import IndexHit
 from core.services.ingestion.preparer import prepare_entity_data
 from core.utils.embedding_text_builder import build_embedding_text
 from tests.helpers.seed_uids import seed_user_uid
@@ -125,9 +127,9 @@ async def test_complete_semantic_search_flow(
 
     # Verify structure of results
     for item in similar_nodes:
-        assert "node" in item
-        assert "score" in item
-        assert item["score"] >= 0.7
+        assert isinstance(item, IndexHit)
+        assert isinstance(item.entity, Entity)
+        assert item.score >= 0.7
 
 
 @pytest.mark.asyncio
@@ -329,9 +331,9 @@ async def test_ingestion_to_search_pipeline(neo4j_driver, clean_neo4j, services_
 
     # All results should have required structure
     for item in results:
-        assert "node" in item
-        assert "score" in item
-        assert item["score"] >= 0.5
+        assert isinstance(item, IndexHit)
+        assert isinstance(item.entity, Entity)
+        assert item.score >= 0.5
 
 
 @pytest.mark.asyncio

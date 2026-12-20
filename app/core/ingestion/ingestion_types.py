@@ -97,6 +97,10 @@ class UnstorableValue(NamedTuple):
     #: The file authored a key that names no field of its type (``field`` is the
     #: first; ``reason`` names every one, each with the field it most likely meant).
     names_no_field: bool = False
+    #: The field reads the value, but stored as JSON text no JSON answer could send
+    #: it (``NaN`` or an infinity, a lone surrogate, nesting past the serializer's
+    #: depth); ``reason`` is the serializer's.
+    no_answer_sends: bool = False
 
 
 @dataclass

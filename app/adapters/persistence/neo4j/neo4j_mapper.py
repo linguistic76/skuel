@@ -166,6 +166,21 @@ EMBEDDING_OWNED_PROPERTIES: frozenset[str] = frozenset(
 )
 
 
+def unwrap_mapping_proxy(value: Any) -> Any:  # boundary: json-serialization
+    """``to_jsonable_python``'s fallback for the types it cannot serialize natively.
+
+    A model holds its ``metadata`` in a read-only ``MappingProxyType`` view
+    (``Entity.__post_init__``); this unwraps one to a plain dict, which the serializer
+    then serializes in its turn, one level deeper. Every JSON answer serializes with
+    it (``jsonable_content``), and so does the vault door's check of what an answer
+    could send (``batch_preparer``). Anything else is a genuine type-design problem:
+    it raises, and the boundary's safety net logs it.
+    """
+    if isinstance(value, types.MappingProxyType):
+        return dict(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
 def without_embedding_props(props: dict[str, Any]) -> dict[str, Any]:
     """Return ``props`` minus the embedding writer's properties.
 

@@ -96,3 +96,44 @@ async def test_a_node_its_class_refuses_fails_the_read(
 
     assert result.is_error
     assert result.expect_error().category is ErrorCategory.SYSTEM
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("read", [_vector, _fulltext], ids=["vector", "fulltext"])
+async def test_the_entity_index_reads_a_type_by_the_mappers_rule(read: Any) -> None:
+    step = {"uid": "ps.hits.step", "title": "Step", "entity_type": "PATH_STEP"}
+
+    result = await read(NeoLabel.ENTITY, step, audience=IndexReadAudience.PER_ROW)
+
+    assert result.is_ok, result
+    assert [type(hit.entity) for hit in result.value] == [PathStep]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("read", [_vector, _fulltext], ids=["vector", "fulltext"])
+@pytest.mark.parametrize("stored", ["bogus", None, 7], ids=["no-such-type", "absent", "a-number"])
+async def test_an_entity_index_node_naming_no_type_fails_the_read_named(
+    read: Any, stored: object
+) -> None:
+    node: dict[str, Any] = {"uid": "ps.hits.nameless", "title": "Nameless"}
+    if stored is not None:
+        node["entity_type"] = stored
+
+    result = await read(NeoLabel.ENTITY, READABLE, node, audience=IndexReadAudience.PER_ROW)
+
+    assert result.is_error
+    error = result.expect_error()
+    assert error.category is ErrorCategory.SYSTEM
+    assert "ps.hits.nameless" in error.message
+    assert "entity_type" in error.message
+    assert "names no entity type" in error.message
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("read", [_vector, _fulltext], ids=["vector", "fulltext"])
+async def test_a_domain_label_reads_its_class_whatever_a_node_says_it_is(read: Any) -> None:
+    step = {"uid": "ps.hits.step", "title": "Step", "entity_type": "path_step"}
+
+    result = await read(NeoLabel.KU, READABLE, step, audience=IndexReadAudience.SHARED)
+
+    assert result.is_error
