@@ -83,7 +83,7 @@ Every cross-domain UID field on an Activity Domain model is either a **structura
 | Goal | `fulfills_goal_uid` | Sub-goal → parent goal hierarchy |
 | Goal | `selected_choice_option_uid` | Which ChoiceOption inspired this Goal (sub-entity; edge points to the Choice entity) |
 
-**Enrichment links** (DERIVED FROM EDGE — absent from DTO):
+**Enrichment links** (DERIVED FROM EDGE — never stored):
 
 | Domain | Field | Edge |
 |--------|-------|------|
@@ -118,7 +118,6 @@ List/detail pages (activity_ui_factory) ← facade reads (read path)
 ```
 core/models/{domain}/
 ├── {domain}.py              # Frozen dataclass model
-├── {domain}_dto.py          # Mutable DTO
 ├── {domain}_request.py      # Pydantic request models
 ├── {domain}_update_intent.py  # Frozen *UpdateIntent (ADR-066)
 

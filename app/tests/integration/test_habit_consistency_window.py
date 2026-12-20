@@ -35,7 +35,7 @@ What has to hold here:
    count such a record in every window between now and its date, inflating the
    score permanently and silently.
 7. **The timestamp's storage type.** It is an ISO datetime **string** on every
-   live row (the mapper ``isoformat()``s the ``datetime`` the DTO carries), but
+   live row (the mapper ``isoformat()``s the model's ``datetime``), but
    the writer decides the storage type, not this reader. The normalisation is
    what keeps a temporally-typed value comparing correctly instead of silently
    matching nothing, which would read as "this user was less consistent", never

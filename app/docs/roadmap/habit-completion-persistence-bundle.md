@@ -1,6 +1,6 @@
 ---
 title: "Habit-Completion Persistence Bundle — Orphans, UID Collisions, Non-Atomic Day Uniqueness"
-updated: 2026-12-11
+updated: 2026-12-20
 status: "ruled — build waits on the trigger"
 registered: 2026-08-28
 trigger: "lived habit-completion use, or the next touch of the completion write path"
@@ -263,7 +263,7 @@ not this bundle's work: it shipped ahead of it. What it is now:
   any longer, and no fixture writes one.
 - **`Habit.success_rate` is derived, never stored (HA-2).** `success_rate: float | None` is a
   read-side field like `Event.reinforces_habit_uid`: its `FieldStorage.PROJECTION` role keeps
-  it off the node, `HabitDTO` does not carry it, and `complete_habit_with_quality` no longer writes
+  it off the node, and `complete_habit_with_quality` no longer writes
   it (the write and its completion-history read are deleted). Readers hydrate it after the read
   with `enrich_habits_with_adherence` (`core/services/habits/_adherence.py`): the facade's reads
   (`get`, `get_for_user`, `list` via `_AdherenceReadsMixin`; `get_habit`, `get_user_habits`,

@@ -409,7 +409,7 @@ follow_imports = "skip"
 [[tool.mypy.overrides]]
 # Tests — check_untyped_defs enforced (2026-05-17).
 # Rationale: pytest verifies runtime behavior, but a test that constructs a
-# wrong-typed DTO (e.g. stale kwargs after a model refactor) passes locally
+# wrong-typed model (e.g. stale kwargs after a model refactor) passes locally
 # only because the test never exercised that path — MyPy catches the
 # construction site itself. We keep disallow_untyped_defs=false (tests don't
 # need return annotations on every fixture) but turn on body-level checking.
@@ -417,12 +417,13 @@ follow_imports = "skip"
 # Disabled error codes (all inherent to the test context):
 #   method-assign  — tests monkey-patch service methods with Mock/AsyncMock,
 #                    which mypy correctly flags but the pattern is unavoidable.
-#   type-var       — tests parameterize generics with DTOs (EntityDTO et al.)
-#                    that don't satisfy the production bound; fine for fixtures.
+#   type-var       — tests parameterize generics with sample classes, mocks and
+#                    fixtures that don't satisfy the production bound (measured
+#                    2026-12-20: 28 sites); fine for fixtures.
 #   misc           — test doubles that monkey-patch read-only model properties,
 #                    call unbound methods on stub harnesses, and untyped
 #                    generator fixtures (measured 2026-08-09: 24 sites).
-#   arg-type       — tests construct wrong-typed DTOs/mocks freely; never in the
+#   arg-type       — tests construct wrong-typed models/mocks freely; never in the
 #                    sweep's scope. The four first-party trees (core,
 #                    services_bootstrap, adapters, ui) enforce arg-type.
 # Measured (`./dev health-mypy`, 2026-08-09): arg-type 2449,

@@ -1,6 +1,6 @@
 ---
 title: Error Handling Decorators - DRY Pattern Guide
-updated: 2026-11-29
+updated: 2026-12-20
 category: patterns
 related_skills:
 - result-pattern
@@ -112,10 +112,6 @@ async def search(self, query: str) -> Result[list[Task]]:
     # Pre-validation still works - returns Result.fail() directly
     if not query:
         return Result.fail(Errors.validation(message="Query required", field="query"))
-
-    # Configuration check still works
-    if self._dto_class is None:
-        return Result.fail(Errors.system(message="DTO class not configured", operation="search"))
 
     # Main logic - exceptions are caught by decorator
     result = await self.backend.execute_query(...)

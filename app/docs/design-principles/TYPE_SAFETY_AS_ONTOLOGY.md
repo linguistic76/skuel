@@ -1,6 +1,6 @@
 ---
 title: "Design Principle: Type Safety as Ontology"
-updated: 2026-09-30
+updated: 2026-12-20
 status: current
 category: design-principles
 tags: [design, principles, type-safety, enums, mypy]
@@ -43,7 +43,7 @@ For a system targeting 10,000 users, enum-driven pipelines enable:
 - **Enum methods carry behavior:** `EntityStatus.is_terminal()`, `Priority.get_color()`, `EntityType.is_activity()`
 - **Branded identifiers:** `UserUID = NewType("UserUID", str)` — prevents passing a task UID where a user UID is expected
 - **Protocol return types:** 159 TypedDicts in `core/ports/query_types.py` — no `Result[Any]` in protocols
-- **Three-tier type system:** Pydantic at edges, frozen dataclasses at core, DTOs between
+- **One model, one reader (ADR-092):** Pydantic at edges, frozen dataclasses at core, the Neo4j mapper between a model and a node
 
 ## Enforcement
 

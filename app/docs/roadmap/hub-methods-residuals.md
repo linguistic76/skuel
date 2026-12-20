@@ -1,6 +1,6 @@
 ---
 title: "Hub Methods Build — Registered Residuals"
-updated: 2026-12-15
+updated: 2026-12-20
 status: "registered"
 registered: "2026-10-08 to 2026-10-09 (the F8 rows — the hub methods, realized)"
 trigger: "the next touch of the subsystem an item names (each item carries its file and line), or the quarterly review walk"
@@ -44,7 +44,7 @@ second door in [askesis-intelligence-doors.md](askesis-intelligence-doors.md).
    Neo4j `Time` values that reach `datetime.combine` in the DTO conversion and raise. No caller
    asks for an Event today (the three callers hydrate habits and goals), so the defect is latent;
    the first event-hydrating caller will hit it. Found by F8-6 part 2.~~ Struck by stage 4 of the
-   [DTO tier retirement](dto-tier-retirement.md): the query executor reads every rich item as its
+   [DTO tier retirement](done/dto-tier-retirement.md): the query executor reads every rich item as its
    model when the context is built (`adapters/persistence/neo4j/rich_context_reader.py`), an
    event's stored `Time` as a `time`, and `get_model_from_rich_context` is deleted.
    `tests/integration/test_rich_context_holds_models.py` holds a built context's event.

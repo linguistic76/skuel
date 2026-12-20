@@ -1371,14 +1371,12 @@ All search services extend `BaseService[Backend, Model]` with `DomainConfig`. Ac
 
 ```python
 from core.models.pathways.path_step import PathStep
-from core.models.pathways.path_step_dto import PathStepDTO
 from core.services.base_service import BaseService
 from core.services.domain_config import create_curriculum_domain_config
 
 
 class PsSearchService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
-        dto_class=PathStepDTO,
         model_class=PathStep,
         search_fields=("title", "intent", "description"),
         category_field="nous",  # NOUS topic membership (array — `has` semantics)

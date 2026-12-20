@@ -1,6 +1,6 @@
 ---
 title: User Architecture — User Model, Auth, Roles, and UserContext
-updated: 2026-12-15
+updated: 2026-12-20
 status: current
 category: architecture
 tags:
@@ -60,12 +60,11 @@ user.is_subscriber()                   # MEMBER+ (paid)
 user.is_trial()                        # REGISTERED only
 ```
 
-### Three-Tier Architecture
+### Two Kinds of Model
 
 ```
-External   user_request.py   Pydantic — API boundary validation
-Transfer   user_dto.py       Mutable DTOs for service communication
-Core       user.py           Frozen domain model — this is the User
+Edge   user_request.py   Pydantic — API boundary validation
+Core   user.py           Frozen domain model — this is the User; the Neo4j mapper reads and writes it
 ```
 
 ---
@@ -484,7 +483,6 @@ No slice-conforming stubs needed.
 | Purpose | File |
 |---------|------|
 | User domain model | `core/models/user/user.py` |
-| User DTOs | `core/models/user/user_dto.py` |
 | User Pydantic schemas | `core/models/user/user_request.py` |
 | Graph auth service | `core/auth/graph_auth.py` |
 | Session backend | `adapters/persistence/neo4j/session_backend.py` |

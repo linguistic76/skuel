@@ -4,9 +4,7 @@ User Progress Domain Model
 
 Represents user progress tracking for learning, tasks, habits, and goals.
 This model enables storing progress data using UniversalNeo4jBackend.
-
-Following SKUEL three-tier type system:
-- This is Tier 3: Domain Model (frozen, immutable business logic)
+A frozen domain model (immutable business logic).
 """
 
 from dataclasses import dataclass

@@ -1,6 +1,6 @@
 ---
 title: "UTC Instants Arc — Rulings & Contract"
-updated: 2026-12-17
+updated: 2026-12-20
 status: "active — ruled 2026-09-27; PRs 1–2b ran in the cloud; from PR 3, one local session per row; PR 4 deployed 2026-09-28; PR 5 merged 2026-09-28; PR 6 split, 6a and 6b merged 2026-09-28"
 registered: 2026-09-27
 ruled: 2026-09-27
@@ -63,7 +63,7 @@ switching zone in Settings changes what "today" is and how times read; nothing s
 1. **An instant in Python is an aware UTC `datetime`.** `now_utc()` in
    `core/utils/timestamp_helpers.py` is the one clock; default factories use it; a naive datetime
    from storage means UTC and is made aware at the parse boundary (`from_neo4j_node`,
-   `dto_helpers`, `convert_neo4j_datetime`).
+   `convert_neo4j_datetime`).
 2. **An instant in the graph is UTC**, in whichever shape its writer produces (R5); every Cypher
    comparison or ordering of a stamp coerces with `datetime()`.
 3. **A calendar value is local to a zone and never converted**: due and event dates, LOCAL TIMEs,
@@ -1298,8 +1298,9 @@ other row owns these sites. So the row splits into two sub-rows, each on its own
 
 ### PR 7 — Writers stamp aware UTC: models and the parse boundary
 
-Scope: the entity, DTO and model default factories (47 `default_factory=datetime.now`) use
-`now_utc`; the parse boundary (`from_neo4j_node`, `dto_helpers`, `convert_neo4j_datetime`,
+Scope: the entity and model default factories (`default_factory=datetime.now`: 33 on
+2026-12-20; 47 when the arc was ruled, 7 of them on DTOs, which are gone — ADR-092) use
+`now_utc`; the parse boundary (`from_neo4j_node`, `convert_neo4j_datetime`,
 `to_native_datetime`) returns aware UTC for every `datetime` field; the mapper writes an aware stamp
 as a `+00:00` string (R5: still a string). Also one request parse boundary (registered by #1488's
 Codex round 3): `_CompletionMixin.track_habit` (`POST /api/habits/track`) parses a string
@@ -1397,10 +1398,10 @@ passes, a docs-only PR marks ADR-089 implemented and moves this document and the
   opened, before the first summon: a clean verdict labels the PR at once, and any later push drops
   the label. `main` merges only a branch that is up to date with it: when a row's branch falls
   behind, merge `origin/main` into it, push, and request the review again (the push dropped the
-  label). **The first verdict is Codex's, and CodeRabbit's review of the final head is read
-  beside it.** When Codex answers with its usage-limit refusal (the script's exit 1, with the
-  CLI's own lines), CodeRabbit's review of the final head stands in, and the consideration note
-  says so (`PR_WORKFLOW.md` § When Codex has no verdict to give); when no reviewer has read the
+  label). **The verdict is Codex's, the standard review; CodeRabbit and Kody review only on
+  request.** When Codex answers with its usage-limit refusal (the script's exit 1, with the
+  CLI's own lines), a review of the final head asked of CodeRabbit or Kody stands in, and the
+  consideration note says so (`PR_WORKFLOW.md` § When Codex has no verdict to give); when no reviewer has read the
   final head, return BLOCKED.
   PR 4 is the exception to autonomous merge: it merges in the deploy sitting.
 - **Test craft for this arc:** seed stamps through the real writers, never hand-written Cypher that

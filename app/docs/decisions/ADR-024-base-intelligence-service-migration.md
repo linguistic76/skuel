@@ -1,6 +1,6 @@
 ---
 title: "ADR-024: BaseIntelligenceService Migration (now BaseAnalyticsService)"
-updated: 2026-11-29
+updated: 2026-12-20
 status: accepted
 category: decisions
 tags: [adr, decisions, intelligence-services, base-class, facade-pattern, intelligence-operations-protocol, analytics, ai-separation]
@@ -10,7 +10,7 @@ related_skills: [base-ai-service, base-analytics-service]
 
 # ADR-024: BaseIntelligenceService Migration (now BaseAnalyticsService)
 
-**Status:** Accepted (Architecture Update January 18, 2026)
+**Status:** Accepted (Architecture Update January 18, 2026). The DTO conversion it names went with the DTO tier: a backend read hands the service its model ([ADR-092](ADR-092-one-model-one-reader.md), 2026-12-15).
 
 **Date:** 2026-01-06 (Initial), 2026-01-08 (Extended to Curriculum Domains), 2026-01-17 (IntelligenceOperations Protocol), 2026-01-18 (Analytics/AI Separation), 2026-01-19 (Naming Convention Documented), 2026-11-29 (Required relationship service as a type)
 

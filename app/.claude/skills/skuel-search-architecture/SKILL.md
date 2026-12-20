@@ -76,7 +76,6 @@ Every search service extends `BaseService[Backend, Model]` with a `DomainConfig`
 # Curriculum domain (shared content — PUBLIC, no ownership filter)
 class PsSearchService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
-        dto_class=PathStepDTO,
         model_class=PathStep,
         search_fields=("title", "intent", "description"),
         category_field="nous",  # NOUS topic membership (array — `has` semantics)

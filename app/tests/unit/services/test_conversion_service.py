@@ -60,7 +60,7 @@ class TestGenericEngineViaTask:
             TaskCreateRequest(title="X"), uid="task:t1", user_uid="user_1"
         )
 
-        assert type(task) is Task  # the frozen domain dataclass, not a dict/DTO
+        assert type(task) is Task  # the frozen domain dataclass, not a dict
         assert task.uid == "task:t1"
         assert task.user_uid == "user_1"  # Task HAS user_uid (UserOwnedEntity)
         assert task.title == "X"

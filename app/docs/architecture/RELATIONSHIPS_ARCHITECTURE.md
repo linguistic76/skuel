@@ -1,6 +1,6 @@
 ---
 title: Relationships Architecture
-updated: 2026-12-16
+updated: 2026-12-20
 status: current
 category: architecture
 version: 2.0.0
@@ -104,7 +104,6 @@ The keyed readers (these two and `batch_get_related_uids`) resolve the key throu
 class DomainRelationshipConfig:
     domain: Domain
     entity_label: NeoLabel
-    dto_class: type
     model_class: type
     relationships: tuple[UnifiedRelationshipDefinition, ...] = ()
     prerequisite_relationship_names: tuple[RelationshipName, ...] = ()

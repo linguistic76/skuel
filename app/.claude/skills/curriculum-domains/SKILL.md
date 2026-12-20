@@ -107,13 +107,13 @@ them the domain-specific backend methods.
 
 ## Model Locations
 
-| Domain | Directory | Model | DTO |
-|--------|-----------|-------|-----|
-| **Ku** | `core/models/ku/` | `ku.py` (extends Entity) | `ku_dto.py` |
-| **PS** | `core/models/pathways/` | `path_step.py` (extends Curriculum) | `path_step_dto.py` |
-| **LP** | `core/models/pathways/` | `learning_path.py` (extends Curriculum) | `learning_path_dto.py` |
-| **Exercise** | `core/models/exercises/` | `exercise.py` (extends Curriculum) | `exercise_dto.py` |
-| **Base** | `core/models/` | `curriculum.py` | `curriculum_dto.py` |
+| Domain | Directory | Model |
+|--------|-----------|-------|
+| **Ku** | `core/models/ku/` | `ku.py` (extends Entity) |
+| **PS** | `core/models/pathways/` | `path_step.py` (extends Curriculum) |
+| **LP** | `core/models/pathways/` | `learning_path.py` (extends Curriculum) |
+| **Exercise** | `core/models/exercises/` | `exercise.py` (extends Curriculum) |
+| **Base** | `core/models/` | `curriculum.py` |
 
 ## Common Operations
 

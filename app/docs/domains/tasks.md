@@ -1,7 +1,7 @@
 ---
 title: Tasks Domain
 created: 2025-12-04
-updated: 2026-12-14
+updated: 2026-12-20
 status: current
 category: domains
 tags:
@@ -30,7 +30,6 @@ Tasks represent work items with dependencies, deadlines, and knowledge requireme
 | Component | Location |
 |-----------|----------|
 | Model | `/core/models/task/task.py` |
-| DTO | `/core/models/task/task_dto.py` |
 | Request Models | `/core/models/task/task_request.py` |
 | Relationships | `/core/services/tasks/task_relationships.py` |
 | Core Service | `/core/services/tasks/tasks_core_service.py` |

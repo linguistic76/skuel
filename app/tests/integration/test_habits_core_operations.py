@@ -450,7 +450,7 @@ class TestHabitsCoreOperations:
         assert result.is_ok
         created = result.value
         # `== "morning"` would also pass for a bare str (TimeOfDay is a StrEnum), so it
-        # cannot tell a coerced slot from one the DTO never converted. `is` can.
+        # cannot tell a coerced slot from one left a bare string. `is` can.
         assert created.preferred_time is TimeOfDay.MORNING
         assert created.duration_minutes == 30
         assert created.target_days_per_week == 5

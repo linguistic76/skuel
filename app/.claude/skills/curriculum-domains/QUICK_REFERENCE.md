@@ -6,13 +6,13 @@
 
 ### Models
 
-| Domain | Directory | Model | DTO | Request |
-|--------|-----------|-------|-----|---------|
-| **Base** | `core/models/` | `curriculum.py` | `curriculum_dto.py` | — |
-| **KU** | `core/models/ku/` | `ku.py` (extends Entity) | `ku_dto.py` | — |
-| **PS** | `core/models/pathways/` | `path_step.py` (extends Curriculum) | `path_step_dto.py` | `pathways_request.py` |
-| **LP** | `core/models/pathways/` | `learning_path.py` | `learning_path_dto.py` | `pathways_request.py` |
-| **Exercise** | `core/models/exercises/` | `exercise.py` | `exercise_dto.py` | `exercise_request.py` |
+| Domain | Directory | Model | Request |
+|--------|-----------|-------|---------|
+| **Base** | `core/models/` | `curriculum.py` | — |
+| **KU** | `core/models/ku/` | `ku.py` (extends Entity) | — |
+| **PS** | `core/models/pathways/` | `path_step.py` (extends Curriculum) | `pathways_request.py` |
+| **LP** | `core/models/pathways/` | `learning_path.py` | `pathways_request.py` |
+| **Exercise** | `core/models/exercises/` | `exercise.py` | `exercise_request.py` |
 
 PathStep is THE curriculum content entity — it composes atomic Kus into coherent learning content and sits within a LearningPath.
 
@@ -171,13 +171,9 @@ stamped `source_path_step_uid`; a step names no Activity itself:
 ```python
 # Models
 from core.models.curriculum import Curriculum
-from core.models.curriculum_dto import CurriculumDTO
 from core.models.ku.ku import Ku
-from core.models.ku.ku_dto import KuDTO
 from core.models.pathways.path_step import PathStep
-from core.models.pathways.path_step_dto import PathStepDTO
 from core.models.pathways.learning_path import LearningPath
-from core.models.pathways.learning_path_dto import LearningPathDTO
 
 # Results
 from core.utils.result_simplified import Result

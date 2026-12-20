@@ -5,9 +5,10 @@ name: Codex Review Gate
 #
 # `Codex Review Gate` (the required status) and `codex-considered` (the label)
 # name one reviewer and mean any: "an AI review of this head was considered",
-# whichever reviewer read it: Codex first (app/scripts/request_codex_review.sh, the Codex CLI on the
-# laptop), CodeRabbit second and as the fallback when Codex has no verdict to
-# give, Kody only when summoned. AGENTS.md § Triggering a review is the rule.
+# whichever reviewer read it: Codex, the standard review
+# (app/scripts/request_codex_review.sh, the Codex CLI on the laptop), or
+# CodeRabbit or Kody, each only on request. AGENTS.md § Triggering a review is
+# the rule.
 #
 # TWO-TIER GATE:
 #   Tier 1 — Python files changed: gate is RED until `codex-considered` label
@@ -31,8 +32,8 @@ name: Codex Review Gate
 # never that it was *agreed with*. Claude (the LLM) arbitrates what is actually
 # true and clears the gate by:
 #   1. running the review (app/scripts/request_codex_review.sh <PR#>; a clean
-#      verdict is labeled by the script itself) and reading CodeRabbit's review
-#      of the same head,
+#      verdict is labeled by the script itself) and reading any review of the
+#      same head asked of CodeRabbit or Kody,
 #   2. on findings, posting a short "Review consideration" note (which reviewers
 #      read the head; each finding accepted / rejected + why),
 #   3. applying the label race-safely: app/scripts/apply_codex_considered.sh

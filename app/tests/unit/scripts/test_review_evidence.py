@@ -7,8 +7,8 @@ so what it holds is what a label and a merge stand on:
    another head or base, and a CodeRabbit summary covering an older head, are
    ``none``.
 2. Who wrote it counts: a Codex verdict is a User's comment whose FIRST line is
-   the marker; CodeRabbit's coverage marker counts only in a comment by its own
-   bot account. A comment that quotes either is not a review.
+   the marker; CodeRabbit's change-assessment marker counts only in a comment by
+   its own bot account. A comment that quotes either is not a review.
 3. CodeRabbit's check alone is no read, and neither is its comment alone: a
    skipped review ends the check, a rate-limited one ends it ``neutral``, and
    the comment keeps the last head it covered.
@@ -159,6 +159,10 @@ class TestCodex:
         assert rows["codex"][0] == "none"
 
 
+# A passed check with no summary naming the head as the commit CodeRabbit assessed.
+NO_MARKER = ("none", "check run success; no change_assessment_commit marker on the PR")
+
+
 class TestCodeRabbit:
     def test_a_summary_covering_the_head_with_a_passed_check_is_a_read(
         self, tmp_path: Path
@@ -202,7 +206,7 @@ class TestCodeRabbit:
         write_pull_request(tmp_path / "bin", check_runs=[coderabbit_run()])
         code, rows, _ = evidence(tmp_path)
         assert code == 5
-        assert rows["coderabbit"] == ("none", "check run success; no coverage marker on the PR")
+        assert rows["coderabbit"] == NO_MARKER
 
     def test_a_summary_with_no_check_on_the_head_is_not_a_read(self, tmp_path: Path) -> None:
         write_pull_request(tmp_path / "bin", comments=[coderabbit_summary()])
@@ -661,15 +665,31 @@ class TestCodeRabbitRuns:
         _, rows, _ = evidence(tmp_path)
         assert rows["coderabbit"][0] == "running"
 
-    def test_coverage_of_any_other_kind_is_not_a_read(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        "body",
+        [
+            # The coverage record CodeRabbit wrote before its change assessment.
+            "<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n"
+            '<!-- final_review_risk_coverage:{"sourceCommitId":"' + HEAD + '",'
+            '"coveredCommitId":"' + HEAD + '","kind":"reviewed"} -->\n',
+            # A skipped review's summary: the notice, and no assessment.
+            "<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n"
+            "<!-- This is an auto-generated comment: skip review by coderabbit.ai -->\n"
+            "<!-- end of auto-generated comment: skip review by coderabbit.ai -->\n",
+        ],
+        ids=["coverage-record", "skip-notice"],
+    )
+    def test_a_summary_with_no_change_assessment_is_not_a_read(
+        self, tmp_path: Path, body: str
+    ) -> None:
         write_pull_request(
             tmp_path / "bin",
-            comments=[coderabbit_summary(kind="skipped")],
+            comments=[bot_comment(body, "coderabbitai[bot]", created_minutes_ago=600)],
             check_runs=[coderabbit_run()],
         )
-        code, rows, _ = evidence(tmp_path)
-        assert code == 5
-        assert rows["coderabbit"][0] == "none"
+        code, rows, stderr = evidence(tmp_path)
+        assert code == 5, stderr
+        assert rows["coderabbit"] == NO_MARKER
 
     def test_a_marker_quoted_by_a_user_is_not_a_read(self, tmp_path: Path) -> None:
         write_pull_request(
@@ -684,18 +704,19 @@ class TestCodeRabbitRuns:
     @pytest.mark.parametrize(
         "marker",
         [
-            "<!-- final_review_risk_coverage:{not json} -->",
-            '<!-- final_review_risk_coverage:{"coveredCommitId":7,"kind":"reviewed"} -->',
-            '<!-- final_review_risk_coverage:["' + HEAD + '"] -->',
+            '<!-- change_assessment_commit:"not-a-sha" -->',
+            '<!-- change_assessment_commit:"' + HEAD[:12] + '" -->',
+            "<!-- change_assessment_commit:" + HEAD + " -->",
+            '<!-- change_assessment_commit:["' + HEAD + '"] -->',
         ],
-        ids=["not-json", "sha-not-a-string", "not-an-object"],
+        ids=["not-a-sha", "short-sha", "unquoted", "in-a-list"],
     )
     def test_a_marker_in_another_shape_is_none_not_an_error(
         self, tmp_path: Path, marker: str
     ) -> None:
-        # The summary itself, with only its coverage record in another shape.
+        # The summary itself, with only its change assessment in another shape.
         body, replaced = re.subn(
-            r"<!-- final_review_risk_coverage:.* -->", lambda _: marker, coderabbit_summary_body()
+            r"<!-- change_assessment_commit:.* -->", lambda _: marker, coderabbit_summary_body()
         )
         assert replaced == 1
         write_pull_request(
@@ -705,7 +726,7 @@ class TestCodeRabbitRuns:
         )
         code, rows, stderr = evidence(tmp_path)
         assert code == 5, stderr
-        assert rows["coderabbit"] == ("none", "check run success; no coverage marker on the PR")
+        assert rows["coderabbit"] == NO_MARKER
 
     def test_a_long_thread_is_read(self, tmp_path: Path) -> None:
         # Comment bodies do not travel as arguments: 400 KB of them is read.

@@ -260,9 +260,9 @@ This is why EntityType and EntityStatus live in the same file (`entity_enums.py`
 
 ## Model Integration
 
-Enums wire into the model layer through a class hierarchy. Each level inherits enum fields and adds domain-specific ones. Every model forces its `entity_type` in `__post_init__()`, which drives status validation, default status, and Neo4j labels.
+Enums wire into the model layer through a class hierarchy. Each level inherits enum fields and adds domain-specific ones. Every leaf model declares its `entity_type` on its class header and `__post_init__()` refuses any other, and that type drives status validation, default status, and Neo4j labels.
 
-**For the full picture** — class hierarchy, per-model enum fields, three-tier flow, directory layout, and sub-entities — see [Model Architecture](MODEL_ARCHITECTURE.md).
+**For the full picture** — class hierarchy, per-model enum fields, the request-to-model flow, directory layout, and sub-entities — see [Model Architecture](MODEL_ARCHITECTURE.md).
 
 **Quick reference — enum fields by model tier:**
 
@@ -669,6 +669,6 @@ Every value after the colon is validated against the corresponding enum. A typo 
 ## See Also
 
 - [Constants Usage Guide](../patterns/constants_usage_guide.md) — Named constants vs enums
-- [Domain Patterns Catalog](../patterns/DOMAIN_PATTERNS_CATALOG.md) — How enums integrate with the three-tier type system
+- [Model Architecture](MODEL_ARCHITECTURE.md) — How a model's enum fields are typed and read
 - [YAML Authoring Guide](../guides/YAML_AUTHORING_GUIDE.md) — Content authoring with enum-governed fields
 - Source: `core/models/enums/` (17 files, ~3,400 lines)

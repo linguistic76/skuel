@@ -12,7 +12,7 @@ related_docs:
 # Configuration-Driven Service Architecture
 
 How a `BaseService` subclass is configured: one frozen `DomainConfig`, set as the class
-attribute `_config`, which the six mixins read. Every sample on this page runs as written.
+attribute `_config`, which the five mixins read. Every sample on this page runs as written.
 
 **Decision context:** [ADR-023](../decisions/ADR-023-curriculum-baseservice-migration.md)
 (curriculum services moved onto `BaseService`) and
@@ -26,7 +26,7 @@ For implementation guidance, see:
 ## Core Principle
 
 **Configuration over inheritance.** What makes one domain's generic service different from
-another's — the DTO and model its rows convert through, the fields a text search reads, the
+another's — the model its domain names, the fields a text search reads, the
 date a time query filters on, who may see a search result — is a value in its `DomainConfig`,
 not a method on a domain-specific base class. A domain's service extends `BaseService`,
 declares its `_config`, and adds only the methods that are its own.
@@ -42,8 +42,11 @@ in its own module, and the facade and every sub-service hold that one object —
 
 ```python
 # core/services/tasks/tasks_domain_config.py — imports no service
+from core.models.enums import EntityStatus
+from core.models.task.task import Task
+from core.services.domain_config import DomainConfig, create_activity_domain_config
+
 TASKS_DOMAIN_CONFIG: DomainConfig = create_activity_domain_config(
-    dto_class=TaskDTO,
     model_class=Task,
     date_field="due_date",
     completed_statuses=(EntityStatus.COMPLETED.value, EntityStatus.CANCELLED.value),
@@ -51,6 +54,9 @@ TASKS_DOMAIN_CONFIG: DomainConfig = create_activity_domain_config(
 
 
 # core/services/tasks/tasks_search_service.py (and the facade, and every other sub-service)
+from core.services.base_service import BaseService
+
+
 class TasksSearchService(BaseService["TasksOperations", Task]):
     _config = TASKS_DOMAIN_CONFIG
 ```
@@ -80,7 +86,6 @@ records each read:
 
 | Field | Default | Read by |
 |-------|---------|---------|
-| `dto_class` | required | `__init__`, which copies it to `_dto_class`; the search and time-query methods that return domain models convert rows through the copy |
 | `model_class` | required | `__init__` (copied to `_model_class`) |
 | `config_lookup_label` | `None`, read as `model_class.__name__` | the `config_lookup_label` property: the `LABEL_CONFIGS` key, the resource named in a not-found error and in log lines, and the target label of `get_by_relationship` |
 | `date_field` | `"created_at"` | `get_user_items_in_range`, `get_upcoming`, `get_overdue` |
@@ -126,14 +131,12 @@ A curriculum service, modelled on `core/services/ps/ps_search_service.py`:
 
 ```python
 from core.models.pathways.path_step import PathStep
-from core.models.pathways.path_step_dto import PathStepDTO
 from core.services.base_service import BaseService
 from core.services.domain_config import create_curriculum_domain_config
 
 
 class PsSearchService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
-        dto_class=PathStepDTO,
         model_class=PathStep,
         search_fields=("title", "intent", "description"),
         category_field="nous",  # NOUS topic membership (array: `has` semantics)
@@ -146,12 +149,10 @@ A config built directly, modelled on `core/services/exercises/exercise_service.p
 ```python
 from core.models.enums.neo_labels import NeoLabel
 from core.models.exercises.exercise import Exercise
-from core.models.exercises.exercise_dto import ExerciseDTO
 from core.models.relationship_names import RelationshipName
 from core.services.domain_config import DomainConfig
 
 EXERCISE_CONFIG = DomainConfig(
-    dto_class=ExerciseDTO,
     model_class=Exercise,
     search_fields=("title", "instructions"),
     user_ownership_relationship=None,
@@ -178,11 +179,11 @@ EXERCISE_CONFIG = DomainConfig(
   its own value ([§ Without a config](#without-a-config)).
 - Config-resolved properties answer the rest: `search_fields`, `search_order_by`,
   `category_field`, `graph_enrichment_patterns`, `search_visibility`, `read_visibility`,
-  `ownership_property`, `config_lookup_label`, `dto_class`,
-  `model_class`. Each is a `cached_property`.
-- `__init__` copies three fields onto the instance — `dto_class` to `_dto_class`,
-  `model_class` to `_model_class`, `prerequisite_relationships` to
-  `_prerequisite_relationships` — and the mixins read those copies.
+  `ownership_property`, `config_lookup_label` and `model_class`. Each is a
+  `cached_property`.
+- `__init__` copies two fields onto the instance — `model_class` to `_model_class`,
+  `prerequisite_relationships` to `_prerequisite_relationships` — and
+  `RelationshipOperationsMixin` reads the second.
 
 A mixin reads the config through these and never through a class attribute of its own
 (`core/services/mixins/README.md` § Creating New Mixins). Read from a constructed service:
@@ -191,7 +192,7 @@ A mixin reads the config through these and never through a class attribute of it
 from unittest.mock import Mock
 
 from core.models.enums import SearchVisibility
-from core.models.pathways.path_step_dto import PathStepDTO
+from core.models.pathways.path_step import PathStep
 from core.models.relationship_registry import generate_prerequisite_relationships
 from core.services.ps.ps_search_service import PsSearchService
 
@@ -200,7 +201,7 @@ service = PsSearchService(backend=Mock())
 assert service.search_fields == ("title", "intent", "description")
 assert service.search_order_by == "updated_at"  # the curriculum factory's default
 assert service.search_visibility is SearchVisibility.PUBLIC  # derived: no ownership relationship
-assert service._dto_class is PathStepDTO  # the copy __init__ wrote
+assert service.model_class is PathStep  # a config-resolved property
 assert service._prerequisite_relationships == tuple(
     generate_prerequisite_relationships("PathStep")
 )
@@ -213,12 +214,11 @@ assert service._prerequisite_relationships == tuple(
 | `_config` | It is the config. A `ClassVar` shared by every instance. |
 | `_service_name` | The logger name, when a subclass wants a hierarchical one (`"goals.progress"`); `__init__`'s `service_name` argument wins over it, and the class name is the fallback. It configures logging, not the mixins. |
 | `_content_field` | The entity field `get_with_content` reads before it falls back to the body on the entity's `:Content` subtree. `BaseService` sets `"content"`, and no class under `core/` overrides it. |
-| `_dto_class`, `_model_class`, `_prerequisite_relationships` | Instance copies `__init__` writes from the config. A class body never sets them. |
+| `_model_class`, `_prerequisite_relationships` | Instance copies `__init__` writes from the config. A class body never sets them. |
 
 `UnifiedRelationshipService` is the one `BaseService` subclass with no `DomainConfig`: its
-`dto_class` and `model_class` properties answer from the `DomainRelationshipConfig` it is
-constructed with, it sets `_dto_class` and `_model_class` from it, and every other
-config-resolved value is the no-config one.
+`model_class` property answers from the `DomainRelationshipConfig` it is constructed with,
+it sets `_model_class` from it, and every other config-resolved value is the no-config one.
 
 ---
 

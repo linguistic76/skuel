@@ -1,6 +1,6 @@
 ---
 title: "ADR-023: Unified BaseService Architecture"
-updated: 2026-09-15
+updated: 2026-12-20
 status: accepted
 category: decisions
 tags: [adr, decisions, baseservice, unified-architecture, search, curriculum]
@@ -10,7 +10,7 @@ related_skills: [curriculum-domains, skuel-search-architecture]
 
 # ADR-023: Unified BaseService Architecture
 
-**Status:** Accepted
+**Status:** Accepted. The DTO its sample service names went with the DTO tier: a service's config names its model alone ([ADR-092](ADR-092-one-model-one-reader.md), 2026-12-15).
 
 **Date:** 2026-01-05
 

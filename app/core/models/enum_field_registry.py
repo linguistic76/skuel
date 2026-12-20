@@ -20,7 +20,7 @@ field name may appear only once
 — if two entity types ever need the same field name with different enums,
 that is a naming-convention violation to fix, not a registry limitation.
 
-See: /docs/patterns/three_tier_type_system.md
+See: /docs/patterns/UNIFIED_INGESTION_GUIDE.md, /docs/architecture/MODEL_ARCHITECTURE.md
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 ---
 title: SKUEL Documentation Hub
 created: 2025-10-17
-updated: 2026-09-23
+updated: 2026-12-20
 status: active
 audience: all
 tags: [documentation, index, hub, architecture, patterns]
@@ -63,7 +63,7 @@ tags: [documentation, index, hub, architecture, patterns]
 | **UnifiedRelationshipService** | [UNIFIED_RELATIONSHIP_SERVICE.md](patterns/UNIFIED_RELATIONSHIP_SERVICE.md) | Active (6 domains) |
 | **MEGA-QUERY** | [ADR-015](decisions/ADR-015-mega-query-rich-queries-completion.md) | Active |
 | **Context Builder Decomposition** | [ADR-016](decisions/ADR-016-context-builder-decomposition.md) | Active |
-| **Three-Tier Type System** | [three_tier_type_system.md](patterns/three_tier_type_system.md) | Active |
+| **One Model, One Reader** | [MODEL_ARCHITECTURE.md](architecture/MODEL_ARCHITECTURE.md), [ADR-092](decisions/ADR-092-one-model-one-reader.md) | Active |
 | **Result[T] Error Handling** | [ERROR_HANDLING.md](patterns/ERROR_HANDLING.md) | Active |
 
 ### Key Files
@@ -136,7 +136,7 @@ doc (the cross-reference validator reads that one). A document carrying only
 | Casing | When to Use | Examples |
 |--------|-------------|----------|
 | **UPPERCASE** | Major reference docs, complete guides, architecture overviews | `ENTITY_TYPE_ARCHITECTURE.md`, `ERROR_HANDLING.md`, `SIMPLE_SEARCH_SETUP_GUIDE.md` |
-| **lowercase** | Specific patterns, tactical guides, focused topics | `query_architecture.md`, `search_service_pattern.md`, `three_tier_type_system.md` |
+| **lowercase** | Specific patterns, tactical guides, focused topics | `query_architecture.md`, `search_service_pattern.md`, `protocol_architecture.md` |
 
 **Directory Patterns:**
 - `/architecture/` - Mostly UPPERCASE (major system design docs)

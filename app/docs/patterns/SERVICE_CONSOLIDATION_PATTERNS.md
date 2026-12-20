@@ -92,12 +92,10 @@ A service outside both families builds `DomainConfig` directly: the Exercise, Re
 
 ```python
 from core.models.task.task import Task
-from core.models.task.task_dto import TaskDTO
 from core.services.domain_config import create_activity_domain_config
 
 # In core/services/tasks/tasks_domain_config.py: built once, imported by every Tasks service
 TASKS_DOMAIN_CONFIG = create_activity_domain_config(
-    dto_class=TaskDTO,  # Required: DTO class
     model_class=Task,  # Required: Domain model class
     date_field="due_date",  # Optional: Default "created_at"
     completed_statuses=("completed", "cancelled"),  # Optional: the statuses that finish an item
@@ -111,11 +109,9 @@ TASKS_DOMAIN_CONFIG = create_activity_domain_config(
 
 ```python
 from core.models.pathways.path_step import PathStep
-from core.models.pathways.path_step_dto import PathStepDTO
 from core.services.domain_config import create_curriculum_domain_config
 
 _config = create_curriculum_domain_config(
-    dto_class=PathStepDTO,
     model_class=PathStep,
     search_fields=("title", "intent", "description"),  # PathStep searches its intent too
     category_field="nous",  # PathStep groups by NOUS topic (the factory's default is "domain")
@@ -129,7 +125,7 @@ One table, beside the fields' readers: [CONFIGURATION_DRIVEN_SERVICE_ARCHITECTUR
 
 ### Accessing Config Values in BaseService
 
-`BaseService` reads each field as an attribute of the typed config `_get_config_cls()` returns (`DomainConfig | None`; no class attribute is consulted, and mypy checks every field name) and through the config-resolved properties; `__init__` copies `dto_class`, `model_class` and `prerequisite_relationships` onto `_dto_class`, `_model_class` and `_prerequisite_relationships`:
+`BaseService` reads each field as an attribute of the typed config `_get_config_cls()` returns (`DomainConfig | None`; no class attribute is consulted, and mypy checks every field name) and through the config-resolved properties; `__init__` copies `model_class` and `prerequisite_relationships` onto `_model_class` and `_prerequisite_relationships`:
 
 ```python
 from unittest.mock import Mock
@@ -148,13 +144,13 @@ assert service.search_fields == ("title", "description")  # a config-resolved pr
 
 ## 2. BaseService Mixin Decomposition
 
-`BaseService` is composed of six focused mixins, one concern each (Single Responsibility Principle).
+`BaseService` is composed of five focused mixins, one concern each (Single Responsibility Principle).
 
 **Decision context:** See [ADR-031](../decisions/ADR-031-baseservice-mixin-decomposition.md) for the full decomposition rationale.
 
 ### The Problem
 
-When ADR-031 was decided, `BaseService` had grown to 2,973 lines handling CRUD, search, graph traversal, ownership, progress tracking, and context enrichment - violating SRP and making changes risky for all 6 Activity Domains. ADR-031 split it into seven mixins; the user-progress mixin it listed is no longer one of them.
+When ADR-031 was decided, `BaseService` had grown to 2,973 lines handling CRUD, search, graph traversal, ownership, progress tracking, and context enrichment - violating SRP and making changes risky for all 6 Activity Domains. ADR-031 split it into seven mixins; two it listed are no longer among them: the user-progress mixin, and the conversion mixin, which went with the DTO tier ([ADR-092](../decisions/ADR-092-one-model-one-reader.md)).
 
 ### The Solution
 
@@ -168,7 +164,6 @@ from core.models.update_contracts import RawChanges, SupportsToChanges
 from core.ports import BackendOperations
 from core.services.mixins import (
     ContextOperationsMixin,
-    ConversionHelpersMixin,
     CrudOperationsMixin,
     RelationshipOperationsMixin,
     SearchOperationsMixin,
@@ -181,7 +176,6 @@ U = TypeVar("U", bound=SupportsToChanges, default=RawChanges)
 
 
 class BaseService(
-    ConversionHelpersMixin,  # the user_uid validation helper
     CrudOperationsMixin[B, T, U],  # create, get, update, delete, ownership
     SearchOperationsMixin[B, T],  # search, filtering, graph-aware search
     RelationshipOperationsMixin[B, T],  # graph relationships, prerequisites
@@ -196,8 +190,7 @@ class BaseService(
 
 | Mixin | Location | Responsibility |
 |-------|----------|----------------|
-| `ConversionHelpersMixin` | `mixins/conversion_helpers_mixin.py` | `_validate_required_user_uid` (a backend read hands the service the model; the mixin converts nothing) |
-| `CrudOperationsMixin` | `mixins/crud_operations_mixin.py` | `create`, `get`, `update`, `delete`, `verify_ownership` + pre-validation hooks (`_validate_create`, `_validate_update`) + post-lifecycle hooks (`_post_create`, `_post_update`, `_post_delete`) |
+| `CrudOperationsMixin` | `mixins/crud_operations_mixin.py` | `create`, `get`, `update`, `delete`, `verify_ownership`, `_validate_required_user_uid` + pre-validation hooks (`_validate_create`, `_validate_update`) + post-lifecycle hooks (`_post_create`, `_post_update`, `_post_delete`) |
 | `SearchOperationsMixin` | `mixins/search_operations_mixin.py` | `search`, `get_by_status`, `graph_aware_faceted_search` |
 | `RelationshipOperationsMixin` | `mixins/relationship_operations_mixin.py` | `add_relationship`, `traverse`, `get_prerequisites` |
 | `TimeQueryMixin` | `mixins/time_query_mixin.py` | `get_user_items_in_range`, `get_upcoming`, `get_overdue`, `get_active` (config-driven via `date_field` + `temporal_exclude_statuses` + `temporal_secondary_sort` + `completed_statuses`) |
@@ -205,22 +198,19 @@ class BaseService(
 
 ### Fail-Fast Philosophy
 
-All mixins follow SKUEL's fail-fast philosophy - no fallback paths. A method that would convert rows and finds no DTO or model class answers an error naming them, never a second read path:
+All mixins follow SKUEL's fail-fast philosophy - no fallback paths. A read missing what it needs answers an error naming it before the backend is asked, never a guess:
 
 ```python
 from unittest.mock import Mock
 
-from core.services.base_service import BaseService
+from core.services.tasks.tasks_search_service import TasksSearchService
 
-
-class Unconfigured(BaseService):
-    """No DomainConfig: no DTO or model class to convert rows with."""
-
-
-result = await Unconfigured(Mock()).get_active("user_0123456789abcdef")
+backend = Mock()
+result = await TasksSearchService(backend=backend).get_active("")
 
 assert result.is_error
-assert "must configure dto_class and model_class" in result.expect_error().message
+assert result.expect_error().message == "user_uid is required"
+assert not backend.method_calls  # refused before the backend is asked
 ```
 
 ### Benefits
@@ -759,7 +749,7 @@ class ChoicesService(
 | Pattern | File | Import |
 |---------|------|--------|
 | DomainConfig | `/core/services/domain_config.py` | `from core.services.domain_config import DomainConfig, create_activity_domain_config` |
-| BaseService Mixins | `/core/services/mixins/` | `from core.services.mixins import ConversionHelpersMixin, CrudOperationsMixin, ...` |
+| BaseService Mixins | `/core/services/mixins/` | `from core.services.mixins import CrudOperationsMixin, SearchOperationsMixin, ...` |
 | Explicit Delegation | `/core/services/tasks_service.py` | Explicit `async def` methods on facade class (no import needed) |
 | Relationship Registry | `/core/models/relationship_registry.py` | `from core.models.relationship_registry import generate_graph_enrichment` |
 | PS/LP Factories | `/core/services/curriculum_domain_config.py` | `from core.services.curriculum_domain_config import create_ps_sub_services, create_lp_sub_services` |

@@ -1,6 +1,6 @@
 ---
 title: "ADR-092: One Model, One Reader (the DTO Tier Retires)"
-updated: 2026-12-16
+updated: 2026-12-20
 status: accepted
 category: decisions
 tags: [adr, decisions, architecture, type-system, dto, mapper, frozen-models, one-path-forward]
@@ -10,10 +10,10 @@ related_skills: [python, pydantic]
 
 # ADR-092: One Model, One Reader (the DTO Tier Retires)
 
-**Status:** Accepted — ruled by Mike 2026-12-15. **Not yet implemented:** the code still holds the
-DTO tier. The work runs as ten stages (stage 6 in two pull requests), and the Status column of the
-[DTO Tier Retirement ledger](../roadmap/dto-tier-retirement.md#the-stages) says which have merged.
-Until a stage merges, the code in its scope still follows ADR-035.
+**Status:** Accepted — ruled by Mike 2026-12-15. **Implemented** (2026-12-20): the DTO tier is
+retired. The work ran as ten stages (stage 6 in two pull requests); the Status column of the
+[DTO Tier Retirement ledger](../roadmap/done/dto-tier-retirement.md#the-stages) names the pull request
+of each. `InvoiceDTO` is the one DTO left ([D7](#d7-one-exception-invoicedto)).
 **Date:** 2026-12-15
 **Deciders:** MCF
 **Decision Type:** ☑ Pattern/Practice
@@ -35,7 +35,7 @@ For implementation guidance, see:
 - [@python](../../.claude/skills/python/SKILL.md)
 - [@pydantic](../../.claude/skills/pydantic/SKILL.md)
 
-Both skills still describe the three tiers. They are rewritten in the last stage.
+Both describe the Pydantic edge and the frozen core this record decides.
 
 ---
 
@@ -86,7 +86,7 @@ path, and each fix copied the rule across:
 Six test files are named for the DTO path. Two of them test nothing else; the other four also
 hold a rule that outlives it, which moves before the file goes.
 
-**The docs already describe the direct path.** `docs/patterns/three_tier_type_system.md` says of
+**The docs already describe the direct path.** `docs/patterns/three_tier_type_system.md` says of <!-- historical -->
 itself that a Task create or read "moves between the Pydantic request, the frozen `Task` and the
 node with no DTO", so its own diagrams "do not describe it".
 
@@ -210,7 +210,7 @@ keep their one frozen model, and their DTOs go. Before a DTO with no production 
 the stage that removes it asks whether a caller should be built. The test: is there a capability
 behind the class that nothing else carries? Each was considered on 2026-12-15; in every case the
 frozen model already carries the capability, live or staged
-([the per-class table](../roadmap/dto-tier-retirement.md#ruling-6-the-non-entity-dtos)).
+([the per-class table](../roadmap/done/dto-tier-retirement.md#ruling-6-the-non-entity-dtos)).
 
 **User, Group and Askesis stay outside `Entity`.** Having one frozen model read by the mapper is
 the rule for every stored thing. Being an `Entity` means more: the `:Entity` label, an
@@ -362,7 +362,7 @@ without the `:Entity` label.
 
 Ten stages, one pull request each except stage 6, which is two, each in a fresh context. Each
 stage removes the old path from its own scope. The plan, its worklists and the progress ledger are
-[DTO Tier Retirement](../roadmap/dto-tier-retirement.md); this table only names the stages.
+[DTO Tier Retirement](../roadmap/done/dto-tier-retirement.md); this table only names the stages.
 
 | # | Stage | Decisions |
 |---|-------|-----------|
@@ -385,15 +385,14 @@ docs sweep comes last so that each doc is rewritten once, against the finished c
 
 ## Records this ADR supersedes
 
-Each record below carries a note at its head or beside the part superseded. Until the stage named
-merges, the record still describes the code.
+Each record below carries a note at its head or beside the part superseded.
 
 | Record | What it decided | What ADR-092 changes | Replaced by stage |
 |---|---|---|---|
 | [ADR-035](ADR-035-tier-selection-guidelines.md) — Three-Tier vs Two-Tier Pattern Selection | Every domain uses a DTO for service-layer operations; the frozen tier is optional | Every stored thing has one frozen model and no DTO (D1, D6); `InvoiceDTO` is the one exception (D7) | 1–7 |
-| [three_tier_type_system.md](../patterns/three_tier_type_system.md) | The three tiers, when to use each, and the conversions between them | Two things, not three. The doc is deleted in stage 9 after what is still true in it has another home | 9 |
+| three_tier_type_system.md (deleted) | The three tiers, when to use each, and the conversions between them | Two things, not three. What still held moved to [MODEL_ARCHITECTURE.md](../architecture/MODEL_ARCHITECTURE.md), [API_VALIDATION_PATTERNS.md](../patterns/API_VALIDATION_PATTERNS.md) and [query_architecture.md](../patterns/query_architecture.md), and the doc was deleted | 9 |
 | [functional-direction.md](../roadmap/functional-direction.md) § What is explicitly NOT in scope | "DTOs stay mutable … the question is closed pending a new ADR with concrete motivation" | This is that ADR. The mutable tier goes; the frozen core that roadmap describes is unchanged | 6 |
-| `CLAUDE.md` § Type System | "Three tiers: Pydantic → DTOs → frozen dataclasses" | Rewritten in stage 9; until then it carries a pointer to this record | 9 |
+| `CLAUDE.md` § Type System | "Three tiers: Pydantic → DTOs → frozen dataclasses" | Rewritten in stage 9 to the rule this record decides | 9 |
 
 ---
 
@@ -410,3 +409,4 @@ merges, the record still describes the code.
 | 2026-12-16 | Claude Code | D8.1 and its Negative Consequence (#1841, between stages 4 and 5): the mapper refuses a plain field's value of another kind, and a plain kind's collection item of another kind; an `int` in a `float` field reads as stored | 1.6 |
 | 2026-12-16 | Claude Code | Context corrected (stage 5): the DTOs built field by field were written onto 32 times, in the two generators and two event mixins, not twice; stage 5 builds each model once (D5) | 1.7 |
 | 2026-12-16 | Claude Code | Stage 6 split in two (6a, 6b), so eleven pull requests; Context and Positive Consequences corrected: two of the six tier test files test nothing else, and the other four hold a rule that outlives the tier | 1.8 |
+| 2026-12-20 | Claude Code | Implemented (stage 9, the record): the Status line says so; the Related Skills line and the supersession table describe the finished arc and name where three_tier_type_system.md's rules moved | 1.9 |

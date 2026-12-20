@@ -1,7 +1,7 @@
 ---
 title: Events Domain
 created: 2025-12-04
-updated: 2026-12-14
+updated: 2026-12-20
 status: current
 category: domains
 tags: [events, scheduling-domain, integration-domain, domain]
@@ -25,7 +25,6 @@ Events additionally has an integration sub-service (`EventsHabitIntegrationServi
 | Component | Location |
 |-----------|----------|
 | Model | `/core/models/event/event.py` |
-| DTO | `/core/models/event/event_dto.py` |
 | Request Models | `/core/models/event/event_request.py` |
 | Relationships | `UnifiedRelationshipService` with `EVENTS_CONFIG` (typed multi-edge view: `EventCrossContext`) |
 | Core Service | `/core/services/events/events_core_service.py` |

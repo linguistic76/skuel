@@ -1,7 +1,7 @@
 """Real-Neo4j guards for the residual string-stored timestamp comparisons.
 
 Closes the string-stored-temporal bug class (companions: #199 date fields, #202
-created_at). These domain timestamp fields are written via DTO `.isoformat()` →
+created_at). These domain timestamp fields are written via the mapper's `.isoformat()` →
 stored as ISO **strings**, but were compared directly to `datetime()`/`date()`:
 
 * Insight.expires_at — `get_active_insights` (TTL'd insights vanished). Its writer

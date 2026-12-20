@@ -1,6 +1,6 @@
 ---
 title: "ADR-025: Service Consolidation Patterns"
-updated: 2026-09-04
+updated: 2026-12-20
 status: current
 category: decisions
 tags: [adr, decisions, consolidation, baseservice, patterns]
@@ -17,7 +17,7 @@ related: [ADR-023, ADR-024]
 
 > **Partial Supersede (February 2026):** The `FacadeDelegationMixin` pattern described in this ADR (Pattern 3) has been replaced by explicit `async def` delegation methods on the facade service class. `facade_delegation_mixin.py` and `facade_protocols.py` are deleted. The remaining patterns (DomainConfig, BaseService Mixins, Relationship Registry, Post-Query Processors, Domain-Specific Factories) remain in effect. See `/docs/patterns/SERVICE_CONSOLIDATION_PATTERNS.md` for the current Pattern 3.
 
-**Status:** Accepted (All Phases Complete — Pattern 3 superseded February 2026)
+**Status:** Accepted (All Phases Complete — Pattern 3 superseded February 2026). `DomainConfig` names no DTO since the DTO tier went: its model is the one class it names ([ADR-092](ADR-092-one-model-one-reader.md), 2026-12-15).
 
 **Date:** 2026-01-07
 

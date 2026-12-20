@@ -1,6 +1,6 @@
 """
-Auth Request Models (Tier 1 - External)
-========================================
+Auth Request Models
+===================
 
 Pydantic models for authentication form validation.
 

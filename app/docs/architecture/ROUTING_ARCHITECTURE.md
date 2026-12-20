@@ -1,6 +1,6 @@
 ---
 title: "SKUEL Routing Architecture: Routes, Services, and Persistence"
-updated: 2026-12-14
+updated: 2026-12-20
 status: current
 category: architecture
 tags: [architecture, routing, security]
@@ -136,12 +136,10 @@ This document provides a detailed explanation of how **Routes**, **Services**, a
 │
 ├── models/                          # Domain Models
 │   ├── task/
-│   │   ├── task.py                 # Domain model (Tier 3)
-│   │   ├── task_dto.py             # Transfer object (Tier 2)
-│   │   └── task_request.py         # Pydantic models (Tier 1)
+│   │   ├── task.py                 # Domain model (frozen)
+│   │   └── task_request.py         # Pydantic models (the edge)
 │   ├── event/
 │   │   ├── event.py
-│   │   ├── event_dto.py
 │   │   └── event_request.py
 │   └── ... (entity types)
 │
@@ -210,7 +208,7 @@ async def create_task_route(request: Request) -> Result[Task]:
     # 1. Who is asking — 401 without a session, before the body is read
     user_uid = require_authenticated_user(request)
 
-    # 2. Parse and validate with Pydantic (Tier 1) — a malformed body is a 400
+    # 2. Parse and validate with Pydantic — a malformed body is a 400
     parsed = await parse_body(request, TaskCreateRequest)
     if parsed.is_error:
         return Result.fail(parsed)
@@ -253,7 +251,7 @@ class TasksCoreService(
         if validation.is_error:
             return Result.fail(validation)
 
-        # 2. The request becomes the frozen domain model (Tier 3)
+        # 2. The request becomes the frozen domain model
         task_draft = Task.from_request(task_request, user_uid=user_uid)
 
         # 3. Persist through the backend protocol (self.backend is a core/ports protocol),
@@ -581,7 +579,7 @@ class TasksOperations(Protocol):
     All methods return Result[T] for error handling.
     """
 
-    async def create(self, dto: TaskDTO) -> Result[Task]:
+    async def create(self, entity: Task) -> Result[Task]:
         """Create a new task"""
         ...
 

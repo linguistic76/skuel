@@ -2,11 +2,14 @@
 #
 # CodeRabbit code-review configuration.
 #
-# CodeRabbit is SKUEL's second reviewer: it reviews every push to a pull request
-# on its own, and its review of the final head is the fallback when the Codex
-# review (app/scripts/request_codex_review.sh) has no verdict to give. It is
-# advisory, as Codex is: it comments, it never approves, never requests changes,
-# and never pushes a commit. AGENTS.md § Triggering a review is the contract.
+# CodeRabbit reviews a pull request only when asked: a comment that is only its
+# command, `@coderabbitai full review` (or `@coderabbitai review`, the commits
+# since its last review). Codex is the standard review
+# (app/scripts/request_codex_review.sh); CodeRabbit and Kody are asked for when
+# wanted, and a read of the final head by either is the verdict when Codex has
+# none to give. It is advisory, as Codex is: it comments, it never approves,
+# never requests changes, and never pushes a commit. AGENTS.md § Triggering a
+# review is the contract.
 #
 # This file is the whole configuration. It is the first layer CodeRabbit looks
 # for, and with `inheritance: false` nothing set in the organization's web
@@ -66,18 +69,15 @@ reviews:
   in_progress_fortune: false
   poem: false
 
+  # No review on its own: with automatic review off, and no label or description
+  # keyword set to opt a pull request back in, a push gets a skip notice and a
+  # `skipped` check run, and a review starts only on its command.
   auto_review:
-    enabled: true
-    # Every push is reviewed, however many: 0 turns off the pause after N
-    # reviewed commits, which would silently drop the second reviewer from a
-    # long PR.
-    auto_incremental_review: true
-    # Every base branch, not only the default one: a stacked PR, whose base is
-    # its parent's branch, is reviewed on each push like any other.
+    enabled: false
+    # Every base branch, not only the default one, so that a stacked PR (whose
+    # base is its parent's branch) is not skipped for its base.
     base_branches:
       - ".*"
-    auto_pause_after_reviewed_commits: 0
-    drafts: false
 
   # A reviewer reads and reports; it changes nothing on the branch.
   finishing_touches:

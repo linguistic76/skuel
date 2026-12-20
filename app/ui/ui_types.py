@@ -12,7 +12,6 @@ Pattern:
 - Frozen (immutable)
 - Type-safe field access
 - Self-documenting
-- Follows SKUEL three-tier pattern even in UI layer
 """
 
 from dataclasses import dataclass

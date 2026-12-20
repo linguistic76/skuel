@@ -11,13 +11,13 @@ tags:
 related:
   - three_tier_type_system.md
   - EMBEDDING_ARCHITECTURE.md
-updated: 2026-11-08
+updated: 2026-12-20
 ---
 
 # ADR-037: Embedding Infrastructure Separation from Domain Models
 
 **Date:** 2026-02-01
-**Status:** Accepted
+**Status:** Accepted. The filter it decides went with the DTO tier ([ADR-092](ADR-092-one-model-one-reader.md), 2026-12-15): a read's model carries `embedding`, and `jsonable_content` leaves it out of every JSON response (D8.2).
 **Context:** All Activity domains (Task, Goal, Habit, Event, Choice, Principle) store embeddings in Neo4j for semantic search
 
 ## Problem
@@ -186,11 +186,11 @@ vector and on any 5xx.
 
 ## References
 
-- **Three-Tier Type System:** `/docs/patterns/three_tier_type_system.md`
+- **Three-Tier Type System:** `/docs/patterns/three_tier_type_system.md` <!-- historical -->
 - **Embedding Architecture:** [ADR-074](ADR-074-post-persist-embedding-events.md)
   (post-persist embedding events) and [ADR-068](ADR-068-openai-embeddings-now-bge-later.md)
   (provider choice)
-- **DTO Helpers:** `/core/models/dto_helpers.py`
+- **DTO Helpers:** `/core/models/dto_helpers.py` <!-- historical -->
 - **Background Worker:** `/core/services/background/embedding_worker.py`
 
 ## Related ADRs

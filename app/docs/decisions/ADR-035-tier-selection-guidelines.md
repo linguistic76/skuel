@@ -1,6 +1,6 @@
 ---
 title: "ADR-035: Three-Tier vs Two-Tier Pattern Selection Guidelines"
-updated: 2026-12-15
+updated: 2026-12-20
 status: superseded
 category: decisions
 tags: [adr, decisions, architecture, patterns, three-tier]
@@ -18,10 +18,9 @@ related_skills: [pydantic, python]
 > The design it takes is one this record never weighed: its three alternatives were three tiers
 > everywhere, a DTO with no domain model, and Pydantic only.
 >
-> The DTO tier leaves the code in stages. Until a stage merges, the code in its scope still
-> follows this record; the ledger is
-> [DTO Tier Retirement](../roadmap/dto-tier-retirement.md#the-stages). `InvoiceDTO` is the one
-> DTO that stays (ADR-092 D7).
+> The DTO tier has left the code; the
+> [DTO Tier Retirement](../roadmap/done/dto-tier-retirement.md#the-stages) ledger records each
+> stage. `InvoiceDTO` is the one DTO that stays (ADR-092 D7).
 >
 > Everything below this line is the record of the decision as made.
 
@@ -262,17 +261,17 @@ Neo4j → DTO → Pydantic Response (no business logic)
 
 ### Pattern Documentation Checklist
 
-- ✅ Create companion pattern guide: `/docs/patterns/DOMAIN_PATTERNS_CATALOG.md`
-- ✅ Update `/docs/patterns/three_tier_type_system.md` with pattern selection
+- ✅ Create companion pattern guide: `/docs/patterns/DOMAIN_PATTERNS_CATALOG.md` <!-- historical -->
+- ✅ Update `/docs/patterns/three_tier_type_system.md` with pattern selection <!-- historical -->
 - ✅ Update CLAUDE.md with decision matrix
 - ✅ Create tutorial: `/docs/tutorials/DATA_FLOW_WALKTHROUGH.md`
 - ✅ Cross-reference: ADR ↔ pattern guide ↔ CLAUDE.md
 
 ### Related Documentation
 
-- Pattern guides: `/docs/patterns/three_tier_type_system.md`
+- Pattern guides: `/docs/patterns/three_tier_type_system.md` <!-- historical -->
 - Tutorial: `/docs/tutorials/DATA_FLOW_WALKTHROUGH.md`
-- Catalog: `/docs/patterns/DOMAIN_PATTERNS_CATALOG.md` (created with this ADR)
+- Catalog: `/docs/patterns/DOMAIN_PATTERNS_CATALOG.md` (created with this ADR) <!-- historical -->
 - CLAUDE.md: Quick reference section updated
 
 ---
@@ -324,8 +323,8 @@ Neo4j → DTO → Pydantic Response (no business logic)
 - [@pydantic](../../.claude/skills/pydantic/SKILL.md) - Pydantic request model validation (Tier 1)
 
 **Pattern Documentation:**
-- [three_tier_type_system.md](../patterns/three_tier_type_system.md) - Complete pattern guide
-- [DOMAIN_PATTERNS_CATALOG.md](../patterns/DOMAIN_PATTERNS_CATALOG.md) - Working examples
+- [three_tier_type_system.md](../patterns/three_tier_type_system.md) - Complete pattern guide <!-- historical -->
+- [DOMAIN_PATTERNS_CATALOG.md](../patterns/DOMAIN_PATTERNS_CATALOG.md) - Working examples <!-- historical -->
 
 **Code Locations:**
 - `/core/models/{domain}/{domain}.py` - Pattern A: Domain models (frozen dataclasses)
@@ -466,7 +465,7 @@ class ExpenseDTO:
 ### References
 
 **Internal:**
-- `/docs/patterns/three_tier_type_system.md` - Pattern documentation
+- `/docs/patterns/three_tier_type_system.md` - Pattern documentation <!-- historical -->
 - `/docs/tutorials/DATA_FLOW_WALKTHROUGH.md` - Complete example
 - CLAUDE.md - Quick reference section
 

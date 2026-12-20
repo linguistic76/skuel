@@ -13,7 +13,6 @@ PathSteps that list it. The app has no create, edit or requirement door for it.
 
 **EntityType:** `EntityType.EXERCISE`
 **Model:** `core/models/exercises/exercise.py` — `Exercise(Curriculum)` frozen dataclass
-**DTO:** `core/models/exercises/exercise_dto.py`
 **Neo4j label:** `:Entity:Exercise`
 
 **Key fields:**
@@ -647,7 +646,6 @@ PathStep → Exercise v1 → UserEntry v1 → EntryReport v1
 
 **EntityType:** `EntityType.REVISED_EXERCISE`
 **Model:** `core/models/exercises/revised_exercise.py` — `RevisedExercise(UserOwnedEntity)` frozen dataclass
-**DTO:** `core/models/exercises/revised_exercise_dto.py`
 **Neo4j label:** `:Entity:RevisedExercise`
 
 **Key design:**

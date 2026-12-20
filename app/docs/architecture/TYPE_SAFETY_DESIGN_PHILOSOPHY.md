@@ -1,11 +1,11 @@
 ---
 title: Type Safety Design Philosophy
 created: 2026-03-27
-updated: 2026-10-13
+updated: 2026-12-20
 status: active
 audience: all
 tags: [architecture, type-safety, philosophy, ontology, security, dsl]
-related: [TYPE_SAFETY_OVERVIEW.md, ANY_USAGE_POLICY.md, three_tier_type_system.md, knowledge_substance_philosophy.md]
+related: [TYPE_SAFETY_OVERVIEW.md, ANY_USAGE_POLICY.md, MODEL_ARCHITECTURE.md, knowledge_substance_philosophy.md]
 ---
 
 # Type Safety Design Philosophy
@@ -52,13 +52,13 @@ TYPED (domain model):   Task(frozen dataclass) with typed fields
 STORED (graph):         :Entity:Task node with typed properties
 ```
 
-The three-tier type system mirrors this raw-to-typed progression:
+The type system mirrors this raw-to-typed progression:
 
-| Tier | Role in Lifecycle |
+| Kind | Role in Lifecycle |
 |------|-------------------|
 | **Pydantic** (external edge) | Receives raw input, validates, fails fast |
-| **DTOs** (transfer) | Mutable intermediary — data taking shape |
-| **Frozen domain models** (core) | The fully typed, immutable definition |
+| **Frozen domain models** (core) | The fully typed, immutable definition, the one a stored thing has |
+| **The Neo4j mapper** (below the boundary) | Reads a node into its model and writes one back, by the model's annotations |
 
 ### What This Means for Development
 
@@ -136,7 +136,7 @@ SKUEL's type safety has reached a solid, production-grade foundation:
 | Milestone | Status |
 |-----------|--------|
 | 0 MyPy errors baseline | Achieved March 2026 (down from 2,247) |
-| Three-tier type system | Enforced across all entity types |
+| One frozen model per stored thing, one reader | Every entity and seven stored models outside `Entity`, read and written by the mapper ([MODEL_ARCHITECTURE.md](MODEL_ARCHITECTURE.md#stored-models-outside-entity)) |
 | Protocol-based DI | 65+ protocols, 100% protocol-mixin alignment |
 | Typed protocol returns | ~170 methods return specific models/TypedDicts, 0 `Result[Any]` in protocols (1 intentional in `base_service_interface.py`). Service-layer `Result[Any]` also narrowed to concrete types |
 | Query type coverage | 159 TypedDicts (21 input, 138 output) |
@@ -154,7 +154,7 @@ This foundation is valued and allowed to evolve. As the ontology grows — new e
 ### Implementation Patterns (the *how*)
 - [Type Safety Overview](../patterns/TYPE_SAFETY_OVERVIEW.md) — executive summary of the three systems
 - [Any Usage Policy](../patterns/ANY_USAGE_POLICY.md) — three-category policy with enforcement
-- [Three-Tier Type System](../patterns/three_tier_type_system.md) — Pydantic/DTO/domain architecture
+- [Model Architecture](MODEL_ARCHITECTURE.md) — the Pydantic edge, the frozen models and the mapper
 - [MyPy Type Safety Patterns](../patterns/MYPY_TYPE_SAFETY_PATTERNS.md) — proven error reduction patterns
 - [MyPy Pragmatic Strategy](../patterns/mypy_pragmatic_strategy.md) — per-module strictness approach
 - [Protocol Architecture](../patterns/protocol_architecture.md) — protocol-based dependency injection

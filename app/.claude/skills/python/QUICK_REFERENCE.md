@@ -58,7 +58,7 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
 updated = replace(task, status=EntityStatus.COMPLETED)  # immutable update
 ```
 
-**When to use**: All core domain models (Tier 3). `Entity` in `core/models/entity.py` is the base; Pydantic at edges, DTOs for transfer, frozen dataclasses at the core.
+**When to use**: All core domain models. `Entity` in `core/models/entity.py` is the base; Pydantic at edges, frozen dataclasses at the core, the Neo4j mapper the one reader and writer between a model and a node (ADR-092).
 
 ### Async for I/O, sync for computation
 

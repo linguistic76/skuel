@@ -9,8 +9,7 @@ against a real graph, for the three reads that do not go through ``backend.get``
 - so does the shared date-range read (``user_activity_range``), whose models a
   service hands on;
 - the pending-choices read (``get_pending_choices``), which the daily plan
-  reaches, hands a service the node's stored properties, which the service reads
-  through the DTO.
+  reaches, reads its nodes through the mapper too.
 
 Each returns the records the model was created with.
 """

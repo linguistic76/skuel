@@ -1,6 +1,6 @@
 ---
 title: Analytics Architecture - Statistical Aggregation Meta-Service
-updated: 2026-10-31
+updated: 2026-12-20
 status: current
 category: architecture
 tags: [architecture, analytics]
@@ -318,10 +318,6 @@ class AnalyticsSummary:
     def is_current_period(self) -> bool: ...
     def format_period(self) -> str: ...
 ```
-
-### AnalyticsSummaryDTO (Transfer Layer)
-
-Mutable version for construction and persistence.
 
 ### No Pydantic Models
 

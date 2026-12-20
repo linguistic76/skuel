@@ -1,6 +1,6 @@
 """
-Group Request Models (Tier 1 - External)
-=========================================
+Group Request Models
+====================
 
 Pydantic models for group API validation and serialization.
 Handles input validation at the API boundary.

@@ -1,6 +1,6 @@
 ---
 title: Protocol-Based Architecture
-updated: 2026-12-15
+updated: 2026-12-20
 category: patterns
 related_skills:
 - python
@@ -594,12 +594,11 @@ class TasksService:
 
 ## Protocol-Mixin Compliance (January 2026)
 
-**Achievement:** 100% protocol-mixin alignment across all 7 BaseService mixins.
+**Achievement:** 100% protocol-mixin alignment across all 5 BaseService mixins.
 
 ### The Challenge
 
-BaseService is composed of 6 mixins, each with a corresponding protocol:
-- `ConversionHelpersMixin` → `ConversionOperations`
+BaseService is composed of 5 mixins, each with a corresponding protocol:
 - `CrudOperationsMixin` → `CrudOperations`
 - `SearchOperationsMixin` → `SearchOperations`
 - `RelationshipOperationsMixin` → `RelationshipOperations`
@@ -617,22 +616,20 @@ BaseService is composed of 6 mixins, each with a corresponding protocol:
 Each mixin includes a verification block that MyPy checks at compile time:
 
 ```python
-# core/services/mixins/conversion_helpers_mixin.py
+# core/services/mixins/crud_operations_mixin.py
 
-class ConversionHelpersMixin:
-    def _validate_required_user_uid(
-        self, user_uid: UserUID | None, operation: str
-    ) -> Result[None]:
+class CrudOperationsMixin(Generic[B, T, U]):
+    async def get(self, uid: str) -> Result[T]:
         ...
 
 # ============================================================================
 # PROTOCOL COMPLIANCE VERIFICATION
 # ============================================================================
 if TYPE_CHECKING:
-    from core.ports.base_service_interface import ConversionOperations
+    from core.ports.base_service_interface import CrudOperations
 
     # MyPy verifies structural compatibility - fails if signatures don't match
-    _protocol_check: type[ConversionOperations] = ConversionHelpersMixin
+    _protocol_check: type[CrudOperations[Any]] = CrudOperationsMixin  # type: ignore[type-abstract]
 ```
 
 **How It Works:**
@@ -643,26 +640,26 @@ if TYPE_CHECKING:
 
 #### 2. Automated Test Suite
 
-29 comprehensive tests verify all protocol-mixin pairs:
+23 tests verify all protocol-mixin pairs:
 
 ```bash
 # Run all compliance tests
 uv run pytest tests/unit/test_protocol_mixin_compliance.py -v
 
 # Check specific protocol-mixin pair
-uv run pytest tests/unit/test_protocol_mixin_compliance.py -k "Conversion" -v
+uv run pytest tests/unit/test_protocol_mixin_compliance.py -k "CRUD" -v
 
 # Verify with MyPy
 uv run mypy core/services/mixins/*.py
 ```
 
 **Test Coverage:**
-- ✅ 7 tests: All protocol methods exist in mixins
-- ✅ 7 tests: All method signatures match exactly
-- ✅ 7 tests: TYPE_CHECKING blocks present and correctly formatted
+- ✅ 5 tests: All protocol methods exist in mixins
+- ✅ 5 tests: All method signatures match exactly
+- ✅ 5 tests: TYPE_CHECKING blocks present and correctly formatted
 - ✅ 8 tests: Infrastructure and documentation verification
 
-**Result:** 29/29 tests passing (100% compliance)
+**Result:** 23/23 tests passing (100% compliance)
 
 #### 3. Self-Maintaining System
 
@@ -681,7 +678,7 @@ Once protocols match implementations:
 
 **After:**
 - ✅ 100% protocol-mixin alignment
-- ✅ Automatic verification (29 tests + MyPy)
+- ✅ Automatic verification (23 tests + MyPy)
 - ✅ Self-maintaining system
 - ✅ Zero manual synchronization needed
 

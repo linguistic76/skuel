@@ -30,7 +30,7 @@ MATCH (n:Entity {uid: $uid})
 ### Temporal comparison on string-stored fields
 
 ```cypher
-// datetime-typed field (DTO .isoformat() → STRING): coerce the stored side
+// datetime-typed field (the mapper's .isoformat() → STRING): coerce the stored side
 WHERE datetime(n.created_at) >= datetime($window_start)
 
 // date field (due_date, event_date, ...): SKUEL's standard guard takes the
@@ -44,7 +44,7 @@ WHERE date(left(toString(n.due_date), 10)) < date($today)
 WHERE date(datetime(h.last_completed)) < date($today)
 ```
 
-**When to use**: Whenever the writer was a DTO (`.isoformat()`). `string >= datetime()` evaluates to `null` — rows silently drop.
+**When to use**: Whenever the writer was the mapper (`.isoformat()`). `string >= datetime()` evaluates to `null` — rows silently drop.
 
 ---
 

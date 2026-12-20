@@ -27,8 +27,8 @@ WHAT WAS DROPPED (measured 2026-08-05, both doors, before this change)
     (``get_habit_links_for_tasks``, the registry's ``habit_context``), and the update path
     already split the field off the property patch
     (``TasksService._split_relationship_intent``). The model documented the field as
-    "never persisted ... absent from TaskDTO so it is never written to Neo4j" — true of
-    the DTO, false of this door, which persists the ENTITY.
+    never persisted, and nothing held that of this door, which persists the ENTITY: what
+    keeps a field off the node is its ``FieldStorage`` metadata, which every write reads.
 
 Both fields ride on the ``Task``, which is what makes the fix possible at all: the
 generated CRUD route hands the service an entity and no request, so a link the entity
@@ -520,8 +520,8 @@ class TestTaskHabitEdgeIsWritten:
     async def test_the_uid_is_never_a_node_property(
         self, facade: TasksService, backend: StubBackend
     ) -> None:
-        """RED before the fix. The model documents this field as edge-backed; the claim
-        rested on the field's absence from TaskDTO, and this door persists the ENTITY."""
+        """The field is edge-backed: its ``FieldStorage`` metadata keeps it off the node
+        this door writes from the ENTITY."""
         await facade.create(route_entity(make_request(reinforces_habit_uid=HABIT_UID)))
 
         assert "reinforces_habit_uid" not in backend.created[0], (

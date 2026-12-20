@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 ---
 
 # BaseService Quick Start Guide
@@ -39,8 +39,7 @@ core = TasksCoreService(backend=mock_backend)
 SKUEL's service layer has **3 levels**:
 
 ```
-1. BaseService (6 mixins)          ← Foundation layer
-   ├─ ConversionHelpersMixin        ← DTO conversion
+1. BaseService (5 mixins)          ← Foundation layer
    ├─ CrudOperationsMixin           ← CRUD + ownership + lifecycle hooks
    ├─ SearchOperationsMixin         ← Search/filtering
    ├─ RelationshipOperationsMixin   ← Graph relationships
@@ -144,7 +143,7 @@ result = await tasks_service.get_tasks_for_goal("goal.health-2024", user_uid)
 - `search()` → delegates to `search.search()`
 - Uses `DomainConfig.search_fields` to determine which fields to search
 - `user_uid` injects `WHERE n.user_uid = $user_uid` to prevent cross-user data leakage
-- Returns list of domain models (not DTOs)
+- Returns list of domain models
 
 ---
 
@@ -592,7 +591,6 @@ result = await tasks_service.my_new_method("value")
 from core.services.domain_config import create_activity_domain_config
 
 TASKS_DOMAIN_CONFIG = create_activity_domain_config(
-    dto_class=TaskDTO,
     model_class=Task,
     date_field="due_date",
     completed_statuses=("completed", "cancelled"),
@@ -606,7 +604,6 @@ TASKS_DOMAIN_CONFIG = create_activity_domain_config(
 from core.services.domain_config import create_curriculum_domain_config
 
 _config = create_curriculum_domain_config(
-    dto_class=PathStepDTO,
     model_class=PathStep,
     search_fields=("title", "intent", "description"),
 )
@@ -621,27 +618,26 @@ _config = create_curriculum_domain_config(
 ### The Pattern
 
 Each BaseService mixin has a corresponding protocol:
-- `ConversionHelpersMixin` → `ConversionOperations`
 - `CrudOperationsMixin` → `CrudOperations`
 - `SearchOperationsMixin` → `SearchOperations`
-- (and 4 more)
+- (and 3 more)
 
 ### Automated Verification
 
 **TYPE_CHECKING blocks** ensure protocols match implementations:
 
 ```python
-# All 6 mixins include this verification pattern
+# All 5 mixins include this verification pattern
 if TYPE_CHECKING:
-    from core.ports.base_service_interface import ConversionOperations
+    from core.ports.base_service_interface import CrudOperations
 
     # MyPy verifies signatures match - fails at compile time if they don't
-    _protocol_check: type[ConversionOperations] = ConversionHelpersMixin
+    _protocol_check: type[CrudOperations[Any]] = CrudOperationsMixin  # type: ignore[type-abstract]
 ```
 
 **How It Works:**
 - ✅ Zero runtime cost (only runs during MyPy type checking)
-- ✅ Automatic verification (29 tests catch all mismatches)
+- ✅ Automatic verification (23 tests catch all mismatches)
 - ✅ Self-maintaining (tests fail immediately if signatures drift)
 
 ### Verification Commands
@@ -649,7 +645,7 @@ if TYPE_CHECKING:
 ```bash
 # Run protocol compliance tests
 uv run pytest tests/unit/test_protocol_mixin_compliance.py -v
-# Expected: 29 passed
+# Expected: 23 passed
 
 # Verify with MyPy
 uv run mypy core/services/mixins/*.py

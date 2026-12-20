@@ -1,6 +1,6 @@
 ---
 title: Start Here — New Developer Onboarding
-updated: 2026-12-11
+updated: 2026-12-20
 status: current
 category: onboarding
 tags: [onboarding, getting-started, newcomer]
@@ -84,11 +84,11 @@ These four patterns appear everywhere. Learn them early:
 
 **Result[T]** — Services return `Result[T]` instead of raising exceptions. Check `.is_error`, access `.value` on success, `.error` on failure. See [Error Handling](patterns/ERROR_HANDLING.md).
 
-**Frozen dataclasses** — Domain models are immutable. Created once, never mutated. New state means a new instance. See [Three-Tier Type System](patterns/three_tier_type_system.md).
+**Frozen dataclasses** — Domain models are immutable. Created once, never mutated. New state means a new instance. See [Model Architecture](architecture/MODEL_ARCHITECTURE.md).
 
-**Three type tiers** — Pydantic models validate input at the edge, DTOs move data between layers, frozen dataclasses hold domain state. Each tier has a job.
+**Two kinds of model** — Pydantic models validate input at the edge; a frozen dataclass is the one model of a stored thing, and the Neo4j mapper reads and writes it ([ADR-092](decisions/ADR-092-one-model-one-reader.md)).
 
-**DomainConfig** — Each service's behavior (search fields, DTO class, model class) is defined in a config object, not scattered across methods. See [BaseService Quick Start](guides/BASESERVICE_QUICK_START.md).
+**DomainConfig** — Each service's behavior (search fields, model class, who may see a result) is defined in a config object, not scattered across methods. See [BaseService Quick Start](guides/BASESERVICE_QUICK_START.md).
 
 ---
 

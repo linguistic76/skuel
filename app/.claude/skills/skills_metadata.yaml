@@ -64,17 +64,16 @@ skills:
     library_package: null  # Language, not a package
     library_version: "3.15"  # Pinned in .python-version (ADR-067 § 1: the line in use)
     primary_docs:
-      - /docs/patterns/three_tier_type_system.md
+      - /docs/architecture/MODEL_ARCHITECTURE.md
       - /docs/patterns/ASYNC_SYNC_DESIGN_PATTERN.md
       - /docs/patterns/protocol_architecture.md
     related_adrs:
       - ADR-035  # Tier selection guidelines (superseded by ADR-092)
-      - ADR-092  # One model, one reader: the DTO tier retires
+      - ADR-092  # One model, one reader: the DTO tier retired
       - ADR-066  # Typed Update Intents
       - ADR-087  # Status-guarded conditional writes
     patterns:
       - /docs/patterns/DOCSTRING_STANDARDS.md
-      - /docs/patterns/DOMAIN_PATTERNS_CATALOG.md
       - /docs/patterns/PROTOCOL_LSP_COMPLIANCE.md
       - /docs/patterns/event_driven_architecture.md
       - /docs/patterns/linter_rules.md
@@ -92,14 +91,13 @@ skills:
     library_package: pydantic
     library_version: "2.13.4"
     primary_docs:
-      - /docs/patterns/three_tier_type_system.md
       - /docs/patterns/API_VALIDATION_PATTERNS.md
     related_adrs:
       - ADR-035  # Tier selection guidelines (superseded by ADR-092)
-      - ADR-092  # One model, one reader: the DTO tier retires
+      - ADR-092  # One model, one reader: the DTO tier retired
       - ADR-066  # Typed Update Intents
     patterns:
-      - /docs/patterns/DOMAIN_PATTERNS_CATALOG.md
+      - /docs/architecture/MODEL_ARCHITECTURE.md
     keywords: [pydantic, validation, basemodel, serialization]
 
   - name: ui-css

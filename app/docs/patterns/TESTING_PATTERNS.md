@@ -1,6 +1,6 @@
 ---
 title: Testing Patterns
-updated: 2026-11-30
+updated: 2026-12-20
 category: patterns
 related_skills:
 - pytest
@@ -158,10 +158,10 @@ Match the stored format in assertions:
 
 ```python
 # ✅ CORRECT
-assert ku_dto.uid == "ku.simple-test"
+assert ku.uid == "ku.simple-test"
 
 # ❌ WRONG - won't match
-assert ku_dto.uid == "ku:simple-test"
+assert ku.uid == "ku:simple-test"
 ```
 
 ### UID Input Reference

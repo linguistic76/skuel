@@ -219,11 +219,6 @@ class ConversionServiceV2:
         extra_fields.update(kwargs)
         return cls.create_to_pure(schema, Goal, uid, **extra_fields)
 
-    # NOTE: Finance (expense/budget) conversions REMOVED (ADR-052 Phase 5) — native
-    # expense/budget module demolished; only the invoice module survives.
-    # NOTE: Journal conversions REMOVED (February 2026) - Journal merged into Reports
-    # NOTE: Transcription conversions REMOVED (February 2026) - Three-tier models deleted
-
     # --- Principle Conversions --
     @classmethod
     def principle_create_to_pure(

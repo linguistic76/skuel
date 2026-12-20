@@ -228,7 +228,6 @@ class TasksSearchService(BaseService["TasksOperations", Task]):
 # Curriculum domain (shared — PUBLIC, no ownership filter)
 class PsSearchService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
-        dto_class=PathStepDTO,
         model_class=PathStep,
         search_fields=("title", "intent", "description"),
         category_field="nous",
@@ -238,7 +237,7 @@ class PsSearchService(BaseService["PsOperations", PathStep]):
 **Key `DomainConfig` fields** (`core/services/domain_config.py` — read the dataclass for the rest):
 | Field | Default | Purpose |
 |-------|---------|---------|
-| `dto_class`, `model_class`, `domain_name` | required | DTO / frozen domain model / logging + routing name |
+| `model_class` | required | The frozen domain model the backend reads |
 | `search_fields` | `("title", "description")` | Fields for text search |
 | `search_order_by` | `"created_at"` | Default sort field |
 | `category_field` | `"category"` | `get_by_category` / `list_*_categories` |

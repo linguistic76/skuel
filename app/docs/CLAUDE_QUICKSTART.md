@@ -1,7 +1,7 @@
 ---
 title: Claude Quick Start Guide
 created: 2025-12-04
-updated: 2026-12-11
+updated: 2026-12-20
 status: current
 category: guides
 tags: [claude, quickstart, onboarding, ai-assistant]
@@ -81,13 +81,12 @@ if result.is_error:
     return Result.fail(result)
 ```
 
-### Three-Tier Type System
+### Two Kinds of Model
 
-| Tier | Type | Purpose |
+| Kind | Type | Purpose |
 |------|------|---------|
-| External | Pydantic | HTTP validation |
-| Transfer | DTO | Mutable, between layers |
-| Core | Domain Model | Frozen, business logic |
+| Edge | Pydantic | HTTP validation |
+| Core | Domain Model | Frozen, business logic; the Neo4j mapper reads and writes it (ADR-092) |
 
 ---
 

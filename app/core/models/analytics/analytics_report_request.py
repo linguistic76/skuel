@@ -1,6 +1,6 @@
 """
-Analytics Report Request Models (Tier 1 - External)
-====================================================
+Analytics Report Request Models
+===============================
 
 Pydantic models for analytics report API validation and serialization.
 Handles input validation at the API boundary for analytics report generation.

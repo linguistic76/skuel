@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-20
 ---
 
 # Type Safety Architecture Overview
@@ -17,33 +17,32 @@ MyPy or Pyright reveals a real design problem, not an annotation oversight.
 ```
 HTTP Request
     │
-    ▼  Pydantic validates (Tier 1 — External)
+    ▼  Pydantic validates (the edge)
 Request Model (TaskCreateRequest, GoalCreateRequest, ...)
     │
-    ▼  Typed transfer between layers (Tier 2 — Transfer)
-DTO (TaskDTO, GoalDTO, ...)
-    │
-    ▼  Frozen domain model at the core (Tier 3 — Core)
-Domain Model (Task, Goal, ...)
+    ▼  A create builds the model; an update becomes a patch (*UpdateIntent or RawChanges)
+Domain Model (Task, Goal, ...), frozen
     │
     ▼  Protocol-typed service calls
 Service (TasksOperations, GoalsOperations, ...)
     │
-    ▼  Neo4j boundary — Neo4jProperties
+    ▼  The Neo4j mapper reads and writes the model, below the boundary
 Database
 ```
 
 ---
 
-## System 1: Three-Tier Type System
+## System 1: Pydantic at the Edge, a Frozen Model at the Core
 
 **Principle:** "Pydantic at the edges, pure Python at the core"
 
-| Tier | Type | Key Characteristic |
+| Kind | Type | Key Characteristic |
 |------|------|--------------------|
-| External (Tier 1) | Pydantic `BaseModel` | Validates user input, rejects bad data at the boundary |
-| Transfer (Tier 2) | Mutable DTOs | Move data between layers with explicit field names |
-| Core (Tier 3) | Frozen `@dataclass(frozen=True)` | Immutable business entities; can't be accidentally mutated |
+| Edge | Pydantic `BaseModel` | Validates user input, rejects bad data at the boundary |
+| Core | Frozen `@dataclass(frozen=True)` | The one declaration of a stored thing; can't be accidentally mutated |
+
+The Neo4j mapper is the one reader and writer between a model and a node, so `core/` never
+receives a node's property map ([ADR-092](../decisions/ADR-092-one-model-one-reader.md)).
 
 **Frozen dataclasses take plain defaults or `field(default_factory=...)`** — `Entity.created_at`,
 `updated_at` and `metadata` use `default_factory`, and `Entity.visibility` (`PUBLIC`) is overridden
@@ -60,7 +59,7 @@ class Entity:
             object.__setattr__(self, "status", self.entity_type.default_status())
 ```
 
-**See:** `docs/patterns/three_tier_type_system.md` § Frozen Dataclass Dynamic Defaults
+**See:** `docs/architecture/MODEL_ARCHITECTURE.md` § Frozen Dataclass Defaults
 
 ---
 
@@ -207,7 +206,7 @@ Per-module strictness overrides:
 
 **Disabled error codes (global):** none. `arg-type` is enforced on all four first-party trees (`core`, `services_bootstrap`, `adapters`, `ui`) as of 2026-05-31 — the global disable was deleted once the sweep reached 0 everywhere.
 
-**Disabled error codes (`tests`/`examples`/`scripts` only):** `[method-assign, type-var, misc, arg-type]` — framework-mock noise (fixtures monkey-patch methods, parameterize generics with DTOs, and construct wrong-typed objects freely; never in the sweep's scope).
+**Disabled error codes (`tests` only; `scripts` earns `[method-assign, misc, arg-type]`):** `[method-assign, type-var, misc, arg-type]` — framework-mock noise (fixtures monkey-patch methods, parameterize generics with sample classes and mocks, and construct wrong-typed objects freely; never in the sweep's scope).
 
 **Disabled error codes (per-module):**
 - `misc` on each of the 8 `backends.*` cluster modules — MRO conflicts from multiple mixin inheritance in domain backend classes
@@ -226,22 +225,22 @@ Per-module strictness overrides:
 The generic backbone that makes one backend serve every entity type:
 
 ```python
-# DomainModelProtocol — the constraint on T
-@runtime_checkable
+# DomainModelProtocol — the constraint on T (core/models/protocols/domain_model_protocol.py);
+# read-only properties, so a frozen dataclass satisfies it structurally
 class DomainModelProtocol(Protocol):
-    uid: str
-    created_at: datetime
-    entity_type: EntityType
-    def to_dto(self) -> Any: ...
-    @classmethod
-    def from_dto(cls, dto: Any) -> "DomainModelProtocol": ...
+    @property
+    def uid(self) -> str: ...
+    @property
+    def created_at(self) -> datetime: ...
+    @property
+    def updated_at(self) -> datetime: ...
 
 # UniversalNeo4jBackend[T] — one generic backend; domain backends subclass it
 # (TasksBackend(UniversalNeo4jBackend[Task]) ...), all built in create_all_backends
 backend = UniversalNeo4jBackend[HabitCompletion](driver, NeoLabel.HABIT_COMPLETION, HabitCompletion)
 
-# BaseService[B, T] — all 6 activity domains use this
-class GoalsCoreService(BaseService[GoalsOperations, Goal]):
+# BaseService[B, T, U] — U is the update value (GoalUpdateIntent; RawChanges by default)
+class GoalsCoreService(BaseService[GoalsOperations, Goal, GoalUpdateIntent]):
     _config = GOALS_DOMAIN_CONFIG  # the domain's one config (goals_domain_config.py)
 
 # Generic type aliases (from core.models.type_hints)

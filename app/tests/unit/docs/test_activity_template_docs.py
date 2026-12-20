@@ -5,7 +5,7 @@ Why this exists
 The templates' only authoring reference — ``YAML_AUTHORING_GUIDE``'s TaskTemplate
 field table — documented a ``priority`` field, with a "Copied to spawned Task"
 purpose, that has never existed anywhere in the templates stack: not on the
-dataclass, not on the DTO, not on the request model, not on the web form. Two
+dataclass, not on the request model, not on the web form. Two
 worked examples POSTed it. Nothing checked, so it read as authoritative for as
 long as the table existed.
 

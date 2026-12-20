@@ -3,7 +3,7 @@
 ``IngestionWriteBackend.read_post_write_rows`` reads the fields one completion or
 reopen event uses, each by the mapper's rule for the model field of that name. Every
 stored shape below is one row of the stage's case table
-(``docs/roadmap/dto-tier-retirement.md`` § Stage 8c's census): the value the row
+(``docs/roadmap/done/dto-tier-retirement.md`` § Stage 8c's census): the value the row
 holds, or the refusal that leaves that one entity out of ``rows`` and names it in
 ``unread_uids`` while the rest of the batch is read.
 

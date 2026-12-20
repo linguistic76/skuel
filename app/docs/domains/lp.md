@@ -1,7 +1,7 @@
 ---
 title: LP (Learning Path) Domain
 created: 2025-12-04
-updated: 2026-11-30
+updated: 2026-12-20
 status: current
 category: domains
 tags:
@@ -75,7 +75,6 @@ Both LpCoreService and LpSearchService extend `BaseService` (January 2026 alignm
 ```python
 class LpCoreService(BaseService["LpOperations", LearningPath]):
     _config = create_curriculum_domain_config(
-        dto_class=LearningPathDTO,
         model_class=LearningPath,
     )  # user_ownership_relationship=None (the curriculum factory's default): shared content
     # Typed LpOperations, so get_path_with_steps()/list_all_paths_with_steps()/… type-check
@@ -127,7 +126,6 @@ All Cypher queries are encapsulated in `LpBackend` (decomposed into 3 focused mi
 | Progress Mixin | `/adapters/persistence/neo4j/_lp_progress_mixin.py` (6 methods) |
 | Intelligence Mixin | `/adapters/persistence/neo4j/_lp_intelligence_mixin.py` (10 methods) |
 | Model | `/core/models/pathways/learning_path.py` |
-| DTO | `/core/models/pathways/learning_path_dto.py` |
 | Detail page (`/lp/{uid}`) | routes in `/adapters/inbound/pathways_ui.py`, rendering + step tree in `/ui/curriculum/lp_detail.py`, the tree's lazy load `GET /api/lp/{uid}/children` in `/adapters/inbound/pathways_api.py` |
 | Relationship Config | `LP_CONFIG` in `/core/models/relationship_registry.py` |
 

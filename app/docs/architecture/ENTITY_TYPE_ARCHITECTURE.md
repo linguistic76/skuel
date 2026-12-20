@@ -1,6 +1,6 @@
 ---
 title: SKUEL Architecture — 25 Entity Types + 5 Cross-Cutting Systems
-updated: 2026-12-14
+updated: 2026-12-20
 status: current
 category: architecture
 version: 8.1.0
@@ -91,7 +91,7 @@ External World (HTTP/Files)
 |                    DOMAIN LAYER                         |
 |  Frozen Domain Models (Dataclasses)                    |
 |  Location: /core/models/                               |
-|  Pattern: Three-Tier (Pydantic -> DTO -> Domain)       |
+|  Pattern: Pydantic edge -> frozen model (ADR-092)      |
 +--------------------------------------------------------+
         | Backend protocols
 +--------------------------------------------------------+
@@ -130,29 +130,13 @@ Entity (~18 fields: uid, entity_type, title, description, status, tags, ...)
 +-- FormTemplate(Entity) — reusable form definition (shared, embeddable)
 +-- {Activity}Template(Entity) — PS-owned spawn blueprints (Entity-direct, not UserOwned)
 |   +-- TaskTemplate, GoalTemplate, HabitTemplate, EventTemplate, ChoiceTemplate, PrincipleTemplate
-+-- Curriculum(Entity) +21 fields (base class only)
++-- Curriculum(Entity) +24 fields (base class only)
 |   +-- PathStep(Curriculum), LearningPath, Exercise
 +-- Ku(Entity) — atomic knowledge unit
 +-- Resource(Entity) +7 fields
 ```
 
-### DTO Hierarchy
-
-```
-EntityDTO (~18 fields)
-+-- UserOwnedDTO(EntityDTO) +3 -> TaskDTO, GoalDTO, HabitDTO, EventDTO, ChoiceDTO, PrincipleDTO
-+-- UserOwnedDTO -> ActivityReportDTO              (no file fields)
-+-- UserOwnedDTO -> FormSubmissionDTO              (structured JSON, no file fields)
-+-- UserOwnedDTO -> UserEntryDTO                   (file + processing + pipeline)
-+-- UserOwnedDTO -> EntryReportDTO
-+-- EntityDTO -> FormTemplateDTO                   (form_schema, instructions)
-+-- EntityDTO -> TaskTemplateDTO, GoalTemplateDTO, HabitTemplateDTO, EventTemplateDTO, ChoiceTemplateDTO, PrincipleTemplateDTO   (PS-owned spawn blueprints, RelativeOffset timing)
-+-- CurriculumDTO(EntityDTO) -> PathStepDTO, LearningPathDTO, ExerciseDTO
-+-- KuDTO(EntityDTO)
-+-- ResourceDTO(EntityDTO)
-```
-
-Cross-domain services use `ENTITY_TYPE_CLASS_MAP` for generic entity deserialization.
+A read over nodes of mixed types resolves each node's class through `ENTITY_TYPE_CLASS_MAP` and reads it with the Neo4j mapper (ADR-092): each leaf has one frozen model and no DTO.
 
 **Cross-domain UID fields** on model classes are either persisted structural anchors (written at creation, e.g., `source_path_step_uid`, `Goal.fulfills_goal_uid`) or enrichment links derived from graph edges at read time (e.g., `reinforces_habit_uid`, `supports_goal_uid`). **See:** `/docs/architecture/CROSS_DOMAIN_UID_PATTERNS.md`
 
@@ -592,7 +576,7 @@ Full taxonomy: 70+ typed relationship names in `RelationshipName` enum (`core/mo
 |-----------|---------|
 | **One Path Forward** | Single clear way to accomplish tasks — old patterns deleted, not deprecated |
 | **Protocol-Based DI** | Two-tier strategy: facade services (9) use concrete class types in routes; thin/ISP services use protocol types; all backends depend on protocol interfaces |
-| **Three-Tier Types** | Pydantic at edges (validation), DTOs for transfer, frozen dataclasses at core |
+| **One Model, One Reader** | Pydantic at edges (validation), a frozen dataclass at the core, the Neo4j mapper the one reader and writer (ADR-092) |
 | **Result[T]** | `Result[T]` throughout services; `@boundary_handler` converts to HTTP at routes |
 | **Fail-Fast** | All required dependencies raise at startup — no graceful degradation |
 | **Async for I/O** | Database/service layer async; data conversion and models are sync |
@@ -602,7 +586,7 @@ Full taxonomy: 70+ typed relationship names in `RelationshipName` enum (`core/mo
 
 **Why Neo4j?** Knowledge is inherently graph-structured. Relationships are first-class citizens. Optimal for deep traversal (prerequisites, life-path alignment, cross-domain intelligence).
 
-**Why frozen domain models?** Immutable business entities can't be accidentally modified. Clean separation: external validation (Pydantic), data transfer (DTOs), core logic (frozen dataclasses).
+**Why frozen domain models?** Immutable business entities can't be accidentally modified. Clean separation: external validation (Pydantic), core logic (frozen dataclasses), persistence (the Neo4j mapper, below the boundary).
 
 ---
 
@@ -617,7 +601,7 @@ Full taxonomy: 70+ typed relationship names in `RelationshipName` enum (`core/mo
 | [ANALYTICS_ARCHITECTURE.md](ANALYTICS_ARCHITECTURE.md) | Analytics meta-service |
 | [SEARCH_ARCHITECTURE.md](SEARCH_ARCHITECTURE.md) | Unified search across all entity types |
 | [/docs/patterns/protocol_architecture.md](../patterns/protocol_architecture.md) | Protocol-based dependency injection |
-| [/docs/patterns/three_tier_type_system.md](../patterns/three_tier_type_system.md) | Type system details |
+| [MODEL_ARCHITECTURE.md](MODEL_ARCHITECTURE.md) | The frozen models, the Pydantic edge, the mapper |
 | [/docs/patterns/ERROR_HANDLING.md](../patterns/ERROR_HANDLING.md) | Result[T] pattern |
 | [/docs/dsl/DSL_SPECIFICATION.md](../dsl/DSL_SPECIFICATION.md) | Activity DSL specification |
 | [/docs/domains/](../domains/) | Individual domain documentation |

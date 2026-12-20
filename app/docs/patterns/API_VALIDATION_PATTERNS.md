@@ -1,12 +1,12 @@
 ---
 title: API Validation Patterns
-updated: '2026-12-19'
+updated: '2026-12-20'
 category: patterns
 related_skills:
 - pydantic
 - skuel-ui
 related_docs:
-- /docs/patterns/three_tier_type_system.md
+- /docs/architecture/MODEL_ARCHITECTURE.md
 - /docs/patterns/ROUTE_FACTORIES.md
 - /docs/patterns/ERROR_HANDLING.md
 ---
@@ -25,7 +25,7 @@ For hands-on implementation:
 3. See [QUICK_REFERENCE.md](../../.claude/skills/pydantic/QUICK_REFERENCE.md) for validation examples
 4. Continue below for complete validation strategy
 
-**Related ADRs:** [ADR-035](../decisions/ADR-035-tier-selection-guidelines.md) - Pydantic's role in three-tier system
+**Related ADRs:** [ADR-092](../decisions/ADR-092-one-model-one-reader.md) - Pydantic at the edge, a frozen model at the core
 
 ---
 
@@ -621,18 +621,31 @@ a reader looking for a 4xx to branch on will not find one.
 
 ---
 
-## Integration with Three-Tier Type System
+## Where the Request Model Stops
 
-Pydantic request models are **Tier 1 (External)** in SKUEL's three-tier architecture:
+A Pydantic request model is the edge: it validates what the client sent, and nothing stands
+between it and the frozen model ([ADR-092](../decisions/ADR-092-one-model-one-reader.md) D4).
+
+- **A create builds the frozen model from the validated request.** For the six Activity domains
+  the route hands the request to the service's create door (`create_task(request, user_uid)`,
+  named by the domain's `request_create_method`), which builds the model and writes the links
+  only the request carries (a task's two knowledge lists, its principles and its prerequisites).
+  A link the model carries in a field it never stores (`FieldStorage.CREATE_INPUT` or
+  `EDGE_CARRIER`, such as a task's `contributes_to_goal_uids`) is written by the create path
+  every door shares.
+- **An update turns the request into a patch at the route.** An Activity domain's
+  `*UpdateRequest` becomes its typed intent (`to_intent()`, ADR-066), which the service takes; a
+  request with no intent (groups, form templates) becomes a `RawChanges` patch of the fields it
+  sets.
 
 ```
-API Request → Pydantic Model → DTO → Domain Model → Core Logic
-  (Tier 1)      (Validation)   (Tier 2)  (Tier 3)
+create: API request → Pydantic model → service create door → frozen model
+update: API request → Pydantic model → *UpdateIntent or RawChanges → service
 ```
 
 **Flow Example:**
 ```python
-# Tier 1: External (API boundary) — validates structure and constraints
+# The edge — validates structure and constraints
 class TaskUpdateRequest(UpdateRequestBase):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     actual_minutes: int | None = Field(default=None, ge=0)
@@ -640,7 +653,7 @@ class TaskUpdateRequest(UpdateRequestBase):
     def to_intent(self) -> TaskUpdateIntent: ...  # the typed patch the service takes
 
 # Route reads the body → constructs model → hands the service a typed intent
-# (the CRUD factory's /update door does this for every Activity domain)
+# (the CRUD factory's /update door does the same through update_for_user, which checks ownership)
 @rt("/api/tasks/update", methods=["POST"])
 async def update_task(request: Request, uid: str) -> Result[Task]:
     result = await parse_body(request, TaskUpdateRequest)
@@ -648,13 +661,14 @@ async def update_task(request: Request, uid: str) -> Result[Task]:
         return Result.fail(result)
     return await tasks_service.update_task(uid, result.value.to_intent())
 
-# Service layer takes the intent — the Pydantic model stops at the edge
+# Service layer takes the intent — the update's Pydantic model stops at the route
 async def update_task(self, task_uid: str, intent: TaskUpdateIntent) -> Result[Task]:
-    # Business logic — returns the domain model (Tier 3)
+    # Business logic — returns the frozen domain model
     ...
 ```
 
-See [three_tier_type_system.md](three_tier_type_system.md) for details.
+See [MODEL_ARCHITECTURE.md](../architecture/MODEL_ARCHITECTURE.md) for the frozen models a request
+becomes.
 
 ---
 
@@ -664,9 +678,9 @@ See [three_tier_type_system.md](three_tier_type_system.md) for details.
 
 ```
 core/models/{domain}/
-├── {domain}_domain.py     # Domain models (Tier 3)
-├── {domain}_dto.py        # DTOs (Tier 2)
-└── {domain}_request.py    # Pydantic request models (Tier 1)
+├── {domain}.py                 # The frozen domain model
+├── {domain}_request.py         # Pydantic request models
+└── {domain}_update_intent.py   # The typed update patch (the six Activity Domains)
 ```
 
 **Example (context-aware models dissolved into domain request files):**
@@ -684,6 +698,13 @@ core/models/insight_request.py        # BulkInsightUidsRequest, SnoozeInsightReq
 core/models/user_pins_request.py      # PinEntityRequest, ReorderPinsRequest
 core/models/entity_requests.py        # SmartDismissRequest, progress report, hierarchy and link models
 ```
+
+**Two domains differ.** Curriculum has no create or update request: it is authored in the
+content vault ([ADR-091](../decisions/ADR-091-one-door-for-curriculum.md)), and
+`core/models/pathways/pathways_request.py` holds only the learner's filter and progress
+requests. The invoice's requests (`InvoiceCreateRequest`, `InvoiceUpdateRequest`,
+`LineItemInput`) sit beside its model in `core/models/finance/invoice.py`; bookkeeping is a
+Firefly III sidecar (ADR-052).
 
 **Note:** Auth request models validate HTML form data (not JSON bodies), but follow the same Pydantic pattern. Form data is extracted with `safe_form_string()` then passed to the model constructor — passwords and reset tokens are wrapped in `pydantic.SecretStr` on the way in, so the model's `repr` and `model_dump()` cannot disclose them. See `/docs/patterns/AUTH_PATTERNS.md` § Secret-bearing fields are unprintable.
 
@@ -1122,7 +1143,7 @@ the 400 example above from this very model.
 
 ## Related Documentation
 
-- [three_tier_type_system.md](three_tier_type_system.md) - Pydantic's role in architecture
+- [MODEL_ARCHITECTURE.md](../architecture/MODEL_ARCHITECTURE.md) - The frozen models a request becomes
 - [ROUTE_FACTORIES.md](ROUTE_FACTORIES.md) - CRUDRouteFactory uses Pydantic
 - [ERROR_HANDLING.md](ERROR_HANDLING.md) - Result[T] pattern for errors
 - [FASTHTML_ROUTE_REGISTRATION.md](FASTHTML_ROUTE_REGISTRATION.md) - Route patterns

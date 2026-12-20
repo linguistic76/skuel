@@ -1,6 +1,6 @@
 ---
 title: "Curriculum Grouping Patterns: KU, PS, LP + MOC Organization"
-updated: 2026-11-30
+updated: 2026-12-20
 status: current
 category: architecture
 tags: [architecture, curriculum, grouping, patterns, moc, montessori]
@@ -532,7 +532,7 @@ The `UnifiedIngestionService` (at `core/services/ingestion/`) handles all curric
 | Ingestion | `/core/services/ingestion/` | Ingest all patterns from markdown |
 | Unified Registry | `/core/models/relationship_registry.py` | All domain relationship configs |
 
-Curriculum models live in domain directories — `/core/models/ku/`, `/core/models/pathways/` (PathStep and LearningPath), `/core/models/exercises/` — over the shared base classes `/core/models/curriculum.py` and `/core/models/curriculum_dto.py`. There is no `Lesson` model: PathStep at `/core/models/pathways/path_step.py` IS the curriculum content entity. MOC has no model or service of its own — ORGANIZES operations are `PsService.organization` (`PsOrganizationService`, listed above).
+Curriculum models live in domain directories — `/core/models/ku/`, `/core/models/pathways/` (PathStep and LearningPath), `/core/models/exercises/` — over the shared base class `/core/models/curriculum.py`. There is no `Lesson` model: PathStep at `/core/models/pathways/path_step.py` IS the curriculum content entity. MOC has no model or service of its own — ORGANIZES operations are `PsService.organization` (`PsOrganizationService`, listed above).
 
 ---
 
@@ -581,7 +581,6 @@ PS and LP search services inherit from `BaseService`, providing unified search i
 ```python
 class PsSearchService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
-        dto_class=PathStepDTO,
         model_class=PathStep,
         search_fields=("title", "intent", "description"),
         category_field="nous",  # NOUS topic membership

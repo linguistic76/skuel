@@ -5,7 +5,7 @@ Bidirectional Relationships Demo
 
 This demo shows how data flows bidirectionally through the SKUEL system:
 
-1. Services ↔ Models: Protocol-based services work with three-tier models
+1. Services ↔ Models: Protocol-based services work with frozen domain models
 2. Pydantic → Domain ↔ node: the request builds the frozen model; the mapper writes
    it as a node and reads the node back as the same model
 3. Cross-domain dependencies: Tasks ↔ Goals ↔ Habits ↔ Knowledge (graph edges)
@@ -14,7 +14,7 @@ This demo shows how data flows bidirectionally through the SKUEL system:
 
 Key Architecture Points:
 - Protocol injection for clean dependencies
-- Three-tier models prevent mixing of concerns
+- Pydantic at the edge and one frozen model at the core keep concerns apart
 - Result[T] pattern for robust error handling
 - GRAPH-NATIVE relationships: multi-UID links (applies_knowledge_uids,
   reinforces_habit_uid, prerequisites) live as Neo4j edges created by the
@@ -72,7 +72,7 @@ class BiDirectionalDemo:
         print("• Error handling provides rich debugging context")
 
     def _demo_three_tier_flow(self) -> Any:
-        """Demonstrate three-tier model flow"""
+        """Demonstrate the request → model → node flow"""
         print("\n🏗️  THREE-TIER MODEL FLOW")
         print("-" * 30)
 

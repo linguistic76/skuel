@@ -1,6 +1,6 @@
 ---
 title: "ADR-031: BaseService Mixin Decomposition"
-updated: 2026-11-30
+updated: 2026-12-20
 status: current
 category: decisions
 tags: [adr, decisions, baseservice, mixin, srp, decomposition]
@@ -10,7 +10,7 @@ related_skills: [base-analytics-service]
 
 # ADR-031: BaseService Mixin Decomposition
 
-**Status:** Accepted
+**Status:** Accepted. The conversion mixin it names went with the DTO tier ([ADR-092](ADR-092-one-model-one-reader.md), 2026-12-15); `BaseService` composes five mixins today ([SERVICE_CONSOLIDATION_PATTERNS.md § 2](../patterns/SERVICE_CONSOLIDATION_PATTERNS.md#2-baseservice-mixin-decomposition)).
 
 **Date:** 2026-01-21
 

@@ -1,6 +1,6 @@
 ---
 title: Query Architecture
-updated: 2026-12-15
+updated: 2026-12-20
 category: patterns
 related_skills:
 - skuel-search-architecture
@@ -445,6 +445,15 @@ intent = TaskUpdateIntent(
 await tasks_service.update_task(uid, intent)
 ```
 
+Each updatable field defaults to the shared `UNSET` sentinel, so `None` stays a meaningful value
+(an explicit clear). The six intents inherit one `to_changes()` from `UpdateIntent`
+(`core/models/update_contracts.py`): it emits only the fields that were set, and down-casts a
+`datetime` in a field the intent declares `date`. The shared CRUD base
+(`CrudOperationsMixin[B, T, U]`) materializes the patch once, at
+`backend.update(uid, updates.to_changes())`. At the edge, each `*UpdateRequest` builds its intent
+in `to_intent()` from the fields the client sent, through `WhenSet`, which raises on a name that
+is no field of the request.
+
 A service whose update door carries no intent (form templates, groups) takes a
 `RawChanges` patch — a `dict` subclass that satisfies `SupportsToChanges`:
 
@@ -465,7 +474,11 @@ Curriculum has no update door: the content-vault sync is its one writer (ADR-091
 | **Activity update intents** | `TaskUpdateIntent`, `GoalUpdateIntent`, `HabitUpdateIntent`, `EventUpdateIntent`, `ChoiceUpdateIntent`, `PrincipleUpdateIntent` (in `core/models/<domain>/`) |
 | **Update contracts** | `SupportsToChanges`, `SupportsToIntent`, `RawChanges` (in `core/models/update_contracts.py`) |
 
-See [Three-Tier Type System](three_tier_type_system.md#the-typed-write-boundary--update-intents-and-raw-patches-adr-066) and [ADR-066](../decisions/ADR-066-typed-update-intents.md) for complete documentation.
+No TypedDict spells an update or a filter: one is assignable to neither `dict[str, Any]` nor
+`FilterParams`, so no signature could take it
+(`tests/unit/test_ports_declare_no_patch_or_filter_typeddict.py`). Why an intent and not a
+TypedDict (the omitted-versus-`None` distinction, a contract the signature shows, one
+materialization point) is recorded in [ADR-066](../decisions/ADR-066-typed-update-intents.md).
 
 ## Benefits of Consolidation
 

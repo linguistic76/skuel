@@ -492,7 +492,7 @@ NEO4J_SCHEMA_MONITORING_INTERVAL=900    # poll interval (seconds); must be ≥ 1
 
 ### 8. Coerce string-stored temporals in comparisons
 
-Date/datetime fields are stored as **ISO strings** (DTO `.isoformat()`), so comparing them directly to `date()`/`datetime()` yields `null` and silently drops rows. Wrap the stored side: `datetime(n.created_at) >= datetime($w)`. `datetime()` is universally safe (parses date and datetime strings, no-op on natives); `date()` **errors on a datetime string** → use `date(datetime(field))`. **The writer decides the type** — a hand-written Cypher writer that does `SET n.ts = datetime($iso)` stores a native `ZONED DATETIME`; the universal backend's `to_neo4j_node` mapper `.isoformat()`-serializes datetimes and stores a **string**. Two nodes in the same family can differ.
+Date/datetime fields are stored as **ISO strings** (the mapper's `.isoformat()`), so comparing them directly to `date()`/`datetime()` yields `null` and silently drops rows. Wrap the stored side: `datetime(n.created_at) >= datetime($w)`. `datetime()` is universally safe (parses date and datetime strings, no-op on natives); `date()` **errors on a datetime string** → use `date(datetime(field))`. **The writer decides the type** — a hand-written Cypher writer that does `SET n.ts = datetime($iso)` stores a native `ZONED DATETIME`; the universal backend's `to_neo4j_node` mapper `.isoformat()`-serializes datetimes and stores a **string**. Two nodes in the same family can differ.
 
 **Worked case — telemetry retention (ADR-080 H0), verified with `valueType()` on the live graph.**
 `telemetry_retention_backend.py` splits its prune predicates by exactly this rule:

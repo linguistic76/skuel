@@ -1,6 +1,6 @@
 """
-Event Request Models (Tier 1 - External)
-========================================
+Event Request Models
+====================
 
 Pydantic models for event API boundaries - validation and serialization.
 

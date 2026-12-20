@@ -66,7 +66,7 @@ class Session:
     """
     User session stored as Neo4j node.
 
-    Immutable session model following three-tier architecture.
+    Immutable session model.
 
     Attributes:
         uid: Unique session identifier (e.g., "session_abc123...")

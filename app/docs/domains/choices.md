@@ -1,7 +1,7 @@
 ---
 title: Choices Domain
 created: 2025-12-04
-updated: 2026-11-24
+updated: 2026-12-20
 status: current
 category: domains
 tags: [choices, activity-domain, domain]
@@ -23,7 +23,6 @@ Choices represent decisions with outcome tracking. They connect knowledge, princ
 | Component | Location |
 |-----------|----------|
 | Model | `/core/models/choice/choice.py` |
-| DTO | `/core/models/choice/choice_dto.py` |
 | Request Models | `/core/models/choice/choice_request.py` |
 | Relationships | `/core/services/choices/choice_relationships.py` |
 | Core Service | `/core/services/choices/choices_core_service.py` |
@@ -92,21 +91,21 @@ Created via `create_common_sub_services()` factory in facade `__init__` (intelli
 | `status` | `EntityStatus` | `draft`, `active`, `completed`, `archived` (the decision stages are read from fields, § Decision Tracking) |
 | `priority` | `Priority` | Low, Medium, High, Critical |
 | `domain` | `Domain` | Personal, Business, Health, Finance, Social |
-| `options` | `list[ChoiceOptionDTO]` | Available options (see below) |
+| `options` | `tuple[ChoiceOption, ...]` | Available options (see below) |
 | `selected_option_uid` | `str?` | UID of chosen option |
 | `decision_context` | `str?` | The circumstance forcing the decision — authored up front, survives whichever option wins |
 | `decision_rationale` | `str?` | Why this option was chosen — written at decision time by `make_decision` |
 | `decision_confidence` | `float?` | How sure the learner was, 0.0-1.0 (the decide form's five levels) — written at decision time by `make_decision`; none when unstated |
-| `decision_criteria` | `list[str]` | Criteria for evaluation |
-| `constraints` | `list[str]` | Constraints to consider |
-| `stakeholders` | `list[str]` | Affected stakeholders |
+| `decision_criteria` | `tuple[str, ...]` | Criteria for evaluation |
+| `constraints` | `tuple[str, ...]` | Constraints to consider |
+| `stakeholders` | `tuple[str, ...]` | Affected stakeholders |
 | `decision_deadline` | `datetime?` | When decision is needed |
 | `decided_at` | `datetime?` | When decision was made |
 | `satisfaction_score` | `int?` | How satisfied the learner is with how it turned out (`SatisfactionScale`, 1-5) |
 | `actual_outcome` | `str?` | What happened |
-| `lessons_learned` | `list[str]` | Lessons learned, one per item |
+| `lessons_learned` | `tuple[str, ...]` | Lessons learned, one per item |
 
-### ChoiceOptionDTO Fields
+### ChoiceOption Fields
 
 Each option in `options` list:
 
@@ -120,8 +119,8 @@ Each option in `options` list:
 | `potential_impact` | `float` | Impact score (0.0-1.0) |
 | `resource_requirement` | `float` | Resources needed (0.0-1.0) |
 | `estimated_duration` | `int?` | Duration in minutes |
-| `dependencies` | `list[str]` | Dependency UIDs |
-| `tags` | `list[str]` | Categorization tags |
+| `dependencies` | `tuple[str, ...]` | Dependency UIDs |
+| `tags` | `tuple[str, ...]` | Categorization tags |
 
 ## Relationships
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-20
 ---
 
 # Service Architecture: File Organization & Topology
@@ -172,16 +172,14 @@ All services are composed in `/services_bootstrap/`. This package:
 ### Mixin Composition Hierarchy
 
 ```
-BaseService[B: BackendOperations, T: DomainModelProtocol]
-    │
-    ├─ ConversionHelpersMixin      ← Foundation (no dependencies)
-    │   └─ Methods: _validate_required_user_uid()
+BaseService[B: BackendOperations, T: DomainModelProtocol, U: SupportsToChanges = RawChanges]
     │
     ├─ CrudOperationsMixin          ← Foundation (no dependencies)
     │   └─ Methods: create(), get(), update(), delete(), list()
     │                verify_ownership(), get_for_user(), update_for_user()
+    │                _validate_required_user_uid()
     │
-    ├─ SearchOperationsMixin        ← Depends on ConversionHelpersMixin
+    ├─ SearchOperationsMixin        ← No mixin dependency
     │   └─ Methods: search(), get_by_status(), get_by_category()
     │                search_by_tags(), get_by_relationship()
     │
@@ -189,7 +187,7 @@ BaseService[B: BackendOperations, T: DomainModelProtocol]
     │   └─ Methods: add_relationship(), get_relationships(), traverse()
     │                get_prerequisites(), get_enables()
     │
-    ├─ TimeQueryMixin               ← Depends on ConversionHelpersMixin
+    ├─ TimeQueryMixin               ← No mixin dependency
     │   └─ Methods: get_user_items_in_range(), get_upcoming(), get_overdue(), get_active()
     │
     └─ ContextOperationsMixin       ← Depends on CrudOperationsMixin
@@ -200,15 +198,14 @@ BaseService[B: BackendOperations, T: DomainModelProtocol]
 
 ```
 mixins/
-  conversion_helpers_mixin.py    (no dependencies)
   crud_operations_mixin.py       (no dependencies)
-  search_operations_mixin.py     (uses conversion_helpers)
+  search_operations_mixin.py     (no dependencies)
   relationship_operations_mixin.py (no dependencies)
-  time_query_mixin.py            (uses conversion_helpers)
+  time_query_mixin.py            (no dependencies)
   context_operations_mixin.py    (uses crud_operations)
 ```
 
-**Key Insight:** `ConversionHelpersMixin` is the foundation of the row readers — `SearchOperationsMixin` and `TimeQueryMixin` convert through it.
+**Key Insight:** No mixin converts what a backend answers: the row readers (`SearchOperationsMixin`, `TimeQueryMixin`) hand on the models the mapper built (ADR-092).
 
 ---
 
@@ -623,14 +620,13 @@ Routes / Application Code
 /core/services/
 │
 ├─ base_service.py
-│   └─ Uses: mixins/ (6 mixin files)
+│   └─ Uses: mixins/ (5 mixin files)
 │
 ├─ mixins/
-│   ├─ conversion_helpers_mixin.py    (no dependencies)
-│   ├─ crud_operations_mixin.py       (uses conversion_helpers)
-│   ├─ search_operations_mixin.py     (uses conversion_helpers)
-│   ├─ relationship_operations_mixin.py (uses conversion_helpers)
-│   ├─ time_query_mixin.py            (uses conversion_helpers)
+│   ├─ crud_operations_mixin.py       (no dependencies)
+│   ├─ search_operations_mixin.py     (no dependencies)
+│   ├─ relationship_operations_mixin.py (no dependencies)
+│   ├─ time_query_mixin.py            (no dependencies)
 │   └─ context_operations_mixin.py    (uses crud_operations)
 │
 ├─ tasks/
@@ -749,7 +745,6 @@ CommonSubServices[EventsCoreService, EventsSearchOperations, EventsIntelligenceS
 ```
 tasks_domain_config.py (imports no service)
     │   TASKS_DOMAIN_CONFIG = create_activity_domain_config(
-    │       dto_class=TaskDTO,
     │       model_class=Task,
     │       date_field="due_date",
     │       completed_statuses=("completed", "cancelled"),
@@ -764,7 +759,6 @@ TasksService, TasksCoreService, TasksSearchService, ... (every Tasks BaseService
     ▼
 DomainConfig dataclass
     │
-    ├─ dto_class: TaskDTO
     ├─ model_class: Task
     ├─ search_fields: ("title", "description")   ← Default from factory
     ├─ search_order_by: "created_at"             ← Default from factory

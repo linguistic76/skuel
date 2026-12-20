@@ -1,7 +1,7 @@
 ---
 title: Principles Domain
 created: 2025-12-04
-updated: 2026-12-15
+updated: 2026-12-20
 status: current
 category: domains
 tags: [principles, activity-domain, domain, reflections, planning]
@@ -23,7 +23,6 @@ Principles represent core values and guiding beliefs that inform goals, choices,
 | Component | Location |
 |-----------|----------|
 | Model | `/core/models/principle/principle.py` |
-| DTO | `/core/models/principle/principle_dto.py` |
 | Request Models | `/core/models/principle/principle_request.py` |
 | Relationships | `/core/services/principles/principle_relationships.py` |
 | Core Service | `/core/services/principles/principles_core_service.py` |

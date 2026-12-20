@@ -1,6 +1,6 @@
 ---
 title: "ADR-026: Unified Relationship Registry"
-updated: 2026-11-30
+updated: 2026-12-20
 status: accepted (evolved; ownership declaration superseded by ADR-086)
 category: decisions
 tags: [adr, decisions, relationships, consolidation, single-source-of-truth]
@@ -9,7 +9,7 @@ related: [ADR-017-relationship-service-unification.md, ADR-025-service-consolida
 
 # ADR-026: Unified Relationship Registry
 
-**Status:** Accepted (Evolved February 2026)
+**Status:** Accepted (Evolved February 2026). `DomainRelationshipConfig` names no DTO since the DTO tier went ([ADR-092](ADR-092-one-model-one-reader.md), 2026-12-15).
 
 **Date:** 2026-01-07
 

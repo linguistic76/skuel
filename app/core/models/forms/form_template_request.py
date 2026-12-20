@@ -1,6 +1,6 @@
 """
-FormTemplate Request Models - API Validation (Tier 1 - External)
-================================================================
+FormTemplate Request Models - API Validation
+============================================
 
 Pydantic models for FormTemplate create/update API validation.
 Reuses the same form_schema validation pattern as Exercise.

@@ -4,9 +4,7 @@ Embedding Vector Domain Model
 
 Represents embedding vectors for semantic search and similarity.
 Stored using UniversalNeo4jBackend for graph integration.
-
-Following SKUEL three-tier type system:
-- This is Tier 3: Domain Model (frozen, immutable business logic)
+A frozen domain model (immutable business logic).
 """
 
 from dataclasses import dataclass

@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-29
+updated: 2026-12-20
 ---
 
 # Placeholder Parameter Index
@@ -248,7 +248,7 @@ are in Removed rows. The goals row is a genuine graph read.
 computing 0.0 for every input** — a reminder that "there is arithmetic on this line" is not evidence
 that the arithmetic has an input. `principle_aligned_count` and `goal_oriented_count` read
 `aligned_principles` / `related_goals` off each `Choice` via `getattr(..., None)`; **neither has ever
-been a `Choice` or `ChoiceDTO` field** — both live as graph edges — so the `None` default pinned both
+been a `Choice` field** — both live as graph edges — so the `None` default pinned both
 sums, both percentages, the alignment score and the `strategic_vs_tactical` band at 0 / "tactical".
 Same family as the filter bug this section used to describe: a name that does not exist on the model,
 degrading silently instead of erroring.

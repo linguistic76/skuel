@@ -134,7 +134,6 @@ class TasksCoreService(BaseService["TasksOperations", Task, TaskUpdateIntent]):
 # Curriculum Domain — shared content
 class PsSearchService(BaseService["PsOperations", PathStep]):
     _config = create_curriculum_domain_config(
-        dto_class=PathStepDTO,
         model_class=PathStep,
         search_fields=("title", "intent", "description"),
         search_order_by="updated_at",

@@ -1,6 +1,6 @@
 ---
 title: MyPy Limitations in Universal Backend
-updated: 2026-06-01
+updated: 2026-12-20
 status: current
 category: technical-debt
 tags: [backend, limitations, mypy, technical-debt]
@@ -71,7 +71,7 @@ async def list(self, filters: dict) -> Result[tuple[list[T], int]]:
 
 **Pattern**: Returning Any from function declared to return `Result[T]`
 
-**Root Cause**: Generic methods that perform dynamic type resolution (DTO → Domain model conversion) cannot be fully typed statically.
+**Root Cause**: Generic methods that perform dynamic type resolution (reading a node as the model class the backend was built with) cannot be fully typed statically.
 
 **Example**:
 ```python
@@ -116,7 +116,7 @@ SKUEL uses a **single universal backend** for all domains rather than per-domain
 
 1. **Zero Boilerplate**: Add field to model → instantly queryable
 2. **Type-Safe Protocols**: Backend operations constrained by `DomainModelProtocol`
-3. **Runtime Type Resolution**: DTO ↔ Domain model conversion is dynamic
+3. **Runtime Type Resolution**: the mapper reads a node as the model class it is given, by annotation
 
 **Trade-off**: MyPy can't statically verify all generic constraints, but comprehensive tests verify runtime correctness.
 

@@ -1,7 +1,7 @@
 ---
 title: KU (Knowledge Unit) Domain
 created: 2025-12-04
-updated: 2026-12-15
+updated: 2026-12-20
 status: current
 category: domains
 tags:
@@ -91,7 +91,6 @@ await ku_service.get_path_steps(ku_uid)
 | Intelligence Service | `/core/services/ku/ku_intelligence_service.py` |
 | Backend | `/adapters/persistence/neo4j/backends/curriculum_backends.py` (`KuBackend`) |
 | Model | `/core/models/ku/ku.py` |
-| DTO | `/core/models/ku/ku_dto.py` |
 | Routes | `/adapters/inbound/ku_routes.py` + `/adapters/inbound/ku_ui.py` (learning-state POSTs); pages in `/adapters/inbound/learning_loop_routes.py` (`/explore/ku/{uid}`), `/adapters/inbound/explore_ui.py` (`/explore/library`, the catalog) and `/adapters/inbound/library_ui.py` (`/library/ku`, bookmarks) |
 | Relationship Config | `KU_CONFIG` in `/core/models/relationship_registry.py` |
 
@@ -216,7 +215,6 @@ Both `KuCoreService` and `KuSearchService` extend `BaseService`:
 ```python
 class KuSearchService(BaseService["BackendOperations[Ku]", Ku]):
     _config = create_curriculum_domain_config(
-        dto_class=KuDTO,
         model_class=Ku,
         search_fields=("title", "description"),
         category_field="nous",  # NOUS topic membership (array — `has` semantics)

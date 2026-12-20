@@ -321,10 +321,10 @@ class TestHabitEdgeRoundTrip:
     async def test_the_uid_is_not_a_node_property(
         self, tasks_service, neo4j_driver, test_user_uid
     ) -> None:
-        """The defect itself, asserted against the real serializer.
+        """Asserted against the real serializer.
 
-        The model documents this field as edge-backed; the claim rested on its absence
-        from ``TaskDTO``, and this door persists the ENTITY.
+        The field is edge-backed: its ``FieldStorage`` metadata keeps it off the node this
+        door writes from the ENTITY.
         """
         await _create_node(
             neo4j_driver, "habit.rt2", "Habit:Entity", "habit", "Morning pages", test_user_uid

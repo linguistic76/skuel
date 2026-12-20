@@ -1,7 +1,7 @@
 ---
 title: PS (Path Step) Domain
 created: 2025-12-04
-updated: 2026-11-24
+updated: 2026-12-20
 status: current
 category: domains
 tags:
@@ -83,7 +83,6 @@ await ps_service.intelligence.get_practice_summary(step_uid)
 | Intelligence Service | `/core/services/ps/ps_intelligence_service.py` |
 | Backend | `PsBackend` in `/adapters/persistence/neo4j/backends/curriculum_backends.py` (71+ methods via 5 mixins + 4 search queries) |
 | Model | `/core/models/pathways/path_step.py` |
-| DTO | `/core/models/pathways/path_step_dto.py` |
 | Relationship Config | `PS_CONFIG` in `/core/models/relationship_registry.py` |
 | Factory | `/core/services/curriculum_domain_config.py` |
 

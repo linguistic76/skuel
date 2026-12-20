@@ -166,7 +166,7 @@ External World (HTTP/Files)
 │                    DOMAIN LAYER                             │
 │  Pure Domain Models (Frozen Dataclasses)                    │
 │  Location: /core/models/                                    │
-│  Pattern: Three-Tier (Pydantic → DTO → Domain)             │
+│  Pattern: Pydantic edge → frozen model (ADR-092)            │
 └─────────────────────────────────────────────────────────────┘
         ↓ Backend Protocols
 ┌─────────────────────────────────────────────────────────────┐
@@ -184,7 +184,7 @@ External World (HTTP/Files)
 ```
 skuel/app/
 ├── core/                      # Domain models, ports, services, events, utils
-│   ├── models/                #   Domain models (frozen dataclasses + DTOs + requests)
+│   ├── models/                #   Domain models (frozen dataclasses + requests)
 │   ├── ports/                 #   Protocol interfaces
 │   ├── services/              #   Business logic (protocol-based)
 │   └── utils/                 #   Shared utilities (Result[T], UID grammar, etc.)
@@ -221,10 +221,10 @@ Single, clear way to accomplish each task. No backward compatibility burden. Rep
 ### 3. Protocol-Based Dependency Injection
 All services use Python Protocol interfaces for maximum flexibility and testability.
 
-### 4. Three-Tier Type System
+### 4. One Model, One Reader
 - **Pydantic** at system boundaries (HTTP, files)
-- **DTOs** for data transfer between layers
-- **Frozen dataclasses** for domain models (immutable core)
+- **Frozen dataclasses** for domain models (immutable core), one per stored thing
+- **The Neo4j mapper** reads and writes them, the one path between a model and a node
 
 ### 5. Fail-Fast Philosophy
 Neo4j must be reachable, and every credential the active intelligence tier needs must be set — the system fails loud and clear at boot otherwise. Boot checks that an AI provider's credential is present, not that the provider answers: an outage surfaces at first use. AI credentials are required only at `INTELLIGENCE_TIER=full`: OpenAI always, Deepgram unless `TRANSCRIPTION_ENABLED=false` turns transcription off; `INTELLIGENCE_TIER=core` runs the complete Analog layer (graph, CRUD, ingestion, keyword search, analytics) without them.
@@ -441,7 +441,7 @@ The Mindfulness 101 bundle in the content vault (a learning path, its path steps
 Always check local docs first:
 - **FastHTML**: [`docs/llms.txt/fasthtml-llms.txt`](docs/llms.txt/fasthtml-llms.txt) (10K+ lines)
 - **Neo4j**: [`docs/patterns/query_architecture.md`](docs/patterns/query_architecture.md), [`docs/patterns/NEO4J_SERVER_TUNING.md`](docs/patterns/NEO4J_SERVER_TUNING.md)
-- **Pydantic**: [`docs/patterns/three_tier_type_system.md`](docs/patterns/three_tier_type_system.md)
+- **Pydantic**: [`docs/patterns/API_VALIDATION_PATTERNS.md`](docs/patterns/API_VALIDATION_PATTERNS.md)
 
 ---
 

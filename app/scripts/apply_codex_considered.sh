@@ -3,7 +3,7 @@
 #
 # WHEN TO RUN: after a review of the PR's head was read and considered. The
 # label says "an AI review of this head was considered" (its name is
-# historical: Codex is the first reviewer, not the only one).
+# historical: Codex is the standard review, not the only one).
 #
 # WHAT IT REQUIRES: a review of the head it is told, on the PR. It asks
 # review_evidence.sh, and refuses (exit 5, nothing labeled) unless one of the
@@ -221,7 +221,7 @@ require_review_of_head() {
   if (( rc == 5 )); then
     echo "✗ no reviewer has read ${SHA:0:8} — nothing labeled:" >&2
     awk -F'\t' '{ printf "    %-10s %s (%s)\n", $1, $2, $3 }' <<<"$evidence" >&2
-    echo "  Review it (request_codex_review.sh), or wait for CodeRabbit's review of this head." >&2
+    echo "  Review it (request_codex_review.sh), or ask CodeRabbit or Kody for a review of this head." >&2
     exit 5
   elif (( rc != 0 )); then
     echo "✗ could not read which reviewers have read ${SHA:0:8} — nothing labeled." >&2

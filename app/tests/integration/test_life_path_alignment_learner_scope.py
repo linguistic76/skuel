@@ -3,8 +3,8 @@ Real-Neo4j guard for the learner scope of Life Path alignment.
 ==============================================================
 
 ``AnalyticsLifePathService.calculate_life_path_alignment`` reported a
-corpus-global figure under a per-user heading — ``ku_dto.substance_score()``
-reads counters ``KuBackend.increment_substance`` writes onto the SHARED
+corpus-global figure under a per-user heading — the substance score it read came
+from counters ``KuBackend.increment_substance`` writes onto the SHARED
 curriculum node with no ``user_uid``. Six learners share the live graph.
 
 **It never got that far.** The magnitude defect was latent behind a selection

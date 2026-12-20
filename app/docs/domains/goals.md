@@ -1,7 +1,7 @@
 ---
 title: Goals Domain
 created: 2025-12-04
-updated: 2026-11-24
+updated: 2026-12-20
 status: current
 category: domains
 tags:
@@ -30,7 +30,6 @@ Goals represent desired outcomes that guide learning and habit formation. They p
 | Component | Location |
 |-----------|----------|
 | Model | `/core/models/goal/goal.py` |
-| DTO | `/core/models/goal/goal_dto.py` |
 | Request Models | `/core/models/goal/goal_request.py` |
 | Relationships | `/core/services/goals/goal_relationships.py` |
 | **Backend** | `/adapters/persistence/neo4j/backends/activity_backends.py` (`GoalsBackend`) |

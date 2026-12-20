@@ -21,10 +21,10 @@
 version: 2.0
 codeReviewVersion: 'v2'
 
-# Kody is INACTIVE: the PR workflow asks for it nowhere (Codex is the first
-# reviewer, CodeRabbit the second and the fallback — AGENTS.md § Triggering a
-# review). It reviews only when a human comments `@kody start-review`, for the
-# first review and for every follow-up.
+# Kody reviews only on request: Codex is the standard review, and Kody and
+# CodeRabbit are asked for when wanted (AGENTS.md § Triggering a review). It
+# reviews only when someone comments `@kody start-review`, for the first review
+# and for every follow-up.
 automatedReviewActive: false
 reviewCadence:
   type: manual
