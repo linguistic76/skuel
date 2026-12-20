@@ -64,6 +64,7 @@ from core.models.enums.metadata_enums import IndexReadAudience, SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.pathways.path_step import PathStep
 from core.models.relationship_names import RelationshipName
+from core.ports.query_types import IndexHit
 from core.services.ps.ps_prerequisite_gate import PREREQUISITE_GATE_DEPTH
 from core.utils.result_simplified import Result
 from services_bootstrap._backends import Backends
@@ -343,6 +344,14 @@ class _HasUid(Protocol):
     def uid(self) -> str: ...
 
 
+@runtime_checkable
+class _HoldsEntity(Protocol):
+    """A hit holding its model (an index read's ``IndexHit``), which carries no uid itself."""
+
+    @property
+    def entity(self) -> _HasUid: ...
+
+
 # boundary: a Neo4j row is a genuinely heterogeneous property map, and these
 # surfaces return nodes, scalars, and nested lists of both. Naming a concrete
 # union here would be a fiction — the whole point of the walker is that it does
@@ -475,6 +484,8 @@ def find_draft_identities(
             hits.extend(find_draft_identities(value, f"{path}[{index}]", allowed))
     elif isinstance(payload, _HasUid):  # a domain model (PathStep, LearningPath, Ku)
         hits.extend(find_draft_identities(payload.uid, f"{path}.uid", allowed))
+    elif isinstance(payload, _HoldsEntity):  # an index hit holding its model
+        hits.extend(find_draft_identities(payload.entity, f"{path}.entity", allowed))
     return hits
 
 
@@ -501,6 +512,8 @@ def fixture_identities(payload: Payload) -> frozenset[str]:
                 walk(value)
         elif isinstance(node, _HasUid):
             walk(node.uid)
+        elif isinstance(node, _HoldsEntity):
+            walk(node.entity)
 
     walk(payload)
     return frozenset(found)
@@ -753,7 +766,7 @@ def build_surfaces(driver: AsyncDriver) -> dict[tuple[str, str], SurfaceCall]:
             "_audience_clause",
         ): partial(
             vs.query_fulltext_index,
-            NeoLabel.fulltext_index_name(NeoLabel.KU),
+            NeoLabel.KU,
             "ku",
             LIMIT,
             audience=IndexReadAudience.SHARED,
@@ -928,6 +941,11 @@ def test_the_walker_can_see_a_typed_domain_model() -> None:
     assert find_draft_identities([{"rows": [{"nested": step}]}]) == [
         f"[0].rows[0].nested.uid = {STEP_DRAFT}"
     ]
+    # An index read answers hits that hold the model; the walker reads through them.
+    hit = IndexHit(entity=step, score=1.0)
+    assert not isinstance(hit, _HasUid)
+    assert find_draft_identities([hit]) == [f"[0].entity.uid = {STEP_DRAFT}"]
+    assert fixture_identities([hit]) == frozenset({STEP_DRAFT})
 
 
 def test_registry_and_coverage_agree() -> None:

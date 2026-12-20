@@ -23,6 +23,7 @@ from core.models.enums.entity_enums import EntityType
 from core.ports.query_types import GroundingSourceRow
 from core.services.tasks.task_grounding_service import TaskGroundingService
 from core.utils.result_simplified import Result
+from tests.helpers.search_rows import index_hit
 
 
 def _row(uid: str = "task_0000000000000001") -> GroundingSourceRow:
@@ -49,7 +50,7 @@ def _backend(rows: list[GroundingSourceRow]) -> MagicMock:
 def _vector(ku_uid: str = "ku.mind.attention", score: float = 0.81) -> MagicMock:
     vector = MagicMock()
     vector.find_similar_by_vector = AsyncMock(
-        return_value=Result.ok([{"node": {"uid": ku_uid, "title": "Attention"}, "score": score}])
+        return_value=Result.ok([index_hit(ku_uid, score, "Attention")])
     )
     return vector
 

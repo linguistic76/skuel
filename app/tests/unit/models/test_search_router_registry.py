@@ -25,8 +25,10 @@ from core.models.enums.entity_enums import EntityType, NonKuDomain
 from core.models.ps_content.content_chunks import ContentChunkType
 from core.models.search_request import SearchRequest
 from core.orchestrator.search_router import SearchRouter, UnifiedSearchResult
+from core.ports.query_types import SearchHit
 from core.utils.result_simplified import Result
 from services_bootstrap import Services
+from tests.helpers.search_rows import search_hit
 
 SERVICES_FIELD_NAMES = {f.name for f in dataclasses.fields(Services)}
 
@@ -280,9 +282,19 @@ class _OwnerOnlyGraphAwareStub:
 
     async def graph_aware_faceted_search(
         self, request: SearchRequest, user_uid: str | None
-    ) -> Result[list[dict[str, Any]]]:  # boundary: the protocol's row, a raw node dict
+    ) -> Result[list[SearchHit]]:
         self.calls.append((request.query_text, user_uid))
-        return Result.ok([{"uid": "rex.someone", "title": "R", "_domain": "revised_exercise"}])
+        return Result.ok(
+            [
+                search_hit(
+                    "revised_exercise",
+                    "rex.someone",
+                    "R",
+                    student_uid="user_student",
+                    instructions="Revise.",
+                )
+            ]
+        )
 
 
 class TestOwnerOnlySearchScopeGate:
@@ -382,7 +394,7 @@ class TestOwnerOnlySearchScopeGate:
 
         assert result.is_ok, result.expect_error()
         assert stub.calls == [("anything", "user_teacher")]
-        assert [row["uid"] for row in result.value.results] == ["rex.someone"]
+        assert [row.uid for row in result.value.results] == ["rex.someone"]
 
     @pytest.mark.asyncio
     async def test_cross_domain_sweep_excludes_user_entry(self, monkeypatch) -> None:
@@ -575,10 +587,9 @@ class TestBodyChunkAggregation:
         )
         assert len(results) == 1
         card = results[0]
-        assert card["uid"] == "ku.discipline.visualization"
-        assert card["_domain"] == "ku"
-        assert card["_score"] == 0.88
-        assert card["description"] == "best passage"
+        assert card.uid == "ku.discipline.visualization"
+        assert card.kind == "ku"
+        assert card.description == "best passage"
 
     def test_dedupes_against_existing_parents(self) -> None:
         """A parent already in the base results is not re-listed as a body hit."""
@@ -598,7 +609,7 @@ class TestBodyChunkAggregation:
         results = SearchRouter._aggregate_body_chunk_parents(
             hits, frozenset({"ku"}), existing_uids=set()
         )
-        assert [r["uid"] for r in results] == ["ku.a"]
+        assert [r.uid for r in results] == ["ku.a"]
 
     def test_cross_domain_ranks_both_types_by_score(self) -> None:
         """Cross-domain scope keeps Ku and PS, ranked by best-chunk score desc."""
@@ -610,8 +621,8 @@ class TestBodyChunkAggregation:
         results = SearchRouter._aggregate_body_chunk_parents(
             hits, frozenset({"ku", "path_step"}), existing_uids=set()
         )
-        assert [r["uid"] for r in results] == ["ps.b", "ku.c", "ku.a"]
-        assert [r["_domain"] for r in results] == ["path_step", "ku", "ku"]
+        assert [r.uid for r in results] == ["ps.b", "ku.c", "ku.a"]
+        assert [r.kind for r in results] == ["path_step", "ku", "ku"]
 
     def test_empty_hits_returns_empty(self) -> None:
         """No chunk hits → no body cards."""

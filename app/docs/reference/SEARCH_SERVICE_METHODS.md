@@ -97,7 +97,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 | `get_by_category` | `(category: str, user_uid: UserUID \| None = None, limit: int = 100) -> Result[builtins.list[T]]` | Filter entities by category field. |
 | `get_by_relationship` | `(related_uid: str, relationship_type: RelationshipName, direction: Direction = 'outgoing', user_uid: UserUID \| None = None) -> Result[builtins.list[T]]` | Get entities connected via graph relationship. |
 | `get_by_status` | `(status: EntityStatus \| str, limit: int = 100, user_uid: UserUID \| None = None) -> Result[builtins.list[T]]` | Filter entities by status field. |
-| `graph_aware_faceted_search` | `(request: SearchRequest, user_uid: UserUID \| None) -> Result[builtins.list[dict[str, Any]]]` | Graph-aware faceted search - THE unified method for all domains. |
+| `graph_aware_faceted_search` | `(request: SearchRequest, user_uid: UserUID \| None) -> Result[builtins.list[SearchHit]]` | Graph-aware faceted search - THE unified method for all domains. |
 | `list_all_categories` | `() -> Result[builtins.list[str]]` | List all unique category values across all users. |
 | `list_recent_for_user` | `(user_uid: UserUID, limit: int = 10, exclude: builtins.set[str] \| None = None) -> Result[builtins.list[T]]` | List a user's most-recently-updated entities, with optional exclusions. |
 | `list_user_categories` | `(user_uid: UserUID) -> Result[builtins.list[str]]` | List unique category values for a specific user's entities. |
@@ -147,7 +147,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `due_date`
 - **Ownership:** `OWNS` edge
 - **Prerequisite edges:** `BLOCKED_BY`, `REQUIRES_TASK`
-- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — a hit carries no neighbours (`graph_context` is empty)
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -170,7 +170,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `target_date`
 - **Ownership:** `OWNS` edge
 - **Prerequisite edges:** `REQUIRES_KNOWLEDGE`, `DEPENDS_ON_GOAL`
-- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — a hit carries no neighbours (`graph_context` is empty)
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -187,7 +187,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `created_at`
 - **Ownership:** `OWNS` edge
 - **Prerequisite edges:** `REQUIRES_PREREQUISITE_HABIT`
-- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — a hit carries no neighbours (`graph_context` is empty)
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -213,7 +213,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `event_date`
 - **Ownership:** `OWNS` edge
 - **Prerequisite edges:** `REQUIRES_KNOWLEDGE`
-- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — a hit carries no neighbours (`graph_context` is empty)
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -235,7 +235,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `decision_deadline`
 - **Ownership:** `OWNS` edge
 - **Prerequisite edges:** `REQUIRES_KNOWLEDGE_FOR_DECISION`
-- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — a hit carries no neighbours (`graph_context` is empty)
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -254,7 +254,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `created_at`
 - **Ownership:** `OWNS` edge
 - **Prerequisite edges:** `GROUNDED_IN_KNOWLEDGE`
-- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — a hit carries no neighbours (`graph_context` is empty)
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -278,7 +278,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `created_at`
 - **Ownership:** none (shared content)
 - **Prerequisite edges:** none
-- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — a hit carries no neighbours (`graph_context` is empty)
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -297,7 +297,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `created_at`
 - **Ownership:** none (shared content)
 - **Prerequisite edges:** `REQUIRES_STEP`, `REQUIRES_KNOWLEDGE`
-- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — a hit carries no neighbours (`graph_context` is empty)
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 
@@ -316,7 +316,7 @@ A method marked **Staged** below is registered in the bloat detector's PLANNED t
 - **Date field:** `created_at`
 - **Ownership:** none (shared content)
 - **Prerequisite edges:** `REQUIRES_KNOWLEDGE`, `REQUIRES_STEP`
-- **Graph enrichment (`graph_enrichment_patterns`):** none — results carry no `_graph_context`
+- **Graph enrichment (`graph_enrichment_patterns`):** none — a hit carries no neighbours (`graph_context` is empty)
 
 **Overridden and own methods** (everything else is inherited — see the matrix):
 

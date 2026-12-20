@@ -60,8 +60,10 @@ from core.models.enums.entity_enums import EntityType
 from core.models.search.filter_enums import BodyFoldStatus, SearchSortOrder
 from core.models.search_request import FacetCount, SearchRequest, SearchResponse
 from core.orchestrator.search_router import CURRICULUM_FACET_DOMAINS, SearchRouter
+from core.ports.query_types import SearchHit
 from core.utils.result_simplified import Errors, Result
 from tests.helpers.route_collector import RegisteredHandlers, route_collector
+from tests.helpers.search_rows import search_hit
 from ui.explore.cards import LIBRARY_DEFAULT_SORT
 from ui.search.components import (
     _ENTITY_TYPE_OPTIONS,
@@ -81,7 +83,7 @@ SCOPE_VALUES = [entity_type.value for entity_type in SEARCH_PAGE_ENTITY_TYPES]
 
 
 def _graph_aware_service(
-    records: list[dict[str, Any]],
+    records: list[SearchHit],
     visibility: SearchVisibility = SearchVisibility.PUBLIC,
 ) -> MagicMock:
     """A domain search service stub the sweep will actually call.
@@ -231,14 +233,14 @@ class TestScopedSweep:
     @pytest.mark.asyncio
     async def test_faceted_sweep_never_reaches_an_excluded_domain(self) -> None:
         # An explicit sort forces the faceted sweep — the other cross-domain path.
-        ku = _graph_aware_service([{"uid": "ku_1", "title": "K", "_domain": "ku"}])
-        ps = _graph_aware_service([{"uid": "ps_1", "title": "P", "_domain": "path_step"}])
+        ku = _graph_aware_service([search_hit("ku", "ku_1", "K")])
+        ps = _graph_aware_service([search_hit("path_step", "ps_1", "P")])
         exercises = _graph_aware_service(
-            [{"uid": "ex_1", "title": "E", "_domain": "exercise"}],
+            [search_hit("exercise", "ex_1", "E")],
             visibility=SearchVisibility.PUBLIC,
         )
         tasks = _graph_aware_service(
-            [{"uid": "task_1", "title": "T", "_domain": "task"}],
+            [search_hit("task", "task_1", "T")],
             visibility=SearchVisibility.OWNER_ONLY,
         )
         router = SearchRouter(ku=ku, ps=ps, exercises=exercises, tasks=tasks, event_bus=None)
@@ -249,7 +251,7 @@ class TestScopedSweep:
         result = await router.faceted_search(request, user_uid="user_x")
 
         assert result.is_ok
-        assert {record["_domain"] for record in result.value.results} == {"ku", "task"}
+        assert {record.kind for record in result.value.results} == {"ku", "task"}
         ps.graph_aware_faceted_search.assert_not_awaited()
         exercises.graph_aware_faceted_search.assert_not_awaited()
 
@@ -276,8 +278,8 @@ class TestScopedSweep:
 class TestLibraryUnchanged:
     @pytest.mark.asyncio
     async def test_library_sweep_still_returns_path_steps(self) -> None:
-        ku = _graph_aware_service([{"uid": "ku_1", "title": "K", "_domain": "ku"}])
-        ps = _graph_aware_service([{"uid": "ps_1", "title": "P", "_domain": "path_step"}])
+        ku = _graph_aware_service([search_hit("ku", "ku_1", "K")])
+        ps = _graph_aware_service([search_hit("path_step", "ps_1", "P")])
         router = SearchRouter(ku=ku, ps=ps, event_bus=None)
 
         request = _library_search_request(
@@ -286,14 +288,14 @@ class TestLibraryUnchanged:
         result = await router.faceted_search(request, user_uid=None)
 
         assert result.is_ok
-        assert {record["_domain"] for record in result.value.results} == {"ku", "path_step"}
+        assert {record.kind for record in result.value.results} == {"ku", "path_step"}
 
     @pytest.mark.asyncio
     async def test_library_body_chunks_still_admit_path_step_parents(self) -> None:
         # The catalog really does carry both curriculum domains, so an explicit
         # Ku+PathStep request keeps both halves of the body-chunk augmentation.
-        ku = _graph_aware_service([{"uid": "ku_1", "title": "K", "_domain": "ku"}])
-        ps = _graph_aware_service([{"uid": "ps_1", "title": "P", "_domain": "path_step"}])
+        ku = _graph_aware_service([search_hit("ku", "ku_1", "K")])
+        ps = _graph_aware_service([search_hit("path_step", "ps_1", "P")])
         vector = _vector_search([_chunk_hit("ps_9", EntityType.PATH_STEP.value, 0.9)])
         router = SearchRouter(ku=ku, ps=ps, vector_search_service=vector, event_bus=None)
 
@@ -306,7 +308,7 @@ class TestLibraryUnchanged:
         result = await router.faceted_search(request, user_uid=None)
 
         assert result.is_ok
-        assert "ps_9" in {record["uid"] for record in result.value.results}
+        assert "ps_9" in {record.uid for record in result.value.results}
 
 
 # ============================================================================
@@ -320,7 +322,7 @@ class TestScopedBodyChunks:
         # Semantic boost folds Ku/PS lesson BODIES in as parent cards. Scoping
         # only the frontmatter sweep would let PathStep back onto the page
         # through the Digital layer — a filter-only removal by another door.
-        ku = _graph_aware_service([{"uid": "ku_1", "title": "K", "_domain": "ku"}])
+        ku = _graph_aware_service([search_hit("ku", "ku_1", "K")])
         vector = _vector_search(
             [
                 _chunk_hit("ps_9", EntityType.PATH_STEP.value, 0.9),
@@ -339,7 +341,7 @@ class TestScopedBodyChunks:
         result = await router.faceted_search(request, user_uid="user_x")
 
         assert result.is_ok
-        uids = {record["uid"] for record in result.value.results}
+        uids = {record.uid for record in result.value.results}
         assert "ku_9" in uids
         assert "ps_9" not in uids
 
@@ -351,7 +353,7 @@ class TestScopedBodyChunks:
         ku.graph_aware_faceted_search = AsyncMock(
             return_value=Result.fail(Errors.database(operation="faceted_search_raw", message="x"))
         )
-        ps = _graph_aware_service([{"uid": "ps_1", "title": "P", "_domain": "path_step"}])
+        ps = _graph_aware_service([search_hit("path_step", "ps_1", "P")])
         vector = _vector_search(
             [
                 _chunk_hit("ku_9", EntityType.KU.value, 0.9),
@@ -364,7 +366,7 @@ class TestScopedBodyChunks:
 
         assert result.is_ok, result.expect_error()
         assert result.value.failed_domains == ["ku"]
-        uids = {record["uid"] for record in result.value.results}
+        uids = {record.uid for record in result.value.results}
         assert "ku_9" not in uids
         assert "ps_9" in uids  # control: the answering kind's bodies still fold in
 
@@ -373,7 +375,7 @@ class TestScopedBodyChunks:
         # The fold fails SOFT, so its status has to be REPORTED or a chunk-blind
         # response is indistinguishable from a chunk-aware one that matched
         # nothing (ruled 2026-08-30, eval arc PR-2).
-        ku = _graph_aware_service([{"uid": "ku_1", "title": "K", "_domain": "ku"}])
+        ku = _graph_aware_service([search_hit("ku", "ku_1", "K")])
         vector = _vector_search(
             [
                 _chunk_hit("ku_9", EntityType.KU.value, 0.9),
@@ -398,7 +400,7 @@ class TestScopedBodyChunks:
         # Measured on the live corpus: the real query `body` clears the 0.68
         # floor with ZERO passages. That is a finding about the corpus, and it
         # must never read as a broken Digital layer.
-        ku = _graph_aware_service([{"uid": "ku_1", "title": "K", "_domain": "ku"}])
+        ku = _graph_aware_service([search_hit("ku", "ku_1", "K")])
         router = SearchRouter(ku=ku, vector_search_service=_vector_search([]), event_bus=None)
 
         result = await router.faceted_search(_body_fold_request(), user_uid=None)
@@ -411,7 +413,7 @@ class TestScopedBodyChunks:
 
     @pytest.mark.asyncio
     async def test_core_tier_reports_unavailable(self) -> None:
-        ku = _graph_aware_service([{"uid": "ku_1", "title": "K", "_domain": "ku"}])
+        ku = _graph_aware_service([search_hit("ku", "ku_1", "K")])
         router = SearchRouter(ku=ku, vector_search_service=None, event_bus=None)
 
         result = await router.faceted_search(_body_fold_request(), user_uid=None)
@@ -423,7 +425,7 @@ class TestScopedBodyChunks:
 
     @pytest.mark.asyncio
     async def test_chunk_search_error_reports_failed(self) -> None:
-        ku = _graph_aware_service([{"uid": "ku_1", "title": "K", "_domain": "ku"}])
+        ku = _graph_aware_service([search_hit("ku", "ku_1", "K")])
         vector = _vector_search([])
         vector.find_similar_chunks_by_text = AsyncMock(
             return_value=Result.fail(Errors.database(operation="chunks", message="boom"))
@@ -441,7 +443,7 @@ class TestScopedBodyChunks:
         # An Activity-only sweep never wanted bodies — not a degradation, so
         # `is_degraded()` must stay False and a caller must not raise an alarm.
         tasks = _graph_aware_service(
-            [{"uid": "task_1", "title": "T", "_domain": "task"}],
+            [search_hit("task", "task_1", "T")],
             visibility=SearchVisibility.OWNER_ONLY,
         )
         router = SearchRouter(tasks=tasks, vector_search_service=_vector_search([]), event_bus=None)
@@ -463,7 +465,7 @@ class TestScopedBodyChunks:
     @pytest.mark.asyncio
     async def test_sweep_without_a_curriculum_domain_skips_the_vector_call(self) -> None:
         tasks = _graph_aware_service(
-            [{"uid": "task_1", "title": "T", "_domain": "task"}],
+            [search_hit("task", "task_1", "T")],
             visibility=SearchVisibility.OWNER_ONLY,
         )
         vector = _vector_search([_chunk_hit("ku_9", EntityType.KU.value, 0.8)])

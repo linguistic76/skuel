@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-12-15
+updated: 2026-12-20
 status: current
 category: architecture
 tags:
@@ -221,6 +221,11 @@ read off the same `EntityType` authority:
 | RevisedExercise (an addressed label, `EntityType.is_addressed()`) | `OWNER_OR_ADDRESSEE` | `build_search_visibility_clause(OWNER_OR_ADDRESSEE)` — the reader's own nodes and the nodes addressed to the reader | the reader's own node, or one addressed to the reader |
 | `Entity` | `PER_ROW` | the chunk read's split, on the node: published shared content, plus the reader's own user-owned rows and the addressed rows addressed to the reader (never `private`); no reader → the shared content alone; a node with no `entity_type` passes no half | the same split, without the publication gate |
 | ContentChunk, ReferenceChunk | `CHUNK` | refused — each has its own walled reader | refused |
+
+Both index doors take the label, derive the index's name from it, and answer an `IndexHit` per
+node: the node as its model, with its score. A node of a domain label is read as that domain's
+class, a node of `Entity` as the class its `entity_type` names; a node its class refuses fails
+the read (ADR-092 D8.1).
 
 On `Entity`, a user-owned row is read as its owner's, the `user_uid` the owner predicate names,
 and an addressed row as its addressee's too:
@@ -499,9 +504,12 @@ response = await search_router.faceted_search(request, user_uid)
      gate only), composed by `build_search_visibility_clause`
    - Property filters from `SearchRequest`
    - Graph pattern filters (`ready_to_learn`, `supports_goals`, etc.)
-4. Attaches `_graph_context` (one-hop neighbours) for the two domains whose configs set
-   enrichment patterns — Exercise, RevisedExercise; see § Domain-Specific Graph Search
-5. Answers the domain's rows or the domain's failure — no text-search retry and no
+4. Reads each row back as a `SearchHit` (`core/ports/query_types.py`): the node read by the
+   mapper as its domain's model, with its one-hop neighbours (`graph_context`, each a
+   `GraphNeighbour` holding the neighbour's title) for the two domains whose configs set
+   enrichment patterns — Exercise, RevisedExercise; see § Domain-Specific Graph Search. A
+   node its model refuses fails the domain's search.
+5. Answers the domain's hits or the domain's failure — no text-search retry and no
    other domain in its place. A signed-out caller on a domain that is not `PUBLIC`
    gets no rows, and the domain's search is never called.
 
@@ -519,7 +527,7 @@ request = SearchRequest(
     supports_goals=True,
 )
 response = await search_router.faceted_search(request, user_uid)
-# A Task result carries no _graph_context: the Task config sets no enrichment patterns
+# A Task hit's graph_context is empty: the Task config sets no enrichment patterns
 ```
 
 ---
@@ -589,8 +597,10 @@ SearchRouter.faceted_search(request, user_uid)      ← THE public entry point
        │     body hits into their parent Ku/PathStep cards; fails soft)
        │
        └─► SearchResponse
-             - results (each stamped with _domain; _graph_context on the
-               graph-aware path, for Exercise and RevisedExercise only)
+             - results: SearchHits (the entity's model; its neighbours on the
+               graph-aware path, for Exercise and RevisedExercise only) and
+               SearchCards (the text sweep's and the body fold's cards), each
+               naming its kind
              - total / limit / offset (the page window; `total` = rows in this
                page — search is top-N, no match-set count; #555 ruled DROP)
              - search_time_ms (shown in the results header)
@@ -712,12 +722,12 @@ Each is a fragment in `relationship_filter_fragments.py`, anchored on the search
 
 ### Learning State in Results
 
-No search writes a learning state into `_graph_context`. `graph_aware_faceted_search` builds
-that key from its domain's `graph_enrichment_patterns` alone: per pattern, the neighbours under
-the pattern's context name and their `<name>_count` (§ Domain-Specific Graph Search).
+No search writes a learning state into a hit's `graph_context`. `graph_aware_faceted_search`
+fills it from its domain's `graph_enrichment_patterns` alone: per pattern, the neighbours under
+the pattern's context name (§ Domain-Specific Graph Search).
 
 `learning_aware_search` (`core/services/neo4j_vector_search_service.py`) computes a learning
-state per result: it stamps each vector result with
+state per result: each `IndexHit` it answers holds
 `learning_state` — `"mastered"`, `"in_progress"`, `"viewed"` or `"none"` — beside the boost it
 applied. Inside `advanced_search`, `SearchRouter._create_match_reason` puts the state's label
 ("Already mastered", "Currently learning", "Previously viewed", "Not started") into the
@@ -725,14 +735,14 @@ result's `match_reason`, but no route sends `advanced_search` a learning-aware r
 `/api/search/unified`, its one route, binds no `enable_learning_aware`, and the `/search` page,
 which runs `faceted_search`, offers no learning-aware control (§ Semantic Search → *Entry
 point*). Its other callers, the user-context
-hub's `daily_planning.py` and `learning_intelligence.py`, read each result's node (and
+hub's `daily_planning.py` and `learning_intelligence.py`, read each hit's entity (and
 `learning_intelligence.py` its boosted `score`), never its `learning_state`. So no response
 carries a result's learning state or its label.
 
 ### UI Badges
 
 The `/search` result card's `_render_graph_context` (`ui/search/components.py`) draws a
-learning badge from `_graph_context["learning_state"]`:
+learning badge from the context's `learning_state`:
 
 | `learning_state` | Badge | Variant |
 |------------------|-------|---------|
@@ -741,13 +751,14 @@ learning badge from `_graph_context["learning_state"]`:
 | `"viewed"` | 👁️ Viewed, with `(Nx)` when `view_count` is an int above 1 | `BadgeT.secondary` |
 | absent, or any other value | *(no badge)* | — |
 
-No result carries that key (above), so the card draws no learning badge.
+A hit's `graph_context` holds only neighbours, so no result carries that key (above), and the
+card draws no learning badge.
 
-The same renderer reads three context names, each a list of neighbours in the item shape
-`graph_aware_faceted_search` produces (`{"<name>_uid": ..., "<name>_title": ...}`), and
-names them by `<name>_title` in the badge's tooltip ("Unknown" for a neighbour with no text
-title, or one that is not a mapping). A name whose value is not a list draws no badge. Each
-count reads singular for one neighbour (`1 prerequisite`) and plural otherwise:
+The same renderer reads three context names, each a sequence of the neighbours
+`graph_aware_faceted_search` found (`GraphNeighbour`s), and names them by their titles in the
+badge's tooltip ("Unknown" for a neighbour that stores no text title — the backend reads a
+title that is not text as none). A name that holds no sequence draws no badge. Each count reads
+singular for one neighbour (`1 prerequisite`) and plural otherwise:
 
 | Context name | Badge | Tooltip |
 |--------------|-------|---------|
@@ -831,10 +842,10 @@ is in flight (ADR-040 § Turning In Against a Revision, the tie), and in data wr
 door's rule. A later version after an approval reads closed; a version handed in before the
 revision was sent does not answer it. Anyone else's turn-in never counts: the turn-in door
 refuses everyone but the addressee (`SharingBackend.query_user_can_use_exercise`), yet an entry
-of the teacher's own can stand in the graph, and the row's `_graph_context.submissions` then
+of the teacher's own can stand in the graph, and the hit's `graph_context["submissions"]` then
 lists it; the card never reads it. The state is read in the search's own statement
 (`RevisedExerciseBackend._faceted_row_facts`, returned as `row_facts` with the two names and
-carried to the page as `_row_facts`), and the state is never stored (every revision is written
+carried to the page as the hit's `row_facts`), and the state is never stored (every revision is written
 `draft`): closed reads the approval's stamp, a fact, not the state.
 
 **Progress** (All / To do / Turned in, form param `revision_state`) is the Type's one context
@@ -991,8 +1002,8 @@ checkbox is on — folds in lesson-BODY hits:
 2. Map each chunk to its owning Ku/PS Entity, **dedupe to the best-scoring chunk per
    parent** (a lesson is as relevant as its single most on-point passage), and drop
    parents already in the base results or outside the in-scope curriculum type.
-3. Append the **PARENT** as a normal result card (never a raw chunk) — the matched
-   passage becomes the card description; `_domain` is the parent's EntityType value so
+3. Append the **PARENT** as a result card (`SearchCard`, never a raw chunk) — the matched
+   passage becomes the card description; its `kind` is the parent's EntityType value so
    the card links through `entity_detail_href`.
 
 Gated on the **raw** `enable_semantic_boost` flag (not `has_semantic_boost()`, which
@@ -1472,10 +1483,10 @@ Key design: **query text is OPTIONAL** — filter-only search is valid, end to e
 
 ## Domain-Specific Graph Search
 
-A search result's `_graph_context` is built by `graph_aware_faceted_search` from its domain's
-`DomainConfig.graph_enrichment_patterns`: for each pattern, the uid and title of every one-hop
-neighbour, under the pattern's context name. Two configs set patterns; every other domain's
-results carry no `_graph_context`:
+A search result's neighbours (`SearchHit.graph_context`, a `GraphNeighbour` per neighbour) are
+read by `graph_aware_faceted_search` from its domain's `DomainConfig.graph_enrichment_patterns`:
+for each pattern, the title of every one-hop neighbour, under the pattern's context name. Two
+configs set patterns; every other domain's results carry none:
 
 | Domain | Graph Context Fields |
 |--------|---------------------|
@@ -1494,7 +1505,7 @@ wiring any. Measured blockers and the paths that reach these two:
 
 Search personalization is **query-time, not ranking-time** on the `/search`
 path: the per-user awareness lives inside the Cypher itself (the owner predicate
-and the relationship-filter fragments referencing `$user_uid`; the `_graph_context`
+and the relationship-filter fragments referencing `$user_uid`; the neighbour
 enrichment, set only by the Exercise and RevisedExercise configs, reads no user).
 `faceted_search()` builds no `UserContext` and runs no ranking pass — that keeps
 the search box fast.
@@ -1510,7 +1521,7 @@ Two response fields are populated by `faceted_search()` itself, both
 zero-extra-query by design (July 2026):
 
 - **`facet_counts`** — `build_facet_counts()` (`core/models/search_request.py`)
-  counts `entity_type` (the `_domain` stamp) and `nous` values across the
+  counts `entity_type` (each result's `kind`) and `nous` values across the
   RETURNED window. Window-scoped like `total` (#555), not a corpus count.
   The UI renders the entity-type breakdown as clickable chips in the results
   header (`_render_domain_breakdown`) when results span multiple types.

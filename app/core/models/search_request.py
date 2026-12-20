@@ -77,7 +77,7 @@ from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_filters import RelationshipFilters
 from core.models.search.filter_enums import BodyFoldStatus, SearchSortOrder
 from core.models.type_hints import UserUID
-from core.ports.query_types import CapacityWarnings
+from core.ports.query_types import CapacityWarnings, SearchCard, SearchHit
 from core.utils.logging import get_logger
 
 logger = get_logger("skuel.models.search_request")
@@ -869,9 +869,10 @@ class SearchResponse(BaseModel):
     - Pagination
     """
 
-    # Results (polymorphic - can be ku, task, event, etc.)
-    results: list[dict[str, Any]] = Field(
-        default_factory=list, description="Search results (polymorphic based on domain)"
+    # Results: an entity a faceted search found (its model), or a card that is only
+    # what it shows (the scored text sweep's rows, the lesson-body fold's cards).
+    results: list[SearchHit | SearchCard] = Field(
+        default_factory=list, description="Search results: entity hits and cards"
     )
 
     # Result metadata
@@ -967,7 +968,7 @@ class SearchResponse(BaseModel):
     )
 
 
-def build_facet_counts(results: list[dict[str, Any]]) -> dict[str, list[FacetCount]]:
+def build_facet_counts(results: list[SearchHit | SearchCard]) -> dict[str, list[FacetCount]]:
     """Facet-value counts across the returned result window.
 
     Derived from the results actually returned (post-limit), NOT a separate
@@ -975,9 +976,10 @@ def build_facet_counts(results: list[dict[str, Any]]) -> dict[str, list[FacetCou
     consistent with the window-scoped ``total``: search is top-N and never
     counts the match set. Two facets today:
 
-    - ``entity_type`` — from the ``_domain`` stamp every SearchRouter
-      producer path writes (EntityType values, one vocabulary)
-    - ``nous`` — the topic array on curriculum results (Ku/PathStep)
+    - ``entity_type`` — every result's kind, hits and cards alike (EntityType
+      values, one vocabulary)
+    - ``nous`` — the topics of the curriculum entities found (Ku/PathStep, the
+      classes that hold them); a card holds none
 
     Counts are sorted descending so the UI can render the dominant facet
     first. Empty results → empty dict (the field's default).
@@ -987,15 +989,14 @@ def build_facet_counts(results: list[dict[str, Any]]) -> dict[str, list[FacetCou
     domain_counts: Counter[str] = Counter()
     nous_counts: Counter[str] = Counter()
     for result in results:
-        domain = result.get("_domain")
-        if domain:
-            domain_counts[str(domain)] += 1
-        nous = result.get("nous") or ()
-        if isinstance(nous, str):
-            nous = (nous,)
+        if result.kind:
+            domain_counts[result.kind] += 1
+        nous: tuple[str, ...] = (
+            getattr(result.entity, "nous", ()) if isinstance(result, SearchHit) else ()
+        )
         for topic in nous:
             if topic:
-                nous_counts[str(topic)] += 1
+                nous_counts[topic] += 1
 
     counts: dict[str, list[FacetCount]] = {}
     if domain_counts:

@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-12-17
+updated: 2026-12-20
 category: patterns
 related_skills: []
 related_docs:
@@ -109,7 +109,7 @@ adapters/persistence/neo4j/
     universal_backend.py          # ~527 lines (shell: __init__, helpers)
     _crud_mixin.py                # CrudOperations[T] (incl. rewrite_under_lock: a write planned from the node under its lock)
     _search_mixin.py              # EntitySearchOperations[T] — find_by_date_range, find_by, count, health_check, get_domain_context_raw, execute_query
-    _search_raw_mixin.py          # _SearchRawMixin — text_search, relationship_traversal, graph_aware_search, array ops (models); distinct_values_raw, faceted_search_raw (rows)
+    _search_raw_mixin.py          # _SearchRawMixin — text_search, relationship_traversal, graph_aware_search, array ops (models); faceted_search_raw (FacetedRecord: the model and its neighbours); distinct_values_raw (rows)
     _temporal_mixin.py            # _TemporalMixin — user_activity_range, upcoming, overdue, active (models)
     _prereq_progress_mixin.py     # _PrereqProgressMixin — prerequisite_traversal, hierarchy_query_raw
     _relationship_query_mixin.py  # RelationshipQuery + EdgeMetadata + fluent relate() API
@@ -930,7 +930,7 @@ Time: 30 seconds
 
 - `_crud_mixin.py`
 - `_search_mixin.py` — `find_by_date_range`, `find_by`, `count`, `health_check`, `get_domain_context_raw`, `execute_query`
-- `_search_raw_mixin.py` — `text_search`, `relationship_traversal`, `graph_aware_search`, array ops (each answers the backend's models, read by the mapper); `distinct_values_raw`, `faceted_search_raw` (rows)
+- `_search_raw_mixin.py` — `text_search`, `relationship_traversal`, `graph_aware_search`, array ops (each answers the backend's models, read by the mapper); `faceted_search_raw` (`FacetedRecord`: the model, its neighbours and the row's facts); `distinct_values_raw` (rows)
 - `_temporal_mixin.py` — `user_activity_range`, `upcoming`, `overdue`, `active` (each answers the backend's models)
 - `_prereq_progress_mixin.py` — `prerequisite_traversal` (returns typed models), `hierarchy_query_raw`
 - `_relationship_query_mixin.py` — core reads, batch counts, edge metadata, fluent `relate()` entry point

@@ -15,6 +15,7 @@ Updated: March 2026 — HuggingFace migration (1536→1024 dims)
 
 import pytest
 
+from core.ports.query_types import IndexHit
 from core.services.embeddings_service import EmbeddingsService
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from tests.helpers.production_backends import build_production_backends
@@ -312,10 +313,9 @@ async def test_vector_search_by_text_mock(neo4j_driver, clean_neo4j, services_wi
 
     # Check structure of results
     for item in similar:
-        assert "node" in item
-        assert "score" in item
-        assert item["node"]["uid"].startswith("entity.")  # label="Entity" → entity.*
-        assert 0.7 <= item["score"] <= 1.0
+        assert isinstance(item, IndexHit)
+        assert item.entity.uid.startswith("entity.")  # label="Entity" → entity.*
+        assert 0.7 <= item.score <= 1.0
 
 
 @pytest.mark.integration
@@ -335,10 +335,10 @@ async def test_vector_search_by_vector_mock(neo4j_driver, clean_neo4j, mock_vect
     similar = result.value
 
     # Should return results matching min_score threshold
-    assert all(item["score"] >= 0.8 for item in similar)
+    assert all(item.score >= 0.8 for item in similar)
 
     # Results should be sorted by score (descending)
-    scores = [item["score"] for item in similar]
+    scores = [item.score for item in similar]
     assert scores == sorted(scores, reverse=True)
 
 
@@ -377,7 +377,7 @@ async def test_vector_search_find_similar_to_node_mock(
     similar = result.value
 
     # Source node should be excluded
-    assert all(item["node"]["uid"] != "ku.source" for item in similar)
+    assert all(item.entity.uid != "ku.source" for item in similar)
 
 
 @pytest.mark.integration

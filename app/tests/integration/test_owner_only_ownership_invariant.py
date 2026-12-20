@@ -93,7 +93,7 @@ async def _faceted_surface_uids(backend, user_uid: str) -> set[str]:
         visibility=SearchVisibility.OWNER_ONLY,
     )
     assert result.is_ok, result.expect_error()
-    return {row["entity"]["uid"] for row in result.value}
+    return {record.entity.uid for record in result.value}
 
 
 async def _text_surface_uids(backend, user_uid: str) -> set[str]:

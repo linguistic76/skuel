@@ -293,8 +293,8 @@ class KnowledgeGroundingService(ABC):
         skipped_existing = 0
         skipped_rejected = 0
         candidates: list[GroundingCandidate] = []
-        for item in similar_result.value:
-            ku_uid = str(item["node"].get("uid") or "")
+        for hit in similar_result.value:
+            ku_uid = hit.entity.uid
             if not ku_uid:
                 continue
             if ku_uid in applied:
@@ -306,8 +306,8 @@ class KnowledgeGroundingService(ABC):
             candidates.append(
                 GroundingCandidate(
                     ku_uid=ku_uid,
-                    ku_title=str(item["node"].get("title") or ku_uid),
-                    similarity=round(float(item["score"]), 4),
+                    ku_title=hit.entity.title or ku_uid,
+                    similarity=round(hit.score, 4),
                     verdict=None,
                     rationale=None,
                 )

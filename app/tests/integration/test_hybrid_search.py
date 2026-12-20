@@ -19,6 +19,7 @@ import pytest
 from core.config.unified_config import VectorSearchConfig
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.search_rows import index_hit
 from tests.helpers.seed_uids import seed_user_uid
 
 
@@ -63,8 +64,8 @@ async def test_fulltext_search_returns_results(vector_search_service, mock_backe
     """Test internal full-text search method."""
     mock_backend.query_fulltext_index.return_value = Result.ok(
         [
-            {"node": {"uid": "ku.python", "title": "Python Basics"}, "score": 5.2},
-            {"node": {"uid": "ku.django", "title": "Django Framework"}, "score": 3.1},
+            index_hit("ku.python", 5.2, "Python Basics"),
+            index_hit("ku.django", 3.1, "Django Framework"),
         ]
     )
 
@@ -74,8 +75,8 @@ async def test_fulltext_search_returns_results(vector_search_service, mock_backe
 
     assert result.is_ok
     assert len(result.value) == 2
-    assert result.value[0]["node"]["uid"] == "ku.python"
-    assert result.value[0]["score"] == 5.2
+    assert result.value[0].entity.uid == "ku.python"
+    assert result.value[0].score == 5.2
 
 
 @pytest.mark.asyncio
@@ -99,14 +100,14 @@ async def test_hybrid_search_combines_results(vector_search_service, mock_backen
     """Test hybrid search merges vector and full-text results with RRF."""
     mock_backend.query_vector_index.return_value = Result.ok(
         [
-            {"node": {"uid": "ku.python", "title": "Python Basics"}, "score": 0.9},
-            {"node": {"uid": "ku.javascript", "title": "JavaScript Guide"}, "score": 0.8},
+            index_hit("ku.python", 0.9, "Python Basics"),
+            index_hit("ku.javascript", 0.8, "JavaScript Guide"),
         ]
     )
     mock_backend.query_fulltext_index.return_value = Result.ok(
         [
-            {"node": {"uid": "ku.python", "title": "Python Basics"}, "score": 5.0},
-            {"node": {"uid": "ku.django", "title": "Django Framework"}, "score": 3.0},
+            index_hit("ku.python", 5.0, "Python Basics"),
+            index_hit("ku.django", 3.0, "Django Framework"),
         ]
     )
 
@@ -121,13 +122,12 @@ async def test_hybrid_search_combines_results(vector_search_service, mock_backen
     assert len(results) == 3
 
     # ku.python should be first (appears in both lists, highest RRF score)
-    uids = [r["node"]["uid"] for r in results]
+    uids = [r.entity.uid for r in results]
     assert uids[0] == "ku.python"
 
     # All results should have RRF scores
     for item in results:
-        assert "score" in item
-        assert item["score"] > 0
+        assert item.score > 0
 
 
 @pytest.mark.asyncio
@@ -135,14 +135,14 @@ async def test_hybrid_search_rrf_scoring(vector_search_service, mock_backend):
     """Test RRF scoring calculation."""
     mock_backend.query_vector_index.return_value = Result.ok(
         [
-            {"node": {"uid": "ku.a", "title": "A"}, "score": 0.9},  # Rank 1
-            {"node": {"uid": "ku.b", "title": "B"}, "score": 0.8},  # Rank 2
+            index_hit("ku.a", 0.9, "A"),  # Rank 1
+            index_hit("ku.b", 0.8, "B"),  # Rank 2
         ]
     )
     mock_backend.query_fulltext_index.return_value = Result.ok(
         [
-            {"node": {"uid": "ku.b", "title": "B"}, "score": 5.0},  # Rank 1
-            {"node": {"uid": "ku.c", "title": "C"}, "score": 3.0},  # Rank 2
+            index_hit("ku.b", 5.0, "B"),  # Rank 1
+            index_hit("ku.c", 3.0, "C"),  # Rank 2
         ]
     )
 
@@ -155,11 +155,11 @@ async def test_hybrid_search_rrf_scoring(vector_search_service, mock_backend):
     results = result.value
 
     # ku.b should be first (rank 2 in vector + rank 1 in fulltext = highest combined)
-    assert results[0]["node"]["uid"] == "ku.b"
+    assert results[0].entity.uid == "ku.b"
 
     # Verify RRF score is approximately correct (k=60, weight=0.5 for both)
     expected_score = 0.5 / 62 + 0.5 / 61
-    assert abs(results[0]["score"] - expected_score) < 0.0001
+    assert abs(results[0].score - expected_score) < 0.0001
 
 
 @pytest.mark.asyncio
@@ -179,9 +179,7 @@ async def test_hybrid_search_uses_config_defaults(vector_search_service, mock_ba
 async def test_hybrid_search_filters_by_min_rrf_score(vector_search_service, mock_backend):
     """Test hybrid search filters results below min_rrf_score threshold."""
     # Only one vector result (will have RRF score ~0.016)
-    mock_backend.query_vector_index.return_value = Result.ok(
-        [{"node": {"uid": "ku.a", "title": "A"}, "score": 0.9}]
-    )
+    mock_backend.query_vector_index.return_value = Result.ok([index_hit("ku.a", 0.9, "A")])
 
     # Set high min_rrf_score threshold (higher than typical RRF score)
     result = await vector_search_service.hybrid_search(
@@ -221,9 +219,7 @@ async def test_hybrid_search_handles_vector_failure(vector_search_service, mock_
     mock_backend.query_vector_index.return_value = Result.fail(
         Errors.database(operation="vector_search", message="Vector index error")
     )
-    mock_backend.query_fulltext_index.return_value = Result.ok(
-        [{"node": {"uid": "ku.test", "title": "Test"}, "score": 3.0}]
-    )
+    mock_backend.query_fulltext_index.return_value = Result.ok([index_hit("ku.test", 3.0, "Test")])
 
     result = await vector_search_service.hybrid_search(
         label="Entity", query_text="test", min_rrf_score=0.0
@@ -237,9 +233,7 @@ async def test_hybrid_search_handles_vector_failure(vector_search_service, mock_
 @pytest.mark.asyncio
 async def test_hybrid_search_handles_fulltext_failure(vector_search_service, mock_backend):
     """Test hybrid search continues with vector only if full-text fails."""
-    mock_backend.query_vector_index.return_value = Result.ok(
-        [{"node": {"uid": "ku.test", "title": "Test"}, "score": 0.8}]
-    )
+    mock_backend.query_vector_index.return_value = Result.ok([index_hit("ku.test", 0.8, "Test")])
     mock_backend.query_fulltext_index.return_value = Result.fail(
         Errors.database(operation="fulltext_search", message="Full-text index error")
     )
@@ -263,14 +257,14 @@ async def test_results_report_which_half_matched(vector_search_service, mock_bac
     """
     mock_backend.query_vector_index.return_value = Result.ok(
         [
-            {"node": {"uid": "ku.both", "title": "Both"}, "score": 0.9},
-            {"node": {"uid": "ku.vector-only", "title": "Vector"}, "score": 0.8},
+            index_hit("ku.both", 0.9, "Both"),
+            index_hit("ku.vector-only", 0.8, "Vector"),
         ]
     )
     mock_backend.query_fulltext_index.return_value = Result.ok(
         [
-            {"node": {"uid": "ku.both", "title": "Both"}, "score": 5.0},
-            {"node": {"uid": "ku.text-only", "title": "Text"}, "score": 3.0},
+            index_hit("ku.both", 5.0, "Both"),
+            index_hit("ku.text-only", 3.0, "Text"),
         ]
     )
 
@@ -279,18 +273,18 @@ async def test_results_report_which_half_matched(vector_search_service, mock_bac
     )
 
     assert result.is_ok
-    by_uid = {r["node"]["uid"]: r for r in result.value}
-    assert (by_uid["ku.both"]["matched_vector"], by_uid["ku.both"]["matched_fulltext"]) == (
+    by_uid = {r.entity.uid: r for r in result.value}
+    assert (by_uid["ku.both"].matched_vector, by_uid["ku.both"].matched_fulltext) == (
         True,
         True,
     )
     assert (
-        by_uid["ku.vector-only"]["matched_vector"],
-        by_uid["ku.vector-only"]["matched_fulltext"],
+        by_uid["ku.vector-only"].matched_vector,
+        by_uid["ku.vector-only"].matched_fulltext,
     ) == (True, False)
     assert (
-        by_uid["ku.text-only"]["matched_vector"],
-        by_uid["ku.text-only"]["matched_fulltext"],
+        by_uid["ku.text-only"].matched_vector,
+        by_uid["ku.text-only"].matched_fulltext,
     ) == (False, True)
 
 
@@ -301,17 +295,15 @@ async def test_fulltext_only_operation_is_reported_as_such(vector_search_service
     mock_backend.query_vector_index.return_value = Result.fail(
         Errors.database(operation="vector_search", message="index missing")
     )
-    mock_backend.query_fulltext_index.return_value = Result.ok(
-        [{"node": {"uid": "lp.a", "title": "A"}, "score": 3.0}]
-    )
+    mock_backend.query_fulltext_index.return_value = Result.ok([index_hit("lp.a", 3.0, "A")])
 
     result = await vector_search_service.hybrid_search(
         label="LearningPath", query_text="test", min_rrf_score=0.0
     )
 
     assert result.is_ok
-    assert result.value[0]["matched_vector"] is False
-    assert result.value[0]["matched_fulltext"] is True
+    assert result.value[0].matched_vector is False
+    assert result.value[0].matched_fulltext is True
 
 
 @pytest.mark.asyncio
@@ -323,7 +315,7 @@ async def test_max_rrf_score_is_the_real_ceiling(vector_search_service, mock_bac
     results would clamp to 1.0 and lose their ordering; below it, they would
     rank systematically low against other domains.
     """
-    top = [{"node": {"uid": "ku.best", "title": "Best"}, "score": 0.99}]
+    top = [index_hit("ku.best", 0.99, "Best")]
     mock_backend.query_vector_index.return_value = Result.ok(top)
     mock_backend.query_fulltext_index.return_value = Result.ok(top)
 
@@ -332,7 +324,7 @@ async def test_max_rrf_score_is_the_real_ceiling(vector_search_service, mock_bac
     )
 
     assert result.is_ok
-    best_possible = result.value[0]["score"]  # rank 1 in BOTH halves
+    best_possible = result.value[0].score  # rank 1 in BOTH halves
     assert best_possible == pytest.approx(vector_search_service.max_rrf_score)
 
 
@@ -341,7 +333,7 @@ async def test_max_rrf_score_is_independent_of_the_weight_split(
     vector_search_service, mock_backend
 ):
     """The ceiling is 1/(k+1) whatever the split, because the weights sum to 1."""
-    top = [{"node": {"uid": "ku.best", "title": "Best"}, "score": 0.99}]
+    top = [index_hit("ku.best", 0.99, "Best")]
     mock_backend.query_vector_index.return_value = Result.ok(top)
     mock_backend.query_fulltext_index.return_value = Result.ok(top)
 
@@ -349,18 +341,14 @@ async def test_max_rrf_score_is_independent_of_the_weight_split(
         result = await vector_search_service.hybrid_search(
             label="Entity", query_text="test", vector_weight=weight, min_rrf_score=0.0
         )
-        assert result.value[0]["score"] == pytest.approx(vector_search_service.max_rrf_score)
+        assert result.value[0].score == pytest.approx(vector_search_service.max_rrf_score)
 
 
 @pytest.mark.asyncio
 async def test_hybrid_search_custom_weights(vector_search_service, mock_backend):
     """Test hybrid search respects custom vector/text weights."""
-    mock_backend.query_vector_index.return_value = Result.ok(
-        [{"node": {"uid": "ku.a", "title": "A"}, "score": 0.9}]
-    )
-    mock_backend.query_fulltext_index.return_value = Result.ok(
-        [{"node": {"uid": "ku.a", "title": "A"}, "score": 5.0}]
-    )
+    mock_backend.query_vector_index.return_value = Result.ok([index_hit("ku.a", 0.9, "A")])
+    mock_backend.query_fulltext_index.return_value = Result.ok([index_hit("ku.a", 5.0, "A")])
 
     # Test with 70% vector, 30% text weighting
     result = await vector_search_service.hybrid_search(
@@ -373,4 +361,4 @@ async def test_hybrid_search_custom_weights(vector_search_service, mock_backend)
     # RRF score should reflect 70/30 weighting
     # Expected: 0.7/(60+1) + 0.3/(60+1) = 1.0/61
     expected_score = 1.0 / 61
-    assert abs(results[0]["score"] - expected_score) < 0.0001
+    assert abs(results[0].score - expected_score) < 0.0001

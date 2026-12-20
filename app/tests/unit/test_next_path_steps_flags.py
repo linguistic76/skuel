@@ -29,6 +29,7 @@ from core.models.enums.entity_enums import EntityType
 from core.models.pathways.path_step import PathStep as PathStepModel
 from core.models.type_hints import EntityUID
 from core.models.zpd.zpd_assessment import ZPDAction, ZPDAssessment
+from core.ports.query_types import IndexHit
 from core.services.ku_service import KuService
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from core.services.ps_service import PsService
@@ -40,6 +41,7 @@ from core.services.user.intelligence import (
 from core.services.user.unified_user_context import RichUserContext
 from core.services.zpd.zpd_service import ZPDService
 from core.utils.result_simplified import Result
+from tests.helpers.search_rows import index_hit
 
 FIRST = "ku.test.first"
 SECOND = "ku.test.second"
@@ -73,7 +75,7 @@ def _intelligence(
     context: RichUserContext,
     *,
     ready: list[ContextualKnowledge] | None = None,
-    vector_rows: list[dict[str, object]] | None = None,
+    vector_rows: list[IndexHit] | None = None,
     assessment: ZPDAssessment | None = None,
 ) -> UserContextIntelligence:
     """The real hub over facades that find no application of any unit."""
@@ -158,9 +160,7 @@ def _zpd_proximal(context: RichUserContext) -> UserContextIntelligence:
 
 
 def _vector(context: RichUserContext) -> UserContextIntelligence:
-    rows: list[dict[str, object]] = [
-        {"node": {"uid": uid, "title": uid}, "score": SOURCE_SCORES[uid]} for uid in CANDIDATES
-    ]
+    rows = [index_hit(uid, SOURCE_SCORES[uid]) for uid in CANDIDATES]
     return _intelligence(context, vector_rows=rows)
 
 
@@ -292,10 +292,7 @@ async def test_goal_weight_lifts_a_score_no_higher_than_one() -> None:
 
 @pytest.mark.asyncio
 async def test_goal_weight_never_lowers_a_vector_score_above_one() -> None:
-    rows: list[dict[str, object]] = [
-        {"node": {"uid": THIRD, "title": THIRD}, "score": 1.12},
-        {"node": {"uid": FIRST, "title": FIRST}, "score": 1.05},
-    ]
+    rows = [index_hit(THIRD, 1.12), index_hit(FIRST, 1.05)]
     on = await _steps(
         _intelligence(_context(), vector_rows=rows), consider_goals=True, consider_capacity=False
     )

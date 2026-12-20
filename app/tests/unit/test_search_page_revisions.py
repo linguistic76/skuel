@@ -5,7 +5,7 @@ A revised exercise is searched only when the page's Type names it
 (`SEARCH_PAGE_NAMED_ONLY`). Its card is headed by the exercise it revises, says who sent it
 (to its student) or who it is addressed to (to its teacher), and carries a badge naming its
 state under the one rule (`build_revision_state`): to do, turned in by its ADDRESSEE (against
-it, or as a later version), or closed by its teacher's approval — the row's `_row_facts`, read
+it, or as a later version), or closed by its teacher's approval — the row's facts, read
 in the search's own statement, where anyone else's turn-in does not count. The Progress control
 narrows to "To do" or "Turned in" in the same statement; a closed revision is under "All" only. A search with no query text never quotes one in its empty
 line, and the whole list of revised exercises, when empty, says so.
@@ -38,8 +38,10 @@ from adapters.persistence.neo4j.query.cypher.relationship_filter_fragments impor
 from core.models.enums.entity_enums import EntityType
 from core.models.relationship_filters import RelationshipFilters
 from core.models.search_request import SearchRequest, SearchResponse
+from core.ports.query_types import GraphNeighbour, SearchCard, SearchHit
 from core.utils.result_simplified import Result
 from tests.helpers.css_contrast import AA_TEXT, THEMES, contrast, drawn, token
+from tests.helpers.search_rows import search_hit
 from ui.feedback import _BADGE_COLORS
 from ui.learning_loop.revision_badge import REVISION_BADGE
 from ui.patterns.unsearched_notice import NOTHING_FOUND_IN_SEARCHED_KINDS
@@ -55,37 +57,31 @@ def _revision(
     *,
     state: str | None = "to_do",
     exercise_title: str | None = "Field notes on the kestrel",
-    submissions: list[dict[str, Any]] | None = None,
-) -> dict[str, Any]:
-    """A revision row in the shape `graph_aware_faceted_search` hands the page."""
-    context: dict[str, Any] = {
-        "revises_exercise": (
-            [{"revises_exercise_uid": "ex.kestrel", "revises_exercise_title": exercise_title}]
-            if exercise_title
-            else []
+    submissions: tuple[str, ...] = (),
+) -> SearchHit:
+    """A revision row as `graph_aware_faceted_search` hands the page: its model, the
+    exercise it revises and the turn-ins among its neighbours, and its row facts."""
+    return search_hit(
+        EntityType.REVISED_EXERCISE,
+        "re_0000000000000001",
+        "Revision 1",
+        revision_number=1,
+        user_uid=TEACHER,
+        student_uid=STUDENT,
+        instructions="Add the date of each sighting.",
+        graph_context={
+            "revises_exercise": ((GraphNeighbour(title=exercise_title),) if exercise_title else ()),
+            "submissions": tuple(GraphNeighbour(title=title) for title in submissions),
+        },
+        row_facts=(
+            {"revision_state": state, "owner_name": "Ms Rivera", "addressee_name": "Sam"}
+            if state is not None
+            else None
         ),
-        "submissions": submissions or [],
-    }
-    row: dict[str, Any] = {
-        "uid": "re_0000000000000001",
-        "_domain": EntityType.REVISED_EXERCISE.value,
-        "title": "Revision 1",
-        "revision_number": 1,
-        "user_uid": TEACHER,
-        "student_uid": STUDENT,
-        "instructions": "Add the date of each sighting.",
-        "_graph_context": context,
-    }
-    if state is not None:
-        row["_row_facts"] = {
-            "revision_state": state,
-            "owner_name": "Ms Rivera",
-            "addressee_name": "Sam",
-        }
-    return row
+    )
 
 
-def _page(rows: list[dict[str, Any]], viewer: str | None, **kwargs: Any) -> str:
+def _page(rows: list[SearchHit | SearchCard], viewer: str | None, **kwargs: Any) -> str:
     response = SearchResponse(
         results=rows, total=len(rows), limit=20, offset=0, search_time_ms=1, **kwargs
     )
@@ -288,11 +284,10 @@ class TestTheCard:
     def test_the_badge_is_the_row_fact_not_the_rows_turn_ins(self) -> None:
         # The row's neighbours carry the teacher's own turn-in; the fact says the
         # addressee has not turned in. The card reads the fact, and names no entry.
-        teacher_entry = {"submissions_uid": "ue_teacher_own", "submissions_title": "Teacher answer"}
-        page = _page([_revision(state="to_do", submissions=[teacher_entry])], STUDENT)
+        page = _page([_revision(state="to_do", submissions=("Teacher answer",))], STUDENT)
 
         assert 'data-revision-state="to_do"' in page
-        assert "ue_teacher_own" not in page and "Teacher answer" not in page
+        assert "Teacher answer" not in page
 
     def test_a_row_with_no_fact_draws_no_badge(self) -> None:
         page = _page([_revision(state=None)], STUDENT)
@@ -405,7 +400,7 @@ class TestTheListedKind:
         assert _kind_listed_whole(request) is None
 
 
-def _client(rows: list[dict[str, Any]]) -> tuple[TestClient, AsyncMock]:
+def _client(rows: list[SearchHit | SearchCard]) -> tuple[TestClient, AsyncMock]:
     app, rt = fast_app(pico=False, default_hdrs=False, secret_key="search-revisions-test-key")
     search_router = MagicMock()
     search_router.faceted_search = AsyncMock(

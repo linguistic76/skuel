@@ -100,20 +100,20 @@ async def test_semantic_enhanced_search_with_relationships(
     assert len(results) >= 1
 
     # Find the advanced KU result
-    advanced_result = next((r for r in results if r["node"]["uid"] == "ku.python-advanced"), None)
+    advanced_result = next((r for r in results if r.entity.uid == "ku.python-advanced"), None)
 
     if advanced_result:
         # Should have semantic boost metadata
-        assert "semantic_boost" in advanced_result
-        assert "vector_score" in advanced_result
+        assert advanced_result.semantic_boost is not None
+        assert advanced_result.vector_score is not None
 
         # Semantic boost should be > 0 (has relationship to context)
-        assert advanced_result["semantic_boost"] > 0.0
+        assert advanced_result.semantic_boost > 0.0
 
         # Enhanced score should reflect the boost
         # final_score = vector_score * 0.7 + semantic_boost * 0.3
-        expected_min_score = advanced_result["vector_score"] * 0.7
-        assert advanced_result["score"] >= expected_min_score
+        expected_min_score = advanced_result.vector_score * 0.7
+        assert advanced_result.score >= expected_min_score
 
 
 @pytest.mark.integration
@@ -205,17 +205,19 @@ async def test_learning_aware_search_with_states(
     assert len(results) >= 2
 
     # Find specific results
-    mastered_result = next((r for r in results if r["node"]["uid"] == "ku.mastered-topic"), None)
-    new_result = next((r for r in results if r["node"]["uid"] == "ku.new-topic"), None)
+    mastered_result = next((r for r in results if r.entity.uid == "ku.mastered-topic"), None)
+    new_result = next((r for r in results if r.entity.uid == "ku.new-topic"), None)
 
     if mastered_result and new_result:
         # Mastered should have penalty (lower score)
-        assert mastered_result["learning_state"] == "mastered"
-        assert mastered_result["score"] < mastered_result["vector_score"]
+        assert mastered_result.learning_state == "mastered"
+        assert mastered_result.vector_score is not None
+        assert mastered_result.score < mastered_result.vector_score
 
         # New should have boost (higher score)
-        assert new_result["learning_state"] == "none"
-        assert new_result["score"] > new_result["vector_score"]
+        assert new_result.learning_state == "none"
+        assert new_result.vector_score is not None
+        assert new_result.score > new_result.vector_score
 
 
 @pytest.mark.integration
@@ -301,16 +303,17 @@ async def test_semantic_boost_multiple_relationships(
     results = result.value
 
     # Find target KU
-    target_result = next((r for r in results if r["node"]["uid"] == "ku.target"), None)
+    target_result = next((r for r in results if r.entity.uid == "ku.target"), None)
 
     if target_result:
         # Should have significant boost (multiple relationships)
-        assert target_result["semantic_boost"] > 0.5
+        assert target_result.semantic_boost is not None
+        assert target_result.semantic_boost > 0.5
         # Verify semantic boost is factored into final score
         # Note: final score is weighted average, so it may be higher or lower than vector score
         # depending on whether semantic_boost > vector_score
-        assert "semantic_boost" in target_result
-        assert "vector_score" in target_result
+        assert target_result.semantic_boost is not None
+        assert target_result.vector_score is not None
 
 
 @pytest.mark.integration
@@ -589,11 +592,12 @@ async def test_end_to_end_semantic_discovery_workflow(
     results = result.value
 
     # Should find advanced topic (semantically related to intermediate)
-    advanced_result = next((r for r in results if r["node"]["uid"] == "ku.python-advanced"), None)
+    advanced_result = next((r for r in results if r.entity.uid == "ku.python-advanced"), None)
 
     assert advanced_result is not None
     # Should have semantic boost (relationship to intermediate)
-    assert advanced_result["semantic_boost"] > 0.0
+    assert advanced_result.semantic_boost is not None
+    assert advanced_result.semantic_boost > 0.0
 
     # Now test learning-aware search to prioritize unlearned content
     learning_result = await vector_search.learning_aware_search(
@@ -608,11 +612,9 @@ async def test_end_to_end_semantic_discovery_workflow(
     learning_results = learning_result.value
 
     # Advanced should rank higher than basics (not mastered vs. mastered)
-    advanced_lr = next(
-        (r for r in learning_results if r["node"]["uid"] == "ku.python-advanced"), None
-    )
-    basics_lr = next((r for r in learning_results if r["node"]["uid"] == "ku.python-basics"), None)
+    advanced_lr = next((r for r in learning_results if r.entity.uid == "ku.python-advanced"), None)
+    basics_lr = next((r for r in learning_results if r.entity.uid == "ku.python-basics"), None)
 
     if advanced_lr and basics_lr:
         # Advanced (not started) should have higher score than basics (mastered)
-        assert advanced_lr["score"] > basics_lr["score"]
+        assert advanced_lr.score > basics_lr.score

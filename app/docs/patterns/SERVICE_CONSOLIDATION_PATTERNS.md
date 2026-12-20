@@ -1,6 +1,6 @@
 ---
 title: Service Consolidation Patterns
-updated: 2026-12-16
+updated: 2026-12-20
 category: patterns
 related_skills:
 - base-analytics-service
@@ -419,7 +419,7 @@ assert all(len(pattern) == 4 for pattern in task_patterns)
 |-------|---------|
 | `relationship_type` | The Neo4j relationship type |
 | `target_label` | The Neo4j label of related nodes |
-| `context_name` | The key in `_graph_context` (and `<context_name>_count`) |
+| `context_name` | The key in a hit's `graph_context`, holding the neighbours found |
 | `direction` | `"outgoing"`, `"incoming"`, or `"both"`; a three-element pattern is outgoing |
 
 ### Which Labels the Registry Holds

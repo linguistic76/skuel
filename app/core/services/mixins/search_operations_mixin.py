@@ -36,12 +36,14 @@ from __future__ import annotations
 from abc import abstractmethod
 from typing import TYPE_CHECKING, Any
 
+from core.models.entity import Entity
 from core.models.enums import EntityStatus, SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.protocols import DomainModelProtocol
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
 from core.ports import BackendOperations
+from core.ports.query_types import SearchHit
 from core.services.whole_set_read import find_all_by
 from core.utils.decorators import with_error_handling
 from core.utils.result_simplified import Errors, Result
@@ -84,18 +86,6 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
     @abstractmethod
     def config_lookup_label(self) -> str:
         """LABEL_CONFIGS registry key (e.g., ``"Task"``, ``"PathStep"``) - provided by composing class."""
-        ...
-
-    @property
-    @abstractmethod
-    def entity_type_value(self) -> str:
-        """DomainConfig-resolved EntityType value (e.g. ``"task"``, ``"path_step"``,
-        ``"ku"``) — provided by composing class.
-
-        THE single vocabulary for stamping ``_domain`` on search records, so
-        every producer path agrees and consumers see one spelling. Distinct
-        from ``config_lookup_label`` (a registry key, not an EntityType).
-        """
         ...
 
     @property
@@ -468,7 +458,7 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         self,
         request: SearchRequest,
         user_uid: UserUID | None,
-    ) -> Result[builtins.list[dict[str, Any]]]:
+    ) -> Result[builtins.list[SearchHit]]:
         """
         Graph-aware faceted search - THE unified method for all domains.
 
@@ -490,9 +480,10 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
                 catalog browse); OWNER_ONLY domains fail closed.
 
         Returns:
-            Result[list[dict]]: One dict per entity, stamped ``_domain``; it carries
-            ``_graph_context`` when the config names ``graph_enrichment_patterns``,
-            and ``_row_facts`` when the domain's backend reads facts about each row
+            Result[list[SearchHit]]: One hit per entity, its model; it carries its
+            neighbours (``graph_context``) when the config names
+            ``graph_enrichment_patterns``, and ``row_facts`` when the domain's backend
+            reads facts about each row. A node its model refuses fails the search.
         """
         # The domain's declaration is the ONLY scoping input the backend gets:
         # it composes every visibility through build_search_visibility_clause.
@@ -541,33 +532,19 @@ class SearchOperationsMixin[B: BackendOperations, T: DomainModelProtocol]:
         if result.is_error:
             return Result.fail(result)
 
-        # Convert results to dict format with _graph_context
-        results = []
-        for record in result.value or []:
-            entity_data = record.get("entity", {})
-
-            result_dict = dict(entity_data) if isinstance(entity_data, dict) else {}
-            result_dict["_domain"] = self.entity_type_value
-
-            graph_context: dict[str, Any] = {}
-            for pattern in self.graph_enrichment_patterns:
-                context_name = pattern[2]
-                context_list = record.get(f"{context_name}_list", [])
-                filtered_list = [
-                    item for item in context_list if item.get(f"{context_name}_uid") is not None
-                ]
-                graph_context[context_name] = filtered_list
-                graph_context[f"{context_name}_count"] = len(filtered_list)
-
-            if graph_context:
-                result_dict["_graph_context"] = graph_context
-
-            # Facts the domain's backend read about the row in the same statement
-            row_facts = record.get("row_facts")
-            if isinstance(row_facts, dict):
-                result_dict["_row_facts"] = dict(row_facts)
-
-            results.append(result_dict)
+        results: builtins.list[SearchHit] = []
+        for record in result.value:
+            entity = record.entity
+            if not isinstance(entity, Entity):
+                raise TypeError(
+                    f"{self.config_lookup_label} faceted search read a "
+                    f"{type(entity).__name__}, which is not an entity"
+                )
+            results.append(
+                SearchHit(
+                    entity=entity, graph_context=record.neighbours, row_facts=record.row_facts
+                )
+            )
 
         self.logger.debug(
             f"Graph-aware faceted search returned {len(results)} {self.config_lookup_label}(s)"

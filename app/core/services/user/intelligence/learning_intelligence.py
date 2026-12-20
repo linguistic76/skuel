@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from core.constants import LearningTimeEstimate, NextStepRanking
 from core.models.context_types import PathStep
@@ -31,6 +31,7 @@ from core.utils.zone_context import current_zone
 if TYPE_CHECKING:
     from core.models.context_types import ContextualKnowledge
     from core.models.zpd.zpd_assessment import ZPDAssessment
+    from core.ports.query_types import IndexHit
 
 
 def _placeholder_title(ku_uid: str) -> str:
@@ -710,7 +711,7 @@ class LearningIntelligenceMixin(IntelligenceMixinBase):
 
     async def _vector_results_to_path_steps(
         self,
-        vector_results: list[dict[str, Any]],
+        vector_results: list[IndexHit],
         max_steps: int,
         consider_goals: bool,
         consider_capacity: bool,
@@ -729,10 +730,9 @@ class LearningIntelligenceMixin(IntelligenceMixinBase):
         """
         path_steps = []
 
-        for result in vector_results[: max_steps * 2]:
-            node = result["node"]
-            ku_uid = node["uid"]
-            score = result.get("score", 0.0)
+        for hit in vector_results[: max_steps * 2]:
+            ku_uid = hit.entity.uid
+            score = hit.score
 
             applications_result = await self._get_application_opportunities_for_ku(ku_uid)
             if applications_result.is_error:
@@ -749,7 +749,7 @@ class LearningIntelligenceMixin(IntelligenceMixinBase):
 
             step = PathStep(
                 ku_uid=ku_uid,
-                title=node.get("title") or _placeholder_title(ku_uid),
+                title=hit.entity.title or _placeholder_title(ku_uid),
                 rationale=self._generate_learning_rationale(
                     ku_uid, aligned_goals, unlocks_count, applications
                 ),

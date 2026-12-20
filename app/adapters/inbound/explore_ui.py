@@ -16,6 +16,7 @@ Detail pages (/explore/ku/{uid}, /explore/ps/{uid}) and learning loop
 fragments (/learning-loop/ps/*) are in learning_loop_routes.py.
 """
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from fasthtml.common import (
@@ -38,6 +39,7 @@ from core.models.enums.entity_enums import EntityType, NonKuDomain
 from core.models.enums.learning_enums import LearningLevel
 from core.models.search.filter_enums import SearchSortOrder
 from core.models.search_request import SearchRequest
+from core.ports.query_types import SearchCard, SearchHit
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 from ui.layouts.base_page import HtmlDocument
@@ -166,7 +168,7 @@ _UNAVAILABLE = "Search is unavailable right now. Please try again."
 
 
 def _library_cards(
-    records: list[dict[str, Any]],
+    records: Sequence[SearchHit | SearchCard],
     pinned_uids: set[str],
     learning_states: dict[str, str],
     offset: int,
@@ -185,8 +187,8 @@ def _library_cards(
     cards: list[FT] = [
         render_explore_card(
             record,
-            learning_state=learning_states.get(str(record.get("uid", "")), ""),
-            is_pinned=str(record.get("uid", "")) in pinned_uids,
+            learning_state=learning_states.get(record.uid, ""),
+            is_pinned=record.uid in pinned_uids,
         )
         for record in records
     ]
@@ -480,7 +482,7 @@ def create_explore_ui_routes(
             "", None, tag, SearchSortOrder(LIBRARY_DEFAULT_SORT), 0
         )
         result = await search_router.faceted_search(search_request, user_uid)
-        records: list[dict[str, Any]] = []  # boundary: raw node dicts, polymorphic by domain
+        records: list[SearchHit | SearchCard] = []
         failed: list[str] = []
         if result.is_error:
             logger.error(f"Library content load failed: {result.error}")

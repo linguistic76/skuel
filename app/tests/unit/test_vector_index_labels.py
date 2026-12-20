@@ -77,15 +77,13 @@ def test_both_importers_read_the_constant(path: Path, what: str) -> None:
 def test_index_names_are_derived_the_same_way_on_both_sides() -> None:
     """Creation and query must compute the index name identically.
 
-    They do it by the same expression in two files; if either stops, an index is
-    created under one name and queried under another, and the failure is an empty
-    result set rather than an error.
+    They do it by the same expression in two files — the schema manager and the
+    backend that reads the index; if either stops, an index is created under one name
+    and queried under another, and the failure is an empty result set rather than an
+    error.
     """
-    schema_manager = (
-        APP_ROOT / "adapters" / "persistence" / "neo4j" / "neo4j_schema_manager.py"
-    ).read_text(encoding="utf-8")
-    vector_search = (APP_ROOT / "core" / "services" / "neo4j_vector_search_service.py").read_text(
-        encoding="utf-8"
-    )
+    neo4j_adapters = APP_ROOT / "adapters" / "persistence" / "neo4j"
+    schema_manager = (neo4j_adapters / "neo4j_schema_manager.py").read_text(encoding="utf-8")
+    vector_search = (neo4j_adapters / "vector_search_backend.py").read_text(encoding="utf-8")
     assert _INDEX_NAME_RE.search(schema_manager), "the schema manager stopped deriving the name"
     assert _INDEX_NAME_RE.search(vector_search), "vector search stopped deriving the name"

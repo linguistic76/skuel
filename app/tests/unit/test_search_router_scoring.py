@@ -17,11 +17,16 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from core.models.enums.entity_enums import EntityType
+from core.models.habit.habit import Habit
 from core.orchestrator.search_router import SearchResultItem, SearchRouter
 
 
+def _habit(uid: str) -> Habit:
+    return Habit(uid=uid, title="Morning run", user_uid="user_a")
+
+
 def _habit_item(uid: str) -> SearchResultItem:
-    entity = SimpleNamespace(uid=uid, title="Morning run", tags=())
+    entity = _habit(uid)
     return SearchResultItem(
         entity=entity, entity_type=EntityType.HABIT, uid=uid, title="Morning run"
     )
@@ -32,7 +37,7 @@ class TestScoreResultsHabitEnrichment:
     async def test_enrichment_flows_through_the_facade_search_sub_service(self) -> None:
         """The enriched habit (goal link populated) is what gets scored, and the
         enrichment call goes through habits.search — the shape the real facade has."""
-        enriched_habit = SimpleNamespace(uid="habit_1", title="Morning run", tags=())
+        enriched_habit = _habit("habit_1")
         habits_facade = SimpleNamespace(
             search=SimpleNamespace(enrich_with_goal_links=AsyncMock(return_value=[enriched_habit])),
         )

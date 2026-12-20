@@ -270,7 +270,9 @@ def _config_lines(cls: SearchServiceClass) -> list[str]:
     prerequisites = ", ".join(f"`{rel.value}`" for rel in config.prerequisite_relationships)
     enrichment = config.graph_enrichment_patterns
     enrichment_text = (
-        f"{len(enrichment)} patterns" if enrichment else "none — results carry no `_graph_context`"
+        f"{len(enrichment)} patterns"
+        if enrichment
+        else "none — a hit carries no neighbours (`graph_context` is empty)"
     )
     return [
         f"- **Search fields:** {', '.join(f'`{f}`' for f in config.search_fields)}"

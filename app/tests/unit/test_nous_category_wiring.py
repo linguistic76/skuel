@@ -31,6 +31,7 @@ from core.models.search_request import SearchRequest
 from core.models.task.task import Task
 from core.orchestrator.search_router import SearchRouter
 from core.utils.result_simplified import Result
+from tests.helpers.search_rows import search_hit
 
 
 class TestHasOperator:
@@ -139,8 +140,8 @@ class TestFacetedSweepInterleave:
             service.search_visibility = SearchVisibility.PUBLIC
             return service
 
-        ps_records = [{"uid": f"ps_{i}", "title": f"PS {i}", "_domain": "ps"} for i in range(5)]
-        lp_records = [{"uid": "lp_1", "title": "LP 1", "_domain": "lp"}]
+        ps_records = [search_hit("path_step", f"ps_{i}", f"PS {i}") for i in range(5)]
+        lp_records = [search_hit("learning_path", "lp_1", "LP 1")]
         router = SearchRouter(ps=_svc(ps_records), lp=_svc(lp_records))
         request = SearchRequest(nous="body", limit=3)
 
@@ -151,4 +152,4 @@ class TestFacetedSweepInterleave:
         ).rows
 
         assert len(results) == 3
-        assert "lp" in [r["_domain"] for r in results]
+        assert "learning_path" in [r.kind for r in results]

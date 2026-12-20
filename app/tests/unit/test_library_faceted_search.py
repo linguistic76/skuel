@@ -41,11 +41,14 @@ from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import LearningLevel
 from core.models.search.filter_enums import SearchSortOrder
 from core.models.search_request import SearchRequest
+from core.models.task.task import Task
 from core.models.type_hints import UserUID
 from core.orchestrator.search_router import SearchRouter
+from core.ports.query_types import FacetedRecord, SearchCard, SearchHit
 from core.services.tasks.tasks_search_service import TasksSearchService
 from core.utils.result_simplified import Result
 from tests.helpers.faceted_capture import CapturedQuery, run_faceted
+from tests.helpers.search_rows import search_hit
 from ui.explore.cards import (
     LIBRARY_DEFAULT_SORT,
     LIBRARY_PAGE_SIZE,
@@ -164,7 +167,7 @@ class TestFacetedSearchRawClauses:
 
 
 def _graph_aware_service(
-    records: list[dict[str, Any]],
+    records: list[SearchHit],
     visibility: SearchVisibility = SearchVisibility.PUBLIC,
 ) -> MagicMock:
     service = MagicMock()
@@ -178,7 +181,7 @@ def _graph_aware_service(
 class TestAnonymousGates:
     @pytest.mark.asyncio
     async def test_anon_public_single_domain_takes_rich_path(self) -> None:
-        ku = _graph_aware_service([{"uid": "ku_1", "title": "K", "_domain": "ku"}])
+        ku = _graph_aware_service([search_hit("ku", "ku_1", "K")])
         router = SearchRouter(ku=ku, event_bus=None)
 
         result = await router.faceted_search(
@@ -186,14 +189,14 @@ class TestAnonymousGates:
         )
 
         assert result.is_ok
-        assert [r["uid"] for r in result.value.results] == ["ku_1"]
+        assert [r.uid for r in result.value.results] == ["ku_1"]
         ku.graph_aware_faceted_search.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_anon_owner_only_domain_skipped_in_sweep(self) -> None:
-        ku = _graph_aware_service([{"uid": "ku_1", "title": "K", "_domain": "ku"}])
+        ku = _graph_aware_service([search_hit("ku", "ku_1", "K")])
         tasks = _graph_aware_service(
-            [{"uid": "task_1", "title": "T", "_domain": "task"}],
+            [search_hit("task", "task_1", "T")],
             visibility=SearchVisibility.OWNER_ONLY,
         )
         router = SearchRouter(ku=ku, tasks=tasks, event_bus=None)
@@ -202,7 +205,7 @@ class TestAnonymousGates:
             await router._faceted_sweep(SearchRequest(), None, [EntityType.KU, EntityType.TASK])
         ).rows
 
-        assert [r["uid"] for r in results] == ["ku_1"]
+        assert [r.uid for r in results] == ["ku_1"]
         tasks.graph_aware_faceted_search.assert_not_awaited()
 
     @pytest.mark.asyncio
@@ -216,7 +219,7 @@ class TestAnonymousGates:
         one thing between an anonymous caller and it here.
         """
         tasks = _graph_aware_service(
-            [{"uid": "task_1", "title": "T", "_domain": "task"}],
+            [search_hit("task", "task_1", "T")],
             visibility=SearchVisibility.OWNER_ONLY,
         )
         router = SearchRouter(tasks=tasks, event_bus=None)
@@ -230,7 +233,7 @@ class TestAnonymousGates:
         # Positive control: the same call with a user reaches the domain and its row.
         signed_in = await router._graph_aware_domain_search(SearchRequest(), "user_x", "tasks")
         assert signed_in.is_ok, signed_in
-        assert [r["uid"] for r in signed_in.value.results] == ["task_1"]
+        assert [r.uid for r in signed_in.value.results] == ["task_1"]
 
     @pytest.mark.asyncio
     async def test_anon_faceted_search_of_an_owner_only_domain_is_refused_before_its_backend(
@@ -243,7 +246,15 @@ class TestAnonymousGates:
         """
         backend = MagicMock()
         backend.faceted_search_raw = AsyncMock(
-            return_value=Result.ok([{"entity": {"uid": "task.someone-elses", "title": "T"}}])
+            return_value=Result.ok(
+                [
+                    FacetedRecord(
+                        entity=Task(uid="task.someone-elses", title="T", user_uid="user_y"),
+                        neighbours={},
+                        row_facts=None,
+                    )
+                ]
+            )
         )
         service = TasksSearchService(backend=backend)
 
@@ -256,7 +267,7 @@ class TestAnonymousGates:
         # Positive control: the same call with a user reaches the backend and its row.
         signed_in = await service.graph_aware_faceted_search(SearchRequest(), "user_x")
         assert signed_in.is_ok, signed_in
-        assert [r["uid"] for r in signed_in.value] == ["task.someone-elses"]
+        assert [r.uid for r in signed_in.value] == ["task.someone-elses"]
 
     @pytest.mark.asyncio
     async def test_empty_query_multi_domain_routes_to_faceted_sweep(self) -> None:
@@ -296,11 +307,11 @@ class TestSweepMergeAndPagination:
     async def test_explicit_sort_merges_across_domains(self) -> None:
         ku = _graph_aware_service(
             [
-                {"uid": "ku_b", "title": "Banana", "_domain": "ku"},
-                {"uid": "ku_z", "title": "zebra", "_domain": "ku"},
+                search_hit("ku", "ku_b", "Banana"),
+                search_hit("ku", "ku_z", "zebra"),
             ]
         )
-        ps = _graph_aware_service([{"uid": "ps_a", "title": "Apple", "_domain": "path_step"}])
+        ps = _graph_aware_service([search_hit("path_step", "ps_a", "Apple")])
         router = SearchRouter(ku=ku, ps=ps, event_bus=None)
 
         request = SearchRequest(sort_order=SearchSortOrder.TITLE_ASC)
@@ -309,19 +320,18 @@ class TestSweepMergeAndPagination:
         ).rows
 
         # Case-insensitive title merge across both domains
-        assert [r["uid"] for r in results] == ["ps_a", "ku_b", "ku_z"]
+        assert [r.uid for r in results] == ["ps_a", "ku_b", "ku_z"]
 
     @pytest.mark.asyncio
-    async def test_sweep_returns_full_dicts(self) -> None:
-        record = {
-            "uid": "ps_1",
-            "title": "Step",
-            "_domain": "path_step",
-            "tags": ["yoga"],
-            "created_at": "2026-01-01T00:00:00",
-            "learning_level": "beginner",
-            "estimated_time_minutes": 15,
-        }
+    async def test_sweep_returns_the_domains_hits_whole(self) -> None:
+        record = search_hit(
+            "path_step",
+            "ps_1",
+            "Step",
+            tags=("yoga",),
+            learning_level=LearningLevel.BEGINNER,
+            estimated_time_minutes=15,
+        )
         ps = _graph_aware_service([record])
         router = SearchRouter(ps=ps, event_bus=None)
 
@@ -329,20 +339,17 @@ class TestSweepMergeAndPagination:
             await router._faceted_sweep(SearchRequest(), "user_x", [EntityType.PATH_STEP])
         ).rows
 
-        assert results[0]["tags"] == ["yoga"]
-        assert results[0]["estimated_time_minutes"] == 15
+        assert results == [record]
 
     @pytest.mark.asyncio
     async def test_offset_slices_merged_window(self) -> None:
-        ku = _graph_aware_service(
-            [{"uid": f"ku_{i}", "title": f"T{i:02d}", "_domain": "ku"} for i in range(5)]
-        )
+        ku = _graph_aware_service([search_hit("ku", f"ku_{i}", f"T{i:02d}") for i in range(5)])
         router = SearchRouter(ku=ku, event_bus=None)
 
         request = SearchRequest(sort_order=SearchSortOrder.TITLE_ASC, limit=2, offset=2)
         results = (await router._faceted_sweep(request, "user_x", [EntityType.KU])).rows
 
-        assert [r["uid"] for r in results] == ["ku_2", "ku_3"]
+        assert [r.uid for r in results] == ["ku_2", "ku_3"]
         # Domain call over-fetched the whole window from 0 (offset+limit, offset=0)
         window_request = ku.graph_aware_faceted_search.await_args.kwargs["request"]
         assert window_request.limit == 4
@@ -606,8 +613,8 @@ class TestLibrarySearchRequest:
 
 
 class TestLibraryCards:
-    def _records(self, n: int) -> list[dict[str, Any]]:
-        return [{"uid": f"ku_{i}", "title": f"K{i}", "_domain": "ku"} for i in range(n)]
+    def _records(self, n: int) -> list[SearchHit | SearchCard]:
+        return [search_hit("ku", f"ku_{i}", f"K{i}") for i in range(n)]
 
     def test_full_page_appends_load_more_sentinel(self) -> None:
         cards = _library_cards(self._records(LIBRARY_PAGE_SIZE), set(), {}, 0, failed_domains=[])

@@ -40,6 +40,7 @@ from core.models.enums.neo_labels import NeoLabel
 from core.models.task.task_request import TaskCreateRequest
 from core.models.task.task_update_intent import TaskUpdateIntent
 from core.models.type_hints import UserUID
+from core.ports.query_types import IndexHit
 from core.services.background.embedding_worker import EmbeddingBackgroundWorker
 from core.services.embeddings_service import EmbeddingsService
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
@@ -113,7 +114,7 @@ class _FlakyIndex(Neo4jVectorSearchService):
         min_score: float | None = None,
         *,
         viewer_uid: UserUID | None = None,
-    ) -> Result[list[dict[str, object]]]:
+    ) -> Result[list[IndexHit]]:
         if self.failures_left:
             self.failures_left -= 1
             return Result.fail(Errors.database("vector_search", "the index is unavailable"))

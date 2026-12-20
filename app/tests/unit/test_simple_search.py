@@ -18,6 +18,7 @@ from core.models.enums import (
     SELCategory,
 )
 from core.models.search_request import FacetCount, SearchRequest, SearchResponse
+from core.ports.query_types import SearchCard
 
 
 class TestSearchRequestModels:
@@ -109,7 +110,7 @@ class TestSearchRequestModels:
     def test_search_response_basic(self):
         """Test SearchResponse creation"""
         response = SearchResponse(
-            results=[{"uid": "ku.001", "title": "Introduction to Self-Awareness"}],
+            results=[SearchCard(uid="ku.001", title="Introduction to Self-Awareness", kind="ku")],
             total=1,
             limit=20,
             offset=0,

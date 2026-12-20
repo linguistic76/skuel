@@ -58,6 +58,7 @@ from core.models.enums.metadata_enums import IndexReadAudience
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 from core.models.search_request import SearchRequest
+from core.ports.query_types import SearchHit
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from core.utils.result_simplified import ErrorCategory, Result
 from tests.fixtures.llm_doubles import embeddings_double
@@ -300,7 +301,7 @@ async def _faceted_search(w: World, who: str) -> set[str]:
     found = await w.services.search_router.faceted_search(request, UIDS[who])
     assert found.is_ok, found
     assert found.value.failed_domains == []
-    return w.names(row.get("uid") for row in found.value.results)
+    return w.names(row.uid for row in found.value.results)
 
 
 async def _connected_to_ex1(w: World, who: str) -> set[str]:
@@ -336,13 +337,13 @@ async def _unified_sweep(w: World, who: str) -> set[str]:
 async def _fulltext(w: World, who: str) -> set[str]:
     hits = await w.vs._fulltext_search("RevisedExercise", TOKEN, limit=20, viewer_uid=UIDS[who])
     assert hits.is_ok, hits
-    return w.names(hit["node"]["uid"] for hit in hits.value)
+    return w.names(hit.entity.uid for hit in hits.value)
 
 
 async def _entity_vector(w: World, who: str) -> set[str]:
     hits = await w.vs.find_similar_by_vector("Entity", QUERY, limit=20, viewer_uid=UIDS[who])
     assert hits.is_ok, hits
-    return w.names(hit["node"]["uid"] for hit in hits.value)
+    return w.names(hit.entity.uid for hit in hits.value)
 
 
 async def _entity_anchor(w: World, who: str) -> set[str]:
@@ -508,14 +509,14 @@ async def test_with_no_reader_every_reader_refuses_or_answers_no_revision(world:
 
     entity = await world.vs.find_similar_by_vector("Entity", QUERY, limit=20, viewer_uid=None)
     assert entity.is_ok
-    assert world.names(hit["node"]["uid"] for hit in entity.value) == set()
-    assert KU in {hit["node"]["uid"] for hit in entity.value}  # the read answers someone
+    assert world.names(hit.entity.uid for hit in entity.value) == set()
+    assert KU in {hit.entity.uid for hit in entity.value}  # the read answers someone
 
     faceted = await router.faceted_search(
         SearchRequest(query_text=TOKEN, entity_types=[EntityType.REVISED_EXERCISE]), None
     )
     assert faceted.is_ok
-    assert world.names(row.get("uid") for row in faceted.value.results) == set()
+    assert world.names(row.uid for row in faceted.value.results) == set()
     assert faceted.value.failed_domains == []
 
 
@@ -527,7 +528,7 @@ async def test_a_signed_out_search_over_several_kinds_leaves_revisions_out_unnam
 
     sweep = await router.faceted_search(SearchRequest(query_text=TOKEN), None)
     assert sweep.is_ok
-    assert world.names(row.get("uid") for row in sweep.value.results) == set()
+    assert world.names(row.uid for row in sweep.value.results) == set()
     assert EntityType.REVISED_EXERCISE.value not in sweep.value.failed_domains
 
     for entity_types in ([], [EntityType.REVISED_EXERCISE, EntityType.KU]):
@@ -591,22 +592,28 @@ async def test_a_share_link_neither_grants_a_revision_nor_takes_it_away(world: W
 
 
 async def _turn_ins_in_the_students_row(world: World) -> dict[str, str]:
-    """The `submissions` neighbours S's faceted row for R1 carries: entry uid -> its owner."""
+    """The `submissions` neighbours S's faceted row for R1 carries: entry uid -> its owner.
+
+    A neighbour holds its title alone, so each is found again among the entries that turn in
+    against R1 (the pattern's own edges); the titles name one entry each.
+    """
     request = SearchRequest(
         query_text=TOKEN, entity_types=[EntityType.REVISED_EXERCISE], user_uid=UIDS["S"]
     )
     found = await world.services.search_router.faceted_search(request, UIDS["S"])
     assert found.is_ok, found
-    rows = {row["uid"]: row for row in found.value.results}
-    uids = [
-        s["submissions_uid"] for s in rows[world.revisions["R1"]]["_graph_context"]["submissions"]
-    ]
+    rows = {row.uid: row for row in found.value.results}
+    r1_row = rows[world.revisions["R1"]]
+    assert isinstance(r1_row, SearchHit)
+    titles = [neighbour.title for neighbour in r1_row.graph_context["submissions"]]
     owners = await _run(
         world.driver,
-        "UNWIND $uids AS u MATCH (e:Entity {uid: u}) RETURN e.uid AS uid, e.user_uid AS owner",
-        uids=uids,
+        "MATCH (e:Entity)-[:FULFILLS_EXERCISE|FULFILLS_REVISED_EXERCISE]->(:Entity {uid: $r}) "
+        "WHERE e.title IN $titles RETURN DISTINCT e.uid AS uid, e.user_uid AS owner",
+        r=world.revisions["R1"],
+        titles=titles,
     )
-    assert len(owners) == len(uids)
+    assert len(owners) == len(titles)
     return {str(o["uid"]): str(o["owner"]) for o in owners}
 
 
@@ -664,7 +671,7 @@ async def test_the_students_faceted_row_carries_every_turn_in_against_the_revisi
 
 async def test_the_door_a_student_reaches_sends_no_turn_in_of_a_revision(world: World) -> None:
     """`POST /api/search/unified`, the JSON door that searches revisions for a student, sends no
-    revision's graph neighbours: no `_graph_context` anywhere in the body, and no turn-in
+    revision's graph neighbours: no `graph_context` anywhere in the body, and no turn-in
     against a revision, for one kind and for the sweep. The entries it does name are each
     returned revision's own `submission_uid` — the submission the revision answers, the
     student's own — carried by `top_results`, which holds the whole revision. The control is
@@ -677,7 +684,7 @@ async def test_the_door_a_student_reaches_sends_no_turn_in_of_a_revision(world: 
         assert response.status_code == 200, response.text
         rows = {row["uid"]: row for row in response.json()["results_by_domain"]["revised_exercise"]}
         assert set(rows) == {world.revisions["R1"], world.revisions["R3"]}, entity_types
-        assert "_graph_context" not in response.text, entity_types
+        assert "graph_context" not in response.text, entity_types
         named = {name for name, uid in world.entries.items() if uid in response.text}
         # R1 answers S's EX1 turn-in and R3 S's EX2 turn-in: S's own; never S/R1.
         assert named == {"S/EX1", "S/EX2"}, (entity_types, named)

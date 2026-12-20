@@ -4,8 +4,9 @@ Search Raw Mixin
 
 Search operations that build a query and run it as typed backend methods.
 Service mixins call these instead of importing query builders directly. The
-five node reads answer the backend's models, read by the mapper; the two row
-reads answer rows.
+five node reads answer the backend's models, read by the mapper; the faceted
+read answers each model in a typed row with its neighbours and facts; the
+distinct-values read answers rows.
 
 Provides:
     text_search: Text search across multiple fields
@@ -14,7 +15,7 @@ Provides:
     array_any_match: Array field ANY/ALL matching
     array_contains: Array field contains single value
     distinct_values_raw: Distinct values for a field (rows)
-    faceted_search_raw: Graph-aware faceted search (rows)
+    faceted_search_raw: Graph-aware faceted search (typed rows holding the models)
 
 Requires on concrete class:
     driver, label, entity_class
@@ -28,6 +29,7 @@ from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.models.enums import SearchVisibility
 from core.models.protocols import DomainModelProtocol
 from core.models.type_hints import UserUID
+from core.ports.query_types import FacetedRecord, GraphNeighbour
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.result_simplified import Result
 
@@ -43,7 +45,8 @@ if TYPE_CHECKING:
 
 class _SearchRawMixin[T: DomainModelProtocol]:
     """
-    Typed search operations: the node reads answer models, the row reads rows.
+    Typed search operations: the node reads answer models, the faceted read typed rows
+    holding them, the distinct-values read rows.
 
     Requires on concrete class:
         driver: AsyncDriver
@@ -385,7 +388,7 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         offset: int = 0,
         visibility: SearchVisibility | None = None,
         ownership_property: str = "user_uid",
-    ) -> Result[builtins.list[dict[str, Any]]]:
+    ) -> Result[builtins.list[FacetedRecord[T]]]:
         """
         Graph-aware faceted search combining ownership, filters, text,
         and graph enrichment in a single Cypher query.
@@ -419,8 +422,10 @@ class _SearchRawMixin[T: DomainModelProtocol]:
         (``_faceted_row_facts``) — both in this same statement.
 
         Returns:
-            Result[list[dict]]: Records with entity data, enrichment collections and,
-            for a backend that reads them, its ``row_facts``
+            Result[list[FacetedRecord]]: Each row's entity as the backend's model, its
+            neighbours per pattern's context name (a neighbour the statement matched
+            none for left out) and, for a backend that reads them, its ``row_facts``.
+            A node its model refuses fails the search.
         """
         from adapters.persistence.neo4j.query.cypher import (
             build_relationship_filter_fragments,
@@ -552,4 +557,42 @@ class _SearchRawMixin[T: DomainModelProtocol]:
 
         async with self.driver.session() as session:
             result = await session.run(cypher_query, params)
-            return Result.ok(await result.data())
+            rows = await result.data()
+        context_names = tuple(pattern[2] for pattern in graph_enrichment_patterns)
+        return Result.ok(
+            [
+                FacetedRecord(
+                    entity=from_neo4j_node(dict(row["entity"]), self.entity_class),
+                    neighbours={name: _neighbours(row, name) for name in context_names},
+                    row_facts=_row_facts(row.get("row_facts")),
+                )
+                for row in rows
+            ]
+        )
+
+
+def _neighbours(
+    row: dict[str, Any],  # boundary: one faceted row — a node map and collected lists
+    context_name: str,
+) -> tuple[GraphNeighbour, ...]:
+    """The neighbours a faceted row collected under ``context_name``.
+
+    An item with no uid is the OPTIONAL MATCH that found none, and is left out; a
+    title that is not text is ``None``.
+    """
+    neighbours: list[GraphNeighbour] = []
+    for item in row.get(f"{context_name}_list") or ():
+        if item.get(f"{context_name}_uid") is None:
+            continue
+        title = item.get(f"{context_name}_title")
+        neighbours.append(GraphNeighbour(title=title if isinstance(title, str) else None))
+    return tuple(neighbours)
+
+
+def _row_facts(
+    facts: object,
+) -> dict[str, str | None] | None:
+    """The facts a backend read about a faceted row, each as text; ``None`` when it read none."""
+    if not isinstance(facts, dict):
+        return None
+    return {str(key): None if value is None else str(value) for key, value in facts.items()}

@@ -28,11 +28,13 @@ from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.pipeline import Pipeline
 from core.models.type_hints import UserUID
 from core.models.user_entry.user_entry_request import UserEntryCreateRequest
+from core.ports.query_types import IndexHit
 from core.services.embeddings_service import EmbeddingsService
 from core.services.entry_grounding_service import EntryGroundingService
 from core.utils.embedding_text_builder import build_embedding_text
 from core.utils.result_simplified import Result
 from tests.helpers.production_backends import build_production_backends
+from tests.helpers.search_rows import index_hit
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration.user_entry.test_extract_activities_pipeline import _seed_ku
 
@@ -136,8 +138,8 @@ async def seeded(
 class _EveryEntryMatchesTheKu:
     """Stand-in Ku vector index: every vector matches the one seeded Ku."""
 
-    async def find_similar_by_vector(self, **_kwargs: object) -> Result[list[dict[str, object]]]:
-        return Result.ok([{"node": {"uid": KU, "title": "Decisions"}, "score": 0.9}])
+    async def find_similar_by_vector(self, **_kwargs: object) -> Result[list[IndexHit]]:
+        return Result.ok([index_hit(KU, 0.9, "Decisions")])
 
 
 class _CapturingBus:

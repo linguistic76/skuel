@@ -14,10 +14,18 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fasthtml.common import to_xml
 
+from core.models.ku.ku import Ku
+from core.models.pathways.path_step import PathStep
 from core.models.search_request import SearchRequest, SearchResponse, build_facet_counts
 from core.models.type_hints import UserUID
 from core.orchestrator.search_router import KindTally, SearchRouter, SweepAnswer
+from core.ports.query_types import SearchCard, SearchHit
 from core.services.user.unified_user_context import UserContext
+
+
+def _card(kind: str, uid: str = "x", title: str = "X") -> SearchCard:
+    return SearchCard(uid=uid, title=title, kind=kind)
+
 
 # ============================================================================
 # 1. build_facet_counts — window-scoped facet derivation
@@ -29,12 +37,12 @@ class TestBuildFacetCounts:
         assert build_facet_counts([]) == {}
 
     def test_entity_type_counts_sorted_descending(self) -> None:
-        results = [
-            {"_domain": "task"},
-            {"_domain": "ku"},
-            {"_domain": "task"},
-            {"_domain": "task"},
-            {"_domain": "goal"},
+        results: list[SearchHit | SearchCard] = [
+            _card("task"),
+            _card("ku"),
+            _card("task"),
+            _card("task"),
+            _card("goal"),
         ]
         counts = build_facet_counts(results)["entity_type"]
         assert [(c.facet_value, c.count) for c in counts] == [("task", 3), ("ku", 1), ("goal", 1)]
@@ -42,21 +50,26 @@ class TestBuildFacetCounts:
         assert counts[0].display_name == "Task"
 
     def test_display_name_titlecases_underscores(self) -> None:
-        counts = build_facet_counts([{"_domain": "user_entry"}])["entity_type"]
+        counts = build_facet_counts([_card("user_entry")])["entity_type"]
         assert counts[0].display_name == "User Entry"
 
-    def test_nous_counts_from_array_and_scalar(self) -> None:
-        results = [
-            {"_domain": "ku", "nous": ["body", "mind"]},
-            {"_domain": "ku", "nous": "body"},  # scalar tolerated
-            {"_domain": "ps", "nous": ("body",)},
+    def test_nous_counts_from_the_entities_topics(self) -> None:
+        results: list[SearchHit | SearchCard] = [
+            SearchHit(entity=Ku(uid="ku.n.a", title="A", nous=("body", "mind"))),
+            SearchHit(entity=Ku(uid="ku.n.b", title="B", nous=("body",))),
+            SearchHit(entity=PathStep(uid="ps.n.c", title="C", nous=("body",))),
         ]
         counts = build_facet_counts(results)
         nous = {c.facet_value: c.count for c in counts["nous"]}
         assert nous == {"body": 3, "mind": 1}
+        assert {c.facet_value: c.count for c in counts["entity_type"]} == {"ku": 2, "path_step": 1}
 
-    def test_results_without_domain_or_nous_contribute_nothing(self) -> None:
-        assert build_facet_counts([{"uid": "x"}, {"nous": []}]) == {}
+    def test_a_result_without_a_kind_or_topics_contributes_nothing(self) -> None:
+        """A card holds no topics, nor does an entity whose class holds none."""
+        assert build_facet_counts([_card(""), SearchHit(entity=Ku(uid="ku.n.a", title="A"))]) == {
+            "entity_type": build_facet_counts([_card("ku")])["entity_type"]
+        }
+        assert build_facet_counts([_card("")]) == {}
 
 
 # ============================================================================
@@ -154,9 +167,9 @@ async def test_faceted_search_populates_enrichment_fields(monkeypatch: pytest.Mo
     router = SearchRouter(user=user)
     router._publish_search_event = AsyncMock()
 
-    cross_results: list[dict[str, Any]] = [
-        {"uid": "t1", "title": "Alpha", "_domain": "task"},
-        {"uid": "k1", "title": "Beta", "_domain": "ku", "nous": ["body"]},
+    cross_results: list[SearchHit | SearchCard] = [
+        _card("task", "t1", "Alpha"),
+        SearchHit(entity=Ku(uid="k1", title="Beta", nous=("body",))),
     ]
 
     async def fake_cross_domain(request: SearchRequest, user_uid: UserUID | None) -> SweepAnswer:
@@ -185,7 +198,7 @@ async def test_faceted_search_respects_include_facet_counts_flag(
     router._publish_search_event = AsyncMock()
 
     async def fake_cross_domain(request: SearchRequest, user_uid: UserUID | None) -> SweepAnswer:
-        return SweepAnswer(rows=[{"uid": "t1", "_domain": "task"}], tally=KindTally())
+        return SweepAnswer(rows=[_card("task", "t1")], tally=KindTally())
 
     monkeypatch.setattr(router, "_cross_domain_search", fake_cross_domain)
 
@@ -204,7 +217,7 @@ async def test_faceted_search_respects_include_facet_counts_flag(
 
 def _response(**overrides: Any) -> SearchResponse:
     base: dict[str, Any] = {
-        "results": [{"uid": "t1", "title": "Alpha", "_domain": "task"}],
+        "results": [_card("task", "t1", "Alpha")],
         "total": 1,
         "limit": 20,
         "offset": 0,
@@ -263,12 +276,12 @@ class TestSearchResultsEnrichmentUI:
         from core.models.search_request import build_facet_counts
         from ui.search.components import render_search_results
 
-        single = _response(facet_counts=build_facet_counts([{"_domain": "task"}]))
+        single = _response(facet_counts=build_facet_counts([_card("task")]))
         assert "setEntityType" not in to_xml(render_search_results(single))
 
-        multi_results = [
-            {"uid": "1", "title": "A", "_domain": "task"},
-            {"uid": "2", "title": "B", "_domain": "ku"},
+        multi_results: list[SearchHit | SearchCard] = [
+            _card("task", "1", "A"),
+            _card("ku", "2", "B"),
         ]
         multi = _response(
             results=multi_results,
@@ -285,18 +298,18 @@ class TestSearchResultsEnrichmentUI:
         assert "Task 1" in html
 
     def test_breakdown_chip_emits_canonical_entity_type_values(self) -> None:
-        # Emission rule: chips pass the `_domain` stamp straight through, with no
+        # Emission rule: chips pass the result's kind straight through, with no
         # alias translation layer (the `_DOMAIN_TO_TYPE_OPTION` shim was deleted
         # when the dropdown moved to canonical wire values). That holds on BOTH
-        # paths now that the dropdown is narrower than the stamp vocabulary: a
-        # stamp with an option narrows the filter, one without renders a plain
+        # paths now that the dropdown is narrower than the kind vocabulary: a
+        # kind with an option narrows the filter, one without renders a plain
         # count — and neither ever emits the alias ('ps', 'lp').
         from core.models.search_request import build_facet_counts
         from ui.search.components import render_search_results
 
-        results = [
-            {"uid": "1", "title": "A", "_domain": "task"},
-            {"uid": "2", "title": "B", "_domain": "path_step"},
+        results: list[SearchHit | SearchCard] = [
+            _card("task", "1", "A"),
+            _card("path_step", "2", "B"),
         ]
         html = to_xml(
             render_search_results(
@@ -315,9 +328,9 @@ class TestSearchResultsEnrichmentUI:
         from core.models.search_request import build_facet_counts
         from ui.search.components import render_search_results
 
-        results = [
-            {"uid": "1", "title": "A", "_domain": "exercise"},
-            {"uid": "2", "title": "B", "_domain": "task"},
+        results: list[SearchHit | SearchCard] = [
+            _card("exercise", "1", "A"),
+            _card("task", "2", "B"),
         ]
         html = to_xml(
             render_search_results(

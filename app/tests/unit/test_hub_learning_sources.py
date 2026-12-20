@@ -37,6 +37,7 @@ from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
 from core.models.type_hints import EntityUID
 from core.models.zpd.zpd_assessment import ZPDAction, ZPDAssessment
+from core.ports.query_types import IndexHit
 from core.services.choices_service import ChoicesService
 from core.services.events_service import EventsService
 from core.services.exercises.exercise_service import ExerciseService
@@ -55,6 +56,7 @@ from core.services.user.intelligence import (
 from core.services.user.unified_user_context import RichUserContext
 from core.services.zpd.zpd_service import ZPDService
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.search_rows import index_hit
 
 USER = "user_test"
 READY = ["ku.test.ready_1", "ku.test.ready_2", "ku.test.ready_3", "ku.test.ready_4"]
@@ -80,7 +82,7 @@ def _hub(
     context: RichUserContext,
     *,
     assessment: ZPDAssessment | None = None,
-    vector_rows: list[dict[str, object]] | None = None,
+    vector_rows: list[IndexHit] | None = None,
     ready: list[ContextualKnowledge] | None = None,
     titles: Result[dict[str, str]] | None = None,
 ) -> Hub:
@@ -173,8 +175,8 @@ def _assessment(
     )
 
 
-def _vector_rows(uids: list[str]) -> list[dict[str, object]]:
-    return [{"node": {"uid": uid, "title": TITLES[uid]}, "score": 0.9} for uid in uids]
+def _vector_rows(uids: list[str]) -> list[IndexHit]:
+    return [index_hit(uid, 0.9, TITLES[uid]) for uid in uids]
 
 
 # =============================================================================

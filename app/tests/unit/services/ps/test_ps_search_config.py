@@ -1,6 +1,6 @@
 """PsSearchService's DomainConfig: what PathStep text search reads, and no enrichment.
 
-A PathStep search result carries no ``_graph_context``: the config sets no
+A PathStep search result carries no neighbours: the config sets no
 ``graph_enrichment_patterns`` (the census of which configs do is
 ``tests/unit/services/test_graph_enrichment_census.py``).
 """

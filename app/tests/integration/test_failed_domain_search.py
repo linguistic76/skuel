@@ -40,6 +40,7 @@ from starlette.responses import PlainTextResponse
 from adapters.inbound.auth.session import set_current_user
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
 from adapters.inbound.fasthtml_types import FastHTMLApp, Request
+from core.models.entity import Entity
 from core.models.enums.activity_enums import Priority
 from core.models.enums.entity_enums import Domain, EntityType
 from core.models.search.filter_enums import SearchSortOrder
@@ -220,7 +221,7 @@ async def test_the_failures_are_the_servers_own(world: _World) -> None:
 
     strangers = await tasks.graph_aware_faceted_search(SearchRequest(query_text=MARK), STRANGER)
     assert strangers.is_ok, strangers.expect_error()
-    assert [row["uid"] for row in strangers.value] == [world["strangers_task"]]
+    assert [row.uid for row in strangers.value] == [world["strangers_task"]]
 
     library = SearchRequest(query_text=MARK, sort_order=SearchSortOrder.CREATED_DESC)
     ku_faceted = await ku.graph_aware_faceted_search(library, None)
@@ -285,13 +286,9 @@ async def test_a_named_knowledge_search_answers_the_failure(world: _World, recor
     assert searched == {"Ku"}, f"a search that named knowledge searched {sorted(searched)}"
 
 
-def _kind_of(entity: object) -> str | None:
-    """The kind a filed row says it is: a faceted row's ``_domain`` stamp, a text-search
-    model's ``entity_type``."""
-    if isinstance(entity, dict):
-        return str(entity.get("_domain"))
-    entity_type = getattr(entity, "entity_type", None)
-    return entity_type.value if isinstance(entity_type, EntityType) else None
+def _kind_of(entity: Entity) -> str:
+    """The kind a filed row says it is: its model's ``entity_type``."""
+    return entity.entity_type.value
 
 
 @pytest.mark.parametrize("query", [MARK, f"urgent {MARK}", f"active {MARK}"])

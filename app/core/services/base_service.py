@@ -340,8 +340,8 @@ class BaseService(
         """
         Get the faceted-search enrichment patterns from DomainConfig.
 
-        Each pattern names a one-hop neighbour ``graph_aware_faceted_search`` attaches
-        to every result as ``_graph_context``. Only the configs that set them carry
+        Each pattern names the one-hop neighbours ``graph_aware_faceted_search`` reads
+        into every record's ``neighbours``. Only the configs that set them carry
         any (Exercise, RevisedExercise); every other domain's results carry none.
 
         Returns:
@@ -407,28 +407,6 @@ class BaseService(
         if config is None:
             return "user_uid"
         return str(config.ownership_property)
-
-    @cached_property
-    def entity_type_value(self) -> str:
-        """
-        Get THE EntityType value this domain configures, from DomainConfig.
-
-        THE single vocabulary for stamping search-result ``_domain`` — one
-        spelling (EntityType values: "task", "path_step", "ku") from producer
-        to consumer, replacing the three vocabularies #536 normalized at the
-        render boundary. Distinct from ``config_lookup_label`` (a registry key,
-        not an EntityType) — the lookup label already carries two jobs; do not
-        add a third.
-
-        Returns:
-            EntityType value string. Falls back to the lowered lookup label
-            only when no DomainConfig exists (a degenerate, unconfigured
-            state — every search service carries a DomainConfig).
-        """
-        config = self._get_config_cls()
-        if config is None:
-            return self.config_lookup_label.lower()
-        return config.get_entity_type_value()
 
     # ========================================================================
     # DOMAIN-SPECIFIC CONFIGURATION

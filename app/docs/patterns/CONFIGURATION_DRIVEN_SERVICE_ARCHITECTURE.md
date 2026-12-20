@@ -1,6 +1,6 @@
 ---
 title: Configuration-Driven Service Architecture
-updated: 2026-12-14
+updated: 2026-12-20
 category: patterns
 related_skills:
 - base-analytics-service
@@ -81,14 +81,14 @@ records each read:
 | Field | Default | Read by |
 |-------|---------|---------|
 | `dto_class` | required | `__init__`, which copies it to `_dto_class`; the search and time-query methods that return domain models convert rows through the copy |
-| `model_class` | required | `__init__` (copied to `_model_class`); the `entity_type_value` property, the `_domain` stamp on a faceted result |
+| `model_class` | required | `__init__` (copied to `_model_class`) |
 | `config_lookup_label` | `None`, read as `model_class.__name__` | the `config_lookup_label` property: the `LABEL_CONFIGS` key, the resource named in a not-found error and in log lines, and the target label of `get_by_relationship` |
 | `date_field` | `"created_at"` | `get_user_items_in_range`, `get_upcoming`, `get_overdue` |
 | `completed_statuses` | `()` | `get_user_items_in_range` (left out unless `include_completed`) |
 | `search_fields` | `("title", "description")` | `search`, `search_for_user`, `search_connected_to`, `graph_aware_faceted_search` |
 | `search_order_by` | `"created_at"` | the same four, plus `search_by_tags` and `search_array_field` |
 | `category_field` | `"category"` | `get_by_category`, `list_user_categories`, `list_all_categories` |
-| `graph_enrichment_patterns` | `()` | `graph_aware_faceted_search` (the `_graph_context` of each result) |
+| `graph_enrichment_patterns` | `()` | `graph_aware_faceted_search` (the neighbours, `graph_context`, of each hit) |
 | `user_ownership_relationship` | `RelationshipName.OWNS` | `DomainConfig.get_search_visibility()`, which derives the search visibility from it: set means `OWNER_ONLY`, `None` means `PUBLIC` |
 | `search_visibility` | `None`, derived | `search`, `search_for_user`, `search_connected_to`, `search_by_tags`, `search_array_field`, `get_by_relationship`, `graph_aware_faceted_search`, `get_visible_to_user` |
 | `read_visibility` | `None`, the search visibility | `get_visible_to_user` |
@@ -178,7 +178,7 @@ EXERCISE_CONFIG = DomainConfig(
   its own value ([§ Without a config](#without-a-config)).
 - Config-resolved properties answer the rest: `search_fields`, `search_order_by`,
   `category_field`, `graph_enrichment_patterns`, `search_visibility`, `read_visibility`,
-  `ownership_property`, `entity_type_value`, `config_lookup_label`, `dto_class`,
+  `ownership_property`, `config_lookup_label`, `dto_class`,
   `model_class`. Each is a `cached_property`.
 - `__init__` copies three fields onto the instance — `dto_class` to `_dto_class`,
   `model_class` to `_model_class`, `prerequisite_relationships` to
@@ -236,16 +236,19 @@ published shared content to anyone. `search()` takes the caller as `user_uid`; o
 ### Graph-aware faceted search
 
 `graph_aware_faceted_search(request, user_uid)` takes a `SearchRequest` and the caller (or
-`None`, which only a `PUBLIC` domain accepts). Each result is the entity's properties plus a
-`_domain` stamp; a domain whose config sets `graph_enrichment_patterns` adds a
-`_graph_context` with, per pattern, the one-hop neighbours and their count. Only the
-Exercise and RevisedExercise configs set patterns, so no other domain's results carry
-`_graph_context`. Run here on a stand-in backend that answers one exercise:
+`None`, which only a `PUBLIC` domain accepts). Each result is a `SearchHit`
+(`core/ports/query_types.py`): the entity's model, as the backend's faceted read reads it,
+and its kind; a domain whose config sets `graph_enrichment_patterns` holds, per pattern, the
+one-hop neighbours (`graph_context`, each a `GraphNeighbour` holding its title). Only the
+Exercise and RevisedExercise configs set patterns, so no other domain's hit holds
+neighbours. Run here on a stand-in backend that answers one exercise:
 
 ```python
 from unittest.mock import AsyncMock, Mock
 
+from core.models.exercises.exercise import Exercise
 from core.models.search_request import SearchRequest
+from core.ports.query_types import FacetedRecord, GraphNeighbour
 from core.services.exercises.exercise_service import ExerciseService
 from core.utils.result_simplified import Result
 
@@ -253,16 +256,14 @@ backend = Mock()
 backend.faceted_search_raw = AsyncMock(
     return_value=Result.ok(
         [
-            {
-                "entity": {"uid": "exercise.reflect", "title": "Reflect"},
-                "required_knowledge_list": [
-                    {
-                        "required_knowledge_uid": "ku.mind.attention",
-                        "required_knowledge_title": "Attention",
-                    }
-                ],
-                "submissions_list": [],
-            }
+            FacetedRecord(
+                entity=Exercise(uid="exercise.reflect", title="Reflect"),
+                neighbours={
+                    "required_knowledge": (GraphNeighbour(title="Attention"),),
+                    "submissions": (),
+                },
+                row_facts=None,
+            )
         ]
     )
 )
@@ -270,10 +271,10 @@ service = ExerciseService(backend)
 
 result = await service.graph_aware_faceted_search(SearchRequest(query_text="reflect"), None)
 
-[row] = result.value
-assert row["_domain"] == "exercise"
-assert row["_graph_context"]["required_knowledge_count"] == 1
-assert row["_graph_context"]["submissions"] == []
+[hit] = result.value
+assert hit.kind == "exercise"
+assert [neighbour.title for neighbour in hit.graph_context["required_knowledge"]] == ["Attention"]
+assert hit.graph_context["submissions"] == ()
 ```
 
 The patterns' neighbours carry no ownership or publication wall; the registered blockers

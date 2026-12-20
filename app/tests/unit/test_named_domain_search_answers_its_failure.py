@@ -19,23 +19,25 @@ error, is ``tests/integration/test_failed_domain_search.py``.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from core.models.entity import Entity
 from core.models.enums import SearchVisibility
 from core.models.enums.activity_enums import Priority
 from core.models.enums.entity_enums import Domain, EntityType
 from core.models.search_request import SearchRequest
 from core.orchestrator.search_router import SearchRouter
+from core.ports.query_types import SearchHit
 from core.utils.result_simplified import ErrorCategory, Errors, Result
+from tests.helpers.search_rows import search_hit
 
 TIMED_OUT = "the transaction has been terminated (timeout)"
 
 
 def _domain(
-    rows: list[dict[str, object]],
+    rows: list[SearchHit],
     visibility: SearchVisibility = SearchVisibility.OWNER_ONLY,
     *,
     fails: bool = False,
@@ -52,7 +54,7 @@ def _domain(
         service.search = AsyncMock(return_value=Result.fail(error))
     else:
         service.graph_aware_faceted_search = AsyncMock(return_value=Result.ok(rows))
-        service.search = AsyncMock(return_value=Result.ok([SimpleNamespace(**row) for row in rows]))
+        service.search = AsyncMock(return_value=Result.ok([row.entity for row in rows]))
     service.search_visibility = visibility
     return service
 
@@ -60,15 +62,13 @@ def _domain(
 def _others() -> dict[str, MagicMock]:
     """Every domain but tasks, each answering any caller with a row."""
     return {
-        "goals": _domain([{"uid": "goal.a", "title": "G", "_domain": "goal"}]),
-        "habits": _domain([{"uid": "habit.a", "title": "H", "_domain": "habit"}]),
+        "goals": _domain([search_hit("goal", "goal.a", "G")]),
+        "habits": _domain([search_hit("habit", "habit.a", "H")]),
         "ku": _domain(
-            [{"uid": "ku.a", "title": "K", "_domain": "ku", "entity_type": EntityType.KU}],
+            [search_hit("ku", "ku.a", "K")],
             SearchVisibility.PUBLIC,
         ),
-        "exercises": _domain(
-            [{"uid": "ex.a", "title": "E", "_domain": "exercise"}], SearchVisibility.PUBLIC
-        ),
+        "exercises": _domain([search_hit("exercise", "ex.a", "E")], SearchVisibility.PUBLIC),
     }
 
 
@@ -152,7 +152,7 @@ class TestANamedDomainAnswersItsFailure:
     @pytest.mark.asyncio
     async def test_a_sound_named_search_answers_its_rows(self) -> None:
         """Positive control: nothing fails, the named domain's rows come back alone."""
-        goals = _domain([{"uid": "goal.a", "title": "G", "_domain": "goal"}])
+        goals = _domain([search_hit("goal", "goal.a", "G")])
         others = {name: service for name, service in _others().items() if name != "goals"}
         router = SearchRouter(goals=goals, **others, event_bus=None)
 
@@ -163,7 +163,7 @@ class TestANamedDomainAnswersItsFailure:
         )
 
         assert result.is_ok, result.expect_error()
-        assert [row["uid"] for row in result.value.results] == ["goal.a"]
+        assert [row.uid for row in result.value.results] == ["goal.a"]
         assert result.value.domain == "goals"
         _assert_not_asked(others)
 
@@ -181,7 +181,7 @@ class TestASignedOutRequestNamingAnOwnerOnlyDomain:
         ],
     )
     async def test_answers_nothing_and_asks_no_domain(self, request_: SearchRequest) -> None:
-        tasks = _domain([{"uid": "task.someone", "title": "T", "_domain": "task"}])
+        tasks = _domain([search_hit("task", "task.someone", "T")])
         others = _others()
         router = SearchRouter(tasks=tasks, **others, event_bus=None)
 
@@ -209,14 +209,14 @@ class TestTheSweepIsUnchanged:
 
         assert result.is_ok, result.expect_error()
         assert result.value.domain is None
-        assert {row["uid"] for row in result.value.results} >= {"goal.a", "habit.a"}
+        assert {row.uid for row in result.value.results} >= {"goal.a", "habit.a"}
 
     @pytest.mark.asyncio
     async def test_several_types_skip_a_failed_domain(self) -> None:
         """A multi-domain search does not answer for a failed domain: the others answer,
         and the failed one is named in ``failed_domains``."""
         tasks = _domain([], fails=True)
-        goals = _domain([{"uid": "goal.a", "title": "G", "_domain": "goal"}])
+        goals = _domain([search_hit("goal", "goal.a", "G")])
         router = SearchRouter(tasks=tasks, goals=goals, event_bus=None)
 
         result = await router.faceted_search(
@@ -230,7 +230,7 @@ class TestTheSweepIsUnchanged:
         )
 
         assert result.is_ok, result.expect_error()
-        assert [row["uid"] for row in result.value.results] == ["goal.a"]
+        assert [row.uid for row in result.value.results] == ["goal.a"]
         assert result.value.failed_domains == ["task"]
 
 
@@ -240,7 +240,7 @@ class TestAFailedNamedSearchIsNotLogged:
         """A failed search is not a zero-result search: it publishes no ``search.executed``,
         so the search-gap report never reads an outage as a content gap."""
         tasks = _domain([], fails=True)
-        goals = _domain([{"uid": "goal.a", "title": "G", "_domain": "goal"}])
+        goals = _domain([search_hit("goal", "goal.a", "G")])
         router = SearchRouter(tasks=tasks, goals=goals, event_bus=None)
         router._publish_search_event = AsyncMock()  # type: ignore[method-assign]
 
@@ -257,13 +257,9 @@ class TestAFailedNamedSearchIsNotLogged:
         router._publish_search_event.assert_awaited_once()
 
 
-def _kind_of(entity: object) -> str | None:
-    """The kind a filed row says it is: a faceted row's ``_domain`` stamp, a text-search
-    model's ``entity_type``."""
-    if isinstance(entity, dict):
-        return str(entity.get("_domain"))
-    entity_type = getattr(entity, "entity_type", None)
-    return entity_type.value if isinstance(entity_type, EntityType) else None
+def _kind_of(entity: Entity) -> str:
+    """The kind a filed row says it is: its model's ``entity_type``."""
+    return entity.entity_type.value
 
 
 class TestIntelligentSearchFilesEachRowUnderItsOwnKind:

@@ -1,6 +1,6 @@
 ---
 title: BackendOperations Protocol Architecture
-updated: 2026-12-17
+updated: 2026-12-20
 category: patterns
 related_skills: []
 related_docs:
@@ -77,9 +77,9 @@ class EntitySearchOperations[T: DomainModelProtocol](Protocol):
     # + the query primitives the search strategies compose. These answer models:
     #   text_search, graph_aware_search, relationship_traversal,
     #   array_contains, array_any_match, active, overdue, upcoming,
-    #   user_activity_range, prerequisite_traversal; these answer rows:
-    #   faceted_search_raw, distinct_values_raw, hierarchy_query_raw,
-    #   prerequisite_chain_with_distance
+    #   user_activity_range, prerequisite_traversal; faceted_search_raw answers
+    #   a typed row holding the model (FacetedRecord); these answer rows:
+    #   distinct_values_raw, hierarchy_query_raw, prerequisite_chain_with_distance
 ```
 
 The census is the expression under the protocol tree above — read it rather than this list

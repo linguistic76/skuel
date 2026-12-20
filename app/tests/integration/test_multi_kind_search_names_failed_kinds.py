@@ -319,7 +319,7 @@ async def test_the_partial_failures_are_the_servers_own(world: _World) -> None:
     assert REFUSED in text.expect_error().message
 
     strangers = await tasks.graph_aware_faceted_search(SearchRequest(query_text=PAGE), STRANGER)
-    assert [row["uid"] for row in strangers.value] == [world["strangers_task"]]
+    assert [row.uid for row in strangers.value] == [world["strangers_task"]]
 
     shelf = SearchRequest(query_text=SHELF, sort_order=SearchSortOrder.CREATED_DESC)
     stepped = await steps.graph_aware_faceted_search(shelf, None)

@@ -13,13 +13,18 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from adapters.persistence.neo4j.query.cypher import (
     build_addressee_fragment,
     build_search_visibility_clause,
 )
 from adapters.persistence.neo4j.query.cypher.semantic_queries import build_readings_or_edge_type
+from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import IndexReadAudience, SearchVisibility
+from core.models.enums.neo_labels import NeoLabel
+from core.ports.query_types import IndexHit
+from core.utils.error_boundary import safe_backend_operation
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 
@@ -27,7 +32,7 @@ logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
-    from core.models.enums.neo_labels import NeoLabel
+    from core.models.entity import Entity
     from core.models.type_hints import FilterParams
     from core.ports.query_types import SemanticSearchChunkResult
     from core.utils.result_simplified import ErrorContext
@@ -67,17 +72,22 @@ class VectorSearchBackend:
     def __init__(self, executor: Neo4jQueryExecutor) -> None:
         self._executor = executor
 
+    @safe_backend_operation("query_vector_index")
     async def query_vector_index(
         self,
-        index_name: str,
+        label: NeoLabel,
         limit: int,
         embedding: list[float],
         min_score: float,
         *,
         audience: IndexReadAudience,
         viewer_uid: str | None,
-    ) -> Result[list[dict[str, Any]]]:
-        """Query an entity vector index for the nodes nearest ``embedding`` that the reader may see.
+    ) -> Result[list[IndexHit]]:
+        """Query ``label``'s vector index for the nodes nearest ``embedding`` that the reader may see.
+
+        Each node is answered as its model, with its score: a node of a domain label is
+        read as that domain's class, a node of the ``Entity`` index as the class its
+        ``entity_type`` names. A node its class refuses fails the read.
 
         THE entity vector-discovery chokepoint: every similarity surface over an
         entity label reads through here, so the audience is composed once
@@ -107,6 +117,7 @@ class VectorSearchBackend:
         rows survive, since the index answers its nearest nodes before the
         filter.
         """
+        index_name = f"{label.lower()}_embedding_idx"
         if audience.has_own_reader():
             return Result.fail(_own_reader_refusal(index_name))
         # boundary: Cypher parameters — a name, numbers, a vector, the clause's own
@@ -118,8 +129,9 @@ class VectorSearchBackend:
         }
         predicate = _audience_clause(audience, params, viewer_uid, alias="node")
         if not audience.filters_rows():
-            return await self._executor.execute_query(
-                f"""
+            return _index_hits(
+                await self._executor.execute_query(
+                    f"""
             // Vector similarity search using native index
             CALL db.index.vector.queryNodes($index_name, $limit, $embedding)
             YIELD node, score
@@ -127,7 +139,9 @@ class VectorSearchBackend:
             RETURN node, score
             ORDER BY score DESC
             """,
-                params,
+                    params,
+                ),
+                label,
             )
         cypher = f"""
             // Vector similarity search over a widening candidate pool, scoped to its reader
@@ -144,7 +158,7 @@ class VectorSearchBackend:
             last = await self._executor.execute_query(cypher, params)
             if last.is_error or len(last.value) >= limit:
                 break
-        return last
+        return _index_hits(last, label)
 
     async def get_node_embedding(
         self,
@@ -180,28 +194,31 @@ class VectorSearchBackend:
             params,
         )
 
+    @safe_backend_operation("query_fulltext_index")
     async def query_fulltext_index(
         self,
-        index_name: str,
+        label: NeoLabel,
         query_text: str,
         limit: int,
         *,
         audience: IndexReadAudience,
         viewer_uid: str | None,
-    ) -> Result[list[dict[str, Any]]]:
-        """Query a Neo4j full-text index for the matching nodes the reader may see.
+    ) -> Result[list[IndexHit]]:
+        """Query ``label``'s full-text index for the matching nodes the reader may see.
 
         The fulltext twin of ``query_vector_index``, with the same audience
         decision (``_audience_clause``): published nodes of a shared label, the
         reader's own nodes of an owner-only label, the reader's own and those
         addressed to the reader of an addressed label, ``Entity`` per row;
         ``CHUNK`` refused before any query. Hybrid search reads both doors, so an ungated
-        fulltext path would resurface what the vector door withholds.
+        fulltext path would resurface what the vector door withholds. Each node is
+        answered as its model, read as ``query_vector_index`` reads it.
 
         One pass: the fulltext procedure answers every matching node, so the
         audience predicate filters all of them before ``LIMIT`` and no reader's
         match is crowded out.
         """
+        index_name = NeoLabel.fulltext_index_name(label)
         if audience.has_own_reader():
             return Result.fail(_own_reader_refusal(index_name))
         # boundary: Cypher parameters — a name, the query, a number, the clause's own
@@ -211,8 +228,9 @@ class VectorSearchBackend:
             "limit": limit,
         }
         predicate = _audience_clause(audience, params, viewer_uid, alias="node")
-        return await self._executor.execute_query(
-            f"""
+        return _index_hits(
+            await self._executor.execute_query(
+                f"""
             CALL db.index.fulltext.queryNodes($index_name, $query_text)
             YIELD node, score
             WHERE {predicate}
@@ -220,7 +238,9 @@ class VectorSearchBackend:
             ORDER BY score DESC
             LIMIT $limit
             """,
-            params,
+                params,
+            ),
+            label,
         )
 
     async def get_semantic_relationships(
@@ -401,6 +421,41 @@ class VectorSearchBackend:
             """,
             {"user_uid": user_uid, "ku_uids": ku_uids},
         )
+
+
+def _index_hits(
+    rows: Result[list[dict[str, Any]]],  # boundary: raw Neo4j rows, a node map and its score
+    label: NeoLabel,
+) -> Result[list[IndexHit]]:
+    """An index read's rows, each node as its model with its score.
+
+    The class is ``label``'s; a node of the mixed ``Entity`` index is read as the class
+    its ``entity_type`` names. A node its class refuses raises
+    (``UnreadableStoredValueError``), and the read answers that failure.
+    """
+    if rows.is_error:
+        return Result.fail(rows)
+    entity_class = _label_class(label)
+    hits: list[IndexHit] = []
+    for row in rows.value:
+        props = dict(row["node"])
+        read_as = (
+            entity_class
+            if entity_class is not None
+            else ENTITY_TYPE_CLASS_MAP[EntityType(props["entity_type"])]
+        )
+        hits.append(IndexHit(entity=from_neo4j_node(props, read_as), score=float(row["score"])))
+    return Result.ok(hits)
+
+
+def _label_class(label: NeoLabel) -> type[Entity] | None:
+    """The class a node of ``label``'s indexes is read as; ``None`` for ``Entity`` (per row)."""
+    if label is NeoLabel.ENTITY:
+        return None
+    for entity_type, entity_class in ENTITY_TYPE_CLASS_MAP.items():
+        if NeoLabel.from_entity_type(entity_type) is label:
+            return entity_class
+    raise ValueError(f"{label.value} names no entity type an index read reads")
 
 
 def _own_reader_refusal(index: str) -> ErrorContext:

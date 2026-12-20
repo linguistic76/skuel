@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
-from core.ports.query_types import SemanticSearchChunkResult
+from core.ports.query_types import IndexHit, SemanticSearchChunkResult
 from core.utils.result_simplified import Result
 
 if TYPE_CHECKING:
@@ -28,21 +28,22 @@ class VectorSearchBackendOperations(Protocol):
 
     async def query_vector_index(
         self,
-        index_name: str,
+        label: NeoLabel,
         limit: int,
         embedding: list[float],
         min_score: float,
         *,
         audience: IndexReadAudience,
         viewer_uid: str | None,
-    ) -> Result[list[dict[str, Any]]]:
-        """The nodes nearest ``embedding`` in an entity vector index that the reader may see.
+    ) -> Result[list[IndexHit]]:
+        """The nodes nearest ``embedding`` in ``label``'s vector index that the reader may see.
 
         ``audience`` is the label's (``IndexReadAudience.for_label``) and decides
         the scope: published shared content, the viewer's own nodes, or each row by
         its ``entity_type`` on the mixed ``Entity`` index; a chunk label is refused.
         ``viewer_uid`` is the reading user; an owner-only read with ``None`` matches
-        nothing.
+        nothing. Each node is its model, with its similarity; a node its class refuses
+        fails the read.
         """
         ...
 
@@ -63,15 +64,15 @@ class VectorSearchBackendOperations(Protocol):
 
     async def query_fulltext_index(
         self,
-        index_name: str,
+        label: NeoLabel,
         query_text: str,
         limit: int,
         *,
         audience: IndexReadAudience,
         viewer_uid: str | None,
-    ) -> Result[list[dict[str, Any]]]:
-        """The nodes a full-text index matches that the reader may see — the same
-        audience decision as ``query_vector_index``."""
+    ) -> Result[list[IndexHit]]:
+        """The nodes ``label``'s full-text index matches that the reader may see — the same
+        audience decision and the same models as ``query_vector_index``."""
         ...
 
     async def get_semantic_relationships(

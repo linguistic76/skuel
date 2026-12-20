@@ -17,18 +17,19 @@ ARCHITECTURE:
 See: /docs/architecture/NEO4J_GENAI_ARCHITECTURE.md
 """
 
+import dataclasses
 import time
 from collections.abc import Sequence
 from datetime import datetime
-from operator import itemgetter
 from typing import TYPE_CHECKING, Any, Final
 
 from core.config.unified_config import VectorSearchConfig
+from core.models.entity import Entity
 from core.models.enums.metadata_enums import IndexReadAudience
 from core.models.enums.neo_labels import NeoLabel
 from core.models.semantic import SearchMetrics
 from core.models.type_hints import EntityUID, FilterParams, UserUID
-from core.ports.query_types import HybridSearchHit, SemanticSearchChunkResult
+from core.ports.query_types import HybridSearchHit, IndexHit, SemanticSearchChunkResult
 
 if TYPE_CHECKING:
     from core.ports.vector_search_protocols import VectorSearchBackendOperations
@@ -136,7 +137,7 @@ class Neo4jVectorSearchService:
         min_score: float | None = None,
         *,
         viewer_uid: UserUID | None = None,
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[IndexHit]]:
         """
         Find the nodes nearest ``embedding`` in ``label``'s vector index that the reader may see.
 
@@ -155,7 +156,8 @@ class Neo4jVectorSearchService:
             viewer_uid: The reading user — required for an owner-only label
 
         Returns:
-            Result containing list of {node, score} dicts sorted by similarity
+            Result containing the hits (each node as its model, and its score), sorted
+            by similarity; a node its model refuses fails the read
         """
         admitted = self._admit(label, viewer_uid)
         if admitted.is_error:
@@ -165,10 +167,9 @@ class Neo4jVectorSearchService:
             limit = self.config.default_limit
         if min_score is None:
             min_score = self.config.get_min_score_for_entity(label)
-        index_name = f"{label.lower()}_embedding_idx"
 
         result = await self.backend.query_vector_index(
-            index_name,
+            NeoLabel(label),
             limit,
             embedding,
             min_score,
@@ -182,14 +183,7 @@ class Neo4jVectorSearchService:
                 Errors.database(operation="vector_search", message=f"Search failed: {result.error}")
             )
 
-        records = result.value
-        if not records:
-            return Result.ok([])
-
-        # Convert to list of dicts
-        similar = [{"node": record["node"], "score": record["score"]} for record in records]
-
-        return Result.ok(similar)
+        return Result.ok(result.value)
 
     async def find_similar_by_text(
         self,
@@ -199,7 +193,7 @@ class Neo4jVectorSearchService:
         min_score: float | None = None,
         *,
         viewer_uid: UserUID | None = None,
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[IndexHit]]:
         """
         Find similar nodes by generating embedding from text.
 
@@ -217,7 +211,7 @@ class Neo4jVectorSearchService:
             viewer_uid: The reading user — required for an owner-only label
 
         Returns:
-            Result containing list of {node, score} dicts sorted by similarity
+            Result containing the hits, sorted by similarity (``find_similar_by_vector``)
         """
         admitted = self._admit(label, viewer_uid)
         if admitted.is_error:
@@ -298,16 +292,16 @@ class Neo4jVectorSearchService:
                 owner-only label, whose read without one is refused before any query
 
         Returns:
-            Result containing list of {node, score, matched_vector,
-            matched_fulltext} dicts sorted by RRF score. The two flags say
-            which half produced the hit, so a caller can describe the match
-            honestly when only one half ran.
+            Result containing the hits (``HybridSearchHit``) sorted by RRF score. The
+            two flags say which half produced the hit, so a caller can describe the
+            match honestly when only one half ran. A half whose read failed counts as
+            one that found nothing.
 
         Example:
             >>> result = await service.hybrid_search("Entity", "python programming", limit=10)
             >>> if result.is_ok:
-            ...     for item in result.value:
-            ...         print(f"{item['node']['title']}: {item['score']}")
+            ...     for hit in result.value:
+            ...         print(f"{hit.entity.title}: {hit.score}")
         """
         admitted = self._admit(label, viewer_uid)
         if admitted.is_error:
@@ -363,7 +357,7 @@ class Neo4jVectorSearchService:
 
         # Step 3: RRF scoring and merging
         rrf_scores: dict[str, float] = {}
-        node_data: dict[str, dict[str, Any]] = {}
+        entities: dict[str, Entity] = {}
         # WHICH half produced each uid, carried through to the caller: a
         # presentation layer that says "keyword + semantic" for every hit lies
         # whenever one half returned nothing — fulltext-only after an
@@ -373,38 +367,38 @@ class Neo4jVectorSearchService:
         fulltext_uids: set[str] = set()
 
         # Process vector results
-        for rank, item in enumerate(vector_nodes, start=1):
-            uid = item["node"]["uid"]
+        for rank, hit in enumerate(vector_nodes, start=1):
+            uid = hit.entity.uid
             rrf_score = vector_weight * (1.0 / (k + rank))
             rrf_scores[uid] = rrf_scores.get(uid, 0.0) + rrf_score
-            node_data[uid] = item["node"]
+            entities[uid] = hit.entity
             vector_uids.add(uid)
 
         # Process full-text results
         text_weight = 1.0 - vector_weight
-        for rank, item in enumerate(fulltext_nodes, start=1):
-            uid = item["node"]["uid"]
+        for rank, hit in enumerate(fulltext_nodes, start=1):
+            uid = hit.entity.uid
             rrf_score = text_weight * (1.0 / (k + rank))
             rrf_scores[uid] = rrf_scores.get(uid, 0.0) + rrf_score
             fulltext_uids.add(uid)
-            if uid not in node_data:
-                node_data[uid] = item["node"]
+            if uid not in entities:
+                entities[uid] = hit.entity
 
         # Step 4: Sort by RRF score and filter by min_rrf_score
         merged: list[HybridSearchHit] = [
-            {
-                "node": node_data[uid],
-                "score": score,
-                "matched_vector": uid in vector_uids,
-                "matched_fulltext": uid in fulltext_uids,
-            }
+            HybridSearchHit(
+                entity=entities[uid],
+                score=score,
+                matched_vector=uid in vector_uids,
+                matched_fulltext=uid in fulltext_uids,
+            )
             for uid, score in rrf_scores.items()
             if score >= min_rrf_score
         ]
 
         def by_score(item: HybridSearchHit) -> float:
             """Extract score for sorting."""
-            return item["score"]
+            return item.score
 
         merged.sort(key=by_score, reverse=True)
 
@@ -425,7 +419,7 @@ class Neo4jVectorSearchService:
         limit: int,
         *,
         viewer_uid: UserUID | None = None,
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[IndexHit]]:
         """
         Full-text search using Neo4j full-text indexes, scoped to the reader.
 
@@ -443,21 +437,16 @@ class Neo4jVectorSearchService:
             viewer_uid: The reading user — required for an owner-only label
 
         Returns:
-            Result containing list of {node, score} dicts sorted by relevance.
-            A label whose index does not exist degrades to an empty result so
-            hybrid search can continue vector-only.
-
-        Raises:
-            ValueError: label is not a NeoLabel member. Fail-fast by design —
-                an unknown label is a coding error, never a silent no-op.
+            Result containing the hits sorted by relevance. A failed read — a label
+            whose index does not exist, or a node its model refuses — degrades to an
+            empty result so hybrid search can continue vector-only.
         """
         admitted = self._admit(label, viewer_uid)
         if admitted.is_error:
             return Result.fail(admitted)
-        index_name = NeoLabel.fulltext_index_name(label)
 
         result = await self.backend.query_fulltext_index(
-            index_name,
+            NeoLabel(label),
             escape_lucene_query(query_text),
             limit,
             audience=admitted.value,
@@ -470,14 +459,7 @@ class Neo4jVectorSearchService:
             self.logger.warning(f"Full-text search failed (index may not exist): {result.error}")
             return Result.ok([])
 
-        records = result.value
-        if not records:
-            return Result.ok([])
-
-        # Convert to list of dicts
-        nodes = [{"node": record["node"], "score": record["score"]} for record in records]
-
-        return Result.ok(nodes)
+        return Result.ok(result.value)
 
     async def find_similar_chunks_by_text(
         self,
@@ -559,7 +541,7 @@ class Neo4jVectorSearchService:
         min_score: float | None = None,
         *,
         viewer_uid: UserUID | None = None,
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[IndexHit]]:
         """
         Vector search enhanced with semantic relationship boosting.
 
@@ -589,7 +571,10 @@ class Neo4jVectorSearchService:
                 (``find_similar_by_vector``) — required for an owner-only label
 
         Returns:
-            Result containing list of {node, score} dicts sorted by enhanced relevance
+            Result containing the hits sorted by enhanced relevance: ``score`` the
+            boosted score, ``vector_score`` the similarity before it and
+            ``semantic_boost`` the boost (a plain read when boosting is off or no
+            context is given)
 
         Example:
             >>> # Search for Python content in context of current learning
@@ -600,8 +585,8 @@ class Neo4jVectorSearchService:
             ...     limit=10,
             ... )
             >>> if result.is_ok:
-            ...     for item in result.value:
-            ...         print(f"{item['node']['title']}: {item['score']:.3f}")
+            ...     for hit in result.value:
+            ...         print(f"{hit.entity.title}: {hit.score:.3f}")
 
         Performance:
             - Reads ``2 * limit`` vector candidates, then one
@@ -634,18 +619,16 @@ class Neo4jVectorSearchService:
         if vector_results.is_error:
             return vector_results
 
-        results = vector_results.value
-
-        if not results:
+        if not vector_results.value:
             return Result.ok([])
 
         # Step 2: For each result, calculate semantic boost
-        for result in results:
-            uid = result["node"]["uid"]
-            vector_score = result["score"]
+        results: list[IndexHit] = []
+        for hit in vector_results.value:
+            vector_score = hit.score
 
             # Query semantic relationships to context UIDs
-            semantic_boost = await self._calculate_semantic_boost(uid, context_uids)
+            semantic_boost = await self._calculate_semantic_boost(hit.entity.uid, context_uids)
 
             # Step 3: Combine vector similarity + semantic boost
             # final_score = vector_score * (1 - w) + semantic_boost * w
@@ -654,12 +637,17 @@ class Neo4jVectorSearchService:
 
             enhanced_score = (vector_score * vector_weight) + (semantic_boost * semantic_weight)
 
-            result["score"] = enhanced_score
-            result["vector_score"] = vector_score  # Preserve original for debugging
-            result["semantic_boost"] = semantic_boost
+            results.append(
+                dataclasses.replace(
+                    hit,
+                    score=enhanced_score,
+                    vector_score=vector_score,  # Preserve original for debugging
+                    semantic_boost=semantic_boost,
+                )
+            )
 
         # Step 4: Re-rank by enhanced score
-        results.sort(key=itemgetter("score"), reverse=True)
+        results.sort(key=_hit_score, reverse=True)
 
         # Step 5: Limit to requested count
         final_results = results[:limit]
@@ -736,7 +724,7 @@ class Neo4jVectorSearchService:
         prefer_unmastered: bool = True,
         limit: int | None = None,
         min_score: float | None = None,
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[IndexHit]]:
         """
         Vector search with learning state boosting for personalized results.
 
@@ -764,7 +752,9 @@ class Neo4jVectorSearchService:
             min_score: Minimum similarity score before boosting (uses entity-specific if None)
 
         Returns:
-            Result containing list of {node, score} dicts sorted by learning-aware relevance
+            Result containing the hits sorted by learning-aware relevance: ``score`` the
+            boosted score, ``vector_score`` the similarity before it, ``learning_state``
+            and ``learning_boost`` what boosted it (a plain read for another label)
 
         Example:
             >>> # Search for Python content, prioritizing unlearned material
@@ -776,9 +766,8 @@ class Neo4jVectorSearchService:
             ...     limit=10,
             ... )
             >>> if result.is_ok:
-            ...     for item in result.value:
-            ...         state = item.get("learning_state", "none")
-            ...         print(f"{item['node']['title']}: {item['score']:.3f} ({state})")
+            ...     for hit in result.value:
+            ...         print(f"{hit.entity.title}: {hit.score:.3f} ({hit.learning_state})")
 
         Performance:
             - Reads ``2 * limit`` vector candidates, then one
@@ -809,13 +798,11 @@ class Neo4jVectorSearchService:
         if vector_results.is_error:
             return vector_results
 
-        results = vector_results.value
-
-        if not results:
+        if not vector_results.value:
             return Result.ok([])
 
         # Step 2: Batch fetch learning states for all result KUs
-        ku_uids = [r["node"]["uid"] for r in results]
+        ku_uids: list[str] = [hit.entity.uid for hit in vector_results.value]
         learning_states_result = await self._get_learning_states_batch(user_uid, ku_uids)
 
         if learning_states_result.is_error:
@@ -828,12 +815,12 @@ class Neo4jVectorSearchService:
             learning_states = learning_states_result.value
 
         # Step 3: Apply learning state boost to each result
-        for result in results:
-            uid = result["node"]["uid"]
-            vector_score = result["score"]
+        results: list[IndexHit] = []
+        for hit in vector_results.value:
+            vector_score = hit.score
 
             # Get learning state for this KU
-            state = learning_states.get(uid, "none")
+            state = learning_states.get(hit.entity.uid, "none")
 
             # Get boost multiplier from config
             boost_multiplier = self.config.get_learning_state_boost(state)
@@ -846,21 +833,26 @@ class Neo4jVectorSearchService:
             # Example: 0.8 score with +15% boost = 0.8 * 1.15 = 0.92
             boosted_score = vector_score * (1.0 + boost_multiplier)
 
-            result["score"] = boosted_score
-            result["vector_score"] = vector_score  # Preserve original
-            result["learning_state"] = state
-            result["learning_boost"] = boost_multiplier
+            results.append(
+                dataclasses.replace(
+                    hit,
+                    score=boosted_score,
+                    vector_score=vector_score,  # Preserve original
+                    learning_state=state,
+                    learning_boost=boost_multiplier,
+                )
+            )
 
         # Step 4: Re-rank by boosted score
-        results.sort(key=itemgetter("score"), reverse=True)
+        results.sort(key=_hit_score, reverse=True)
 
         # Step 5: Limit to requested count
         final_results = results[:limit]
 
         # Log summary
         state_counts: dict[str, int] = {}
-        for r in final_results:
-            state = r.get("learning_state", "none")
+        for hit in final_results:
+            state = hit.learning_state or "none"
             state_counts[state] = state_counts.get(state, 0) + 1
 
         self.logger.info(
@@ -914,7 +906,7 @@ class Neo4jVectorSearchService:
 
         return Result.ok(states)
 
-    async def find_related_concepts(self, label: str, uid: str) -> Result[list[dict[str, Any]]]:
+    async def find_related_concepts(self, label: str, uid: str) -> Result[list[IndexHit]]:
         """
         Read-time "Related concepts" lens for the Ku/PathStep detail pages.
 
@@ -929,7 +921,7 @@ class Neo4jVectorSearchService:
             uid: UID of the source node
 
         Returns:
-            Result containing list of {node, score} dicts sorted by similarity
+            Result containing the hits sorted by similarity
         """
         return await self.find_similar_to_node(
             label=label,
@@ -947,7 +939,7 @@ class Neo4jVectorSearchService:
         exclude_self: bool = True,
         *,
         viewer_uid: UserUID | None = None,
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[IndexHit]]:
         """
         Find nodes similar to a specific node.
 
@@ -967,7 +959,7 @@ class Neo4jVectorSearchService:
             viewer_uid: The reading user — required for an owner-only label
 
         Returns:
-            Result containing list of {node, score} dicts sorted by similarity
+            Result containing the hits sorted by similarity, the source left out
         """
         admitted = self._admit(label, viewer_uid)
         if admitted.is_error:
@@ -1016,7 +1008,7 @@ class Neo4jVectorSearchService:
         similar = similar_result.value
 
         if exclude_self:
-            similar = [s for s in similar if s["node"].get("uid") != uid][:limit]
+            similar = [hit for hit in similar if hit.entity.uid != uid][:limit]
 
         return Result.ok(similar)
 
@@ -1032,7 +1024,7 @@ class Neo4jVectorSearchService:
         min_score: float | None = None,
         *,
         viewer_uid: UserUID | None = None,
-    ) -> Result[dict[str, list[dict[str, Any]]]]:
+    ) -> Result[dict[str, list[IndexHit]]]:
         """
         Find similar nodes across multiple domains/labels.
 
@@ -1048,12 +1040,12 @@ class Neo4jVectorSearchService:
             viewer_uid: The reading user — required for an owner-only label
 
         Returns:
-            Result containing dict mapping label -> list of {node, score} dicts
+            Result containing dict mapping label -> its hits
         """
         if limit_per_label is None:
             limit_per_label = self.config.default_limit
 
-        results = {}
+        results: dict[str, list[IndexHit]] = {}
 
         for label in labels:
             label_min_score = (
@@ -1086,7 +1078,7 @@ class Neo4jVectorSearchService:
         min_score: float | None = None,
         *,
         viewer_uid: UserUID | None = None,
-    ) -> tuple[Result[list[dict[str, Any]]], SearchMetrics | None]:
+    ) -> tuple[Result[list[IndexHit]], SearchMetrics | None]:
         """
         Find similar nodes by text with metrics tracking.
 
@@ -1108,7 +1100,7 @@ class Neo4jVectorSearchService:
             query=text,
             search_type="vector",
             label=label,
-            scores=[float(hit["score"]) for hit in result.value],
+            scores=[hit.score for hit in result.value],
             latency_ms=latency_ms,
             min_score_threshold=min_score,
         )
@@ -1156,7 +1148,7 @@ class Neo4jVectorSearchService:
             query=query_text,
             search_type="hybrid",
             label=label,
-            scores=[hit["score"] for hit in result.value],
+            scores=[hit.score for hit in result.value],
             latency_ms=latency_ms,
             vector_weight=vector_weight or self.config.vector_weight,
             min_score_threshold=min_rrf_score,
@@ -1206,3 +1198,8 @@ class Neo4jVectorSearchService:
             vector_weight=vector_weight,
             min_score_threshold=min_score_threshold,
         )
+
+
+def _hit_score(hit: IndexHit) -> float:
+    """A hit's score, for sorting."""
+    return hit.score

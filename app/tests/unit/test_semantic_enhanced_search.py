@@ -17,11 +17,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from core.config.unified_config import VectorSearchConfig
+from core.models.task.task import Task
 from core.services.neo4j_vector_search_service import (
     LEARNING_STATE_LABELS,
     Neo4jVectorSearchService,
 )
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.search_rows import index_hit
 
 
 class TestSemanticEnhancedSearch:
@@ -64,8 +66,8 @@ class TestSemanticEnhancedSearch:
 
         # Mock initial vector search results
         initial_results = [
-            {"node": {"uid": "ku.python-advanced", "title": "Advanced Python"}, "score": 0.8},
-            {"node": {"uid": "ku.python-intro", "title": "Python Intro"}, "score": 0.75},
+            index_hit("ku.python-advanced", 0.8, "Advanced Python"),
+            index_hit("ku.python-intro", 0.75, "Python Intro"),
         ]
 
         # Mock the find_similar_by_text call
@@ -97,11 +99,11 @@ class TestSemanticEnhancedSearch:
             assert len(results) == 2
 
             # Check that results have semantic boost metadata
-            assert "semantic_boost" in results[0]
-            assert "vector_score" in results[0]
+            assert results[0].semantic_boost is not None
+            assert results[0].vector_score is not None
 
             # Original vector score should be preserved
-            assert results[0]["vector_score"] == 0.8
+            assert results[0].vector_score == 0.8
 
     @pytest.mark.asyncio
     async def test_semantic_boost_calculation(self, vector_search_service, mock_backend):
@@ -139,7 +141,7 @@ class TestSemanticEnhancedSearch:
         """Test that empty context_uids falls back to standard search."""
 
         # Mock standard vector search
-        standard_results = [{"node": {"uid": "ku.test", "title": "Test"}, "score": 0.8}]
+        standard_results = [index_hit("ku.test", 0.8, "Test")]
 
         with patch.object(
             vector_search_service, "find_similar_by_text", return_value=Result.ok(standard_results)
@@ -165,7 +167,7 @@ class TestSemanticEnhancedSearch:
             backend=mock_backend, embeddings_service=mock_embeddings_service, config=config
         )
 
-        standard_results = [{"node": {"uid": "ku.test", "title": "Test"}, "score": 0.8}]
+        standard_results = [index_hit("ku.test", 0.8, "Test")]
 
         with patch.object(
             service, "find_similar_by_text", return_value=Result.ok(standard_results)
@@ -245,7 +247,7 @@ class TestLearningAwareSearch:
 
         # Mock initial vector search
         initial_results = [
-            {"node": {"uid": "ku.python-basics", "title": "Python Basics"}, "score": 0.8},
+            index_hit("ku.python-basics", 0.8, "Python Basics"),
         ]
 
         with patch.object(
@@ -277,15 +279,15 @@ class TestLearningAwareSearch:
 
             # Score should be reduced (mastered penalty: -20%)
             # 0.8 * (1 - 0.2) = 0.8 * 0.8 = 0.64
-            assert results[0]["score"] < results[0]["vector_score"]
-            assert results[0]["learning_state"] == "mastered"
+            assert results[0].score < results[0].vector_score
+            assert results[0].learning_state == "mastered"
 
     @pytest.mark.asyncio
     async def test_learning_aware_boost_not_started(self, vector_search_service, mock_backend):
         """Test that unlearned content gets boost."""
 
         initial_results = [
-            {"node": {"uid": "ku.advanced-python", "title": "Advanced Python"}, "score": 0.7},
+            index_hit("ku.advanced-python", 0.7, "Advanced Python"),
         ]
 
         with patch.object(
@@ -317,8 +319,8 @@ class TestLearningAwareSearch:
 
             # Score should be increased (not_started boost: +15%)
             # 0.7 * (1 + 0.15) = 0.7 * 1.15 = 0.805
-            assert results[0]["score"] > results[0]["vector_score"]
-            assert results[0]["learning_state"] == "none"
+            assert results[0].score > results[0].vector_score
+            assert results[0].learning_state == "none"
 
     @pytest.mark.asyncio
     async def test_learning_aware_prefer_unmastered_false(
@@ -327,7 +329,7 @@ class TestLearningAwareSearch:
         """Test inverted boosts when prefer_unmastered=False (review mode)."""
 
         initial_results = [
-            {"node": {"uid": "ku.test", "title": "Test"}, "score": 0.8},
+            index_hit("ku.test", 0.8, "Test"),
         ]
 
         with patch.object(
@@ -357,13 +359,15 @@ class TestLearningAwareSearch:
             results = result.value
 
             # Mastered penalty (-20%) should be inverted to boost (+20%)
-            assert results[0]["score"] > results[0]["vector_score"]
+            assert results[0].score > results[0].vector_score
 
     @pytest.mark.asyncio
     async def test_learning_aware_non_ku_label(self, vector_search_service):
         """Test that non-Entity labels fall back to standard search."""
 
-        standard_results = [{"node": {"uid": "task.test", "title": "Test Task"}, "score": 0.8}]
+        standard_results = [
+            index_hit("task.test", 0.8, "Test Task", model=Task, user_uid="user_test")
+        ]
 
         with patch.object(
             vector_search_service, "find_similar_by_text", return_value=Result.ok(standard_results)
@@ -384,7 +388,7 @@ class TestLearningAwareSearch:
         """Test graceful handling of learning state query errors."""
 
         initial_results = [
-            {"node": {"uid": "ku.test", "title": "Test"}, "score": 0.8},
+            index_hit("ku.test", 0.8, "Test"),
         ]
 
         with patch.object(
@@ -403,8 +407,8 @@ class TestLearningAwareSearch:
             assert result.is_ok
             # With error, defaults to "none" state which gets NOT_STARTED boost (+15%)
             # 0.8 * 1.15 = 0.92
-            assert result.value[0]["learning_state"] == "none"
-            assert result.value[0]["score"] > result.value[0]["vector_score"]
+            assert result.value[0].learning_state == "none"
+            assert result.value[0].score > result.value[0].vector_score
 
     # The boost is for the labels a learner's state edges reach; any other label is
     # searched plainly — ``Entity`` among them, whose index holds every user's rows.
@@ -414,7 +418,7 @@ class TestLearningAwareSearch:
     async def test_a_learning_state_label_is_boosted(
         self, vector_search_service, mock_backend, label
     ):
-        initial_results = [{"node": {"uid": "ku.test", "title": "Test"}, "score": 0.8}]
+        initial_results = [index_hit("ku.test", 0.8, "Test")]
         with patch.object(
             vector_search_service, "find_similar_by_text", return_value=Result.ok(initial_results)
         ) as find_similar:
@@ -423,7 +427,7 @@ class TestLearningAwareSearch:
             )
 
         assert result.is_ok
-        assert result.value[0]["learning_state"] == "none"
+        assert result.value[0].learning_state == "none"
         mock_backend.get_learning_states_batch.assert_awaited_once()
         assert find_similar.call_args.kwargs["label"] == label
 
@@ -432,7 +436,9 @@ class TestLearningAwareSearch:
     async def test_any_other_label_is_searched_without_the_boost(
         self, vector_search_service, mock_backend, label
     ):
-        initial_results = [{"node": {"uid": "task_x", "title": "Someone's task"}, "score": 0.8}]
+        initial_results = [
+            index_hit("task_x", 0.8, "Someone's task", model=Task, user_uid="user_other")
+        ]
         with patch.object(
             vector_search_service, "find_similar_by_text", return_value=Result.ok(initial_results)
         ):
@@ -441,7 +447,7 @@ class TestLearningAwareSearch:
             )
 
         assert result.is_ok
-        assert "learning_state" not in result.value[0]
+        assert result.value[0].learning_state is None
         mock_backend.get_learning_states_batch.assert_not_awaited()
 
     def test_the_labels_are_the_ku_and_the_path_step(self):

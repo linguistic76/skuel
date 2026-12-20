@@ -20,25 +20,27 @@ from core.models.enums.neo_labels import NeoLabel
 from core.models.pathways.learning_path import LearningPath
 from core.models.pathways.path_step import PathStep
 from core.models.type_hints import EntityUID
+from core.ports.query_types import IndexHit
 from core.services.lp.lp_ai_service import LpAIService
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from core.services.ps.ps_ai_service import PsAIService
 from core.utils.embedding_text_builder import build_embedding_text
 from core.utils.result_simplified import ErrorCategory, Errors, Result
 from tests.fixtures.llm_doubles import embeddings_double, scripted_llm
+from tests.helpers.search_rows import index_hit
 
 VECTOR_SEARCH_NAMES = [
     name for name in dir(Neo4jVectorSearchService) if not name.startswith("_")
 ] + ["config"]
 
 
-def _hit(uid: str, score: float) -> dict[str, object]:
-    return {"node": {"uid": uid, "title": uid}, "score": score}
+def _hit(uid: str, score: float, model: type[PathStep | LearningPath] = PathStep) -> IndexHit:
+    return index_hit(uid, score, model=model)
 
 
 def _vector_search(
-    by_vector: Result[list[dict[str, object]]] | None = None,
-    by_text: Result[list[dict[str, object]]] | None = None,
+    by_vector: Result[list[IndexHit]] | None = None,
+    by_text: Result[list[IndexHit]] | None = None,
 ) -> MagicMock:
     double = MagicMock(spec=VECTOR_SEARCH_NAMES)
     double.config = VectorSearchConfig()
@@ -129,7 +131,7 @@ async def test_find_similar_steps_index_failure_propagates() -> None:
 @pytest.mark.asyncio
 async def test_find_similar_paths_ranks_the_learning_path_index() -> None:
     path = LearningPath(uid="lp.x.src", title="Source", embedding=(0.0, 1.0))
-    vector_search = _vector_search(by_vector=Result.ok([_hit("lp.x.a", 0.77)]))
+    vector_search = _vector_search(by_vector=Result.ok([_hit("lp.x.a", 0.77, LearningPath)]))
     backend = Mock()
     backend.get = AsyncMock(return_value=Result.ok(path))
     backend.list = AsyncMock(side_effect=AssertionError("the listing pool must not be read"))

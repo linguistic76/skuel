@@ -380,22 +380,6 @@ def get_project_and_title(task: Any) -> tuple[str, str]:
     return (task.project or "zzz", task.title)
 
 
-def get_dict_score(item: dict[str, Any]) -> float:
-    """
-    Get _score from dictionary, defaulting to 0.
-
-    Used for sorting search results by score.
-    Example: results.sort(key=get_dict_score, reverse=True)
-
-    Args:
-        item: Dictionary with optional '_score' key
-
-    Returns:
-        The _score value or 0 if not present
-    """
-    return item.get("_score", 0)
-
-
 # =============================================================================
 # UI SORTING FUNCTIONS
 # =============================================================================

@@ -6,7 +6,7 @@ turn-ins. A turn-in against a revision reaches it by
 ``FULFILLS_REVISED_EXERCISE`` (its ``FULFILLS_EXERCISE`` anchors on the root
 exercise), and one filed after the original was deleted reaches it by
 ``FULFILLS_EXERCISE`` alone; the enrichment pattern is a union of the two, so
-both kinds land in ``_graph_context["submissions"]``.
+both kinds land in the hit's ``submissions`` neighbours.
 """
 
 import pytest
@@ -77,8 +77,9 @@ async def test_faceted_search_collects_turn_ins_by_either_edge(
     result = await revised_service.graph_aware_faceted_search(request, _TEACHER_UID)
 
     assert result.is_ok, result.error
-    hits = {hit["uid"]: hit for hit in result.value}
+    hits = {hit.uid: hit for hit in result.value}
     assert set(hits) == {_REVISION_UID}
-    submissions = hits[_REVISION_UID]["_graph_context"]["submissions"]
-    assert {item["submissions_uid"] for item in submissions} == {_ANSWER_UID, _ORPHAN_ANSWER_UID}
-    assert hits[_REVISION_UID]["_graph_context"]["submissions_count"] == 2
+    submissions = hits[_REVISION_UID].graph_context["submissions"]
+    # One turn-in by each edge: the answer by FULFILLS_REVISED_EXERCISE, the orphan by
+    # FULFILLS_EXERCISE — each named by its title, the one thing a neighbour holds.
+    assert sorted(item.title or "" for item in submissions) == ["Answer", "Orphan answer"]

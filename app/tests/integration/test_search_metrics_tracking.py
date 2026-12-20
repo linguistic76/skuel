@@ -15,6 +15,7 @@ import pytest
 from core.config.unified_config import VectorSearchConfig
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.search_rows import index_hit
 
 
 @pytest.fixture
@@ -57,8 +58,8 @@ async def test_find_similar_by_text_with_metrics(vector_search_service, mock_bac
     """Test vector search with metrics tracking."""
     mock_backend.query_vector_index.return_value = Result.ok(
         [
-            {"node": {"uid": "ku.python", "title": "Python Basics"}, "score": 0.9},
-            {"node": {"uid": "ku.django", "title": "Django Framework"}, "score": 0.8},
+            index_hit("ku.python", 0.9, "Python Basics"),
+            index_hit("ku.django", 0.8, "Django Framework"),
         ]
     )
 
@@ -106,14 +107,14 @@ async def test_hybrid_search_with_metrics(vector_search_service, mock_backend):
     """Test hybrid search with metrics tracking."""
     mock_backend.query_vector_index.return_value = Result.ok(
         [
-            {"node": {"uid": "ku.python", "title": "Python"}, "score": 0.9},
-            {"node": {"uid": "ku.javascript", "title": "JavaScript"}, "score": 0.8},
+            index_hit("ku.python", 0.9, "Python"),
+            index_hit("ku.javascript", 0.8, "JavaScript"),
         ]
     )
     mock_backend.query_fulltext_index.return_value = Result.ok(
         [
-            {"node": {"uid": "ku.python", "title": "Python"}, "score": 5.0},
-            {"node": {"uid": "ku.django", "title": "Django"}, "score": 3.0},
+            index_hit("ku.python", 5.0, "Python"),
+            index_hit("ku.django", 3.0, "Django"),
         ]
     )
 
@@ -178,9 +179,9 @@ async def test_metrics_similarity_statistics(vector_search_service, mock_backend
     """Test metrics correctly calculate similarity statistics."""
     mock_backend.query_vector_index.return_value = Result.ok(
         [
-            {"node": {"uid": "ku.a", "title": "A"}, "score": 1.0},
-            {"node": {"uid": "ku.b", "title": "B"}, "score": 0.8},
-            {"node": {"uid": "ku.c", "title": "C"}, "score": 0.6},
+            index_hit("ku.a", 1.0, "A"),
+            index_hit("ku.b", 0.8, "B"),
+            index_hit("ku.c", 0.6, "C"),
         ]
     )
 
@@ -205,7 +206,7 @@ async def test_metrics_latency_measurement(vector_search_service, mock_backend):
 
     async def slow_query(*args, **kwargs):
         await asyncio.sleep(0.05)  # 50ms delay
-        return Result.ok([{"node": {"uid": "ku.test", "title": "Test"}, "score": 0.9}])
+        return Result.ok([index_hit("ku.test", 0.9, "Test")])
 
     mock_backend.query_vector_index.side_effect = slow_query
 

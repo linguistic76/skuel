@@ -98,7 +98,7 @@ if TYPE_CHECKING:
     from datetime import date
 
     from core.models.search_request import SearchRequest
-    from core.ports.query_types import RelationshipRow, TraversalNodeRow
+    from core.ports.query_types import RelationshipRow, SearchHit, TraversalNodeRow
 
 # Type variables for generics
 T = TypeVar("T")  # Domain model type (invariant - used in both input and output positions)
@@ -401,7 +401,7 @@ class SearchOperations(Protocol[T]):
         self,
         request: SearchRequest,
         user_uid: UserUID | None,
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[SearchHit]]:
         """
         Graph-aware faceted search - THE unified method for all domains.
 
@@ -410,7 +410,7 @@ class SearchOperations(Protocol[T]):
             user_uid: User identifier for ownership and graph patterns
 
         Returns:
-            Result[list[dict]]: Results with _graph_context enrichment
+            Result[list[SearchHit]]: Each entity's model with its neighbours
         """
         ...
 

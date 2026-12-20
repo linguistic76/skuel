@@ -74,8 +74,8 @@ class DomainConfig:
         search_fields: Fields for text search (default: ["title", "description"])
         search_order_by: Default sort field (default: "created_at")
         category_field: Field for category filtering (default: "category")
-        graph_enrichment_patterns: The one-hop neighbours each faceted-search result
-            carries as ``_graph_context`` — ``(relationship, target_label, context_name[,
+        graph_enrichment_patterns: The one-hop neighbours each faceted-search record
+            carries as its ``neighbours`` — ``(relationship, target_label, context_name[,
             direction])``. Set by the services whose results carry them (Exercise,
             RevisedExercise); the factories set none.
         user_ownership_relationship: Relationship type for ownership (None for shared)
@@ -245,36 +245,6 @@ class DomainConfig:
         The same name ``BaseService.config_lookup_label`` answers for a configured service.
         """
         return self.config_lookup_label or self.model_class.__name__
-
-    def get_entity_type_value(self) -> str:
-        """
-        Resolve THE EntityType value this domain configures, from model_class.
-
-        THE canonical vocabulary for search-result ``_domain`` stamping: every
-        SearchRouter producer path stamps ``EntityType.value`` so consumers see
-        one spelling — not the lowered-label / Services-attr / domain-name
-        variants that #536 had to normalize at the render boundary.
-
-        Derived from ``model_class`` via ENTITY_TYPE_CLASS_MAP (the canonical
-        EntityType→class map) — never string-munged from a label, and never
-        conflated with ``config_lookup_label`` — that lookup label has two jobs
-        already; do not add a third.
-
-        Returns:
-            The EntityType value (e.g., "task", "path_step", "ku").
-
-        Raises:
-            ValueError: If ``model_class`` has no EntityType in the map.
-        """
-        from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
-
-        for entity_type, model_cls in ENTITY_TYPE_CLASS_MAP.items():
-            if model_cls is self.model_class:
-                return entity_type.value
-        raise ValueError(
-            f"DomainConfig model_class {self.model_class.__name__!r} has no "
-            f"EntityType in ENTITY_TYPE_CLASS_MAP — cannot stamp search _domain."
-        )
 
 
 # ============================================================================
