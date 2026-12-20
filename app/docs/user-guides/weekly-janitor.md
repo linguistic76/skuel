@@ -1,6 +1,6 @@
 ---
 title: The Weekly Janitor
-updated: 2026-09-20
+updated: 2026-12-20
 status: current
 category: user-guides
 tags: [janitor, health-checks, rot, github-actions, weekly, documentation]
@@ -91,8 +91,8 @@ queue held ~280 entries — and the issue had five comments nobody had opened.
   `./dev health-links`.
 - **`modules`**: a zero-importer module is either dead (delete it, One Path Forward) or
   staged work (register it in the bloat detector's PLANNED tier). `./dev health-modules`.
-- **`names`**: fix the example, or add a `RENAMED`/`DELETED` entry in `stale_names.py` when the
-  old identifier is named on purpose. HEALTH_CHECKS.md § Maintaining `stale_names.py`.
+- **`names`**: fix the example, or add an `ALLOWED_OCCURRENCES` entry in `stale_names.py` when
+  the old identifier is named on purpose. HEALTH_CHECKS.md § Maintaining `stale_names.py`.
 - **`headings`**, **`updated`**, **`xref`**: mechanical — the output names the line.
 - **`secrets`**: the scan's false-positive floor moved; HEALTH_CHECKS.md § 8 says how to
   re-pin it.

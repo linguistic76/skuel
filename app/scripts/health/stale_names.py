@@ -16,11 +16,12 @@ coordinate rules it fixed.
 Two exemption tiers — each audited so an exemption that hides nothing is itself a
 finding (SKUEL026 discipline):
 
-  * ``ALLOWED_OCCURRENCES`` — a counted set of hits for one identifier at one line in
-    one otherwise-scanned doc. The surgical tier: an ADR before/after table, a
-    searchable import string, a frozen snippet inside a maintained migration guide.
-    Anchored on line AND count, so a new stale mention (new line, or extra hit on the
-    same line) is still reported.
+  * ``ALLOWED_OCCURRENCES`` — a counted set of hits for one identifier on one line of
+    one otherwise-scanned doc, keyed by the line's text. The surgical tier: an ADR
+    before/after table, a searchable import string, a frozen snippet inside a maintained
+    migration guide. Anchored on the line's text AND a count, so a new stale mention (on
+    another line, or an extra hit on the allowed one) is still reported, and a line
+    inserted or deleted elsewhere in the doc changes nothing.
   * ``SKIP_FILES`` — one whole file, the scanner's own documentation. Stays narrow.
 
 There is deliberately no directory-scope exclusion: no subtree here is uniformly frozen
@@ -697,29 +698,33 @@ SKIP_FILES = {
 class Allow(NamedTuple):
     """One audited intentional-mention grant: a rationale and how many hits it covers.
 
-    ``hits`` is how many raw hits the anchored (line, identifier) legitimately has —
-    almost always 1, but >1 when a single physical line names the identifier more than
-    once (e.g. two inline-code spans). The scanner suppresses only ``hits`` of them at the
-    anchor and reports any surplus, and the audit pins ``hits`` to the real number — so a
-    newly-added same-line occurrence is both reported by the scanner AND fails the audit,
-    instead of riding along under the grant (Codex, PR #988). Not named ``count``: that
-    field would shadow the inherited ``tuple.count`` method.
+    ``hits`` is how many raw hits the identifier legitimately has on the lines of the doc
+    that read as the entry's line text — almost always 1, but more when one line names the
+    identifier twice (two inline-code spans) or when the doc holds identical lines (a
+    repeated snippet). The scanner suppresses only ``hits`` of them and reports any
+    surplus, and the audit pins ``hits`` to the real number — so a newly added mention on
+    such a line, or a further identical line, is both reported by the scanner AND fails
+    the audit, instead of riding along under the grant. Not named ``count``: that field
+    would shadow the inherited ``tuple.count`` method.
     """
 
     why: str
     hits: int = 1
 
 
-# ── Occurrence-level allowlist (audited, line-anchored, count-pinned) ─────────
-# {relative_path: {(line_number, old_identifier): Allow(why, hits=1)}} — exempts a
-# fixed number of hits at ONE line in one maintained doc. Every other line, every other
-# identifier, and any hit beyond ``hits`` on the same line stays scanned. This is the
-# surgical alternative to SKIP_FILES: it does not blind the whole file, and — because it
-# anchors on the LINE and pins the COUNT — a genuinely-stale mention of an already-allowed
-# identifier is still reported whether it lands on a different line or as an extra hit on
-# the same line (Codex, PR #988: a bare (file, identifier) key would suppress both
-# silently and the audit would stay green). ``line_number`` is the 1-based file line as
-# this scanner reports it (run with --verbose to read it off).
+# ── Occurrence-level allowlist (audited, anchored by line text, count-pinned) ──
+# {relative_path: {line_text: {old_identifier: Allow(why, hits=1)}}} — exempts a fixed
+# number of hits of one identifier on ONE line of one maintained doc. ``line_text`` is
+# the doc's line as written, stripped of indentation and trailing space (``_line_texts``)
+# — not its number, so a line inserted or deleted elsewhere in the doc moves nothing,
+# while an edit to the allowed line itself orphans the entry. Every other line, every
+# other identifier, and any hit beyond ``hits`` stays scanned: a genuinely stale mention
+# of an already-allowed identifier is still reported whether it lands on another line or
+# as an extra hit on the allowed one (a bare (file, identifier) key would suppress both
+# silently and the audit would stay green). Identical lines share one entry, and
+# ``hits`` counts the identifier over all of them, so a further identical line is
+# reported. ``--verbose`` prints, for each line text with a reported hit, the whole entry
+# for that text, to paste in place of its present one (``_allow_entry``).
 #
 # Use it for a doc that is otherwise current but MUST name a retired identifier at a
 # specific place — an ADR's before/after table, TROUBLESHOOTING's verbatim
@@ -727,10 +732,10 @@ class Allow(NamedTuple):
 # frozen before/after snippet inside a still-maintained migration guide.
 #
 # Every entry is audited (tests/unit/scripts/test_stale_names_allowed_occurrences.py):
-# the file must be a live scan target, each (line, identifier) must raw-match at that
-# exact line EXACTLY ``hits`` times (a moved line, wrong count, or dead entry is a
-# finding, SKUEL026-style — and forces the anchor to be re-verified), and each must
-# carry a rationale.
+# the file must be a live scan target, each (line text, identifier) must raw-match on the
+# doc's lines with that text EXACTLY ``hits`` times (an edited line, a wrong count, or a
+# dead entry is a finding, SKUEL026-style — and forces the entry to be re-verified), and
+# each must carry a rationale.
 #
 # Per-file rationales (shared by every entry in that file — the reason a given doc names
 # retired identifiers is uniform within it: a changelog, a before/after table, a frozen
@@ -825,1242 +830,2528 @@ _dto_vocab_findings = "the closed SKUEL030 findings record (2026-07) names the t
 _dto_hub_residual = "a struck residual names the DTO conversion its defect lived in -- a record; the DTO tier left the code with ADR-092"
 _dto_utc_arc = "the UTC Instants arc's ruling-time survey and finished-PR sections name the parse helpers and DTOs as they stood; the DTO tier retirement deleted them (ADR-092)"
 
-ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
+ALLOWED_OCCURRENCES: dict[str, dict[str, dict[str, Allow]]] = {
     "docs/TROUBLESHOOTING.md": {
-        (137, "daisy_components"): Allow(_trouble, hits=2),
-        (139, "daisy_components"): Allow(_trouble),
-        (144, "daisy_components"): Allow(_trouble),
-        (144, "from ui.daisy_components import"): Allow(_trouble),
+        "**Symptom**: `ImportError: cannot import name 'X' from 'ui.daisy_components'` or `ModuleNotFoundError: No module named 'ui.daisy_components'`": {
+            "daisy_components": Allow(_trouble, hits=2)
+        },
+        "**Cause**: the former `daisy_components.py` UI module was decomposed into 8 focused modules (March 2026). Standard HTML/FastHTML primitives (`H1`, `Div`, `Span`, etc.) were never part of SKUEL's wrappers.": {
+            "daisy_components": Allow(_trouble)
+        },
+        "from ui.daisy_components import Button, ButtonT, Card, Progress": {
+            "daisy_components": Allow(_trouble),
+            "from ui.daisy_components import": Allow(_trouble),
+        },
     },
     "docs/architecture/ASKESIS_ARCHITECTURE.md": {
-        (463, "activity_rich"): Allow(_askesis_arch),
-        (464, "ActivityDataReader"): Allow(_askesis_arch),
-        (465, "ActivityReviewService"): Allow(_askesis_arch),
+        "| **March 2026** | `entities_rich` unification: `active_task_rich`, `active_goal_rich`, etc. → single `entities_rich` dict; `activity_rich` removed |": {
+            "activity_rich": Allow(_askesis_arch)
+        },
+        "| **March 2026** | `ActivityDataReader` absorbed into `UserContext.build_rich()` — no longer a separate service |": {
+            "ActivityDataReader": Allow(_askesis_arch)
+        },
+        "| **March 2026** | `ActivityReviewService` split into `ActivityReportService` + `ReviewQueueService` |": {
+            "ActivityReviewService": Allow(_askesis_arch)
+        },
     },
     "docs/architecture/ENTITY_TYPE_ARCHITECTURE.md": {
-        (394, "ProcessorType"): Allow(_entity_arch),
-        (403, "ProcessorType"): Allow(_entity_arch),
+        "`ProcessorType` was a single enum doing two jobs: classifying how a submission was processed AND labeling who generated a report. ADR-054 splits those into two purpose-built enums.": {
+            "ProcessorType": Allow(_entity_arch)
+        },
+        "`ProcessorType` has been removed from the codebase. Legacy aliases ensure old serialized data continues to read: the ingestion alias map redirects legacy string values onto the new enums.": {
+            "ProcessorType": Allow(_entity_arch)
+        },
     },
     "docs/decisions/ADR-023-curriculum-baseservice-migration.md": {
-        (85, "supports_user_progress"): Allow(_adr023_progress),
-        (103, "supports_user_progress"): Allow(_adr023_progress),
-        (106, "supports_user_progress"): Allow(_adr023_progress),
-        (283, "supports_user_progress"): Allow(_adr023_progress),
-        (273, "PathStepDTO"): Allow(_dto_adr_record),
-        (273, "dto_class"): Allow(_dto_adr_record),
+        "_supports_user_progress: bool = False": {
+            "supports_user_progress": Allow(_adr023_progress)
+        },
+        "_supports_user_progress = True": {
+            "supports_user_progress": Allow(_adr023_progress, hits=2)
+        },
+        "_supports_user_progress: bool = True  # Enable mastery tracking": {
+            "supports_user_progress": Allow(_adr023_progress)
+        },
+        "_dto_class = PathStepDTO": {
+            "PathStepDTO": Allow(_dto_adr_record),
+            "dto_class": Allow(_dto_adr_record),
+        },
     },
     "docs/decisions/ADR-028-ku-moc-unified-relationship-migration.md": {
-        (65, "KuGraphService"): Allow(_adr028_phases),
-        (69, "KuGraphService"): Allow(_adr028_phases),
-        (140, "KuType"): Allow(_adr028),
+        "**Decision:** Keep `KuGraphService` and `KuSemanticService` as specialized services.": {
+            "KuGraphService": Allow(_adr028_phases)
+        },
+        "- `KuGraphService`: Prerequisite chains, learning recommendations, hub scores, readiness calculations": {
+            "KuGraphService": Allow(_adr028_phases)
+        },
+        "decision wired. Deleted with `KuType.MOC`: MOC is emergent identity (any Entity with": {
+            "KuType": Allow(_adr028)
+        },
     },
     "docs/decisions/ADR-035-tier-selection-guidelines.md": {
-        (444, "ExpenseCreateRequest"): Allow(_adr035),
-        (451, "ExpenseDTO"): Allow(_adr035),
-        (405, "TaskDTO"): Allow(_dto_adr035),
+        "class ExpenseCreateRequest(CreateRequestBase):": {"ExpenseCreateRequest": Allow(_adr035)},
+        "class ExpenseDTO:": {"ExpenseDTO": Allow(_adr035)},
+        "class TaskDTO:": {"TaskDTO": Allow(_dto_adr035)},
     },
-    # The three ADRs below carry "amended by ADR-088" notes above these lines;
-    # anchors follow the file's current line numbers, re-derived from the
-    # scanner's report whenever a note is added above them.
     "docs/decisions/ADR-040-teacher-exercise-workflow.md": {
-        # The ADR-091 supersession note sits above every anchor here.
-        (33, "ProcessorType"): Allow(_adr040),
-        (35, "Visibility.TEAM"): Allow(_adr088_2a),
-        (36, "SubmissionsSharingService"): Allow(_adr040),
-        (63, "ProcessorType"): Allow(_adr040),
-        (68, "ProcessorType"): Allow(_adr040),
+        "- `ProcessorType.HUMAN` — exists, no implementation": {"ProcessorType": Allow(_adr040)},
+        "- `Visibility.TEAM` — exists, unused": {"Visibility.TEAM": Allow(_adr088_2a)},
+        "- `SubmissionsSharingService` — sharing infrastructure works, but only for post-completion manual sharing": {
+            "SubmissionsSharingService": Allow(_adr040)
+        },
+        "- ~~`processor_type: ProcessorType` — LLM, HUMAN, or HYBRID~~ — **never implemented; withdrawn 2026-07-28**": {
+            "ProcessorType": Allow(_adr040)
+        },
+        "> `ProcessorType` enum it named no longer exists (ADR-054 split it into": {
+            "ProcessorType": Allow(_adr040)
+        },
     },
     "docs/decisions/ADR-041-unified-ku-model.md": {
-        (22, "KuStatus"): Allow(_adr041),
-        (22, "KuType"): Allow(_adr041),
-        (39, "KuStatus"): Allow(_adr041),
-        (40, "KuStatus"): Allow(_adr041),
-        (42, "KuStatus"): Allow(_adr041),
-        (43, "KuStatus"): Allow(_adr041),
-        (44, "KuStatus"): Allow(_adr041),
-        (54, "KuStatus"): Allow(_adr041),
-        (54, "KuType"): Allow(_adr041),
-        (55, "KuStatus"): Allow(_adr041),
-        (82, "KuStatus"): Allow(_adr041),
-        (82, "KuType"): Allow(_adr041),
-        (22, "KuDTO"): Allow(_dto_adr041),
-        (96, "EntityDTO"): Allow(_dto_adr041),
-        (97, "EntityDTO"): Allow(_dto_adr041),
-        (97, "GoalDTO"): Allow(_dto_adr041),
-        (97, "HabitDTO"): Allow(_dto_adr041),
-        (97, "TaskDTO"): Allow(_dto_adr041),
-        (97, "UserOwnedDTO"): Allow(_dto_adr041),
-        (98, "CurriculumDTO"): Allow(_dto_adr041),
-        (98, "EntityDTO"): Allow(_dto_adr041),
-        (98, "ExerciseDTO"): Allow(_dto_adr041),
-        (98, "LearningPathDTO"): Allow(_dto_adr041),
-        (98, "PathStepDTO"): Allow(_dto_adr041),
-        (99, "EntityDTO"): Allow(_dto_adr041),
-        (99, "ResourceDTO"): Allow(_dto_adr041),
-        (139, "KuDTO"): Allow(_dto_adr041),
-        (140, "EntityDTO"): Allow(_dto_adr041),
-        (140, "UserOwnedDTO"): Allow(_dto_adr041),
+        "**Everything is a Ku.** All entity type types are stored as unified `Ku` nodes in Neo4j, discriminated by `KuType`. One model (`Ku`), one DTO (`KuDTO`), one status enum (`KuStatus`).": {
+            "KuStatus": Allow(_adr041),
+            "KuType": Allow(_adr041),
+            "KuDTO": Allow(_dto_adr041),
+        },
+        "- `ActivityStatus` (11 values) → `KuStatus` (14 values)": {"KuStatus": Allow(_adr041)},
+        "- `GoalStatus` (7 values) → `KuStatus` (14 values)": {"KuStatus": Allow(_adr041)},
+        '- `ActivityStatus.IN_PROGRESS` ("in_progress") → `KuStatus.ACTIVE` ("active")': {
+            "KuStatus": Allow(_adr041)
+        },
+        '- `GoalStatus.ACHIEVED` ("achieved") → `KuStatus.COMPLETED` ("completed")': {
+            "KuStatus": Allow(_adr041)
+        },
+        '- `GoalStatus.PLANNED` ("planned") → `KuStatus.DRAFT` ("draft")': {
+            "KuStatus": Allow(_adr041)
+        },
+        "- **Type safety**: `KuType` discriminator + `KuStatus` with type-aware validation (`valid_statuses()`, `can_transition_to()`)": {
+            "KuStatus": Allow(_adr041),
+            "KuType": Allow(_adr041),
+        },
+        '- **No silent bugs**: Status values are consistent — `KuStatus.ACTIVE` is always `"active"`, not sometimes `"in_progress"`': {
+            "KuStatus": Allow(_adr041)
+        },
+        "- 2 enum renames: `KuType` → `EntityType`, `KuStatus` → `EntityStatus` (still in `ku_enums.py`)": {
+            "KuStatus": Allow(_adr041),
+            "KuType": Allow(_adr041),
+        },
+        "EntityDTO (~18 fields)": {"EntityDTO": Allow(_dto_adr041)},
+        "├── UserOwnedDTO(EntityDTO) +3 → TaskDTO, GoalDTO, HabitDTO, etc.": {
+            "EntityDTO": Allow(_dto_adr041),
+            "GoalDTO": Allow(_dto_adr041),
+            "HabitDTO": Allow(_dto_adr041),
+            "TaskDTO": Allow(_dto_adr041),
+            "UserOwnedDTO": Allow(_dto_adr041),
+        },
+        "├── CurriculumDTO(EntityDTO) → PathStepDTO, LearningPathDTO, ExerciseDTO": {
+            "CurriculumDTO": Allow(_dto_adr041),
+            "EntityDTO": Allow(_dto_adr041),
+            "ExerciseDTO": Allow(_dto_adr041),
+            "LearningPathDTO": Allow(_dto_adr041),
+            "PathStepDTO": Allow(_dto_adr041),
+        },
+        "└── ResourceDTO(EntityDTO)": {
+            "EntityDTO": Allow(_dto_adr041),
+            "ResourceDTO": Allow(_dto_adr041),
+        },
+        "now holds exactly `ku.py` and `__init__.py`. The DTOs this table named, `KuDTO`, the per-domain": {
+            "KuDTO": Allow(_dto_adr041)
+        },
+        "DTOs and their `EntityDTO` / `UserOwnedDTO` bases, went with the DTO tier": {
+            "EntityDTO": Allow(_dto_adr041),
+            "UserOwnedDTO": Allow(_dto_adr041),
+        },
     },
     "docs/decisions/ADR-042-privacy-as-first-class-citizen.md": {
-        # The §3, §7 and §8 "amended by ADR-088" notes sit above these lines.
-        (185, "SubmissionsSharingService"): Allow(_adr042),
-        (192, "check_access"): Allow(_adr088_2b),
-        (275, "SubmissionsSharingService"): Allow(_adr042),
-        (298, "submissions_sharing_service"): Allow(_adr042),
+        "`SHARES_WITH` and `SHARED_WITH_GROUP` management is extracted from `SubmissionsSharingService` into a `UnifiedSharingService` that any domain can call. Sharing is not owned by the submissions domain.": {
+            "SubmissionsSharingService": Allow(_adr042)
+        },
+        "check_access(entity_uid, viewer_uid) → bool": {"check_access": Allow(_adr088_2b)},
+        "- ℹ️ `SubmissionsSharingService` is absorbed into `UnifiedSharingService` — sharing logic centralised": {
+            "SubmissionsSharingService": Allow(_adr042)
+        },
+        "- Existing: `core/services/submissions/submissions_sharing_service.py` → absorbed into UnifiedSharingService <!-- historical -->": {
+            "submissions_sharing_service": Allow(_adr042)
+        },
         # §8's sketch lists the access-list member the decision added; the ADR-088 PR 6b
         # note below it records its deletion (Your wall replaces it).
-        (193, "get_shared_with("): Allow(_adr088_6b),
+        "get_shared_with(entity_uid) → list[SharedWith]": {"get_shared_with(": Allow(_adr088_6b)},
     },
     "docs/decisions/ADR-043-intelligence-tier-toggle.md": {
-        (46, "JournalOutputService"): Allow(_adr043),
+        "4. **OpenAI** (`compose_services`): `OpenAIService`, `ExerciseReportService`, `JournalOutputService` — skipped in CORE": {
+            "JournalOutputService": Allow(_adr043)
+        },
     },
     "docs/decisions/ADR-051-user-interaction-contract.md": {
-        (128, "_get_learning_context"): Allow(_adr051),
-        (122, "InteractionDTO"): Allow(_dto_adr051),
-        (122, "UserOwnedDTO"): Allow(_dto_adr051),
+        "- `submissions_api.py` / `submissions_ui.py` — `user_service` wired in; `_get_learning_context(explicit_ps_uid=...)` helper prefers explicit `from_ps` param over UserContext heuristic": {
+            "_get_learning_context": Allow(_adr051)
+        },
+        "- `core/models/interaction/interaction_dto.py` — `InteractionDTO(UserOwnedDTO)` <!-- historical -->": {
+            "InteractionDTO": Allow(_dto_adr051),
+            "UserOwnedDTO": Allow(_dto_adr051),
+        },
     },
     "docs/decisions/ADR-054-user-entry-unified-submissions.md": {
-        # Re-anchored -2 (PR #1045): the execution note above lost 2 net lines when
-        # its citation of two vanished plans/ files was removed.
-        (110, "EntityType.EXERCISE_SUBMISSION"): Allow(_adr054),
-        (110, "EntityType.JE_INPUT"): Allow(_adr054),
-        (111, "EntityType.JE_OUTPUT"): Allow(_adr054),
-        (150, "ProcessorType"): Allow(_adr054),
-        (155, "ProcessorType"): Allow(_adr054),
-        (158, "ProcessorType"): Allow(_adr054),
-        (160, "ProcessorType"): Allow(_adr054),
-        # 306/362/413/491/505 → +4 (2026-09-02): the audience table gained its
-        # vault-notes-default-private amendment note; → +1 more the same day when
-        # the note grew to name extract_activities. Anchors re-derived from the
-        # scanner's report, never by adding the diff's line delta.
-        # The §3 and §5 "amended by ADR-088" notes (PR 6a) sit above these lines,
-        # and the YAML table's PR 8 note (+8, re-derived from the scanner's report).
-        (303, "share_with_groups"): Allow(_adr088_6a),
-        (304, "auto_share_to_exercise_groups"): Allow(_adr088_6a),
-        (304, "share_with_users"): Allow(_adr088_6a),
-        # The §6 "amended by ADR-088" note and the ADR-091 supersession note sit
-        # above these lines.
-        (337, "check_access"): Allow(_adr088_2b),
-        (390, "ProcessorType"): Allow(_adr054),
-        (446, "ProcessorType"): Allow(_adr054),
-        (497, "ProcessorType"): Allow(_adr054),
-        (575, "EntityType.EXERCISE_SUBMISSION"): Allow(_adr054),
-        (589, "ProcessorType"): Allow(_adr054),
+        "`EntityType.EXERCISE_SUBMISSION`, `EntityType.JE_INPUT`, and": {
+            "EntityType.EXERCISE_SUBMISSION": Allow(_adr054),
+            "EntityType.JE_INPUT": Allow(_adr054),
+        },
+        "`EntityType.JE_OUTPUT` are deleted — the enum shrinks by 2 net (3 removed,": {
+            "EntityType.JE_OUTPUT": Allow(_adr054)
+        },
+        "The existing `ProcessorType` enum (`LLM`/`HUMAN`/`HYBRID`/`AUTOMATIC`) was": {
+            "ProcessorType": Allow(_adr054)
+        },
+        "Replaces `ProcessorType` for user-entry dispatch.": {"ProcessorType": Allow(_adr054)},
+        "Absorbs the remaining meaning of `ProcessorType`.": {"ProcessorType": Allow(_adr054)},
+        "`ProcessorType` is deleted. All callers migrate to `Pipeline` or": {
+            "ProcessorType": Allow(_adr054)
+        },
+        "rejects the create request if it carries `share_with_groups`,": {
+            "share_with_groups": Allow(_adr088_6a)
+        },
+        "`share_with_users`, `auto_share_to_exercise_groups=True`, or any": {
+            "auto_share_to_exercise_groups": Allow(_adr088_6a),
+            "share_with_users": Allow(_adr088_6a),
+        },
+        "`verify_teacher_authority()` collapses into `sharing_service.check_access()`.": {
+            "check_access": Allow(_adr088_2b)
+        },
+        "- **`ProcessorType` is split into two semantically-correct enums.**": {
+            "ProcessorType": Allow(_adr054)
+        },
+        "- New enums: `Pipeline` and `ReportSource` added; `ProcessorType` stays": {
+            "ProcessorType": Allow(_adr054)
+        },
+        "- Delete `ProcessorType` enum (all callers now use `Pipeline` or": {
+            "ProcessorType": Allow(_adr054)
+        },
+        "- **One type, as decided.** `EntityType.EXERCISE_SUBMISSION` / `JE_INPUT` /": {
+            "EntityType.EXERCISE_SUBMISSION": Allow(_adr054)
+        },
+        "`ProcessorType` is gone. `ReportSource` carries four values incl. `HYBRID`.": {
+            "ProcessorType": Allow(_adr054)
+        },
     },
     "docs/Reviews/SYNC_UNIFICATION_REVIEW.md": {
-        (89, "ingest_bundle"): Allow(_review_sync),
-        (90, "ingest_bundle"): Allow(_review_sync),
+        "### A3. `ingest_bundle` route skips the acting-user hint": {
+            "ingest_bundle": Allow(_review_sync)
+        },
+        "- **Where:** `adapters/inbound/ingestion_api.py:461` — `unified_ingestion.ingest_bundle(path)`": {
+            "ingest_bundle": Allow(_review_sync)
+        },
     },
     "docs/decisions/ADR-014-unified-ingestion.md": {
-        (284, "ingest_bundle"): Allow(_adr014),
-        (284, "BundleStats"): Allow(_adr014),
+        "| 2026-09-22 | Claude Code | Interface, consequences, endpoint table and example restated for one ingestion system: `ingest_bundle` / `BundleStats` and the `/api/ingest/*` doors are gone; the reconciler's routes are the HTTP surface (ADR-070 Decision 9, amended 2026-09-22) | 2.3 |": {
+            "ingest_bundle": Allow(_adr014),
+            "BundleStats": Allow(_adr014),
+        },
     },
     "docs/decisions/ADR-038-content-sharing-model.md": {
-        # The Service Layer amendment names the two methods that no longer exist
-        # (the §3 and §4 ADR-088 notes sit above every anchor in this file).
-        (117, "get_shared_with_me_via_groups"): Allow(_sharing_door),
-        (117, "verify_shareable"): Allow(_sharing_door),
+        # The Service Layer amendment names the two methods that no longer exist.
+        "> *Amended 2026-09-21: `get_shared_with_me_via_groups()` and `verify_shareable()` deleted —": {
+            "get_shared_with_me_via_groups": Allow(_sharing_door),
+            "verify_shareable": Allow(_sharing_door),
+        },
         # The Service Layer list, the API Layer's "no successor" line and the Phase 4
-        # record name the retired check; the Service Layer's ADR-088 note sits above the last two.
-        (108, "check_access"): Allow(_adr088_2b),
-        (156, "check_access"): Allow(_adr088_2b),
-        # 242 / 193: +5 below the API Layer's ADR-088 PR 8 note (re-derived from the
-        # scanner's report).
-        (242, "check_access"): Allow(_adr088_2b),
+        # record name the retired check.
+        "- `check_access()` - Verify user can view entity (direct + group membership)": {
+            "check_access": Allow(_adr088_2b)
+        },
+        "`set_visibility(PUBLIC)` and `check_access` honour PUBLIC, but nothing lists public entities.": {
+            "check_access": Allow(_adr088_2b)
+        },
+        "- `check_access()` extended to traverse group membership": {
+            "check_access": Allow(_adr088_2b)
+        },
         # The Data Model Changes record lists the method the decision added; the
         # Service Layer's ADR-088 PR 2a note (above it) records its deletion.
-        (193, "can_view"): Allow(_adr088_2a),
+        "- Added method: `can_view(user_uid, owner_uid, shared_uids) -> bool`": {
+            "can_view": Allow(_adr088_2a)
+        },
         # The Service Layer list names the access-list methods the decision added; the
         # API Layer's ADR-088 PR 6b note (below the list) records their deletion.
-        (109, "get_shared_with("): Allow(_adr088_6b),
-        (113, "get_groups_shared_with"): Allow(_adr088_6b),
-        (114, "get_user_entries_shared_with_group"): Allow(_adr088_6b),
+        "- `get_shared_with()` - List users with access": {"get_shared_with(": Allow(_adr088_6b)},
+        "- `get_groups_shared_with()` - List groups an entity is shared with": {
+            "get_groups_shared_with": Allow(_adr088_6b)
+        },
+        "- `get_user_entries_shared_with_group()` - A member's read of what is shared with one group (the": {
+            "get_user_entries_shared_with_group": Allow(_adr088_6b)
+        },
     },
     "docs/roadmap/request-models-no-door-reads.md": {
         # § How the list was read: the models read only through another unread one.
-        (35, "FacetSetRequest"): Allow(_unread_models),
-        (35, "SearchQueryRequest"): Allow(_unread_models),
-        (36, "UserPreferencesSchema"): Allow(_unread_models),
+        "- 3 named only by something else unread: `FacetSetRequest` by `SearchQueryRequest`,": {
+            "FacetSetRequest": Allow(_unread_models),
+            "SearchQueryRequest": Allow(_unread_models),
+        },
+        "`UserPreferencesSchema` by `UserView` and `UserUpdateSchema`, `InvoiceUpdateRequest` by": {
+            "UserPreferencesSchema": Allow(_unread_models)
+        },
         # § Retired: one row per model, the ones a doc taught.
-        (48, "PauseHabitRequest"): Allow(_unread_models),
-        (49, "ResumeHabitRequest"): Allow(_unread_models),
-        (51, "HabitCompletionRequest"): Allow(_unread_models),
-        (52, "HabitCompletionCreateRequest"): Allow(_unread_models),
-        (60, "SearchQueryRequest"): Allow(_unread_models),
-        (61, "FacetSetRequest"): Allow(_unread_models),
-        (61, "SearchQueryRequest"): Allow(_unread_models),
-        (70, "UserPreferencesSchema"): Allow(_unread_models),
+        "| `PauseHabitRequest` | `POST /api/habits/{uid}/status` with `paused` (`update_habit`, status-guarded). Its `reason` and `until_date` (auto-resume) had no reader |": {
+            "PauseHabitRequest": Allow(_unread_models)
+        },
+        "| `ResumeHabitRequest` | the same door with `active` |": {
+            "ResumeHabitRequest": Allow(_unread_models)
+        },
+        "| `HabitCompletionRequest` | `POST /api/habits/track` (`TrackHabitRequest`: date, a 1–5 value, notes) |": {
+            "HabitCompletionRequest": Allow(_unread_models)
+        },
+        "| `HabitCompletionCreateRequest` | the same door |": {
+            "HabitCompletionCreateRequest": Allow(_unread_models)
+        },
+        "| `SearchQueryRequest` | `POST /api/search/unified` (`SearchRequest`) |": {
+            "SearchQueryRequest": Allow(_unread_models)
+        },
+        "| `FacetSetRequest` | `SearchRequest`'s facet fields; read only by `SearchQueryRequest` |": {
+            "FacetSetRequest": Allow(_unread_models),
+            "SearchQueryRequest": Allow(_unread_models),
+        },
+        "| `UserPreferencesSchema` | `POST /settings/save` (`UserPreferencesFormRequest`). No door edits `preferred_subjects` or `energy_pattern`; read only by `UserView` and `UserUpdateSchema`'s `preferences` field, which went with it (`UserUpdateSchema` is now `DisplayNameUpdateRequest`, one field) |": {
+            "UserPreferencesSchema": Allow(_unread_models)
+        },
     },
     "docs/roadmap/sharing-http-door.md": {
         # The per-method table's two DELETED rows and their backend twins.
-        (52, "verify_shareable"): Allow(_sharing_door),
-        (52, "query_shareable_status"): Allow(_sharing_door),
-        (53, "get_shared_with_me_via_groups"): Allow(_sharing_door),
-        (53, "query_shared_with_me_via_groups"): Allow(_sharing_door),
+        "| `verify_shareable` | 0 (3 test sites) | **DELETED** | A pure rule (`_check_shareable`, a staticmethod of status + entity type) behind a DB round-trip for inputs every caller already holds. Every mutation applies the rule inside `_verify_owned_and_shareable`; none of the six historical endpoints exposed a standalone check. Its backend twin `query_shareable_status` went with it. |": {
+            "verify_shareable": Allow(_sharing_door),
+            "query_shareable_status": Allow(_sharing_door),
+        },
+        "| `get_shared_with_me_via_groups` | 0 (0 test sites) | **DELETED** | A third group listing. Its shape would not have served the group half of `/profile/shared`: no sharer attribution, ordered by `entity.created_at` rather than the edge, owner excluded by property rather than the `:OWNS` edge. That half arrived in PR 6b as `query_shared_with_me` itself — one statement over both reach patterns, gated by the audience fragment, with a via-list — and the groups hub reads it narrowed by `via`; the per-group reader get_user_entries_shared_with_group (backend twin query_user_entries_shared_with_group) was deleted with that. Backend twin `query_shared_with_me_via_groups` went with it. |": {
+            "get_shared_with_me_via_groups": Allow(_sharing_door),
+            "query_shared_with_me_via_groups": Allow(_sharing_door),
+        },
     },
     "docs/decisions/ADR-060-userctx-single-source-of-truth.md": {
-        (68, "get_actionable_for_user"): Allow(_adr060),
-        (71, "get_goal_aligned_for_user"): Allow(_adr060),
+        "signatures (`UnifiedRelationshipService.get_actionable_for_user`,": {
+            "get_actionable_for_user": Allow(_adr060)
+        },
+        "`_identify_blocking_reasons`, `get_goal_aligned_for_user`,": {
+            "get_goal_aligned_for_user": Allow(_adr060)
+        },
     },
     "docs/decisions/ADR-066-typed-update-intents.md": {
-        (168, "update_from"): Allow(_adr066, hits=2),
+        "fed it (`update_from`, `update_from_dict`) is deleted; an update is a `*UpdateIntent` or a": {
+            "update_from": Allow(_adr066, hits=2)
+        },
     },
     "docs/decisions/ADR-070-bidirectional-vault-bridge.md": {
-        # Decision 9's two amendment paragraphs (L310, L312) and their changelog rows
-        # (L550, L551) — the decision names what it retired. The ADR-091 supersession
-        # notes sit above them.
-        (310, "/api/ingest/vault"): Allow(_adr070),
-        (310, "/api/ingest/domain"): Allow(_adr070),
-        (310, "ingest_vault"): Allow(_adr070),
-        (310, "dry_run=True"): Allow(_adr070),
-        (310, "DryRunPreview"): Allow(_adr070),
-        (310, "check_existing_entities"): Allow(_adr070),
-        (310, "ingest_user_activities"): Allow(_adr070),
-        (310, "/api/ingest/file"): Allow(_adr070),
-        (310, "/api/ingest/bundle"): Allow(_adr070),
-        (312, "/api/ingest/bundle"): Allow(_adr070),
-        (312, "/api/ingest/file"): Allow(_adr070),
-        (312, "ingest_bundle"): Allow(_adr070, hits=2),
-        (312, "BundleStats"): Allow(_adr070),
-        (312, "find_entity_file"): Allow(_adr070),
-        (312, "_validate_ingestion_path"): Allow(_adr070),
-        (312, "_resolve_allowed_ingestion_roots"): Allow(_adr070),
-        (312, "SKUEL_INGESTION_ALLOWED_PATHS"): Allow(_adr070),
-        (312, "ingest_nous"): Allow(_adr070),
-        (312, "generate_kus_from_moc"): Allow(_adr070),
-        (312, "hierarchy_parser"): Allow(_adr070),
-        (550, "/api/ingest/vault"): Allow(_adr070),
-        (550, "/api/ingest/domain"): Allow(_adr070),
-        (550, "ingest_vault"): Allow(_adr070),
-        (551, "/api/ingest/file"): Allow(_adr070),
-        (551, "/api/ingest/bundle"): Allow(_adr070),
-        (551, "ingest_bundle"): Allow(_adr070),
-        (551, "BundleStats"): Allow(_adr070),
-        (551, "find_entity_file"): Allow(_adr070),
-        (551, "_validate_ingestion_path"): Allow(_adr070),
-        (551, "SKUEL_INGESTION_ALLOWED_PATHS"): Allow(_adr070),
-        (551, "ingest_nous"): Allow(_adr070),
-        (551, "generate_kus_from_moc"): Allow(_adr070),
-        (551, "hierarchy_parser"): Allow(_adr070),
+        # Decision 9's two amendment paragraphs and their changelog rows — the decision
+        # names what it retired.
+        "**Amendment (2026-09-21, Mike's ruling — Ruling 1 made true in code).** Two more raw directory doors outlived the 2026-07-01 deletion: `POST /api/ingest/vault` (`vault_path` + `subdirs`) and `POST /api/ingest/domain/{domain_name}` (`source_path` + glob `pattern`, the domain name a label, not a filter). Both called `ingest_directory` directly over a caller-chosen sub-directory — the partial ingest that leaves deletions unreconciled, authored edges unretracted and 🆔 lines unretired — and neither had a consumer (the domain door's only poster, a list-page trigger, was never mounted and was deleted 2026-02-26; nothing ever posted to the vault door). Both are deleted, with `UnifiedIngestionService.ingest_vault`, the `ingest_directory(dry_run=True)` preview mode (`DryRunPreview`, `check_existing_entities`) that only the domain door reached, and the two result fragments only it rendered — and with `scripts/ingest_user_activities.py`, a 2026-03 one-off (hard-coded user, a `data/user_vaults/` input that no longer exists, raw `ingest_directory` twice plus a hand-written `OWNS` merge the bulk upsert has written itself since ADR-086). **The reconciler is now the one directory-ingest path and `VaultReconciler.preview` the one dry run**, and there is no scoped re-ingest below a vault (see the 2026-09-22 amendment). `POST /api/ingest/file` (single file) and `POST /api/ingest/bundle` (manifest-listed files) remain — neither is a directory ingest. <!-- historical -->": {
+            "/api/ingest/vault": Allow(_adr070),
+            "/api/ingest/domain": Allow(_adr070),
+            "ingest_vault": Allow(_adr070),
+            "dry_run=True": Allow(_adr070),
+            "DryRunPreview": Allow(_adr070),
+            "check_existing_entities": Allow(_adr070),
+            "ingest_user_activities": Allow(_adr070),
+            "/api/ingest/file": Allow(_adr070),
+            "/api/ingest/bundle": Allow(_adr070),
+        },
+        "**Amendment (2026-09-22, Mike's ruling — one ingestion system).** The two doors the first amendment left standing are deleted, with everything only they reached. `POST /api/ingest/bundle` → `UnifiedIngestionService.ingest_bundle` → `batch.ingest_bundle` (`manifest.yaml` → `import_order` → `find_entity_file` → per-file `ingest_file`, reported as `BundleStats`): nothing ever posted to it, no `manifest.yaml` exists in either vault or the repo (the five SEL bundles left the tree with `yaml_templates/` in 2026-03), and its one capability — caller-ordered phases — is what the two-phase directory ingest makes unnecessary (every node lands before any edge; same-sync forward references resolve on one pass). `POST /api/ingest/file` and the dashboard's \"Ingest File\" card: the card had posted without the CSRF header since the door was CSRF-protected on 2026-04-19, so every click 403'd for five months and nobody noticed — and a one-file re-sync is what smart mode already is (an edited file is the only one the walk re-processes; `--force` re-processes the rest). With them go `_validate_ingestion_path` / `_resolve_allowed_ingestion_roots` / `_reject_symlink_file` and the `SKUEL_INGESTION_ALLOWED_PATHS` knob — a path allowlist for HTTP doors that no longer exist (the reconciler resolves roots from vault descriptors, never from a request body) — and `scripts/ingest_nous.py` + `scripts/generate_kus_from_moc.py` + `core/utils/hierarchy_parser.py`, an initial-commit pair that generated a `ku:`-spelled file per MOC heading (the colon spelling is retired; the input MOC and output folder no longer exist; `moc: true` frontmatter is the ORGANIZES authoring surface). `ingest_file` the *method* stays: it is the per-file pipeline the walk runs and the vault UserEntry door. **Ruling 2's entry points are the three doors as built** — the two sync buttons and the script; the reconciler has no single-path variant. **A changed file is re-ingested by the next sync, the whole vault by `--force`; there is no single-path variant and none is scheduled** (Mike, 2026-09-22 — a forced re-ingest of one *unchanged* file is not a want, and smart mode already re-processes every file whose content changed). `ingestion_api.py` keeps one route, the chunk-regeneration admin tool. <!-- historical -->": {
+            "/api/ingest/bundle": Allow(_adr070),
+            "/api/ingest/file": Allow(_adr070),
+            "ingest_bundle": Allow(_adr070, hits=2),
+            "BundleStats": Allow(_adr070),
+            "find_entity_file": Allow(_adr070),
+            "_validate_ingestion_path": Allow(_adr070),
+            "_resolve_allowed_ingestion_roots": Allow(_adr070),
+            "SKUEL_INGESTION_ALLOWED_PATHS": Allow(_adr070),
+            "ingest_nous": Allow(_adr070),
+            "generate_kus_from_moc": Allow(_adr070),
+            "hierarchy_parser": Allow(_adr070),
+        },
+        "| 2026-09-21 | Mike + Claude Code | **Decision 9 AMENDED** — Ruling 1 made true in code: `POST /api/ingest/vault` and `POST /api/ingest/domain/{domain_name}` (raw `ingest_directory` over a caller-chosen sub-directory, no consumer) deleted with `ingest_vault`, the `dry_run` preview mode of `ingest_directory` and its two fragments; the reconciler is the one directory door, `VaultReconciler.preview` the one dry run. | 1.1 |": {
+            "/api/ingest/vault": Allow(_adr070),
+            "/api/ingest/domain": Allow(_adr070),
+            "ingest_vault": Allow(_adr070),
+        },
+        "| 2026-09-22 | Mike + Claude Code | **Decision 9 AMENDED again — one ingestion system.** `POST /api/ingest/file` (+ the dashboard card that had 403'd since 2026-04-19) and `POST /api/ingest/bundle` (+ `ingest_bundle`, `BundleStats`, `find_entity_file`; no manifest ever existed) deleted with the HTTP path allowlist (`_validate_ingestion_path`, `SKUEL_INGESTION_ALLOWED_PATHS`) and the nous generator pair (`ingest_nous.py`, `generate_kus_from_moc.py`, `hierarchy_parser.py`). Ruling 2's entry points restated as the three doors built; Resolved Design Question 1 restated as built (one trigger). | 1.2 |": {
+            "/api/ingest/file": Allow(_adr070),
+            "/api/ingest/bundle": Allow(_adr070),
+            "ingest_bundle": Allow(_adr070),
+            "BundleStats": Allow(_adr070),
+            "find_entity_file": Allow(_adr070),
+            "_validate_ingestion_path": Allow(_adr070),
+            "SKUEL_INGESTION_ALLOWED_PATHS": Allow(_adr070),
+            "ingest_nous": Allow(_adr070),
+            "generate_kus_from_moc": Allow(_adr070),
+            "hierarchy_parser": Allow(_adr070),
+        },
     },
     "docs/decisions/ADR-073-journals-zero-persistence-vault-memory.md": {
-        (129, "Pipeline.JOURNAL"): Allow(_adr073),
+        "`Pipeline.JOURNAL` is deleted. It had been authored-never-assigned since #479 re-stamped the": {
+            "Pipeline.JOURNAL": Allow(_adr073)
+        },
     },
     "docs/intelligence/ASKESIS_INTELLIGENCE.md": {
-        (361, "ActivityReviewService"): Allow(_askesis_intel),
+        "The former `ActivityReviewService` was split into two focused services:": {
+            "ActivityReviewService": Allow(_askesis_intel)
+        },
     },
     "docs/intelligence/MOC_INTELLIGENCE.md": {
-        (17, "KuOrganizationService"): Allow(_moc_intel),
-        (17, "MOCService"): Allow(_moc_intel),
-        (17, "MocNavigationService"): Allow(_moc_intel),
+        "**There is no `MOCService`, `MocNavigationService`, or `KuOrganizationService`.** MOC is not a service layer — it is emergent identity: any `Entity` with outgoing `ORGANIZES` edges *is* a MOC. The MOC operations are distributed across the ORGANIZES edge and existing services:": {
+            "KuOrganizationService": Allow(_moc_intel),
+            "MOCService": Allow(_moc_intel),
+            "MocNavigationService": Allow(_moc_intel),
+        },
     },
     "docs/migrations/ACTIVITY_UI_CODE_QUALITY_IMPROVEMENTS_2026-01-24.md": {
-        (283, "KuStatus"): Allow(_m_actui),
-        (284, "KuStatus"): Allow(_m_actui),
-        (288, "KuStatus"): Allow(_m_actui),
+        "Mock(status=KuStatus.COMPLETED),": {"KuStatus": Allow(_m_actui)},
+        "Mock(status=KuStatus.ACTIVE),": {"KuStatus": Allow(_m_actui)},
+        "assert filtered[0].status == KuStatus.ACTIVE": {"KuStatus": Allow(_m_actui)},
     },
     "docs/migrations/DOMAINCONFIG_MIGRATION_COMPLETE.md": {
-        (31, "KuStatus"): Allow(_m_domcfg),
-        (44, "KuStatus"): Allow(_m_domcfg),
-        (156, "KuStatus"): Allow(_m_domcfg),
-        (164, "KuStatus"): Allow(_m_domcfg),
-        (284, "KuStatus"): Allow(_m_domcfg),
-        (312, "KuStatus"): Allow(_m_domcfg),
-        (144, "supports_user_progress"): Allow(_m_domcfg_progress),
-        (294, "supports_user_progress"): Allow(_m_domcfg_progress),
-        (32, "TaskDTO"): Allow(_dto_migration),
-        (32, "dto_class"): Allow(_dto_migration),
-        (40, "TaskDTO"): Allow(_dto_migration),
-        (40, "dto_class"): Allow(_dto_migration),
-        (111, "dto_class"): Allow(_dto_migration),
-        (152, "TaskDTO"): Allow(_dto_migration),
-        (152, "dto_class"): Allow(_dto_migration),
-        (160, "GoalDTO"): Allow(_dto_migration),
-        (160, "dto_class"): Allow(_dto_migration),
-        (285, "TaskDTO"): Allow(_dto_migration),
-        (285, "dto_class"): Allow(_dto_migration),
-        (308, "TaskDTO"): Allow(_dto_migration),
-        (308, "dto_class"): Allow(_dto_migration),
+        "_completed_statuses: ClassVar[list[str]] = [KuStatus.COMPLETED.value]": {
+            "KuStatus": Allow(_m_domcfg)
+        },
+        "completed_statuses=(KuStatus.COMPLETED.value,),": {"KuStatus": Allow(_m_domcfg, hits=4)},
+        "_completed_statuses = [KuStatus.COMPLETED.value]": {"KuStatus": Allow(_m_domcfg)},
+        "if not self.supports_user_progress and self.mastery_threshold != 0.7:": {
+            "supports_user_progress": Allow(_m_domcfg_progress)
+        },
+        "_supports_user_progress = True": {"supports_user_progress": Allow(_m_domcfg_progress)},
+        "_dto_class = TaskDTO": {
+            "TaskDTO": Allow(_dto_migration, hits=2),
+            "dto_class": Allow(_dto_migration, hits=2),
+        },
+        "dto_class=TaskDTO,": {
+            "TaskDTO": Allow(_dto_migration, hits=3),
+            "dto_class": Allow(_dto_migration, hits=3),
+        },
+        "dto_class=LsDTO,": {"dto_class": Allow(_dto_migration)},
+        "dto_class=GoalDTO,": {
+            "GoalDTO": Allow(_dto_migration),
+            "dto_class": Allow(_dto_migration),
+        },
     },
     "docs/migrations/DOMAIN_BACKENDS_POSITION_2_COMPLETE_2026-03-01.md": {
-        (34, "submissions_sharing_service"): Allow(_m_backends),
-        (58, "submissions_sharing_service"): Allow(_m_backends),
-        (69, "check_access"): Allow(_adr088_2b),
-        (70, "verify_shareable"): Allow(_m_backends),
-        (147, "progress_feedback_generator"): Allow(_m_backends),
-        (148, "activity_review_service.py"): Allow(_m_backends),
-        (159, "submissions_sharing_service"): Allow(_m_backends),
-        (196, "ExpensePure"): Allow(_m_backends),
+        "- `submissions_sharing_service.py` — bypassed the backend entirely, wired to `QueryExecutor`": {
+            "submissions_sharing_service": Allow(_m_backends)
+        },
+        "8 SHARES_WITH relationship methods moved from `submissions_sharing_service.py`.": {
+            "submissions_sharing_service": Allow(_m_backends)
+        },
+        "| `check_access(entity_uid, user_uid)` | Owner OR shared access check |": {
+            "check_access": Allow(_adr088_2b)
+        },
+        "| `verify_shareable(entity_uid)` | Must be COMPLETED to share |": {
+            "verify_shareable": Allow(_m_backends)
+        },
+        "| `progress_feedback_generator.py` | Reads Tasks/Goals/Habits for cross-domain aggregation |": {
+            "progress_feedback_generator": Allow(_m_backends)
+        },
+        "| `activity_review_service.py` | Cross-domain snapshot queries |": {
+            "activity_review_service.py": Allow(_m_backends)
+        },
+        "| `core/services/submissions/submissions_sharing_service.py` | `executor: QueryExecutor` → `backend: SubmissionOperations` |": {
+            "submissions_sharing_service": Allow(_m_backends)
+        },
+        "- `SharingBackend`, `HabitCompletion`, `Transcription`, `PrincipleReflection`, `UserProgress`, `Askesis`, `ActivityReport`, `ExpensePure`, `InvoicePure`": {
+            "ExpensePure": Allow(_m_backends)
+        },
     },
     "docs/migrations/DOMAIN_ROUTE_CONFIG_MIGRATION_2026-02-03.md": {
-        (714, "create_drawer_layout"): Allow(_m_routecfg),
-        (767, "create_drawer_layout"): Allow(_m_routecfg),
-        (885, "create_drawer_layout"): Allow(_m_routecfg),
-        (907, "create_drawer_layout"): Allow(_m_routecfg),
+        "- Uses `create_drawer_layout()` from `ui/patterns/drawer_layout.py`": {
+            "create_drawer_layout": Allow(_m_routecfg, hits=2)
+        },
+        "return create_drawer_layout(": {"create_drawer_layout": Allow(_m_routecfg)},
+        "3. Uses reusable `create_drawer_layout()` component": {
+            "create_drawer_layout": Allow(_m_routecfg)
+        },
     },
     "docs/migrations/LATERAL_RELATIONSHIPS_COMPLETE_2026-01-31.md": {
-        (650, "get_blocking_tasks"): Allow(_m_lateral),
-        (692, "get_blocking_tasks"): Allow(_m_lateral),
-        (693, "get_blocking_tasks"): Allow(_m_lateral),
+        "blocking = await services.tasks_lateral.get_blocking_tasks(": {
+            "get_blocking_tasks": Allow(_m_lateral)
+        },
+        "async def get_blocking_tasks(task_uid, user_uid):": {
+            "get_blocking_tasks": Allow(_m_lateral)
+        },
+        "return await services.tasks_lateral.get_blocking_tasks(": {
+            "get_blocking_tasks": Allow(_m_lateral)
+        },
     },
     "docs/migrations/LIFEPATH_DOCUMENTATION_UPDATES_2026-02-03.md": {
-        (99, "sel_routes"): Allow(_m_lifepath),
-        (110, "sel_routes"): Allow(_m_lifepath),
+        "- `sel_routes.py` - Social-emotional learning (drawer layout, 562 lines)": {
+            "sel_routes": Allow(_m_lifepath, hits=2)
+        },
     },
     "docs/migrations/PROFILE_HUB_MODERNIZATION_2026-02-01.md": {
-        (17, "ProfileLayout"): Allow(_m_profile),
-        (59, "ProfileLayout"): Allow(_m_profile),
-        (122, "ProfileLayout"): Allow(_m_profile),
+        'Migrated Profile Hub from legacy `ProfileLayout` class to modern `BasePage` architecture with a custom `/nous`-style sidebar. Implemented SKUEL\'s "One Path Forward" philosophy by completely removing legacy code with zero deprecation period.': {
+            "ProfileLayout": Allow(_m_profile)
+        },
+        "ProfileLayout (Div only)": {"ProfileLayout": Allow(_m_profile)},
+        "layout = ProfileLayout(title, domains, ...)": {"ProfileLayout": Allow(_m_profile)},
     },
     "docs/migrations/SEL_ROUTES_MIGRATION_2026-02-03.md": {
-        (34, "sel_routes"): Allow(_m_selroutes),
-        (44, "sel_routes"): Allow(_m_selroutes),
-        (71, "sel_routes"): Allow(_m_selroutes),
-        (94, "sel_routes"): Allow(_m_selroutes),
-        (99, "sel_routes"): Allow(_m_selroutes),
-        (182, "create_drawer_layout"): Allow(_m_selroutes),
-        (382, "sel_routes"): Allow(_m_selroutes),
-        (385, "sel_routes"): Allow(_m_selroutes),
-        (395, "sel_routes"): Allow(_m_selroutes),
-        (401, "sel_routes"): Allow(_m_selroutes, hits=2),
+        "sel_routes.py (730 lines)": {"sel_routes": Allow(_m_selroutes)},
+        "sel_routes.py (35 lines)": {"sel_routes": Allow(_m_selroutes)},
+        "**File:** `/adapters/inbound/sel_routes.py`": {"sel_routes": Allow(_m_selroutes)},
+        "def create_sel_routes(app, rt, services, _sync_service=None):": {
+            "sel_routes": Allow(_m_selroutes)
+        },
+        '__all__ = ["create_sel_routes"]': {"sel_routes": Allow(_m_selroutes)},
+        "return create_drawer_layout(": {"create_drawer_layout": Allow(_m_selroutes)},
+        "3. `/adapters/inbound/sel_routes.py` (730 → 35 lines, -95.2%)": {
+            "sel_routes": Allow(_m_selroutes)
+        },
+        "4. `/adapters/inbound/sel_routes.py.backup` (730 lines, preserved original)": {
+            "sel_routes": Allow(_m_selroutes)
+        },
+        "git checkout HEAD -- adapters/inbound/sel_routes.py": {"sel_routes": Allow(_m_selroutes)},
+        "cp adapters/inbound/sel_routes.py.backup adapters/inbound/sel_routes.py": {
+            "sel_routes": Allow(_m_selroutes, hits=2)
+        },
     },
     "docs/migrations/SEL_UX_MODERNIZATION_2026-02-03.md": {
-        (159, "sel_routes"): Allow(_m_selux),
-        (218, "sel_routes"): Allow(_m_selux),
-        (381, "sel_routes"): Allow(_m_selux, hits=2),
-        (390, "sel_routes"): Allow(_m_selux),
+        "- `adapters/inbound/sel_routes.py` (~150 lines refactored)": {
+            "sel_routes": Allow(_m_selux)
+        },
+        "- `adapters/inbound/sel_routes.py` (+80 lines for API endpoints)": {
+            "sel_routes": Allow(_m_selux)
+        },
+        "$ uv run python -c \"from adapters.inbound.sel_routes import create_sel_routes; print('✓')\"": {
+            "sel_routes": Allow(_m_selux, hits=2)
+        },
+        "| `adapters/inbound/sel_routes.py` | ~350 | Refactor + Features | BasePage + HTMX + tracking |": {
+            "sel_routes": Allow(_m_selux)
+        },
     },
     "docs/migrations/UID_STANDARDIZATION_MIGRATION_2026-01-30.md": {
-        (39, "generate_knowledge_uid"): Allow(_m_kuuid),
-        (141, "DEFAULT_DEV_USER"): Allow(_m_devuser, hits=2),
-        (144, "DEFAULT_DEV_USER"): Allow(_m_devuser, hits=2),
-        (151, "DEFAULT_DEV_USER"): Allow(_m_devuser),
-        (154, "DEFAULT_DEV_USER"): Allow(_m_devuser),
-        (542, "TaskUID"): Allow(_m_uid_alias),
-        (124, "generate_knowledge_uid"): Allow(_m_kuuid),
-        (594, "generate_knowledge_uid"): Allow(_m_kuuid),
-        (596, "generate_knowledge_uid"): Allow(_m_kuuid),
+        "| KU | `ku.domain.topic` | `generate_knowledge_uid()` | ✅ Dot (hierarchical) |": {
+            "generate_knowledge_uid": Allow(_m_kuuid)
+        },
+        'DEFAULT_DEV_USER = os.getenv("SKUEL_DEFAULT_DEV_USER", "user.mike")': {
+            "DEFAULT_DEV_USER": Allow(_m_devuser, hits=2)
+        },
+        'DEFAULT_DEV_USER = os.getenv("SKUEL_DEFAULT_DEV_USER", "user_mike")': {
+            "DEFAULT_DEV_USER": Allow(_m_devuser, hits=2)
+        },
+        '# If SKUEL_DEFAULT_DEV_USER is not set, defaults to "user.mike" for backwards compatibility': {
+            "DEFAULT_DEV_USER": Allow(_m_devuser)
+        },
+        '# If SKUEL_DEFAULT_DEV_USER is not set, defaults to "user_mike" (underscore convention)': {
+            "DEFAULT_DEV_USER": Allow(_m_devuser)
+        },
+        "TaskUID = str  # Format: task_{random8}": {"TaskUID": Allow(_m_uid_alias)},
+        "specialized generators (generate_knowledge_uid, etc.)": {
+            "generate_knowledge_uid": Allow(_m_kuuid)
+        },
+        "def test_generate_knowledge_uid_uses_dot():": {"generate_knowledge_uid": Allow(_m_kuuid)},
+        'uid = UIDGenerator.generate_knowledge_uid("meditation", domain_uid="dom.yoga")': {
+            "generate_knowledge_uid": Allow(_m_kuuid)
+        },
     },
     "docs/migrations/UNIVERSAL_HIERARCHICAL_PATTERN_FINAL_2026-01-30.md": {
-        (262, "generate_knowledge_uid"): Allow(_m_kuuid),
+        "- Flattened `generate_knowledge_uid()`": {"generate_knowledge_uid": Allow(_m_kuuid)},
     },
     "docs/migrations/USER_UID_CANONICALIZATION_2026-05.md": {
-        (30, "normalize_user_uid"): Allow(_m_normuser),
-        (42, "Entity.user_uid"): Allow(_m_useruid),
+        "- `TypeConverter.normalize_user_uid()` — one-time normalizer used by the migration only.": {
+            "normalize_user_uid": Allow(_m_normuser)
+        },
+        "Rewrites every `:Entity.user_uid` not starting `user_` to canonical form": {
+            "Entity.user_uid": Allow(_m_useruid)
+        },
     },
     "docs/migrations/assignments-refactoring-2026-01-25.md": {
-        (62, "ProcessorType"): Allow(_m_assign),
+        '"ProcessorType",': {"ProcessorType": Allow(_m_assign)},
     },
     "docs/migrations/health-score-enum-improvement-2026-01-25.md": {
-        (135, "KuStatus"): Allow(_m_health),
-        (200, "KuStatus"): Allow(_m_health),
+        "- `KuStatus` (activity domains)": {"KuStatus": Allow(_m_health)},
+        "| `KuStatus` | `is_terminal()`, `is_active()`, `get_color()` |": {
+            "KuStatus": Allow(_m_health)
+        },
     },
     "docs/patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md": {
-        (184, "submissions_sharing_service"): Allow(_m2a),
+        "| `SubmissionsBackend` | `submissions_sharing_service.py` — 8 SHARES_WITH methods |": {
+            "submissions_sharing_service": Allow(_m2a)
+        },
     },
     # The arc's record, granted in bulk because naming the retired identifier IS the
-    # finding. Every anchor re-derived from the scanner's own report (scan_file over the
-    # file), never by adding a diff delta — the file is a closed record, so they hold.
+    # finding.
     "docs/roadmap/done/submission-sharing-arc.md": {
-        (437, "verify_teacher_has_group_access"): Allow(_review_gate_name),
-        (580, "ResponseBase"): Allow(_sharing_arc_bases),
-        (580, "ListResponseBase"): Allow(_sharing_arc_bases),
-        (581, "TaskResponse"): Allow(_sharing_arc_bases),
-        (519, "dto_helpers"): Allow(_dto_done_record),
-        (1659, "dto_helpers"): Allow(_dto_done_record),
+        'stay as they are: the membership gates" above named `verify_teacher_has_group_access`, which': {
+            "verify_teacher_has_group_access": Allow(_review_gate_name)
+        },
+        "- `UpdateRequestBase` / `ResponseBase` / `ListResponseBase` stay: the deleted entity-wide": {
+            "ResponseBase": Allow(_sharing_arc_bases),
+            "ListResponseBase": Allow(_sharing_arc_bases),
+        },
+        "classes were not their only inheritors (`TaskUpdateRequest`, `TaskResponse`, the template": {
+            "TaskResponse": Allow(_sharing_arc_bases)
+        },
+        "`shared`/`team` (`dto_helpers.py:110-129`), and until the restart the post-2b code still writes": {
+            "dto_helpers": Allow(_dto_done_record)
+        },
+        "- PR 2a: the new code raises on `shared` (`dto_helpers.py:110-129`), and the post-2b writers still": {
+            "dto_helpers": Allow(_dto_done_record)
+        },
     },
     "docs/roadmap/done/task-update-future-completion-date.md": {
-        (43, "TaskStatusUpdateRequest"): Allow(_future_completion),
+        "3. **`TaskStatusUpdateRequest` has zero callers** — a dead model carrying its own": {
+            "TaskStatusUpdateRequest": Allow(_future_completion)
+        },
     },
     "docs/roadmap/done/update-intents.md": {
-        (287, "BaseUpdatePayload"): Allow(_update_intents),
-        (208, "PrincipleDTO"): Allow(_dto_done_record),
+        "delete `BaseUpdatePayload` only if unused after.": {
+            "BaseUpdatePayload": Allow(_update_intents)
+        },
+        "using the existing principle as the base) and `decision_criteria` (absent from `Principle`/`PrincipleDTO`).": {
+            "PrincipleDTO": Allow(_dto_done_record)
+        },
     },
     "docs/roadmap/done/docs-defiction-pass.md": {
-        (62, "sel_routes"): Allow(_defiction),
-        (92, "UnifiedUserContext"): Allow(_defiction),
-        (95, "Entity.user_uid"): Allow(_defiction),
-        (95, "_get_learning_context"): Allow(_defiction),
-        (210, "UnifiedUserContext"): Allow(_defiction),
-        (211, "DomainConfig.cross_domain_relationship_types"): Allow(_defiction),
-        (211, "Entity.user_uid"): Allow(_defiction),
-        (211, "_get_learning_context"): Allow(_defiction),
-        (353, "OwnershipRouteFactory"): Allow(_defiction),
-        (353, "require_ownership_query"): Allow(_defiction),
-        (353, "with_ownership"): Allow(_defiction),
-        (354, "KuOrganizationService"): Allow(_defiction),
-        (355, "DomainConfig.cross_domain_relationship_types"): Allow(_defiction),
-        (355, "Entity.user_uid"): Allow(_defiction),
-        (355, "ExpenseCreateRequest"): Allow(_defiction),
-        (355, "ExpenseDTO"): Allow(_defiction),
-        (355, "ExpensePure"): Allow(_defiction),
-        (355, "MOCService"): Allow(_defiction),
-        (355, "MocNavigationService"): Allow(_defiction),
-        (355, "UnifiedUserContext"): Allow(_defiction),
-        (355, "_get_learning_context"): Allow(_defiction),
-        (356, "/api/ingest/domain"): Allow(_defiction),
-        (380, "Entity.user_uid"): Allow(_defiction),
-        (380, "UnifiedUserContext"): Allow(_defiction),
-        (381, "DomainConfig.cross_domain_relationship_types"): Allow(_defiction),
-        (382, "_get_learning_context"): Allow(_defiction),
-        (383, "ExpenseCreateRequest"): Allow(_defiction),
-        (383, "ExpenseDTO"): Allow(_defiction),
-        (383, "ExpensePure"): Allow(_defiction),
-        (383, "MOCService"): Allow(_defiction),
-        (383, "MocNavigationService"): Allow(_defiction),
+        '| `SEL_ADAPTIVE_CURRICULUM.md` (`status: production`, stamped 2026-09-17) names `/sel/{category}`, `create_sel_sidebar_layout`, `adaptive_sel` | **Still there.** Routes `/sel`, `/sel/{category}` were deleted in `27f6ef2a8` (2026-02-08, "SEL is a navigation lens, not a domain" — `sel_routes.py` + `sel_ui.py` deleted). `adaptive_sel` was absorbed into `PsService.adaptive` (`PsAdaptiveService`, 3 public methods; `track_page_view` is gone). The API survives renamed under `/api/path-steps/{journey,curriculum/{category},journey-html,curriculum-html/{category}}`; the two `-html` fragments have **no UI consumer**. Someone already half-retensed it: parentheticals like "(absorbed into … February 2026)" sit beside the intact fictional UI section and the `production` status | wired-then-removed (UI) + renamed (service, API) — **D3 test case** |': {
+            "sel_routes": Allow(_defiction)
+        },
+        "- `UnifiedUserContext.build()` is cited in 6 live docs/skills (9 sites); the class is": {
+            "UnifiedUserContext": Allow(_defiction)
+        },
+        "`Expense` (as a class), `_get_learning_context()`, `Entity.user_uid` (the field lives on": {
+            "Entity.user_uid": Allow(_defiction),
+            "_get_learning_context": Allow(_defiction),
+        },
+        "`histogram_quantile()`), **~6 real** (`UnifiedUserContext`, `HabitConsistencySignal`, `Expense`,": {
+            "UnifiedUserContext": Allow(_defiction)
+        },
+        "`Entity.user_uid`, `_get_learning_context()`, `DomainConfig.cross_domain_relationship_types` is on": {
+            "DomainConfig.cross_domain_relationship_types": Allow(_defiction),
+            "Entity.user_uid": Allow(_defiction),
+            "_get_learning_context": Allow(_defiction),
+        },
+        '| **3 — OWNERSHIP_VERIFICATION.md — #1382** | delete the 47-route changelog section; retense its 14 history lines; the doc keeps its rule (`verify_entity_ownership`, `require_owned_entity`, the 404 contract) | **S** | re-measure precision #1 | the biggest cluster is one section. **Measured on the merge commit `477aa039b` (2026-09-20):** file 63 claims → 2, fiction 62 → 0 (the changelog section AND its "Status: Complete" table — the same changelog twice); corpus 1605 → 1544 claims, **189 → 127 fiction in 46 files** (44 in `decisions/`), history 16 · family-prefix 36 · relative-suffix 49 · negated 16 · 2+1 marker-skipped; line-blind site-set diff = 0 new; false positives 0 of 62 touched. `--docs` on the file 5 → 0 (the brief\'s "14 history lines" was the prototype\'s count; the shipped class reads 5). **Precision draw 1: 15/30 = 50%** (seed `"docs-defiction-pr3"`, population 127; FP classes: history-vocabulary miss 9, negation-grammar miss 2, dead directory citation 2, planned-without-marker 1, segment-vocabulary 1; 12 of 30 drawn were ADR sites, 7 of those not a claim). Ride-along: `with_ownership` (never a consumer) + `require_ownership_query` (consumers shelved `67ec268e8`) deleted, → `stale_names.DELETED`. Codex 3 rounds / 3 findings, all real, two on the same point: the doc\'s UI example must return the helper\'s 404, and a fragment\'s 200 banner is a defect against the invariant, not an exception. Rulings handed to Mike: `OwnershipRouteFactory` has ZERO registrations since `67ec268e8` (re-adopt vs delete); the fragment-404 convention (`htmx:beforeSwap` opt-in); 30 inline owner compares (ADR-085 §4). The PR body carries the draw-1 table and the three rulings handed to Mike |': {
+            "OwnershipRouteFactory": Allow(_defiction),
+            "require_ownership_query": Allow(_defiction),
+            "with_ownership": Allow(_defiction),
+        },
+        '| **4 — domains + skills — #1385** | `domains/{moc,ku,user_entry,finance}.md`, `learning-loop/reference.md` (9), `curriculum-domains/{SKILL,QUICK_REFERENCE}.md`, `domain-route-config/PATTERNS.md`, `fasthtml/{routing-patterns,QUICK_REFERENCE}.md` (rewrite to SKUEL routes — ruled, no carve-out) | **M** | re-measure precision #2 | renamed → repoint. **Measured on the PR head `9efd70b13` (2026-09-20; merge `70f0a74b4` reads 1620 claims / 1421 matched — 17 Codex rounds added matched examples, the 92-site fiction set never moved):** corpus 1552 → 1598 claims, **127 → 92 fiction in 34 files** (44 in `decisions/`), history 16 · family-prefix 26 · relative-suffix 41 · negated 20 · 2 + 2 marker-skipped; the ten files 32 → 0 fiction, fences 12 → 0 (`routing-patterns.md`), `--docs` 22 → 6; site-set diff 0 new; false positives 5 of 35 touched (2 dead-directory citations, 1 planned, finance.md\'s history + plan pair). **Precision draw 2: 17/30 = 56.7%** (seed `"docs-defiction-pr4"`, population 92; FP classes: history-vocabulary miss 5, negation-grammar miss 2, dead directory/file citation 3, segment-vocabulary table 2, two-segment relative citation 1; 14 of 30 drawn were ADR sites, 7 of those not a claim) — **criterion (4)\'s advisory branch is live**. Two brief premises measured false: "every SKUEL path param is a `str` uid" (calendar/journal period routes annotate `int`; the true sentence is *no converter is registered*) and "query params for all API routes" (186 of 598 API paths take a path uid). The KU CRUD API\'s `git log -S` "successor" is the PathStep API — a successor can serve a different entity. Ride-alongs: `KuOrganizationService` rename chain (→ `stale_names.RENAMED`, 5 sites), `CURRICULUM_GROUPING_PATTERNS.md`\'s inverted service-size section, the queued `<!-- planned -->`. **Codex 17 rounds / 28 findings, ALL in sentences written while fixing fiction** — the recurring one: the facade is not the mixin (`organize`/`get_organization_view`/`get_navigation` gate on `ps_core.get()` = `:PathStep`; only four edge-level reads are entity-generic). **Handed to Mike (P1):** the ORGANIZES read routes are unauthenticated over `:Entity` — a personal `moc: true` UserEntry map is readable by anyone; fix priced in the PR body. The PR body carries the draw-2 table and the P1 pricing |': {
+            "KuOrganizationService": Allow(_defiction)
+        },
+        '| **5 — architecture/patterns tail + code docstrings — #1388** | `REPORT_ARCHITECTURE`, `ADMIN_DASHBOARD_ARCHITECTURE`, `SHARING_PATTERNS`, `AUTH_PATTERNS`, `ROUTE_AUTH_REQUIREMENTS`, `ROUTE_FACTORIES`, `INTELLIGENCE_*`, `PATHSTEP_CONTENT_ARCHITECTURE`, `SHELL_FIRST_PAGE_PATTERN:205`, `UI_COMPONENT_PATTERNS.md:101` (emoji icons), the `adapters/inbound/` docstrings; the §2 (b) symbols → `stale_names` | **M** | — | the tail is flat (≤4/file). **Measured on the merge commit `079ce77ba` (2026-09-21):** corpus 1631 → 1637 claims, **92 → 44 fiction in 14 files — every one in `decisions/`** (the 48 non-ADR sites in 23 files → 0), history 15 · family-prefix 23 · relative-suffix 39 · negated 33 · 2 + 3 marker-skipped; site-set diff 0 new; false positives 3 of 48 touched (history-vocabulary: "The retired `/x`" ×1, a findings record\'s "was removed" on the previous line ×2 — negated in place, vocabulary not widened). `INTELLIGENCE_ROUTE_FACTORY_USAGE.md` deleted (a five-route API in no `.py` at any commit) and `FINANCE_CATEGORIES_GUIDE.md` deleted (578 lines "kept for archaeology" past its own deletion condition). (b): 3 RENAMED (`UnifiedUserContext`, `Entity.user_uid`, `DomainConfig.cross_domain_relationship_types` — a fictional namespace on a real `DomainRelationshipConfig` member), 6 DELETED (`MOCService`, `MocNavigationService`, `_get_learning_context`, `ExpensePure`/`ExpenseDTO`/`ExpenseCreateRequest`), `HabitConsistencySignal` **declined** (a proposal that says so on every mention); 63 doc hits → 0. Inbound docstrings: 30 dead route claims (not the brief\'s 9 — a docstring+comment scan, not a grep). `/toggle` + `/decide` deleted from `skuel.js`\'s announce taxonomy (no registered route ever contained them since `67ec268e8`). **Three live defects found through docstring claims:** the admin role form and the exercise editor both post to unregistered paths (handed to Mike, priced); the intelligence context route leaked its tuple `Result` under `Result[Any]` (fixed — Codex round 4). Codex 4 rounds / 5 findings, all real, all in sentences written while fixing. The PR body carries the 30 docstring routes and the nine (b) verdicts |': {
+            "DomainConfig.cross_domain_relationship_types": Allow(_defiction),
+            "Entity.user_uid": Allow(_defiction),
+            "ExpenseCreateRequest": Allow(_defiction),
+            "ExpenseDTO": Allow(_defiction),
+            "ExpensePure": Allow(_defiction),
+            "MOCService": Allow(_defiction),
+            "MocNavigationService": Allow(_defiction),
+            "UnifiedUserContext": Allow(_defiction),
+            "_get_learning_context": Allow(_defiction),
+        },
+        "| **6 — `decisions/` — #1390** | 44 route claims in 14 ADRs + the 12 `[line]` rows (the brief's \"32 + 8 in 12\" was the prototype's count): standing vs narrative per B4's worksheet method (reproduce the successor first — 4 of B4's worksheet verdicts were wrong) | **S** | — | red in the authority tier means rot. **Measured on the merge commit `6193a1bb1` (2026-09-21):** corpus 1637 → 1648 claims, **44 → 0 fiction**, history 19 · family-prefix 22 · relative-suffix 41 · negated 42 · 28 + 3 marker-skipped, 0 stale markers; `[line]` 12 → 0; site-set diff 0 new; **false positives 21 of 44 touched** (history-vocabulary 9, negation-grammar 8 — ADR-038's six-route list under a previous-sentence negation is most of it — dead directory 3, shape 1; the FP-heavy tier both draws predicted). `./dev health` GREEN — and it was red on Mike's machine for a second reason hidden behind the 12 rows: `dead_modules.py` walked the gitignored `plans/` prototypes (fixed — `plans` never scanned, the clone-independent rule `dead_doc_links` already states). Verdicts from the tree: ADR-018/019's `{uid}` path spellings never matched a decorator (the initial commit already registered `?uid=`); `/webhooks/stripe` + `/webhooks/chargekeep` in no `.py` at any commit; `/admin/component-gallery` never existed; `/home` gone in two hops (`1cb65580d`, #1377). Standing sections read through the doorway: ADR-002's \"mastery threshold 0.7\" was never built, ADR-004's output shape is `ReadyToLearnResult`, ADR-058's endpoint list was 8 → 5 with the habits fragment unlisted. **Codex: 1 round, 0 findings** (the first clean first round of the arc). Handed to Mike: `POST /api/ingest/domain/{domain_name}` is a second live directory-ingest door with no consumer (contradicts ADR-070 Decision 9). The PR body carries the standing-vs-narrative worksheet |": {
+            "/api/ingest/domain": Allow(_defiction)
+        },
+        "section first predicted for `DELETED`: `UnifiedUserContext`, `Entity.user_uid` and": {
+            "Entity.user_uid": Allow(_defiction),
+            "UnifiedUserContext": Allow(_defiction),
+        },
+        "`DomainConfig.cross_domain_relationship_types` are RENAMED (each is a real member under a": {
+            "DomainConfig.cross_domain_relationship_types": Allow(_defiction)
+        },
+        "namespace that never existed, so there is something to point at); `_get_learning_context`,": {
+            "_get_learning_context": Allow(_defiction)
+        },
+        "`MOCService`, `MocNavigationService`, `ExpensePure`, `ExpenseDTO` and `ExpenseCreateRequest`": {
+            "ExpenseCreateRequest": Allow(_defiction),
+            "ExpenseDTO": Allow(_defiction),
+            "ExpensePure": Allow(_defiction),
+            "MOCService": Allow(_defiction),
+            "MocNavigationService": Allow(_defiction),
+        },
     },
     "docs/roadmap/symbol-claims-in-docs.md": {
-        (79, "DomainConfig.cross_domain_relationship_types"): Allow(_symbol_queue),
-        (79, "UnifiedUserContext"): Allow(_symbol_queue),
+        "| fictional namespace, real members | the members shipped; the class around them never did (`UnifiedUserContext` is the module's name, not a class; `DomainConfig.cross_domain_relationship_types` is a real member of `DomainRelationshipConfig`) | repoint to the real namespace — spot-checking the member finds it and concludes the doc is right |": {
+            "DomainConfig.cross_domain_relationship_types": Allow(_symbol_queue),
+            "UnifiedUserContext": Allow(_symbol_queue),
+        },
     },
     "docs/roadmap/done/feedback-loop-ux-arc2.md": {
-        (130, "NEEDS_REVIEW_STATUSES"): Allow(_ux_arc2),
+        "the single rule; `NEEDS_REVIEW_STATUSES` stays action-form-availability only).": {
+            "NEEDS_REVIEW_STATUSES": Allow(_ux_arc2)
+        },
     },
     "docs/roadmap/done/dead-doc-links-sweep-queue.md": {
-        # 219 → 241: § "Named, still queued" above it gained the `/journals/browse`
-        # lead (#1255, 2026-09-04). Anchor re-derived from the scanner's report,
-        # never by adding the diff's line delta.
-        (241, "Pipeline.JOURNAL"): Allow(_sweep_q),
+        "`Pipeline.JOURNAL` is **authored, never assigned** — no service sets it, but the": {
+            "Pipeline.JOURNAL": Allow(_sweep_q)
+        },
     },
     # The Activity Links arc's records of the principle ↔ goal, principle ↔ choice,
-    # task ↔ goal and event ↔ principle collapses. Anchors are the scanner's own report (--verbose), re-derived whenever a
-    # line above them moves.
+    # task ↔ goal and event ↔ principle collapses.
     "docs/INDEX.md": {
-        (316, "FULFILLS_GOAL"): Allow(_links_arc),
-        (316, "GUIDES_CHOICE"): Allow(_links_arc),
-        (316, "GUIDES_GOAL"): Allow(_links_arc),
-        (316, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (316, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (316, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates, hits=2),
-        (449, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
+        "| **[ADR-090: One Link per Fact, a View per Domain](decisions/ADR-090-one-link-per-fact-a-view-per-domain.md)** | **Implemented 2026-10-08 (Activity Links arc, ruled 2026-10-04, PRs #1498–#1508; the arc's PR ledger in `done/` is the record): a link between two Activities is one stored edge, shown on both pages and named by each domain from its own perspective (no provenance property); two links between a pair only where the two directions say different things (inspires/embodies, inspired-by/affects, informs/impacts); the same verb across domains (habits and principles support goals and inform choices; tasks and events contribute to goals, and both count toward progress; a cancelled contribution is left out). Each page shows its links from the registry, in its own words. Six edge types leave the links between Activities: `GUIDES_GOAL`, `GUIDED_BY_PRINCIPLE`, `GUIDES_CHOICE`, `INFORMED_BY_PRINCIPLE`, `FULFILLS_GOAL`, `PRACTICED_AT_EVENT` (`GUIDED_BY_PRINCIPLE` survives for the PathStep's use while O2 is deferred — its own case file). Scope: storage and visibility — link controls are the next arc (the follow-ons case file)** |": {
+            "FULFILLS_GOAL": Allow(_links_arc),
+            "GUIDES_CHOICE": Allow(_links_arc),
+            "GUIDES_GOAL": Allow(_links_arc),
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc),
+            "PRACTICED_AT_EVENT": Allow(_links_arc),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates, hits=2),
+        },
+        "| [The PathStep's `GUIDED_BY_PRINCIPLE` (O2)](roadmap/done/pathstep-guided-by-principle.md) | Closed 2026-11-24: retired with the PathStep's six instance channels — a step names Activities at the template grain only (ADR-091 § S2) |": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
     },
     "docs/decisions/ADR-015-mega-query-rich-queries-completion.md": {
-        (25, "GUIDES_GOAL"): Allow(_links_arc),
-        (92, "GUIDES_GOAL"): Allow(_links_arc),
-        (93, "GUIDES_CHOICE"): Allow(_links_arc),
-        (102, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (86, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (35, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (35, "practiced_habits"): Allow(_links_arc),
+        "> The Principles rich query no longer traverses `GUIDES_GOAL` and projects no `guided_goals`: the type is": {
+            "GUIDES_GOAL": Allow(_links_arc)
+        },
+        "- `GUIDES_GOAL` → Goal (LIMIT 10)": {"GUIDES_GOAL": Allow(_links_arc)},
+        "- `GUIDES_CHOICE` → Choice (LIMIT 10)": {"GUIDES_CHOICE": Allow(_links_arc)},
+        "- `INFORMED_BY_PRINCIPLE` → Principle (LIMIT 10)": {
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc)
+        },
+        "- `PRACTICED_AT_EVENT` (incoming) → Habit (LIMIT 10)": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "> The Events rich query no longer traverses `PRACTICED_AT_EVENT` and projects no `practiced_habits`: the type is": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc),
+            "practiced_habits": Allow(_links_arc),
+        },
     },
     "docs/decisions/ADR-026-unified-relationship-registry.md": {
-        (348, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (358, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (297, "BUILDS_HABIT"): Allow(_step_templates, hits=3),
-        (298, "ASSIGNS_TASK"): Allow(_step_templates, hits=3),
-        (98, "dto_class"): Allow(_dto_adr_record),
+        "- Choice ingestion created `ALIGNED_WITH_PRINCIPLE` edges while services queried `INFORMED_BY_PRINCIPLE` — undiscovered bug": {
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc)
+        },
+        "4. `ALIGNED_WITH_PRINCIPLE` → `INFORMED_BY_PRINCIPLE` (Choice→Principle only)": {
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc)
+        },
+        'BUILDS_HABIT = "BUILDS_HABIT"              # (lesson)-[:BUILDS_HABIT]->(habit)  [moved from PS to Lesson, March 2026]': {
+            "BUILDS_HABIT": Allow(_step_templates, hits=3)
+        },
+        'ASSIGNS_TASK = "ASSIGNS_TASK"              # (lesson)-[:ASSIGNS_TASK]->(task)  [moved from PS to Lesson, March 2026]': {
+            "ASSIGNS_TASK": Allow(_step_templates, hits=3)
+        },
+        "dto_class: type": {"dto_class": Allow(_dto_adr_record)},
     },
     "docs/decisions/ADR-057-activity-domain-sibling-signals.md": {
-        (43, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (43, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (81, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (91, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
+        "Today, the **grammar of mutual influence is largely wired in the graph** — roughly 18 cross-domain relationships connect the 6 Activity Domains (`SUPPORTS_GOAL`, `EMBODIES_PRINCIPLE`, `GUIDED_BY_PRINCIPLE`, `IMPACTS_HABIT`, `DEMONSTRATES_PRINCIPLE`, `TRIGGERS_CHOICE`, `CONTRIBUTES_TO_GOAL`, `INFORMED_BY_PRINCIPLE`, …).": {
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
+        "| Values anchor direction | Principles | Goals | `GUIDED_BY_PRINCIPLE` |": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "> link is one edge, and no goal writes or reads `GUIDED_BY_PRINCIPLE` (retired whole 2026-11-24 with the": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
     },
     "docs/decisions/ADR-090-one-link-per-fact-a-view-per-domain.md": {
-        (55, "GUIDES_GOAL"): Allow(_links_arc),
-        (56, "GUIDES_CHOICE"): Allow(_links_arc),
-        (56, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (61, "FULFILLS_GOAL"): Allow(_links_arc),
-        (64, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (66, "practiced_habits"): Allow(_links_arc),
-        (70, "GUIDES_GOAL"): Allow(_links_arc),
-        (71, "GUIDES_CHOICE"): Allow(_links_arc),
-        (73, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (74, "FULFILLS_GOAL"): Allow(_links_arc),
-        (173, "GUIDES_GOAL"): Allow(_links_arc),
-        (174, "FULFILLS_GOAL"): Allow(_links_arc),
-        (174, "GUIDES_CHOICE"): Allow(_links_arc),
-        (174, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (174, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (176, "FULFILLS_GOAL"): Allow(_links_arc),
-        (176, "practiced_habits"): Allow(_links_arc),
-        (264, "GUIDES_CHOICE"): Allow(_links_arc),
-        (264, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (265, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (276, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (280, "GUIDES_CHOICE"): Allow(_links_arc),
-        (280, "GUIDES_GOAL"): Allow(_links_arc),
-        (281, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (281, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (282, "practiced_habits"): Allow(_links_arc),
-        (307, "GUIDES_GOAL"): Allow(_links_arc),
-        (313, "GUIDES_CHOICE"): Allow(_links_arc),
-        (314, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (319, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (17, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (55, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (70, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (173, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (183, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (186, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (187, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (192, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (253, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (271, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (275, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (276, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (289, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (302, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (308, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (326, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
+        "`GUIDES_GOAL` when written at the principle and `GUIDED_BY_PRINCIPLE` when written at the goal.": {
+            "GUIDES_GOAL": Allow(_links_arc),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
+        "Principle and choice repeat the shape with `GUIDES_CHOICE` / `INFORMED_BY_PRINCIPLE`. No principle": {
+            "GUIDES_CHOICE": Allow(_links_arc),
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc),
+        },
+        "`FULFILLS_GOAL` only. An event's `CONTRIBUTES_TO_GOAL` and `CELEBRATES_GOAL`, and a choice's": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "`PRACTICED_AT_EVENT` fits none of the four: both ends read it, with two meanings. The principle": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "`practiced_habits`, and the user-context statement matches it as habit → event.": {
+            "practiced_habits": Allow(_links_arc)
+        },
+        "live edges: a principle ↔ goal link made at either end (`GUIDES_GOAL`, `GUIDED_BY_PRINCIPLE`), a": {
+            "GUIDES_GOAL": Allow(_links_arc),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
+        "principle → choice or principle → habit link made at the principle (`GUIDES_CHOICE`,": {
+            "GUIDES_CHOICE": Allow(_links_arc)
+        },
+        "`PRACTICED_AT_EVENT`, `EXECUTES_TASK`, `IMPLEMENTS_CHOICE`, and the event ↔ choice pair": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "(`TRIGGERS_CHOICE`, `SCHEDULES_EVENT`). Only `FULFILLS_GOAL` and `DEMONSTRATES_PRINCIPLE` are shown": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "Six edge types leave the links between Activities: `GUIDES_GOAL`, `GUIDED_BY_PRINCIPLE`,": {
+            "GUIDES_GOAL": Allow(_links_arc),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
+        "`GUIDES_CHOICE`, `INFORMED_BY_PRINCIPLE`, `FULFILLS_GOAL` and `PRACTICED_AT_EVENT`. With them go the": {
+            "FULFILLS_GOAL": Allow(_links_arc),
+            "GUIDES_CHOICE": Allow(_links_arc),
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc),
+            "PRACTICED_AT_EVENT": Allow(_links_arc),
+        },
+        "for the PR that retires `FULFILLS_GOAL`), and the event's `practiced_habits` view (its registry": {
+            "FULFILLS_GOAL": Allow(_links_arc),
+            "practiced_habits": Allow(_links_arc),
+        },
+        "task → habit, event → task and task → choice pairs (§6). `GUIDES_CHOICE`, `INFORMED_BY_PRINCIPLE`": {
+            "GUIDES_CHOICE": Allow(_links_arc),
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc),
+        },
+        "and `PRACTICED_AT_EVENT` hold no stored edges today, so retiring them moves nothing.": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "(PR 2); its Context paragraph lists `GUIDED_BY_PRINCIPLE` and `INFORMED_BY_PRINCIPLE` among the": {
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
+        "include `GUIDES_GOAL` (`guided_goals`, PR 2), `GUIDES_CHOICE` (`guided_choices`) and": {
+            "GUIDES_CHOICE": Allow(_links_arc),
+            "GUIDES_GOAL": Allow(_links_arc),
+        },
+        "`INFORMED_BY_PRINCIPLE` (`guiding_principles`, PR 3), and `PRACTICED_AT_EVENT` (the event's": {
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc),
+            "PRACTICED_AT_EVENT": Allow(_links_arc),
+        },
+        "`practiced_habits`, PR 5).": {"practiced_habits": Allow(_links_arc)},
+        "the type name their kind. §7 as built: `GUIDES_GOAL` is retired whole and no goal writes or reads": {
+            "GUIDES_GOAL": Allow(_links_arc)
+        },
+        "name their kind (`informing_principles`, `informing_habits`). §7 as built: `GUIDES_CHOICE` and": {
+            "GUIDES_CHOICE": Allow(_links_arc)
+        },
+        "`INFORMED_BY_PRINCIPLE` are retired whole, while the doors that made the link (the principle's": {
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc)
+        },
+        "§5); event ↔ principle is one `DEMONSTRATES_PRINCIPLE` edge, and `PRACTICED_AT_EVENT` is retired": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "ruling: the PathStep's `GUIDED_BY_PRINCIPLE` (§7, O2).": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "Five of the six retire outright. `GUIDED_BY_PRINCIPLE` also has a source outside the Activities: a": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "now its own case file, [The PathStep's `GUIDED_BY_PRINCIPLE` (O2)](../roadmap/done/pathstep-guided-by-principle.md).": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "Until it is settled, `GUIDED_BY_PRINCIPLE` stays in the enum with that one source and the goal's": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "> `principle_uids` retired with its five sibling instance channels and `GUIDED_BY_PRINCIPLE` left": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "`GUIDED_BY_PRINCIPLE` for a PathStep's guiding principles), and a property of the registry that can": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "patterns that named edges nothing carries — a task's `GUIDED_BY_PRINCIPLE`, `ADVANCES_GOAL`,": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        'direction" row (Principles → Goals) names `GUIDED_BY_PRINCIPLE`, which becomes `SUPPORTS_GOAL`': {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "`GUIDED_BY_PRINCIPLE` ([O2](../roadmap/done/pathstep-guided-by-principle.md)), the work R8 put after the": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "out of the count (R11, §5); the PathStep's `GUIDED_BY_PRINCIPLE` (O2) is deferred (§7).": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "`GUIDED_BY_PRINCIPLE`, while the doors that made the link (the principle's link door, the goal's": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "- 2026-11-24 — O2 settled: `GUIDED_BY_PRINCIPLE` retired with the PathStep's instance channels": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
     },
     "docs/decisions/ADR-001-unified-user-context-single-query.md": {
-        (93, "FULFILLS_GOAL"): Allow(_links_arc),
-        (401, "FULFILLS_GOAL"): Allow(_links_arc),
+        "OPTIONAL MATCH (task)-[:FULFILLS_GOAL]->(goal:Goal)": {
+            "FULFILLS_GOAL": Allow(_links_arc, hits=2)
+        },
     },
     "docs/patterns/CYPHER_VOCABULARY_FINDINGS.md": {
-        (476, "FULFILLS_GOAL"): Allow(_links_arc),
-        (912, "ASSIGNS_TASK"): Allow(_step_templates),
-        (912, "BUILDS_HABIT"): Allow(_step_templates),
-        (913, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (468, "get_batch_cross_domain_context"): Allow(_dto_vocab_findings),
-        (797, "get_batch_cross_domain_context"): Allow(_dto_vocab_findings),
+        "canonical `FULFILLS_GOAL|SUPPORTS_GOAL|CONTRIBUTES_TO_GOAL` alternation in": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "(`BUILDS_HABIT`, `ASSIGNS_TASK`, `SCHEDULES_EVENT`, `SUPPORTS_GOAL`,": {
+            "ASSIGNS_TASK": Allow(_step_templates),
+            "BUILDS_HABIT": Allow(_step_templates),
+        },
+        "`GUIDED_BY_PRINCIPLE`, `INFORMS_CHOICE`) present, counted once in": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "`_TraversalMixin.get_batch_cross_domain_context`, and the `habits` result key": {
+            "get_batch_cross_domain_context": Allow(_dto_vocab_findings)
+        },
+        "- **`_TraversalMixin.get_batch_cross_domain_context` had no production caller.**": {
+            "get_batch_cross_domain_context": Allow(_dto_vocab_findings)
+        },
     },
     "docs/roadmap/done/activity-links-arc.md": {
-        (24, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (54, "FULFILLS_GOAL"): Allow(_links_arc),
-        (56, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (71, "GUIDES_GOAL"): Allow(_links_arc),
-        (72, "GUIDES_CHOICE"): Allow(_links_arc),
-        (72, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (74, "FULFILLS_GOAL"): Allow(_links_arc, hits=2),
-        (78, "PRACTICED_AT_EVENT"): Allow(_links_arc, hits=2),
-        (78, "practiced_habits"): Allow(_links_arc),
-        (79, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (79, "practiced_habits"): Allow(_links_arc),
-        (123, "FULFILLS_GOAL"): Allow(_links_arc),
-        (161, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (171, "GUIDES_GOAL"): Allow(_links_arc),
-        (172, "GUIDES_CHOICE"): Allow(_links_arc),
-        (172, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (176, "FULFILLS_GOAL"): Allow(_links_arc),
-        (183, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (197, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (202, "practiced_habits"): Allow(_links_arc),
-        (204, "practiced_habits"): Allow(_links_arc),
-        (224, "GUIDES_GOAL"): Allow(_links_arc),
-        (228, "FULFILLS_GOAL"): Allow(_links_arc),
-        (233, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (242, "FULFILLS_GOAL"): Allow(_links_arc),
-        (246, "FULFILLS_GOAL"): Allow(_links_arc),
-        (254, "FULFILLS_GOAL"): Allow(_links_arc),
-        (256, "GUIDES_GOAL"): Allow(_links_arc),
-        (333, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (334, "FULFILLS_GOAL"): Allow(_links_arc),
-        (335, "GUIDES_GOAL"): Allow(_links_arc),
-        (346, "FULFILLS_GOAL"): Allow(_links_arc),
-        (367, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (378, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (399, "FULFILLS_GOAL"): Allow(_links_arc),
-        (489, "FULFILLS_GOAL"): Allow(_links_arc),
-        (496, "FULFILLS_GOAL"): Allow(_links_arc),
-        (557, "GUIDES_GOAL"): Allow(_links_arc),
-        (558, "GUIDES_CHOICE"): Allow(_links_arc),
-        (558, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (559, "FULFILLS_GOAL"): Allow(_links_arc),
-        (560, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (560, "practiced_habits"): Allow(_links_arc),
-        (671, "GUIDES_GOAL"): Allow(_links_arc),
-        (678, "GUIDES_GOAL"): Allow(_links_arc),
-        (732, "GUIDES_CHOICE"): Allow(_links_arc),
-        (733, "INFORMED_BY_PRINCIPLE"): Allow(_links_arc),
-        (786, "FULFILLS_GOAL"): Allow(_links_arc),
-        (805, "FULFILLS_GOAL"): Allow(_links_arc),
-        (807, "FULFILLS_GOAL"): Allow(_links_arc),
-        (812, "FULFILLS_GOAL"): Allow(_links_arc),
-        (870, "FULFILLS_GOAL"): Allow(_links_arc),
-        (872, "FULFILLS_GOAL"): Allow(_links_arc),
-        (882, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (883, "practiced_habits"): Allow(_links_arc),
-        (901, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (902, "practiced_habits"): Allow(_links_arc),
-        (903, "practiced_habits"): Allow(_links_arc),
-        (917, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (921, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (922, "PRACTICED_AT_EVENT"): Allow(_links_arc),
-        (16, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (25, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (71, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (97, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (115, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (171, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (223, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (230, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (255, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (259, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (350, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (557, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (561, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates, hits=2),
-        (573, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (673, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (678, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (715, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (776, "get_batch_cross_domain_context"): Allow(_dto_done_record),
+        "the goal or the choice; the principle's page showed the choice-side link (`INFORMED_BY_PRINCIPLE`)": {
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc)
+        },
+        '| R5 | **Task → goal is "contributes"** (`CONTRIBUTES_TO_GOAL`, shared with events); `FULFILLS_GOAL` retires. A task may serve SEVERAL goals and counts toward each goal\'s progress. |': {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        '| R7 | **"Practiced at an event" is the event\'s link, read from the other side.** An event demonstrating a principle and the principle being practiced at the event are one fact ("the same, yet different perspectives"). So are an event reinforcing a habit and the habit being practiced at the event. `PRACTICED_AT_EVENT` retires. |': {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "| Principle → Goal | `GUIDES_GOAL` (written at the principle) and `GUIDED_BY_PRINCIPLE` (written at the goal) | ONE edge `SUPPORTS_GOAL`, with the importance level habits carry; both old types retire | R1, R2, R4 |": {
+            "GUIDES_GOAL": Allow(_links_arc),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
+        "| Principle → Choice | `GUIDES_CHOICE` (at the principle) and `INFORMED_BY_PRINCIPLE` (at the choice) | ONE edge `INFORMS_CHOICE`; both old types retire | R1, R2, R4 |": {
+            "GUIDES_CHOICE": Allow(_links_arc),
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc),
+        },
+        '| Task → Goal | `FULFILLS_GOAL` (one goal per task at the app doors and in `fulfills_goal_uid`, but the vault door writes one edge per `connections.fulfills_goal` target, O3; each edge counted toward its goal\'s progress) and `CONTRIBUTES_TO_GOAL` (the task "link goal" door; never counted) | ONE edge `CONTRIBUTES_TO_GOAL`; a task may serve several goals and counts toward each; `FULFILLS_GOAL` retires | R5 |': {
+            "FULFILLS_GOAL": Allow(_links_arc, hits=2)
+        },
+        '| Event ↔ Principle | `DEMONSTRATES_PRINCIPLE` and `PRACTICED_AT_EVENT` (declared principle → event; the event reads it as `practiced_habits`) | ONE edge `DEMONSTRATES_PRINCIPLE`: the event says "principles this event demonstrates", the principle "events where this principle is practiced"; `PRACTICED_AT_EVENT` retires | R7 |': {
+            "PRACTICED_AT_EVENT": Allow(_links_arc, hits=2),
+            "practiced_habits": Allow(_links_arc),
+        },
+        '| Event → Habit | `REINFORCES_HABIT` | ONE fact; the habit page names it "events where this habit is practiced"; the event\'s `practiced_habits` retires with `PRACTICED_AT_EVENT` | R7 |': {
+            "PRACTICED_AT_EVENT": Allow(_links_arc),
+            "practiced_habits": Allow(_links_arc),
+        },
+        "with the edge, but the two have already diverged. A vault task writes one `FULFILLS_GOAL` edge per": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "event ↔ principle link is one `DEMONSTRATES_PRINCIPLE` edge (`PRACTICED_AT_EVENT` retired), every": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "| `SUPPORTS_GOAL` (Principle → Goal; from PR 2) | ✓ / ✓ | ✓ / ✓ | `POST /api/principles/link` (`link_type=goal`), `POST /api/goals/link-principle` and goal create (`supporting_principle_uids`), each `weight: 1.0`, `essentiality: \"supporting\"`; the DSL's `@context(goal) @link(principle:…)` (through goal create); principle `connections.supports_goal` and goal `connections.supporting_principles` frontmatter (no properties). On 2026-10-04 the link was two edges: `GUIDES_GOAL` from the principle's door and `connections.guides_goal`, read at both ends by the registry and by neither page; `GUIDED_BY_PRINCIPLE` from the goal's doors and `connections.aligned_with_principle`, read at the goal only |": {
+            "GUIDES_GOAL": Allow(_links_arc),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
+        "| `INFORMS_CHOICE` (Principle → Choice; from PR 3) | ✓ / ✓ | ✓ / ✓ | `POST /api/principles/link` (`link_type=choice`) and `POST /api/choices/link-principle`, no properties; principle `connections.informs_choice` and choice `connections.informing_principles` frontmatter. On 2026-10-04 the link was two edges: `GUIDES_CHOICE` from the principle's door (no frontmatter field), read at both ends by the registry and by neither page; `INFORMED_BY_PRINCIPLE` from the choice's door (with `alignment_score`) and `connections.guided_by_principle`, read by the registry at the choice only |": {
+            "GUIDES_CHOICE": Allow(_links_arc),
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc),
+        },
+        "| `CONTRIBUTES_TO_GOAL` (Task → Goal; from PR 4) | ✓ / ✓ | ✓ / ✓ | task create (`contributes_to_goal_uids`; the create form's goal picker), the task update's `contributes_to_goal_uids` (a full replace), `POST /api/tasks/link-goal`, task frontmatter `connections.contributes_to_goal`, the DSL's `@context(task) @link(goal:…)` (every goal the line names), the goal task generator, the PathStep engagement spawn (`contributes_to_goal_template_uid`); no properties. On 2026-10-04 the link was two edges: `FULFILLS_GOAL` from create and update (`fulfills_goal_uid`), the vault (`connections.fulfills_goal`), the DSL and the generator, read at both ends and counted; and `CONTRIBUTES_TO_GOAL` from the link door alone, read at the task only and never counted |": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "| `PRACTICED_AT_EVENT` (Principle → Event; retired by PR 5) | ✓ / ✓ ⁴ | ✗ / ✗ | none; the live graph held no edge of the type |": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "2. The task page's list names `INFORMED_BY_PRINCIPLE`, a type no task writes, instead of": {
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc)
+        },
+        "4. On 2026-10-04 declared principle → event on the principle and as incoming `practiced_habits` on": {
+            "practiced_habits": Allow(_links_arc)
+        },
+        "both views, the event row's `practiced_habits` and the `EventCrossContext` union.": {
+            "practiced_habits": Allow(_links_arc)
+        },
+        "| Principle → Goal | `GUIDES_GOAL` | 2 |": {"GUIDES_GOAL": Allow(_links_arc)},
+        "| Task → Goal | `FULFILLS_GOAL` | 2 |": {"FULFILLS_GOAL": Allow(_links_arc)},
+        "No `CONTRIBUTES_TO_GOAL`, `CELEBRATES_GOAL`, `AFFECTS_GOAL`, `PRACTICED_AT_EVENT` or choice edge": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "PR 4's census (2026-10-06) found two `FULFILLS_GOAL` edges, `task.three-moments-values` and": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "tracker rows keyed `FULFILLS_GOAL|outgoing|goal.self-reflection-beginner`; no Edge-file row, no": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "- **Content vault:** six files author a retiring type through frontmatter. `FULFILLS_GOAL`": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "(`connections.aligned_with_principle`) and one PathStep file (`principle_uids`). `GUIDES_GOAL`": {
+            "GUIDES_GOAL": Allow(_links_arc)
+        },
+        "statements (`user_context_queries.py`: `PRACTICED_AT_EVENT` until PR 5 deleted the event row's": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "habit → event read; `FULFILLS_GOAL` until PR 4 re-pointed": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "the task and goal rows to `CONTRIBUTES_TO_GOAL` and deleted the habit's arm; `GUIDES_GOAL` until": {
+            "GUIDES_GOAL": Allow(_links_arc)
+        },
+        "column, not the type, so `git grep -w FULFILLS_GOAL` misses them; PR 4 deleted both with the": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "- The page lists' five nonexistent edge names; the task page's `INFORMED_BY_PRINCIPLE`; the habit": {
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc)
+        },
+        "but choices write `INFORMED_BY_PRINCIPLE` — **PR 3** (fixed: it reads": {
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc)
+        },
+        "- The user-context statement reads a habit's `FULFILLS_GOAL`, which nothing writes — **PR 4**": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "- The goal's shared-neighbour `related_goals` walks `FULFILLS_GOAL` and `SUPPORTS_GOAL` out of the": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "- The goal-cancel guard counted open tasks over `FULFILLS_GOAL` only, and its open set left out": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "| 2 | Principle → goal: `SUPPORTS_GOAL` with the importance level; label-split goal views; retire `GUIDES_GOAL`, and `GUIDED_BY_PRINCIPLE` between Activities (its enum member stays with the PathStep's use while O2 is deferred) | A link made at any door shows on both pages; the live pairs migrated (four edges become two) and shown from both ends; the gaps list shrinks | merged #1504, 2026-10-05; the stored-edge migration and the vault edits (R9) ran 2026-10-05 (four edges became two) |": {
+            "GUIDES_GOAL": Allow(_links_arc),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
+        "| 3 | Principle → choice: `INFORMS_CHOICE`; label-split choice views; retire `GUIDES_CHOICE` / `INFORMED_BY_PRINCIPLE` | As PR 2, for choices | merged #1505, 2026-10-05; the stored-edge migration ran 2026-10-05 on the founder's go (nothing to re-type) |": {
+            "GUIDES_CHOICE": Allow(_links_arc),
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc),
+        },
+        "| 4 | \"Contributes\": tasks serve several goals through `CONTRIBUTES_TO_GOAL`; retire `FULFILLS_GOAL` and settle `Task.fulfills_goal_uid` (O3); the task form's goal picker; the goal's progress counts contributing tasks AND events, cancelled ones left out (R11; the rest of O1 first) | A task linked to two goals counts toward both; a completed contributing event moves the goal's progress; cancelling a completed event, or a goal's last contribution, updates the stored tally (to 0/0 for the last); every membership change recomputes (closes the goal-tally case file); the gaps list shrinks | merged #1507, 2026-10-06; the stored-edge migration and the vault edits (R9) ran 2026-10-06 on the founder's go (two edges re-typed, two columns and one template field moved, two tracker rows rewritten) |": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "| 5 | The remaining views: the goal sees choices (affects) and events (celebrates) apart (contributing events shipped in PR 4); event ↔ principle is one link (retire `PRACTICED_AT_EVENT` and the event's `practiced_habits`); the habit names `REINFORCES_HABIT` from events \"events where this habit is practiced\"; the views still sharing an edge type split by source label (the habit's `REINFORCES_HABIT` views, the principle's `embodying_habits`, the event's `scheduled_by_choices`); a task update writes `ALIGNED_WITH_PRINCIPLE` edges instead of a node property | PR 1's known-gaps list is empty | merged #1508, 2026-10-08; nothing stored to migrate (the read-only guard ran live 2026-10-08: no edge, tracker row or property of either retired shape); no vault edit needed |": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc),
+            "practiced_habits": Allow(_links_arc),
+        },
+        "Retire `GUIDES_GOAL` whole: its enum member, registry definitions, `GRAPH_CONTRACT.yaml` rows,": {
+            "GUIDES_GOAL": Allow(_links_arc)
+        },
+        "Add `GUIDES_GOAL` to `scripts/health/stale_names.py` (not `GUIDED_BY_PRINCIPLE`, which stays live for": {
+            "GUIDES_GOAL": Allow(_links_arc),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
+        "As PR 2, with `INFORMS_CHOICE` and the choice's views, retiring `GUIDES_CHOICE` and": {
+            "GUIDES_CHOICE": Allow(_links_arc)
+        },
+        "`INFORMED_BY_PRINCIPLE`. The choice-alignment metric, `ChoiceCrossContext` and the": {
+            "INFORMED_BY_PRINCIPLE": Allow(_links_arc)
+        },
+        "Tasks link to any number of goals through `CONTRIBUTES_TO_GOAL`. `FULFILLS_GOAL` retires, with": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "over `FULFILLS_GOAL` only (`cross_domain_backend.py`) and must count open contributions (the kickoff": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "`related_goals` definition names `FULFILLS_GOAL` as its placeholder type and as an intermediate edge.": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "`FULFILLS_GOAL`.": {"FULFILLS_GOAL": Allow(_links_arc)},
+        "- **Defects.** Fixed: the user context's habit `FULFILLS_GOAL` arm (deleted) and its task row (one": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "`EventsSearchService.get_for_goal` and the dead helpers that named `FULFILLS_GOAL` (deleted).": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "contributing events PR 4 added. Event ↔ principle is `DEMONSTRATES_PRINCIPLE` alone: `PRACTICED_AT_EVENT` and the": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "event's `practiced_habits` retire, and the principle names the edge \"events where this principle is": {
+            "practiced_habits": Allow(_links_arc)
+        },
+        "- **Event ↔ principle is one `DEMONSTRATES_PRINCIPLE`.** `PRACTICED_AT_EVENT` retires whole: the": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "enum member, both registry views (the event's `practiced_habits`, the principle's view of it),": {
+            "practiced_habits": Allow(_links_arc)
+        },
+        "the user-context event row's `practiced_habits` (a habit → event read), `EventCrossContext`'s": {
+            "practiced_habits": Allow(_links_arc)
+        },
+        "- **Migration.** The live graph has nothing to convert (no `PRACTICED_AT_EVENT` edge, no node": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "`PRACTICED_AT_EVENT` edge, Edge-file tracker row naming it, `authored_edges` key starting": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "`PRACTICED_AT_EVENT|`, or node carrying `aligned_principle_uids`, and 0 otherwise.": {
+            "PRACTICED_AT_EVENT": Allow(_links_arc)
+        },
+        "[The PathStep's `GUIDED_BY_PRINCIPLE` (O2)](pathstep-guided-by-principle.md),": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "but not the goal-side one (`GUIDED_BY_PRINCIPLE`).": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "moved to its own case file, [The PathStep's `GUIDED_BY_PRINCIPLE` (O2)](pathstep-guided-by-principle.md).": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "- **O2 — The PathStep's `GUIDED_BY_PRINCIPLE` (PR 2).** The type also has a curriculum source: a": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "| Goal → Principle | `GUIDED_BY_PRINCIPLE` | 2 |": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "| PathStep → Principle | `GUIDED_BY_PRINCIPLE` | 1 |": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "(`connections.fulfills_goal`): two task files. `GUIDED_BY_PRINCIPLE`: one goal file": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "`@context(goal) @link(principle:…)`, which writes `GUIDED_BY_PRINCIPLE` through the DSL.": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "`connections.aligned_with_principle` (`GUIDED_BY_PRINCIPLE`) in PR 2, and the choice's": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "| close | ADR-090 marked implemented; this document to `done/` (docs only) | Every retired type reads 0 in the live graph and in live code (`GUIDED_BY_PRINCIPLE`: between Activities; wholly only if O2, deferred, moves the PathStep's use) | merged 2026-10-08; verified live 2026-10-08: 0 edges of the five retired types (none left in the type catalog), 0 `Task.fulfills_goal_uid` / `aligned_principle_uids` / `TaskTemplate.fulfills_goal_template_uid`, 0 tracker keys or Edge-file rows; `GUIDED_BY_PRINCIPLE` one PathStep edge; both vaults 0 hits; live code: only `stale_names.py` and the migration scripts. O2, the R8 follow-ons and the 27 registered residuals each got a live case file |": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates, hits=2)
+        },
+        "`GUIDED_BY_PRINCIPLE` (a task's principle edge is `ALIGNED_WITH_PRINCIPLE`) and `ADVANCES_GOAL` (an": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "docs that name it. Retire the goal's use of `GUIDED_BY_PRINCIPLE`: the goal's definition, its": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "`alignment_strength`. `GUIDED_BY_PRINCIPLE` is matched only where the source is a Goal. The": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "`_TraversalMixin.get_batch_cross_domain_context` and the retired type's string in": {
+            "get_batch_cross_domain_context": Allow(_dto_done_record)
+        },
     },
     "docs/roadmap/done/goal-progress-reads-an-unwritten-edge.md": {
-        (29, "FULFILLS_GOAL"): Allow(_links_arc),
-        (32, "FULFILLS_GOAL"): Allow(_links_arc),
-        (65, "FULFILLS_GOAL"): Allow(_links_arc),
-        (82, "FULFILLS_GOAL"): Allow(_links_arc),
-        (123, "FULFILLS_GOAL"): Allow(_links_arc),
+        "| Task → Goal | `(Task)-[:FULFILLS_GOAL]->(Goal)` — `GOALS_CONFIG` `contributing_tasks`, incoming; dual-written with `Task.fulfills_goal_uid` on every door (#1260) | `(Goal)-[:SUPPORTS_GOAL]->(Task)` — **wrong relationship type** *and* wrong direction |": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "`SUPPORTS_GOAL` is the Habit→Goal edge. `FULFILLS_GOAL` is the Task→Goal edge. The readers use the": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "2. Rewrite the four readers: `(Task)-[:FULFILLS_GOAL]->(Goal)` for the task paths,": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "puts the activity on the left: `(Task)-[:FULFILLS_GOAL]->(Goal)` for `find_linked_goals_for_task`": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "shape. The graph held 2 `(habit)-[:SUPPORTS_GOAL]->(goal)` and 2 `(task)-[:FULFILLS_GOAL]->(goal)`": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
     },
     "docs/roadmap/done/goal-progress-recompute-lost-update.md": {
-        (57, "FULFILLS_GOAL"): Allow(_links_arc),
-        (85, "FULFILLS_GOAL"): Allow(_links_arc),
-        (86, "TaskDTO"): Allow(_dto_done_record),
-        (87, "TaskTemplateDTO"): Allow(_dto_done_record),
+        "on it here. Either delete it, since the `FULFILLS_GOAL` link already says the task counts, or": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "counts `FULFILLS_GOAL` tasks with `coalesce(task.completion_updates_goal, true)`, so a link counts": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "unless its task opts out. The default flipped to `True` on `Task`, `TaskDTO`, `TaskTemplate`,": {
+            "TaskDTO": Allow(_dto_done_record)
+        },
+        "`TaskTemplateDTO` and `TaskTemplateCreateRequest`. The generator's now-redundant `= True` is gone,": {
+            "TaskTemplateDTO": Allow(_dto_done_record)
+        },
     },
     "docs/roadmap/done/goal-tally-membership-changes.md": {
-        (72, "FULFILLS_GOAL"): Allow(_links_arc),
+        "subscriber. That needs a new event, and a census of every writer of `FULFILLS_GOAL` and of the": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
     },
     "docs/roadmap/done/habit-event-scheduler-dead-goal-stamp.md": {
-        (61, "FULFILLS_GOAL"): Allow(_links_arc),
-        (18, "EventDTO"): Allow(_dto_done_record),
+        "not count Event edges (`GOALS_CONFIG` tallies Task `FULFILLS_GOAL` and Habit `SUPPORTS_GOAL`": {
+            "FULFILLS_GOAL": Allow(_links_arc)
+        },
+        "`event.fulfills_goal_uid = <first linked goal>` under a `# type: ignore[attr-defined]`. `EventDTO`": {
+            "EventDTO": Allow(_dto_done_record)
+        },
     },
     "docs/roadmap/done/pathstep-guided-by-principle.md": {
-        (2, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (8, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (11, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (14, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (23, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (32, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (47, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
+        'title: "The PathStep\'s `GUIDED_BY_PRINCIPLE` (O2)"': {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        'check: "`git grep -nw GUIDED_BY_PRINCIPLE -- core adapters` hits only the enum member, PS_CONFIG\'s one definition and `ps_intelligence_backend.py`; live: MATCH (a)-[r:GUIDED_BY_PRINCIPLE]->(b) RETURN labels(a), count(r) — PathStep sources only"': {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "# The PathStep's `GUIDED_BY_PRINCIPLE` (O2)": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "step's principles and choices go with its other four instance channels: `GUIDED_BY_PRINCIPLE`": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "types from the links between Activities; `GUIDED_BY_PRINCIPLE` is the one that also has a source": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "- **The PathStep's use stays, whole.** `RelationshipName.GUIDED_BY_PRINCIPLE`": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "fewer\". If the PathStep's use moves, `GUIDED_BY_PRINCIPLE` retires outright — enum member,": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
     },
     "docs/roadmap/context-retriever-write-only-fields.md": {
-        (18, "ASSIGNS_TASK"): Allow(_step_templates),
-        (18, "BUILDS_HABIT"): Allow(_step_templates),
-        (19, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (115, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (121, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (124, "ASSIGNS_TASK"): Allow(_step_templates),
-        (124, "BUILDS_HABIT"): Allow(_step_templates),
-        (125, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (133, "BUILDS_HABIT"): Allow(_step_templates),
-        (133, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (149, "ASSIGNS_TASK"): Allow(_step_templates),
-        (149, "BUILDS_HABIT"): Allow(_step_templates),
-        (149, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (187, "BUILDS_HABIT"): Allow(_step_templates),
-        (191, "BUILDS_HABIT"): Allow(_step_templates),
-        (215, "BUILDS_HABIT"): Allow(_step_templates),
-        (384, "BUILDS_HABIT"): Allow(_step_templates),
-        (386, "ASSIGNS_TASK"): Allow(_step_templates),
-        (388, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (424, "BUILDS_HABIT"): Allow(_step_templates),
-        (461, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (465, "BUILDS_HABIT"): Allow(_step_templates),
-        (465, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (472, "BUILDS_HABIT"): Allow(_step_templates),
-        (473, "ASSIGNS_TASK"): Allow(_step_templates),
-        (475, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (477, "BUILDS_HABIT"): Allow(_step_templates),
-        (486, "BUILDS_HABIT"): Allow(_step_templates),
-        (507, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (519, "BUILDS_HABIT"): Allow(_step_templates),
+        "> `event_uids`, `principle_uids` and their siblings, and the `BUILDS_HABIT` / `ASSIGNS_TASK` /": {
+            "ASSIGNS_TASK": Allow(_step_templates),
+            "BUILDS_HABIT": Allow(_step_templates),
+        },
+        "> `SCHEDULES_EVENT` / `GUIDED_BY_PRINCIPLE` edges from a step, are retired. The rich context's": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "crashes). The real edges are `SCHEDULES_EVENT` and `GUIDED_BY_PRINCIPLE`; searching for": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        '| **principles** | `GUIDED_BY_PRINCIPLE`, key `principles`, `yaml_field_path="principle_uids"` | ✅ counted by `fetch_practice_counts` | ✗ indirect only |': {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "traverses all six channels** — `BUILDS_HABIT`, `ASSIGNS_TASK`, `SCHEDULES_EVENT`, `SUPPORTS_GOAL`,": {
+            "ASSIGNS_TASK": Allow(_step_templates),
+            "BUILDS_HABIT": Allow(_step_templates),
+        },
+        "`GUIDED_BY_PRINCIPLE`, `INFORMS_CHOICE` — and returns per-domain counts. So the edges and the": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "| **Vault-authored** | direct edge — `BUILDS_HABIT` / `SCHEDULES_EVENT` / `GUIDED_BY_PRINCIPLE`, written from Edge-YAML via `yaml_field_path` (`habit_uids`, `principle_uids`, …) | habits + tasks only |": {
+            "BUILDS_HABIT": Allow(_step_templates),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
+        "| `(:PathStep)-[:BUILDS_HABIT\\|ASSIGNS_TASK\\|SCHEDULES_EVENT\\|GUIDED_BY_PRINCIPLE\\|SUPPORTS_GOAL\\|INFORMS_CHOICE]->()` | **0** |": {
+            "ASSIGNS_TASK": Allow(_step_templates),
+            "BUILDS_HABIT": Allow(_step_templates),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
+        "| edge in graph | `(ps.self-management.managing-your-reactions)-[:BUILDS_HABIT]->(habit.pause-and-name)` ✅ |": {
+            "BUILDS_HABIT": Allow(_step_templates)
+        },
+        "exercised. The table above becomes `BUILDS_HABIT` **1**; every other channel is still 0.": {
+            "BUILDS_HABIT": Allow(_step_templates)
+        },
+        "| the MEGA-QUERY projection has **no owner predicate** | `user_context_queries.py:829` — `OPTIONAL MATCH (ps)-[:BUILDS_HABIT]->(ps_habit:Habit)` |": {
+            "BUILDS_HABIT": Allow(_step_templates)
+        },
+        "| `habit_uids` | `BUILDS_HABIT` | `:Entity` ← **the one tested** |": {
+            "BUILDS_HABIT": Allow(_step_templates)
+        },
+        "| `task_uids` | `ASSIGNS_TASK` | `:Task` |": {"ASSIGNS_TASK": Allow(_step_templates)},
+        "| `principle_uids` | `GUIDED_BY_PRINCIPLE` | `:Principle` |": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "sound for both permissive (`:Entity`) and strict (`:Event`) targets. Graph now: `BUILDS_HABIT` 1,": {
+            "BUILDS_HABIT": Allow(_step_templates)
+        },
+        'a reaction and observing it"*). Ingested single-file; `GUIDED_BY_PRINCIPLE` edge landed against': {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "`:Event`, `:Principle`. Graph: `BUILDS_HABIT` 1, `SCHEDULES_EVENT` 1, `GUIDED_BY_PRINCIPLE` 1.": {
+            "BUILDS_HABIT": Allow(_step_templates),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
+        "| `BUILDS_HABIT` | **`:Entity`** — any entity at all | **`:Habit`** (`user_context_queries.py:829`) | ⚠️ **mismatch** |": {
+            "BUILDS_HABIT": Allow(_step_templates)
+        },
+        "| `ASSIGNS_TASK` | `:Task` | `:Task` (`:843`) | agree |": {
+            "ASSIGNS_TASK": Allow(_step_templates)
+        },
+        "| `GUIDED_BY_PRINCIPLE` | `:Principle` | *(no reader yet)* | — |": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "So `habit_uids: [task.something]` — a typo or a wrong-type paste — **creates a `BUILDS_HABIT`": {
+            "BUILDS_HABIT": Allow(_step_templates)
+        },
+        "`BUILDS_HABIT`'s declared target from `Entity` to `Habit` so writer and reader agree and the": {
+            "BUILDS_HABIT": Allow(_step_templates)
+        },
+        "`GUIDED_BY_PRINCIPLE`, so it needs exactly what events needs: projection + bundle fetch. Both": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "*(Retained for context: every `BUILDS_HABIT` / `SCHEDULES_EVENT` occurrence in `core/services/`": {
+            "BUILDS_HABIT": Allow(_step_templates)
+        },
     },
     "docs/decisions/ADR-091-one-door-for-curriculum.md": {
-        (130, "ASSIGNS_TASK"): Allow(_step_templates),
-        (130, "BUILDS_HABIT"): Allow(_step_templates),
-        (131, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
-        (396, "ASSIGNS_TASK"): Allow(_step_templates),
-        (396, "BUILDS_HABIT"): Allow(_step_templates),
-        (396, "GUIDED_BY_PRINCIPLE"): Allow(_step_templates),
+        "rich context's `practice_habits` / `practice_tasks`). `BUILDS_HABIT`, `ASSIGNS_TASK` and": {
+            "ASSIGNS_TASK": Allow(_step_templates),
+            "BUILDS_HABIT": Allow(_step_templates),
+        },
+        "`GUIDED_BY_PRINCIPLE` left the enum; `SCHEDULES_EVENT`, `SUPPORTS_GOAL` and `INFORMS_CHOICE` keep": {
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates)
+        },
+        "| 2026-11-24 | Mike + Claude Code | S2 amended: curriculum names nothing a person owns — a step names Activities at the template grain only; its six instance channels and `BUILDS_HABIT` / `ASSIGNS_TASK` / `GUIDED_BY_PRINCIPLE` are gone | 1.11 |": {
+            "ASSIGNS_TASK": Allow(_step_templates),
+            "BUILDS_HABIT": Allow(_step_templates),
+            "GUIDED_BY_PRINCIPLE": Allow(_step_templates),
+        },
     },
     "docs/decisions/ADR-085-ownership-read-enforcement-contract.md": {
-        (208, "ASSIGNS_TASK"): Allow(_step_templates),
-        (208, "BUILDS_HABIT"): Allow(_step_templates),
+        "| G2 | MEGA-QUERY nested projections | `adapters/persistence/neo4j/user_context_queries.py:829` (and sibling prereq projections `:816/:827`) project PS-linked Habits with no owner predicate — vs `:1104`/`:1134` which carry `user_uid = user.uid` | Re-tie the projection to the anchored user (`user_uid = user.uid`, the sibling shape) — an anchor-escape fix inside a self-anchored read (§4), not a new predicate home. *Closure truth-up (PR-3): the user-owned escapes were the `BUILDS_HABIT` (`:829`) and `ASSIGNS_TASK` (`:843`) projections — both re-tied. The `:816`/`:827` prereq projections target ownerless PathSteps (shared curriculum), so no owner predicate applies there by design.* |": {
+            "ASSIGNS_TASK": Allow(_step_templates),
+            "BUILDS_HABIT": Allow(_step_templates),
+        },
     },
     "docs/decisions/ADR-083-qwen-bge-end-state-commitment.md": {
-        (101, "DEFAULT_CHAT_MODEL"): Allow(_adr083),
+        "factory default aligned to `DEFAULT_CHAT_MODEL` (since renamed `LLMDefaults.CHAT_MODEL`; was a": {
+            "DEFAULT_CHAT_MODEL": Allow(_adr083)
+        },
     },
     "docs/decisions/ADR-024-base-intelligence-service-migration.md": {
-        (175, "dto_class"): Allow(_dto_adr_record),
-        (486, "TaskDTO"): Allow(_dto_adr_record),
-        (489, "TaskDTO"): Allow(_dto_adr_record),
-        (489, "dto_class"): Allow(_dto_adr_record),
+        "- `_to_domain_model(dto_or_dict, dto_class, model_class)` - DTO/dict conversion": {
+            "dto_class": Allow(_dto_adr_record)
+        },
+        "self.orchestrator = GraphContextOrchestrator[Task, TaskDTO](": {
+            "TaskDTO": Allow(_dto_adr_record)
+        },
+        "dto_class=TaskDTO,": {
+            "TaskDTO": Allow(_dto_adr_record),
+            "dto_class": Allow(_dto_adr_record),
+        },
     },
     "docs/decisions/ADR-025-service-consolidation-patterns.md": {
-        (38, "dto_class"): Allow(_dto_adr_record),
-        (261, "TaskDTO"): Allow(_dto_adr_record),
-        (261, "dto_class"): Allow(_dto_adr_record),
+        "1. **BaseService class attribute repetition** (~626 lines): 18 class attributes (`_dto_class`, `_model_class`, `_search_fields`, etc.) repeated across 10+ domain services": {
+            "dto_class": Allow(_dto_adr_record)
+        },
+        "dto_class=TaskDTO,": {
+            "TaskDTO": Allow(_dto_adr_record),
+            "dto_class": Allow(_dto_adr_record),
+        },
     },
     "docs/decisions/ADR-031-baseservice-mixin-decomposition.md": {
-        (63, "ConversionHelpersMixin"): Allow(_dto_adr_record),
-        (78, "conversion_helpers_mixin"): Allow(_dto_adr_record),
-        (195, "ConversionHelpersMixin"): Allow(_dto_adr_record),
-        (211, "DTOProtocol"): Allow(_dto_adr_record),
-        (211, "dto_class"): Allow(_dto_adr_record),
-        (219, "dto_class"): Allow(_dto_adr_record),
-        (301, "TaskDTO"): Allow(_dto_adr_record),
-        (301, "dto_class"): Allow(_dto_adr_record),
+        "ConversionHelpersMixin[T],         # DTO conversion, result handling": {
+            "ConversionHelpersMixin": Allow(_dto_adr_record)
+        },
+        "conversion_helpers_mixin.py       # ~150 lines": {
+            "conversion_helpers_mixin": Allow(_dto_adr_record)
+        },
+        "| `ConversionHelpersMixin` | `_to_domain_model`, `_records_to_domain_models`, `_ensure_exists` | DTO conversion, result handling |": {
+            "ConversionHelpersMixin": Allow(_dto_adr_record)
+        },
+        "_dto_class: type[DTOProtocol] | None": {
+            "DTOProtocol": Allow(_dto_adr_record),
+            "dto_class": Allow(_dto_adr_record),
+        },
+        "- `context_operations_mixin.py`: Changed fallback to fail-fast when `_dto_class` not configured": {
+            "dto_class": Allow(_dto_adr_record)
+        },
+        "_dto_class = TaskDTO": {
+            "TaskDTO": Allow(_dto_adr_record),
+            "dto_class": Allow(_dto_adr_record),
+        },
     },
     "docs/decisions/ADR-037-embedding-infrastructure-separation.md": {
-        (29, "TaskDTO"): Allow(_dto_adr_record),
-        (30, "GoalDTO"): Allow(_dto_adr_record),
-        (61, "dto_from_dict"): Allow(_dto_adr_record),
-        (64, "dto_from_dict"): Allow(_dto_adr_record),
-        (64, "dto_helpers"): Allow(_dto_adr_record),
-        (82, "TaskDTO"): Allow(_dto_adr_record),
-        (83, "GoalDTO"): Allow(_dto_adr_record),
-        (84, "HabitDTO"): Allow(_dto_adr_record),
-        (85, "EventDTO"): Allow(_dto_adr_record),
-        (86, "ChoiceDTO"): Allow(_dto_adr_record),
-        (87, "PrincipleDTO"): Allow(_dto_adr_record),
-        (90, "CurriculumDTO"): Allow(_dto_adr_record),
-        (136, "dto_from_dict"): Allow(_dto_adr_record),
-        (145, "dto_from_dict"): Allow(_dto_adr_record),
-        (193, "dto_helpers"): Allow(_dto_adr_record),
-        (204, "dto_from_dict"): Allow(_dto_adr_record),
+        "TaskDTO.__init__() got an unexpected keyword argument 'embedding'": {
+            "TaskDTO": Allow(_dto_adr_record)
+        },
+        "GoalDTO.__init__() got an unexpected keyword argument 'embedding'": {
+            "GoalDTO": Allow(_dto_adr_record)
+        },
+        "### Generic Filtering in `dto_from_dict`": {"dto_from_dict": Allow(_dto_adr_record)},
+        "# /core/models/dto_helpers.py, dto_from_dict": {
+            "dto_from_dict": Allow(_dto_adr_record),
+            "dto_helpers": Allow(_dto_adr_record),
+        },
+        "1. **Tasks** - `TaskDTO.from_dict()`": {"TaskDTO": Allow(_dto_adr_record)},
+        "2. **Goals** - `GoalDTO.from_dict()`": {"GoalDTO": Allow(_dto_adr_record)},
+        "3. **Habits** - `HabitDTO.from_dict()`": {"HabitDTO": Allow(_dto_adr_record)},
+        "4. **Events** - `EventDTO.from_dict()`": {"EventDTO": Allow(_dto_adr_record)},
+        "5. **Choices** - `ChoiceDTO.from_dict()` (migrated from manual filtering)": {
+            "ChoiceDTO": Allow(_dto_adr_record)
+        },
+        "6. **Principles** - `PrincipleDTO.from_dict()`": {"PrincipleDTO": Allow(_dto_adr_record)},
+        "7. **KU** - `CurriculumDTO.from_dict()` *(was KuDTO, deleted 2026-02-23)*": {
+            "CurriculumDTO": Allow(_dto_adr_record)
+        },
+        "return dto_from_dict(": {"dto_from_dict": Allow(_dto_adr_record)},
+        "**Result:** Reduced from 60+ lines (manual filtering) to automatic filtering in `dto_from_dict`.": {
+            "dto_from_dict": Allow(_dto_adr_record)
+        },
+        "- **DTO Helpers:** `/core/models/dto_helpers.py` <!-- historical -->": {
+            "dto_helpers": Allow(_dto_adr_record)
+        },
+        "- **2026-02-01:** Accepted - Generic filtering implemented in `dto_from_dict`": {
+            "dto_from_dict": Allow(_dto_adr_record)
+        },
     },
     "docs/decisions/ADR-065-functional-inference-contract.md": {
-        (41, "TaskDTO"): Allow(_dto_adr065),
-        (42, "TaskDTO"): Allow(_dto_adr065),
-        (101, "TaskDTO"): Allow(_dto_adr065),
-        (103, "TaskDTO"): Allow(_dto_adr065),
-        (139, "TaskDTO"): Allow(_dto_adr065),
-        (156, "TaskDTO"): Allow(_dto_adr065),
-        (213, "TaskDTO"): Allow(_dto_adr065),
-        (217, "TaskDTO"): Allow(_dto_adr065),
-        (234, "TaskDTO"): Allow(_dto_adr065),
+        "`TaskDTO` instances **in place**. Both `enhance_task_dto_with_inference` and": {
+            "TaskDTO": Allow(_dto_adr065)
+        },
+        "`enhance_task_dto_with_advanced_inference` accepted a `TaskDTO`, set": {
+            "TaskDTO": Allow(_dto_adr065)
+        },
+        "All now accept `Task | TaskDTO` (they read content, they don't write": {
+            "TaskDTO": Allow(_dto_adr065)
+        },
+        "`Result[TaskDTO]`. No method mutates its input.": {"TaskDTO": Allow(_dto_adr065)},
+        "Leave `enhance_*` returning `Result[TaskDTO]` after in-place mutation; add a": {
+            "TaskDTO": Allow(_dto_adr065)
+        },
+        "Have inference return `Result[TaskDTO]` containing a freshly-constructed DTO": {
+            "TaskDTO": Allow(_dto_adr065)
+        },
+        "- `TaskDTO` is **not** deleted by this ADR. It remains the persistence": {
+            "TaskDTO": Allow(_dto_adr065)
+        },
+        "intelligence no longer mutates it. A future ADR may revisit `TaskDTO`'s": {
+            "TaskDTO": Allow(_dto_adr065)
+        },
+        "PR. Test mocks that returned `Result.ok(TaskDTO)` were updated to return": {
+            "TaskDTO": Allow(_dto_adr065)
+        },
     },
     "docs/decisions/ADR-067-dependency-upgrade-policy.md": {
-        (726, "TaskDTO"): Allow(_dto_adr067),
+        '`Result[list["TaskDTO"]]`, evaluates to a `ForwardRef` inside a real object and was inert.': {
+            "TaskDTO": Allow(_dto_adr067)
+        },
     },
     "docs/decisions/ADR-092-one-model-one-reader.md": {
-        (46, "TaskDTO"): Allow(_dto_adr092),
-        (150, "CurriculumDTO"): Allow(_dto_adr092),
-        (150, "EntityDTO"): Allow(_dto_adr092),
-        (150, "UserOwnedDTO"): Allow(_dto_adr092),
-        (151, "dto_class"): Allow(_dto_adr092),
-        (152, "DTOProtocol"): Allow(_dto_adr092),
-        (278, "TaskDTO"): Allow(_dto_adr092),
-        (282, "_insight_from_node"): Allow(_dto_adr092),
-        (332, "dto_class"): Allow(_dto_adr092),
+        "An entity in SKUEL is declared twice. `Task` is a frozen dataclass. `TaskDTO` is a mutable twin": {
+            "TaskDTO": Allow(_dto_adr092)
+        },
+        "and their three bases (`EntityDTO`, `UserOwnedDTO`, `CurriculumDTO`) are deleted, with everything": {
+            "CurriculumDTO": Allow(_dto_adr092),
+            "EntityDTO": Allow(_dto_adr092),
+            "UserOwnedDTO": Allow(_dto_adr092),
+        },
+        "that exists only for them: `from_dto` and `to_dto` on every model, the DTO converters, `dto_class`": {
+            "dto_class": Allow(_dto_adr092)
+        },
+        "on `DomainConfig` and wherever else it is carried, and `DTOProtocol`.": {
+            "DTOProtocol": Allow(_dto_adr092)
+        },
+        "removes the fifth declaration, `TaskDTO`, and leaves the rest.": {
+            "TaskDTO": Allow(_dto_adr092)
+        },
+        "property map today (`_insight_from_node`, `_turn_from_props`). The stage that takes the row": {
+            "_insight_from_node": Allow(_dto_adr092)
+        },
+        "- ✅ About 4,000 lines leave with the tier, plus the conversions, `dto_class` and the tests that": {
+            "dto_class": Allow(_dto_adr092)
+        },
     },
     "docs/domains/choices.md": {
-        (265, "ChoiceDTO"): Allow(_dto_choices_history),
+        "- The facade door hand-listed fields onto `ChoiceDTO.create_choice`, which takes": {
+            "ChoiceDTO": Allow(_dto_choices_history)
+        },
     },
     "docs/investigations/PROTOCOL_MIXIN_ALIGNMENT_SOLUTIONS.md": {
-        (18, "ConversionOperations"): Allow(_dto_investigation),
-        (19, "ConversionOperations"): Allow(_dto_investigation),
-        (24, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (25, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (46, "conversion_helpers_mixin"): Allow(_dto_investigation),
-        (51, "ConversionOperations"): Allow(_dto_investigation),
-        (54, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (54, "ConversionOperations"): Allow(_dto_investigation),
-        (59, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (59, "ConversionOperations"): Allow(_dto_investigation),
-        (85, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (85, "ConversionOperations"): Allow(_dto_investigation),
-        (86, "ConversionOperations"): Allow(_dto_investigation),
-        (162, "conversion_helpers_mixin"): Allow(_dto_investigation),
-        (167, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (207, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (207, "ConversionOperations"): Allow(_dto_investigation),
-        (208, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (209, "ConversionOperations"): Allow(_dto_investigation),
-        (212, "ConversionOperations"): Allow(_dto_investigation),
-        (216, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (217, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (220, "ConversionOperations"): Allow(_dto_investigation),
-        (221, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (250, "ConversionOperations"): Allow(_dto_investigation),
-        (254, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (258, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (259, "ConversionOperations"): Allow(_dto_investigation),
-        (260, "ConversionOperations"): Allow(_dto_investigation),
-        (263, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (264, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (288, "conversion_helpers_mixin"): Allow(_dto_investigation),
-        (290, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (299, "ConversionOperations"): Allow(_dto_investigation),
-        (301, "ConversionOperations"): Allow(_dto_investigation),
-        (304, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (304, "ConversionOperations"): Allow(_dto_investigation),
-        (325, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (325, "ConversionOperations"): Allow(_dto_investigation),
-        (378, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (378, "ConversionOperations"): Allow(_dto_investigation),
-        (506, "conversion_helpers_mixin"): Allow(_dto_investigation),
-        (511, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (520, "dto_class"): Allow(_dto_investigation),
-        (531, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (532, "ConversionOperations"): Allow(_dto_investigation),
-        (535, "conversion_helpers_mixin"): Allow(_dto_investigation),
-        (538, "ConversionOperations"): Allow(_dto_investigation),
-        (542, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (542, "ConversionOperations"): Allow(_dto_investigation),
-        (555, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (564, "ConversionOperations"): Allow(_dto_investigation),
-        (574, "ConversionHelpersMixin"): Allow(_dto_investigation),
-        (574, "ConversionOperations"): Allow(_dto_investigation),
-        (646, "conversion_helpers_mixin"): Allow(_dto_investigation),
+        "# In ConversionOperations protocol": {"ConversionOperations": Allow(_dto_investigation)},
+        "class ConversionOperations(Protocol[T]):": {
+            "ConversionOperations": Allow(_dto_investigation, hits=2)
+        },
+        "# In ConversionHelpersMixin implementation": {
+            "ConversionHelpersMixin": Allow(_dto_investigation)
+        },
+        "class ConversionHelpersMixin[B, T]:": {
+            "ConversionHelpersMixin": Allow(_dto_investigation, hits=2)
+        },
+        "# At the bottom of each mixin file (e.g., conversion_helpers_mixin.py)": {
+            "conversion_helpers_mixin": Allow(_dto_investigation)
+        },
+        "from core.ports.base_service_interface import ConversionOperations": {
+            "ConversionOperations": Allow(_dto_investigation, hits=4)
+        },
+        "_check_protocol: type[ConversionOperations[Any]] = ConversionHelpersMixin": {
+            "ConversionHelpersMixin": Allow(_dto_investigation),
+            "ConversionOperations": Allow(_dto_investigation),
+        },
+        "- The type checker verifies `ConversionHelpersMixin` structurally satisfies `ConversionOperations`": {
+            "ConversionHelpersMixin": Allow(_dto_investigation),
+            "ConversionOperations": Allow(_dto_investigation),
+        },
+        "class ConversionHelpersMixin(ConversionOperations[T]):": {
+            "ConversionHelpersMixin": Allow(_dto_investigation),
+            "ConversionOperations": Allow(_dto_investigation),
+        },
+        '"""Now MUST satisfy ConversionOperations protocol."""': {
+            "ConversionOperations": Allow(_dto_investigation)
+        },
+        "# conversion_helpers_mixin.pyi (auto-generated)": {
+            "conversion_helpers_mixin": Allow(_dto_investigation)
+        },
+        "class ConversionHelpersMixin(Protocol[T]):": {
+            "ConversionHelpersMixin": Allow(_dto_investigation)
+        },
+        '"""Verify ConversionHelpersMixin satisfies ConversionOperations."""': {
+            "ConversionHelpersMixin": Allow(_dto_investigation),
+            "ConversionOperations": Allow(_dto_investigation),
+        },
+        "from core.services.mixins import ConversionHelpersMixin": {
+            "ConversionHelpersMixin": Allow(_dto_investigation)
+        },
+        "protocol_methods = [m for m in dir(ConversionOperations) if not m.startswith('_')]": {
+            "ConversionOperations": Allow(_dto_investigation)
+        },
+        "assert hasattr(ConversionHelpersMixin, method_name), \\": {  # skuel-lint: disable=SKUEL011 -- a doc line in a string key, not a call
+            "ConversionHelpersMixin": Allow(_dto_investigation)
+        },
+        'f"ConversionHelpersMixin missing {method_name} from protocol"': {
+            "ConversionHelpersMixin": Allow(_dto_investigation)
+        },
+        "protocol_sig = inspect.signature(getattr(ConversionOperations, method_name))": {
+            "ConversionOperations": Allow(_dto_investigation)
+        },
+        "mixin_sig = inspect.signature(getattr(ConversionHelpersMixin, method_name))": {
+            "ConversionHelpersMixin": Allow(_dto_investigation)
+        },
+        "class ConversionHelpersMixin:": {"ConversionHelpersMixin": Allow(_dto_investigation)},
+        "# Type checker automatically verifies ConversionHelpersMixin": {
+            "ConversionHelpersMixin": Allow(_dto_investigation)
+        },
+        "# satisfies ConversionOperations!": {"ConversionOperations": Allow(_dto_investigation)},
+        "def process(converter: ConversionOperations[Task]):": {
+            "ConversionOperations": Allow(_dto_investigation)
+        },
+        "# This is VALID even though ConversionHelpersMixin doesn't inherit": {
+            "ConversionHelpersMixin": Allow(_dto_investigation)
+        },
+        "process(ConversionHelpersMixin())  # ✓ Type-safe!": {
+            "ConversionHelpersMixin": Allow(_dto_investigation)
+        },
+        "# core/services/mixins/conversion_helpers_mixin.py": {
+            "conversion_helpers_mixin": Allow(_dto_investigation, hits=2)
+        },
+        "# This block ensures signatures stay in sync with ConversionOperations protocol": {
+            "ConversionOperations": Allow(_dto_investigation)
+        },
+        "_: type[ConversionOperations[Any]] = ConversionHelpersMixin": {
+            "ConversionHelpersMixin": Allow(_dto_investigation),
+            "ConversionOperations": Allow(_dto_investigation),
+        },
+        "(ConversionHelpersMixin, ConversionOperations),": {
+            "ConversionHelpersMixin": Allow(_dto_investigation),
+            "ConversionOperations": Allow(_dto_investigation),
+        },
+        "- ConversionHelpersMixin → ConversionOperations": {
+            "ConversionHelpersMixin": Allow(_dto_investigation),
+            "ConversionOperations": Allow(_dto_investigation),
+        },
+        "class ConversionHelpersMixin[B: BackendOperations, T: DomainModelProtocol]:": {
+            "ConversionHelpersMixin": Allow(_dto_investigation)
+        },
+        "return _from_domain_model_fn(model, self._dto_class)": {
+            "dto_class": Allow(_dto_investigation)
+        },
+        "# This block ensures ConversionHelpersMixin stays in sync with": {
+            "ConversionHelpersMixin": Allow(_dto_investigation)
+        },
+        "# ConversionOperations protocol. Any signature mismatch will cause": {
+            "ConversionOperations": Allow(_dto_investigation)
+        },
+        "# To verify: uv run mypy core/services/mixins/conversion_helpers_mixin.py": {
+            "conversion_helpers_mixin": Allow(_dto_investigation)
+        },
+        "_protocol_check: type[ConversionOperations[Any]] = ConversionHelpersMixin  # type: ignore[type-arg]": {
+            "ConversionHelpersMixin": Allow(_dto_investigation),
+            "ConversionOperations": Allow(_dto_investigation),
+        },
+        "ConversionHelpersMixin,": {"ConversionHelpersMixin": Allow(_dto_investigation)},
+        "ConversionOperations,": {"ConversionOperations": Allow(_dto_investigation)},
+        '("Conversion", ConversionHelpersMixin, ConversionOperations),': {
+            "ConversionHelpersMixin": Allow(_dto_investigation),
+            "ConversionOperations": Allow(_dto_investigation),
+        },
+        '"conversion_helpers_mixin.py",': {"conversion_helpers_mixin": Allow(_dto_investigation)},
     },
     "docs/migrations/BASESERVICE_IMPROVEMENTS_2026-01-29.md": {
-        (21, "_ensure_configured_for_search"): Allow(_dto_migration),
-        (51, "dto_class"): Allow(_dto_migration),
-        (71, "ConversionHelpersMixin"): Allow(_dto_migration),
-        (86, "conversion_helpers_mixin"): Allow(_dto_migration),
-        (102, "dto_class"): Allow(_dto_migration, hits=2),
-        (235, "_ensure_configured_for_search"): Allow(_dto_migration),
-        (280, "conversion_helpers_mixin"): Allow(_dto_migration),
+        "- Added `_ensure_configured_for_search()` method to SearchOperationsMixin": {
+            "_ensure_configured_for_search": Allow(_dto_migration)
+        },
+        "- Warns if search-enabled services lack `dto_class`/`model_class`": {
+            "dto_class": Allow(_dto_migration)
+        },
+        "- `ConversionHelpersMixin` - Foundational (no dependencies)": {
+            "ConversionHelpersMixin": Allow(_dto_migration)
+        },
+        "- `/core/services/mixins/conversion_helpers_mixin.py`": {
+            "conversion_helpers_mixin": Allow(_dto_migration)
+        },
+        "- `dto_class` property (replaces direct `_dto_class` access)": {
+            "dto_class": Allow(_dto_migration, hits=2)
+        },
+        "- All 8 methods call `_ensure_configured_for_search()`": {
+            "_ensure_configured_for_search": Allow(_dto_migration)
+        },
+        "- `/core/services/mixins/conversion_helpers_mixin.py` - Documented dependencies": {
+            "conversion_helpers_mixin": Allow(_dto_migration)
+        },
     },
     "docs/migrations/EMBEDDING_INFRASTRUCTURE_ALIGNMENT_2026-02-01.md": {
-        (15, "TaskDTO"): Allow(_dto_migration),
-        (16, "GoalDTO"): Allow(_dto_migration),
-        (28, "dto_from_dict"): Allow(_dto_migration),
-        (34, "dto_from_dict"): Allow(_dto_migration),
-        (47, "dto_from_dict"): Allow(_dto_migration),
-        (54, "dto_from_dict"): Allow(_dto_migration),
-        (62, "dto_from_dict"): Allow(_dto_migration),
-        (64, "dto_helpers"): Allow(_dto_migration),
-        (94, "dto_from_dict"): Allow(_dto_migration),
-        (107, "parse_datetime_fields"): Allow(_dto_migration),
-        (108, "parse_enum_field"): Allow(_dto_migration),
-        (109, "ensure_list_fields"): Allow(_dto_migration),
-        (117, "dto_from_dict"): Allow(_dto_migration),
-        (134, "dto_helpers"): Allow(_dto_migration),
-        (142, "dto_from_dict"): Allow(_dto_migration),
-        (155, "dto_from_dict"): Allow(_dto_migration),
-        (168, "dto_from_dict"): Allow(_dto_migration),
-        (194, "dto_helpers"): Allow(_dto_migration),
-        (201, "dto_from_dict"): Allow(_dto_migration),
+        "TaskDTO.__init__() got an unexpected keyword argument 'embedding'": {
+            "TaskDTO": Allow(_dto_migration)
+        },
+        "GoalDTO.__init__() got an unexpected keyword argument 'embedding'": {
+            "GoalDTO": Allow(_dto_migration)
+        },
+        "- Consistent across all domains using `dto_from_dict`": {
+            "dto_from_dict": Allow(_dto_migration)
+        },
+        "All use `dto_from_dict` with automatic filtering:": {
+            "dto_from_dict": Allow(_dto_migration)
+        },
+        "- Migrated to generic `dto_from_dict` for consistency": {
+            "dto_from_dict": Allow(_dto_migration)
+        },
+        "| **KU** | ✅ Aligned | Migrated to `dto_from_dict` |": {
+            "dto_from_dict": Allow(_dto_migration)
+        },
+        "### 1. Generic Filtering in `dto_from_dict`": {"dto_from_dict": Allow(_dto_migration)},
+        "**File:** `core/models/dto_helpers.py` (line 591)": {"dto_helpers": Allow(_dto_migration)},
+        "return dto_from_dict(": {"dto_from_dict": Allow(_dto_migration, hits=2)},
+        'parse_datetime_fields(data, ["created_at", "updated_at"])': {
+            "parse_datetime_fields": Allow(_dto_migration)
+        },
+        'parse_enum_field(data, "domain", Domain)': {"parse_enum_field": Allow(_dto_migration)},
+        'ensure_list_fields(data, ["tags", "semantic_links"])': {
+            "ensure_list_fields": Allow(_dto_migration)
+        },
+        "- `core/models/dto_helpers.py` - Added detailed architectural comment": {
+            "dto_helpers": Allow(_dto_migration)
+        },
+        "**New Test:** `tests/unit/test_dto_from_dict_embedding_filter.py`": {
+            "dto_from_dict": Allow(_dto_migration)
+        },
+        "uv run pytest tests/unit/test_dto_from_dict_embedding_filter.py -v": {
+            "dto_from_dict": Allow(_dto_migration)
+        },
+        "- **After:** Generic filtering in `dto_from_dict` (15 lines)": {
+            "dto_from_dict": Allow(_dto_migration)
+        },
+        "- **DTO Helpers:** `/core/models/dto_helpers.py`": {"dto_helpers": Allow(_dto_migration)},
+        "1. ✅ Implemented generic filtering in `dto_from_dict`": {
+            "dto_from_dict": Allow(_dto_migration)
+        },
     },
     "docs/migrations/PROTOCOL_MIXIN_ALIGNMENT_COMPLETE_2026-01-29.md": {
-        (41, "dto_class"): Allow(_dto_migration),
-        (42, "dto_class"): Allow(_dto_migration),
-        (43, "dto_class"): Allow(_dto_migration),
-        (84, "include_properties"): Allow(_dto_migration),
-        (137, "conversion_helpers_mixin"): Allow(_dto_migration),
-        (215, "conversion_helpers_mixin"): Allow(_dto_migration),
-        (220, "ConversionOperations"): Allow(_dto_migration),
-        (232, "conversion_helpers_mixin"): Allow(_dto_migration),
+        "- `_to_domain_model()`: Added `dto_class` and `model_class` parameters": {
+            "dto_class": Allow(_dto_migration)
+        },
+        "- `_to_domain_models()`: Added `dto_class` and `model_class` parameters": {
+            "dto_class": Allow(_dto_migration)
+        },
+        "- `_from_domain_model()`: Added `dto_class` parameter": {
+            "dto_class": Allow(_dto_migration)
+        },
+        "- `traverse()`: Updated to `start_uid, rel_pattern, max_depth, include_properties`": {
+            "include_properties": Allow(_dto_migration)
+        },
+        "1. ✅ `core/services/mixins/conversion_helpers_mixin.py`": {
+            "conversion_helpers_mixin": Allow(_dto_migration)
+        },
+        "uv run mypy core/services/mixins/conversion_helpers_mixin.py": {
+            "conversion_helpers_mixin": Allow(_dto_migration)
+        },
+        "# Example: Check ConversionOperations": {"ConversionOperations": Allow(_dto_migration)},
+        "- ✅ `core/services/mixins/conversion_helpers_mixin.py` - Added TYPE_CHECKING block": {
+            "conversion_helpers_mixin": Allow(_dto_migration)
+        },
     },
     "docs/roadmap/done/activity-templates-vault-door.md": {
-        (64, "jsonable_to_offset"): Allow(_dto_done_record),
-        (76, "jsonable_to_offset"): Allow(_dto_done_record),
-        (81, "jsonable_to_offset"): Allow(_dto_done_record),
-        (88, "jsonable_to_offset"): Allow(_dto_done_record),
+        "`jsonable_to_offset` already accepts a dict **or** a JSON string, and `to_dict` stores": {
+            "jsonable_to_offset": Allow(_dto_done_record)
+        },
+        "`jsonable_to_offset` accepts a JSON string — so `due_offset: {days: 7}` round-trips today with no": {
+            "jsonable_to_offset": Allow(_dto_done_record)
+        },
+        "jsonable_to_offset('{\"days\": 7}')            # RelativeOffset(days=7, hours=0, minutes=0)": {
+            "jsonable_to_offset": Allow(_dto_done_record)
+        },
+        "`jsonable_to_offset` raise inside the reader.": {
+            "jsonable_to_offset": Allow(_dto_done_record)
+        },
     },
     "docs/roadmap/done/backend-typing-follow-on.md": {
-        (32, "dto_class"): Allow(_dto_done_record),
-        (45, "dto_class"): Allow(_dto_done_record),
+        "`dto_class`/`model_class` — the relationship tuples were computed at every": {
+            "dto_class": Allow(_dto_done_record)
+        },
+        "`BaseService.__init__` syncs it onto the instance (like `_dto_class`), both": {
+            "dto_class": Allow(_dto_done_record)
+        },
     },
     "docs/roadmap/done/py314-annotation-sweeps.md": {
-        (50, "TaskDTO"): Allow(_dto_done_record),
-        (55, "EventDTO"): Allow(_dto_done_record),
-        (55, "TaskDTO"): Allow(_dto_done_record),
+        '`Result["FT"]` / `Result[list["TaskDTO"]]`, evaluates to a `ForwardRef` inside a real object': {
+            "TaskDTO": Allow(_dto_done_record)
+        },
+        "`TaskDTO`/`EventDTO` in `orchestration_routes` — all made runtime imports. Re-run of the twelve:": {
+            "EventDTO": Allow(_dto_done_record),
+            "TaskDTO": Allow(_dto_done_record),
+        },
     },
     "docs/roadmap/done/substance-write-grain.md": {
-        (135, "KuDTO"): Allow(_dto_done_record),
+        "(`core/models/ku/ku.py:38`) — no `times_*` fields, no `is_well_practiced()`, and `KuDTO` drops": {
+            "KuDTO": Allow(_dto_done_record)
+        },
     },
     "docs/roadmap/hub-methods-residuals.md": {
-        (42, "EventDTO"): Allow(_dto_hub_residual),
+        "3. ~~**`get_model_from_rich_context(…, EventDTO, Event)` cannot hydrate a rich event.**": {
+            "EventDTO": Allow(_dto_hub_residual)
+        },
     },
     "docs/roadmap/utc-instants-arc.md": {
-        (213, "_as_datetime"): Allow(_dto_utc_arc),
-        (435, "UserPreferencesDTO"): Allow(_dto_utc_arc),
-        (758, "dto_helpers"): Allow(_dto_utc_arc),
-        (759, "_as_date"): Allow(_dto_utc_arc),
-        (804, "_as_datetime"): Allow(_dto_utc_arc),
-        (943, "_as_datetime"): Allow(_dto_utc_arc),
-        (962, "_as_datetime"): Allow(_dto_utc_arc),
+        "and `ingestion/status_transitions._as_datetime` treat it as UTC (the last two also strip an aware": {
+            "_as_datetime": Allow(_dto_utc_arc)
+        },
+        "the default in five places — `User` (`user.py`), `UserPreferencesDTO` and its `from_dict`": {
+            "UserPreferencesDTO": Allow(_dto_utc_arc)
+        },
+        "`when`, a calendar item's `start_time`) and the coercions of a date field (`dto_helpers`, the": {
+            "dto_helpers": Allow(_dto_utc_arc)
+        },
+        "mapper, `status_transitions._as_date`).": {"_as_date": Allow(_dto_utc_arc)},
+        "`status_transitions._as_datetime` now reads an offset-bearing value onto the stored clock, the": {
+            "_as_datetime": Allow(_dto_utc_arc)
+        },
+        "`_parse_progress_date`, `_model_clock`, `status_transitions._as_datetime`) collapse onto `as_utc`.": {
+            "_as_datetime": Allow(_dto_utc_arc)
+        },
+        "`_spawn_orchestrator._model_clock` is `as_stored_clock`. `status_transitions._as_datetime` is": {
+            "_as_datetime": Allow(_dto_utc_arc)
+        },
     },
     "docs/roadmap/done/dto-tier-retirement.md": {
-        (52, "TaskDTO"): Allow(_dto_ledger),
-        (64, "PathStepDTO"): Allow(_dto_ledger),
-        (64, "dto_converters"): Allow(_dto_ledger),
-        (66, "ConversionHelpersMixin"): Allow(_dto_ledger),
-        (66, "ConversionOperations"): Allow(_dto_ledger),
-        (66, "DTOProtocol"): Allow(_dto_ledger),
-        (66, "DomainModelClassProtocol"): Allow(_dto_ledger),
-        (66, "KnowledgeUnitDTO"): Allow(_dto_ledger),
-        (66, "_ensure_configured_for_search"): Allow(_dto_ledger),
-        (66, "_ensure_conversion_classes"): Allow(_dto_ledger),
-        (66, "dto_class"): Allow(_dto_ledger),
-        (67, "GroupDTO"): Allow(_dto_ledger),
-        (67, "dto_helpers"): Allow(_dto_ledger),
-        (68, "GroupDTO"): Allow(_dto_ledger),
-        (68, "dto_helpers"): Allow(_dto_ledger),
-        (68, "enum_fields_for"): Allow(_dto_ledger),
-        (69, "parse_datetime_field"): Allow(_dto_ledger),
-        (70, "include_properties"): Allow(_dto_ledger),
-        (71, "read_entity_fields"): Allow(_dto_ledger),
-        (127, "DTOProtocol"): Allow(_dto_ledger),
-        (127, "dto_class"): Allow(_dto_ledger),
-        (141, "_from_dto"): Allow(_dto_ledger),
-        (142, "_from_dto"): Allow(_dto_ledger),
-        (149, "DTOConvertible"): Allow(_dto_ledger),
-        (149, "DomainModelConvertible"): Allow(_dto_ledger),
-        (149, "conversion_protocols"): Allow(_dto_ledger),
-        (152, "EntityDTO"): Allow(_dto_ledger),
-        (153, "dto_helpers"): Allow(_dto_ledger),
-        (154, "dto_from_dict"): Allow(_dto_ledger),
-        (154, "dto_to_dict"): Allow(_dto_ledger),
-        (156, "dto_from_dict"): Allow(_dto_ledger),
-        (156, "dto_to_dict"): Allow(_dto_ledger),
-        (157, "dto_to_dict"): Allow(_dto_ledger),
-        (157, "ensure_dict_fields"): Allow(_dto_ledger),
-        (157, "parse_datetime_fields"): Allow(_dto_ledger),
-        (158, "parse_datetime_field"): Allow(_dto_ledger),
-        (159, "domain_to_dto"): Allow(_dto_ledger),
-        (161, "parse_enum_field"): Allow(_dto_ledger),
-        (164, "jsonable_to_offset"): Allow(_dto_ledger),
-        (167, "jsonable_to_offset"): Allow(_dto_ledger),
-        (172, "GroupDTO"): Allow(_dto_ledger),
-        (173, "group_dto_to_pure"): Allow(_dto_ledger),
-        (173, "group_pure_to_dto"): Allow(_dto_ledger),
-        (174, "dto_class"): Allow(_dto_ledger),
-        (179, "JournalReportDTO"): Allow(_dto_ledger),
-        (179, "JournalSubmissionDTO"): Allow(_dto_ledger),
-        (179, "UserEntryDTO"): Allow(_dto_ledger),
-        (180, "KuDTO"): Allow(_dto_ledger),
-        (207, "_from_dto"): Allow(_dto_ledger),
-        (209, "ensure_list_field"): Allow(_dto_ledger),
-        (211, "_from_dto"): Allow(_dto_ledger),
-        (216, "dto_from_dict"): Allow(_dto_ledger),
-        (220, "dto_class"): Allow(_dto_ledger),
-        (226, "update_from"): Allow(_dto_ledger),
-        (227, "dto_from_dict"): Allow(_dto_ledger),
-        (233, "convert_dates_to_iso"): Allow(_dto_ledger),
-        (234, "dto_to_dict"): Allow(_dto_ledger),
-        (239, "parse_date_field"): Allow(_dto_ledger),
-        (239, "parse_time_field"): Allow(_dto_ledger),
-        (240, "ensure_dict_field"): Allow(_dto_ledger),
-        (240, "parse_datetime_field"): Allow(_dto_ledger),
-        (255, "ActivityReportDTO"): Allow(_dto_ledger),
-        (265, "Entity.from_dto"): Allow(_dto_ledger),
-        (268, "HabitCompletionDTO"): Allow(_dto_ledger),
-        (302, "TaskDTO"): Allow(_dto_ledger),
-        (304, "EventDTO"): Allow(_dto_ledger),
-        (385, "UserDTO"): Allow(_dto_ledger),
-        (385, "UserPreferencesDTO"): Allow(_dto_ledger),
-        (386, "PrincipleReflectionDTO"): Allow(_dto_ledger),
-        (387, "AskesisCreateDTO"): Allow(_dto_ledger),
-        (387, "AskesisUpdateDTO"): Allow(_dto_ledger),
-        (388, "AskesisDTO"): Allow(_dto_ledger),
-        (389, "HabitCompletionDTO"): Allow(_dto_ledger),
-        (390, "GroupDTO"): Allow(_dto_ledger),
-        (390, "dto_class"): Allow(_dto_ledger, hits=3),
-        (390, "group_dto_to_pure"): Allow(_dto_ledger),
-        (390, "group_pure_to_dto"): Allow(_dto_ledger),
-        (391, "AnalyticsSummaryDTO"): Allow(_dto_ledger),
-        (391, "dto_to_summary"): Allow(_dto_ledger),
-        (392, "SearchResultDTO"): Allow(_dto_ledger),
-        (437, "dto_class"): Allow(_dto_ledger),
-        (437, "dto_converters"): Allow(_dto_ledger),
-        (438, "EventDTO"): Allow(_dto_ledger),
-        (438, "TaskDTO"): Allow(_dto_ledger),
-        (440, "conversion_protocols"): Allow(_dto_ledger),
-        (440, "dto_class"): Allow(_dto_ledger, hits=2),
-        (459, "TaskDTO"): Allow(_dto_ledger),
-        (460, "dto_converters"): Allow(_dto_ledger),
-        (473, "get_hierarchy_raw"): Allow(_dto_ledger),
-        (478, "get_hierarchy_raw"): Allow(_dto_ledger),
-        (503, "dto_class"): Allow(_dto_ledger),
-        (521, "TaskDTO"): Allow(_dto_ledger),
-        (522, "TaskDTO"): Allow(_dto_ledger),
-        (524, "EventDTO"): Allow(_dto_ledger),
-        (525, "EventDTO"): Allow(_dto_ledger),
-        (536, "EntityDTO"): Allow(_dto_ledger),
-        (537, "CurriculumDTO"): Allow(_dto_ledger),
-        (537, "UserOwnedDTO"): Allow(_dto_ledger),
-        (538, "domain_to_dto"): Allow(_dto_ledger),
-        (538, "dto_from_dict"): Allow(_dto_ledger),
-        (538, "dto_helpers"): Allow(_dto_ledger),
-        (538, "dto_to_dict"): Allow(_dto_ledger),
-        (539, "dto_from_dict"): Allow(_dto_ledger),
-        (540, "dto_converters"): Allow(_dto_ledger),
-        (541, "ConversionOperations"): Allow(_dto_ledger),
-        (542, "ConversionHelpersMixin"): Allow(_dto_ledger),
-        (542, "ConversionOperations"): Allow(_dto_ledger),
-        (545, "dto_class"): Allow(_dto_ledger),
-        (551, "conversion_protocols"): Allow(_dto_ledger),
-        (551, "dto_class"): Allow(_dto_ledger),
-        (553, "ConversionOperations"): Allow(_dto_ledger),
-        (553, "dto_class"): Allow(_dto_ledger),
-        (554, "DTOProtocol"): Allow(_dto_ledger),
-        (554, "Entity.from_dto"): Allow(_dto_ledger),
-        (554, "_from_dto"): Allow(_dto_ledger),
-        (561, "dto_class"): Allow(_dto_ledger, hits=3),
-        (562, "dto_class"): Allow(_dto_ledger),
-        (566, "_ensure_configured_for_search"): Allow(_dto_ledger),
-        (567, "_ensure_conversion_classes"): Allow(_dto_ledger),
-        (567, "dto_class"): Allow(_dto_ledger),
-        (569, "dto_class"): Allow(_dto_ledger),
-        (571, "dto_class"): Allow(_dto_ledger),
-        (572, "DomainModelClassProtocol"): Allow(_dto_ledger),
-        (573, "DTOProtocol"): Allow(_dto_ledger),
-        (591, "dto_from_dict"): Allow(_dto_ledger),
-        (604, "dto_from_dict"): Allow(_dto_ledger),
-        (611, "DTOProtocol"): Allow(_dto_ledger),
-        (618, "dto_class"): Allow(_dto_ledger, hits=2),
-        (619, "ConversionHelpersMixin"): Allow(_dto_ledger),
-        (619, "ConversionOperations"): Allow(_dto_ledger),
-        (619, "DTOProtocol"): Allow(_dto_ledger),
-        (620, "dto_class"): Allow(_dto_ledger),
-        (622, "dto_class"): Allow(_dto_ledger),
-        (624, "dto_class"): Allow(_dto_ledger, hits=2),
-        (627, "ConversionHelpersMixin"): Allow(_dto_ledger),
-        (627, "ConversionOperations"): Allow(_dto_ledger),
-        (627, "dto_class"): Allow(_dto_ledger),
-        (629, "ConversionHelpersMixin"): Allow(_dto_ledger),
-        (630, "TaskDTO"): Allow(_dto_ledger),
-        (630, "dto_class"): Allow(_dto_ledger),
-        (631, "ConversionHelpersMixin"): Allow(_dto_ledger),
-        (632, "ConversionOperations"): Allow(_dto_ledger),
-        (633, "dto_class"): Allow(_dto_ledger),
-        (635, "dto_class"): Allow(_dto_ledger, hits=2),
-        (644, "DTOProtocol"): Allow(_dto_ledger),
-        (644, "dto_class"): Allow(_dto_ledger),
-        (649, "_from_dto"): Allow(_dto_ledger),
-        (650, "conversion_protocols"): Allow(_dto_ledger),
-        (654, "_from_dto"): Allow(_dto_ledger),
-        (658, "dto_from_dict"): Allow(_dto_ledger),
-        (662, "GoalDTO"): Allow(_dto_ledger),
-        (662, "HabitDTO"): Allow(_dto_ledger),
-        (663, "ChoiceDTO"): Allow(_dto_ledger),
-        (664, "TaskDTO"): Allow(_dto_ledger),
-        (666, "KnowledgeUnitDTO"): Allow(_dto_ledger),
-        (667, "GroupDTO"): Allow(_dto_ledger),
-        (667, "conversion_protocols"): Allow(_dto_ledger),
-        (667, "group_dto_to_pure"): Allow(_dto_ledger),
-        (667, "group_pure_to_dto"): Allow(_dto_ledger),
-        (668, "DTOConvertible"): Allow(_dto_ledger),
-        (668, "DomainModelConvertible"): Allow(_dto_ledger),
-        (669, "ensure_list_field"): Allow(_dto_ledger),
-        (669, "jsonable_to_offset"): Allow(_dto_ledger),
-        (669, "parse_time_field"): Allow(_dto_ledger),
-        (670, "convert_dates_to_iso"): Allow(_dto_ledger),
-        (670, "convert_datetimes_to_iso"): Allow(_dto_ledger),
-        (670, "read_json_text"): Allow(_dto_ledger),
-        (671, "from_interaction_dto"): Allow(_dto_ledger),
-        (674, "AnalyticsSummaryDTO"): Allow(_dto_ledger),
-        (675, "dto_from_dict"): Allow(_dto_ledger),
-        (675, "enum_fields_for"): Allow(_dto_ledger),
-        (676, "dto_helpers"): Allow(_dto_ledger),
-        (677, "domain_to_dto"): Allow(_dto_ledger),
-        (677, "parse_enum_field"): Allow(_dto_ledger),
-        (679, "UserDTO"): Allow(_dto_ledger),
-        (679, "dto_helpers"): Allow(_dto_ledger),
-        (682, "dto_helpers"): Allow(_dto_ledger),
-        (685, "dto_helpers"): Allow(_dto_ledger),
-        (690, "UserDTO"): Allow(_dto_ledger),
-        (690, "UserPreferencesDTO"): Allow(_dto_ledger),
-        (691, "AskesisCreateDTO"): Allow(_dto_ledger),
-        (691, "AskesisDTO"): Allow(_dto_ledger),
-        (691, "AskesisUpdateDTO"): Allow(_dto_ledger),
-        (691, "PrincipleReflectionDTO"): Allow(_dto_ledger),
-        (692, "AnalyticsSummaryDTO"): Allow(_dto_ledger),
-        (692, "HabitCompletionDTO"): Allow(_dto_ledger),
-        (692, "SearchResultDTO"): Allow(_dto_ledger),
-        (692, "dto_helpers"): Allow(_dto_ledger),
-        (693, "askesis_converters"): Allow(_dto_ledger),
-        (693, "domain_to_dto"): Allow(_dto_ledger),
-        (693, "dto_from_dict"): Allow(_dto_ledger),
-        (693, "dto_to_dict"): Allow(_dto_ledger),
-        (693, "search_models"): Allow(_dto_ledger),
-        (694, "ensure_dict_field"): Allow(_dto_ledger),
-        (694, "parse_date_field"): Allow(_dto_ledger),
-        (694, "parse_datetime_fields"): Allow(_dto_ledger),
-        (694, "parse_enum_field"): Allow(_dto_ledger),
-        (695, "convert_enums_to_values"): Allow(_dto_ledger),
-        (695, "dto_to_summary"): Allow(_dto_ledger),
-        (695, "enum_fields_for"): Allow(_dto_ledger),
-        (695, "summary_to_dto"): Allow(_dto_ledger),
-        (696, "askesis_create_request_to_dto"): Allow(_dto_ledger),
-        (696, "askesis_update_request_to_dto"): Allow(_dto_ledger),
-        (697, "askesis_update_changes"): Allow(_dto_ledger),
-        (697, "create_askesis_dto_from_create_dto"): Allow(_dto_ledger),
-        (697, "parse_datetime_field"): Allow(_dto_ledger),
-        (703, "include_properties"): Allow(_dto_ledger),
-        (707, "HierarchyContextRaw"): Allow(_dto_ledger),
-        (707, "get_batch_cross_domain_context"): Allow(_dto_ledger),
-        (708, "_insight_from_node"): Allow(_dto_ledger),
-        (708, "get_hierarchy_raw"): Allow(_dto_ledger),
-        (711, "EVENT_SOURCE_FIELDS"): Allow(_dto_ledger),
-        (711, "read_entity_fields"): Allow(_dto_ledger),
-        (712, "EVENT_SOURCE_FIELDS"): Allow(_dto_ledger),
-        (712, "REOPEN_EVENT_SOURCE_FIELDS"): Allow(_dto_ledger),
-        (712, "_as_date"): Allow(_dto_ledger),
-        (712, "_to_native"): Allow(_dto_ledger),
-        (713, "_as_datetime"): Allow(_dto_ledger),
-        (713, "_is_working_status"): Allow(_dto_ledger),
-        (713, "_stamp_of"): Allow(_dto_ledger),
-        (714, "_as_datetime"): Allow(_dto_ledger),
-        (715, "_as_date"): Allow(_dto_ledger),
-        (718, "_rows_with_submitter"): Allow(_dto_ledger),
-        (719, "get_submissions_for_template_for_teacher"): Allow(_dto_ledger),
-        (723, "get_dict_score"): Allow(_dto_ledger),
-        (724, "get_entity_type_value"): Allow(_dto_ledger),
-        (725, "_match_reason"): Allow(_dto_ledger),
-        (746, "conversion_helpers_mixin"): Allow(_dto_ledger),
-        (752, "TaskDTO"): Allow(_dto_ledger),
-        (771, "dto_from_dict"): Allow(_dto_ledger),
-        (772, "dto_from_dict"): Allow(_dto_ledger),
-        (773, "dto_from_dict"): Allow(_dto_ledger),
-        (788, "get_hierarchy_raw"): Allow(_dto_ledger),
-        (791, "HierarchyContextRaw"): Allow(_dto_ledger),
-        (793, "HierarchyContextRaw"): Allow(_dto_ledger),
-        (794, "HierarchyContextRaw"): Allow(_dto_ledger),
-        (864, "ConversionHelpersMixin"): Allow(_dto_ledger),
-        (864, "ConversionOperations"): Allow(_dto_ledger),
-        (865, "ConversionOperations"): Allow(_dto_ledger),
-        (891, "EntityDTO"): Allow(_dto_ledger),
-        (918, "EntityDTO"): Allow(_dto_ledger),
-        (940, "PathStepDTO"): Allow(_dto_ledger),
-        (941, "TaskDTO"): Allow(_dto_ledger),
-        (942, "dto_converters"): Allow(_dto_ledger),
-        (956, "dto_converters"): Allow(_dto_ledger),
-        (1092, "TaskDTO"): Allow(_dto_ledger),
-        (1093, "EventDTO"): Allow(_dto_ledger, hits=2),
-        (1100, "EventDTO"): Allow(_dto_ledger),
-        (1100, "TaskDTO"): Allow(_dto_ledger),
-        (1104, "EventDTO"): Allow(_dto_ledger),
-        (1104, "TaskDTO"): Allow(_dto_ledger),
-        (1105, "dto_class"): Allow(_dto_ledger),
-        (1110, "TaskDTO"): Allow(_dto_ledger),
-        (1113, "TaskDTO"): Allow(_dto_ledger),
-        (1147, "KnowledgeUnitDTO"): Allow(_dto_ledger),
-        (1148, "dto_class"): Allow(_dto_ledger, hits=2),
-        (1149, "ConversionHelpersMixin"): Allow(_dto_ledger),
-        (1149, "ConversionOperations"): Allow(_dto_ledger),
-        (1149, "DTOProtocol"): Allow(_dto_ledger),
-        (1158, "DTOProtocol"): Allow(_dto_ledger),
-        (1158, "dto_class"): Allow(_dto_ledger),
-        (1159, "dto_helpers"): Allow(_dto_ledger),
-        (1160, "domain_to_dto"): Allow(_dto_ledger),
-        (1160, "dto_class"): Allow(_dto_ledger),
-        (1170, "dto_class"): Allow(_dto_ledger),
-        (1175, "_ensure_configured_for_search"): Allow(_dto_ledger),
-        (1176, "_ensure_conversion_classes"): Allow(_dto_ledger),
-        (1183, "_from_dto"): Allow(_dto_ledger),
-        (1203, "CurriculumDTO"): Allow(_dto_ledger),
-        (1230, "dto_from_dict"): Allow(_dto_ledger),
-        (1230, "dto_to_dict"): Allow(_dto_ledger),
-        (1233, "jsonable_to_offset"): Allow(_dto_ledger),
-        (1234, "convert_dates_to_iso"): Allow(_dto_ledger),
-        (1237, "from_interaction_dto"): Allow(_dto_ledger),
-        (1240, "_from_dto"): Allow(_dto_ledger),
-        (1243, "jsonable_to_offset"): Allow(_dto_ledger),
-        (1245, "domain_to_dto"): Allow(_dto_ledger),
-        (1245, "dto_helpers"): Allow(_dto_ledger),
-        (1246, "dto_from_dict"): Allow(_dto_ledger),
-        (1246, "parse_datetime_field"): Allow(_dto_ledger),
-        (1247, "dto_to_dict"): Allow(_dto_ledger),
-        (1277, "SearchResultDTO"): Allow(_dto_ledger),
-        (1277, "search_models"): Allow(_dto_ledger),
-        (1279, "PrincipleReflectionDTO"): Allow(_dto_ledger),
-        (1279, "enum_fields_for"): Allow(_dto_ledger),
-        (1283, "HabitCompletionDTO"): Allow(_dto_ledger),
-        (1285, "AnalyticsSummaryDTO"): Allow(_dto_ledger),
-        (1285, "dto_to_summary"): Allow(_dto_ledger),
-        (1288, "AskesisCreateDTO"): Allow(_dto_ledger),
-        (1288, "AskesisDTO"): Allow(_dto_ledger),
-        (1288, "AskesisUpdateDTO"): Allow(_dto_ledger),
-        (1288, "askesis_converters"): Allow(_dto_ledger),
-        (1298, "PrincipleReflectionDTO"): Allow(_dto_ledger),
-        (1298, "SearchResultDTO"): Allow(_dto_ledger),
-        (1298, "UserDTO"): Allow(_dto_ledger),
-        (1298, "UserPreferencesDTO"): Allow(_dto_ledger),
-        (1300, "dto_helpers"): Allow(_dto_ledger),
-        (1301, "parse_datetime_field"): Allow(_dto_ledger),
-        (1309, "parse_datetime_field"): Allow(_dto_ledger),
-        (1313, "dto_helpers"): Allow(_dto_ledger),
-        (1314, "HabitCompletionDTO"): Allow(_dto_ledger),
-        (1314, "UserDTO"): Allow(_dto_ledger),
-        (1321, "parse_enum_field"): Allow(_dto_ledger),
-        (1326, "UserDTO"): Allow(_dto_ledger),
-        (1329, "dto_to_dict"): Allow(_dto_ledger),
-        (1329, "enum_fields_for"): Allow(_dto_ledger),
-        (1377, "parse_datetime_field"): Allow(_dto_ledger),
-        (1396, "include_properties"): Allow(_dto_ledger),
-        (1408, "read_entity_fields"): Allow(_dto_ledger),
-        (1409, "_as_date"): Allow(_dto_ledger),
-        (1409, "_as_datetime"): Allow(_dto_ledger),
-        (1411, "include_properties"): Allow(_dto_ledger),
-        (1412, "get_batch_cross_domain_context"): Allow(_dto_ledger),
-        (1413, "get_hierarchy_raw"): Allow(_dto_ledger),
-        (1460, "_insight_from_node"): Allow(_dto_ledger),
-        (1462, "include_properties"): Allow(_dto_ledger),
-        (1463, "get_batch_cross_domain_context"): Allow(_dto_ledger),
-        (1464, "HierarchyContextRaw"): Allow(_dto_ledger),
-        (1464, "get_hierarchy_raw"): Allow(_dto_ledger),
-        (1467, "get_batch_cross_domain_context"): Allow(_dto_ledger),
-        (1469, "get_hierarchy_raw"): Allow(_dto_ledger),
-        (1472, "include_properties"): Allow(_dto_ledger),
-        (1540, "EVENT_SOURCE_FIELDS"): Allow(_dto_ledger),
-        (1540, "read_entity_fields"): Allow(_dto_ledger),
-        (1541, "EVENT_SOURCE_FIELDS"): Allow(_dto_ledger),
-        (1541, "REOPEN_EVENT_SOURCE_FIELDS"): Allow(_dto_ledger),
-        (1541, "_as_date"): Allow(_dto_ledger),
-        (1541, "_as_datetime"): Allow(_dto_ledger),
-        (1541, "_to_native"): Allow(_dto_ledger),
-        (1542, "_is_working_status"): Allow(_dto_ledger),
-        (1738, "_rows_with_submitter"): Allow(_dto_ledger),
-        (1953, "get_dict_score"): Allow(_dto_ledger),
-        (1954, "get_entity_type_value"): Allow(_dto_ledger),
-        (1956, "_match_reason"): Allow(_dto_ledger),
-        (2075, "ConversionOperations"): Allow(_dto_ledger),
-        (2081, "DTOProtocol"): Allow(_dto_ledger),
-        (2081, "dto_converters"): Allow(_dto_ledger),
-        (2088, "ConversionHelpersMixin"): Allow(_dto_ledger),
-        (2088, "DTOProtocol"): Allow(_dto_ledger),
-        (2088, "KnowledgeUnitDTO"): Allow(_dto_ledger),
-        (2088, "dto_class"): Allow(_dto_ledger, hits=2),
-        (2089, "ConversionOperations"): Allow(_dto_ledger),
-        (2090, "dto_helpers"): Allow(_dto_ledger),
-        (2093, "GroupDTO"): Allow(_dto_ledger),
-        (2093, "KnowledgeUnitDTO"): Allow(_dto_ledger),
-        (2093, "_from_dto"): Allow(_dto_ledger),
-        (2093, "from_interaction_dto"): Allow(_dto_ledger),
-        (2094, "DTOConvertible"): Allow(_dto_ledger),
-        (2094, "DomainModelConvertible"): Allow(_dto_ledger),
-        (2094, "conversion_protocols"): Allow(_dto_ledger),
-        (2094, "group_pure_to_dto"): Allow(_dto_ledger),
-        (2095, "group_dto_to_pure"): Allow(_dto_ledger),
-        (2096, "dto_from_dict"): Allow(_dto_ledger),
-        (2097, "dto_to_dict"): Allow(_dto_ledger),
-        (2099, "askesis_converters"): Allow(_dto_ledger),
-        (2099, "search_models"): Allow(_dto_ledger),
-        (2100, "dto_helpers"): Allow(_dto_ledger),
-        (2101, "dto_helpers"): Allow(_dto_ledger),
-        (2101, "dto_to_summary"): Allow(_dto_ledger),
-        (2102, "enum_fields_for"): Allow(_dto_ledger),
-        (2102, "summary_to_dto"): Allow(_dto_ledger),
-        (2105, "EntityDTO"): Allow(_dto_ledger),
-        (2105, "_from_dto"): Allow(_dto_ledger),
-        (2105, "dto_from_dict"): Allow(_dto_ledger),
-        (2117, "EntityDTO"): Allow(_dto_ledger),
-        (2135, "get_hierarchy_raw"): Allow(_dto_ledger),
-        (2136, "get_hierarchy_raw"): Allow(_dto_ledger),
-        (2137, "get_hierarchy_raw"): Allow(_dto_ledger),
-        (2153, "TaskDTO"): Allow(_dto_ledger),
-        (2199, "EventDTO"): Allow(_dto_ledger),
-        (2200, "ActivityReportDTO"): Allow(_dto_ledger),
-        (2201, "EntityDTO"): Allow(_dto_ledger),
-        (2202, "PathStepDTO"): Allow(_dto_ledger),
-        (2203, "ResourceDTO"): Allow(_dto_ledger),
-        (2218, "include_properties"): Allow(_dto_ledger),
-        (2232, "get_batch_cross_domain_context"): Allow(_dto_ledger),
-        (2239, "read_entity_fields"): Allow(_dto_ledger),
-        (2247, "get_hierarchy_raw"): Allow(_dto_ledger),
-        (2248, "HierarchyContextRaw"): Allow(_dto_ledger),
-        (2255, "_insight_from_node"): Allow(_dto_ledger),
+        "duplication: `due_date` is declared in `Task`, `TaskDTO`, `TaskCreateRequest`, `TaskUpdateRequest`": {
+            "TaskDTO": Allow(_dto_ledger)
+        },
+        "| 4 | **The rich context holds models.** `UserContextQueryExecutor` reads every item of the nine `entities_rich` kinds (the six activities, `learning_paths`, `path_steps`, and the `ku` window's Kus through the knowledge rows) as its model; a node the mapper refuses is in no list and is named in `UserContext.unread_rich_nodes`. Readers move from `entity[\"x\"]` to `entity.x`. The Askesis step read (`askesis/context_retriever.py`, a `PathStepDTO.from_dict` over the step's rich-context map) moves with them. The `ku` list holds only Kus the knowledge statement read (see Constraints) | the last conversion, the last direct `from_dict` in `core/`, `dto_converters.py` | readers see enums and dates, not strings; five model defaults and the unread nodes ([§ Stage 4's census](#stage-4s-census)) | 31 source files, 42 test files | ✅ #1840 |": {
+            "PathStepDTO": Allow(_dto_ledger),
+            "dto_converters": Allow(_dto_ledger),
+        },
+        "| 6a | **Production stops naming the tier.** `dto_class` leaves `DomainConfig` and its two factories, the 16 relationship configs, and every service, mixin and infrastructure helper that carried it, with `get_user_items_in_range_base`'s two unread class parameters. `ConversionHelpersMixin` and `ConversionOperations` go; the `user_uid` check they held moves, unchanged, into `CrudOperationsMixin`. The refusals that outlived their conversions go: `_ensure_configured_for_search`, `_ensure_conversion_classes` and `TimeQueryMixin`'s four. `DTOProtocol`, `DomainModelClassProtocol` and the `KnowledgeUnitDTO` alias go. The demo builds a `Task`, and every test fixture outside the tier's own tests that built a model through its DTO builds the model | the tier's names in 34 production files and 4 model files, and in 32 of the 65 test files that named it ([§ Stage 6's census](#stage-6s-census)) | none for a door or a page: each of the 46 `BaseService` subclasses has a model class, so no refusal that went could refuse one. The staged `PsGraphService.get_prerequisite_chain` answers its chain, where it answered a database error for any chain with a step in it | 84 source files, 58 test files, 12 docs; about 1,390 lines out, 640 in | #1843 |": {
+            "ConversionHelpersMixin": Allow(_dto_ledger),
+            "ConversionOperations": Allow(_dto_ledger),
+            "DTOProtocol": Allow(_dto_ledger),
+            "DomainModelClassProtocol": Allow(_dto_ledger),
+            "KnowledgeUnitDTO": Allow(_dto_ledger),
+            "_ensure_configured_for_search": Allow(_dto_ledger),
+            "_ensure_conversion_classes": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger),
+        },
+        "| 6b | **Delete the tier.** The 28 entity DTO modules, `from_dto` / `to_dto` on every model, the protocols' DTO members, the entity half of `dto_helpers.py`, `GroupDTO`, the orphaned `UserProgress` and `Transcription` pairs, and the tier's tests, each rule they hold moved to its holder first ([§ What 6b deletes, and where each rule goes](#what-6b-deletes-and-where-each-rule-goes)) | 3,544 lines of DTO modules, plus the model methods, helpers and tests | none | wide, mechanical | #1845 |": {
+            "GroupDTO": Allow(_dto_ledger),
+            "dto_helpers": Allow(_dto_ledger),
+        },
+        "| 7 | **The non-entity DTOs.** Nine classes, each by [ruling 6](#ruling-6-the-non-entity-dtos) (the tenth, `GroupDTO`, goes in 6b), then `dto_helpers.py`, the Askesis converters, `enum_fields_for` and the DTO halves of three tests ([§ Stage 7's census](#stage-7s-census)) | 9 classes, 7 modules (1,193 lines) | none for a door or a page: no door reaches the two Askesis creates, whose stored node now carries the model's `updated_at` | 25 source files, 13 test files; 2,228 lines out, 322 in | #1847 |": {
+            "GroupDTO": Allow(_dto_ledger),
+            "dto_helpers": Allow(_dto_ledger),
+            "enum_fields_for": Allow(_dto_ledger),
+        },
+        "| 8a | **The census and the simple row reads.** Stage 8's census of every backend read that hands `core/` a node's property map ([§ Stage 8's census](#stage-8s-census)). The reads that are simple projections move: `search_by_alias`, `query_foundational_knowledge` and the staged `search_entry_content` build the model in the adapter; `query_relationships_by_type`, `discover_semantic_bridges`, the staged `infer_transitive_relationships`, `list_for_pathstep` and the two designation reads answer a typed row; `find_cross_domain_connections` loses the property map no reader read | 10 backend methods; `LifePathCoreService._parse_datetime_field` | yes, same kind (D8): the foundational read ranks PathSteps only, where a Ku could take a place in its limit; a bridge or an inference whose links hold no confidence is read where the service raised `TypeError`; a designation stamp that is not a moment fails the read. Nothing a page shows changes for a value the writers store | 21 source files, 6 test files; about 900 lines in, 270 out | #1848 |": {
+            "parse_datetime_field": Allow(_dto_ledger)
+        },
+        "| 8b | **The other remaining reads.** What [§ Stage 8's census](#stage-8s-census) leaves, but the post-write read, the search hub and the forms reads: the four insight reads and the two ingestion history reads build their models in the adapter; the staged `find_prerequisite_chain`, which both censuses missed, answers each end as its model; `traverse(include_properties=True)` and the two reads with no caller are deleted ([§ Stage 8b's census](#stage-8bs-census)) | 7 backend reads moved, 3 deleted | yes, same kind (D8): an ingestion history stamp is a `datetime`. Nothing a door stores or a page shows changes | 18 source files, 6 docs, 9 test files; about 670 lines in, 460 out | #1849 |": {
+            "include_properties": Allow(_dto_ledger)
+        },
+        "| 8c | **The vault door's post-write read.** `read_entity_fields` handed `core/` a property map per uid, which the lenient readers in `status_transitions.py` read. `read_post_write_rows` answers a typed row per entity, of only the fields its completion or reopen event reads, each read by the mapper's rule for that field. Built from a written table of every case `main`'s read answers, measured through the door ([§ Stage 8c's census](#stage-8cs-census)) | 1 read; 5 lenient readers and 2 field maps | yes, by ruling: a node holding a value the read refuses in a field its event reads, or no `user_uid`, loses that one event (logged at ERROR) where `main` published it from a guess; the batch's other events are published. Only another writer stores such a value. A goal status spelled as only the mapper reads it reopens. Nothing the door stores changes, and no event changes for a value the door stores (measured: the 34 answers that differ are each a shape only another writer stores) | 6 source files, 5 test files, 3 docs | #1850 |": {
+            "read_entity_fields": Allow(_dto_ledger)
+        },
+        "After 6a no code outside `core/models` names an entity DTO, `dto_class`, `DTOProtocol` or the": {
+            "DTOProtocol": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger),
+        },
+        "- on `Entity` (`core/models/entity.py`): `from_dto`, `_from_dto`, `to_dto`, and `_ABSENT`,": {
+            "_from_dto": Allow(_dto_ledger)
+        },
+        "the sentinel `_from_dto` reads with;": {"_from_dto": Allow(_dto_ledger)},
+        "members; the whole of `conversion_protocols.py` (`DTOConvertible` and `DomainModelConvertible`,": {
+            "DTOConvertible": Allow(_dto_ledger),
+            "DomainModelConvertible": Allow(_dto_ledger),
+            "conversion_protocols": Allow(_dto_ledger),
+        },
+        "`EntityDTO.__init_subclass__` applies.": {"EntityDTO": Allow(_dto_ledger)},
+        "- **The entity half of `core/models/dto_helpers.py`:** each function, and each": {
+            "dto_helpers": Allow(_dto_ledger)
+        },
+        "`dto_from_dict` / `dto_to_dict` parameter, that only the entity DTOs reach. Census them against": {
+            "dto_from_dict": Allow(_dto_ledger),
+            "dto_to_dict": Allow(_dto_ledger),
+        },
+        "- `habit/completion_dto.py` and `principle/reflection_dto.py`: `dto_from_dict`, `dto_to_dict`;": {
+            "dto_from_dict": Allow(_dto_ledger),
+            "dto_to_dict": Allow(_dto_ledger),
+        },
+        "- `user/user_dto.py`: `dto_to_dict`, `ensure_dict_fields`, `parse_datetime_fields`;": {
+            "dto_to_dict": Allow(_dto_ledger),
+            "ensure_dict_fields": Allow(_dto_ledger),
+            "parse_datetime_fields": Allow(_dto_ledger),
+        },
+        "- `lifepath/lifepath_core_service.py`: `parse_datetime_field`;": {
+            "parse_datetime_field": Allow(_dto_ledger)
+        },
+        "- `askesis.py`, `completion.py`, `reflection.py`: `domain_to_dto`;": {
+            "domain_to_dto": Allow(_dto_ledger)
+        },
+        "`parse_enum_field`.": {"parse_enum_field": Allow(_dto_ledger)},
+        "- **Two offset helpers:** `offset_to_jsonable` and `jsonable_to_offset`": {
+            "jsonable_to_offset": Allow(_dto_ledger)
+        },
+        "reads a stored offset with `jsonable_to_offset`; read it through the mapper.": {
+            "jsonable_to_offset": Allow(_dto_ledger)
+        },
+        "- **GroupDTO:** `GroupDTO`, `Group.from_dto` / `to_dto`, and the converter functions": {
+            "GroupDTO": Allow(_dto_ledger)
+        },
+        "`group_pure_to_dto` and `group_dto_to_pure`. By [ruling 6](#ruling-6-the-non-entity-dtos) it": {
+            "group_dto_to_pure": Allow(_dto_ledger),
+            "group_pure_to_dto": Allow(_dto_ledger),
+        },
+        "goes with `dto_class`, which 6a removed.": {"dto_class": Allow(_dto_ledger)},
+        "`JournalSubmissionDTO` and `JournalReportDTO` point at `UserEntryDTO`, and the `ku` import entry": {
+            "JournalReportDTO": Allow(_dto_ledger),
+            "JournalSubmissionDTO": Allow(_dto_ledger),
+            "UserEntryDTO": Allow(_dto_ledger),
+        },
+        "points at `KuDTO`. Adding the deleted DTO names to DELETED is stage 9's work": {
+            "KuDTO": Allow(_dto_ledger)
+        },
+        "| A user-owned entity has an owner (`_from_dto` refused a DTO with no `user_uid`) | the mapper: `UserOwnedEntity.user_uid` is required, and each of the 13 user-owned types refuses an absent or null `user_uid` with `UnreadableStoredValueError` | `test_mapper_refuses_unreadable_values.py` holds required fields in general, and one owner case: a Task with no `user_uid` (`no-owner`). **Add** one mapper test over the 13 types, absent and null |": {
+            "_from_dto": Allow(_dto_ledger)
+        },
+        '| Stored list text reads as its items: a JSON list as its items, a lone JSON object as one item, `""` and null as none. Text that is not JSON is refused | the mapper (`_sequence_items`) | held only through `ensure_list_field` (two tests in `test_declared_types.py`). **Add** the lone-object, `""` and not-JSON cases as mapper reads |': {
+            "ensure_list_field": Allow(_dto_ledger)
+        },
+        "| A list becomes a tuple | nobody: only `_from_dto` did it | none. A model built directly takes the value it is given, and 6a's fixtures pass tuples |": {
+            "_from_dto": Allow(_dto_ledger)
+        },
+        "| The embedding fields are left out of a DTO | nobody: the model declares them and the mapper reads them | `test_dto_from_dict_embedding_filter.py` dies |": {
+            "dto_from_dict": Allow(_dto_ledger)
+        },
+        "DTO class or `dto_class`. Five more test the tier without naming one:": {
+            "dto_class": Allow(_dto_ledger)
+        },
+        "`update_from`);": {"update_from": Allow(_dto_ledger)},
+        "- `test_dto_from_dict_embedding_filter.py`.": {"dto_from_dict": Allow(_dto_ledger)},
+        "`_DateOnlyDTO`, `TestDtoToDictDateNormalization`) test `convert_dates_to_iso` and": {
+            "convert_dates_to_iso": Allow(_dto_ledger)
+        },
+        "`dto_to_dict`, and go or stay with those helpers (above).": {
+            "dto_to_dict": Allow(_dto_ledger)
+        },
+        "the `parse_time_field` cases. Until stage 7 it keeps the `parse_date_field`,": {
+            "parse_date_field": Allow(_dto_ledger),
+            "parse_time_field": Allow(_dto_ledger),
+        },
+        "`parse_datetime_field` and `ensure_dict_field` cases, and the census over the DTOs that remain.": {
+            "ensure_dict_field": Allow(_dto_ledger),
+            "parse_datetime_field": Allow(_dto_ledger),
+        },
+        "- `test_entity_type_status_coverage.py`: its `ActivityReportDTO` case;": {
+            "ActivityReportDTO": Allow(_dto_ledger)
+        },
+        "- `test_resource_ku.py` (it dispatches through `Entity.from_dto`);": {
+            "Entity.from_dto": Allow(_dto_ledger)
+        },
+        "- `test_habits_completion_service.py`: `HabitCompletionDTO`, stage 7;": {
+            "HabitCompletionDTO": Allow(_dto_ledger)
+        },
+        "- **The six orchestration routes answer models.** The routes that answer `TaskDTO`": {
+            "TaskDTO": Allow(_dto_ledger)
+        },
+        "`/goals/critical-tasks`) and the two that answer `EventDTO` (`schedule_events`,": {
+            "EventDTO": Allow(_dto_ledger)
+        },
+        "| `UserDTO`, `UserPreferencesDTO` | reading and writing an account | `User` through the mapper; `User` has no `to_dto` / `from_dto` at all | no caller to build; delete |": {
+            "UserDTO": Allow(_dto_ledger),
+            "UserPreferencesDTO": Allow(_dto_ledger),
+        },
+        "| `PrincipleReflectionDTO` | a reflection on a principle | live: `PrinciplesService` and `principles_api.py` over `UniversalNeo4jBackend[PrincipleReflection]` | no caller to build; delete |": {
+            "PrincipleReflectionDTO": Allow(_dto_ledger)
+        },
+        "| `AskesisCreateDTO`, `AskesisUpdateDTO` | creating and changing a user's Askesis settings | staged: `create_askesis` / `update_askesis` are in `PLANNED_METHODS` and do call these, through helper functions | the capability stays staged; its methods build `Askesis` and the patch from the request |": {
+            "AskesisCreateDTO": Allow(_dto_ledger),
+            "AskesisUpdateDTO": Allow(_dto_ledger),
+        },
+        "| `AskesisDTO` | the default Askesis record | `get_or_create_for_user`, which has no caller in production (measured in stage 7: only its own file's `get_user_askesis` and a protocol name it, and nothing calls `get_user_askesis`) | build `Askesis` |": {
+            "AskesisDTO": Allow(_dto_ledger)
+        },
+        "| `HabitCompletionDTO` | recording a completion | live; built and converted on the next line, twice | build `HabitCompletion` |": {
+            "HabitCompletionDTO": Allow(_dto_ledger)
+        },
+        "| `GroupDTO` | none of its own; it was `GroupService`'s `dto_class` (it lives beside `Group` in `core/models/group/group.py`) | `Group` | goes with `dto_class`: 6a removed it as the `dto_class`, and 6b deletes it with `Group.from_dto` / `to_dto` and the converters `group_pure_to_dto` and `group_dto_to_pure` |": {
+            "GroupDTO": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger, hits=3),
+            "group_dto_to_pure": Allow(_dto_ledger),
+            "group_pure_to_dto": Allow(_dto_ledger),
+        },
+        "| `AnalyticsSummaryDTO` | a generated analytics report | live: built in `analytics_service.py:394` and converted on the next statement by `dto_to_summary` | build `AnalyticsSummary` |": {
+            "AnalyticsSummaryDTO": Allow(_dto_ledger),
+            "dto_to_summary": Allow(_dto_ledger),
+        },
+        "| `SearchResultDTO` | a cross-domain search result | `SearchResponse` (`core/models/search_request.py`); the DTO is one re-export with no reader | no caller to build; delete |": {
+            "SearchResultDTO": Allow(_dto_ledger)
+        },
+        "| Converter implementations | 1 | **3**: `dto_converters.py`, plus own copies in `base_analytics_service.py:173` and `relationships/unified_relationship_service.py:203` that build `dto_class(**data)` with no parsing. Live, both received only models (43 and 32 calls) |": {
+            "dto_class": Allow(_dto_ledger),
+            "dto_converters": Allow(_dto_ledger),
+        },
+        "| Routes answering a DTO | 4 (`TaskDTO`) | **6**: also `schedule_events` and `event_templates` answer `EventDTO` |": {
+            "EventDTO": Allow(_dto_ledger),
+            "TaskDTO": Allow(_dto_ledger),
+        },
+        "| `dto_class` plumbing | `DomainConfig` and its readers | also `core/models/relationship_registry.py` (a `dto_class` per domain) and `core/models/protocols/conversion_protocols.py` |": {
+            "conversion_protocols": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger, hits=2),
+        },
+        "Until stage 1, services then called `self._to_domain_model(x, TaskDTO, Task)`, whose first branch": {
+            "TaskDTO": Allow(_dto_ledger)
+        },
+        "was `if isinstance(data, model_class): return data` (`core/utils/dto_converters.py`, deleted in": {
+            "dto_converters": Allow(_dto_ledger)
+        },
+        "| `_hierarchy_mixin.py` | `get_children_raw`, `get_parent_raw`, `get_hierarchy_raw` | `mixins/hierarchy_read_mixin.py` |": {
+            "get_hierarchy_raw": Allow(_dto_ledger)
+        },
+        "same name, `get_hierarchy_raw`, that is not one of the twelve (A5). Stage 2 moved the twelve:": {
+            "get_hierarchy_raw": Allow(_dto_ledger)
+        },
+        "`entities_rich` item into a model through `to_domain_model(dict, dto_class, model_class)`. Since": {
+            "dto_class": Allow(_dto_ledger)
+        },
+        "- `core/services/goal_task_generator.py`: nine `TaskDTO.create_task(...)`; it then does": {
+            "TaskDTO": Allow(_dto_ledger)
+        },
+        "`Task.from_dto(dto)` + `replace(...)` and creates through the Tasks door, and returns `TaskDTO`s": {
+            "TaskDTO": Allow(_dto_ledger)
+        },
+        "- `core/services/habit_event_scheduler.py`: seven `EventDTO(...)`.": {
+            "EventDTO": Allow(_dto_ledger)
+        },
+        "- `EventDTO.create_event(...)`: `events/_orchestration_mixin.py:325`,": {
+            "EventDTO": Allow(_dto_ledger)
+        },
+        "- 32 `*_dto.py` files, 4,222 lines. 25 are entity DTOs (one per `EntityType`) plus `EntityDTO`,": {
+            "EntityDTO": Allow(_dto_ledger)
+        },
+        "`UserOwnedDTO`, `CurriculumDTO`.": {
+            "CurriculumDTO": Allow(_dto_ledger),
+            "UserOwnedDTO": Allow(_dto_ledger),
+        },
+        "- `core/models/dto_helpers.py` (616 lines): `dto_from_dict`, `dto_to_dict`, `domain_to_dto` and": {
+            "domain_to_dto": Allow(_dto_ledger),
+            "dto_from_dict": Allow(_dto_ledger),
+            "dto_helpers": Allow(_dto_ledger),
+            "dto_to_dict": Allow(_dto_ledger),
+        },
+        "their parsers. Outside `core/models`, `dto_from_dict` has one user and the other two none.": {
+            "dto_from_dict": Allow(_dto_ledger)
+        },
+        "- `core/utils/dto_converters.py` is deleted (stage 4, with its last caller; its list twin went in": {
+            "dto_converters": Allow(_dto_ledger)
+        },
+        "stage 3 with the mixin's `_to_domain_models` and its `ConversionOperations` declaration, the": {
+            "ConversionOperations": Allow(_dto_ledger)
+        },
+        "singular in stage 2). `ConversionHelpersMixin` and `ConversionOperations` held only": {
+            "ConversionHelpersMixin": Allow(_dto_ledger),
+            "ConversionOperations": Allow(_dto_ledger),
+        },
+        "- `dto_class` (6a removed every one): the `DomainConfig` field, set by the six activity domain": {
+            "dto_class": Allow(_dto_ledger)
+        },
+        "`core/models/protocols/conversion_protocols.py`. None of the three reads `dto_class`: the first": {
+            "conversion_protocols": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger),
+        },
+        "`ConversionOperations` took, the third shows `dto_class` in a docstring example.": {
+            "ConversionOperations": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger),
+        },
+        "- `Entity.from_dto` / `_from_dto` / `to_dto` and each leaf's pair; `DTOProtocol` and the": {
+            "DTOProtocol": Allow(_dto_ledger),
+            "Entity.from_dto": Allow(_dto_ledger),
+            "_from_dto": Allow(_dto_ledger),
+        },
+        "`.dto_class`; `UnifiedRelationshipService._dto_class` and its `dto_class` property;": {
+            "dto_class": Allow(_dto_ledger, hits=3)
+        },
+        "`SemanticRelationshipLinker.dto_class`. `UnifiedRelationshipService._model_class` stays: the": {
+            "dto_class": Allow(_dto_ledger)
+        },
+        "`SearchOperationsMixin._ensure_configured_for_search()` (nine calls) and": {
+            "_ensure_configured_for_search": Allow(_dto_ledger)
+        },
+        "`HierarchyReadMixin._ensure_conversion_classes()` refused a service with no `dto_class` or": {
+            "_ensure_conversion_classes": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger),
+        },
+        "no longer unpacked; `TimeQueryMixin`'s four refusals (three on `self._dto_class is None`, one": {
+            "dto_class": Allow(_dto_ledger)
+        },
+        "`dto_class` and `model_class` parameters, read by nothing.": {
+            "dto_class": Allow(_dto_ledger)
+        },
+        "- `DomainModelClassProtocol` (`core/models/protocols/domain_model_protocol.py`): exported, used": {
+            "DomainModelClassProtocol": Allow(_dto_ledger)
+        },
+        "by nothing; deleted in 6a with `DTOProtocol`.": {"DTOProtocol": Allow(_dto_ledger)},
+        "`tests/unit/test_dto_from_dict_embedding_filter.py`,": {
+            "dto_from_dict": Allow(_dto_ledger)
+        },
+        "(`grep -rl 'to_domain_model\\|dto_from_dict' tests`). The heaviest": {
+            "dto_from_dict": Allow(_dto_ledger)
+        },
+        "`DTOProtocol`, the conversion round-trip tests.": {"DTOProtocol": Allow(_dto_ledger)},
+        "- **Added by stage 6a.** These docs and skills name what 6a removed: `dto_class`, `_dto_class`,": {
+            "dto_class": Allow(_dto_ledger, hits=2)
+        },
+        "`ConversionHelpersMixin`, `ConversionOperations` and `DTOProtocol`. Each sample that passes": {
+            "ConversionHelpersMixin": Allow(_dto_ledger),
+            "ConversionOperations": Allow(_dto_ledger),
+            "DTOProtocol": Allow(_dto_ledger),
+        },
+        "`dto_class=` now raises `TypeError`.": {"dto_class": Allow(_dto_ledger)},
+        "five), and the DomainConfig line that lists `dto_class` first.": {
+            "dto_class": Allow(_dto_ledger)
+        },
+        'runs as written". Its samples pass `dto_class=`. Its field table marks `dto_class` required.': {
+            "dto_class": Allow(_dto_ledger, hits=2)
+        },
+        "`ConversionHelpersMixin` line, two `dto_class=` samples, and the `ConversionOperations`": {
+            "ConversionHelpersMixin": Allow(_dto_ledger),
+            "ConversionOperations": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger),
+        },
+        "- `docs/architecture/SERVICE_TOPOLOGY.md`: the mixin tree, which names `ConversionHelpersMixin`": {
+            "ConversionHelpersMixin": Allow(_dto_ledger)
+        },
+        "as the row readers' foundation, and two `dto_class: TaskDTO` samples.": {
+            "TaskDTO": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger),
+        },
+        "- `docs/patterns/protocol_architecture.md`: the `ConversionHelpersMixin` →": {
+            "ConversionHelpersMixin": Allow(_dto_ledger)
+        },
+        "`ConversionOperations` sample.": {"ConversionOperations": Allow(_dto_ledger)},
+        "- `docs/patterns/LEARNING_ALIGNMENT_BRIDGE.md`: it says the bridge derives `dto_class` from the": {
+            "dto_class": Allow(_dto_ledger)
+        },
+        "- Samples with `dto_class=` or `_dto_class` in eight more docs:": {
+            "dto_class": Allow(_dto_ledger, hits=2)
+        },
+        "`_dto_class: type[DTOProtocol]`), `docs/investigations/PROTOCOL_MIXIN_ALIGNMENT_SOLUTIONS.md`,": {
+            "DTOProtocol": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger),
+        },
+        "- 59 tracked Markdown files name a deleted entity DTO, `_from_dto`, `read_as`,": {
+            "_from_dto": Allow(_dto_ledger)
+        },
+        "`record_fields`, `conversion_protocols` or a deleted helper: 12 under `docs/decisions/`, 8": {
+            "conversion_protocols": Allow(_dto_ledger)
+        },
+        "`Entity._from_dto` as the readers, and its line naming `test_dto_status_default.py` points at": {
+            "_from_dto": Allow(_dto_ledger)
+        },
+        "`test_dto_from_dict_embedding_filter.py`.": {"dto_from_dict": Allow(_dto_ledger)},
+        "`test_activity_create_validation_reach.py` (`GoalDTO`, `HabitDTO`),": {
+            "GoalDTO": Allow(_dto_ledger),
+            "HabitDTO": Allow(_dto_ledger),
+        },
+        "`test_choice_create_path_parity.py` (`ChoiceDTO.create_choice`), `test_task_create_edges.py`": {
+            "ChoiceDTO": Allow(_dto_ledger)
+        },
+        "and `tests/integration/test_task_create_edge_roundtrip.py` (`TaskDTO`). Each states the": {
+            "TaskDTO": Allow(_dto_ledger)
+        },
+        "- The names for `stale_names` DELETED: the 28 entity DTO classes, `KnowledgeUnitDTO`,": {
+            "KnowledgeUnitDTO": Allow(_dto_ledger)
+        },
+        "`GroupDTO`, `group_pure_to_dto`, `group_dto_to_pure`, `conversion_protocols`,": {
+            "GroupDTO": Allow(_dto_ledger),
+            "conversion_protocols": Allow(_dto_ledger),
+            "group_dto_to_pure": Allow(_dto_ledger),
+            "group_pure_to_dto": Allow(_dto_ledger),
+        },
+        "`DTOConvertible`, `DomainModelConvertible`, `read_as`, `record_fields`,": {
+            "DTOConvertible": Allow(_dto_ledger),
+            "DomainModelConvertible": Allow(_dto_ledger),
+        },
+        "`offset_to_jsonable`, `jsonable_to_offset`, `parse_time_field(s)`, `ensure_list_field(s)`,": {
+            "ensure_list_field": Allow(_dto_ledger),
+            "jsonable_to_offset": Allow(_dto_ledger),
+            "parse_time_field": Allow(_dto_ledger),
+        },
+        "`read_json_text`, `convert_dates_to_iso`, `convert_datetimes_to_iso`,": {
+            "convert_dates_to_iso": Allow(_dto_ledger),
+            "convert_datetimes_to_iso": Allow(_dto_ledger),
+            "read_json_text": Allow(_dto_ledger),
+        },
+        "`from_interaction_dto`.": {"from_interaction_dto": Allow(_dto_ledger)},
+        "`docs/architecture/ANALYTICS_ARCHITECTURE.md` (§ `AnalyticsSummaryDTO`),": {
+            "AnalyticsSummaryDTO": Allow(_dto_ledger)
+        },
+        "`docs/architecture/MODEL_ARCHITECTURE.md` (the `dto_from_dict` / `enum_fields_for` line, the": {
+            "dto_from_dict": Allow(_dto_ledger),
+            "enum_fields_for": Allow(_dto_ledger),
+        },
+        "`user/` and `askesis/` rows, the `dto_helpers.py` row), `docs/patterns/UNIFIED_INGESTION_GUIDE.md`": {
+            "dto_helpers": Allow(_dto_ledger)
+        },
+        "(`parse_enum_field`), `docs/patterns/DOMAIN_PATTERNS_CATALOG.md` (`domain_to_dto`),": {
+            "domain_to_dto": Allow(_dto_ledger),
+            "parse_enum_field": Allow(_dto_ledger),
+        },
+        "(`UserDTO`), `docs/roadmap/utc-instants-arc.md` (`dto_helpers`, three lines),": {
+            "UserDTO": Allow(_dto_ledger),
+            "dto_helpers": Allow(_dto_ledger),
+        },
+        "`docs/roadmap/done/submission-sharing-arc.md` (`dto_helpers.py:110-129`, history) and": {
+            "dto_helpers": Allow(_dto_ledger)
+        },
+        "neither `core/models/task/task_dto.py` nor `core/models/dto_helpers.py`; both are deleted, so": {
+            "dto_helpers": Allow(_dto_ledger)
+        },
+        "- The names for `stale_names` DELETED: `UserDTO`, `UserPreferencesDTO`,": {
+            "UserDTO": Allow(_dto_ledger),
+            "UserPreferencesDTO": Allow(_dto_ledger),
+        },
+        "`PrincipleReflectionDTO`, `AskesisDTO`, `AskesisCreateDTO`, `AskesisUpdateDTO`,": {
+            "AskesisCreateDTO": Allow(_dto_ledger),
+            "AskesisDTO": Allow(_dto_ledger),
+            "AskesisUpdateDTO": Allow(_dto_ledger),
+            "PrincipleReflectionDTO": Allow(_dto_ledger),
+        },
+        "`HabitCompletionDTO`, `AnalyticsSummaryDTO`, `SearchResultDTO`, `dto_helpers`,": {
+            "AnalyticsSummaryDTO": Allow(_dto_ledger),
+            "HabitCompletionDTO": Allow(_dto_ledger),
+            "SearchResultDTO": Allow(_dto_ledger),
+            "dto_helpers": Allow(_dto_ledger),
+        },
+        "`askesis_converters`, `search_models`, `domain_to_dto`, `dto_from_dict`, `dto_to_dict`,": {
+            "askesis_converters": Allow(_dto_ledger),
+            "domain_to_dto": Allow(_dto_ledger),
+            "dto_from_dict": Allow(_dto_ledger),
+            "dto_to_dict": Allow(_dto_ledger),
+            "search_models": Allow(_dto_ledger),
+        },
+        "`parse_enum_field`, `parse_date_field(s)`, `parse_datetime_fields`, `ensure_dict_field(s)`,": {
+            "ensure_dict_field": Allow(_dto_ledger),
+            "parse_date_field": Allow(_dto_ledger),
+            "parse_datetime_fields": Allow(_dto_ledger),
+            "parse_enum_field": Allow(_dto_ledger),
+        },
+        "`convert_enums_to_values`, `enum_fields_for`, `dto_to_summary`, `summary_to_dto`,": {
+            "convert_enums_to_values": Allow(_dto_ledger),
+            "dto_to_summary": Allow(_dto_ledger),
+            "enum_fields_for": Allow(_dto_ledger),
+            "summary_to_dto": Allow(_dto_ledger),
+        },
+        "`askesis_create_request_to_dto`, `askesis_update_request_to_dto`,": {
+            "askesis_create_request_to_dto": Allow(_dto_ledger),
+            "askesis_update_request_to_dto": Allow(_dto_ledger),
+        },
+        "`create_askesis_dto_from_create_dto`, `askesis_update_changes`, `parse_datetime_field` (the": {
+            "askesis_update_changes": Allow(_dto_ledger),
+            "create_askesis_dto_from_create_dto": Allow(_dto_ledger),
+            "parse_datetime_field": Allow(_dto_ledger),
+        },
+        "`include_properties` (history).": {"include_properties": Allow(_dto_ledger)},
+        "- The names for `stale_names` DELETED: `get_batch_cross_domain_context`, `HierarchyContextRaw`,": {
+            "HierarchyContextRaw": Allow(_dto_ledger),
+            "get_batch_cross_domain_context": Allow(_dto_ledger),
+        },
+        "`_insight_from_node`, `get_hierarchy_raw` (stage 2 renamed the hierarchy mixin's read of that": {
+            "_insight_from_node": Allow(_dto_ledger),
+            "get_hierarchy_raw": Allow(_dto_ledger),
+        },
+        "- The names for `stale_names` DELETED: `read_entity_fields`, `EVENT_SOURCE_FIELDS`,": {
+            "EVENT_SOURCE_FIELDS": Allow(_dto_ledger),
+            "read_entity_fields": Allow(_dto_ledger),
+        },
+        "`REOPEN_EVENT_SOURCE_FIELDS`, and `status_transitions`' `_to_native`, `_as_date`,": {
+            "EVENT_SOURCE_FIELDS": Allow(_dto_ledger),
+            "REOPEN_EVENT_SOURCE_FIELDS": Allow(_dto_ledger),
+            "_as_date": Allow(_dto_ledger),
+            "_to_native": Allow(_dto_ledger),
+        },
+        "`_as_datetime`, `_as_int`, `_is_working_status` and `_stamp_of`.": {
+            "_as_datetime": Allow(_dto_ledger),
+            "_is_working_status": Allow(_dto_ledger),
+            "_stamp_of": Allow(_dto_ledger),
+        },
+        "- `docs/roadmap/utc-instants-arc.md` names `status_transitions._as_datetime` four times and": {
+            "_as_datetime": Allow(_dto_ledger)
+        },
+        "`_as_date` once, each in its record of what the arc found or a PR did; its PR 5 record points": {
+            "_as_date": Allow(_dto_ledger)
+        },
+        "- The names for `stale_names` DELETED: `_rows_with_submitter`, and": {
+            "_rows_with_submitter": Allow(_dto_ledger)
+        },
+        "`get_submissions_for_template_for_teacher` (a method two docstrings and": {
+            "get_submissions_for_template_for_teacher": Allow(_dto_ledger)
+        },
+        "- The names for `stale_names` DELETED: `get_dict_score`, `entity_type_value` and": {
+            "get_dict_score": Allow(_dto_ledger)
+        },
+        "`get_entity_type_value` (their one runtime caller stamped the `_domain` key 8e deletes), and": {
+            "get_entity_type_value": Allow(_dto_ledger)
+        },
+        "the search rows' keys `_domain`, `_score`, `_match_reason`, `_graph_context` and `_row_facts`.": {
+            "_match_reason": Allow(_dto_ledger)
+        },
+        "mixin's protocol pin (`conversion_helpers_mixin.py:135`). `semantic_relationship_linker.py`": {
+            "conversion_helpers_mixin": Allow(_dto_ledger)
+        },
+        "(`Task.from_dto(TaskDTO(priority=Priority.HIGH.value, ...))`), a model no read builds; the dict": {
+            "TaskDTO": Allow(_dto_ledger)
+        },
+        "- **The grep for test callers** (`to_domain_model\\|dto_from_dict`) also matches three files that": {
+            "dto_from_dict": Allow(_dto_ledger)
+        },
+        "call `dto_from_dict` and no converter (`test_search_visibility_scoping.py`,": {
+            "dto_from_dict": Allow(_dto_ledger)
+        },
+        "`test_ku_three_tier.py`, `test_dto_from_dict_embedding_filter.py`).": {
+            "dto_from_dict": Allow(_dto_ledger)
+        },
+        "- **One name, two reads.** The table above gave `get_hierarchy_raw` two definitions. The one in": {
+            "get_hierarchy_raw": Allow(_dto_ledger)
+        },
+        "(`ancestor` with its `depth`, `child`, `sibling`), which its `HierarchyContextRaw` annotation": {
+            "HierarchyContextRaw": Allow(_dto_ledger)
+        },
+        "`HierarchyContextRaw` is now used by it alone. The shared reads answer a new TypedDict,": {
+            "HierarchyContextRaw": Allow(_dto_ledger)
+        },
+        "`HierarchyContext[T]`, rather than a reused `HierarchyContextRaw`, because the organizes read's": {
+            "HierarchyContextRaw": Allow(_dto_ledger)
+        },
+        "read, stage 4). `ConversionHelpersMixin._to_domain_models`, its `ConversionOperations`": {
+            "ConversionHelpersMixin": Allow(_dto_ledger),
+            "ConversionOperations": Allow(_dto_ledger),
+        },
+        "declaration and `to_domain_models` are deleted; `ConversionOperations` takes no type parameter.": {
+            "ConversionOperations": Allow(_dto_ledger)
+        },
+        "- on the two sharing reads, an exception for a bad value in a field `EntityDTO` parses, and the": {
+            "EntityDTO": Allow(_dto_ledger)
+        },
+        "reads, `EntityDTO` read `tags` as a list and `metadata` as a dict; the model holds a tuple and a": {
+            "EntityDTO": Allow(_dto_ledger)
+        },
+        "`PathStepDTO`). After: none in `core/`, `adapters/`, `ui/` or `services_bootstrap/`; the one": {
+            "PathStepDTO": Allow(_dto_ledger)
+        },
+        "left in a first-party tree is the demo's `TaskDTO.from_dict` (stage 6).": {
+            "TaskDTO": Allow(_dto_ledger)
+        },
+        "`core/utils/dto_converters.py` is deleted, with `get_model_from_rich_context`, the step-building": {
+            "dto_converters": Allow(_dto_ledger)
+        },
+        "files changed, `dto_converters.py` deleted among them. Four readers parsed a stored string by hand and are typed reads now:": {
+            "dto_converters": Allow(_dto_ledger)
+        },
+        "- **Sites.** Before: 19 DTO constructions (nine `TaskDTO.create_task` in `goal_task_generator.py`,": {
+            "TaskDTO": Allow(_dto_ledger)
+        },
+        "seven `EventDTO(...)` in `habit_event_scheduler.py`, three `EventDTO.create_event` in": {
+            "EventDTO": Allow(_dto_ledger, hits=2)
+        },
+        "found no other `TaskDTO` or `EventDTO` construction outside `core/models` but the demo's.": {
+            "EventDTO": Allow(_dto_ledger),
+            "TaskDTO": Allow(_dto_ledger),
+        },
+        "`core/models` and `tests/`, `TaskDTO` and `EventDTO` are named only as the two domain configs'": {
+            "EventDTO": Allow(_dto_ledger),
+            "TaskDTO": Allow(_dto_ledger),
+        },
+        "`dto_class`, in examples of a domain config (`DomainConfig`'s docstrings, the mixins README) and": {
+            "dto_class": Allow(_dto_ledger)
+        },
+        "`Task | TaskDTO` for the generator, and takes `Task`. **Test files: 7**: the two create-door unit": {
+            "TaskDTO": Allow(_dto_ledger)
+        },
+        "section says where `TaskDTO` is named), and a rename in two integration tests.": {
+            "TaskDTO": Allow(_dto_ledger)
+        },
+        "- one of the 28 entity DTO classes, or the `KnowledgeUnitDTO` alias;": {
+            "KnowledgeUnitDTO": Allow(_dto_ledger)
+        },
+        "- `dto_class` or `_dto_class`;": {"dto_class": Allow(_dto_ledger, hits=2)},
+        "- `DTOProtocol`, `ConversionHelpersMixin` or `ConversionOperations`.": {
+            "ConversionHelpersMixin": Allow(_dto_ledger),
+            "ConversionOperations": Allow(_dto_ledger),
+            "DTOProtocol": Allow(_dto_ledger),
+        },
+        "`relationship_registry.py`'s 16 `dto_class` entries, and `DTOProtocol` in two files under": {
+            "DTOProtocol": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger),
+        },
+        "`protocols/`. The 33 test files left are on 6b's list, with five more the census cannot see. The census leaves out `dto_helpers.py`, where": {
+            "dto_helpers": Allow(_dto_ledger)
+        },
+        "`dto_class` is `domain_to_dto`'s own name for the class it builds, not the config field.": {
+            "domain_to_dto": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger),
+        },
+        "`dto_class` or no `model_class`.": {"dto_class": Allow(_dto_ledger)},
+        "- So no configured service could be refused by the 9 `_ensure_configured_for_search` calls, the": {
+            "_ensure_configured_for_search": Allow(_dto_ledger)
+        },
+        "3 `_ensure_conversion_classes` calls or `TimeQueryMixin`'s 4 refusals.": {
+            "_ensure_conversion_classes": Allow(_dto_ledger)
+        },
+        "pass a tuple wherever `_from_dto` turned a list into one.": {
+            "_from_dto": Allow(_dto_ledger)
+        },
+        "- For a LearningPath or PathStep the model also stores `visibility`. Where a `CurriculumDTO`": {
+            "CurriculumDTO": Allow(_dto_ledger)
+        },
+        "| Files passing a deleted `dto_from_dict` / `dto_to_dict` parameter | 30 | 0 |": {
+            "dto_from_dict": Allow(_dto_ledger),
+            "dto_to_dict": Allow(_dto_ledger),
+        },
+        "`test_offset_helpers.py`, `test_activity_template_vault_door.py` (`jsonable_to_offset`) and": {
+            "jsonable_to_offset": Allow(_dto_ledger)
+        },
+        "`test_dto_date_write_normalization.py` (`convert_dates_to_iso`). The non-entity models' pairs,": {
+            "convert_dates_to_iso": Allow(_dto_ledger)
+        },
+        "- `Interaction.from_interaction_dto` existed, had no caller, and was not listed. It went with": {
+            "from_interaction_dto": Allow(_dto_ledger)
+        },
+        "`Entity._from_dto` and by tests. They went with it. `declared_types.py` keeps `field_types`": {
+            "_from_dto": Allow(_dto_ledger)
+        },
+        "- `templates/offset_helpers.py`'s `offset_to_jsonable` / `jsonable_to_offset` were the": {
+            "jsonable_to_offset": Allow(_dto_ledger)
+        },
+        "- `dto_helpers.py` keeps what the stage-7 DTOs, `domain_to_dto` and": {
+            "domain_to_dto": Allow(_dto_ledger),
+            "dto_helpers": Allow(_dto_ledger),
+        },
+        "`LifePathCoreService.parse_datetime_field` use. `dto_from_dict` keeps `enum_fields`,": {
+            "dto_from_dict": Allow(_dto_ledger),
+            "parse_datetime_field": Allow(_dto_ledger),
+        },
+        "`date_fields`, `datetime_fields` and `dict_fields`; `dto_to_dict` keeps `enum_fields`.": {
+            "dto_to_dict": Allow(_dto_ledger)
+        },
+        "- `search_models.py` held only `SearchResultDTO`, so the module went whole, with its one-line": {
+            "SearchResultDTO": Allow(_dto_ledger),
+            "search_models": Allow(_dto_ledger),
+        },
+        "- `enum_fields_for` had one production reader, `PrincipleReflectionDTO.from_dict`. It went;": {
+            "PrincipleReflectionDTO": Allow(_dto_ledger),
+            "enum_fields_for": Allow(_dto_ledger),
+        },
+        "- `HabitCompletionDTO`: the two writers in `HabitsCompletionService` build `HabitCompletion`": {
+            "HabitCompletionDTO": Allow(_dto_ledger)
+        },
+        "- `AnalyticsSummaryDTO`: `generate_report` builds `AnalyticsSummary`. `dto_to_summary`'s title": {
+            "AnalyticsSummaryDTO": Allow(_dto_ledger),
+            "dto_to_summary": Allow(_dto_ledger),
+        },
+        "- `AskesisDTO`, `AskesisCreateDTO`, `AskesisUpdateDTO` and `askesis_converters.py`:": {
+            "AskesisCreateDTO": Allow(_dto_ledger),
+            "AskesisDTO": Allow(_dto_ledger),
+            "AskesisUpdateDTO": Allow(_dto_ledger),
+            "askesis_converters": Allow(_dto_ledger),
+        },
+        "- `PrincipleReflectionDTO`, `UserDTO`, `UserPreferencesDTO`, `SearchResultDTO`: deleted; no": {
+            "PrincipleReflectionDTO": Allow(_dto_ledger),
+            "SearchResultDTO": Allow(_dto_ledger),
+            "UserDTO": Allow(_dto_ledger),
+            "UserPreferencesDTO": Allow(_dto_ledger),
+        },
+        "- `core/models/dto_helpers.py` is deleted. Its one reader outside the tier,": {
+            "dto_helpers": Allow(_dto_ledger)
+        },
+        "`LifePathCoreService`'s two designation reads, keeps `parse_datetime_field` as a private": {
+            "parse_datetime_field": Allow(_dto_ledger)
+        },
+        "Its `parse_datetime_field` cases moved to the reader:": {
+            "parse_datetime_field": Allow(_dto_ledger)
+        },
+        "16 on `main`) and its `CurriculumContent` run; the half that named `dto_helpers`' in-place": {
+            "dto_helpers": Allow(_dto_ledger)
+        },
+        "parsers, and the `UserDTO` and `HabitCompletionDTO` runs, went with them.": {
+            "HabitCompletionDTO": Allow(_dto_ledger),
+            "UserDTO": Allow(_dto_ledger),
+        },
+        "- `parse_enum_field`'s cases now hold `read_enum_value`, the mapper's rule: through": {
+            "parse_enum_field": Allow(_dto_ledger)
+        },
+        "- `UserDTO.from_dict` refused a stored zone name zoneinfo does not list. No live read went": {
+            "UserDTO": Allow(_dto_ledger)
+        },
+        "- `dto_to_dict`'s case in `test_declared_types.py` and `enum_fields_for`'s two cases went with": {
+            "dto_to_dict": Allow(_dto_ledger),
+            "enum_fields_for": Allow(_dto_ledger),
+        },
+        "`_parse_datetime_field` is deleted, and the two designation reads in the service propagate the": {
+            "parse_datetime_field": Allow(_dto_ledger)
+        },
+        "It missed one that is: `_TraversalMixin.traverse(include_properties=True)`, whose": {
+            "include_properties": Allow(_dto_ledger)
+        },
+        "- `read_entity_fields`: a projection of named fields keyed by uid, read by the lenient": {
+            "read_entity_fields": Allow(_dto_ledger)
+        },
+        "`_as_int` / `_as_date` / `_as_datetime` in `status_transitions.py`; its row needs a rule and": {
+            "_as_date": Allow(_dto_ledger),
+            "_as_datetime": Allow(_dto_ledger),
+        },
+        "- `traverse(include_properties=True)` (above).": {
+            "include_properties": Allow(_dto_ledger)
+        },
+        "- With no caller: `get_batch_cross_domain_context` (declared on the base port) and": {
+            "get_batch_cross_domain_context": Allow(_dto_ledger)
+        },
+        "`_OrganizesMixin.get_hierarchy_raw` (no port).": {"get_hierarchy_raw": Allow(_dto_ledger)},
+        "| `InsightBackend.get`, `get_active_insights`, `get_insights_for_entity`, `get_insight_history` | `PersistedInsight` (`get`: or None); `_insight_from_node` moves into the adapter, and an insight it cannot read fails the read as a `Result` | the insights pages and routes |": {
+            "_insight_from_node": Allow(_dto_ledger)
+        },
+        "| `traverse(include_properties=True)` | the parameter and its `properties(node)` branch are deleted; a row is uid, labels and depth | none: the facade method has no production caller |": {
+            "include_properties": Allow(_dto_ledger)
+        },
+        "| `_TraversalMixin.get_batch_cross_domain_context` | deleted, with its port declaration | none |": {
+            "get_batch_cross_domain_context": Allow(_dto_ledger)
+        },
+        "| `_OrganizesMixin.get_hierarchy_raw` | deleted, with `HierarchyContextRaw` | none |": {
+            "HierarchyContextRaw": Allow(_dto_ledger),
+            "get_hierarchy_raw": Allow(_dto_ledger),
+        },
+        "retired only on evidence. `get_batch_cross_domain_context`'s one caller went in #208 (the": {
+            "get_batch_cross_domain_context": Allow(_dto_ledger)
+        },
+        "the same links on live paths, and its Cypher used the retired `|:` syntax. `get_hierarchy_raw`": {
+            "get_hierarchy_raw": Allow(_dto_ledger)
+        },
+        "siblings). `include_properties=True` handed `core/` the property map of any node a pattern": {
+            "include_properties": Allow(_dto_ledger)
+        },
+        "`read_entity_fields`, `EVENT_SOURCE_FIELDS`,": {
+            "EVENT_SOURCE_FIELDS": Allow(_dto_ledger),
+            "read_entity_fields": Allow(_dto_ledger),
+        },
+        "`REOPEN_EVENT_SOURCE_FIELDS` and the lenient readers (`_to_native`, `_as_date`, `_as_datetime`,": {
+            "EVENT_SOURCE_FIELDS": Allow(_dto_ledger),
+            "REOPEN_EVENT_SOURCE_FIELDS": Allow(_dto_ledger),
+            "_as_date": Allow(_dto_ledger),
+            "_as_datetime": Allow(_dto_ledger),
+            "_to_native": Allow(_dto_ledger),
+        },
+        "`_as_int`, `_is_working_status`) are deleted.": {"_is_working_status": Allow(_dto_ledger)},
+        "limit are `main`'s. `_rows_with_submitter` is deleted.": {
+            "_rows_with_submitter": Allow(_dto_ledger)
+        },
+        "- **Deleted.** `get_dict_score`; `BaseService.entity_type_value`, its abstract twin on": {
+            "get_dict_score": Allow(_dto_ledger)
+        },
+        "`SearchOperationsMixin`, `DomainConfig.get_entity_type_value` and the test that pinned them,": {
+            "get_entity_type_value": Allow(_dto_ledger)
+        },
+        "`_score`, `_match_reason`, `_graph_context`, `_row_facts` and the neighbours' `<name>_count`,": {
+            "_match_reason": Allow(_dto_ledger)
+        },
+        "- **Static:** from stage 1 until stage 4 deleted the last of them, the converter, the mixin's conversion methods (one since stage 2) and `ConversionOperations` took": {
+            "ConversionOperations": Allow(_dto_ledger)
+        },
+        "`core/utils/dto_converters.py` change `data: object` to `data: dict[str, object] | DTOProtocol`": {
+            "DTOProtocol": Allow(_dto_ledger),
+            "dto_converters": Allow(_dto_ledger),
+        },
+        "classes, `KnowledgeUnitDTO`, `dto_class`, `_dto_class`, `DTOProtocol`, `ConversionHelpersMixin`,": {
+            "ConversionHelpersMixin": Allow(_dto_ledger),
+            "DTOProtocol": Allow(_dto_ledger),
+            "KnowledgeUnitDTO": Allow(_dto_ledger),
+            "dto_class": Allow(_dto_ledger, hits=2),
+        },
+        "`ConversionOperations`) by file, in three sections: production, `core/models/` (all but the": {
+            "ConversionOperations": Allow(_dto_ledger)
+        },
+        "entity DTO names, and not `dto_helpers.py`), and tests. Run it on `main` and on the head. Comments": {
+            "dto_helpers": Allow(_dto_ledger)
+        },
+        "classes' names, `KnowledgeUnitDTO`, `GroupDTO`, `_from_dto`, `from_interaction_dto`,": {
+            "GroupDTO": Allow(_dto_ledger),
+            "KnowledgeUnitDTO": Allow(_dto_ledger),
+            "_from_dto": Allow(_dto_ledger),
+            "from_interaction_dto": Allow(_dto_ledger),
+        },
+        "`conversion_protocols`, `DTOConvertible`, `DomainModelConvertible`, `group_pure_to_dto`,": {
+            "DTOConvertible": Allow(_dto_ledger),
+            "DomainModelConvertible": Allow(_dto_ledger),
+            "conversion_protocols": Allow(_dto_ledger),
+            "group_pure_to_dto": Allow(_dto_ledger),
+        },
+        "`group_dto_to_pure` and the deleted helpers; a second section for a def or call of `from_dto` /": {
+            "group_dto_to_pure": Allow(_dto_ledger)
+        },
+        "`to_dto` outside the non-entity models and invoices; a third for the deleted `dto_from_dict` /": {
+            "dto_from_dict": Allow(_dto_ledger)
+        },
+        "`dto_to_dict` keywords. Exit 1 on any hit: non-empty on `main`, empty on the head.": {
+            "dto_to_dict": Allow(_dto_ledger)
+        },
+        "`reflection_dto`, `askesis_dto`, `completion_dto`, `askesis_converters`, `search_models` and": {
+            "askesis_converters": Allow(_dto_ledger),
+            "search_models": Allow(_dto_ledger),
+        },
+        "`dto_helpers` (as an import's module part or alias), the helpers only they read (every": {
+            "dto_helpers": Allow(_dto_ledger)
+        },
+        "`dto_helpers` function, the four Askesis converters and `_enum_value`, `dto_to_summary`,": {
+            "dto_helpers": Allow(_dto_ledger),
+            "dto_to_summary": Allow(_dto_ledger),
+        },
+        "`summary_to_dto`, `enum_fields_for`), and a def or call of `from_dto` / `to_dto` outside the": {
+            "enum_fields_for": Allow(_dto_ledger),
+            "summary_to_dto": Allow(_dto_ledger),
+        },
+        "`dto_from_dict`, `EntityDTO.__post_init__` and `Entity._from_dto`, and records branch, calling": {
+            "EntityDTO": Allow(_dto_ledger),
+            "_from_dto": Allow(_dto_ledger),
+            "dto_from_dict": Allow(_dto_ledger),
+        },
+        "`dataclasses.fields(EntityDTO.registered_types()[t])` for each type.": {
+            "EntityDTO": Allow(_dto_ledger)
+        },
+        "| `mixins/hierarchy_read_mixin.py:140` `get_entity_hierarchy` | `get_hierarchy_raw` | read | 2 |": {
+            "get_hierarchy_raw": Allow(_dto_ledger)
+        },
+        "| `mixins/hierarchy_read_mixin.py:144` `get_entity_hierarchy` | `get_hierarchy_raw` | read | 1 |": {
+            "get_hierarchy_raw": Allow(_dto_ledger)
+        },
+        "| `mixins/hierarchy_read_mixin.py:147` `get_entity_hierarchy` | `get_hierarchy_raw` | read | 1 |": {
+            "get_hierarchy_raw": Allow(_dto_ledger)
+        },
+        "| `user/user_context_service.py:555` `create_tasks_from_goal_context` | the task generator (a `TaskDTO`) | read | 14 |": {
+            "TaskDTO": Allow(_dto_ledger)
+        },
+        "| `events/events_search_service.py:268` (`EventDTO`) | `get_events_on_date` |": {
+            "EventDTO": Allow(_dto_ledger)
+        },
+        "| `report/activity_report_service.py:71` (`ActivityReportDTO`) | `find_by_period`, `get_for_user`, `get_history` (ActivityReport backend) |": {
+            "ActivityReportDTO": Allow(_dto_ledger)
+        },
+        "| `sharing/unified_sharing_service.py:317`, `:374` (`EntityDTO`) | `query_shared_with_me`, `query_shared_by_me` (any type: `ENTITY_TYPE_CLASS_MAP` in the adapter; the shared-with-me list hands the page a DTO as its `entity`) |": {
+            "EntityDTO": Allow(_dto_ledger)
+        },
+        "| `askesis/context_retriever.py:726` (`PathStepDTO`) | the PathStep-in-progress read (the rich context's step map; stage 4) |": {
+            "PathStepDTO": Allow(_dto_ledger)
+        },
+        "| `askesis/context_retriever.py:899` (`ResourceDTO`) | `get_cited_resources` (PathStep backend; `ps_service.py:715` reads the same rows as dicts and moves with it) |": {
+            "ResourceDTO": Allow(_dto_ledger)
+        },
+        "named fields, not a property map, and `traverse(include_properties=True)` was missing.": {
+            "include_properties": Allow(_dto_ledger)
+        },
+        "`get_batch_cross_domain_context`, and three `_lp_intelligence_mixin` reads that collect nodes.": {
+            "get_batch_cross_domain_context": Allow(_dto_ledger)
+        },
+        "`read_entity_fields` (`ingestion_write_backend.py`) returns a projection of named properties,": {
+            "read_entity_fields": Allow(_dto_ledger)
+        },
+        "`get_hierarchy_raw` in `_organizes_mixin.py` (PathStep and UserEntry backends): ORGANIZES context": {
+            "get_hierarchy_raw": Allow(_dto_ledger)
+        },
+        "over `:Entity` nodes of any type, with no caller and no port, annotated `HierarchyContextRaw`,": {
+            "HierarchyContextRaw": Allow(_dto_ledger)
+        },
+        "`core/` builds it from the property map today (`_insight_from_node` in": {
+            "_insight_from_node": Allow(_dto_ledger)
+        },
     },
 }
 
 
-def _allowed_count(rel_path: str, lineno: int, identifier: str) -> int:
-    """How many hits at (``lineno``, ``identifier``) in ``rel_path`` are audited-intentional.
+def _allowed_count(rel_path: str, line_text: str, identifier: str) -> int:
+    """How many hits of ``identifier`` on lines reading ``line_text`` in ``rel_path`` are
+    audited-intentional.
 
     0 when the occurrence is not allowlisted. The scanner suppresses only this many hits
-    at the anchor and reports the rest. ``rel_path`` is the forward-slash path relative to
-    ROOT (matches the ALLOWED_OCCURRENCES keys and the display path used elsewhere).
+    across the doc's lines with that text and reports the rest. ``rel_path`` is the
+    forward-slash path relative to ROOT (matches the ALLOWED_OCCURRENCES keys and the
+    display path used elsewhere); ``line_text`` is spelled as ``_line_texts`` spells it.
     """
-    entry = ALLOWED_OCCURRENCES.get(rel_path, {}).get((lineno, identifier))
+    entry = ALLOWED_OCCURRENCES.get(rel_path, {}).get(line_text, {}).get(identifier)
     return entry.hits if entry else 0
+
+
+def _allow_entry(line_text: str, hits: Counter[str]) -> str:
+    """The whole ALLOWED_OCCURRENCES entry for ``line_text``: it replaces the text's present one.
+
+    ``hits`` holds every identifier the doc's lines with that text name, each with its raw
+    hit count — granted or reported alike, so an identifier already fully granted there
+    keeps its grant. Sorted by identifier; ``Allow(...)`` is where the rationale goes.
+    """
+    grants = (
+        f"{identifier!r}: " + ("Allow(...)" if count == 1 else f"Allow(..., hits={count})")
+        for identifier, count in sorted(hits.items())
+    )
+    return f"{line_text!r}: {{{', '.join(grants)}}},"
+
+
+def _line_texts(md_file: Path) -> list[str]:
+    """Each line of ``md_file`` as an ALLOWED_OCCURRENCES key spells it: stripped.
+
+    Read and split exactly as ``scan_file`` reads and splits, so index ``lineno - 1``
+    is the line a hit at ``lineno`` sits on.
+    """
+    content = md_file.read_text(encoding="utf-8", errors="ignore")
+    return [line.strip() for line in content.splitlines()]
 
 
 def get_scan_targets() -> list[Path]:
@@ -2208,21 +3499,33 @@ def main() -> int:
     print(f"Scanning {len(md_files)} Markdown files (code blocks only)...\n")
 
     all_issues: list[tuple[Path, int, str, str, str]] = []
-    # Per-anchor suppression tally: an allowlisted (file, line, identifier) absorbs only
-    # its audited COUNT of hits; a surplus hit on the same line is still reported.
-    suppressed: Counter[tuple[str, int, str]] = Counter()
+    # Per-anchor suppression tally: an allowlisted (file, line text, identifier) absorbs
+    # only its audited COUNT of hits; a surplus hit on a line with that text is reported.
+    suppressed: Counter[tuple[str, str, str]] = Counter()
 
     for md_file in md_files:
         issues = scan_file(md_file)
+        if not issues:
+            continue
         rel = md_file.relative_to(ROOT)
+        texts = _line_texts(md_file)
+        # Every hit per line text, and the texts with a reported one: --verbose prints the
+        # whole entry for each of those texts.
+        hits_on: dict[str, Counter[str]] = {}
+        reported_on: dict[str, None] = {}
         for lineno, old, new, kind in issues:
-            anchor = (str(rel), lineno, old)
+            anchor = (str(rel), texts[lineno - 1], old)
+            hits_on.setdefault(anchor[1], Counter())[old] += 1
             if suppressed[anchor] < _allowed_count(*anchor):
                 suppressed[anchor] += 1  # audited intentional mention — see ALLOWED_OCCURRENCES
                 continue
             all_issues.append((rel, lineno, old, new, kind))
+            reported_on[anchor[1]] = None
             if args.verbose:
                 print(f"  [{kind}] {rel}:{lineno}  {old}")
+        if args.verbose:
+            for text in reported_on:
+                print(f"      allow as: {_allow_entry(text, hits_on[text])}")
 
     if all_issues:
         print(
