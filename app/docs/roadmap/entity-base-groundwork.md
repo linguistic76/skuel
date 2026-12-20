@@ -59,7 +59,7 @@ Earlier rulings the rows rest on:
 | 2 | Measure: what each Claude-routed door answers when the provider refuses the call | A census of the doors, and what each answers and stores on a refused call. A fix in the same PR where a door a learner reaches records a failed call as a finished result. | **done** (#1876; [§ Row 2](#row-2-what-each-claude-routed-door-answers-when-the-provider-refuses)) |
 | 3 | The stale-names allowlist is anchored by the line's text | `ALLOWED_OCCURRENCES` stops keying on a line number. The scanner's verdict on `main` is unchanged. | **done** (#1877; [§ Row 3](#row-3-the-stale-names-allowlist-is-anchored-by-the-lines-text)) |
 | 4 | The mapper refuses a stored `entity_type` that names another kind | The read answers the mapper's own refusal, naming the field, where the model's construction raised a bare `ValueError`. | **done** (#1878; [§ Row 4](#row-4-the-mapper-refuses-a-stored-entity_type-that-names-another-kind)) |
-| 5 | A designation with no saved vision reads `None` | Two lines leave `LifePathDesignation.__post_init__`; a test holds a stampless row at `None`. | **done** (#PRNUM; [§ Row 5](#row-5-a-designation-with-no-saved-vision-reads-none)) |
+| 5 | A designation with no saved vision reads `None` | Two lines leave `LifePathDesignation.__post_init__`; a test holds a stampless row at `None`. | **done** (#1879; [§ Row 5](#row-5-a-designation-with-no-saved-vision-reads-none)) |
 | 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | waits on Mike's ruling (row 1 is measured) |
 
 The first row that opens a PR carries this ledger into `docs/roadmap/`. A measurement row's
