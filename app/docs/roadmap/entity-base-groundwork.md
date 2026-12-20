@@ -57,7 +57,7 @@ Earlier rulings the rows rest on:
 |---|---|---|---|
 | 1 | Measure: a vault file renamed and edited between two syncs | A table, measured through the sync in a test graph: does the entity keep its uid and its links. No build. Its table is the evidence for row 6. | **done 2026-12-20, no PR** (measured; [§ Row 1](#row-1-a-vault-file-renamed-and-edited-between-two-syncs)) |
 | 2 | Measure: what each Claude-routed door answers when the provider refuses the call | A census of the doors, and what each answers and stores on a refused call. A fix in the same PR where a door a learner reaches records a failed call as a finished result. | **done** (#1876; [§ Row 2](#row-2-what-each-claude-routed-door-answers-when-the-provider-refuses)) |
-| 3 | The stale-names allowlist is anchored by the line's text | `ALLOWED_OCCURRENCES` stops keying on a line number. The scanner's verdict on `main` is unchanged. | **done** (#PRNUM; [§ Row 3](#row-3-the-stale-names-allowlist-is-anchored-by-the-lines-text)) |
+| 3 | The stale-names allowlist is anchored by the line's text | `ALLOWED_OCCURRENCES` stops keying on a line number. The scanner's verdict on `main` is unchanged. | **done** (#1877; [§ Row 3](#row-3-the-stale-names-allowlist-is-anchored-by-the-lines-text)) |
 | 4 | The mapper refuses a stored `entity_type` that names another kind | The read answers the mapper's own refusal, naming the field, where the model's construction raised a bare `ValueError`. | not started |
 | 5 | A designation with no saved vision reads `None` | Two lines leave `LifePathDesignation.__post_init__`; a test holds a stampless row at `None`. | not started |
 | 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | waits on Mike's ruling (row 1 is measured) |
@@ -268,7 +268,7 @@ a change to which names are stale; a change to CI's path filter.
 
 ### Measured and built
 
-**Re-measured on `2eb6cc581`, 2026-12-21.** 1,019 entries over 81 docs (380, 79, 55 and 46 in
+**Re-measured on `2eb6cc581`, 2026-12-20.** 1,019 entries over 81 docs (380, 79, 55 and 46 in
 the four largest), 23 of them with `hits` above 1, 1,046 hits granted. The scanner: 75 renamed and
 314 deleted identifiers, 608 Markdown files, no stale names. Nothing outside the scanner and its
 audit test reads the key's shape; `docs/tools/HEALTH_CHECKS.md` showed it in an example.
