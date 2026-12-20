@@ -1,7 +1,7 @@
 ---
 title: "Groundwork Before the Entity Base — Ledger"
 updated: 2026-12-20
-status: "active — ruled 2026-12-20; six rows; rows 1 and 2 measured, row 2 built; one fresh context per row, orchestrator mode"
+status: "active — ruled 2026-12-20; six rows; rows 1 and 2 measured, rows 2 and 3 built; one fresh context per row, orchestrator mode"
 registered: 2026-12-20
 ruled: 2026-12-20
 ---
@@ -57,10 +57,10 @@ Earlier rulings the rows rest on:
 |---|---|---|---|
 | 1 | Measure: a vault file renamed and edited between two syncs | A table, measured through the sync in a test graph: does the entity keep its uid and its links. No build. Its table is the evidence for row 6. | **done 2026-12-20, no PR** (measured; [§ Row 1](#row-1-a-vault-file-renamed-and-edited-between-two-syncs)) |
 | 2 | Measure: what each Claude-routed door answers when the provider refuses the call | A census of the doors, and what each answers and stores on a refused call. A fix in the same PR where a door a learner reaches records a failed call as a finished result. | **done** (#1876; [§ Row 2](#row-2-what-each-claude-routed-door-answers-when-the-provider-refuses)) |
-| 3 | The stale-names allowlist is anchored by the line's text | `ALLOWED_OCCURRENCES` stops keying on a line number. The scanner's verdict on `main` is unchanged. | not started |
+| 3 | The stale-names allowlist is anchored by the line's text | `ALLOWED_OCCURRENCES` stops keying on a line number. The scanner's verdict on `main` is unchanged. | **done** (#PRNUM; [§ Row 3](#row-3-the-stale-names-allowlist-is-anchored-by-the-lines-text)) |
 | 4 | The mapper refuses a stored `entity_type` that names another kind | The read answers the mapper's own refusal, naming the field, where the model's construction raised a bare `ValueError`. | not started |
 | 5 | A designation with no saved vision reads `None` | Two lines leave `LifePathDesignation.__post_init__`; a test holds a stampless row at `None`. | not started |
-| 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | waits on row 1 and on Mike's ruling |
+| 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | waits on Mike's ruling (row 1 is measured) |
 
 The first row that opens a PR carries this ledger into `docs/roadmap/`. A measurement row's
 result is written here by the next PR.
@@ -265,6 +265,31 @@ a change to which names are stale; a change to CI's path filter.
 
 **Docs to keep true:** the scanner's module docstring and the comment above the allowlist,
 `docs/tools/HEALTH_CHECKS.md`.
+
+### Measured and built
+
+**Re-measured on `2eb6cc581`, 2026-12-21.** 1,019 entries over 81 docs (380, 79, 55 and 46 in
+the four largest), 23 of them with `hits` above 1, 1,046 hits granted. The scanner: 75 renamed and
+314 deleted identifiers, 608 Markdown files, no stale names. Nothing outside the scanner and its
+audit test reads the key's shape; `docs/tools/HEALTH_CHECKS.md` showed it in an example.
+
+**The key.** `{path: {line text: {identifier: Allow(why, hits)}}}`. The line text is the doc's line
+stripped of indentation and trailing space, read as the scan reads it. `hits` counts the
+identifier over every line of the doc with that text, so two identical lines are two mentions and
+a third is reported. A long table row naming several identifiers is written once. `--verbose`
+prints, under each reported hit, the entry that would allow it.
+
+**Identical lines.** 34 entries in 14 groups, over 7 docs, sat on lines whose stripped text is the
+same as another allowed line's and named the same identifier. Each group became one entry with
+its hits summed; no group's entries carried different rationales. In one doc the grouping comes
+from the strip alone (lines that differ only in indentation). The table holds 999 entries on 732
+line texts, 1,046 hits.
+
+**Equality.** Through each checkout's own `main()`: the raw hits with the allowlist emptied (1,019
+rows, 1,046 hits), the hits the allowlist suppresses (the same rows) and the hits reported (none)
+are byte-equal on `origin/main` and on the branch. Every old entry maps to a new one with the same
+rationale and its summed count; none lost, none added. The entries were re-keyed by a script, not
+by hand. The comments in the table that tracked line-number re-anchoring were removed.
 
 ## Row 4: the mapper refuses a stored `entity_type` that names another kind
 

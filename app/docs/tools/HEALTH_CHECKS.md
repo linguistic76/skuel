@@ -831,14 +831,18 @@ This script is only as useful as its RENAMED/DELETED tables. **Update it wheneve
 
 Some docs must name a retired identifier — an ADR's before/after table, an import-error string users search for verbatim, a doc that demonstrates this scanner, a frozen before/after snippet inside a still-maintained migration guide. Two exemption tiers exist; **each is audited so an exemption that hides nothing is a finding** (`test_stale_names_allowed_occurrences.py`, the SKUEL026 discipline). Reach for the narrowest that fits — never widen a whole file to force the count down (reverted in PR #986).
 
-- **`ALLOWED_OCCURRENCES`** — a **counted** set of hits for one identifier at one **line**, one otherwise-scanned doc. Every other line, every other identifier, and any hit *beyond the count* on the same line is still scanned — anchoring on `(line, hits)`, not a coarse `(file, identifier)` key, is what closes the blind spot where a second stale mention would ride along silently (Codex, PR #988). Each entry needs a rationale and its `hits` must equal the real number of matches at that line (`hits` defaults to 1; read the line off `--verbose`):
+- **`ALLOWED_OCCURRENCES`** — a **counted** set of hits for one identifier on one **line** of one otherwise-scanned doc, keyed by the line's own text, so a line inserted or deleted elsewhere in the doc changes nothing. Every other line, every other identifier, and any hit *beyond the count* is still scanned, and an edit to the allowed line itself orphans its entry (the audit fails, the hit is reported). To add one, run `./dev health-names --verbose`: under each reported hit it prints the entry that would allow it. Paste that under the doc's path and replace `Allow(...)` with a rationale; `hits` defaults to 1. How the key is spelled, how `hits` counts identical lines, and how the audit holds each entry is the comment above the table in `scripts/health/stale_names.py`.
 
   ```python
-  ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
+  ALLOWED_OCCURRENCES: dict[str, dict[str, dict[str, Allow]]] = {
       "docs/decisions/ADR-0XX-example.md": {
-          (42, "LegacyType"): Allow("before/after table — the ADR's subject IS this rename"),
-          # hits > 1 when one line names it twice (e.g. two inline-code spans):
-          (57, "LegacyType"): Allow("verbatim import-error string users search", hits=2),
+          "| `LegacyType` | `NewType` |": {
+              "LegacyType": Allow("before/after table — the ADR's subject IS this rename"),
+          },
+          # hits > 1 when the line names it twice (two inline-code spans) or the doc repeats it:
+          "`ImportError: cannot import name 'LegacyType'` — search for `LegacyType`": {
+              "LegacyType": Allow("verbatim import-error string users search", hits=2),
+          },
       },
   }
   ```
