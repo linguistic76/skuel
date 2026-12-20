@@ -723,8 +723,8 @@ class Allow(NamedTuple):
 # as an extra hit on the allowed one (a bare (file, identifier) key would suppress both
 # silently and the audit would stay green). Identical lines share one entry, and
 # ``hits`` counts the identifier over all of them, so a further identical line is
-# reported. ``--verbose`` prints, for each line text with a reported hit, the entry that
-# would allow every hit on it (``_allow_entry``).
+# reported. ``--verbose`` prints, for each line text with a reported hit, the whole entry
+# for that text, to paste in place of its present one (``_allow_entry``).
 #
 # Use it for a doc that is otherwise current but MUST name a retired identifier at a
 # specific place — an ADR's before/after table, TROUBLESHOOTING's verbatim
@@ -3330,18 +3330,17 @@ def _allowed_count(rel_path: str, line_text: str, identifier: str) -> int:
     return entry.hits if entry else 0
 
 
-def _allow_entry(rel_path: str, line_text: str, reported: Counter[str]) -> str:
-    """The ALLOWED_OCCURRENCES entry that would allow every hit reported on ``line_text``.
+def _allow_entry(line_text: str, hits: Counter[str]) -> str:
+    """The whole ALLOWED_OCCURRENCES entry for ``line_text``: it replaces the text's present one.
 
-    One ``{identifier: Allow}`` per identifier the text names, sorted, each counting the hits
-    already granted there as well as the ones reported, so it replaces the text's
-    present entry for that identifier. ``Allow(...)`` is where the rationale goes.
+    ``hits`` holds every identifier the doc's lines with that text name, each with its raw
+    hit count — granted or reported alike, so an identifier already fully granted there
+    keeps its grant. Sorted by identifier; ``Allow(...)`` is where the rationale goes.
     """
-    grants = []
-    for identifier, count in sorted(reported.items()):
-        hits = _allowed_count(rel_path, line_text, identifier) + count
-        allow = "Allow(...)" if hits == 1 else f"Allow(..., hits={hits})"
-        grants.append(f"{identifier!r}: {allow}")
+    grants = (
+        f"{identifier!r}: " + ("Allow(...)" if count == 1 else f"Allow(..., hits={count})")
+        for identifier, count in sorted(hits.items())
+    )
     return f"{line_text!r}: {{{', '.join(grants)}}},"
 
 
@@ -3510,20 +3509,23 @@ def main() -> int:
             continue
         rel = md_file.relative_to(ROOT)
         texts = _line_texts(md_file)
-        # Reported hits per line text, so --verbose can print one complete entry per text.
-        surplus: dict[str, Counter[str]] = {}
+        # Every hit per line text, and the texts with a reported one: --verbose prints the
+        # whole entry for each of those texts.
+        hits_on: dict[str, Counter[str]] = {}
+        reported_on: dict[str, None] = {}
         for lineno, old, new, kind in issues:
             anchor = (str(rel), texts[lineno - 1], old)
+            hits_on.setdefault(anchor[1], Counter())[old] += 1
             if suppressed[anchor] < _allowed_count(*anchor):
                 suppressed[anchor] += 1  # audited intentional mention — see ALLOWED_OCCURRENCES
                 continue
             all_issues.append((rel, lineno, old, new, kind))
-            surplus.setdefault(texts[lineno - 1], Counter())[old] += 1
+            reported_on[anchor[1]] = None
             if args.verbose:
                 print(f"  [{kind}] {rel}:{lineno}  {old}")
         if args.verbose:
-            for text, reported in surplus.items():
-                print(f"      allow as: {_allow_entry(str(rel), text, reported)}")
+            for text in reported_on:
+                print(f"      allow as: {_allow_entry(text, hits_on[text])}")
 
     if all_issues:
         print(

@@ -349,3 +349,44 @@ def test_verbose_prints_the_entry_for_a_reported_hit(
     ]
     _allow(monkeypatch, {**sn.ALLOWED_OCCURRENCES[DOC], **table})
     assert _reported(capsys) == (0, Counter())
+
+
+_GRANTED_PLUS_NEW = f"`{TRACKED}` and `KuStatus`"
+_GAINS_A_HIT = f"`{TRACKED}` and {TRACKED}"
+
+
+@pytest.mark.parametrize(
+    ("lines", "granted"),
+    [
+        pytest.param(
+            ["# Record", _GRANTED_PLUS_NEW],
+            {_GRANTED_PLUS_NEW: {TRACKED: sn.Allow("why")}},
+            id="a-granted-identifier-and-a-new-one-on-one-text",
+        ),
+        pytest.param(
+            ["# Record", "```text", _GAINS_A_HIT, "```"],
+            {_GAINS_A_HIT: {TRACKED: sn.Allow("why")}},
+            id="an-extra-hit-of-a-granted-identifier",
+        ),
+        pytest.param(
+            ["# Record", ALLOWED_LINE, "", ALLOWED_LINE],
+            {},
+            id="the-same-text-on-two-lines",
+        ),
+    ],
+)
+def test_pasting_the_printed_entry_leaves_nothing_reported(
+    doc_tree: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    lines: list[str],
+    granted: dict[str, dict[str, sn.Allow]],
+) -> None:
+    """The paste-back loop HEALTH_CHECKS describes: paste what is printed in place of the
+    text's present entry, scan again — nothing reported, and the audit green."""
+    _write(doc_tree, *lines)
+    _allow(monkeypatch, granted)
+    _rows, table = _printed_entries(capsys)  # control: something is reported first
+    _allow(monkeypatch, {**granted, **table})
+    assert _reported(capsys) == (0, Counter())
+    assert _dead_allow_entries() == []
