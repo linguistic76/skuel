@@ -1,6 +1,6 @@
 ---
 title: "Activity Links Arc — Registered Residuals"
-updated: 2026-12-07
+updated: 2026-12-20
 status: "registered"
 registered: "2026-10-04 to 2026-10-08 (the censuses of Activity Links arc PRs 1c–5)"
 trigger: "the next touch of the subsystem an item names (each item carries its file and line), or the quarterly review walk"
@@ -163,10 +163,10 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
 ## 7. Search enrichment
 
 3. Search enrichment (`_search_raw_mixin.py`'s graph-enrichment matches, one `OPTIONAL MATCH` per
-   pattern) composes no wall: a result's `_graph_context` lists the node at the far end of each
+   pattern) composes no wall: a hit's `graph_context` lists the node at the far end of each
    edge whoever owns it and whether or not it is published, and carries no edge-property filter,
    so a goal's `essential_habits` / `critical_habits` / `optional_habits` would each list every
-   supporting habit — `adapters/persistence/neo4j/_search_raw_mixin.py:483-497`. Registered by
+   supporting habit — `adapters/persistence/neo4j/_search_raw_mixin.py:514-534`. Registered by
    PR 2. Measured 2026-11-30, with each domain's registry patterns set in-process:
    - Ownership: on a seeded graph, an anonymous PathStep search listed another user's private
      task (`applied_in_tasks`) and goal (`required_by_goals`, `dependents`) by title.
@@ -175,17 +175,18 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
      close this: under a shared anchor (a Ku, a step) it keeps every shared node, drafts included.
    - Cost: planning a never-seen enriched statement took ~7.0 s for PathStep (24 patterns) and
      ~3.5 s for Task (15), against a ~0.6 s round trip; the statement interpolates `LIMIT` and
-     `SKIP` as literals (`:517-518`), so every new page depth, page size and filter combination is
+     `SKIP` as literals (`:553-554`), so every new page depth, page size and filter combination is
      planned again, and the enrichment runs on every matched node before the page is cut. A
      page-first statement with one pattern comprehension per pattern listed the same neighbours
      and planned in ~1.1 s.
-   - Display: the one renderer of `_graph_context` is the search page's card
+   - Display: the one renderer of a hit's `graph_context` is the search page's card
      (`ui/search/components.py`). For a revised exercise, which the page searches only when its
      Type names it, `_render_revision_card` reads one generated name, `revises_exercise` (the
      card's heading), and never `submissions`. For the page's seven types, none of which carries
      a pattern, `_render_graph_context` reads three names,
-     `prerequisites`, `enables` and `supporting_goals`, each in the item shape the search
-     produces (a neighbour's title is `<name>_title`), and three keys no search computes:
+     `prerequisites`, `enables` and `supporting_goals`, each a sequence of the neighbours the
+     search found (a `GraphNeighbour`, holding the neighbour's title), and three keys no search
+     computes:
      `prerequisites_met`, `learning_state` and `view_count`. Unless `prerequisites_met` is `True`
      or `False`, its prerequisites badge states the count and makes no met / required claim. Of the three
      names only `prerequisites` is generated, by the PathStep registry's `REQUIRES_STEP`
@@ -197,16 +198,17 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
    publication clause on every neighbour, before a config carries a registry pattern.
 
    Two hand-written patterns are live without one. `ExerciseService`'s config lists every
-   submission's uid and title under `submissions`, whoever wrote it; `RevisedExerciseService`'s
+   submission's title under `submissions`, whoever wrote it (the statement collects each uid
+   too, and the read keeps only the title); `RevisedExerciseService`'s
    lists the entries that answer a revision. Those include any entry its owner holds against it
    (the turn-in door admits the addressee alone, but such an entry can stand in the graph), and
    a revision's search answers its
-   addressee too (ADR-085 §2), so the student's faceted row for a revision carries the teacher's
-   entry, uid and title. The `/search` page receives that row when its Type is revised exercises
+   addressee too (ADR-085 §2), so the student's faceted hit for a revision carries the title of
+   the teacher's entry. The `/search` page receives that row when its Type is revised exercises
    and draws none of it: its card reads the row's `revises_exercise` title and the facts its own
-   statement read (`_row_facts`), never `submissions`
+   statement read (the hit's `row_facts`), never `submissions`
    (`tests/integration/test_search_page_revisions.py`); the unified door's revision row carries
-   no `_graph_context` (`tests/integration/test_revision_addressee_audience.py`). No caller names
+   no neighbours (`tests/integration/test_revision_addressee_audience.py`). No caller names
    Exercise to the faceted search; `/search/results` names RevisedExercise when its Type does. It
    has five callers: `/api/explore/search` and `/explore/library/content` (the library's two
    types, item 28), `/search/results` (narrowed by `scope_to_search_page` to its page's seven
@@ -218,7 +220,7 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
    search. What reaches it is a faceted search naming exercises, or one naming no type with a
    filter or no query (the faceted sweep) — no door sends either, and a reader's own such
    search lists another user's submission there. No response carries the neighbour list: the
-   library card reads no `_graph_context`, and the one renderer that does is the search page's
+   library card reads no `graph_context`, and the one renderer that does is the search page's
    card. It is fetched, held server-side and dropped — one renderer change away from a disclosure.
    `tests/unit/services/test_graph_enrichment_census.py` holds that exactly these two configs
    carry patterns.
@@ -227,8 +229,8 @@ or DSL link parsed and discarded, answering 200 and writing no edge.
    `_graph_enrichment_patterns`. **Wire it or delete it.**~~ Answered 2026-11-30: neither wired
    nor deleted. The faceted search reads the config field (`BaseService.graph_enrichment_patterns`);
    the class attribute is gone; Exercise and RevisedExercise carry their patterns, unchanged, on
-   their configs; the two factories set none, so every other domain's results carry no
-   `_graph_context`, as before. `generate_graph_enrichment` stays, staged, behind item 3's wall.
+   their configs; the two factories set none, so every other domain's hits hold no
+   neighbours, as before. `generate_graph_enrichment` stays, staged, behind item 3's wall.
    Registered by PR 3.
 28. ~~`/api/explore/search` passes its `type` query parameter through `EntityType.from_string`
     without limiting it to the catalog's two types (Ku, PathStep), so a hand-typed

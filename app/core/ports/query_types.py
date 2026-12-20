@@ -30,7 +30,8 @@ See Also
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, Required, TypedDict
 
 # Entity is a runtime import (not TYPE_CHECKING) so reflection on
@@ -3883,8 +3884,8 @@ class SemanticSearchChunkResult(TypedDict):
     `parent_uid` / `parent_title` / `parent_entity_type` refer to the owning
     Entity. Both PathStep and Ku lesson bodies are chunked (the
     `chunks_body_content` ingestion configs, #535), so `parent_entity_type` is
-    `"path_step"` or `"ku"` — callers stamp it as the result `_domain` to route
-    the parent card through entity_detail_href. The owner-scoped branch
+    `"path_step"` or `"ku"` — the fold makes it the parent card's ``kind``, which
+    routes the card through entity_detail_href. The owner-scoped branch
     (``owner_uid`` set — canon P3 vault retrieval) additionally returns the
     parent's raw ``metadata`` JSON string as ``parent_metadata`` so the caller
     can surface ``vault_file_path`` in citations; the unscoped query is
@@ -3902,12 +3903,103 @@ class SemanticSearchChunkResult(TypedDict):
     parent_metadata: NotRequired[str | None]
 
 
-class HybridSearchHit(TypedDict):
+@dataclass(frozen=True, slots=True)
+class IndexHit:
+    """One node a vector or full-text index read answered, as its model, and its score.
+
+    The return shape of ``VectorSearchBackend.query_vector_index`` /
+    ``query_fulltext_index`` and of the vector service's reads over them. ``score`` is
+    the index's own: cosine similarity (0 to 1) from a vector index, Lucene's unbounded
+    relevance from a full-text index. A boosted read (``semantic_enhanced_search``,
+    ``learning_aware_search``) answers the boosted ``score`` and keeps the score
+    before the boost in ``vector_score``, with what boosted it beside it; a plain read
+    leaves those ``None``.
+    """
+
+    entity: Entity
+    score: float
+    vector_score: float | None = None
+    semantic_boost: float | None = None
+    learning_state: str | None = None
+    learning_boost: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GraphNeighbour:
+    """One neighbour a faceted search row lists under a context name.
+
+    The title the statement collected for it, ``None`` when that is not text. A
+    row's neighbours are what its domain's ``graph_enrichment_patterns`` name.
+    """
+
+    title: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class FacetedRecord[E]:
+    """One row of a domain's faceted search, as ``faceted_search_raw`` answers it.
+
+    ``entity`` is the row's node as the domain's model; ``neighbours`` holds, per
+    context name of the domain's ``graph_enrichment_patterns``, the neighbours the
+    statement found (none when it found none); ``row_facts`` the facts the domain's
+    backend read about the row in the same statement (``_faceted_row_facts``), each a
+    word or a name, ``None`` for a backend that reads none.
+    """
+
+    entity: E
+    neighbours: Mapping[str, tuple[GraphNeighbour, ...]]
+    row_facts: Mapping[str, str | None] | None
+
+
+@dataclass(frozen=True, slots=True)
+class SearchHit:
+    """A search result that is an entity a faceted search found, as its model.
+
+    ``graph_context`` is the row's neighbours by context name, empty for a domain
+    whose config names no enrichment patterns; ``row_facts`` as ``FacetedRecord``'s.
+    ``kind`` is the entity's type value, the results' one kind vocabulary.
+    """
+
+    entity: Entity
+    graph_context: Mapping[str, tuple[GraphNeighbour, ...]] = field(default_factory=dict)
+    row_facts: Mapping[str, str | None] | None = None
+
+    @property
+    def kind(self) -> str:
+        """The entity's type value."""
+        return self.entity.entity_type.value
+
+    @property
+    def uid(self) -> str:
+        """The entity's uid."""
+        return self.entity.uid
+
+
+@dataclass(frozen=True, slots=True)
+class SearchCard:
+    """A search result that is only what its card shows.
+
+    The scored text sweep's rows (uid, title and kind: they carry no description),
+    the lesson-body fold's parent cards (the passage as ``description``, and its
+    ``match_reason``) and the ``knowledge`` text search's rows. ``kind`` is an
+    entity type value.
+    """
+
+    uid: str
+    title: str
+    kind: str
+    description: str | None = None
+    match_reason: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class HybridSearchHit:
     """Return shape for `Neo4jVectorSearchService.hybrid_search()`.
 
     `score` is a Reciprocal Rank Fusion score on a 0-0.05 scale, NOT 0-1 — its
     ceiling is `max_rrf_score` (1/(k+1)), which is what a cross-domain caller
-    must divide by.
+    must divide by. `entity` is the vector half's copy of the node where both
+    halves found it.
 
     The two flags say which half produced the hit. They exist because the merge
     otherwise discards source membership, and a caller that assumes both halves
@@ -3917,7 +4009,7 @@ class HybridSearchHit(TypedDict):
     by appearing in at least one source list.
     """
 
-    node: Neo4jProperties
+    entity: Entity
     score: float
     matched_vector: bool
     matched_fulltext: bool

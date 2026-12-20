@@ -26,33 +26,27 @@ import pytest
 from core.config.unified_config import VectorSearchConfig
 from core.models.enums import SearchVisibility
 from core.models.enums.entity_enums import EntityType
+from core.models.pathways.learning_path import LearningPath
+from core.models.pathways.path_step import PathStep
 from core.models.relationship_names import RelationshipName
 from core.models.search_request import SearchRequest
 from core.orchestrator.search_router import SearchResultItem, SearchRouter
+from core.ports.query_types import HybridSearchHit
 from core.ports.search_protocols import SupportsVisibilityDeclaration
 from core.services.ku.ku_search_service import KuSearchService
 from core.services.lp.lp_search_service import LpSearchService
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from core.services.ps.ps_search_service import PsSearchService
 from core.utils.result_simplified import Errors, Result
+from tests.helpers.search_rows import hybrid_hit
 
 # Realistic RRF output for the default k=60 / 50-50 weighting. `alpha` is
 # ranked first by BOTH halves (0.5/61 + 0.5/61, the theoretical ceiling);
 # `beta` by one half only, so it scores exactly half as much. Using arbitrary
 # larger numbers here would silently exercise the clamp instead of the scale.
-HYBRID_ROWS: list[dict[str, Any]] = [
-    {
-        "node": {"uid": "ps.alpha", "title": "Alpha"},
-        "score": 1.0 / 61,
-        "matched_vector": True,
-        "matched_fulltext": True,
-    },
-    {
-        "node": {"uid": "ps.beta", "title": "Beta"},
-        "score": 0.5 / 61,
-        "matched_vector": False,
-        "matched_fulltext": True,
-    },
+HYBRID_ROWS: list[HybridSearchHit] = [
+    hybrid_hit("ps.alpha", 1.0 / 61, "Alpha", model=PathStep),
+    hybrid_hit("ps.beta", 0.5 / 61, "Beta", matched_vector=False, model=PathStep),
 ]
 
 
@@ -68,7 +62,7 @@ def _search_service(
 
 
 def _vector_search(
-    result: Result[list[dict[str, Any]]] | None = None,
+    result: Result[list[HybridSearchHit]] | None = None,
     embedding: Result[list[float]] | None = None,
 ) -> SimpleNamespace:
     return SimpleNamespace(
@@ -183,7 +177,7 @@ class TestEligibility:
 class TestFallback:
     @pytest.mark.anyio
     async def test_hybrid_failure_falls_through(self) -> None:
-        failed: Result[list[dict[str, Any]]] = Result.fail(
+        failed: Result[list[HybridSearchHit]] = Result.fail(
             Errors.database(operation="hybrid_search", message="index unavailable")
         )
         items = await _run(_router(_vector_search(failed)), _search_service(), EntityType.KU)
@@ -491,16 +485,16 @@ class TestResultMapping:
         items = await _run(_router(_vector_search()), _search_service(), EntityType.KU)
 
         ceiling = 1.0 / (VectorSearchConfig().rrf_k + 1)
-        assert items[0].relevance_score == pytest.approx(HYBRID_ROWS[0]["score"] / ceiling)
-        assert items[1].relevance_score == pytest.approx(HYBRID_ROWS[1]["score"] / ceiling)
+        assert items[0].relevance_score == pytest.approx(HYBRID_ROWS[0].score / ceiling)
+        assert items[1].relevance_score == pytest.approx(HYBRID_ROWS[1].score / ceiling)
 
     @pytest.mark.anyio
     async def test_a_weaker_domains_best_hit_does_not_score_1_point_0(self) -> None:
         """The per-batch-max bug: every domain's leader scored exactly 1.0, so
         Ku/PathStep/LearningPath tied at the top and iteration order decided the
         merged ranking — discarding the both-halves-agree signal entirely."""
-        strong = [{"node": {"uid": "ku.top", "title": "Top"}, "score": 1.0 / 61}]
-        weak = [{"node": {"uid": "ps.weak", "title": "Weak"}, "score": 0.5 / 61}]
+        strong = [hybrid_hit("ku.top", 1.0 / 61, "Top")]
+        weak = [hybrid_hit("ps.weak", 0.5 / 61, "Weak", model=PathStep)]
 
         strong_items = await _run(
             _router(_vector_search(Result.ok(strong))), _search_service(), EntityType.KU
@@ -514,51 +508,10 @@ class TestResultMapping:
         assert weak_items[0].relevance_score < strong_items[0].relevance_score
 
     @pytest.mark.anyio
-    async def test_odd_neo4j_property_types_degrade_rather_than_leak(self) -> None:
-        """A Neo4j property map is heterogeneous — str/int/float/list/date/None.
-
-        Typing the hit shape (Codex P1) exposed that uid/title/priority_score
-        were being passed through unnarrowed. A non-string uid must become ""
-        rather than reach the API as some other type.
-        """
-        rows: list[dict[str, Any]] = [
-            {
-                "node": {"uid": 12345, "title": ["a", "list"], "priority_score": "high"},
-                "score": 0.5 / 61,
-                "matched_vector": True,
-                "matched_fulltext": True,
-            }
-        ]
-        items = await _run(
-            _router(_vector_search(Result.ok(rows))), _search_service(), EntityType.KU
-        )
-
-        assert items[0].uid == ""
-        assert items[0].title == ""
-        assert items[0].priority_score == 0.0
-
-    @pytest.mark.anyio
-    async def test_integer_priority_score_is_coerced_not_dropped(self) -> None:
-        """Neo4j returns whole numbers as int; that IS a usable priority."""
-        rows: list[dict[str, Any]] = [
-            {
-                "node": {"uid": "ku.a", "title": "A", "priority_score": 3},
-                "score": 0.5 / 61,
-                "matched_vector": True,
-                "matched_fulltext": True,
-            }
-        ]
-        items = await _run(
-            _router(_vector_search(Result.ok(rows))), _search_service(), EntityType.KU
-        )
-
-        assert items[0].priority_score == 3.0
-
-    @pytest.mark.anyio
     async def test_scores_are_clamped_to_one(self) -> None:
         """A score above the theoretical ceiling would be a bug upstream, but
         must not leak a >1 relevance into cross-domain comparison."""
-        rows = [{"node": {"uid": "ku.a", "title": "A"}, "score": 99.0}]
+        rows = [hybrid_hit("ku.a", 99.0, "A")]
         items = await _run(
             _router(_vector_search(Result.ok(rows))), _search_service(), EntityType.KU
         )
@@ -566,13 +519,14 @@ class TestResultMapping:
         assert items[0].relevance_score == 1.0
 
     @pytest.mark.anyio
-    async def test_uid_and_title_survive_the_dict_shape(self) -> None:
-        """Hybrid returns node DICTS — a getattr-based wrapper would blank both."""
+    async def test_uid_and_title_are_the_hits_models(self) -> None:
+        """Each item holds the model the hybrid hit holds, and its uid and title."""
         items = await _run(_router(_vector_search()), _search_service(), EntityType.KU)
 
         assert items[0].uid == "ps.alpha"
         assert items[0].title == "Alpha"
         assert items[0].entity_type is EntityType.KU
+        assert items[0].entity is HYBRID_ROWS[0].entity
 
     @pytest.mark.anyio
     async def test_match_reason_reflects_which_half_matched(self) -> None:
@@ -588,14 +542,7 @@ class TestResultMapping:
     async def test_fulltext_only_results_do_not_claim_semantic_matching(self) -> None:
         """The shipped LearningPath case: no vector index until the next FULL-tier
         boot, so every LP hit is Lucene's alone."""
-        rows: list[dict[str, Any]] = [
-            {
-                "node": {"uid": "lp.a", "title": "A"},
-                "score": 0.5 / 61,
-                "matched_vector": False,
-                "matched_fulltext": True,
-            }
-        ]
+        rows = [hybrid_hit("lp.a", 0.5 / 61, "A", matched_vector=False, model=LearningPath)]
         items = await _run(
             _router(_vector_search(Result.ok(rows))), _search_service(), EntityType.LEARNING_PATH
         )
@@ -606,14 +553,7 @@ class TestResultMapping:
     @pytest.mark.anyio
     async def test_vector_only_results_say_so(self) -> None:
         """The mirror case: a term Lucene missed but the embedding caught."""
-        rows: list[dict[str, Any]] = [
-            {
-                "node": {"uid": "ku.a", "title": "A"},
-                "score": 0.5 / 61,
-                "matched_vector": True,
-                "matched_fulltext": False,
-            }
-        ]
+        rows = [hybrid_hit("ku.a", 0.5 / 61, "A", matched_fulltext=False)]
         items = await _run(
             _router(_vector_search(Result.ok(rows))), _search_service(), EntityType.KU
         )
@@ -622,7 +562,7 @@ class TestResultMapping:
 
     @pytest.mark.anyio
     async def test_zero_scores_do_not_divide_by_zero(self) -> None:
-        rows = [{"node": {"uid": "ku.a", "title": "A"}, "score": 0.0}]
+        rows = [hybrid_hit("ku.a", 0.0, "A")]
         items = await _run(
             _router(_vector_search(Result.ok(rows))), _search_service(), EntityType.KU
         )

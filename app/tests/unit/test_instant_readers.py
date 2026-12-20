@@ -25,6 +25,7 @@ import pytest
 from neo4j.time import DateTime as Neo4jDateTime
 from pydantic import BaseModel, ValidationError
 
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.infrastructure.relationships.semantic_relationships import RelationshipMetadata
 from core.models.choice.choice import Choice
 from core.models.enums.pipeline import ReportSource
@@ -38,6 +39,7 @@ from core.models.search.scoring import score_choice
 from core.models.task.task import Task
 from core.models.validation_rules import validate_future_date
 from core.orchestrator.search_router import _sweep_sort_key
+from core.ports.query_types import SearchHit
 from core.services.choices_service import ChoicesService
 from core.services.knowledge.knowledge_pattern_analyzer import KnowledgePatternAnalyzer
 from core.services.report.period_eligibility import PeriodEligibility
@@ -125,17 +127,22 @@ class TestSortKeys:
         assert {r["uid"] for r in ordered[3:]} == {"d", "e"}
 
     def test_the_search_sweep_sorts_stamps_as_instants(self, vancouver_user: None) -> None:
+        # Each stored shape is read as the search reads it, through the mapper.
         # "…+07:00" sorts first as a string, but is the earliest instant (01:00Z).
-        rows = [
+        stored = [
             {"uid": "a", "updated_at": "2026-09-28T02:00:00"},
             {"uid": "b", "updated_at": "2026-09-28T08:00:00+07:00"},
             {"uid": "c", "updated_at": Neo4jDateTime(2026, 9, 28, 3, 0, 0, tzinfo=UTC)},
-            {"uid": "d"},
         ]
-        ordered = sorted(rows, key=_sweep_sort_key("updated_at"), reverse=True)
-        assert [r["uid"] for r in ordered] == ["c", "a", "b", "d"]
-        titles = [{"title": "b"}, {"title": "A"}, {}]
-        assert sorted(titles, key=_sweep_sort_key("title")) == [{}, {"title": "A"}, {"title": "b"}]
+        hits = [SearchHit(entity=from_neo4j_node({"title": "t", **node}, Ku)) for node in stored]
+        ordered = sorted(hits, key=_sweep_sort_key("updated_at"), reverse=True)
+        assert [hit.uid for hit in ordered] == ["c", "a", "b"]
+        titles = [SearchHit(entity=Ku(uid=f"ku.t.{t or 'blank'}", title=t)) for t in ("b", "A", "")]
+        assert [hit.entity.title for hit in sorted(titles, key=_sweep_sort_key("title"))] == [
+            "",
+            "A",
+            "b",
+        ]
 
     def test_choices_sort_by_deadline_instant_then_missing(self) -> None:
         choices = [

@@ -157,7 +157,7 @@ class UnifiedRelationshipDefinition:
     - relationship: The RelationshipName enum (type-safe)
     - target_label: Neo4j label of related nodes (e.g., "Entity", "Goal")
     - direction: "outgoing", "incoming", or "both"
-    - context_field_name: Field name in _graph_context (for search enrichment)
+    - context_field_name: The name of these neighbours in a search hit's ``graph_context``
     - method_key: Key for RelationshipConfig methods (e.g., "knowledge")
 
     **Context Query Fields (for get_with_context):**

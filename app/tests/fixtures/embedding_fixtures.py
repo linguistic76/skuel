@@ -29,7 +29,23 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from core.models.entity import Entity
+from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
+from core.models.enums.neo_labels import NeoLabel
+from core.models.ku.ku import Ku
+from core.models.user_owned_entity import UserOwnedEntity
+from core.ports.query_types import IndexHit
 from core.utils.result_simplified import Result
+from tests.helpers.search_rows import HIT_OWNER, index_entity
+
+
+def _model_of(label: str) -> type[Entity]:
+    """The class a node of ``label``'s index is read as; the mixed ``Entity`` index's, here, Ku."""
+    neo_label = NeoLabel(label)
+    for entity_type, entity_class in ENTITY_TYPE_CLASS_MAP.items():
+        if NeoLabel.from_entity_type(entity_type) is neo_label:
+            return entity_class
+    return Ku
 
 
 @pytest.fixture
@@ -116,8 +132,8 @@ def mock_vector_search_service():
     """
     Mock vector search service.
 
-    Returns predefined similar nodes without Neo4j queries.
-    Mimics Neo4jVectorSearchService interface.
+    Returns predefined similar nodes without Neo4j queries, each an ``IndexHit`` holding
+    the label's model, as Neo4jVectorSearchService answers them.
 
     Returns:
         Mock vector search service with find_similar_* methods
@@ -127,16 +143,19 @@ def mock_vector_search_service():
 
     async def find_similar_by_vector(label, embedding, limit=10, min_score=0.7, *, viewer_uid=None):
         """Mock vector similarity search."""
-        # Return mock similar nodes
+        model = _model_of(label)
+        owner = {"user_uid": HIT_OWNER} if issubclass(model, UserOwnedEntity) else {}
         similar = [
-            {
-                "node": {
-                    "uid": f"{label.lower()}.similar_{i}",
-                    "title": f"Similar {label} {i}",
-                    "content": f"Content {i}",
-                },
-                "score": 0.9 - (i * 0.1),  # Descending scores
-            }
+            IndexHit(
+                entity=index_entity(
+                    f"{label.lower()}.similar_{i}",
+                    f"Similar {label} {i}",
+                    model=model,
+                    content=f"Content {i}",
+                    **owner,
+                ),
+                score=0.9 - (i * 0.1),  # Descending scores
+            )
             for i in range(min(limit, 3))  # Return up to 3 results
             if (0.9 - (i * 0.1)) >= min_score  # Respect min_score
         ]
@@ -162,7 +181,7 @@ def mock_vector_search_service():
 
         # Exclude source node if requested
         if exclude_self:
-            results = [r for r in results if r["node"]["uid"] != uid][:limit]
+            results = [hit for hit in results if hit.entity.uid != uid][:limit]
 
         return Result.ok(results)
 

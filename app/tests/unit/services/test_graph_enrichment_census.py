@@ -1,7 +1,7 @@
 """Exactly two configs carry faceted-search enrichment patterns, and the search reads the config.
 
-``graph_aware_faceted_search`` attaches each pattern's one-hop neighbours to every result
-as ``_graph_context``. The neighbours have no ownership or publication wall
+``graph_aware_faceted_search`` reads each pattern's one-hop neighbours into every
+record's ``neighbours``. The neighbours have no ownership or publication wall
 (``docs/roadmap/activity-links-registered-residuals.md`` § 7), so which configs carry
 patterns is a decision: Exercise and RevisedExercise, with exactly the patterns pinned
 here. A third config carrying any — written in a ``DomainConfig``, a factory, or a
@@ -16,7 +16,9 @@ from typing import Any
 
 import pytest
 
+from core.models.ku.ku import Ku
 from core.models.search_request import SearchRequest
+from core.ports.query_types import FacetedRecord
 from core.services.base_service import BaseService
 from core.services.choices.choices_search_service import ChoicesSearchService
 from core.services.events.events_search_service import EventsSearchService
@@ -125,10 +127,21 @@ class _RecordingBackend:
     def __bool__(self) -> bool:
         return True
 
-    # boundary: stands in for faceted_search_raw's keyword surface; rows are raw node dicts
-    async def faceted_search_raw(self, *_args: Any, **kwargs: Any) -> Result[list[dict[str, Any]]]:
+    # boundary: stands in for faceted_search_raw's keyword surface
+    async def faceted_search_raw(
+        self, *_args: Any, **kwargs: Any
+    ) -> Result[list[FacetedRecord[Ku]]]:
+        """One row, holding a neighbour list under each pattern's name, as the backend reads."""
         self.patterns = kwargs["graph_enrichment_patterns"]
-        return Result.ok([{"entity": {"uid": "x_0000000000000001"}}])
+        return Result.ok(
+            [
+                FacetedRecord(
+                    entity=Ku(uid="ku.census.row", title="Row"),
+                    neighbours={pattern[2]: () for pattern in self.patterns or ()},
+                    row_facts=None,
+                )
+            ]
+        )
 
 
 @pytest.mark.asyncio
@@ -148,13 +161,8 @@ async def test_the_faceted_search_passes_the_configs_patterns(
     )
 
     assert backend.patterns is patterns
-    context = result.value[0].get("_graph_context")
-    if patterns:
-        assert set(context) == {
-            key for pattern in patterns for key in (pattern[2], f"{pattern[2]}_count")
-        }
-    else:
-        assert context is None
+    (hit,) = result.value
+    assert set(hit.graph_context) == {pattern[2] for pattern in patterns}
 
 
 # ---------------------------------------------------------------------------

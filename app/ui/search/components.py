@@ -19,7 +19,7 @@ Keep class names and ``name=`` attributes in sync with both.
 """
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from fasthtml.common import FT, H3, H4, Div, Option, P, Span, Template
@@ -41,6 +41,7 @@ from core.models.search_request import (
     FacetCount,
     SearchResponse,
 )
+from core.ports.query_types import GraphNeighbour, SearchCard, SearchHit
 from ui.components import (
     Button,
     ButtonT,
@@ -499,7 +500,7 @@ def _render_filter_panel(
 # INPUT (EntityType.from_string resolves them, so old bookmarks keep working),
 # but the system itself emits canonical values only. Taking them from the enum
 # rather than typing them makes that true by construction, and makes them
-# compare 1:1 against the results' `_domain` stamps in _render_domain_breakdown
+# compare 1:1 against the results' `kind` in _render_domain_breakdown
 # — no translation layer.
 #
 # ⚠️ This is one of three sites encoding the type vocabulary; the other two are
@@ -1108,9 +1109,9 @@ def _render_domain_breakdown(response: SearchResponse) -> Any | None:
     if len(entity_counts) < 2:
         return None
 
-    # Clickable only when the _domain value has a dropdown option — assigning
+    # Clickable only when the kind has a dropdown option — assigning
     # an unknown value to the <select> would CLEAR it (reset to "All Types")
-    # instead of narrowing. Stamps and option values both speak canonical
+    # instead of narrowing. Kinds and option values both speak canonical
     # EntityType values, so membership is a direct check.
     #
     # ⚠️ Accepted consequence of the facet redesign: **the "Ku" chip is not
@@ -1169,7 +1170,11 @@ def _results_headline(response: SearchResponse) -> str:
     APPENDS lesson-body hits beyond the window (`_augment_with_body_chunks` does
     not cap the merge), so those are named separately rather than inflating N.
     """
-    body_hits = sum(1 for r in response.results if r.get("_match_reason") == BODY_HIT_MATCH_REASON)
+    body_hits = sum(
+        1
+        for result in response.results
+        if isinstance(result, SearchCard) and result.match_reason == BODY_HIT_MATCH_REASON
+    )
     entity_rows = len(response.results) - body_hits
     if entity_rows >= response.limit:
         head = f"Top {response.limit} results"
@@ -1277,23 +1282,17 @@ def render_search_results(
 _CARD_CLS = "bg-background shadow-xs hover:shadow-md transition-shadow border border-border p-6"
 
 
-# boundary: a search result is a raw node dict, its fields polymorphic by domain
-def _revised_exercise_title(result: Mapping[str, Any]) -> str | None:
+def _revised_exercise_title(result: SearchHit | SearchCard) -> str | None:
     """The title of the exercise the revision revises, from the row's neighbours."""
-    context = result.get("_graph_context")
-    revises = context.get("revises_exercise") if isinstance(context, Mapping) else None
-    if isinstance(revises, list):
-        for neighbour in revises:
-            title = (
-                neighbour.get("revises_exercise_title") if isinstance(neighbour, Mapping) else None
-            )
-            if isinstance(title, str) and title:
-                return title
+    if not isinstance(result, SearchHit):
+        return None
+    for neighbour in result.graph_context.get("revises_exercise", ()):
+        if neighbour.title:
+            return neighbour.title
     return None
 
 
-# boundary: a search result is a raw node dict, its fields polymorphic by domain
-def _render_revision_card(result: Mapping[str, Any], viewer_uid: str | None) -> FT:
+def _render_revision_card(result: SearchHit | SearchCard, viewer_uid: str | None) -> FT:
     """A revised exercise's card.
 
     Headed by the title of the exercise it revises (the revision's own title,
@@ -1302,17 +1301,19 @@ def _render_revision_card(result: Mapping[str, Any], viewer_uid: str | None) -> 
     instructions. Its badge says where the revision stands — to do, turned in by the
     student it is addressed to (against it, or as a later version of the revision's
     exercise), or closed (its teacher approved the entry it answers) — the row's
-    ``_row_facts.revision_state``, read in the search's own statement by the one rule; a
+    ``row_facts["revision_state"]``, read in the search's own statement by the one rule; a
     row that carries no state draws no badge. The card reads no turn-in from the row's
-    ``_graph_context``.
+    ``graph_context``. A card that is only a row of the text sweep reads its title alone.
     """
-    uid = str(result.get("uid", ""))
+    uid = result.uid
     exercise_title = _revised_exercise_title(result)
-    facts = result.get("_row_facts")
-    facts = facts if isinstance(facts, Mapping) else {}
-    read_by_teacher = viewer_uid is not None and viewer_uid == result.get("user_uid")
+    entity = result.entity if isinstance(result, SearchHit) else None
+    facts: Mapping[str, str | None] = (
+        result.row_facts if isinstance(result, SearchHit) and result.row_facts else {}
+    )
+    read_by_teacher = viewer_uid is not None and viewer_uid == getattr(entity, "user_uid", None)
     name = facts.get("addressee_name" if read_by_teacher else "owner_name")
-    number = result.get("revision_number")
+    number = getattr(entity, "revision_number", None)
     line = " · ".join(
         part
         for part in (
@@ -1325,12 +1326,13 @@ def _render_revision_card(result: Mapping[str, Any], viewer_uid: str | None) -> 
     badge = revision_badge(facts.get("revision_state"), read_by_teacher=read_by_teacher)
     if badge is not None:
         badges.append(badge)
-    instructions = str(result.get("instructions") or "")
+    instructions = str(getattr(entity, "instructions", None) or "")
     if len(instructions) > 200:
         instructions = instructions[:200] + "..."
+    title = result.entity.title if isinstance(result, SearchHit) else result.title
     items: list[FT] = [
         Div(*badges, cls="flex flex-wrap items-center gap-2 mb-2"),
-        H4(exercise_title or result.get("title") or "Untitled", cls="font-bold text-lg"),
+        H4(exercise_title or title or "Untitled", cls="font-bold text-lg"),
     ]
     if line:
         items.append(P(line, cls="text-sm text-muted-foreground mt-1"))
@@ -1344,8 +1346,7 @@ def _render_revision_card(result: Mapping[str, Any], viewer_uid: str | None) -> 
     return Div(Card(*items, cls=_CARD_CLS), data_revision_uid=uid)
 
 
-# boundary: a search result is a raw node dict, its fields polymorphic by domain
-def _render_result_card(result: Mapping[str, Any], viewer_uid: str | None = None) -> FT:
+def _render_result_card(result: SearchHit | SearchCard, viewer_uid: str | None = None) -> FT:
     """
     Render a single search result card with calm design.
 
@@ -1355,27 +1356,33 @@ def _render_result_card(result: Mapping[str, Any], viewer_uid: str | None = None
     - Clear typography
     - Minimal icons
 
-    A revised exercise draws its own card (``_render_revision_card``).
+    A revised exercise draws its own card (``_render_revision_card``). An entity's
+    card shows its description, or its content when it has no description; a card
+    that is only what it shows shows its own.
     """
-    # ``_domain`` is an EntityType value everywhere (single vocabulary stamped
-    # by every SearchRouter producer path) — feed it straight to the badge and
-    # to entity_detail_href, THE entity_type → detail-URL mapping.
-    domain = result.get("_domain", "unknown")
+    # ``kind`` is an EntityType value everywhere (the one vocabulary of every
+    # SearchRouter producer path) — feed it straight to the badge and to
+    # entity_detail_href, THE entity_type → detail-URL mapping.
+    domain = result.kind
     if domain == EntityType.REVISED_EXERCISE.value:
         return _render_revision_card(result, viewer_uid)
-    title = result.get("title", result.get("name", "Untitled"))
-    uid = result.get("uid", "")
-
-    # Get domain-specific fields
-    description = result.get("description", result.get("content", ""))
+    uid = result.uid
+    graph_context: Mapping[str, Sequence[GraphNeighbour]] = {}
+    if isinstance(result, SearchHit):
+        entity = result.entity
+        title = entity.title
+        description = (
+            entity.description if entity.description is not None else entity.content
+        ) or ""
+        graph_context = result.graph_context
+    else:
+        title = result.title
+        description = result.description or ""
     if description and len(description) > 200:
         description = description[:200] + "..."
 
     # Minimal domain badge (no emojis in calm design)
     domain_text = domain.replace("_", " ").title()
-
-    # Get graph context if available
-    graph_context = result.get("_graph_context")
 
     # Build card content
     card_body_items = [
@@ -1410,43 +1417,33 @@ def _render_result_card(result: Mapping[str, Any], viewer_uid: str | None = None
     return Div(Card(*card_body_items, cls=_CARD_CLS))
 
 
-# boundary: a context's values are neighbour lists, counts, a flag and a state word
-def _neighbour_list(context: Mapping[str, Any], context_name: str) -> list[Any]:
-    """The neighbours listed under ``context_name``: [] when the context holds no list there."""
+# boundary: a context's values are neighbour sequences, and the card reads a flag and a state word
+def _neighbour_list(context: Mapping[str, Any], context_name: str) -> list[GraphNeighbour]:
+    """The neighbours listed under ``context_name``: [] when the context holds none there."""
     neighbours = context.get(context_name)
-    return neighbours if isinstance(neighbours, list) else []
+    if not isinstance(neighbours, list | tuple):
+        return []
+    return [neighbour for neighbour in neighbours if isinstance(neighbour, GraphNeighbour)]
 
 
-# boundary: a neighbour is the item the search's statement collected, of whatever shape it holds
-def _neighbour_titles(context_name: str, neighbours: list[Any]) -> str:
-    """The neighbours' titles, comma-joined, read from the item shape the search produces.
-
-    ``graph_aware_faceted_search`` lists each neighbour under a context name as
-    ``{"<name>_uid": ..., "<name>_title": ...}``; a neighbour with no text title, or one
-    that is not a mapping, reads "Unknown".
-    """
-    title_key = f"{context_name}_title"
-    titles = (
-        neighbour.get(title_key) if isinstance(neighbour, Mapping) else None
-        for neighbour in neighbours
-    )
-    return ", ".join(title if isinstance(title, str) and title else "Unknown" for title in titles)
+def _neighbour_titles(neighbours: Sequence[GraphNeighbour]) -> str:
+    """The neighbours' titles, comma-joined; a neighbour with no title reads "Unknown"."""
+    return ", ".join(neighbour.title or "Unknown" for neighbour in neighbours)
 
 
-# boundary: a context's values are neighbour lists, counts, a flag and a state word
+# boundary: a context's values are neighbour sequences, and the card reads a flag and a state word
 def _render_graph_context(context: Mapping[str, Any]) -> FT | None:
     """
-    Render a search result's ``_graph_context`` as badges.
+    Render a search result's ``graph_context`` as badges.
 
-    Reads three context names, each a list of neighbours in the item shape the
-    search produces (``_neighbour_titles``): ``prerequisites`` and ``enables``
-    (a count, and up to three neighbours named in the badge's title) and
-    ``supporting_goals`` (a count, every goal named). Each count reads "1 <noun>"
-    or "N <noun>s"; a name that holds no list draws no badge. The prerequisites
-    badge states the count; it claims "met" or "required" only when the context's
-    ``prerequisites_met`` is ``True`` or ``False``. A learning badge reads
-    ``learning_state``; a "viewed" one counts the views only when ``view_count``
-    is an int above 1.
+    Reads three context names, each a sequence of the neighbours the search found
+    (``GraphNeighbour``): ``prerequisites`` and ``enables`` (a count, and up to three
+    neighbours named in the badge's title) and ``supporting_goals`` (a count, every
+    goal named). Each count reads "1 <noun>" or "N <noun>s"; a name that holds no
+    sequence draws no badge. The prerequisites badge states the count; it claims
+    "met" or "required" only when the context's ``prerequisites_met`` is ``True`` or
+    ``False``. A learning badge reads ``learning_state``; a "viewed" one counts the
+    views only when ``view_count`` is an int above 1.
 
     See: /docs/architecture/SEARCH_ARCHITECTURE.md § UI Badges (which of these
     keys any search produces)
@@ -1512,7 +1509,7 @@ def _render_graph_context(context: Mapping[str, Any]) -> FT | None:
                 prereq_text,
                 variant=prereq_variant,
                 cls="mr-1",
-                title=_neighbour_titles("prerequisites", prerequisites[:3]),
+                title=_neighbour_titles(prerequisites[:3]),
             )
         )
 
@@ -1524,7 +1521,7 @@ def _render_graph_context(context: Mapping[str, Any]) -> FT | None:
                 f"→ Unlocks {count} {'topic' if count == 1 else 'topics'}",
                 variant=BadgeT.secondary,
                 cls="mr-1",
-                title=_neighbour_titles("enables", enables[:3]),
+                title=_neighbour_titles(enables[:3]),
             )
         )
 
@@ -1536,7 +1533,7 @@ def _render_graph_context(context: Mapping[str, Any]) -> FT | None:
                 f"Supports {count} {'goal' if count == 1 else 'goals'}",
                 variant=BadgeT.primary,
                 cls="mr-1",
-                title=_neighbour_titles("supporting_goals", supporting_goals),
+                title=_neighbour_titles(supporting_goals),
             )
         )
 

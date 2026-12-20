@@ -18,7 +18,6 @@ from __future__ import annotations
 import html
 import re
 from types import SimpleNamespace
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -34,9 +33,10 @@ from adapters.inbound.search_routes import (
 from adapters.inbound.user_entry_ui import create_user_entry_ui_routes
 from core.models.enums.entity_enums import EntityType
 from core.models.search_request import SearchResponse
-from core.ports.query_types import StudentExchangeSummary
+from core.ports.query_types import GraphNeighbour, SearchHit, StudentExchangeSummary
 from core.utils.result_simplified import Result
 from tests.helpers.route_collector import RegisteredHandlers, route_collector
+from tests.helpers.search_rows import search_hit
 from ui.gradebook.summary import YOUR_REVISIONS_LABEL
 from ui.learning_loop.revised_exercise import (
     ALL_YOUR_REVISIONS_LABEL,
@@ -187,21 +187,18 @@ def _request(path: str = "/search") -> SimpleNamespace:
     )
 
 
-def _revision_row() -> dict[str, Any]:  # boundary: a search result row, as the router answers it
-    return {
-        "uid": "re_one",
-        "title": "Revision 1",
-        "_domain": REVISED,
-        "instructions": "Add the date of each sighting.",
-        "revision_number": 1,
-        "student_uid": "user_caller",
-        "_graph_context": {"revises_exercise": [{"title": "Field notes on the kestrel"}]},
-        "_row_facts": {
-            "revision_state": "to_do",
-            "owner_name": "Ms Rivera",
-            "addressee_name": "Sam",
-        },
-    }
+def _revision_row() -> SearchHit:
+    """A revision row, as the router answers it."""
+    return search_hit(
+        REVISED,
+        "re_one",
+        "Revision 1",
+        instructions="Add the date of each sighting.",
+        revision_number=1,
+        student_uid="user_caller",
+        graph_context={"revises_exercise": (GraphNeighbour(title="Field notes on the kestrel"),)},
+        row_facts={"revision_state": "to_do", "owner_name": "Ms Rivera", "addressee_name": "Sam"},
+    )
 
 
 @pytest.fixture

@@ -25,7 +25,7 @@ import pytest
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import IndexReadAudience
 from core.models.enums.neo_labels import NeoLabel
-from core.utils.result_simplified import Result
+from core.utils.result_simplified import ErrorCategory, Result
 from tests.helpers.production_backends import build_production_backends
 
 _CURRICULUM_HALF = "NOT parent.entity_type IN $user_owned_types"
@@ -37,8 +37,9 @@ _PRIVATE_GATE = "coalesce(parent.private, false) = false"
 class _FakeExecutor:
     """Captures (query, params) and returns a fixed count of stub rows.
 
-    ``rows`` controls how many in-scope chunks each call yields — enough to
+    ``rows`` controls how many in-scope rows each call yields — enough to
     satisfy ``limit`` (early exit) or too few (drives the escalation schedule).
+    Each row is both a chunk read's row and an index read's: a Ku node and its score.
     """
 
     def __init__(self, rows: int = 0) -> None:
@@ -49,7 +50,16 @@ class _FakeExecutor:
         self, query: str, params: dict[str, Any] | None = None
     ) -> Result[list[dict[str, Any]]]:
         self.queries.append((query, dict(params or {})))
-        return Result.ok([{"chunk_uid": f"c{i}"} for i in range(self.rows)])
+        return Result.ok(
+            [
+                {
+                    "chunk_uid": f"c{i}",
+                    "node": {"uid": f"ku.scope.c{i}", "title": f"c{i}", "entity_type": "ku"},
+                    "score": 0.9,
+                }
+                for i in range(self.rows)
+            ]
+        )
 
 
 @pytest.mark.asyncio
@@ -308,9 +318,11 @@ async def _entity_read(
 ) -> _FakeExecutor:
     executor = _FakeExecutor(rows=rows)
     backend = build_production_backends(Mock(), executor)["vector_search_backend"]
-    await backend.query_vector_index(
-        "x_embedding_idx", 5, [0.1], 0.7, audience=audience, viewer_uid=viewer_uid
+    result = await backend.query_vector_index(
+        NeoLabel.KU, 5, [0.1], 0.7, audience=audience, viewer_uid=viewer_uid
     )
+    assert result.is_ok, result
+    assert [hit.entity.uid for hit in result.value] == [f"ku.scope.c{i}" for i in range(rows)][:5]
     return executor
 
 
@@ -323,6 +335,7 @@ async def test_a_shared_read_is_the_publication_gate_in_one_pass() -> None:
     assert len(executor.queries) == 1
     cypher, params = executor.queries[-1]
     assert "queryNodes($index_name, $limit, $embedding)" in cypher
+    assert params["index_name"] == "ku_embedding_idx"
     assert _NODE_PUBLISHED in cypher
     assert "$user_uid" not in cypher
     assert "user_uid" not in params
@@ -433,26 +446,29 @@ async def test_a_chunk_label_is_refused_at_every_entity_door_before_any_query() 
     backend = build_production_backends(Mock(), executor)["vector_search_backend"]
     chunk = IndexReadAudience.CHUNK
 
-    results = [
+    results = (
         await backend.query_vector_index(
-            "contentchunk_embedding_idx", 5, [0.1], 0.7, audience=chunk, viewer_uid="user_1"
+            NeoLabel.CONTENT_CHUNK, 5, [0.1], 0.7, audience=chunk, viewer_uid="user_1"
         ),
-        await backend.query_fulltext_index("x_idx", "q", 5, audience=chunk, viewer_uid="user_1"),
+        await backend.query_fulltext_index(
+            NeoLabel.CONTENT_CHUNK, "q", 5, audience=chunk, viewer_uid="user_1"
+        ),
         await backend.get_node_embedding(
             NeoLabel.CONTENT_CHUNK, "chunk.a", audience=chunk, viewer_uid="user_1"
         ),
-    ]
+    )
 
-    assert all(r.is_error for r in results)
+    assert [r.expect_error().category for r in results] == [ErrorCategory.VALIDATION] * 3
     assert executor.queries == []
 
 
 async def _fulltext_read(audience: IndexReadAudience, viewer_uid: str | None) -> _FakeExecutor:
     executor = _FakeExecutor(rows=0)
     backend = build_production_backends(Mock(), executor)["vector_search_backend"]
-    await backend.query_fulltext_index(
-        "x_fulltext_idx", "q", 5, audience=audience, viewer_uid=viewer_uid
+    result = await backend.query_fulltext_index(
+        NeoLabel.KU, "q", 5, audience=audience, viewer_uid=viewer_uid
     )
+    assert result.is_ok, result
     return executor
 
 
@@ -462,6 +478,7 @@ async def test_the_fulltext_door_reads_the_same_audience_in_one_pass() -> None:
     cypher, params = shared.queries[-1]
     assert f"WHERE ({_NODE_PUBLISHED})" in cypher
     assert set(params) == {"index_name", "query_text", "limit", "publication_draft"}
+    assert params["index_name"] == NeoLabel.fulltext_index_name(NeoLabel.KU)
 
     owner = await _fulltext_read(IndexReadAudience.OWNER_ONLY, viewer_uid="user_1")
     cypher, params = owner.queries[-1]

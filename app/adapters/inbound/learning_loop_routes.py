@@ -247,9 +247,9 @@ def create_learning_loop_detail_routes(
 
         Fail-soft by design (#538 precedent): CORE tier (service is None),
         lookup errors, and missing embeddings all collapse to an empty list —
-        the section is simply absent, never an error banner. Raw vector-search
-        node dicts are narrowed to the chip contract (uid/title) HERE, so the
-        embedding payload never travels past the route boundary.
+        the section is simply absent, never an error banner. Each hit's model is
+        narrowed to the chip contract (uid/title) HERE, so the embedding payload
+        never travels past the route boundary.
         """
         if vector_search_service is None:
             return []
@@ -264,14 +264,11 @@ def create_learning_loop_detail_routes(
             )
             return []
         chips: list[RelatedConceptChip] = []
-        for row in result.value or []:
-            node = row["node"]
-            node_uid = str(node.get("uid") or "")
+        for hit in result.value or []:
+            node_uid = hit.entity.uid
             if not node_uid:
                 continue
-            chips.append(
-                RelatedConceptChip(uid=node_uid, title=str(node.get("title") or "") or node_uid)
-            )
+            chips.append(RelatedConceptChip(uid=node_uid, title=hit.entity.title or node_uid))
         return chips
 
     @rt("/explore/ku/{uid}/related")

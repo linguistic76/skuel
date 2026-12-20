@@ -281,7 +281,7 @@ class PsAIService(BaseAIService[PsOperations, PathStep]):
         if hits_result.is_error:
             return Result.fail(hits_result)
 
-        uids = [str(hit["node"]["uid"]) for hit in hits_result.value]
+        uids: list[str] = [hit.entity.uid for hit in hits_result.value]
         if not uids:
             return Result.ok([])
 

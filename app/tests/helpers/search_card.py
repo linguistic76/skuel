@@ -1,6 +1,6 @@
 """The context badges a search result card draws, read from its rendered HTML.
 
-``_render_graph_context`` (``ui/search/components.py``) draws a result's ``_graph_context``
+``_render_graph_context`` (``ui/search/components.py``) draws a result's ``graph_context``
 as a box opening with a "Graph Context:" label, followed by one badge per context it
 reads. ``context_boxes(html)`` returns each such box in the page, in order, as the
 badges inside it: ``[]`` when no card draws one. ``context_box_classes(html)`` returns

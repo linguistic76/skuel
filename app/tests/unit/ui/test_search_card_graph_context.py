@@ -1,14 +1,15 @@
 """The search result card's context badges say what the search produced, and nothing more.
 
-``graph_aware_faceted_search`` lists each neighbour under a context name as
-``{"<name>_uid": ..., "<name>_title": ...}``. The card (``_render_graph_context`` in
-``ui/search/components.py``) reads three names — ``prerequisites``, ``enables``,
-``supporting_goals`` — and names their neighbours by ``<name>_title``. Each count reads
-"1 <noun>" or "N <noun>s". The prerequisites badge states the count, and claims "met" or
-"required" only when the context's ``prerequisites_met`` is ``True`` or ``False``; no
-search computes it. A value of the wrong type draws as an absent one: a name that is not a
-list draws no badge, a neighbour with no text title is "Unknown", and the "viewed" badge
-counts views only for an int above 1.
+``graph_aware_faceted_search`` lists the neighbours under each context name as
+``GraphNeighbour``s, each holding the neighbour's title (``None`` when it stores no text
+title — the backend's reading of it is ``tests/unit/adapters/test_faceted_search_rows.py``).
+The card (``_render_graph_context`` in ``ui/search/components.py``) reads three names —
+``prerequisites``, ``enables``, ``supporting_goals`` — and names their neighbours by their
+titles. Each count reads "1 <noun>" or "N <noun>s". The prerequisites badge states the
+count, and claims "met" or "required" only when the context's ``prerequisites_met`` is
+``True`` or ``False``; no search computes it. A value of the wrong type draws as an absent
+one: a name that holds no sequence draws no badge, a neighbour with no title is "Unknown",
+and the "viewed" badge counts views only for an int above 1.
 
 Every badge the box can draw is measured as the browser draws it, over the box's own
 ``bg-muted``, in the light and the dark theme (``tests/helpers/css_contrast.py``). The goals
@@ -33,6 +34,7 @@ import pytest
 from fasthtml.common import to_xml
 
 from core.models.relationship_registry import LABEL_CONFIGS, generate_graph_enrichment
+from core.ports.query_types import GraphNeighbour
 from core.services.exercises.exercise_service import ExerciseService
 from core.services.revised_exercises.revised_exercise_service import RevisedExerciseService
 from tests.helpers.css_contrast import (
@@ -69,12 +71,9 @@ COUNT_TEXTS = {
 }
 
 
-def neighbours(name: str, *titles: str | None) -> list[dict[str, str | None]]:
-    """Neighbours in the item shape ``graph_aware_faceted_search`` produces."""
-    return [
-        {f"{name}_uid": f"ps.card.{index}", f"{name}_title": title}
-        for index, title in enumerate(titles)
-    ]
+def neighbours(*titles: str | None) -> tuple[GraphNeighbour, ...]:
+    """Neighbours as ``graph_aware_faceted_search`` lists them."""
+    return tuple(GraphNeighbour(title=title) for title in titles)
 
 
 # boundary: a context's values are lists, counts, a flag and a state word
@@ -94,7 +93,7 @@ def badges(context: Mapping[str, Any]) -> list[ContextBadge]:
 
 
 def test_with_no_prerequisites_met_the_badge_states_the_count_and_names_each_neighbour() -> None:
-    context = {"prerequisites": neighbours("prerequisites", "Breathing", "Posture")}
+    context = {"prerequisites": neighbours("Breathing", "Posture")}
 
     (badge,) = badges(context)
 
@@ -115,7 +114,7 @@ def test_with_no_prerequisites_met_the_badge_states_the_count_and_names_each_nei
 def test_a_boolean_prerequisites_met_keeps_its_claim(
     met: bool, titles: tuple[str, ...], text: str, variant: str
 ) -> None:
-    context = {"prerequisites": neighbours("prerequisites", *titles), "prerequisites_met": met}
+    context = {"prerequisites": neighbours(*titles), "prerequisites_met": met}
 
     (badge,) = badges(context)
 
@@ -128,7 +127,7 @@ def test_a_boolean_prerequisites_met_keeps_its_claim(
 # boundary: a value of any type the context may carry under the flag
 def test_a_prerequisites_met_that_is_not_a_bool_makes_no_claim(met: Any) -> None:
     context = {
-        "prerequisites": neighbours("prerequisites", "Breathing", "Posture"),
+        "prerequisites": neighbours("Breathing", "Posture"),
         "prerequisites_met": met,
     }
 
@@ -146,7 +145,7 @@ def test_the_variants_this_file_reads_are_the_badges_classes() -> None:
 
 
 def test_the_title_names_at_most_three_prerequisites() -> None:
-    context = {"prerequisites": neighbours("prerequisites", "A", "B", "C", "D")}
+    context = {"prerequisites": neighbours("A", "B", "C", "D")}
 
     (badge,) = badges(context)
 
@@ -154,22 +153,9 @@ def test_the_title_names_at_most_three_prerequisites() -> None:
     assert badge.title == "A, B, C"
 
 
-@pytest.mark.parametrize(
-    "neighbour",
-    [
-        {"prerequisites_uid": "ps.card.0", "prerequisites_title": None},
-        {"prerequisites_uid": "ps.card.0"},
-        {"prerequisites_uid": "ps.card.0", "prerequisites_title": ""},
-        {"prerequisites_uid": "ps.card.0", "prerequisites_title": 7},
-        {"prerequisites_uid": "ps.card.0", "prerequisites_title": ["Breathing"]},
-        "ps.card.0",
-        None,
-    ],
-    ids=["null", "absent", "empty", "a-number", "a-list", "a-bare-uid", "no-neighbour"],
-)
-# boundary: a neighbour of any shape the context may carry
-def test_a_neighbour_with_no_text_title_is_named_unknown(neighbour: Any) -> None:
-    (badge,) = badges({"prerequisites": [neighbour, neighbour]})
+@pytest.mark.parametrize("title", [None, ""], ids=["no-title", "empty"])
+def test_a_neighbour_with_no_title_is_named_unknown(title: str | None) -> None:
+    (badge,) = badges({"prerequisites": neighbours(title, title)})
 
     assert badge.title == "Unknown, Unknown"
     assert badge.text == "2 prerequisites"
@@ -181,7 +167,7 @@ def test_a_neighbour_with_no_text_title_is_named_unknown(neighbour: Any) -> None
 
 
 def test_the_enables_badge_names_up_to_three_neighbours_by_the_searchs_title() -> None:
-    context = {"enables": neighbours("enables", "A", "B", "C", "D")}
+    context = {"enables": neighbours("A", "B", "C", "D")}
 
     (badge,) = badges(context)
 
@@ -190,7 +176,7 @@ def test_the_enables_badge_names_up_to_three_neighbours_by_the_searchs_title() -
 
 
 def test_the_goals_badge_names_every_goal_by_the_searchs_title() -> None:
-    context = {"supporting_goals": neighbours("supporting_goals", "A", "B", "C", "D")}
+    context = {"supporting_goals": neighbours("A", "B", "C", "D")}
 
     (badge,) = badges(context)
 
@@ -203,16 +189,16 @@ def test_the_goals_badge_names_every_goal_by_the_searchs_title() -> None:
 def test_one_neighbour_reads_singular_and_more_read_plural(name: str, count: int) -> None:
     titles = ("A", "B")[:count]
 
-    (badge,) = badges({name: neighbours(name, *titles)})
+    (badge,) = badges({name: neighbours(*titles)})
 
     assert badge.text == COUNT_TEXTS[name][count - 1]
 
 
 def test_three_names_draw_three_badges_in_order() -> None:
     context = {
-        "prerequisites": neighbours("prerequisites", "P"),
-        "enables": neighbours("enables", "E"),
-        "supporting_goals": neighbours("supporting_goals", "G"),
+        "prerequisites": neighbours("P"),
+        "enables": neighbours("E"),
+        "supporting_goals": neighbours("G"),
     }
 
     assert [(badge.text, badge.title) for badge in badges(context)] == [
@@ -257,13 +243,13 @@ def test_the_viewed_badge_counts_views_only_for_an_int_above_one(
 @pytest.mark.parametrize(
     "context",
     [
-        {"prerequisites": [], "prerequisites_count": 0},
-        {"prerequisites_count": 0, "prerequisites_met": True},
-        {"submissions": neighbours("submissions", "An answer"), "submissions_count": 1},
+        {"prerequisites": ()},
+        {"prerequisites_met": True},
+        {"submissions": neighbours("An answer")},
     ],
     ids=["present-and-empty", "absent", "a-name-the-card-does-not-read"],
 )
-# boundary: a context's values are neighbour lists, counts and a flag
+# boundary: a context's values are neighbour sequences and a flag
 def test_no_neighbour_under_a_name_the_card_reads_draws_no_box(context: dict[str, Any]) -> None:
     assert _render_graph_context(context) is None
 
@@ -275,7 +261,7 @@ def test_no_neighbour_under_a_name_the_card_reads_draws_no_box(context: dict[str
     ids=["null", "a-number", "a-string", "a-mapping"],
 )
 # boundary: a value of any type the context may carry under a name
-def test_a_name_whose_value_is_not_a_list_draws_no_badge(name: str, value: Any) -> None:
+def test_a_name_whose_value_is_not_a_sequence_draws_no_badge(name: str, value: Any) -> None:
     """The box still draws, for the learning badge beside it: only the name draws nothing."""
     assert [badge.text for badge in badges({name: value, "learning_state": "mastered"})] == [
         "✅ Mastered"
@@ -298,7 +284,7 @@ class _Drawn(NamedTuple):
 
 
 _ONE = ("Breathing",)
-_PREREQUISITE = neighbours("prerequisites", *_ONE)
+_PREREQUISITE = neighbours(*_ONE)
 _BOX_BADGES = {
     "mastered": _Drawn({"learning_state": "mastered"}, BadgeT.success, "mastered"),
     "learning": _Drawn({"learning_state": "in_progress"}, BadgeT.info, "learning"),
@@ -312,10 +298,8 @@ _BOX_BADGES = {
         BadgeT.warning,
         "prerequisites",
     ),
-    "enables": _Drawn({"enables": neighbours("enables", *_ONE)}, BadgeT.secondary, "enables"),
-    "goals": _Drawn(
-        {"supporting_goals": neighbours("supporting_goals", *_ONE)}, BadgeT.primary, "goals"
-    ),
+    "enables": _Drawn({"enables": neighbours(*_ONE)}, BadgeT.secondary, "enables"),
+    "goals": _Drawn({"supporting_goals": neighbours(*_ONE)}, BadgeT.primary, "goals"),
 }
 #: The goals badge's text contrast over the box, by theme, to two places: below AA.
 _GOALS_CONTRAST = {":root": 4.13, ".dark": 3.50}
@@ -435,11 +419,11 @@ def test_the_instrument_takes_the_dark_utility_under_dark_and_the_plain_one_unde
 # ---------------------------------------------------------------------------
 
 
-# boundary: stands in for a context or a neighbour, whose values are heterogeneous
+# boundary: stands in for a context, whose values are heterogeneous
 class _Recorder(Mapping[str, Any]):
     """A mapping that logs each key read from it, under its owner's name."""
 
-    # boundary: the recorded mapping's values, as the context or neighbour holds them
+    # boundary: the recorded mapping's values, as the context holds them
     def __init__(self, owner: str, data: dict[str, Any], log: set[tuple[str, str]]) -> None:
         self._owner = owner
         self._data = data
@@ -457,15 +441,13 @@ class _Recorder(Mapping[str, Any]):
         return len(self._data)
 
 
-def test_the_card_reads_three_names_by_the_searchs_item_shape_and_three_flags() -> None:
+def test_the_card_reads_three_names_and_three_flags() -> None:
+    """A neighbour holds its title and nothing else, so of a neighbour the card reads that."""
     log: set[tuple[str, str]] = set()
     context = _Recorder(
         "context",
         {
-            **{
-                name: [_Recorder(name, item, log) for item in neighbours(name, "A")]
-                for name in CARD_NAMES
-            },
+            **{name: neighbours("A") for name in CARD_NAMES},
             "prerequisites_met": True,
             "learning_state": "viewed",
             "view_count": 2,
@@ -475,10 +457,8 @@ def test_the_card_reads_three_names_by_the_searchs_item_shape_and_three_flags() 
 
     assert len(badges(context)) == 4
 
-    assert {key for owner, key in log if owner == "context"} == CARD_NAMES | CARD_FLAGS
-    assert {(owner, key) for owner, key in log if owner != "context"} == {
-        (name, f"{name}_title") for name in CARD_NAMES
-    }
+    assert {key for owner, key in log} == CARD_NAMES | CARD_FLAGS
+    assert GraphNeighbour.__slots__ == ("title",)
 
 
 def test_of_the_cards_names_only_the_pathstep_registrys_prerequisites_is_generated() -> None:

@@ -120,7 +120,7 @@ async def test_fulltext_matches_case_insensitively(
     )
 
     assert result.is_ok, f"fulltext search failed: {result}"
-    uids = [item["node"]["uid"] for item in result.value]
+    uids = [item.entity.uid for item in result.value]
     assert PUBLISHED_UID in uids
 
 
@@ -147,7 +147,7 @@ async def test_draft_is_withheld(search_service: Neo4jVectorSearchService) -> No
     )
 
     assert result.is_ok
-    uids = [item["node"]["uid"] for item in result.value]
+    uids = [item.entity.uid for item in result.value]
     assert DRAFT_UID not in uids, "draft PathStep leaked through the fulltext door"
     assert PUBLISHED_UID in uids, "gate withheld everything — exclusion proves nothing"
 
@@ -181,7 +181,7 @@ async def test_lucene_specials_do_not_raise(search_service: Neo4jVectorSearchSer
     )
 
     assert result.is_ok, f"Lucene specials broke the query: {result}"
-    uids = [item["node"]["uid"] for item in result.value]
+    uids = [item.entity.uid for item in result.value]
     assert SPECIALS_UID in uids
 
 
@@ -226,7 +226,7 @@ async def test_boolean_keywords_are_literal_not_operators(
     )
 
     assert result.is_ok, f"boolean query broke: {result}"
-    uids = [item["node"]["uid"] for item in result.value]
+    uids = [item.entity.uid for item in result.value]
     assert PUBLISHED_UID in uids, "NOT was parsed as negation — the term is meant to be literal"
 
 
@@ -242,7 +242,7 @@ async def test_hybrid_search_degrades_to_fulltext_without_embeddings(
 
     assert result.is_ok, f"hybrid search failed: {result}"
     assert metrics is not None
-    uids = [item["node"]["uid"] for item in result.value]
+    uids = [item.entity.uid for item in result.value]
     assert PUBLISHED_UID in uids
     assert DRAFT_UID not in uids
 

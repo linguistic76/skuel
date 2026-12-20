@@ -66,6 +66,7 @@ if TYPE_CHECKING:
         StatusWriteGuard,
     )
     from core.ports.query_types import (
+        FacetedRecord,
         PrerequisiteChainRow,
         RelationshipRow,
         SemanticLinkRow,
@@ -750,7 +751,7 @@ class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
         offset: int = 0,
         visibility: SearchVisibility | None = None,
         ownership_property: str = "user_uid",
-    ) -> ResultType[builtins.list[dict[str, Any]]]:
+    ) -> ResultType[builtins.list[FacetedRecord[T]]]:
         """Graph-aware faceted search with ownership, filters, and enrichment.
 
         Ownership is expressed entirely by ``visibility`` — the adapter composes
@@ -762,7 +763,8 @@ class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
         be None for PUBLIC-visibility domains (anonymous browse); the service
         layer fails closed before reaching here for OWNER_ONLY domains.
         ``order_by``/``order_desc`` override the domain's ``search_order_by``
-        DESC default (SearchSortOrder plumbing).
+        DESC default (SearchSortOrder plumbing). Each row holds its node as the
+        backend's model; a node its model refuses fails the search.
         """
         ...
 

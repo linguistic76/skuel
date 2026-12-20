@@ -17,7 +17,6 @@ as ``/search/results`` hands it, to ``render_search_results``.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any
 
 import pytest
 from fasthtml.common import to_xml
@@ -25,6 +24,7 @@ from neo4j import AsyncDriver
 
 from core.models.relationship_registry import generate_graph_enrichment
 from core.models.search_request import SearchRequest, SearchResponse
+from core.ports.query_types import GraphNeighbour, SearchHit
 from core.services.domain_config import DomainConfig
 from core.services.exercises.exercise_service import ExerciseService
 from core.services.ps.ps_search_service import PsSearchService
@@ -93,10 +93,9 @@ async def seeded(neo4j_driver: AsyncDriver, clean_neo4j: None) -> None:
         assert row is not None and row["seeded"] == 1, "the fixture did not land"
 
 
-# boundary: search rows are raw node dicts with a heterogeneous _graph_context
-def _card_html(hits: list[dict[str, Any]]) -> str:
+def _card_html(hits: list[SearchHit]) -> str:
     response = SearchResponse(
-        results=hits,
+        results=list(hits),
         total=len(hits),
         limit=20,
         offset=0,
@@ -116,13 +115,8 @@ async def test_a_step_with_a_prerequisite_draws_its_count_and_title_and_no_claim
 
     assert result.is_ok, result.expect_error()
     hits = result.value
-    assert [hit["uid"] for hit in hits] == [_STEP_UID]
-    assert hits[0]["_graph_context"] == {
-        "prerequisites": [
-            {"prerequisites_uid": _PREREQUISITE_UID, "prerequisites_title": "Breathing basics"}
-        ],
-        "prerequisites_count": 1,
-    }
+    assert [hit.uid for hit in hits] == [_STEP_UID]
+    assert hits[0].graph_context == {"prerequisites": (GraphNeighbour(title="Breathing basics"),)}
 
     boxes = context_boxes(_card_html(hits))
 
@@ -141,12 +135,10 @@ async def test_an_exercise_with_neighbours_the_card_does_not_read_draws_no_box(
 
     assert result.is_ok, result.expect_error()
     hits = result.value
-    assert [hit["uid"] for hit in hits] == [_EXERCISE_UID]
-    context = hits[0]["_graph_context"]
-    assert [item["required_knowledge_title"] for item in context["required_knowledge"]] == [
-        "Attention"
-    ]
-    assert [item["submissions_title"] for item in context["submissions"]] == ["My attention notes"]
+    assert [hit.uid for hit in hits] == [_EXERCISE_UID]
+    context = hits[0].graph_context
+    assert [neighbour.title for neighbour in context["required_knowledge"]] == ["Attention"]
+    assert [neighbour.title for neighbour in context["submissions"]] == ["My attention notes"]
 
     html = _card_html(hits)
 

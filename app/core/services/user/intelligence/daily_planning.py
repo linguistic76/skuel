@@ -287,9 +287,8 @@ class DailyPlanningMixin(IntelligenceMixinBase):
                 )
 
                 if vector_result.is_ok and vector_result.value:
-                    for result in vector_result.value:
-                        node = result["node"]
-                        ku_uid = node["uid"]
+                    for hit in vector_result.value:
+                        ku_uid = hit.entity.uid
                         est_time = self.context.estimated_minutes(
                             ku_uid, LearningTimeEstimate.DAILY_PLAN_MINUTES
                         )

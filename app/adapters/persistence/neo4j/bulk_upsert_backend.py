@@ -33,7 +33,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from adapters.persistence.neo4j.batch_preparer import prepare_batch_items
+from adapters.persistence.neo4j.batch_preparer import UnsendableValueError, prepare_batch_items
 from adapters.persistence.neo4j.cypher_executor import CypherExecutor, CypherTemplate
 from adapters.persistence.neo4j.neo4j_mapper import UnknownFieldError, UnstorableValueError
 from adapters.persistence.neo4j.timed_driver import neo4j_query_timeout
@@ -112,6 +112,7 @@ def _unstorable_by_uid(refusals: list[UnstorableValueError]) -> dict[str, Unstor
             refusal.value,
             refusal.reason,
             names_no_field=isinstance(refusal, UnknownFieldError),
+            no_answer_sends=isinstance(refusal, UnsendableValueError),
         )
         for refusal in refusals
     }

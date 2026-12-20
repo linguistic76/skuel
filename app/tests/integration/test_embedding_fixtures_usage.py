@@ -9,6 +9,8 @@ These tests serve as examples for how to use the fixtures in domain-specific tes
 
 import pytest
 
+from core.ports.query_types import IndexHit
+
 
 @pytest.mark.asyncio
 async def test_embedding_generation_with_mock(mock_embeddings_service):
@@ -93,10 +95,9 @@ async def test_vector_search_by_vector_with_mock(mock_vector_search_service):
 
     # Check structure of results
     for item in similar:
-        assert "node" in item
-        assert "score" in item
-        assert item["node"]["uid"].startswith("entity.")  # label="Entity" → entity.*
-        assert 0.7 <= item["score"] <= 1.0
+        assert isinstance(item, IndexHit)
+        assert item.entity.uid.startswith("entity.")  # label="Entity" → entity.*
+        assert 0.7 <= item.score <= 1.0
 
 
 @pytest.mark.asyncio
@@ -113,7 +114,7 @@ async def test_vector_search_by_text_with_mock(mock_vector_search_service):
 
     # Should only return results with score >= 0.8
     for item in similar:
-        assert item["score"] >= 0.8
+        assert item.score >= 0.8
 
 
 @pytest.mark.asyncio
@@ -128,7 +129,7 @@ async def test_vector_search_to_node_with_mock(mock_vector_search_service):
     similar = result.value
 
     # Source node should be excluded
-    assert all(item["node"]["uid"] != "goal.test-001" for item in similar)
+    assert all(item.entity.uid != "goal.test-001" for item in similar)
 
 
 @pytest.mark.asyncio
@@ -155,7 +156,7 @@ async def test_cross_domain_search_with_mock(mock_vector_search_service):
     for label, items in results.items():
         assert isinstance(items, list)
         for item in items:
-            assert item["node"]["uid"].startswith(label.lower())
+            assert item.entity.uid.startswith(label.lower())
 
 
 @pytest.mark.asyncio

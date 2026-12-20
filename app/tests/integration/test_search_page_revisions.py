@@ -42,6 +42,7 @@ from adapters.persistence.neo4j.timed_driver import TimedSession
 from core.models.enums.entity_enums import EntityType
 from core.models.search_request import SearchRequest
 from core.orchestrator.search_router import SearchRouter
+from core.ports.query_types import SearchHit
 from tests.helpers.seed_uids import seed_user_uid
 from tests.helpers.statement_recorder import record_statements
 from tests.integration._activity_link_rig import (
@@ -414,8 +415,10 @@ async def test_the_page_names_no_turn_in_entry_the_row_carries(world: World) -> 
         log_event=False,
     )
     assert answer.is_ok, answer
-    r2_row = next(r for r in answer.value.results if r["uid"] == world.revisions["R2"])
-    assert owners_entry in {s["submissions_uid"] for s in r2_row["_graph_context"]["submissions"]}
+    r2_row = next(r for r in answer.value.results if r.uid == world.revisions["R2"])
+    assert isinstance(r2_row, SearchHit)
+    owners_title = next(row["title"] for row in titles if row["uid"] == owners_entry)
+    assert owners_title in {s.title for s in r2_row.graph_context["submissions"]}
 
     for who in ("S2", "T", "S"):
         page = await world.page(who, **TYPE)

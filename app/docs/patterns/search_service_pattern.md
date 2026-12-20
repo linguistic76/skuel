@@ -1,6 +1,6 @@
 ---
 title: SearchService Pattern for Activity Domains
-updated: 2026-12-14
+updated: 2026-12-20
 category: patterns
 related_skills:
 - base-analytics-service
@@ -354,9 +354,10 @@ SearchRouter (uses _GRAPH_AWARE_DOMAINS — all 12 searchable domains):
 - Visibility scoping per each domain's `DomainConfig.search_visibility` (`OWNER_ONLY` / `PUBLIC`) via `build_search_visibility_clause()`
 - Property filters from SearchRequest
 - **SearchRequest graph patterns** (`ready_to_learn`, `supports_goals`, etc.)
-- Graph pattern enrichment from the config's `graph_enrichment_patterns`: a `_graph_context`
-  field on each result for the two domains whose configs set patterns (Exercise,
-  RevisedExercise); none on the other ten
+- Graph pattern enrichment from the config's `graph_enrichment_patterns`: each hit's
+  neighbours (`SearchHit.graph_context`) for the two domains whose configs set patterns
+  (Exercise, RevisedExercise); none on the other ten. Each hit holds the entity's model,
+  as the backend's faceted read reads it
 
 **BaseService Configuration:** all configuration lives on **DomainConfig** (the single source of truth) — `graph_enrichment_patterns` (set by Exercise and RevisedExercise only), `user_ownership_relationship` (None for shared content → `SearchVisibility.PUBLIC`), `search_fields`, etc. No class attribute stands in for a config field.
 

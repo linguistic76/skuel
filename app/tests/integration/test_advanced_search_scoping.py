@@ -246,7 +246,7 @@ async def test_faceted_strategy_is_owner_scoped(
     request = SearchRequest(query_text="Aurora", entity_types=[EntityType.TASK])
     faceted = await search_router.faceted_search(request, user_uid=STRANGER)
     assert faceted.is_ok, faceted.expect_error()
-    uids = {r.get("uid") for r in faceted.value.results}
+    uids = {r.uid for r in faceted.value.results}
     assert created["stranger_task"] in uids  # positive control
     assert created["owner_task"] not in uids
 
@@ -340,7 +340,7 @@ async def test_faceted_sweep_no_user_fails_closed_for_user_owned_domains(
     result = await search_router.faceted_search(request, user_uid=None)
     assert result.is_ok, result.expect_error()
     assert result.value.domain is None  # the sweep's answer, not one domain's
-    uids = {r.get("uid") for r in result.value.results}
+    uids = {r.uid for r in result.value.results}
     assert created["owner_task"] not in uids
     assert created["stranger_task"] not in uids
 
@@ -370,7 +370,7 @@ async def test_faceted_relationship_filter_still_composes_without_the_owner_matc
     result = await search_router.faceted_search(request, user_uid=STRANGER)
     assert result.is_ok, result.expect_error()
 
-    uids = {r.get("uid") for r in result.value.results}
+    uids = {r.uid for r in result.value.results}
     # Neither task has REQUIRES_KNOWLEDGE edges, so ready_to_learn admits both —
     # which is what makes this a scoping assertion and not a filter assertion.
     assert created["stranger_task"] in uids
@@ -434,5 +434,5 @@ async def test_faceted_exercise_path_lists_the_published_exercise_only(
     request = SearchRequest(query_text="Nebula", entity_types=[EntityType.EXERCISE])
     result = await search_router.faceted_search(request, user_uid=STRANGER)
     assert result.is_ok, result.expect_error()
-    uids = {r.get("uid") for r in result.value.results}
+    uids = {r.uid for r in result.value.results}
     assert uids == {created["published"]}

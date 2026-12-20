@@ -7,6 +7,7 @@ No async, no service calls — receives pre-fetched data.
 """
 
 import json
+from enum import Enum
 from typing import Any
 
 from fasthtml.common import FT, Div, Form, NotStr, Option, P, Span
@@ -17,6 +18,7 @@ from fasthtml.common import Input as FTInput
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import LearningLevel
 from core.models.search.filter_enums import SearchSortOrder
+from core.ports.query_types import SearchCard, SearchHit
 from ui.components import Button, Input, Select
 from ui.feedback import Badge, BadgeT
 from ui.layout import Size
@@ -41,18 +43,22 @@ SEARCH_ICON = NotStr(
 )
 
 
+def _shown(value: object) -> str:
+    """A metadata value as the card shows it: an enum member as its value."""
+    return value.value if isinstance(value, Enum) else str(value)
+
+
 def render_explore_card(
-    item: dict[str, Any],
+    item: SearchHit | SearchCard,
     learning_state: str = "",
     is_pinned: bool = False,
 ) -> FT:
     """Render a single explore card for bento grid layout.
 
     Args:
-        item: SearchRouter faceted-search result dict — raw Neo4j node
-            properties plus the ``_domain`` stamp (EntityType values:
-            "ku" / "path_step"). Enum-backed properties (complexity,
-            learning_level) arrive as their stored string values.
+        item: A SearchRouter faceted-search result — the entity's model (kind
+            "ku" / "path_step"); a card that is only what it shows shows its title,
+            kind and description alone.
         learning_state: Learning state label (e.g., "Studying", "In Progress").
         is_pinned: Whether the entity is bookmarked/pinned.
 
@@ -60,9 +66,15 @@ def render_explore_card(
     That is exactly true of today's catalog and silently wrong for any third
     type — see the comment at the branch before widening the library scope.
     """
-    uid = str(item.get("uid", ""))
-    title = item.get("title") or uid
-    is_ku = item.get("_domain") == EntityType.KU.value
+    uid = item.uid
+    entity = item.entity if isinstance(item, SearchHit) else None
+    if isinstance(item, SearchHit):
+        title = item.entity.title or uid
+        full_desc = item.entity.description or ""
+    else:
+        title = item.title or uid
+        full_desc = item.description or ""
+    is_ku = item.kind == EntityType.KU.value
 
     # Type pill.
     #
@@ -95,8 +107,7 @@ def render_explore_card(
         )
         detail_href = f"/explore/ps/{uid}"
 
-    # Truncated description
-    full_desc = item.get("description") or ""
+    # Truncated description — the entity's own; the card shows no content in its place
     desc = full_desc[:120]
     if len(full_desc) > 120:
         desc += "..."
@@ -105,19 +116,18 @@ def render_explore_card(
     # it has no time or level, and its optional complexity is not displayed.
     meta_parts: list[Any] = []
     if not is_ku:
-        if item.get("complexity"):
-            meta_parts.append(Span(str(item["complexity"]), cls="text-xs text-muted-foreground"))
-        if item.get("estimated_time_minutes"):
-            meta_parts.append(
-                Span(f"{item['estimated_time_minutes']} min", cls="text-xs text-muted-foreground")
-            )
-        if item.get("learning_level"):
-            meta_parts.append(
-                Span(str(item["learning_level"]), cls="text-xs text-muted-foreground")
-            )
+        complexity = getattr(entity, "complexity", None)
+        if complexity:
+            meta_parts.append(Span(_shown(complexity), cls="text-xs text-muted-foreground"))
+        minutes = getattr(entity, "estimated_time_minutes", None)
+        if minutes:
+            meta_parts.append(Span(f"{minutes} min", cls="text-xs text-muted-foreground"))
+        learning_level = getattr(entity, "learning_level", None)
+        if learning_level:
+            meta_parts.append(Span(_shown(learning_level), cls="text-xs text-muted-foreground"))
 
     # Tag chips (max 3)
-    tags = (item.get("tags") or ())[:3]
+    tags = (entity.tags if entity is not None else ())[:3]
     tag_chips = [
         Span(
             f"#{tag}",

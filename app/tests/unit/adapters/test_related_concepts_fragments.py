@@ -23,9 +23,13 @@ from fasthtml.common import to_xml
 from adapters.inbound.learning_loop_routes import create_learning_loop_detail_routes
 from core.config.unified_config import VectorSearchConfig
 from core.models.enums.metadata_enums import IndexReadAudience
+from core.models.enums.neo_labels import NeoLabel
+from core.models.pathways.path_step import PathStep
+from core.ports.query_types import IndexHit
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from core.utils.result_simplified import Errors, Result
 from tests.helpers.route_collector import route_collector
+from tests.helpers.search_rows import index_hit
 from ui.explore.ku_detail import render_ku_related_concepts
 from ui.explore.ps_detail import render_ps_related_concepts
 from ui.page_contexts import RelatedConceptChip
@@ -107,12 +111,8 @@ class TestRenderPsRelatedConcepts:
 # ============================================================================
 
 
-def _node(uid: str, title: str) -> dict[str, Any]:
-    return {"uid": uid, "title": title}
-
-
 def _service_with_backend(
-    records: list[dict[str, Any]],
+    records: list[IndexHit],
 ) -> tuple[Neo4jVectorSearchService, MagicMock]:
     """Service over a stub backend: one embedded source node + index records."""
     backend = MagicMock()
@@ -131,7 +131,7 @@ async def test_find_related_concepts_uses_node_to_node_threshold_and_limit() -> 
     # limit is over-fetched by 1 (exclude_self), min_score is the node→node knob;
     # a Ku is shared content, read for any reader
     backend.query_vector_index.assert_awaited_once_with(
-        "ku_embedding_idx",
+        NeoLabel.KU,
         config.related_concepts_limit + 1,
         [0.1] * 4,
         config.ku_similar_min_score,
@@ -143,15 +143,15 @@ async def test_find_related_concepts_uses_node_to_node_threshold_and_limit() -> 
 async def test_find_related_concepts_excludes_source_node() -> None:
     service, _ = _service_with_backend(
         [
-            {"node": _node("ku.a.b", "Self"), "score": 1.0},
-            {"node": _node("ku.a.c", "Neighbour"), "score": 0.8},
+            index_hit("ku.a.b", 1.0, "Self"),
+            index_hit("ku.a.c", 0.8, "Neighbour"),
         ]
     )
 
     result = await service.find_related_concepts("Ku", "ku.a.b")
 
     assert result.is_ok
-    assert [r["node"]["uid"] for r in result.value] == ["ku.a.c"]
+    assert [hit.entity.uid for hit in result.value] == ["ku.a.c"]
 
 
 async def test_find_related_concepts_pathstep_targets_pathstep_index() -> None:
@@ -160,7 +160,7 @@ async def test_find_related_concepts_pathstep_targets_pathstep_index() -> None:
     result = await service.find_related_concepts("PathStep", "ps.sel.managing-yourself")
 
     assert result.is_ok
-    assert backend.query_vector_index.await_args.args[0] == "pathstep_embedding_idx"
+    assert backend.query_vector_index.await_args.args[0] is NeoLabel.PATH_STEP
 
 
 async def test_find_related_concepts_missing_embedding_is_not_found() -> None:
@@ -199,8 +199,8 @@ async def test_related_fragment_happy_path_renders_chips() -> None:
     service.find_related_concepts = AsyncMock(
         return_value=Result.ok(
             [
-                {"node": _node("ku.discipline.investment", "Investment"), "score": 0.78},
-                {"node": _node("ku.sel.habits", "Habits"), "score": 0.75},
+                index_hit("ku.discipline.investment", 0.78, "Investment"),
+                index_hit("ku.sel.habits", 0.75, "Habits"),
             ]
         )
     )
@@ -246,7 +246,7 @@ async def test_ps_related_fragment_happy_path() -> None:
     service = MagicMock()
     service.find_related_concepts = AsyncMock(
         return_value=Result.ok(
-            [{"node": _node("ps.sel.knowing-yourself", "Knowing Yourself"), "score": 0.77}]
+            [index_hit("ps.sel.knowing-yourself", 0.77, "Knowing Yourself", model=PathStep)]
         )
     )
     _, ps_handler = _related_handlers(service)

@@ -65,9 +65,9 @@ async def test_vector_search(mock_vector_search_service):
 
     assert result.is_ok
     similar = result.value
-    for item in similar:
-        assert "node" in item
-        assert "score" in item
+    for hit in similar:  # IndexHit: the label's model, and its score
+        assert hit.entity.uid.startswith("ku.")
+        assert hit.score >= 0.7
 ```
 
 ### `services_with_embeddings`

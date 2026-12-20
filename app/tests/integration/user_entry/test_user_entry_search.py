@@ -120,7 +120,7 @@ async def test_cross_user_negative_control(
     request = SearchRequest(query_text="Tasks", entity_types=[EntityType.USER_ENTRY])
     faceted = await search_router.faceted_search(request, user_uid=OTHER_UID)
     assert faceted.is_ok, faceted.expect_error()
-    uids = {r.get("uid") for r in faceted.value.results}
+    uids = {r.uid for r in faceted.value.results}
     assert created["tasks_list"] not in uids
     assert created["reference_note"] not in uids
 
@@ -154,7 +154,7 @@ async def test_multi_type_filter_returns_scoped_entries(
     )
     result = await search_router.faceted_search(request, user_uid=OWNER_UID)
     assert result.is_ok, result.expect_error()
-    uids = {r.get("uid") for r in result.value.results}
+    uids = {r.uid for r in result.value.results}
     assert created["tasks_list"] in uids
     assert created["other_users"] not in uids
 
@@ -170,7 +170,7 @@ async def test_faceted_search_owner_scope_and_pipeline_facet(
     faceted = await search_router.faceted_search(request, user_uid=OWNER_UID)
     assert faceted.is_ok, faceted.expect_error()
     assert faceted.value.domain == "user_entry"
-    uids = {r.get("uid") for r in faceted.value.results}
+    uids = {r.uid for r in faceted.value.results}
     assert uids == {created["tasks_list"]}
 
     # Pipeline facet (category_field="pipeline"): reference-only slice
@@ -181,5 +181,5 @@ async def test_faceted_search_owner_scope_and_pipeline_facet(
     )
     reference_faceted = await search_router.faceted_search(reference_request, user_uid=OWNER_UID)
     assert reference_faceted.is_ok, reference_faceted.expect_error()
-    reference_uids = {r.get("uid") for r in reference_faceted.value.results}
+    reference_uids = {r.uid for r in reference_faceted.value.results}
     assert reference_uids == {created["reference_note"]}

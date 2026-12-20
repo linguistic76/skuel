@@ -155,22 +155,24 @@ class _RecordingExecutor:
 
 
 @pytest.mark.asyncio
-async def test_the_backend_door_refuses_the_reference_label_with_its_computed_index_name() -> None:
-    """At the backend: handed the computed canon index name, no query runs."""
+async def test_the_backend_door_refuses_the_reference_label_before_any_query() -> None:
+    """At the backend: handed the reference label, each door refuses it and no query runs."""
     executor = _RecordingExecutor()
     backend = build_production_backends(Mock(), executor)["vector_search_backend"]
     audience = IndexReadAudience.for_label(NeoLabel.REFERENCE_CHUNK.value)
     assert audience is IndexReadAudience.CHUNK
 
     vector = await backend.query_vector_index(
-        REFERENCE_INDEX, 5, [0.1], 0.0, audience=audience, viewer_uid=None
+        NeoLabel.REFERENCE_CHUNK, 5, [0.1], 0.0, audience=audience, viewer_uid=None
     )
     fulltext = await backend.query_fulltext_index(
-        "referencechunk_fulltext_idx", "q", 5, audience=audience, viewer_uid=None
+        NeoLabel.REFERENCE_CHUNK, "q", 5, audience=audience, viewer_uid=None
     )
     anchor = await backend.get_node_embedding(
         NeoLabel.REFERENCE_CHUNK, "refchunk.any", audience=audience, viewer_uid=None
     )
 
-    assert all(r.is_error for r in (vector, fulltext, anchor))
+    assert [r.expect_error().category for r in (vector, fulltext, anchor)] == [
+        ErrorCategory.VALIDATION
+    ] * 3
     assert executor.queries == []

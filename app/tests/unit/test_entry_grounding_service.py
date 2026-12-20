@@ -23,10 +23,11 @@ import pytest
 
 from core.events.knowledge_substance_events import KnowledgeReflectedInEntry
 from core.events.link_events import EntityLinksChanged
-from core.ports.query_types import GroundingRemovalRow, GroundingSourceRow
+from core.ports.query_types import GroundingRemovalRow, GroundingSourceRow, IndexHit
 from core.services.entry_grounding_service import EntryGroundingService
 from core.services.knowledge_grounding_service import GROUNDING_VERSION, GroundingConfig
 from core.utils.result_simplified import Result
+from tests.helpers.search_rows import index_hit
 
 
 def _row(
@@ -46,8 +47,8 @@ def _row(
     )
 
 
-def _hit(ku_uid: str, score: float) -> dict:
-    return {"node": {"uid": ku_uid, "title": f"Ku {ku_uid}"}, "score": score}
+def _hit(ku_uid: str, score: float) -> IndexHit:
+    return index_hit(ku_uid, score, f"Ku {ku_uid}")
 
 
 def _backend(rows: list[GroundingSourceRow]) -> MagicMock:
@@ -58,7 +59,7 @@ def _backend(rows: list[GroundingSourceRow]) -> MagicMock:
     return backend
 
 
-def _vector(hits: list[dict]) -> MagicMock:
+def _vector(hits: list[IndexHit]) -> MagicMock:
     vector = MagicMock()
     vector.find_similar_by_vector = AsyncMock(return_value=Result.ok(hits))
     return vector

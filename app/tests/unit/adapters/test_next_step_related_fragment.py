@@ -25,6 +25,7 @@ from adapters.inbound.learning_loop_routes import create_learning_loop_detail_ro
 from core.models.zpd.zpd_assessment import ZPDAssessment
 from core.utils.result_simplified import Errors, Result
 from tests.helpers.route_collector import route_collector
+from tests.helpers.search_rows import index_hit
 from ui.explore.ps_detail import render_ps_detail_content, render_ps_next_step_related
 from ui.page_contexts import NextStepRelatedGroup, RelatedConceptChip
 
@@ -149,10 +150,11 @@ def _handler(
     return handlers["/explore/next-step/related", "GET"]
 
 
-def _vector_service(neighbours: list[dict]) -> MagicMock:
+def _vector_service(neighbours: list[tuple[str, str]]) -> MagicMock:
+    """A vector search finding each ``(uid, title)`` neighbour as a related Ku."""
     service = MagicMock()
     service.find_related_concepts = AsyncMock(
-        return_value=Result.ok([{"node": n, "score": 0.75} for n in neighbours])
+        return_value=Result.ok([index_hit(uid, 0.75, title) for uid, title in neighbours])
     )
     return service
 
@@ -187,9 +189,7 @@ async def test_happy_path_renders_next_step_and_related_chips() -> None:
     orchestrator.get_ku = AsyncMock(return_value=Result.ok(SimpleNamespace(title="Habits")))
     handler = _handler(
         zpd_service=_zpd(["ku.sel.habits"]),
-        vector_search_service=_vector_service(
-            [{"uid": "ku.discipline.atomic-habits", "title": "Atomic Habits"}]
-        ),
+        vector_search_service=_vector_service([("ku.discipline.atomic-habits", "Atomic Habits")]),
         orchestrator=orchestrator,
     )
 
@@ -232,8 +232,8 @@ async def test_engaged_kus_are_filtered_from_related_hints() -> None:
         zpd_service=zpd,
         vector_search_service=_vector_service(
             [
-                {"uid": "ku.sel.habits", "title": "Habits"},
-                {"uid": "ku.discipline.investment", "title": "Investment"},  # engaged
+                ("ku.sel.habits", "Habits"),
+                ("ku.discipline.investment", "Investment"),  # engaged
             ]
         ),
         orchestrator=orchestrator,

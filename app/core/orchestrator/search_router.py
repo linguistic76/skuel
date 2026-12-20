@@ -71,11 +71,19 @@ from datetime import datetime
 from itertools import zip_longest
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from core.models.choice.choice import Choice
+from core.models.entity import Entity
 from core.models.enums import SearchVisibility
 from core.models.enums.entity_enums import Domain, EntityType, NonKuDomain
 from core.models.enums.neo_labels import NeoLabel
+from core.models.event.event import Event
+from core.models.goal.goal import Goal
+from core.models.habit.habit import Habit
+from core.models.principle.principle import Principle
 from core.models.search.filter_enums import BodyFoldStatus, SearchSortOrder
+from core.models.task.task import Task
 from core.models.type_hints import UserUID
+from core.ports.query_types import SearchCard, SearchHit
 from core.ports.search_protocols import (
     SupportsGraphAwareSearch,
     SupportsGraphTraversalSearch,
@@ -86,14 +94,13 @@ from core.ports.search_protocols import (
 )
 from core.utils.logging import get_logger
 from core.utils.result_simplified import ErrorCategory, ErrorContext, Errors, Result
-from core.utils.sort_functions import get_combined_score, get_dict_score
+from core.utils.sort_functions import get_combined_score
 from core.utils.timestamp_helpers import EARLIEST_INSTANT, instant_of
 from core.utils.zone_context import current_zone
 
 if TYPE_CHECKING:
     from core.models.search.query_parser import ParsedSearchQuery
     from core.models.search_request import SearchRequest, SearchResponse
-    from core.models.task.task import Task
     from core.ports import (
         CalendarServiceOperations,
         EventBusOperations,
@@ -104,6 +111,7 @@ if TYPE_CHECKING:
     from core.ports.query_types import (
         CapacityWarnings,
         HybridSearchHit,
+        IndexHit,
         NousSubtopicPair,
         SemanticSearchChunkResult,
         TagFrequency,
@@ -174,25 +182,31 @@ CURRICULUM_FACET_DOMAINS: tuple[EntityType, ...] = (EntityType.KU, EntityType.PA
 _TAG_SCOPE_PROPERTY = "user_uid"
 
 
-def _sweep_sort_key(sort_field: str) -> Callable[[dict[str, Any]], str | datetime]:
+def _sweep_sort_key(sort_field: str) -> Callable[[SearchHit], str | datetime]:
     """Sort-key factory for cross-domain merges on a shared entity field.
 
     Per-domain result sets arrive Cypher-sorted; the merged list re-sorts on
-    the same field in Python. Titles compare case-insensitively (a missing one
-    as ""); a stamp — a string or a Neo4j native, naive or aware — compares as
-    the instant it names (``instant_of``), a missing one earliest. Either way a
-    missing value sorts last on DESC.
+    the same field of each hit's model in Python. Titles compare
+    case-insensitively; a stamp compares as the instant it names
+    (``instant_of``), a missing one earliest — the model gives a missing
+    ``created_at`` / ``updated_at`` the time it was read, so only another stamp
+    field can be missing.
     """
     zone = current_zone()
 
-    def title_key(record: dict[str, Any]) -> str:
-        value = record.get(sort_field)
+    def title_key(hit: SearchHit) -> str:
+        value = getattr(hit.entity, sort_field, None)
         return str(value).lower() if value is not None else ""
 
-    def instant_sort_key(record: dict[str, Any]) -> datetime:
-        return instant_of(record.get(sort_field), zone) or EARLIEST_INSTANT
+    def instant_sort_key(hit: SearchHit) -> datetime:
+        return instant_of(getattr(hit.entity, sort_field, None), zone) or EARLIEST_INSTANT
 
     return title_key if sort_field == "title" else instant_sort_key
+
+
+def _first(row: tuple[float, EntityType | NonKuDomain, SearchResultItem]) -> float:
+    """A scored row's score, for ranking the text sweep's cards."""
+    return row[0]
 
 
 #: Refusals that are a rule, not a failure: a domain the caller may not search (the
@@ -252,7 +266,7 @@ class KindTally:
 class SweepAnswer:
     """What a sweep over several kinds answered: its rows, and the kinds it searched."""
 
-    rows: list[dict[str, Any]]  # boundary: raw node dicts, fields polymorphic by domain
+    rows: list[SearchHit | SearchCard]
     tally: KindTally
 
 
@@ -269,7 +283,7 @@ class SearchResultItem:
     Wraps any domain entity with metadata about the search.
     """
 
-    entity: Any  # Task, Goal, Habit, Event, Choice, Principle, etc.
+    entity: Entity  # the result's model: Task, Goal, Ku, ...
     entity_type: EntityType | NonKuDomain
     uid: str
     title: str
@@ -1192,7 +1206,7 @@ class SearchRouter:
     # (the `chunks_body_content` ingestion configs, #535). Body prose lives on
     # :ContentChunk nodes, invisible to frontmatter text search — the body-chunk
     # augmentation is the only /search path that reaches it. Mapped by Services
-    # attr name (domain_str) → the parent EntityType value stamped as `_domain`.
+    # attr name (domain_str) → the parent EntityType value, the body card's `kind`.
     _BODY_CHUNK_DOMAIN_VALUE: ClassVar[dict[str, str]] = {
         "ku": EntityType.KU.value,  # "ku"
         "ps": EntityType.PATH_STEP.value,  # "path_step"
@@ -1304,7 +1318,7 @@ class SearchRouter:
             return self._stamp_body_fold(response, BodyFoldStatus.FAILED)
 
         candidates = len(chunk_result.value)
-        existing_uids = {str(r.get("uid", "")) for r in response.results}
+        existing_uids = {result.uid for result in response.results}
         body_results = self._aggregate_body_chunk_parents(
             list(chunk_result.value), target_values, existing_uids
         )
@@ -1355,14 +1369,14 @@ class SearchRouter:
         hits: list[SemanticSearchChunkResult],
         target_values: frozenset[str],
         existing_uids: set[str],
-    ) -> list[dict[str, Any]]:
+    ) -> list[SearchCard]:
         """Dedupe body-chunk hits to one best-scoring parent card each.
 
         Pure / DB-free. Groups hits by ``parent_uid``, keeps the MAX
         ``similarity_score`` per parent (a lesson is as relevant as its single
         most on-point passage), drops parents already in the base results or
         outside the in-scope curriculum ``target_values``, and returns parent
-        result dicts ranked by best-chunk score (descending).
+        cards ranked by best-chunk score (descending).
         """
 
         def _score(hit: SemanticSearchChunkResult) -> float:
@@ -1383,23 +1397,22 @@ class SearchRouter:
         return [SearchRouter._chunk_hit_to_result(hit) for hit in ranked]
 
     @staticmethod
-    def _chunk_hit_to_result(hit: SemanticSearchChunkResult) -> dict[str, Any]:
-        """Build a parent-entity result card dict from a body-chunk hit.
+    def _chunk_hit_to_result(hit: SemanticSearchChunkResult) -> SearchCard:
+        """Build a parent-entity result card from a body-chunk hit.
 
         The matched passage becomes the card ``description`` so the learner sees
-        WHY the lesson surfaced; ``_domain`` is the parent's EntityType value
+        WHY the lesson surfaced; ``kind`` is the parent's EntityType value
         (single vocabulary, #537) so the card links via entity_detail_href.
         """
         from core.models.search_request import BODY_HIT_MATCH_REASON
 
-        return {
-            "uid": hit.get("parent_uid", ""),
-            "title": hit.get("parent_title") or "Untitled",
-            "description": hit.get("text", "") or "",
-            "_domain": hit.get("parent_entity_type", ""),
-            "_score": hit.get("similarity_score", 0.0),
-            "_match_reason": BODY_HIT_MATCH_REASON,
-        }
+        return SearchCard(
+            uid=hit.get("parent_uid", ""),
+            title=hit.get("parent_title") or "Untitled",
+            description=hit.get("text", "") or "",
+            kind=hit.get("parent_entity_type", ""),
+            match_reason=BODY_HIT_MATCH_REASON,
+        )
 
     @staticmethod
     def _parse_entity_type(raw: object) -> EntityType | NonKuDomain | None:
@@ -1509,7 +1522,7 @@ class SearchRouter:
             return Result.fail(Errors.not_found(resource="Search service", identifier=domain_str))
 
         start_time = datetime.now()
-        rows: list[dict[str, Any]] = []  # boundary: raw node dicts, fields polymorphic by domain
+        rows: list[SearchHit | SearchCard] = []
         if user_uid is not None or search_service.search_visibility is SearchVisibility.PUBLIC:
             self.logger.debug(f"Graph-aware domain search: {domain_str}")
             result = await search_service.graph_aware_faceted_search(
@@ -1519,7 +1532,7 @@ class SearchRouter:
             if result.is_error:
                 self.logger.warning(f"Graph-aware domain search failed: {result.error}")
                 return Result.fail(result)
-            rows = result.value
+            rows = list(result.value)
 
         search_time = (datetime.now() - start_time).total_seconds() * 1000
         return Result.ok(
@@ -1574,17 +1587,10 @@ class SearchRouter:
             self.logger.warning(f"Simple domain search failed: {result.error}")
             return Result.fail(result)
 
-        # Convert domain entities to dict format for SearchResponse
-        results = [
-            {
-                "uid": getattr(entity, "uid", ""),
-                "title": getattr(entity, "title", ""),
-                "summary": getattr(entity, "summary", ""),
-                # Stamp the EntityType value (the single _domain vocabulary),
-                # not the Services attr name in domain_str.
-                "_domain": entity_type.value,
-                "tags": getattr(entity, "tags", []),
-            }
+        # A card of what the page shows: the kind is the EntityType value (the
+        # results' one kind vocabulary), not the Services attr name in domain_str.
+        results: list[SearchHit | SearchCard] = [
+            SearchCard(uid=entity.uid, title=entity.title, kind=entity_type.value)
             for entity in result.value or []
         ]
 
@@ -1666,21 +1672,18 @@ class SearchRouter:
             user_uid=user_uid,
         )
 
-        # Convert to flat list of dicts
-        results: list[dict] = []
-        for entity_type, items in unified_result.results_by_domain.items():
-            results.extend(
-                {
-                    "uid": item.uid,
-                    "title": item.title,
-                    "_domain": entity_type.value,
-                    "_score": item.combined_score,
-                }
-                for item in items
-            )
-
-        # Sort by score and limit
-        results.sort(key=get_dict_score, reverse=True)
+        # One card per item, ranked by its combined score: a text-sweep card shows
+        # its title and kind, and no description.
+        scored = [
+            (item.combined_score, entity_type, item)
+            for entity_type, items in unified_result.results_by_domain.items()
+            for item in items
+        ]
+        scored.sort(key=_first, reverse=True)
+        results: list[SearchHit | SearchCard] = [
+            SearchCard(uid=item.uid, title=item.title, kind=entity_type.value)
+            for _score, entity_type, item in scored
+        ]
         tally = KindTally()
         for _answered in unified_result.results_by_domain:
             tally.answered()
@@ -1708,9 +1711,9 @@ class SearchRouter:
         Anonymous callers sweep PUBLIC-visibility domains only (Ku/PS/LP
         catalog browse); user-owned domains are skipped fail-closed.
 
-        Results are FULL node-property dicts (same shape as the single-domain
-        graph-aware route) so consumers like /explore/library can render rich
-        cards from either path.
+        Results are the domains' hits (each entity's model, the same as the
+        single-domain graph-aware route answers) so consumers like
+        /explore/library can render rich cards from either path.
 
         Merging: with an explicit sort the per-domain (already sorted) result
         sets are merged on the shared sort key. RELEVANCE results carry no
@@ -1734,7 +1737,7 @@ class SearchRouter:
         window = min(request.offset + request.limit, 200)
         window_request = request.model_copy(update={"limit": window, "offset": 0})
 
-        per_domain: list[list[dict]] = []
+        per_domain: list[list[SearchHit]] = []
         tally = KindTally()
         for entity_type in sweep_domains:
             domain_str = self._SERVICE_REGISTRY.get(entity_type)
@@ -1756,27 +1759,18 @@ class SearchRouter:
                 continue
             tally.answered()
 
-            domain_results = []
-            for record in result.value or []:
-                # Full node-property dict; ensure the _domain stamp (already
-                # set by graph_aware_faceted_search) uses the EntityType-value
-                # vocabulary, never the Services attr name in domain_str.
-                item = dict(record)
-                item.setdefault("_domain", entity_type.value)
-                item.setdefault("_score", 0.0)
-                domain_results.append(item)
-            if domain_results:
-                per_domain.append(domain_results)
+            if result.value:
+                per_domain.append(list(result.value))
 
-        merged: list[dict] = []
+        merged: list[SearchHit | SearchCard] = []
         if sort is SearchSortOrder.RELEVANCE:
             for tier in zip_longest(*per_domain):
                 merged.extend(item for item in tier if item is not None)
         else:
             sort_field = sort.get_sort_field() or "updated_at"
-            for domain_results in per_domain:
-                merged.extend(domain_results)
-            merged.sort(key=_sweep_sort_key(sort_field), reverse=sort.is_descending())
+            hits = [hit for domain_results in per_domain for hit in domain_results]
+            hits.sort(key=_sweep_sort_key(sort_field), reverse=sort.is_descending())
+            merged.extend(hits)
         return SweepAnswer(
             rows=merged[request.offset : request.offset + request.limit], tally=tally
         )
@@ -1858,13 +1852,13 @@ class SearchRouter:
                     tally.answered()
                     items = [
                         SearchResultItem(
-                            entity=d,
+                            entity=hit.entity,
                             entity_type=entity_type,
-                            uid=str(d.get("uid", "")),
-                            title=str(d.get("title", "")),
+                            uid=hit.entity.uid,
+                            title=hit.entity.title,
                         )
-                        for d in facet_result.value.results
-                        if d.get("uid") and d.get("title")
+                        for hit in facet_result.value.results
+                        if isinstance(hit, SearchHit) and hit.entity.uid and hit.entity.title
                     ]
                 else:
                     # Shared/curriculum domain: bare text search (no ownership needed).
@@ -2422,22 +2416,17 @@ class SearchRouter:
                 return []
 
             # Wrap vector search results as SearchResultItems
-            items = []
-            for vec_result in result.value:
-                node = vec_result["node"]
-                score = vec_result["score"]
-
-                # Create SearchResultItem with semantic metadata
-                item = SearchResultItem(
-                    entity=node,  # The node dict
+            items = [
+                SearchResultItem(
+                    entity=hit.entity,
                     entity_type=entity_type,
-                    uid=node.get("uid", ""),
-                    title=node.get("title", ""),
-                    relevance_score=score,  # Use vector/semantic score as relevance
-                    priority_score=node.get("priority_score", 0.0),
-                    match_reason=self._create_match_reason(vec_result),
+                    uid=hit.entity.uid,
+                    title=hit.entity.title,
+                    relevance_score=hit.score,  # Use vector/semantic score as relevance
+                    match_reason=self._create_match_reason(hit),
                 )
-                items.append(item)
+                for hit in result.value
+            ]
 
             self.logger.info(
                 f"Semantic/learning-aware search returned {len(items)} results for {entity_type}"
@@ -2521,33 +2510,21 @@ class SearchRouter:
             # both-halves-agree signal discarded (Codex, PR #1074).
             max_rrf = vector_search.max_rrf_score
             items: list[SearchResultItem] = []
-            for vec_result in result.value:
-                node = vec_result["node"]
-                score = min(vec_result["score"] / max_rrf, 1.0) if max_rrf > 0 else 0.0
-                # A Neo4j property map is heterogeneous (str/int/float/list/date/
-                # None), so narrow before handing values to the typed result —
-                # a non-string uid must degrade to "" rather than reach the API
-                # as some other type. These narrowings only became visible once
-                # the hit shape stopped being `Any` (Codex P1, PR #1074).
-                uid = node.get("uid")
-                title = node.get("title")
-                priority = node.get("priority_score")
+            for hit in result.value:
+                score = min(hit.score / max_rrf, 1.0) if max_rrf > 0 else 0.0
                 items.append(
                     SearchResultItem(
-                        entity=node,  # The node dict
+                        entity=hit.entity,
                         entity_type=entity_type,
-                        uid=uid if isinstance(uid, str) else "",
-                        title=title if isinstance(title, str) else "",
+                        uid=hit.entity.uid,
+                        title=hit.entity.title,
                         relevance_score=score,
-                        priority_score=float(priority)
-                        if isinstance(priority, int | float)
-                        else 0.0,
                         # Derived per result, not a constant: hybrid runs
                         # fulltext-only whenever the vector half is empty (no
                         # index yet, embeddings not backfilled, provider down),
                         # and "semantic match" would be a claim about machine
                         # understanding that did not happen.
-                        match_reason=self._hybrid_match_reason(vec_result),
+                        match_reason=self._hybrid_match_reason(hit),
                     )
                 )
 
@@ -2572,24 +2549,21 @@ class SearchRouter:
         for results a Lucene index found on its own — which is every result
         for a label whose embeddings are not backfilled yet.
 
-        Falls back to the keyword claim when both flags are absent, because
-        fulltext is the half that always runs.
+        Falls back to the keyword claim when the vector half did not find it,
+        because fulltext is the half that always runs.
         """
-        matched_vector = bool(vec_result.get("matched_vector"))
-        matched_fulltext = bool(vec_result.get("matched_fulltext"))
-
-        if matched_vector and matched_fulltext:
+        if vec_result.matched_vector and vec_result.matched_fulltext:
             return "Keyword + semantic match"
-        if matched_vector:
+        if vec_result.matched_vector:
             return "Semantic match"
         return "Keyword match"
 
-    def _create_match_reason(self, vec_result: dict) -> str:
+    def _create_match_reason(self, vec_result: IndexHit) -> str:
         """
         Create human-readable match reason from vector search result.
 
         Args:
-            vec_result: Vector search result dict
+            vec_result: Vector search hit
 
         Returns:
             Match reason string explaining why this result matched
@@ -2597,17 +2571,17 @@ class SearchRouter:
         reasons = []
 
         # Vector similarity
-        vector_score = vec_result.get("vector_score")
+        vector_score = vec_result.vector_score
         if vector_score:
             reasons.append(f"Text match: {vector_score:.0%}")
 
         # Semantic boost
-        semantic_boost = vec_result.get("semantic_boost")
+        semantic_boost = vec_result.semantic_boost
         if semantic_boost and semantic_boost > 0:
             reasons.append(f"Related to context: +{semantic_boost:.0%}")
 
         # Learning state
-        learning_state = vec_result.get("learning_state")
+        learning_state = vec_result.learning_state
         if learning_state:
             state_labels = {
                 "mastered": "Already mastered",
@@ -2810,51 +2784,47 @@ class SearchRouter:
 
         # Enrich habits with SUPPORTS_GOAL edge before scoring so ACTIVE_GOAL_SUPPORT
         # uses the real graph edge rather than scoring 0.0 for every habit.
-        enriched_habits: dict[str, Any] = {}
-        habit_items = [item for item in items if item.entity_type == EntityType.HABIT]
-        if habit_items and self._habits is not None:
+        enriched_habits: dict[str, Habit] = {}
+        habits = [item.entity for item in items if isinstance(item.entity, Habit)]
+        if habits and self._habits is not None:
             enriched = await self._habits.search.enrich_with_goal_links(
-                [item.entity for item in habit_items], user_context.active_goal_uids
+                habits, user_context.active_goal_uids
             )
             enriched_habits = {h.uid: h for h in enriched}
 
         # Enrich tasks with their CONTRIBUTES_TO_GOAL edges, for the same reason.
         enriched_tasks: dict[str, Task] = {}
-        task_items = [item for item in items if item.entity_type == EntityType.TASK]
-        if task_items and self._tasks is not None:
+        tasks = [item.entity for item in items if isinstance(item.entity, Task)]
+        if tasks and self._tasks is not None:
             enriched_t = await self._tasks.search.enrich_with_goal_links(
-                [item.entity for item in task_items], user_context.active_goal_uids
+                tasks, user_context.active_goal_uids
             )
             enriched_tasks = {t.uid: t for t in enriched_t}
 
         scored_items = []
         for item in items:
             score = 0.0
-            entity = item.entity
+            entity: Entity = item.entity
 
-            # Use appropriate scoring function based on entity type
+            # Use the scoring function of the entity's kind
             try:
-                match item.entity_type:
-                    case EntityType.TASK:
-                        entity = enriched_tasks.get(item.uid, item.entity)
-                        priority_score = score_task(entity, user_context)
-                        score = priority_score.total
-                    case EntityType.GOAL:
-                        priority_score = score_goal(entity, user_context)
-                        score = priority_score.total
-                    case EntityType.HABIT:
-                        entity = enriched_habits.get(item.uid, item.entity)
-                        priority_score = score_habit(entity, user_context)
-                        score = priority_score.total
-                    case EntityType.EVENT:
-                        priority_score = score_event(entity, user_context)
-                        score = priority_score.total
-                    case EntityType.CHOICE:
-                        priority_score = score_choice(entity, user_context)
-                        score = priority_score.total
-                    case EntityType.PRINCIPLE:
-                        priority_score = score_principle(entity, user_context)
-                        score = priority_score.total
+                match item.entity:
+                    case Task():
+                        task = enriched_tasks.get(item.uid, item.entity)
+                        entity = task
+                        score = score_task(task, user_context).total
+                    case Goal():
+                        score = score_goal(item.entity, user_context).total
+                    case Habit():
+                        habit = enriched_habits.get(item.uid, item.entity)
+                        entity = habit
+                        score = score_habit(habit, user_context).total
+                    case Event():
+                        score = score_event(item.entity, user_context).total
+                    case Choice():
+                        score = score_choice(item.entity, user_context).total
+                    case Principle():
+                        score = score_principle(item.entity, user_context).total
             except (ValueError, TypeError, AttributeError, KeyError, ZeroDivisionError) as e:
                 self.logger.debug(f"Scoring failed for {item.uid}: {e}")
 

@@ -56,8 +56,8 @@ async def rank_similar_curriculum(
         return Result.fail(hits_result)
 
     ranked = [
-        (EntityUID(str(hit["node"]["uid"])), float(hit["score"]))
+        (EntityUID(hit.entity.uid), hit.score)
         for hit in hits_result.value
-        if hit["node"]["uid"] != source.uid
+        if hit.entity.uid != source.uid
     ]
     return Result.ok(ranked[:limit])

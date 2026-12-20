@@ -266,7 +266,7 @@ async def test_curriculum_searches_list_by_last_update(
     assert text.is_ok and tags.is_ok and faceted.is_ok
     assert _uids(text.value) == newest_first
     assert _uids(tags.value) == newest_first
-    assert _entity_uids(faceted.value) == newest_first
+    assert [record.entity.uid for record in faceted.value] == newest_first
 
 
 # ============================================================================

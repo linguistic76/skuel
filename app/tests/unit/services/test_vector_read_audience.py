@@ -23,7 +23,6 @@ import dataclasses
 import importlib
 import pkgutil
 from collections.abc import Iterator
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -38,6 +37,7 @@ from core.models.enums.metadata_enums import IndexReadAudience, SearchVisibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.search_request import SearchRequest
 from core.orchestrator.search_router import SearchRouter
+from core.ports.query_types import HybridSearchHit, IndexHit
 from core.services.base_service import BaseService
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from core.utils.result_simplified import ErrorCategory, Result
@@ -45,7 +45,7 @@ from tests.fixtures.llm_doubles import embeddings_double
 
 READER = "user_0123456789abcdef"
 # boundary: the service's raw vector hits — {node: Neo4j property map, score}
-Hits = Result[list[dict[str, Any]]]
+Hits = Result[list[IndexHit]] | Result[list[HybridSearchHit]]
 
 # ---------------------------------------------------------------------------
 # The pin

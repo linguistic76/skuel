@@ -18,7 +18,6 @@ The integration half, over a real graph and a real server refusal, is
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -29,7 +28,9 @@ from core.models.enums.activity_enums import Priority
 from core.models.enums.entity_enums import EntityType
 from core.models.search_request import SearchRequest, SearchResponse
 from core.orchestrator.search_router import KindTally, SearchRouter, is_search_failure
+from core.ports.query_types import SearchCard, SearchHit
 from core.utils.result_simplified import ErrorCategory, ErrorContext, Errors, Result
+from tests.helpers.search_rows import search_card, search_hit
 from ui.search.components import render_search_results
 
 TIMED_OUT = "the transaction has been terminated (timeout)"
@@ -37,7 +38,7 @@ NOTHING_FOUND_IN_SEARCHED_KINDS = "Nothing found in the kinds that could be sear
 
 
 def _domain(
-    rows: list[dict[str, object]],
+    rows: list[SearchHit],
     visibility: SearchVisibility = SearchVisibility.OWNER_ONLY,
     *,
     fails: bool = False,
@@ -55,19 +56,17 @@ def _domain(
         service.search = AsyncMock(return_value=Result.fail(error))
     else:
         service.graph_aware_faceted_search = AsyncMock(return_value=Result.ok(rows))
-        service.search = AsyncMock(return_value=Result.ok([SimpleNamespace(**row) for row in rows]))
+        service.search = AsyncMock(return_value=Result.ok([row.entity for row in rows]))
     service.search_visibility = visibility
     return service
 
 
 def _goal() -> MagicMock:
-    return _domain([{"uid": "goal.a", "title": "G", "_domain": "goal"}])
+    return _domain([search_hit("goal", "goal.a", "G")])
 
 
 def _ku(*, fails: bool = False) -> MagicMock:
-    return _domain(
-        [{"uid": "ku.a", "title": "K", "_domain": "ku"}], SearchVisibility.PUBLIC, fails=fails
-    )
+    return _domain([search_hit("ku", "ku.a", "K")], SearchVisibility.PUBLIC, fails=fails)
 
 
 def _router(**services: MagicMock) -> tuple[SearchRouter, AsyncMock]:
@@ -132,7 +131,7 @@ class TestTheSweep:
 
         assert result.is_ok, result.expect_error()
         assert result.value.failed_domains == ["task"]
-        assert [row["uid"] for row in result.value.results] == ["goal.a"]
+        assert [row.uid for row in result.value.results] == ["goal.a"]
         publish.assert_not_awaited()
 
     @pytest.mark.asyncio
@@ -141,13 +140,13 @@ class TestTheSweep:
         self, request_: SearchRequest
     ) -> None:
         """The control: the same sweep with every kind sound."""
-        router, publish = _router(tasks=_domain([{"uid": "task.a", "title": "T"}]), goals=_goal())
+        router, publish = _router(tasks=_domain([search_hit("task", "task.a", "T")]), goals=_goal())
 
         result = await router.faceted_search(request_, "user_a")
 
         assert result.is_ok, result.expect_error()
         assert result.value.failed_domains == []
-        assert {row["uid"] for row in result.value.results} == {"task.a", "goal.a"}
+        assert {row.uid for row in result.value.results} == {"task.a", "goal.a"}
         publish.assert_awaited_once()
 
     @pytest.mark.asyncio
@@ -169,7 +168,7 @@ class TestTheSweep:
         """Signed out, the owner-only kind is refused and the one PUBLIC kind fails:
         every kind searched failed, so the search answers the failure."""
         request_ = request_.model_copy(update={"entity_types": [EntityType.TASK, EntityType.KU]})
-        tasks = _domain([{"uid": "task.a", "title": "T"}])
+        tasks = _domain([search_hit("task", "task.a", "T")])
         router, publish = _router(tasks=tasks, ku=_ku(fails=True))
 
         result = await router.faceted_search(request_, None)
@@ -248,7 +247,7 @@ class TestIntelligentSearch:
 
     @pytest.mark.asyncio
     async def test_nothing_failed_names_nothing_and_publishes(self) -> None:
-        router, publish = _router(tasks=_domain([{"uid": "task.a", "title": "T"}]), goals=_goal())
+        router, publish = _router(tasks=_domain([search_hit("task", "task.a", "T")]), goals=_goal())
 
         result = await router.intelligent_search("zzq", user_uid="user_a")
 
@@ -297,7 +296,7 @@ class TestAdvancedSearch:
 
     @pytest.mark.asyncio
     async def test_nothing_failed_names_nothing_and_publishes(self) -> None:
-        router, publish = _router(tasks=_domain([{"uid": "task.a", "title": "T"}]), goals=_goal())
+        router, publish = _router(tasks=_domain([search_hit("task", "task.a", "T")]), goals=_goal())
 
         result = await router.advanced_search(
             SearchRequest(
@@ -310,7 +309,7 @@ class TestAdvancedSearch:
         publish.assert_awaited_once()
 
 
-def _response(rows: list[dict[str, object]], failed: list[str]) -> SearchResponse:
+def _response(rows: list[SearchHit | SearchCard], failed: list[str]) -> SearchResponse:
     return SearchResponse(
         results=rows,
         total=len(rows),
@@ -324,7 +323,9 @@ def _response(rows: list[dict[str, object]], failed: list[str]) -> SearchRespons
 
 class TestTheSearchPageSays:
     def test_a_failed_kind_is_named_politely_above_the_results(self) -> None:
-        xml = to_xml(render_search_results(_response([{"uid": "goal.a", "title": "G"}], ["task"])))
+        xml = to_xml(
+            render_search_results(_response([search_card("goal", "goal.a", "G")], ["task"]))
+        )
 
         notice = xml[xml.index('id="search-unsearched"') :]
         assert "Tasks could not be searched just now." in notice
@@ -347,7 +348,7 @@ class TestTheSearchPageSays:
     def test_nothing_failed_shows_no_notice_and_the_usual_advice(self) -> None:
         """The control: the same empty and full answers with every kind searched."""
         empty = to_xml(render_search_results(_response([], [])))
-        full = to_xml(render_search_results(_response([{"uid": "goal.a", "title": "G"}], [])))
+        full = to_xml(render_search_results(_response([search_card("goal", "goal.a", "G")], [])))
 
         assert "Try adjusting your filters or search terms" in empty
         assert NOTHING_FOUND_IN_SEARCHED_KINDS not in empty

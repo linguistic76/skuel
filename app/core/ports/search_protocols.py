@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from core.ports.query_types import (
         SearchEventProps,
         SearchGapRow,
+        SearchHit,
         SemanticSearchChunkResult,
     )
     from core.services.user import UserContext
@@ -726,7 +727,7 @@ class SupportsGraphAwareSearch(Protocol):
         self,
         request: SearchRequest,
         user_uid: UserUID | None,
-    ) -> Result[list[dict[str, Any]]]:
+    ) -> Result[list[SearchHit]]:
         """
         Faceted search with graph enrichment.
 
@@ -737,7 +738,8 @@ class SupportsGraphAwareSearch(Protocol):
                 implementation fails closed for OWNER_ONLY domains.
 
         Returns:
-            Result containing list of enriched search results with _graph_context
+            Result containing the hits: each entity's model, with its neighbours
+            (``graph_context``) and the row facts its backend reads
         """
         ...
 

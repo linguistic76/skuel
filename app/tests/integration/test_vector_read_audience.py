@@ -35,7 +35,7 @@ The query embedding is e0 for every text; each node's vector sets its distance.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 
 import pytest
@@ -46,6 +46,7 @@ from core.config.unified_config import VectorSearchConfig
 from core.constants import EmbeddingGeometry
 from core.models.enums.neo_labels import NeoLabel
 from core.models.type_hints import UserUID
+from core.ports.query_types import IndexHit
 from core.services.neo4j_vector_search_service import Neo4jVectorSearchService
 from core.utils.result_simplified import ErrorCategory, Result
 from tests.fixtures.llm_doubles import embeddings_double
@@ -155,11 +156,11 @@ def _service(driver: AsyncDriver) -> Neo4jVectorSearchService:
 
 def _uids(result: Hits) -> set[str]:
     assert result.is_ok, result
-    return {str(hit["node"]["uid"]) for hit in result.value}
+    return {hit.entity.uid for hit in result.value}
 
 
-# boundary: the service's raw vector hits — {node: Neo4j property map, score}
-Hits = Result[list[dict[str, Any]]]
+#: The service's hits — each holding the node's model and its score
+Hits = Result[list[IndexHit]]
 Read = Callable[[Neo4jVectorSearchService, str, UserUID], Awaitable[Hits]]
 
 
@@ -215,7 +216,7 @@ async def _hybrid(vs: Neo4jVectorSearchService, label: str, reader: UserUID) -> 
     )
     if result.is_error:
         return Result.fail(result)
-    return Result.ok([dict(hit) for hit in result.value])
+    return Result.ok([IndexHit(entity=hit.entity, score=hit.score) for hit in result.value])
 
 
 async def _fulltext(vs: Neo4jVectorSearchService, label: str, reader: UserUID) -> Hits:

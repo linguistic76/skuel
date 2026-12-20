@@ -24,7 +24,7 @@ Scoring: a query is a hit when ANY of its expected uids appears in the top k
 (k from the query set, default 5) of the merged result list, in the order
 production returns it — frontmatter results first, body-fold parents appended.
 Per-query rows record the rank and whether the hit arrived via the lesson-body
-fold (``_match_reason``), which is the trace PR-2 needs to attribute a miss to
+fold (the card's ``match_reason``), which is the trace PR-2 needs to attribute a miss to
 chunk grain rather than to the frontmatter path. Each row also carries the
 response's own ``body_fold`` report: the fold fails SOFT, so a row is scored
 only when the response says the fold COMPLETED — a CORE-tier or errored fold
@@ -365,6 +365,7 @@ async def run_eval(query_set: QuerySet, *, as_json: bool) -> tuple[int, EvalRepo
     from adapters.persistence.neo4j_adapter import Neo4jAdapter
     from core.models.enums.entity_enums import EntityType
     from core.models.search_request import BODY_HIT_MATCH_REASON, SearchRequest
+    from core.ports.query_types import SearchCard
     from services_bootstrap import compose_services
 
     if not as_json:
@@ -420,11 +421,11 @@ async def run_eval(query_set: QuerySet, *, as_json: bool) -> tuple[int, EvalRepo
                 )
                 continue
             cards = result.value.results
-            ordered_uids = [str(card.get("uid", "")) for card in cards]
+            ordered_uids = [card.uid for card in cards]
             body_uids = {
-                str(card.get("uid", ""))
+                card.uid
                 for card in cards
-                if card.get("_match_reason") == BODY_HIT_MATCH_REASON
+                if isinstance(card, SearchCard) and card.match_reason == BODY_HIT_MATCH_REASON
             }
             fold_report = result.value.body_fold
             row_error = partial_search_error(result.value.failed_domains) or fold_status_error(

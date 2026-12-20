@@ -1,7 +1,7 @@
 ---
 title: "DTO Tier Retirement — Plan & Ledger"
 updated: 2026-12-20
-status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models), 4 (the rich context holds models) and 5 (builders build models) done, and the scalar-kind check after stage 4; stage 6 split in two, 6a (production stops naming the tier) in #1843 and 6b (delete the tier) in #1845; stage 7 (the non-entity DTOs) in #1847; stage 8 split in five, 8a (the census and the simple row reads) in #1848, 8b (the other reads but the post-write read, the search hub and the forms) in #1849, 8c (the vault door's post-write read) in #1850, 8d (the forms reads) in #1873, and 8e (the search hub) open; one fresh context per stage"
+status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models), 4 (the rich context holds models) and 5 (builders build models) done, and the scalar-kind check after stage 4; stage 6 split in two, 6a (production stops naming the tier) in #1843 and 6b (delete the tier) in #1845; stage 7 (the non-entity DTOs) in #1847; stage 8 split in five, 8a (the census and the simple row reads) in #1848, 8b (the other reads but the post-write read, the search hub and the forms) in #1849, 8c (the vault door's post-write read) in #1850, 8d (the forms reads) in #1873, and 8e (the search hub) in #1874; one fresh context per stage"
 registered: 2026-12-15
 ruled: 2026-12-15
 ---
@@ -67,7 +67,7 @@ it in.
 | 8b | **The other remaining reads.** What [§ Stage 8's census](#stage-8s-census) leaves, but the post-write read, the search hub and the forms reads: the four insight reads and the two ingestion history reads build their models in the adapter; the staged `find_prerequisite_chain`, which both censuses missed, answers each end as its model; `traverse(include_properties=True)` and the two reads with no caller are deleted ([§ Stage 8b's census](#stage-8bs-census)) | 7 backend reads moved, 3 deleted | yes, same kind (D8): an ingestion history stamp is a `datetime`. Nothing a door stores or a page shows changes | 18 source files, 6 docs, 9 test files; about 670 lines in, 460 out | #1849 |
 | 8c | **The vault door's post-write read.** `read_entity_fields` handed `core/` a property map per uid, which the lenient readers in `status_transitions.py` read. `read_post_write_rows` answers a typed row per entity, of only the fields its completion or reopen event reads, each read by the mapper's rule for that field. Built from a written table of every case `main`'s read answers, measured through the door ([§ Stage 8c's census](#stage-8cs-census)) | 1 read; 5 lenient readers and 2 field maps | yes, by ruling: a node holding a value the read refuses in a field its event reads, or no `user_uid`, loses that one event (logged at ERROR) where `main` published it from a guess; the batch's other events are published. Only another writer stores such a value. A goal status spelled as only the mapper reads it reopens. Nothing the door stores changes, and no event changes for a value the door stores (measured: the 34 answers that differ are each a shape only another writer stores) | 6 source files, 5 test files, 3 docs | #1850 |
 | 8d | **The forms reads.** `FormSubmissionBackend.list_by_user` answers `FormSubmission` models and `get_submissions_for_template` a typed row (the model, and the user who owns it); the teacher's page stops parsing `form_data` by hand. First written as one stage with the search hub and split from it, as its kickoff allowed: the forms reads are ruled and small, the hub reaches about 58 test files. Built from a measured table of every case `main`'s reads answer ([§ Stage 8d's census](#stage-8ds-census)) | 2 reads; 3 doors | yes, by ruling: `GET /api/form-submissions` answers the model's fields (`form_data` an object, no vector, no undeclared property). By D8, and ruled 2026-12-20: a submission holding a value its model refuses fails its list where `main` listed it, and one with no `created_at` or a bare day in it is dated as the model reads it (no door stores either; the live graph holds none). Two more, made by this stage and fixed in it: the learner's forms page shows a failed read as one, and the submit door refuses an answer a JSON response cannot carry (`NaN`, a lone surrogate, nesting past the serializer's depth). No page changes for a submission a door stores | 8 source files, 5 test files, 2 docs | #1873 |
-| 8e | **The search hub.** `query_vector_index`, `query_fulltext_index` and `faceted_search_raw`, which reach `SearchResultItem` / `SearchResponse`; not split from each other, since they meet in one type. A second reader's case list for the three reads is written; nothing of it is measured yet | 3 reads | not ruled: whether one refused node costs its kind's search or only its own row is Mike's to say, with the measured rows | not measured | open |
+| 8e | **The search hub.** `query_vector_index` and `query_fulltext_index` answer `IndexHit` (the node as its model, and its score), `hybrid_search` `HybridSearchHit`, `faceted_search_raw` `FacetedRecord`; `SearchResultItem.entity` is an `Entity` and `SearchResponse.results` a list of `SearchHit \| SearchCard`. Not split from each other, since they meet in one type. Built from a measured table of every case `main`'s reads answer ([§ Stage 8e's census](#stage-8es-census)) | 3 reads and their consumers; `entity_type_value`, which they orphaned | yes, by ruling (2026-12-20): a node holding a value its model refuses fails its kind's search where `main` listed it (D8.1); the model's reading of five values (an upper-case enum, a PathStep's default minutes, an absent stamp sorting newest, `priority_score` unread, a bare day at midnight UTC); FULL `unified` answers 200 with the model's fields where `main` answered 500. One more, made by this stage and fixed in it: the vault door refuses a file holding, as JSON text, a value no JSON answer sends (`NaN` or an infinity, a lone surrogate, nesting past the serializer's depth), which read as the model made the search hub's answer 500. No page changes for a value a door stores but a PathStep's `15 min` | 32 source files, 61 test files, 14 docs | #1874 |
 | 9 | **The record.** Delete `three_tier_type_system.md` after rehoming what is still true; rewrite the Type System section of `CLAUDE.md`; sweep the 53 citing files and the `pydantic` and `python` skills | the doc | none | docs, comments | open |
 
 ### Why stage 1 comes first
@@ -349,6 +349,27 @@ Ruled 2026-12-20, for those shapes (stage 8d), both asked with the measured rows
 
   Mike, to both: "yes, go with your recommendations on both"
   ([§ Stage 8d's census](#stage-8ds-census), rows C1–C4).
+
+Ruled 2026-12-20, for the search hub (stage 8e), the three asked with the measured rows:
+
+- **A node its kind's model refuses fails that kind's search** (ADR-092 D8.1), on the faceted
+  read and on both index reads, and each consumer's failure branch is left as `main` has it
+  (the intelligent search's 500 for a one-kind query, the related fragment and the hybrid
+  search reading a failure as nothing found). The other answers were 8c's (leave the node out,
+  named at ERROR) and keeping `main`'s answer by not reading that node as its model.
+- **The model's reading of five values is accepted**: an upper-case `complexity` or
+  `learning_level` shown as the member's value; a PathStep with no `estimated_time_minutes`
+  shown as `15 min`; an absent `created_at` or `updated_at` sorting as newest; `priority_score`
+  no longer read from the node; a bare day sorting at midnight UTC. Keeping `main`'s display
+  would mean search reading those fields itself beside the mapper.
+- **FULL `unified` answers 200 with the model's fields** where `main` answered 500, and **the
+  vault door refuses a file holding, in a field stored as JSON text, a value a JSON answer
+  cannot send** (`NaN` or an infinity, a lone surrogate, nesting past the serializer's depth),
+  as #1873's submit door does: with the model, such a node with no embedding makes FULL
+  one-kind `unified` answer 500 where `main` answered 200.
+
+  Mike: "Let's go with your recommendations for all three questions"
+  ([§ Stage 8e's census](#stage-8es-census)).
 
 ### Ruling 6: the non-entity DTOs
 
@@ -695,6 +716,12 @@ lacks):
     `get_submissions_for_template_for_teacher` (a method two docstrings and
     `OWNERSHIP_VERIFICATION.md` named that no class had; all three now name
     `get_submissions_for_template`).
+- **Added by stage 8e.**
+  - The names for `stale_names` DELETED: `get_dict_score`, `entity_type_value` and
+    `get_entity_type_value` (their one runtime caller stamped the `_domain` key 8e deletes), and
+    the search rows' keys `_domain`, `_score`, `_match_reason`, `_graph_context` and `_row_facts`.
+  - ADR-056 (lines 106 and 117) names `_domain` routing keys, and
+    `docs/roadmap/done/activity-links-arc.md` names `_graph_context`: each a record of its time.
 
 ### Stage 1's census
 
@@ -1819,6 +1846,182 @@ by an admin), for a viewer in America/Vancouver.
   learner's detail page already reads the node through the model (measured: it shows the moment
   of the read for the first and `2026-03-03 16:00:00` for the second), so list and detail
   disagree on `main` and agree here. The JSON's `updated_at` takes the same default (A6).
+
+### Stage 8e's census
+
+Measured on `main` at `d0285d5c1` and on this stage's code, against the integration graph,
+through the doors the probe reached: the search page and its one-Type and fold
+variants, the library's search fragment (`/api/explore/search`, six ways), `/api/search/unified`
+(CORE and FULL),
+`/api/search/intelligent`, the related-concept fragments, and the services behind them
+(`find_similar_by_vector`, `find_similar_to_node`, `rank_similar_curriculum`, learning-aware and
+semantic-enhanced search, `hybrid_search`, `_fulltext_search`, advanced search, the faceted read
+signed in and anonymous), and through the vault door for what it stores. The readers it did not
+reach are named below (**Not probed**).
+
+- **Method: the table before the code**, as in 8c and 8d. Two case lists were written
+  independently (one from the code, one by a second reader given the file paths), merged, and
+  measured by a probe that seeded each kind, set one stored shape on one node with a Cypher `SET`,
+  and recorded every door's answer; the vault door's cases were posted through the door. The
+  second reader read the measured table, and what it found was measured and folded in. The
+  probe then ran on this stage's code: 353 cases, compared with `main`'s after normalizing what
+  differs by construction (the model object where the dict was; equal scores sorted by uid,
+  since `main` itself orders equal-score hits of the `Entity` index differently between runs: 161
+  cases, the same set; no hit list out of score order on either side; the report a revision's
+  rig mints, a random uid each run). **2,450 (case, door) pairs differ, and each is in a row of
+  the table below by a stated rule, filed by what changed; none is unexplained.** A first count,
+  2,444, left every `entity` key out of the comparison, which hid the six Q3(b) pairs, and filed
+  three Q2 rows by the case's name; the second reader found both. Two more cases, both nodes
+  unembedded and one holding `NaN` in `metadata`, were then run on each side (Q3): 8 pairs, each
+  in a row. The probe is not kept; its cases are the rows.
+- **What moved.** `query_vector_index` and `query_fulltext_index` answer `IndexHit` (the node
+  as its model, and its score): a domain label's node is read as that domain's class, an
+  `Entity`-index node as the class its `entity_type` names. Each takes the label, not an index
+  name; the index name is derived where the statement is, as every caller derived it. `hybrid_search`
+  answers `HybridSearchHit` (the model, the fused score, which halves found it).
+  `faceted_search_raw` answers `FacetedRecord` (the model, its neighbours as `GraphNeighbour`
+  titles per context name, the facts the backend read about the row as text), and
+  `graph_aware_faceted_search` a `SearchHit` per record. A body-fold parent, a row of the
+  relevance-sorted text sweep (built from the text search's models) and the simple-domain row,
+  which no door reaches, are a `SearchCard` (uid, title, kind, description, match reason). `SearchResultItem.entity` is an
+  `Entity` (was `Any`) and `SearchResponse.results` a list of `SearchHit | SearchCard` (was dicts).
+  Every consumer reads those: the search and library cards, the merged sort, the facet counts,
+  the intelligent search, daily planning, learning intelligence, knowledge grounding, curriculum
+  similarity, the PathStep AI service, the related fragments and the chunk-retrieval eval script.
+  No statement changed: each match, audience predicate, order and limit is `main`'s, and the
+  faceted statement still collects each neighbour's uid beside its title (the read keeps only the
+  title, as `main`'s cards read only the title).
+- **The table.** Rows, with the pairs each covers:
+
+  | Row | Pairs | What changed |
+  |---|---|---|
+  | Q1: a value the kind's model refuses, on one node | 1,621 | **the read fails where `main` answered** (the forms below) |
+  | | 285 | a failure on both sides, in another form: FULL `unified`'s 500 (it could not send a native stamp) becomes the failed kind named, or 500; a card that raised on `main` (a number in `description` or `nous`) or a `KeyError` (no `uid`, a list for one) becomes the kind's refusal |
+  | | 190 | **fewer rows, and no failure named** (the forms below) |
+  | Q2(a): `complexity` or `learning_level` stored in upper case | 12 | the library card shows the member's value, `basic`, where `main` showed `BASIC` (2 of them also show `15 min`) |
+  | Q2(b): a PathStep with no `estimated_time_minutes` | 58 | the card shows `15 min`, the model's default, as the PathStep page already does; no other change (and 2 more beside a Q2(a) change) |
+  | Q2(c): `created_at` or `updated_at` absent | 16 | the merged created and updated sorts (the library's default among them) place the node as newest |
+  | Q2(d): `priority_score` | 6 | no longer read from the node: advanced search's `priority` is 0.0, as for every node a writer stores |
+  | Q2(e): `created_at` a bare day | 0 in the probe | sorted at midnight UTC where `main` used the reader's midnight: measured by a clock check, the probe's readers being in UTC |
+  | Q3: FULL `unified` | 256 | 200 with the model's fields where `main` answered 500; 33 of them under a refused case name (29 where this kind's model reads the value, and the 4 silent drops below) |
+  | Q3(b): FULL `unified`, 200 on both sides | 6 | each top result's `entity` is the model's fields with their defaults (a Ku's `status`, `visibility` and `publication_state`; a LearningPath's `estimated_time_minutes: 15`) where `main` sent the stored keys: a Ku, PathStep and LearningPath with no embedding, alone or beside an embedded one |
+  | Q3, made worse | 2 (the `NaN` run) | 200 to 500: an unembedded Ku or PathStep holding `NaN` in `metadata` (below); the vault door now refuses the file |
+
+  The forms a Q1 failure takes: the library and the merged search page name the kind that could
+  not be searched; the browse and typed library pages say "Search is unavailable right now"; the
+  one-Type search page "Search error: An unexpected error occurred"; `unified` answers 200 naming
+  the failed kind (150 pairs, nearly all the sweep), and a one-kind query 500 or 503;
+  **`intelligent` answers 500 for a one-kind query on an Activity (46 pairs, each 200 on `main`)**,
+  its existing branch for every kind failed. **Four consumers read the failure as nothing found**,
+  each by a branch `main` already had: the related fragment renders empty (48 pairs);
+  `_fulltext_search` answers `[]` (58); `hybrid_search` answers `[]` or the half that read (76,
+  and 6 where `main` raised); and through the router's hybrid rung, FULL `unified` answered 200
+  without the refused node and named no failed kind (4 pairs: a refused node the vector half
+  does not return, beside one it does). The row that survives changes too: the node both halves
+  found on `main` ("Keyword + semantic match", relevance 1.0) is found by the vector half alone
+  ("Semantic match", 0.5; in `hybrid_search` its fused score halved and `matched_fulltext`
+  false), and CORE answers the same case 500, so the two tiers disagree. Read, not measured: a
+  refused node that only the vector half returns fails that half, which leaves the keyword hits
+  and names no failed kind. **Hidden behind `main`'s 500:** FULL `unified`'s 200 lists a node
+  stored with an empty uid twice (its backfill drops no falsy uid); no door stores an empty uid. Through the vault door: it refused each refused shape
+  posted, stored an upper-case enum lower-cased and a bare day as a moment, and stamped every
+  `created_at`, so of its posts only a PathStep with no minutes differs (`15 min`, Q2(b)).
+  **Q3's one regression:** a Ku or PathStep with no embedding whose `metadata` holds `NaN` (the
+  vault door stores `.nan` so) makes FULL one-kind `unified` answer 500 where `main` answered 200:
+  `main` sent the JSON text, the model sends what it parses. Every other `unified` answer
+  carrying it is 500 on both sides. Built after the ruling: the vault door refuses such a file
+  ([§ Stage 8e's questions](#stage-8es-questions)).
+- **Not probed** (read from the code, not measured). Knowledge grounding
+  (`find_similar_by_vector` on the Ku index), daily planning and learning intelligence
+  (`learning_aware_search` on the Ku index) and `PsAIService.search_by_semantic_query` take a
+  hit's uid, and learning intelligence its score, which every probed case but Q1's reads the
+  same; under Q1 the read fails and each takes the branch it has on `main` for a failed read
+  (grounding records the entity's pass as failed; daily planning and learning intelligence fall
+  back to the PathStep service; the PathStep search fails). The next-step related fragment, the
+  revision card a teacher sees, the signed-in library (learning states, pins) and the load-more
+  and offset pages draw a hit as the probed doors draw it.
+- **Answered by Mike** (2026-12-20; see [§ Stage 8e's questions](#stage-8es-questions)): each as
+  recommended, and the vault door refuses a value no JSON answer sends.
+- **Kept as on `main`, though it looks wrong** (each a find in the to-do file): the vector
+  service files every failed index read as DATABASE; `hybrid_search` and the router's rung treat
+  a failed half as empty; the related fragment and grounding read a failed read as no candidate;
+  `_score_results` and the simple-domain card are reached by no door; the search card's three
+  flags have no producer.
+- **Deleted.** `get_dict_score`; `BaseService.entity_type_value`, its abstract twin on
+  `SearchOperationsMixin`, `DomainConfig.get_entity_type_value` and the test that pinned them,
+  whose one runtime caller stamped the `_domain` key this stage deletes; the row keys `_domain`,
+  `_score`, `_match_reason`, `_graph_context`, `_row_facts` and the neighbours' `<name>_count`,
+  which nothing on `main` read; the `index_name` parameter of both index reads.
+- **The four questions** (VALUES.md) for what was added. `IndexHit`, `HybridSearchHit`,
+  `FacetedRecord`, `GraphNeighbour`, `SearchHit` and `SearchCard` are ruling 3's shapes (a typed
+  row holding the model, or of only the fields its reader uses), each replacing a dict read by
+  key; no layer, census or lint rule was added. `_index_hits`, `_label_class` and `_named_class`
+  are the mapper's call, made where the rows are read; `_named_class` reads an `Entity`-index
+  node's `entity_type` by the mapper's rule and refuses one naming no type, named. The vault
+  door's refusal of a value no answer sends (`UnsendableValueError`, one more kind on the
+  door's report) is built with the libraries that build every answer (`pydantic_core`,
+  Starlette's `JSONResponse`), nothing at the door did it, and the serializer's fallback for the
+  model's read-only `metadata` moved from `boundary.py` to the mapper so both use the one.
+- **Tests.** `tests/unit/adapters/test_index_hits.py`: a domain label's nodes read as its class,
+  the `Entity` index's per `entity_type`, and a refused node (three shapes) failing the read.
+  `tests/unit/adapters/test_faceted_search_rows.py`: the neighbours and facts as read, and a
+  refused node failing the search. `tests/unit/ui/test_search_results_headline.py` gained the
+  input that separates the headline's two counts. Nine mutations were each run against the tests
+  named for it and each turned them red: the neighbours keeping the none-found item or a title
+  that is not text; the facts not turned to text; the `Entity` index read as Ku whatever its
+  type; either read skipping a refused node; the facet counts reading no topic; the headline
+  counting body hits as entity rows, or detecting none. Every integration test that read a hit
+  or a faceted row as a dict reads the typed row: 33 failures in ten files found by running them
+  (their dicts were typed `Any` or behind a `type: ignore`), and two more in
+  `tests/integration/e2e/test_semantic_search_flow.py`, found by the second reader, whose
+  fixture changed after that run. The publication gate's walker reaches a model inside a hit
+  (pinned by its own test). Added after the second reader's round:
+  `tests/unit/ui/test_explore_card_reads_the_model.py` and
+  `tests/unit/ui/test_search_card_reads_the_model.py` (each card read through the mapper: the
+  rulings Q2(a) and Q2(b), and `main`'s rules for title, description, content, tags and badge;
+  14 mutations, each caught), the `Entity` index's reading of a type by the mapper's rule and
+  its refusal of none, and a domain label read as its class whatever a node says it is
+(`test_index_hits.py`; the strict lookup it replaced and a per-row read, each caught), and the vault
+  door's refusal (`tests/unit/adapters/test_vault_door_refuses_unsendable_values.py`,
+  `tests/integration/test_vault_refuses_a_value_no_answer_sends.py`: each shape refused and the
+  files beside it stored, the deepest value stored sent by the route's answer and one level
+  more failing it; 5 mutations, each caught).
+
+#### Stage 8e's questions
+
+Asked 2026-12-20, with the measured rows, and answered the same day: "Let's go with your
+recommendations for all three questions" ([§ Rulings](#rulings-mike-2026-12-15), 2026-12-20).
+
+- **Q1, a node its kind's model refuses.** Recommended and built: the read fails (ADR-092 D8.1,
+  as for every list read, and as ruled for the forms lists). The other answers: leave that node
+  out and name it at ERROR (8c's ruling for the vault door's events), or keep `main`'s answer by
+  not reading that node as its model. A search spans the shared curriculum, so one such
+  curriculum node fails that kind's search for every reader. The vault door refused each such
+  value posted, and `./dev stored-value-census` on the live graph (2026-12-20) found every node
+  readable. Measured: the intelligent search answers a one-kind query on an Activity with 500
+  where `main` listed the node, and four consumers read the failure as nothing found (the
+  related fragment, both index halves of the hybrid search, and through it FULL `unified`,
+  which then names no failed kind); recommended: leave those branches as `main` has them.
+- **Q2, the model's reading of five values** (a–e above). Recommended and built: accept all
+  five. The vault door stores none of (a), (c) and (e), and nothing writes (d); the live graph
+  holds four PathSteps with no minutes (all drafts, not listed), and no bare day, absent stamp
+  or `priority_score`.
+- **Q3, FULL `unified`.** Recommended and built: 200 with the model's fields. Measured since:
+  the one case it makes worse, a node with no embedding whose `metadata` holds `NaN` (200 on
+  `main`, 500 here). The mapper stores `metadata` and the learning objectives as JSON text, and
+  YAML also gives a lone surrogate and nesting deeper than a response's serializer goes (checked
+  with the parser, not posted). Remedies: the vault door refuses such a file, as #1873's submit
+  door refuses such an answer (recommended); the mapper refuses to store such text for every
+  writer; or the 500 is accepted (it needs FULL, an unembedded node and an authored `NaN`; the
+  live graph holds none). Built after the ruling: `prepare_batch_items` reads the stored
+  properties as the model and checks each field stored as JSON text (a string the model holds
+  as a mapping or a collection, so a value authored as JSON text too, as Codex's first round
+  found) placed as the search hub's answer holds it, with the answers' serializer; a value
+  nested past what the model's construction copies (about a thousand levels; Codex's second
+  round) is refused the same way, the file alone, where it had aborted the batch. Measured with the route's own answer, the model
+  holds `metadata` in a read-only view the serializer unwraps one level deeper: nesting of 249
+  is sent and stored, 250 fails the answer and is refused. The same refusal closes the core-tier
+  `unified` 500 for such a node, which `main` answered too.
 
 ## How to re-run the probes
 
