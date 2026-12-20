@@ -535,9 +535,9 @@ DELETED: dict[str, str] = {
     # An update is a patch of the fields it changes, never a model written back whole.
     # Matches update_from_dict too: the boundary admits an underscore neighbour.
     "update_from": "deleted, with update_from_dict — an update is a *UpdateIntent or a RawChanges patch of the fields it changes (ADR-066)",
-    # The DTO tier retired (ADR-092): a stored thing's one model is its frozen dataclass, and the
-    # Neo4j mapper is the one reader and writer between it and a node. Stage 6a: production
-    # stopped naming the tier. `dto_class` also matches `_dto_class` (underscore neighbour).
+    # A stored thing's one model is its frozen dataclass, and the Neo4j mapper is the one reader
+    # and writer between it and a node (ADR-092). `dto_class` also matches `_dto_class`
+    # (underscore neighbour).
     "dto_class": "deleted, with _dto_class — DomainConfig names model_class alone (ADR-092)",
     "ConversionHelpersMixin": "deleted — BaseService has five mixins; a backend answers the models the mapper builds (ADR-092)",
     "conversion_helpers_mixin": "deleted — BaseService has five mixins; a backend answers the models the mapper builds (ADR-092)",
@@ -546,7 +546,8 @@ DELETED: dict[str, str] = {
     "DomainModelClassProtocol": "deleted — DomainConfig.model_class names the model (ADR-092)",
     "_ensure_configured_for_search": "deleted — the search reads answer the backend's models; no DTO class is checked (ADR-092)",
     "_ensure_conversion_classes": "deleted — a backend answers the models the mapper builds (ADR-092)",
-    # Stage 6b: the entity DTOs, their bases, and the converters between a DTO and a model.
+    # An entity's one model is its Entity class: no DTO and no converter stand between it and
+    # its node.
     "EntityDTO": "deleted — Entity is the one model; the mapper reads and writes it (ADR-092)",
     "UserOwnedDTO": "deleted — UserOwnedEntity is the one model (ADR-092)",
     "CurriculumDTO": "deleted — Curriculum is the one model (ADR-092)",
@@ -586,12 +587,16 @@ DELETED: dict[str, str] = {
     "Entity.from_dto": "deleted — the mapper builds a model from a node (from_neo4j_node) (ADR-092)",
     "from_interaction_dto": "deleted — the mapper builds an Interaction (ADR-092)",
     "jsonable_to_offset": "deleted — the mapper reads a stored RelativeOffset as the dataclass (ADR-092); authored_offset_to_jsonable reads a vault file's offset",
-    "parse_time_field": "deleted, with parse_time_fields — the mapper reads a field by its declared type (ADR-092)",
-    "ensure_list_field": "deleted, with ensure_list_fields — the mapper reads a field by its declared type (ADR-092)",
+    # A letter beside a name blocks a match, so each plural is a name of its own.
+    "parse_time_field": "deleted — the mapper reads a field by its declared type (ADR-092)",
+    "parse_time_fields": "deleted — the mapper reads each field by its declared type (ADR-092)",
+    "ensure_list_field": "deleted — the mapper reads a field by its declared type (ADR-092)",
+    "ensure_list_fields": "deleted — the mapper reads each field by its declared type (ADR-092)",
     "read_json_text": "deleted — the mapper decodes a JSON-text field by its declared type (ADR-092)",
     "convert_dates_to_iso": "deleted — the mapper's writers store a date by its field's type (ADR-092)",
     "convert_datetimes_to_iso": "deleted — the mapper's writers store an instant by its field's type (ADR-092)",
-    # Stage 7: the DTOs of the stored things outside Entity, and the helpers they shared.
+    # A stored thing outside Entity (User, Group, Askesis and the rest) has one model too, and
+    # the mapper reads each field of it by its declared type (ADR-092 D6).
     "UserDTO": "deleted — User is the one model; the mapper reads and writes it (ADR-092 D6)",
     "UserPreferencesDTO": "deleted — UserPreferences is the one model; the mapper reads and writes it (ADR-092 D6)",
     "PrincipleReflectionDTO": "deleted — PrincipleReflection is the one model; the mapper reads and writes it (ADR-092 D6)",
@@ -609,9 +614,12 @@ DELETED: dict[str, str] = {
     "dto_to_dict": "deleted — the mapper writes a model (to_neo4j_node) (ADR-092)",
     "dict_from_dto": "deleted — the mapper writes a model (to_neo4j_node) (ADR-092)",
     "parse_enum_field": "deleted — the mapper reads an enum field by its annotation (ADR-092)",
-    "parse_date_field": "deleted, with parse_date_fields — the mapper reads a date by its field's type (ADR-092)",
-    "parse_datetime_field": "deleted, with parse_datetime_fields — the mapper reads an instant by its field's type (ADR-092)",
-    "ensure_dict_field": "deleted, with ensure_dict_fields — the mapper reads a field by its declared type (ADR-092)",
+    "parse_date_field": "deleted — the mapper reads a date by its field's type (ADR-092)",
+    "parse_date_fields": "deleted — the mapper reads each date by its field's type (ADR-092)",
+    "parse_datetime_field": "deleted — the mapper reads an instant by its field's type (ADR-092)",
+    "parse_datetime_fields": "deleted — the mapper reads each instant by its field's type (ADR-092)",
+    "ensure_dict_field": "deleted — the mapper reads a field by its declared type (ADR-092)",
+    "ensure_dict_fields": "deleted — the mapper reads each field by its declared type (ADR-092)",
     "convert_enums_to_values": "deleted — the mapper's writers store an enum as its member's value (ADR-092)",
     "enum_fields_for": "deleted — a model annotates an enum field with its enum, and the mapper reads it so (ADR-092)",
     "dto_to_summary": "deleted — AnalyticsService builds AnalyticsSummary itself (ADR-092)",
@@ -621,7 +629,8 @@ DELETED: dict[str, str] = {
     "create_askesis_dto_from_create_dto": "deleted — the request builds the Askesis model (ADR-092 D4)",
     "askesis_update_changes": "deleted — an Askesis update is a patch of the fields it changes (ADR-092 D4)",
     "dto_converters": "deleted — the rich context holds models the mapper builds (ADR-092)",
-    # Stage 8: the backend reads that handed core/ a node's property map (ADR-092 D3).
+    # core/ never receives a node's property map: a backend read answers a model or a typed
+    # row (ADR-092 D3).
     "get_batch_cross_domain_context": "deleted — the cross-domain reads answer models and typed rows (ADR-092 D3)",
     "HierarchyContextRaw": "deleted — the hierarchy read answers typed rows (ADR-092 D3)",
     "get_hierarchy_raw": "deleted — the hierarchy read answers typed rows (ADR-092 D3)",
@@ -1607,7 +1616,9 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
         (62, "dto_from_dict"): Allow(_dto_migration),
         (64, "dto_helpers"): Allow(_dto_migration),
         (94, "dto_from_dict"): Allow(_dto_migration),
+        (107, "parse_datetime_fields"): Allow(_dto_migration),
         (108, "parse_enum_field"): Allow(_dto_migration),
+        (109, "ensure_list_fields"): Allow(_dto_migration),
         (117, "dto_from_dict"): Allow(_dto_migration),
         (134, "dto_helpers"): Allow(_dto_migration),
         (142, "dto_from_dict"): Allow(_dto_migration),
@@ -1690,6 +1701,8 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
         (156, "dto_from_dict"): Allow(_dto_ledger),
         (156, "dto_to_dict"): Allow(_dto_ledger),
         (157, "dto_to_dict"): Allow(_dto_ledger),
+        (157, "ensure_dict_fields"): Allow(_dto_ledger),
+        (157, "parse_datetime_fields"): Allow(_dto_ledger),
         (158, "parse_datetime_field"): Allow(_dto_ledger),
         (159, "domain_to_dto"): Allow(_dto_ledger),
         (161, "parse_enum_field"): Allow(_dto_ledger),
@@ -1850,6 +1863,7 @@ ALLOWED_OCCURRENCES: dict[str, dict[tuple[int, str], Allow]] = {
         (693, "search_models"): Allow(_dto_ledger),
         (694, "ensure_dict_field"): Allow(_dto_ledger),
         (694, "parse_date_field"): Allow(_dto_ledger),
+        (694, "parse_datetime_fields"): Allow(_dto_ledger),
         (694, "parse_enum_field"): Allow(_dto_ledger),
         (695, "convert_enums_to_values"): Allow(_dto_ledger),
         (695, "dto_to_summary"): Allow(_dto_ledger),

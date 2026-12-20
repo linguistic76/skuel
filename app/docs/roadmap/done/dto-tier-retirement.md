@@ -2045,13 +2045,13 @@ Measured on `main` at `b8917fc22` and on this stage's branch, 2026-12-20.
   migration records, update-intents.md and this ledger).
 - **CLAUDE.md** § Type System states ADR-092's rule and names `InvoiceDTO` once; the BaseService
   line names five mixins; the DomainConfig line names the model class alone.
-- **`scripts/health/stale_names.py`:** DELETED holds 99 more names (6a: 8, 6b: 44, 7: 29, 8b to
+- **`scripts/health/stale_names.py`:** DELETED holds 104 more names (6a: 8, 6b: 46, 7: 32, 8b to
   8e: 18). Nine names the stages listed are not in it, because each matches live code under the
   scanner's rule (a letter or digit beside a name blocks a match; an underscore does not):
   `read_as`, `record_fields`, `offset_to_jsonable` (inside `authored_offset_to_jsonable`),
   `_as_int`, `entity_type_value`, `_domain`, `_score`, `_graph_context` and `_row_facts`.
-  `ALLOWED_OCCURRENCES` holds 578 more entries, each a line a record keeps: 377 in this ledger,
-  73 in twelve ADRs, 45 in four migration records, 55 in one investigation, 17 in other closed
+  `ALLOWED_OCCURRENCES` holds 583 more entries, each a line a record keeps: 380 in this ledger,
+  73 in twelve ADRs, 47 in four migration records, 55 in one investigation, 17 in other closed
   records, and 11 record lines in live docs (choices.md § History, the closed vocabulary
   findings, a struck residual, and the UTC Instants arc's survey and finished PRs).
 - **ADRs:** ADR-023, ADR-024, ADR-025, ADR-026, ADR-031, ADR-037 and ADR-040 each carry one line,

@@ -623,13 +623,19 @@ a reader looking for a 4xx to branch on will not find one.
 
 ## Where the Request Model Stops
 
-A Pydantic request model is the edge: it validates what the client sent, and the handler stops
-it there. A create builds the frozen model from it; an update turns it into its typed intent; the
-service takes the model, the intent or plain typed values, never the request
-([ADR-092](../decisions/ADR-092-one-model-one-reader.md) D4):
+A Pydantic request model is the edge: it validates what the client sent, and nothing stands
+between it and the frozen model ([ADR-092](../decisions/ADR-092-one-model-one-reader.md) D4).
+
+- **A create builds the frozen model from the validated request.** For the six Activity domains
+  the route hands the request to the service's create door (`create_task(request, user_uid)`,
+  named by the domain's `request_create_method`), which builds the model and writes the
+  request's link lists: edges, which no field of the model carries.
+- **An update turns the request into its typed intent at the route** (ADR-066), and the service
+  takes the intent.
 
 ```
-API request → Pydantic model → frozen model or *UpdateIntent → service
+create: API request → Pydantic model → service create door → frozen model
+update: API request → Pydantic model → *UpdateIntent → service
 ```
 
 **Flow Example:**
@@ -642,7 +648,7 @@ class TaskUpdateRequest(UpdateRequestBase):
     def to_intent(self) -> TaskUpdateIntent: ...  # the typed patch the service takes
 
 # Route reads the body → constructs model → hands the service a typed intent
-# (the CRUD factory's /update door does this for every Activity domain)
+# (the CRUD factory's /update door does the same through update_for_user, which checks ownership)
 @rt("/api/tasks/update", methods=["POST"])
 async def update_task(request: Request, uid: str) -> Result[Task]:
     result = await parse_body(request, TaskUpdateRequest)
@@ -650,7 +656,7 @@ async def update_task(request: Request, uid: str) -> Result[Task]:
         return Result.fail(result)
     return await tasks_service.update_task(uid, result.value.to_intent())
 
-# Service layer takes the intent — the Pydantic model stops at the edge
+# Service layer takes the intent — the update's Pydantic model stops at the route
 async def update_task(self, task_uid: str, intent: TaskUpdateIntent) -> Result[Task]:
     # Business logic — returns the frozen domain model
     ...
