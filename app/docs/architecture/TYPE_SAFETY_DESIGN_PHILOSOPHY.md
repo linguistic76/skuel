@@ -136,7 +136,7 @@ SKUEL's type safety has reached a solid, production-grade foundation:
 | Milestone | Status |
 |-----------|--------|
 | 0 MyPy errors baseline | Achieved March 2026 (down from 2,247) |
-| One frozen model per stored thing, one reader | Every stored model, read and written by the mapper (ADR-092) |
+| One frozen model per stored thing, one reader | Every entity and seven stored models outside `Entity`, read and written by the mapper ([MODEL_ARCHITECTURE.md](MODEL_ARCHITECTURE.md#stored-models-outside-entity)) |
 | Protocol-based DI | 65+ protocols, 100% protocol-mixin alignment |
 | Typed protocol returns | ~170 methods return specific models/TypedDicts, 0 `Result[Any]` in protocols (1 intentional in `base_service_interface.py`). Service-layer `Result[Any]` also narrowed to concrete types |
 | Query type coverage | 159 TypedDicts (21 input, 138 output) |
