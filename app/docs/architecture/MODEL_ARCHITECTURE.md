@@ -28,7 +28,7 @@ HTTP  →  Pydantic request  →  frozen model  →  mapper  →  node
 node  →  mapper  →  frozen model  →  JSON boundary  →  HTTP
 ```
 
-A create builds the frozen model from the validated request; an update goes from the request to its `*UpdateIntent` to a patch ([ADR-066](../decisions/ADR-066-typed-update-intents.md)). A backend reads a node into its model with `from_neo4j_node` and writes one with `to_neo4j_node` or `to_neo4j_patch` (`adapters/persistence/neo4j/neo4j_mapper.py`), so `core/` never receives a node's property map. `jsonable_content` (`adapters/inbound/boundary.py`) is the JSON boundary. What the mapper holds (a stored value its field cannot read fails the read; a value a read would refuse is never stored) is in [MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md](../patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md).
+A create builds the frozen model from the validated request; an update goes from the request to a patch of the fields it changes, through its `*UpdateIntent` where the request has one ([ADR-066](../decisions/ADR-066-typed-update-intents.md)), or as `RawChanges` where it has none. A backend reads a node into its model with `from_neo4j_node` and writes one with `to_neo4j_node` or `to_neo4j_patch` (`adapters/persistence/neo4j/neo4j_mapper.py`), so `core/` never receives a node's property map. `jsonable_content` (`adapters/inbound/boundary.py`) is the JSON boundary. What the mapper holds (a stored value its field cannot read fails the read; a value a read would refuse is never stored) is in [MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md](../patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md).
 
 **Concrete example (Task):**
 

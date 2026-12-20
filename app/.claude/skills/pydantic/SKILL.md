@@ -13,7 +13,7 @@ allowed-tools: Read, Grep, Glob
 Pydantic models are the **gatekeepers** of SKUEL - they validate and sanitize all external input before it enters the domain layer. A validated request becomes the frozen domain model (a create) or its typed update intent (an update); nothing stands between them (ADR-092).
 
 ```
-External World → [Pydantic] → [frozen model or *UpdateIntent] → Core Logic
+External World → [Pydantic] → [frozen model, or an update's *UpdateIntent or RawChanges] → Core Logic
                   ↑ YOU ARE HERE
 ```
 

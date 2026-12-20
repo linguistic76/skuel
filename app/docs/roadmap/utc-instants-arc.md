@@ -1398,10 +1398,10 @@ passes, a docs-only PR marks ADR-089 implemented and moves this document and the
   opened, before the first summon: a clean verdict labels the PR at once, and any later push drops
   the label. `main` merges only a branch that is up to date with it: when a row's branch falls
   behind, merge `origin/main` into it, push, and request the review again (the push dropped the
-  label). **The first verdict is Codex's, and CodeRabbit's review of the final head is read
-  beside it.** When Codex answers with its usage-limit refusal (the script's exit 1, with the
-  CLI's own lines), CodeRabbit's review of the final head stands in, and the consideration note
-  says so (`PR_WORKFLOW.md` § When Codex has no verdict to give); when no reviewer has read the
+  label). **The verdict is Codex's, the standard review; CodeRabbit and Kody review only on
+  request.** When Codex answers with its usage-limit refusal (the script's exit 1, with the
+  CLI's own lines), a review of the final head asked of CodeRabbit or Kody stands in, and the
+  consideration note says so (`PR_WORKFLOW.md` § When Codex has no verdict to give); when no reviewer has read the
   final head, return BLOCKED.
   PR 4 is the exception to autonomous merge: it merges in the deploy sitting.
 - **Test craft for this arc:** seed stamps through the real writers, never hand-written Cypher that

@@ -6,18 +6,17 @@
 #   1. CI Gate green.
 #   2. Codex Review Gate green (the label; its name is historical — it means an
 #      AI review of this head was considered).
-#   3. A review of this head is on the PR — a Codex verdict, CodeRabbit's read,
+#   3. A review of this head is on the PR — a Codex verdict, a CodeRabbit read
 #      or a summoned Kody's verdict (review_evidence.sh) — and the
 #      `codex-considered` label says it was considered. The gate passes a PR
 #      with no Python file and no label, so this is the check that holds a docs
 #      or tooling PR to a real read and a recorded consideration.
-#   4. The second reviewer: CodeRabbit reviews every push on its own. Its read
-#      of this head passes; a review of it still running, or not yet started,
-#      fails (wait for it) until the PR has had this diff for
-#      CODERABBIT_WAIT_MINUTES; a review that ended without reading the head
-#      (skipped, rate limited) is a warning — the merge then stands on check
-#      3's reviewer, and the consideration note says CodeRabbit did not read
-#      the head.
+#   4. CodeRabbit, which reviews only on request: its read of this head
+#      passes; a review of it still running, or not yet started, fails (wait
+#      for it) until the PR has had this diff for CODERABBIT_WAIT_MINUTES; a
+#      push nobody asked it to review, or a review that ended without reading
+#      the head (rate limited), is a warning — the merge then stands on check
+#      3's reviewer.
 #   5. Kody, which reviews only when summoned: its CHANGES_REQUESTED fails.
 #
 # Usage: ./dev pre-merge <PR#>
@@ -132,16 +131,16 @@ if (( EVIDENCE_RC == 0 )); then
     failed=1
   fi
 elif (( EVIDENCE_RC == 5 )); then
-  echo -e "   ${RED}✗ no reviewer has read this head — run scripts/request_codex_review.sh ${PR}, or wait for CodeRabbit's review of it${NC}"
+  echo -e "   ${RED}✗ no reviewer has read this head — run scripts/request_codex_review.sh ${PR}, or ask CodeRabbit or Kody for a review of it${NC}"
   failed=1
 else
   echo -e "   ${RED}✗ could not read which reviewers have read this head — re-run${NC}"
   failed=1
 fi
 
-# 4. The second reviewer (CodeRabbit).
+# 4. CodeRabbit, on request.
 echo ""
-echo "4. CodeRabbit (second reviewer)..."
+echo "4. CodeRabbit (on request)..."
 case "$(state_of coderabbit)" in
   read)
     echo -e "   ${GREEN}✓ CodeRabbit read this head ($(detail_of coderabbit))${NC}" ;;
@@ -167,7 +166,7 @@ case "$(state_of coderabbit)" in
       failed=1
     fi ;;
   none)
-    echo -e "   ${YELLOW}⚠ CodeRabbit has not read this head ($(detail_of coderabbit)) — say so in the consideration note${NC}" ;;
+    echo -e "   ${YELLOW}⚠ CodeRabbit has not read this head ($(detail_of coderabbit)) — when it was asked for a review, say so in the consideration note${NC}" ;;
   *)
     echo -e "   ${YELLOW}⚠ CodeRabbit's state could not be read${NC}" ;;
 esac

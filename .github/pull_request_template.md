@@ -1,8 +1,8 @@
 <!--
-Two AI reviewers read this PR, both advisory. Codex (required on Python PRs) is run
-from the development laptop with `app/scripts/request_codex_review.sh <PR#>`, after
-the final push. CodeRabbit reviews every push on its own and is the fallback when
-Codex has no verdict to give. The hosted Codex reviewer is switched off for this
+Codex is the standard review, advisory (required on Python PRs): it is run from the
+development laptop with `app/scripts/request_codex_review.sh <PR#>`, after the final
+push. CodeRabbit and Kody review only on request, and either can stand in when Codex
+has no verdict to give. The hosted Codex reviewer is switched off for this
 repo: never write its handle in a PR body or comment (it requests nothing). No
 reviewer writes a summary into this description, so it is the PR's only account
 of the change — write a real one. See app/docs/development/PR_WORKFLOW.md for who

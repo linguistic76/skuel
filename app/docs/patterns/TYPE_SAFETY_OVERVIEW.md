@@ -20,7 +20,7 @@ HTTP Request
     ▼  Pydantic validates (the edge)
 Request Model (TaskCreateRequest, GoalCreateRequest, ...)
     │
-    ▼  A create builds the model; an update becomes its *UpdateIntent
+    ▼  A create builds the model; an update becomes a patch (*UpdateIntent or RawChanges)
 Domain Model (Task, Goal, ...), frozen
     │
     ▼  Protocol-typed service calls

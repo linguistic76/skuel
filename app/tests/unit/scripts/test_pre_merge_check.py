@@ -3,14 +3,12 @@
 What these hold
 ---------------
 1. A merge stands on a review of the head the PR has now, whichever reviewer
-   read it: a Codex verdict, CodeRabbit's read (the fallback when Codex gives
-   none), or a summoned Kody's verdict. A green gate or a label with no review
-   of the head behind it is not ready.
-2. CodeRabbit is the second reviewer: a review of the head still running is
+   read it: a Codex verdict, a CodeRabbit read, or a summoned Kody's verdict.
+   A green gate or a label with no review of the head behind it is not ready.
+2. CodeRabbit reviews on request: a review of the head still running is
    waited on, up to a bound; no read at all is a warning, never a block, so a
    rate-limited or paused CodeRabbit cannot hold a merge that Codex read.
-3. Kody reviews only when summoned: nothing asks for it, and its
-   CHANGES_REQUESTED still fails.
+3. Kody reviews only when summoned, and its CHANGES_REQUESTED still fails.
 4. A read that failed is a failure of the check, never a pass.
 
 Approach: the stub ``gh`` in ``_github_pr_stub`` answers each read from JSON in

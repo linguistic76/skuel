@@ -633,12 +633,14 @@ between it and the frozen model ([ADR-092](../decisions/ADR-092-one-model-one-re
   A link the model carries in a field it never stores (`FieldStorage.CREATE_INPUT` or
   `EDGE_CARRIER`, such as a task's `contributes_to_goal_uids`) is written by the create path
   every door shares.
-- **An update turns the request into its typed intent at the route** (ADR-066), and the service
-  takes the intent.
+- **An update turns the request into a patch at the route.** An Activity domain's
+  `*UpdateRequest` becomes its typed intent (`to_intent()`, ADR-066), which the service takes; a
+  request with no intent (groups, form templates) becomes a `RawChanges` patch of the fields it
+  sets.
 
 ```
 create: API request → Pydantic model → service create door → frozen model
-update: API request → Pydantic model → *UpdateIntent → service
+update: API request → Pydantic model → *UpdateIntent or RawChanges → service
 ```
 
 **Flow Example:**

@@ -53,7 +53,7 @@ class Task(UserOwnedEntity, entity_type=EntityType.TASK):
 ### Key Rules
 
 1. **Pydantic at edges** - HTTP requests; a rejected body is a **400** (`ErrorCategory.VALIDATION`), not 422
-2. **One frozen model per stored thing** - a create builds it from the request; an update is its `*UpdateIntent`, a patch of the fields it changes (ADR-066). No DTO stands between them; `InvoiceDTO` is the one left (ADR-092 D7)
+2. **One frozen model per stored thing** - a create builds it from the request; an update is a patch of the fields it changes, its `*UpdateIntent` (ADR-066) or, where the request has none, `RawChanges`. No DTO stands between them; `InvoiceDTO` is the one left (ADR-092 D7)
 3. **Frozen for business logic** - Domain models are immutable
 4. **A node map becomes a model through the mapper, below the boundary** - `from_neo4j_node` (`adapters/persistence/neo4j/neo4j_mapper.py`), never `Model(**props)`: nodes carry undeclared bookkeeping keys (`embedding_version`, `embedding_text_hash`, …) and a splat raises on the first one, and `core/` never receives a node's property map. A stored enum, temporal or dataclass value its field's type cannot read fails the read (`UnreadableStoredValueError`), never a model holding the raw value, and so does a plain field's value of another kind (text in an `int`, `float` or `bool` field, a number in a `str` one, a float in an `int` one, a bool in a number one; a plain kind's collection items the same; an `int` in a `float` field reads as the int) — and the mapper's writers store none: `to_neo4j_node` / `to_neo4j_patch` refuse it first (`UnstorableValueError`), and a key naming no field of the class (`UnknownFieldError`).
 
