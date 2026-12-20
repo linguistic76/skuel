@@ -306,20 +306,46 @@ def test_an_entry_that_matches_nothing_is_a_finding(
     assert any("docs/gone.md" in problem for problem in _dead_allow_entries())
 
 
-def test_verbose_prints_the_entry_for_a_reported_hit(
-    doc_tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """The line ``--verbose`` prints under a hit is an entry that allows exactly that hit."""
-    line = f'  A "quoted" \\ line with `{TRACKED}`  '
-    _write(doc_tree, "# Record", line)
+def _printed_entries(capsys: pytest.CaptureFixture[str]) -> tuple[list[str], dict[str, dict]]:
+    """Run ``main()``; return the ``allow as:`` rows it prints, and them read as a table."""
     capsys.readouterr()
     assert sn.main() == 1
-    printed = [
+    rows = [
         row.strip().removeprefix("allow as: ")
         for row in capsys.readouterr().out.splitlines()
         if "allow as: " in row
     ]
-    assert printed == [f"{line.strip()!r}: {{{TRACKED!r}: Allow(...)}}"]
-    entry = ast.literal_eval("{" + printed[0].replace("Allow(...)", "None") + "}")
-    _allow(monkeypatch, {text: {k: sn.Allow("why") for k in ids} for text, ids in entry.items()})
+    counts = re.sub(r"Allow\(\.\.\.(?:, hits=(\d+))?\)", lambda m: m.group(1) or "1", "".join(rows))
+    table = ast.literal_eval("{" + counts + "}")
+    return rows, {
+        text: {k: sn.Allow("why", hits=n) for k, n in ids.items()} for text, ids in table.items()
+    }
+
+
+def test_verbose_prints_the_entry_for_a_reported_hit(
+    doc_tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``--verbose`` prints, per line text, the entry that allows every hit reported on it.
+
+    Pasted as printed, the entries leave nothing reported: one entry per text however many
+    identifiers it names, each counting its hits on every line with that text.
+    """
+    quoted = f'  A "quoted" \\ line with `{TRACKED}`  '
+    twice = f"`{TRACKED}`, `{TRACKED}` and `KuStatus`"
+    _write(doc_tree, "# Record", quoted, twice, "", twice)
+    rows, table = _printed_entries(capsys)
+    assert rows == [
+        f"{quoted.strip()!r}: {{{TRACKED!r}: Allow(...)}},",
+        f"{twice!r}: {{'KuStatus': Allow(..., hits=2), {TRACKED!r}: Allow(..., hits=4)}},",
+    ]
+    _allow(monkeypatch, table)
+    assert _reported(capsys) == (0, Counter())
+
+    # A further identical line: the printed entry counts the grant already there.
+    _write(doc_tree, "# Record", quoted, twice, "", twice, twice)
+    rows, table = _printed_entries(capsys)
+    assert rows == [
+        f"{twice!r}: {{'KuStatus': Allow(..., hits=3), {TRACKED!r}: Allow(..., hits=6)}},"
+    ]
+    _allow(monkeypatch, {**sn.ALLOWED_OCCURRENCES[DOC], **table})
     assert _reported(capsys) == (0, Counter())

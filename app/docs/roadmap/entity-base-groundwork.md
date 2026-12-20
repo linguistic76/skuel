@@ -277,7 +277,7 @@ audit test reads the key's shape; `docs/tools/HEALTH_CHECKS.md` showed it in an 
 stripped of indentation and trailing space, read as the scan reads it. `hits` counts the
 identifier over every line of the doc with that text, so two identical lines are two mentions and
 a third is reported. A long table row naming several identifiers is written once. `--verbose`
-prints, under each reported hit, the entry that would allow it.
+prints, for each line text with a reported hit, the entry that would allow every hit on it.
 
 **Identical lines.** 34 entries in 14 groups, over 7 docs, sat on lines whose stripped text is the
 same as another allowed line's and named the same identifier. Each group became one entry with
