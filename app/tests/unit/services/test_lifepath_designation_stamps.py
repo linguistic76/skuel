@@ -124,7 +124,9 @@ _NO_CAPTURE_STAMP = [
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("stored", _NO_CAPTURE_STAMP)
-async def test_a_row_with_no_capture_stamp_reads_none(stored: dict[str, Any]) -> None:
+async def test_a_row_with_no_capture_stamp_reads_none(
+    stored: dict[str, Any],  # boundary: driver record overrides
+) -> None:
     service = _service({**_row(_STAMP.isoformat()), **stored})
     read = await service.get_designation("user_probe")
     written = await service.designate_life_path("user_probe", "lp.probe.path")

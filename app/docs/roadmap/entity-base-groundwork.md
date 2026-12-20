@@ -1,7 +1,7 @@
 ---
 title: "Groundwork Before the Entity Base — Ledger"
 updated: 2026-12-20
-status: "active — ruled 2026-12-20; six rows; rows 1 and 2 measured, rows 2, 3 and 4 built; one fresh context per row, orchestrator mode"
+status: "active — ruled 2026-12-20; six rows; rows 1 and 2 measured, rows 2, 3, 4 and 5 built; one fresh context per row, orchestrator mode"
 registered: 2026-12-20
 ruled: 2026-12-20
 ---
@@ -59,7 +59,7 @@ Earlier rulings the rows rest on:
 | 2 | Measure: what each Claude-routed door answers when the provider refuses the call | A census of the doors, and what each answers and stores on a refused call. A fix in the same PR where a door a learner reaches records a failed call as a finished result. | **done** (#1876; [§ Row 2](#row-2-what-each-claude-routed-door-answers-when-the-provider-refuses)) |
 | 3 | The stale-names allowlist is anchored by the line's text | `ALLOWED_OCCURRENCES` stops keying on a line number. The scanner's verdict on `main` is unchanged. | **done** (#1877; [§ Row 3](#row-3-the-stale-names-allowlist-is-anchored-by-the-lines-text)) |
 | 4 | The mapper refuses a stored `entity_type` that names another kind | The read answers the mapper's own refusal, naming the field, where the model's construction raised a bare `ValueError`. | **done** (#1878; [§ Row 4](#row-4-the-mapper-refuses-a-stored-entity_type-that-names-another-kind)) |
-| 5 | A designation with no saved vision reads `None` | Two lines leave `LifePathDesignation.__post_init__`; a test holds a stampless row at `None`. | not started |
+| 5 | A designation with no saved vision reads `None` | Two lines leave `LifePathDesignation.__post_init__`; a test holds a stampless row at `None`. | **done** (#PRNUM; [§ Row 5](#row-5-a-designation-with-no-saved-vision-reads-none)) |
 | 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | waits on Mike's ruling (row 1 is measured) |
 
 The first row that opens a PR carries this ledger into `docs/roadmap/`. A measurement row's
@@ -367,6 +367,43 @@ emits no vision block without a statement, and no file under `ui/` or `adapters/
 the field. So no page or door answer changes. Re-measure all three.
 
 **What to build.** The two lines go; a test holds a stampless row at `None`.
+
+### Measured and built
+
+**Re-measured on `05470ef64`, 2026-12-20.** The dataclass is built in three places, all in
+`LifePathCoreService`: `get_designation` and `designate_life_path` from the stored row, and
+`save_vision` with the moment it writes. (`designate_and_calculate` builds the `query_types`
+answer of the same name, which carries no capture time.) Two readers use the stamp:
+`capture_vision`, whose stamp is the save's, and `get_full_status`'s vision block. The other
+readers of the designation read no capture time. One writer stores the stamp,
+`LifePathBackend.save_vision`, in the statement that stores the vision. The UTC migration
+rewrites a stored stamp's spelling and removes none. A vault `life_path` file writes a
+`:LifePath` node, not the User's vision. The live graph, read on 2026-12-20, held 3 users,
+none with a vision, a stamp or a designation.
+
+**What each door answers**, measured through the facade on both checkouts:
+
+| Stored row | Before | After |
+|---|---|---|
+| a path, no vision | the designation's stamp is the moment of the read; no door carries it: the status has no vision block, `get_vision` answers `None`, the designate doors carry no capture time | `None`; no door's answer changes |
+| a vision with no stamp (no writer stores one) | `GET /api/lifepath/status`'s `vision.captured_at` is the moment of the read | `null` |
+| a vision and its stamp | the stored stamp | the same |
+
+No page renders the stamp: the dashboard shows the vision's statement and themes, the alignment
+page reads the status's alignment and recommendations, and the vision pages read `get_vision`,
+which carries none. `POST /api/lifepath/vision` answers the moment the save wrote, before and
+after.
+
+**Tests.** `tests/unit/services/test_lifepath_designation_stamps.py`
+(`test_a_row_with_no_capture_stamp_reads_none`: both stampless shapes through both designation
+reads; red on old source). Two integration assertions that held on old source with no stamp
+stored now fail without one, measured by storing none in `save_vision`'s statement:
+`test_save_vision_round_trip` in `tests/integration/test_lifepath_designation_flow.py` and
+`test_get_full_status_after_vision_and_designation` in
+`tests/integration/test_lifepath_alignment_calculation.py`.
+
+**Docs.** The `get_vision` docstring and `docs/reference/PROTOCOL_REFERENCE.md` gave the fill as
+why the vision pages read no capture time. That reason is gone from both.
 
 ## Row 6: what a vault sync does with a file it could not store
 
