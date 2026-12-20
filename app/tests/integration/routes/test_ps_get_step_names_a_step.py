@@ -3,8 +3,8 @@
 ``PsCoreService.get_step`` reads through ``PsBackend.get_step_with_knowledge``, which
 matches the ``PathStep`` label. A uid naming a node of another kind (a Task, a Ku) is
 None to it, so each door it serves answers 404 for that uid, as it does for a uid that
-names nothing. The ``PathStep`` constructor refuses a node of another kind (G6), so the
-label is what keeps such a uid from reading as a database error (503).
+names nothing. The mapper's ``PathStep`` read refuses a node of another kind, so the label
+is what keeps such a uid from reading as a database error (503).
 
 The three readers: ``GET /api/path-steps/prerequisites``, ``POST /api/pathways/progress``
 (whose existence gate is ``PsMasteryService.require_held``, before it reads the step's

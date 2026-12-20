@@ -239,9 +239,9 @@ def read_enum_value[E: Enum](raw: str, enum_class: type[E], *, may_be_absent: bo
     """
     Read one string as a member of ``enum_class``: the rule every stored read uses.
 
-    The backend's mapper (``from_neo4j_node``) and the rich context's reader read an
-    enum-valued string through this function, so one stored value reads the same
-    wherever it is read. Accepted, in order:
+    The backend's mapper (``from_neo4j_node``) and the vector search, choosing a hit's
+    class from its stored ``entity_type``, read an enum-valued string through this
+    function, so one stored value reads the same wherever it is read. Accepted, in order:
 
     - the enum's own ``from_string`` parser, when it defines one (aliases such as
       ``EntityStatus``'s ``pending``);
