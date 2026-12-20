@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import ValidationError
 
 from adapters.inbound.auth import require_authenticated_user
-from adapters.inbound.boundary import boundary_handler
+from adapters.inbound.boundary import boundary_handler, json_response_carries
 from adapters.inbound.csrf import csrf_protected
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
 from adapters.inbound.form_helpers import read_json_body
@@ -54,6 +54,18 @@ def create_form_submissions_api_routes(
         except Exception as e:  # safety-net: JSON parsing boundary
             return Result.fail(Errors.validation(f"Invalid request body: {e}", field="body"))
 
+        # The answers are stored as JSON text and come back parsed, in a list of
+        # submissions: what that list could not send is refused here, not stored.
+        if not json_response_carries([{"form_data": req.form_data}]):
+            return Result.fail(
+                Errors.validation(
+                    "Form data cannot be sent back as JSON: it holds a number that is not "
+                    "finite (NaN or Infinity), text that is not Unicode, or values nested "
+                    "too deep",
+                    field="form_data",
+                )
+            )
+
         result: Result[FormSubmission] = await form_submission_service.submit_form(
             user_uid=user_uid,
             form_template_uid=req.form_template_uid,
@@ -73,7 +85,7 @@ def create_form_submissions_api_routes(
 
     @rt("/api/form-submissions", methods=["GET"])
     @boundary_handler()
-    async def list_my_submissions(request: Request) -> Result[list[dict[str, Any]]]:
+    async def list_my_submissions(request: Request) -> Result[list[FormSubmission]]:
         """List the authenticated user's form submissions."""
         user_uid = require_authenticated_user(request)
         limit = parse_int_param_strict(request.query_params.get("limit"), "limit", 1, default=50)

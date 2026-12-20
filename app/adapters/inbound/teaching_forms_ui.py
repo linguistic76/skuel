@@ -12,7 +12,6 @@ Three pages for viewing FormTemplate submissions:
 TEACHER role required for all endpoints.
 """
 
-import json
 from typing import TYPE_CHECKING, Any, Protocol
 from urllib.parse import urlencode
 
@@ -332,24 +331,16 @@ def create_teaching_forms_ui_routes(
             return render_teaching_sidebar_page(content, active="forms", request=request)
 
         submission_rows = []
-        for sub in submissions:
-            user_name = sub.get("user_name") or sub.get("user_uid") or "Unknown"
-            created_at = format_date(sub.get("created_at"))
-
-            # Parse form_data for preview
-            raw_form_data = sub.get("form_data")
-            if isinstance(raw_form_data, str):
-                try:
-                    raw_form_data = json.loads(raw_form_data)
-                except json.JSONDecodeError, TypeError:
-                    raw_form_data = None
-
-            preview = form_data_preview(raw_form_data)
-            sub_uid = sub.get("uid", "")
+        for row in submissions:
+            sub = row.submission
+            user_name = row.submitter_name or row.submitter_uid or "Unknown"
+            created_at = format_date(sub.created_at)
+            preview = form_data_preview(sub.form_data)
+            sub_uid = sub.uid
 
             submission_rows.append(
                 CardGenerator.from_dataclass(
-                    {"title": sub.get("title", "Untitled")},
+                    {"title": sub.title},
                     display_fields=[],
                     subtitle=Div(
                         Span(f"by {user_name}", cls="text-sm"),

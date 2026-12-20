@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from adapters.persistence.neo4j.universal_backend import UniversalNeo4jBackend
 from core.models.enums import GroupMemberRole, UserRole
@@ -13,6 +13,7 @@ from core.models.type_hints import Neo4jProperties, UserUID
 from core.ports.query_types import (
     BackfilledGroupRow,
     TeacherSubmissionAccessRow,
+    TemplateSubmissionRow,
     UnaudiencedSubmissionRow,
 )
 from core.utils.error_boundary import safe_backend_operation
@@ -180,8 +181,7 @@ class FormSubmissionBackend(UniversalNeo4jBackend["FormSubmission"]):
     Domain backend for FormSubmission entities.
 
     Provides:
-    - get_submissions_for_template — Query all submissions for a template
-    - get_submissions_for_template_for_teacher — the same list, Model B gated
+    - get_submissions_for_template — A template's submissions, Model B gated for a teacher
     - verify_teacher_submission_access — Model B gate for one submission
     - list_by_user                 — Get user's form submissions
     - find_admin_user_uid          — Find the first admin user UID
@@ -202,22 +202,28 @@ class FormSubmissionBackend(UniversalNeo4jBackend["FormSubmission"]):
             return Result.ok(None)
         return Result.ok(result.value[0]["uid"])
 
+    @safe_backend_operation("get_submissions_for_template")
     async def get_submissions_for_template(
         self, form_template_uid: str, teacher_uid: UserUID | None
-    ) -> Result[list[dict[str, Any]]]:
-        """Get submissions for a form template, including submitter info.
+    ) -> Result[list[TemplateSubmissionRow]]:
+        """Get submissions for a form template, each with who sent it.
 
-        Every row carries the submitter's identity and full node — including
-        ``form_data`` — so the caller's reach is decided here, not by the page
-        that renders it. ``teacher_uid=None`` returns all classrooms and is
-        reserved for ADMIN.
+        Every row carries the submitter's identity and the whole submission —
+        including ``form_data`` — so the caller's reach is decided here, not by
+        the page that renders it. ``teacher_uid=None`` returns all classrooms
+        and is reserved for ADMIN.
 
         A teacher UID returns only submissions whose own audience includes that
         teacher — not merely ones whose *author* they teach. A student may
         study in several classrooms, so a response shared with one teacher's
         group is not thereby readable by another's. Same predicate as the
         detail gate, so a row listed here is exactly a row that opens there.
+
+        The submitter is the user holding the ``OWNS`` edge, not the uid stored
+        on the submission: a submission no user owns has no submitter.
         """
+        from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
+
         params: Neo4jProperties = {
             "ft_uid": form_template_uid,
             "entity_type": EntityType.FORM_SUBMISSION.value,
@@ -241,22 +247,16 @@ class FormSubmissionBackend(UniversalNeo4jBackend["FormSubmission"]):
         )
         if result.is_error:
             return Result.fail(result)
-        return Result.ok(self._rows_with_submitter(result.value or []))
-
-    @staticmethod
-    def _rows_with_submitter(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Flatten ``fs`` nodes plus their submitter columns into row dicts.
-
-        Shared by the scoped and unscoped branches so the two cannot drift into
-        different shapes — the page renders whichever it is given.
-        """
-        rows: list[dict[str, Any]] = []
-        for record in records:
-            row = dict(record["fs"])
-            row["user_uid"] = record.get("user_uid")
-            row["user_name"] = record.get("user_name")
-            rows.append(row)
-        return rows
+        return Result.ok(
+            [
+                TemplateSubmissionRow(
+                    submission=from_neo4j_node(dict(record["fs"]), self.entity_class),
+                    submitter_uid=record.get("user_uid"),
+                    submitter_name=record.get("user_name"),
+                )
+                for record in (result.value or [])
+            ]
+        )
 
     async def find_submissions_without_audience(
         self, after_uid: str, limit: int
@@ -461,7 +461,7 @@ class FormSubmissionBackend(UniversalNeo4jBackend["FormSubmission"]):
         """Verify one submission's audience includes the requesting teacher.
 
         The entity-level half of the Model B gate, and the detail page's twin
-        of ``get_submissions_for_template_for_teacher`` — the two must admit
+        of ``get_submissions_for_template`` — the two must admit
         exactly the same set or the list becomes an index of what the detail
         page refuses.
 
@@ -538,10 +538,17 @@ class FormSubmissionBackend(UniversalNeo4jBackend["FormSubmission"]):
             )
         return Result.ok(from_neo4j_node(dict(records[0]["fs"]), self.entity_class))
 
-    async def list_by_user(  # type: ignore[override]  # raw-props variant: callers expect node dicts, not models
+    @safe_backend_operation("list_by_user")
+    async def list_by_user(
         self, user_uid: UserUID, limit: int = 50
-    ) -> Result[list[dict[str, Any]]]:
-        """Get a user's form submissions (raw node properties, not domain models)."""
+    ) -> Result[list[FormSubmission]]:
+        """A user's form submissions, newest first.
+
+        Matched on the uid stored on the submission, so a submission whose
+        ``OWNS`` edge is gone is still its sender's.
+        """
+        from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
+
         result = await self.execute_query(
             """
             MATCH (fs:Entity {entity_type: 'form_submission', user_uid: $user_uid})
@@ -553,4 +560,9 @@ class FormSubmissionBackend(UniversalNeo4jBackend["FormSubmission"]):
         )
         if result.is_error:
             return Result.fail(result)
-        return Result.ok([dict(record["fs"]) for record in (result.value or [])])
+        return Result.ok(
+            [
+                from_neo4j_node(dict(record["fs"]), self.entity_class)
+                for record in (result.value or [])
+            ]
+        )

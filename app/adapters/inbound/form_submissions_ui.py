@@ -18,7 +18,7 @@ from fasthtml.common import FT, A, Div, FtResponse, P, Span
 
 from adapters.inbound.auth import require_authenticated_user
 from adapters.inbound.fasthtml_types import Request, RouteDecorator
-from adapters.inbound.route_factories import refuse
+from adapters.inbound.route_factories import refuse, refuse_unavailable
 from core.utils.logging import get_logger
 from ui.components import Button, ButtonT
 from ui.layouts.base_page import BasePage, HtmlDocument
@@ -55,12 +55,23 @@ def create_form_submissions_ui_routes(
         )
 
     @rt("/my-forms/content")
-    async def my_forms_content(request: Request) -> FT:
-        """Fragment: fetches and renders the submission list."""
+    async def my_forms_content(request: Request) -> FT | FtResponse:
+        """Fragment: fetches and renders the submission list.
+
+        A failed read is shown as one, at its own status: "no submissions yet" is
+        said only of a read that answered none.
+        """
         user_uid = require_authenticated_user(request)
 
         result = await form_submission_service.get_my_submissions(user_uid)
-        submissions = result.value if result.is_ok else []
+        if result.is_error:
+            return refuse_unavailable(
+                render_slot_error(
+                    "my-forms-content", "Could not load your submissions. Please try again."
+                ),
+                result.expect_error(),
+            )
+        submissions = result.value
 
         if not submissions:
             inner = Div(
@@ -70,16 +81,13 @@ def create_form_submissions_ui_routes(
         else:
             rows = []
             for sub in submissions:
-                title = sub.get("title", "Untitled")
-                uid = sub.get("uid", "")
-                created = sub.get("created_at", "")
-                template_uid = sub.get("form_template_uid", "")
+                template_uid = sub.form_template_uid
 
                 rows.append(
                     A(
                         Div(
                             Div(
-                                Span(title, cls="font-medium"),
+                                Span(sub.title, cls="font-medium"),
                                 Span(
                                     f"Template: {template_uid}" if template_uid else "",
                                     cls="text-xs text-muted-foreground ml-2",
@@ -87,12 +95,12 @@ def create_form_submissions_ui_routes(
                                 cls="flex items-center",
                             ),
                             Span(
-                                format_date(created, "%Y-%m-%d"),
+                                format_date(sub.created_at, "%Y-%m-%d"),
                                 cls="text-xs text-muted-foreground",
                             ),
                             cls="flex justify-between items-center py-3 px-4 hover:bg-muted rounded-lg",
                         ),
-                        href=f"/my-forms/detail?uid={uid}",
+                        href=f"/my-forms/detail?uid={sub.uid}",
                     )
                 )
             inner = Div(*rows, cls="space-y-1")

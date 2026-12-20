@@ -1,7 +1,7 @@
 ---
 title: "DTO Tier Retirement — Plan & Ledger"
-updated: 2026-12-18
-status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models), 4 (the rich context holds models) and 5 (builders build models) done, and the scalar-kind check after stage 4; stage 6 split in two, 6a (production stops naming the tier) in #1843 and 6b (delete the tier) in #1845; stage 7 (the non-entity DTOs) in #1847; stage 8 split in four, 8a (the census and the simple row reads) in #1848, 8b (the other reads but the post-write read, the search hub and the forms) in #1849, 8c (the vault door's post-write read) in #1850, and 8d (the search hub and the forms reads) open; one fresh context per stage"
+updated: 2026-12-20
+status: "active — ruled 2026-12-15; stages 0 (ADR-092 and this ledger), 1 (the no-op deletions), 2 (the shared reads return models), 3 (the domain reads return models), 4 (the rich context holds models) and 5 (builders build models) done, and the scalar-kind check after stage 4; stage 6 split in two, 6a (production stops naming the tier) in #1843 and 6b (delete the tier) in #1845; stage 7 (the non-entity DTOs) in #1847; stage 8 split in five, 8a (the census and the simple row reads) in #1848, 8b (the other reads but the post-write read, the search hub and the forms) in #1849, 8c (the vault door's post-write read) in #1850, 8d (the forms reads) in #1873, and 8e (the search hub) open; one fresh context per stage"
 registered: 2026-12-15
 ruled: 2026-12-15
 ---
@@ -9,7 +9,7 @@ ruled: 2026-12-15
 # DTO Tier Retirement — Plan & Ledger
 
 **Status:** ACTIVE — ruled by Mike 2026-12-15. Ten stages, one pull request each except stage 6,
-which is two (6a and 6b), and stage 8, which is four (8a, 8b, 8c and 8d), each in a **fresh context**. The **Status** column of [§ The stages](#the-stages) is the progress ledger.
+which is two (6a and 6b), and stage 8, which is five (8a, 8b, 8c, 8d and 8e), each in a **fresh context**. The **Status** column of [§ The stages](#the-stages) is the progress ledger.
 **Decision record:** [ADR-092 — One Model, One Reader](../decisions/ADR-092-one-model-one-reader.md),
 which supersedes ADR-035.
 **Measured on:** `main` at `83c5ed722`, 2026-12-15. Every number here was measured once. Re-measure
@@ -66,7 +66,8 @@ it in.
 | 8a | **The census and the simple row reads.** Stage 8's census of every backend read that hands `core/` a node's property map ([§ Stage 8's census](#stage-8s-census)). The reads that are simple projections move: `search_by_alias`, `query_foundational_knowledge` and the staged `search_entry_content` build the model in the adapter; `query_relationships_by_type`, `discover_semantic_bridges`, the staged `infer_transitive_relationships`, `list_for_pathstep` and the two designation reads answer a typed row; `find_cross_domain_connections` loses the property map no reader read | 10 backend methods; `LifePathCoreService._parse_datetime_field` | yes, same kind (D8): the foundational read ranks PathSteps only, where a Ku could take a place in its limit; a bridge or an inference whose links hold no confidence is read where the service raised `TypeError`; a designation stamp that is not a moment fails the read. Nothing a page shows changes for a value the writers store | 21 source files, 6 test files; about 900 lines in, 270 out | #1848 |
 | 8b | **The other remaining reads.** What [§ Stage 8's census](#stage-8s-census) leaves, but the post-write read, the search hub and the forms reads: the four insight reads and the two ingestion history reads build their models in the adapter; the staged `find_prerequisite_chain`, which both censuses missed, answers each end as its model; `traverse(include_properties=True)` and the two reads with no caller are deleted ([§ Stage 8b's census](#stage-8bs-census)) | 7 backend reads moved, 3 deleted | yes, same kind (D8): an ingestion history stamp is a `datetime`. Nothing a door stores or a page shows changes | 18 source files, 6 docs, 9 test files; about 670 lines in, 460 out | #1849 |
 | 8c | **The vault door's post-write read.** `read_entity_fields` handed `core/` a property map per uid, which the lenient readers in `status_transitions.py` read. `read_post_write_rows` answers a typed row per entity, of only the fields its completion or reopen event reads, each read by the mapper's rule for that field. Built from a written table of every case `main`'s read answers, measured through the door ([§ Stage 8c's census](#stage-8cs-census)) | 1 read; 5 lenient readers and 2 field maps | yes, by ruling: a node holding a value the read refuses in a field its event reads, or no `user_uid`, loses that one event (logged at ERROR) where `main` published it from a guess; the batch's other events are published. Only another writer stores such a value. A goal status spelled as only the mapper reads it reopens. Nothing the door stores changes, and no event changes for a value the door stores (measured: the 34 answers that differ are each a shape only another writer stores) | 6 source files, 5 test files, 3 docs | #1850 |
-| 8d | **The search hub and the forms reads.** `query_vector_index`, `query_fulltext_index` and `faceted_search_raw`, which reach `SearchResultItem` / `SearchResponse`; the forms `get_submissions_for_template` and `list_by_user` | 5 reads | yes; the forms reads change an API's JSON | not measured | open |
+| 8d | **The forms reads.** `FormSubmissionBackend.list_by_user` answers `FormSubmission` models and `get_submissions_for_template` a typed row (the model, and the user who owns it); the teacher's page stops parsing `form_data` by hand. First written as one stage with the search hub and split from it, as its kickoff allowed: the forms reads are ruled and small, the hub reaches about 58 test files. Built from a measured table of every case `main`'s reads answer ([§ Stage 8d's census](#stage-8ds-census)) | 2 reads; 3 doors | yes, by ruling: `GET /api/form-submissions` answers the model's fields (`form_data` an object, no vector, no undeclared property). By D8, and ruled 2026-12-20: a submission holding a value its model refuses fails its list where `main` listed it, and one with no `created_at` or a bare day in it is dated as the model reads it (no door stores either; the live graph holds none). Two more, made by this stage and fixed in it: the learner's forms page shows a failed read as one, and the submit door refuses an answer a JSON response cannot carry (`NaN`, a lone surrogate, nesting past the serializer's depth). No page changes for a submission a door stores | 8 source files, 5 test files, 2 docs | #1873 |
+| 8e | **The search hub.** `query_vector_index`, `query_fulltext_index` and `faceted_search_raw`, which reach `SearchResultItem` / `SearchResponse`; not split from each other, since they meet in one type. A second reader's case list for the three reads is written; nothing of it is measured yet | 3 reads | not ruled: whether one refused node costs its kind's search or only its own row is Mike's to say, with the measured rows | not measured | open |
 | 9 | **The record.** Delete `three_tier_type_system.md` after rehoming what is still true; rewrite the Type System section of `CLAUDE.md`; sweep the 53 citing files and the `pydantic` and `python` skills | the doc | none | docs, comments | open |
 
 ### Why stage 1 comes first
@@ -323,6 +324,31 @@ Ruled 2026-12-18, after stage 8c merged:
   builder answers that entity beside the events it built; the door names it at ERROR and
   publishes the rest; the stamp clear, the reopens and the sync's remaining post-write passes
   run ([§ Stage 8c's census](#stage-8cs-census), row A12).
+
+Ruled 2026-12-18, for the forms reads (stage 8d):
+
+- **`GET /api/form-submissions` answers `FormSubmission` models.** Asked in 8b's session: moving
+  the two forms reads to models changes that route's JSON (`form_data` an object where it was the
+  stored JSON text, the model's fields, no embedding), and the teacher's submissions list would
+  read a typed row (the model plus the submitter's uid and name) and stop parsing `form_data` by
+  hand. Mike: "yes let's go with your recommendation." Built in 8d
+  ([§ Stage 8d's census](#stage-8ds-census)). The question said no page's output changes. That
+  holds for every submission a door stores; the census names the stored shapes for which it does
+  not.
+
+Ruled 2026-12-20, for those shapes (stage 8d), both asked with the measured rows:
+
+- **One form submission its model refuses fails its list.** Asked: fail the list and say so,
+  as every list read has since stage 2 (ADR-092 D8.1), or leave that one submission out, log
+  it at ERROR and list the rest (8c's answer for events)? Recommended: fail. No door stores
+  such a value, the live graph's census is clean, and `main` lists a row it cannot open.
+- **A form submission with no `created_at`, or a bare day in it, is dated as the model reads
+  it**: the moment of the read, and midnight UTC shown in the viewer's zone. Asked: accept this
+  where `main`'s lists showed no date and the day as written? Recommended: accept. No door
+  stores either, the live graph holds neither, and the detail pages already read them so.
+
+  Mike, to both: "yes, go with your recommendations on both"
+  ([§ Stage 8d's census](#stage-8ds-census), rows C1–C4).
 
 ### Ruling 6: the non-entity DTOs
 
@@ -664,6 +690,11 @@ lacks):
   - `docs/roadmap/utc-instants-arc.md` names `status_transitions._as_datetime` four times and
     `_as_date` once, each in its record of what the arc found or a PR did; its PR 5 record points
     at the reader's name now, `_on_stored_clock`, for the arc's PR 8.
+- **Added by stage 8d.**
+  - The names for `stale_names` DELETED: `_rows_with_submitter`, and
+    `get_submissions_for_template_for_teacher` (a method two docstrings and
+    `OWNERSHIP_VERIFICATION.md` named that no class had; all three now name
+    `get_submissions_for_template`).
 
 ### Stage 1's census
 
@@ -1335,8 +1366,8 @@ Measured on `main` at `b03b6825f`.
   It missed one that is: `_TraversalMixin.traverse(include_properties=True)`, whose
   `TraversalNodeRow.properties` is `properties(node)` for any node; its facade method,
   `RelationshipOperationsMixin.traverse`, has no production caller and no PLANNED entry.
-- **Left for 8b** (8b's census corrects this list, and leaves the post-write read for 8c and the
-  search hub and the forms reads for 8d: [§ Stage 8b's census](#stage-8bs-census)).
+- **Left for 8b** (8b's census corrects this list, and leaves the post-write read for 8c, the
+  forms reads for 8d and the search hub for 8e: [§ Stage 8b's census](#stage-8bs-census)).
   - `VectorSearchBackend.query_vector_index` and `query_fulltext_index`: nodes of several types,
     handed with a score through the vector search service's internal readers.
   - `faceted_search_raw`: the search hub's rows, which carry `_domain`, `_graph_context` and
@@ -1442,13 +1473,14 @@ Measured on `main` at `10081e07e`.
     can also share a uid in one batch. The file and the read-back can disagree.
   - Codex's round-2 suggestion: a typed row built in the adapter that keeps whether a status is
     stored and whether a stamp is a bare day.
-- **Left for 8d.** The search hub: `VectorSearchBackend.query_vector_index` and
+- **Left for 8d and 8e.** The forms reads moved in 8d ([§ Stage 8d's census](#stage-8ds-census));
+  the search hub is 8e. The search hub: `VectorSearchBackend.query_vector_index` and
   `query_fulltext_index` (nodes of several types, handed with a score through the vector search
   service's internal readers to eight consumers) and `faceted_search_raw` (rows carrying `_domain`,
   `_graph_context` and `_row_facts` to `SearchRouter`), which all reach `SearchResultItem` /
   `SearchResponse`. `SearchResultItem.entity` is typed `Any` and read with `getattr(…, "tags")`,
   which answers nothing for a dict: measure it there. And the two forms reads, whose move changes
-  `GET /api/form-submissions`'s JSON, which waits on Mike's answer.
+  `GET /api/form-submissions`'s JSON (ruled 2026-12-18, § Rulings).
 
 ### Stage 8c's census
 
@@ -1647,6 +1679,146 @@ clock; "day start" is the day's first instant in the owner's zone (March 4 → `
   naive `created_at` is canonicalized in the owner's zone at the door, and a compact day is UTC
   midnight where a hyphenated one is the zone's day start. What the door stores is not this
   stage's.
+
+### Stage 8d's census
+
+Measured on `main` at `17bed0caf` and on this stage's code, through the three doors that read
+the two lists, against the integration graph: `GET /api/form-submissions` (the learner's JSON),
+`/my-forms/content` (the learner's page) and `/teaching/forms/detail` (the teacher's page, read
+by an admin), for a viewer in America/Vancouver.
+
+- **Method: the table before the code**, as in 8c. Two case lists were derived independently,
+  one from the code, the other by a second reader given only the file paths. A case in either is
+  a row. A probe made each submission through `FormSubmissionService.submit_form`, set a shape
+  no door writes on it with a Cypher `SET`, and recorded what the three doors answered, on
+  `main` and on this stage's code: 75 records. The second reader then read the measured table
+  against the diff, twice, and named shapes it had no row for; a second probe measured those
+  and, for the rows that rest on them, the by-uid doors too (`GET /api/form-submissions/get`,
+  `/my-forms/detail/content`): 26 records, 21 of them new. 96 cases in all; 90 drew a page (the
+  five `limit` cases and the `NaN` post read only the JSON). The submissions were made by
+  calling the service, and one case by an HTTP post; the PathStep-embedded form's door calls the
+  same service and was read, not run. A third probe posted ten answers through the submit door
+  (C5) on `main` and on the stage's first pushed head. The probes are not kept; their cases are
+  the rows below.
+- **What moved.** Both reads build `FormSubmission` in the backend, under
+  `safe_backend_operation`. `list_by_user` answers the models (its `# type: ignore[override]`
+  went: it now answers what the base declares). `get_submissions_for_template` answers
+  `TemplateSubmissionRow`, the model beside the uid and display name of the user who owns it.
+  Neither statement changed: the match, the teacher's audience predicate, the order and the
+  limit are `main`'s. `_rows_with_submitter` is deleted.
+- **The table.** *same* = every door answers as on `main`; **changed** = named.
+
+  | # | Stored shape | Pages | The JSON list |
+  |---|---|---|---|
+  | A1 | a submission the door stores, with answers | *same*: title, `Template: <uid>` and `2026-03-04` on the learner's page; `by <name> · 04 Mar 2026` and `answer: hello` on the teacher's | **changed, ruled**: the model's 22 fields where `main` sent the 17 stored properties (`content`, `description`, `parent_entity_uid` and `priority` as null, `metadata` as `{}`); `form_data` an object where it was JSON text; an aware stamp spelled `…Z` where it was `…+00:00` (the door's own naive stamps are spelled as before). The item equals what `GET /api/form-submissions/get` answers for it |
+  | A2 | empty answers (stored with no `form_data` property), or the property removed | *same*: `No data` | **changed, ruled**: `form_data: null` where the key was absent |
+  | A3 | `form_data` = `'{}'` or `''` | *same*: `No data` | **changed, ruled**: `{}` |
+  | A4 | five answers; nested answers; answers that are null | *same*: three fields and `(+N more)`, a null not shown and still counted, a nested value printed as Python prints it | **changed, ruled**: an object |
+  | A5 | `title` = `''` | *same* (an empty title) | *same* value |
+  | A6 | `status`, `updated_at` or `form_template_uid` absent | *same* (no page shows them) | **changed**: the model's default where the key was absent: `completed`, null, and for `updated_at` the moment of the read, which differs on each request (the same default as C3) |
+  | A7 | `status` = `'COMPLETED'` | *same* | **changed**: `completed`, the member's value |
+  | A8 | `metadata` = `'{"k": 1}'` | *same* | **changed, ruled**: an object |
+  | A9 | a property no field holds | *same* | **changed, ruled**: not sent |
+  | A10 | `embedding`, `embedding_model` and a native `embedding_updated_at` | *same* | **changed**: 200 without them, where `main` answered 500 (it could not send the native stamp) |
+  | A11 | `created_at` an ISO string with `Z`, with `-08:00`, or naive | *same* | `created_at`: *same* text |
+  | A12 | `created_at` a native `DateTime` or `LocalDateTime` | *same* | **changed**: 200 with ISO text, where `main` answered 500 |
+  | A13 | the `OWNS` edge gone; its user without a display name; an edge from another user than the stored `user_uid`; two owners | *same*: `by Unknown`; `by <uid>`; the edge's user; two cards and `2 submissions`. The learner's list goes by the stored uid | — |
+  | A14 | the `:FormSubmission` label removed | *same* | as A1 |
+  | A15 | two submissions; `limit` = 1, 0, a word, blank, 1000 | *same*: newest first | *same*: newest first; one row, 400, 400, both, both |
+  | A16 | none; signed out; a member on the teacher's page | *same* | *same*: `[]`; 401; 403 |
+  | B1 | `created_at` the statement's `datetime()` cannot read: `'garbage'`, `''`, a number, a native `Date` | teacher *same* (`Failed to load submissions`); learner **changed, decided below**: an error banner at 503 where `main` said `You haven't submitted any forms yet.` | *same*: 503 |
+  | B2 | such a stamp on another template's submission, or another learner's | *same*: the teacher's list of a template that does not hold it fails too (two templates, read by an admin); the learner's own list does not | *same* |
+  | C1 | a value the model refuses, on one submission among any number: `form_data` that is not a JSON object (`'{bad'`, `'[]'`, `'0'`, `'""'`, `'null'`, `'[1, 2]'`, `'5'`, `'true'`, a native number or list); `title` absent or a number; `priority` 7; `status` or `visibility` no member; `tags` a string; `metadata` not JSON; a number in `summary` or `processed_content`; text in `word_count`; `updated_at` no stamp; `created_at` text only Cypher reads (`…[America/Vancouver]`, `2026-03`, `2026-063`, `2026`); `uid` absent or a number; a number in `content`, `description`, `created_by`, `parent_entity_uid`, `template_schema_hash`, `form_template_uid` or `embedding_model`; `domain` no member; `status` or `priority` = `''`; `word_count` a float or a boolean; `tags` of numbers; `metadata` = `'[]'`; `embedding` text; `embedding_updated_at` no stamp | **changed, D8**: the list fails. The teacher's page shows `Failed to load submissions`, the learner's an error banner at 500. `main` listed the submission (as `Untitled`, as `7`, `No data`, the stamp's raw text), or answered 500 from the teacher's page for a `form_data` that parsed to a truthy non-object | **changed, D8**: 500 system, where `main` sent the stored properties |
+  | C2 | `user_uid` absent or a number | teacher **changed, D8**: the list fails; `main` listed it under its owner's name. The learner's list never matched it | *same* |
+  | C3 | `created_at` absent | **changed, ruled**: the day of the read, where `main` showed no date | **changed**: the moment of the read, where the key was absent |
+  | C4 | `created_at` a bare day, `'2026-03-04'` | **changed, ruled**: `2026-03-03` / `03 Mar 2026` (read as midnight UTC, shown in the viewer's zone), where `main` showed the 4th | **changed**: `2026-03-04T00:00:00` |
+  | C5 | answers a JSON response cannot carry, which the stored JSON text holds: `{"a": NaN}` (set by Cypher, and posted); a lone surrogate inside a list; arrays nested 252 deep or more (both posted through the door) | *same*: `a: nan`; the posted ones answer 200 | **changed**: 500, where `main` sent the stored text. `GET /api/form-submissions/get` answers 500 for the `NaN` one on `main` too. The door stored each on `main` (201); it refuses each now (decided below) |
+
+  Of the 90 cases that drew a page, 36 draw what `main` draws. The 54 that differ are the 48 of
+  C1 and C2, C3, C4, and the four of B1 on the learner's page. A submission the service made and
+  nothing else touched (its own naive stamps) is among the 36.
+- **Decided, and why.**
+  - **A refused submission fails its list (C1, C2).** This is ADR-092 D8.1, as for every list
+    read since stage 2, and not 8c's ruling (one refused value costs its own event): a list that
+    drops a row shows a wrong list and says nothing. Asked of Mike all the same, since it
+    changes what `main` answers, and ruled so (§ Rulings, 2026-12-20). The submit service stores no such value (it writes through the
+    mapper, which stores nothing a read would refuse), and `./dev stored-value-census` on the live graph, run for this stage,
+    found every node readable; the live graph holds one form submission. On `main` the same node
+    already fails when it is opened (measured for 19 of the shapes: the by-uid route answers
+    500 and `/my-forms/detail/content` an error banner; a submission with no `uid`, or a number
+    for one, answers 404 there), so `main` lists a row it cannot open. Two integration files seeded
+    submissions with no `title` or `user_uid`; their seeds hold both now.
+  - **The learner's page shows a failed read as one (B1, C1).** On `main` it read any failure as
+    an empty list. D8.1 puts a stored value on that path, so the stage made it worse and fixes it
+    (the to-do file's decision order, question 1): `refuse_unavailable`, the banner in the
+    fragment's slot at the error's own status, as the same file's detail fragment does. The
+    teacher's page already showed a failed read as a banner ("Failed to load submissions"), at
+    status 200; that is as on `main`.
+  - **The submit door refuses an answer a response cannot carry (C5).** The answers are stored
+    as JSON text, and Python's JSON text holds what a JSON response cannot send: a bare `NaN`
+    or `Infinity`, a lone surrogate (escaped in the text, not encodable as UTF-8), and arrays
+    nested past the depth the response's serializer goes to. `main`'s door stored each
+    (measured: 201) and its list sent the stored text back (200); a list of models answers 500
+    for that learner, a regression made here (the first is the second reader's find, the other
+    two Codex's, each measured on `main` and on the stage's first pushed head). The JSON door now
+    refuses them as a validation error: `json_response_carries`, beside `jsonable_content` in
+    the JSON boundary, builds the response as `result_to_response` does and answers whether it
+    could; the submit handler asks it of the answers placed where a list of submissions holds
+    them, so the depth it stores up to is the depth the list sends (251 arrays, measured on
+    both sides of it). The check is the boundary's and not the template's `validate_response`:
+    what a response can carry is a fact about the JSON door, and the PathStep-embedded form
+    sends text only. A large finite number, the words
+    typed as an answer, and nesting the serializer reaches are stored as before. Two posts
+    that answered 500 on `main` answer 400 now: a lone surrogate as the whole answer, and
+    arrays 2000 deep. One already stored still answers 500 from the list, as the `NaN` one
+    does from the by-uid route on `main` (measured); the live graph holds none.
+- **Kept as on `main`, though it looks wrong** (each a find in the to-do file): one unreadable
+  `created_at` on any form submission fails another template's list (B2, measured for two
+  templates; that the statement evaluates the order before it narrows to the template is the
+  reading, not a measurement); the submitter is the `OWNS` edge's user and the stored
+  `user_uid` is not consulted (A13); two owners draw two cards; `limit` has no cap; the learner's
+  page stops at 50 and does not say so.
+- **The four questions** (VALUES.md) for what was added. `TemplateSubmissionRow` is ruling 3's
+  own shape (a typed row holding the model), and replaces a dict the page read by key; no layer.
+  `json_response_carries` is the library's own call (Starlette's `JSONResponse` over
+  `jsonable_content`) asked before a write instead of after a read; what the library does not
+  do is say so before the value is stored. The door-test file is the stage's rows as tests; no
+  census, lint rule or layer was added.
+- **Tests.** `tests/integration/routes/test_forms_lists_answer_models.py`, sixteen cases through
+  the three doors over submissions the service made or the door stored. Run on `main`, eleven
+  are red: the ruled JSON (A1, A2, A9, A10), a refused value in three shapes and a submission
+  storing no sender (C1, C2), the learner's page on a failed read (B1), and the two for answers
+  a response cannot carry (C5). The five green on `main` pin an unchanged answer (order and
+  limit, what each page shows, the preview, the sender, the empty lists). 38 mutations were
+  each run against the test named for it and each turned it red: either list ordered oldest
+  first, by `updated_at` or by title; the limit ignored; the sender read from the stored uid,
+  or its name dropped; the preview dropped; either page's date in the other's format or taken
+  from `updated_at`; the template uid dropped; either page's link pointed at another uid;
+  either empty state reworded; the learner's failure hidden, its refusal header dropped, its
+  status fixed at 500; a refused row skipped; and the door's check switched off, asked of the
+  answers at another depth than the list holds them, refusing the word `NaN` or a long answer,
+  always answering yes, converting without encoding, encoding without converting, or letting
+  a recursion error out.
+  `tests/unit/adapters/test_json_response_carries.py` holds the check itself: `NaN` and
+  either infinity at any depth, a lone surrogate and nesting past the serializer not carried;
+  a large number, the words typed as an answer and other Unicode carried; and at every depth
+  near the limit, the check's answer is the response's.
+  Not pinned by a test: B2, the two-owner card, and the C1 shapes other than the three.
+
+#### Stage 8d's questions, answered
+
+- **C1 and C2, fail the list or drop the row: answered** (§ Rulings, 2026-12-20): the list
+  fails, and says so, as D8.1 has it and as built. The other answer was 8c's: the one
+  submission left out and named at ERROR, the rest listed.
+- **C3 and C4, a `created_at` that is absent or a bare day: answered** (§ Rulings, 2026-12-20):
+  the model's reading is accepted, as built. The model reads an
+  absent `created_at` as its default, now (stage 4 recorded the same default as a visible change
+  ruled acceptable for the rich context), and a bare day as midnight UTC, where `main`'s pages
+  showed no date and the day as written. 8c's ruling kept `main`'s answer for a day string in a
+  moment field. No door stores either shape and the live graph holds neither. On `main` the
+  learner's detail page already reads the node through the model (measured: it shows the moment
+  of the read for the first and `2026-03-03 16:00:00` for the second), so list and detail
+  disagree on `main` and agree here. The JSON's `updated_at` takes the same default (A6).
 
 ## How to re-run the probes
 

@@ -54,6 +54,7 @@ if TYPE_CHECKING:
     from core.models.choice.choice import Choice
     from core.models.enums import ContextHealthScore
     from core.models.event.event import Event
+    from core.models.forms.form_submission import FormSubmission
     from core.models.goal.goal import Goal
     from core.models.habit.habit import Habit
     from core.models.ku.ku import Ku
@@ -4794,6 +4795,19 @@ class BackfilledGroupRow(TypedDict):
     group_uid: str
 
 
+@dataclass(frozen=True, slots=True)
+class TemplateSubmissionRow:
+    """One submission to a form template, and who sent it.
+
+    The submitter is the user who owns the submission. Both names are ``None`` for a
+    submission no user owns, and ``submitter_name`` for a user with no display name.
+    """
+
+    submission: FormSubmission
+    submitter_uid: str | None
+    submitter_name: str | None
+
+
 # ============================================================================
 # Activity Page Links (ADR-090 §2)
 # ============================================================================
@@ -5043,6 +5057,7 @@ __all__ = [
     "TeacherSubmissionAccessRow",
     "UnaudiencedSubmissionRow",
     "BackfilledGroupRow",
+    "TemplateSubmissionRow",
     # Activity Page Links
     "EntityConnection",
 ]
