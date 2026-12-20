@@ -628,8 +628,11 @@ between it and the frozen model ([ADR-092](../decisions/ADR-092-one-model-one-re
 
 - **A create builds the frozen model from the validated request.** For the six Activity domains
   the route hands the request to the service's create door (`create_task(request, user_uid)`,
-  named by the domain's `request_create_method`), which builds the model and writes the
-  request's link lists: edges, which no field of the model carries.
+  named by the domain's `request_create_method`), which builds the model and writes the links
+  only the request carries (a task's two knowledge lists, its principles and its prerequisites).
+  A link the model carries in a field it never stores (`FieldStorage.CREATE_INPUT` or
+  `EDGE_CARRIER`, such as a task's `contributes_to_goal_uids`) is written by the create path
+  every door shares.
 - **An update turns the request into its typed intent at the route** (ADR-066), and the service
   takes the intent.
 

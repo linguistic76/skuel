@@ -634,7 +634,7 @@ DELETED: dict[str, str] = {
     "get_batch_cross_domain_context": "deleted — the cross-domain reads answer models and typed rows (ADR-092 D3)",
     "HierarchyContextRaw": "deleted — the hierarchy read answers typed rows (ADR-092 D3)",
     "get_hierarchy_raw": "deleted — the hierarchy read answers typed rows (ADR-092 D3)",
-    "_insight_from_node": "deleted — the insight backend builds PersistedInsight with the mapper (ADR-092 D3)",
+    "_insight_from_node": "deleted — the insight backend's _insight builds each PersistedInsight with its from_dict, below the boundary (ADR-092 D3)",
     "include_properties": "deleted — traverse answers typed rows, with no property-map option (ADR-092 D3)",
     "read_entity_fields": "deleted — the vault door's post-write read answers typed rows (read_post_write_rows)",
     "EVENT_SOURCE_FIELDS": "deleted — the post-write row declares the fields an event reads (read_post_write_rows)",
