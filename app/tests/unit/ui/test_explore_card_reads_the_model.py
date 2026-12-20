@@ -1,11 +1,11 @@
-"""The library card shows a step as its model reads it (DTO retirement stage 8e, Q2).
+"""The library card shows a step as its model reads it.
 
 Each step is read from stored properties by the mapper, as the search hub's faceted read
-reads it, and rendered by ``render_explore_card``. Ruled 2026-12-20: an upper-case
-``complexity`` or ``learning_level`` is shown as its member's value, and a step with no
-``estimated_time_minutes`` shows the model's default, ``15 min``. The rest pins what the
-card takes from the model: the title (the uid when it is empty), the first three tags,
-the description cut at 120 characters, and no metadata on a Ku.
+reads it, and rendered by ``render_explore_card``. An upper-case ``complexity`` or
+``learning_level`` is shown as its member's value, and a step with no
+``estimated_time_minutes`` shows the model's default, ``15 min``. The card takes its title
+from the model (the uid when the title is empty), the first three tags, and the
+description cut at 120 characters, never the content; a Ku shows no metadata.
 """
 
 from __future__ import annotations

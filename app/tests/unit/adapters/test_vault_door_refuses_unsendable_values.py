@@ -1,7 +1,8 @@
 """The vault door refuses a file holding, as JSON text, a value no JSON answer sends.
 
-``prepare_batch_items`` stores a dict, or a list holding one, as JSON text, which holds
-``NaN`` and the infinities, a lone surrogate and nesting no answer's serializer reaches.
+``prepare_batch_items`` stores a dict, or a list holding one, as JSON text, and a value
+authored as JSON text is read the same way; such text holds ``NaN`` and the infinities, a
+lone surrogate and nesting no answer's serializer reaches.
 Each such file is refused (``UnsendableValueError``) with the field and the serializer's
 words, and the files beside it are prepared. The depth is measured as the model holds
 the value: a model keeps its ``metadata`` in a read-only view, which the serializer
@@ -33,7 +34,7 @@ DEEPEST_SENT = 249
 
 
 def _nested(depth: int) -> dict[str, Any]:  # boundary: a JSON object
-    value: dict[str, Any] = {"leaf": 1}
+    value: dict[str, Any] = {"leaf": 1}  # boundary: a JSON object
     for _ in range(depth - 1):
         value = {"a": value}
     return value
@@ -57,8 +58,20 @@ def _step(uid: str, metadata: object) -> dict[str, Any]:  # boundary: a prepared
         ({"a": float("-inf")}, "Out of range float values are not JSON compliant: -inf"),
         ({"a": "\udc80"}, "surrogates not allowed"),
         (_nested(DEEPEST_SENT + 1), "Maximum serialization depth exceeded"),
+        ('{"weight": 1e400}', "Out of range float values are not JSON compliant: inf"),
+        ('{"a": NaN}', "Out of range float values are not JSON compliant: nan"),
+        ('{"a": "\\udc80"}', "surrogates not allowed"),
     ],
-    ids=["nan", "inf-in-a-list", "minus-inf", "lone-surrogate", "too-deep"],
+    ids=[
+        "nan",
+        "inf-in-a-list",
+        "minus-inf",
+        "lone-surrogate",
+        "too-deep",
+        "quoted-overflow",
+        "quoted-nan",
+        "quoted-surrogate",
+    ],
 )
 def test_a_file_holding_a_value_no_answer_sends_is_refused(metadata: object, why: str) -> None:
     items, refused = prepare_batch_items(
@@ -70,6 +83,13 @@ def test_a_file_holding_a_value_no_answer_sends_is_refused(metadata: object, why
     assert isinstance(refusal, UnsendableValueError)
     assert (refusal.uid, refusal.field) == ("ps.x.bad", "metadata")
     assert why in refusal.reason
+
+
+def test_json_text_an_answer_sends_is_stored() -> None:
+    items, refused = prepare_batch_items([_step("ps.x.quoted", '{"a": 1, "b": [1.5]}')], PathStep)
+
+    assert [item["uid"] for item in items] == ["ps.x.quoted"]
+    assert refused == []
 
 
 def test_the_deepest_value_an_answer_sends_is_stored() -> None:

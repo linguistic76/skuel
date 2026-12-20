@@ -16,6 +16,7 @@ CONNECTION DATA FLOW:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from pydantic_core import to_jsonable_python
@@ -35,7 +36,8 @@ class UnsendableValueError(UnstorableValueError):
     """A value its field reads that no JSON answer could send once it is stored.
 
     The mapper stores a dict, or a list, set or tuple holding one, as JSON text, and
-    Python's JSON writes and reads back more than a JSON answer sends: ``NaN`` and the
+    reads a value authored as JSON text the same way; Python's JSON writes and reads
+    back more than a JSON answer sends: ``NaN`` and the
     infinities, a lone surrogate, nesting past the serializer's depth. Read, the model
     holds the value, and an answer that sends the model fails. ``prepare_batch_items``
     refuses the file that holds it, as the form-submission door refuses such an answer
@@ -73,24 +75,22 @@ def _unsendable(
 ) -> UnsendableValueError | None:
     """The first field stored as JSON text whose value no answer could send, if any.
 
-    A field is JSON text when a dict, or a list, set or tuple holding one, was
-    serialized to a string. Each is checked as the read will hold it: the model is
-    read from the stored properties, and the field's value taken from it. A file
-    whose properties do not read as its model is not this check's to refuse.
+    The model is read from the stored properties, as the read will read them. A field
+    is JSON text when its stored value is a string the read holds as a mapping or a
+    collection: the mapper's serialization of a dict, or of a collection holding one,
+    and a value authored as JSON text, which the read parses the same way. Each is
+    checked as the model holds it. A file whose properties do not read as its model is
+    not this check's to refuse.
     """
-    json_text = [
-        key
-        for key, value in stored.items()
-        if isinstance(value, str) and isinstance(authored.get(key), dict | list | set | tuple)
-    ]
-    if not json_text:
-        return None
     try:
         model: object = Neo4jGenericMapper.from_node(stored, entity_class)
     except UnreadableStoredValueError:
         return None
-    for key in json_text:
-        reason = _why_no_answer_sends(key, getattr(model, key))
+    for key, value in stored.items():
+        held = getattr(model, key, None)
+        if not isinstance(value, str) or not isinstance(held, Mapping | list | tuple | set):
+            continue
+        reason = _why_no_answer_sends(key, held)
         if reason is not None:
             return UnsendableValueError(
                 entity_class, authored.get("uid"), key, authored[key], reason

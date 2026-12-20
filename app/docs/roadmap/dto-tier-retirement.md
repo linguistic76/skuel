@@ -2014,8 +2014,9 @@ recommendations for all three questions" ([§ Rulings](#rulings-mike-2026-12-15)
   door refuses such an answer (recommended); the mapper refuses to store such text for every
   writer; or the 500 is accepted (it needs FULL, an unembedded node and an authored `NaN`; the
   live graph holds none). Built after the ruling: `prepare_batch_items` reads the stored
-  properties as the model and checks each field stored as JSON text placed as the search hub's
-  answer holds it, with the answers' serializer. Measured with the route's own answer, the model
+  properties as the model and checks each field stored as JSON text (a string the model holds
+  as a mapping or a collection, so a value authored as JSON text too, as Codex's first round
+  found) placed as the search hub's answer holds it, with the answers' serializer. Measured with the route's own answer, the model
   holds `metadata` in a read-only view the serializer unwraps one level deeper: nesting of 249
   is sent and stored, 250 fails the answer and is refused. The same refusal closes the core-tier
   `unified` 500 for such a node, which `main` answered too.

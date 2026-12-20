@@ -1,7 +1,7 @@
 """A vault file holding, in a field stored as JSON text, a value no JSON answer sends is refused.
 
-The mapper stores a dict as JSON text, and Python's JSON writes and reads back ``NaN`` and
-the infinities, a lone surrogate, and nesting past the serializer's depth. A JSON answer
+The mapper stores a dict as JSON text, and reads a value authored as JSON text the same
+way; Python's JSON writes and reads back ``NaN`` and the infinities, a lone surrogate, and nesting past the serializer's depth. A JSON answer
 sends none of them: read, the model holds the value, and the search hub's answer, which
 sends each top result's entity whole, fails. The content-vault sync refuses each such
 file, naming the field and why, and stores the files beside it. A value nested as deep as
@@ -43,6 +43,7 @@ REFUSED = {
     "ps.unsendable-vault.inf": ("path_step", "{a: [1, -.inf]}", "not JSON compliant: -inf"),
     "ku.unsendable-vault.surrogate": ("ku", '{a: "\\uDC80"}', "surrogates not allowed"),
     "ps.unsendable-vault.deep": ("path_step", "DEEP+1", "Maximum serialization depth exceeded"),
+    "ps.unsendable-vault.quoted": ("path_step", "'{\"weight\": 1e400}'", "not JSON compliant: inf"),
 }
 STORED = {
     "ps.unsendable-vault.plain": ("path_step", "{a: 1.5, b: text}"),
@@ -52,7 +53,7 @@ PAST_THE_DOOR = "ps.unsendable-vault.past"
 
 
 def _nested(depth: int) -> dict[str, Any]:  # boundary: a JSON object
-    value: dict[str, Any] = {"leaf": 1}
+    value: dict[str, Any] = {"leaf": 1}  # boundary: a JSON object
     for _ in range(depth - 1):
         value = {"a": value}
     return value

@@ -1,11 +1,10 @@
-"""The search card shows an entity as its model reads it, with ``main``'s rules (stage 8e).
+"""The search card shows an entity as its model reads it.
 
 Each entity is read from stored properties by the mapper, as the search hub's reads
-read it, and drawn by the card renderer. ``main`` drew from the property map: the
-description, or the content when no description is stored (an empty one draws
-neither), cut at 200 characters; the title as stored; a badge naming the kind. The
-model-read card keeps each rule, and a card that is only what it shows (a lesson body's
-passage, folded to its step) draws its own title and passage.
+read it, and drawn by the card renderer: the description, or the content when no
+description is stored (an empty description draws neither), cut at 200 characters; the
+title as stored; a badge naming the kind. A card that is only what it shows (a lesson
+body's passage, folded to its step) draws its own title and passage.
 """
 
 from __future__ import annotations

@@ -981,12 +981,14 @@ its batch is written — stored, the value would fail every read of its node and
 read of its owner. The dry-run validator (`validate_file`) does not see these refusals.
 
 **So is a value no JSON answer can send.** The mapper stores a dict, or a list holding one
-(`metadata`, a curriculum entity's `structured_learning_objectives`), as JSON text, and Python's JSON holds
+(`metadata`, a curriculum entity's `structured_learning_objectives`), as JSON text, and reads
+a value authored as JSON text (`metadata: '{"weight": 1e400}'`) the same way; Python's JSON holds
 more than an answer sends: `metadata: {a: .nan}` (or `.inf`), a lone surrogate
 (`"\uDC80"`), nesting deeper than the answers' serializer goes. The field reads such a value,
 so the model holds it, and every JSON answer that sends the model fails (the search hub's
-does). `prepare_batch_items` reads the file's properties as its model and checks each such
-field as the search hub's answer holds it: the file is refused, its report naming the field
+does). `prepare_batch_items` reads the file's properties as its model and checks each field
+stored as text that the model holds as a mapping or a collection, as the search hub's answer
+holds it: the file is refused, its report naming the field
 and the serializer's words (`which no answer can send (…)`), and the rest of its batch is
 written. The model keeps `metadata` in a read-only view, so the deepest `metadata` stored is
 249 levels.
