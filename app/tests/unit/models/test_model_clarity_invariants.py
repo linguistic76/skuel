@@ -531,7 +531,7 @@ def test_visibility_defaults_are_real_typed_field_defaults() -> None:
     assert owned_vis is Visibility.PRIVATE
     assert "__post_init__" not in UserOwnedEntity.__dict__
 
-    shared = Entity(uid=EntityUID("ku_1"), title="Shared")
+    shared = Entity(uid=EntityUID("ku_1"), title="Shared", entity_type=EntityType.KU)
     assert shared.visibility is Visibility.PUBLIC
     task = Task(uid=EntityUID("task_1"), title="Owned", user_uid=UserUID("user_1"))
     assert task.visibility is Visibility.PRIVATE

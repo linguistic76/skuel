@@ -37,7 +37,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from types import MappingProxyType
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from core.models.declared_types import copy_plain_data, plain_data_fields
 from core.models.entity_type_declaration import declare_leaf_entity_type
@@ -93,7 +93,7 @@ class Entity:
         """Register concrete leaf models and derive their ``entity_type`` default.
 
         A subclass that passes no ``entity_type`` is an intermediate: it registers
-        nothing and keeps the default it inherits. No subclass declares
+        nothing and, like the base, has no default type. No subclass declares
         ``entity_type`` in its body, with or without the header keyword.
         """
         super().__init_subclass__(**kwargs)
@@ -111,10 +111,15 @@ class Entity:
     title: str
     # A concrete leaf declares ``entity_type=EntityType.<X>`` on its class header;
     # __init_subclass__ derives its field default and __post_init__ rejects a
-    # mismatch. The default below is what Entity, UserOwnedEntity or Curriculum
-    # takes when built with no type: a node that stores no ``entity_type``, read
-    # by a backend whose class is ``Entity``, and tests.
-    entity_type: EntityType = EntityType.KU
+    # mismatch. The base has no default: Entity, UserOwnedEntity or Curriculum
+    # built with no type is refused. A type checker cannot see the default a
+    # class header sets, and with none declared it asks every ``Task(...)`` for
+    # ``entity_type=``, so it is shown a default that names no member and is
+    # never evaluated.
+    if TYPE_CHECKING:
+        entity_type: EntityType = cast("EntityType", None)
+    else:
+        entity_type: EntityType
     parent_entity_uid: EntityUID | None = None  # Derivation chain — what Entity this was based on
     domain: Domain = Domain.KNOWLEDGE
     created_by: str | None = None
