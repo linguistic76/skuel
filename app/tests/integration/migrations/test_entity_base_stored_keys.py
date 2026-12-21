@@ -11,6 +11,7 @@ finds nothing; and a Task created through the production backend stores no ``dom
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -190,3 +191,22 @@ async def test_a_step_with_no_domain_reads_none_through_its_own_readers(
     assert one.value.domain is None
     assert listed.is_ok, listed.expect_error()
     assert [step.domain for step in listed.value if step.uid == "ps.keys.breath"] == [None]
+
+
+async def test_a_category_chosen_while_the_removal_waits_is_kept(seeded, neo4j_driver) -> None:
+    """The removal reads its condition again once it holds the node's lock."""
+    migration = _load()
+    edited = "task_00000000000000a1"
+
+    async with neo4j_driver.session() as session:
+        editor = await session.begin_transaction()
+        await editor.run("MATCH (n:Entity {uid: $uid}) SET n.domain = 'health'", uid=edited)
+        removal = asyncio.create_task(migration.remove(neo4j_driver))
+        await asyncio.sleep(1.5)
+        # The removal matched the committed ``knowledge`` and waits on the editor's lock.
+        assert not removal.done()
+        await editor.commit()
+    changed = await removal
+
+    assert changed == 5
+    assert (await _stored(neo4j_driver))[edited] == "health"

@@ -214,6 +214,28 @@ def validate_entity_data(
     Returns:
         Result[None] - Ok if valid, Fail with validation error if missing
     """
+    # Category gate. ``domain`` is the category of an entity: a subject area. A
+    # system domain (knowledge, tasks, ...) is a member of the enum and no
+    # category, so this gate reads ``domain`` before the vocabulary gate does and
+    # answers any other word with the list a category may come from, as the Goal
+    # and Choice requests do (``Category``).
+    authored_domain = entity_data.get("domain")
+    if entity_type is not EntityType.USER_ENTRY and isinstance(authored_domain, str):
+        allowed = [member.value for member in Domain.subject_areas()]
+        if authored_domain not in allowed:
+            listed = ", ".join(allowed)
+            return Result.fail(
+                Errors.validation(
+                    f"'domain' is a category, one of: {listed}; got {authored_domain!r}",
+                    field="domain",
+                    user_message=(
+                        f"File {file_path.name} ({entity_type.value}): 'domain' is a category, "
+                        f"one of: {listed}; got {authored_domain!r}. "
+                        "Use a listed value, or write 'domain: none' for no category."
+                    ),
+                )
+            )
+
     # Vocabulary gate — generic over the registry, so every field the casing
     # pass canonicalizes is also membership-checked (None = absent, skipped;
     # a present non-string is a non-member by definition). USER_ENTRY is
@@ -247,27 +269,6 @@ def validate_entity_data(
                         f"File {file_path.name} ({entity_type.value}): {details}. "
                         "Casing is normalized automatically — these values are outside the "
                         "field's vocabulary. Edit the file to use a listed value."
-                    ),
-                )
-            )
-
-    # Category gate. ``domain`` is the category of an entity: a subject area. A
-    # system domain (knowledge, tasks, ...) is a member of the enum and no
-    # category, so the vocabulary gate admits it and this one refuses it, as the
-    # Goal and Choice requests do (``Category``).
-    authored_domain = entity_data.get("domain")
-    if entity_type is not EntityType.USER_ENTRY and isinstance(authored_domain, str):
-        category = Domain.from_string(authored_domain)
-        if category is not None and not category.is_subject_area():
-            allowed = ", ".join(member.value for member in Domain.subject_areas())
-            return Result.fail(
-                Errors.validation(
-                    f"'domain' is a category, one of: {allowed}; got {authored_domain!r}",
-                    field="domain",
-                    user_message=(
-                        f"File {file_path.name} ({entity_type.value}): 'domain' is a category, "
-                        f"one of: {allowed}; got {authored_domain!r}. "
-                        "Use a listed value, or write 'domain: none' for no category."
                     ),
                 )
             )

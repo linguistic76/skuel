@@ -31,7 +31,7 @@ it names (``from_wall_clock``). Every request model's ``datetime`` field is one
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict
 
 from core.models.enums.entity_enums import Domain
 from core.utils.timestamp_helpers import from_wall_clock
@@ -50,15 +50,21 @@ def _read_client_datetime(value: datetime) -> datetime:
 ClientDateTime = Annotated[datetime, AfterValidator(_read_client_datetime)]
 
 
-def _require_subject_area(value: Domain) -> Domain:
-    if not value.is_subject_area():
-        allowed = ", ".join(member.value for member in Domain.subject_areas())
-        raise ValueError(f"a category is one of: {allowed}")
+def _require_subject_area(value: object) -> object:
+    """Refuse a word that is no subject area, before the enum reads it.
+
+    Run first so an unknown word and a system domain get the same answer: the list
+    of what a category may be, and nothing the field refuses.
+    """
+    word = value.value if isinstance(value, Domain) else value
+    allowed = [member.value for member in Domain.subject_areas()]
+    if word not in allowed:
+        raise ValueError(f"a category is one of: {', '.join(allowed)}")
     return value
 
 
 #: The category of an entity: a subject area. A field with no choice holds ``None``.
-Category = Annotated[Domain, AfterValidator(_require_subject_area)]
+Category = Annotated[Domain, BeforeValidator(_require_subject_area)]
 
 
 class RequestBase(BaseModel):

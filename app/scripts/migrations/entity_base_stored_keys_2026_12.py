@@ -33,6 +33,7 @@ import argparse
 import asyncio
 import re
 import sys
+import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -48,9 +49,13 @@ if TYPE_CHECKING:
 
 # boundary: one Cypher row — a type name and a count
 Row = dict[str, Any]
+#: A statement's parameters: the type names, the one value, the lock token.
+QueryParams = dict[str, list[str] | str | None]
 
 _ENTITY = NeoLabel.ENTITY.value
 _KEY_SHAPE = re.compile(r"^[a-z_]+$")
+#: Set and removed in one statement: the write that takes a node's lock.
+_LOCK = "_sg_lock"
 
 
 @dataclass(frozen=True)
@@ -71,19 +76,33 @@ class Removal:
         if not _KEY_SHAPE.fullmatch(self.key):
             raise ValueError(f"{self.key!r} is not a property name")
 
+    def _held(self) -> str:
+        if self.only_value is not None:
+            return f"n.{self.key} = $value"
+        return f"n.{self.key} IS NOT NULL"
+
     def _where(self) -> str:
-        held = (
-            f"n.{self.key} = $value" if self.only_value is not None else f"n.{self.key} IS NOT NULL"
-        )
-        return f"MATCH (n:{_ENTITY}) WHERE n.entity_type IN $types AND {held}"
+        return f"MATCH (n:{_ENTITY}) WHERE n.entity_type IN $types AND {self._held()}"
 
     def census_query(self) -> str:
         return f"{self._where()} RETURN n.entity_type AS type, count(n) AS nodes ORDER BY type"
 
     def remove_query(self) -> str:
-        return f"{self._where()} REMOVE n.{self.key} RETURN count(n) AS removed"
+        """Remove the key from each node that still holds it once its lock is taken.
 
-    def params(self) -> dict[str, Any]:
+        A match takes no write-lock, so a node matched here may be edited before the
+        removal reaches it. The first SET takes the node's lock; the condition is read
+        again under it, so a category chosen in between is kept.
+        """
+        return (
+            f"{self._where()} "
+            f"SET n.`{_LOCK}` = $lock_token "
+            f"WITH n REMOVE n.`{_LOCK}` "
+            f"WITH n WHERE {self._held()} "
+            f"REMOVE n.{self.key} RETURN count(n) AS removed"
+        )
+
+    def params(self) -> QueryParams:
         return {
             "types": [entity_type.value for entity_type in self.types],
             "value": self.only_value,
@@ -104,7 +123,7 @@ REMOVALS: tuple[Removal, ...] = (
 )
 
 
-async def _fetch(driver: AsyncDriver, query: str, params: dict[str, Any]) -> list[Row]:
+async def _fetch(driver: AsyncDriver, query: str, params: QueryParams) -> list[Row]:
     async with driver.session() as session:
         result = await session.run(query, params)
         return [dict(record) async for record in result]
@@ -129,7 +148,8 @@ async def remove(driver: AsyncDriver) -> int:
     """Take every listed key off its nodes; the number of nodes changed."""
     changed = 0
     for removal in REMOVALS:
-        rows = await _fetch(driver, removal.remove_query(), removal.params())
+        params: QueryParams = {**removal.params(), "lock_token": uuid.uuid4().hex}
+        rows = await _fetch(driver, removal.remove_query(), params)
         changed += int(rows[0]["removed"]) if rows else 0
     return changed
 

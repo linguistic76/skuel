@@ -271,3 +271,21 @@ class TestAStoredValueThatIsNoCategory:
         html = to_xml(category_select(Domain.KNOWLEDGE))
         assert '<option value="" selected>No category</option>' in html
         assert "knowledge" not in html
+
+
+class TestAWordThatIsNoCategory:
+    """An unknown word gets the answer a system domain gets: the list of categories."""
+
+    @pytest.mark.parametrize("model", [GoalCreateRequest, GoalUpdateRequest], ids=_class_name)
+    def test_a_request_lists_only_what_it_accepts(self, model: type[BaseModel]) -> None:
+        with pytest.raises(ValidationError) as refused:
+            model(**CREATE.get(model, {}), domain="heath")
+        message = str(refused.value)
+        assert "a category is one of: tech" in message
+        assert "knowledge" not in message
+
+    def test_the_vault_door_lists_only_what_it_accepts(self) -> None:
+        refused = validate_entity_data(EntityType.GOAL, {"title": "Run", "domain": "heath"}, FILE)
+        message = refused.expect_error().message
+        assert "is a category, one of: tech" in message
+        assert "knowledge" not in message
