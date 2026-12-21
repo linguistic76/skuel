@@ -6,13 +6,13 @@ Application orchestrator for cross-domain search — THE single path for all
 external search access (SEARCH_ARCHITECTURE).
 
 Design Philosophy:
-- EntityType/NonKuDomain is the single source of truth for domain classification
-- Router maps EntityType/NonKuDomain → SearchService automatically
+- EntityType/NonEntityDomain is the single source of truth for domain classification
+- Router maps EntityType/NonEntityDomain → SearchService automatically
 - Eliminates manual dispatch logic scattered across codebase
 - Provides unified entry point for cross-domain search
 
 Architecture:
-    EntityType/NonKuDomain (enum) → SearchRouter → DomainSearchService
+    EntityType/NonEntityDomain (enum) → SearchRouter → DomainSearchService
                                       ↓
                                 PriorityScore (unified scoring)
 
@@ -74,7 +74,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from core.models.choice.choice import Choice
 from core.models.entity import Entity
 from core.models.enums import SearchVisibility
-from core.models.enums.entity_enums import Domain, EntityType, NonKuDomain
+from core.models.enums.entity_enums import Domain, EntityType, NonEntityDomain
 from core.models.enums.neo_labels import NeoLabel
 from core.models.event.event import Event
 from core.models.goal.goal import Goal
@@ -204,7 +204,7 @@ def _sweep_sort_key(sort_field: str) -> Callable[[SearchHit], str | datetime]:
     return title_key if sort_field == "title" else instant_sort_key
 
 
-def _first(row: tuple[float, EntityType | NonKuDomain, SearchResultItem]) -> float:
+def _first(row: tuple[float, EntityType | NonEntityDomain, SearchResultItem]) -> float:
     """A scored row's score, for ranking the text sweep's cards."""
     return row[0]
 
@@ -220,7 +220,7 @@ def is_search_failure(error: ErrorContext) -> bool:
     return error.category not in _REFUSALS
 
 
-def _kind_value(kind: EntityType | NonKuDomain) -> str:
+def _kind_value(kind: EntityType | NonEntityDomain) -> str:
     return kind.value
 
 
@@ -236,14 +236,14 @@ class KindTally:
 
     def __init__(self) -> None:
         self.searched = 0
-        self._failed: list[EntityType | NonKuDomain] = []
+        self._failed: list[EntityType | NonEntityDomain] = []
         self.first_error: ErrorContext | None = None
 
     def answered(self) -> None:
         """One kind's search answered, with rows or none."""
         self.searched += 1
 
-    def errored(self, kind: EntityType | NonKuDomain, error: ErrorContext) -> None:
+    def errored(self, kind: EntityType | NonEntityDomain, error: ErrorContext) -> None:
         """One kind's search answered an error: a failure is named, a refusal is not."""
         if not is_search_failure(error):
             return
@@ -253,7 +253,7 @@ class KindTally:
             self.first_error = error
 
     @property
-    def failed(self) -> tuple[EntityType | NonKuDomain, ...]:
+    def failed(self) -> tuple[EntityType | NonEntityDomain, ...]:
         """The kinds whose search failed, in canonical value order."""
         return tuple(sorted(self._failed, key=_kind_value))
 
@@ -284,7 +284,7 @@ class SearchResultItem:
     """
 
     entity: Entity  # the result's model: Task, Goal, Ku, ...
-    entity_type: EntityType | NonKuDomain
+    entity_type: EntityType | NonEntityDomain
     uid: str
     title: str
     relevance_score: float = 0.0  # Text search relevance
@@ -320,12 +320,12 @@ class UnifiedSearchResult:
 
     query: str
     parsed_query: ParsedSearchQuery | None = None
-    results_by_domain: dict[EntityType | NonKuDomain, list[SearchResultItem]] = field(
+    results_by_domain: dict[EntityType | NonEntityDomain, list[SearchResultItem]] = field(
         default_factory=dict
     )
     total_count: int = 0
     # Kinds whose search failed, in canonical value order; their key is absent above.
-    failed_domains: tuple[EntityType | NonKuDomain, ...] = ()
+    failed_domains: tuple[EntityType | NonEntityDomain, ...] = ()
 
     @property
     def top_results(self) -> list[SearchResultItem]:
@@ -336,11 +336,13 @@ class UnifiedSearchResult:
         return sorted(all_results, key=get_combined_score, reverse=True)[:10]
 
     @property
-    def domains_searched(self) -> list[EntityType | NonKuDomain]:
+    def domains_searched(self) -> list[EntityType | NonEntityDomain]:
         """Get list of domains that returned results."""
         return [k for k, v in self.results_by_domain.items() if v]
 
-    def get_domain_results(self, entity_type: EntityType | NonKuDomain) -> list[SearchResultItem]:
+    def get_domain_results(
+        self, entity_type: EntityType | NonEntityDomain
+    ) -> list[SearchResultItem]:
         """Get results for a specific domain."""
         return self.results_by_domain.get(entity_type, [])
 
@@ -355,18 +357,18 @@ class UnifiedSearchResult:
 
 
 # =============================================================================
-# SEARCH ROUTER - EntityType/NonKuDomain-driven dispatch
+# SEARCH ROUTER - EntityType/NonEntityDomain-driven dispatch
 # =============================================================================
 
 
 class SearchRouter:
     """
-    Routes search requests to appropriate domain services based on EntityType/NonKuDomain.
+    Routes search requests to appropriate domain services based on EntityType/NonEntityDomain.
 
     Provides a unified entry point for searching across SKUEL's 12 searchable domains,
     with automatic service discovery and result aggregation.
 
-    The router uses EntityType/NonKuDomain enums for type-safe dispatch, eliminating
+    The router uses EntityType/NonEntityDomain enums for type-safe dispatch, eliminating
     stringly-typed domain checks scattered across the codebase.
 
     Example:
@@ -389,17 +391,17 @@ class SearchRouter:
         )
     """
 
-    # Mapping of EntityType/NonKuDomain to its domain string — simultaneously
+    # Mapping of EntityType/NonEntityDomain to its domain string — simultaneously
     # the router's constructor parameter name, the Services field name compose
     # reads the dependency from, and the wire vocabulary (`SearchResponse.domain`,
     # `_GRAPH_AWARE_DOMAINS` membership). Kept in lock-step with the
     # constructor-built `_domain_services` dict by
     # tests/unit/models/test_search_router_registry.py.
-    _SERVICE_REGISTRY: ClassVar[dict[EntityType | NonKuDomain, str]] = {
+    _SERVICE_REGISTRY: ClassVar[dict[EntityType | NonEntityDomain, str]] = {
         # Activity Domains (6) - have dedicated search services, each its plural slug
         **{entity_type: entity_type.plural_slug() for entity_type in EntityType.activity_types()},
         # Finance (singular - standalone domain group)
-        NonKuDomain.FINANCE: "finance",
+        NonEntityDomain.FINANCE: "finance",
         # Curriculum Domains (3) - ku, ps, lp form the knowledge foundation
         EntityType.KU: "ku",
         EntityType.PATH_STEP: "ps",
@@ -412,7 +414,7 @@ class SearchRouter:
         # "Everything flows toward the life path"
         EntityType.LIFE_PATH: "lifepath",
         # Cross-cutting Systems (not domains)
-        NonKuDomain.CALENDAR: "calendar",  # Aggregation: Tasks + Events + Habits + Goals
+        NonEntityDomain.CALENDAR: "calendar",  # Aggregation: Tasks + Events + Habits + Goals
     }
 
     # EntityTypes that support DomainSearchOperations[T] protocol.
@@ -440,7 +442,7 @@ class SearchRouter:
 
     # Reverse of _SERVICE_REGISTRY: domain string → enum, for the paths that
     # receive the wire vocabulary (request.domain / _GRAPH_AWARE_DOMAINS).
-    _DOMAIN_STR_TO_ENTITY: ClassVar[dict[str, EntityType | NonKuDomain]] = {
+    _DOMAIN_STR_TO_ENTITY: ClassVar[dict[str, EntityType | NonEntityDomain]] = {
         attr: entity for entity, attr in _SERVICE_REGISTRY.items()
     }
 
@@ -490,14 +492,14 @@ class SearchRouter:
         self._event_bus = event_bus
         # Keys are exactly _SERVICE_REGISTRY's keys (guarded by
         # test_search_router_registry) so enum-driven dispatch cannot dangle.
-        self._domain_services: dict[EntityType | NonKuDomain, DomainService | None] = {
+        self._domain_services: dict[EntityType | NonEntityDomain, DomainService | None] = {
             EntityType.TASK: tasks,
             EntityType.GOAL: goals,
             EntityType.HABIT: habits,
             EntityType.EVENT: events,
             EntityType.CHOICE: choices,
             EntityType.PRINCIPLE: principles,
-            NonKuDomain.FINANCE: finance,
+            NonEntityDomain.FINANCE: finance,
             EntityType.KU: ku,
             EntityType.PATH_STEP: ps,
             EntityType.LEARNING_PATH: lp,
@@ -505,13 +507,13 @@ class SearchRouter:
             EntityType.REVISED_EXERCISE: revised_exercises,
             EntityType.USER_ENTRY: user_entry,
             EntityType.LIFE_PATH: lifepath,
-            NonKuDomain.CALENDAR: calendar,
+            NonEntityDomain.CALENDAR: calendar,
         }
         self.logger = get_logger(__name__)
 
-    def get_service(self, entity_type: EntityType | NonKuDomain) -> DomainService | None:
+    def get_service(self, entity_type: EntityType | NonEntityDomain) -> DomainService | None:
         """
-        Get the appropriate service for a EntityType or NonKuDomain.
+        Get the appropriate service for a EntityType or NonEntityDomain.
 
         Args:
             entity_type: The domain to get service for
@@ -719,12 +721,12 @@ class SearchRouter:
         subtopics = {pair["subtopic"] for pair in await self._nous_subtopic_pairs(scope)}
         return Result.ok(sorted(subtopics))
 
-    def supports_search(self, entity_type: EntityType | NonKuDomain) -> bool:
+    def supports_search(self, entity_type: EntityType | NonEntityDomain) -> bool:
         """
-        Check if a EntityType or NonKuDomain supports the DomainSearchOperations protocol.
+        Check if a EntityType or NonEntityDomain supports the DomainSearchOperations protocol.
 
         Args:
-            entity_type: EntityType or NonKuDomain to check
+            entity_type: EntityType or NonEntityDomain to check
 
         Returns:
             True if this domain has a search service implementing the protocol
@@ -733,7 +735,7 @@ class SearchRouter:
 
     async def search(
         self,
-        entity_type: EntityType | NonKuDomain,
+        entity_type: EntityType | NonEntityDomain,
         query: str,
         limit: int = 50,
         user_uid: UserUID | None = None,
@@ -741,7 +743,7 @@ class SearchRouter:
         """
         Search within a single domain.
 
-        Routes the search to the appropriate domain service based on EntityType/NonKuDomain.
+        Routes the search to the appropriate domain service based on EntityType/NonEntityDomain.
 
         Args:
             entity_type: Domain to search in
@@ -872,7 +874,7 @@ class SearchRouter:
 
     async def search_domains(
         self,
-        entity_types: list[EntityType | NonKuDomain],
+        entity_types: list[EntityType | NonEntityDomain],
         query: str,
         limit_per_domain: int = 20,
         user_uid: UserUID | None = None,
@@ -893,7 +895,7 @@ class SearchRouter:
             rows or none; a kind whose search failed is absent and named in
             ``failed_domains``; a kind refused by rule is absent and unnamed.
         """
-        results_by_domain: dict[EntityType | NonKuDomain, list[SearchResultItem]] = {}
+        results_by_domain: dict[EntityType | NonEntityDomain, list[SearchResultItem]] = {}
         total_count = 0
         tally = KindTally()
 
@@ -1415,16 +1417,16 @@ class SearchRouter:
         )
 
     @staticmethod
-    def _parse_entity_type(raw: object) -> EntityType | NonKuDomain | None:
+    def _parse_entity_type(raw: object) -> EntityType | NonEntityDomain | None:
         """Normalize a request entity-type entry to its enum.
 
         ``use_enum_values=True`` on SearchRequest means ``entity_types`` holds
         raw value strings after validation — enum identity checks
         (``isinstance``, ``.value``, ``is_user_owned()``) need the member back.
         """
-        if isinstance(raw, EntityType | NonKuDomain):
+        if isinstance(raw, EntityType | NonEntityDomain):
             return raw
-        return EntityType.from_string(str(raw)) or NonKuDomain.from_string(str(raw))
+        return EntityType.from_string(str(raw)) or NonEntityDomain.from_string(str(raw))
 
     def _resolve_single_domain(self, request: SearchRequest) -> str | None:
         """Resolve the request to a single domain string, if one is targeted.
@@ -1449,7 +1451,7 @@ class SearchRouter:
 
     # User-owned Activity EntityTypes → Domain enum for faceted_search routing.
     # Curriculum and other shared domains are absent — no ownership filter needed there.
-    _ENTITY_TO_DOMAIN: ClassVar[dict[EntityType | NonKuDomain, Domain]] = {
+    _ENTITY_TO_DOMAIN: ClassVar[dict[EntityType | NonEntityDomain, Domain]] = {
         entity_type: entity_type.kind_domain() for entity_type in EntityType.activity_types()
     }
 
@@ -1630,7 +1632,7 @@ class SearchRouter:
         error naming every failed kind, whatever category the kinds' own errors
         had. The faceted sweep answers the first failed kind's own error.
         """
-        sweep_domains: list[EntityType | NonKuDomain]
+        sweep_domains: list[EntityType | NonEntityDomain]
         if request.entity_types:
             sweep_domains = [
                 et for et in map(self._parse_entity_type, request.entity_types) if et is not None
@@ -1700,7 +1702,7 @@ class SearchRouter:
         self,
         request: SearchRequest,
         user_uid: UserUID | None,
-        sweep_domains: list[EntityType | NonKuDomain],
+        sweep_domains: list[EntityType | NonEntityDomain],
     ) -> SweepAnswer:
         """Cross-domain sweep with property facets applied in-query.
 
@@ -1819,7 +1821,7 @@ class SearchRouter:
             # user_uid can come from either the direct arg or the richer user_context
             effective_uid = user_uid or (user_context.user_uid if user_context else None)
 
-            results_by_domain: dict[EntityType | NonKuDomain, list[SearchResultItem]] = {}
+            results_by_domain: dict[EntityType | NonEntityDomain, list[SearchResultItem]] = {}
             total_count = 0
             tally = KindTally()
 
@@ -1912,7 +1914,7 @@ class SearchRouter:
     def _determine_target_domains(
         self,
         parsed: ParsedSearchQuery,
-    ) -> list[EntityType | NonKuDomain]:
+    ) -> list[EntityType | NonEntityDomain]:
         """
         Determine which domains to search based on parsed query.
 
@@ -1920,7 +1922,7 @@ class SearchRouter:
         """
         # If domains explicitly mentioned, use those
         if parsed.domains:
-            target_domains: list[EntityType | NonKuDomain] = []
+            target_domains: list[EntityType | NonEntityDomain] = []
             for domain in parsed.domains:
                 # Map Domain enum to EntityType
                 domain_to_entity: dict[Domain, EntityType] = {
@@ -1984,7 +1986,7 @@ class SearchRouter:
             # members — use_enum_values=True on SearchRequest means
             # entity_types holds raw strings after validation, and a raw
             # string in SearchResultItem.entity_type crashes serialization.
-            target_domains: list[EntityType | NonKuDomain]
+            target_domains: list[EntityType | NonEntityDomain]
             if request.has_entity_type_filter():
                 target_domains = [
                     parsed
@@ -1994,7 +1996,7 @@ class SearchRouter:
             else:
                 target_domains = list(self._SEARCHABLE_DOMAINS)
 
-            results_by_domain: dict[EntityType | NonKuDomain, list[SearchResultItem]] = {}
+            results_by_domain: dict[EntityType | NonEntityDomain, list[SearchResultItem]] = {}
             total_count = 0
             tally = KindTally()
 
@@ -2110,7 +2112,7 @@ class SearchRouter:
     async def _embed_query_for_hybrid_rung(
         self,
         request: SearchRequest,
-        eligible_domains: Sequence[EntityType | NonKuDomain],
+        eligible_domains: Sequence[EntityType | NonEntityDomain],
     ) -> list[float] | None:
         """
         Embed the query once, for every hybrid-eligible domain in this request.
@@ -2164,7 +2166,7 @@ class SearchRouter:
     async def _execute_advanced_search(
         self,
         search_service: SupportsTextSearch,
-        entity_type: EntityType | NonKuDomain,
+        entity_type: EntityType | NonEntityDomain,
         request: SearchRequest,
         limit_per_domain: int,
         query_embedding: list[float] | None = None,
@@ -2309,7 +2311,7 @@ class SearchRouter:
     async def _fallback_search(
         self,
         search_service: SupportsTextSearch,
-        entity_type: EntityType | NonKuDomain,
+        entity_type: EntityType | NonEntityDomain,
         request: SearchRequest,
         limit_per_domain: int,
     ) -> Result[list[SearchResultItem]]:
@@ -2336,7 +2338,7 @@ class SearchRouter:
 
     async def _semantic_or_learning_search(
         self,
-        entity_type: EntityType | NonKuDomain,
+        entity_type: EntityType | NonEntityDomain,
         request: SearchRequest,
         limit: int,
     ) -> list[SearchResultItem]:
@@ -2349,7 +2351,7 @@ class SearchRouter:
         or finds nothing.
 
         Args:
-            entity_type: Target EntityType or NonKuDomain (the learning-state boost applies to Ku and PathStep)
+            entity_type: Target EntityType or NonEntityDomain (the learning-state boost applies to Ku and PathStep)
             request: SearchRequest with semantic/learning-aware flags
             limit: Max results per domain
 
@@ -2443,7 +2445,7 @@ class SearchRouter:
     async def _hybrid_curriculum_search(
         self,
         search_service: SupportsTextSearch,
-        entity_type: EntityType | NonKuDomain,
+        entity_type: EntityType | NonEntityDomain,
         request: SearchRequest,
         limit: int,
         query_embedding: list[float] | None = None,
@@ -2703,7 +2705,7 @@ class SearchRouter:
     def _wrap_results(
         self,
         entities: list[Any],
-        entity_type: EntityType | NonKuDomain,
+        entity_type: EntityType | NonEntityDomain,
     ) -> list[SearchResultItem]:
         """
         Wrap domain entities in SearchResultItem containers.

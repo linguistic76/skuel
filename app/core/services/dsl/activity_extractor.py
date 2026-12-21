@@ -53,7 +53,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.models.enums.neo_labels import NeoLabel
 from core.models.type_hints import UserUID
 from core.models.user_entry.user_entry import UserEntry
@@ -740,21 +740,21 @@ class ActivityExtractorService:
         # ================================================================
         # Unrouted lines — visible, not silent
         # ================================================================
-        # The parser accepts the full EntityType/NonKuDomain vocabulary, but
+        # The parser accepts the full EntityType/NonEntityDomain vocabulary, but
         # only contexts with a wired create surface produce entities. A line
         # whose contexts all lack one would skip in silence — record it so the
         # run summary (and the vault-sync warnings that read it) show the user
         # what was recognized but not created.
         # `object` not `Any`: the service half is only None-checked here.
-        service_routes: list[tuple[object, EntityType | NonKuDomain]] = [
+        service_routes: list[tuple[object, EntityType | NonEntityDomain]] = [
             (self.tasks_service, EntityType.TASK),
             (self.habits_service, EntityType.HABIT),
             (self.goals_service, EntityType.GOAL),
             (self.events_service, EntityType.EVENT),
             (self.principles_service, EntityType.PRINCIPLE),
             (self.choices_service, EntityType.CHOICE),
-            (self.finance_service, NonKuDomain.FINANCE),
-            (self.calendar_service, NonKuDomain.CALENDAR),
+            (self.finance_service, NonEntityDomain.FINANCE),
+            (self.calendar_service, NonEntityDomain.CALENDAR),
             (self.lifepath_service, EntityType.LIFE_PATH),
         ]
         routable = {ctx for svc, ctx in service_routes if svc is not None}
@@ -879,7 +879,7 @@ class ActivityExtractorService:
                 c
                 for c in activity.contexts
                 if c not in routable
-                and c is not NonKuDomain.LEARNING
+                and c is not NonEntityDomain.LEARNING
                 and c not in VAULT_AUTHORED_CONTEXTS
             ]
             if not skipped:

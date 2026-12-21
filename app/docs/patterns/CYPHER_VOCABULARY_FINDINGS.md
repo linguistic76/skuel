@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # Cypher Vocabulary Findings (SKUEL030 introduction sweep, 2026-07-19)
@@ -681,7 +681,7 @@ live `:Expense` node with no uniqueness constraint (`ensure_constraints`
 resolved a filename that does not exist). `scripts/indexes.cypher` indexed it too.
 
 **Resolution — the ingestion config was the leftover, and it is gone.** The
-`NonKuDomain.FINANCE` ingestion config, the `expense`/`finance` type mappings,
+`NonEntityDomain.FINANCE` ingestion config, the `expense`/`finance` type mappings,
 and the `:Expense` date index are deleted, along with the `:Expense` arm of the
 three `ingestion_backend.py` uid-bearing-shape queries (live shapes are now
 `:Entity` and `:Group`) and the dead `"expense:"` entry in the uid-prefix →
@@ -689,7 +689,7 @@ label map.
 
 `type: expense` no longer falls through to a silent mislabel: `detect_entity_type`
 rejects `expense` and `finance` explicitly with an ADR-052 message, checked
-*before* the `NonKuDomain.from_string()` fallback that would otherwise resolve
+*before* the `NonEntityDomain.from_string()` fallback that would otherwise resolve
 them right back. Finance remains the admin-only Firefly III sidecar, which is
 not vault-ingestible. Stray nodes are swept by the tranche-2 migration.
 

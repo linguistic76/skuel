@@ -1,6 +1,6 @@
 ---
 title: Search Architecture - Unified Search System
-updated: 2026-12-20
+updated: 2026-12-21
 status: current
 category: architecture
 tags:
@@ -1445,7 +1445,7 @@ user/vector-search/event-bus, each read from the same-named `Services` field.
 | `/api/search/intelligent` | GET | `intelligent_search(q, user_uid, limit)` — NL query with semantic filter extraction |
 
 `/api/search/unified` reads `entity_types` as a comma-separated list: each word is any
-spelling `EntityType.from_string` or `NonKuDomain.from_string` reads (`ps`, `knowledge`,
+spelling `EntityType.from_string` or `NonEntityDomain.from_string` reads (`ps`, `knowledge`,
 `lp` included), and the router receives its canonical value. A word that names no type
 (`tasks`, plural) is a 400 that names it, and no search runs; a blank list is the
 cross-domain sweep (every searchable domain but UserEntry).

@@ -159,7 +159,7 @@ def test_required_field_validation():
     """Test that the ingestion validators enforce required fields."""
     from pathlib import Path
 
-    from core.models.enums.entity_enums import EntityType, NonKuDomain
+    from core.models.enums.entity_enums import EntityType, NonEntityDomain
 
     # Create a mock file path
     mock_path = Path("/tmp/test-file.yaml")
@@ -179,14 +179,16 @@ def test_required_field_validation():
     # Test 3: A domain with no ingestion config is rejected, not silently
     # ingested. FINANCE lost its config with ADR-052 Phase 5 (SKUEL030 §11).
     result = validate_required_fields(
-        NonKuDomain.FINANCE, {"description": "Coffee", "amount": 5.00}, mock_path
+        NonEntityDomain.FINANCE, {"description": "Coffee", "amount": 5.00}, mock_path
     )
     assert result.is_error, "Expected error for a domain with no ingestion config"
     error = result.expect_error()
     assert "Unknown entity type" in error.message, f"Unexpected error: {error.message}"
 
-    # Test 4: Valid data for a configured NonKuDomain
-    result = validate_required_fields(NonKuDomain.GROUP, {"name": "Period 3 Biology"}, mock_path)
+    # Test 4: Valid data for a configured NonEntityDomain
+    result = validate_required_fields(
+        NonEntityDomain.GROUP, {"name": "Period 3 Biology"}, mock_path
+    )
     assert result.is_ok, f"Expected OK for valid group data, got: {result}"
 
     # Test 5: validate_entity_data - check post-preparation validation
@@ -203,7 +205,7 @@ def test_required_field_validation():
     assert result.is_ok, f"Expected OK for complete PathStep data, got: {result}"
 
     print("✅ Required field validation works correctly!")
-    print("   - Uses EntityType/NonKuDomain enum for type-safe validation")
+    print("   - Uses EntityType/NonEntityDomain enum for type-safe validation")
     print("   - Validates required fields before preparation")
     print("   - Validates entity data after preparation")
     print("   - Clear error messages with file context")
@@ -214,7 +216,7 @@ def test_user_uid_injection():
     from pathlib import Path
     from unittest.mock import MagicMock
 
-    from core.models.enums.entity_enums import EntityType, NonKuDomain
+    from core.models.enums.entity_enums import EntityType, NonEntityDomain
     from core.services.ingestion import (
         ENTITY_CONFIGS,
     )
@@ -262,7 +264,7 @@ def test_user_uid_injection():
     # (owner_uid_from_user_uid — Group is not an Entity type, so no user_uid)
     group_data = {"name": "Period 3 Biology"}
     prepared = prepare_entity_data(
-        NonKuDomain.GROUP,
+        NonEntityDomain.GROUP,
         group_data,
         None,
         Path("/tmp/group.yaml"),
@@ -291,7 +293,7 @@ def test_user_uid_injection():
         assert not config.requires_user_uid, f"{entity_type.value} should NOT require user_uid"
 
     print("✅ User UID injection works correctly!")
-    print("   - Uses EntityType/NonKuDomain enum for type-safe config lookup")
+    print("   - Uses EntityType/NonEntityDomain enum for type-safe config lookup")
     print(f"   - Default user_uid: {custom_user_uid}")
     print("   - Activity domains get user_uid injected")
     print("   - Curriculum domains (shared knowledge) do not")
@@ -299,17 +301,17 @@ def test_user_uid_injection():
 
 
 def test_entity_type_detection():
-    """Test that detect_entity_type returns EntityType/NonKuDomain enum (type-safe!)."""
+    """Test that detect_entity_type returns EntityType/NonEntityDomain enum (type-safe!)."""
     from pathlib import Path
 
-    from core.models.enums.entity_enums import EntityType, NonKuDomain
+    from core.models.enums.entity_enums import EntityType, NonEntityDomain
 
     # Test 1: Explicit type field returns EntityType
     data_with_type = {"type": "task", "title": "Test"}
     result = detect_entity_type(data_with_type, Path("/tmp/test.yaml"))
     assert result == EntityType.TASK, f"Expected EntityType.TASK, got {result}"
-    assert isinstance(result, EntityType | NonKuDomain), (
-        "Result should be EntityType or NonKuDomain enum"
+    assert isinstance(result, EntityType | NonEntityDomain), (
+        "Result should be EntityType or NonEntityDomain enum"
     )
 
     # Test 2: Canonical type names work
@@ -355,7 +357,7 @@ def test_entity_type_detection():
     assert result == EntityType.PATH_STEP, "lesson should return EntityType.PATH_STEP"
 
     print("✅ Entity type detection works correctly!")
-    print("   - Returns EntityType/NonKuDomain enum (type-safe!)")
+    print("   - Returns EntityType/NonEntityDomain enum (type-safe!)")
     print("   - Canonical types: lesson, ku, task, etc.")
     print("   - Case insensitive")
     print("   - All entity types are unified peers (January 2026)")

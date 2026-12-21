@@ -10,7 +10,7 @@ Just as RelationshipName provides a single source of truth for relationship type
 NeoLabel provides a single source of truth for node labels. This enables:
 
 1. Compile-time typo detection (MyPy catches invalid labels)
-2. EntityType/NonKuDomain -> Label mapping (consistent translation)
+2. EntityType/NonEntityDomain -> Label mapping (consistent translation)
 3. Self-documentation (all valid labels in one place)
 4. Backend validation (UniversalNeo4jBackend can validate labels)
 
@@ -29,7 +29,7 @@ Usage:
 
 See Also:
     - EntityType: Domain type enum (entity_enums.py)
-    - NonKuDomain: Non-Ku domain enum (entity_enums.py)
+    - NonEntityDomain: the domains outside the Entity hierarchy (entity_enums.py)
     - RelationshipName: Relationship type enum (relationship_names.py)
     - UniversalNeo4jBackend: Generic persistence layer
 """
@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 
 
 class NeoLabel(StrEnum):
@@ -222,29 +222,29 @@ class NeoLabel(StrEnum):
         return _ENTITY_TYPE_TO_LABEL[entity_type]
 
     @classmethod
-    def from_domain(cls, domain: EntityType | NonKuDomain) -> NeoLabel | None:
+    def from_domain(cls, domain: EntityType | NonEntityDomain) -> NeoLabel | None:
         """
         Get Neo4j label for any domain identifier.
 
         Args:
-            domain: EntityType or NonKuDomain value
+            domain: EntityType or NonEntityDomain value
 
         Returns:
             NeoLabel if mapping exists, None for domains without Neo4j nodes
 
         Example:
             NeoLabel.from_domain(EntityType.TASK)  # Returns NeoLabel.TASK
-            NeoLabel.from_domain(NonKuDomain.FINANCE)  # Returns NeoLabel.INVOICE
-            NeoLabel.from_domain(NonKuDomain.CALENDAR)  # Returns None
+            NeoLabel.from_domain(NonEntityDomain.FINANCE)  # Returns NeoLabel.INVOICE
+            NeoLabel.from_domain(NonEntityDomain.CALENDAR)  # Returns None
         """
         if isinstance(domain, EntityType):
             return cls.from_entity_type(domain)
 
-        _non_ku_mapping: dict[NonKuDomain, NeoLabel] = {
-            NonKuDomain.FINANCE: cls.INVOICE,
-            NonKuDomain.GROUP: cls.GROUP,
+        _non_entity_mapping: dict[NonEntityDomain, NeoLabel] = {
+            NonEntityDomain.FINANCE: cls.INVOICE,
+            NonEntityDomain.GROUP: cls.GROUP,
         }
-        return _non_ku_mapping.get(domain)  # CALENDAR/LEARNING have no Neo4j label
+        return _non_entity_mapping.get(domain)  # CALENDAR/LEARNING have no Neo4j label
 
     @classmethod
     def is_valid(cls, label: str) -> bool:

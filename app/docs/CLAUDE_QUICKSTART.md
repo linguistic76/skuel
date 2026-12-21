@@ -1,7 +1,7 @@
 ---
 title: Claude Quick Start Guide
 created: 2025-12-04
-updated: 2026-12-20
+updated: 2026-12-21
 status: current
 category: guides
 tags: [claude, quickstart, onboarding, ai-assistant]
@@ -45,7 +45,7 @@ Activity (6)             Curriculum (4)      Content/Processing    Other
 | What | Where |
 |------|-------|
 | Project rules | `/CLAUDE.md` |
-| Domain enums | `/core/models/enums/` (EntityType, NonKuDomain, EntityStatus, Priority) |
+| Domain enums | `/core/models/enums/` (EntityType, NonEntityDomain, EntityStatus, Priority) |
 | Relationship configs | `/core/models/relationship_registry.py` |
 | MEGA-QUERY | `/adapters/persistence/neo4j/user_context_queries.py` |
 | Service bootstrap | `/services_bootstrap/` |

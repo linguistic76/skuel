@@ -87,7 +87,7 @@ CONTENT_TYPES: frozenset[str] = frozenset(
         "formsubmission",
         "conversation",
         # Ingestion aliases (core/services/ingestion/detector.py TYPE_MAPPING),
-        # relationship configs, and non-Ku domains — all normalized (see below).
+        # relationship configs, and non-Entity domains — all normalized (see below).
         "lesson",
         "learningstep",
         "lp",

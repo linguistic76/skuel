@@ -62,6 +62,8 @@ SCAN_DIRS = [
 # code + docs are updated, move the entry to the archive comment at the bottom.
 #
 RENAMED: dict[str, str] = {
+    # The domains outside the Entity hierarchy are named for what they are outside of.
+    "NonKuDomain": "NonEntityDomain",
     # The default chat model has one name, beside the other model defaults (`core/constants.py`).
     "DEFAULT_CHAT_MODEL": "LLMDefaults.CHAT_MODEL",
     # Every backend carries the one locked rewrite (`CrudOperations`); no backend has its own.
@@ -1399,6 +1401,13 @@ ALLOWED_OCCURRENCES: dict[str, dict[str, dict[str, Allow]]] = {
         },
         "using the existing principle as the base) and `decision_criteria` (absent from `Principle`/`PrincipleDTO`).": {
             "PrincipleDTO": Allow(_dto_done_record)
+        },
+    },
+    "docs/roadmap/done/entity-base-groundwork.md": {
+        "renames `NonKuDomain` in 46 doc places, and the stale-names allowlist is anchored by line number": {
+            "NonKuDomain": Allow(
+                "the groundwork arc's closed ledger (done/) names the enum as it was called when it planned the rename"
+            )
         },
     },
     "docs/roadmap/done/docs-defiction-pass.md": {

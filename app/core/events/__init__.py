@@ -137,7 +137,7 @@ from core.events.goal_events import (
     GoalUpdated,
 )
 
-# Group events (NonKuDomain.GROUP — ADR-053)
+# Group events (NonEntityDomain.GROUP — ADR-053)
 from core.events.group_events import (
     GroupCreated,
     GroupMemberAdded,

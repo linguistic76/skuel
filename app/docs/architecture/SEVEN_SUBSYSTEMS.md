@@ -1,6 +1,6 @@
 ---
 title: The 7 Subsystems — SKUEL's Functional Organization
-updated: 2026-12-11
+updated: 2026-12-21
 status: current
 category: architecture
 tags:
@@ -49,7 +49,7 @@ All 25 `EntityType`s are accounted for across the table below:
 | 3 | **Activity Domains** | User-authored life data (plus **Journals** conceptually as the 7th Activity Domain — periodic notes on `UserEntry` and zero-persistence audio/file transcription) | `Task`, `Goal`, `Habit`, `Event`, `Choice`, `Principle`, `LifePath` |
 | 4 | **Learning Loop** | The Curriculum → Action → Feedback → Curriculum cycle (both Curriculum and Activity report tracks) | `Exercise`, `UserEntry`, `EntryReport`, `ActivityReport`, `RevisedExercise`, `Interaction` |
 | 5 | **User** | Person, identity, authorship, ownership, state | `User` (cross-cutting `UserContext`) |
-| 6 | **Groups** | Cohorts, classrooms, sharing containers, and Submit / Share relationship links ([ADR-088](../decisions/ADR-088-submit-and-share.md)) | `Groups` (`NonKuDomain`), `FormTemplate`, `FormSubmission` |
+| 6 | **Groups** | Cohorts, classrooms, sharing containers, and Submit / Share relationship links ([ADR-088](../decisions/ADR-088-submit-and-share.md)) | `Groups` (`NonEntityDomain`), `FormTemplate`, `FormSubmission` |
 | 7 | **Askesis** | Pedagogical guide / interpretation layer | (no Entity — cross-cutting system) |
 
 `Exercise` belongs to both Curriculum Domains (as authored object) and Learning Loop (as the seed of the cycle). That overlap is the point: the loop *is* curriculum-in-motion. The six Activity Templates belong to Curriculum Domains because Learning Steps (`PathStep`s) own them in the content vault and spawn user-owned Activity instances on learner engagement.

@@ -1,6 +1,6 @@
 ---
 title: "ADR-055: Architectural Lenses — Subsystems + 3-Layer Lens"
-updated: 2026-05-11
+updated: 2026-12-21
 status: current
 category: decisions
 tags: [adr, decisions, architecture, mental-model, vocabulary]
@@ -33,7 +33,7 @@ Meanwhile, the word **"domain"** is already overloaded in SKUEL:
 - *Activity Domains* — a specific group of 6 EntityTypes (Task, Goal, Habit, Event, Choice, Principle)
 - *Domain services* — the service layer (`core/services/`)
 - *Domain models* — frozen dataclasses (the inner tier of the three-tier type system)
-- *`NonKuDomain`* — a 4-valued enum for non-Entity domains (Finance, Group, Calendar, Learning)
+- *`NonEntityDomain`* — a 4-valued enum for non-Entity domains (Finance, Group, Calendar, Learning)
 
 Using "domain" for a seventh sense (the coarse ontological rollup) would make docs actively confusing. Without a shared vocabulary and a shared framing, ADRs and architecture docs drift — two authors describe the same architecture in different terms.
 
@@ -68,7 +68,7 @@ The 3-layer lens is a *reading of* the existing `ContentOrigin` enum, not a repl
 
 ### Vocabulary
 
-For the Model A coarse level, we adopt **"Subsystems"** as the canonical term. "Domain" continues to be used only in the senses the code already owns (Activity Domains, domain services, domain models, `NonKuDomain`). New docs and ADRs should say *subsystem* when they mean the seven-way rollup.
+For the Model A coarse level, we adopt **"Subsystems"** as the canonical term. "Domain" continues to be used only in the senses the code already owns (Activity Domains, domain services, domain models, `NonEntityDomain`). New docs and ADRs should say *subsystem* when they mean the seven-way rollup.
 
 ### ADR / doc framing
 
@@ -99,4 +99,4 @@ New architecture docs and ADRs should name the lens they operate in — e.g. "th
 ## Out of Scope
 
 - **MVP scope.** The 7×3 matrix in `SEVEN_SUBSYSTEMS.md` captures the current MVP shape (teacher-led + both tracks, Askesis deferred). That is a product decision, not an architecture one, and it can move without revisiting this ADR.
-- **Renaming existing code.** `ContentOrigin` stays 4-valued. `NonKuDomain`, Activity Domains, domain services, and domain models keep their names. This ADR only reserves "subsystem" as the canonical term for the coarse Model A level.
+- **Renaming existing code.** `ContentOrigin` stays 4-valued. `NonEntityDomain`, Activity Domains, domain services, and domain models keep their names. This ADR only reserves "subsystem" as the canonical term for the coarse Model A level.

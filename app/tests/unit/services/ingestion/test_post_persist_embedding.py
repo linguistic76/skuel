@@ -7,7 +7,7 @@ persisted embeddable entity through the shared chokepoint
 
 - event selection + text recipe for embeddable EntityTypes
 - the CORE-tier gate (``event_bus is None`` → silent no-op, no warnings)
-- non-embeddable / NonKuDomain types never publish
+- non-embeddable / NonEntityDomain types never publish
 - the batch engine invokes ``post_persist_fn`` only after a successful upsert
   and strips the ``_file_path`` bookkeeping key before persistence
 - the batch door's PathStep chunk unification: ``content`` popped pre-upsert
@@ -38,7 +38,7 @@ from core.events.embedding_publisher import (
     EMBEDDING_NODE_LABELS,
     publish_embedding_requested,
 )
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.models.enums.neo_labels import NeoLabel
 from core.models.ps_content.content_chunks import DEFAULT_CHUNKING_PARAMS
 from core.services.ingestion.config import ENTITY_CONFIGS
@@ -259,9 +259,9 @@ async def test_ingestion_step_skips_non_embeddable_and_non_entity_types():
     await service._publish_embedding_requests(
         EntityType.USER_ENTRY, [{"uid": "ue_1", "title": "Entry"}]
     )
-    # NonKuDomain never publishes
+    # NonEntityDomain never publishes
     await service._publish_embedding_requests(
-        NonKuDomain.GROUP, [{"uid": "group.g1", "name": "Group"}]
+        NonEntityDomain.GROUP, [{"uid": "group.g1", "name": "Group"}]
     )
 
     assert bus.published == []

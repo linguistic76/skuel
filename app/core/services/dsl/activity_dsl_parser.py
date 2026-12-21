@@ -19,7 +19,7 @@ The DSL transforms freeform journal input into SKUEL's domain architecture:
 - PathStep (ls): Single step in a learning journey
 - LearningPath (lp): Complete learning sequence
 
-**Non-Ku Domains:**
+**Non-Entity Domains:**
 - Finance: Money matters (expenses/income)
 - Calendar: Scheduled activity views
 
@@ -36,12 +36,12 @@ This is the bridge from "user speaks/writes" to "structured action".
 
 (One physical line — the parser handles each line independently.)
 
-**Required:** `@context()` - determines entity type (uses EntityType or NonKuDomain enums)
+**Required:** `@context()` - determines entity type (uses EntityType or NonEntityDomain enums)
 **Optional:** All other tags
 
 **Type Safety:**
 
-The `@context()` tag values are now parsed to `EntityType` or `NonKuDomain` enum values, providing:
+The `@context()` tag values are now parsed to `EntityType` or `NonEntityDomain` enum values, providing:
 - Compile-time verification of valid context values
 - IDE autocomplete for entity types
 - Exhaustiveness checking in pattern matching
@@ -53,16 +53,16 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.models.enums.user_entry_enums import ParseDoor
 from core.ports.vault_bridge_protocol import VAULT_ID_RE
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
 
-# DSL-specific aliases that map user-facing context strings to EntityType/NonKuDomain.
+# DSL-specific aliases that map user-facing context strings to EntityType/NonEntityDomain.
 # EntityType.from_string() handles most aliases (e.g. "ku" -> KU, "ps" -> PATH_STEP),
 # but DSL accepts some compound forms not in the EntityType alias table.
-_DSL_CONTEXT_ALIASES: dict[str, EntityType | NonKuDomain] = {
+_DSL_CONTEXT_ALIASES: dict[str, EntityType | NonEntityDomain] = {
     "learningstep": EntityType.PATH_STEP,
     "learningpath": EntityType.LEARNING_PATH,
     "life_path": EntityType.LIFE_PATH,
@@ -70,11 +70,11 @@ _DSL_CONTEXT_ALIASES: dict[str, EntityType | NonKuDomain] = {
 
 # The DSL's sanctioned @context vocabulary ("shorten the menu", 2026-07-10):
 # the 12 domain types a person can capture in a note, plus the learning
-# modifier. EntityType/NonKuDomain hold 29 values, but the rest are
+# modifier. EntityType/NonEntityDomain hold 29 values, but the rest are
 # system-side records (reports, templates, forms, interactions) a journal
 # line can never mean — resolving them here would let lines parse and then
 # silently create nothing. See DSL_SPECIFICATION § @context types.
-_DSL_CONTEXT_VOCABULARY: frozenset[EntityType | NonKuDomain] = frozenset(
+_DSL_CONTEXT_VOCABULARY: frozenset[EntityType | NonEntityDomain] = frozenset(
     {
         EntityType.TASK,
         EntityType.HABIT,
@@ -86,33 +86,33 @@ _DSL_CONTEXT_VOCABULARY: frozenset[EntityType | NonKuDomain] = frozenset(
         EntityType.PATH_STEP,
         EntityType.LEARNING_PATH,
         EntityType.LIFE_PATH,
-        NonKuDomain.FINANCE,
-        NonKuDomain.CALENDAR,
-        NonKuDomain.LEARNING,
+        NonEntityDomain.FINANCE,
+        NonEntityDomain.CALENDAR,
+        NonEntityDomain.LEARNING,
     }
 )
 
 #: Contexts a line may name but never create from: curriculum is authored in
 #: the content vault (ADR-091 S8). The extractor reports such a line, and the
 #: LLM bridge never emits one.
-VAULT_AUTHORED_CONTEXTS: frozenset[EntityType | NonKuDomain] = frozenset(
+VAULT_AUTHORED_CONTEXTS: frozenset[EntityType | NonEntityDomain] = frozenset(
     {EntityType.KU, EntityType.PATH_STEP, EntityType.LEARNING_PATH}
 )
 
 
-def resolve_context_value(value: str) -> EntityType | NonKuDomain | None:
+def resolve_context_value(value: str) -> EntityType | NonEntityDomain | None:
     """Resolve one ``@context()`` value (a name or an alias) to its enum member.
 
-    DSL aliases first (``learningstep``), then ``EntityType`` and ``NonKuDomain``.
+    DSL aliases first (``learningstep``), then ``EntityType`` and ``NonEntityDomain``.
     Returns ``None`` for a value neither resolves; whether the member is in the
     DSL vocabulary is the caller's check.
     """
     v = value.strip().lower()
-    resolved: EntityType | NonKuDomain | None = _DSL_CONTEXT_ALIASES.get(v)
+    resolved: EntityType | NonEntityDomain | None = _DSL_CONTEXT_ALIASES.get(v)
     if resolved is None:
         resolved = EntityType.from_string(v)
     if resolved is None:
-        resolved = NonKuDomain.from_string(v)
+        resolved = NonEntityDomain.from_string(v)
     return resolved
 
 
@@ -131,12 +131,12 @@ class ParsedActivityLine:
 
     **Type Safety:**
 
-    The `contexts` field uses `list[EntityType | NonKuDomain]` instead of `list[str]`,
+    The `contexts` field uses `list[EntityType | NonEntityDomain]` instead of `list[str]`,
     providing compile-time verification of valid entity types. This means:
 
     - `EntityType.TASK in contexts` instead of `"task" in contexts`
     - Invalid context strings are caught during parsing, not at entity creation
-    - IDE autocomplete shows all valid EntityType/NonKuDomain values
+    - IDE autocomplete shows all valid EntityType/NonEntityDomain values
 
     **Fields:**
 
@@ -144,7 +144,7 @@ class ParsedActivityLine:
 
     Attributes:
         description: Human-readable activity description
-        contexts: List of EntityType/NonKuDomain values from @context() tag (type-safe)
+        contexts: List of EntityType/NonEntityDomain values from @context() tag (type-safe)
         when: Optional datetime from @when() tag
         scheduled_date: Optional scheduled date from the obsidian-tasks ⏳ marker
         completion_date: Optional done date from the obsidian-tasks ✅ marker
@@ -187,15 +187,15 @@ class ParsedActivityLine:
 
     See Also:
         - EntityType: Enum defining Ku-based context values
-        - NonKuDomain: Enum defining non-Ku context values (Finance, Calendar, Learning)
+        - NonEntityDomain: Enum defining non-Entity context values (Finance, Calendar, Learning)
         - ActivityDSLParser: Parser that creates ParsedActivityLine instances
     """
 
     # Core content
     description: str
     contexts: list[
-        EntityType | NonKuDomain
-    ]  # Type-safe: [EntityType.TASK], [EntityType.HABIT, NonKuDomain.LEARNING]
+        EntityType | NonEntityDomain
+    ]  # Type-safe: [EntityType.TASK], [EntityType.HABIT, NonEntityDomain.LEARNING]
 
     # Temporal
     when: datetime | None = None  # @when(2025-11-27T09:30)
@@ -301,9 +301,9 @@ class ParsedActivityLine:
         Check if this is a learning activity.
 
         Returns:
-            True if NonKuDomain.LEARNING is in contexts
+            True if NonEntityDomain.LEARNING is in contexts
         """
-        return NonKuDomain.LEARNING in self.contexts
+        return NonEntityDomain.LEARNING in self.contexts
 
     def is_principle(self) -> bool:
         """
@@ -328,9 +328,9 @@ class ParsedActivityLine:
         Check if this is a finance/expense activity.
 
         Returns:
-            True if NonKuDomain.FINANCE is in contexts
+            True if NonEntityDomain.FINANCE is in contexts
         """
-        return NonKuDomain.FINANCE in self.contexts
+        return NonEntityDomain.FINANCE in self.contexts
 
     # ========================================================================
     # CURRICULUM DOMAINS (3) - Type-Safe Checks
@@ -362,9 +362,9 @@ class ParsedActivityLine:
         Check if this is a Calendar activity.
 
         Returns:
-            True if NonKuDomain.CALENDAR is in contexts
+            True if NonEntityDomain.CALENDAR is in contexts
         """
-        return NonKuDomain.CALENDAR in self.contexts
+        return NonEntityDomain.CALENDAR in self.contexts
 
     # ========================================================================
     # THE DESTINATION (+1) - Type-Safe Check
@@ -538,14 +538,14 @@ class ParsedJournal:
 
 class ActivityDSLParser:
     """
-    Parser for SKUEL Activity DSL with type-safe EntityType/NonKuDomain contexts.
+    Parser for SKUEL Activity DSL with type-safe EntityType/NonEntityDomain contexts.
 
     Extracts structured activity data from markdown text containing
     Activity Lines with @context(), @when(), @priority(), etc. tags.
 
     **Type Safety:**
 
-    The parser converts @context() string values to EntityType or NonKuDomain enum
+    The parser converts @context() string values to EntityType or NonEntityDomain enum
     values, providing compile-time verification. Invalid context strings result
     in parse errors with clear messages listing valid options.
 
@@ -595,7 +595,7 @@ class ActivityDSLParser:
 
     See Also:
         - EntityType: Enum defining Ku-based context values
-        - NonKuDomain: Enum defining non-Ku context values
+        - NonEntityDomain: Enum defining non-Entity context values
         - ParsedActivityLine: The parsed activity representation
         - ParsedJournal: Collection of parsed activities
     """
@@ -643,7 +643,7 @@ class ActivityDSLParser:
         Parse a single Activity Line with type-safe context validation.
 
         An Activity Line MUST contain @context() to be valid. The context
-        values are validated against EntityType and NonKuDomain enums - invalid
+        values are validated against EntityType and NonEntityDomain enums - invalid
         values produce clear error messages.
 
         Args:
@@ -652,7 +652,7 @@ class ActivityDSLParser:
             source_line_num: Optional line number in source
 
         Returns:
-            Result containing ParsedActivityLine with EntityType/NonKuDomain contexts, or error
+            Result containing ParsedActivityLine with EntityType/NonEntityDomain contexts, or error
 
         Example:
             ```python
@@ -701,7 +701,7 @@ class ActivityDSLParser:
                     )
                 )
 
-            # Parse contexts to EntityType/NonKuDomain (type-safe)
+            # Parse contexts to EntityType/NonEntityDomain (type-safe)
             contexts_result = self._parse_contexts(tags["context"])
             if contexts_result.is_error:
                 return Result.fail(contexts_result)
@@ -963,11 +963,11 @@ class ActivityDSLParser:
     # VALUE PARSERS
     # ========================================================================
 
-    def _parse_contexts(self, value: str) -> Result[list[EntityType | NonKuDomain]]:
+    def _parse_contexts(self, value: str) -> Result[list[EntityType | NonEntityDomain]]:
         """
-        Parse @context() value to typed EntityType/NonKuDomain list.
+        Parse @context() value to typed EntityType/NonEntityDomain list.
 
-        Converts comma-separated context strings to EntityType or NonKuDomain
+        Converts comma-separated context strings to EntityType or NonEntityDomain
         enum values, then gates them against ``_DSL_CONTEXT_VOCABULARY`` — the
         13 values a note line can legitimately mean. Typos AND system-side enum
         members (e.g. "interaction") both fail with the same validation error
@@ -977,18 +977,18 @@ class ActivityDSLParser:
             value: Raw @context() value (e.g., "task", "habit,learning")
 
         Returns:
-            Result containing list of EntityType/NonKuDomain values, or validation error
+            Result containing list of EntityType/NonEntityDomain values, or validation error
 
         Example:
             ```python
             result = self._parse_contexts("task,learning")
-            # Returns Result.ok([EntityType.TASK, NonKuDomain.LEARNING])
+            # Returns Result.ok([EntityType.TASK, NonEntityDomain.LEARNING])
 
             result = self._parse_contexts("invalid")
             # Returns Result.fail(ValidationError with valid options)
             ```
         """
-        contexts: list[EntityType | NonKuDomain] = []
+        contexts: list[EntityType | NonEntityDomain] = []
         invalid: list[str] = []
 
         for v in value.split(","):
@@ -1033,7 +1033,7 @@ class ActivityDSLParser:
 
         # `learning` is a modifier — an adjective with no noun creates nothing,
         # which would silently drop the line at extraction (Codex on #594).
-        if all(c is NonKuDomain.LEARNING for c in contexts):
+        if all(c is NonEntityDomain.LEARNING for c in contexts):
             return Result.fail(
                 Errors.validation(
                     message=(
@@ -1284,7 +1284,7 @@ def parse_activity_line(line: str) -> Result[ParsedActivityLine]:
         line: Raw line text containing @context() and other tags
 
     Returns:
-        Result containing ParsedActivityLine with type-safe EntityType/NonKuDomain contexts
+        Result containing ParsedActivityLine with type-safe EntityType/NonEntityDomain contexts
 
     Example:
         ```python
@@ -1305,7 +1305,7 @@ def parse_journal_text(text: str) -> Result[ParsedJournal]:
         text: Full journal text
 
     Returns:
-        Result containing ParsedJournal with all activities (type-safe EntityType/NonKuDomain contexts)
+        Result containing ParsedJournal with all activities (type-safe EntityType/NonEntityDomain contexts)
     """
     parser = ActivityDSLParser()
     return parser.parse_journal(text)

@@ -40,7 +40,7 @@ WARNING (blocks `./dev lint` / `./dev quality` via --strict; plain runs report o
   SKUEL011: hasattr() in production code - use Protocol/isinstance
   SKUEL012: Lambda expressions - use named functions
   SKUEL013: RelationshipName enum usage (not magic strings)
-  SKUEL014: EntityType/NonKuDomain enum usage (not magic strings)
+  SKUEL014: EntityType/NonEntityDomain enum usage (not magic strings)
   SKUEL015: print() in production code - use logger instead
   SKUEL016: Stale Poetry references - SKUEL uses uv
   SKUEL017: Bare except Exception - use specific exception types
@@ -334,9 +334,9 @@ await backend.add_relationship(uid1, RelationshipName.SUPPORTS_GOAL, uid2)""",
 await backend.add_relationship(uid1, "SUPPORTS_GOAL", uid2)""",
     },
     "SKUEL014": {
-        "title": "Use EntityType/NonKuDomain Enum",
+        "title": "Use EntityType/NonEntityDomain Enum",
         "severity": "WARNING",
-        "description": """Use EntityType or NonKuDomain enum instead of magic strings for entity type
+        "description": """Use EntityType or NonEntityDomain enum instead of magic strings for entity type
 identification. Provides type safety and compile-time verification.
 Scope: any /services/ path plus adapters/inbound/, ui/, and api/.
 
@@ -3755,15 +3755,15 @@ class SkuelLinter:
             )
 
     # SKUEL014: entity-type identifiers that must be compared via the
-    # EntityType / NonKuDomain enums, never as raw strings.
+    # EntityType / NonEntityDomain enums, never as raw strings.
     #
-    # Canonical source of truth: `EntityType` + `NonKuDomain` in
+    # Canonical source of truth: `EntityType` + `NonEntityDomain` in
     # `core/models/enums/` — ENTITY_TYPE_ENUM_VALUES is the FULL set of both
     # enums' values. Mirrored here because the linter deliberately has no
     # runtime dependency on `core/`. Keep in sync — `TestEntityTypeCatalogDrift`
     # in `test_lint_skuel.py` pins the contract (the catalog previously drifted
     # to 22 of 29 values: all six *_template types, user_entry, and the
-    # group/calendar/learning NonKuDomain values were missing).
+    # group/calendar/learning NonEntityDomain values were missing).
     ENTITY_TYPE_ENUM_VALUES: ClassVar[frozenset[str]] = frozenset(
         {
             # EntityType — Activity domains
@@ -3797,7 +3797,7 @@ class SkuelLinter:
             "revised_exercise",
             "life_path",
             "resource",
-            # NonKuDomain
+            # NonEntityDomain
             "finance",
             "group",
             "calendar",
@@ -3828,14 +3828,14 @@ class SkuelLinter:
 
     @staticmethod
     def _mentions_enum_name(node: ast.AST) -> bool:
-        """True if any Name inside ``node`` is EntityType / NonKuDomain / Domain —
+        """True if any Name inside ``node`` is EntityType / NonEntityDomain / Domain —
         the comparison already routes through an enum (e.g. ``EntityType.TASK.value
         == raw``), so a string operand is not a magic-string violation. Domain is
         included because its values overlap the catalog ("learning", "finance",
         ...) — a comparison routed through Domain is enum-safe, just a different
         taxonomy than this rule's suggestion."""
         return any(
-            isinstance(n, ast.Name) and n.id in ("EntityType", "NonKuDomain", "Domain")
+            isinstance(n, ast.Name) and n.id in ("EntityType", "NonEntityDomain", "Domain")
             for n in ast.walk(node)
         )
 
@@ -3848,7 +3848,7 @@ class SkuelLinter:
         tree: ast.Module | None,
     ) -> None:
         """
-        SKUEL014 [WARNING]: Use EntityType/NonKuDomain enum instead of magic strings.
+        SKUEL014 [WARNING]: Use EntityType/NonEntityDomain enum instead of magic strings.
 
         AST-based: flags COMPARISONS against raw entity-type strings — the shapes
         that should route through the enum:
@@ -3857,7 +3857,7 @@ class SkuelLinter:
         - membership:  ``"task" in contexts``      (string on the left)
         - membership:  ``entity_type in ("task", "goal")`` (literal container)
 
-        A Compare that already references EntityType / NonKuDomain anywhere in it
+        A Compare that already references EntityType / NonEntityDomain anywhere in it
         (e.g. ``EntityType.TASK.value == raw``) is exempt — the enum is in play.
         Plain string literals outside comparisons (dict keys, log messages,
         docstrings) are deliberately NOT flagged: "task" the word is ubiquitous;
@@ -3889,8 +3889,8 @@ class SkuelLinter:
                     column=col,
                     severity=Severity.WARNING,
                     rule_id="SKUEL014",
-                    message=f"Magic string '{value}' - use EntityType/NonKuDomain enum",
-                    suggestion=f"Use EntityType.{value.upper()} or NonKuDomain.{value.upper()}",
+                    message=f"Magic string '{value}' - use EntityType/NonEntityDomain enum",
+                    suggestion=f"Use EntityType.{value.upper()} or NonEntityDomain.{value.upper()}",
                     line_content=line.strip(),
                 )
             )

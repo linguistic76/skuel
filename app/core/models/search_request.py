@@ -72,7 +72,7 @@ from core.models.enums import (
     Priority,
     SELCategory,
 )
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_filters import RelationshipFilters
 from core.models.search.filter_enums import BodyFoldStatus, SearchSortOrder
@@ -377,7 +377,7 @@ class SearchRequest(BaseModel):
     # CROSS-DOMAIN SEARCH (EntityType dispatch)
     # ========================================================================
 
-    entity_types: list[EntityType | NonKuDomain] = Field(
+    entity_types: list[EntityType | NonEntityDomain] = Field(
         default_factory=list,
         description="Target entity types for cross-domain search (empty = use domain field)",
     )
@@ -748,9 +748,9 @@ class SearchRequest(BaseModel):
         entity_type = _none_if_empty(entity_type)
 
         # Parse entity type to enum
-        parsed_entity_types: list[EntityType | NonKuDomain] = []
+        parsed_entity_types: list[EntityType | NonEntityDomain] = []
         if entity_type:
-            et = EntityType.from_string(entity_type) or NonKuDomain.from_string(entity_type)
+            et = EntityType.from_string(entity_type) or NonEntityDomain.from_string(entity_type)
             if et:
                 parsed_entity_types = [et]
 

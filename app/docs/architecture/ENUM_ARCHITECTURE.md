@@ -17,7 +17,7 @@ Every enum lives in exactly one file. The `__init__.py` re-exports all public en
 
 | File | Purpose | Key Enums |
 |------|---------|-----------|
-| `entity_enums.py` | Core identity, lifecycle, domain classification | EntityType, EntityStatus, ContentOrigin, Subsystem, Domain, NonKuDomain, ContentScope |
+| `entity_enums.py` | Core identity, lifecycle, domain classification | EntityType, EntityStatus, ContentOrigin, Subsystem, Domain, NonEntityDomain, ContentScope |
 | `activity_enums.py` | Priority, Confidence, calendar types, dual-track assessment | Priority, Confidence, ActivityType, 5 assessment levels |
 | `goal_enums.py` | Goal classification | GoalType, GoalTimeframe, MeasurementType, HabitEssentiality |
 | `habit_enums.py` | Habit classification and completion | HabitPolarity, HabitCategory, HabitDifficulty, CompletionStatus |

@@ -36,7 +36,7 @@ class SuggestedActivity:
     """One paste-ready activity suggestion derived from a journal entry.
 
     Attributes:
-        domain: EntityType/NonKuDomain value of the first ``@context()`` (e.g. "task").
+        domain: EntityType/NonEntityDomain value of the first ``@context()`` (e.g. "task").
         dsl_line: Paste-ready checkbox DSL line the user copies verbatim.
         description: Human-readable label (the line with tags stripped).
     """
@@ -53,7 +53,7 @@ def render_suggestion_line(activity: ParsedActivityLine) -> str:
     Tags the bridge inferred are kept as-is (deadlines, priorities, durations)
     so nothing is silently lost; only the checkbox + description-first
     + context-first *shape* is normalised, and the ``@context`` value is
-    canonicalised to its EntityType/NonKuDomain form.
+    canonicalised to its EntityType/NonEntityDomain form.
     """
     raw = activity.raw_line or ""
     other_tags = [t for t in _TAG_RE.findall(raw) if not t.lower().startswith("@context(")]

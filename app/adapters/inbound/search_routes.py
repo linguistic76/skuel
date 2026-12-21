@@ -38,7 +38,7 @@ from adapters.inbound.route_factories import (
     split_csv,
 )
 from core.config.intelligence_tier import IntelligenceTier
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.models.relationship_names import RelationshipName
 from core.models.search_request import (
     REVISION_STATE_TO_DO,
@@ -273,19 +273,19 @@ def results_address(
     )
 
 
-def _read_entity_types(value: str) -> Result[list[EntityType | NonKuDomain]]:
+def _read_entity_types(value: str) -> Result[list[EntityType | NonEntityDomain]]:
     """Read ``POST /api/search/unified``'s ``entity_types``: a comma-separated list of types.
 
     A blank list is no filter (the router's cross-domain sweep). Each word is
-    read by ``EntityType.from_string`` or ``NonKuDomain.from_string``, so any spelling
+    read by ``EntityType.from_string`` or ``NonEntityDomain.from_string``, so any spelling
     either accepts names its type (aliases are input-only: ``ps`` is ``path_step``). A
     word neither reads (``tasks``, plural) names no type, and the list is refused with a
     validation error naming every such word: a list is searched as written or not at all.
     """
-    named: list[EntityType | NonKuDomain] = []
+    named: list[EntityType | NonEntityDomain] = []
     outside: list[str] = []
     for word in split_csv(value):
-        entity_type = EntityType.from_string(word) or NonKuDomain.from_string(word)
+        entity_type = EntityType.from_string(word) or NonEntityDomain.from_string(word)
         if entity_type is None:
             outside.append(word)
         else:
@@ -630,7 +630,7 @@ def create_search_api_routes(
             query: Text search query
             entity_types: Comma-separated entity types (ku,task,goal,habit,event,choice,
                 principle); any spelling ``EntityType.from_string`` or
-                ``NonKuDomain.from_string`` reads; blank for the cross-domain sweep
+                ``NonEntityDomain.from_string`` reads; blank for the cross-domain sweep
             connected_to: UID of entity to traverse from (graph filter)
             relationship: Relationship type name (e.g., ENABLES, REQUIRES_KNOWLEDGE)
             direction: outgoing, incoming, or both

@@ -8,7 +8,7 @@ content origin, and domain classification.
 Organized in 5 sections:
 1. Core Identity: EntityType, ContentOrigin (4 tiers), Subsystem (7 functional subsystems)
 2. Processing Lifecycle: EntityStatus
-3. Domain Classification: Domain, NonKuDomain, DomainIdentifier
+3. Domain Classification: Domain, NonEntityDomain, DomainIdentifier
 4. Analytics: AnalyticsDomain, AnalyticsPeriod
 5. Access Control: ContentScope, Context
 """
@@ -1280,7 +1280,7 @@ class Domain(StrEnum):
     def from_string(cls, value: str) -> Domain | None:
         """Parse a string to Domain, case-insensitive. Returns None on unknown.
 
-        Mirrors NonKuDomain.from_string — the canonical enum-boundary parser
+        Mirrors NonEntityDomain.from_string — the canonical enum-boundary parser
         for loosely-typed edge values (e.g. a request Literal that carries a
         value outside the Domain set).
         """
@@ -1344,9 +1344,9 @@ _KIND_DOMAIN_BY_TYPE: dict[EntityType, Domain] = {
 }
 
 
-class NonKuDomain(StrEnum):
+class NonEntityDomain(StrEnum):
     """
-    Non-knowledge-unit domains outside the Entity model hierarchy.
+    Domains outside the Entity model hierarchy.
 
     These 4 domains exist in SKUEL but are NOT represented as :Entity nodes:
     - FINANCE: Admin-only bookkeeping (:Expense nodes)
@@ -1361,8 +1361,8 @@ class NonKuDomain(StrEnum):
     LEARNING = "learning"  # DSL context modifier
 
     @classmethod
-    def from_string(cls, value: str) -> NonKuDomain | None:
-        """Parse a string to NonKuDomain, case-insensitive."""
+    def from_string(cls, value: str) -> NonEntityDomain | None:
+        """Parse a string to NonEntityDomain, case-insensitive."""
         normalized = value.strip().lower()
         try:
             return cls(normalized)
@@ -1371,8 +1371,8 @@ class NonKuDomain(StrEnum):
 
 
 # Union type for any domain identifier in SKUEL.
-# EntityType covers all 25 entity types; NonKuDomain covers the 4 non-entity domains.
-DomainIdentifier = EntityType | NonKuDomain
+# EntityType covers all 25 entity types; NonEntityDomain covers the 4 non-entity domains.
+DomainIdentifier = EntityType | NonEntityDomain
 
 
 # =============================================================================

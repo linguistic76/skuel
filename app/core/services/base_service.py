@@ -32,7 +32,7 @@ FormSubmissionService, GroupService and InteractionService.
 SERVICES NOT USING THIS BASE SERVICE (examples)
 -----------------------------------------
 
-**Finance (NonKuDomain — Firefly III sidecar, ADR-052):**
+**Finance (NonEntityDomain — Firefly III sidecar, ADR-052):**
     7. FinanceService - Standalone facade (admin-only)
 
 **Curriculum Domain Services (3)** - Standalone facades:

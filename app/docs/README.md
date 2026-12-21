@@ -1,7 +1,7 @@
 ---
 title: SKUEL Documentation Hub
 created: 2025-10-17
-updated: 2026-12-20
+updated: 2026-12-21
 status: active
 audience: all
 tags: [documentation, index, hub, architecture, patterns]
@@ -74,7 +74,7 @@ tags: [documentation, index, hub, architecture, patterns]
 | Context Builder | `/core/services/user/user_context_builder.py` |
 | Domain Configs | `/core/models/relationship_registry.py` |
 | UnifiedRelationshipService | `/core/services/relationships/unified_relationship_service.py` |
-| EntityType / NonKuDomain Enums | `/core/models/enums/entity_enums.py` |
+| EntityType / NonEntityDomain Enums | `/core/models/enums/entity_enums.py` |
 
 ---
 

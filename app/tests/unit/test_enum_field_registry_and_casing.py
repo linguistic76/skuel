@@ -14,7 +14,7 @@ from pathlib import Path
 
 from core.models.enum_field_registry import ENUM_FIELD_TYPES
 from core.models.enums import LearningLevel
-from core.models.enums.entity_enums import EntityStatus, EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityStatus, EntityType, NonEntityDomain
 from core.services.ingestion.config import ENTITY_CONFIGS
 from core.services.ingestion.preparer import canonicalize_enum_values, prepare_entity_data
 from core.services.ingestion.validator import validate_entity_data
@@ -295,10 +295,10 @@ class TestStatusLegalityGateAtTheDoor:
         data = {"title": "Living note", "status": "active"}
         assert validate_entity_data(EntityType.USER_ENTRY, data, self._FILE).is_ok
 
-    def test_non_ku_domain_is_skipped_not_crashed(self) -> None:
-        # NonKuDomain has no valid_statuses(); the gate must step over it.
+    def test_non_entity_domain_is_skipped_not_crashed(self) -> None:
+        # NonEntityDomain has no valid_statuses(); the gate must step over it.
         data = {"name": "G", "status": "completed"}
-        result = validate_entity_data(NonKuDomain.GROUP, data, self._FILE)
+        result = validate_entity_data(NonEntityDomain.GROUP, data, self._FILE)
         assert not (result.is_error and result.expect_error().details.get("field") == "status")
 
     def test_null_status_is_absence_not_an_illegal_value(self) -> None:

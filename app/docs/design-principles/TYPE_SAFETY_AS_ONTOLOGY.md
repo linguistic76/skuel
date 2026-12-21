@@ -1,6 +1,6 @@
 ---
 title: "Design Principle: Type Safety as Ontology"
-updated: 2026-12-20
+updated: 2026-12-21
 status: current
 category: design-principles
 tags: [design, principles, type-safety, enums, mypy]
@@ -35,7 +35,7 @@ For a system targeting 10,000 users, enum-driven pipelines enable:
 | `ContentScope` | Who can access it | USER_OWNED / SHARED |
 | `RelationshipName` | How entities connect | 6 lateral types + domain relationships |
 | `Priority` | How urgent/important | Ordered enum with color methods |
-| `NonKuDomain` | Non-entity domains | 4 values (Finance, Group, Calendar, Learning) |
+| `NonEntityDomain` | Non-entity domains | 4 values (Finance, Group, Calendar, Learning) |
 
 ## In Practice
 
@@ -48,7 +48,7 @@ For a system targeting 10,000 users, enum-driven pipelines enable:
 ## Enforcement
 
 - **MyPy:** 0 errors enforced in CI. `core.ports.*` and `core.utils.{result_simplified,error_boundary}` require `disallow_untyped_defs` (`core.services.*` does not)
-- **SKUEL linter:** SKUEL013 (use `RelationshipName` enum), SKUEL014 (use `EntityType`/`NonKuDomain` enum)
+- **SKUEL linter:** SKUEL013 (use `RelationshipName` enum), SKUEL014 (use `EntityType`/`NonEntityDomain` enum)
 - **Any policy:** Category A (eliminate), B (use specific type), C (permanent boundary with `# boundary:` comment)
 - **Ruff:** Formatting enforced via `./dev format`
 

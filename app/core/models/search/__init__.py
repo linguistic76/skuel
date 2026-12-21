@@ -41,7 +41,7 @@ See Also:
     - core/orchestrator/search_router.py - SearchRouter (cross-domain routing)
     - DomainSearchOperations protocol for search interface
     - RelationshipName enum for relationship-based filtering
-    - EntityType/NonKuDomain enums for domain classification
+    - EntityType/NonEntityDomain enums for domain classification
 """
 
 from core.models.search.filter_enums import (

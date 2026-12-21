@@ -1,6 +1,6 @@
 ---
 title: SKUEL Activity DSL - Formal Specification
-updated: 2026-10-24
+updated: 2026-12-21
 status: current
 category: dsl
 tags: [dsl, grammar, specification, formal, syntax]
@@ -68,7 +68,7 @@ Value ::= any characters except ")"
 | v0.1 | `@context()`, `@when()` | Core entity classification and scheduling |
 | v0.2 | `@priority()`, `@ku()`, `@link()` | Prioritization and graph relationships |
 | v0.3 | `@energy()`, `@duration()`, `@repeat()` | Behavioral, temporal, and habit patterns |
-| v0.5 | Typed contexts; date-only `@when()` | `@context()` values parse to `EntityType`/`NonKuDomain` enum values (`note`/`reflection`/`metric` from earlier drafts were dropped, never implemented); `@when()` accepts date-only values. v0.4 was never released. |
+| v0.5 | Typed contexts; date-only `@when()` | `@context()` values parse to `EntityType`/`NonEntityDomain` enum values (`note`/`reflection`/`metric` from earlier drafts were dropped, never implemented); `@when()` accepts date-only values. v0.4 was never released. |
 | v0.6 | Vocabulary shortened to 13; non-empty description | `@context()` validates against the DSL's own vocabulary (12 domain types + `learning`) instead of the full 29-value enum catalog — system-side types (`interaction`, `form_template`, …) now fail like typos instead of parsing into inert lines. Tags-only lines (empty description) are rejected. |
 
 ---
@@ -131,7 +131,7 @@ finance       →                                    (retired as in-app domain �
 @context(goal,learning)
 ```
 
-**Type Safety Note:** The `@context()` value maps to `EntityType` (for all entity types) or `NonKuDomain` (for finance, group, calendar, learning) in `/core/models/enums/` for compile-time verification. The union type `DomainIdentifier = EntityType | NonKuDomain` covers all domains.
+**Type Safety Note:** The `@context()` value maps to `EntityType` (for all entity types) or `NonEntityDomain` (for finance, group, calendar, learning) in `/core/models/enums/` for compile-time verification. The union type `DomainIdentifier = EntityType | NonEntityDomain` covers all domains.
 
 Values are validated via `EntityType.from_string()`, which supports aliases (e.g., `"knowledge"` resolves to `EntityType.KU`; `"ps"` and `"path-step"` both resolve to `EntityType.PATH_STEP`). Any invalid context value fails the **entire line** with a clear error listing the valid options — the strict failure is deliberate (a silently dropped context would disguise typos as success, and partial creation would produce duplicates when the corrected line re-syncs under line-hash dedup). The enum IS the specification of valid context values. Aliases are **input-only**: a note line may say `ps`, but once `from_string()` resolves it, the system speaks canonical values (`path_step`) on every machine channel — see [Enum Architecture § Canonical Values vs Aliases](../architecture/ENUM_ARCHITECTURE.md) for the emission rule, the complete `EntityType` value list, and alias mappings.
 
@@ -468,5 +468,5 @@ Planned additions for future versions (none implemented — staged backlog, visi
 
 - **Usage Guide:** `DSL_USAGE_GUIDE.md` - Examples and patterns
 - **Implementation Guide:** `DSL_IMPLEMENTATION.md` - Parser architecture
-- **EntityType / NonKuDomain Enums:** `/core/models/enums/entity_enums.py` (`DomainIdentifier = EntityType | NonKuDomain`)
+- **EntityType / NonEntityDomain Enums:** `/core/models/enums/entity_enums.py` (`DomainIdentifier = EntityType | NonEntityDomain`)
 - **Activity DSL Parser:** `/core/services/dsl/`

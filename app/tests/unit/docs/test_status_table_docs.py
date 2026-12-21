@@ -51,7 +51,7 @@ def _code_rows() -> dict[str, tuple[frozenset[str], str, str]]:
     rows: dict[str, tuple[frozenset[str], str, str]] = {}
     for entity_type in ENTITY_CONFIGS:
         if not isinstance(entity_type, EntityType):
-            continue  # NonKuDomain has no EntityStatus lifecycle
+            continue  # NonEntityDomain has no EntityStatus lifecycle
         door = (ENTITY_CONFIGS[entity_type].default_values or {}).get("status")
         rows[entity_type.get_display_name()] = (
             frozenset(s.value for s in entity_type.valid_statuses()),
