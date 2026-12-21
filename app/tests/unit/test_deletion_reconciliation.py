@@ -14,7 +14,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from core.services.ingestion.ingestion_tracker import IngestionTracker
+from core.services.ingestion.ingestion_tracker import (
+    IngestionTracker,
+    deletion_hold_warning,
+    edge_identity,
+)
 from core.utils.result_simplified import Errors, Result
 
 
@@ -869,3 +873,357 @@ class TestGoalsLosingHabits:
         assert result.is_ok
         assert result.value.goals_losing_habits == ["goal.edge", "goal.habit"]
         assert result.value.goals_losing_contributions == []
+
+
+class TestReconcileDeletionsUnstoredFileHold:
+    """A new file this sync could not store may be a gone file renamed: while
+    one exists, every entity and Edge deletion of a file gone from disk waits
+    (``held_for_unstored``), and one line names the file to fix. A new file
+    that holds a tracker row (stored, or paired by the move pass) and a
+    non-entity note hold nothing, a file walled where it is is retracted, and
+    the valves and the metadata-only cleanup decide exactly as without it."""
+
+    def _vault(self, tmp_path):
+        alive = tmp_path / "ku.alive.md"
+        alive.write_text("---\ntype: ku\n---\n")
+        gone = tmp_path / "ku.gone.md"  # never created: deleted from the vault
+        rows = [
+            {"file_path": str(alive), "entity_uid": "ku.alive"},
+            {"file_path": str(gone), "entity_uid": "ku.gone"},
+        ]
+        return alive, gone, rows
+
+    @pytest.mark.asyncio
+    async def test_a_new_file_with_no_row_holds_the_deletion(self, tmp_path) -> None:
+        _, _, rows = self._vault(tmp_path)
+        broken = tmp_path / "renamed.md"
+        broken.write_text("---\ntype: ku\ntitle: [unclosed\n---\n")
+        tracker, backend = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[broken])
+
+        assert result.is_ok
+        assert result.value.entities_deleted == 0
+        backend.delete_entities_with_metadata.assert_not_called()
+        assert result.value.held_entity_uids == ["ku.gone"]
+        assert result.value.unstored_file_paths == [str(broken)]
+        assert result.value.hold_warning == (
+            "deletion held for ku.gone.md until renamed.md can be stored — it may be "
+            "that file, renamed; fix or remove it and sync again"
+        )
+        assert str(tmp_path) not in result.value.hold_warning
+        assert not result.value.mass_deletion_refused
+
+    @pytest.mark.asyncio
+    async def test_a_new_file_that_holds_a_row_holds_nothing(self, tmp_path) -> None:
+        """Stored this sync, or paired by the move pass (a pending row)."""
+        _, _, rows = self._vault(tmp_path)
+        stored = tmp_path / "ku.new.md"
+        stored.write_text("---\ntype: ku\n---\n")
+        tracker, backend = _tracker_with_tracked(
+            [*rows, {"file_path": str(stored), "entity_uid": "ku.new"}]
+        )
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[stored])
+
+        assert result.value.entities_deleted == 1
+        assert backend.delete_entities_with_metadata.await_args.args[0][0]["entity_uid"] == (
+            "ku.gone"
+        )
+        assert result.value.held_entity_uids == []
+        assert result.value.hold_warning is None
+
+    @pytest.mark.parametrize(
+        ("name", "text"),
+        [("plain.md", "# Just a note\n"), ("Untitled.md", "")],
+        ids=["untyped-note", "empty-markdown"],
+    )
+    @pytest.mark.asyncio
+    async def test_a_non_entity_note_holds_nothing(self, tmp_path, name, text) -> None:
+        _, _, rows = self._vault(tmp_path)
+        note = tmp_path / name
+        note.write_text(text)
+        tracker, _ = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[note])
+
+        assert result.value.entities_deleted == 1
+        assert result.value.hold_warning is None
+
+    @pytest.mark.asyncio
+    async def test_a_value_yaml_cannot_construct_holds_and_plans(self, tmp_path) -> None:
+        """PyYAML refuses ``2026-02-30`` with its own ValueError: a file no
+        reader can build is no non-entity note, and the plan is still made."""
+        _, _, rows = self._vault(tmp_path)
+        broken = tmp_path / "renamed.md"
+        broken.write_text("---\ntype: ku\nreviewed: 2026-02-30\n---\n")
+        tracker, _ = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[broken])
+
+        assert result.is_ok
+        assert result.value.entities_deleted == 0
+        assert result.value.held_entity_uids == ["ku.gone"]
+
+    @staticmethod
+    def _je_pro_wall(tmp_path):
+        from core.services.ingestion.config import SyncAllowlist
+
+        (tmp_path / "je_pro").mkdir()
+        withdrawn = tmp_path / "je_pro" / "withdrawn.md"
+        withdrawn.write_text(
+            "---\ntype: user_entry\npipeline: knowledge\nje_use: exemplar\n---\nBody.\n"
+        )
+        wall = SyncAllowlist(
+            governed_root=tmp_path.resolve(),
+            allowed_dirs=frozenset({tmp_path.resolve(), (tmp_path / "je_pro").resolve()}),
+        )
+        return withdrawn, wall
+
+    @pytest.mark.asyncio
+    async def test_a_file_walled_where_it_is_is_retracted_beside_an_unstored_one(
+        self, tmp_path
+    ) -> None:
+        """Consent withdrawn (``je_use: exemplar``) leaves the file at its own
+        path: no renamed file, so the hold keeps only the file gone from disk."""
+        _, _, rows = self._vault(tmp_path)
+        withdrawn, wall = self._je_pro_wall(tmp_path)
+        broken = tmp_path / "renamed.md"
+        broken.write_text("---\ntype: ku\ntitle: [unclosed\n---\n")
+        tracker, backend = _tracker_with_tracked(
+            [*rows, {"file_path": str(withdrawn), "entity_uid": "ue_withdrawn"}]
+        )
+
+        result = await tracker.reconcile_deletions(tmp_path, allowlist=wall, new_files=[broken])
+
+        assert result.value.entities_deleted == 1
+        items = backend.delete_entities_with_metadata.await_args.args[0]
+        assert items == [{"file_path": str(withdrawn), "entity_uid": "ue_withdrawn"}]
+        assert result.value.held_entity_uids == ["ku.gone"]
+        assert result.value.hold_warning is not None
+        assert result.value.hold_warning.startswith("deletion held for ku.gone.md until")
+
+    @pytest.mark.asyncio
+    async def test_only_files_walled_where_they_are_hold_nothing(self, tmp_path) -> None:
+        alive = tmp_path / "ku.alive.md"
+        alive.write_text("---\ntype: ku\n---\n")
+        withdrawn, wall = self._je_pro_wall(tmp_path)
+        broken = tmp_path / "renamed.md"
+        broken.write_text("---\ntype: ku\ntitle: [unclosed\n---\n")
+        tracker, _ = _tracker_with_tracked(
+            [
+                {"file_path": str(alive), "entity_uid": "ku.alive"},
+                {"file_path": str(withdrawn), "entity_uid": "ue_withdrawn"},
+            ]
+        )
+
+        result = await tracker.reconcile_deletions(tmp_path, allowlist=wall, new_files=[broken])
+
+        assert result.value.entities_deleted == 1
+        assert result.value.held_entity_uids == []
+        assert result.value.unstored_file_paths == []
+        assert result.value.hold_warning is None
+
+    @staticmethod
+    def _behind_a_wall(tmp_path, gone_folder: str):
+        """``periodic_notes`` open, ``knowledge`` hidden by the agent's wall."""
+        (tmp_path / "periodic_notes").mkdir()
+        alive = tmp_path / "periodic_notes" / "alive.md"
+        alive.write_text("---\ntype: ku\n---\n")
+        broken = tmp_path / "periodic_notes" / "renamed.md"
+        broken.write_text("---\ntype: ku\ntitle: [unclosed\n---\n")
+        gone = tmp_path / gone_folder / "gone.md"  # off disk: deleted, or swept
+        rows = [
+            {"file_path": str(alive), "entity_uid": "ku.alive"},
+            {"file_path": str(gone), "entity_uid": "ku.gone"},
+        ]
+        return broken, gone, rows
+
+    @pytest.mark.asyncio
+    async def test_a_gone_path_outside_the_wall_is_deleted_beside_an_unstored_one(
+        self, tmp_path
+    ) -> None:
+        """A folder the agent's wall does not open this sync was swept from the
+        mirror: consent withdrawn, not a rename, so it is retracted at once."""
+        broken, gone, rows = self._behind_a_wall(tmp_path, "knowledge")
+        tracker, backend = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(
+            tmp_path, new_files=[broken], wall_folders=frozenset({"periodic_notes"})
+        )
+
+        assert result.value.entities_deleted == 1
+        items = backend.delete_entities_with_metadata.await_args.args[0]
+        assert items == [{"file_path": str(gone), "entity_uid": "ku.gone"}]
+        assert result.value.held_entity_uids == []
+        assert result.value.hold_warning is None
+
+    @pytest.mark.asyncio
+    async def test_a_gone_path_inside_the_wall_is_held(self, tmp_path) -> None:
+        broken, _, rows = self._behind_a_wall(tmp_path, "periodic_notes")
+        tracker, backend = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(
+            tmp_path, new_files=[broken], wall_folders=frozenset({"periodic_notes"})
+        )
+
+        assert result.value.entities_deleted == 0
+        backend.delete_entities_with_metadata.assert_not_called()
+        assert result.value.held_entity_uids == ["ku.gone"]
+
+    @pytest.mark.asyncio
+    async def test_an_empty_yaml_file_holds(self, tmp_path) -> None:
+        """An empty .yaml is no non-entity note: the sync reports it unread."""
+        _, _, rows = self._vault(tmp_path)
+        empty = tmp_path / "edge.yaml"
+        empty.write_text("")
+        tracker, _ = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[empty])
+
+        assert result.value.entities_deleted == 0
+        assert result.value.held_entity_uids == ["ku.gone"]
+
+    @pytest.mark.asyncio
+    async def test_a_file_not_on_disk_holds(self, tmp_path) -> None:
+        """A listed file the transport could not fetch is not on disk at all."""
+        _, _, rows = self._vault(tmp_path)
+        tracker, _ = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[tmp_path / "unfetched.md"])
+
+        assert result.value.entities_deleted == 0
+        assert result.value.unstored_file_paths == [str(tmp_path / "unfetched.md")]
+
+    @pytest.mark.asyncio
+    async def test_an_edge_deletion_is_held_too(self, tmp_path) -> None:
+        _, _, rows = self._vault(tmp_path)
+        gone_edge = tmp_path / "a-related-b.yaml"
+        broken = tmp_path / "a-related-b-renamed.yaml"
+        broken.write_text("type: edge\nfrom: [unclosed\n")
+        tracker, backend = _tracker_with_tracked(
+            [
+                rows[0],
+                {
+                    "file_path": str(gone_edge),
+                    "entity_uid": edge_identity("ku.a", "RELATED_TO", "ku.b"),
+                },
+            ]
+        )
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[broken])
+
+        assert result.value.edges_deleted == 0
+        backend.delete_edge_with_metadata.assert_not_called()
+        assert result.value.held_entity_uids == []
+        assert result.value.hold_warning is not None
+        assert result.value.hold_warning.startswith("deletion held for a-related-b.yaml until")
+
+    @pytest.mark.asyncio
+    async def test_the_metadata_only_cleanup_still_runs(self, tmp_path) -> None:
+        """A moved row (same uid at a live path) is cleaned up under the hold."""
+        _, _, rows = self._vault(tmp_path)
+        moved_to = tmp_path / "sub" / "ku.thing.md"
+        moved_to.parent.mkdir()
+        moved_to.write_text("---\ntype: ku\n---\n")
+        broken = tmp_path / "renamed.md"
+        broken.write_text("---\ntype: ku\ntitle: [unclosed\n---\n")
+        tracker, backend = _tracker_with_tracked(
+            [
+                *rows,
+                {"file_path": str(tmp_path / "ku.thing.md"), "entity_uid": "ku.thing"},
+                {"file_path": str(moved_to), "entity_uid": "ku.thing"},
+            ]
+        )
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[broken])
+
+        assert result.value.stale_metadata_removed == 1
+        backend.delete_ingestion_metadata.assert_awaited_once()
+        assert result.value.entities_deleted == 0
+        assert result.value.held_entity_uids == ["ku.gone"]
+
+    @pytest.mark.asyncio
+    async def test_the_threshold_valve_still_refuses_and_says_so(self, tmp_path) -> None:
+        rows = TestReconcileDeletionsThresholdValve()._rows(tmp_path, present=3, missing=12)
+        broken = tmp_path / "renamed.md"
+        broken.write_text("---\ntype: ku\ntitle: [unclosed\n---\n")
+        tracker, backend = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[broken])
+
+        assert result.value.mass_deletion_refused
+        assert result.value.refusal_warning is not None
+        assert "12 of 15" in result.value.refusal_warning
+        assert result.value.hold_warning is not None
+        assert result.value.hold_warning.startswith(
+            "deletion held for 12 files (ku.missing-0.md, ku.missing-1.md, "
+            "ku.missing-10.md and 9 more) until renamed.md can be stored"
+        )
+        backend.delete_entities_with_metadata.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_nothing_to_delete_gives_no_hold_line(self, tmp_path) -> None:
+        alive = tmp_path / "ku.alive.md"
+        alive.write_text("---\ntype: ku\n---\n")
+        broken = tmp_path / "renamed.md"
+        broken.write_text("---\ntype: ku\ntitle: [unclosed\n---\n")
+        tracker, _ = _tracker_with_tracked([{"file_path": str(alive), "entity_uid": "ku.alive"}])
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[broken])
+
+        assert result.value.hold_warning is None
+        assert result.value.unstored_file_paths == []
+
+    @pytest.mark.asyncio
+    async def test_no_new_files_deletes_as_before(self, tmp_path) -> None:
+        _, _, rows = self._vault(tmp_path)
+        tracker, _ = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(tmp_path)
+
+        assert result.value.entities_deleted == 1
+        assert result.value.hold_warning is None
+
+    @pytest.mark.asyncio
+    async def test_the_plan_names_what_it_holds(self, tmp_path) -> None:
+        """The preview reads the plan: nothing listed to delete, the line instead."""
+        _, gone, rows = self._vault(tmp_path)
+        broken = tmp_path / "renamed.md"
+        broken.write_text("---\ntype: ku\ntitle: [unclosed\n---\n")
+        tracker, _ = _tracker_with_tracked(rows)
+
+        plan = (await tracker.plan_deletions(tmp_path, new_files=[broken])).value
+
+        assert plan.entity_deletions == ()
+        assert [p.file_path for p in plan.held_for_unstored] == [str(gone)]
+        assert plan.unstored_file_paths == (str(broken),)
+        assert plan.hold_warning is not None
+
+
+@pytest.mark.parametrize(
+    ("held", "unstored", "line"),
+    [
+        (
+            ["a.md", "b.md"],
+            ["x.md", "y.md"],
+            "deletion held for 2 files (a.md and b.md) until x.md and y.md can be stored — "
+            "either may be one of them, renamed; fix or remove them and sync again",
+        ),
+        (
+            ["a.md"],
+            ["w.md", "x.md", "y.md", "z.md"],
+            "deletion held for a.md until w.md, x.md, y.md and 1 more can be stored — "
+            "any of them may be that file, renamed; fix or remove them and sync again",
+        ),
+        (
+            ["a.md", "b.md", "c.md"],
+            ["x.md"],
+            "deletion held for 3 files (a.md, b.md and c.md) until x.md can be stored — "
+            "it may be one of them, renamed; fix or remove it and sync again",
+        ),
+    ],
+    ids=["two-and-two", "one-and-four", "three-and-one"],
+)
+def test_the_hold_line_reads_for_any_count(held, unstored, line) -> None:
+    assert deletion_hold_warning(held, unstored) == line

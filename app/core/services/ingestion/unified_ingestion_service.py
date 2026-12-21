@@ -1627,6 +1627,8 @@ class UnifiedIngestionService:
         *,
         user_uid: UserUID | None = None,
         allowlist: SyncAllowlist | None = None,
+        unread_files: Sequence[Path] = (),
+        wall_folders: frozenset[str] | None = None,
     ) -> Result[IngestionStats | IncrementalStats]:
         """
         Ingest all supported files in a directory.
@@ -1647,6 +1649,12 @@ class UnifiedIngestionService:
                 active — so it is the sanctioned re-chunk/migration path.
                 A "full"-mode request with force is coerced to "smart".
             validate_targets: If True, validate relationship targets exist before ingestion
+            unread_files: Files the vault holds that this sync could not read (the
+                ``local_agent`` mirror's failed fetches); deletion reconciliation
+                holds its deletions while one of them is new (batch.ingest_directory).
+            wall_folders: The top-level folders the agent's wall opens this sync
+                (``local_agent``); a deletion under any other folder is not held.
+                ``None`` where no wall was read.
 
         Returns:
             Result with IngestionStats (full mode) or IncrementalStats (incremental/smart mode)
@@ -1754,6 +1762,8 @@ class UnifiedIngestionService:
                 self._announce_habit_goals_of_sync, effective_user_uid
             ),
             links_created_fn=self._credit_created_knowledge,
+            unread_files=unread_files,
+            wall_folders=wall_folders,
         )
 
     async def _announce_goals_of_sync(self, user_uid: UserUID, goal_uids: tuple[str, ...]) -> None:

@@ -220,6 +220,14 @@ class DeletionReconciliation:
     # entity and its row are KEPT and reported here, one message per file, so the
     # next sync decides again once that file is fixed.
     kept_for_refused: list[str] = field(default_factory=list)
+    # Gone rows kept because a new file could not be stored (``DeletionPlan.
+    # held_for_unstored``): the entities kept and their rows' files, the files that
+    # could not be stored (absolute paths), and the one line telling the person
+    # which file to fix.
+    held_entity_uids: list[str] = field(default_factory=list)
+    held_file_paths: list[str] = field(default_factory=list)
+    unstored_file_paths: list[str] = field(default_factory=list)
+    hold_warning: str | None = None
     # The goals a deleted task or event, or a deleted CONTRIBUTES_TO_GOAL Edge YAML,
     # took a contribution from — captured before the delete, announced by the caller.
     goals_losing_contributions: list[str] = field(default_factory=list)
@@ -270,8 +278,9 @@ class DeletionPlan:
     no delete is executed); consumed by ``reconcile_deletions`` (execute
     phase) and by the vault sync preview. Every guard ``plan_deletions`` applies
     (pattern scope, the wall, the moved/stale split, the refused-claimant hold,
-    both mass-deletion valves, owner scope, edge parseability) is already applied here;
-    the hold keeps rows only for a sync's own refusals, which the preview does not have.
+    both mass-deletion valves, owner scope, edge parseability, the unstored-file
+    hold) is already applied here; the refused-claimant hold keeps rows only for a
+    sync's own refusals, which the preview does not have.
     """
 
     entity_deletions: tuple[PlannedEntityDeletion, ...] = ()
@@ -285,6 +294,13 @@ class DeletionPlan:
     ownership_mismatches: tuple[str, ...] = ()
     # Gone rows whose identity a file this sync refused claims: entity and row kept.
     kept_for_refused: tuple[str, ...] = ()
+    # Gone rows kept because a new file could not be stored, which may be one of
+    # them renamed: every entity and Edge deletion of a file gone from disk waits
+    # until every new file is stored or removed. ``unstored_file_paths`` are those
+    # files (absolute paths); ``hold_warning`` names them to the person.
+    held_for_unstored: tuple[PlannedEntityDeletion | PlannedEdgeDeletion, ...] = ()
+    unstored_file_paths: tuple[str, ...] = ()
+    hold_warning: str | None = None
     mass_deletion_refused: bool = False
     refusal_warning: str | None = None
 

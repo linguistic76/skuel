@@ -7,8 +7,9 @@ value, and the files beside them are stored. So is a task file whose ``tags`` mi
 number with text (``[2024, work]``), which Neo4j cannot store as one list: the file is
 refused, not its whole batch. A content file moved to a new path and refused there, in
 the same edit, keeps its entity, its edges and its old tracker row until a sync reads it
-fixed (a Group, through the single-file door, the same); a file deleted beside a refused one
-is still deleted; a step drawing an edge to a refused step is told the edge is missing and
+fixed (a Group, through the single-file door, the same); a file deleted beside a new file
+that is refused waits until that file is stored or removed, and one deleted beside a valid new
+file is deleted in the same sync; a step drawing an edge to a refused step is told the edge is missing and
 draws it once the target is fixed, while an edge to a stored step whose edit is refused is
 drawn as before; a step waiting on a refused target still retracts an edge it drops; and a
 map linking a moved, refused step keeps its edge, and one linking a new, refused step draws
@@ -393,7 +394,59 @@ async def test_the_sync_after_the_fix_ingests_the_moved_step_and_drops_its_old_r
     assert not [line for line in fixed.value.warnings if "deletion skipped" in line]
 
 
-async def test_a_file_deleted_beside_a_refused_file_is_still_deleted(
+async def test_a_file_deleted_beside_a_refused_new_file_waits_for_it(
+    skuel_app: FastHTMLApp, tmp_path: Path
+) -> None:
+    """The refused new file may be the deleted one renamed, so the deletion is held,
+    its row kept, until a sync stores the new file or the new file is removed."""
+    services = skuel_app.state.services
+    content_root, personal_root, family = (tmp_path / "content", tmp_path / "me", tmp_path / "all")
+    for directory in (content_root, personal_root, family):
+        directory.mkdir(parents=True)
+    for uid in (STEP_GONE, STEP_BESIDE):
+        (content_root / f"{uid}.md").write_text(_step(uid))
+    reconciler = _reconciler(services, content_root, personal_root, family)
+
+    try:
+        await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        (content_root / f"{STEP_GONE}.md").unlink()
+        new_step = content_root / "new-step.md"
+        new_step.write_text(_step(STEP_NEW, 'estimated_time_minutes: "30"\n'))
+        held = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        stored_while_held = {
+            uid: await _stored(services, "PathStep", uid, "title")
+            for uid in (STEP_GONE, STEP_NEW, STEP_BESIDE)
+        }
+        rows_while_held = (await _kept(services, STEP_GONE, content_root))[1]
+        new_step.unlink()
+        removed = await reconciler.sync(VaultKind.CONTENT, ADMIN)
+        gone_after = await _stored(services, "PathStep", STEP_GONE, "title")
+        rows_after = (await _kept(services, STEP_GONE, content_root))[1]
+    finally:
+        await _forget_moved_steps(services)
+
+    assert held.is_ok, held.is_error and held.expect_error().message
+    assert held.value.entities_deleted == 0
+    assert stored_while_held == {
+        STEP_GONE: (True, STEP_GONE),
+        STEP_NEW: (False, None),
+        STEP_BESIDE: (True, STEP_BESIDE),
+    }
+    assert rows_while_held == [f"{STEP_GONE}.md"]
+    assert _reported(held.value, "new-step.md")
+    [hold_line] = [line for line in held.value.warnings if "deletion held" in line]
+    assert hold_line == (
+        f"deletion held for {STEP_GONE}.md until new-step.md can be stored — it may be "
+        "that file, renamed; fix or remove it and sync again"
+    )
+    assert not [line for line in held.value.warnings if "deletion skipped" in line]
+    assert removed.is_ok, removed.is_error and removed.expect_error().message
+    assert removed.value.entities_deleted == 1
+    assert (gone_after, rows_after) == ((False, None), [])
+    assert not [line for line in removed.value.warnings if "deletion held" in line]
+
+
+async def test_a_file_deleted_beside_a_valid_new_file_is_deleted_in_the_same_sync(
     skuel_app: FastHTMLApp, tmp_path: Path
 ) -> None:
     services = skuel_app.state.services
@@ -407,7 +460,7 @@ async def test_a_file_deleted_beside_a_refused_file_is_still_deleted(
     try:
         await reconciler.sync(VaultKind.CONTENT, ADMIN)
         (content_root / f"{STEP_GONE}.md").unlink()
-        (content_root / "new-step.md").write_text(_step(STEP_NEW, 'estimated_time_minutes: "30"\n'))
+        (content_root / "new-step.md").write_text(_step(STEP_NEW))
         synced = await reconciler.sync(VaultKind.CONTENT, ADMIN)
         stored = {
             uid: await _stored(services, "PathStep", uid, "title")
@@ -421,12 +474,11 @@ async def test_a_file_deleted_beside_a_refused_file_is_still_deleted(
     assert synced.value.entities_deleted == 1
     assert stored == {
         STEP_GONE: (False, None),
-        STEP_NEW: (False, None),
+        STEP_NEW: (True, STEP_NEW),
         STEP_BESIDE: (True, STEP_BESIDE),
     }
     assert gone_rows == []
-    assert _reported(synced.value, "new-step.md")
-    assert not [line for line in synced.value.warnings if "deletion skipped" in line]
+    assert not [line for line in synced.value.warnings if "deletion" in line]
 
 
 def _group(uid: str, members: str = "") -> str:

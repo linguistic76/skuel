@@ -41,7 +41,14 @@ from adapters.vault.local_agent_adapter import AGENT_NOT_CONNECTED, LocalAgentVa
 from agent.skuel_vault_agent import VaultRPCHandler
 from core.config.unified_config import VaultConfig
 from core.models.type_hints import UserUID
-from core.ports.vault_bridge_protocol import TaskLineUpdate, normalize_vault_line_hash
+from core.ports.vault_bridge_protocol import (
+    AgentWall,
+    NoteSnapshot,
+    TaskLineUpdate,
+    VaultFileStat,
+    VaultListing,
+    normalize_vault_line_hash,
+)
 from core.services.ingestion.config import build_sync_allowlist
 from core.services.ingestion.types import IngestionStats
 from core.services.vault.mirror_sync import VaultMirrorPuller
@@ -224,6 +231,112 @@ def rig(mirror_root: Path) -> TransportRig:
 # ---------------------------------------------------------------------------
 # (a) inbound: sync pulls the agent's files into the mirror, then ingests it
 # ---------------------------------------------------------------------------
+
+
+class TestMirrorPullNamesWhatItCouldNotFetch:
+    """Every listed file the mirror could not refresh is named in ``unfetched``
+    (mirror paths), beside the ``stale`` count: deletion reconciliation holds
+    over one that holds no tracker row. A fetched file is not named. The
+    refresh names the folders the effective wall opens (``effective_folders``)."""
+
+    @staticmethod
+    def _puller(
+        mirror_root: Path,
+        listed: dict[str, str],
+        read_note: AsyncMock,
+        *,
+        agent_folders: tuple[str, ...] = ("periodic_notes",),
+        server_folders: frozenset[str] = frozenset({"periodic_notes"}),
+    ) -> VaultMirrorPuller:
+        transport = SimpleNamespace(
+            describe_wall=AsyncMock(
+                return_value=Result.ok(AgentWall(allowed_folders=agent_folders, agent_version="1"))
+            ),
+            list_changed_since=AsyncMock(
+                return_value=Result.ok(
+                    VaultListing(
+                        files=tuple(
+                            VaultFileStat(relative_path=path, sha256=sha)
+                            for path, sha in listed.items()
+                        ),
+                        state="",
+                    )
+                )
+            ),
+            read_note=read_note,
+        )
+        return VaultMirrorPuller(
+            transport=transport,  # type: ignore[arg-type]
+            mirror_root=mirror_root,
+            allowed_folders=server_folders,
+        )
+
+    @pytest.mark.asyncio
+    async def test_the_refresh_names_the_folders_the_wall_opens(self, mirror_root: Path) -> None:
+        """Agent ∩ server, read on every refresh: the state deletion reconciliation
+        reads, so a folder hidden on an earlier sync stays outside it."""
+        puller = self._puller(
+            mirror_root,
+            {},
+            AsyncMock(),
+            agent_folders=("knowledge", "periodic_notes", "travel"),
+            server_folders=frozenset({"knowledge", "periodic_notes", "activity_notes"}),
+        )
+        result = await puller.refresh(str(OWNER))
+
+        assert result.value.effective_folders == frozenset({"knowledge", "periodic_notes"})
+
+    @pytest.mark.asyncio
+    async def test_a_failed_fetch_is_named(self, mirror_root: Path) -> None:
+        good = NoteSnapshot.from_content("periodic_notes/good.md", "good\n")
+
+        def read_note(_user: str, path: str) -> NoteSnapshot:
+            if path == "periodic_notes/new.md":
+                raise OSError("connection reset")
+            return good
+
+        puller = self._puller(
+            mirror_root,
+            {"periodic_notes/new.md": "0" * 64, "periodic_notes/good.md": good.sha256},
+            AsyncMock(side_effect=read_note),
+        )
+        result = await puller.refresh(str(OWNER))
+
+        assert result.is_ok
+        assert result.value.fetched == 1
+        assert result.value.stale == 1
+        assert result.value.unfetched == [(mirror_root / "periodic_notes/new.md").resolve()]
+
+    @pytest.mark.asyncio
+    async def test_a_failed_write_is_named(self, mirror_root: Path) -> None:
+        (mirror_root / "periodic_notes").mkdir(parents=True, exist_ok=True)
+        (mirror_root / "periodic_notes" / "sub").write_text("a file where a folder goes")
+        snapshot = NoteSnapshot.from_content("periodic_notes/sub/new.md", "new\n")
+
+        puller = self._puller(
+            mirror_root,
+            {"periodic_notes/sub/new.md": snapshot.sha256},
+            AsyncMock(return_value=snapshot),
+        )
+        result = await puller.refresh(str(OWNER))
+
+        assert result.is_ok
+        assert result.value.stale == 1
+        assert result.value.unfetched == [(mirror_root / "periodic_notes/sub/new.md").resolve()]
+
+    @pytest.mark.asyncio
+    async def test_a_fetched_file_is_not_named(self, mirror_root: Path) -> None:
+        snapshot = NoteSnapshot.from_content("periodic_notes/new.md", "new\n")
+
+        puller = self._puller(
+            mirror_root,
+            {"periodic_notes/new.md": snapshot.sha256},
+            AsyncMock(return_value=snapshot),
+        )
+        result = await puller.refresh(str(OWNER))
+
+        assert result.value.fetched == 1
+        assert result.value.unfetched == []
 
 
 class TestMirrorPullInbound:
@@ -569,6 +682,8 @@ class TestAdapterEdges:
         # The skipped file is counted as stale: the ingest reads no fresh
         # copy of it, so the retirement sweep must hold this sync (R4).
         assert result.value.stale == 1
+        # And named: a new file the mirror never held holds the deletions.
+        assert result.value.unfetched == [(mirror_root / NOTE_PATH).resolve()]
 
     @pytest.mark.asyncio
     async def test_per_update_outcomes_cross_the_wire(

@@ -403,9 +403,11 @@ def _rename_to_a_refused_pipeline(root: Path) -> None:
     (root / PERSONAL_DIR / "note2.md").write_text(text)
 
 
-async def test_a_renamed_note_the_sync_refuses_is_previewed_as_a_deletion_and_an_ignore(
+async def test_a_renamed_note_the_sync_refuses_is_previewed_as_a_held_deletion_and_an_ignore(
     vaults: Vaults,
 ) -> None:
+    """The refused new file may be the gone one renamed: the sync holds the
+    deletion, and the preview gives the sync's hold line instead of a deletion."""
     run = await _preview_then_sync(
         vaults,
         VaultKind.PERSONAL,
@@ -413,7 +415,11 @@ async def test_a_renamed_note_the_sync_refuses_is_previewed_as_a_deletion_and_an
         _rename_to_a_refused_pipeline,
     )
 
-    assert run.would_delete == run.deleted == {f"{PERSONAL_DIR}note.md"}
+    assert run.would_delete == run.deleted == set()
+    assert run.preview.hold_warning == (
+        f"deletion held for {PERSONAL_DIR}note.md until {PERSONAL_DIR}note2.md can be "
+        "stored — it may be that file, renamed; fix or remove it and sync again"
+    )
     assert [line.split(" — ")[0] for line in run.preview.would_ignore_examples] == [
         f"{PERSONAL_DIR}note2.md"
     ]

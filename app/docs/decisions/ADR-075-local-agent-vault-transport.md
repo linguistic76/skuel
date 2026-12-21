@@ -1,6 +1,6 @@
 ---
 title: "ADR-075: Stage-2 LocalAgentVaultAdapter — Hosted Vault Sync Transport"
-updated: 2026-12-12
+updated: 2026-12-21
 status: accepted
 category: decisions
 tags: [adr, decisions, vault, vault-bridge, local-agent, security, websocket, ed25519]
@@ -340,7 +340,14 @@ re-fetch of hash-identical content).
 **Deletion reconciliation: files absent from the agent's listing become candidates through
 the SAME machinery.** Mirror refresh step 3 removes them from the mirror; the existing
 `reconcile_deletions` then sees exactly what it sees today when a file is deleted locally —
-a tracked row whose file is gone. Every guard from the security arc applies with zero new
+a tracked row whose file is gone. A listed file the refresh could not fetch (a fetch, torn-read
+or write failure) is not in the mirror if it is new, so the ingest cannot see it: the refresh
+names it (`MirrorPullStats.unfetched`), and deletion reconciliation holds every deletion of a
+file gone from the mirror while
+one such file holds no tracker row, since it may be a gone file renamed (ADR-070, amendment
+2026-12-21). A file under a folder the effective wall does not open this refresh
+(`MirrorPullStats.effective_folders`) is walled, not renamed: the hold keeps none, in the sync
+whose refresh swept it or a later one. Every guard from the security arc applies with zero new
 code: the mass-deletion threshold valve (#524) refuses majority wipes (now *also* covering
 "agent misconfigured its root and listed almost nothing" — the valve's best new customer),
 owner-scoped deletion (#522) refuses cross-owner deletes, and the plan/execute split (#527)
