@@ -340,6 +340,13 @@ refusal fails the whole statement. One such node would have failed every ranking
 owner, where the Python ranking scored it 0.0. The statement leaves both out, and treats a
 source that stores a zero vector as storing none. A test seeds both.
 
+**From the first review (four findings, all taken).** A `limit` below 1 reached Cypher's
+`LIMIT` and failed as a database error; the shared ranking refuses it as a validation failure.
+A stored embedding that is no list of numbers raised from `stored_vector`; it is a failed
+`Result`. A source's text embedded to an all-zero vector failed the statement; it is an
+integration failure before the backend is asked again. The statement's parameter map states
+its boundary.
+
 **Tests.** `tests/integration/test_owned_similarity_ranking.py` seeds two users' tasks with
 known vectors and holds the graph's ranking to the one Python computes from the same vectors
 (`normalized_cosine_similarity`), order and scores to 1e-6; another user's nearer node, a goal,
