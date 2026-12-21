@@ -4358,6 +4358,22 @@ class EntityContentRow(TypedDict):
     period_key: str | None
 
 
+class RenameIdentityRow(TypedDict):
+    """What a gone tracker row's uid names now: the node's labels, owners and title.
+
+    Return row of ``IngestionBackendOperations.get_rename_identities`` — the move
+    pre-pass's title pass. A row exists exactly for a uid that names a node.
+    ``owners`` is every owner the node has, in any of the three spellings (empty for
+    a node nobody owns); ``title`` is the stored title, ``None`` when it is absent or
+    not a string.
+    """
+
+    uid: str
+    labels: list[str]
+    owners: list[str]
+    title: str | None
+
+
 # ============================================================================
 # PS AI SERVICE RESULT TYPES
 # ============================================================================
@@ -5129,6 +5145,7 @@ __all__ = [
     "CleanupStats",
     # Ingestion Result Types
     "EntityContentRow",
+    "RenameIdentityRow",
     # PS AI Service Result Types
     "StepApplicationsResult",
     "StepLearningSequenceItem",

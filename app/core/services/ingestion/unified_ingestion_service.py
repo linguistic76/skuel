@@ -143,6 +143,7 @@ from .vault_policy import (
     admit_frontmatter_targets,
     personal_file_uid,
     read_tracked_identities,
+    read_uids_held_elsewhere,
     uid_in_use_reason,
     unstorable_value_reason,
     vault_refusal,
@@ -1333,14 +1334,24 @@ class UnifiedIngestionService:
             and "uid" not in data
         ):
             tracked = None
+            held: frozenset[str] = frozenset()
             if self.ingestion_backend is not None:
+                tracker = IngestionTracker(self.ingestion_backend)
                 identities = await read_tracked_identities(
-                    IngestionTracker(self.ingestion_backend), self._write_backend, [file_path]
+                    tracker, self._write_backend, [file_path]
                 )
                 if identities.is_error:
                     return Result.fail(identities)
                 tracked = identities.value.get(str(file_path.resolve()))
-            file_uid = personal_file_uid(entity_type, file_path, effective_user_uid, tracked)
+                held_result = await read_uids_held_elsewhere(
+                    tracker, [file_path], effective_user_uid, identities.value
+                )
+                if held_result.is_error:
+                    return Result.fail(held_result)
+                held = held_result.value
+            file_uid = personal_file_uid(
+                entity_type, file_path, effective_user_uid, tracked, held_elsewhere=held
+            )
         try:
             entity_data = prepare_entity_data(
                 entity_type,
@@ -1805,15 +1816,21 @@ class UnifiedIngestionService:
         # holds, read as the sync reads it — so a changed file is parsed under the
         # uid its ingest keeps, a new one under the uid derived from its path.
         identities: dict[str, TrackedIdentity] | None = None
+        held_uids: frozenset[str] = frozenset()
         if vault_kind is VaultKind.PERSONAL:
             identities = {}
             if self.ingestion_backend is not None:
+                tracker = IngestionTracker(self.ingestion_backend)
                 identities_result = await read_tracked_identities(
-                    IngestionTracker(self.ingestion_backend), self._write_backend, files
+                    tracker, self._write_backend, files
                 )
                 if identities_result.is_error:
                     return Result.fail(identities_result)
                 identities = identities_result.value
+                held_result = await read_uids_held_elsewhere(tracker, files, owner, identities)
+                if held_result.is_error:
+                    return Result.fail(held_result)
+                held_uids = held_result.value
         semaphore = asyncio.Semaphore(DEFAULT_MAX_CONCURRENT_PARSING)
         parsed = await asyncio.gather(
             *(
@@ -1825,6 +1842,7 @@ class UnifiedIngestionService:
                     owner_is_authoritative=self._owner_is_authoritative,
                     vault_kind=vault_kind,
                     identities=identities,
+                    held_uids=held_uids,
                 )
                 for file_path in files
             )

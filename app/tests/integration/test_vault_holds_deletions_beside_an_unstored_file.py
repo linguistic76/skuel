@@ -9,11 +9,12 @@ is a non-entity note, holds nothing.
 
 Measured here, rule A alone (ADR-070 amendment 2026-12-21):
 
-- a personal goal renamed and left broken keeps its entity and both links while the file is
-  broken; fixed back to the text it had, the move pass pairs it and it keeps its uid; fixed to
-  other text, it is stored under the uid its new path gives and the old goal is deleted in
-  that sync — today's outcome, one sync later. Keeping it through that fix is rule B (the
-  evidence a sync may pair a renamed personal Activity file by), not built;
+- a personal goal renamed with a new title and left broken keeps its entity and both links
+  while the file is broken; fixed back to the text it had, the move pass pairs it and it keeps
+  its uid; fixed to other text, it is stored under the uid its new path gives and the old goal
+  is deleted in that sync. A goal renamed with its title kept is paired by its title instead
+  (rule B, ``test_vault_keeps_a_renamed_activity_file_by_title.py``), so the cases here change
+  the title, which rule B does not pair;
 - a content step and an Edge YAML renamed and left broken keep their node, bookmark and edge,
   and a map linking the step keeps its ``ORGANIZES`` edge, until the fix pairs the file;
 - a gone daily note beside a broken new file keeps its entry and its task's edge; the outbound
@@ -261,7 +262,10 @@ def _rename(root: Path, old: str, new: str, text: str) -> Path:
             id="a-syntax-error",
         ),
         pytest.param(
-            GOAL_TEXT.replace("progress_percentage: 10", 'progress_percentage: "40"'),
+            # A new title too: with its title kept, rule B pairs the file before the write.
+            GOAL_TEXT.replace("progress_percentage: 10", 'progress_percentage: "40"').replace(
+                "title: Learn to swim", "title: Learn to swim well"
+            ),
             id="a-value-the-write-refuses",
         ),
         pytest.param(
@@ -313,13 +317,13 @@ async def test_the_preview_gives_the_hold_line_for_a_refusal_it_can_see(world: W
     assert hold in synced.warnings
 
 
-async def test_fixed_to_other_text_the_goal_takes_its_new_uid_and_the_old_goal_is_deleted(
+async def test_fixed_to_other_text_and_title_the_goal_takes_its_new_uid_and_the_old_is_deleted(
     world: World,
 ) -> None:
-    """Rule A alone: the entity is kept until the fix, not through it. A personal file
-    authors no uid and the move pass pairs it only by its exact text, so the fixed file
-    is a new goal and the old one is deleted in the fix's sync — today's outcome, one
-    sync later. Keeping it through such a fix is rule B, not built."""
+    """The hold keeps the entity until the fix, not through it, when the fix changes the
+    title too: a personal file authors no uid, and the move pass pairs it by its exact text
+    or by its unchanged title, so the fixed file is a new goal and the old one is deleted in
+    the fix's sync."""
     goal_uid = await _settle_goal(world)
     renamed = _rename(
         world.personal,
@@ -328,7 +332,11 @@ async def test_fixed_to_other_text_the_goal_takes_its_new_uid_and_the_old_goal_i
         GOAL_TEXT.replace("progress_percentage: 10", "progress_percentage: [10"),
     )
     held = await world.sync(VaultKind.PERSONAL)
-    renamed.write_text(GOAL_TEXT.replace("progress_percentage: 10", "progress_percentage: 40"))
+    renamed.write_text(
+        GOAL_TEXT.replace("progress_percentage: 10", "progress_percentage: 40").replace(
+            "title: Learn to swim", "title: Learn to swim well"
+        )
+    )
 
     fixed = await world.sync(VaultKind.PERSONAL)
 

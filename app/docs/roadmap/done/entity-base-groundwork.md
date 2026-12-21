@@ -1,23 +1,23 @@
 ---
 title: "Groundwork Before the Entity Base — Ledger"
 updated: 2026-12-21
-status: "active — ruled 2026-12-20, row 6 ruled 2026-12-21; six rows; rows 1 and 2 measured, rows 2, 3, 4 and 5 built, row 6's hold built and its rule B next; one fresh context per row, orchestrator mode"
+status: "done — ruled 2026-12-20, row 6 ruled 2026-12-21; six rows, all done: rows 1 and 2 measured, rows 2 to 6 built (row 6 in two PRs, the hold and the title pass)"
 registered: 2026-12-20
 ruled: 2026-12-20
 ---
 
 # Groundwork Before the Entity Base — Ledger
 
-**Status:** ACTIVE. Mike ruled on 2026-12-20. One fresh context per row, in orchestrator mode
-([Working Through an Arc](../development/ARC_WORKFLOW.md)). The **Status** column of
-[§ The rows](#the-rows) is the progress ledger.
+**Status:** DONE, 2026-12-21. Mike ruled on 2026-12-20. One fresh context per row, in
+orchestrator mode ([Working Through an Arc](../../development/ARC_WORKFLOW.md)). The **Status**
+column of [§ The rows](#the-rows) is the progress ledger.
 **Measured on:** `main` at `c416eb957`, 2026-12-20. Every figure below is dated and is a
 hypothesis: re-measure it before relying on it.
 
 ## Why this arc exists
 
-The DTO tier's retirement ([its ledger](done/dto-tier-retirement.md),
-[ADR-092](../decisions/ADR-092-one-model-one-reader.md)) saw problems it did not build, so that it
+The DTO tier's retirement ([its ledger](dto-tier-retirement.md),
+[ADR-092](../../decisions/ADR-092-one-model-one-reader.md)) saw problems it did not build, so that it
 could finish what was agreed. The next piece of the simplification review of 2026-12-15 is the
 `Entity` base: a Task still carries fields and defaults that came from the Ku
 (`core/models/entity.py`). Before that work starts, Mike asked which of the unbuilt finds should
@@ -40,14 +40,14 @@ Row 5 is a fix Mike ruled on 2026-12-17 that was not built.
 2. Orchestrator mode: one orchestrator session opens a fresh context for each row and holds every
    merge.
 3. A find a row does not build is sorted by the findings order of
-   [Working Through an Arc § Findings](../development/ARC_WORKFLOW.md#findings-what-to-fix-what-to-file)
+   [Working Through an Arc § Findings](../../development/ARC_WORKFLOW.md#findings-what-to-fix-what-to-file)
    and filed in the arc's one to-do file. The orchestrator uses its judgement on what a row
    resolves.
 
 Earlier rulings the rows rest on:
 
 - A designation with no saved vision reports no capture time: keep `None` (Mike, 2026-12-17; row 5).
-- A value its model refuses fails the read ([ADR-092](../decisions/ADR-092-one-model-one-reader.md)
+- A value its model refuses fails the read ([ADR-092](../../decisions/ADR-092-one-model-one-reader.md)
   D8.1; row 4).
 - Staged work is kept by default and retired only on evidence.
 
@@ -60,7 +60,7 @@ Earlier rulings the rows rest on:
 | 3 | The stale-names allowlist is anchored by the line's text | `ALLOWED_OCCURRENCES` stops keying on a line number. The scanner's verdict on `main` is unchanged. | **done** (#1877; [§ Row 3](#row-3-the-stale-names-allowlist-is-anchored-by-the-lines-text)) |
 | 4 | The mapper refuses a stored `entity_type` that names another kind | The read answers the mapper's own refusal, naming the field, where the model's construction raised a bare `ValueError`. | **done** (#1878; [§ Row 4](#row-4-the-mapper-refuses-a-stored-entity_type-that-names-another-kind)) |
 | 5 | A designation with no saved vision reads `None` | Two lines leave `LifePathDesignation.__post_init__`; a test holds a stampless row at `None`. | **done** (#1879; [§ Row 5](#row-5-a-designation-with-no-saved-vision-reads-none)) |
-| 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | **in progress:** the hold built (#1880); keeping a renamed personal Activity file is ruled and is the next PR ([§ Row 6](#row-6-what-a-vault-sync-does-with-a-file-it-could-not-store)) |
+| 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | **done** (the hold #1880, the title pass #1882; [§ Row 6](#row-6-what-a-vault-sync-does-with-a-file-it-could-not-store)) |
 
 The first row that opens a PR carries this ledger into `docs/roadmap/`. A measurement row's
 result is written here by the next PR.
@@ -417,7 +417,7 @@ renamed personal-vault file with a refused edit, a renamed file refused before t
 moved daily note with a refused `private:` value, a map that drops `organizes:` while its body
 link moves to a refused file, a fingerprint that holds an edge never drawn. The task-line sweep
 already has one rule for the same situation: it holds over any incomplete inbound pass
-(`inbound_pass_incomplete`, [ADR-070](../decisions/ADR-070-bidirectional-vault-bridge.md)).
+(`inbound_pass_incomplete`, [ADR-070](../../decisions/ADR-070-bidirectional-vault-bridge.md)).
 
 **Ruled (Mike, 2026-12-21).** "Let's go with your recommendations for the two questions." The
 two recommendations, as ruled:
@@ -433,7 +433,7 @@ two recommendations, as ruled:
   by what evidence?). Yes, by the similarity pass that already carries a note through the same
   rename, extended to personal Activity files. SKUEL writing an id into the file was not
   recommended: it writes into the person's notes, and a personal file authors no uid
-  ([ADR-070](../decisions/ADR-070-bidirectional-vault-bridge.md) Decision 11).
+  ([ADR-070](../../decisions/ADR-070-bidirectional-vault-bridge.md) Decision 11).
 
 The similarity pass has nothing to compare for an Activity file: the node stores no body (the
 scores the recommendation quoted were a note's). So the evidence went back to Mike with the
@@ -453,13 +453,14 @@ goal deleted while another of the same title is made, short files with no body):
 | Either of the two | 20 | 2 | yes |
 
 **How the row runs.** Two PRs, the hold first. PR A builds rule A (#1880); PR B builds rule B
-with the title match, in a fresh context after A merges.
+with the title match (#1882), in a fresh context after A merges.
 
 ### Measured and built: the hold
 
 Measured through the sync in a test graph, on `edae87f92` and on the branch: row 6's probe (74
-cells) and row 1's probe (48 cells, every one the same before and after). Rule A alone: keeping
-a renamed personal Activity file through its fix is rule B, not built yet.
+cells) and row 1's probe (48 cells: 40 the same before and after, and 8 changed, each a case the
+table below gives for the hold). Rule A alone: keeping a renamed personal Activity file through
+its fix is rule B ([§ Measured and built: the renamed file](#measured-and-built-the-renamed-file)).
 
 | Case | Before | With the hold |
 |---|---|---|
@@ -478,7 +479,7 @@ a renamed personal Activity file through its fix is rule B, not built yet.
 | The same beside a new file YAML cannot build (`!!bool maybe`, `!!timestamp nope`): a deleted goal or daily note beside a new `.md`, a deleted knowledge note beside a new `.yaml` | deleted; the new file is one failed file | kept; the new file is one failed file (held by the tests). A deleted knowledge note beside such a new `.md` still stops the sync in the move pass, as before the hold |
 | The same beside a valid new file, an untyped note or an empty `.md` | deleted | the same |
 | The task-line sweep: a daily note deleted beside a broken new file | stamped on sync 1, cancelled on sync 2 | not stamped through three broken syncs; once the file is removed, stamped, and cancelled on the sync after |
-| A renamed personal Activity file (the six types; body, frontmatter or title edit), the two false pairs, a renamed template | deleted, a new uid | the same (rule B) |
+| A renamed personal Activity file (the six types; body, frontmatter or title edit), the two false pairs, a renamed template | deleted, a new uid | the same (rule B, below) |
 | `local_agent`: a renamed file the mirror could not fetch | the old entity deleted | kept; the sync that fetches it pairs it |
 | `local_agent`: a changed tracked file not fetched, beside a deletion | deleted | the same (the file holds a row) |
 | `local_agent`: a folder the agent's wall hides, beside a broken new file | deleted | the same, in the sync that sweeps it and in a later sync while it stays hidden (held by the tests) |
@@ -509,6 +510,57 @@ where the mirror still holds an untracked loose note at that path (the stale cop
 non-entity note, so nothing is held: the entity is deleted, as before the hold); a file with
 a date YAML cannot build (`2026-02-30`) is reported at the `format_detection` stage with the
 suggestion to use a `.md` or `.yaml` extension.
+
+### Measured and built: the renamed file
+
+Measured through the sync in a test graph, on `735672ea7` and on the branch: this PR's probe
+(65 cells: 26 changed, 39 the same), row 1's probe (48 cells: 4 changed, its goal renamed with a
+body, a frontmatter or a refused edit, and the task file edited after it) and row 6's probe (74
+cells: 17 changed, each a renamed personal Activity file that keeps its title, or the ruled
+wrong pair). No cell outside the designed set changed.
+
+| Case | Before | With the title pass |
+|---|---|---|
+| Each of the six Activity types renamed with a body or a frontmatter edit, its title kept | deleted, a new uid; the preview lists it to delete | `old → new (same title)` in the preview and the sync; same uid |
+| A goal with two linked tasks, renamed and edited | deleted with its links (0/2), its status and the reason set in the app | same uid, 2/2, status and reason kept |
+| The same goal renamed with a value the write refuses, then fixed to other text | held by rule A; the fix deletes it (0/2) | paired before the write (the preview agrees), the refusal reported each sync, nothing held; the fix keeps it (2/2) |
+| The same goal renamed with a syntax error, an empty `uid:` line or a date YAML cannot build, then fixed to other text | held while broken; the fix deletes it (0/2) | held while broken (no title can be read, or the file has a `uid` key); the fix pairs it (2/2) |
+| A YAML goal renamed and edited; a `.md` goal rewritten as `.yaml`; a goal whose title came from its file name, given a `title:` line equal to it | deleted, a new uid | paired |
+| A goal renamed and edited beside an unrelated new file with a syntax error | held, then deleted when the broken file is removed | paired; nothing held |
+| A task file renamed and edited, its goal link dropped later | a new task | same uid; the drop retracts the link through the carried fingerprint |
+| `local_agent`: renamed and edited, the new file not fetched | held, then deleted at the fetch | held, then paired at the fetch |
+| Ten goals moved to another folder and edited; the same with one retitled | deleted=10 | 10 paired; 9 paired and 1 deleted |
+| **A goal deleted in the sync that another goal of its title is made** (the ruled wrong pair) | the old goal deleted, a new one made | the new file takes the old goal's uid, status and links |
+| A title edit (each type), a change only in case or spacing, no `title:` line, a `name:` line, a title changed in the app | deleted, a new uid | the same |
+| A tie: two gone of one title, two new of one title, or two new where one has a `uid:` line | deleted (the last held by rule A on the refused file) | the same |
+| Across types or against a note: a gone task and a new goal, a gone note and a new goal, a gone goal and a new note | deleted, a new entity | the same |
+| A gone file still on disk behind the allowlist, or under a folder the agent hides, with an edited copy of its title elsewhere | deleted | the same; a byte copy (the hash pass) and an edited note (the similarity pass) are paired as before |
+| Each type renamed unedited; a goal edited in place; a template's two habits | as recorded | the same |
+
+**Built.** The move pass (`IngestionTracker.plan_moves`) runs a third pass after the hash and
+similarity passes, in a personal vault only: `_detect_title_moves` reads each new file's type
+and `title:` (`_activity_title`), keeps the gone rows that may have been renamed (the hold's
+`_may_be_renamed`, now given a path), and reads the gone nodes' labels, owners and titles
+(`IngestionBackend.get_rename_identities`: the link-edge guard's two statements and a title
+read) only when some new file is a destination and some gone row a source. A pair is made only
+for a node the parse keeps the uid for: `keeps_tracked_uid`, taken out of `personal_file_uid`,
+which both call. The batch passes the agent's wall (`wall_folders`) to the pass; the preview
+passes none, so on `local_agent` it can show a `(same title)` move for a gone file under a hidden
+folder where the sync deletes. `FileMove.same_title` gives the line its ` (same title)`. No data
+is stored that was not before. A moved file keeps the uid its old path gave, by either pass, so
+a file at that path whose tracked identity the parse does not keep skips every uid of its path's
+sequence that a row at another path holds (`vault_policy.read_uids_held_elsewhere`, read for each
+type whose uid the parse could derive for the file); its own row never moves it on. A failed
+title read keeps the hash and similarity pairs and warns in a fixed text, as a failed move pass
+does; the preview fails instead.
+
+**Left filed** (in the arc's to-do file): a rename that also changes the title, and a file with
+no `title:` line, are still deleted and re-created; the preview's `local_agent` `(same title)`
+line for a gone file under a hidden folder; the hash and similarity passes carry a walled or
+hidden gone row's entity to a copy at an open path; a title YAML reads as a date is not paired;
+a moved file whose tracker row is lost is made again under its new path's uid, the earlier node
+left until it is removed (a file that has not moved and took its path's first uid derives the
+same one); the title pass reads a file with the default size limit, not the configured one.
 
 ## What this arc does not take
 

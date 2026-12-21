@@ -280,31 +280,105 @@ async def read_tracked_identities(
     )
 
 
+def keeps_tracked_uid(entity_type: EntityType, owner_uid: str, tracked: TrackedIdentity) -> bool:
+    """Whether a uid-less personal file of ``entity_type`` takes the uid its row tracks.
+
+    Only while that uid still names a node of this type owned by this vault's owner
+    alone. ``personal_file_uid`` decides a file's uid by it, and the move pre-pass's
+    title pass pairs only a gone row whose uid it would keep, so a re-pointed row is
+    never one the parse then refuses.
+    """
+    return ENTITY_CONFIGS[
+        entity_type
+    ].entity_label in tracked.labels and tracked.owners == frozenset({owner_uid})
+
+
+def _derived_uid(prefix: str, owner_uid: str, canonical_path: str, step: int) -> str:
+    """The ``step``-th uid a file at ``canonical_path`` may derive (0 is its own)."""
+    if step == 0:
+        return hashed_uid(prefix, owner_uid, canonical_path)
+    return hashed_uid(prefix, owner_uid, canonical_path, str(step))
+
+
 def personal_file_uid(
     entity_type: EntityType,
     file_path: Path,
     owner_uid: str,
     tracked: TrackedIdentity | None,
+    *,
+    held_elsewhere: frozenset[str] = frozenset(),
 ) -> str:
     """The uid a uid-less personal file takes: its tracked one, or its own derived one.
 
-    The tracked uid is kept only while it still names a node of this type owned by
-    this vault's owner alone — that is what carries an entity across a rename. Anything
-    else — no row, a row from when the file was another type, an Edge file's identity,
-    a node deleted in the app, a node someone else holds — gives the file the uid
-    derived from its owner and canonical path: ``hashed_uid(prefix, owner, path)``.
-    Derived, not random, so a sync whose tracker stamp was lost derives the same uid
-    next time instead of creating a second entity, and two owners never derive the
-    same one.
+    The tracked uid is kept while ``keeps_tracked_uid`` holds — that is what carries an
+    entity across a rename. Anything else — no row, a row from when the file was
+    another type, an Edge file's identity, a node deleted in the app, a node someone
+    else holds — gives the file the first uid of its path's sequence that another
+    path's row does not hold: ``hashed_uid(prefix, owner, path)``, then
+    ``hashed_uid(prefix, owner, path, "1")``, ``"2"``, … (``held_elsewhere``, read by
+    ``read_uids_held_elsewhere``). A move keeps the uid its old path gave, so a new
+    file at that path skips the moved file's uid instead of taking its entity. Two
+    owners never derive the same uid.
+
+    Derived, not random: a file whose row is lost derives its uid again — the same
+    one when the file has not moved and took the first uid of its path's sequence,
+    or a later one while the uids before it are still held elsewhere. A moved file
+    whose row is lost is made again under its new path's uid, and the earlier node
+    stays until it is removed.
     """
-    config = ENTITY_CONFIGS[entity_type]
-    if (
-        tracked is not None
-        and config.entity_label in tracked.labels
-        and tracked.owners == frozenset({owner_uid})
-    ):
+    if tracked is not None and keeps_tracked_uid(entity_type, owner_uid, tracked):
         return tracked.uid
-    return hashed_uid(config.uid_prefix, owner_uid, str(file_path.resolve()))
+    prefix = ENTITY_CONFIGS[entity_type].uid_prefix
+    canonical = str(file_path.resolve())
+    step = 0
+    while (uid := _derived_uid(prefix, owner_uid, canonical, step)) in held_elsewhere:
+        step += 1
+    return uid
+
+
+async def read_uids_held_elsewhere(
+    tracker: IngestionTracker,
+    files: Sequence[Path],
+    owner_uid: str,
+    identities: Mapping[str, TrackedIdentity],
+) -> Result[frozenset[str]]:
+    """The uids of each file's path sequence that a row at another path holds.
+
+    The file's type is not known before its parse, so for each file and each type
+    that mints its identity whose uid the parse would derive for it (every type for a
+    file with no row; for a file with a row, every type its row is not kept for,
+    ``keeps_tracked_uid``), the uids of its path's sequence are read until one no row
+    at another path holds. A row at the file's own path is never "elsewhere", so a
+    file whose node was deleted in the app is not moved past the uid its own row
+    holds. A row at another path holding one is a moved file's, whose uid its old
+    path gave; ``personal_file_uid`` skips them. Fails closed, as
+    ``read_tracked_identities`` does.
+    """
+    pending: dict[str, tuple[str, str, int]] = {}
+    for canonical in sorted({str(f.resolve()) for f in files}):
+        tracked = identities.get(canonical)
+        for entity_type in MINTED_IDENTITY_TYPES:
+            if tracked is not None and keeps_tracked_uid(entity_type, owner_uid, tracked):
+                continue
+            prefix = ENTITY_CONFIGS[entity_type].uid_prefix
+            pending[_derived_uid(prefix, owner_uid, canonical, 0)] = (prefix, canonical, 0)
+    held: set[str] = set()
+    while pending:
+        holders = await tracker.tracked_uid_paths(sorted(pending))
+        if holders.is_error:
+            return Result.fail(holders)
+        elsewhere = {
+            uid
+            for uid, (_, canonical, _) in pending.items()
+            if holders.value.get(uid, frozenset()) - {canonical}
+        }
+        held |= elsewhere
+        pending = {
+            _derived_uid(prefix, owner_uid, canonical, step + 1): (prefix, canonical, step + 1)
+            for uid, (prefix, canonical, step) in pending.items()
+            if uid in elsewhere
+        }
+    return Result.ok(frozenset(held))
 
 
 # ---------------------------------------------------------------------------
@@ -391,10 +465,12 @@ __all__ = [
     "TrackedIdentity",
     "admit_frontmatter_targets",
     "content_vault_refusal",
+    "keeps_tracked_uid",
     "missing_target_warning",
     "personal_file_uid",
     "personal_vault_refusal",
     "read_tracked_identities",
+    "read_uids_held_elsewhere",
     "uid_in_use_reason",
     "vault_refusal",
 ]

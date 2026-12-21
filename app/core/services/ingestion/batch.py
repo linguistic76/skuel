@@ -81,6 +81,7 @@ from .vault_policy import (
     missing_target_warning,
     personal_file_uid,
     read_tracked_identities,
+    read_uids_held_elsewhere,
     uid_in_use_reason,
     unstorable_value_reason,
     vault_refusal,
@@ -92,6 +93,11 @@ if TYPE_CHECKING:
     from core.ports.ingestion_protocols import BulkUpsertOperations, IngestionWriteOperations
 
 logger = get_logger("skuel.services.ingestion.batch")
+
+#: The warning a person reads when the move pre-pass fails (the cause is logged).
+MOVE_PASS_FAILED = (
+    "Move detection failed; renamed files may be treated as delete + create this sync"
+)
 
 
 # USER_ENTRY frontmatter fields whose validation failures are the FILE'S OWN
@@ -189,6 +195,7 @@ def parse_file_sync(
     owner_is_authoritative: bool = False,
     vault_kind: VaultKind | None = None,
     identities: Mapping[str, TrackedIdentity] | None = None,
+    held_uids: frozenset[str] = frozenset(),
 ) -> tuple[EntityType | NonKuDomain, dict[str, Any], None] | tuple[None, None, dict[str, Any]]:
     """
     Synchronous file parsing for use in thread pool.
@@ -212,6 +219,8 @@ def parse_file_sync(
         identities: The tracker's identity per canonical path, when the vault
             gives its uid-less files their own identity (a personal vault; empty
             when no tracker is wired). ``None`` derives ``{prefix}.{file stem}``.
+        held_uids: The derived uids another path's row holds, which a file with
+            no row skips (``vault_policy.read_uids_held_elsewhere``).
 
     Returns:
         Tuple of (entity_type, entity_data, None) on success
@@ -387,6 +396,7 @@ def parse_file_sync(
                 file_path,
                 default_user_uid,
                 identities.get(str(file_path.resolve())),
+                held_elsewhere=held_uids,
             )
             if identities is not None
             and isinstance(entity_type, EntityType)
@@ -473,6 +483,7 @@ async def parse_file_for_batch(
     owner_is_authoritative: bool = False,
     vault_kind: VaultKind | None = None,
     identities: Mapping[str, TrackedIdentity] | None = None,
+    held_uids: frozenset[str] = frozenset(),
 ) -> tuple[EntityType | NonKuDomain, dict[str, Any], None] | tuple[None, None, dict[str, Any]]:
     """
     Parse and validate a single file for batch ingestion.
@@ -501,6 +512,7 @@ async def parse_file_for_batch(
                 owner_is_authoritative=owner_is_authoritative,
                 vault_kind=vault_kind,
                 identities=identities,
+                held_uids=held_uids,
             )
         except (OSError, RuntimeError) as e:
             error = create_error(
@@ -1040,9 +1052,11 @@ async def ingest_directory(
     # new path BEFORE the ingestion loop (so the path-keyed uid resolution
     # reuses the uid, #616) and BEFORE deletion reconciliation (so the old
     # path is never classified a deletion). Exact hash catches pure renames;
-    # mutual-best lexical similarity over the residual catches a rename +
-    # edit in one sync (annotated with its score in the stats). Failure
-    # degrades to today's delete+create rather than failing the sync,
+    # mutual-best lexical similarity over the residual catches a note renamed
+    # and edited in one sync (annotated with its score in the stats); in a
+    # personal vault, the same title catches an Activity file renamed and
+    # edited (``(same title)``; the agent's wall keeps a walled file out of it).
+    # Failure degrades to a delete + create rather than failing the sync,
     # surfaced as a warning.
     moves_detected = 0
     applied_moves: list[str] = []
@@ -1055,20 +1069,21 @@ async def ingest_directory(
             allowlist=allowlist,
             owner_uid=deletion_owner_scope,
             owner_only=vault_kind is VaultKind.PERSONAL,
+            wall_folders=wall_folders,
         )
         if move_result.is_ok:
             moves_detected = len(move_result.value.moves)
             applied_moves = [move.line for move in move_result.value.moves]
+            move_warnings.extend(move_result.value.warnings)
             if moves_detected:
                 logger.info(
                     f"Move detection: {moves_detected} renamed file(s) preserved "
                     f"identity — {', '.join(applied_moves)}"
                 )
         else:
-            move_warnings.append(
-                f"Move detection failed ({move_result.error}); renamed files "
-                "may be treated as delete + create this sync"
-            )
+            # The diagnostic goes to the log, never into the warning a person reads.
+            logger.warning(f"Move detection failed: {move_result.error}")
+            move_warnings.append(MOVE_PASS_FAILED)
 
     logger.info(
         f"Processing {len(files_to_process)} files from {directory} (max_concurrent={max_concurrent})"
@@ -1079,7 +1094,10 @@ async def ingest_directory(
     # its row at the new path — or takes the uid derived from its owner and path
     # (``vault_policy.personal_file_uid``). A failed read fails the sync: it
     # would otherwise hand a renamed file a new identity.
+    # A file with no row skips any uid derived from its path that another path's
+    # row holds — a moved file's (``vault_policy.read_uids_held_elsewhere``).
     identities: dict[str, TrackedIdentity] | None = None
+    held_uids: frozenset[str] = frozenset()
     if vault_kind is VaultKind.PERSONAL:
         identities = {}
         if tracker is not None and write_backend is not None:
@@ -1089,6 +1107,12 @@ async def ingest_directory(
             if identities_result.is_error:
                 return Result.fail(identities_result)
             identities = identities_result.value
+            held_result = await read_uids_held_elsewhere(
+                tracker, files_to_process, default_user_uid, identities
+            )
+            if held_result.is_error:
+                return Result.fail(held_result)
+            held_uids = held_result.value
 
     # PARALLEL PARSING: Process all files concurrently with semaphore limiting
     semaphore = asyncio.Semaphore(max_concurrent)
@@ -1101,6 +1125,7 @@ async def ingest_directory(
             owner_is_authoritative=owner_is_authoritative,
             vault_kind=vault_kind,
             identities=identities,
+            held_uids=held_uids,
         )
         for fp in files_to_process
     ]

@@ -47,8 +47,16 @@ A personal vault belongs to one user, so a file in it may write only that user's
 
 - **Identity.** A uid-less personal Activity or life-path file takes `{prefix}_{16 hex}`,
   the hex a hash of its owner and path (`personal_file_uid`), and keeps it through its tracker row — a re-sync, a
-  rename, a retried file and a sync whose stamp was lost all land on the same entity, and two
-  users with the same filename hold two entities.
+  rename and a retried file land on the same entity, and two users with the same filename hold
+  two entities. A moved file keeps the uid its old path gave, so a file at that path whose
+  tracked identity the parse does not keep (no row, a row of another type, a node deleted in
+  the app, a node someone else holds) takes the first uid of its path's sequence —
+  `hashed_uid(prefix, owner, path)`, then `…, "1"`, `…, "2"` — that no row at another path
+  holds (`read_uids_held_elsewhere`), never the moved file's entity; its own row never moves it
+  on. A file whose row is lost derives its uid again: the same one when it has not moved and
+  took the first uid of its path's sequence (a later one, while the uids before it are still
+  held elsewhere). A moved file whose row is lost is made again under its new path's uid, and
+  the earlier node stays until it is removed.
   A personal file never authors a `uid:` line: uids share one namespace across every user and
   the curriculum, so one is refused (ignored-with-reason: "a personal file never sets its own
   uid — remove the 'uid:' line …") by every door and the preview.
@@ -389,7 +397,7 @@ keeps the entity and cleans the old row, and the sync reports the rename in
 deleted. A rename/move of a uid-less note (a generated uid) is recognized by
 the move-detection pre-pass (`IngestionTracker.detect_and_apply_moves`, run at
 the start of every tracked directory sync; `plan_moves` is its read-only half),
-two strategies in sequence, and only a generated-shape uid is ever a source —
+three strategies in sequence, and only a generated-shape uid is ever a source —
 bridging an authored-shape one would put the old uid on a row the ingest then
 overwrites with the file's own, stranding the old node. **Exact hash** (pure
 rename): the gone path's tracker row and the new file share a SHA-256, so the
@@ -407,7 +415,32 @@ to the uid-less UserEntry world on both sides: sources must carry a minted
 `ue_<16 hex>` uid, destinations must be `type: user_entry` markdown files with
 no authored `uid:` and no periodic `entry_kind` — a file that would not honor
 the rewritten uid must never be bridged (it would fuse identities or orphan
-the gone node).
+the gone node). **Same title** (a personal Activity file renamed and edited in
+the same sync, ADR-070 amendment 2026-12-21, rule B): an Activity node stores no
+body, so the similarity pass has nothing to compare; in a personal vault only,
+over what the two passes left, a gone row and a new file are paired when, for
+one of the six Activity types and one title, exactly one gone row's node is the
+owner's node of that type whose stored title is the title, and exactly one new
+file reads as that type with that `title:` (`_detect_title_moves`). The sync
+reports it as `old → new (same title)`, and the entity keeps its uid, links,
+status and the fields set in the app. The title must be equal, character for
+character, and it must be a `title:` line: a `name:` line, the file name, or a
+value YAML reads as a date gives none. A tie pairs nothing, and it counts every
+new file of that type and title, one the sync refuses (a `uid:` line) included,
+though only a file with no `uid` key can be the pair. Only a node the parse
+would keep the uid for (`keeps_tracked_uid`, the rule `personal_file_uid` reads)
+is a source, and only a gone file that may have been renamed: not one still on
+disk behind the allowlist, not one under a folder the `local_agent` wall closes
+this sync (`wall_folders`, the hold's own rule). The pass reads the graph only
+when some new file is a destination and some gone row a source. Not kept, as
+ruled: a rename that also changes the title (case and spacing included), a
+file with no `title:` line, LifePath. One wrong pair is accepted: an Activity
+file deleted in the same sync that another of its type and title is made hands
+the new file the old entity. If the title read fails, the hash and similarity
+pairs stand, the sync warns `Move detection by title failed …`, and the preview
+fails rather than show a rename as a deletion. A failed move pass warns
+`Move detection failed …`. Both warnings are fixed texts; the cause goes to the
+log, never to the person reading the sync.
 
 **Threshold rationale (`SIMILARITY_MOVE_THRESHOLD = 0.8`).** Measured
 2026-07-12 by scoring all 81 real vault notes (≥10 tokens) pairwise:
@@ -429,7 +462,8 @@ non-trivial content qualify; ambiguity (shared hashes, tied similarity) and
 sub-threshold edits fall back to delete+create — a missed move is the safe
 failure, a wrong merge is not. Contracts:
 [`docs/roadmap/done/uidless-vault-entry-identity-upsert.md`](../roadmap/done/uidless-vault-entry-identity-upsert.md) (#616),
-[`docs/roadmap/done/hash-assisted-move-detection.md`](../roadmap/done/hash-assisted-move-detection.md) (#617 + Phase 2).
+[`docs/roadmap/done/hash-assisted-move-detection.md`](../roadmap/done/hash-assisted-move-detection.md) (#617 + Phase 2),
+[the groundwork ledger's row 6](../roadmap/done/entity-base-groundwork.md#row-6-what-a-vault-sync-does-with-a-file-it-could-not-store) (the title pass).
 
 ### Vault notes are drafts: `status: submitted` files a frozen copy
 
@@ -637,7 +671,10 @@ A new file the parse stage refuses or cannot read, beside a gone file, makes the
 the sync's hold line (`hold_warning`, among the warnings) and list nothing to delete; the
 preview foresees the hold only for the refusals it can see, so a value the write refuses, a
 teacher who names no user or an Edge whose target is missing is held by the sync unforeseen.
-A file the parse stage cannot read is listed as not ingested, with its reason.
+A file the parse stage cannot read is listed as not ingested, with its reason. The preview's
+move lines come from the sync's own move pass (`plan_moves`), title pairs included. The
+preview reads no agent wall, so on `local_agent` a gone file under a folder the agent hides
+can be previewed as held, or as a `(same title)` move, where the sync deletes its entity.
 
 ### Ingestion History & Audit Trail
 
@@ -1506,9 +1543,11 @@ metadata-only cleanup, renames, owner scope and the refused-claimant hold run as
 when the refused-claimant hold has kept every gone row there is no hold line. The hold ends on
 the first sync that stores every new file or finds it removed. A personal Activity file fixed
 to text other than it had is then stored under the uid its new path gives and the old entity
-is deleted, one sync later than without the hold; keeping it through that fix is rule B of
-[the groundwork ledger's row 6](../roadmap/entity-base-groundwork.md#row-6-what-a-vault-sync-does-with-a-file-it-could-not-store),
-which its own PR builds. While a gone note with extracted tasks is held, the outbound
+is deleted, one sync later than without the hold, unless its title is the one it had: then
+the move pass pairs it by its title (rule B of
+[the groundwork ledger's row 6](../roadmap/done/entity-base-groundwork.md#row-6-what-a-vault-sync-does-with-a-file-it-could-not-store),
+§ Path-keyed identity above), at the fix or, for a value the write refuses, before the write.
+While a gone note with extracted tasks is held, the outbound
 pass reports it unreadable (`read_note failed for …`).
 Reconciliation honors the run's `pattern` — a `*.md`-scoped
 run never deletes tracked YAML entities. Two mass-deletion safety valves: the **GLOBAL valve**

@@ -37,7 +37,12 @@ from core.models.relationship_names import RelationshipName
 from core.models.type_hints import EntityUID, UserUID
 from core.models.user_entry.user_entry import PERIODIC_NOTE_KINDS
 from core.services.ingestion.config import is_ingestible_path
-from core.services.ingestion.detector import detect_entity_type, is_non_entity_note
+from core.services.ingestion.detector import (
+    detect_entity_type,
+    is_edge_type,
+    is_non_entity_note,
+    read_document,
+)
 from core.services.ingestion.move_detection import (
     MoveCandidate,
     NewFileCandidate,
@@ -54,6 +59,11 @@ from core.services.ingestion.types import (
     PlannedEdgeDeletion,
     PlannedEntityDeletion,
     TrackerProjection,
+)
+from core.services.ingestion.vault_policy import (
+    MINTED_IDENTITY_TYPES,
+    TrackedIdentity,
+    keeps_tracked_uid,
 )
 from core.utils.logging import get_logger
 from core.utils.path_display import display_path
@@ -95,6 +105,12 @@ def parse_edge_identity(identity: str) -> tuple[str, str, str] | None:
 # file carries the epoch as its mtime.
 PENDING_MTIME = 0.0
 
+#: The warning a person reads when the move pass's title read fails (the cause is logged).
+TITLE_PASS_FAILED = (
+    "Move detection by title failed; a renamed Activity file may be treated as "
+    "delete + create this sync"
+)
+
 # metadata.entry_kind values that derive a periodic uid in
 # build_user_entry_request — such files never honor a prior (rewritten) uid.
 # The vocabulary is the model's PERIODIC_NOTE_KINDS (one list, no drift).
@@ -132,19 +148,17 @@ def deletion_hold_warning(held: Sequence[str], unstored: Sequence[str]) -> str:
     )
 
 
-def _may_be_renamed(
-    planned: PlannedEntityDeletion | PlannedEdgeDeletion,
-    root: Path,
-    wall_folders: frozenset[str] | None,
-) -> bool:
-    """Whether a planned deletion's file may be a file the sync could not store, renamed.
+def _may_be_renamed(file_path: str, root: Path, wall_folders: frozenset[str] | None) -> bool:
+    """Whether a gone tracked file may have been renamed, rather than walled.
 
     Not when the file is still at its path (walled where it is), and not when it
     lies under a top-level folder the agent's wall does not open this sync
     (``wall_folders``; ``None`` where no wall was read): that file was walled,
-    not renamed, whichever refresh swept it from the mirror.
+    not renamed, whichever refresh swept it from the mirror. The unstored-file
+    hold keeps only such a file's deletion, and the title pass pairs only such a
+    file.
     """
-    path = Path(planned.file_path)
+    path = Path(file_path)
     if path.exists(follow_symlinks=False):
         return False
     if wall_folders is None or not path.is_relative_to(root):
@@ -221,6 +235,7 @@ def _file_move(
     directory: Path,
     *,
     similarity: float | None,
+    same_title: bool = False,
 ) -> FileMove:
     """One matched rename, as the plan reports it and the rewrite applies it."""
     return FileMove(
@@ -232,7 +247,43 @@ def _file_move(
         content_hash=new_file.content_hash,
         authored_edges=row.authored_edges,
         similarity=similarity,
+        same_title=same_title,
     )
+
+
+#: The types the title pass pairs: the six Activity types, each a type a uid-less
+#: personal file takes its tracked uid for (``MINTED_IDENTITY_TYPES``). LifePath is
+#: minted too but not an Activity: a renamed one is not paired by its title.
+_TITLE_PASS_TYPES: frozenset[EntityType] = frozenset(
+    entity_type for entity_type in MINTED_IDENTITY_TYPES if entity_type.is_activity()
+)
+
+
+def _activity_title(file_path: Path) -> tuple[tuple[EntityType, str], bool] | None:
+    """A new file's Activity type and title, and whether it may take a gone row's uid.
+
+    ``None`` unless the file's frontmatter (or YAML document) reads as one of the six
+    Activity types with a ``title:`` that is a non-blank string — not ``name:``, not
+    the file name, not a value YAML reads as a date. Every such file counts toward a
+    tie; it may take the uid (the second item) only with no ``uid`` key, which a
+    personal vault refuses and the parse would not read past (the similarity pass's
+    rule: never bridge to a file that would not take the row's uid).
+    """
+    data = read_document(file_path)
+    if data is None or is_edge_type(data):
+        return None
+    if not isinstance(data.get("type", ""), str):
+        return None  # malformed type value — ingestion's detection would choke
+    try:
+        detected = detect_entity_type(data, file_path)
+    except ValueError:
+        return None
+    if not isinstance(detected, EntityType) or detected not in _TITLE_PASS_TYPES:
+        return None
+    title = data.get("title")
+    if not isinstance(title, str) or not title.strip():
+        return None
+    return (detected, title), "uid" not in data
 
 
 def _matches_pattern(path_str: str, pattern: str) -> bool:
@@ -520,6 +571,23 @@ class IngestionTracker:
             if uid in moved_from:
                 fingerprints[key] = sorted(moved_from[uid])
         return Result.ok(fingerprints)
+
+    async def tracked_uid_paths(self, uids: list[str]) -> Result[dict[str, frozenset[str]]]:
+        """The canonical paths of the tracker rows holding each of ``uids``.
+
+        A uid no row holds is absent.
+
+        Backend: IngestionBackend.get_ingestion_metadata_by_uids.
+        """
+        if not uids:
+            return Result.ok({})
+        rows = await self.backend.get_ingestion_metadata_by_uids(uids)
+        if rows.is_error:
+            return Result.fail(rows)
+        paths: dict[str, set[str]] = {}
+        for row in rows.value or []:
+            paths.setdefault(str(row["entity_uid"]), set()).add(str(row["file_path"]))
+        return Result.ok({uid: frozenset(found) for uid, found in paths.items()})
 
     async def update_ingestion_metadata(
         self,
@@ -1064,14 +1132,14 @@ class IngestionTracker:
             # wall does not open, is retracted as ever.
             root = directory.resolve()
             held_for_unstored = (
-                *(p for p in entity_deletions if _may_be_renamed(p, root, wall_folders)),
-                *(p for p in edge_deletions if _may_be_renamed(p, root, wall_folders)),
+                *(p for p in entity_deletions if _may_be_renamed(p.file_path, root, wall_folders)),
+                *(p for p in edge_deletions if _may_be_renamed(p.file_path, root, wall_folders)),
             )
             entity_deletions = tuple(
-                p for p in entity_deletions if not _may_be_renamed(p, root, wall_folders)
+                p for p in entity_deletions if not _may_be_renamed(p.file_path, root, wall_folders)
             )
             edge_deletions = tuple(
-                p for p in edge_deletions if not _may_be_renamed(p, root, wall_folders)
+                p for p in edge_deletions if not _may_be_renamed(p.file_path, root, wall_folders)
             )
             if not held_for_unstored:
                 unstored = []
@@ -1108,6 +1176,7 @@ class IngestionTracker:
         allowlist: SyncAllowlist | None = None,
         owner_uid: UserUID | None = None,
         owner_only: bool = False,
+        wall_folders: frozenset[str] | None = None,
     ) -> Result[MovePlan]:
         """Content-hash move detection, read-only: which uid-less renames a sync bridges.
 
@@ -1121,14 +1190,18 @@ class IngestionTracker:
         → new path, SAME uid). The sync preview calls this half alone, so it
         reports the moves a sync would make without making them.
 
-        Two matching strategies in sequence. **Exact hash** catches pure
+        Three matching strategies in sequence. **Exact hash** catches pure
         renames. **Lexical similarity** over the exact pass's residual
-        catches a rename + edit in the same sync: the gone node's
+        catches a note renamed and edited in the same sync: the gone node's
         last-ingested body (``Entity.content``) is compared against each new
         markdown file's resolved on-disk content (word-shingle Jaccard), and
         only a MUTUAL best match at or above
         ``SIMILARITY_MOVE_THRESHOLD`` is matched — annotated with its score.
-        Safety rails:
+        **Same title** over what is left, in a personal vault only, catches a
+        personal Activity file renamed and edited: a gone row whose node is the
+        owner's Activity of that title and a new file of that type and title,
+        each the only one (``_detect_title_moves``; ``wall_folders`` is read by
+        this pass alone). Safety rails:
         - only a row whose uid is in the generated shape is a source: a uid
           in the authored shape is the file's own (its ``uid:`` line, or its
           file name), so the new file claims it — or does not — by itself,
@@ -1153,7 +1226,8 @@ class IngestionTracker:
         reorganization gets its identities preserved.
 
         Backend (reads only): IngestionBackend.get_tracked_files_under (via the
-        shared classification) / get_live_entity_uids / get_entity_contents.
+        shared classification) / get_live_entity_uids / get_entity_contents /
+        get_rename_identities.
         """
         if not files_to_process:
             return Result.ok(MovePlan())
@@ -1243,6 +1317,23 @@ class IngestionTracker:
             return Result.fail(similarity_result)
         moves.extend(similarity_result.value)
 
+        if owner_only and owner_uid is not None:
+            paired_rows = {move.old_path for move in similarity_result.value}
+            paired_files = {move.new_path for move in similarity_result.value}
+            title_result = await self._detect_title_moves(
+                tuple(row for row in match.residual_rows if row.file_path not in paired_rows),
+                tuple(f for f in match.residual_files if f.file_path not in paired_files),
+                directory,
+                owner_uid,
+                wall_folders,
+            )
+            if title_result.is_error:
+                # The other passes' pairs stand; only the title pairs are lost. The
+                # diagnostic goes to the log, never into the warning a person reads.
+                self.logger.warning("Move detection by title failed: %s", title_result.error)
+                return Result.ok(MovePlan(moves=tuple(moves), warnings=(TITLE_PASS_FAILED,)))
+            moves.extend(title_result.value)
+
         return Result.ok(MovePlan(moves=tuple(moves)))
 
     async def detect_and_apply_moves(
@@ -1254,6 +1345,7 @@ class IngestionTracker:
         allowlist: SyncAllowlist | None = None,
         owner_uid: UserUID | None = None,
         owner_only: bool = False,
+        wall_folders: frozenset[str] | None = None,
     ) -> Result[MovePlan]:
         """The move pre-pass: apply each rename ``plan_moves`` matches.
 
@@ -1281,6 +1373,7 @@ class IngestionTracker:
             allowlist=allowlist,
             owner_uid=owner_uid,
             owner_only=owner_only,
+            wall_folders=wall_folders,
         )
         if plan_result.is_error:
             return Result.fail(plan_result)
@@ -1364,6 +1457,100 @@ class IngestionTracker:
             ]
         )
 
+    async def _detect_title_moves(
+        self,
+        residual_rows: tuple[MoveCandidate, ...],
+        residual_files: tuple[NewFileCandidate, ...],
+        directory: Path,
+        owner_uid: UserUID,
+        wall_folders: frozenset[str] | None,
+    ) -> Result[list[FileMove]]:
+        """Title pass over what the hash and similarity passes left (a personal vault only).
+
+        A personal Activity file renamed and edited in one sync keeps its entity when
+        its title is unchanged. A gone row and a new file are paired when, for one
+        Activity type and one title, exactly one gone row's node is the owner's node
+        of that type with that stored title (the rule the parse keeps a tracked uid
+        by, ``keeps_tracked_uid``) and exactly one new file reads as that type with
+        that ``title:`` — counting every such file, a file with a ``uid`` key too,
+        though only a file without one may be the pair. Titles match exactly. A
+        source is a gone file that may have been renamed (``_may_be_renamed``: not
+        still on disk, not under a folder the agent's wall closes). A new Activity
+        file of the gone file's title is not always it (the file deleted while
+        another of its title was made is paired too); a tie, another type, another
+        title or no ``title:`` line pairs nothing, and the gone entity is deleted
+        as before.
+
+        Reads the graph only when some new file is a destination and some gone row
+        a source. Backend: IngestionBackend.get_rename_identities.
+        """
+        root = directory.resolve()
+        sources = [
+            row for row in residual_rows if _may_be_renamed(row.file_path, root, wall_folders)
+        ]
+        if not sources:
+            return Result.ok([])
+
+        files_by_key: dict[tuple[EntityType, str], list[tuple[NewFileCandidate, bool]]] = {}
+        for new_file in residual_files:
+            read = _activity_title(Path(new_file.file_path))
+            if read is not None:
+                key, eligible = read
+                files_by_key.setdefault(key, []).append((new_file, eligible))
+        destinations = {
+            key: files[0][0]
+            for key, files in files_by_key.items()
+            if len(files) == 1 and files[0][1]
+        }
+        if not destinations:
+            return Result.ok([])
+
+        identities_result = await self.backend.get_rename_identities(
+            [row.entity_uid for row in sources]
+        )
+        if identities_result.is_error:
+            return Result.fail(identities_result)
+        row_by_uid = {row.entity_uid: row for row in sources}
+        rows_by_key: dict[tuple[EntityType, str], list[MoveCandidate]] = {}
+        for identity in identities_result.value or []:
+            title = identity["title"]
+            row = row_by_uid.get(identity["uid"])
+            if title is None or row is None:
+                continue
+            tracked = TrackedIdentity(
+                uid=identity["uid"],
+                labels=frozenset(identity["labels"]),
+                owners=frozenset(identity["owners"]),
+            )
+            for entity_type in _TITLE_PASS_TYPES:
+                if keeps_tracked_uid(entity_type, owner_uid, tracked):
+                    rows_by_key.setdefault((entity_type, title), []).append(row)
+
+        moves: list[FileMove] = []
+        for key, rows in rows_by_key.items():
+            entity_type, title = key
+            if len(files_by_key.get(key, ())) > 1:
+                self.logger.info(
+                    "Move detection: %d new %s files titled %r — no title pair",
+                    len(files_by_key[key]),
+                    entity_type.value,
+                    title,
+                )
+            elif len(rows) > 1 and key in destinations:
+                self.logger.info(
+                    "Move detection: %d gone %s files titled %r — no title pair",
+                    len(rows),
+                    entity_type.value,
+                    title,
+                )
+            elif key in destinations:
+                moves.append(
+                    _file_move(
+                        rows[0], destinations[key], directory, similarity=None, same_title=True
+                    )
+                )
+        return Result.ok(moves)
+
     async def _rewrite_move_row(self, move: FileMove) -> Result[None]:
         """Rewrite one tracker row old path → new path under the same uid.
 
@@ -1385,7 +1572,14 @@ class IngestionTracker:
         delete_result = await self.backend.delete_ingestion_metadata([move.old_path])
         if delete_result.is_error:
             return Result.fail(delete_result)
-        if move.similarity is None:
+        if move.same_title:
+            self.logger.info(
+                "Move detected (same title): %s → %s (uid %s)",
+                move.old_path,
+                move.new_path,
+                move.entity_uid,
+            )
+        elif move.similarity is None:
             self.logger.info(
                 "Move detected (content hash): %s → %s (uid %s)",
                 move.old_path,

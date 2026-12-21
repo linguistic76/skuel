@@ -18,12 +18,16 @@ import json
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from adapters.persistence.neo4j.endpoint_queries import (
+    NODE_LABELS_BATCH_QUERY,
+    OWNER_UIDS_BATCH_QUERY,
+)
 from adapters.persistence.neo4j.query.cypher.crud_queries import build_content_subtree_delete
 from core.ingestion.ingestion_types import IngestionHistoryEntry
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
-from core.ports.query_types import EntityContentRow
+from core.ports.query_types import EntityContentRow, RenameIdentityRow
 from core.utils.error_boundary import safe_backend_operation
 from core.utils.result_simplified import Result
 from core.utils.timestamp_helpers import parse_stamp
@@ -344,6 +348,48 @@ class IngestionBackend:
                     uid=str(record["uid"]),
                     content=str(record["content"]),
                     period_key=str(period_key) if period_key is not None else None,
+                )
+            )
+        return Result.ok(rows)
+
+    async def get_rename_identities(self, uids: list[str]) -> Result[list[RenameIdentityRow]]:
+        """Labels, owners and stored title of each node ``uids`` names.
+
+        Feeds the move pre-pass's title pass (a personal Activity file renamed with
+        its title unchanged): the labels and owners are read by the same two
+        statements the link-edge guard and the per-file identity read use
+        (``endpoint_queries``), so "owner" is spelled once — ``n.user_uid``,
+        ``n.owner_uid`` and ``(:User)-[:OWNS]->(n)`` — and the title pass decides by
+        the rule the parse keeps a tracked uid by. A uid naming no node yields no row.
+        """
+        labels_result = await self._executor.execute_query(NODE_LABELS_BATCH_QUERY, {"uids": uids})
+        if labels_result.is_error:
+            return Result.fail(labels_result)
+        owners_result = await self._executor.execute_query(OWNER_UIDS_BATCH_QUERY, {"uids": uids})
+        if owners_result.is_error:
+            return Result.fail(owners_result)
+        titles_result = await self._executor.execute_query(
+            f"""
+            UNWIND $uids AS uid
+            MATCH (n:{NeoLabel.ENTITY.value} {{uid: uid}})
+            RETURN uid AS uid, n.title AS title
+            """,
+            {"uids": uids},
+        )
+        if titles_result.is_error:
+            return Result.fail(titles_result)
+        owners = {str(r["uid"]): [str(o) for o in r["owners"]] for r in owners_result.value or []}
+        titles = {str(r["uid"]): r["title"] for r in titles_result.value or []}
+        rows: list[RenameIdentityRow] = []
+        for record in labels_result.value or []:
+            uid = str(record["uid"])
+            title = titles.get(uid)
+            rows.append(
+                RenameIdentityRow(
+                    uid=uid,
+                    labels=[str(label) for label in record["labels"]],
+                    owners=owners.get(uid, []),
+                    title=title if isinstance(title, str) else None,
                 )
             )
         return Result.ok(rows)

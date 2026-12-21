@@ -19,6 +19,10 @@ strategies in sequence:
   Everything else stays delete+create — a missed move is the safe
   failure; a wrong merge silently fuses two notes' identities.
 
+The pre-pass's third pass, a personal Activity file paired by its unchanged
+title, reads the graph and lives in the tracker
+(``IngestionTracker._detect_title_moves``).
+
 Contract: docs/roadmap/done/hash-assisted-move-detection.md
 """
 
