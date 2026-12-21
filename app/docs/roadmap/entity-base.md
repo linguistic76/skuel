@@ -1,7 +1,7 @@
 ---
 title: "The Entity Base Without the Ku's Shape — Ledger"
 updated: 2026-12-21
-status: "active — planned 2026-12-21 on Mike's word to plan and build it; eleven rows; row 1 (the wording, the definition, two caller-less methods) done, #1883; rows 4 and 6 to 10 wait on an answer from Mike"
+status: "active — planned 2026-12-21 on Mike's word to plan and build it; eleven rows; rows 1 (the wording, the definition, two caller-less methods, #1883) and 2 (the base names no type, #1884) done; rows 4 and 6 to 10 wait on an answer from Mike"
 registered: 2026-12-21
 ---
 
@@ -98,7 +98,7 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | # | Row | What it does | Waits on | Status |
 |---|---|---|---|---|
 | 1 | The wording, the definition, two caller-less methods | `entity.py` and `EntityType` stop calling every type "knowledge"; the sentence above is written where the base is defined and in the architecture doc; `knowledge_relevance()` and `get_knowledge_uids()` are deleted. No behaviour change. Carries this ledger. | nothing | **done** (#1883; [§ Row 1](#row-1-the-wording-the-definition-two-caller-less-methods)) |
-| 2 | The base names no type | `Entity.entity_type` loses its `EntityType.KU` default. A leaf still takes its type from its class header; a base class built with no type is refused, and so is a node with no stored `entity_type` read as `Entity`, where today it reads as a Ku. A census first: which reads go through a backend whose class is `Entity`. | nothing | open |
+| 2 | The base names no type | `Entity.entity_type` loses its `EntityType.KU` default. A leaf still takes its type from its class header; a base class built with no type is refused, and so is a node with no stored `entity_type` read as `Entity`, where today it reads as a Ku. A census first: which reads go through a backend whose class is `Entity`. | nothing | **done** (#1884; [§ Row 2](#row-2-the-base-names-no-type)) |
 | 3 | The base's methods that speak for one type | A table first: each method on `Entity`, who calls it, which types it is true of. Then the stubs and the caller-less predicates leave, or move to the type they describe. | nothing | open |
 | 4 | `NonKuDomain` is renamed | One mechanical rename across code, tests, docs and skills. | question 3 | open |
 | 5 | The vector leaves the model | `embedding`, `embedding_model` and `embedding_updated_at` stop being fields. Similarity reads the vector by name where it is computed. Neo4j's vector-index documentation is read first. | nothing (ruled 2026-12-15) | open |
@@ -209,6 +209,52 @@ too (see [§ Measured](#measured-2026-12-21)). `KnowledgeCarrier` is named in on
 mentions), a superseded record. The two deleted names are not added to the stale-names table:
 no doc teaches them. Gates: `./dev quality` passed; the unit tier 18,626 passed and 2 xfailed;
 the integration tier ran in CI only.
+
+## Row 2: the base names no type
+
+**The census, 2026-12-21, on `beb9dbc5d`.**
+
+- Two backends are built with `Entity` as their class (`services_bootstrap/_backends.py`):
+  `activity_entity_backend` and `SharingBackend`. No backend is built with `UserOwnedEntity` or
+  `Curriculum`.
+- `SharingBackend`'s own reads build the leaf a node's stored type names (`_shared_entity`). The
+  sharing services call none of its inherited generic reads (`get`, `get_many`, `find_by`, `list`:
+  `grep` over `core/services/sharing/`, no hit).
+- `activity_entity_backend` has one consumer, `ActivityKnowledgeIntelligenceService`, which reads
+  through `backend.get` and `find_all_by`. Its four public methods are staged with no caller
+  (`PLANNED_METHODS` in `scripts/detect_bloat.py`). So no door reaches a read that builds a bare
+  `Entity` today.
+- `model_class=Entity` on 13 relationship configs and on `ContentEnrichmentService` names a class
+  and builds nothing from a node (that service's backend is the UserEntry one; the mismatch is
+  the review's item 5).
+- The stored-value census reads every `:Entity` node as each backend's class, `Entity` among
+  them, so from this row on it names a node that stores no `entity_type`.
+- The live graph, read-only: 376 `:Entity` nodes, none without a stored `entity_type`.
+
+**What changed.** `Entity.entity_type` has no default. Built with no type, `Entity`,
+`UserOwnedEntity` or `Curriculum` raises `TypeError`; given one, it holds it, as before. A leaf's
+default is still set from its class header. A node with no stored `entity_type`, read as a class
+that names no type, is refused by the mapper's existing rule for a required field
+(`UnreadableStoredValueError`, field `entity_type`, "is absent, and the field requires a value")
+where it read as a Ku. The mapper itself did not change.
+
+**The one design point.** With a bare `entity_type: EntityType` on the base, MyPy and Pyright
+both ask every leaf construction for `entity_type=`: neither sees the default a class header
+sets (probed on a 60-line model of the pattern before the real class). The declaration
+therefore sits under `if TYPE_CHECKING:` with a default no code evaluates
+(`cast("EntityType", None)`), and the bare annotation under `else:`. A type checker so accepts
+`Entity(uid=…, title=…)`, which Python refuses; no production code writes one.
+
+**Tests.** A base built with no type is refused, holds the type it is given and declares no
+default; every leaf still defaults to its own type; a typeless node read as a class that names
+no type is refused, absent and null. Twelve fail on `main`'s `entity.py` (the controls pass on
+both). 34 constructions of a base class in five test files now name a type; 31 unit tests
+failed before they did. Gates: `./dev quality` passed; the unit tier and the whole integration
+tier ran on the laptop (the per-test graph census reads `:Entity` nodes as `Entity`, so a seed
+with no `entity_type` would now fail its test).
+
+**Not in this row:** whether a read as `Entity` should build the leaf its stored type names, as
+`_shared_entity` does by hand. Filed.
 
 ## Left out, on purpose
 

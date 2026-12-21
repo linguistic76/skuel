@@ -10,7 +10,7 @@ A concrete leaf names its type once, on its class header:
 ``__init_subclass__``. It derives the leaf's ``entity_type`` dataclass field
 default, sets its ``ENTITY_TYPE`` and registers the class under that type in
 ``Entity``'s registry. A subclass that names no type is an intermediate: it
-registers nothing and keeps what it inherits.
+registers nothing and, like ``Entity``, has no default type.
 
 See: /docs/architecture/ENTITY_TYPE_ARCHITECTURE.md
 """

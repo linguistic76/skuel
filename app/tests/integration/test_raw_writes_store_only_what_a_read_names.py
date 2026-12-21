@@ -17,6 +17,7 @@ import pytest
 from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node
 from core.models.curriculum import Curriculum
 from core.models.enums import Domain
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import SELCategory
 from core.models.ku.ku import Ku
 from core.models.user.user import User, create_user
@@ -114,6 +115,7 @@ async def test_the_create_door_refuses_a_model_its_backend_does_not_read(
     curriculum = Curriculum(
         uid=CURRICULUM_KU,
         title="Not a Ku",
+        entity_type=EntityType.KU,
         domain=Domain.TECH,
         sel_category=SELCategory.SELF_AWARENESS,
     )

@@ -8,6 +8,7 @@ import dataclasses
 from datetime import datetime
 
 from core.models.curriculum import Curriculum
+from core.models.enums.entity_enums import EntityType
 from core.models.task.task import Task
 
 
@@ -79,6 +80,7 @@ class TestCurriculumFieldSeparation:
         cu = Curriculum(
             uid="ku_test",
             title="Test",
+            entity_type=EntityType.PATH_STEP,
             times_applied_in_tasks=5,
             times_practiced_in_events=3,
             times_built_into_habits=2,

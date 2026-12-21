@@ -4,7 +4,8 @@ A leaf reads only the type its class header names (``Entity.ENTITY_TYPE``), the 
 construction admits. The mapper reads the stored value by its enum rule and refuses any other
 member as a stored value (``UnreadableStoredValueError``, field ``entity_type``, both kinds
 named), so no read reaches the construction's ``ValueError``. A class that names no type
-(``Entity``, ``UserOwnedEntity``, ``Curriculum``) reads any member, as its construction does.
+(``Entity``, ``UserOwnedEntity``, ``Curriculum``) reads any member, as its construction does,
+and refuses a node that stores none: it has no default to read one as.
 The census (``unreadable_fields``) names what the read refuses, and the writers refuse to
 store it (``UnstorableValueError``).
 """
@@ -125,9 +126,26 @@ class TestTheOtherShapesReadAsBefore:
         assert refused.value.field == "entity_type"
         assert refused.value.reason.startswith("'bogus' is not a EntityType value")
 
-    def test_a_node_without_one_reads_as_its_class_default(self) -> None:
+    def test_a_node_without_one_reads_as_its_leafs_type(self) -> None:
         assert from_neo4j_node(_node(Task), Task).entity_type is EntityType.TASK
-        assert from_neo4j_node(_node(Entity), Entity).entity_type is EntityType.KU
+
+    @pytest.mark.parametrize("non_leaf", _NON_LEAVES, ids=_class_id)
+    @pytest.mark.parametrize(
+        ("stored", "reason"),
+        [
+            ({}, "is absent, and the field requires a value"),
+            ({"entity_type": None}, "is null, and the field requires a value"),
+        ],
+        ids=["absent", "null"],
+    )
+    def test_a_node_without_one_is_refused_as_a_class_that_names_no_type(
+        self, non_leaf: type, stored: _Props, reason: str
+    ) -> None:
+        """No type is assumed for it: a base class has no default."""
+        with pytest.raises(UnreadableStoredValueError) as refused:
+            from_neo4j_node(_node(non_leaf, **stored), non_leaf)
+        assert refused.value.field == "entity_type"
+        assert refused.value.reason == reason
 
     @pytest.mark.parametrize("non_leaf", _NON_LEAVES, ids=_class_id)
     def test_a_class_that_names_no_type_reads_every_member(self, non_leaf: type) -> None:

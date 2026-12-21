@@ -4,7 +4,8 @@ Curriculum Hierarchy Tests
 
 Tests for the Curriculum base class and leaf class hierarchy. Verifies:
 
-1. Curriculum base class field inheritance from Entity (no type forcing)
+1. Curriculum base class field inheritance from Entity (it names no type: it holds
+   the one it is given)
 2. PathStep leaf class defaults to EntityType.PATH_STEP and rejects a mismatch (G6)
 3. PathStep and LearningPath inherit from Curriculum (not Entity)
 4. Substance methods work with real data (not stubs)
@@ -24,6 +25,12 @@ from core.models.enums.entity_enums import EntityType
 from core.models.pathways.learning_path import LearningPath
 from core.models.pathways.path_step import PathStep
 
+
+def _curriculum(**fields: object) -> Curriculum:
+    """The intermediate itself, given a type: it names none and has no default."""
+    return Curriculum(entity_type=EntityType.PATH_STEP, **fields)  # type: ignore[arg-type]
+
+
 # =========================================================================
 # Curriculum creation and field defaults
 # =========================================================================
@@ -33,12 +40,12 @@ class TestCurriculumKuCreation:
     """Test Curriculum instantiation and defaults."""
 
     def test_basic_creation(self):
-        """Curriculum base class can be created with minimal fields."""
-        cu = Curriculum(uid="ku_test_abc", title="Test Curriculum")
+        """Curriculum base class can be created with a uid, a title and a type."""
+        cu = _curriculum(uid="ku_test_abc", title="Test Curriculum")
         assert cu.uid == "ku_test_abc"
         assert cu.title == "Test Curriculum"
-        # Curriculum base class uses Entity's default entity_type (EntityType.KU)
-        assert cu.entity_type == EntityType.KU
+        assert type(cu) is Curriculum
+        assert cu.entity_type is EntityType.PATH_STEP
 
     def test_does_not_force_entity_type(self):
         """Curriculum base class does NOT force entity_type — only leaf classes do."""
@@ -61,7 +68,7 @@ class TestCurriculumKuCreation:
 
     def test_learning_field_defaults(self):
         """Learning metadata fields have correct defaults."""
-        cu = Curriculum(uid="ku_test", title="Test")
+        cu = _curriculum(uid="ku_test", title="Test")
         assert cu.complexity is None
         assert cu.learning_level is None
         assert cu.sel_category is None
@@ -74,7 +81,7 @@ class TestCurriculumKuCreation:
 
     def test_substance_counter_defaults(self):
         """Substance counters default to 0, dates to None."""
-        cu = Curriculum(uid="ku_test", title="Test")
+        cu = _curriculum(uid="ku_test", title="Test")
         assert cu.times_applied_in_tasks == 0
         assert cu.times_practiced_in_events == 0
         assert cu.times_built_into_habits == 0
@@ -88,7 +95,7 @@ class TestCurriculumKuCreation:
 
     def test_inherits_entity_fields(self):
         """Curriculum inherits Entity identity/content/status fields (no user_uid)."""
-        cu = Curriculum(
+        cu = _curriculum(
             uid="ku_test",
             title="Test",
             domain=Domain.TECH,
@@ -174,26 +181,26 @@ class TestCurriculumKuLearningMethods:
     """Test curriculum-specific learning methods."""
 
     def test_is_advanced(self):
-        cu = Curriculum(uid="ku_test", title="Test", complexity=KuComplexity.ADVANCED)
+        cu = _curriculum(uid="ku_test", title="Test", complexity=KuComplexity.ADVANCED)
         assert cu.is_advanced() is True
         assert cu.is_basic() is False
 
     def test_is_basic(self):
-        cu = Curriculum(uid="ku_test", title="Test", complexity=KuComplexity.BASIC)
+        cu = _curriculum(uid="ku_test", title="Test", complexity=KuComplexity.BASIC)
         assert cu.is_basic() is True
         assert cu.is_advanced() is False
 
     def test_complexity_score(self):
-        basic = Curriculum(uid="ku_b", title="B", complexity=KuComplexity.BASIC)
-        medium = Curriculum(uid="ku_m", title="M", complexity=KuComplexity.MEDIUM)
-        advanced = Curriculum(uid="ku_a", title="A", complexity=KuComplexity.ADVANCED)
+        basic = _curriculum(uid="ku_b", title="B", complexity=KuComplexity.BASIC)
+        medium = _curriculum(uid="ku_m", title="M", complexity=KuComplexity.MEDIUM)
+        advanced = _curriculum(uid="ku_a", title="A", complexity=KuComplexity.ADVANCED)
         assert basic.complexity_score() == 1
         assert medium.complexity_score() == 2
         assert advanced.complexity_score() == 3
 
     def test_unauthored_complexity_is_neither_level_nor_scored(self):
         """Curriculum that authored no complexity reads as no level, never a stand-in."""
-        cu = Curriculum(uid="ku_n", title="N", domain=Domain.TECH)
+        cu = _curriculum(uid="ku_n", title="N", domain=Domain.TECH)
         assert cu.complexity is None
         assert cu.complexity_score() is None
         assert cu.is_advanced() is False
@@ -216,56 +223,56 @@ class TestCurriculumKuLearningMethods:
 
     def test_requires_prerequisites(self):
         """Advanced TECH knowledge requires prerequisites."""
-        cu = Curriculum(
+        cu = _curriculum(
             uid="ku_test", title="Test", domain=Domain.TECH, complexity=KuComplexity.ADVANCED
         )
         assert cu.requires_prerequisites() is True
 
         # Non-TECH advanced doesn't require prerequisites
-        cu2 = Curriculum(
+        cu2 = _curriculum(
             uid="ku_test2", title="Test2", domain=Domain.HEALTH, complexity=KuComplexity.ADVANCED
         )
         assert cu2.requires_prerequisites() is False
 
     def test_is_quick_win(self):
         """Short duration + low difficulty = quick win."""
-        cu = Curriculum(
+        cu = _curriculum(
             uid="ku_test", title="Test", estimated_time_minutes=5, difficulty_rating=0.2
         )
         assert cu.is_quick_win() is True
 
-        cu2 = Curriculum(
+        cu2 = _curriculum(
             uid="ku_test2", title="Test2", estimated_time_minutes=30, difficulty_rating=0.8
         )
         assert cu2.is_quick_win() is False
 
     def test_is_challenging(self):
-        cu = Curriculum(uid="ku_test", title="Test", difficulty_rating=0.8)
+        cu = _curriculum(uid="ku_test", title="Test", difficulty_rating=0.8)
         assert cu.is_challenging() is True
 
     def test_matches_time_available(self):
-        cu = Curriculum(uid="ku_test", title="Test", estimated_time_minutes=15)
+        cu = _curriculum(uid="ku_test", title="Test", estimated_time_minutes=15)
         assert cu.matches_time_available(20) is True
         assert cu.matches_time_available(10) is False
 
     @pytest.mark.parametrize("learner_level", list(LearningLevel))
     def test_unauthored_level_fits_every_learner(self, learner_level: LearningLevel):
         """Curriculum that authored no level holds no learner back, and claims no level."""
-        cu = Curriculum(uid="ku_n", title="N")
+        cu = _curriculum(uid="ku_n", title="N")
         assert cu.is_appropriate_for_level(learner_level) is True
         assert cu.is_beginner_level() is False
 
     def test_unauthored_level_reads_none_in_the_sel_context(self):
-        ctx = Curriculum(uid="ku_n", title="N").get_sel_context()
+        ctx = _curriculum(uid="ku_n", title="N").get_sel_context()
         assert ctx["learning_level"] is None
         assert ctx["is_beginner_friendly"] is False
 
     def test_is_appropriate_for_level(self):
-        beginner = Curriculum(uid="ku_test", title="Test", learning_level=LearningLevel.BEGINNER)
+        beginner = _curriculum(uid="ku_test", title="Test", learning_level=LearningLevel.BEGINNER)
         assert beginner.is_appropriate_for_level(LearningLevel.BEGINNER) is True
         assert beginner.is_appropriate_for_level(LearningLevel.EXPERT) is True
 
-        expert = Curriculum(uid="ku_test2", title="Test2", learning_level=LearningLevel.EXPERT)
+        expert = _curriculum(uid="ku_test2", title="Test2", learning_level=LearningLevel.EXPERT)
         assert expert.is_appropriate_for_level(LearningLevel.BEGINNER) is False
         assert expert.is_appropriate_for_level(LearningLevel.EXPERT) is True
 
@@ -280,12 +287,12 @@ class TestCurriculumKuSubstance:
 
     def test_zero_substance_when_no_activity(self):
         """No activity means substance score = 0."""
-        cu = Curriculum(uid="ku_test", title="Test")
+        cu = _curriculum(uid="ku_test", title="Test")
         assert cu.substance_score() == 0.0
 
     def test_substance_increases_with_activity(self):
         """Activity counters increase substance score."""
-        cu = Curriculum(
+        cu = _curriculum(
             uid="ku_test",
             title="Test",
             times_applied_in_tasks=3,
@@ -300,7 +307,7 @@ class TestCurriculumKuSubstance:
 
     def test_substance_capped_at_1(self):
         """Substance score cannot exceed 1.0."""
-        cu = Curriculum(
+        cu = _curriculum(
             uid="ku_test",
             title="Test",
             times_applied_in_tasks=100,
@@ -319,7 +326,7 @@ class TestCurriculumKuSubstance:
     def test_needs_review_for_decayed_substance(self):
         """Once-substantiated knowledge with old dates needs review."""
         old_date = datetime.now() - timedelta(days=90)
-        cu = Curriculum(
+        cu = _curriculum(
             uid="ku_test",
             title="Test",
             times_applied_in_tasks=5,
@@ -333,7 +340,7 @@ class TestCurriculumKuSubstance:
 
     def test_no_review_needed_for_fresh_substance(self):
         """Recently practiced knowledge doesn't need review."""
-        cu = Curriculum(
+        cu = _curriculum(
             uid="ku_test",
             title="Test",
             times_applied_in_tasks=5,
@@ -347,7 +354,7 @@ class TestCurriculumKuSubstance:
 
     def test_get_substantiation_gaps(self):
         """Gaps identify missing substantiation types."""
-        cu = Curriculum(
+        cu = _curriculum(
             uid="ku_test",
             title="Test",
             times_applied_in_tasks=3,
@@ -362,12 +369,12 @@ class TestCurriculumKuSubstance:
 
     def test_is_theoretical_only(self):
         """Substance < 0.2 = theoretical only."""
-        cu = Curriculum(uid="ku_test", title="Test")
+        cu = _curriculum(uid="ku_test", title="Test")
         assert cu.is_theoretical_only() is True
 
     def test_substance_cache_used(self):
         """Substance score uses cache on second call."""
-        cu = Curriculum(
+        cu = _curriculum(
             uid="ku_test",
             title="Test",
             times_applied_in_tasks=3,
@@ -388,7 +395,7 @@ class TestCurriculumKuSEL:
 
     def test_get_sel_context_with_category(self):
         """get_sel_context returns SEL category details."""
-        cu = Curriculum(
+        cu = _curriculum(
             uid="ku_test",
             title="Test",
             sel_category=SELCategory.SELF_AWARENESS,
@@ -401,7 +408,7 @@ class TestCurriculumKuSEL:
 
     def test_get_sel_context_without_category(self):
         """get_sel_context handles None sel_category."""
-        cu = Curriculum(uid="ku_test", title="Test")
+        cu = _curriculum(uid="ku_test", title="Test")
         ctx = cu.get_sel_context()
         assert ctx["sel_category"] is None
         assert ctx["sel_category_icon"] == ""

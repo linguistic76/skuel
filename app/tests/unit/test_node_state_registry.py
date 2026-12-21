@@ -26,6 +26,7 @@ from core.infrastructure.monitoring.stored_value_check import (
 )
 from core.models.curriculum import SUBSTANCE_COUNTERS, SUBSTANCE_TIMESTAMPS, Curriculum
 from core.models.enums import Domain
+from core.models.enums.entity_enums import EntityType
 from core.models.enums.learning_enums import SELCategory
 from core.models.habit.habit import Habit
 from core.models.habit.learning_state import HABIT_LEARNING_PROPERTIES
@@ -104,6 +105,7 @@ def test_a_model_its_backend_does_not_read_refuses_the_write() -> None:
     curriculum = Curriculum(
         uid="ku.test.another-class",
         title="Not a Ku",
+        entity_type=EntityType.KU,
         domain=Domain.TECH,
         sel_category=SELCategory.SELF_AWARENESS,
     )

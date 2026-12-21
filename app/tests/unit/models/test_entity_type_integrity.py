@@ -5,6 +5,8 @@ A model never carries a type it does not declare:
 - a frozen leaf model defaults to the type its class header names and RAISES
   (``ValueError``) on anything else: another type, and a value that only equals its
   own (the plain string, another enum's member);
+- a base class names no type: ``Entity``, ``UserOwnedEntity`` or ``Curriculum`` built
+  with none is refused, and holds whichever one it is given;
 - nothing sets ``entity_type`` on an object after it is built: a frozen model refuses
   a plain assignment, so the census also reads ``setattr`` and ``object.__setattr__``.
 """
@@ -12,10 +14,13 @@ A model never carries a type it does not declare:
 from __future__ import annotations
 
 import ast
+from dataclasses import MISSING, fields
 from pathlib import Path
 
 import pytest
 
+from core.models.curriculum import Curriculum
+from core.models.entity import Entity
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
 from core.models.enums.entity_enums import EntityType
 from core.models.goal.goal import Goal
@@ -140,3 +145,35 @@ class TestFrozenTier:
             for status in (None, entity_type.default_status()):
                 with pytest.raises(ValueError, match=refusal):
                     model(**kwargs, entity_type=not_its_own, status=status)
+
+
+_BASES = [
+    (Entity, {"uid": "x", "title": "t"}),
+    (UserOwnedEntity, {"uid": "x", "title": "t", "user_uid": "u"}),
+    (Curriculum, {"uid": "x", "title": "t"}),
+]
+
+
+class TestTheBaseNamesNoType:
+    """A Ku is one type among 25: no base class is one by default."""
+
+    @pytest.mark.parametrize(("base", "kwargs"), _BASES)
+    def test_a_base_built_with_no_type_is_refused(self, base, kwargs):
+        with pytest.raises(TypeError, match="entity_type"):
+            base(**kwargs)
+
+    @pytest.mark.parametrize(("base", "kwargs"), _BASES)
+    @pytest.mark.parametrize("entity_type", [EntityType.KU, EntityType.TASK])
+    def test_a_base_holds_the_type_it_is_given(self, base, kwargs, entity_type):
+        assert base(**kwargs, entity_type=entity_type).entity_type is entity_type
+
+    @pytest.mark.parametrize("base", [base for base, _ in _BASES])
+    def test_a_base_declares_no_default(self, base):
+        declared = {f.name: f for f in fields(base)}["entity_type"]
+        assert declared.default is MISSING
+        assert declared.default_factory is MISSING
+
+    @pytest.mark.parametrize("entity_type", list(EntityType))
+    def test_every_leaf_still_defaults_to_its_own_type(self, entity_type):
+        declared = {f.name: f for f in fields(ENTITY_TYPE_CLASS_MAP[entity_type])}["entity_type"]
+        assert declared.default is entity_type
