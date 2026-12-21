@@ -18,12 +18,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
-from adapters.persistence.neo4j.neo4j_mapper import (
-    EMBEDDING_OWNED_PROPERTIES,
-    from_neo4j_node,
-    to_neo4j_node,
-    without_embedding_props,
-)
+from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from adapters.persistence.neo4j.query.cypher.learning_loop_fragments import (
     learner_turn_ins_subquery,
     lock_entry,
@@ -32,6 +27,7 @@ from core.models.enums.entity_enums import EntityType
 from core.models.enums.metadata_enums import Visibility
 from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.pipeline import Pipeline
+from core.models.node_state import EMBEDDING_OWNED_PROPERTIES
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import Neo4jProperties, UserUID
 from core.models.user.learning_state import TEACHER_FEEDBACK_PROPERTIES
@@ -139,11 +135,10 @@ class _UserEntryCrudMixin:
 
         ``created_at`` is preserved across re-syncs (set only ``ON CREATE``);
         every other property — including ``updated_at`` and the note body in
-        ``content`` — is refreshed from ``entry``, EXCEPT the embedding triple:
-        ``embedding`` / ``embedding_model`` / ``embedding_updated_at`` (and the
-        version + text hash beside them) belong to the embeddings writer and are
-        dropped from the payload, so a re-sync never blanks a note's vector —
-        the worker re-embeds only when the content hash changes (ADR-074 §8).
+        ``content`` — is refreshed from ``entry``. The vector and the four
+        properties stored beside it belong to the embeddings writer; the model
+        names none of them, so a re-sync never blanks a note's vector, and the
+        worker re-embeds only when the content hash changes (ADR-074 §8).
         An entry that may hold no vector (``private``, or a pipeline that does
         not ``grounds_knowledge``) is the exception: its payload nulls all five,
         so a note that turns private or changes pipeline loses its stored vector
@@ -167,11 +162,10 @@ class _UserEntryCrudMixin:
 
         Backend: MERGE on the generic ``UserEntryBackend``.
         """
-        # The model carries the embedding triple as None and the mapper keeps it as
-        # an explicit null; under ``+=`` that null would REMOVE the stored vector on
-        # every re-sync. The embeddings writer stores those properties — drop them
-        # here, unless the entry may hold no vector: then the nulls are the point.
-        node_data = without_embedding_props(to_neo4j_node(entry, self.entity_class))
+        # The model's serialization names none of the embedding writer's properties,
+        # so a re-sync leaves a stored vector where it is. An entry that may hold no
+        # vector takes them as nulls: under ``+=`` a null removes the property.
+        node_data = to_neo4j_node(entry, self.entity_class)
         ungrounded = entry.private or not entry.pipeline.grounds_knowledge()
         if ungrounded:
             node_data.update(dict.fromkeys(EMBEDDING_OWNED_PROPERTIES))

@@ -930,6 +930,40 @@ class Neo4jVectorSearchService:
             min_score=self.config.ku_similar_min_score,
         )
 
+    async def stored_vector(
+        self, label: str, uid: str, *, viewer_uid: UserUID | None = None
+    ) -> Result[list[float] | None]:
+        """The vector stored on the node ``uid`` names, or ``None``.
+
+        The anchor of a similar-to-this-node read, taken from the graph: no model
+        holds a vector. Scoped to the reader as
+        ``VectorSearchBackend.get_node_embedding`` scopes it: a shared label's node
+        is read for anyone, an owner-only label's node only for its owner, which is
+        refused before any read when no viewer is given. ``None`` covers a node with
+        no stored vector, a uid that names nothing, and a node the reader may not
+        read, alike.
+        """
+        admitted = self._admit(label, viewer_uid)
+        if admitted.is_error:
+            return Result.fail(admitted)
+        if not NeoLabel.is_valid(label):
+            return Result.fail(Errors.validation(f"Invalid Neo4j label: {label}", field="label"))
+        result = await self.backend.get_node_embedding(
+            NeoLabel(label), uid, audience=admitted.value, viewer_uid=viewer_uid
+        )
+        if result.is_error:
+            self.logger.error(f"Failed to get source embedding: {result.error}")
+            return Result.fail(
+                Errors.database(
+                    operation="get_embedding",
+                    message=f"Failed to retrieve embedding: {result.error}",
+                )
+            )
+        records = result.value
+        if not records or not records[0].get("embedding"):
+            return Result.ok(None)
+        return Result.ok([float(value) for value in records[0]["embedding"]])
+
     async def find_similar_to_node(
         self,
         label: str,
@@ -961,38 +995,21 @@ class Neo4jVectorSearchService:
         Returns:
             Result containing the hits sorted by similarity, the source left out
         """
-        admitted = self._admit(label, viewer_uid)
-        if admitted.is_error:
-            return Result.fail(admitted)
         if limit is None:
             limit = self.config.default_limit
         if min_score is None:
             min_score = self.config.get_min_score_for_entity(label)
-        if not NeoLabel.is_valid(label):
-            return Result.fail(Errors.validation(f"Invalid Neo4j label: {label}", field="label"))
-        result = await self.backend.get_node_embedding(
-            NeoLabel(label), uid, audience=admitted.value, viewer_uid=viewer_uid
-        )
-
-        if result.is_error:
-            self.logger.error(f"Failed to get source embedding: {result.error}")
-            return Result.fail(
-                Errors.database(
-                    operation="get_embedding",
-                    message=f"Failed to retrieve embedding: {result.error}",
-                )
-            )
-
-        records = result.value
-        if not records or not records[0].get("embedding"):
+        stored = await self.stored_vector(label, uid, viewer_uid=viewer_uid)
+        if stored.is_error:
+            return Result.fail(stored)
+        source_embedding = stored.value
+        if source_embedding is None:
             return Result.fail(
                 Errors.not_found(
                     resource=label,
                     identifier=uid,
                 )
             )
-
-        source_embedding = records[0]["embedding"]
 
         similar_result = await self.find_similar_by_vector(
             label=label,

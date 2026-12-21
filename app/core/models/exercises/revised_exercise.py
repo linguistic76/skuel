@@ -16,7 +16,7 @@ targeted revision instructions based on feedback, and the student submits
 against them.
 
 Hierarchy:
-    Entity (~19 fields)
+    Entity (16 fields)
     └── UserOwnedEntity(Entity) +2 fields (user_uid, priority)
         └── RevisedExercise(UserOwnedEntity) +12 fields
 

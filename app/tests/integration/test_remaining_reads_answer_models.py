@@ -3,7 +3,7 @@
 Held against a real graph (ADR-092 D3, D6, D8):
 
 - the prerequisite chain answers each end as the model its stored ``entity_type``
-  names, a step with its ``embedding``; the gap analysis keeps the steps and drops a
+  names, a step whose node stores a vector among them; the gap analysis keeps the steps and drops a
   Ku; a node the mapper refuses fails the read as the backend's SYSTEM ``Result``;
 - the four insight reads answer ``PersistedInsight``, its JSON fields decoded; a
   foreign uid reads as None, and an insight they cannot read fails each read;
@@ -119,7 +119,7 @@ async def test_the_prerequisite_chain_answers_each_end_as_its_model(
     assert set(ends) == {step.uid, ku.uid}
     assert type(ends[step.uid]) is PathStep
     assert type(ends[ku.uid]) is Ku
-    assert ends[step.uid].embedding == tuple(VECTOR)
+    assert "embedding" not in vars(ends[step.uid])
 
     found = await PsGraphService(repo=ps_backend).find_prerequisites(target.uid)
 

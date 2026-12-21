@@ -10,7 +10,7 @@ owning PathStep, the engagement service spawns a Task instance from this
 template.
 
 Hierarchy:
-    Entity (~19 fields)
+    Entity (16 fields)
     └── TaskTemplate(Entity) +13 template-specific fields
 
 Why Entity (not Curriculum)? Templates are authoring blueprints, not knowledge

@@ -3,8 +3,8 @@
 ``ChoicesIntelligenceService.get_domain_insights`` (GET /api/choices/insights) answers with
 ``ChoiceImpactAnalysis.to_dict()``, and ``jsonable_content`` serializes it, as it does
 every ``Result`` route's value. These tests build a fully populated result tree (a real
-Choice carrying an embedding, path-aware entities with date fields) and read what the
-route would send: JSON that encodes, ISO dates, and a choice without its embedding fields.
+Choice, path-aware entities with date fields) and read what the route would send: JSON
+that encodes and ISO dates.
 """
 
 from __future__ import annotations
@@ -35,17 +35,9 @@ from core.services.choices.choices_types import (
     RiskAssessment,
 )
 
-_EMBEDDING_KEYS = frozenset({"embedding", "embedding_model", "embedding_updated_at"})
 
-
-def _embedded_choice() -> Choice:
-    return Choice(
-        uid="c1",
-        title="Decide",
-        user_uid="u1",
-        embedding=tuple([0.25] * 1024),
-        embedding_model="text-embedding-3-small",
-    )
+def _choice() -> Choice:
+    return Choice(uid="c1", title="Decide", user_uid="u1")
 
 
 def _graph_context() -> ChoiceGraphContext:
@@ -76,7 +68,7 @@ def _goal() -> PathAwareGoal:
 
 def test_choice_impact_analysis_to_dict_is_json_serializable() -> None:
     analysis = ChoiceImpactAnalysis(
-        choice=_embedded_choice(),
+        choice=_choice(),
         impact_summary=ImpactSummary(
             total_entities_affected=3, domains_affected=["goals", "principles"], impact_score=8.0
         ),
@@ -108,7 +100,6 @@ def test_choice_impact_analysis_to_dict_is_json_serializable() -> None:
     encoded = json.dumps(payload)
     assert isinstance(payload, dict)
     assert payload["choice"]["uid"] == "c1"
-    assert _EMBEDDING_KEYS.isdisjoint(payload["choice"])
     assert payload["impact_summary"]["total_entities_affected"] == 3
     assert payload["domain_impact"]["principles"]["count"] == 1
     # nested date serialized to ISO string, not a raw date object
@@ -118,7 +109,7 @@ def test_choice_impact_analysis_to_dict_is_json_serializable() -> None:
 
 def test_decision_intelligence_to_dict_is_json_serializable() -> None:
     intelligence = DecisionIntelligence(
-        choice=_embedded_choice(),
+        choice=_choice(),
         context=DecisionContext(
             goals=[_goal()],
             principles=[],
@@ -143,6 +134,5 @@ def test_decision_intelligence_to_dict_is_json_serializable() -> None:
 
     payload = jsonable_content(intelligence.to_dict())
     json.dumps(payload)  # must not raise
-    assert _EMBEDDING_KEYS.isdisjoint(payload["choice"])
     assert payload["decision_analysis"]["complexity"] == 0.65
     assert payload["context"]["knowledge"][0]["uid"] == "k1"

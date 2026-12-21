@@ -1,109 +1,89 @@
-"""``BaseAIService._rank_similar_entities`` ranks the stored vectors.
+"""``BaseAIService._rank_similar_entities`` asks the backend for the ranking.
 
-The shared tail of the six Activity ``find_similar_*`` methods. Uses real
-``Task`` models so the ``Entity.embedding`` contract is what the helper reads —
-a candidate without a stored vector is left out, the source is embedded once
-only when it has none, and an embedding failure is the ranking's failure.
+The shared tail of the six Activity ``find_similar_*`` methods. The ranking is
+the backend's (``rank_owned_by_similarity``, over the vectors stored on the
+nodes); the helper states the owner, embeds the source's canonical text once
+when the backend says the source stores no vector, and asks again with it. An
+embedding failure is the ranking's failure, and with nothing to rank nothing is
+embedded. The Cypher half, against a real graph, is
+``tests/integration/test_owned_similarity_ranking.py``.
 """
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 
 import pytest
 
 from core.models.enums.entity_enums import EntityType
 from core.models.task.task import Task
-from core.models.type_hints import EntityUID
+from core.models.type_hints import EntityUID, UserUID
 from core.services.base_ai_service import BaseAIService
 from core.utils.embedding_text_builder import build_embedding_text
 from core.utils.result_simplified import ErrorCategory, Errors, Result
 from tests.fixtures.llm_doubles import embeddings_double
+
+OWNER = UserUID("user_1")
+SOURCE = Task(uid="task.src", title="Source", description="what it is", user_uid=OWNER)
+RANKED = [(EntityUID("task.near"), 0.99), (EntityUID("task.far"), 0.5)]
 
 
 class _StubAIService(BaseAIService[object, Task]):
     _service_name = "test.ai"
 
 
-def _task(uid: str, embedding: tuple[float, ...] | None) -> Task:
-    return Task(uid=uid, title=uid, description="", user_uid="user_1", embedding=embedding)
-
-
 def _service(create_embedding: AsyncMock | None = None) -> _StubAIService:
     return _StubAIService(backend=object(), embeddings_service=embeddings_double(create_embedding))
 
 
-@pytest.mark.asyncio
-async def test_ranks_stored_vectors_and_leaves_out_a_candidate_without_one() -> None:
-    source = _task("task.src", (1.0, 0.0, 0.0))
-    near = _task("task.near", (1.0, 0.1, 0.0))
-    far = _task("task.far", (0.0, 1.0, 0.0))
-    unembedded = _task("task.none", None)
-    create_embedding = AsyncMock()
-    service = _service(create_embedding)
+def _ranker(*answers: Result[list[tuple[EntityUID, float]] | None]) -> AsyncMock:
+    ranker = AsyncMock()
+    ranker.rank_owned_by_similarity = AsyncMock(side_effect=list(answers))
+    return ranker
 
-    result = await service._rank_similar_entities(
-        source,
-        EntityType.TASK,
-        [source, unembedded, far, near],
-        exclude_uid="task.src",
-        limit=5,
+
+@pytest.mark.asyncio
+async def test_the_backends_ranking_is_the_answer_and_nothing_is_embedded() -> None:
+    create_embedding = AsyncMock()
+    ranker = _ranker(Result.ok(RANKED))
+
+    result = await _service(create_embedding)._rank_similar_entities(
+        ranker, SOURCE, EntityType.TASK, user_uid=OWNER, limit=2
     )
 
     assert result.is_ok
-    uids = [uid for uid, _ in result.value]
-    assert uids == [EntityUID("task.near"), EntityUID("task.far")]
-    scores = [score for _, score in result.value]
-    assert scores[0] > scores[1]
-    # the index's scale: orthogonal vectors score 0.5, not 0.0
-    assert scores[1] == pytest.approx(0.5)
-    # the source has a vector, so nothing is embedded
+    assert result.value == RANKED
+    ranker.rank_owned_by_similarity.assert_awaited_once_with(OWNER, "task.src", 2)
     create_embedding.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_limit_keeps_the_top_of_the_ranking() -> None:
-    source = _task("task.src", (1.0, 0.0))
-    pool = [_task(f"task.{i}", (1.0, 0.1 * i)) for i in range(1, 5)]
-    service = _service()
-
-    result = await service._rank_similar_entities(
-        source, EntityType.TASK, pool, exclude_uid="task.src", limit=2
-    )
-
-    assert result.is_ok
-    assert [uid for uid, _ in result.value] == [EntityUID("task.1"), EntityUID("task.2")]
-
-
-@pytest.mark.asyncio
 async def test_source_without_a_vector_is_embedded_once_from_its_canonical_text() -> None:
-    source = _task("task.src", None)
-    candidate = _task("task.other", (0.0, 1.0))
     create_embedding = AsyncMock(return_value=Result.ok([0.0, 1.0]))
-    service = _service(create_embedding)
+    ranker = _ranker(Result.ok(None), Result.ok(RANKED))
 
-    result = await service._rank_similar_entities(
-        source, EntityType.TASK, [candidate], exclude_uid="task.src", limit=5
+    result = await _service(create_embedding)._rank_similar_entities(
+        ranker, SOURCE, EntityType.TASK, user_uid=OWNER, limit=5
     )
 
     assert result.is_ok
-    [(uid, score)] = result.value
-    assert uid == EntityUID("task.other")
-    assert score == pytest.approx(1.0)
-    create_embedding.assert_awaited_once_with(build_embedding_text(EntityType.TASK, source))
+    assert result.value == RANKED
+    create_embedding.assert_awaited_once_with(build_embedding_text(EntityType.TASK, SOURCE))
+    assert ranker.rank_owned_by_similarity.await_args_list == [
+        call(OWNER, "task.src", 5),
+        call(OWNER, "task.src", 5, vector=[0.0, 1.0]),
+    ]
 
 
 @pytest.mark.asyncio
 async def test_embedding_failure_is_the_rankings_failure() -> None:
-    source = _task("task.src", None)
-    candidate = _task("task.other", (0.0, 1.0))
     create_embedding = AsyncMock(
         return_value=Result.fail(Errors.integration(message="quota", service="embeddings"))
     )
-    service = _service(create_embedding)
+    ranker = _ranker(Result.ok(None))
 
-    result = await service._rank_similar_entities(
-        source, EntityType.TASK, [candidate], exclude_uid="task.src", limit=5
+    result = await _service(create_embedding)._rank_similar_entities(
+        ranker, SOURCE, EntityType.TASK, user_uid=OWNER
     )
 
     assert result.is_error
@@ -111,16 +91,16 @@ async def test_embedding_failure_is_the_rankings_failure() -> None:
     assert error.category == ErrorCategory.INTEGRATION
     # the embedding client's own failure, not one the ranking manufactured
     assert "quota" in error.message
+    assert ranker.rank_owned_by_similarity.await_count == 1
 
 
 @pytest.mark.asyncio
-async def test_empty_pool_short_circuits_before_any_embedding() -> None:
-    source = _task("task.src", None)
+async def test_nothing_to_rank_answers_empty_before_any_embedding() -> None:
     create_embedding = AsyncMock()
-    service = _service(create_embedding)
+    ranker = _ranker(Result.ok([]))
 
-    result = await service._rank_similar_entities(
-        source, EntityType.TASK, [source, _task("task.none", None)], exclude_uid="task.src", limit=5
+    result = await _service(create_embedding)._rank_similar_entities(
+        ranker, SOURCE, EntityType.TASK, user_uid=OWNER
     )
 
     assert result.is_ok
@@ -131,11 +111,27 @@ async def test_empty_pool_short_circuits_before_any_embedding() -> None:
 @pytest.mark.asyncio
 async def test_no_embeddings_service_and_no_source_vector_is_unavailable() -> None:
     service = _StubAIService(backend=object())
-    source = _task("task.src", None)
+    ranker = _ranker(Result.ok(None))
 
-    result = await service._rank_similar_entities(
-        source, EntityType.TASK, [_task("task.other", (1.0,))], exclude_uid="task.src", limit=5
-    )
+    result = await service._rank_similar_entities(ranker, SOURCE, EntityType.TASK, user_uid=OWNER)
 
     assert result.is_error
     assert result.expect_error().category == ErrorCategory.SYSTEM
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failing_call", [0, 1])
+async def test_a_failed_backend_read_is_the_rankings_failure(failing_call: int) -> None:
+    failure: Result[list[tuple[EntityUID, float]] | None] = Result.fail(
+        Errors.database(operation="rank_owned_by_similarity", message="graph gone")
+    )
+    answers = [failure] if failing_call == 0 else [Result.ok(None), failure]
+    ranker = _ranker(*answers)
+    create_embedding = AsyncMock(return_value=Result.ok([0.0, 1.0]))
+
+    result = await _service(create_embedding)._rank_similar_entities(
+        ranker, SOURCE, EntityType.TASK, user_uid=OWNER
+    )
+
+    assert result.is_error
+    assert result.expect_error().category == ErrorCategory.DATABASE

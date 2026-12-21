@@ -576,8 +576,8 @@ _PS_PREREQUISITE_ANALYSIS = PlannedEntry(
     "window. Before it gets a door it must walk REQUIRES_STEP as well as REQUIRES_KNOWLEDGE, "
     "keep more than a chain's last node, keep a Ku (the read hands one over as its model; "
     "the service drops it), compose the publication gate, stop reporting a failed source "
-    "read as not-found, keep its steps as models (the chain makes each a dict of its fields, "
-    "and the JSON boundary leaves the embedding fields out of an Entity only), and take "
+    "read as not-found, keep its steps as models (the chain makes each a dict of its "
+    "fields), and take "
     "completed as the learner's MASTERED edge, where it reads score >= 0.8. Wire it when a "
     "page shows a learner what stands between them and a step (Mike ruled staged 2026-11-07)",
     since=date(2026, 11, 7),

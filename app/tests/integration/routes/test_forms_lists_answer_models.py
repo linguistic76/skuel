@@ -32,7 +32,6 @@ import pytest_asyncio
 from starlette.responses import PlainTextResponse
 
 from adapters.inbound.auth.session import set_current_user
-from adapters.inbound.boundary import ENTITY_EMBEDDING_FIELDS
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
 from adapters.inbound.fasthtml_types import FastHTMLApp, Request
 from adapters.inbound.route_factories.route_helpers import REFUSAL_HEADER, REFUSAL_RENDERED
@@ -235,7 +234,7 @@ async def test_the_list_answers_a_submission_as_the_get_route_does(world: _World
     assert one.status_code == 200, one.text
     assert listed.json() == [one.json()]
     item = listed.json()[0]
-    assert set(item) == {field.name for field in fields(FormSubmission)} - ENTITY_EMBEDDING_FIELDS
+    assert set(item) == {field.name for field in fields(FormSubmission)}
     assert item["created_at"] == "2026-03-05T07:30:00Z"
     assert item["updated_at"] == "2026-05-09T10:00:00Z"
     assert item["form_data"] == {"answer": "hello"}

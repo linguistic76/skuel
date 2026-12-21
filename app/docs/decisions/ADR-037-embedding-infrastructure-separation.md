@@ -11,13 +11,13 @@ tags:
 related:
   - three_tier_type_system.md
   - EMBEDDING_ARCHITECTURE.md
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # ADR-037: Embedding Infrastructure Separation from Domain Models
 
 **Date:** 2026-02-01
-**Status:** Accepted. The filter it decides went with the DTO tier ([ADR-092](ADR-092-one-model-one-reader.md), 2026-12-15): a read's model carries `embedding`, and `jsonable_content` leaves it out of every JSON response (D8.2).
+**Status:** Accepted. The filter it decides went with the DTO tier ([ADR-092](ADR-092-one-model-one-reader.md), 2026-12-15), and the fields it filtered left the model on 2026-12-21: a node's vector is node state, read in the graph, and no model or JSON response holds it (§ Amendment 2026-12-21).
 **Context:** All Activity domains (Task, Goal, Habit, Event, Choice, Principle) store embeddings in Neo4j for semantic search
 
 ## Problem
@@ -184,6 +184,25 @@ day: it stays type-based, and a census holds the invariant by behaviour.
 table over a signed-in user's seeded, embedded entities, and fails on a body carrying the
 vector and on any 5xx.
 
+## Amendment (2026-12-21): the vector leaves the model
+
+Ruled by Mike 2026-12-15, built as row 5 of the [Entity-base arc](../roadmap/entity-base.md).
+`Entity` no longer declares `embedding`, `embedding_model` or `embedding_updated_at`. The five
+properties the embedding writer stores are node state (`EMBEDDING_OWNED_PROPERTIES` in
+`/core/models/node_state.py`, registered on `Entity`): `from_neo4j_node` skips them, a write
+names none, and a patch that names one is refused. This is the separation the title asks for,
+made in the model instead of in a filter.
+
+The one reader of a model's vector is gone with it. The six Activity `find_similar_*` methods
+rank through `rank_owned_by_similarity` (`OwnedSimilarityOperations`): one Cypher statement over
+the owner's nodes with `vector.similarity.cosine`, the exhaustive form the Cypher manual gives
+for a small set ("exact rather than approximate and does not require an existing index"). The
+PathStep and LearningPath methods read the source's stored vector from the graph
+(`Neo4jVectorSearchService.stored_vector`) and query the label's index as before.
+
+The 2026-11-07 amendment's strip at the JSON boundary is deleted: a model has no vector to
+strip. The census it names still runs and still fails a door that answers raw node properties.
+
 ## References
 
 - **Three-Tier Type System:** `/docs/patterns/three_tier_type_system.md` <!-- historical -->
@@ -200,6 +219,7 @@ vector and on any 5xx.
 
 ## Status History
 
+- **2026-12-21:** Amended - the three embedding fields leave `Entity`; the vector is node state, ranked in the graph; the JSON boundary's strip is deleted
 - **2026-11-07:** Amended - the JSON boundary leaves the three `Entity` embedding fields out of every response
 - **2026-02-01:** Accepted - Generic filtering implemented in `dto_from_dict`
 - **2024-10:** Implicit - ChoiceDTO manually filtered unknown fields

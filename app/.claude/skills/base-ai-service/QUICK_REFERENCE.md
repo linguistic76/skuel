@@ -81,11 +81,11 @@ async def _generate_insight(
 
 async def _rank_similar_entities(
     self,
+    ranker: OwnedSimilarityOperations,  # the domain's own backend
     source: Entity,
     entity_type: EntityType,
-    candidate_pool: Sequence[Entity],
     *,
-    exclude_uid: str,
+    user_uid: UserUID,
     limit: int = 5,
 ) -> Result[list[tuple[EntityUID, float]]]: ...
 

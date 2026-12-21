@@ -1,9 +1,8 @@
 """No GET route carries an entity's embedding vector, and none answers 5xx on a user's own entities.
 
-The JSON boundary leaves the embedding fields out of every ``Entity`` it serializes
-(``jsonable_content``). The rule is type-based: a door that turned an entity into a
-plain dict first, or returned raw node properties, would carry the vector past it.
-This census holds the invariant by behaviour. Over the bootstrapped app, signed in, it
+No model holds a node's vector (it is node state, ``EMBEDDING_OWNED_PROPERTIES``), so a
+door that answers models cannot send one. A door that returned raw node properties
+would. This census holds the invariant by behaviour. Over the bootstrapped app, signed in, it
 reads every GET route in the app's own route table with a user's seeded entities, and
 fails on
 

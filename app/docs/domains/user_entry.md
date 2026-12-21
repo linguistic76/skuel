@@ -1,7 +1,7 @@
 ---
 title: UserEntry Domain
 created: 2026-09-01
-updated: 2026-12-20
+updated: 2026-12-21
 status: current
 category: domains
 tags: [user-entry, learning-loop, domain]
@@ -89,7 +89,7 @@ The backend is split across five mixins in `/adapters/persistence/neo4j/`:
 
 ## Model Fields
 
-Inherits identity, content, status, sharing, meta and embedding fields from
+Inherits identity, content, status, sharing and meta fields from
 `UserOwnedEntity`. Domain-specific additions:
 
 | Field | Type | Description |

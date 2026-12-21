@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-01
+updated: 2026-12-21
 related_skills: [base-ai-service]
 ---
 
@@ -294,3 +294,8 @@ at store time saves nothing — the API call already happened):
   write-lock before it reads `private`, so a re-sync landing mid-store either is seen or
   removes the stored vector after it. A note moved off the embedded pipelines is not
   re-checked: its queued request is still sent and stored.
+- **Follow-up (2026-12-21):** the model no longer declares `embedding`, `embedding_model` or
+  `embedding_updated_at` (the [Entity-base arc](../roadmap/entity-base.md)'s row 5), so a model's
+  serialization names none of the writer's properties and the living upsert's strip is deleted.
+  `prepare_batch_items` keeps `without_embedding_props`: a file's frontmatter can name one. The
+  five are node state, `EMBEDDING_OWNED_PROPERTIES` in `/core/models/node_state.py`.

@@ -4,8 +4,9 @@ Held against a real graph, through the service a caller reaches where there is o
 (ADR-092 D3, D8):
 
 - the alias search answers Kus, the foundational read PathSteps, the entry-content search
-  UserEntries, each carrying the node's ``embedding`` (D8.2) and, for a type that is not
-  user-owned, its stored ``visibility`` (D8.3); a node the mapper refuses fails the read as
+  UserEntries, each read from a node that stores a vector and carrying none of it (the
+  vector is node state), and, for a type that is not user-owned, its stored
+  ``visibility`` (D8.3); a node the mapper refuses fails the read as
   the backend's SYSTEM ``Result`` (D8.1, D8.4);
 - the foundational read ranks PathSteps only, so a Ku with a higher hub score takes no
   place in its limit;
@@ -119,7 +120,7 @@ def _ku(name: str, **fields: Any) -> Ku:  # boundary: Ku fields
 # ============================================================================
 
 
-async def test_the_alias_search_answers_kus_with_their_vector_and_visibility(
+async def test_the_alias_search_answers_an_embedded_ku_with_its_visibility(
     production_backends, neo4j_driver, clean_neo4j
 ) -> None:
     ku_backend = production_backends["ku_backend"]
@@ -135,7 +136,7 @@ async def test_the_alias_search_answers_kus_with_their_vector_and_visibility(
     assert type(read) is Ku
     assert read.uid == ku.uid
     assert read.aliases == ("probe alias",)
-    assert read.embedding == tuple(VECTOR)
+    assert "embedding" not in vars(read)
     assert read.visibility is Visibility.PRIVATE
 
 
@@ -157,10 +158,10 @@ async def test_the_foundational_read_ranks_path_steps_only(
     assert found.is_ok, found
     assert [type(step) for step in found.value] == [PathStep, PathStep]
     assert [step.uid for step in found.value] == [first.uid, second.uid]
-    assert found.value[0].embedding == tuple(VECTOR)
+    assert "embedding" not in vars(found.value[0])
 
 
-async def test_the_entry_content_search_answers_entries_with_their_vector(
+async def test_the_entry_content_search_answers_an_embedded_entry(
     production_backends, neo4j_driver, clean_neo4j
 ) -> None:
     user = await _user(neo4j_driver, f"{MARK}_entries")
@@ -183,7 +184,7 @@ async def test_the_entry_content_search_answers_entries_with_their_vector(
     (read,) = found.value
     assert type(read) is UserEntry
     assert read.uid == entry.uid
-    assert read.embedding == tuple(VECTOR)
+    assert "embedding" not in vars(read)
 
 
 @pytest.mark.stores_unreadable_value(

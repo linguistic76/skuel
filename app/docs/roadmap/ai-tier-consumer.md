@@ -1,6 +1,6 @@
 ---
 title: "AI Tier Consumer — the routed AI features wait for their first UI surface"
-updated: 2026-12-15
+updated: 2026-12-21
 status: "staged — the tier is repaired and routed (34 POST routes over 8 services), and nothing in the repo calls any of them"
 registered: 2026-09-29
 ruled: 2026-09-29
@@ -47,7 +47,7 @@ gets its `AIRouteSpec` and loses its PLANNED entry.
 
 The two shared helpers now match the services they are wired to: `_generate_insight` returns
 the response's text and fails on a set `error`; `_rank_similar_entities` ranks the stored
-vectors of an owner-scoped pool, and curriculum similarity goes through the draft-gated vector
+vectors of the owner's nodes (in the graph since 2026-12-21), and curriculum similarity goes through the draft-gated vector
 index (`rank_similar_curriculum`). The base is typed (`LLMService | None`,
 `EmbeddingsService | None`).
 
@@ -70,10 +70,9 @@ a spec whose `method_name` does not resolve on its AI class is refused at regist
   similarity call *about* a draft uid read the uid they are given, under the standing by-uid
   rule (a by-uid read is deliberately ungated). Whether a `SHARED` AI spec should refuse a
   draft source is open.
-- **The Activity similarity pools** are the owner's whole set — `find_all_by(…, user_uid=…)`
-  (`core/services/whole_set_read.py`), up to `QueryLimit.MAXIMUM` rows — read and ranked in
-  Python on each call. A vector query with a limit is the shape that scales
-  (`TODO(blocked:embeddings)` in `tasks_ai_service.py`).
+- ~~The Activity similarity pools are read and ranked in Python~~ — closed 2026-12-21 (the
+  Entity-base arc's row 5): the six methods rank through `rank_owned_by_similarity`, one Cypher
+  statement over the owner's nodes with a limit; no pool of models is read.
 - ~~Prompt input is unbounded~~ — ruled 2026-10-01 (both caps): every Activity request model
   caps `description` (Tasks and Events at 2000, the two that had none), and the prompt
   builders bound each entity field where it enters the prompt (`BaseAIService._bounded`,

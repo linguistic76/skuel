@@ -163,7 +163,7 @@ class DecisionIntelligence:
         """The fields by name, each value as it is.
 
         ``jsonable_content`` serializes the values where a route answers with
-        them, and leaves the choice's embedding fields out.
+        them.
         """
         return {f.name: getattr(self, f.name) for f in fields(self)}
 
@@ -262,6 +262,6 @@ class ChoiceImpactAnalysis:
         """The fields by name, each value as it is (``GET /api/choices/insights``).
 
         ``jsonable_content`` serializes the values where a route answers with
-        them, and leaves the choice's embedding fields out.
+        them.
         """
         return {f.name: getattr(self, f.name) for f in fields(self)}

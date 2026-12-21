@@ -4,8 +4,8 @@ Held against a real graph, through the service methods the app calls, for each k
 domain read (ADR-092 D2, D8): the activity reads, the UserEntry read, the ActivityReport
 reads, the two sharing reads and the cited-resources reads.
 
-- each read answers its stored entities as their models, carrying the node's
-  ``embedding`` (D8.2) and, for a type that is not user-owned, its ``visibility`` (D8.3);
+- each read answers its stored entities as their models, carrying, for a type that is
+  not user-owned, the node's ``visibility`` (D8.3);
 - the recurring-events read answers events only, though a habit carries a recurrence
   pattern too;
 - a node the mapper refuses fails the list, and the read answers that as the backend's
@@ -63,7 +63,6 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.asyncio
 
 MARK = "domainreads"
-VECTOR = tuple([0.5] * 1024)
 METADATA = {"source": "probe", "counts": {"read": 2}, "seen": ["a", "b"]}
 
 
@@ -111,7 +110,7 @@ def _refused[T](found: Result[T], field: str) -> None:
 # ============================================================================
 
 
-async def test_the_choice_reads_answer_choices_with_their_vector_and_metadata(
+async def test_the_choice_reads_answer_choices_with_their_metadata(
     choices_backend, neo4j_driver, clean_neo4j
 ) -> None:
     user = await _user(neo4j_driver, f"{MARK}_choices")
@@ -122,7 +121,6 @@ async def test_the_choice_reads_answer_choices_with_their_vector_and_metadata(
             title=f"{MARK} soon",
             user_uid=user,
             decision_deadline=None,
-            embedding=VECTOR,
             metadata=METADATA,
         ),
     )
@@ -142,12 +140,11 @@ async def test_the_choice_reads_answer_choices_with_their_vector_and_metadata(
         (choice,) = found.value
         assert type(choice) is Choice
         assert choice.uid == soon.uid
-        assert choice.embedding == VECTOR
         assert isinstance(choice.metadata, MappingProxyType)
         assert dict(choice.metadata) == METADATA
 
 
-async def test_the_event_reads_answer_events_with_their_vector(
+async def test_the_event_reads_answer_events(
     events_backend, habits_backend, neo4j_driver, clean_neo4j
 ) -> None:
     user = await _user(neo4j_driver, f"{MARK}_events")
@@ -160,7 +157,6 @@ async def test_the_event_reads_answer_events_with_their_vector(
             user_uid=user,
             event_date=today,
             recurrence_pattern=RecurrencePattern.WEEKLY,
-            embedding=VECTOR,
         ),
     )
     same_day = await _create(
@@ -170,7 +166,6 @@ async def test_the_event_reads_answer_events_with_their_vector(
             title=f"{MARK} same day",
             user_uid=user,
             event_date=today,
-            embedding=VECTOR,
         ),
     )
     search = EventsSearchService(backend=events_backend)
@@ -181,7 +176,7 @@ async def test_the_event_reads_answer_events_with_their_vector(
 
     for found in (in_range, recurring, conflicting):
         assert found.is_ok, found
-        assert all(type(event) is Event and event.embedding == VECTOR for event in found.value)
+        assert all(type(event) is Event for event in found.value)
     assert {event.uid for event in in_range.value} == {weekly.uid, same_day.uid}
     assert [event.uid for event in recurring.value] == [weekly.uid]
     assert [event.uid for event in conflicting.value] == [same_day.uid]
@@ -218,7 +213,7 @@ async def test_the_recurring_events_read_answers_events_only(
     assert [read.uid for read in found.value] == [event.uid]
 
 
-async def test_the_prioritized_habits_read_answers_habits_with_their_vector(
+async def test_the_prioritized_habits_read_answers_habits(
     habits_backend, neo4j_driver, clean_neo4j
 ) -> None:
     user = await _user(neo4j_driver, f"{MARK}_habits")
@@ -229,7 +224,6 @@ async def test_the_prioritized_habits_read_answers_habits_with_their_vector(
             title=f"{MARK} walk",
             user_uid=user,
             status=EntityStatus.ACTIVE,
-            embedding=VECTOR,
         ),
     )
 
@@ -241,10 +235,9 @@ async def test_the_prioritized_habits_read_answers_habits_with_their_vector(
     (read,) = found.value
     assert type(read) is Habit
     assert read.uid == habit.uid
-    assert read.embedding == VECTOR
 
 
-async def test_the_principle_reads_answer_principles_with_their_vector(
+async def test_the_principle_reads_answer_principles(
     principles_backend, neo4j_driver, clean_neo4j
 ) -> None:
     user = await _user(neo4j_driver, f"{MARK}_principles")
@@ -256,7 +249,6 @@ async def test_the_principle_reads_answer_principles_with_their_vector(
                 title=f"{MARK} {slug}",
                 user_uid=user,
                 principle_category=PrincipleCategory.ETHICAL,
-                embedding=VECTOR,
             ),
         )
         for slug in ("honesty", "candour", "courage")
@@ -278,10 +270,7 @@ async def test_the_principle_reads_answer_principles_with_their_vector(
     for found in (upcoming, needing_review, by_traversal, by_category):
         assert found.is_ok, found
         assert found.value
-        assert all(
-            type(principle) is Principle and principle.embedding == VECTOR
-            for principle in found.value
-        )
+        assert all(type(principle) is Principle for principle in found.value)
     assert {p.uid for p in upcoming.value} == {honesty.uid, candour.uid, courage.uid}
     assert {p.uid for p in needing_review.value} == {honesty.uid, candour.uid, courage.uid}
     assert [p.uid for p in by_traversal.value] == [candour.uid]
@@ -330,15 +319,13 @@ async def test_the_related_principles_reads_answer_only_the_source_owners_princi
     assert [p.uid for p in from_unlinked.value] == [linked.uid]
 
 
-async def test_the_assigned_tasks_read_answers_tasks_with_their_vector(
+async def test_the_assigned_tasks_read_answers_tasks(
     tasks_backend, neo4j_driver, clean_neo4j
 ) -> None:
     user = await _user(neo4j_driver, f"{MARK}_assigned")
     task = await _create(
         tasks_backend,
-        Task(
-            uid=f"task.{MARK}.assigned", title=f"{MARK} assigned", user_uid=user, embedding=VECTOR
-        ),
+        Task(uid=f"task.{MARK}.assigned", title=f"{MARK} assigned", user_uid=user),
     )
     await _cypher(
         neo4j_driver,
@@ -354,10 +341,9 @@ async def test_the_assigned_tasks_read_answers_tasks_with_their_vector(
     (read,) = found.value
     assert type(read) is Task
     assert read.uid == task.uid
-    assert read.embedding == VECTOR
 
 
-async def test_the_exercise_entries_read_answers_entries_with_their_vector_and_metadata(
+async def test_the_exercise_entries_read_answers_entries_with_their_metadata(
     production_backends, neo4j_driver, clean_neo4j
 ) -> None:
     user = await _user(neo4j_driver, f"{MARK}_entries")
@@ -368,7 +354,6 @@ async def test_the_exercise_entries_read_answers_entries_with_their_vector_and_m
             title=f"{MARK} turn-in",
             user_uid=user,
             pipeline=Pipeline.TEACHER_REVIEW,
-            embedding=VECTOR,
             metadata=METADATA,
         ),
     )
@@ -383,7 +368,6 @@ async def test_the_exercise_entries_read_answers_entries_with_their_vector_and_m
     (read,) = found.value
     assert type(read) is UserEntry
     assert read.uid == entry.uid
-    assert read.embedding == VECTOR
     assert isinstance(read.metadata, MappingProxyType)
     assert dict(read.metadata) == METADATA
 
@@ -482,7 +466,7 @@ def _reports(production_backends: Any) -> ActivityReportService:  # boundary: th
     )
 
 
-async def test_the_activity_report_reads_answer_reports_with_their_vector_and_metadata(
+async def test_the_activity_report_reads_answer_reports_with_their_metadata(
     production_backends, neo4j_driver, clean_neo4j
 ) -> None:
     user = await _user(neo4j_driver, f"{MARK}_reports")
@@ -495,7 +479,6 @@ async def test_the_activity_report_reads_answer_reports_with_their_vector_and_me
             subject_uid=user,
             time_period="7d",
             processor_type=ReportSource.LLM,
-            embedding=VECTOR,
             metadata=METADATA,
         ),
     )
@@ -508,7 +491,6 @@ async def test_the_activity_report_reads_answer_reports_with_their_vector_and_me
     for read in (one.value, latest.value, *history.value):
         assert type(read) is ActivityReport
         assert read.uid == report.uid
-        assert read.embedding == VECTOR
         assert isinstance(read.metadata, MappingProxyType)
         assert dict(read.metadata) == METADATA
 
@@ -557,7 +539,6 @@ async def _shared_entry(
             uid=f"ue.{MARK}.{slug}",
             title=f"{MARK} {slug}",
             user_uid=owner,
-            embedding=VECTOR,
             metadata=METADATA,
         ),
     )
@@ -583,7 +564,6 @@ async def test_the_sharing_reads_answer_the_entry_as_its_model(
         read = item["entity"]
         assert type(read) is UserEntry
         assert read.uid == entry.uid
-        assert read.embedding == VECTOR
         assert read.visibility is entry.visibility
         assert isinstance(read.metadata, MappingProxyType)
         assert dict(read.metadata) == METADATA
@@ -628,7 +608,6 @@ async def _cited(
             author="An Author",
             publication_year=1999,
             visibility=Visibility.PRIVATE,
-            embedding=VECTOR,
             metadata=METADATA,
         ),
     )
@@ -673,7 +652,6 @@ async def test_the_cited_resources_reads_answer_each_resource_as_its_model_with_
         assert type(read) is Resource
         assert read.author == "An Author"
         assert read.publication_year == 1999
-        assert read.embedding == VECTOR
         assert read.visibility is Visibility.PRIVATE
         assert isinstance(read.metadata, MappingProxyType)
         assert dict(read.metadata) == METADATA

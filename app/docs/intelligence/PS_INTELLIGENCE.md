@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-25
+updated: 2026-12-21
 ---
 
 # PsIntelligenceService - Practice, Readiness & Per-User Substance
@@ -104,7 +104,7 @@ Suggests practice activities (name, type, description). Uses JSON prompts for st
 Brief encouraging insight about a path step (value + motivation tip).
 
 **`find_similar_steps(ps_uid, limit=5)`** → `Result[list[tuple[EntityUID, float]]]`
-The steps nearest to `ps_uid` in the PathStep vector index — the source's stored vector (or its canonical embedding text when it has none) through `rank_similar_curriculum` (`core/services/curriculum_similarity.py`). Draft-marked steps are withheld by the index query as a post-filter, so the list can hold fewer than `limit`; scores are the index's `[0, 1]` cosine scale, thresholded at `ku_similar_min_score`. An unknown uid is not-found.
+The steps nearest to `ps_uid` in the PathStep vector index — the vector stored on the source's node, read from the graph (or its canonical embedding text when it has none), through `rank_similar_curriculum` (`core/services/curriculum_similarity.py`). Draft-marked steps are withheld by the index query as a post-filter, so the list can hold fewer than `limit`; scores are the index's `[0, 1]` cosine scale, thresholded at `ku_similar_min_score`. An unknown uid is not-found.
 
 ### TypedDicts
 
