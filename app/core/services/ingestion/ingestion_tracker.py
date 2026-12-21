@@ -132,6 +132,11 @@ def deletion_hold_warning(held: Sequence[str], unstored: Sequence[str]) -> str:
     )
 
 
+def _gone_from_disk(planned: PlannedEntityDeletion | PlannedEdgeDeletion) -> bool:
+    """Whether a planned deletion's file is absent, not merely walled where it is."""
+    return not Path(planned.file_path).exists(follow_symlinks=False)
+
+
 def _similarity_candidate_content(file_path: Path) -> str | None:
     """Resolve a new file's comparison content — ``None`` if not a candidate.
 
@@ -910,10 +915,13 @@ class IngestionTracker:
           ``new_files`` that holds no tracker row when the plan is made (in
           ``projection``, for a dry run) and is not a non-entity note
           (``is_non_entity_note``) is such a file; while one exists, every entity
-          and Edge deletion is held (``held_for_unstored``, rows and entities kept,
-          ``hold_warning`` naming the files to fix). Applied after the valves, so
-          they and the metadata-only cleanup decide exactly as without it. The
-          hold ends on the first sync where every new file is stored, or removed.
+          and Edge deletion of a file gone from disk is held (``held_for_unstored``,
+          rows and entities kept, ``hold_warning`` naming the files to fix). A file
+          still at its path but walled (consent withdrawn, the allowlist narrowed)
+          is no renamed file and is retracted as without the hold. Applied after
+          the valves, so they and the metadata-only cleanup decide exactly as
+          without it. The hold ends on the first sync where every new file is
+          stored, or removed.
 
         ``projection`` (a dry run's): the tracker as the sync will have it after
         its move pre-pass and ingest — see ``_classify_gone_rows``.
@@ -1032,8 +1040,17 @@ class IngestionTracker:
                 }
             )
         if unstored:
-            held_for_unstored = (*entity_deletions, *edge_deletions)
-            entity_deletions, edge_deletions = (), ()
+            # A file still at its own path (walled in place: consent withdrawn,
+            # the allowlist narrowed) is no renamed file: it is retracted as ever.
+            held_for_unstored = (
+                *(planned for planned in entity_deletions if _gone_from_disk(planned)),
+                *(planned for planned in edge_deletions if _gone_from_disk(planned)),
+            )
+            entity_deletions = tuple(p for p in entity_deletions if not _gone_from_disk(p))
+            edge_deletions = tuple(p for p in edge_deletions if not _gone_from_disk(p))
+            if not held_for_unstored:
+                unstored = []
+        if unstored:
             hold_warning = deletion_hold_warning(
                 sorted({planned.display_path for planned in held_for_unstored}),
                 [display_path(path, directory) for path in unstored],

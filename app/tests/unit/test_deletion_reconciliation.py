@@ -877,9 +877,10 @@ class TestGoalsLosingHabits:
 
 class TestReconcileDeletionsUnstoredFileHold:
     """A new file this sync could not store may be a gone file renamed: while
-    one exists, every entity and Edge deletion waits (``held_for_unstored``),
-    and one line names the file to fix. A new file that holds a tracker row
-    (stored, or paired by the move pass) and a non-entity note hold nothing;
+    one exists, every entity and Edge deletion of a file gone from disk waits
+    (``held_for_unstored``), and one line names the file to fix. A new file
+    that holds a tracker row (stored, or paired by the move pass) and a
+    non-entity note hold nothing, a file walled where it is is retracted, and
     the valves and the metadata-only cleanup decide exactly as without it."""
 
     def _vault(self, tmp_path):
@@ -947,6 +948,80 @@ class TestReconcileDeletionsUnstoredFileHold:
         result = await tracker.reconcile_deletions(tmp_path, new_files=[note])
 
         assert result.value.entities_deleted == 1
+        assert result.value.hold_warning is None
+
+    @pytest.mark.asyncio
+    async def test_a_value_yaml_cannot_construct_holds_and_plans(self, tmp_path) -> None:
+        """PyYAML refuses ``2026-02-30`` with its own ValueError: a file no
+        reader can build is no non-entity note, and the plan is still made."""
+        _, _, rows = self._vault(tmp_path)
+        broken = tmp_path / "renamed.md"
+        broken.write_text("---\ntype: ku\nreviewed: 2026-02-30\n---\n")
+        tracker, _ = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(tmp_path, new_files=[broken])
+
+        assert result.is_ok
+        assert result.value.entities_deleted == 0
+        assert result.value.held_entity_uids == ["ku.gone"]
+
+    @staticmethod
+    def _je_pro_wall(tmp_path):
+        from core.services.ingestion.config import SyncAllowlist
+
+        (tmp_path / "je_pro").mkdir()
+        withdrawn = tmp_path / "je_pro" / "withdrawn.md"
+        withdrawn.write_text(
+            "---\ntype: user_entry\npipeline: knowledge\nje_use: exemplar\n---\nBody.\n"
+        )
+        wall = SyncAllowlist(
+            governed_root=tmp_path.resolve(),
+            allowed_dirs=frozenset({tmp_path.resolve(), (tmp_path / "je_pro").resolve()}),
+        )
+        return withdrawn, wall
+
+    @pytest.mark.asyncio
+    async def test_a_file_walled_where_it_is_is_retracted_beside_an_unstored_one(
+        self, tmp_path
+    ) -> None:
+        """Consent withdrawn (``je_use: exemplar``) leaves the file at its own
+        path: no renamed file, so the hold keeps only the file gone from disk."""
+        _, _, rows = self._vault(tmp_path)
+        withdrawn, wall = self._je_pro_wall(tmp_path)
+        broken = tmp_path / "renamed.md"
+        broken.write_text("---\ntype: ku\ntitle: [unclosed\n---\n")
+        tracker, backend = _tracker_with_tracked(
+            [*rows, {"file_path": str(withdrawn), "entity_uid": "ue_withdrawn"}]
+        )
+
+        result = await tracker.reconcile_deletions(tmp_path, allowlist=wall, new_files=[broken])
+
+        assert result.value.entities_deleted == 1
+        items = backend.delete_entities_with_metadata.await_args.args[0]
+        assert items == [{"file_path": str(withdrawn), "entity_uid": "ue_withdrawn"}]
+        assert result.value.held_entity_uids == ["ku.gone"]
+        assert result.value.hold_warning is not None
+        assert result.value.hold_warning.startswith("deletion held for ku.gone.md until")
+
+    @pytest.mark.asyncio
+    async def test_only_files_walled_where_they_are_hold_nothing(self, tmp_path) -> None:
+        alive = tmp_path / "ku.alive.md"
+        alive.write_text("---\ntype: ku\n---\n")
+        withdrawn, wall = self._je_pro_wall(tmp_path)
+        broken = tmp_path / "renamed.md"
+        broken.write_text("---\ntype: ku\ntitle: [unclosed\n---\n")
+        tracker, _ = _tracker_with_tracked(
+            [
+                {"file_path": str(alive), "entity_uid": "ku.alive"},
+                {"file_path": str(withdrawn), "entity_uid": "ue_withdrawn"},
+            ]
+        )
+
+        result = await tracker.reconcile_deletions(tmp_path, allowlist=wall, new_files=[broken])
+
+        assert result.value.entities_deleted == 1
+        assert result.value.held_entity_uids == []
+        assert result.value.unstored_file_paths == []
         assert result.value.hold_warning is None
 
     @pytest.mark.asyncio

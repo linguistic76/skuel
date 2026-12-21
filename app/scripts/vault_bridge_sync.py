@@ -291,6 +291,8 @@ async def run_preview(vault: str, user_uid: str) -> int:
                 print(f"    - {line}")
         if preview.refusal_warning:
             print(f"\nWARNING: {preview.refusal_warning}")
+        if preview.hold_warning:
+            print(f"\nWARNING: {preview.hold_warning}")
         return 0
     finally:
         await adapter.close()

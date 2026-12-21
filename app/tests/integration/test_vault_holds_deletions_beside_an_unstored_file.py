@@ -129,6 +129,7 @@ class World:
     async def count(self, pattern: str) -> int:
         return len(await self.read(f"MATCH {pattern} RETURN 1 AS one"))
 
+    # boundary: Cypher parameters and record values — heterogeneous by query
     async def read(self, cypher: str, **params: Any) -> list[dict[str, Any]]:
         async with self.driver.session() as session:
             result = await session.run(cypher, **params)
@@ -248,6 +249,12 @@ def _rename(root: Path, old: str, new: str, text: str) -> Path:
             GOAL_TEXT.replace("progress_percentage: 10", 'progress_percentage: "40"'),
             id="a-value-the-write-refuses",
         ),
+        pytest.param(
+            GOAL_TEXT.replace(
+                "progress_percentage: 10", "progress_percentage: 10\nreviewed: 2026-02-30"
+            ),
+            id="a-date-yaml-cannot-build",
+        ),
     ],
 )
 async def test_a_renamed_goal_left_broken_keeps_its_entity_and_links_until_the_fix(
@@ -338,6 +345,39 @@ async def test_a_note_deleted_beside_an_unrelated_broken_file_waits_for_it(world
     assert removed.entities_deleted == 1
     assert not await world.alive(note_uid)
     assert NOTE_FILE not in await world.rows(VaultKind.PERSONAL)
+
+
+async def test_a_note_whose_consent_is_withdrawn_is_retracted_beside_a_broken_file(
+    world: World,
+) -> None:
+    """A ``je_pro`` note flipped to ``je_use: exemplar`` stays at its own path, so it
+    is no renamed file: it is retracted in the same sync, while a note gone from
+    disk beside it waits for the broken file."""
+    (world.personal / "je_pro").mkdir()
+    drill = world.personal / "je_pro" / "kick-drill.md"
+    drill.write_text(
+        "---\ntype: user_entry\npipeline: knowledge\ntitle: Kick drill\n---\n\n"
+        "Kick from the hips, not the knees, and keep the ankles loose.\n"
+    )
+    (world.personal / NOTE_FILE).write_text(NOTE_TEXT)
+    await world.sync(VaultKind.PERSONAL)
+    rows = await world.rows(VaultKind.PERSONAL)
+    drill_uid, note_uid = rows["je_pro/kick-drill.md"], rows[NOTE_FILE]
+    drill.write_text(
+        drill.read_text().replace(
+            "pipeline: knowledge\n", "pipeline: knowledge\nje_use: exemplar\n"
+        )
+    )
+    (world.personal / NOTE_FILE).unlink()
+    (world.personal / "activity_notes" / "new-goal.md").write_text(BROKEN_GOAL)
+
+    held = await world.sync(VaultKind.PERSONAL)
+
+    assert held.entities_deleted == 1
+    assert (await world.alive(drill_uid), await world.alive(note_uid)) == (False, True)
+    assert [w for w in held.warnings if w.startswith("deletion held")] == [
+        HOLD.format(gone=NOTE_FILE, new="activity_notes/new-goal.md")
+    ]
 
 
 @pytest.mark.parametrize(

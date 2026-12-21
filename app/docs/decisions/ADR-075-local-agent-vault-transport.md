@@ -342,7 +342,8 @@ the SAME machinery.** Mirror refresh step 3 removes them from the mirror; the ex
 `reconcile_deletions` then sees exactly what it sees today when a file is deleted locally —
 a tracked row whose file is gone. A listed file the refresh could not fetch (a fetch, torn-read
 or write failure) is not in the mirror if it is new, so the ingest cannot see it: the refresh
-names it (`MirrorPullStats.unfetched`), and deletion reconciliation holds every deletion while
+names it (`MirrorPullStats.unfetched`), and deletion reconciliation holds every deletion of a
+file gone from the mirror while
 one such file holds no tracker row, since it may be a gone file renamed (ADR-070, amendment
 2026-12-21). Every guard from the security arc applies with zero new
 code: the mass-deletion threshold valve (#524) refuses majority wipes (now *also* covering

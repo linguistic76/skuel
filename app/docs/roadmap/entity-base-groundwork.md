@@ -463,7 +463,7 @@ a renamed personal Activity file through its fix is rule B, not built yet.
 
 | Case | Before | With the hold |
 |---|---|---|
-| A personal goal renamed and left broken (a syntax error, a refused value, a `uid:` line, a type a personal vault refuses, an unreadable file) | deleted with its links (0/2) | kept with its row and both links while broken; fixed back to its text, the move pass pairs it (same uid, 2/2) |
+| A personal goal renamed and left broken (a syntax error, a refused value, a `uid:` line, a type a personal vault refuses, an unreadable file; a date YAML cannot build, held by the tests) | deleted with its links (0/2) | kept with its row and both links while broken; fixed back to its text, the move pass pairs it (same uid, 2/2) |
 | The same goal fixed to other text | deleted in the broken sync | kept while broken; the fix stores it under the uid its new path gives and deletes the old goal (0/2): today's outcome, one sync later |
 | A daily note renamed and refused (a `private:` value, a pipeline, syntax, a type a personal vault refuses, unreadable) | entry deleted, its task stamped | entry, task edge and task kept; the fix pairs it; while held, the outbound pass reports the gone note unreadable |
 | A knowledge note renamed and left with a syntax error, or unreadable | deleted | kept; the fix pairs it |
@@ -472,6 +472,7 @@ a renamed personal Activity file through its fix is rule B, not built yet.
 | A content step renamed with a value the write refuses | kept by the refused-claimant hold (#1841) | the same, #1841's line alone |
 | An Edge YAML renamed and left broken (syntax, an unknown relationship, unreadable) | its edge deleted | the edge kept; the fix pairs it |
 | A map linking a renamed, broken step, its link moved or not | the `ORGANIZES` edge and the step deleted | both kept, the map left pending; when the map also drops `organizes:`, the edge is gone for one sync and drawn again at the fix, as #1841 accepted |
+| A `je_pro` note whose consent is withdrawn (still at its path, now walled), beside a broken new file | retracted | the same, in that sync (held by the tests, not the probe) |
 | A file deleted beside an unrelated new file that could not be stored (both vaults, every refusal kind, a teacher who names no user, an Edge whose target is missing) | deleted | kept until the new file is stored or removed, then deleted |
 | The same beside a valid new file, an untyped note or an empty `.md` | deleted | the same |
 | The task-line sweep: a daily note deleted beside a broken new file | stamped on sync 1, cancelled on sync 2 | not stamped through three broken syncs; once the file is removed, stamped, and cancelled on the sync after |
@@ -482,7 +483,8 @@ a renamed personal Activity file through its fix is rule B, not built yet.
 
 **Built.** The hold is decided in one place: `IngestionTracker.plan_deletions` takes the files
 the sync read (`new_files`), keeps those that hold no tracker row once the sync has stamped and
-are not non-entity notes, and while one is left moves every entity and Edge deletion to
+are not non-entity notes, and while one is left moves every entity and Edge deletion whose file
+is gone from disk to
 `DeletionPlan.held_for_unstored`, with one line naming the files (`deletion_hold_warning`). The
 valves, the metadata-only cleanup, renames, owner scope and the refused-claimant hold run first,
 unchanged. `batch.ingest_directory` passes the files it processed, and the files the
@@ -499,7 +501,11 @@ rename defect, outside "Activity"; the preview does not foresee a refusal decide
 `docs/guides/ACTIVITY_TEMPLATE_AUTHORING.md`'s sentence on a renamed template; the
 `is_non_entity_note` docstring; a tracked file edited to claim a gone uid and broken before the
 write gate; the outbound pass's `read_note failed` line for a held note (the same line the
-mass-deletion valve's kept notes give).
+mass-deletion valve's kept notes give); on `local_agent`, a renamed file whose fetch failed
+where the mirror still holds an untracked loose note at that path (the stale copy reads as a
+non-entity note, so nothing is held: the entity is deleted, as before the hold); a file with
+a date YAML cannot build (`2026-02-30`) is reported at the `format_detection` stage with the
+suggestion to use a `.md` or `.yaml` extension.
 
 ## What this arc does not take
 

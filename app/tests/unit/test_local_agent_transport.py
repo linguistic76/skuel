@@ -239,7 +239,9 @@ class TestMirrorPullNamesWhatItCouldNotFetch:
     over one that holds no tracker row. A fetched file is not named."""
 
     @staticmethod
-    def _puller(mirror_root: Path, listed: dict[str, str], read_note) -> VaultMirrorPuller:
+    def _puller(
+        mirror_root: Path, listed: dict[str, str], read_note: AsyncMock
+    ) -> VaultMirrorPuller:
         transport = SimpleNamespace(
             describe_wall=AsyncMock(
                 return_value=Result.ok(
@@ -269,7 +271,7 @@ class TestMirrorPullNamesWhatItCouldNotFetch:
     async def test_a_failed_fetch_is_named(self, mirror_root: Path) -> None:
         good = NoteSnapshot.from_content("periodic_notes/good.md", "good\n")
 
-        async def read_note(_user: str, path: str) -> NoteSnapshot:
+        def read_note(_user: str, path: str) -> NoteSnapshot:
             if path == "periodic_notes/new.md":
                 raise OSError("connection reset")
             return good
@@ -277,7 +279,7 @@ class TestMirrorPullNamesWhatItCouldNotFetch:
         puller = self._puller(
             mirror_root,
             {"periodic_notes/new.md": "0" * 64, "periodic_notes/good.md": good.sha256},
-            read_note,
+            AsyncMock(side_effect=read_note),
         )
         result = await puller.refresh(str(OWNER))
 
@@ -292,11 +294,10 @@ class TestMirrorPullNamesWhatItCouldNotFetch:
         (mirror_root / "periodic_notes" / "sub").write_text("a file where a folder goes")
         snapshot = NoteSnapshot.from_content("periodic_notes/sub/new.md", "new\n")
 
-        async def read_note(_user: str, _path: str) -> NoteSnapshot:
-            return snapshot
-
         puller = self._puller(
-            mirror_root, {"periodic_notes/sub/new.md": snapshot.sha256}, read_note
+            mirror_root,
+            {"periodic_notes/sub/new.md": snapshot.sha256},
+            AsyncMock(return_value=snapshot),
         )
         result = await puller.refresh(str(OWNER))
 
@@ -308,10 +309,11 @@ class TestMirrorPullNamesWhatItCouldNotFetch:
     async def test_a_fetched_file_is_not_named(self, mirror_root: Path) -> None:
         snapshot = NoteSnapshot.from_content("periodic_notes/new.md", "new\n")
 
-        async def read_note(_user: str, _path: str) -> NoteSnapshot:
-            return snapshot
-
-        puller = self._puller(mirror_root, {"periodic_notes/new.md": snapshot.sha256}, read_note)
+        puller = self._puller(
+            mirror_root,
+            {"periodic_notes/new.md": snapshot.sha256},
+            AsyncMock(return_value=snapshot),
+        )
         result = await puller.refresh(str(OWNER))
 
         assert result.value.fetched == 1

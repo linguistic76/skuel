@@ -293,9 +293,9 @@ class DeletionPlan:
     # Gone rows whose identity a file this sync refused claims: entity and row kept.
     kept_for_refused: tuple[str, ...] = ()
     # Gone rows kept because a new file could not be stored, which may be one of
-    # them renamed: every entity and Edge deletion waits until every new file is
-    # stored or removed. ``unstored_file_paths`` are those files (absolute paths);
-    # ``hold_warning`` names them to the person.
+    # them renamed: every entity and Edge deletion of a file gone from disk waits
+    # until every new file is stored or removed. ``unstored_file_paths`` are those
+    # files (absolute paths); ``hold_warning`` names them to the person.
     held_for_unstored: tuple[PlannedEntityDeletion | PlannedEdgeDeletion, ...] = ()
     unstored_file_paths: tuple[str, ...] = ()
     hold_warning: str | None = None

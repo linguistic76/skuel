@@ -248,7 +248,8 @@ def read_document(file_path: Path) -> dict[str, Any] | None:
 
     ``None`` for anything the gate would not read as a mapping: an unsupported
     extension, an unreadable, empty or oversized file, a document that does not
-    parse, or one that is not a mapping. The readers that classify a file without
+    parse (a value YAML cannot construct, such as an impossible date, included),
+    or one that is not a mapping. The readers that classify a file without
     ingesting it — the non-entity predicate above, the vault-kind refusal the sync
     preview reports — share it, so they read every file alike.
     """
@@ -256,16 +257,22 @@ def read_document(file_path: Path) -> dict[str, Any] | None:
         file_format = detect_format(file_path)
     except ValueError:
         return None
-    if file_format == "markdown":
-        parsed_markdown = parse_markdown(file_path)
-        if parsed_markdown.is_error:
-            return None
-        data: object = parsed_markdown.value[0]
-    else:
-        parsed_yaml = parse_yaml(file_path)
-        if parsed_yaml.is_error:
-            return None
-        data = parsed_yaml.value
+    data: object
+    try:
+        if file_format == "markdown":
+            parsed_markdown = parse_markdown(file_path)
+            if parsed_markdown.is_error:
+                return None
+            data = parsed_markdown.value[0]
+        else:
+            parsed_yaml = parse_yaml(file_path)
+            if parsed_yaml.is_error:
+                return None
+            data = parsed_yaml.value
+    except ValueError:
+        # PyYAML raises a constructor's own ValueError, not a YAMLError, for a
+        # scalar it cannot build (``date: 2026-02-30``).
+        return None
     return data if isinstance(data, dict) else None
 
 

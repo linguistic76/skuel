@@ -117,6 +117,9 @@ class TestIsNonEntityNote:
             ("list.md", "---\n- a\n- b\n---\nbody"),  # non-mapping frontmatter → validation
             ("empty.yaml", ""),  # empty document → parse error
             ("image.png", "not markdown"),  # unsupported extension → never collected
+            # A value YAML cannot construct raises PyYAML's own ValueError.
+            ("impossible-date.md", "---\ntitle: draft\nreviewed: 2026-02-30\n---\nbody"),
+            ("impossible-date.yaml", "title: draft\nreviewed: 2026-02-30\n"),
         ],
     )
     def test_false_for_everything_that_is_not_the_no_type_verdict(

@@ -2,17 +2,22 @@
 
 The script composes the whole app, so these tests stop at the argparse/dispatch
 seam: which coroutine ``main()`` hands to ``asyncio.run`` and with what, and
-the one refused combination. The reconciler behaviour behind each door is
-covered where it lives (``test_vault_sync_preview.py``).
+the one refused combination — and at the preview's report, from a composed
+reconciler stub. The reconciler behaviour behind each door is covered where it
+lives (``test_vault_sync_preview.py``).
 """
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
-from unittest.mock import AsyncMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
+
+from core.services.vault.vault_reconciler import VaultSyncPreview
+from core.utils.result_simplified import Result
 
 # scripts/ has no __init__.py — add it to sys.path for import
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
@@ -84,3 +89,25 @@ def test_dispatch_per_argv_state(
         sync.assert_not_called()
     else:
         sync.assert_awaited_once_with(*sync_call, force=False)
+
+
+@pytest.mark.asyncio
+async def test_the_preview_report_gives_the_deletion_hold_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A held deletion is in no would-delete figure: the report says why."""
+    line = "deletion held for a.md until b.md can be stored — it may be that file, renamed"
+    reconciler = SimpleNamespace(
+        preview=AsyncMock(return_value=Result.ok(VaultSyncPreview(hold_warning=line)))
+    )
+    adapter = SimpleNamespace(connect=AsyncMock(), close=AsyncMock())
+    monkeypatch.setattr(
+        "adapters.persistence.neo4j_adapter.Neo4jAdapter", Mock(return_value=adapter)
+    )
+    monkeypatch.setattr(vault_bridge_sync, "_compose", AsyncMock(return_value=(None, reconciler)))
+
+    assert await vault_bridge_sync.run_preview("content", "") == 0
+
+    report = capsys.readouterr().out
+    assert "would delete entities: 0" in report
+    assert f"WARNING: {line}" in report

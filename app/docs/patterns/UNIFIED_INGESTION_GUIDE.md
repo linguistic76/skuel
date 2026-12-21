@@ -1486,15 +1486,20 @@ it names keeps its entity and its row, and the sync warns (`kept_for_refused` �
 `warnings`) until a sync reads the file fixed and finds the rename. The hold is the sync's
 own: a run whose `pattern` does not read the refused file holds nothing (every vault door
 reads the whole vault).
-**A new file the sync could not store holds every deletion** (ADR-070, amendment 2026-12-21).
+**A new file the sync could not store holds every deletion of a file gone from disk** (ADR-070,
+amendment 2026-12-21).
 A new file the sync could not store — a syntax error, a refused field, type or vault, an
 unreadable file, a value the write refuses, an Edge whose target is missing — may be any gone
-file, renamed: a syntax error names no uid, and a personal file never authors one. While a file the sync read (or, on `local_agent`, one the
-mirror listed and could not fetch) holds no tracker row once the sync has stamped, every
-entity and Edge deletion waits: rows and entities kept (`DeletionPlan.held_for_unstored`), and
-one line in the sync's `warnings`: `deletion held for <gone> until <new> can be stored — it may
+file, renamed: a syntax error names no uid, and a personal file never authors one. While a
+file the sync read (or, on `local_agent`, one the mirror listed and could not fetch) holds no
+tracker row once the sync has stamped, every entity and Edge deletion of a file gone from disk
+waits: rows and entities kept (`DeletionPlan.held_for_unstored`), and one line in the sync's
+`warnings`: `deletion held for <gone> until <new> can be stored — it may
 be that file, renamed; fix or remove it and sync again`. A non-entity note
-(`is_non_entity_note`) and a file the move pass paired hold nothing. The valves, the
+(`is_non_entity_note`) and a file the move pass paired hold nothing, and a file still at its own
+path but walled (a `je_pro` note whose consent is withdrawn, a narrowed allowlist) is no renamed
+file: it is retracted in the same sync, as without the hold. A file no reader can build (YAML
+refuses an impossible date such as `2026-02-30`) is no non-entity note either. The valves, the
 metadata-only cleanup, renames, owner scope and the refused-claimant hold run as without it;
 when the refused-claimant hold has kept every gone row there is no hold line. The hold ends on
 the first sync that stores every new file or finds it removed. A personal Activity file fixed
