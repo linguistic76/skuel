@@ -460,6 +460,29 @@ async def test_the_files_the_mirror_could_not_fetch_reach_the_ingest(tmp_path: P
 
 
 @pytest.mark.asyncio
+async def test_the_folders_the_wall_opens_reach_the_ingest(tmp_path: Path) -> None:
+    """The unstored-file hold keeps no deletion under a folder outside the
+    effective wall, so the refresh's ``effective_folders`` reach the ingest as
+    ``wall_folders``; a filesystem vault reads no wall and hands ``None``."""
+    puller = Mock(spec=VaultMirrorPuller)
+    puller.refresh = AsyncMock(
+        return_value=Result.ok(MirrorPullStats(effective_folders=frozenset({"notes"})))
+    )
+    reconciler, _user_entry, _tasks, _order = _harness(tmp_path, pending=[], mirror_pull=puller)
+
+    assert (await reconciler.sync(VaultKind.PERSONAL, OWNER)).is_ok
+    ingest = cast("AsyncMock", reconciler._ingestion.ingest_directory)
+    assert ingest.await_args is not None
+    assert ingest.await_args.kwargs["wall_folders"] == frozenset({"notes"})
+
+    reconciler, _user_entry, _tasks, _order = _harness(tmp_path, pending=[])
+    assert (await reconciler.sync(VaultKind.PERSONAL, OWNER)).is_ok
+    ingest = cast("AsyncMock", reconciler._ingestion.ingest_directory)
+    assert ingest.await_args is not None
+    assert ingest.await_args.kwargs["wall_folders"] is None
+
+
+@pytest.mark.asyncio
 async def test_a_loose_note_does_not_hold_the_sweep(tmp_path: Path) -> None:
     """A file with no ``type:`` at all is deliberately not an entity — the
     ingest gate's own verdict. It is ignored on every sync by design, so it

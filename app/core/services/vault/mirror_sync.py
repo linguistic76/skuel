@@ -80,6 +80,10 @@ class MirrorPullStats:
     ``unfetched`` names them, as mirror paths: one the mirror never held is a
     new file the ingest cannot see, and deletion reconciliation holds its
     deletions over it (the unstored-file hold).
+    ``effective_folders`` names the top-level folders the effective wall
+    (agent ∩ server) opens this refresh. A file under any other folder was
+    walled, not renamed: the hold retracts it even if an earlier refresh
+    swept it from the mirror.
     """
 
     fetched: int = 0
@@ -87,6 +91,7 @@ class MirrorPullStats:
     deleted: int = 0
     stale: int = 0
     unfetched: list[Path] = field(default_factory=list)
+    effective_folders: frozenset[str] = frozenset()
     warnings: list[str] = field(default_factory=list)
 
 
@@ -146,7 +151,7 @@ class VaultMirrorPuller:
         if listing_result.is_error:
             return Result.fail(listing_result)
 
-        stats = MirrorPullStats()
+        stats = MirrorPullStats(effective_folders=effective_allowed)
         listed: set[str] = set()
         for stat in listing_result.value.files:
             target = self._safe_target(stat.relative_path, effective_allowed)

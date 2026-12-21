@@ -479,6 +479,7 @@ a renamed personal Activity file through its fix is rule B, not built yet.
 | A renamed personal Activity file (the six types; body, frontmatter or title edit), the two false pairs, a renamed template | deleted, a new uid | the same (rule B) |
 | `local_agent`: a renamed file the mirror could not fetch | the old entity deleted | kept; the sync that fetches it pairs it |
 | `local_agent`: a changed tracked file not fetched, beside a deletion | deleted | the same (the file holds a row) |
+| `local_agent`: a folder the agent's wall hides, beside a broken new file | deleted | the same, in the sync that sweeps it and in a later sync while it stays hidden (held by the tests) |
 | The preview | the gone file listed to delete; an unreadable new file listed as an ingest | the sync's hold line and nothing to delete; an unreadable file listed as not ingested, with its reason; a value the write refuses, a teacher, or a missing Edge target is held by the sync without the preview foreseeing it |
 
 **Built.** The hold is decided in one place: `IngestionTracker.plan_deletions` takes the files

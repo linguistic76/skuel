@@ -345,7 +345,9 @@ or write failure) is not in the mirror if it is new, so the ingest cannot see it
 names it (`MirrorPullStats.unfetched`), and deletion reconciliation holds every deletion of a
 file gone from the mirror while
 one such file holds no tracker row, since it may be a gone file renamed (ADR-070, amendment
-2026-12-21). Every guard from the security arc applies with zero new
+2026-12-21). A file under a folder the effective wall does not open this refresh
+(`MirrorPullStats.effective_folders`) is walled, not renamed: the hold keeps none, in the sync
+whose refresh swept it or a later one. Every guard from the security arc applies with zero new
 code: the mass-deletion threshold valve (#524) refuses majority wipes (now *also* covering
 "agent misconfigured its root and listed almost nothing" — the valve's best new customer),
 owner-scoped deletion (#522) refuses cross-owner deletes, and the plan/execute split (#527)

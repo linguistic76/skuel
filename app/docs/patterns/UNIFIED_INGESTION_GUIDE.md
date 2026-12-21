@@ -1498,7 +1498,9 @@ waits: rows and entities kept (`DeletionPlan.held_for_unstored`), and one line i
 be that file, renamed; fix or remove it and sync again`. A non-entity note
 (`is_non_entity_note`) and a file the move pass paired hold nothing, and a file still at its own
 path but walled (a `je_pro` note whose consent is withdrawn, a narrowed allowlist) is no renamed
-file: it is retracted in the same sync, as without the hold. A file no reader can build (YAML
+file: it is retracted in the same sync, as without the hold. So is a file under a folder the
+`local_agent` wall does not open this sync (`MirrorPullStats.effective_folders`, handed on as
+`wall_folders`), though the refresh swept it from the mirror, in this sync or an earlier one. A file no reader can build (YAML
 refuses an impossible date such as `2026-02-30`) is no non-entity note either. The valves, the
 metadata-only cleanup, renames, owner scope and the refused-claimant hold run as without it;
 when the refused-claimant hold has kept every gone row there is no hold line. The hold ends on

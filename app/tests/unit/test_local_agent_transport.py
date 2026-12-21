@@ -236,17 +236,21 @@ def rig(mirror_root: Path) -> TransportRig:
 class TestMirrorPullNamesWhatItCouldNotFetch:
     """Every listed file the mirror could not refresh is named in ``unfetched``
     (mirror paths), beside the ``stale`` count: deletion reconciliation holds
-    over one that holds no tracker row. A fetched file is not named."""
+    over one that holds no tracker row. A fetched file is not named. The
+    refresh names the folders the effective wall opens (``effective_folders``)."""
 
     @staticmethod
     def _puller(
-        mirror_root: Path, listed: dict[str, str], read_note: AsyncMock
+        mirror_root: Path,
+        listed: dict[str, str],
+        read_note: AsyncMock,
+        *,
+        agent_folders: tuple[str, ...] = ("periodic_notes",),
+        server_folders: frozenset[str] = frozenset({"periodic_notes"}),
     ) -> VaultMirrorPuller:
         transport = SimpleNamespace(
             describe_wall=AsyncMock(
-                return_value=Result.ok(
-                    AgentWall(allowed_folders=("periodic_notes",), agent_version="1")
-                )
+                return_value=Result.ok(AgentWall(allowed_folders=agent_folders, agent_version="1"))
             ),
             list_changed_since=AsyncMock(
                 return_value=Result.ok(
@@ -264,8 +268,23 @@ class TestMirrorPullNamesWhatItCouldNotFetch:
         return VaultMirrorPuller(
             transport=transport,  # type: ignore[arg-type]
             mirror_root=mirror_root,
-            allowed_folders=frozenset({"periodic_notes"}),
+            allowed_folders=server_folders,
         )
+
+    @pytest.mark.asyncio
+    async def test_the_refresh_names_the_folders_the_wall_opens(self, mirror_root: Path) -> None:
+        """Agent ∩ server, read on every refresh: the state deletion reconciliation
+        reads, so a folder hidden on an earlier sync stays outside it."""
+        puller = self._puller(
+            mirror_root,
+            {},
+            AsyncMock(),
+            agent_folders=("knowledge", "periodic_notes", "travel"),
+            server_folders=frozenset({"knowledge", "periodic_notes", "activity_notes"}),
+        )
+        result = await puller.refresh(str(OWNER))
+
+        assert result.value.effective_folders == frozenset({"knowledge", "periodic_notes"})
 
     @pytest.mark.asyncio
     async def test_a_failed_fetch_is_named(self, mirror_root: Path) -> None:

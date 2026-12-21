@@ -691,6 +691,7 @@ async def ingest_directory(
     | None = None,
     vault_kind: VaultKind | None = None,
     unread_files: Sequence[Path] = (),
+    wall_folders: frozenset[str] | None = None,
 ) -> Result[IngestionStats | IncrementalStats]:
     """
     Ingest all supported files in a directory.
@@ -796,6 +797,10 @@ async def ingest_directory(
             fetch. With every file this sync processed, they are the
             ``new_files`` deletion reconciliation holds its deletions over while
             one of them holds no tracker row (the unstored-file hold).
+        wall_folders: The top-level folders the agent's wall opens this sync, on
+            the ``local_agent`` transport. The unstored-file hold keeps no
+            deletion under another folder: that file was walled, not renamed.
+            ``None`` where no wall was read.
 
     Returns:
         Result with IngestionStats (full mode) or IncrementalStats (incremental/smart mode)
@@ -868,6 +873,7 @@ async def ingest_directory(
                 owner_uid=deletion_owner_scope,
                 owner_only=vault_kind is VaultKind.PERSONAL,
                 new_files=unread_files,
+                wall_folders=wall_folders,
             )
             if reconcile_result.is_ok:
                 entities_deleted = reconcile_result.value.entities_deleted
@@ -977,6 +983,7 @@ async def ingest_directory(
                 owner_uid=deletion_owner_scope,
                 owner_only=vault_kind is VaultKind.PERSONAL,
                 new_files=unread_files,
+                wall_folders=wall_folders,
             )
             if reconcile_result.is_ok:
                 entities_deleted = reconcile_result.value.entities_deleted
@@ -1884,6 +1891,7 @@ async def ingest_directory(
             owner_only=vault_kind is VaultKind.PERSONAL,
             held=held_by_refusal,
             new_files=[*files_to_process, *unread_files],
+            wall_folders=wall_folders,
         )
         if reconcile_result.is_ok:
             entities_deleted = reconcile_result.value.entities_deleted

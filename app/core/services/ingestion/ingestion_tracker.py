@@ -132,9 +132,24 @@ def deletion_hold_warning(held: Sequence[str], unstored: Sequence[str]) -> str:
     )
 
 
-def _gone_from_disk(planned: PlannedEntityDeletion | PlannedEdgeDeletion) -> bool:
-    """Whether a planned deletion's file is absent, not merely walled where it is."""
-    return not Path(planned.file_path).exists(follow_symlinks=False)
+def _may_be_renamed(
+    planned: PlannedEntityDeletion | PlannedEdgeDeletion,
+    root: Path,
+    wall_folders: frozenset[str] | None,
+) -> bool:
+    """Whether a planned deletion's file may be a file the sync could not store, renamed.
+
+    Not when the file is still at its path (walled where it is), and not when it
+    lies under a top-level folder the agent's wall does not open this sync
+    (``wall_folders``; ``None`` where no wall was read): that file was walled,
+    not renamed, whichever refresh swept it from the mirror.
+    """
+    path = Path(planned.file_path)
+    if path.exists(follow_symlinks=False):
+        return False
+    if wall_folders is None or not path.is_relative_to(root):
+        return True
+    return path.relative_to(root).parts[0] in wall_folders
 
 
 def _similarity_candidate_content(file_path: Path) -> str | None:
@@ -855,6 +870,7 @@ class IngestionTracker:
         projection: TrackerProjection | None = None,
         held: Mapping[str, Sequence[str]] | None = None,
         new_files: Sequence[Path] = (),
+        wall_folders: frozenset[str] | None = None,
     ) -> Result[DeletionPlan]:
         """
         Classify what deletion reconciliation WOULD do — read-only.
@@ -918,7 +934,10 @@ class IngestionTracker:
           and Edge deletion of a file gone from disk is held (``held_for_unstored``,
           rows and entities kept, ``hold_warning`` naming the files to fix). A file
           still at its path but walled (consent withdrawn, the allowlist narrowed)
-          is no renamed file and is retracted as without the hold. Applied after
+          is no renamed file and is retracted as without the hold; so is a file
+          under a top-level folder the agent's wall does not open this sync
+          (``wall_folders``, the ``local_agent`` mirror's: ``None`` where no wall
+          was read), however long ago a refresh swept it. Applied after
           the valves, so they and the metadata-only cleanup decide exactly as
           without it. The hold ends on the first sync where every new file is
           stored, or removed.
@@ -1040,14 +1059,20 @@ class IngestionTracker:
                 }
             )
         if unstored:
-            # A file still at its own path (walled in place: consent withdrawn,
-            # the allowlist narrowed) is no renamed file: it is retracted as ever.
+            # A walled file is no renamed file: one still at its own path (consent
+            # withdrawn, the allowlist narrowed), or one under a folder the agent's
+            # wall does not open, is retracted as ever.
+            root = directory.resolve()
             held_for_unstored = (
-                *(planned for planned in entity_deletions if _gone_from_disk(planned)),
-                *(planned for planned in edge_deletions if _gone_from_disk(planned)),
+                *(p for p in entity_deletions if _may_be_renamed(p, root, wall_folders)),
+                *(p for p in edge_deletions if _may_be_renamed(p, root, wall_folders)),
             )
-            entity_deletions = tuple(p for p in entity_deletions if not _gone_from_disk(p))
-            edge_deletions = tuple(p for p in edge_deletions if not _gone_from_disk(p))
+            entity_deletions = tuple(
+                p for p in entity_deletions if not _may_be_renamed(p, root, wall_folders)
+            )
+            edge_deletions = tuple(
+                p for p in edge_deletions if not _may_be_renamed(p, root, wall_folders)
+            )
             if not held_for_unstored:
                 unstored = []
         if unstored:
@@ -1387,6 +1412,7 @@ class IngestionTracker:
         owner_only: bool = False,
         held: Mapping[str, Sequence[str]] | None = None,
         new_files: Sequence[Path] = (),
+        wall_folders: frozenset[str] | None = None,
     ) -> Result[DeletionReconciliation]:
         """
         Propagate vault deletions to the graph for one directory.
@@ -1398,7 +1424,8 @@ class IngestionTracker:
         graph-data deletion is refused. ``held``: each uid a file this sync
         refused claims, with that file's paths (the refused-claimant guard).
         ``new_files``: the files this sync read, or could not read, at a path
-        that may hold no tracker row (the unstored-file hold).
+        that may hold no tracker row (the unstored-file hold); ``wall_folders``:
+        the folders the agent's wall opens this sync, outside which it holds nothing.
 
         Backend: IngestionBackend.get_tracked_files_under / get_entity_owner_uids /
         delete_entities_with_metadata.
@@ -1411,6 +1438,7 @@ class IngestionTracker:
             owner_only=owner_only,
             held=held,
             new_files=new_files,
+            wall_folders=wall_folders,
         )
         if plan_result.is_error:
             return Result.fail(plan_result)

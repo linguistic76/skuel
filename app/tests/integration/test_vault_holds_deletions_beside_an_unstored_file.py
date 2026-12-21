@@ -18,13 +18,17 @@ Measured here, rule A alone (ADR-070 amendment 2026-12-21):
   and a map linking the step keeps its ``ORGANIZES`` edge, until the fix pairs the file;
 - a gone daily note beside a broken new file keeps its entry and its task's edge; the outbound
   pass reports the gone note unreadable while it is held;
-- the preview gives the sync's own line and lists nothing to delete.
+- the preview gives the sync's own line and lists nothing to delete;
+- on ``local_agent``, a folder the agent's wall does not open this sync is no rename: its
+  rows are retracted beside a broken new file, in the sync that sweeps it and in a later
+  sync that finds it already swept, while a note deleted on the device is held.
 
 The syncs run through the real ``VaultReconciler`` over temp vaults and the test container.
 """
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,14 +38,19 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 import pytest_asyncio
 
+from adapters.inbound.agent_channel_registry import AgentChannelRegistry, AgentSession
 from adapters.persistence.neo4j.neo4j_query_executor import Neo4jQueryExecutor
 from adapters.vault.filesystem_adapter import FilesystemVaultAdapter
+from adapters.vault.local_agent_adapter import LocalAgentVaultAdapter
+from agent.skuel_vault_agent import VaultRPCHandler
+from core.models.auth.device import generate_device_uid
 from core.models.user.user import User, UserPreferences
 from core.services.dsl.activity_extractor import ActivityExtractorService
 from core.services.ingestion.config import build_sync_allowlist
 from core.services.sharing.unified_sharing_service import UnifiedSharingService
 from core.services.user_entry.user_entry_processing_service import UserEntryProcessingService
 from core.services.user_entry.user_entry_service import UserEntryService
+from core.services.vault.mirror_sync import VaultMirrorPuller
 from core.services.vault.vault_descriptor import VaultDescriptor, VaultKind, VaultRegistry
 from core.services.vault.vault_reconciler import VaultReconciler, VaultSyncStats
 from core.utils.result_simplified import Result
@@ -524,3 +533,185 @@ async def test_a_renamed_edge_file_left_broken_keeps_its_edge(world: World) -> N
     assert HOLD.format(gone=EDGE_FILE, new=EDGE_RENAMED) in held.warnings
     assert fixed.moves == [f"{EDGE_FILE} → {EDGE_RENAMED}"]
     assert await world.count(related) == 1
+
+
+# ---------------------------------------------------------------------------
+# local_agent: the agent's wall is read on every sync
+# ---------------------------------------------------------------------------
+
+AGENT_FOLDERS = ("activity_notes", "knowledge", "periodic_notes")
+
+
+class _InProcessAgent:
+    """A WebSocket whose far end is the real agent handler, with no socket between."""
+
+    def __init__(self, handler: VaultRPCHandler) -> None:
+        self.handler = handler
+        self.session: AgentSession | None = None
+
+    # boundary: a JSON-RPC frame, heterogeneous by operation
+    async def send_json(self, data: dict[str, Any]) -> None:
+        # The session awaits a send; the handler answers in the same call.
+        assert self.session is not None
+        self.session.resolve(self.handler.handle(json.loads(json.dumps(data))))
+
+    async def close(self, code: int = 1000, reason: str | None = None) -> None:
+        self.session = None
+
+
+@dataclass
+class AgentWorld:
+    world: World
+    device: Path
+    mirror: Path
+    agent: _InProcessAgent
+    puller: VaultMirrorPuller
+
+    def hide(self, folder: str) -> None:
+        """The person narrows the agent's wall on the device."""
+        kept = tuple(f for f in AGENT_FOLDERS if f != folder)
+        self.agent.handler = VaultRPCHandler(self.device, kept)
+
+
+@pytest_asyncio.fixture
+async def agent_world(neo4j_driver, clean_neo4j, tasks_service, tmp_path: Path) -> AgentWorld:
+    async with neo4j_driver.session() as session:
+        await session.run("MERGE (u:User {uid: $uid}) SET u.title = $uid", uid=OWNER)
+    device = tmp_path / "device"
+    for folder in AGENT_FOLDERS:
+        (device / folder).mkdir(parents=True)
+    # Files that stay: with every tracked file gone, the global valve decides first.
+    for name in ("shopping", "errands"):
+        (device / "periodic_notes" / f"{name}.md").write_text(
+            f"---\ntype: user_entry\npipeline: knowledge\ntitle: {name}\n---\n\n"
+            f"A list for {name}: bread, apples and a birthday card.\n"
+        )
+    mirror = tmp_path / "mirror"
+    mirror.mkdir()
+    content = tmp_path / "content"
+    content.mkdir()
+
+    channels = AgentChannelRegistry()
+    agent = _InProcessAgent(VaultRPCHandler(device, AGENT_FOLDERS))
+    session = AgentSession(agent, user_uid=str(OWNER), device_uid=generate_device_uid())  # type: ignore[arg-type]
+    agent.session = session
+    channels.register(session)
+
+    allowlist = build_sync_allowlist(mirror, content_root=content)
+    bridge = LocalAgentVaultAdapter(registry=channels, mirror_root=mirror)
+    resolved = mirror.resolve()
+    puller = VaultMirrorPuller(
+        transport=bridge,
+        mirror_root=mirror,
+        allowed_folders=frozenset(
+            d.relative_to(resolved).parts[0]
+            for d in allowlist.allowed_dirs
+            if d != resolved and d.is_relative_to(resolved)
+        ),
+    )
+    descriptor = VaultDescriptor(
+        kind=VaultKind.PERSONAL,
+        root=mirror,
+        owner_uid=OWNER,
+        allowlist=allowlist,
+        bridge=bridge,
+        supports_task_round_trip=True,
+        mirror_pull=puller,
+    )
+    registry = VaultRegistry(content=None, personal=descriptor)
+    backends = build_production_backends(neo4j_driver)
+    entries = UserEntryService(
+        backend=backends["user_entry_backend"],
+        sharing_service=UnifiedSharingService(backend=backends["sharing_backend"]),
+    )
+    ingestion = build_ingestion_service(
+        driver=neo4j_driver,
+        default_user_uid=OWNER,
+        ingestion_backend=build_production_backends(neo4j_driver, Neo4jQueryExecutor(neo4j_driver))[
+            "ingestion_backend"
+        ],
+        user_entry_service=entries,
+        user_entry_processor=UserEntryProcessingService(
+            entry_service=entries,
+            activity_extractor=ActivityExtractorService(tasks_service=tasks_service),
+        ),
+    )
+    ingestion.vault_registry = registry
+    ingestion.sync_allowlist = allowlist
+    owner = User(uid=OWNER, title=OWNER, preferences=UserPreferences(vault_write_consent=True))
+    users = Mock()
+    users.get_user = AsyncMock(return_value=Result.ok(owner))
+    users.get_user_zone = AsyncMock(return_value=Result.ok(owner.zone()))
+    reconciler = VaultReconciler(
+        registry=registry,
+        unified_ingestion=ingestion,
+        user_entry_service=entries,
+        tasks_service=tasks_service,
+        user_service=users,
+    )
+    world = World(
+        driver=neo4j_driver,
+        personal=mirror,
+        content=content,
+        reconcilers={VaultKind.PERSONAL: reconciler},
+    )
+    return AgentWorld(world=world, device=device, mirror=mirror, agent=agent, puller=puller)
+
+
+async def _settle_note(agent_world: AgentWorld) -> str:
+    (agent_world.device / NOTE_FILE).write_text(NOTE_TEXT)
+    await agent_world.world.sync(VaultKind.PERSONAL)
+    return (await agent_world.world.rows(VaultKind.PERSONAL))[NOTE_FILE]
+
+
+def _held_lines(stats: VaultSyncStats) -> list[str]:
+    return [w for w in stats.warnings if w.startswith("deletion held")]
+
+
+async def test_a_folder_the_agent_hides_is_retracted_beside_a_broken_file(
+    agent_world: AgentWorld,
+) -> None:
+    note_uid = await _settle_note(agent_world)
+    agent_world.hide("knowledge")
+    (agent_world.device / "activity_notes" / "new-goal.md").write_text(BROKEN_GOAL)
+
+    hidden = await agent_world.world.sync(VaultKind.PERSONAL)
+
+    assert not (agent_world.mirror / NOTE_FILE).exists()
+    assert hidden.entities_deleted == 1
+    assert not await agent_world.world.alive(note_uid)
+    assert _held_lines(hidden) == []
+
+
+async def test_a_folder_swept_by_a_sync_that_did_not_reconcile_is_retracted_by_the_next(
+    agent_world: AgentWorld,
+) -> None:
+    """The sweep ran (here: the refresh alone, as in a sync that failed after it),
+    so the next refresh sweeps nothing; the folder is still hidden, and that is
+    what decides."""
+    note_uid = await _settle_note(agent_world)
+    agent_world.hide("knowledge")
+    swept = await agent_world.puller.refresh(str(OWNER))
+    assert swept.is_ok and swept.value.deleted == 1
+    assert NOTE_FILE in await agent_world.world.rows(VaultKind.PERSONAL)
+    (agent_world.device / "activity_notes" / "new-goal.md").write_text(BROKEN_GOAL)
+
+    later = await agent_world.world.sync(VaultKind.PERSONAL)
+
+    assert later.entities_deleted == 1
+    assert not await agent_world.world.alive(note_uid)
+    assert _held_lines(later) == []
+
+
+async def test_a_note_deleted_on_the_device_is_held_beside_a_broken_file(
+    agent_world: AgentWorld,
+) -> None:
+    note_uid = await _settle_note(agent_world)
+    (agent_world.device / NOTE_FILE).unlink()
+    (agent_world.device / "activity_notes" / "new-goal.md").write_text(BROKEN_GOAL)
+
+    held = await agent_world.world.sync(VaultKind.PERSONAL)
+
+    assert held.entities_deleted == 0
+    assert await agent_world.world.alive(note_uid)
+    assert _held_lines(held) == [HOLD.format(gone=NOTE_FILE, new="activity_notes/new-goal.md")]

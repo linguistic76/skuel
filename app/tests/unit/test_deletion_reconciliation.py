@@ -1024,6 +1024,53 @@ class TestReconcileDeletionsUnstoredFileHold:
         assert result.value.unstored_file_paths == []
         assert result.value.hold_warning is None
 
+    @staticmethod
+    def _behind_a_wall(tmp_path, gone_folder: str):
+        """``periodic_notes`` open, ``knowledge`` hidden by the agent's wall."""
+        (tmp_path / "periodic_notes").mkdir()
+        alive = tmp_path / "periodic_notes" / "alive.md"
+        alive.write_text("---\ntype: ku\n---\n")
+        broken = tmp_path / "periodic_notes" / "renamed.md"
+        broken.write_text("---\ntype: ku\ntitle: [unclosed\n---\n")
+        gone = tmp_path / gone_folder / "gone.md"  # off disk: deleted, or swept
+        rows = [
+            {"file_path": str(alive), "entity_uid": "ku.alive"},
+            {"file_path": str(gone), "entity_uid": "ku.gone"},
+        ]
+        return broken, gone, rows
+
+    @pytest.mark.asyncio
+    async def test_a_gone_path_outside_the_wall_is_deleted_beside_an_unstored_one(
+        self, tmp_path
+    ) -> None:
+        """A folder the agent's wall does not open this sync was swept from the
+        mirror: consent withdrawn, not a rename, so it is retracted at once."""
+        broken, gone, rows = self._behind_a_wall(tmp_path, "knowledge")
+        tracker, backend = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(
+            tmp_path, new_files=[broken], wall_folders=frozenset({"periodic_notes"})
+        )
+
+        assert result.value.entities_deleted == 1
+        items = backend.delete_entities_with_metadata.await_args.args[0]
+        assert items == [{"file_path": str(gone), "entity_uid": "ku.gone"}]
+        assert result.value.held_entity_uids == []
+        assert result.value.hold_warning is None
+
+    @pytest.mark.asyncio
+    async def test_a_gone_path_inside_the_wall_is_held(self, tmp_path) -> None:
+        broken, _, rows = self._behind_a_wall(tmp_path, "periodic_notes")
+        tracker, backend = _tracker_with_tracked(rows)
+
+        result = await tracker.reconcile_deletions(
+            tmp_path, new_files=[broken], wall_folders=frozenset({"periodic_notes"})
+        )
+
+        assert result.value.entities_deleted == 0
+        backend.delete_entities_with_metadata.assert_not_called()
+        assert result.value.held_entity_uids == ["ku.gone"]
+
     @pytest.mark.asyncio
     async def test_an_empty_yaml_file_holds(self, tmp_path) -> None:
         """An empty .yaml is no non-entity note: the sync reports it unread."""

@@ -411,6 +411,7 @@ class VaultReconciler:
             # Pull warnings survive into the sync stats (G10): a torn read or
             # walled row is a real "your sync did not cover this" signal.
             unread_files: list[Path] = []
+            wall_folders: frozenset[str] | None = None
             if descriptor.mirror_pull is not None:
                 pull_result = await descriptor.mirror_pull.refresh(owner)
                 if pull_result.is_error:
@@ -423,6 +424,9 @@ class VaultReconciler:
                 # the deletions wait for it as for a new file it could not store.
                 stats.mirror_files_stale = pull_result.value.stale
                 unread_files = pull_result.value.unfetched
+                # A file under a folder the wall does not open this sync is
+                # walled, not renamed: no unstored file holds its deletion.
+                wall_folders = pull_result.value.effective_folders
 
             # Step 3: ingest (inbound — smart mode skips unchanged files). The
             # descriptor's own fail-closed allowlist scopes which folders are
@@ -443,6 +447,7 @@ class VaultReconciler:
                 user_uid=owner,
                 allowlist=descriptor.allowlist,
                 unread_files=unread_files,
+                wall_folders=wall_folders,
             )
             if ingest_result.is_error:
                 return Result.fail(ingest_result)
