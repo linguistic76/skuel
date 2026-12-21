@@ -221,9 +221,11 @@ class DeletionReconciliation:
     # next sync decides again once that file is fixed.
     kept_for_refused: list[str] = field(default_factory=list)
     # Gone rows kept because a new file could not be stored (``DeletionPlan.
-    # held_for_unstored``): the entities kept, the files that could not be stored
-    # (absolute paths), and the one line telling the person which file to fix.
+    # held_for_unstored``): the entities kept and their rows' files, the files that
+    # could not be stored (absolute paths), and the one line telling the person
+    # which file to fix.
     held_entity_uids: list[str] = field(default_factory=list)
+    held_file_paths: list[str] = field(default_factory=list)
     unstored_file_paths: list[str] = field(default_factory=list)
     hold_warning: str | None = None
     # The goals a deleted task or event, or a deleted CONTRIBUTES_TO_GOAL Edge YAML,

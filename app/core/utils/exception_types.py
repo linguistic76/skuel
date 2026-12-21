@@ -162,6 +162,21 @@ The caller named the path, so it is the caller's failure (a validation error), n
 YAML_EXCEPTIONS = (yaml.YAMLError,)
 """YAML parsing exceptions."""
 
+YAML_CONSTRUCTOR_EXCEPTIONS: tuple[type[Exception], ...] = (
+    ValueError,
+    KeyError,
+    IndexError,
+    AttributeError,
+    RecursionError,
+)
+"""What PyYAML's safe load raises, besides a ``YAMLError``, for a document it cannot build.
+
+A constructor's own exception for a scalar it cannot read: ``ValueError`` (an impossible
+date, ``!!int abc``), ``KeyError`` (``!!bool maybe``), ``IndexError`` (``!!int ''``),
+``AttributeError`` (``!!timestamp nope``); and ``RecursionError`` for nesting deeper than
+the interpreter's limit, which the composer and the constructor both recurse through.
+"""
+
 JSON_EXCEPTIONS = (json.JSONDecodeError,)
 """JSON parsing exceptions."""
 

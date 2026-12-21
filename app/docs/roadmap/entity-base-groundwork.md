@@ -472,8 +472,10 @@ a renamed personal Activity file through its fix is rule B, not built yet.
 | A content step renamed with a value the write refuses | kept by the refused-claimant hold (#1841) | the same, #1841's line alone |
 | An Edge YAML renamed and left broken (syntax, an unknown relationship, unreadable) | its edge deleted | the edge kept; the fix pairs it |
 | A map linking a renamed, broken step, its link moved or not | the `ORGANIZES` edge and the step deleted | both kept, the map left pending; when the map also drops `organizes:`, the edge is gone for one sync and drawn again at the fix, as #1841 accepted |
+| A new map whose link resolves to a row the hold keeps (`[[a]]`, with `a.md` deleted and held and `sub/a.md` stored) | links `sub/a.md` | links the held `a.md`'s entity during the hold and stays pending; the sync that deletes it links `sub/a.md` (held by the tests) |
 | A `je_pro` note whose consent is withdrawn (still at its path, now walled), beside a broken new file | retracted | the same, in that sync (held by the tests, not the probe) |
 | A file deleted beside an unrelated new file that could not be stored (both vaults, every refusal kind, a teacher who names no user, an Edge whose target is missing) | deleted | kept until the new file is stored or removed, then deleted |
+| The same beside a new file YAML cannot build (`!!bool maybe`, `!!timestamp nope`): a deleted goal or daily note beside a new `.md`, a deleted knowledge note beside a new `.yaml` | deleted; the new file is one failed file | kept; the new file is one failed file (held by the tests). A deleted knowledge note beside such a new `.md` still stops the sync in the move pass, as before the hold |
 | The same beside a valid new file, an untyped note or an empty `.md` | deleted | the same |
 | The task-line sweep: a daily note deleted beside a broken new file | stamped on sync 1, cancelled on sync 2 | not stamped through three broken syncs; once the file is removed, stamped, and cancelled on the sync after |
 | A renamed personal Activity file (the six types; body, frontmatter or title edit), the two false pairs, a renamed template | deleted, a new uid | the same (rule B) |

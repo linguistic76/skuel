@@ -18,6 +18,7 @@ from core.services.ingestion.detector import (
     declares_entity_type,
     detect_entity_type,
     is_non_entity_note,
+    read_document,
 )
 
 UNDECLARED = [
@@ -132,3 +133,28 @@ class TestIsNonEntityNote:
 
     def test_false_for_a_missing_file(self, tmp_path: Path) -> None:
         assert is_non_entity_note(tmp_path / "gone.md") is False
+
+    @pytest.mark.parametrize("suffix", [".md", ".yaml"])
+    @pytest.mark.parametrize(
+        "value",
+        [
+            pytest.param("!!bool maybe", id="KeyError"),
+            pytest.param("!!timestamp nope", id="AttributeError"),
+            pytest.param("!!int ''", id="IndexError"),
+            pytest.param("2026-02-30", id="ValueError"),
+            pytest.param("[" * 3000 + "]" * 3000, id="RecursionError"),
+        ],
+    )
+    def test_a_document_yaml_cannot_build_is_no_document_and_no_non_entity_note(
+        self, tmp_path: Path, value: str, suffix: str
+    ) -> None:
+        """PyYAML's safe load raises its constructor's own exception, not a YAMLError,
+        for a value it cannot build, and RecursionError for nesting deeper than the
+        interpreter allows: a file no reader can build, so the sync counts it as a
+        file it could not store, never as a loose note."""
+        path = tmp_path / f"draft{suffix}"
+        document = f"type: goal\ntitle: draft\nflag: {value}\n"
+        path.write_text(f"---\n{document}---\nbody\n" if suffix == ".md" else document)
+
+        assert read_document(path) is None
+        assert is_non_entity_note(path) is False

@@ -18,7 +18,12 @@ Measured here, rule A alone (ADR-070 amendment 2026-12-21):
   and a map linking the step keeps its ``ORGANIZES`` edge, until the fix pairs the file;
 - a gone daily note beside a broken new file keeps its entry and its task's edge; the outbound
   pass reports the gone note unreadable while it is held;
-- the preview gives the sync's own line and lists nothing to delete;
+- the preview gives the sync's own line and lists nothing to delete, and lists a new file
+  YAML cannot build as not ingested;
+- a new file YAML cannot build (``!!bool maybe``, ``!!timestamp nope``) holds a deletion
+  like any file the sync could not store;
+- a new map whose link resolves to a row the hold keeps links that row's entity and stays
+  pending; the sync after the hold links the file that survives;
 - on ``local_agent``, a folder the agent's wall does not open this sync is no rename: its
   rows are retracted beside a broken new file, in the sync that sweeps it and in a later
   sync that finds it already swept, while a note deleted on the device is held.
@@ -47,6 +52,7 @@ from core.models.auth.device import generate_device_uid
 from core.models.user.user import User, UserPreferences
 from core.services.dsl.activity_extractor import ActivityExtractorService
 from core.services.ingestion.config import build_sync_allowlist
+from core.services.ingestion.ingestion_tracker import PENDING_MTIME
 from core.services.sharing.unified_sharing_service import UnifiedSharingService
 from core.services.user_entry.user_entry_processing_service import UserEntryProcessingService
 from core.services.user_entry.user_entry_service import UserEntryService
@@ -715,3 +721,153 @@ async def test_a_note_deleted_on_the_device_is_held_beside_a_broken_file(
     assert held.entities_deleted == 0
     assert await agent_world.world.alive(note_uid)
     assert _held_lines(held) == [HOLD.format(gone=NOTE_FILE, new="activity_notes/new-goal.md")]
+
+
+# ---------------------------------------------------------------------------
+# A new file YAML cannot build; a map linking a held row
+# ---------------------------------------------------------------------------
+
+
+def _unbuildable(path: str, value: str) -> str:
+    document = f"type: goal\ntitle: Swim\nflag: {value}\n"
+    return document if path.endswith(".yaml") else f"---\n{document}---\n\nBody.\n"
+
+
+UNBUILDABLE = [
+    pytest.param("!!bool maybe", id="bool"),
+    pytest.param("!!timestamp nope", id="timestamp"),
+]
+
+
+@pytest.mark.parametrize("value", UNBUILDABLE)
+@pytest.mark.parametrize(
+    ("gone_file", "gone_text", "new_file"),
+    [
+        pytest.param(NOTE_FILE, NOTE_TEXT, "activity_notes/swim.yaml", id="note-beside-a-yaml"),
+        pytest.param(GOAL_FILE, GOAL_TEXT, "activity_notes/swim.md", id="goal-beside-a-md"),
+        pytest.param(DAILY_FILE, DAILY_TEXT, "activity_notes/swim.md", id="daily-beside-a-md"),
+    ],
+)
+async def test_a_new_file_yaml_cannot_build_holds_the_deletion(
+    world: World, gone_file: str, gone_text: str, new_file: str, value: str
+) -> None:
+    """PyYAML raises its constructor's own KeyError or AttributeError for these values:
+    the file is one the sync could not store, so it holds the deletion, and the sync
+    finishes with it as one failed file."""
+    gone = world.personal / gone_file
+    gone.write_text(gone_text)
+    await world.sync(VaultKind.PERSONAL)
+    gone_uid = (await world.rows(VaultKind.PERSONAL))[gone_file]
+    gone.unlink()
+    (world.personal / new_file).write_text(_unbuildable(new_file, value))
+
+    held = await world.sync(VaultKind.PERSONAL)
+
+    assert (held.entities_deleted, held.files_failed) == (0, 1)
+    assert await world.alive(gone_uid)
+    assert HOLD.format(gone=gone_file, new=new_file) in held.warnings
+
+
+@pytest.mark.parametrize("value", UNBUILDABLE)
+async def test_a_new_file_yaml_cannot_build_beside_no_deletion_is_one_failed_file(
+    world: World, value: str
+) -> None:
+    (world.personal / NOTE_FILE).write_text(NOTE_TEXT)
+    await world.sync(VaultKind.PERSONAL)
+    (world.personal / "activity_notes" / "swim.md").write_text(
+        _unbuildable("activity_notes/swim.md", value)
+    )
+
+    synced = await world.sync(VaultKind.PERSONAL)
+
+    assert (synced.entities_deleted, synced.files_failed) == (0, 1)
+    assert not [w for w in synced.warnings if w.startswith("deletion held")]
+
+
+async def test_the_preview_lists_a_new_file_yaml_cannot_build_as_not_ingested(
+    world: World,
+) -> None:
+    """The sync's parse stage refuses an impossible date at ``format_detection``: the
+    preview lists the file as not ingested, with the sync's hold line. (A gone goal: a
+    gone knowledge note would have the move pass read the new file first.)"""
+    (world.personal / GOAL_FILE).write_text(GOAL_TEXT)
+    await world.sync(VaultKind.PERSONAL)
+    (world.personal / GOAL_FILE).unlink()
+    new_file = "activity_notes/swim.md"
+    (world.personal / new_file).write_text(_unbuildable(new_file, "2026-02-30"))
+
+    result = await world.reconcilers[VaultKind.PERSONAL].preview(VaultKind.PERSONAL, OWNER)
+
+    assert result.is_ok, result
+    preview = result.value
+    assert (preview.would_ingest_count, preview.would_ingest_examples) == (0, ())
+    assert [line.split(" — ")[0] for line in preview.would_ignore_examples] == [new_file]
+    assert preview.hold_warning == HOLD.format(gone=GOAL_FILE, new=new_file)
+    assert preview.would_delete_entity_examples == ()
+
+
+def _knowledge_note(title: str, body: str) -> str:
+    return f"---\ntype: user_entry\npipeline: knowledge\ntitle: {title}\n---\n\n{body}\n"
+
+
+MAP_FILE = "knowledge/map.md"
+
+
+def _map(link: str) -> str:
+    return f"---\ntype: user_entry\npipeline: knowledge\ntitle: Map\nmoc: true\n---\n\n[[{link}]]\n"
+
+
+async def _map_state(world: World) -> tuple[list[str], bool]:
+    """What the map links (target titles), and whether its tracker row is pending."""
+    targets = await world.read(
+        "MATCH (:Entity {title: 'Map'})-[:ORGANIZES]->(t) RETURN t.title AS title ORDER BY title"
+    )
+    row = await world.read(
+        "MATCH (m:IngestionMetadata) WHERE m.file_path ENDS WITH $suffix "
+        "RETURN m.file_mtime AS mtime",
+        suffix=f"/{MAP_FILE}",
+    )
+    return [t["title"] for t in targets], row[0]["mtime"] == PENDING_MTIME
+
+
+async def _two_notes_then_a_hold(world: World, link: str) -> Path:
+    """``knowledge/a.md``, ``knowledge/sub/a.md`` and ``knowledge/b.md`` stored; then
+    ``a.md`` deleted beside a broken new file, and a new map linking ``[[link]]``.
+    Returns the broken file."""
+    knowledge = world.personal / "knowledge"
+    (knowledge / "sub").mkdir()
+    (knowledge / "a.md").write_text(_knowledge_note("Top A", "Lungs fill slowly; count four."))
+    (knowledge / "sub" / "a.md").write_text(_knowledge_note("Sub A", "Kick from the hip."))
+    (knowledge / "b.md").write_text(_knowledge_note("B", "Glide after every stroke."))
+    await world.sync(VaultKind.PERSONAL)
+    (knowledge / "a.md").unlink()
+    broken = world.personal / "activity_notes" / "new-goal.md"
+    broken.write_text(BROKEN_GOAL)
+    (world.personal / MAP_FILE).write_text(_map(link))
+    return broken
+
+
+async def test_a_map_linking_a_held_row_is_retried_once_the_hold_clears(world: World) -> None:
+    """``[[a]]`` resolves to the shortest tracked path, the held ``a.md``: during the hold the
+    map links its entity and stays pending, so the sync that deletes it links ``sub/a.md``."""
+    broken = await _two_notes_then_a_hold(world, "a")
+
+    held = await world.sync(VaultKind.PERSONAL)
+    during = await _map_state(world)
+    broken.unlink()
+    cleared = await world.sync(VaultKind.PERSONAL)
+
+    assert held.entities_deleted == 0
+    assert during == (["Top A"], True)
+    assert cleared.entities_deleted == 1
+    assert await _map_state(world) == (["Sub A"], False)
+
+
+async def test_a_map_linking_no_held_row_is_complete_during_a_hold(world: World) -> None:
+    broken = await _two_notes_then_a_hold(world, "b")
+
+    held = await world.sync(VaultKind.PERSONAL)
+
+    assert held.entities_deleted == 0
+    assert broken.exists()
+    assert await _map_state(world) == (["B"], False)

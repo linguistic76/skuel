@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.utils.exception_types import YAML_CONSTRUCTOR_EXCEPTIONS
 
 from .parser import parse_markdown, parse_yaml
 
@@ -248,7 +249,8 @@ def read_document(file_path: Path) -> dict[str, Any] | None:
 
     ``None`` for anything the gate would not read as a mapping: an unsupported
     extension, an unreadable, empty or oversized file, a document that does not
-    parse (a value YAML cannot construct, such as an impossible date, included),
+    parse (a value YAML cannot construct, such as an impossible date or
+    ``!!bool maybe``, included),
     or one that is not a mapping. The readers that classify a file without
     ingesting it — the non-entity predicate above, the vault-kind refusal the sync
     preview reports — share it, so they read every file alike.
@@ -269,9 +271,9 @@ def read_document(file_path: Path) -> dict[str, Any] | None:
             if parsed_yaml.is_error:
                 return None
             data = parsed_yaml.value
-    except ValueError:
-        # PyYAML raises a constructor's own ValueError, not a YAMLError, for a
-        # scalar it cannot build (``date: 2026-02-30``).
+    except YAML_CONSTRUCTOR_EXCEPTIONS:
+        # PyYAML raises a constructor's own exception, not a YAMLError, for a
+        # value it cannot build (``date: 2026-02-30``, ``!!bool maybe``).
         return None
     return data if isinstance(data, dict) else None
 

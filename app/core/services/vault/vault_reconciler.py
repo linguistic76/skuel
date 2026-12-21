@@ -1335,9 +1335,13 @@ _CONTENT_FAULT_STAGES: frozenset[str] = frozenset(
     {"parsing", "type_detection", "validation", "preparation"}
 )
 
-#: The parse-stage refusals a preview lists as not ingested: the content faults,
-#: and a file the stage could not read.
-_PREVIEW_UNINGESTED_STAGES: frozenset[str] = _CONTENT_FAULT_STAGES | {"file_io"}
+#: The parse-stage refusals a preview lists as not ingested: the content faults, a
+#: file the stage could not read, and a document its parser could not build (an
+#: impossible date, refused at ``format_detection``).
+_PREVIEW_UNINGESTED_STAGES: frozenset[str] = _CONTENT_FAULT_STAGES | {
+    "file_io",
+    "format_detection",
+}
 
 
 def _merge_ingest_stats(

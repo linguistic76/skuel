@@ -1448,11 +1448,13 @@ class IngestionTracker:
         self, plan: DeletionPlan, directory: Path
     ) -> Result[DeletionReconciliation]:
         """Execute a :class:`DeletionPlan`: metadata cleanup, then graph deletes."""
-        held_entity_uids = [
-            planned.entity_uid
+        held_entities = [
+            planned
             for planned in plan.held_for_unstored
             if isinstance(planned, PlannedEntityDeletion)
         ]
+        held_entity_uids = [planned.entity_uid for planned in held_entities]
+        held_file_paths = [planned.file_path for planned in held_entities]
         stale_removed = 0
         if plan.stale_file_paths:
             stale_result = await self.delete_ingestion_metadata(
@@ -1482,6 +1484,7 @@ class IngestionTracker:
                     ownership_mismatches=list(plan.ownership_mismatches),
                     kept_for_refused=list(plan.kept_for_refused),
                     held_entity_uids=held_entity_uids,
+                    held_file_paths=held_file_paths,
                     unstored_file_paths=list(plan.unstored_file_paths),
                     hold_warning=plan.hold_warning,
                 )
@@ -1545,6 +1548,7 @@ class IngestionTracker:
                 ownership_mismatches=list(plan.ownership_mismatches),
                 kept_for_refused=list(plan.kept_for_refused),
                 held_entity_uids=held_entity_uids,
+                held_file_paths=held_file_paths,
                 unstored_file_paths=list(plan.unstored_file_paths),
                 hold_warning=plan.hold_warning,
                 goals_losing_contributions=sorted(set(goals_losing_contributions)),

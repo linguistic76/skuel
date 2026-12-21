@@ -1881,6 +1881,7 @@ async def ingest_directory(
     # The unstored-file hold: a new file this sync could not store holds no
     # tracker row now, and may be a gone file renamed (``plan_deletions``).
     held_entity_uids: list[str] = []
+    held_paths: list[str] = []
     unstored_paths: list[str] = []
     if tracker is not None and ingestion_mode != "full":
         reconcile_result = await tracker.reconcile_deletions(
@@ -1903,6 +1904,7 @@ async def ingest_directory(
             validation_warnings.extend(reconcile_result.value.ownership_mismatches)
             validation_warnings.extend(reconcile_result.value.kept_for_refused)
             held_entity_uids = reconcile_result.value.held_entity_uids
+            held_paths = reconcile_result.value.held_file_paths
             unstored_paths = reconcile_result.value.unstored_file_paths
             if reconcile_result.value.hold_warning:
                 validation_warnings.append(reconcile_result.value.hold_warning)
@@ -1930,11 +1932,14 @@ async def ingest_directory(
     # refresh spares the edge to that file's entity, and the MOC stays pending, so
     # the sync after the file is fixed resolves the link. A link to a new file
     # this sync could not store is the same, with the entities whose deletion it
-    # held spared: it may be one of them renamed.
+    # held spared: it may be one of them renamed. A link to a row the hold keeps
+    # resolves as ever (the shortest tracked path), and the MOC stays pending, so
+    # the sync that deletes the held entity resolves the link again.
     refused_by_path = {
         Path(path).as_posix(): uid for uid, paths in held_by_refusal.items() for path in paths
     }
     unstored_posix = [Path(path).as_posix() for path in unstored_paths]
+    held_posix = [Path(path).as_posix() for path in held_paths]
     if moc_items and moc_pass_fn is not None:
         for moc_uid, moc_links, moc_path, moc_protected in moc_items:
             linked_refused = sorted(
@@ -1947,8 +1952,9 @@ async def ingest_directory(
             linked_unstored = any(
                 path.endswith(suffix) for path in unstored_posix for suffix in moc_links
             )
+            linked_held = any(path.endswith(suffix) for path in held_posix for suffix in moc_links)
             spared = held_entity_uids if linked_unstored else []
-            moc_pending = bool(linked_refused) or linked_unstored
+            moc_pending = bool(linked_refused) or linked_unstored or linked_held
             try:
                 validation_warnings.extend(
                     await moc_pass_fn(
