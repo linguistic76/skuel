@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-21
 ---
 
 # SKUEL UI Component Catalog
@@ -1133,7 +1133,7 @@ Shared config-driven filter bar for all 6 Activity Domain list views (2026-04-04
 
 All 6 domain filter configs are centralised in `FILTER_CONFIGS: dict[EntityType, FilterBarConfig]` in `filter_bar.py`. The Activity UI factory renders `FILTER_CONFIGS[config.entity_type]` through `ActivityFilterBar()`.
 
-**Live category options (2026-06-10):** `with_user_categories(config, categories)` rebuilds the Category dropdown from the user's distinct category values (`service.search.list_user_categories`). Goals/Habits/Principles wire it via `ActivityUIConfig.list_categories` — the content route replaces the static enum options with "All" + live values, drops the dropdown at 0-1 categories, and falls back to the static config if the fetch fails.
+**Live category options (2026-06-10):** `with_user_categories(config, categories)` rebuilds the Category dropdown from the user's distinct category values (`service.search.list_user_categories`). Goals/Habits/Principles wire it via `ActivityUIConfig.list_categories` — the content route replaces the static enum options with "All" + live values, drops the dropdown when it cannot narrow the list (no category, or one that every entity holds), and falls back to the static config if the fetch fails.
 
 **Note:** Uses SKUEL's `Select` from `ui.components`. Both `Select` and `LabelSelect` render native `<select>` elements with Tailwind styling (`_FIELD_LOOK` + `_FIELD_SIZE`, or `_FIELD_SIZE_COMPACT` with `compact=True`). (Historically MonsterUI's `MLabelSelect` wrapped the control in a `<uk-select>` web component that hid the native element from HTMX `FormData`, silently dropping values on submission — fixed in #345/#349; forms fully migrated to pure Tailwind in #443, MonsterUI removed per ADR-071.)
 
