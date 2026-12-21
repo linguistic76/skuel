@@ -1,7 +1,7 @@
 ---
 title: "The Entity Base Without the Ku's Shape — Ledger"
 updated: 2026-12-21
-status: "active — planned 2026-12-21 on Mike's word to plan and build it; eleven rows; rows 1 (the wording, the definition, two caller-less methods, #1883), 2 (the base names no type, #1884) and 3 (four methods true of one type, #1885) done; rows 4 and 6 to 10 wait on an answer from Mike"
+status: "active — planned 2026-12-21 on Mike's word to plan and build it; eleven rows; rows 1 (the wording, the definition, two caller-less methods, #1883), 2 (the base names no type, #1884) 3 (four methods true of one type, #1885) and 5 (the vector leaves the model, #1886) done; rows 4 and 6 to 10 wait on an answer from Mike"
 registered: 2026-12-21
 ---
 
@@ -101,7 +101,7 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | 2 | The base names no type | `Entity.entity_type` loses its `EntityType.KU` default. A leaf still takes its type from its class header; a base class built with no type is refused, and so is a node with no stored `entity_type` read as `Entity`, where today it reads as a Ku. A census first: which reads go through a backend whose class is `Entity`. | nothing | **done** (#1884; [§ Row 2](#row-2-the-base-names-no-type)) |
 | 3 | The base's methods that speak for one type | A table first: each method on `Entity`, who calls it, which types it is true of. Then the methods that are true of one type only leave the base. | nothing | **done** (#1885; [§ Row 3](#row-3-the-bases-methods-that-speak-for-one-type)) |
 | 4 | `NonKuDomain` is renamed | One mechanical rename across code, tests, docs and skills. | question 3 | open |
-| 5 | The vector leaves the model | `embedding`, `embedding_model` and `embedding_updated_at` stop being fields. Similarity reads the vector by name where it is computed. Neo4j's vector-index documentation is read first. | nothing (ruled 2026-12-15) | open |
+| 5 | The vector leaves the model | `embedding`, `embedding_model` and `embedding_updated_at` stop being fields. Similarity reads the vector by name where it is computed. Neo4j's vector-index documentation is read first. | nothing (ruled 2026-12-15) | **done** (#1886; [§ Row 5](#row-5-the-vector-leaves-the-model)) |
 | 6 | `domain` with no default category | Built as question 1 is answered. | questions 1, 2 | open |
 | 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it. | question 2 | open |
 | 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | question 2 | open |
@@ -138,9 +138,9 @@ puts any change in what a page or a file's sync answers to Mike before building 
   counted too.
 - `NonKuDomain`: 233 mentions in production code, 53 in tests, 49 in docs, 9 in skills and
   `CLAUDE.md`; 61 files.
-- `entity.embedding` is read in two places in `core/` (`base_ai_service.py`,
-  `curriculum_similarity.py`); `embedding_model` and `embedding_updated_at` are read by no model
-  reader, only by the embedding writer's own Cypher.
+- `entity.embedding` was read in two places in `core/` (`base_ai_service.py`,
+  `curriculum_similarity.py`); `embedding_model` and `embedding_updated_at` were read by no model
+  reader, only by the embedding writer's own Cypher. All three left the model in row 5.
 - `parent_entity_uid` has one writer (`TeacherReviewService`, on a `RevisedExercise`) and one
   reader (`entity_to_response`, with `is_derived`). `created_by` is read by the activity report
   page and by `entity_to_response`.
@@ -294,6 +294,71 @@ Task define neither method, that `Curriculum` defines both and `Principle` its o
 `needs_review`, and that the base holds neither `is_processing` nor `is_shareable`; both new
 tests fail on `main`'s `entity.py`. Gates: `./dev quality` passed; the unit tier 18,670 passed
 and 2 xfailed; the integration tier ran in CI.
+
+## Row 5: the vector leaves the model
+
+**What Neo4j's documentation says** (Cypher manual, read 2026-12-21). An embedding is a
+property of the node. `vector.similarity.cosine(a, b)` takes two vectors or lists and answers a
+`FLOAT` that "ranges from `0` and `1`". Its k-nearest-neighbours example is the exhaustive
+search: "While this is typically significantly slower than using an index, it is exact rather
+than approximate and does not require an existing index. This can be useful for one-off queries
+on small datasets." So the vector is compared where it is stored, and a model never needs it.
+
+**The census, on `60f3f91f7`.**
+
+- Two Python readers of a model's vector: `BaseAIService._rank_similar_entities` (the tail of
+  the six Activity `find_similar_*` methods, door `POST /api/{domain}/ai/similar`) and
+  `rank_similar_curriculum` (PathStep, LearningPath). No reader of `embedding_model` or
+  `embedding_updated_at` on a model.
+- The Activity methods read the owner's whole set of models through `find_all_by`, each model
+  carrying 1,024 floats, and ranked them in Python.
+- Machinery that existed only because the fields were on the model: the JSON boundary's strip
+  of the three from every answer (`_without_embedding_fields`, added 2026-11-07), and
+  `without_embedding_props` in the UserEntry upsert.
+- Only six labels have a vector index (`EmbeddingGeometry.INDEX_LABELS`); Habit, Event, Choice
+  and Principle have none of their own. One user's nodes of one label are a small set.
+
+**What changed.**
+
+- `Entity` declares 16 fields. The five properties the embedding writer stores are node state
+  (`EMBEDDING_OWNED_PROPERTIES` in `core/models/node_state.py`, registered on `Entity`).
+- `rank_owned_by_similarity(user_uid, source_uid, limit, *, vector=None)` on the generic backend
+  (`_UserEntityMixin`), declared on `OwnedSimilarityOperations`, which
+  `EntitySearchOperations` extends. One statement: the source and each candidate are matched
+  through `(:User)-[:OWNS]->`, scored with `vector.similarity.cosine`, answered as uids and
+  scores. It answers `None` when the source stores no vector and there is something to rank;
+  the service then embeds the source's text once and asks again.
+- The six Activity methods lost their pool read. The curriculum methods read the source's
+  stored vector from the graph (`Neo4jVectorSearchService.stored_vector`, which
+  `find_similar_to_node` now shares) and query the label's index as before.
+- The JSON boundary's strip and the upsert's strip are deleted. `prepare_batch_items` keeps
+  its strip: a vault file's frontmatter can name one of the five.
+
+**What a probe of the server found** (2026.11.0, the integration container).
+`vector.similarity.cosine` refuses a zero vector and two vectors of different lengths, and the
+refusal fails the whole statement. One such node would have failed every ranking for its
+owner, where the Python ranking scored it 0.0. The statement leaves both out, and treats a
+source that stores a zero vector as storing none. A test seeds both.
+
+**Tests.** `tests/integration/test_owned_similarity_ranking.py` seeds two users' tasks with
+known vectors and holds the graph's ranking to the one Python computes from the same vectors
+(`normalized_cosine_similarity`), order and scores to 1e-6; another user's nearer node, a goal,
+a node with no vector, a short vector and a zero vector are left out; `find_similar_tasks`
+answers that ranking and embeds only a source with no stored vector.
+`tests/unit/models/test_entity_holds_no_vector.py` holds that no class declares one of the five
+and every class registers all five. Sixteen unit tests and seven integration files that built
+or read a model with a vector were rewritten; one test file (the boundary's strip) is deleted.
+Gates: `./dev quality` passed; the unit tier 18,702 passed, 2 xfailed; the whole integration
+tier ran on the laptop and in CI.
+
+**Decided on Mike's behalf, his to reverse.** A node whose vector cannot be scored is left out
+of a ranking, where it scored 0.0 and came last. ADR-092 D8.2 ("the result carries
+`embedding`") is marked ended, which his ruling of 2026-12-15 implies.
+
+**Not in this row.** A node read (`RETURN n`) still fetches the vector from the server; the
+mapper drops it. Keeping it off the wire needs a projection in every read statement. Filed.
+The vector index reads still call `db.index.vector.queryNodes`; the manual now prefers the
+`SEARCH` clause. Filed.
 
 ## Left out, on purpose
 
