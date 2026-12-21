@@ -461,6 +461,8 @@ category is one of the subject areas; the default `knowledge` comes off the live
 | Saving an edit of a Goal or Choice that stores a system domain other than `knowledge` | saved | refused until a category or "No category" is chosen |
 | Learning alignment of an Activity against a learning path | an uncategorised activity and a path with no authored subject matched on `knowledge` (+0.4) | no match: neither has a category |
 | Knowledge metrics' bucket for a step with no subject | `knowledge` | `uncategorized` |
+| A PathStep with no `domain`, read by the step page's own reader (`get_step_with_knowledge`, `list_steps_raw`) | `personal`, injected by the reader | none, as the generic read answers |
+| Principle metrics' bucket for a principle with no category | `knowledge` | `uncategorized` |
 
 **Decided on Mike's behalf, his to reverse.** The Choice's default `personal` goes with the
 rule (no category chosen is none), at its request and at its DSL line; the eight live choices that store `personal` are left,

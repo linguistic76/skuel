@@ -614,7 +614,7 @@ class AnalyticsMetricsService:
 
         # Category distribution
         by_category: dict[str, int] = dict(
-            Counter(str(getattr(principle, "category", "Unknown")) for principle in principles)
+            Counter(principle.category or NO_CATEGORY_LABEL for principle in principles)
         )
 
         # Overall alignment (would need goals/habits to calculate properly)

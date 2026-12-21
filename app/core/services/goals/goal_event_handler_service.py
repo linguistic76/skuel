@@ -479,7 +479,7 @@ class GoalEventHandlerService:
 
         return recommendations[:5]
 
-    def _recommend_domain_progression(self, domain: str, goal_type: str) -> dict[str, Any]:
+    def _recommend_domain_progression(self, domain: str, goal_type: str) -> dict[str, str | float]:
         """Recommend a progressive goal in the same domain."""
         # FUTURE-IMPL-001: See docs/reference/PLACEHOLDER_INDEX.md § E2
         domain_progressions = {

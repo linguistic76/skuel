@@ -173,3 +173,20 @@ async def test_a_created_task_stores_no_domain(clean_neo4j, neo4j_driver) -> Non
     assert read.is_ok, read.expect_error()
     assert read.value is not None
     assert read.value.domain is None
+
+
+async def test_a_step_with_no_domain_reads_none_through_its_own_readers(
+    seeded, neo4j_driver
+) -> None:
+    migration = _load()
+    await migration.remove(neo4j_driver)
+    steps = build_production_backends(neo4j_driver)["ps_backend"]
+
+    one = await steps.get_step_with_knowledge("ps.keys.breath")
+    listed = await steps.list_steps_raw(None, 10, 0, "s.created_at", "ASC")
+
+    assert one.is_ok, one.expect_error()
+    assert one.value is not None
+    assert one.value.domain is None
+    assert listed.is_ok, listed.expect_error()
+    assert [step.domain for step in listed.value if step.uid == "ps.keys.breath"] == [None]
