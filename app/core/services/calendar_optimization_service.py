@@ -326,7 +326,7 @@ class CalendarOptimizationService(_SchedulingStrategiesMixin):
         prerequisite_load = 0.0
 
         # Domain complexity
-        domain_complexity = self._calculate_domain_complexity(getattr(task, "domain", Domain.TASKS))
+        domain_complexity = self._calculate_domain_complexity(task.domain)
 
         total_load = min(1.0, intrinsic_load + extraneous_load + germane_load + prerequisite_load)
 
@@ -339,8 +339,8 @@ class CalendarOptimizationService(_SchedulingStrategiesMixin):
             prerequisite_load=prerequisite_load,
         )
 
-    def _calculate_domain_complexity(self, domain: Domain) -> float:
-        """Calculate complexity factor for different domains."""
+    def _calculate_domain_complexity(self, domain: Domain | None) -> float:
+        """Complexity factor of a task's category; the middle value when it has none."""
         complexity_map = {
             Domain.TECH: 0.8,
             Domain.CREATIVE: 0.6,
@@ -348,7 +348,7 @@ class CalendarOptimizationService(_SchedulingStrategiesMixin):
             Domain.HEALTH: 0.4,
             Domain.PERSONAL: 0.3,
         }
-        return complexity_map.get(domain, 0.5)
+        return complexity_map.get(domain, 0.5) if domain is not None else 0.5
 
     def _plan_learning_sessions(
         self,
@@ -368,7 +368,8 @@ class CalendarOptimizationService(_SchedulingStrategiesMixin):
             # Group knowledge units by domain
             domain_groups: dict[Domain, list[Any]] = {}
             for ku in knowledge_units[:6]:  # Limit for demo
-                domain = getattr(ku, "domain", Domain.KNOWLEDGE)
+                # A unit with no authored subject is planned as a general knowledge session.
+                domain = ku.domain or Domain.KNOWLEDGE
                 if domain not in domain_groups:
                     domain_groups[domain] = []
                 domain_groups[domain].append(ku)

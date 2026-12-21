@@ -179,7 +179,7 @@ class LpPosition:
             steps = _get_path_steps(path)
 
             # Domain alignment
-            if str(path.domain.value) == goal_domain:
+            if path.domain is not None and str(path.domain.value) == goal_domain:
                 path_support += 0.4
                 supporting_paths.append(path.uid)
 
@@ -315,7 +315,9 @@ class LpPosition:
         """
         return {
             "active_learning_paths": len(self.active_paths),
-            "current_domains": list(set(str(path.domain.value) for path in self.active_paths)),
+            "current_domains": list(
+                {str(path.domain.value) for path in self.active_paths if path.domain is not None}
+            ),
             "total_progress": len(self.completed_step_uids),
             "next_steps_available": len(self.next_recommended),
             "primary_focus": self.active_paths[0].title if self.active_paths else None,

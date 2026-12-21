@@ -21,6 +21,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
+from fasthtml.common import Option
+
+from core.models.enums.entity_enums import Domain
+from ui.forms import Select
 from ui.patterns.entity_picker import EntityPicker
 from ui.patterns.form_generator import FormGenerator
 
@@ -70,6 +74,28 @@ class FormFill:
 
 
 NO_FILL = FormFill()
+
+
+def category_select(stored: Domain | None, fill: FormFill = NO_FILL) -> FT:
+    """The ``domain`` control of a form: no category, or one subject area.
+
+    A select generated from the ``Domain`` enum would offer every member; a
+    category is a subject area only (``Category``), and no choice is a choice.
+    ``stored`` is the entity's category on an edit form; what a refused submit
+    posted shows in its place.
+    """
+    posted = fill.values
+    chosen = posted.get("domain") if posted is not None and "domain" in posted else stored
+    # boundary: fasthtml-elements — the select's HTML attributes, one of them Alpine's
+    attrs: dict[str, Any] = {"name": "domain", "@input": "clearError('domain')"}
+    return Select(
+        Option("No category", value="", selected=not chosen),
+        *(
+            Option(area.value, value=area.value, selected=area.value == chosen)
+            for area in Domain.subject_areas()
+        ),
+        **attrs,
+    )
 
 
 def render_activity_form(

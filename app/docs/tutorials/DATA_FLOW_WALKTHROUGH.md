@@ -66,14 +66,13 @@ Smaller helpers run between these stops. The table names the ones that decide so
 
 ## What the graph holds
 
-One node, labelled `:Entity:Task`, with 20 properties. Angle brackets stand for what a run fills in.
+One node, labelled `:Entity:Task`, with 19 properties. Angle brackets stand for what a run fills in.
 
 ```json
 {
   "uid": "<generated>",
   "title": "Review Python decorators",
   "entity_type": "task",
-  "domain": "knowledge",
   "summary": "",
   "description": "Study decorators before the advanced class",
   "word_count": 0,
@@ -93,7 +92,7 @@ One node, labelled `:Entity:Task`, with 20 properties. Angle brackets stand for 
 }
 ```
 
-A field with no value is not stored, and no property holds knowledge: the Kus a task applies
+A field with no value is not stored (a task nobody categorised has no `domain`), and no property holds knowledge: the Kus a task applies
 are its edges. In the FULL tier a background worker adds the embedding properties after the
 response (`EMBEDDING_OWNED_PROPERTIES`) and announces the vector; `TaskGroundingService` then
 links the published Kus it matches as `APPLIES_KNOWLEDGE {inferred: true, confidence,

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from functools import cache
-from typing import Literal
+from typing import Final, Literal
 
 # =============================================================================
 # 1. CORE IDENTITY
@@ -1269,12 +1269,17 @@ class Domain(StrEnum):
     def is_subject_area(self) -> bool:
         """True for a knowledge-categorization domain (tech, health, spiritual, ...).
 
-        A subject area is what a piece of curriculum is ABOUT, authored as
-        ``domain:`` on a Ku or PathStep. The system domains (knowledge, tasks,
-        goals, ...) name a kind of entity instead, and ``knowledge`` is the
-        ``Entity`` model's default when no subject was authored.
+        A subject area is what an entity is ABOUT: authored as ``domain:`` on a
+        Ku or PathStep, chosen as the category of a Goal or a Choice. The system
+        domains (knowledge, tasks, goals, ...) name a kind of entity instead. An
+        entity nobody categorised holds no domain.
         """
         return self in _SUBJECT_AREA_DOMAINS
+
+    @classmethod
+    def subject_areas(cls) -> tuple[Domain, ...]:
+        """The subject areas, in declaration order: what a category may be."""
+        return tuple(member for member in cls if member.is_subject_area())
 
     @classmethod
     def from_string(cls, value: str) -> Domain | None:
@@ -1290,6 +1295,9 @@ class Domain(StrEnum):
         except ValueError:
             return None
 
+
+# The key a grouping by category files an entity under when it holds none.
+NO_CATEGORY_LABEL: Final = "uncategorized"
 
 # The knowledge-categorization half of ``Domain`` — read by ``Domain.is_subject_area``.
 _SUBJECT_AREA_DOMAINS: frozenset[Domain] = frozenset(

@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Any
 
 from core.constants import QueryLimit
 from core.models.enums import EntityStatus, PrincipleStrength, SubstanceBand
+from core.models.enums.entity_enums import NO_CATEGORY_LABEL
 from core.models.type_hints import UserUID
 from core.ports.query_types import (
     CurriculumFocus,
@@ -524,8 +525,8 @@ class AnalyticsMetricsService:
 
         for choice in choices:
             # Group by domain
-            domain = getattr(choice, "domain", "Unknown")
-            choices_by_domain[str(domain)] = choices_by_domain.get(str(domain), 0) + 1
+            domain = choice.domain.value if choice.domain else NO_CATEGORY_LABEL
+            choices_by_domain[domain] = choices_by_domain.get(domain, 0) + 1
 
             # Track quality if available
             quality = getattr(choice, "quality_score", None)
@@ -819,7 +820,7 @@ class AnalyticsMetricsService:
                 band_counts[SubstanceBand.from_score(substance)] += 1
 
                 # Group by domain
-                domain = str(ku.domain or "UNKNOWN")
+                domain = ku.domain.value if ku.domain else NO_CATEGORY_LABEL
                 if domain not in by_domain:
                     by_domain[domain] = {"count": 0, "total_substance": 0.0}
                 by_domain[domain]["count"] += 1

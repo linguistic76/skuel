@@ -27,7 +27,7 @@ def entity_to_response(entity: Entity) -> dict[str, Any]:
         "entity_type": entity.entity_type.value,
         "user_uid": entity.user_uid if isinstance(entity, UserOwnedEntity) else None,
         "parent_entity_uid": entity.parent_entity_uid,
-        "domain": entity.domain.value,
+        "domain": entity.domain.value if entity.domain else None,
         "created_by": entity.created_by,
         "status": entity.status.value,
         "created_at": entity.created_at.isoformat(),

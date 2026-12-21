@@ -17,6 +17,10 @@ Benefits:
 - Ensures consistent Pydantic V2 serialization behavior
 - Centralizes configuration changes
 
+A category a client chooses is typed ``Category``: a ``Domain`` that is a
+subject area. A system domain (``knowledge``, ``tasks``, ...) names a kind of
+entity, not what one is about, and is refused.
+
 A ``datetime`` a client supplies is typed ``ClientDateTime``: an offset-less
 value (a ``datetime-local`` field, a JSON string without an offset) is a wall
 clock in the current zone, and the field holds the stored form of the instant
@@ -29,6 +33,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
+from core.models.enums.entity_enums import Domain
 from core.utils.timestamp_helpers import from_wall_clock
 from core.utils.zone_context import current_zone
 
@@ -43,6 +48,17 @@ def _read_client_datetime(value: datetime) -> datetime:
 #: user's clock, not the server's, so it is read in the current zone and held in
 #: the stored form; an aware value names its own instant and is kept as it came.
 ClientDateTime = Annotated[datetime, AfterValidator(_read_client_datetime)]
+
+
+def _require_subject_area(value: Domain) -> Domain:
+    if not value.is_subject_area():
+        allowed = ", ".join(member.value for member in Domain.subject_areas())
+        raise ValueError(f"a category is one of: {allowed}")
+    return value
+
+
+#: The category of an entity: a subject area. A field with no choice holds ``None``.
+Category = Annotated[Domain, AfterValidator(_require_subject_area)]
 
 
 class RequestBase(BaseModel):

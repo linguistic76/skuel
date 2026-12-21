@@ -22,7 +22,6 @@ from typing import Any
 
 from pydantic import Field, field_validator
 
-from core.models.enums import Domain
 from core.models.enums.entity_enums import EntityStatus
 from core.models.enums.pipeline import Pipeline
 from core.models.enums.user_entry_enums import SubmissionModality
@@ -70,7 +69,6 @@ class UserEntryCreateRequest(CreateRequestBase):
             "default: SUBMITTED for TEACHER_REVIEW, ACTIVE otherwise."
         ),
     )
-    domain: Domain = Field(default=Domain.KNOWLEDGE, description="Knowledge domain")
     tags: list[str] = Field(default_factory=list, description="Tags")
     metadata: dict[str, Any] = Field(default_factory=dict, description="Free-form metadata")
 

@@ -53,7 +53,8 @@ import pytest
 from neo4j.exceptions import ServiceUnavailable
 
 from core.models.choice.choice import Choice
-from core.models.enums import AnalyticsDomain, Domain, EntityStatus, PrincipleStrength
+from core.models.enums import AnalyticsDomain, EntityStatus, PrincipleStrength
+from core.models.enums.entity_enums import NO_CATEGORY_LABEL
 from core.models.event.event import Event
 from core.models.goal.goal import Goal
 from core.models.habit.habit import Habit
@@ -385,7 +386,7 @@ class TestWeeklyLifeSummaryComposition:
         assert substance["practiced_knowledge"] == 0
         assert substance["embodied_knowledge"] == 1
         assert substance["knowledge_by_domain"] == {
-            str(Domain.KNOWLEDGE): {"count": 2, "avg_substance": 0.6}
+            NO_CATEGORY_LABEL: {"count": 2, "avg_substance": 0.6}
         }
         assert substance["date_range"] == f"{START_DATE} to {END_DATE}"
 

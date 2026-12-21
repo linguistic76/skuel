@@ -16,7 +16,12 @@ from typing import Any
 
 from core.models.goal.goal import Goal
 from core.models.goal.goal_request import GoalCreateRequest, GoalUpdateRequest
-from ui.patterns.activity_form_helper import NO_FILL, FormFill, render_activity_form
+from ui.patterns.activity_form_helper import (
+    NO_FILL,
+    FormFill,
+    category_select,
+    render_activity_form,
+)
 
 _CREATE_SECTIONS: dict[str, dict[str, Any]] = {
     "Basics": {
@@ -81,7 +86,7 @@ _FIELD_LABELS: dict[str, str] = {
     "description": "Description",
     "vision_statement": "Long-term vision",
     "goal_type": "Type",
-    "domain": "Knowledge domain",
+    "domain": "Category",
     "timeframe": "Timeframe",
     "priority": "Priority",
     "status": "Status",
@@ -123,7 +128,10 @@ def GoalCreateForm(fill: FormFill = NO_FILL) -> Any:
         sections=_CREATE_SECTIONS,
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
-        custom_widgets={"parent_goal_uid": fill.picker("parent_goal_uid", "goal")},
+        custom_widgets={
+            "parent_goal_uid": fill.picker("parent_goal_uid", "goal"),
+            "domain": category_select(None, fill),
+        },
         values=fill.values,
     )
 
@@ -143,6 +151,7 @@ def GoalEditForm(goal: Goal, fill: FormFill = NO_FILL) -> Any:
         sections=_EDIT_SECTIONS,
         labels=_FIELD_LABELS,
         help_texts=_FIELD_HELP,
+        custom_widgets={"domain": category_select(goal.domain, fill)},
         entity=goal,
         values=fill.values,
     )

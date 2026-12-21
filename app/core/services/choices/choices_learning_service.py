@@ -163,13 +163,13 @@ class ChoicesLearningService(BaseService["ChoicesOperations", Choice]):
             path_alignment = 0.0
 
             # Domain alignment
-            path_domain = str(path.domain.value)
+            path_domain = str(path.domain.value) if path.domain is not None else ""
 
             # Simple keyword matching for demonstration
             if any(word in option_lower for word in path.title.lower().split()):
                 path_alignment += 0.5
 
-            if path_domain.lower() in option_lower:
+            if path_domain and path_domain.lower() in option_lower:
                 path_alignment += 0.3
 
             # Current step relevance

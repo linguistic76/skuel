@@ -23,7 +23,7 @@ from structlog.typing import EventDict
 
 from adapters.persistence.neo4j.rich_context_reader import read_rich_context_nodes
 from core.models.askesis.ps_bundle import PsBundle
-from core.models.enums import Domain, GuidanceMode, KuComplexity, LearningLevel, SELCategory
+from core.models.enums import GuidanceMode, KuComplexity, LearningLevel, SELCategory
 from core.models.enums.curriculum_enums import PublicationState
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.query_types import QueryIntent
@@ -152,7 +152,7 @@ async def test_each_cited_resource_holds_enum_members_and_datetimes() -> None:
 
     (resource,) = (await _bundle(retriever, _context(_stored_step()))).resources
     assert resource.entity_type is EntityType.RESOURCE
-    assert resource.domain is Domain.KNOWLEDGE
+    assert resource.domain is None  # the stored node names no subject
     assert resource.created_at == datetime(2026, 11, 21, 3, 4, 53, 688000, tzinfo=UTC)
     assert type(resource.updated_at) is datetime
     assert resource.updated_at == _UPDATED_AT

@@ -28,6 +28,7 @@ from core.models.enums.goal_enums import (
     MeasurementType,
 )
 from core.models.goal.goal_update_intent import GoalUpdateIntent
+from core.models.request_base import Category
 from core.models.update_contracts import WhenSet
 from core.models.validation_rules import (
     validate_date_after,
@@ -56,7 +57,7 @@ class GoalCreateRequest(BaseModel):
 
     # Classification
     goal_type: GoalType = Field(GoalType.OUTCOME)
-    domain: Domain = Field(default=Domain.KNOWLEDGE, description="Knowledge domain")
+    domain: Category | None = Field(default=None, description="Category (a subject area)")
     timeframe: GoalTimeframe = Field(GoalTimeframe.QUARTERLY)
 
     # Measurement
@@ -167,7 +168,7 @@ class GoalUpdateRequest(BaseModel):
 
     # Classification can be modified
     goal_type: GoalType | None = None
-    domain: Domain | None = None
+    domain: Category | None = None
     timeframe: GoalTimeframe | None = None
 
     # Measurement can be adjusted
