@@ -135,3 +135,34 @@ async def test_a_failed_backend_read_is_the_rankings_failure(failing_call: int) 
 
     assert result.is_error
     assert result.expect_error().category == ErrorCategory.DATABASE
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [0, -1])
+async def test_a_limit_below_one_is_refused_before_the_backend_is_asked(limit: int) -> None:
+    ranker = _ranker(Result.ok(RANKED))
+
+    result = await _service()._rank_similar_entities(
+        ranker, SOURCE, EntityType.TASK, user_uid=OWNER, limit=limit
+    )
+
+    assert result.is_error
+    error = result.expect_error()
+    assert error.category == ErrorCategory.VALIDATION
+    assert error.details["field"] == "limit"
+    ranker.rank_owned_by_similarity.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_an_all_zero_embedding_of_the_source_is_an_integration_failure() -> None:
+    """The server refuses a zero vector as a query: the ranking is not asked with one."""
+    create_embedding = AsyncMock(return_value=Result.ok([0.0, 0.0, 0.0]))
+    ranker = _ranker(Result.ok(None))
+
+    result = await _service(create_embedding)._rank_similar_entities(
+        ranker, SOURCE, EntityType.TASK, user_uid=OWNER
+    )
+
+    assert result.is_error
+    assert result.expect_error().category == ErrorCategory.INTEGRATION
+    assert ranker.rank_owned_by_similarity.await_count == 1

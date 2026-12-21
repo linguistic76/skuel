@@ -321,10 +321,17 @@ class BaseAIService(Generic[B, T]):
         threshold is applied: the top ``limit`` are returned however weak.
 
         ``user_uid`` is the owner whose entities are ranked; it is the caller's to
-        state. ``ranker`` is the domain's own backend.
+        state. ``ranker`` is the domain's own backend. A ``limit`` below 1 is a
+        validation failure, and so the door's 400. A provider that answers the
+        source's text with an all-zero vector has given nothing to rank by: that
+        is an integration failure, before the backend is asked again.
 
         Backend: ``rank_owned_by_similarity`` (``OwnedSimilarityOperations``).
         """
+        if limit < 1:
+            return Result.fail(
+                Errors.validation("limit must be at least 1", field="limit", value=limit)
+            )
         ranked = await ranker.rank_owned_by_similarity(user_uid, source.uid, limit)
         if ranked.is_error:
             return Result.fail(ranked)
@@ -344,6 +351,13 @@ class BaseAIService(Generic[B, T]):
         )
         if embedding_result.is_error:
             return Result.fail(embedding_result)
+        if not any(embedding_result.value):
+            return Result.fail(
+                Errors.integration(
+                    message="The embedding provider answered an all-zero vector",
+                    service="embeddings",
+                )
+            )
         embedded = await ranker.rank_owned_by_similarity(
             user_uid, source.uid, limit, vector=embedding_result.value
         )

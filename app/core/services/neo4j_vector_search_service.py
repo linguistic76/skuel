@@ -962,7 +962,18 @@ class Neo4jVectorSearchService:
         records = result.value
         if not records or not records[0].get("embedding"):
             return Result.ok(None)
-        return Result.ok([float(value) for value in records[0]["embedding"]])
+        stored = records[0]["embedding"]
+        if not isinstance(stored, list) or not all(
+            isinstance(value, int | float) and not isinstance(value, bool) for value in stored
+        ):
+            self.logger.error(f"Stored embedding of {label} {uid} is not a list of numbers")
+            return Result.fail(
+                Errors.database(
+                    operation="get_embedding",
+                    message=f"The embedding stored on {label} {uid} is not a list of numbers",
+                )
+            )
+        return Result.ok([float(value) for value in stored])
 
     async def find_similar_to_node(
         self,

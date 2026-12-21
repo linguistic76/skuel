@@ -319,6 +319,7 @@ class _UserEntityMixin[T: DomainModelProtocol]:
         Returns ``None`` when there is no query vector and at least one candidate.
         """
         filter_clauses: builtins.list[str] = []
+        # boundary: Cypher parameters — two uids, a limit, a vector, the default filters' own
         params: dict[str, Any] = {
             "user_uid": user_uid,
             "source_uid": source_uid,
