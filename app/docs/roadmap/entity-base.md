@@ -463,6 +463,9 @@ category is one of the subject areas; the default `knowledge` comes off the live
 | Knowledge metrics' bucket for a step with no subject | `knowledge` | `uncategorized` |
 | A PathStep with no `domain`, read by the step page's own reader (`get_step_with_knowledge`, `list_steps_raw`) | `personal`, injected by the reader | none, as the generic read answers |
 | Principle metrics' bucket for a principle with no category | `knowledge` | `uncategorized` |
+| The principle AI prompts, for a principle with no category | `knowledge` | `uncategorized` |
+| The goals page's Category filter, for one category beside goals with none | shown (the default `knowledge` was the second value) | shown: one category narrows a list that holds goals with none |
+| `GET /api/path-steps/domains` | every member of `Domain` | the subject areas |
 
 **Decided on Mike's behalf, his to reverse.** The Choice's default `personal` goes with the
 rule (no category chosen is none), at its request and at its DSL line; the eight live choices that store `personal` are left,

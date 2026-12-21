@@ -11,6 +11,8 @@
   value that is no category stays selected, so a save never clears it unasked.
 - **The vault door.** A file's ``domain:`` is refused when it is a system domain.
 - **Learning alignment.** An entity with no category matches no path on category.
+- **The lists.** The goals page keeps its category filter when one category sits beside
+  goals with none; the path-step domains list is the subject areas.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import pytest
 from fasthtml.common import to_xml
 from pydantic import BaseModel, ValidationError
 
+from adapters.inbound.activity_ui_factory import _some_outside_every_category
 from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.choice.choice_request import ChoiceCreateRequest, ChoiceUpdateRequest
 from core.models.entity import Entity
@@ -39,6 +42,8 @@ from core.services.dsl import parse_activity_line
 from core.services.dsl.activity_domain_converters import activity_to_choice_request
 from core.services.infrastructure.learning_alignment_bridge import LearningAlignmentBridge
 from core.services.ingestion.validator import validate_entity_data
+from core.services.ps_service import PsService
+from core.utils.activity_list_views import GOAL_LIST_VIEW
 from core.utils.result_simplified import Result
 from ui.patterns.activity_form_helper import FormFill, category_select
 
@@ -304,3 +309,24 @@ class TestAVaultDomainThatIsNoWord:
         message = refused.expect_error().message
         assert "is a category, one of: tech" in message
         assert "knowledge" not in message
+
+
+class TestTheGoalsCategoryFilter:
+    """The goals page offers its category filter whenever it can narrow the list."""
+
+    def _goal(self, suffix: str, domain: Domain | None) -> Goal:
+        return Goal(uid=f"goal_00000000000000{suffix}", title="Run", user_uid=OWNER, domain=domain)
+
+    def test_an_uncategorised_goal_is_outside_every_category(self) -> None:
+        goals = [self._goal("a1", Domain.HEALTH), self._goal("a2", None)]
+        assert _some_outside_every_category(GOAL_LIST_VIEW, goals, ["health"])
+
+    def test_goals_that_all_hold_the_category_leave_nothing_to_narrow(self) -> None:
+        goals = [self._goal("a1", Domain.HEALTH), self._goal("a2", Domain.HEALTH)]
+        assert not _some_outside_every_category(GOAL_LIST_VIEW, goals, ["health"])
+
+
+def test_the_path_step_domains_list_is_the_subject_areas() -> None:
+    listed = PsService.list_step_domains(object.__new__(PsService))
+    assert listed.value == [area.value for area in Domain.subject_areas()]
+    assert "knowledge" not in listed.value

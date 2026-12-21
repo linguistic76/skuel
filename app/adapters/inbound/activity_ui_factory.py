@@ -238,6 +238,16 @@ class ActivityFormConfig[E: ActivityEntity, C: BaseModel, U: BaseModel, I]:
             raise ValueError(f"stored_picks names pickers with no picker_titles entry: {untitled}")
 
 
+def _some_outside_every_category[E](
+    list_view: ListView[E], items: list[E], categories: list[str]
+) -> bool:
+    """Whether an item belongs to none of ``categories``: it holds no category."""
+    in_category = list_view.facets.get("category")
+    if in_category is None:
+        return False
+    return any(not any(in_category(item, word) for word in categories) for item in items)
+
+
 @dataclass(frozen=True)
 class _FilteredView[E]:
     """One read of a domain's list page: every item, the filtered slice, the
@@ -353,9 +363,13 @@ def create_activity_ui_routes[E: ActivityEntity, L: StrEnum](
         if config.list_categories is not None:
             user_uid = require_authenticated_user(request)
             categories_result = await config.list_categories(user_uid)
+            categories = categories_result.value if categories_result.is_ok else None
             filter_config = with_user_categories(
                 filter_config,
-                categories_result.value if categories_result.is_ok else None,
+                categories,
+                some_have_none=_some_outside_every_category(
+                    config.list_view, view.all_items, categories or []
+                ),
             )
 
         return Div(
