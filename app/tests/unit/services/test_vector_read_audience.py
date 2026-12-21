@@ -494,7 +494,9 @@ async def test_stored_vector_answers_the_nodes_vector_or_none(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("stored", [["bad"], [0.1, None], "0.1,0.2", [True, False]])
+@pytest.mark.parametrize(
+    "stored", [["bad"], [0.1, None], "0.1,0.2", [True, False], False, 0, "", {}]
+)
 async def test_a_stored_vector_that_is_no_list_of_numbers_is_a_failed_result(
     stored: object,
 ) -> None:

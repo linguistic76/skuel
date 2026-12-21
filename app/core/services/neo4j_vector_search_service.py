@@ -940,8 +940,9 @@ class Neo4jVectorSearchService:
         ``VectorSearchBackend.get_node_embedding`` scopes it: a shared label's node
         is read for anyone, an owner-only label's node only for its owner, which is
         refused before any read when no viewer is given. ``None`` covers a node with
-        no stored vector, a uid that names nothing, and a node the reader may not
-        read, alike.
+        no stored vector (or an empty one), a uid that names nothing, and a node the
+        reader may not read, alike. Any other stored value that is no list of numbers
+        fails the read.
         """
         admitted = self._admit(label, viewer_uid)
         if admitted.is_error:
@@ -960,9 +961,9 @@ class Neo4jVectorSearchService:
                 )
             )
         records = result.value
-        if not records or not records[0].get("embedding"):
+        stored = records[0].get("embedding") if records else None
+        if stored is None or stored == []:
             return Result.ok(None)
-        stored = records[0]["embedding"]
         if not isinstance(stored, list) or not all(
             isinstance(value, int | float) and not isinstance(value, bool) for value in stored
         ):

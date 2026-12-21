@@ -211,7 +211,8 @@ exact scan). No model holds a vector, and none is read into Python:
   an Activity ranking and a curriculum index query speak one scale.
 - No threshold: the top `limit` are returned however weak, ties in uid order. With nothing to
   rank the answer is `Result.ok([])` and nothing is embedded.
-- A `limit` below 1 is a validation failure (the door's 400) before any read. A provider that
+- A `limit` below 1 is a validation failure (the door's 400) before any read; one above
+  `QueryLimit.MAXIMUM` is that cap. A provider that
   answers the source's text with an all-zero vector is an integration failure: the server
   refuses a zero vector as a query.
 

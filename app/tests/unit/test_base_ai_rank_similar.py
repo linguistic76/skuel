@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, call
 
 import pytest
 
+from core.constants import QueryLimit
 from core.models.enums.entity_enums import EntityType
 from core.models.task.task import Task
 from core.models.type_hints import EntityUID, UserUID
@@ -166,3 +167,19 @@ async def test_an_all_zero_embedding_of_the_source_is_an_integration_failure() -
     assert result.is_error
     assert result.expect_error().category == ErrorCategory.INTEGRATION
     assert ranker.rank_owned_by_similarity.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_a_limit_above_the_cap_is_the_cap_on_both_asks() -> None:
+    create_embedding = AsyncMock(return_value=Result.ok([0.0, 1.0]))
+    ranker = _ranker(Result.ok(None), Result.ok(RANKED))
+
+    result = await _service(create_embedding)._rank_similar_entities(
+        ranker, SOURCE, EntityType.TASK, user_uid=OWNER, limit=2**70
+    )
+
+    assert result.is_ok
+    assert ranker.rank_owned_by_similarity.await_args_list == [
+        call(OWNER, "task.src", QueryLimit.MAXIMUM),
+        call(OWNER, "task.src", QueryLimit.MAXIMUM, vector=[0.0, 1.0]),
+    ]

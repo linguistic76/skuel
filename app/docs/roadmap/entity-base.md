@@ -347,6 +347,12 @@ A stored embedding that is no list of numbers raised from `stored_vector`; it is
 integration failure before the backend is asked again. The statement's parameter map states
 its boundary.
 
+**From the second review (two findings, both taken).** A `limit` above `QueryLimit.MAXIMUM` is
+that cap: the pool read it replaced was bounded there, and a number past the server's integer
+range failed the statement. A stored embedding that is a falsy scalar read as "no vector" and
+would have embedded the source's text in its place; only an absent value or an empty list
+does now, and any other non-vector fails the read.
+
 **Tests.** `tests/integration/test_owned_similarity_ranking.py` seeds two users' tasks with
 known vectors and holds the graph's ranking to the one Python computes from the same vectors
 (`normalized_cosine_similarity`), order and scores to 1e-6; another user's nearer node, a goal,

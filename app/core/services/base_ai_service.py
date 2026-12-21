@@ -29,7 +29,7 @@ Usage:
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Literal, TypeVar
 
-from core.constants import PromptInput
+from core.constants import PromptInput, QueryLimit
 from core.events import publish_event
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
@@ -322,7 +322,8 @@ class BaseAIService(Generic[B, T]):
 
         ``user_uid`` is the owner whose entities are ranked; it is the caller's to
         state. ``ranker`` is the domain's own backend. A ``limit`` below 1 is a
-        validation failure, and so the door's 400. A provider that answers the
+        validation failure, and so the door's 400; one above ``QueryLimit.MAXIMUM``
+        is that cap. A provider that answers the
         source's text with an all-zero vector has given nothing to rank by: that
         is an integration failure, before the backend is asked again.
 
@@ -332,6 +333,7 @@ class BaseAIService(Generic[B, T]):
             return Result.fail(
                 Errors.validation("limit must be at least 1", field="limit", value=limit)
             )
+        limit = min(limit, QueryLimit.MAXIMUM)
         ranked = await ranker.rank_owned_by_similarity(user_uid, source.uid, limit)
         if ranked.is_error:
             return Result.fail(ranked)
