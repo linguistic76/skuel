@@ -1,7 +1,7 @@
 ---
 title: "The Entity Base Without the Ku's Shape — Ledger"
 updated: 2026-12-21
-status: "active — planned 2026-12-21 on Mike's word to plan and build it; eleven rows; row 1 (the wording, the definition, two caller-less methods) in its PR; rows 4, 6, 7 and 10 each wait on one answer from Mike"
+status: "active — planned 2026-12-21 on Mike's word to plan and build it; eleven rows; row 1 (the wording, the definition, two caller-less methods) done, #1883; rows 4 and 6 to 10 wait on an answer from Mike"
 registered: 2026-12-21
 ---
 
@@ -97,7 +97,7 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 
 | # | Row | What it does | Waits on | Status |
 |---|---|---|---|---|
-| 1 | The wording, the definition, two caller-less methods | `entity.py` and `EntityType` stop calling every type "knowledge"; the sentence above is written where the base is defined and in the architecture doc; `knowledge_relevance()` and `get_knowledge_uids()` are deleted. No behaviour change. Carries this ledger. | nothing | **in its PR** ([§ Row 1](#row-1-the-wording-the-definition-two-caller-less-methods)) |
+| 1 | The wording, the definition, two caller-less methods | `entity.py` and `EntityType` stop calling every type "knowledge"; the sentence above is written where the base is defined and in the architecture doc; `knowledge_relevance()` and `get_knowledge_uids()` are deleted. No behaviour change. Carries this ledger. | nothing | **done** (#1883; [§ Row 1](#row-1-the-wording-the-definition-two-caller-less-methods)) |
 | 2 | The base names no type | `Entity.entity_type` loses its `EntityType.KU` default. A leaf still takes its type from its class header; `Entity(...)` and `Curriculum(...)` built directly must name one. | nothing | open |
 | 3 | The base's methods that speak for one type | A table first: each method on `Entity`, who calls it, which types it is true of. Then the stubs and the caller-less predicates leave, or move to the type they describe. | nothing | open |
 | 4 | `NonKuDomain` is renamed | One mechanical rename across code, tests, docs and skills. | question 3 | open |
@@ -193,6 +193,15 @@ non-empty `summary` by one, a `word_count` above 0 by three, `parent_entity_uid`
 
 **Not in this row:** the `EntityType.KU` default itself (row 2), any other method (row 3), any
 field.
+
+**Built, 2026-12-21 (#1883).** The census matched the plan it came from except in three places,
+each corrected here: `EntityDTO`, `Entity.from_dto` and `three_tier_type_system.md` were already
+gone with the DTO tier; `entity.py`'s field breakdown summed to 20 for 19 fields (Identity is 6
+and Meta 4); and the definition handed over could not be written as given (see
+[§ What an Entity is](#what-an-entity-is)). `KnowledgeCarrier` is named in one doc, ADR-027 (17
+mentions), a superseded record. The two deleted names are not added to the stale-names table:
+no doc teaches them. Gates: `./dev quality` passed; the unit tier 18,626 passed and 2 xfailed;
+the integration tier ran in CI only.
 
 ## Left out, on purpose
 
