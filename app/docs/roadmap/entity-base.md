@@ -1,7 +1,7 @@
 ---
 title: "The Entity Base Without the Ku's Shape — Ledger"
 updated: 2026-12-21
-status: "active — eleven rows and row 3b; rows 1 (#1883), 2 (#1884), 3 (#1885), 4 (the enum rename, #1887) and 5 (the vector leaves the model, #1886) done; Mike answered every question 2026-12-22, so no row waits on one"
+status: "active — eleven rows and row 3b; rows 1 (#1883), 2 (#1884), 3 (#1885), 3b (five caller-less predicates, #1888), 4 (the enum rename, #1887) and 5 (the vector leaves the model, #1886) done; Mike answered every question 2026-12-22, so no row waits on one"
 registered: 2026-12-21
 ---
 
@@ -101,7 +101,7 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | 1 | The wording, the definition, two caller-less methods | `entity.py` and `EntityType` stop calling every type "knowledge"; the sentence above is written where the base is defined and in the architecture doc; `knowledge_relevance()` and `get_knowledge_uids()` are deleted. No behaviour change. Carries this ledger. | nothing | **done** (#1883; [§ Row 1](#row-1-the-wording-the-definition-two-caller-less-methods)) |
 | 2 | The base names no type | `Entity.entity_type` loses its `EntityType.KU` default. A leaf still takes its type from its class header; a base class built with no type is refused, and so is a node with no stored `entity_type` read as `Entity`, where today it reads as a Ku. A census first: which reads go through a backend whose class is `Entity`. | nothing | **done** (#1884; [§ Row 2](#row-2-the-base-names-no-type)) |
 | 3 | The base's methods that speak for one type | A table first: each method on `Entity`, who calls it, which types it is true of. Then the methods that are true of one type only leave the base. | nothing | **done** (#1885; [§ Row 3](#row-3-the-bases-methods-that-speak-for-one-type)) |
-| 3b | The base's predicates nothing calls | `is_failed`, `is_draft`, `is_archived`, `has_tag()` and `matches_domain()` are deleted from `Entity`. | nothing (ruled 2026-12-22) | open |
+| 3b | The base's predicates nothing calls | `is_failed`, `is_draft`, `is_archived`, `has_tag()` and `matches_domain()` are deleted from `Entity`. | nothing (ruled 2026-12-22) | **done** (#1888; [§ Row 3b](#row-3b-the-bases-predicates-nothing-calls)) |
 | 4 | The enum of domains outside `Entity` is renamed | NonKuDomain becomes `NonEntityDomain`: one mechanical rename across code, tests, docs and skills. | nothing (ruled 2026-12-22) | **done** (#1887; [§ Row 4](#row-4-the-enum-of-domains-outside-entity-is-renamed)) |
 | 5 | The vector leaves the model | `embedding`, `embedding_model` and `embedding_updated_at` stop being fields. Similarity reads the vector by name where it is computed. Neo4j's vector-index documentation is read first. | nothing (ruled 2026-12-15) | **done** (#1886; [§ Row 5](#row-5-the-vector-leaves-the-model)) |
 | 6 | `domain` with no default category | No category is stored as no category and reads as `None`; a one-shot script takes the default `knowledge` off the live Activity nodes. | nothing (ruled 2026-12-22) | open |
@@ -296,6 +296,20 @@ Task define neither method, that `Curriculum` defines both and `Principle` its o
 `needs_review`, and that the base holds neither `is_processing` nor `is_shareable`; both new
 tests fail on `main`'s `entity.py`. Gates: `./dev quality` passed; the unit tier 18,670 passed
 and 2 xfailed; the integration tier ran in CI.
+
+## Row 3b: the base's predicates nothing calls
+
+Row 3 kept five predicates because each can be true of many types, and filed them as one
+question: nothing calls them. Mike ruled 2026-12-22 that they go.
+
+**Deleted from `Entity`:** `is_failed`, `is_draft`, `is_archived`, `has_tag()`,
+`matches_domain()`. A grep of the tree for each name found the definition, one unrelated
+`Transcription.is_failed`, and the three lines of `ENUM_ARCHITECTURE.md` that taught them; that
+page now says a status other than completed is compared where it is needed.
+
+**Kept:** `is_completed`, `is_recent()`, `is_updated()`, `is_derived`, `is_user_owned`. Each has
+a caller, or was not part of the ruling (`is_updated()` has a test caller only; `is_derived`
+goes with `parent_entity_uid` in row 8).
 
 ## Row 4: the enum of domains outside Entity is renamed
 
