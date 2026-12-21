@@ -1,6 +1,6 @@
 ---
 title: Protocol Reference Guide
-updated: 2026-12-20
+updated: 2026-12-21
 status: current
 category: reference
 tags: [protocol, reference]
@@ -782,7 +782,6 @@ When creating new Protocols:
 - `/docs/patterns/BACKEND_OPERATIONS_ISP.md` - BackendOperations protocol hierarchy
 - `/docs/guides/PROTOCOL_IMPLEMENTATION_GUIDE.md` - How to implement protocols
 - `/docs/decisions/ADR-025-service-consolidation-patterns.md` - Facade protocols context
-- `/docs/decisions/ADR-027-knowledge-carrier-protocol.md` - KnowledgeCarrier context
 - `CLAUDE.md` - Architectural principles (Three Typing Strategies for Services dataclass)
 
 ---

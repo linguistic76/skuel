@@ -36,28 +36,28 @@ class EntityType(StrEnum):
 
     Entity types (alphabetical):
         ACTIVITY_REPORT      → AI/human feedback about activity patterns
-        CHOICE               → Knowledge about decisions you make
+        CHOICE               → A decision you make
         CHOICE_TEMPLATE      → PS-owned template that spawns Choice instances on engagement
         ENTRY_REPORT         → Teacher or AI report on an exercise submission
-        EVENT                → Knowledge about what you attend
+        EVENT                → Something you attend
         EVENT_TEMPLATE       → PS-owned template that spawns Event instances on engagement
         EXERCISE             → Instruction template for practicing curriculum
         FORM_SUBMISSION      → User response to a FormTemplate
         FORM_TEMPLATE        → General-purpose form definition (admin-created)
-        GOAL                 → Knowledge about where you're heading
+        GOAL                 → Where you're heading
         GOAL_TEMPLATE        → PS-owned template that spawns Goal instances on engagement
-        HABIT                → Knowledge about what you practice
+        HABIT                → What you practice
         HABIT_TEMPLATE       → PS-owned template that spawns Habit instances on engagement
         INTERACTION          → Situated learning-loop event (User Interaction Contract)
         KU                   → Atomic knowledge unit (concept, state, principle)
         LEARNING_PATH        → Ordered sequence of path steps
-        LIFE_PATH            → Knowledge about your life direction
+        LIFE_PATH            → Your life direction
         PATH_STEP            → THE curriculum content entity (composes Kus, sits in learning paths)
-        PRINCIPLE            → Knowledge about what you believe
+        PRINCIPLE            → What you believe
         PRINCIPLE_TEMPLATE   → PS-owned template that spawns Principle instances on engagement
         RESOURCE             → Books, talks, films, music (admin-only)
         REVISED_EXERCISE     → Targeted revision instructions after feedback
-        TASK                 → Knowledge about what needs doing
+        TASK                 → What needs doing
         TASK_TEMPLATE        → PS-owned template that spawns Task instances on engagement
         USER_ENTRY           → Unified user-authored content (ADR-054)
 
@@ -451,7 +451,7 @@ _ADDRESSED_TYPES = frozenset({EntityType.REVISED_EXERCISE})
 
 class ContentOrigin(StrEnum):
     """
-    Content origin tier — classifies KuTypes by where content comes from
+    Content origin tier — classifies entity types by where content comes from
     and what role it plays in the system.
 
     Four tiers:

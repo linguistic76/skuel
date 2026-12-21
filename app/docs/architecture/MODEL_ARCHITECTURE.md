@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-21
 related_skills:
 - python
 - pydantic
 ---
 
 # Model Architecture
-*Last updated: 2026-12-20*
+*Last updated: 2026-12-21*
 
 > **Core Principle:** "Pydantic at the edges, pure Python at the core"
 
@@ -50,6 +50,10 @@ One DTO is left: `InvoiceDTO` (`core/models/finance/invoice.py`), which leaves w
 
 ## Class Hierarchy
 
+### What an Entity is
+
+An Entity is a thing a user or the curriculum authors, or a record made for a user (a report, an interaction). It has a type, a status and a visibility, and it is stored as an `:Entity` node with its type's label. A Ku is one of the 25 types: an Activity reaches knowledge through graph edges, not by being a kind of it ([ADR-046](../decisions/ADR-046-activity-domains-not-ku-subtypes.md)). A User owns Entities, a Group is a set of users, and an Askesis record is a user's settings: each has a frozen model of its own and is no Entity ([ADR-092](../decisions/ADR-092-one-model-one-reader.md)).
+
 ### Domain Models (Frozen Dataclasses)
 
 ```
@@ -85,7 +89,7 @@ Entity (19 fields: uid, title, entity_type, parent_entity_uid, domain, created_b
 └── Resource ──────────── + source_url, author, publisher, publication_year, isbn, media_type, …
 ```
 
-Every concrete leaf model declares its `entity_type` once on its class header (`class Task(UserOwnedEntity, entity_type=EntityType.TASK):`). `Entity.__init_subclass__` derives the `entity_type` field default and registers the class in `ENTITY_TYPE_CLASS_MAP` (`declare_leaf_entity_type`, `core/models/entity_type_declaration.py`); an `entity_type` declared in a subclass body, or a type another class already holds, is refused at class creation (`TypeError`). `Entity.__post_init__()` **raises `ValueError`** when a leaf is given any other type: another type, or a value that only equals its own (`EntityType` is a `StrEnum`, so the string `"task"` equals `EntityType.TASK`; the check is by identity). A read never reaches that check: the mapper reads a leaf's stored `entity_type` as its own type or refuses it, naming the field (`UnreadableStoredValueError`), so a node stored with another type fails its read instead of being silently corrected. Nothing assigns `entity_type` after construction (`tests/unit/models/test_entity_type_integrity.py`). `Entity`, `UserOwnedEntity` and `Curriculum` name no type: they register nothing and keep the Ku-flavored base default for direct generic construction. The entity_type drives:
+Every concrete leaf model declares its `entity_type` once on its class header (`class Task(UserOwnedEntity, entity_type=EntityType.TASK):`). `Entity.__init_subclass__` derives the `entity_type` field default and registers the class in `ENTITY_TYPE_CLASS_MAP` (`declare_leaf_entity_type`, `core/models/entity_type_declaration.py`); an `entity_type` declared in a subclass body, or a type another class already holds, is refused at class creation (`TypeError`). `Entity.__post_init__()` **raises `ValueError`** when a leaf is given any other type: another type, or a value that only equals its own (`EntityType` is a `StrEnum`, so the string `"task"` equals `EntityType.TASK`; the check is by identity). A read never reaches that check: the mapper reads a leaf's stored `entity_type` as its own type or refuses it, naming the field (`UnreadableStoredValueError`), so a node stored with another type fails its read instead of being silently corrected. Nothing assigns `entity_type` after construction (`tests/unit/models/test_entity_type_integrity.py`). `Entity`, `UserOwnedEntity` and `Curriculum` name no type: they register nothing and keep the base's default (`EntityType.KU`), which a base class takes when it is built with no type. No production code writes `Entity(...)`; a backend whose class is `Entity` (the cross-activity read backend, `SharingBackend`) has the mapper build one from a node, with the node's stored type, or the default when the node stores none. The entity_type drives:
 - **Status validation:** `EntityType.TASK.valid_statuses()` → which statuses a Task can have
 - **Default status:** `EntityType.HABIT.default_status()` → `ACTIVE` (not DRAFT)
 - **Neo4j labels:** `NeoLabel.from_entity_type(EntityType.TASK)` → `:Entity:Task`

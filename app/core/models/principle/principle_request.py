@@ -43,7 +43,7 @@ class PrincipleExpressionRequest(BaseModel):
 
 
 class PrincipleCreateRequest(CreateRequestBase):
-    """Create a Principle entity (knowledge about what you believe).
+    """Create a Principle entity (what you believe).
 
     Field names mirror the ``Principle`` domain model 1:1 so the form layer
     auto-prefills via ``FormGenerator.from_instance``. The one exception is
