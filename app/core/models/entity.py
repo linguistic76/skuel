@@ -218,27 +218,9 @@ class Entity:
     def is_completed(self) -> bool:
         return self.status == EntityStatus.COMPLETED
 
-    @property
-    def is_failed(self) -> bool:
-        return self.status == EntityStatus.FAILED
-
-    @property
-    def is_draft(self) -> bool:
-        return self.status == EntityStatus.DRAFT
-
-    @property
-    def is_archived(self) -> bool:
-        return self.status == EntityStatus.ARCHIVED
-
     # =========================================================================
     # GENERIC BUSINESS LOGIC (applies to all entity types)
     # =========================================================================
-
-    def has_tag(self, tag: str) -> bool:
-        return tag.lower() in [t.lower() for t in self.tags]
-
-    def matches_domain(self, domain: Domain) -> bool:
-        return self.domain == domain
 
     def is_recent(self, days: int = 7) -> bool:
         if not self.created_at:

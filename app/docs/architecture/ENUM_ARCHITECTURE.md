@@ -218,12 +218,9 @@ status.can_transition_to(EntityStatus.ARCHIVED)  # True
 ```python
 task: Task = ...
 task.is_completed    # @property — checks status == EntityStatus.COMPLETED
-task.is_draft        # @property — checks status == EntityStatus.DRAFT
-task.is_failed       # @property — checks status == EntityStatus.FAILED
-task.is_archived     # @property — checks status == EntityStatus.ARCHIVED
 ```
 
-The base holds only a predicate that can be true of many types. Whether an entity may be shared is `UnifiedSharingService`'s rule, which differs by type (an activity when active or completed, curriculum unless archived, a UserEntry in any status unless it is private, anything else when completed), not a property of the model.
+The base holds only a predicate that can be true of many types and that something calls: any other status is compared where it is needed (`task.status == EntityStatus.ARCHIVED`). Whether an entity may be shared is `UnifiedSharingService`'s rule, which differs by type (an activity when active or completed, curriculum unless archived, a UserEntry in any status unless it is private, anything else when completed), not a property of the model.
 
 **When to use which:**
 
