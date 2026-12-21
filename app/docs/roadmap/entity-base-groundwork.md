@@ -60,7 +60,7 @@ Earlier rulings the rows rest on:
 | 3 | The stale-names allowlist is anchored by the line's text | `ALLOWED_OCCURRENCES` stops keying on a line number. The scanner's verdict on `main` is unchanged. | **done** (#1877; [§ Row 3](#row-3-the-stale-names-allowlist-is-anchored-by-the-lines-text)) |
 | 4 | The mapper refuses a stored `entity_type` that names another kind | The read answers the mapper's own refusal, naming the field, where the model's construction raised a bare `ValueError`. | **done** (#1878; [§ Row 4](#row-4-the-mapper-refuses-a-stored-entity_type-that-names-another-kind)) |
 | 5 | A designation with no saved vision reads `None` | Two lines leave `LifePathDesignation.__post_init__`; a test holds a stampless row at `None`. | **done** (#1879; [§ Row 5](#row-5-a-designation-with-no-saved-vision-reads-none)) |
-| 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | **in progress:** the hold built (#PRNUM); keeping a renamed personal Activity file is ruled and is the next PR ([§ Row 6](#row-6-what-a-vault-sync-does-with-a-file-it-could-not-store)) |
+| 6 | What a vault sync does with a file it could not store | A design question for Mike, asked with row 1's table, then built as ruled. | **in progress:** the hold built (#1880); keeping a renamed personal Activity file is ruled and is the next PR ([§ Row 6](#row-6-what-a-vault-sync-does-with-a-file-it-could-not-store)) |
 
 The first row that opens a PR carries this ledger into `docs/roadmap/`. A measurement row's
 result is written here by the next PR.
@@ -452,7 +452,7 @@ goal deleted while another of the same title is made, short files with no body):
 | The stored title equal to the new file's title | 12: every rename that keeps the title | 1: a goal deleted while another of the same title is made | no |
 | Either of the two | 20 | 2 | yes |
 
-**How the row runs.** Two PRs, the hold first. PR A builds rule A (#PRNUM); PR B builds rule B
+**How the row runs.** Two PRs, the hold first. PR A builds rule A (#1880); PR B builds rule B
 with the title match, in a fresh context after A merges.
 
 ### Measured and built: the hold
