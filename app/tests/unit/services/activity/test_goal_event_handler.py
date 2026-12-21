@@ -19,6 +19,7 @@ from core.events.goal_events import (
     GoalAchieved,
     GoalProgressUpdated,
 )
+from core.models.type_hints import UserUID
 from core.services.goals.goal_event_handler_service import (
     GoalEventHandlerService,
     _classify_abandonment,
@@ -169,6 +170,38 @@ class TestHandleGoalAchieved:
             await service_full.handle_goal_achieved(event)
             log_calls = [c for c in mock_log.call_args_list if "recommendation" in str(c).lower()]
             assert len(log_calls) >= 1
+
+    def test_a_goal_with_no_category_gets_no_domain_progression(
+        self, service_full: GoalEventHandlerService
+    ):
+        """The graph answers ``domain: None`` for a goal nobody categorised."""
+        context = {
+            "uid": "goal_test_abc",
+            "title": "Learn Python",
+            "domain": None,
+            "goal_type": "learning",
+            "knowledge_units": [{"uid": "ku.t.python", "title": "Python"}],
+            "habits": [],
+            "principles": [],
+        }
+
+        recommendations = service_full._generate_recommendations(context, UserUID("user_mike"))
+
+        kinds = [rec["recommendation_type"] for rec in recommendations]
+        assert "domain_progression" not in kinds
+        assert kinds  # the other strategies still answer
+
+    def test_a_goal_with_a_category_gets_its_domain_progression(
+        self, service_full: GoalEventHandlerService
+    ):
+        context = {"domain": "tech", "goal_type": "learning"}
+
+        recommendations = service_full._generate_recommendations(context, UserUID("user_mike"))
+
+        [progression] = [
+            rec for rec in recommendations if rec["recommendation_type"] == "domain_progression"
+        ]
+        assert progression["suggested_domain"] == "tech"
 
     @pytest.mark.asyncio
     async def test_no_recommendations_when_goal_not_found(

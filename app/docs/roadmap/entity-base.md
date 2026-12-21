@@ -456,7 +456,8 @@ category is one of the subject areas; the default `knowledge` comes off the live
 | A choice written as a DSL line with no `@energy(…)` | `personal` | none |
 | A Ku, PathStep, LearningPath or Resource whose file authors no `domain` | reads `knowledge` | reads none |
 | `POST` of a Goal or Choice with `domain=knowledge` (or any system domain) | accepted | 400 |
-| A vault file with `domain: knowledge` (or any system domain) | stored | the file is refused against `domain`, with the list |
+| A vault file with `domain: knowledge` (or any system domain) | stored | the file is refused against `domain`, with the list (`domain: none` clears a stored one) |
+| Achieving a goal with no category | a "Next Level: Knowledge Goal" recommendation | no domain-progression recommendation; the other three strategies answer |
 | Saving an edit of a Goal or Choice that stores a system domain other than `knowledge` | saved | refused until a category or "No category" is chosen |
 | Learning alignment of an Activity against a learning path | an uncategorised activity and a path with no authored subject matched on `knowledge` (+0.4) | no match: neither has a category |
 | Knowledge metrics' bucket for a step with no subject | `knowledge` | `uncategorized` |

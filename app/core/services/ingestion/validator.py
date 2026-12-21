@@ -267,7 +267,7 @@ def validate_entity_data(
                     user_message=(
                         f"File {file_path.name} ({entity_type.value}): 'domain' is a category, "
                         f"one of: {allowed}; got {authored_domain!r}. "
-                        "Use a listed value, or remove the line for no category."
+                        "Use a listed value, or write 'domain: none' for no category."
                     ),
                 )
             )

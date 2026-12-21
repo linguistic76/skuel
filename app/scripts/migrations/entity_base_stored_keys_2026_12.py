@@ -13,10 +13,14 @@ only one stored value is unwanted) that value. A field declared on fewer types
 is one more entry here.
 
 The census (no flag) prints, per entry and per type, how many nodes hold the
-key; it writes nothing. ``--confirm`` removes the key from those nodes and
-prints the census again, which must read 0. A second run finds nothing: the
-script is safe to run again. It writes no ``:MigrationRecord``: a leftover key
-breaks no read, so no boot guard waits on this.
+key; its own statements only read. ``--confirm`` removes the key from those
+nodes and prints the census again, which must read 0. A second run finds
+nothing: the script is safe to run again. It writes no ``:MigrationRecord`` of
+its own: a leftover key breaks no read, so no boot guard waits on this.
+
+The graph is opened as every script opens it (``Neo4jConnection.connect``), so
+the connection's data-version guard runs first: it refuses a graph whose
+records are not applied and stamps an empty one (ADR-089).
 
 Usage:
     uv run scripts/migrations/entity_base_stored_keys_2026_12.py            # census
