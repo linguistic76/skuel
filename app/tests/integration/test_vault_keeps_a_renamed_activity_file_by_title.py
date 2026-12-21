@@ -24,9 +24,11 @@ Measured here:
   sync that fetches it;
 - ten goals moved and edited keep all ten entities;
 - a new goal at the path a moved goal left (by either pass) is its own entity, the moved goal
-  untouched, through the sync, the single-file door and the preview; a path given away twice
-  takes a third uid, and keeps it through a lost row;
-- a failed title read keeps the hash pass's pairs, warns, and fails the preview.
+  untouched, through the sync, the single-file door and the preview, and after a task was
+  there; a goal deleted in the app and edited takes the uid its own row holds; a path given
+  away twice takes its third uid again after a lost row, while the moved files hold the others;
+- a failed title read keeps the hash pass's pairs and fails the preview; a failed move pass
+  and a failed title read each warn in a fixed text, never the error's.
 
 The syncs run through the real ``VaultReconciler`` over temp vaults and the test container.
 """
@@ -55,7 +57,9 @@ from core.ports.vault_bridge_protocol import (
     VaultSyncStats,
 )
 from core.services.dsl.activity_extractor import ActivityExtractorService
+from core.services.ingestion.batch import MOVE_PASS_FAILED
 from core.services.ingestion.config import SyncAllowlist, build_sync_allowlist
+from core.services.ingestion.ingestion_tracker import TITLE_PASS_FAILED
 from core.services.sharing.unified_sharing_service import UnifiedSharingService
 from core.services.user_entry.user_entry_processing_service import UserEntryProcessingService
 from core.services.user_entry.user_entry_service import UserEntryService
@@ -745,9 +749,10 @@ async def test_the_single_file_door_gives_a_new_file_at_the_old_path_its_own_uid
     assert (await world.node(goal_uid))["title"] == "Learn to swim"
 
 
-async def test_a_path_given_away_twice_takes_a_third_uid_and_keeps_it_through_a_lost_stamp(
+async def test_a_path_given_away_twice_takes_its_third_uid_again_after_a_lost_row(
     world: World,
 ) -> None:
+    """A lost row derives the third uid again while the two moved files still hold the others."""
     first = await _settled(world, GOAL_FILE, GOAL_TEXT)
     world.rename(GOAL_FILE, GOAL_RENAMED, SWIM_EDITED)
     await world.sync()
@@ -775,8 +780,53 @@ async def test_a_path_given_away_twice_takes_a_third_uid_and_keeps_it_through_a_
     }
 
 
+TASK_TEXT = "---\ntype: task\ntitle: Buy goggles\n---\n\nAt the sports shop.\n"
+
+
+@pytest.mark.parametrize(
+    "moved_text", [GOAL_TEXT, SWIM_EDITED], ids=["hash-a-pure-rename", "title-an-edited-rename"]
+)
+async def test_a_goal_at_the_old_path_after_a_task_there_is_its_own_entity(
+    world: World, moved_text: str
+) -> None:
+    goal_uid = await _settled(world, GOAL_FILE, GOAL_TEXT)
+    world.rename(GOAL_FILE, GOAL_RENAMED, moved_text)
+    await world.sync()
+    task_uid = await _settled(world, GOAL_FILE, TASK_TEXT)
+    world.write(GOAL_FILE, MARATHON)
+
+    await world.sync()
+
+    rows = await world.rows()
+    assert rows[GOAL_RENAMED] == goal_uid
+    assert rows[GOAL_FILE] not in (goal_uid, task_uid)
+    assert await _goals(world) == {goal_uid: "Learn to swim", rows[GOAL_FILE]: "Run a marathon"}
+
+
+@pytest.mark.parametrize("moved", [False, True], ids=["no-moved-file", "a-moved-file-holds-step-0"])
+async def test_a_goal_deleted_in_the_app_then_edited_takes_the_uid_its_own_row_holds(
+    world: World, moved: bool
+) -> None:
+    if moved:
+        await _settled(world, GOAL_FILE, GOAL_TEXT)
+        world.rename(GOAL_FILE, GOAL_RENAMED)
+        await world.sync()
+    own_uid = await _settled(world, GOAL_FILE, MARATHON)
+    async with world.driver.session() as session:
+        await session.run("MATCH (n:Entity {uid: $uid}) DETACH DELETE n", uid=own_uid)
+    world.write(GOAL_FILE, _goal("Run a marathon", "Twenty-six miles in the spring, slowly."))
+
+    await world.sync()
+
+    rows = await world.rows()
+    assert rows[GOAL_FILE] == own_uid and await world.alive(own_uid)
+    assert (rows.get(GOAL_RENAMED) is not None) == moved
+    if moved:
+        assert (await world.node(rows[GOAL_RENAMED]))["title"] == "Learn to swim"
+
+
 # =============================================================================
-# The title read failing: the other passes' pairs stand
+# A failed move pass: the other passes' pairs stand, and the warning is a fixed text
 # =============================================================================
 
 
@@ -787,7 +837,9 @@ async def test_a_failed_title_read_keeps_the_hash_pairs_and_says_so(world: World
     world.rename(GOAL_FILE, GOAL_RENAMED, SWIM_EDITED)
     backend = world.ingestion.ingestion_backend
     backend.get_rename_identities = AsyncMock(
-        return_value=Result.fail(Errors.database(operation="title read", message="unavailable"))
+        return_value=Result.fail(
+            Errors.database(operation="title read", message="bolt-unavailable")
+        )
     )
 
     assert world.reconciler is not None
@@ -795,11 +847,28 @@ async def test_a_failed_title_read_keeps_the_hash_pairs_and_says_so(world: World
     synced = await world.sync()
 
     rows = await world.rows()
-    assert preview.is_error and "Move detection by title failed" in str(preview.error)
+    assert preview.is_error
+    assert preview.expect_error().message == TITLE_PASS_FAILED
     assert synced.moves == ["activity_notes/stretch.md → personal_notes/stretch.md"]
     assert rows["personal_notes/stretch.md"] == pure_uid
     assert rows[GOAL_RENAMED] != edited_uid and not await world.alive(edited_uid)
-    assert [w for w in synced.warnings if w.startswith("Move detection by title failed")] != []
+    assert TITLE_PASS_FAILED in synced.warnings
+    assert not [w for w in synced.warnings if "bolt-unavailable" in w or "title read" in w]
+
+
+async def test_a_failed_move_pass_warns_in_a_fixed_text(world: World) -> None:
+    uid = await _settled(world, "activity_notes/stretch.md", ACTIVITY["habit"][0])
+    world.rename("activity_notes/stretch.md", "personal_notes/stretch.md")
+    backend = world.ingestion.ingestion_backend
+    backend.get_live_entity_uids = AsyncMock(
+        return_value=Result.fail(Errors.database(operation="live uids", message="bolt-unavailable"))
+    )
+
+    synced = await world.sync()
+
+    assert MOVE_PASS_FAILED in synced.warnings
+    assert not [w for w in synced.warnings if "bolt-unavailable" in w or "live uids" in w]
+    assert synced.moves == [] and (await world.rows())["personal_notes/stretch.md"] != uid
 
 
 # =============================================================================

@@ -313,16 +313,18 @@ def personal_file_uid(
     The tracked uid is kept while ``keeps_tracked_uid`` holds — that is what carries an
     entity across a rename. Anything else — no row, a row from when the file was
     another type, an Edge file's identity, a node deleted in the app, a node someone
-    else holds — gives the file the uid derived from its owner and canonical path:
-    ``hashed_uid(prefix, owner, path)``. Derived, not random, so a sync whose tracker
-    stamp was lost derives the same uid next time instead of creating a second entity,
-    and two owners never derive the same one.
+    else holds — gives the file the first uid of its path's sequence that another
+    path's row does not hold: ``hashed_uid(prefix, owner, path)``, then
+    ``hashed_uid(prefix, owner, path, "1")``, ``"2"``, … (``held_elsewhere``, read by
+    ``read_uids_held_elsewhere``). A move keeps the uid its old path gave, so a new
+    file at that path skips the moved file's uid instead of taking its entity. Two
+    owners never derive the same uid.
 
-    A move keeps the uid derived from the old path, so a new file at that path would
-    derive the moved file's uid. ``held_elsewhere`` (``read_uids_held_elsewhere``)
-    names the derived uids another path's row holds; the file takes the first uid of
-    its path's sequence (``hashed_uid(prefix, owner, path, "1")``, then ``"2"``, …)
-    that is not one of them.
+    Derived, not random: a file whose row is lost derives its uid again — the same
+    one when the file has not moved and took the first uid of its path's sequence,
+    or a later one while the uids before it are still held elsewhere. A moved file
+    whose row is lost is made again under its new path's uid, and the earlier node
+    stays until it is removed.
     """
     if tracked is not None and keeps_tracked_uid(entity_type, owner_uid, tracked):
         return tracked.uid
@@ -340,31 +342,41 @@ async def read_uids_held_elsewhere(
     owner_uid: str,
     identities: Mapping[str, TrackedIdentity],
 ) -> Result[frozenset[str]]:
-    """The uids a file with no row would derive that a tracker row already holds.
+    """The uids of each file's path sequence that a row at another path holds.
 
-    For each file with no row at its path (absent from ``identities``) and each type
-    that mints its identity, the uids of its path's sequence, read until one no row
-    holds. Any row holding one is at another path: a moved file's, whose uid was
-    derived from the path this file now has. ``personal_file_uid`` skips them, so the
-    new file never takes the moved file's entity. No file without a row, no read.
-    Fails closed, as ``read_tracked_identities`` does.
+    The file's type is not known before its parse, so for each file and each type
+    that mints its identity whose uid the parse would derive for it (every type for a
+    file with no row; for a file with a row, every type its row is not kept for,
+    ``keeps_tracked_uid``), the uids of its path's sequence are read until one no row
+    at another path holds. A row at the file's own path is never "elsewhere", so a
+    file whose node was deleted in the app is not moved past the uid its own row
+    holds. A row at another path holding one is a moved file's, whose uid its old
+    path gave; ``personal_file_uid`` skips them. Fails closed, as
+    ``read_tracked_identities`` does.
     """
-    prefixes = sorted({ENTITY_CONFIGS[t].uid_prefix for t in MINTED_IDENTITY_TYPES})
-    pending = {
-        _derived_uid(prefix, owner_uid, canonical, 0): (prefix, canonical, 0)
-        for canonical in sorted({str(f.resolve()) for f in files} - set(identities))
-        for prefix in prefixes
-    }
+    pending: dict[str, tuple[str, str, int]] = {}
+    for canonical in sorted({str(f.resolve()) for f in files}):
+        tracked = identities.get(canonical)
+        for entity_type in MINTED_IDENTITY_TYPES:
+            if tracked is not None and keeps_tracked_uid(entity_type, owner_uid, tracked):
+                continue
+            prefix = ENTITY_CONFIGS[entity_type].uid_prefix
+            pending[_derived_uid(prefix, owner_uid, canonical, 0)] = (prefix, canonical, 0)
     held: set[str] = set()
     while pending:
-        tracked = await tracker.tracked_uids(sorted(pending))
-        if tracked.is_error:
-            return Result.fail(tracked)
-        held |= tracked.value
+        holders = await tracker.tracked_uid_paths(sorted(pending))
+        if holders.is_error:
+            return Result.fail(holders)
+        elsewhere = {
+            uid
+            for uid, (_, canonical, _) in pending.items()
+            if holders.value.get(uid, frozenset()) - {canonical}
+        }
+        held |= elsewhere
         pending = {
             _derived_uid(prefix, owner_uid, canonical, step + 1): (prefix, canonical, step + 1)
             for uid, (prefix, canonical, step) in pending.items()
-            if uid in tracked.value
+            if uid in elsewhere
         }
     return Result.ok(frozenset(held))
 

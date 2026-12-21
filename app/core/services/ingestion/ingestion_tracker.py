@@ -105,6 +105,12 @@ def parse_edge_identity(identity: str) -> tuple[str, str, str] | None:
 # file carries the epoch as its mtime.
 PENDING_MTIME = 0.0
 
+#: The warning a person reads when the move pass's title read fails (the cause is logged).
+TITLE_PASS_FAILED = (
+    "Move detection by title failed; a renamed Activity file may be treated as "
+    "delete + create this sync"
+)
+
 # metadata.entry_kind values that derive a periodic uid in
 # build_user_entry_request — such files never honor a prior (rewritten) uid.
 # The vocabulary is the model's PERIODIC_NOTE_KINDS (one list, no drift).
@@ -566,17 +572,22 @@ class IngestionTracker:
                 fingerprints[key] = sorted(moved_from[uid])
         return Result.ok(fingerprints)
 
-    async def tracked_uids(self, uids: list[str]) -> Result[frozenset[str]]:
-        """Which of ``uids`` some tracker row holds, at whatever path.
+    async def tracked_uid_paths(self, uids: list[str]) -> Result[dict[str, frozenset[str]]]:
+        """The canonical paths of the tracker rows holding each of ``uids``.
+
+        A uid no row holds is absent.
 
         Backend: IngestionBackend.get_ingestion_metadata_by_uids.
         """
         if not uids:
-            return Result.ok(frozenset())
+            return Result.ok({})
         rows = await self.backend.get_ingestion_metadata_by_uids(uids)
         if rows.is_error:
             return Result.fail(rows)
-        return Result.ok(frozenset(str(row["entity_uid"]) for row in rows.value or []))
+        paths: dict[str, set[str]] = {}
+        for row in rows.value or []:
+            paths.setdefault(str(row["entity_uid"]), set()).add(str(row["file_path"]))
+        return Result.ok({uid: frozenset(found) for uid, found in paths.items()})
 
     async def update_ingestion_metadata(
         self,
@@ -1317,13 +1328,10 @@ class IngestionTracker:
                 wall_folders,
             )
             if title_result.is_error:
-                # The other passes' pairs stand; only the title pairs are lost.
-                warning = (
-                    f"Move detection by title failed ({title_result.error}); a renamed "
-                    "Activity file may be treated as delete + create this sync"
-                )
-                self.logger.warning(warning)
-                return Result.ok(MovePlan(moves=tuple(moves), warnings=(warning,)))
+                # The other passes' pairs stand; only the title pairs are lost. The
+                # diagnostic goes to the log, never into the warning a person reads.
+                self.logger.warning("Move detection by title failed: %s", title_result.error)
+                return Result.ok(MovePlan(moves=tuple(moves), warnings=(TITLE_PASS_FAILED,)))
             moves.extend(title_result.value)
 
         return Result.ok(MovePlan(moves=tuple(moves)))

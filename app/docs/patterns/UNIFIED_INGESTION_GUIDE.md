@@ -47,10 +47,16 @@ A personal vault belongs to one user, so a file in it may write only that user's
 
 - **Identity.** A uid-less personal Activity or life-path file takes `{prefix}_{16 hex}`,
   the hex a hash of its owner and path (`personal_file_uid`), and keeps it through its tracker row — a re-sync, a
-  rename, a retried file and a sync whose stamp was lost all land on the same entity, and two
-  users with the same filename hold two entities. A moved file keeps the uid its old path gave,
-  so a new file at that path takes the next uid of its path's sequence that no other path's row
-  holds (`read_uids_held_elsewhere`), never the moved file's entity.
+  rename and a retried file land on the same entity, and two users with the same filename hold
+  two entities. A moved file keeps the uid its old path gave, so a file at that path whose
+  tracked identity the parse does not keep (no row, a row of another type, a node deleted in
+  the app, a node someone else holds) takes the first uid of its path's sequence —
+  `hashed_uid(prefix, owner, path)`, then `…, "1"`, `…, "2"` — that no row at another path
+  holds (`read_uids_held_elsewhere`), never the moved file's entity; its own row never moves it
+  on. A file whose row is lost derives its uid again: the same one when it has not moved and
+  took the first uid of its path's sequence (a later one, while the uids before it are still
+  held elsewhere). A moved file whose row is lost is made again under its new path's uid, and
+  the earlier node stays until it is removed.
   A personal file never authors a `uid:` line: uids share one namespace across every user and
   the curriculum, so one is refused (ignored-with-reason: "a personal file never sets its own
   uid — remove the 'uid:' line …") by every door and the preview.
@@ -432,7 +438,9 @@ file with no `title:` line, LifePath. One wrong pair is accepted: an Activity
 file deleted in the same sync that another of its type and title is made hands
 the new file the old entity. If the title read fails, the hash and similarity
 pairs stand, the sync warns `Move detection by title failed …`, and the preview
-fails rather than show a rename as a deletion.
+fails rather than show a rename as a deletion. A failed move pass warns
+`Move detection failed …`. Both warnings are fixed texts; the cause goes to the
+log, never to the person reading the sync.
 
 **Threshold rationale (`SIMILARITY_MOVE_THRESHOLD = 0.8`).** Measured
 2026-07-12 by scoring all 81 real vault notes (≥10 tokens) pairwise:

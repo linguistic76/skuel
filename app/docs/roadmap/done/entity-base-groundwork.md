@@ -547,16 +547,20 @@ for a node the parse keeps the uid for: `keeps_tracked_uid`, taken out of `perso
 which both call. The batch passes the agent's wall (`wall_folders`) to the pass; the preview
 passes none, so on `local_agent` it can show a `(same title)` move for a gone file under a hidden
 folder where the sync deletes. `FileMove.same_title` gives the line its ` (same title)`. No data
-is stored that was not before. A moved file keeps the uid its old path gave, so a new file at
-that path skips every uid of its path's sequence another path's row holds
-(`vault_policy.read_uids_held_elsewhere`, read only when some file has no row); before, it took
-the moved entity, which a pure rename (the hash pass) already allowed. A failed title read keeps
-the hash and similarity pairs and warns; the preview fails instead.
+is stored that was not before. A moved file keeps the uid its old path gave, by either pass, so
+a file at that path whose tracked identity the parse does not keep skips every uid of its path's
+sequence that a row at another path holds (`vault_policy.read_uids_held_elsewhere`, read for each
+type whose uid the parse could derive for the file); its own row never moves it on. A failed
+title read keeps the hash and similarity pairs and warns in a fixed text, as a failed move pass
+does; the preview fails instead.
 
 **Left filed** (in the arc's to-do file): a rename that also changes the title, and a file with
 no `title:` line, are still deleted and re-created; the preview's `local_agent` `(same title)`
 line for a gone file under a hidden folder; the hash and similarity passes carry a walled or
-hidden gone row's entity to a copy at an open path; a title YAML reads as a date is not paired.
+hidden gone row's entity to a copy at an open path; a title YAML reads as a date is not paired;
+a moved file whose tracker row is lost is made again under its new path's uid, the earlier node
+left until it is removed (a file that has not moved and took its path's first uid derives the
+same one); the title pass reads a file with the default size limit, not the configured one.
 
 ## What this arc does not take
 

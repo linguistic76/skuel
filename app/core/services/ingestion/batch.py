@@ -94,6 +94,11 @@ if TYPE_CHECKING:
 
 logger = get_logger("skuel.services.ingestion.batch")
 
+#: The warning a person reads when the move pre-pass fails (the cause is logged).
+MOVE_PASS_FAILED = (
+    "Move detection failed; renamed files may be treated as delete + create this sync"
+)
+
 
 # USER_ENTRY frontmatter fields whose validation failures are the FILE'S OWN
 # CONTENT — the ``user_entry_ingestion`` parsers tag each with the field they
@@ -1076,10 +1081,9 @@ async def ingest_directory(
                     f"identity — {', '.join(applied_moves)}"
                 )
         else:
-            move_warnings.append(
-                f"Move detection failed ({move_result.error}); renamed files "
-                "may be treated as delete + create this sync"
-            )
+            # The diagnostic goes to the log, never into the warning a person reads.
+            logger.warning(f"Move detection failed: {move_result.error}")
+            move_warnings.append(MOVE_PASS_FAILED)
 
     logger.info(
         f"Processing {len(files_to_process)} files from {directory} (max_concurrent={max_concurrent})"
