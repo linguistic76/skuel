@@ -220,9 +220,9 @@ def validate_entity_data(
     # answers any other word with the list a category may come from, as the Goal
     # and Choice requests do (``Category``).
     authored_domain = entity_data.get("domain")
-    if entity_type is not EntityType.USER_ENTRY and isinstance(authored_domain, str):
+    if entity_type is not EntityType.USER_ENTRY and authored_domain is not None:
         allowed = [member.value for member in Domain.subject_areas()]
-        if authored_domain not in allowed:
+        if not isinstance(authored_domain, str) or authored_domain not in allowed:
             listed = ", ".join(allowed)
             return Result.fail(
                 Errors.validation(

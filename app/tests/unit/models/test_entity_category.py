@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import fields
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from fasthtml.common import to_xml
@@ -41,6 +41,11 @@ from core.services.infrastructure.learning_alignment_bridge import LearningAlign
 from core.services.ingestion.validator import validate_entity_data
 from core.utils.result_simplified import Result
 from ui.patterns.activity_form_helper import FormFill, category_select
+
+if TYPE_CHECKING:
+    from core.models.goal.goal_update_intent import GoalUpdateIntent
+    from core.ports.domain_protocols import GoalsOperations
+    from core.services.base_service import BaseService
 
 OWNER = "user_0123456789abcdef"
 STAMPS = {"created_at": "2026-12-01T10:00:00+00:00", "updated_at": "2026-12-01T10:00:00+00:00"}
@@ -208,14 +213,15 @@ class TestLearningAlignment:
     async def test_the_bridge_lends_an_uncategorised_goal_no_category(self) -> None:
         goal = Goal(uid="goal_0123456789abcdef", title="Run", user_uid=OWNER)
 
-        async def get(_uid: EntityUID) -> Result[Any]:
+        async def get(_uid: EntityUID) -> Result[Goal]:
             return Result.ok(goal)
 
-        async def get_user(_uid: UserUID) -> Result[Any]:
+        async def get_user(_uid: UserUID) -> Result[list[Goal]]:
             return Result.ok([goal])
 
         bridge: LearningAlignmentBridge[Goal] = LearningAlignmentBridge(
-            service=cast("Any", _GoalsService()),
+            # The bridge reads two attributes of its service: this stand-in holds both.
+            service=cast("BaseService[GoalsOperations, Goal, GoalUpdateIntent]", _GoalsService()),
             backend_get=get,
             backend_get_user=get_user,
             domain=Domain.GOALS,
@@ -286,6 +292,15 @@ class TestAWordThatIsNoCategory:
 
     def test_the_vault_door_lists_only_what_it_accepts(self) -> None:
         refused = validate_entity_data(EntityType.GOAL, {"title": "Run", "domain": "heath"}, FILE)
+        message = refused.expect_error().message
+        assert "is a category, one of: tech" in message
+        assert "knowledge" not in message
+
+
+class TestAVaultDomainThatIsNoWord:
+    @pytest.mark.parametrize("value", [123, ["health"], True])
+    def test_it_gets_the_category_answer(self, value: object) -> None:
+        refused = validate_entity_data(EntityType.GOAL, {"title": "Run", "domain": value}, FILE)
         message = refused.expect_error().message
         assert "is a category, one of: tech" in message
         assert "knowledge" not in message
