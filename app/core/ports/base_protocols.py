@@ -559,7 +559,43 @@ class CrudOperations[T: "DomainModelProtocol"](Protocol):
 
 
 @runtime_checkable
-class EntitySearchOperations[T: "DomainModelProtocol"](Protocol):
+class OwnedSimilarityOperations(Protocol):
+    """The owner-scoped similarity ranking, on its own.
+
+    The one backend read the Activity ``find_similar_*`` methods need
+    (``BaseAIService._rank_similar_entities``). ``EntitySearchOperations`` extends
+    it, so every domain backend satisfies it.
+    """
+
+    async def rank_owned_by_similarity(
+        self,
+        user_uid: UserUID,
+        source_uid: str,
+        limit: int,
+        *,
+        vector: Sequence[float] | None = None,
+    ) -> ResultType[builtins.list[tuple[EntityUID, float]] | None]:
+        """Rank the owner's other nodes of this backend's label by similarity to one of them.
+
+        The query vector is ``vector`` when given, otherwise the vector stored on the
+        node ``source_uid`` names. Every other node of the label that ``user_uid``
+        owns and that stores a vector is scored against it, exactly (no index, so no
+        approximation and no threshold), on the ``[0, 1]`` cosine scale the vector
+        indexes answer on. The answer is the top ``limit`` as ``(uid, score)``, best
+        first, ties in uid order. A node whose stored vector cannot be scored (all
+        zeros, or another length than the query) is left out. No vector leaves the
+        graph.
+
+        ``None`` means the source stores no vector, none was given, and there is at
+        least one node to rank: the caller embeds the source's text and asks again
+        with ``vector``. An empty list means there is nothing to rank, whatever the
+        source stores, or that ``user_uid`` does not own ``source_uid``.
+        """
+        ...
+
+
+@runtime_checkable
+class EntitySearchOperations[T: "DomainModelProtocol"](OwnedSimilarityOperations, Protocol):
     """
     Search and query operations for entities.
 

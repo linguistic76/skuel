@@ -1,6 +1,6 @@
 ---
 title: Model-to-Adapter Dynamic Architecture
-updated: 2026-12-20
+updated: 2026-12-21
 category: patterns
 related_skills: []
 related_docs:
@@ -679,7 +679,8 @@ backend write answers the refusal as a failed `Result` (SYSTEM, naming class, ui
 field and reason, through `safe_backend_operation`); the vault door refuses the one file
 that holds it, against its field, and writes the rest of the batch
 (`IngestionResult.unstorable_by_uid`); a file's relationship-config keys are edge sources,
-set aside before the check, and the embedding writer's properties are dropped first.
+set aside before the check, and the embedding writer's properties, which a file may
+name and no model does, are dropped first.
 
 A field a model carries but its node does not hold declares a non-stored role where it
 is declared — `metadata=CREATE_INPUT_META` (a create-time edge input), `PROJECTION_META`
@@ -693,8 +694,8 @@ non-stored field has a default, since no node supplies it
 
 Raw-Cypher writers are outside the gate; each takes a typed value. Some of what they
 write is **node state** — a property the class does not declare because only the
-backend's own Cypher writes and reads it (ADR-048 learning state, embedding and
-grounding stamps, the vault sweep's retirement marks, substance counters, the approval's
+backend's own Cypher writes and reads it (ADR-048 learning state, the vector and the
+embedding writer's stamps, grounding stamps, the vault sweep's retirement marks, substance counters, the approval's
 stamp on a revision). Each such
 key is registered beside its class's fields as `NODE_STATE`, a `ClassVar` frozenset
 (`core/models/node_state.py`; `node_state(cls)` reads a class's with its bases'). A

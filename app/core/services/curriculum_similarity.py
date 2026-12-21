@@ -7,8 +7,6 @@ Ranking therefore goes through the vector-discovery chokepoint
 curriculum, rather than over a ``backend.list()`` pool ranked in Python.
 """
 
-from collections.abc import Sequence
-
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
 from core.models.enums.neo_labels import NeoLabel
@@ -28,8 +26,9 @@ async def rank_similar_curriculum(
 ) -> Result[list[tuple[EntityUID, float]]]:
     """Nearest neighbours of ``source`` in its own label's vector index.
 
-    The source's stored ``embedding`` is the query vector when it has one;
-    otherwise its canonical embedding text (``build_embedding_text``, the text
+    The vector stored on the source's node (``stored_vector``, read from the
+    graph) is the query vector when there is one; otherwise its canonical
+    embedding text (``build_embedding_text``, the text
     the stored vectors were built from) is embedded once. The index answers
     the ``limit + 1`` nearest published nodes and the source itself is
     dropped, so the list holds at most ``limit`` — and fewer when drafts sit
@@ -40,10 +39,13 @@ async def rank_similar_curriculum(
     """
     min_score = vector_search.config.ku_similar_min_score
     fetch = limit + 1
-    vector: Sequence[float] | None = source.embedding
+    stored = await vector_search.stored_vector(label, source.uid)
+    if stored.is_error:
+        return Result.fail(stored)
+    vector = stored.value
     if vector is not None:
         hits_result = await vector_search.find_similar_by_vector(
-            label=label, embedding=list(vector), limit=fetch, min_score=min_score
+            label=label, embedding=vector, limit=fetch, min_score=min_score
         )
     else:
         hits_result = await vector_search.find_similar_by_text(

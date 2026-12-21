@@ -24,7 +24,7 @@ from typing import Any, NamedTuple, Union
 import pytest
 from pydantic_core import to_jsonable_python
 
-from adapters.inbound.boundary import ENTITY_EMBEDDING_FIELDS, jsonable_content
+from adapters.inbound.boundary import jsonable_content
 from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_node
 from core.models.askesis.learning_objective import StructuredLearningObjective
 from core.models.declared_types import copy_plain_data, plain_data_fields, without_none
@@ -426,11 +426,7 @@ def test_http_boundary_output_for_populated_goal_is_unchanged() -> None:
     )
 
     body = jsonable_content(goal)
-    expected = {
-        key: value
-        for key, value in to_jsonable_python(goal, fallback=dict).items()
-        if key not in ENTITY_EMBEDDING_FIELDS
-    }
+    expected = to_jsonable_python(goal, fallback=dict)
 
     assert body == expected
     assert body["progress_history"] == [

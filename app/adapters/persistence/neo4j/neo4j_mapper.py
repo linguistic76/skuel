@@ -31,7 +31,7 @@ from core.models.declared_types import field_types, without_none
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
 from core.models.field_storage import FieldStorage, field_storage, non_stored_fields
-from core.models.node_state import node_state
+from core.models.node_state import EMBEDDING_OWNED_PROPERTIES, node_state
 from core.models.type_hints import Neo4jProperties
 from core.utils.exception_types import DATA_CONVERSION_EXCEPTIONS, UnreadableValueError
 from core.utils.logging import get_logger
@@ -151,24 +151,6 @@ def nearest_field_names(key: str, entity_class: type) -> tuple[str, ...]:
     return tuple(difflib.get_close_matches(key, names, n=1, cutoff=0.8))
 
 
-# Properties the embeddings writer owns — ``EmbeddingsBackend.store_embedding_metadata``
-# is their ONE writer (ADR-074 §8). The first three are also ``Entity`` fields, which
-# ``to_node`` serialises as explicit nulls; under ``SET n += $props`` a null REMOVES
-# the property, so an entity writer re-applying a full-model payload to an EXISTING
-# node would strip the vector on every re-sync (then the worker re-embeds identical
-# text — ``verify_fresh_embeddings`` needs ``has_embedding``). Entity writers drop
-# these keys with ``without_embedding_props()`` before any ``+=`` write.
-EMBEDDING_OWNED_PROPERTIES: frozenset[str] = frozenset(
-    {
-        "embedding",
-        "embedding_model",
-        "embedding_updated_at",
-        "embedding_version",
-        "embedding_text_hash",
-    }
-)
-
-
 def unwrap_mapping_proxy(value: Any) -> Any:  # boundary: json-serialization
     """``to_jsonable_python``'s fallback for the types it cannot serialize natively.
 
@@ -187,11 +169,13 @@ def unwrap_mapping_proxy(value: Any) -> Any:  # boundary: json-serialization
 def without_embedding_props(props: dict[str, Any]) -> dict[str, Any]:
     """Return ``props`` minus the embedding writer's properties.
 
-    A re-sync refreshes what the file (or caller) authors; the vector and its
-    metadata are derived state whose freshness ``verify_fresh_embeddings``
-    decides from the stored hash, never from an entity payload. Every other
-    key passes through unchanged, explicit ``None`` included — null-under-
-    ``+=`` is the channel a cleared field uses to retract its property.
+    For a payload a caller built (a vault file's frontmatter): a re-sync refreshes
+    what the file authors, and under ``SET n += $props`` a null for one of these
+    keys would remove the stored vector. The vector and what is stored beside it
+    are derived state whose freshness ``verify_fresh_embeddings`` decides from the
+    stored hash, never from an entity payload. A model's own serialization holds
+    none of these keys. Every other key passes through unchanged, explicit
+    ``None`` included: null under ``+=`` is how a cleared field retracts its property.
     """
     return {k: v for k, v in props.items() if k not in EMBEDDING_OWNED_PROPERTIES}
 

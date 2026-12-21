@@ -9,7 +9,7 @@ narrative. Extends Entity directly (not Curriculum — no learning metadata).
 Ku = Unit of Truth/Reference. PathStep = Unit for Learning.
 
 Hierarchy:
-    Entity (~19 fields)
+    Entity (16 fields)
     └── Ku(Entity) +6 fields  ← EntityType.KU (this file)
 
 UID Format (flat, opaque — identity not classification, ADR-013):

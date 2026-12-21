@@ -31,7 +31,7 @@ from core.models.enums.learning_enums import SELCategory
 from core.models.habit.habit import Habit
 from core.models.habit.learning_state import HABIT_LEARNING_PROPERTIES
 from core.models.ku.ku import Ku
-from core.models.node_state import EMBEDDING_STAMPS, GROUNDING_STAMPS, node_state
+from core.models.node_state import EMBEDDING_OWNED_PROPERTIES, GROUNDING_STAMPS, node_state
 from core.models.pathways.path_step import PathStep
 from core.models.task.task import Task
 from core.models.user.learning_state import (
@@ -64,8 +64,8 @@ def test_node_state_is_no_dataclass_field() -> None:
 
 
 def test_a_class_reads_its_bases_registrations() -> None:
-    assert node_state(Task) >= EMBEDDING_STAMPS
-    assert node_state(Ku) >= EMBEDDING_STAMPS
+    assert node_state(Task) >= EMBEDDING_OWNED_PROPERTIES
+    assert node_state(Ku) >= EMBEDDING_OWNED_PROPERTIES
     assert node_state(Task) >= GROUNDING_STAMPS
     assert node_state(UserEntry) >= GROUNDING_STAMPS
     assert "predicted_duration_minutes" in node_state(Task)

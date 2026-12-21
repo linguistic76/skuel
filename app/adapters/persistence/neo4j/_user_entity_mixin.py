@@ -8,6 +8,7 @@ Provides:
     get_user_entities: Get user's entities via relationship traversal
     list_by_user: Flat (unpaginated) user-entity list
     count_user_entities: Count user's entities
+    rank_owned_by_similarity: Rank the owner's nodes by stored-vector similarity to one of them
     update_relationship_access: Increment access_count + last_accessed
 
 This mixin reads and annotates the ownership edge; it writes none.
@@ -34,6 +35,7 @@ from core.utils.validation_helpers import validate_field_name
 
 if TYPE_CHECKING:
     import builtins
+    from collections.abc import Sequence
 
     from neo4j import AsyncDriver, Record
     from structlog.typing import FilteringBoundLogger
@@ -288,6 +290,69 @@ class _UserEntityMixin[T: DomainModelProtocol]:
 
         count = record["count"] if record else 0
         return Result.ok(count)
+
+    @safe_backend_operation("rank_owned_by_similarity")
+    async def rank_owned_by_similarity(
+        self,
+        user_uid: UserUID,
+        source_uid: str,
+        limit: int,
+        *,
+        vector: Sequence[float] | None = None,
+    ) -> Result[builtins.list[tuple[EntityUID, float]] | None]:
+        """Rank the owner's other nodes of this label by similarity to one of them.
+
+        One statement, an exhaustive scan of the owner's nodes with
+        ``vector.similarity.cosine``: exact, and it needs no vector index (four of
+        the six Activity labels have none). The Cypher manual gives this form for a
+        small set ("exact rather than approximate and does not require an existing
+        index"), and one user's nodes of one label are a small set. The source is
+        matched through ``(:User)-[:OWNS]->``, so another user's node ranks nothing,
+        and each candidate through the same edge.
+
+        The function refuses a zero vector and two vectors of different lengths,
+        failing the statement, so a candidate storing either is left out, and a
+        source storing a zero vector counts as storing none. The query vector is
+        ``$vector`` when given, otherwise the source's stored one; the answer names
+        only uids and scores.
+
+        Returns ``None`` when there is no query vector and at least one candidate.
+        """
+        filter_clauses: builtins.list[str] = []
+        # boundary: Cypher parameters — two uids, a limit, a vector, the default filters' own
+        params: dict[str, Any] = {
+            "user_uid": user_uid,
+            "source_uid": source_uid,
+            "limit": limit,
+            "vector": None if vector is None else [float(value) for value in vector],
+        }
+        self._inject_default_filters(filter_clauses, params, node_var="n")
+        default_filters = "".join(f" AND {clause}" for clause in filter_clauses)
+        query = f"""
+        MATCH (u:User {{uid: $user_uid}})-[:OWNS]->(source:{self.label} {{uid: $source_uid}})
+        WITH u, source,
+             CASE WHEN $vector IS NOT NULL THEN $vector
+                  WHEN any(x IN source.embedding WHERE x <> 0) THEN source.embedding
+             END AS query_vector
+        CALL (u, source, query_vector) {{
+            MATCH (u)-[:OWNS]->(n:{self.label})
+            WHERE n.uid <> source.uid AND n.embedding IS NOT NULL{default_filters}
+              AND any(x IN n.embedding WHERE x <> 0)
+              AND (query_vector IS NULL OR size(n.embedding) = size(query_vector))
+            WITH n, CASE WHEN query_vector IS NULL THEN null
+                         ELSE vector.similarity.cosine(n.embedding, query_vector) END AS score
+            ORDER BY score DESC, n.uid ASC
+            LIMIT $limit
+            RETURN collect({{uid: n.uid, score: score}}) AS ranked
+        }}
+        RETURN query_vector IS NULL AS needs_vector, ranked
+        """
+        record = await self._run_single(query, params)
+        if not record or not record["ranked"]:
+            return Result.ok([])
+        if record["needs_vector"]:
+            return Result.ok(None)
+        return Result.ok([(EntityUID(row["uid"]), float(row["score"])) for row in record["ranked"]])
 
     @safe_backend_operation("update_relationship_access")
     async def update_relationship_access(

@@ -309,8 +309,8 @@ re-ingesting an edited file updates the existing node in place rather than
 duplicating it. The uid is the authored `uid:`, else the derived periodic uid
 below, else the note's path-keyed identity (§ Path-keyed identity — minted on
 its first sync). `created_at` is preserved across re-syncs; `updated_at` and
-content are refreshed; the embedding triple is the embeddings writer's and is
-left alone (a re-sync never blanks a note's vector — ADR-074 §8). A declared
+content are refreshed; the vector and what is stored beside it are the embeddings
+writer's (no model names them) and are left alone (a re-sync never blanks a note's vector — ADR-074 §8). A declared
 `fulfills_exercise_uid:` does not change this: the note stays a living draft
 and its frozen copy is the turn-in (§ Vault notes are drafts). Only a
 script's relative path, with no `uid:`, is created fresh. An authored `uid:`

@@ -1,6 +1,6 @@
 ---
 title: "ADR-092: One Model, One Reader (the DTO Tier Retires)"
-updated: 2026-12-20
+updated: 2026-12-21
 status: accepted
 category: decisions
 tags: [adr, decisions, architecture, type-system, dto, mapper, frozen-models, one-path-forward]
@@ -257,7 +257,9 @@ behaviour, and each is a change:
    A node with an empty uid is left out the same way. The tasks, goals and principles planners pass over it, Askesis names a step it passed
    over, and the admin snapshot lists it.
 2. **Vectors.** The result carries `embedding`, as `get` and `find_by` results already do. No
-   response carries it: `jsonable_content` leaves it out.
+   response carries it: `jsonable_content` leaves it out. *Ended 2026-12-21 (the Entity-base
+   arc's row 5): the vector left the model. It is node state, compared in the graph, and no
+   read carries it, so the boundary has nothing to leave out.*
 3. **`visibility`** is read from the node for the 12 types whose DTO never carried it. Through the
    DTO path they took the default.
 4. **A failed read** is a `Result` from the backend, not an exception inside a service's
@@ -347,7 +349,8 @@ without the `:Entity` label.
   value of another kind, or an absent `uid` or `title`) fails the list it is in; in the rich user context it is left out of its list
   and named instead.
 - ⚠️ List reads that move carry vectors (D8.2), 1,024 floats per entity, until the vector leaves
-  the model. The first stage that moves a read measures size and time before and after.
+  the model. The first stage that moves a read measures size and time before and after. *It left
+  on 2026-12-21; a node read still fetches the property from the server, which no model keeps.*
 - ⚠️ Six orchestration routes change their response JSON from a DTO's shape to a model's. None has
   a caller in `ui/`, `static/js` or another route.
 
@@ -413,3 +416,4 @@ Each record below carries a note at its head or beside the part superseded.
 | 2026-12-16 | Claude Code | Stage 6 split in two (6a, 6b), so eleven pull requests; Context and Positive Consequences corrected: two of the six tier test files test nothing else, and the other four hold a rule that outlives the tier | 1.8 |
 | 2026-12-20 | Claude Code | Implemented (stage 9, the record): the Status line says so; the Related Skills line and the supersession table describe the finished arc and name where three_tier_type_system.md's rules moved | 1.9 |
 | 2026-12-20 | Claude Code | D8.1 (#1878, the Entity-base groundwork's row 4): a leaf's stored `entity_type` naming another kind is the mapper's refusal, naming the field, where the model's construction raised a bare `ValueError`; the rich context's own check for it is gone | 1.10 |
+| 2026-12-21 | Claude Code | D8.2 and its Negative Consequence ended (the Entity-base arc's row 5): `Entity` declares no embedding field; the vector is node state, ranked in the graph (`rank_owned_by_similarity`), and the JSON boundary's strip is deleted | 1.11 |

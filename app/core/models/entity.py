@@ -9,8 +9,8 @@ types. A User owns Entities, a Group is a set of users, and an Askesis record is
 a user's settings: each has a frozen model of its own and is no Entity.
 
 ``Entity`` is the base frozen dataclass of the 25 EntityType leaf models. It
-declares 19 fields: Identity (6), Content (4), Status (1), Sharing (1), Meta (4),
-Embedding (3).
+declares 16 fields: Identity (6), Content (4), Status (1), Sharing (1), Meta (4).
+A node's vector is no field: it is node state (``NODE_STATE``), read in the graph.
 
 User ownership fields (user_uid, priority) live on UserOwnedEntity — the
 intermediate class for user-owned types.
@@ -19,7 +19,7 @@ Learning metadata, substance tracking, and curriculum-specific methods live
 on Curriculum (the intermediate class for curriculum-carrying types).
 
 Hierarchy:
-    Entity (19 fields)
+    Entity (16 fields)
     ├── UserOwnedEntity(Entity) +2 fields (user_uid, priority)
     │   ├── Task, Goal, Habit, Event, Choice, Principle
     │   ├── UserEntry (ADR-054), EntryReport, ActivityReport
@@ -44,7 +44,7 @@ from core.models.entity_type_declaration import declare_leaf_entity_type
 from core.models.enums import Domain
 from core.models.enums.entity_enums import EntityStatus, EntityType
 from core.models.enums.metadata_enums import Visibility
-from core.models.node_state import EMBEDDING_STAMPS
+from core.models.node_state import EMBEDDING_OWNED_PROPERTIES
 from core.models.type_hints import EntityUID
 from core.utils.timestamp_helpers import as_utc, now_utc
 
@@ -58,8 +58,8 @@ class Entity:
     for a user: it has a type, a status and a visibility. A Ku is one type
     among 25.
 
-    Declares the 19 fields every leaf inherits:
-    Identity (6), Content (4), Status (1), Sharing (1), Meta (4), Embedding (3).
+    Declares the 16 fields every leaf inherits:
+    Identity (6), Content (4), Status (1), Sharing (1), Meta (4).
 
     User ownership (user_uid, priority) lives on UserOwnedEntity.
     Learning metadata and substance tracking live on Curriculum.
@@ -81,8 +81,9 @@ class Entity:
     _entity_registry: ClassVar[dict[EntityType, type[Entity]]] = {}
 
     # Node state: properties the node carries that the class does not declare
-    # (core/models/node_state.py): the embedding writer's freshness stamps.
-    NODE_STATE: ClassVar[frozenset[str]] = EMBEDDING_STAMPS
+    # (core/models/node_state.py): the vector and what the embedding writer
+    # stores beside it.
+    NODE_STATE: ClassVar[frozenset[str]] = EMBEDDING_OWNED_PROPERTIES
 
     def __init_subclass__(
         cls,
@@ -149,11 +150,6 @@ class Entity:
     created_at: datetime = field(default_factory=datetime.now)
     updated_at: datetime = field(default_factory=datetime.now)
     metadata: dict[str, Any] = field(default_factory=dict)
-
-    # Embedding fields — Python-side generation, Neo4j vector indexes (ADR-068)
-    embedding: tuple[float, ...] | None = None
-    embedding_model: str | None = None
-    embedding_updated_at: datetime | None = None
 
     # =========================================================================
     # INITIALIZATION

@@ -11,7 +11,7 @@ Shared/curriculum types (Curriculum, PathStep, LearningPath, Exercise,
 Resource) inherit directly from Entity and do NOT have these fields.
 
 Hierarchy:
-    Entity (~19 fields: identity, content, status, visibility, meta, embedding)
+    Entity (16 fields: identity, content, status, visibility, meta)
     ├── UserOwnedEntity(Entity) +2 fields (user_uid, priority)
     │   ├── Task, Goal, Habit, Event, Choice, Principle
     │   ├── UserEntry (ADR-054)

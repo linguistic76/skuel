@@ -21,29 +21,18 @@ async def find_similar_tasks(
     if not task:
         return Result.fail(Errors.not_found(resource="Task", identifier=task_uid))
 
-    all_tasks_result = await find_all_by(
-        self.backend, self.logger, "Task similarity pool", user_uid=task.user_uid
-    )
-    if all_tasks_result.is_error:
-        return Result.fail(all_tasks_result)
-
     return await self._rank_similar_entities(
-        task,
-        EntityType.TASK,
-        all_tasks_result.value or [],
-        exclude_uid=task_uid,
-        limit=limit,
+        self.backend, task, EntityType.TASK, user_uid=task.user_uid, limit=limit
     )
 ```
 
-- The candidate pool is drawn from the **source entity's owner's** entities. The method does not
-  take a `user_uid` and checks nothing about the caller: reached through its route, `_ai_route`
-  has verified the caller owns `task_uid`; a direct caller verifies ownership itself first.
-- `_rank_similar_entities` ranks the pool by each model's stored `embedding` and leaves out a
-  candidate that has none. The method passes models, not strings.
-- **The pool is the owner's whole set.** `find_all_by` (`core/services/whole_set_read.py`) asks
-  `find_by` for `QueryLimit.MAXIMUM` rows and logs a warning when it gets that many. The five
-  other Activity `find_similar_*` methods make the same call.
+- The ranking is over the **source entity's owner's** entities. The method does not take a
+  `user_uid` and checks nothing about the caller: reached through its route, `_ai_route` has
+  verified the caller owns `task_uid`; a direct caller verifies ownership itself first.
+- `_rank_similar_entities` asks the backend (`rank_owned_by_similarity`), which scores the
+  vectors stored on the owner's nodes in the graph and answers uids and scores. No model holds
+  a vector and no pool of models is read. The five other Activity `find_similar_*` methods make
+  the same call.
 - Nothing is embedded per call unless the source itself has no stored vector — then its
   canonical text is embedded once.
 
@@ -246,15 +235,17 @@ example.
 
 ## Anti-Patterns
 
-### Hand-built embedding text
+### A similarity pool ranked in Python
 
 ```python
-# WRONG - differs from the text the stored vectors were built from
-candidates = [(t.uid, f"{t.title} {t.description}") for t in tasks]
+# WRONG - reads the owner's whole set to rank it, and embeds text the stored vectors
+# were not built from
+tasks = await find_all_by(self.backend, self.logger, "pool", user_uid=task.user_uid)
+candidates = [(t.uid, f"{t.title} {t.description}") for t in tasks.value]
 
-# CORRECT
+# CORRECT - the graph ranks the stored vectors
 return await self._rank_similar_entities(
-    task, EntityType.TASK, tasks, exclude_uid=task.uid, limit=limit
+    self.backend, task, EntityType.TASK, user_uid=task.user_uid, limit=limit
 )
 ```
 

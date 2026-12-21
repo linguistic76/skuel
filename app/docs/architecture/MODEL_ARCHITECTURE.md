@@ -57,9 +57,9 @@ An Entity is a thing a user or the curriculum authors, or a record made for a us
 ### Domain Models (Frozen Dataclasses)
 
 ```
-Entity (19 fields: uid, title, entity_type, parent_entity_uid, domain, created_by, content,
+Entity (16 fields: uid, title, entity_type, parent_entity_uid, domain, created_by, content,
 │       summary, description, word_count, status, visibility, tags, created_at, updated_at,
-│       metadata, embedding, embedding_model, embedding_updated_at)
+│       metadata. A node's vector is node state, not a field: no model holds it)
 │
 ├── UserOwnedEntity (+user_uid, +priority; visibility defaults to PRIVATE)
 │   ├── Task ──────────── + due_date, scheduled_date, completion_date, duration_minutes, …

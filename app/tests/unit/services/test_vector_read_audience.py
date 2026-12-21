@@ -70,7 +70,7 @@ def _declarations() -> dict[EntityType, set[tuple[SearchVisibility, str]]]:
         if not cls.__module__.startswith("core."):
             continue
         config = cls.__dict__.get("_config")
-        # The Entity base carries a placeholder entity_type, not a domain's.
+        # The Entity base names no type, so it is no domain's declaration.
         if config is None or config.model_class is Entity:
             continue
         if not dataclasses.is_dataclass(config.model_class):
@@ -465,3 +465,60 @@ async def test_an_anchor_the_reader_may_not_read_answers_as_a_missing_one() -> N
 
     assert result.is_error
     assert result.expect_error().category is ErrorCategory.NOT_FOUND
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        pytest.param([{"embedding": [1, 0.5]}], [1.0, 0.5], id="a-vector"),
+        pytest.param([{"embedding": None}], None, id="no-vector"),
+        pytest.param([{"embedding": []}], None, id="an-empty-one"),
+        pytest.param([], None, id="no-row"),
+    ],
+)
+async def test_stored_vector_answers_the_nodes_vector_or_none(
+    rows: list[dict[str, object]], expected: list[float] | None
+) -> None:
+    service, backend, _ = _service()
+    backend.get_node_embedding = AsyncMock(return_value=Result.ok(rows))
+
+    result = await service.stored_vector("PathStep", "ps.a.one")
+
+    assert result.is_ok, result
+    assert result.value == expected
+    assert backend.get_node_embedding.await_args.kwargs == {
+        "audience": IndexReadAudience.SHARED,
+        "viewer_uid": None,
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "stored", [["bad"], [0.1, None], "0.1,0.2", [True, False], False, 0, "", {}]
+)
+async def test_a_stored_vector_that_is_no_list_of_numbers_is_a_failed_result(
+    stored: object,
+) -> None:
+    """A value the property should never hold fails the read as a ``Result``, for the
+    curriculum ranking and ``find_similar_to_node`` alike; nothing is raised."""
+    service, backend, _ = _service()
+    backend.get_node_embedding = AsyncMock(return_value=Result.ok([{"embedding": stored}]))
+
+    direct = await service.stored_vector("PathStep", "ps.a.one")
+    through = await service.find_similar_to_node("PathStep", "ps.a.one")
+
+    for result in (direct, through):
+        assert result.is_error
+        assert result.expect_error().category is ErrorCategory.DATABASE
+    backend.query_vector_index.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_stored_vector_of_an_owner_only_label_with_no_reader_is_refused() -> None:
+    service, backend, _ = _service()
+
+    result = await service.stored_vector("Task", "task.a.one")
+
+    assert result.is_error
+    backend.get_node_embedding.assert_not_awaited()

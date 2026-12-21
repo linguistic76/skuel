@@ -191,24 +191,33 @@ a field written by vault ingestion or a template spawn has no cap at all.
 `tests/unit/services/test_ai_prompt_input_bounds.py` runs every prompt-building method of the
 eight services over an entity whose every text field is 50 000 characters.
 
-### `_rank_similar_entities(source, entity_type, candidate_pool, *, exclude_uid, limit=5)`
+### `_rank_similar_entities(ranker, source, entity_type, *, user_uid, limit=5)`
 
-The shared tail of the six Activity `find_similar_*` methods. Takes `Entity` models and ranks
-the pool by the `embedding` each carries — the vector the embedding worker stored on the node:
+The shared tail of the six Activity `find_similar_*` methods. The ranking is the backend's:
+`ranker` is the domain's own backend, and `rank_owned_by_similarity`
+(`OwnedSimilarityOperations`, `core/ports/base_protocols.py`) scores the vectors the embedding
+worker stored on the owner's nodes in one Cypher statement (`vector.similarity.cosine`, an
+exact scan). No model holds a vector, and none is read into Python:
 
-- A candidate with `embedding is None`, and `exclude_uid`, are left out of the ranking.
-- The source's own stored vector is the query. When it has none, its canonical text
+- The source, a node with no stored vector, and one whose vector cannot be scored (all zeros,
+  another length) are left out. Only `user_uid`'s own nodes of the label are ranked.
+- The source's stored vector is the query. When the backend answers `None` (the source stores
+  none, and there is something to rank), the source's canonical text
   (`build_embedding_text(entity_type, source)`) is embedded **once** through
-  `self.embeddings.create_embedding`; that `Result`'s failure is the ranking's failure, and no
-  embeddings service is `Result.fail(Errors.unavailable(feature="semantic_search", ...))`.
-- Scores are `normalized_cosine_similarity` — `(1 + cos) / 2`, the `[0, 1]` scale the vector
-  indexes answer on — so an Activity ranking and a curriculum index query speak one scale.
-- No threshold: the top `limit` are returned however weak. An empty pool (after the two
-  exclusions) returns `Result.ok([])` without embedding anything.
+  `self.embeddings.create_embedding` and the backend is asked again with that vector; that
+  `Result`'s failure is the ranking's failure, and no embeddings service is
+  `Result.fail(Errors.unavailable(feature="semantic_search", ...))`.
+- Scores are on the `[0, 1]` cosine scale the vector indexes answer on (`(1 + cos) / 2`), so
+  an Activity ranking and a curriculum index query speak one scale.
+- No threshold: the top `limit` are returned however weak, ties in uid order. With nothing to
+  rank the answer is `Result.ok([])` and nothing is embedded.
+- A `limit` below 1 is a validation failure (the door's 400) before any read; one above
+  `QueryLimit.MAXIMUM` is that cap. A provider that
+  answers the source's text with an all-zero vector is an integration failure: the server
+  refuses a zero vector as a query.
 
-The caller owns the pool read — `find_all_by(self.backend, …, user_uid=source.user_uid)`
-(`core/services/whole_set_read.py`), the owner's whole set of that domain up to
-`QueryLimit.MAXIMUM` rows ([PATTERNS.md](PATTERNS.md) § Pattern 1).
+The caller states the owner (`user_uid=source.user_uid`): ownership is its to state
+([PATTERNS.md](PATTERNS.md) § Pattern 1).
 
 Do not hand-roll `f"{title} {description}"`: it drifts from the text the stored embeddings were
 built from.
@@ -219,8 +228,10 @@ built from.
 takes the vector search service the two curriculum AI services hold. The shared tail of
 `PsAIService.find_similar_steps` and `LpAIService.find_similar_paths`:
 
-- The source's stored vector goes to `find_similar_by_vector` on its own label's index;
-  a source without one is embedded once through `find_similar_by_text` from its canonical text.
+- The vector stored on the source's node, read from the graph
+  (`Neo4jVectorSearchService.stored_vector`), goes to `find_similar_by_vector` on its own
+  label's index; a source without one is embedded once through `find_similar_by_text` from its
+  canonical text.
 - The index is asked for `limit + 1` and the source dropped, so the list holds at most
   `limit`. The index query is the vector-discovery chokepoint
   (`VectorSearchBackend.query_vector_index`), which withholds draft-marked curriculum **as a

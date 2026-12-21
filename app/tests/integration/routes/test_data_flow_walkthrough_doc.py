@@ -372,8 +372,8 @@ async def test_the_edges_are_the_ones_the_page_shows(world: World) -> None:
 async def test_the_response_is_every_task_field(world: World) -> None:
     body = world.created.json()
     task_fields = {task_field.name for task_field in dataclasses.fields(Task)}
-    assert task_fields >= _EMBEDDING_KEYS
-    assert set(body) == task_fields - _EMBEDDING_KEYS
+    assert task_fields.isdisjoint(_EMBEDDING_KEYS)
+    assert set(body) == task_fields
     assert _mismatches(_json_fence("The response"), body, world.known_values()) == {}
     assert f"{len(body)} keys" in _section("The response")
     assert "applies_knowledge_uids" not in body
@@ -400,9 +400,9 @@ async def test_an_embedded_tasks_read_carries_no_vector(world: World) -> None:
             vector=[0.25] * 1024,
         )
     stored = await _stored(world.driver, uid)
-    assert len(stored["properties"]["embedding"]) == 1024  # the read below has one to drop
+    assert len(stored["properties"]["embedding"]) == 1024  # the node holds one
     model = await world.skuel_app.state.services.tasks.get_for_user(uid, CALLER)
-    assert model.value.embedding is not None  # AI ranking reads it off the model
+    assert _EMBEDDING_KEYS.isdisjoint(vars(model.value))  # no model holds it
 
     fetched = await world.client.get(f"/api/tasks/get?uid={uid}")
     listed = await world.client.get("/api/tasks/list")

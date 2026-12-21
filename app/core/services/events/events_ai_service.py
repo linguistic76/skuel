@@ -17,7 +17,6 @@ from core.models.enums.entity_enums import EntityType
 from core.models.event.event import Event
 from core.models.type_hints import EntityUID
 from core.services.base_ai_service import BaseAIService
-from core.services.whole_set_read import find_all_by
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
@@ -68,18 +67,8 @@ class EventsAIService(BaseAIService["EventsOperations", Event]):
         if not event:
             return Result.fail(Errors.not_found(resource="Event", identifier=event_uid))
 
-        all_events_result = await find_all_by(
-            self.backend, self.logger, "Event similarity pool", user_uid=event.user_uid
-        )
-        if all_events_result.is_error:
-            return Result.fail(all_events_result)
-
         return await self._rank_similar_entities(
-            event,
-            EntityType.EVENT,
-            all_events_result.value or [],
-            exclude_uid=event_uid,
-            limit=limit,
+            self.backend, event, EntityType.EVENT, user_uid=event.user_uid, limit=limit
         )
 
     async def generate_preparation_checklist(

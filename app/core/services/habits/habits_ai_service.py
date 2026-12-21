@@ -29,7 +29,6 @@ from core.models.type_hints import EntityUID
 from core.ports import HabitsOperations
 from core.services.base_ai_service import BaseAIService
 from core.services.habits._adherence import enrich_habit_with_adherence
-from core.services.whole_set_read import find_all_by
 from core.utils.result_simplified import Errors, Result
 
 if TYPE_CHECKING:
@@ -111,18 +110,8 @@ class HabitsAIService(BaseAIService[HabitsOperations, Habit]):
         if not habit:
             return Result.fail(Errors.not_found(resource="Habit", identifier=habit_uid))
 
-        all_habits_result = await find_all_by(
-            self.backend, self.logger, "Habit similarity pool", user_uid=habit.user_uid
-        )
-        if all_habits_result.is_error:
-            return Result.fail(all_habits_result)
-
         return await self._rank_similar_entities(
-            habit,
-            EntityType.HABIT,
-            all_habits_result.value or [],
-            exclude_uid=habit_uid,
-            limit=limit,
+            self.backend, habit, EntityType.HABIT, user_uid=habit.user_uid, limit=limit
         )
 
     # ========================================================================

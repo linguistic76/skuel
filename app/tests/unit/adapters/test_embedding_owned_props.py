@@ -2,18 +2,17 @@
 Entity writers never carry the embedding writer's properties
 =============================================================
 
-``EmbeddingsBackend.store_embedding_metadata`` is the ONE writer of the
-embedding triple (+ version / text hash). ``Entity`` carries the triple as
-model fields defaulting to ``None``, and the mapper serialises ``None`` as an
-explicit null — which under ``SET n += $props`` REMOVES the property. So every
-entity writer that applies a full-model payload to an EXISTING node drops
-those keys first, through one helper (``without_embedding_props``).
+``EmbeddingsBackend.store_embedding_metadata`` is the ONE writer of the vector
+and the four properties stored beside it. No model declares any of the five, so
+a model's own serialization names none, and a ``SET n += $props`` re-sync leaves
+a stored vector where it is. A payload a caller built (a vault file's
+frontmatter) can still name one, and a null under ``+=`` REMOVES the property:
+the bulk-ingest door drops those keys through ``without_embedding_props``.
 
-These tests pin the helper's exact key set and assert the two callers whose
-write is ``MERGE … ON MATCH SET n +=``: ``UserEntryBackend.upsert`` (the
-vault's living-note door) and ``prepare_batch_items`` (the bulk-ingest
-door). Asserting the caller, not just the helper: a helper nobody calls
-fixes nothing. The upsert's one exception is an entry that may hold no vector
+These tests pin the key set, the model's serialization, and the two writers
+whose statement is ``MERGE … ON MATCH SET n +=``: ``UserEntryBackend.upsert``
+(the vault's living-note door) and ``prepare_batch_items`` (the bulk-ingest
+door). The upsert's one exception is an entry that may hold no vector
 (``private``, or a pipeline that is not ``grounds_knowledge``): its payload
 nulls every owned key, so the re-sync removes a stored vector (canon P3).
 """
@@ -26,13 +25,10 @@ from unittest.mock import Mock
 import pytest
 
 from adapters.persistence.neo4j.batch_preparer import prepare_batch_items
-from adapters.persistence.neo4j.neo4j_mapper import (
-    EMBEDDING_OWNED_PROPERTIES,
-    to_neo4j_node,
-    without_embedding_props,
-)
+from adapters.persistence.neo4j.neo4j_mapper import to_neo4j_node, without_embedding_props
 from core.models.enums.pipeline import Pipeline
 from core.models.ku.ku import Ku
+from core.models.node_state import EMBEDDING_OWNED_PROPERTIES
 from core.models.user_entry.user_entry import UserEntry
 from tests.helpers.production_backends import build_production_backends
 
@@ -74,14 +70,10 @@ class TestWithoutEmbeddingProps:
         assert out is not payload
         assert payload == {"uid": "ue_x", "embedding": [0.1]}
 
-    def test_a_full_model_payload_carries_the_triple_as_nulls(self) -> None:
-        """The premise: the mapper emits the model's None triple as explicit nulls."""
+    def test_a_models_own_serialization_names_none_of_them(self) -> None:
+        """No model declares one, so there is no null for ``+=`` to remove a vector with."""
         props = to_neo4j_node(UserEntry(uid="ue_x", title="t", user_uid="user_x"), UserEntry)
-        assert {k: props[k] for k in ("embedding", "embedding_model", "embedding_updated_at")} == {
-            "embedding": None,
-            "embedding_model": None,
-            "embedding_updated_at": None,
-        }
+        assert not _OWNED & set(props)
 
 
 async def _upsert_params(entry: UserEntry) -> tuple[str, dict[str, Any]]:

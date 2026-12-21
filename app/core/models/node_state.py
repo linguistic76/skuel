@@ -24,10 +24,21 @@ from __future__ import annotations
 
 from typing import Final
 
-#: The embedding writer's freshness stamps on every embedded node
-#: (``EmbeddingsBackend.store_embedding_metadata``); ``verify_fresh_embeddings`` and the
-#: stale audit read them. The vector, its model and its time are fields.
-EMBEDDING_STAMPS: Final[frozenset[str]] = frozenset({"embedding_text_hash", "embedding_version"})
+#: What the embedding writer stores on an embedded node
+#: (``EmbeddingsBackend.store_embedding_metadata``, the one writer, ADR-074 §8): the
+#: vector, the model that made it, when, and the two freshness stamps
+#: ``verify_fresh_embeddings`` and the stale audit read. The vector is read where it is
+#: stored, by the vector indexes and by ``vector.similarity.cosine`` in a backend's
+#: Cypher; no model holds it.
+EMBEDDING_OWNED_PROPERTIES: Final[frozenset[str]] = frozenset(
+    {
+        "embedding",
+        "embedding_model",
+        "embedding_updated_at",
+        "embedding_version",
+        "embedding_text_hash",
+    }
+)
 
 #: The knowledge-grounding pass's record on a grounded source, a Task or a UserEntry
 #: (``KnowledgeGroundingBackend.stamp_grounded`` / ``remove_grounded_edge``, and the

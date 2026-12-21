@@ -5,7 +5,8 @@ domain's ``BaseService`` inherits (ADR-092 D2, D8):
 
 - three reads no other integration test reaches answer the user's stored entities as
   models: ``search_array_field``, ``get_overdue`` and ``TimeQueryMixin.get_active``;
-- a result carries the node's ``embedding``, and the JSON boundary leaves it out (D8.2);
+- a result read from a node that stores a vector carries none of it, so no JSON answer
+  does (the vector is node state);
 - ``visibility`` is the node's, never the model's default, a Ku's included (D8.3);
 - a node the mapper refuses fails the list, and the read answers that as a ``Result``
   — the backend's SYSTEM error, from a decorated read and from an undecorated one — never
@@ -99,7 +100,7 @@ async def test_the_three_unreached_reads_answer_the_users_entities_as_models(
     assert by_array.value[0].tags == (f"{MARK}tag",)
 
 
-async def test_a_search_result_carries_the_vector_and_no_json_answer_does(
+async def test_a_search_result_of_an_embedded_node_carries_no_vector(
     tasks_backend, neo4j_driver, clean_neo4j
 ) -> None:
     user = await _user(neo4j_driver, f"{MARK}_vector")
@@ -110,7 +111,7 @@ async def test_a_search_result_carries_the_vector_and_no_json_answer_does(
 
     assert found.is_ok, found
     (result,) = found.value
-    assert result.embedding == VECTOR
+    assert "embedding" not in vars(result)
     (answer,) = jsonable_content(found.value)
     assert answer["uid"] == task.uid
     assert "embedding" not in answer

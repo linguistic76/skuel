@@ -26,23 +26,22 @@ Usage:
             ...
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Literal, TypeVar
 
-from core.constants import PromptInput
+from core.constants import PromptInput, QueryLimit
 from core.events import publish_event
 from core.models.entity import Entity
 from core.models.enums.entity_enums import EntityType
-from core.models.type_hints import EntityUID
+from core.models.type_hints import EntityUID, UserUID
 from core.prompts import PROMPT_REGISTRY
 from core.utils.embedding_text_builder import build_embedding_text
 from core.utils.logging import get_logger
 from core.utils.result_simplified import Errors, Result
-from core.utils.sort_functions import get_second_item
 from core.utils.text_truncation import truncate_to_budget
-from core.utils.vector_math import normalized_cosine_similarity
 
 if TYPE_CHECKING:
+    from core.ports.base_protocols import OwnedSimilarityOperations
     from core.services.embeddings_service import EmbeddingsService
     from core.services.infrastructure.graph_intelligence_service import GraphIntelligenceService
     from core.services.llm_service import LLMService
@@ -299,61 +298,71 @@ class BaseAIService(Generic[B, T]):
 
     async def _rank_similar_entities(
         self,
+        ranker: OwnedSimilarityOperations,
         source: Entity,
         entity_type: EntityType,
-        candidate_pool: Sequence[Entity],
         *,
-        exclude_uid: str,
+        user_uid: UserUID,
         limit: int = 5,
     ) -> Result[list[tuple[EntityUID, float]]]:
-        """Rank ``candidate_pool`` by cosine similarity of stored vectors to ``source``.
+        """Rank the owner's other entities of ``source``'s type by similarity to it.
 
-        The shared tail of every Activity ``find_similar_*`` method. Each
-        candidate is scored by the ``embedding`` its model carries (the vector
-        the embedding worker stored on the node); a candidate without one, and
-        ``exclude_uid``, are left out of the ranking. The source's own stored
-        vector is used when it has one; otherwise its canonical embedding text
-        (``build_embedding_text``, the text the stored vectors were built from)
-        is embedded once through ``create_embedding``, and that failure is
-        propagated.
+        The shared tail of every Activity ``find_similar_*`` method. The ranking
+        is the backend's, over the vectors the embedding worker stored on the
+        nodes; no vector is read into a model. A node without one is left out,
+        and so is the source. When the source stores none, its canonical embedding
+        text (``build_embedding_text``, the text the stored vectors were built
+        from) is embedded once through ``create_embedding`` and the ranking is
+        asked again with that vector; that failure is propagated. With nothing to
+        rank, nothing is embedded.
 
-        Scores are ``normalized_cosine_similarity`` — the ``[0, 1]`` scale the
-        vector indexes answer on — so an Activity ranking and a curriculum
-        index query speak one scale. No threshold is applied: the top ``limit``
-        of the pool are returned however weak.
+        Scores are on the ``[0, 1]`` cosine scale the vector indexes answer on, so
+        an Activity ranking and a curriculum index query speak one scale. No
+        threshold is applied: the top ``limit`` are returned however weak.
 
-        Callers own the backend read of the pool — the owner-scoped
-        ``find_by(user_uid=...)`` — because ownership is theirs to state.
+        ``user_uid`` is the owner whose entities are ranked; it is the caller's to
+        state. ``ranker`` is the domain's own backend. A ``limit`` below 1 is a
+        validation failure, and so the door's 400; one above ``QueryLimit.MAXIMUM``
+        is that cap. A provider that answers the
+        source's text with an all-zero vector has given nothing to rank by: that
+        is an integration failure, before the backend is asked again.
+
+        Backend: ``rank_owned_by_similarity`` (``OwnedSimilarityOperations``).
         """
-        candidates: list[tuple[EntityUID, Sequence[float]]] = [
-            (EntityUID(entity.uid), entity.embedding)
-            for entity in candidate_pool
-            if entity.uid != exclude_uid and entity.embedding is not None
-        ]
-        if not candidates:
-            return Result.ok([])
-
-        source_vector: Sequence[float]
-        if source.embedding is not None:
-            source_vector = source.embedding
-        else:
-            if not self.embeddings:
-                return Result.fail(
-                    Errors.unavailable(
-                        feature="semantic_search",
-                        reason="Embeddings service not configured",
-                        operation="rank_similar_entities",
-                    )
-                )
-            embedding_result = await self.embeddings.create_embedding(
-                build_embedding_text(entity_type, source)
+        if limit < 1:
+            return Result.fail(
+                Errors.validation("limit must be at least 1", field="limit", value=limit)
             )
-            if embedding_result.is_error:
-                return Result.fail(embedding_result)
-            source_vector = embedding_result.value
+        limit = min(limit, QueryLimit.MAXIMUM)
+        ranked = await ranker.rank_owned_by_similarity(user_uid, source.uid, limit)
+        if ranked.is_error:
+            return Result.fail(ranked)
+        if ranked.value is not None:
+            return Result.ok(ranked.value)
 
-        ranked = [
-            (uid, normalized_cosine_similarity(source_vector, vector)) for uid, vector in candidates
-        ]
-        ranked.sort(key=get_second_item, reverse=True)
-        return Result.ok(ranked[:limit])
+        if not self.embeddings:
+            return Result.fail(
+                Errors.unavailable(
+                    feature="semantic_search",
+                    reason="Embeddings service not configured",
+                    operation="rank_similar_entities",
+                )
+            )
+        embedding_result = await self.embeddings.create_embedding(
+            build_embedding_text(entity_type, source)
+        )
+        if embedding_result.is_error:
+            return Result.fail(embedding_result)
+        if not any(embedding_result.value):
+            return Result.fail(
+                Errors.integration(
+                    message="The embedding provider answered an all-zero vector",
+                    service="embeddings",
+                )
+            )
+        embedded = await ranker.rank_owned_by_similarity(
+            user_uid, source.uid, limit, vector=embedding_result.value
+        )
+        if embedded.is_error:
+            return Result.fail(embedded)
+        return Result.ok(embedded.value or [])
