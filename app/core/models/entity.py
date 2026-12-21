@@ -111,8 +111,9 @@ class Entity:
     title: str
     # A concrete leaf declares ``entity_type=EntityType.<X>`` on its class header;
     # __init_subclass__ derives its field default and __post_init__ rejects a
-    # mismatch. The default below is taken only by Entity, UserOwnedEntity or
-    # Curriculum constructed directly, which no production code does.
+    # mismatch. The default below is what Entity, UserOwnedEntity or Curriculum
+    # takes when built with no type: a node that stores no ``entity_type``, read
+    # by a backend whose class is ``Entity``, and tests.
     entity_type: EntityType = EntityType.KU
     parent_entity_uid: EntityUID | None = None  # Derivation chain — what Entity this was based on
     domain: Domain = Domain.KNOWLEDGE

@@ -98,7 +98,7 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | # | Row | What it does | Waits on | Status |
 |---|---|---|---|---|
 | 1 | The wording, the definition, two caller-less methods | `entity.py` and `EntityType` stop calling every type "knowledge"; the sentence above is written where the base is defined and in the architecture doc; `knowledge_relevance()` and `get_knowledge_uids()` are deleted. No behaviour change. Carries this ledger. | nothing | **done** (#1883; [§ Row 1](#row-1-the-wording-the-definition-two-caller-less-methods)) |
-| 2 | The base names no type | `Entity.entity_type` loses its `EntityType.KU` default. A leaf still takes its type from its class header; `Entity(...)` and `Curriculum(...)` built directly must name one. | nothing | open |
+| 2 | The base names no type | `Entity.entity_type` loses its `EntityType.KU` default. A leaf still takes its type from its class header; a base class built with no type is refused, and so is a node with no stored `entity_type` read as `Entity`, where today it reads as a Ku. A census first: which reads go through a backend whose class is `Entity`. | nothing | open |
 | 3 | The base's methods that speak for one type | A table first: each method on `Entity`, who calls it, which types it is true of. Then the stubs and the caller-less predicates leave, or move to the type they describe. | nothing | open |
 | 4 | `NonKuDomain` is renamed | One mechanical rename across code, tests, docs and skills. | question 3 | open |
 | 5 | The vector leaves the model | `embedding`, `embedding_model` and `embedding_updated_at` stop being fields. Similarity reads the vector by name where it is computed. Neo4j's vector-index documentation is read first. | nothing (ruled 2026-12-15) | open |
@@ -122,8 +122,13 @@ puts any change in what a page or a file's sync answers to Mike before building 
   `FormTemplate` and the six templates).
 - `knowledge_relevance` and `get_knowledge_uids`: defined in `core/models/entity.py`, named
   nowhere else in code or tests (`git grep` of both names).
-- `Entity(…)`, `Curriculum(…)` or `UserOwnedEntity(…)` built directly: no production site; 36
-  lines in 6 test files.
+- `Entity(…)`, `Curriculum(…)` or `UserOwnedEntity(…)` written out: no production site; 36
+  lines in 6 test files. But the mapper builds a bare `Entity` for a backend whose class is
+  `Entity` (`activity_entity_backend` in `services_bootstrap/_backends.py`, `SharingBackend`),
+  and `model_class=Entity` is named by 13 relationship configs and `ContentEnrichmentService`.
+  Probed: `from_neo4j_node(props, Entity)` answers an `Entity` holding the node's stored type,
+  and `EntityType.KU` when the node stores none. Which of those backends' generic reads a door
+  reaches is row 2's census.
 - Methods on `Entity` with no caller outside `core/models` (attribute reads in `core`,
   `adapters`, `ui`, `services_bootstrap`, `scripts`; tests in brackets): `is_processing` 0 (0),
   `is_failed` 0 (0), `is_shareable` 0 (0), `is_draft` 0 (0), `is_archived` 0 (0), `has_tag` 0
@@ -198,7 +203,9 @@ field.
 each corrected here: `EntityDTO`, `Entity.from_dto` and `three_tier_type_system.md` were already
 gone with the DTO tier; `entity.py`'s field breakdown summed to 20 for 19 fields (Identity is 6
 and Meta 4); and the definition handed over could not be written as given (see
-[§ What an Entity is](#what-an-entity-is)). `KnowledgeCarrier` is named in one doc, ADR-027 (17
+[§ What an Entity is](#what-an-entity-is)). A fourth was found while preparing row 2: the plan
+said only tests take the `EntityType.KU` default, and a backend whose class is `Entity` takes it
+too (see [§ Measured](#measured-2026-12-21)). `KnowledgeCarrier` is named in one doc, ADR-027 (17
 mentions), a superseded record. The two deleted names are not added to the stale-names table:
 no doc teaches them. Gates: `./dev quality` passed; the unit tier 18,626 passed and 2 xfailed;
 the integration tier ran in CI only.
