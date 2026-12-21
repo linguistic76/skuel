@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from core.ingestion.ingestion_types import RelationshipConfig
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.models.enums.neo_labels import NeoLabel
 from core.models.relationship_names import RelationshipName
 from core.models.type_hints import UserUID
@@ -196,7 +196,7 @@ def parse_file_sync(
     vault_kind: VaultKind | None = None,
     identities: Mapping[str, TrackedIdentity] | None = None,
     held_uids: frozenset[str] = frozenset(),
-) -> tuple[EntityType | NonKuDomain, dict[str, Any], None] | tuple[None, None, dict[str, Any]]:
+) -> tuple[EntityType | NonEntityDomain, dict[str, Any], None] | tuple[None, None, dict[str, Any]]:
     """
     Synchronous file parsing for use in thread pool.
 
@@ -484,7 +484,7 @@ async def parse_file_for_batch(
     vault_kind: VaultKind | None = None,
     identities: Mapping[str, TrackedIdentity] | None = None,
     held_uids: frozenset[str] = frozenset(),
-) -> tuple[EntityType | NonKuDomain, dict[str, Any], None] | tuple[None, None, dict[str, Any]]:
+) -> tuple[EntityType | NonEntityDomain, dict[str, Any], None] | tuple[None, None, dict[str, Any]]:
     """
     Parse and validate a single file for batch ingestion.
 
@@ -679,13 +679,13 @@ async def ingest_directory(
     allowlist: SyncAllowlist | None = None,
     owner_is_authoritative: bool = False,
     post_persist_fn: Callable[
-        [EntityType | NonKuDomain, list[dict[str, Any]], dict[str, ChunkSource]],
+        [EntityType | NonEntityDomain, list[dict[str, Any]], dict[str, ChunkSource]],
         Awaitable[None],
     ]
     | None = None,
     moc_pass_fn: Callable[[str, list[str], Path, list[str]], Awaitable[list[str]]] | None = None,
     status_transition_fn: Callable[
-        [EntityType | NonKuDomain, list[dict[str, Any]], Mapping[str, str | None]],
+        [EntityType | NonEntityDomain, list[dict[str, Any]], Mapping[str, str | None]],
         Awaitable[None],
     ]
     | None = None,
@@ -693,7 +693,7 @@ async def ingest_directory(
     goal_habits_fn: Callable[[tuple[str, ...]], Awaitable[None]] | None = None,
     links_created_fn: Callable[
         [
-            EntityType | NonKuDomain,
+            EntityType | NonEntityDomain,
             # boundary: prepared frontmatter dicts — keys vary by entity type and file
             list[dict[str, Any]],
             Mapping[str, Mapping[str, tuple[str, ...]]],
@@ -1131,11 +1131,11 @@ async def ingest_directory(
     ]
     parse_results = await asyncio.gather(*parse_tasks)
 
-    # Group entities by type for batch processing (keyed by EntityType | NonKuDomain)
-    entities_by_type: dict[EntityType | NonKuDomain, list[dict[str, Any]]] = {}
+    # Group entities by type for batch processing (keyed by EntityType | NonEntityDomain)
+    entities_by_type: dict[EntityType | NonEntityDomain, list[dict[str, Any]]] = {}
     edge_files: list[dict[str, Any]] = []  # Prepared edge data for separate processing
     file_entity_map: dict[
-        str, tuple[EntityType | NonKuDomain, str]
+        str, tuple[EntityType | NonEntityDomain, str]
     ] = {}  # file_path -> (entity_type, uid)
     # file_path -> uid of an entity that persisted but whose file must be
     # re-ingested next sync — stamped as a pending tracker row.
@@ -1303,7 +1303,7 @@ async def ingest_directory(
     # Per-type (entities, prior statuses) for the deferred primitive-parity
     # pass at end-of-sync — see ``status_transition_fn``.
     status_transition_batches: list[
-        tuple[EntityType | NonKuDomain, list[dict[str, Any]], Mapping[str, str | None]]
+        tuple[EntityType | NonEntityDomain, list[dict[str, Any]], Mapping[str, str | None]]
     ] = []
     # Goals this sync took a contribution from (or gave one to) that no contributor
     # can name afterwards — see ``goal_contributions_fn``.
@@ -1322,7 +1322,7 @@ async def ingest_directory(
     # file is recorded and dropped from file_entity_map so smart mode stamps no
     # success hash and the next sync retries it.
     user_entry_entities = entities_by_type.pop(EntityType.USER_ENTRY, [])
-    group_entities = entities_by_type.pop(NonKuDomain.GROUP, [])
+    group_entities = entities_by_type.pop(NonEntityDomain.GROUP, [])
     if (user_entry_entities or group_entities) and ingest_file_fn is None:
         logger.warning(
             f"{len(user_entry_entities)} UserEntry + {len(group_entities)} Group file(s) found "
@@ -1461,14 +1461,14 @@ async def ingest_directory(
         for group_entity in group_entities:
             group_path = Path(group_entity.get("_file_path", ""))
             result_data = await _route_per_file(
-                group_path, NonKuDomain.GROUP.value, classify_group_failure
+                group_path, NonEntityDomain.GROUP.value, classify_group_failure
             )
             if result_data is None:
                 continue
             total_nodes_created += result_data.get("nodes_created", 0)
             total_nodes_updated += result_data.get("nodes_updated", 0)
             if result_data.get("uid"):
-                file_entity_map[str(group_path)] = (NonKuDomain.GROUP, str(result_data["uid"]))
+                file_entity_map[str(group_path)] = (NonEntityDomain.GROUP, str(result_data["uid"]))
 
     # Batch ingest by entity type
     if entities_by_type and bulk_backend is None:
@@ -1487,7 +1487,7 @@ async def ingest_directory(
     # re-ingest" never comes. Running edges strictly after every node exists
     # makes one sync produce the complete graph.
     relationship_passes: list[
-        tuple[EntityType | NonKuDomain, list[dict[str, Any]], dict[str, RelationshipConfig]]
+        tuple[EntityType | NonEntityDomain, list[dict[str, Any]], dict[str, RelationshipConfig]]
     ] = []
     for entity_type, entities in entities_by_type.items():
         config = ENTITY_CONFIGS.get(entity_type)

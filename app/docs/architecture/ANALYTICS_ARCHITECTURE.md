@@ -1,6 +1,6 @@
 ---
 title: Analytics Architecture - Statistical Aggregation Meta-Service
-updated: 2026-12-20
+updated: 2026-12-21
 status: current
 category: architecture
 tags: [architecture, analytics]
@@ -43,7 +43,7 @@ Statistical Metrics (NOT graph entities)
 
 ### What Analytics is NOT
 
-❌ **Not a Domain** — Not in `EntityType` or `NonKuDomain` enum
+❌ **Not a Domain** — Not in `EntityType` or `NonEntityDomain` enum
 ❌ **Not a Graph Entity** — No `Analytics` nodes stored in Neo4j
 ❌ **Not Relational** — No analytics relationship service
 ❌ **Not Write-Heavy** — Only generates and optionally stores markdown files
@@ -345,7 +345,7 @@ Analytics doesn't have external API validation models — generated internally o
 - No cross-domain edges involving analytics
 - Analytics are ephemeral statistical views
 
-### 3. Why NO `EntityType.ANALYTICS` or `NonKuDomain.ANALYTICS`?
+### 3. Why NO `EntityType.ANALYTICS` or `NonEntityDomain.ANALYTICS`?
 
 **Rationale:**
 - Analytics is not a domain — it's a meta-service

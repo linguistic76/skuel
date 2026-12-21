@@ -1,7 +1,7 @@
 ---
 title: "The Entity Base Without the Ku's Shape — Ledger"
 updated: 2026-12-21
-status: "active — planned 2026-12-21 on Mike's word to plan and build it; eleven rows; rows 1 (the wording, the definition, two caller-less methods, #1883), 2 (the base names no type, #1884) 3 (four methods true of one type, #1885) and 5 (the vector leaves the model, #1886) done; rows 4 and 6 to 10 wait on an answer from Mike"
+status: "active — eleven rows and row 3b; rows 1 (#1883), 2 (#1884), 3 (#1885), 4 (the enum rename, #1887) and 5 (the vector leaves the model, #1886) done; Mike answered every question 2026-12-22, so no row waits on one"
 registered: 2026-12-21
 ---
 
@@ -24,7 +24,7 @@ knowledge through graph edges, not by being a kind of it.
 
 `Entity` was made by slimming and renaming the old Ku base, and some of the Ku's shape stayed on
 it. The over-engineering review of 2026-12-15 found it at three depths: wording that calls every
-type "knowledge", defaults and fields that only some types use, and one enum name (`NonKuDomain`)
+type "knowledge", defaults and fields that only some types use, and one enum name (NonKuDomain)
 that reads right only if everything else is a Ku. This arc removes that residue. It is the third
 item of the review, after the values page ([VALUES.md](../design-principles/VALUES.md)) and the
 DTO tier ([its ledger](done/dto-tier-retirement.md)), and it follows
@@ -58,16 +58,17 @@ search". Neither holds for all 25: curriculum has no owner
 | 2026-12-16 | A Task carrying a `domain` is correct. A domain is a category. Each of the Activity Domains carries the field, and so does a Ku. |
 | 2026-12-16 | The shared status list stays a separate question. It is not in this arc. |
 | 2026-12-21 | "Make a plan to implement #3 and then implement the plan." |
+| 2026-12-22 | "Let's go with your recommendations for the questions": the four below as recommended, and two more put to him that day. The five predicates left on the base with no caller are deleted (row 3b). The ten substance counters and their methods move from `Curriculum` to `PathStep` (row 9). |
 
 Standing rulings the rows rest on: staged work is kept by default and retired only on evidence;
 a value its model refuses fails the read
 ([ADR-092](../decisions/ADR-092-one-model-one-reader.md) D8.1); a moved read keeps `main`'s
 answer unless Mike ruled otherwise; the live graph is written only on his word.
 
-## Questions for Mike
+## The questions, answered 2026-12-22
 
-Each has a recommendation. A row that waits on one says so in its Status cell. The rows that wait
-on none are built first.
+Mike took each recommendation as written ("Let's go with your recommendations for the
+questions"). The questions stay here as asked; the recommendation of each is its ruling.
 
 1. **What does an Activity hold when no category was chosen?** (Row 6.) Today `Entity.domain`
    defaults to `knowledge`, so a Task nobody categorised stores `domain: "knowledge"`. The enum
@@ -82,7 +83,7 @@ on none are built first.
    run, in `scripts/migrations/`, that removes that key from that type's nodes; Mike runs it, or
    says the word for it to be run, after reading the dry run. No migration record and no boot
    guard: a leftover key breaks no read.
-3. **What is `NonKuDomain` called?** (Row 4.) Its docstring says what it means: "domains outside
+3. **What is the enum of domains outside `Entity` called?** (Row 4; it was named NonKuDomain.) Its docstring says what it means: "domains outside
    the Entity model hierarchy". *Recommended:* `NonEntityDomain`.
 4. **Is `created_at` a required stored property?** (Row 10.) The model answers "now" for a node
    that stores none, so such a node reads as created at the moment of each read. Every live
@@ -100,13 +101,14 @@ split into subject areas and system areas. It is filed (see [§ Left out](#left-
 | 1 | The wording, the definition, two caller-less methods | `entity.py` and `EntityType` stop calling every type "knowledge"; the sentence above is written where the base is defined and in the architecture doc; `knowledge_relevance()` and `get_knowledge_uids()` are deleted. No behaviour change. Carries this ledger. | nothing | **done** (#1883; [§ Row 1](#row-1-the-wording-the-definition-two-caller-less-methods)) |
 | 2 | The base names no type | `Entity.entity_type` loses its `EntityType.KU` default. A leaf still takes its type from its class header; a base class built with no type is refused, and so is a node with no stored `entity_type` read as `Entity`, where today it reads as a Ku. A census first: which reads go through a backend whose class is `Entity`. | nothing | **done** (#1884; [§ Row 2](#row-2-the-base-names-no-type)) |
 | 3 | The base's methods that speak for one type | A table first: each method on `Entity`, who calls it, which types it is true of. Then the methods that are true of one type only leave the base. | nothing | **done** (#1885; [§ Row 3](#row-3-the-bases-methods-that-speak-for-one-type)) |
-| 4 | `NonKuDomain` is renamed | One mechanical rename across code, tests, docs and skills. | question 3 | open |
+| 3b | The base's predicates nothing calls | `is_failed`, `is_draft`, `is_archived`, `has_tag()` and `matches_domain()` are deleted from `Entity`. | nothing (ruled 2026-12-22) | open |
+| 4 | The enum of domains outside `Entity` is renamed | NonKuDomain becomes `NonEntityDomain`: one mechanical rename across code, tests, docs and skills. | nothing (ruled 2026-12-22) | **done** (#1887; [§ Row 4](#row-4-the-enum-of-domains-outside-entity-is-renamed)) |
 | 5 | The vector leaves the model | `embedding`, `embedding_model` and `embedding_updated_at` stop being fields. Similarity reads the vector by name where it is computed. Neo4j's vector-index documentation is read first. | nothing (ruled 2026-12-15) | **done** (#1886; [§ Row 5](#row-5-the-vector-leaves-the-model)) |
-| 6 | `domain` with no default category | Built as question 1 is answered. | questions 1, 2 | open |
-| 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it. | question 2 | open |
-| 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | question 2 | open |
-| 9 | The substance counters | `Curriculum` gives Exercise and LearningPath ten counters nothing credits, and Ku holds the same ten as node state. A table first, then one home for them. | question 2 if a field moves | open |
-| 10 | `created_at` and `updated_at` | Built as question 4 is answered. | question 4 | open |
+| 6 | `domain` with no default category | No category is stored as no category and reads as `None`; a one-shot script takes the default `knowledge` off the live Activity nodes. | nothing (ruled 2026-12-22) | open |
+| 7 | `content`, `summary`, `word_count` | A table first: per type, who writes each, who reads it, what is stored. Then each field is declared only on the types that use it; a one-shot script with a dry run takes the key off the other types' nodes. | nothing (ruled 2026-12-22) | open |
+| 8 | `parent_entity_uid`, `created_by` | The same, for the two provenance fields. | nothing (ruled 2026-12-22) | open |
+| 9 | The substance counters | `Curriculum` gives Exercise and LearningPath ten counters nothing credits, and Ku holds the same ten as node state. A table first, then the ten fields and their methods move to `PathStep`. | nothing (ruled 2026-12-22) | open |
+| 10 | `created_at` and `updated_at` | Both are required stored properties: a create stamps them, and a stored node without one is refused by its read and named by the census. | nothing (ruled 2026-12-22) | open |
 | 11 | The record | The architecture docs and CLAUDE.md's model hierarchy say what the code now is; this ledger moves to `done/`. | nothing | open |
 
 A row whose Status says "open" and whose question is unanswered is skipped for the next row that
@@ -136,7 +138,7 @@ puts any change in what a page or a file's sync answers to Mike before building 
   `needs_review()` are called only on a `Curriculum` or a `Principle`, each of which defines its
   own. A count of attribute names is a ceiling: another class with a method of the same name is
   counted too.
-- `NonKuDomain`: 233 mentions in production code, 53 in tests, 49 in docs, 9 in skills and
+- NonKuDomain (the enum's name then): 233 mentions in production code, 53 in tests, 49 in docs, 9 in skills and
   `CLAUDE.md`; 61 files.
 - `entity.embedding` was read in two places in `core/` (`base_ai_service.py`,
   `curriculum_similarity.py`); `embedding_model` and `embedding_updated_at` were read by no model
@@ -200,7 +202,7 @@ non-empty `summary` by one, a `word_count` above 0 by three, `parent_entity_uid`
 field.
 
 **Built, 2026-12-21 (#1883).** The census matched the plan it came from except in three places,
-each corrected here: `EntityDTO`, `Entity.from_dto` and `three_tier_type_system.md` were already
+each corrected here: EntityDTO, Entity.from_dto and `three_tier_type_system.md` were already
 gone with the DTO tier; `entity.py`'s field breakdown summed to 20 for 19 fields (Identity is 6
 and Meta 4); and the definition handed over could not be written as given (see
 [§ What an Entity is](#what-an-entity-is)). A fourth was found while preparing row 2: the plan
@@ -294,6 +296,23 @@ Task define neither method, that `Curriculum` defines both and `Principle` its o
 `needs_review`, and that the base holds neither `is_processing` nor `is_shareable`; both new
 tests fail on `main`'s `entity.py`. Gates: `./dev quality` passed; the unit tier 18,670 passed
 and 2 xfailed; the integration tier ran in CI.
+
+## Row 4: the enum of domains outside Entity is renamed
+
+NonKuDomain is `NonEntityDomain` (ruled 2026-12-22). The enum's four members (finance, group,
+calendar, learning) are the domains that are not `:Entity` nodes; its docstring already said
+"outside the Entity model hierarchy".
+
+**What changed.** The class name in 61 files (code, tests, docs, skills, `CLAUDE.md`,
+`AGENTS.md`); `neo_labels.py`'s private mapping, one local in the ingestion detector, two test
+names and four docstring phrases that carried the old word. No member, value or behaviour.
+`GRAPH_CONTRACT.yaml` was regenerated and did not change. Phrases that mean "an entity that is
+not a Ku" (a non-Ku lateral target, a non-Ku chunk parent) are left: they say what they mean.
+
+**Held by.** `scripts/health/stale_names.py` lists the old name as renamed, so a doc code span
+that brings it back is reported. One closed record in `done/` that planned this rename keeps
+the old name under an allowance. Gates: `./dev quality` passed; the unit tier 18,719 passed,
+2 xfailed.
 
 ## Row 5: the vector leaves the model
 

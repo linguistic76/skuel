@@ -3,7 +3,7 @@ Ingestion Detector - Format and Type Detection
 ===============================================
 
 Classification logic for file formats and domain types.
-Maps file extensions and content to EntityType/NonKuDomain enums.
+Maps file extensions and content to EntityType/NonEntityDomain enums.
 
 Extracted from unified_ingestion_service.py for separation of concerns.
 """
@@ -11,7 +11,7 @@ Extracted from unified_ingestion_service.py for separation of concerns.
 from pathlib import Path
 from typing import Any
 
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.utils.exception_types import YAML_CONSTRUCTOR_EXCEPTIONS
 
 from .parser import parse_markdown, parse_yaml
@@ -29,15 +29,15 @@ _LEGACY_USER_ENTRY_ALIASES: frozenset[str] = frozenset(
 # :Expense stopped being a writable label. The ingestion mapping outlived it by a
 # quarter, so `type: expense` files kept minting constraint-less :Expense nodes
 # nothing reads. Rejected explicitly rather than dropped from TYPE_MAPPING —
-# NonKuDomain.from_string("finance") would otherwise resolve it right back.
+# NonEntityDomain.from_string("finance") would otherwise resolve it right back.
 _RETIRED_FINANCE_ALIASES: frozenset[str] = frozenset({"expense", "finance"})
 
 # ============================================================================
 # TYPE MAPPING
 # ============================================================================
 
-# Map YAML type values to EntityType/NonKuDomain (handles aliases)
-TYPE_MAPPING: dict[str, EntityType | NonKuDomain] = {
+# Map YAML type values to EntityType/NonEntityDomain (handles aliases)
+TYPE_MAPPING: dict[str, EntityType | NonEntityDomain] = {
     # PathStep (curriculum content — "lesson" is a backward-compat alias)
     "lesson": EntityType.PATH_STEP,
     # Atomic Ku (knowledge unit)
@@ -56,7 +56,7 @@ TYPE_MAPPING: dict[str, EntityType | NonKuDomain] = {
     "pathstep": EntityType.PATH_STEP,
     "learningstep": EntityType.PATH_STEP,
     # Groups (teacher-student class management)
-    "group": NonKuDomain.GROUP,
+    "group": NonEntityDomain.GROUP,
     # User-authored content (ADR-054: UserEntry is the unified domain).
     # YAMLs must declare ``type: user_entry`` + an explicit ``pipeline:``.
     # No backward-compat aliases — per SKUEL's One Path Forward principle,
@@ -125,7 +125,7 @@ def detect_format(file_path: Path) -> str:
         raise ValueError(f"Unsupported file format: {suffix}")
 
 
-def detect_entity_type(data: dict[str, Any], _file_path: Path) -> EntityType | NonKuDomain:
+def detect_entity_type(data: dict[str, Any], _file_path: Path) -> EntityType | NonEntityDomain:
     """
     Detect domain type from file content.
 
@@ -139,7 +139,7 @@ def detect_entity_type(data: dict[str, Any], _file_path: Path) -> EntityType | N
             duplication in per-file reports)
 
     Returns:
-        EntityType or NonKuDomain enum value (type-safe!)
+        EntityType or NonEntityDomain enum value (type-safe!)
 
     Raises:
         ValueError: If domain type cannot be determined (missing/empty 'type:')
@@ -172,10 +172,10 @@ def detect_entity_type(data: dict[str, Any], _file_path: Path) -> EntityType | N
         if entity_type:
             return entity_type
 
-        # Try NonKuDomain.from_string() as secondary fallback
-        non_ku = NonKuDomain.from_string(explicit_type)
-        if non_ku:
-            return non_ku
+        # Try NonEntityDomain.from_string() as secondary fallback
+        non_entity = NonEntityDomain.from_string(explicit_type)
+        if non_entity:
+            return non_entity
 
     # No opt-in at all — a deliberate non-entity note (One Path Forward: no
     # silent defaults). ``declares_entity_type`` is THE predicate: the sync

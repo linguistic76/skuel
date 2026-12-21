@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from core.ingestion.ingestion_types import IngestionResult
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.services.ingestion.batch import ingest_directory
 from core.services.ingestion.ingestion_tracker import PENDING_MTIME
 from core.utils.result_simplified import Errors, Result
@@ -118,7 +118,7 @@ class _Heard:
 
     async def __call__(
         self,
-        entity_type: EntityType | NonKuDomain,
+        entity_type: EntityType | NonEntityDomain,
         entities: list[dict[str, Any]],  # boundary: prepared entity dicts
         created: Any,  # boundary: uid -> field -> targets, as the pass reported it
     ) -> None:

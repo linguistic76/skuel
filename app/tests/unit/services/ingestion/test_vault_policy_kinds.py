@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.ports.vault_bridge_protocol import VaultBridgePort
 from core.services.ingestion.batch import parse_file_sync
 from core.services.ingestion.config import ENTITY_CONFIGS, build_sync_allowlist
@@ -58,7 +58,7 @@ class TestEveryIngestibleTypeHasOnePlace:
             EntityType.EXERCISE,
             *(t for t in EntityType if t.is_activity_template()),
             EntityType.RESOURCE,
-            NonKuDomain.GROUP,
+            NonEntityDomain.GROUP,
         } == CONTENT_VAULT_TYPES
 
 
@@ -70,7 +70,9 @@ class TestTheContentVault:
         assert vault_refusal(VaultKind.CONTENT, entity_type, {"title": "t"}) is not None
 
     @pytest.mark.parametrize("entity_type", CONTENT_TYPES, ids=str)
-    def test_every_content_type_is_ingested(self, entity_type: EntityType | NonKuDomain) -> None:
+    def test_every_content_type_is_ingested(
+        self, entity_type: EntityType | NonEntityDomain
+    ) -> None:
         assert vault_refusal(VaultKind.CONTENT, entity_type, {"uid": "x.y"}) is None
 
     def test_an_edge_file_is_ingested(self) -> None:
@@ -103,7 +105,7 @@ class TestAPersonalVault:
 
     @pytest.mark.parametrize("entity_type", CONTENT_TYPES, ids=str)
     def test_every_content_type_is_refused_as_the_content_vaults(
-        self, entity_type: EntityType | NonKuDomain
+        self, entity_type: EntityType | NonEntityDomain
     ) -> None:
         reason = vault_refusal(VaultKind.PERSONAL, entity_type, {"type": str(entity_type)})
         assert reason is not None and "content vault only" in reason

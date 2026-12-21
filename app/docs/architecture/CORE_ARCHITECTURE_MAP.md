@@ -1,6 +1,6 @@
 ---
 title: Core Architecture Map — SKUEL in Plain English
-updated: 2026-12-11
+updated: 2026-12-21
 status: current
 category: architecture
 tags:
@@ -165,7 +165,7 @@ Everything below exists in the repository and moves with the core, but is **inte
 | **UserContext & Analytics** | `core/services/user/`, `core/services/analytics/`, `EntityType.ACTIVITY_REPORT` | Cross-cutting state aggregation and time-window activity rollups |
 | **Forms, Resources & Audit** | `FormTemplate`, `FormSubmission`, `Resource`, `Interaction` | Supporting form definitions, curated external references, and submission audit records |
 | **Search** | Cross-cutting `SearchRouter` (`core/orchestrator/search_router.py`) | Unified search across the 12 searchable domains |
-| **Supporting Non-Entity Systems** | `NonKuDomain`: `GROUP`, `CALENDAR`, `FINANCE`, `LEARNING` (DSL context modifier) | Groups (sharing container), Calendar timeline, Firefly III finance sidecar (admin-only), DSL learning modifier |
+| **Supporting Non-Entity Systems** | `NonEntityDomain`: `GROUP`, `CALENDAR`, `FINANCE`, `LEARNING` (DSL context modifier) | Groups (sharing container), Calendar timeline, Firefly III finance sidecar (admin-only), DSL learning modifier |
 
 ---
 

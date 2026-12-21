@@ -1,6 +1,6 @@
 ---
 title: Start Here — New Developer Onboarding
-updated: 2026-12-20
+updated: 2026-12-21
 status: current
 category: onboarding
 tags: [onboarding, getting-started, newcomer]
@@ -50,7 +50,7 @@ Everything in SKUEL is an **Entity** — a frozen Python dataclass stored as a N
 
 **Other**: RevisedExercise, LifePath, Resource
 
-Groups is *not* an EntityType — it lives in `NonKuDomain` (ADR-053), alongside Finance, Calendar, and Learning. Journals is not one either: it is conceptually the 7th Activity Domain, built on `UserEntry` periodic notes and zero-persistence transcription (see [Journals Domain Architecture](architecture/JOURNALS_DOMAIN_ARCHITECTURE.md)).
+Groups is *not* an EntityType — it lives in `NonEntityDomain` (ADR-053), alongside Finance, Calendar, and Learning. Journals is not one either: it is conceptually the 7th Activity Domain, built on `UserEntry` periodic notes and zero-persistence transcription (see [Journals Domain Architecture](architecture/JOURNALS_DOMAIN_ARCHITECTURE.md)).
 
 The learning loop is SKUEL's core purpose (4 phases): **Exercise → UserEntry → EntryReport → RevisedExercise → ...** PathStep is the curriculum anchor, linked via `(PathStep)-[:HAS_EXERCISE]->(Exercise)`. See [Learning Loop Architecture](architecture/LEARNING_LOOP_ARCHITECTURE.md).
 

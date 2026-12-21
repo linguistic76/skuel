@@ -21,7 +21,7 @@ from typing import Any
 
 from core.ingestion.ingestion_types import RelationshipConfig
 from core.models.enum_field_registry import ENUM_FIELD_TYPES
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.models.templates.offset_helpers import (
     TEMPLATE_OFFSET_FIELDS,
     authored_offset_to_jsonable,
@@ -71,7 +71,7 @@ def _reject_colon_relationship_targets(
                 )
 
 
-def generate_uid(entity_type: EntityType | NonKuDomain, file_path: Path) -> str:
+def generate_uid(entity_type: EntityType | NonEntityDomain, file_path: Path) -> str:
     """
     The uid a file without a ``uid:`` line takes from its name: ``{uid_prefix}.{file_stem}``.
 
@@ -79,7 +79,7 @@ def generate_uid(entity_type: EntityType | NonKuDomain, file_path: Path) -> str:
     This preserves stable UID formats regardless of enum value changes.
 
     Args:
-        entity_type: EntityType | NonKuDomain enum value
+        entity_type: EntityType | NonEntityDomain enum value
         file_path: Path to the file
 
     Returns:
@@ -109,7 +109,7 @@ def generate_uid(entity_type: EntityType | NonKuDomain, file_path: Path) -> str:
 
 
 def canonicalize_template_offsets(
-    entity_type: EntityType | NonKuDomain, entity_data: dict[str, Any]
+    entity_type: EntityType | NonEntityDomain, entity_data: dict[str, Any]
 ) -> None:
     """Rewrite authored Activity-Template offsets to their canonical storage dict, in place.
 
@@ -223,7 +223,7 @@ def _canonical_created_at(value: object) -> str | None:
 
 
 def prepare_entity_data(
-    entity_type: EntityType | NonKuDomain,
+    entity_type: EntityType | NonEntityDomain,
     data: dict[str, Any],
     body: str | None,
     file_path: Path,
@@ -243,7 +243,7 @@ def prepare_entity_data(
     - Timestamp injection
 
     Args:
-        entity_type: EntityType | NonKuDomain enum value
+        entity_type: EntityType | NonEntityDomain enum value
         data: Parsed frontmatter/YAML data
         body: Body content (for markdown) or None
         file_path: Source file path
@@ -279,7 +279,7 @@ def prepare_entity_data(
     # The YAML "type" field was just stripped; entity_type must be set as a node
     # property so queries filtering by n.entity_type find ingested nodes the same
     # way they find nodes created via the CRUD path (where Entity.entity_type is
-    # serialized automatically). NonKuDomain types (Finance/Expense) don't carry
+    # serialized automatically). NonEntityDomain types (Finance/Expense) don't carry
     # entity_type — they have no :Entity base label.
     if isinstance(entity_type, EntityType):
         entity_data["entity_type"] = entity_type.value

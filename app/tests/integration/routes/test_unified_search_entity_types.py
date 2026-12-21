@@ -1,7 +1,7 @@
 """``POST /api/search/unified`` reads each ``entity_types`` word as an entity type, or refuses it.
 
 ``entity_types`` is a comma-separated list. Each word is read through
-``EntityType.from_string`` or ``NonKuDomain.from_string`` — any spelling either accepts,
+``EntityType.from_string`` or ``NonEntityDomain.from_string`` — any spelling either accepts,
 aliases included (``ps``, ``knowledge``, ``lp``) — and the router receives its canonical
 value. A word that names no type (``tasks``, plural) is a 400 that names it, and no
 search runs; one such word in a list refuses the list. A blank list is no filter: the
@@ -24,7 +24,7 @@ from starlette.responses import PlainTextResponse
 from adapters.inbound.auth.session import set_current_user
 from adapters.inbound.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME, mint_token
 from adapters.inbound.fasthtml_types import FastHTMLApp, Request
-from core.models.enums.entity_enums import _ENTITY_TYPE_ALIASES, EntityType, NonKuDomain
+from core.models.enums.entity_enums import _ENTITY_TYPE_ALIASES, EntityType, NonEntityDomain
 from core.orchestrator.search_router import SearchRouter, UnifiedSearchResult
 from tests.helpers.seed_uids import seed_user_uid
 from tests.integration._activity_link_rig import (
@@ -56,11 +56,11 @@ KU = f"ku.{MARK}.published"
 STEP = f"ps.{MARK}.published"
 PATH = f"lp.{MARK}.path"
 
-#: Every word in ``EntityType.from_string``'s alias table, every ``NonKuDomain`` value, and
+#: Every word in ``EntityType.from_string``'s alias table, every ``NonEntityDomain`` value, and
 #: other spellings of them.
 ACCEPTED_WORDS = [
     *sorted(_ENTITY_TYPE_ALIASES),
-    *(domain.value for domain in NonKuDomain),
+    *(domain.value for domain in NonEntityDomain),
     "Task",
     " task ",
     "Path-Step",
@@ -78,8 +78,8 @@ OUTSIDE_LISTS: list[tuple[str, list[str]]] = [
 ]
 
 
-def _named(word: str) -> EntityType | NonKuDomain:
-    named = EntityType.from_string(word) or NonKuDomain.from_string(word)
+def _named(word: str) -> EntityType | NonEntityDomain:
+    named = EntityType.from_string(word) or NonEntityDomain.from_string(word)
     assert named is not None, word
     return named
 

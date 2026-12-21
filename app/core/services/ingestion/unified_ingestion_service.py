@@ -73,7 +73,7 @@ from core.events.knowledge_credit_publisher import (
     KnowledgeCreditSource,
     publish_knowledge_credit,
 )
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.models.enums.pipeline import Pipeline
 from core.models.goal.goal_contribution import CONTRIBUTOR_TYPES
 from core.models.ps_content.content_chunks import ChunkingParams
@@ -480,7 +480,7 @@ class UnifiedIngestionService:
     # ========================================================================
 
     async def _publish_embedding_requests(
-        self, entity_type: EntityType | NonKuDomain, entities: list[dict[str, Any]]
+        self, entity_type: EntityType | NonEntityDomain, entities: list[dict[str, Any]]
     ) -> None:
         """
         Publish ``*EmbeddingRequested`` for persisted entities — both ingest doors.
@@ -493,7 +493,7 @@ class UnifiedIngestionService:
 
         No-op when embedding publishes are disabled (CORE tier — the worker isn't
         running, so a publish would be a queue-with-no-listener), when there is no
-        bus at all, for NonKuDomain types, and for non-embeddable configs. The
+        bus at all, for NonEntityDomain types, and for non-embeddable configs. The
         ADR-087 completion publish is deliberately NOT behind this gate: it is
         Analog behavior and runs in both tiers.
         """
@@ -520,7 +520,7 @@ class UnifiedIngestionService:
         source_path: str,
         params: ChunkingParams,
         *,
-        parent_type: EntityType | NonKuDomain,
+        parent_type: EntityType | NonEntityDomain,
         preserve_entity_body: bool = False,
     ) -> bool:
         """
@@ -614,7 +614,7 @@ class UnifiedIngestionService:
 
     async def _ingest_post_persist(
         self,
-        entity_type: EntityType | NonKuDomain,
+        entity_type: EntityType | NonEntityDomain,
         entities: list[dict[str, Any]],
         chunk_sources: dict[str, ChunkSource],
     ) -> None:
@@ -648,7 +648,7 @@ class UnifiedIngestionService:
 
     async def _apply_primitive_parity(
         self,
-        entity_type: EntityType | NonKuDomain,
+        entity_type: EntityType | NonEntityDomain,
         entities: list[dict[str, Any]],
         prior_status_by_uid: Mapping[str, str | None],
     ) -> None:
@@ -699,7 +699,7 @@ class UnifiedIngestionService:
 
     async def _credit_created_knowledge(
         self,
-        entity_type: EntityType | NonKuDomain,
+        entity_type: EntityType | NonEntityDomain,
         entities: list[dict[str, Any]],  # boundary: prepared frontmatter dicts, keyed by type
         created_targets: Mapping[str, Mapping[str, tuple[str, ...]]],
     ) -> None:
@@ -804,7 +804,7 @@ class UnifiedIngestionService:
 
     async def _apply_creation_rules(
         self,
-        entity_type: EntityType | NonKuDomain,
+        entity_type: EntityType | NonEntityDomain,
         prior_status_by_uid: Mapping[str, str | None],
     ) -> None:
         """Hold the Task keep-a-day invariant over a persisted batch (both ingest doors).
@@ -844,7 +844,7 @@ class UnifiedIngestionService:
 
     async def _apply_status_transitions(
         self,
-        entity_type: EntityType | NonKuDomain,
+        entity_type: EntityType | NonEntityDomain,
         entities: list[dict[str, Any]],
         prior_status_by_uid: Mapping[str, str | None],
     ) -> None:
@@ -1233,7 +1233,7 @@ class UnifiedIngestionService:
             prepared = prepare_edge_data(data, file_path)
             return await self.ingest_edge(prepared)
 
-        # Detect domain type (returns EntityType/NonKuDomain enum - type-safe!)
+        # Detect domain type (returns EntityType/NonEntityDomain enum - type-safe!)
         entity_type = detect_entity_type(data, file_path)
         config = ENTITY_CONFIGS.get(entity_type)
         if not config:
@@ -1478,7 +1478,7 @@ class UnifiedIngestionService:
         # rule: the sync report files VALIDATION failures under
         # ignored-with-reason, and a refused owner is a failure the vault
         # owner must see.
-        if entity_type == NonKuDomain.GROUP:
+        if entity_type == NonEntityDomain.GROUP:
             owner_uid = entity_data.get("owner_uid")
             try:
                 owns_edges = (

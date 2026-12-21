@@ -24,7 +24,7 @@ from adapters.persistence.neo4j.neo4j_mapper import (
     to_neo4j_patch,
 )
 from core.ingestion.ingestion_types import UnstorableValue
-from core.models.enums.entity_enums import EntityStatus, EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityStatus, EntityType, NonEntityDomain
 from core.models.event.event import Event
 from core.models.habit.habit import Habit
 from core.models.pathways.learning_path import LearningPath
@@ -243,7 +243,7 @@ class TestThePreparerHandsTheGateOnlyFields:
 
     def test_an_ungoverned_group_naming_its_owner_stores_no_user_uid(self) -> None:
         prepared = prepare_entity_data(
-            NonKuDomain.GROUP,
+            NonEntityDomain.GROUP,
             {"type": "group", "name": "G", "uid": "group.g", "owner_uid": _OWNER},
             None,
             Path("g.md"),

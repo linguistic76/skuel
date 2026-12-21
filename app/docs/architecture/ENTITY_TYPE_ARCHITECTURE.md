@@ -62,7 +62,7 @@ An Entity is a thing a user or the curriculum authors, or a record made for a us
 | EntryReport | Report (teacher/AI assessment or LLM reflective response) tied to a specific UserEntry | `er_{16 hex}` | User-owned |
 | LifePath | The user's life direction | `lifepath_{16 hex}` derived (personal vault, `personal_file_uid`) / `lifepath.{slug}` authored (content vault) | User-owned |
 
-**Not EntityTypes** (listed separately): Groups (`NonKuDomain.GROUP`, ADR-053 — teacher-student class management, `:Group` nodes). Finance (`NonKuDomain.FINANCE`, ADR-052 — Firefly III sidecar). MOC is emergent (any Entity with ORGANIZES edges, no dedicated EntityType).
+**Not EntityTypes** (listed separately): Groups (`NonEntityDomain.GROUP`, ADR-053 — teacher-student class management, `:Group` nodes). Finance (`NonEntityDomain.FINANCE`, ADR-052 — Firefly III sidecar). MOC is emergent (any Entity with ORGANIZES edges, no dedicated EntityType).
 
 **Cross-Cutting Systems (5)**: UserContext, Search, Calendar, Askesis, Messaging (planned)
 

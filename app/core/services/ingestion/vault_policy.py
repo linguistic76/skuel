@@ -49,7 +49,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
-from core.models.enums.entity_enums import ContentOrigin, EntityType, NonKuDomain
+from core.models.enums.entity_enums import ContentOrigin, EntityType, NonEntityDomain
 from core.services.mixins.link_edge_guard import LinkEdge, partition_link_edges
 from core.services.vault.vault_descriptor import VaultKind
 from core.utils.result_simplified import Result
@@ -82,10 +82,10 @@ _PERSONAL_TYPE_NAMES: Final = ", ".join(sorted(member.value for member in PERSON
 # What the content vault ingests besides Edge files: every file-ingestible curriculum
 # and curated type, and Group files.
 _CONTENT_VAULT_ORIGINS: Final = frozenset({ContentOrigin.CURRICULUM, ContentOrigin.CURATED})
-CONTENT_VAULT_TYPES: Final[frozenset[EntityType | NonKuDomain]] = frozenset(
+CONTENT_VAULT_TYPES: Final[frozenset[EntityType | NonEntityDomain]] = frozenset(
     member
     for member in ENTITY_CONFIGS
-    if member is NonKuDomain.GROUP
+    if member is NonEntityDomain.GROUP
     or (isinstance(member, EntityType) and member.content_origin() in _CONTENT_VAULT_ORIGINS)
 )
 
@@ -99,7 +99,7 @@ def _app_recorded_reason(entity_type: EntityType) -> str:
     )
 
 
-def content_vault_refusal(entity_type: EntityType | NonKuDomain | None) -> str | None:
+def content_vault_refusal(entity_type: EntityType | NonEntityDomain | None) -> str | None:
     """Why the content vault refuses this file, or ``None`` when it ingests it.
 
     ``entity_type`` is ``None`` for an Edge file, which the content vault ingests. The
@@ -127,7 +127,7 @@ def content_vault_refusal(entity_type: EntityType | NonKuDomain | None) -> str |
 
 
 def personal_vault_refusal(
-    entity_type: EntityType | NonKuDomain | None,
+    entity_type: EntityType | NonEntityDomain | None,
     data: Mapping[str, Any],  # boundary: parsed YAML frontmatter — heterogeneous by authoring
 ) -> str | None:
     """Why a personal vault refuses this file, or ``None`` when it ingests it.
@@ -151,7 +151,7 @@ def personal_vault_refusal(
         return None
     if isinstance(entity_type, EntityType) and entity_type in APP_RECORDED_TYPES:
         return _app_recorded_reason(entity_type)
-    if entity_type is NonKuDomain.GROUP:
+    if entity_type is NonEntityDomain.GROUP:
         return "Group files are synced from the content vault only"
     if entity_type is EntityType.PATH_STEP and not data.get("type") and data.get("moc") is True:
         return (
@@ -169,7 +169,7 @@ def personal_vault_refusal(
 
 def vault_refusal(
     kind: VaultKind | None,
-    entity_type: EntityType | NonKuDomain | None,
+    entity_type: EntityType | NonEntityDomain | None,
     data: Mapping[str, Any],  # boundary: parsed YAML frontmatter — heterogeneous by authoring
 ) -> str | None:
     """Why the vault of ``kind`` refuses this file, or ``None``.

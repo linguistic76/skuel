@@ -1,7 +1,7 @@
 """``POST /api/search/unified`` reads ``entity_types`` word by word, or refuses the list.
 
 The reader (``_read_entity_types``): a blank list is no filter; each word is read by
-``EntityType.from_string`` or ``NonKuDomain.from_string``; a word neither reads is a
+``EntityType.from_string`` or ``NonEntityDomain.from_string``; a word neither reads is a
 validation error naming it. The door hands a refused list back as the 400 and never
 calls the router. The route itself, over real HTTP, is
 ``tests/integration/routes/test_unified_search_entity_types.py``.
@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from adapters.inbound.search_routes import _read_entity_types, create_search_api_routes
-from core.models.enums.entity_enums import _ENTITY_TYPE_ALIASES, EntityType, NonKuDomain
+from core.models.enums.entity_enums import _ENTITY_TYPE_ALIASES, EntityType, NonEntityDomain
 from core.utils.result_simplified import Result
 from tests.fixtures.csrf import attach_csrf
 from tests.helpers.route_collector import Handler, route_collector
@@ -32,8 +32,8 @@ class TestReadEntityTypes:
     def test_every_entity_type_spelling_reads_as_its_member(self, word: str) -> None:
         assert _read_entity_types(word).value == [_ENTITY_TYPE_ALIASES[word]]
 
-    @pytest.mark.parametrize("domain", list(NonKuDomain))
-    def test_every_non_entity_domain_reads_as_its_member(self, domain: NonKuDomain) -> None:
+    @pytest.mark.parametrize("domain", list(NonEntityDomain))
+    def test_every_non_entity_domain_reads_as_its_member(self, domain: NonEntityDomain) -> None:
         assert _read_entity_types(domain.value).value == [domain]
 
     def test_a_list_reads_in_order(self) -> None:
@@ -42,7 +42,7 @@ class TestReadEntityTypes:
             EntityType.KU,
             EntityType.TASK,
             EntityType.PATH_STEP,
-            NonKuDomain.FINANCE,
+            NonEntityDomain.FINANCE,
         ]
 
     @pytest.mark.parametrize(

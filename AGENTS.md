@@ -28,7 +28,7 @@ invariants — keep comments focused on real, high-priority risks.
 
 ### Enums over magic strings
 - No raw string comparisons for roles, scopes, statuses, relationships, or
-  domains. Use `EntityType` / `NonKuDomain` (entity & domain discriminators),
+  domains. Use `EntityType` / `NonEntityDomain` (entity & domain discriminators),
   `RelationshipName` (edges), and the domain enums in `app/core/models/enums/`.
 - Presentation logic belongs on enum methods; magic numbers live in
   `app/core/constants.py`.

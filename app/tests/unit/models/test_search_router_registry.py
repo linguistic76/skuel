@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from core.models.enums import SearchVisibility
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.models.ps_content.content_chunks import ContentChunkType
 from core.models.search_request import SearchRequest
 from core.orchestrator.search_router import SearchRouter, UnifiedSearchResult
@@ -243,7 +243,7 @@ class TestOwnerOnlyDomainsCarryTheScopingProperty:
         registry_values = set(SearchRouter._SERVICE_REGISTRY.values())
         assert "groups" not in registry_values
         assert "groups" not in SearchRouter._GRAPH_AWARE_DOMAINS
-        assert NonKuDomain.GROUP not in SearchRouter._SERVICE_REGISTRY
+        assert NonEntityDomain.GROUP not in SearchRouter._SERVICE_REGISTRY
 
 
 class _OwnerOnlySearchStub:
@@ -400,7 +400,7 @@ class TestOwnerOnlySearchScopeGate:
     async def test_cross_domain_sweep_excludes_user_entry(self, monkeypatch) -> None:
         """The default 'All Types' sweep never touches the UserEntry store."""
         router = SearchRouter()
-        swept_types: list[EntityType | NonKuDomain] = []
+        swept_types: list[EntityType | NonEntityDomain] = []
         swept_uids: list[str | None] = []
 
         async def fake_search_domains(entity_types, query, limit_per_domain=20, user_uid=None):
@@ -423,7 +423,7 @@ class TestOwnerOnlySearchScopeGate:
     async def test_explicit_multi_type_filter_includes_user_entry(self, monkeypatch) -> None:
         """[USER_ENTRY, TASK] narrows the sweep and keeps entries (scoped)."""
         router = SearchRouter()
-        swept_types: list[EntityType | NonKuDomain] = []
+        swept_types: list[EntityType | NonEntityDomain] = []
         swept_uids: list[str | None] = []
 
         async def fake_search_domains(entity_types, query, limit_per_domain=20, user_uid=None):

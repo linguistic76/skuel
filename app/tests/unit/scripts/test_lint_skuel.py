@@ -1887,8 +1887,8 @@ class TestSKUEL014:
         assert len(violations) == 1
         assert violations[0].rule_id == "SKUEL014"
 
-    def test_flags_template_and_nonku_domain_values(self) -> None:
-        # Catalog completeness: template types and NonKuDomain values are covered.
+    def test_flags_template_and_non_entity_domain_values(self) -> None:
+        # Catalog completeness: template types and NonEntityDomain values are covered.
         for value in ("task_template", "user_entry", "group", "calendar", "learning"):
             linter = make_linter(["SKUEL014"])
             violations = lint_content(linter, f'if entity_type == "{value}":\n    pass')
@@ -1959,31 +1959,31 @@ class TestSKUEL014:
 
 
 class TestEntityTypeCatalogDrift:
-    """The linter mirrors the FULL EntityType + NonKuDomain value sets.
+    """The linter mirrors the FULL EntityType + NonEntityDomain value sets.
 
     If those drift, SKUEL014 silently under-enforces — the pre-2026-07 catalog
     was missing 10 of 29 values (all six *_template types, user_entry, and the
-    group/calendar/learning NonKuDomain values).
+    group/calendar/learning NonEntityDomain values).
     """
 
     def test_linter_catalog_matches_entity_enums(self) -> None:
         # Import inside the test so collection still works in environments
         # where core/ isn't importable (e.g. minimal CI lint runners).
-        from core.models.enums.entity_enums import EntityType, NonKuDomain
+        from core.models.enums.entity_enums import EntityType, NonEntityDomain
 
-        actual = {m.value for m in EntityType} | {m.value for m in NonKuDomain}
+        actual = {m.value for m in EntityType} | {m.value for m in NonEntityDomain}
         mirrored = set(SkuelLinter.ENTITY_TYPE_ENUM_VALUES)
 
         missing = actual - mirrored
         extra = mirrored - actual
         assert not missing, (
             f"SkuelLinter.ENTITY_TYPE_ENUM_VALUES is missing values present in "
-            f"EntityType/NonKuDomain: {sorted(missing)}. "
+            f"EntityType/NonEntityDomain: {sorted(missing)}. "
             f"Add them to scripts/lint_skuel.py::SkuelLinter.ENTITY_TYPE_ENUM_VALUES."
         )
         assert not extra, (
             f"SkuelLinter.ENTITY_TYPE_ENUM_VALUES has values not in "
-            f"EntityType/NonKuDomain: {sorted(extra)}. Move them to "
+            f"EntityType/NonEntityDomain: {sorted(extra)}. Move them to "
             f"LEGACY_ENTITY_TYPE_ALIASES if they are stale identifiers worth "
             f"catching, else remove them."
         )
@@ -1991,9 +1991,9 @@ class TestEntityTypeCatalogDrift:
     def test_legacy_aliases_disjoint_from_enum_values(self) -> None:
         # A name can't be both current and legacy — when an alias becomes a real
         # enum value (or vice versa), the catalogs must be updated.
-        from core.models.enums.entity_enums import EntityType, NonKuDomain
+        from core.models.enums.entity_enums import EntityType, NonEntityDomain
 
-        actual = {m.value for m in EntityType} | {m.value for m in NonKuDomain}
+        actual = {m.value for m in EntityType} | {m.value for m in NonEntityDomain}
         overlap = set(SkuelLinter.LEGACY_ENTITY_TYPE_ALIASES) & actual
         assert not overlap, (
             f"LEGACY_ENTITY_TYPE_ALIASES contains current enum values: "

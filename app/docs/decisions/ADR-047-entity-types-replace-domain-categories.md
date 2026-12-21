@@ -1,5 +1,5 @@
 ---
-updated: 2026-09-01
+updated: 2026-12-21
 ---
 
 # ADR-047: Entity Types Replace Domain Categories
@@ -139,7 +139,7 @@ Create a `DomainCategory` enum with values like `ACTIVITY`, `CURRICULUM`, `CONTE
 ### Neutral
 - The `is_activity()`, `is_knowledge()`, etc. trait methods on EntityType remain — they're behavioral queries, not category assignments
 - Type aliases (`ActivityEntity`, `CurriculumEntity`, etc.) in `entity_types.py` remain — they're type-narrowing tools, not taxonomic labels
-- `NonKuDomain` enum (FINANCE, GROUP, CALENDAR, LEARNING) remains — it covers non-entity areas
+- `NonEntityDomain` enum (FINANCE, GROUP, CALENDAR, LEARNING) remains — it covers non-entity areas
 
 ---
 

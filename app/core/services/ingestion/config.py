@@ -23,7 +23,7 @@ import yaml
 
 from core.ingestion.ingestion_types import RelationshipConfig
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
-from core.models.enums.entity_enums import EntityStatus, EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityStatus, EntityType, NonEntityDomain
 from core.models.enums.pipeline import JeUse
 from core.models.group.group import Group
 from core.models.ps_content.content_chunks import (
@@ -181,7 +181,7 @@ class EntityIngestionConfig:
 # ENTITY_CONFIGS — Ingestion Entity Configuration
 #
 # 21 configs: 20 of the 25 EntityTypes are file-ingestible, plus one
-# NonKuDomain type (GROUP — FINANCE was demolished by ADR-052 Phase 5; the
+# NonEntityDomain type (GROUP — FINANCE was demolished by ADR-052 Phase 5; the
 # detector rejects ``type: expense``/``finance``). Not file-ingestible:
 #   - REVISED_EXERCISE: Created via API as part of the feedback loop
 #   - FORM_TEMPLATE/FORM_SUBMISSION: Created via API
@@ -199,11 +199,11 @@ class EntityIngestionConfig:
 # set in the registry generate ingestion relationships.
 #
 # Note: generate_ingestion_relationship_config() takes EntityType.
-# The NonKuDomain entry (GROUP) has no relationship config.
+# The NonEntityDomain entry (GROUP) has no relationship config.
 #
 # See: core/models/relationship_registry.py (single source of truth)
 # See: /docs/decisions/ADR-026-unified-relationship-registry.md
-ENTITY_CONFIGS: dict[EntityType | NonKuDomain, EntityIngestionConfig] = {
+ENTITY_CONFIGS: dict[EntityType | NonEntityDomain, EntityIngestionConfig] = {
     EntityType.EXERCISE: EntityIngestionConfig(
         entity_label="Exercise",
         uid_prefix="ex",
@@ -324,7 +324,7 @@ ENTITY_CONFIGS: dict[EntityType | NonKuDomain, EntityIngestionConfig] = {
         ),
         embeddable=True,
     ),
-    NonKuDomain.GROUP: EntityIngestionConfig(
+    NonEntityDomain.GROUP: EntityIngestionConfig(
         entity_label="Group",
         uid_prefix="group",
         required_fields=("name",),
@@ -419,20 +419,20 @@ ENTITY_CONFIGS: dict[EntityType | NonKuDomain, EntityIngestionConfig] = {
 # ============================================================================
 
 
-def ingested_model_class(entity_type: EntityType | NonKuDomain) -> type:
+def ingested_model_class(entity_type: EntityType | NonEntityDomain) -> type:
     """The model class every read of an ingested node of ``entity_type`` builds.
 
     The class the write reads a file's values as before storing them, so a file
     holding a value its node's read would refuse is refused instead of written.
     """
-    if entity_type is NonKuDomain.GROUP:
+    if entity_type is NonEntityDomain.GROUP:
         return Group
     if isinstance(entity_type, EntityType):
         return ENTITY_TYPE_CLASS_MAP[entity_type]
     raise ValueError(f"{entity_type.value} is not an ingested type")
 
 
-def resolve_chunking_params(entity_type: EntityType | NonKuDomain) -> ChunkingParams:
+def resolve_chunking_params(entity_type: EntityType | NonEntityDomain) -> ChunkingParams:
     """Per-domain chunk-size knobs for ``entity_type`` (ingest door).
 
     Reads the domain's ``EntityIngestionConfig.chunking_params``; falls back to

@@ -1,6 +1,6 @@
 ---
 title: Code Quality Enforcement - Linter Rules
-updated: 2026-12-13
+updated: 2026-12-21
 category: patterns
 related_skills:
 - python
@@ -78,7 +78,7 @@ warnings without failing, which is the on-ramp for prototyping a new rule.
 | **SKUEL011** | `hasattr()` usage | Use Protocol/isinstance |
 | **SKUEL012** | Lambda expressions | Use named functions |
 | **SKUEL013** | RelationshipName strings | Use `RelationshipName` enum (AST rule, docstring-aware, exact-value match) |
-| **SKUEL014** | EntityType/NonKuDomain strings in comparisons | Use `EntityType` or `NonKuDomain` enum (AST rule — flags `==`/`!=`/`in` shapes incl. literal containers) |
+| **SKUEL014** | EntityType/NonEntityDomain strings in comparisons | Use `EntityType` or `NonEntityDomain` enum (AST rule — flags `==`/`!=`/`in` shapes incl. literal containers) |
 | **SKUEL015** | Print in production code | Use `logger.*()` instead |
 | **SKUEL016** | Stale Poetry references | SKUEL uses uv, not Poetry |
 | **SKUEL017** | Bare `except Exception` | Use specific exception types from `exception_types.py` (AST rule — catches formatter-wrapped clauses and `Exception` inside tuples) |
@@ -348,9 +348,9 @@ RETURN child
 
 **Infrastructure defense-in-depth:** Even when callers use `RelationshipName` enum (safe), the infrastructure layer validates all interpolated identifiers before Cypher interpolation. Shared guards `validate_label()` and `validate_identifier()` in `_helpers.py` are used by the query builder modules (`crud_queries.py`, `domain_queries.py`, `semantic_queries.py`). Backend mixins additionally use `validate_relationship_type()` in `_build_direction_pattern()` and `traverse()`. See `/docs/patterns/MODEL_TO_ADAPTER_DYNAMIC_ARCHITECTURE.md`.
 
-## Rule: SKUEL014 - EntityType / NonKuDomain Enum
+## Rule: SKUEL014 - EntityType / NonEntityDomain Enum
 
-**Pattern:** Use `EntityType` or `NonKuDomain` enum instead of magic strings for entity type identification.
+**Pattern:** Use `EntityType` or `NonEntityDomain` enum instead of magic strings for entity type identification.
 
 ```python
 # ❌ VIOLATION - Magic string comparison
@@ -367,15 +367,15 @@ if EntityType.TASK in activity.contexts:
     ...
 
 # ✅ CORRECT - Non-entity domains
-from core.models.enums.entity_enums import NonKuDomain
-if domain == NonKuDomain.FINANCE:
+from core.models.enums.entity_enums import NonEntityDomain
+if domain == NonEntityDomain.FINANCE:
     ...
 ```
 
 **Detection (AST, 2026-07):** flags COMPARISON shapes only — `== / !=` against an
 entity-type string (either side, case-insensitive), `"task" in x` membership, and
 `x in ("task", "goal")` literal containers (including multi-line ones the old
-single-line regex missed). A Compare that references `EntityType` / `NonKuDomain` /
+single-line regex missed). A Compare that references `EntityType` / `NonEntityDomain` /
 `Domain` anywhere in it (e.g. `EntityType.TASK.value == raw`) is exempt — `Domain`
 is included because its values overlap the catalog ("learning", "finance", …), so a
 comparison routed through it is enum-safe, just a different taxonomy. Plain string
@@ -386,7 +386,7 @@ literals outside comparisons (dict keys, log messages) are deliberately not flag
 Test files are skipped.
 
 **Catalog (2026-07):** `ENTITY_TYPE_ENUM_VALUES` mirrors the **complete**
-`EntityType` + `NonKuDomain` value sets (29 values), pinned by
+`EntityType` + `NonEntityDomain` value sets (29 values), pinned by
 `TestEntityTypeCatalogDrift` in `test_lint_skuel.py` — it previously drifted to 22
 values (all six `*_template` types, `user_entry`, and `group`/`calendar`/`learning`
 were missing). `LEGACY_ENTITY_TYPE_ALIASES` additionally catches comparisons against
@@ -403,7 +403,7 @@ or an active-page nav id (`page == "calendar"`). Annotate with
 **Rationale:**
 - Type safety with compile-time verification
 - Better IDE support and autocomplete
-- Consistent with domain-first model (`DomainIdentifier = EntityType | NonKuDomain`)
+- Consistent with domain-first model (`DomainIdentifier = EntityType | NonEntityDomain`)
 
 ## Rule: SKUEL015 - Print Statements in Production Code
 

@@ -3,7 +3,7 @@ SKUEL DSL Module
 ================
 
 Domain-Specific Language for parsing Activity Lines from freeform text
-with **type-safe EntityType/NonKuDomain contexts**.
+with **type-safe EntityType/NonEntityDomain contexts**.
 
 This module provides the bridge from freeform user input to structured
 SKUEL entities across all SKUEL domains.
@@ -12,22 +12,22 @@ SKUEL entities across all SKUEL domains.
 - Activity Domains (6): Tasks, Habits, Goals, Events, Principles, Choices
 - Curriculum Domains (3): KnowledgeUnit (KU), PathStep (PS), LearningPath (LP) — parsed
   and reported, never created (curriculum is authored in the content vault, ADR-091 S8)
-- Non-Ku Domains: Finance, Calendar, Learning (modifier)
+- Non-Entity Domains: Finance, Calendar, Learning (modifier)
 - The Destination (+1): LifePath
 
 **Type Safety (v0.6):**
 
-The @context() tag values are parsed to `EntityType` or `NonKuDomain` enum values:
-- `ParsedActivityLine.contexts` is `list[EntityType | NonKuDomain]` instead of `list[str]`
+The @context() tag values are parsed to `EntityType` or `NonEntityDomain` enum values:
+- `ParsedActivityLine.contexts` is `list[EntityType | NonEntityDomain]` instead of `list[str]`
 - Compile-time verification of valid entity types
-- IDE autocomplete for EntityType/NonKuDomain values
+- IDE autocomplete for EntityType/NonEntityDomain values
 - Clear error messages for invalid context strings
 
 **Key Components:**
 
 - `EntityType`: Enum defining entity @context() values (from entity_enums)
-- `NonKuDomain`: Enum defining non-entity @context() values (from entity_enums)
-- `ActivityDSLParser`: Main parser class (parses @context tags to EntityType/NonKuDomain)
+- `NonEntityDomain`: Enum defining non-entity @context() values (from entity_enums)
+- `ActivityDSLParser`: Main parser class (parses @context tags to EntityType/NonEntityDomain)
 - `ParsedActivityLine`: Intermediate representation with type-safe contexts
 - `ParsedJournal`: Collection of parsed activities from a document
 - `LLMDSLBridgeService`: LLM-powered natural text to DSL converter
@@ -68,12 +68,12 @@ if result.is_ok:
     # - @context(task) Finish the report @when(2026-10-16) @priority(1)
     # - @context(habit) Exercise @repeat(daily)
 
-# === PHASE 2: DSL Parsing (DSL -> ParsedActivities with EntityType/NonKuDomain) ===
+# === PHASE 2: DSL Parsing (DSL -> ParsedActivities with EntityType/NonEntityDomain) ===
 from core.services.dsl import (
     ActivityDSLParser,
     parse_activity_line,
     EntityType,
-    NonKuDomain,
+    NonEntityDomain,
 )
 
 # Parse single line
@@ -115,7 +115,7 @@ Text with @context() tags
         |
 ActivityDSLParser.parse_journal()
         |
-ParsedJournal with EntityType/NonKuDomain contexts (type-safe!)
+ParsedJournal with EntityType/NonEntityDomain contexts (type-safe!)
         |
 ActivityExtractorService.extract_and_create()
         |
@@ -124,8 +124,8 @@ SKUEL Entities (Tasks, Habits, Goals, KUs, etc.)
 ```
 """
 
-# Re-export EntityType and NonKuDomain for convenient access
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+# Re-export EntityType and NonEntityDomain for convenient access
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.services.dsl.activity_domain_converters import (
     activity_to_choice_request,
     activity_to_event_request,
@@ -159,12 +159,12 @@ __all__ = [
     # Converters - ParsedActivityLine → create requests
     "ConversionResult",
     "DSLTransformResult",
-    # Type Safety - EntityType/NonKuDomain enums for @context() values
+    # Type Safety - EntityType/NonEntityDomain enums for @context() values
     "EntityType",
     # LLM DSL Bridge
     "LLMDSLBridgeService",
-    # Type Safety - NonKuDomain enum for non-Ku @context() values
-    "NonKuDomain",
+    # Type Safety - NonEntityDomain enum for non-Entity @context() values
+    "NonEntityDomain",
     "ParsedActivityLine",
     "ParsedJournal",
     # Extractor

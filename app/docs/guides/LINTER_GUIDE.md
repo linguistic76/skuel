@@ -1,6 +1,6 @@
 ---
 title: Linter Guide
-updated: 2026-12-19
+updated: 2026-12-21
 category: guides
 related_skills:
 - python
@@ -109,7 +109,7 @@ them without failing.
 | **SKUEL011** | `hasattr()` usage | Use Protocol/isinstance |
 | **SKUEL012** | Lambda expressions | Use named functions |
 | **SKUEL013** | RelationshipName strings | Use `RelationshipName` enum |
-| **SKUEL014** | EntityType/NonKuDomain strings | Use `EntityType` or `NonKuDomain` enum |
+| **SKUEL014** | EntityType/NonEntityDomain strings | Use `EntityType` or `NonEntityDomain` enum |
 | **SKUEL015** | Print in production code | Use `logger.*()` instead |
 | **SKUEL016** | Stale Poetry references | SKUEL uses uv, not Poetry |
 | **SKUEL017** | Bare `except Exception` | Use specific types from `exception_types.py` (AST — catches wrapped clauses) |

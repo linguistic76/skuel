@@ -1,6 +1,6 @@
 ---
 title: SKUEL Activity DSL - Implementation Guide
-updated: 2026-10-16
+updated: 2026-12-21
 status: current
 category: dsl
 tags: [dsl, implementation, parser, architecture, regex]
@@ -122,13 +122,13 @@ tags = extract_tags(line)
 ### `@context()` Parsing
 
 ```python
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 
-def parse_context(value: str) -> Result[list[EntityType | NonKuDomain]]:
+def parse_context(value: str) -> Result[list[EntityType | NonEntityDomain]]:
     """Parse @context() against the closed DSL vocabulary (v0.6)."""
     contexts, invalid = [], []
     for ctx in (c.strip().lower() for c in value.split(',')):
-        # Resolve: DSL aliases, then EntityType.from_string, then NonKuDomain.
+        # Resolve: DSL aliases, then EntityType.from_string, then NonEntityDomain.
         resolved = resolve(ctx)
         # Strict, closed vocabulary: a typo AND a system-side enum member
         # (e.g. "interaction") both count as invalid — any invalid value
@@ -140,7 +140,7 @@ def parse_context(value: str) -> Result[list[EntityType | NonKuDomain]]:
     if invalid:
         return Result.fail(...)  # lists the sanctioned vocabulary
     # `learning` is a modifier — alone it creates nothing, so it also fails.
-    if all(c is NonKuDomain.LEARNING for c in contexts):
+    if all(c is NonEntityDomain.LEARNING for c in contexts):
         return Result.fail(...)
     return Result.ok(contexts)
 ```
@@ -148,7 +148,7 @@ def parse_context(value: str) -> Result[list[EntityType | NonKuDomain]]:
 **Example:**
 ```python
 parse_context("task, learning")
-# Result.ok([EntityType.TASK, NonKuDomain.LEARNING])
+# Result.ok([EntityType.TASK, NonEntityDomain.LEARNING])
 
 parse_context("task, interaction")
 # Result.fail — "interaction" is outside _DSL_CONTEXT_VOCABULARY; whole line fails
@@ -592,7 +592,7 @@ treatment), then writes one provenance edge back to the source UserEntry
 def test_parse_context():
     assert parse_context("task") == [EntityType.TASK]
     assert parse_context("task, habit") == [EntityType.TASK, EntityType.HABIT]
-    assert parse_context("task,learning") == [EntityType.TASK, NonKuDomain.LEARNING]
+    assert parse_context("task,learning") == [EntityType.TASK, NonEntityDomain.LEARNING]
 
 def test_parse_when():
     result = parse_when("2025-11-30T09:30")
@@ -637,7 +637,7 @@ def test_full_activity_line_parsing():
     activity = result.value
     assert activity.description == "Draft lesson"
     assert EntityType.TASK in activity.contexts
-    assert NonKuDomain.LEARNING in activity.contexts
+    assert NonEntityDomain.LEARNING in activity.contexts
     assert activity.when == datetime(2025, 11, 30, 9, 0)
     assert result.priority == 1
     assert result.duration_minutes == 90

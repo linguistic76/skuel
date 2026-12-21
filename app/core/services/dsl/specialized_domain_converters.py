@@ -3,7 +3,7 @@ Specialized Domain Converters
 =============================
 
 Converter functions for non-Activity domains:
-- Finance (NonKuDomain)
+- Finance (NonEntityDomain)
 - Meta: Report, Calendar
 - LifePath (the destination)
 
@@ -13,7 +13,7 @@ Each function converts a ParsedActivityLine to a domain-specific dict.
 import re
 from typing import Any
 
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.services.dsl.activity_dsl_parser import ParsedActivityLine
 from core.services.dsl.dsl_mappings import ConversionResult
 from core.utils.decorators import with_error_handling
@@ -52,7 +52,7 @@ def activity_to_finance_dict(activity: ParsedActivityLine) -> Result[ConversionR
     if not activity.is_finance():
         return Result.fail(
             Errors.validation(
-                message=f"Activity is not a finance activity (missing '{NonKuDomain.FINANCE.value}' in @context)",
+                message=f"Activity is not a finance activity (missing '{NonEntityDomain.FINANCE.value}' in @context)",
                 field="context",
                 value=",".join(activity.context_values),
             )

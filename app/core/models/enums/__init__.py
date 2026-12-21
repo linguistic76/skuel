@@ -6,7 +6,7 @@ This module provides unified access to all SKUEL enumerations.
 
 Module Organization:
 - entity_enums: EntityType, EntityStatus, ContentOrigin, Subsystem,
-                Domain, NonKuDomain, DomainIdentifier, AnalyticsDomain, AnalyticsPeriod,
+                Domain, NonEntityDomain, DomainIdentifier, AnalyticsDomain, AnalyticsPeriod,
                 ContentScope, Context
 - activity_enums: Priority, Confidence, ActivityType, dual-track assessment levels
 - goal_enums: GoalType, GoalTimeframe, MeasurementType, HabitEssentiality
@@ -72,7 +72,7 @@ from .entity_enums import (
     DomainIdentifier,
     EntityStatus,
     EntityType,
-    NonKuDomain,
+    NonEntityDomain,
     Subsystem,
 )
 
@@ -264,7 +264,7 @@ __all__ = [
     "MessageRole",
     "NeoLabel",
     "NotificationType",
-    "NonKuDomain",
+    "NonEntityDomain",
     "Personality",
     "Pipeline",
     "ProcessingMode",

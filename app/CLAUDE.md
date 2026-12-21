@@ -92,7 +92,7 @@ SKUEL measures knowledge by how it's LIVED. Substance accrues from lived activit
 
 **The 25 EntityType values** cluster as: Activity (6: Task, Goal, Habit, Event, Choice, Principle — plus **Journals** conceptually as the 7th Activity Domain: Periodic Notes on `UserEntry`, zero-persistence Audio/File Transcription to `je_out/` via `ProcessingMode`, and the optional `/journals` AI reflection workshop, ephemeral until saved to `:ConversationSession`), Activity Templates (6: TaskTemplate, GoalTemplate, HabitTemplate, EventTemplate, ChoiceTemplate, PrincipleTemplate — PS-owned, spawn instances on engagement), Curriculum (4: Ku, PathStep, LearningPath, Exercise), Forms (2: FormTemplate, FormSubmission), Learning loop (4: UserEntry, EntryReport, ActivityReport, Interaction), Other (3: RevisedExercise, LifePath, Resource).
 
-**Not EntityTypes:** MOC is emergent (any Entity with ORGANIZES edges). Group lives in `NonKuDomain` (ADR-053). Finance is a Firefly III sidecar (ADR-052), admin-only.
+**Not EntityTypes:** MOC is emergent (any Entity with ORGANIZES edges). Group lives in `NonEntityDomain` (ADR-053). Finance is a Firefly III sidecar (ADR-052), admin-only.
 
 **Service architecture:** `UniversalNeo4jBackend[T]` → `{Domain}Service` facade → sub-services. `.core` / `.search` / `.intelligence` / `.ai` are the *common* slots, not the whole set — `PsService` has 14, `HabitsService` 13, `AnalyticsService` none of the four. Read the facade's `__init__`; calling a sub-service from a caller is the documented API, with two narrow exceptions. **See:** `/docs/architecture/SERVICE_TOPOLOGY.md § When a caller may reach a sub-service`
 
@@ -195,7 +195,7 @@ Presentation logic lives inside enum methods (e.g. `Priority.get_color()`, `Enti
 
 ### Activity DSL & Domain Enums
 
-`EntityType` (25 values) covers multi-label `:Entity` Neo4j nodes; `NonKuDomain` (FINANCE, GROUP, CALENDAR, LEARNING) covers the 4 non-Entity domains. Both expose `from_string()` with alias support (e.g. `"knowledge"` → `EntityType.KU`) — aliases are input-only (see [Naming Conventions](#naming-conventions) § Emission rule).
+`EntityType` (25 values) covers multi-label `:Entity` Neo4j nodes; `NonEntityDomain` (FINANCE, GROUP, CALENDAR, LEARNING) covers the 4 non-Entity domains. Both expose `from_string()` with alias support (e.g. `"knowledge"` → `EntityType.KU`) — aliases are input-only (see [Naming Conventions](#naming-conventions) § Emission rule).
 
 **See:** `/docs/dsl/DSL_SPECIFICATION.md`, `/docs/dsl/DSL_USAGE_GUIDE.md`
 
@@ -630,7 +630,7 @@ Available on all 9 domains (Tasks, Goals, Habits, Events, Choices, Principles, K
 | SKUEL011 | No `hasattr()` — Protocol/isinstance/getattr | ERROR |
 | SKUEL012 | No lambda — named functions | ERROR |
 | SKUEL013 | `RelationshipName` enum — services + `adapters/inbound/`, `ui/` | ERROR |
-| SKUEL014 | `EntityType`/`NonKuDomain` enum — services + `adapters/inbound/`, `ui/` | ERROR |
+| SKUEL014 | `EntityType`/`NonEntityDomain` enum — services + `adapters/inbound/`, `ui/` | ERROR |
 | SKUEL015 | No `print()` in production — runtime code logs through `logger.*()`; `print()` is for interactive CLIs | WARNING |
 | SKUEL016 | No Poetry refs — SKUEL uses uv. Line-based, so comments and docstrings are in scope; naming the pattern in order to ban it is what `# skuel-lint: disable=SKUEL016` is for | WARNING |
 | SKUEL017 | No bare `except Exception` — specific types from `exception_types.py` | ERROR |

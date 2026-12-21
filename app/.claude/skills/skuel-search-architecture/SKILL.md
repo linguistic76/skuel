@@ -11,7 +11,7 @@ description: Explains SKUEL's unified search architecture, SearchRouter orchestr
 
 **One Path Forward:** Never call domain search services directly from routes. Always use SearchRouter.
 
-`SearchRouter` (`core/orchestrator/search_router.py`) dispatches by `EntityType` / `NonKuDomain` enum — type-safe, no stringly-typed domain checks. Every domain search service extends `BaseService[Backend, Model]` and is configured by its `DomainConfig` (ADR-023).
+`SearchRouter` (`core/orchestrator/search_router.py`) dispatches by `EntityType` / `NonEntityDomain` enum — type-safe, no stringly-typed domain checks. Every domain search service extends `BaseService[Backend, Model]` and is configured by its `DomainConfig` (ADR-023).
 
 ## Architecture Overview
 
@@ -24,7 +24,7 @@ External callers (One Path Forward) — every one goes through the router:
 └── Askesis ContextRetriever (RAG)                 → retrieve_scoped_chunks(request, user_uid=...)
 
 SearchRouter (THE orchestrator):
-├── EntityType/NonKuDomain → domain search service (`_SERVICE_REGISTRY`)
+├── EntityType/NonEntityDomain → domain search service (`_SERVICE_REGISTRY`)
 │   └── the `_SEARCHABLE_DOMAINS` frozenset — 12 EntityTypes
 └── Cross-domain → search_domains() / _cross_domain_search() (aggregation)
 ```
@@ -170,7 +170,7 @@ result = await search_router.advanced_search(request)   # Result[UnifiedSearchRe
 |--------|-------|
 | **Visibility** | `DomainConfig.search_visibility` (table above). By-UID reads follow `read_visibility` (default: the search declaration; UserEntry `OWNER_OR_AUDIENCE` — opens for its share links' recipients, searches owner-only; ADR-088 §5; RevisedExercise declares `OWNER_OR_ADDRESSEE` for search and the read follows, ADR-085 §2) |
 | **Result types** | `UnifiedSearchResult` with `results_by_domain` + `top_results` (top 10 by `combined_score` = relevance × 0.6 + priority × 0.4) + `failed_domains`; `SearchResponse` for faceted (its own `failed_domains`) |
-| **Dispatch** | `EntityType` / `NonKuDomain` enum (type-safe, no string checks) |
+| **Dispatch** | `EntityType` / `NonEntityDomain` enum (type-safe, no string checks) |
 
 ## Priority scoring exists; nothing on a route runs it
 

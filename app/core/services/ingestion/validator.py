@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from core.ports.ingestion_protocols import IngestionWriteOperations
 
 from core.models.enum_field_registry import ENUM_FIELD_TYPES
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.user_entry_enums import ExerciseScope
 from core.models.relationship_names import RelationshipName
@@ -59,7 +59,7 @@ def _by_count_desc(item: tuple[str, int]) -> int:
 
 
 def validate_uid_format(
-    entity_type: EntityType | NonKuDomain,
+    entity_type: EntityType | NonEntityDomain,
     data: dict[str, Any],
     file_path: Path,
 ) -> Result[None]:
@@ -73,7 +73,7 @@ def validate_uid_format(
     checked where it is made (``preparer.generate_uid``).
 
     Args:
-        entity_type: EntityType | NonKuDomain enum value
+        entity_type: EntityType | NonEntityDomain enum value
         data: Parsed frontmatter/YAML data (before preparation)
         file_path: Source file path (for error context)
 
@@ -108,7 +108,7 @@ def validate_uid_format(
 
 
 def validate_required_fields(
-    entity_type: EntityType | NonKuDomain,
+    entity_type: EntityType | NonEntityDomain,
     data: dict[str, Any],
     file_path: Path,
 ) -> Result[None]:
@@ -119,7 +119,7 @@ def validate_required_fields(
     Called BEFORE prepare_entity_data.
 
     Args:
-        entity_type: EntityType | NonKuDomain enum value
+        entity_type: EntityType | NonEntityDomain enum value
         data: Entity data dictionary to validate
         file_path: Source file path (for error context)
 
@@ -171,7 +171,7 @@ def validate_required_fields(
 
 
 def validate_entity_data(
-    entity_type: EntityType | NonKuDomain,
+    entity_type: EntityType | NonEntityDomain,
     entity_data: dict[str, Any],
     file_path: Path,
 ) -> Result[None]:
@@ -207,7 +207,7 @@ def validate_entity_data(
     :func:`core.services.completion_stamp.validate_status_target`.
 
     Args:
-        entity_type: EntityType | NonKuDomain enum value
+        entity_type: EntityType | NonEntityDomain enum value
         entity_data: Prepared entity data (after defaults applied)
         file_path: Source file path (for error context)
 
@@ -259,7 +259,7 @@ def validate_entity_data(
     # through them — so the file door enforces it here, pre-persist, by calling
     # the SAME check rather than keeping a second copy of the rule. That check
     # reads only the ``status`` key, so handing it the prepared entity data asks
-    # exactly the legality question and nothing else. ``NonKuDomain`` types have
+    # exactly the legality question and nothing else. ``NonEntityDomain`` types have
     # no ``valid_statuses()`` and are skipped rather than crashed on; USER_ENTRY
     # stays exempt for the reason given above.
     #

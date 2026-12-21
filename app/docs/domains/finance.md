@@ -1,7 +1,7 @@
 ---
 title: Finance Domain
 created: 2025-12-04
-updated: 2026-10-17
+updated: 2026-12-21
 status: current
 category: domains
 tags: [finance, firefly, chargekeep, billing, invoicing, admin-only, adr-052, adr-062]
@@ -178,7 +178,7 @@ ChargeKeep invoicing gate.
 **Gone (#144):** the expense / budget / reporting / categories models + services + Neo4j
 label — the former `finance_pure.py`, `finance_core_service.py`, `finance_budget_service.py`,
 `finance_reporting_service.py`, `finance_categories.py`, the expense-backed cross-domain
-analytics, the `Expense` label (`NonKuDomain.FINANCE` now maps to `NeoLabel.INVOICE`), the
+analytics, the `Expense` label (`NonEntityDomain.FINANCE` now maps to `NeoLabel.INVOICE`), the
 expense sections/components of `ui/finance/`, and the `/finance` dashboard hub (only
 `/finance/invoices` survives). `FinanceService` wraps the one remaining sub-service.
 

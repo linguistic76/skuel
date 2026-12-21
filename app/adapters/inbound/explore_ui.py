@@ -35,7 +35,7 @@ from adapters.inbound.route_factories import (
     parse_int_param_strict,
     refuse_malformed,
 )
-from core.models.enums.entity_enums import EntityType, NonKuDomain
+from core.models.enums.entity_enums import EntityType, NonEntityDomain
 from core.models.enums.learning_enums import LearningLevel
 from core.models.search.filter_enums import SearchSortOrder
 from core.models.search_request import SearchRequest
@@ -145,7 +145,7 @@ def _library_search_request(
     learning level are graph-derived curriculum facets that filter Ku/PathStep via
     array-membership (SearchRequest.to_property_filters).
     """
-    entity_types: list[EntityType | NonKuDomain] = (
+    entity_types: list[EntityType | NonEntityDomain] = (
         [entity_type] if entity_type else list(LIBRARY_ENTITY_TYPES)
     )
     return SearchRequest(
