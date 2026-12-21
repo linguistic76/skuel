@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from core.ports.ingestion_protocols import IngestionWriteOperations
 
 from core.models.enum_field_registry import ENUM_FIELD_TYPES
-from core.models.enums.entity_enums import EntityType, NonEntityDomain
+from core.models.enums.entity_enums import Domain, EntityType, NonEntityDomain
 from core.models.enums.neo_labels import NeoLabel
 from core.models.enums.user_entry_enums import ExerciseScope
 from core.models.relationship_names import RelationshipName
@@ -247,6 +247,27 @@ def validate_entity_data(
                         f"File {file_path.name} ({entity_type.value}): {details}. "
                         "Casing is normalized automatically — these values are outside the "
                         "field's vocabulary. Edit the file to use a listed value."
+                    ),
+                )
+            )
+
+    # Category gate. ``domain`` is the category of an entity: a subject area. A
+    # system domain (knowledge, tasks, ...) is a member of the enum and no
+    # category, so the vocabulary gate admits it and this one refuses it, as the
+    # Goal and Choice requests do (``Category``).
+    authored_domain = entity_data.get("domain")
+    if entity_type is not EntityType.USER_ENTRY and isinstance(authored_domain, str):
+        category = Domain.from_string(authored_domain)
+        if category is not None and not category.is_subject_area():
+            allowed = ", ".join(member.value for member in Domain.subject_areas())
+            return Result.fail(
+                Errors.validation(
+                    f"'domain' is a category, one of: {allowed}; got {authored_domain!r}",
+                    field="domain",
+                    user_message=(
+                        f"File {file_path.name} ({entity_type.value}): 'domain' is a category, "
+                        f"one of: {allowed}; got {authored_domain!r}. "
+                        "Use a listed value, or remove the line for no category."
                     ),
                 )
             )

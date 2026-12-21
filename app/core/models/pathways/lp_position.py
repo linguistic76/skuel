@@ -149,13 +149,15 @@ class LpPosition:
 
         return list(set(suggestions))  # Remove duplicates
 
-    def assess_goal_alignment(self, goal_description: str, goal_domain: str) -> dict[str, Any]:
+    def assess_goal_alignment(
+        self, goal_description: str, goal_domain: str | None
+    ) -> dict[str, Any]:
         """
         Simple goal alignment assessment with learning paths.
 
         Args:
             goal_description: Description of the goal
-            goal_domain: Domain of the goal
+            goal_domain: The goal's category, or None when it has none (no path matches on it)
 
         Returns:
             Alignment assessment with learning path context
@@ -179,7 +181,11 @@ class LpPosition:
             steps = _get_path_steps(path)
 
             # Domain alignment
-            if path.domain is not None and str(path.domain.value) == goal_domain:
+            if (
+                goal_domain is not None
+                and path.domain is not None
+                and str(path.domain.value) == goal_domain
+            ):
                 path_support += 0.4
                 supporting_paths.append(path.uid)
 

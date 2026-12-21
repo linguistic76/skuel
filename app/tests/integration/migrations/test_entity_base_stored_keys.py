@@ -1,13 +1,12 @@
 """The Entity base's leftover stored keys, census and removal, against a real Neo4j.
 
 ``scripts/migrations/entity_base_stored_keys_2026_12.py`` takes a key off the nodes of
-the types it left. Its first entry: ``domain: "knowledge"`` on a person's own content,
-the default the base wrote when nobody chose a category.
+the types that do not declare it, or a value no door accepts. Its first entry:
+``domain: "knowledge"`` on any entity, which names a kind and is no category.
 
 Held here: the census counts those nodes by type and writes nothing; the removal takes
-the key off them and off nothing else (a chosen category, a curriculum node's own
-``knowledge``, another key); a second run finds nothing; and a Task created through the
-production backend today stores no ``domain`` at all.
+the value off them and touches nothing else (a subject area, another key); a second run
+finds nothing; and a Task created through the production backend stores no ``domain``.
 """
 
 from __future__ import annotations
@@ -105,28 +104,30 @@ async def test_the_census_counts_the_default_by_type_and_writes_nothing(
 
     counts = await migration.census(neo4j_driver)
 
-    assert counts == {"domain = 'knowledge'": {"goal": 1, "task": 2, "user_entry": 1}}
+    assert counts == {
+        "domain = 'knowledge'": {"goal": 1, "ku": 1, "path_step": 1, "task": 2, "user_entry": 1}
+    }
     assert await _stored(neo4j_driver) == before
 
 
-async def test_the_removal_takes_the_default_off_personal_content_only(
+async def test_the_removal_takes_knowledge_off_and_leaves_every_subject_area(
     seeded, neo4j_driver
 ) -> None:
     migration = _load()
 
     changed = await migration.remove(neo4j_driver)
 
-    assert changed == 4
+    assert changed == 6
     assert await _stored(neo4j_driver) == {
         "task_00000000000000a1": None,
         "task_00000000000000a2": None,
         "task_00000000000000a3": None,
         "goal_00000000000000a1": None,
-        "goal_00000000000000a2": "health",  # a chosen category
-        "choice_00000000000000a1": "personal",  # a subject area, whoever chose it
+        "goal_00000000000000a2": "health",
+        "choice_00000000000000a1": "personal",
         "ue_00000000000000a1": None,
-        "ku.keys.breath": "knowledge",  # curriculum: a file may author the word
-        "ps.keys.breath": "knowledge",
+        "ku.keys.breath": None,
+        "ps.keys.breath": None,
     }
     async with neo4j_driver.session() as session:
         kept = await (
@@ -147,7 +148,7 @@ async def test_a_second_run_finds_nothing(seeded, neo4j_driver) -> None:
     assert await migration.remove(neo4j_driver) == 0
 
 
-async def test_a_task_created_today_stores_no_domain(clean_neo4j, neo4j_driver) -> None:
+async def test_a_created_task_stores_no_domain(clean_neo4j, neo4j_driver) -> None:
     async with neo4j_driver.session() as session:
         await session.run(
             "MERGE (u:User {uid: $owner}) ON CREATE SET u.title = $owner", owner=OWNER

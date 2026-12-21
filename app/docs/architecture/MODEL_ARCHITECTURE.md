@@ -106,7 +106,7 @@ One field cannot: `status`, whose default depends on another field (`self.entity
 
 `Entity.domain` is the category of an entity: what it is about. It is one of the subject areas (`Domain.subject_areas()`: tech, health, personal, spiritual and the rest) or `None`. An entity nobody categorised holds none and stores no `domain` property; a grouping by category files it under `NO_CATEGORY_LABEL`. The system members of `Domain` (knowledge, tasks, goals, …) name a kind of entity, never a category: `EntityType.kind_domain()` answers those.
 
-A Goal and a Choice take a category at their doors. Their request fields are typed `Category` (`core/models/request_base.py`), which refuses a system domain with a 400, and their forms offer "No category" and the subject areas (`category_select`, `ui/patterns/activity_form_helper.py`). Curriculum authors `domain:` in its vault file.
+A Goal and a Choice take a category at their doors. Their request fields are typed `Category` (`core/models/request_base.py`), which refuses a system domain with a 400, and their forms offer "No category" and the subject areas (`category_select`, `ui/patterns/activity_form_helper.py`). A vault file authors `domain:` on any type, and the vault door refuses a system domain against its field (`validate_entity_data`). On an edit form a stored value that is no category stays selected and labelled, so a save is refused with the list and never clears it unasked.
 
 ### Stored Models Outside `Entity`
 

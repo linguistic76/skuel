@@ -7,13 +7,18 @@
   subject area when one is chosen, and refuse a system domain (``knowledge``,
   ``tasks``), on create and on update.
 - **The DSL line.** A choice line with no energy state has no category.
-- **The form.** The category control offers "No category" and the subject areas, and
-  nothing else.
+- **The form.** The category control offers "No category" and the subject areas; a stored
+  value that is no category stays selected, so a save never clears it unasked.
+- **The vault door.** A file's ``domain:`` is refused when it is a system domain.
+- **Learning alignment.** An entity with no category matches no path on category.
 """
 
 from __future__ import annotations
 
 from dataclasses import fields
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from fasthtml.common import to_xml
@@ -23,16 +28,30 @@ from adapters.persistence.neo4j.neo4j_mapper import from_neo4j_node, to_neo4j_no
 from core.models.choice.choice_request import ChoiceCreateRequest, ChoiceUpdateRequest
 from core.models.entity import Entity
 from core.models.entity_types import ENTITY_TYPE_CLASS_MAP
-from core.models.enums.entity_enums import Domain
+from core.models.enums.entity_enums import Domain, EntityType
 from core.models.goal.goal import Goal
 from core.models.goal.goal_request import GoalCreateRequest, GoalUpdateRequest
+from core.models.pathways.learning_path import LearningPath
+from core.models.pathways.lp_position import LpPosition
 from core.models.task.task import Task
+from core.models.type_hints import EntityUID, UserUID
 from core.services.dsl import parse_activity_line
 from core.services.dsl.activity_domain_converters import activity_to_choice_request
+from core.services.infrastructure.learning_alignment_bridge import LearningAlignmentBridge
+from core.services.ingestion.validator import validate_entity_data
+from core.utils.result_simplified import Result
 from ui.patterns.activity_form_helper import FormFill, category_select
 
 OWNER = "user_0123456789abcdef"
 STAMPS = {"created_at": "2026-12-01T10:00:00+00:00", "updated_at": "2026-12-01T10:00:00+00:00"}
+
+
+def _class_name(cls: type) -> str:
+    return cls.__name__
+
+
+def _member_value(member: Domain) -> str:
+    return member.value
 
 
 def _node(**properties: object) -> dict[str, object]:
@@ -47,9 +66,7 @@ def _node(**properties: object) -> dict[str, object]:
 
 
 class TestTheModel:
-    @pytest.mark.parametrize(
-        "cls", [Entity, *ENTITY_TYPE_CLASS_MAP.values()], ids=lambda c: c.__name__
-    )
+    @pytest.mark.parametrize("cls", [Entity, *ENTITY_TYPE_CLASS_MAP.values()], ids=_class_name)
     def test_no_class_names_a_default_category(self, cls: type) -> None:
         (domain,) = (f for f in fields(cls) if f.name == "domain")
         assert domain.default is None
@@ -59,7 +76,7 @@ class TestTheModel:
 
     def test_a_stored_category_reads_as_its_member(self) -> None:
         assert from_neo4j_node(_node(domain="health"), Task).domain is Domain.HEALTH
-        # The default the base used to write is still a readable value.
+        # A stored system domain is a readable value: the read refuses no member.
         assert from_neo4j_node(_node(domain="knowledge"), Task).domain is Domain.KNOWLEDGE
 
     def test_an_entity_with_no_category_writes_none(self) -> None:
@@ -78,28 +95,26 @@ CREATE: dict[type[BaseModel], dict[str, str]] = {
 
 
 class TestTheDoor:
-    @pytest.mark.parametrize("model", list(CREATE), ids=lambda m: m.__name__)
+    @pytest.mark.parametrize("model", list(CREATE), ids=_class_name)
     def test_a_create_with_no_category_holds_none(self, model: type[BaseModel]) -> None:
         assert model(**CREATE[model]).model_dump()["domain"] is None
 
-    @pytest.mark.parametrize("model", list(CREATE), ids=lambda m: m.__name__)
-    @pytest.mark.parametrize("area", Domain.subject_areas(), ids=lambda d: d.value)
+    @pytest.mark.parametrize("model", list(CREATE), ids=_class_name)
+    @pytest.mark.parametrize("area", Domain.subject_areas(), ids=_member_value)
     def test_a_create_takes_every_subject_area(self, model: type[BaseModel], area: Domain) -> None:
         assert model(**CREATE[model], domain=area.value).model_dump()["domain"] is area
 
     @pytest.mark.parametrize(
         "model",
         [GoalCreateRequest, ChoiceCreateRequest, GoalUpdateRequest, ChoiceUpdateRequest],
-        ids=lambda m: m.__name__,
+        ids=_class_name,
     )
     @pytest.mark.parametrize("word", ["knowledge", "tasks", "system", "all"])
     def test_a_system_domain_is_no_category(self, model: type[BaseModel], word: str) -> None:
         with pytest.raises(ValidationError, match="a category is one of"):
             model(**CREATE.get(model, {}), domain=word)
 
-    @pytest.mark.parametrize(
-        "model", [GoalUpdateRequest, ChoiceUpdateRequest], ids=lambda m: m.__name__
-    )
+    @pytest.mark.parametrize("model", [GoalUpdateRequest, ChoiceUpdateRequest], ids=_class_name)
     def test_an_update_may_clear_the_category(self, model: type[BaseModel]) -> None:
         cleared = model(domain=None)
         assert cleared.model_dump()["domain"] is None
@@ -156,3 +171,103 @@ class TestTheDslLine:
     def test_a_line_with_an_energy_state_has_its_category(self) -> None:
         line = "- [ ] Whether to run daily @context(choice) @energy(physical)"
         assert self._category(line) is Domain.HEALTH
+
+
+def _position(path_domain: Domain | None) -> LpPosition:
+    path = LearningPath(uid="lp.t.breath", title="Breath", domain=path_domain)
+    return LpPosition(
+        user_uid=OWNER,
+        active_paths=[path],
+        current_steps={},
+        completed_step_uids=set(),
+        next_recommended=[],
+        generated_at=datetime(2026, 12, 1, tzinfo=UTC),
+        readiness_scores={},
+    )
+
+
+class _GoalsService:
+    service_name = "goals.learning"
+    model_class = Goal
+
+
+class TestLearningAlignment:
+    """An entity with no category matches no learning path on category."""
+
+    def test_no_category_matches_no_path(self) -> None:
+        for path_domain in (Domain.HEALTH, Domain.GOALS, None):
+            alignment = _position(path_domain).assess_goal_alignment("Run a marathon", None)
+            assert alignment["supporting_paths"] == []
+            assert alignment["learning_path_support"] == 0.0
+
+    def test_a_category_matches_the_path_that_shares_it(self) -> None:
+        alignment = _position(Domain.HEALTH).assess_goal_alignment("Run a marathon", "health")
+        assert alignment["supporting_paths"] == ["lp.t.breath"]
+
+    @pytest.mark.anyio
+    async def test_the_bridge_lends_an_uncategorised_goal_no_category(self) -> None:
+        goal = Goal(uid="goal_0123456789abcdef", title="Run", user_uid=OWNER)
+
+        async def get(_uid: EntityUID) -> Result[Any]:
+            return Result.ok(goal)
+
+        async def get_user(_uid: UserUID) -> Result[Any]:
+            return Result.ok([goal])
+
+        bridge: LearningAlignmentBridge[Goal] = LearningAlignmentBridge(
+            service=cast("Any", _GoalsService()),
+            backend_get=get,
+            backend_get_user=get_user,
+            domain=Domain.GOALS,
+            entity_name="goal",
+        )
+        # The path's domain is the bridge's own: a goal with no category is not lent it.
+        assessed = await bridge.assess_learning_alignment(
+            EntityUID(goal.uid), _position(Domain.GOALS)
+        )
+
+        assert assessed.is_ok, assessed.expect_error()
+        assert assessed.value["supporting_learning_paths"] == []
+        assert assessed.value["learning_path_support_score"] == 0.0
+
+
+FILE = Path("goal.md")
+
+
+class TestTheVaultDoor:
+    """A file's ``domain:`` is a category on every type: a system domain is refused."""
+
+    @pytest.mark.parametrize("entity_type", [EntityType.GOAL, EntityType.TASK, EntityType.KU])
+    @pytest.mark.parametrize("word", ["knowledge", "tasks", "finance"])
+    def test_a_system_domain_is_refused_against_its_field(
+        self, entity_type: EntityType, word: str
+    ) -> None:
+        refused = validate_entity_data(entity_type, {"title": "Run", "domain": word}, FILE)
+        assert refused.is_error
+        error = refused.expect_error()
+        assert error.details["field"] == "domain"
+        assert "is a category, one of: tech" in error.message
+
+    @pytest.mark.parametrize("entity_type", [EntityType.GOAL, EntityType.KU])
+    def test_a_subject_area_and_no_domain_pass(self, entity_type: EntityType) -> None:
+        assert validate_entity_data(entity_type, {"title": "Run", "domain": "health"}, FILE).is_ok
+        assert validate_entity_data(entity_type, {"title": "Run", "domain": None}, FILE).is_ok
+        assert validate_entity_data(entity_type, {"title": "Run"}, FILE).is_ok
+
+
+class TestAStoredValueThatIsNoCategory:
+    """The edit form never clears a stored value unasked."""
+
+    def test_a_stored_system_domain_stays_selected_and_is_labelled(self) -> None:
+        html = to_xml(category_select(Domain.FINANCE))
+        assert '<option value="finance" selected>finance (not a category)</option>' in html
+        assert '<option value="">No category</option>' in html
+
+    def test_saving_it_unchanged_is_refused_with_the_list(self) -> None:
+        with pytest.raises(ValidationError, match="a category is one of"):
+            GoalUpdateRequest(title="Renamed", domain="finance")
+
+    def test_a_stored_knowledge_shows_as_no_category(self) -> None:
+        html = to_xml(category_select(Domain.KNOWLEDGE))
+        assert '<option value="" selected>No category</option>' in html
+        assert "knowledge" not in html

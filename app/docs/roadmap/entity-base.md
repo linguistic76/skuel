@@ -434,11 +434,17 @@ category is one of the subject areas; the default `knowledge` comes off the live
   (`"uncategorized"`): the choice metrics, the choice decision patterns, the knowledge metrics
   (which said `"UNKNOWN"`).
 - `UserEntryCreateRequest.domain` is deleted.
+- The vault door refuses a file whose `domain:` is a system domain, on every type
+  (`validate_entity_data`). No file in either local vault authors one (28 files author a
+  `domain:`, all subject areas).
+- An entity with no category matches no learning path on category
+  (`LpPosition.assess_goal_alignment` takes `None`; the bridge lends it no domain).
+- On an edit form a stored value that is no category stays selected, labelled "(not a
+  category)", so a save that leaves it alone is refused with the list. A stored `knowledge`
+  shows as "No category".
 - `scripts/migrations/entity_base_stored_keys_2026_12.py`: a census by default, `--confirm` to
-  write. Its first entry removes `domain: "knowledge"` from a person's own content and the
-  reports about it (the types whose content origin is user-created or report). Curriculum and
-  curated types are left, because a vault file may author the word. Rows 7 to 9 add their
-  entries to the same script.
+  write. Its first entry removes `domain: "knowledge"` from every entity type: the word names
+  a kind and no door accepts it. Rows 7 to 9 add their entries to the same script.
 
 **What a page or a read answers differently.**
 
@@ -450,24 +456,28 @@ category is one of the subject areas; the default `knowledge` comes off the live
 | A choice written as a DSL line with no `@energy(…)` | `personal` | none |
 | A Ku, PathStep, LearningPath or Resource whose file authors no `domain` | reads `knowledge` | reads none |
 | `POST` of a Goal or Choice with `domain=knowledge` (or any system domain) | accepted | 400 |
+| A vault file with `domain: knowledge` (or any system domain) | stored | the file is refused against `domain`, with the list |
+| Saving an edit of a Goal or Choice that stores a system domain other than `knowledge` | saved | refused until a category or "No category" is chosen |
 | Learning alignment of an Activity against a learning path | an uncategorised activity and a path with no authored subject matched on `knowledge` (+0.4) | no match: neither has a category |
 | Knowledge metrics' bucket for a step with no subject | `knowledge` | `uncategorized` |
 
 **Decided on Mike's behalf, his to reverse.** The Choice's default `personal` goes with the
 rule (no category chosen is none), at its request and at its DSL line; the eight live choices that store `personal` are left,
-because `personal` is a subject area and nothing says who chose it. The script's types are
-wider than "Activity nodes" by seven types (LifePath, UserEntry, the two reports,
-Interaction, FormSubmission, RevisedExercise): the same default, chosen by nobody.
+because `personal` is a subject area and nothing says who chose it. The script reads every
+entity type, not only "Activity nodes": `knowledge` is a category on none. The vault door's
+rule covers curriculum files too. `finance` and `learning` are system domains, so neither is a
+category; a goal about money has `business` or none (filed as a question).
 
 **The live graph.** Nothing was written. The census reads what the script would change; Mike
 runs `--confirm` when he chooses. Until then a live Task reads `knowledge`, as before.
 
-**Tests.** `tests/unit/models/test_entity_category.py` (79 cases: no class names a default; a
+**Tests.** `tests/unit/models/test_entity_category.py` (96 cases: no class names a default; a
 node with none reads none and one with a category reads its member; the four requests take
 none, every subject area, and refuse four system domains; the select offers exactly "No
-category" and the subject areas; a DSL choice line with no energy state has none). `tests/integration/migrations/test_entity_base_stored_keys.py`
-(the census counts by type and writes nothing; the removal leaves a chosen category, a
-curriculum node's `knowledge` and every other property; a second run finds nothing; a Task
+category" and the subject areas; a DSL choice line with no energy state has none; the vault
+door refuses a system domain on a Goal, a Task and a Ku; no category matches no path; a stored
+system domain stays selected on the edit form). `tests/integration/migrations/test_entity_base_stored_keys.py`
+(the census counts by type and writes nothing; the removal leaves every subject area and every other property; a second run finds nothing; a Task
 created through the production backend stores no `domain`).
 
 ## Left out, on purpose

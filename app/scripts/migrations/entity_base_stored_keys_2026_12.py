@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """
-Stored keys the Entity base stopped writing
-===========================================
+Stored keys no model declares
+=============================
 
 The Entity-base arc (``docs/roadmap/entity-base.md``) takes the Ku's shape off
-the ``Entity`` base. When a default or a field leaves a type, the nodes written
-before still hold the key. Nothing reads it and no read refuses it; this script
-takes it off, once, on a person's word.
+the ``Entity`` base. A node may hold a key its type's model does not declare,
+or a value no door accepts. No read refuses either; this script takes each
+off, on a person's word.
 
 Each entry of ``REMOVALS`` names one key, the entity types it leaves, and (when
-only one stored value is the leftover) that value. A row of the arc that takes
-a field off a type adds its entry here.
+only one stored value is unwanted) that value. A field declared on fewer types
+is one more entry here.
 
 The census (no flag) prints, per entry and per type, how many nodes hold the
 key; it writes nothing. ``--confirm`` removes the key from those nodes and
@@ -36,7 +36,7 @@ from core.utils.process_clock import pin_process_clock_to_utc
 
 pin_process_clock_to_utc()  # before any clock read (ADR-089)
 
-from core.models.enums.entity_enums import ContentOrigin, Domain, EntityType
+from core.models.enums.entity_enums import Domain, EntityType
 from core.models.enums.neo_labels import NeoLabel
 
 if TYPE_CHECKING:
@@ -53,8 +53,8 @@ _KEY_SHAPE = re.compile(r"^[a-z_]+$")
 class Removal:
     """One key leaving the nodes of some entity types.
 
-    ``only_value`` narrows the removal to nodes holding exactly that value:
-    the default the base used to write, where the key itself stays a field.
+    ``only_value`` narrows the removal to nodes holding exactly that value,
+    where the key itself stays a field of the type.
     """
 
     key: str
@@ -90,21 +90,12 @@ class Removal:
         return f"{self.key}{suffix}"
 
 
-# A person's own content and the reports about it. The base wrote
-# ``domain: "knowledge"`` on each at creation; no person chose it. Curriculum and
-# curated types are left: a content-vault file may author the word.
-_PERSONAL_TYPES = tuple(
-    entity_type
-    for entity_type in EntityType
-    if entity_type.content_origin() in (ContentOrigin.USER_CREATED, ContentOrigin.REPORT)
-)
-
 REMOVALS: tuple[Removal, ...] = (
     Removal(
         key="domain",
-        types=_PERSONAL_TYPES,
+        types=tuple(EntityType),
         only_value=Domain.KNOWLEDGE.value,
-        why="row 6: no category is stored as no category; 'knowledge' was the base's default",
+        why="'knowledge' names a kind of entity, never a category: no door accepts it",
     ),
 )
 

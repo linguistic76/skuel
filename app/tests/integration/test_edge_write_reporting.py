@@ -73,7 +73,7 @@ type: ku
 title: {uid}
 description: Endpoint for the edge-write reporting test
 uid: {uid}
-domain: knowledge
+domain: tech
 ---
 
 Body for {uid}.

@@ -352,8 +352,9 @@ class LearningAlignmentBridge[T]:
         # Step 2: Get entity details for assessment
         entity_title = getattr(entity, "title", "") or getattr(entity, "name", "")
         entity_desc = getattr(entity, "description", None) or entity_title
-        # An entity with no category is assessed under the bridge's own domain.
-        entity_domain_value = str((getattr(entity, "domain", None) or self.domain).value)
+        # An entity with no category matches no path on category.
+        entity_category = getattr(entity, "domain", None)
+        entity_domain_value = str(entity_category.value) if entity_category else None
 
         # Step 3: Assess learning alignment
         try:
